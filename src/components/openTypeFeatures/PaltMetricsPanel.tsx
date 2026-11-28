@@ -1,11 +1,25 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Check, Sparkles } from 'lucide-react';
-import { ProportionalMetricsConfig } from '../../types';
+import { FontProject, ProportionalMetricsConfig } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
 import { SliderRow } from '../modals/SliderRow';
+import { getContoursBoundingBox } from '../../utils/path';
+import {
+  clampUnitsPerEm,
+  computeGlyphSafeScale,
+  scaleStoredProportionalMetric,
+} from '../../utils/font/metrics';
 
 interface PaltMetricsPanelProps {
+  /** Project, used to scale the displayed values with each glyph's own safeScale. */
+  project?: FontProject;
   paltConfig?: ProportionalMetricsConfig;
+  /**
+   * The export scale factor (1.0 for raw, 1.35 for standard_jp, the
+   * custom value otherwise). The displayed advances are scaled by it,
+   * so they match the GPOS values of the written font.
+   */
+  exportScaleFactor?: number;
   opticalSideBearingPercent: number;
   themeClasses: ThemeClasses;
   onChangeOpticalSideBearingPercent: (value: number) => void;
@@ -16,7 +30,9 @@ interface PaltMetricsPanelProps {
 }
 
 export const PaltMetricsPanel: React.FC<PaltMetricsPanelProps> = ({
+  project,
   paltConfig,
+  exportScaleFactor,
   opticalSideBearingPercent,
   themeClasses,
   onChangeOpticalSideBearingPercent,
@@ -30,8 +46,43 @@ export const PaltMetricsPanel: React.FC<PaltMetricsPanelProps> = ({
     typeof opticalSideBearingPercent === 'number' && Number.isFinite(opticalSideBearingPercent)
       ? opticalSideBearingPercent
       : 5;
-  const paltList = paltConfig?.paltList || [];
-  const vpalList = paltConfig?.vpalList || [];
+  const displayScale =
+    typeof exportScaleFactor === 'number' &&
+    Number.isFinite(exportScaleFactor) &&
+    exportScaleFactor > 0
+      ? exportScaleFactor
+      : 1;
+  // The stored lists are derived from the unscaled outline. Display
+  // them scaled the way compileFont scales them: each glyph with its
+  // own safeScale (the scale actually applied to its outline), so the
+  // shown advance and delta match the GPOS values of the written
+  // font. A glyph no longer in the project falls back to the full
+  // export scale.
+  const scaleForDisplay = <T extends { unicode: number; proportionalAdvance: number; originalAdvance: number; deltaAdvance: number }>(
+    metric: T
+  ): T => {
+    const glyph = project?.glyphs?.[metric.unicode];
+    if (glyph?.contours && glyph.contours.length > 0) {
+      const bbox = getContoursBoundingBox(glyph.contours);
+      if (bbox.width > 0 && bbox.height > 0) {
+        return scaleStoredProportionalMetric(
+          metric,
+          computeGlyphSafeScale(bbox, clampUnitsPerEm(project?.metadata?.unitsPerEm), displayScale)
+        );
+      }
+    }
+    return scaleStoredProportionalMetric(metric, displayScale);
+  };
+  const paltList = useMemo(
+    () => (paltConfig?.paltList || []).map(scaleForDisplay),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [paltConfig?.paltList, project?.glyphs, displayScale]
+  );
+  const vpalList = useMemo(
+    () => (paltConfig?.vpalList || []).map(scaleForDisplay),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [paltConfig?.vpalList, project?.glyphs, displayScale]
+  );
   const activeList = metricsView === 'palt' ? paltList : vpalList;
 
   return (
@@ -134,6 +185,9 @@ export const PaltMetricsPanel: React.FC<PaltMetricsPanelProps> = ({
             有効: {activeList.filter((p) => p.enabled).length} / {activeList.length} 件
           </span>
         </div>
+        <p className={`text-[11px] ${themeClasses.textMuted}`}>
+          表示値は書き出し倍率 ×{displayScale.toFixed(2)} を適用した値です。書き出される GPOS のツメ量と一致します。
+        </p>
 
         {activeList.length === 0 ? (
           <div

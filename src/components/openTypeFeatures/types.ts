@@ -12,6 +12,13 @@ export interface OpenTypeFeaturesModalProps {
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   /** Commit project-level config history before feature changes. */
   commitProjectHistory?: () => void;
+  /**
+   * The export scale factor the ExportModal writes with (1.0 for raw,
+   * 1.35 for standard_jp, the custom value otherwise). The palt/vpal
+   * panel displays the values scaled by this factor, so the shown
+   * tightening matches the GPOS values of the written font.
+   */
+  exportScaleFactor?: number;
 }
 
 export type OpenTypeTab = 'vert' | 'liga' | 'gpos' | 'palt' | 'preview';

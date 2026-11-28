@@ -15,7 +15,7 @@ import {
 } from './constants';
 import { validateFontProject, stripInvalidPixelData, parseKerningPairKey } from './validation';
 import { contoursToOpenTypePath } from './paths';
-import { deriveProjectPaltMetrics, deriveProjectVpalMetrics } from './metrics';
+import { deriveProjectPaltMetrics, deriveProjectVpalMetrics, computeGlyphSafeScale, scaleStoredProportionalMetric } from './metrics';
 import { injectKernTable, injectSfntTables, type KernPair } from './kernTable';
 import {
   buildGposTableBytes,
@@ -123,29 +123,6 @@ function uniqueGlyphName(used: Set<string>, base: string): string {
 }
 
 /**
- * Scale a stored proportional metric (palt / vpal list entry, derived
- * from the unscaled outline) to the exported outline scale. Returns
- * the entry unchanged when scaleFactor is 1, so 1.0 exports are
- * byte-identical to before. Otherwise the proportional advance is
- * multiplied by the scale and clamped to the (unscaled) original
- * advance: the advance width itself is not scaled, so a proportional
- * metric can only tighten within it.
- */
-function scaleStoredProportionalMetric<
-  T extends { proportionalAdvance: number; originalAdvance: number; deltaAdvance: number },
->(item: T, scaleFactor: number): T {
-  if (scaleFactor === 1) return item;
-  const upper =
-    typeof item.originalAdvance === 'number' &&
-    Number.isFinite(item.originalAdvance) &&
-    item.originalAdvance > 0
-      ? item.originalAdvance
-      : item.proportionalAdvance;
-  const scaled = Math.max(100, Math.min(upper, Math.round(item.proportionalAdvance * scaleFactor)));
-  return { ...item, proportionalAdvance: scaled, deltaAdvance: scaled - item.originalAdvance };
-}
-
-/**
  * FNV-1a 32-bit hash, rendered as 8 lowercase hex digits. Used for the
  * deterministic `uniqueID`: same project content always yields the same
  * value, and no clock or random input is involved.
@@ -161,47 +138,43 @@ function fnv1aHex(input: string): string {
 
 /**
  * Horizontal extent of an opentype.js path: the minimum and maximum x
- * over all command points, including bezier control points (the same
- * convention opentype.js `Glyph.getMetrics` uses, so the hmtx side
- * bearing and the hhea values derived from it agree). Returns null for
- * an empty path.
+ * over the true curve extremes (opentype.js `Path.getBoundingBox`,
+ * which evaluates bezier/quadratic extremes instead of taking the
+ * control points). This is the same definition the vertical metrics
+ * and the palt/vpal derivation use, so the horizontal and vertical
+ * values describe the same ink: a control point outside the curve no
+ * longer inflates the hmtx side bearing or winAscent. Returns null
+ * for an empty path.
  */
 function getOpenTypePathXBounds(path: opentype.Path): { xMin: number; xMax: number } | null {
-  let xMin = Number.POSITIVE_INFINITY;
-  let xMax = Number.NEGATIVE_INFINITY;
-  for (const cmd of path.commands || []) {
-    // PathCommand is a union (Z has no coordinates, M/L lack control
-    // points); read through an optional view instead.
-    const coords = cmd as { x?: number; x1?: number; x2?: number };
-    for (const x of [coords.x, coords.x1, coords.x2]) {
-      if (typeof x === 'number' && Number.isFinite(x)) {
-        if (x < xMin) xMin = x;
-        if (x > xMax) xMax = x;
-      }
+  try {
+    const bbox = path.getBoundingBox();
+    if (Number.isFinite(bbox.x1) && Number.isFinite(bbox.x2)) {
+      return { xMin: bbox.x1, xMax: bbox.x2 };
     }
+  } catch {
+    // Fall through to null below.
   }
-  return xMin === Number.POSITIVE_INFINITY ? null : { xMin, xMax };
+  return null;
 }
 
 /**
  * Vertical extent of an opentype.js path (font Y, baseline = 0, up is
- * positive), over all command points including bezier control points.
- * Returns null for an empty path. Used for the OS/2 winAscent /
- * winDescent fallbacks, which must cover the outlines actually written.
+ * positive), over the true curve extremes (see
+ * getOpenTypePathXBounds). Returns null for an empty path. Used for
+ * the OS/2 winAscent / winDescent fallbacks, which must cover the
+ * outlines actually written.
  */
 function getOpenTypePathYBounds(path: opentype.Path): { yMin: number; yMax: number } | null {
-  let yMin = Number.POSITIVE_INFINITY;
-  let yMax = Number.NEGATIVE_INFINITY;
-  for (const cmd of path.commands || []) {
-    const coords = cmd as { y?: number; y1?: number; y2?: number };
-    for (const y of [coords.y, coords.y1, coords.y2]) {
-      if (typeof y === 'number' && Number.isFinite(y)) {
-        if (y < yMin) yMin = y;
-        if (y > yMax) yMax = y;
-      }
+  try {
+    const bbox = path.getBoundingBox();
+    if (Number.isFinite(bbox.y1) && Number.isFinite(bbox.y2)) {
+      return { yMin: bbox.y1, yMax: bbox.y2 };
     }
+  } catch {
+    // Fall through to null below.
   }
-  return yMin === Number.POSITIVE_INFINITY ? null : { yMin, yMax };
+  return null;
 }
 
 /**
@@ -309,19 +282,23 @@ export function compileFont(
 
   const rawAscender = project.metadata?.ascender;
   const baselineY = resolveBaselineY(rawAscender, upm);
-  // Ascender/descender fallbacks scale with unitsPerEm: the fallback
-  // ascender is the baseline position (80% of UPM, same as
-  // resolveBaselineY) and the fallback descender is baseline minus UPM,
-  // so they agree with the baseline for any UPM instead of the fixed
-  // 800 / -200 of a 1000-UPM font. Resolved here, before the glyph
-  // loop, so the pixel-glyph conversion below uses these sanitized
-  // values instead of the raw metadata.
+  // Ascender/descender fallbacks scale with unitsPerEm and use the
+  // same validity conditions as the screen (resolveBaselineY /
+  // resolveCanvasMetrics): ascender must be > 0, descender < 0. An
+  // invalid value falls back instead of being written as-is, so the
+  // hhea/OS/2 values agree with the baseline the outlines are drawn
+  // on. The fallback ascender is the baseline position (80% of UPM)
+  // and the fallback descender is baseline minus UPM.
   const safeAscender =
-    typeof project.metadata.ascender === 'number' && Number.isFinite(project.metadata.ascender)
+    typeof project.metadata.ascender === 'number' &&
+    Number.isFinite(project.metadata.ascender) &&
+    project.metadata.ascender > 0
       ? Math.round(project.metadata.ascender)
       : resolveBaselineY(project.metadata.ascender, upm);
   const safeDescender =
-    typeof project.metadata.descender === 'number' && Number.isFinite(project.metadata.descender)
+    typeof project.metadata.descender === 'number' &&
+    Number.isFinite(project.metadata.descender) &&
+    project.metadata.descender < 0
       ? Math.round(project.metadata.descender)
       : safeAscender - upm;
   // Export outline scale, resolved once: the glyph loop, the palt /
@@ -359,15 +336,21 @@ export function compileFont(
       ? paltConfig.opticalSideBearingPercent
       : 5;
   let paltItems: PaltGlyphMetric[] = [];
+  // A saved list was derived from the unscaled outline. Its advances
+  // are scaled after the glyph loop below, once each glyph's original
+  // bounding box is known, using that glyph's own safeScale (the
+  // scale actually applied to its outline). A freshly derived list is
+  // computed at the export scale directly (the derivation applies the
+  // per-glyph safeScale itself). Either way each advance is scaled
+  // exactly once.
+  let paltListWasStored = false;
   if (paltEnabled) {
-    // A saved list was derived from the unscaled outline, so its
-    // proportional advances are scaled to the export scale here; a
-    // freshly derived list is computed at the export scale directly.
-    // Either way each advance is scaled exactly once.
     paltItems =
       paltConfig?.paltList && paltConfig.paltList.length > 0
-        ? paltConfig.paltList.map((item) => scaleStoredProportionalMetric(item, exportScaleFactor))
+        ? paltConfig.paltList
         : deriveProjectPaltMetrics(project, opticalSideBearingPercent, exportScaleFactor);
+    paltListWasStored =
+      Boolean(paltConfig?.paltList && paltConfig.paltList.length > 0);
   }
   // vpal items feed the vmtx table (built after the glyph list is final).
   // They are only used when palt is enabled and either a list was saved
@@ -376,11 +359,14 @@ export function compileFont(
   const vpalEnabled =
     paltEnabled &&
     ((paltConfig?.vpalList?.length ?? 0) > 0 || (paltConfig?.autoDeriveVpal ?? true));
+  let vpalListWasStored = false;
   if (vpalEnabled) {
     vpalItems =
       paltConfig?.vpalList && paltConfig.vpalList.length > 0
-        ? paltConfig.vpalList.map((item) => scaleStoredProportionalMetric(item, exportScaleFactor))
+        ? paltConfig.vpalList
         : deriveProjectVpalMetrics(project, opticalSideBearingPercent, exportScaleFactor);
+    vpalListWasStored =
+      Boolean(paltConfig?.vpalList && paltConfig.vpalList.length > 0);
   }
 
   if (openTypeFeaturesEnabled) {
@@ -407,6 +393,10 @@ export function compileFont(
   // Add all user defined glyphs
   const glyphEntries = Object.values(project.glyphs);
   const compiledGlyphDataByUnicode = new Map<number, { contours: PathContour[]; advWidth: number }>();
+  // Unscaled bounding box per glyph, recorded before the export scale
+  // is applied: stored palt/vpal lists are scaled with each glyph's
+  // own safeScale after this loop (see below).
+  const originalBboxByUnicode = new Map<number, { minY: number; maxY: number }>();
 
   for (const g of glyphEntries) {
     if (!g || typeof g.unicode !== 'number' || isNaN(g.unicode) || g.unicode <= 0 || g.unicode > 0x10ffff) continue;
@@ -448,6 +438,7 @@ export function compileFont(
 
     if (glyphContours.length > 0) {
       const origBbox = getContoursBoundingBox(glyphContours);
+      originalBboxByUnicode.set(g.unicode, origBbox);
       if (origBbox.width > 0 && origBbox.height > 0) {
         // 1. Scale around optical center (anchorX, anchorY) so Japanese glyphs expand smoothly
         if (Math.abs(exportScaleFactor - 1.0) > 0.001) {
@@ -455,28 +446,12 @@ export function compileFont(
           const anchorX = (shouldBalance && !isAsymmetric) ? origBbox.centerX : advWidth / 2;
           // Scale around the center of the Japanese virtual body, as a
           // fraction of unitsPerEm: the body spans 0.10..0.80 em, so its
-          // center is 0.45 em. The clamps keep the expanded outline
-          // inside a 0.02..0.98 em band.
+          // center is 0.45 em. The scale is clamped per glyph so the
+          // expanded outline stays inside a 0.02..0.98 em band (see
+          // computeGlyphSafeScale); the palt/vpal derivation uses the
+          // same per-glyph scale.
           const anchorY = Math.round(upm * 0.45);
-          const clampTop = Math.round(upm * 0.02);
-          const clampBottom = Math.round(upm * 0.98);
-
-          // Safety boundary clamping: prevent expanding beyond em-box boundaries
-          // which would cause vertical clipping or line collision in Word / web renderers
-          let safeScale = exportScaleFactor;
-          if (exportScaleFactor > 1.0) {
-            const distTop = anchorY - origBbox.minY;
-            const distBottom = origBbox.maxY - anchorY;
-            if (distTop > 0) {
-              const maxScaleTop = (anchorY - clampTop) / distTop;
-              safeScale = Math.min(safeScale, maxScaleTop);
-            }
-            if (distBottom > 0) {
-              const maxScaleBottom = (clampBottom - anchorY) / distBottom;
-              safeScale = Math.min(safeScale, maxScaleBottom);
-            }
-            safeScale = Math.max(1.0, safeScale);
-          }
+          const safeScale = computeGlyphSafeScale(origBbox, upm, exportScaleFactor);
 
           glyphContours = transformContours(glyphContours, (p) => ({
             x: Math.round(anchorX + (p.x - anchorX) * safeScale),
@@ -844,17 +819,9 @@ export function compileFont(
         const isAsymmetric = isAsymmetricOrPunctuationGlyph(variant.baseUnicode, baseCharForCheck);
         const anchorX = shouldBalance && !isAsymmetric ? origBbox.centerX : advWidth / 2;
         const anchorY = Math.round(upm * 0.45);
-        const clampTop = Math.round(upm * 0.02);
-        const clampBottom = Math.round(upm * 0.98);
-
-        let safeScale = exportScaleFactor;
-        if (exportScaleFactor > 1.0) {
-          const distTop = anchorY - origBbox.minY;
-          const distBottom = origBbox.maxY - anchorY;
-          if (distTop > 0) safeScale = Math.min(safeScale, (anchorY - clampTop) / distTop);
-          if (distBottom > 0) safeScale = Math.min(safeScale, (clampBottom - anchorY) / distBottom);
-          safeScale = Math.max(1.0, safeScale);
-        }
+        // Same per-glyph clamp as the main glyph loop (see
+        // computeGlyphSafeScale).
+        const safeScale = computeGlyphSafeScale(origBbox, upm, exportScaleFactor);
 
         glyphContours = transformContours(glyphContours, (p) => ({
           x: Math.round(anchorX + (p.x - anchorX) * safeScale),
@@ -907,6 +874,31 @@ export function compileFont(
     });
     totalAdvanceWidth += advWidth;
     countedAdvanceGlyphs += 1;
+  }
+
+  // Scale a saved palt/vpal list with each glyph's own safeScale.
+  // The list was derived from the unscaled outline, and the outline
+  // was scaled above with computeGlyphSafeScale; using the full export
+  // scale here would describe a wider outline than the one written.
+  // A glyph whose original bounding box is unknown (not in this
+  // project) falls back to the full export scale, as before.
+  if (paltListWasStored) {
+    paltItems = paltItems.map((item) => {
+      const bbox = originalBboxByUnicode.get(item.unicode);
+      const glyphScale = bbox
+        ? computeGlyphSafeScale(bbox, upm, exportScaleFactor)
+        : exportScaleFactor;
+      return scaleStoredProportionalMetric(item, glyphScale);
+    });
+  }
+  if (vpalListWasStored) {
+    vpalItems = vpalItems.map((item) => {
+      const bbox = originalBboxByUnicode.get(item.unicode);
+      const glyphScale = bbox
+        ? computeGlyphSafeScale(bbox, upm, exportScaleFactor)
+        : exportScaleFactor;
+      return scaleStoredProportionalMetric(item, glyphScale);
+    });
   }
 
   // Horizontal metrics from the actual outlines (OpenType spec: the
@@ -1257,7 +1249,9 @@ export function compileFont(
   const asc = safeAscender;
   const desc = safeDescender;
   const lineGap =
-    typeof project.metadata.lineGap === 'number' && Number.isFinite(project.metadata.lineGap)
+    typeof project.metadata.lineGap === 'number' &&
+    Number.isFinite(project.metadata.lineGap) &&
+    project.metadata.lineGap >= 0
       ? Math.round(project.metadata.lineGap)
       : 0;
 
@@ -1297,12 +1291,19 @@ export function compileFont(
       : lineGap;
   // Cap height (0.7 em) and x height (0.5 em) fall back to UPM-scaled
   // values, matching resolveCanvasMetrics, instead of fixed 700 / 500.
+  // Only a positive value is written as-is, as on screen: 0 or a
+  // negative cap/x height would otherwise be written into OS/2 while
+  // the canvas shows the fallback.
   font.tables.os2.sCapHeight =
-    typeof project.metadata.capHeight === 'number' && Number.isFinite(project.metadata.capHeight)
+    typeof project.metadata.capHeight === 'number' &&
+    Number.isFinite(project.metadata.capHeight) &&
+    project.metadata.capHeight > 0
       ? Math.round(project.metadata.capHeight)
       : Math.round(upm * 0.7);
   font.tables.os2.sxHeight =
-    typeof project.metadata.xHeight === 'number' && Number.isFinite(project.metadata.xHeight)
+    typeof project.metadata.xHeight === 'number' &&
+    Number.isFinite(project.metadata.xHeight) &&
+    project.metadata.xHeight > 0
       ? Math.round(project.metadata.xHeight)
       : Math.round(upm * 0.5);
   // bit 7 (0x0080) = USE_TYPO_METRICS (essential for Windows DirectWrite/AviUtl2/GDI consistent line metrics)
@@ -1345,12 +1346,34 @@ export function compileFont(
   font.tables.hhea.caretSlopeRun = 0;
   font.tables.hhea.caretOffset = 0;
 
+  // Vertical advance and origin, resolved here so the uniqueID hash
+  // below (and the GPOS / vmtx section later) use the same values.
+  const configuredVertAdvance = featureConfig?.verticalWriting?.defaultVertAdvance;
+  const defaultVertAdvance =
+    typeof configuredVertAdvance === 'number' &&
+    Number.isFinite(configuredVertAdvance) &&
+    configuredVertAdvance > 0
+      ? Math.round(configuredVertAdvance)
+      : upm;
+  const configuredVertOriginY = featureConfig?.verticalWriting?.vertOriginY;
+  const vertOriginY =
+    typeof configuredVertOriginY === 'number' && Number.isFinite(configuredVertOriginY)
+      ? Math.round(configuredVertOriginY)
+      : safeAscender;
+
   // Deterministic uniqueID: a content hash (version, UPM, glyph count,
   // advances, outlines, kerning) instead of Date.now(), so the same
   // project content always produces the same value and repeated exports
-  // are byte-identical in the name table.
+  // are byte-identical in the name table. Every setting that changes
+  // the written font is part of the hash: the palt/vpal lists (GPOS),
+  // the OS/2 / hhea / vhea metrics, the weight and width classes, the
+  // vertical advance and origin, and the GSUB substitution and ligature
+  // rules. Without them, two exports differing only in one of those
+  // settings would share a uniqueID.
   const versionMatch = /(\d+(?:\.\d+)?)/.exec(project.metadata.version || '');
   const uniqueIdVersion = versionMatch ? versionMatch[1] : '1.000';
+  const os2ForHash = font.tables.os2 as unknown as Record<string, unknown>;
+  const hheaForHash = font.tables.hhea as unknown as Record<string, unknown>;
   const contentHash = fnv1aHex(
     [
       project.metadata.version || 'Version 1.000',
@@ -1369,6 +1392,52 @@ export function compileFont(
       ...Object.entries(configuredKerning)
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([key, value]) => `${key}=${value}`),
+      // palt / vpal lists (GPOS SinglePos values).
+      ...[...paltItems]
+        .sort((a, b) => a.unicode - b.unicode)
+        .map(
+          (p) =>
+            `palt:${p.unicode}:${p.proportionalAdvance}:${p.xPlacement}:${p.enabled ? 1 : 0}`
+        ),
+      ...[...vpalItems]
+        .sort((a, b) => a.unicode - b.unicode)
+        .map(
+          (v) =>
+            `vpal:${v.unicode}:${v.proportionalAdvance}:${v.yPlacement}:${v.enabled ? 1 : 0}`
+        ),
+      // OS/2, hhea and vertical metrics that the tables carry.
+      [
+        'metrics',
+        String(os2ForHash.sTypoAscender),
+        String(os2ForHash.sTypoDescender),
+        String(os2ForHash.sTypoLineGap),
+        String(os2ForHash.sCapHeight),
+        String(os2ForHash.sxHeight),
+        String(os2ForHash.usWinAscent),
+        String(os2ForHash.usWinDescent),
+        String(os2ForHash.usWeightClass),
+        String(os2ForHash.usWidthClass),
+        String(hheaForHash.ascender),
+        String(hheaForHash.descender),
+        String(hheaForHash.lineGap),
+        String(defaultVertAdvance),
+        String(vertOriginY),
+      ].join(':'),
+      // GSUB rules: enabled ligatures and vertical substitutions.
+      ...[...(featureConfig?.ligatures || [])]
+        .filter((ligature) => ligature.enabled && ligature.inputChars.length >= 2)
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .map(
+          (ligature) =>
+            `liga:${ligature.type}:${ligature.inputChars.join('+')}:${ligature.substituteUnicode}`
+        ),
+      ...[...(featureConfig?.verticalWriting?.substitutions || [])]
+        .filter((sub) => sub.enabled)
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .map(
+          (sub) =>
+            `vert:${sub.sourceUnicode}:${sub.vertUnicode}:${sub.xOffset ?? 0}:${sub.yOffset ?? 0}:${sub.vertAdvanceHeight ?? 0}`
+        ),
     ].join('|')
   );
 
@@ -1768,24 +1837,16 @@ export function compileFont(
     value: pair.value,
   }));
 
-  const configuredVertAdvance = featureConfig?.verticalWriting?.defaultVertAdvance;
-  const defaultVertAdvance =
-    typeof configuredVertAdvance === 'number' &&
-    Number.isFinite(configuredVertAdvance) &&
-    configuredVertAdvance > 0
-      ? Math.round(configuredVertAdvance)
-      : upm;
-  const configuredVertOriginY = featureConfig?.verticalWriting?.vertOriginY;
-  const vertOriginY =
-    typeof configuredVertOriginY === 'number' && Number.isFinite(configuredVertOriginY)
-      ? Math.round(configuredVertOriginY)
-      : safeAscender;
-
   const vpalEntries: GposVpalEntry[] = [];
   if (verticalWritingEnabled && vpalEnabled && vpalItems.length > 0) {
     const padding = Math.round(
       upm * (Math.max(0, Math.min(25, opticalSideBearingPercent)) / 100)
     );
+    // The top side bearing below comes from the scaled outline, so
+    // the optical padding must be scaled by the same factor: with
+    // unscaled padding the vertical position would sit one (scale-1)
+    // share of the padding away from the intended margin.
+    const scaledPadding = Math.round(padding * exportScaleFactor);
     for (const v of vpalItems) {
       if (!v.enabled) continue;
       const glyphIndex = glyphIndexByUnicode.get(v.unicode);
@@ -1803,7 +1864,7 @@ export function compileFont(
           const bbox = glyph.getBoundingBox();
           if (Number.isFinite(bbox.y2)) {
             const topSideBearing = vertOriginY - Math.round(bbox.y2);
-            yPlacement = Math.round(topSideBearing - padding);
+            yPlacement = Math.round(topSideBearing - scaledPadding);
           }
         } catch {
           // Keep yPlacement 0 if bbox fails

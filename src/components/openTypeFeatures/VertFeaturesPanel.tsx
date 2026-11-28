@@ -12,6 +12,8 @@ import { findVertPresetInfo, safeFromCodePoint } from './openTypePresets';
 interface VertFeaturesPanelProps {
   verticalWriting: OpenTypeFeaturesConfig['verticalWriting'];
   existingUnicodes?: Set<number>;
+  /** Project UPM, used for the vertOriginY fallback (0.8 x UPM). */
+  unitsPerEm?: number;
   themeClasses: ThemeClasses;
   onAutoDetectVerticalGlyphs: () => void;
   onToggleVerticalWriting: () => void;
@@ -26,6 +28,7 @@ interface VertFeaturesPanelProps {
 export const VertFeaturesPanel: React.FC<VertFeaturesPanelProps> = ({
   verticalWriting,
   existingUnicodes,
+  unitsPerEm,
   themeClasses,
   onAutoDetectVerticalGlyphs,
   onToggleVerticalWriting,
@@ -37,10 +40,16 @@ export const VertFeaturesPanel: React.FC<VertFeaturesPanelProps> = ({
     typeof verticalWriting?.defaultVertAdvance === 'number' && Number.isFinite(verticalWriting.defaultVertAdvance)
       ? verticalWriting.defaultVertAdvance
       : 1000;
+  // An unset vertOriginY falls back to 0.8 x UPM, the same value the
+  // compiler writes as VORG when it is unset (safeAscender), not 880.
   const vertOriginY =
     typeof verticalWriting?.vertOriginY === 'number' && Number.isFinite(verticalWriting.vertOriginY)
       ? verticalWriting.vertOriginY
-      : 880;
+      : Math.round(
+          (typeof unitsPerEm === 'number' && Number.isFinite(unitsPerEm) && unitsPerEm > 0
+            ? unitsPerEm
+            : 1000) * 0.8
+        );
   const substitutions = verticalWriting?.substitutions ?? [];
 
   return (

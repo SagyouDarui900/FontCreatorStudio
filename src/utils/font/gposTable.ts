@@ -286,7 +286,9 @@ function buildVpalSinglePosLookup(
  * Build a GPOS table (version 1.0) with `palt` and, when any kana glyph
  * has a non-zero adjustment, `pkna` features, plus a `kern` feature
  * carrying the given kerning pairs as a PairPos lookup. Each palt/pkna
- * feature uses one SinglePos lookup. Entries with a zero xAdvance are
+ * feature uses one SinglePos lookup. Kana glyphs appear in `pkna`
+ * only, never in `palt`, so enabling both features tightens kana
+ * exactly once. Entries with a zero xAdvance are
  * dropped; when no entry and no kern pair remain, null is returned and
  * no GPOS table is written.
  *
@@ -347,7 +349,14 @@ export function buildGposTableBytes(
 
   if (sorted.length === 0 && sortedKern.length === 0 && sortedVpal.length === 0) return null;
 
-  const paltEntries = sorted;
+  // Kana glyphs live in `pkna` only, not in `palt`: writing the same
+  // xAdvance into both lookups would tighten kana twice wherever both
+  // features are on (including this app's own preview, which enables
+  // "palt" 1, "pkna" 1 together). Non-kana glyphs stay in `palt`.
+  const paltEntries = sorted.filter((e) => {
+    const unicode = glyphUnicodes.get(e.glyphIndex);
+    return !(typeof unicode === 'number' && isKanaUnicode(unicode));
+  });
   const pknaEntries = sorted.filter((e) => {
     const unicode = glyphUnicodes.get(e.glyphIndex);
     return typeof unicode === 'number' && isKanaUnicode(unicode);
