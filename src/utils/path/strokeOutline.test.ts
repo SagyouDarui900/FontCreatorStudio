@@ -77,3 +77,32 @@ describe('strokePointsToOutline - extended preset fields', () => {
     );
   });
 });
+
+describe('L10 start-cap sharp threshold matches the end cap (2.5)', () => {
+  it('gives a preset-less stroke the same sharp start tip as a preset stroke when the start half-width is between 2.0 and 2.5', () => {
+    // Slow horizontal stroke, width 7: the start half-width lands at
+    // about 2.14, inside the (2.0, 2.5] band where the old preset-less
+    // threshold (2.0) produced a round cap while the preset path
+    // (2.5) produced a sharp tip.
+    const pts: StrokePoint[] = [0, 1, 2, 3].map((i) => ({
+      x: 100 + i * 30,
+      y: 100,
+      pressure: 0.5,
+      time: i * 500,
+      pointerType: 'mouse' as const,
+    }));
+    const noPreset = strokePointsToOutline(pts, 7, 'brush', true, 'off', null, 0);
+    const withPreset = strokePointsToOutline(pts, 7, 'brush', true, 'off', null, 0, {
+      customPreset: {},
+    });
+    expect(noPreset.nodes.map((n) => [n.x, n.y])).toEqual(
+      withPreset.nodes.map((n) => [n.x, n.y])
+    );
+    // Sharp tip: the leftmost point is the tip, about 2.46 past the
+    // stroke start (startHalfW 2.14 * 1.15), not the round-cap edge.
+    const minX = Math.min(...noPreset.nodes.map((n) => n.x));
+    expect(minX).toBeCloseTo(97.54, 1);
+    const tip = noPreset.nodes.find((n) => n.x === minX);
+    expect(tip?.y).toBeCloseTo(100, 0);
+  });
+});
