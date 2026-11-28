@@ -214,7 +214,7 @@ export const BatchRadicalModal: React.FC<BatchRadicalModalProps> = ({
             className={`w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-hidden ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
           />
           <p className={`text-[10px] mt-1 ${themeClasses.textMuted}`}>
-            ※対象部首を含む標準漢字リストに加えて、入力した文字も選択候補に追加されます
+            ※主部首が対象部首の標準漢字リストに加えて、入力した文字も選択候補に追加されます
           </p>
         </ModalSection>
 

@@ -802,7 +802,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  ? 'bg-emerald-800 hover:bg-emerald-900 text-white active:scale-[0.99]'
  : 'bg-emerald-700 hover:bg-emerald-600 text-white active:scale-[0.99]'
  }`}
- title={`部首「${radical.name}」をこの部首の漢字 ${radical.kanjiList.length} 文字すべてに一括配置（既存文字は輪郭を追加合成）`}
+ title={`部首「${radical.name}」を主部首とする漢字 ${radical.kanjiList.length} 文字すべてに一括配置（既存文字は輪郭を追加合成）`}
  >
  <BookmarkPlus className="w-3.5 h-3.5" />
  <span>全 {radical.kanjiList.length} 文字に部首を一括配置</span>
