@@ -136,7 +136,7 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
                 {scaleGlyphsOnResize
                   ? `現在の倍率: ×${(
                       (formData.unitsPerEm ?? 1000) / (project.metadata.unitsPerEm || 1000)
-                    ).toFixed(3)} （全頂点・ベジェ制御点ハンドル・送り幅を比例変換）`
+                    ).toFixed(3)} （全頂点・ベジェ制御点ハンドル・送り幅・ベクター輪郭の控え・メトリクス・カーニング・palt/vpal・IVS異体字を比例変換）`
                   : 'チェックOFF: 既存グリフの座標・サイズは維持し、外枠キャンバス領域（余白）のみを変更します'}
               </div>
             </div>

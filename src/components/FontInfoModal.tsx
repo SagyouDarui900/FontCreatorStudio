@@ -16,6 +16,13 @@ import {
 } from 'lucide-react';
 import { FontMetadata, FontProject, GlyphData } from '../types';
 import { DEFAULT_ASCENDER } from '../utils/font/constants';
+import {
+  scaleGlyphForUpm,
+  scaleIvsVariantForUpm,
+  scaleKerningForUpm,
+  scaleMetadataForUpm,
+  scaleOpenTypeFeaturesForUpm,
+} from '../utils/font/upmScaling';
 import { inferWeightClassFromStyleName } from '../utils/font';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
 import { exportProjectJsonFile } from '../utils/storageManager';
@@ -37,6 +44,8 @@ interface FontInfoModalProps {
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   /** Commit history for one glyph (target unicode) before UPM scaling. */
   commitHistory?: (targetUnicode?: number) => void;
+  /** Commit history for a batch of glyphs (and IVS variants) before UPM scaling. */
+  commitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
   /** Commit project-level config history before metadata changes. */
   commitProjectHistory?: () => void;
 }
@@ -73,6 +82,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
   theme,
   onShowToast,
   commitHistory,
+  commitBatchHistory,
   commitProjectHistory,
 }) => {
   const [activeTab, setActiveTab] = useState<ModalTab>('info');
@@ -211,14 +221,24 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
     }
   };
 
+  // M3: UPM-proportional values are scaled in one place
+  // (scaleMetadataForUpm in utils/font/upmScaling.ts): ascender,
+  // descender, capHeight, xHeight, lineGap and the typo/win metrics.
+  // The form keeps the scaled values, so handleSubmit must not scale
+  // the metadata again.
   const handleUpmChange = (newUpmVal: number) => {
     const oldVal = formData.unitsPerEm || 1000;
     const ratio = newUpmVal > 0 && oldVal > 0 ? newUpmVal / oldVal : 1;
     setFormData((prev) => ({
-      ...prev,
+      ...scaleMetadataForUpm(
+        {
+          ...prev,
+          ascender: prev.ascender ?? DEFAULT_ASCENDER,
+          descender: prev.descender ?? -200,
+        },
+        ratio
+      ),
       unitsPerEm: newUpmVal,
-      ascender: Math.round((prev.ascender ?? DEFAULT_ASCENDER) * ratio),
-      descender: Math.round((prev.descender ?? -200) * ratio),
     }));
   };
 
@@ -230,47 +250,55 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
     const scale = shouldScale ? newUpm / oldUpm : 1;
 
     // Metadata changes are undoable via the project-level history.
-    // When UPM scaling rewrites every glyph's coordinates, register
-    // history for every glyph first so each one can be undone.
+    // H4: the project entry is committed first, then one glyph entry per
+    // scaled glyph (and IVS variant). The glyph entries therefore carry
+    // newer sequence numbers, and handleUndo undoes them before the
+    // project entry, so Undo never restores the old UPM while scaled
+    // contours are still in place.
     commitProjectHistory?.();
     if (shouldScale) {
-      for (const key of Object.keys(project.glyphs || {})) {
-        commitHistory?.(Number(key));
+      const glyphKeys = Object.keys(project.glyphs || {}).map(Number);
+      const ivsKeys = Object.keys(project.ivsVariants || {});
+      if (commitBatchHistory) {
+        commitBatchHistory(glyphKeys, ivsKeys);
+      } else {
+        for (const key of glyphKeys) {
+          commitHistory?.(key);
+        }
       }
     }
 
     setProject((prev) => {
-      const updatedGlyphs: Record<number, any> = {};
+      if (!shouldScale) {
+        return {
+          ...prev,
+          metadata: {
+            ...formData,
+          },
+          updatedAt: Date.now(),
+        };
+      }
 
+      const updatedGlyphs: Record<number, GlyphData> = {};
       for (const [key, rawG] of Object.entries(prev.glyphs || {})) {
         const unicode = Number(key);
         const g = rawG as GlyphData;
         if (!g) continue;
-
-        if (shouldScale) {
-          updatedGlyphs[unicode] = {
-            ...g,
-            advanceWidth: Math.round((g.advanceWidth || oldUpm) * scale),
-            lsb: g.lsb !== undefined ? Math.round(g.lsb * scale) : undefined,
-            contours: (g.contours || []).map((c: any) => ({
-              ...c,
-              nodes: (c.nodes || []).map((n: any) => ({
-                ...n,
-                x: Math.round(n.x * scale),
-                y: Math.round(n.y * scale),
-                handleIn: n.handleIn
-                  ? { x: Math.round(n.handleIn.x * scale), y: Math.round(n.handleIn.y * scale) }
-                  : null,
-                handleOut: n.handleOut
-                  ? { x: Math.round(n.handleOut.x * scale), y: Math.round(n.handleOut.y * scale) }
-                  : null,
-              })),
-            })),
-          };
-        } else {
-          updatedGlyphs[unicode] = g;
-        }
+        updatedGlyphs[unicode] = scaleGlyphForUpm(g, scale, oldUpm);
       }
+
+      // M3: scale the same ratio through the values handleSubmit used to
+      // leave behind: IVS variant glyphs, kerning amounts and the
+      // OpenType vertical / custom-kerning / palt / vpal values. The
+      // metadata itself is already scaled in formData by handleUpmChange.
+      const updatedIvsVariants = prev.ivsVariants
+        ? Object.fromEntries(
+            Object.entries(prev.ivsVariants).map(([key, variant]) => [
+              key,
+              scaleIvsVariantForUpm(variant, scale, oldUpm),
+            ])
+          )
+        : undefined;
 
       return {
         ...prev,
@@ -278,13 +306,16 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
           ...formData,
         },
         glyphs: updatedGlyphs,
+        ...(updatedIvsVariants !== undefined ? { ivsVariants: updatedIvsVariants } : {}),
+        kerning: scaleKerningForUpm(prev.kerning, scale),
+        openTypeFeatures: scaleOpenTypeFeaturesForUpm(prev.openTypeFeatures, scale),
         updatedAt: Date.now(),
       };
     });
 
     if (onShowToast) {
       if (shouldScale) {
-        onShowToast(`UPM（キャンバスサイズ ${newUpm}）を保存し、既存輪郭を比率に合わせて自動拡大縮小しました`, 'success');
+        onShowToast(`UPM（キャンバスサイズ ${newUpm}）を保存し、既存輪郭・メトリクス・カーニング・IVS異体字を比率に合わせて自動拡大縮小しました`, 'success');
       } else if (oldUpm !== newUpm) {
         onShowToast(`UPM（キャンバスサイズ ${newUpm}）を変更しました（既存輪郭の座標は維持）`, 'success');
       } else {
