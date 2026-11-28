@@ -52,7 +52,7 @@ export interface ProjectContextType {
   handleUndo: () => void;
   handleRedo: () => void;
   commitHistory: (targetUnicode?: number) => void;
-  commitBatchHistory: (targetUnicodes: number[]) => void;
+  commitBatchHistory: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
   commitProjectHistory: () => void;
   discardLastHistoryEntry: (expectedContours?: PathContour[], targetUnicode?: number) => boolean;
   clearHistory: () => void;
