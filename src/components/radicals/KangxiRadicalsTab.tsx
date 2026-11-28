@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Search, Sparkles, Layers } from 'lucide-react';
 import { KANJI_RADICALS } from '../../data/kanjiRadicals';
 import { KANGXI_214_RADICALS, KangxiRadicalFullEntry } from '../../data/kangxi214Radicals';
+import { toHiragana } from '../../utils/kana';
 import {
   FontStyleOption,
   getOrExtractRadicalContours,
@@ -24,6 +25,34 @@ interface KangxiRadicalsTabProps {
   showNotice: (msg: string) => void;
   /** Baseline Y in screen coordinates. Extracted contours never extend below it. */
   baselineY?: number;
+}
+
+/**
+ * Does one Kangxi radical match a normalized (trimmed, lowercased)
+ * search query? The radical character, its variant forms, name,
+ * reading and kanji list are compared after hiragana normalization,
+ * the same comparison the character list tab and the radical database
+ * search use, so a hiragana query such as 'すい' finds the katakana
+ * reading 'スイ' (M28).
+ */
+export function matchesKangxiRadical(
+  item: Pick<
+    KangxiRadicalFullEntry,
+    'char' | 'displayChar' | 'altChars' | 'name' | 'reading' | 'kanjiList'
+  >,
+  normalizedQuery: string
+): boolean {
+  if (!normalizedQuery) return true;
+  const q = toHiragana(normalizedQuery);
+  const haystacks = [
+    item.char,
+    item.displayChar,
+    ...(item.altChars ?? []),
+    item.name,
+    item.reading,
+    ...(item.kanjiList ?? []),
+  ];
+  return haystacks.some((text) => toHiragana(text.toLowerCase()).includes(q));
 }
 
 const CATEGORY_ITEMS: { id: string; label: string }[] = [
@@ -81,16 +110,9 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = ({
           return false;
         }
       }
-      // Search query filter
-      if (q) {
-        const matchChar = item.char.includes(q) || item.displayChar.includes(q);
-        const matchName = item.name.toLowerCase().includes(q);
-        const matchReading = item.reading.toLowerCase().includes(q);
-        const matchAlt = item.altChars?.some((a) => a.includes(q));
-        const matchKanji = item.kanjiList?.some((k) => k.includes(q));
-        if (!matchChar && !matchName && !matchReading && !matchAlt && !matchKanji) {
-          return false;
-        }
+      // Search query filter (hiragana-normalized, see matchesKangxiRadical).
+      if (q && !matchesKangxiRadical(item, q)) {
+        return false;
       }
       return true;
     });

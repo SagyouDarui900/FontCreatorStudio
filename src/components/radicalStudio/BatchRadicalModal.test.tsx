@@ -1,6 +1,30 @@
-import { describe, it, expect } from 'vitest';
-import { getDefaultBatchSelection } from './BatchRadicalModal';
+// @vitest-environment jsdom
+import React from 'react';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { describe, it, expect, vi } from 'vitest';
+import { BatchRadicalModal, getDefaultBatchSelection } from './BatchRadicalModal';
 import { GlyphData } from '../../types';
+
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+function render(node: React.ReactElement) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root: Root = createRoot(container);
+  act(() => {
+    root.render(node);
+  });
+  return {
+    container,
+    cleanup: () => {
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
+    },
+  };
+}
 
 function makeGlyph(char: string, contourCount: number): GlyphData {
   return {
@@ -43,5 +67,30 @@ describe('getDefaultBatchSelection', () => {
       [ '洋'.codePointAt(0)! ]: makeGlyph('洋', 1),
     };
     expect(getDefaultBatchSelection(['海', '洋'], allGlyphs)).toEqual([]);
+  });
+});
+
+describe('BatchRadicalModal default selection notice (L18)', () => {
+  it('states that only up to 30 undrawn kanji are selected by default', () => {
+    const { container, cleanup } = render(
+      <BatchRadicalModal
+        isOpen
+        onClose={vi.fn()}
+        radicalName="さんずい"
+        sourceContours={[]}
+        defaultKanjiList={['海', '洋', '泳']}
+        allGlyphs={{}}
+        onBatchInsert={vi.fn()}
+        theme="light"
+      />
+    );
+    try {
+      expect(container.textContent).toContain(
+        '既定では未作成の最大30字だけが選ばれています。「全選択」で候補の全文字を選べます。'
+      );
+      expect(container.textContent).toContain('全選択');
+    } finally {
+      cleanup();
+    }
   });
 });

@@ -677,7 +677,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
 
                     <div>
                       <label className="text-[10.5px] font-bold block mb-1 text-stone-600 dark:text-stone-300">
-                        「{activePart?.name || '部首'}」を含む漢字から選択:
+                        「{activePart?.name || '部首'}」を主部首とする漢字から選択:
                       </label>
                       <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto p-1.5 rounded-lg border bg-stone-50 dark:bg-[#0c140e] border-stone-200 dark:border-stone-800">
                         {relatedKanjiList.map((kanji, idx) => (
@@ -840,7 +840,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
 
             <div>
               <label className="text-[10.5px] font-bold block mb-1 text-stone-600 dark:text-stone-300">
-                「{activePart?.name || '部首'}」を含む漢字から選択:
+                「{activePart?.name || '部首'}」を主部首とする漢字から選択:
               </label>
               <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto p-1.5 rounded-lg border bg-stone-50 dark:bg-[#0c140e] border-stone-200 dark:border-stone-800">
                 {relatedKanjiList.map((kanji, idx) => (

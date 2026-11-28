@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { FontProject, GlyphData } from '../../types';
 import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTables';
+import { isGlyphCompleted } from '../../utils/glyphCompletion';
 import { STORAGE_KEYS, getStorageItem, setStorageItem } from '../../utils/storageKeys';
 import { GridDensity } from './types';
 
@@ -23,14 +24,93 @@ const CATEGORY_COUNT_MAP: Record<string, number> = (() => {
 const formatCategoryCount = (id: string): string =>
   `${(CATEGORY_COUNT_MAP[id] ?? 0).toLocaleString()}字`;
 
-export const isGlyphCompleted = (g?: GlyphData | null): boolean => {
-  if (!g) return false;
-  const hasVector = Array.isArray(g.contours) && g.contours.length > 0;
-  if (hasVector) return true;
-  return Boolean(
-    g.pixelData && Array.isArray(g.pixelData.data) && g.pixelData.data.some((d) => d === 1)
-  );
-};
+/**
+ * Category groups for the creation grid sidebar, as pure data so the
+ * ligature category (and every other category) can be tested without
+ * rendering the hook.
+ */
+export function buildCategoryGroups(modifiedCount: number) {
+  return [
+    {
+      groupName: '作成状況',
+      items: [
+        { id: 'modified', name: '作成済み文字', count: `${modifiedCount.toLocaleString()}字` },
+      ],
+    },
+    {
+      groupName: 'かな',
+      items: [
+        { id: 'hiragana', name: 'ひらがな', count: formatCategoryCount('hiragana') },
+        { id: 'katakana', name: 'カタカナ', count: formatCategoryCount('katakana') },
+      ],
+    },
+    {
+      groupName: '英数・記号',
+      items: [
+        { id: 'basic_latin_alnum', name: '半角英数', count: formatCategoryCount('basic_latin_alnum') },
+        { id: 'ascii_symbols', name: '半角記号', count: formatCategoryCount('ascii_symbols') },
+        { id: 'fullwidth_alnum', name: '全角英数', count: formatCategoryCount('fullwidth_alnum') },
+        { id: 'symbols', name: '和文約物・全角記号', count: formatCategoryCount('symbols') },
+        { id: 'vertical_forms', name: '縦書き約物・記号', count: formatCategoryCount('vertical_forms') },
+        { id: 'ligature_forms', name: '合字・リガチャー', count: formatCategoryCount('ligature_forms') },
+      ],
+    },
+    {
+      groupName: '小学校配当漢字 (教育漢字)',
+      items: [
+        { id: 'grade1', name: '小学1年漢字', count: formatCategoryCount('grade1') },
+        { id: 'grade2', name: '小学2年漢字', count: formatCategoryCount('grade2') },
+        { id: 'grade3', name: '小学3年漢字', count: formatCategoryCount('grade3') },
+        { id: 'grade4', name: '小学4年漢字', count: formatCategoryCount('grade4') },
+        { id: 'grade5', name: '小学5年漢字', count: formatCategoryCount('grade5') },
+        { id: 'grade6', name: '小学6年漢字', count: formatCategoryCount('grade6') },
+      ],
+    },
+    {
+      groupName: '常用・JIS水準漢字',
+      items: [
+        { id: 'jouyou', name: '常用漢字', count: formatCategoryCount('jouyou') },
+        { id: 'jis_1', name: 'JIS第1水準漢字', count: formatCategoryCount('jis_1') },
+        { id: 'jis_2', name: 'JIS第2水準漢字', count: formatCategoryCount('jis_2') },
+        { id: 'jis_3', name: 'JIS第3水準漢字', count: formatCategoryCount('jis_3') },
+        { id: 'jis_4', name: 'JIS第4水準漢字', count: formatCategoryCount('jis_4') },
+      ],
+    },
+    {
+      groupName: 'その他',
+      items: [
+        { id: 'halfwidth', name: '半角カタカナ', count: formatCategoryCount('halfwidth') },
+        { id: 'gaiji', name: '外字 (私用領域)', count: formatCategoryCount('gaiji') },
+      ],
+    },
+  ];
+}
+
+/** Quick category tabs shown above the creation grid. */
+export function buildQuickCategoryTabs(modifiedCount: number) {
+  return [
+    { id: 'modified', label: `作成済 (${modifiedCount})` },
+    { id: 'hiragana', label: 'ひらがな' },
+    { id: 'katakana', label: 'カタカナ' },
+    { id: 'basic_latin_alnum', label: '半角英数' },
+    { id: 'symbols', label: '記号' },
+    { id: 'vertical_forms', label: '縦書記号' },
+    { id: 'ligature_forms', label: '合字' },
+    { id: 'grade1', label: '小1' },
+    { id: 'grade2', label: '小2' },
+    { id: 'grade3', label: '小3' },
+    { id: 'grade4', label: '小4' },
+    { id: 'grade5', label: '小5' },
+    { id: 'grade6', label: '小6' },
+    { id: 'jouyou', label: '常用' },
+    { id: 'jis_1', label: 'JIS第1' },
+    { id: 'jis_2', label: 'JIS第2' },
+    { id: 'jis_3', label: 'JIS第3' },
+    { id: 'jis_4', label: 'JIS第4' },
+    { id: 'halfwidth', label: '半角カナ' },
+    { id: 'gaiji', label: '外字' },
+  ];
+}
 
 const getDefaultSidebarWidth = () => {
   if (typeof window !== 'undefined' && window.innerWidth >= 1280) {
@@ -339,59 +419,10 @@ export function useGlyphGridFilter({
 
   const modifiedCount = completedSet.size;
 
-  const categoryGroups = useMemo(() => [
-    {
-      groupName: '作成状況',
-      items: [
-        { id: 'modified', name: '作成済み文字', count: `${modifiedCount.toLocaleString()}字` },
-      ],
-    },
-    {
-      groupName: 'かな',
-      items: [
-        { id: 'hiragana', name: 'ひらがな', count: formatCategoryCount('hiragana') },
-        { id: 'katakana', name: 'カタカナ', count: formatCategoryCount('katakana') },
-      ],
-    },
-    {
-      groupName: '英数・記号',
-      items: [
-        { id: 'basic_latin_alnum', name: '半角英数', count: formatCategoryCount('basic_latin_alnum') },
-        { id: 'ascii_symbols', name: '半角記号', count: formatCategoryCount('ascii_symbols') },
-        { id: 'fullwidth_alnum', name: '全角英数', count: formatCategoryCount('fullwidth_alnum') },
-        { id: 'symbols', name: '和文約物・全角記号', count: formatCategoryCount('symbols') },
-        { id: 'vertical_forms', name: '縦書き約物・記号', count: formatCategoryCount('vertical_forms') },
-      ],
-    },
-    {
-      groupName: '小学校配当漢字 (教育漢字)',
-      items: [
-        { id: 'grade1', name: '小学1年漢字', count: formatCategoryCount('grade1') },
-        { id: 'grade2', name: '小学2年漢字', count: formatCategoryCount('grade2') },
-        { id: 'grade3', name: '小学3年漢字', count: formatCategoryCount('grade3') },
-        { id: 'grade4', name: '小学4年漢字', count: formatCategoryCount('grade4') },
-        { id: 'grade5', name: '小学5年漢字', count: formatCategoryCount('grade5') },
-        { id: 'grade6', name: '小学6年漢字', count: formatCategoryCount('grade6') },
-      ],
-    },
-    {
-      groupName: '常用・JIS水準漢字',
-      items: [
-        { id: 'jouyou', name: '常用漢字', count: formatCategoryCount('jouyou') },
-        { id: 'jis_1', name: 'JIS第1水準漢字', count: formatCategoryCount('jis_1') },
-        { id: 'jis_2', name: 'JIS第2水準漢字', count: formatCategoryCount('jis_2') },
-        { id: 'jis_3', name: 'JIS第3水準漢字', count: formatCategoryCount('jis_3') },
-        { id: 'jis_4', name: 'JIS第4水準漢字', count: formatCategoryCount('jis_4') },
-      ],
-    },
-    {
-      groupName: 'その他',
-      items: [
-        { id: 'halfwidth', name: '半角カタカナ', count: formatCategoryCount('halfwidth') },
-        { id: 'gaiji', name: '外字 (私用領域)', count: formatCategoryCount('gaiji') },
-      ],
-    },
-  ], [modifiedCount]);
+  const categoryGroups = useMemo(
+    () => buildCategoryGroups(modifiedCount),
+    [modifiedCount]
+  );
 
   const activeCategoryDisplayName = useMemo(() => {
     if (activeCategoryId === 'modified') {
@@ -406,6 +437,7 @@ export function useGlyphGridFilter({
     if (found.id === 'fullwidth_alnum') return `全角英数 (${formatCategoryCount('fullwidth_alnum')})`;
     if (found.id === 'symbols') return `和文約物・記号 (${formatCategoryCount('symbols')})`;
     if (found.id === 'vertical_forms') return `縦書き約物 (${formatCategoryCount('vertical_forms')})`;
+    if (found.id === 'ligature_forms') return `合字・リガチャー (${formatCategoryCount('ligature_forms')})`;
     if (found.id === 'grade1') return `小学1年漢字 (${formatCategoryCount('grade1')})`;
     if (found.id === 'grade2') return `小学2年漢字 (${formatCategoryCount('grade2')})`;
     if (found.id === 'grade3') return `小学3年漢字 (${formatCategoryCount('grade3')})`;
@@ -422,27 +454,10 @@ export function useGlyphGridFilter({
     return found.name;
   }, [activeCategoryId, modifiedCount]);
 
-  const quickCategoryTabs = useMemo(() => [
-    { id: 'modified', label: `作成済 (${modifiedCount})` },
-    { id: 'hiragana', label: 'ひらがな' },
-    { id: 'katakana', label: 'カタカナ' },
-    { id: 'basic_latin_alnum', label: '半角英数' },
-    { id: 'symbols', label: '記号' },
-    { id: 'vertical_forms', label: '縦書記号' },
-    { id: 'grade1', label: '小1' },
-    { id: 'grade2', label: '小2' },
-    { id: 'grade3', label: '小3' },
-    { id: 'grade4', label: '小4' },
-    { id: 'grade5', label: '小5' },
-    { id: 'grade6', label: '小6' },
-    { id: 'jouyou', label: '常用' },
-    { id: 'jis_1', label: 'JIS第1' },
-    { id: 'jis_2', label: 'JIS第2' },
-    { id: 'jis_3', label: 'JIS第3' },
-    { id: 'jis_4', label: 'JIS第4' },
-    { id: 'halfwidth', label: '半角カナ' },
-    { id: 'gaiji', label: '外字' },
-  ], [modifiedCount]);
+  const quickCategoryTabs = useMemo(
+    () => buildQuickCategoryTabs(modifiedCount),
+    [modifiedCount]
+  );
 
   return {
     activeCategoryId,

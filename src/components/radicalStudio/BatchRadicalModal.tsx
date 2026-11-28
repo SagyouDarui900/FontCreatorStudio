@@ -214,7 +214,7 @@ export const BatchRadicalModal: React.FC<BatchRadicalModalProps> = ({
             className={`w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-hidden ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
           />
           <p className={`text-[10px] mt-1 ${themeClasses.textMuted}`}>
-            ※対象部首を含む標準漢字リストに加えて、入力した文字も選択候補に追加されます
+            ※主部首が対象部首の標準漢字リストに加えて、入力した文字も選択候補に追加されます
           </p>
         </ModalSection>
 
@@ -248,6 +248,9 @@ export const BatchRadicalModal: React.FC<BatchRadicalModalProps> = ({
               全解除
             </button>
           </div>
+          <p className={`text-[10.5px] ${themeClasses.textMuted}`}>
+            既定では未作成の最大30字だけが選ばれています。「全選択」で候補の全文字を選べます。
+          </p>
 
           {/* Candidates Grid */}
           <div className="min-h-[240px] max-h-[45vh] overflow-y-auto">

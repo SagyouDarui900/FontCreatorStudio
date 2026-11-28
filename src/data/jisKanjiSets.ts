@@ -1,6 +1,7 @@
 import { JIS_LEVEL_1_KANJI } from "./jisLevel1";
 import { JIS_LEVEL_2_KANJI } from "./jisLevel2";
 import { GlyphData } from "../types";
+import { isGlyphCompleted } from "../utils/glyphCompletion";
 
 /**
  * 常用漢字 全2,136字 (平成22年内閣告示第2号 完全準拠)
@@ -259,13 +260,12 @@ export function calculateJisProgress(
   const glyphMap = glyphs || {};
 
   // 描画済み文字（輪郭が1つ以上ある、またはピクセルデータがある）のSetを作成
+  // 判定は作成グリッド・文字一覧タブと同じ定義 (src/utils/glyphCompletion.ts)。
   const completedCharSet = new Set<string>();
 
   Object.values(glyphMap).forEach((g) => {
     if (!g) return;
-    const hasVector = Array.isArray(g.contours) && g.contours.length > 0;
-    const hasPixel = !!(g.pixelData && Array.isArray(g.pixelData.data) && g.pixelData.data.some((d) => d === 1));
-    if (hasVector || hasPixel) {
+    if (isGlyphCompleted(g)) {
       if (g.char) {
         completedCharSet.add(g.char);
       } else if (g.unicode) {

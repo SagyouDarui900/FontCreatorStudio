@@ -233,6 +233,59 @@ describe('SliderRow', () => {
     expect(onChange).toHaveBeenCalledWith(60);
     cleanup();
   });
+
+  it('clamps the number input to the slider range by default (L19)', () => {
+    const onChange = vi.fn();
+    const { container, cleanup } = render(
+      <SliderRow
+        label="カーニング変位値"
+        value={-400}
+        min={-300}
+        max={150}
+        onChange={onChange}
+        showNumberInput
+      />
+    );
+    const nativeValueSetter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value'
+    )?.set as (this: HTMLInputElement, value: string) => void;
+    const numberInput = container.querySelector('input[type="number"]') as HTMLInputElement;
+    act(() => {
+      nativeValueSetter.call(numberInput, '-350');
+      numberInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(onChange).toHaveBeenCalledWith(-300);
+    cleanup();
+  });
+
+  it('keeps an out-of-range value in the number input when allowed (L19)', () => {
+    const onChange = vi.fn();
+    const { container, cleanup } = render(
+      <SliderRow
+        label="カーニング変位値"
+        value={-400}
+        min={-300}
+        max={150}
+        onChange={onChange}
+        showNumberInput
+        allowNumberInputOutOfRange
+      />
+    );
+    const nativeValueSetter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value'
+    )?.set as (this: HTMLInputElement, value: string) => void;
+    const numberInput = container.querySelector('input[type="number"]') as HTMLInputElement;
+    // The badge and the number input show the saved out-of-range value.
+    expect(numberInput.value).toBe('-400');
+    act(() => {
+      nativeValueSetter.call(numberInput, '-350');
+      numberInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(onChange).toHaveBeenCalledWith(-350);
+    cleanup();
+  });
 });
 
 describe('ModalTabs', () => {

@@ -39,8 +39,10 @@ export { createDefaultMojikumiPersistedState, type MojikumiPersistedState };
 // M27: real advance widths / kerning for simulateTypesetting, in em units.
 // buildTypesettingAdvanceOptions converts project glyph advanceWidth and
 // project.kerning (font units) to em against project unitsPerEm. Characters
-// with no entry keep the engine's fixed advance. openTypeFeatures
-// customKerningPairs are intentionally not included.
+// with no entry keep the engine's fixed advance.
+// M25: enabled OpenType customKerningPairs overwrite project.kerning for
+// the same code pair, the same priority the compiler uses, so the preview
+// shows the same spacing as the exported font.
 // ---------------------------------------------------------------------------
 
 export interface TypesettingAdvanceOptions {
@@ -84,7 +86,38 @@ export function buildTypesettingAdvanceOptions(project: FontProject): Typesettin
     if (left === null || right === null) continue;
     kerningEm[`${left},${right}`] = value / upm;
   }
+  // Enabled OpenType customKerningPairs overwrite project.kerning for the
+  // same code pair (M25), the same priority the compiler uses.
+  if (project.openTypeFeatures?.enabled !== false) {
+    for (const pair of project.openTypeFeatures?.customKerningPairs || []) {
+      if (!pair.enabled || !Number.isFinite(pair.amount)) continue;
+      const left = charFromCodePoint(pair.firstUnicode);
+      const right = charFromCodePoint(pair.secondUnicode);
+      if (left === null || right === null) continue;
+      kerningEm[`${left},${right}`] = pair.amount / upm;
+    }
+  }
   return { advances, kerningEm };
+}
+
+function charFromCodePoint(code: number): string | null {
+  if (!Number.isInteger(code) || code <= 0 || code > 0x10ffff) return null;
+  try {
+    return String.fromCodePoint(code);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether the typesetting preview applies palt: the project's OpenType
+ * palt setting, the same rule the compiler uses (palt applies unless
+ * the OpenType features or palt itself are explicitly off). It does not
+ * depend on the mojikumi preset (M26).
+ */
+export function resolveMojikumiPaltEnabled(project: FontProject): boolean {
+  const features = project.openTypeFeatures;
+  return features?.enabled !== false && (features?.palt?.enabled ?? true);
 }
 
 // A single field of the lifted state. When no lifted state is supplied the
@@ -529,6 +562,14 @@ export function useMojikumiStudioState({
     return calculateTypesettingDimensions(fontSizeQ, lineFeedH, effectiveCharsPerLine, lineCount, isVertical);
   }, [fontSizeQ, lineFeedH, effectiveCharsPerLine, lineCount, isVertical]);
 
+  // M26: palt for the preview follows the project's OpenType palt
+  // setting, not the mojikumi preset, so the preview and the export agree.
+  const previewUsePalt = useMemo(
+    () => resolveMojikumiPaltEnabled(project),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [project.openTypeFeatures]
+  );
+
   // M21: the layouts use the deferred text, so typing only re-runs the
   // synchronous simulateTypesetting (4 times in compare mode) after React
   // settles instead of on every keystroke. The textarea itself stays
@@ -544,11 +585,11 @@ export function useMojikumiStudioState({
   const currentLayout = useMemo(() => {
     return simulateTypesetting(deferredCustomText, effectiveCharsPerLine, currentConfig, {
       isVertical,
-      usePalt: currentConfig.preset === 'tsume',
+      usePalt: previewUsePalt,
       trackingEm: 0,
       ...advanceOptions,
     });
-  }, [deferredCustomText, effectiveCharsPerLine, currentConfig, isVertical, advanceOptions]);
+  }, [deferredCustomText, effectiveCharsPerLine, currentConfig, isVertical, advanceOptions, previewUsePalt]);
 
   const betaLayout = useMemo(() => {
     if (layoutMode !== 'compare3') return currentLayout;
@@ -559,11 +600,11 @@ export function useMojikumiStudioState({
     };
     return simulateTypesetting(deferredCustomText, charsPerLine, betaConfig, {
       isVertical,
-      usePalt: false,
+      usePalt: previewUsePalt,
       trackingEm: 0,
       ...advanceOptions,
     });
-  }, [layoutMode, currentLayout, deferredCustomText, charsPerLine, currentConfig, isVertical, advanceOptions]);
+  }, [layoutMode, currentLayout, deferredCustomText, charsPerLine, currentConfig, isVertical, advanceOptions, previewUsePalt]);
 
   const tsumeLayout = useMemo(() => {
     if (layoutMode !== 'compare3') return currentLayout;
@@ -574,11 +615,11 @@ export function useMojikumiStudioState({
     };
     return simulateTypesetting(deferredCustomText, charsPerLine, tsumeConfig, {
       isVertical,
-      usePalt: true,
+      usePalt: previewUsePalt,
       trackingEm: 0,
       ...advanceOptions,
     });
-  }, [layoutMode, currentLayout, deferredCustomText, charsPerLine, currentConfig, isVertical, advanceOptions]);
+  }, [layoutMode, currentLayout, deferredCustomText, charsPerLine, currentConfig, isVertical, advanceOptions, previewUsePalt]);
 
   const akeLayout = useMemo(() => {
     if (layoutMode !== 'compare3') return currentLayout;
@@ -589,11 +630,11 @@ export function useMojikumiStudioState({
     };
     return simulateTypesetting(deferredCustomText, charsPerLine, akeConfig, {
       isVertical,
-      usePalt: false,
+      usePalt: previewUsePalt,
       trackingEm: 0.15,
       ...advanceOptions,
     });
-  }, [layoutMode, currentLayout, deferredCustomText, charsPerLine, currentConfig, isVertical, advanceOptions]);
+  }, [layoutMode, currentLayout, deferredCustomText, charsPerLine, currentConfig, isVertical, advanceOptions, previewUsePalt]);
 
   const handleSaveToProject = useCallback(() => {
     // Mojikumi config is project-level data: register it in the project

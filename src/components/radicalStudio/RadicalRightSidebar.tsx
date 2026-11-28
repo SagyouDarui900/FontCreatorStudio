@@ -775,17 +775,17 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  <button
  onClick={() => {
  setSelectedBatchChars(matchingDbEntry.kanjiList);
- notify(`「${matchingDbEntry.name}」の部首DB全${matchingDbEntry.kanjiList.length}字を選択しました`, 'info');
+ notify(`「${matchingDbEntry.name}」を主部首とする漢字全${matchingDbEntry.kanjiList.length}字を選択しました`, 'info');
  }}
  className={`px-2.5 py-1 rounded-lg font-bold flex items-center space-x-1 border transition-colors ${
  isLight
  ? 'bg-emerald-50 border-emerald-300 text-emerald-900 hover:bg-emerald-100'
  : 'bg-[#18291e] border-emerald-700 text-emerald-200 hover:bg-[#203628]'
  }`}
- title={`部首DB「${matchingDbEntry.name}」に属する${matchingDbEntry.kanjiList.length}文字すべてを選択`}
+ title={`主部首が「${matchingDbEntry.name}」の漢字${matchingDbEntry.kanjiList.length}文字すべてを選択`}
  >
  <BookmarkPlus className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
- <span>部首DB全{matchingDbEntry.kanjiList.length}字を選択</span>
+ <span>主部首の漢字全{matchingDbEntry.kanjiList.length}字を選択</span>
  </button>
  )}
  <button

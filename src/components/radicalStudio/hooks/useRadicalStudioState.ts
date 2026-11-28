@@ -217,7 +217,7 @@ export function useRadicalStudioState({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [kanjiDbCategory, setKanjiDbCategory] = useState<string>('all');
   const [kanjiDbSearch, setKanjiDbSearch] = useState<string>('');
-  const [selectedRadicalDbId, setSelectedRadicalDbId] = useState<string>('rad_ninben');
+  const [selectedRadicalDbId, setSelectedRadicalDbId] = useState<string>('kangxi_9');
   const [selectedFontStyle, setSelectedFontStyle] = useState<FontStyleOption>(RADICAL_FONT_OPTIONS[0]);
   const [isLoadingPreset, setIsLoadingPreset] = useState<boolean>(false);
   const [isImportingAll, setIsImportingAll] = useState<boolean>(false);

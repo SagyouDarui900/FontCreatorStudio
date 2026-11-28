@@ -15,6 +15,14 @@ import {
 import { contoursToSvgPath, normalizeGlyphContoursWinding } from '../utils/path';
 import { DEFAULT_UPM } from '../utils/font';
 import { parseKerningPairKey } from '../utils/font/validation';
+import {
+  buildEffectiveKerningByCodePair,
+  codePairKey,
+  countDistinctKerningPairs,
+  disableCustomKerningPairs,
+  kerningRecordToCodePairMap,
+  syncCustomKerningPairAmounts,
+} from '../utils/kerningPairs';
 
 import { ThemeMode, getThemeClasses, isLightTheme } from '../utils/theme';
 import { useIsTopModal } from './modals/ModalStackFrame';
@@ -238,24 +246,31 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isTopModal, isFullscreen, onClose]);
 
-  // Effective kerning map combining project.kerning + enabled OpenType customKerningPairs (matches compilerCore)
-  const effectiveKerningByCodePair = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const [key, val] of Object.entries(kerningPairs)) {
-      if (typeof val !== 'number' || !Number.isFinite(val)) continue;
-      const { left, right } = parseKerningPairKey(key);
-      if (left !== null && right !== null) {
-        map.set(`${left}:${right}`, val);
-      }
-    }
-    if (project.openTypeFeatures?.enabled !== false) {
-      for (const pair of project.openTypeFeatures?.customKerningPairs || []) {
-        if (!pair.enabled || !Number.isFinite(pair.amount)) continue;
-        map.set(`${pair.firstUnicode}:${pair.secondUnicode}`, pair.amount);
-      }
-    }
-    return map;
-  }, [kerningPairs, project.openTypeFeatures]);
+  // Effective kerning map combining project.kerning + enabled OpenType customKerningPairs (matches compilerCore).
+  // The custom pairs win, so the slider, the pair comparison preview,
+  // the sample text and the pair count all read this same map (M23).
+  const effectiveKerningByCodePair = useMemo(
+    () =>
+      buildEffectiveKerningByCodePair(
+        kerningPairs,
+        project.openTypeFeatures?.customKerningPairs,
+        project.openTypeFeatures?.enabled !== false
+      ),
+    [kerningPairs, project.openTypeFeatures]
+  );
+
+  // Number of distinct active pairs, the same count the OpenType
+  // features modal shows (project.kerning + custom pairs, deduped by
+  // code pair). Used by the tab badge and the footer.
+  const effectiveKerningPairCount = useMemo(
+    () =>
+      countDistinctKerningPairs(
+        kerningPairs,
+        project.openTypeFeatures?.customKerningPairs,
+        project.openTypeFeatures?.enabled !== false
+      ),
+    [kerningPairs, project.openTypeFeatures]
+  );
 
   // Selected pair character glyphs
   const pairGlyphs = useMemo(() => {
@@ -296,19 +311,27 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     return null;
   }, [pairGlyphs.leftChar, pairGlyphs.rightChar, emScale]);
 
+  // The value the slider and the pair comparison preview show: the
+  // effective value (custom pair wins), the same value the sample text
+  // preview and the export use. A pair that only exists as a custom
+  // pair shows its custom value instead of 0.
   const currentPairValue = useMemo(() => {
-    if (matchedRegisteredKey) {
-      const v = kerningPairs[matchedRegisteredKey];
-      return typeof v === 'number' && Number.isFinite(v) ? v : 0;
-    }
     if (pairGlyphs.leftCode && pairGlyphs.rightCode) {
-      const customVal = effectiveKerningByCodePair.get(
-        `${pairGlyphs.leftCode}:${pairGlyphs.rightCode}`
+      const effective = effectiveKerningByCodePair.get(
+        codePairKey(pairGlyphs.leftCode, pairGlyphs.rightCode)
       );
-      if (customVal !== undefined) return customVal;
+      if (effective !== undefined) return effective;
     }
     return 0;
-  }, [matchedRegisteredKey, kerningPairs, pairGlyphs.leftCode, pairGlyphs.rightCode, effectiveKerningByCodePair]);
+  }, [pairGlyphs.leftCode, pairGlyphs.rightCode, effectiveKerningByCodePair]);
+
+  // True when the selected pair has an effective value at all, even if
+  // it only exists as an OpenType custom pair.
+  const hasEffectivePairValue = Boolean(
+    pairGlyphs.leftCode &&
+      pairGlyphs.rightCode &&
+      effectiveKerningByCodePair.has(codePairKey(pairGlyphs.leftCode, pairGlyphs.rightCode))
+  );
 
   const canAdjustSelectedPair = Boolean(
     pairGlyphs.leftCode &&
@@ -343,6 +366,12 @@ export const KerningModal: React.FC<KerningModalProps> = ({
   const kernSliderMax = Math.round(150 * emScale);
   const kernSliderStep = Math.max(1, Math.round(5 * emScale));
 
+  // A saved value can sit outside the slider range (the saved value has
+  // no range limit). In that case the number input keeps the value
+  // instead of clamping it to the range edge (L19).
+  const isPairValueOutOfRange =
+    currentPairValue < kernSliderMin || currentPairValue > kernSliderMax;
+
   const beginSliderHistorySession = () => {
     if (!hasCommittedSliderHistoryRef.current) {
       commitKerningHistory();
@@ -371,10 +400,11 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       commitKerningHistory();
     }
     updateProject((prev) => {
-      const nextCustomPairs = prev.openTypeFeatures?.customKerningPairs?.map((p) =>
-        p.enabled && p.firstUnicode === leftCode && p.secondUnicode === rightCode
-          ? { ...p, amount: val }
-          : p
+      // Sync the matching enabled custom pair, if one exists, so the
+      // effective value follows the slider (M23).
+      const nextCustomPairs = syncCustomKerningPairAmounts(
+        prev.openTypeFeatures?.customKerningPairs,
+        new Map([[codePairKey(leftCode, rightCode), val]])
       );
       return {
         ...prev,
@@ -417,10 +447,11 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     const pairKey = existingKey || formatKerningPairKey(leftChar, rightChar);
     commitKerningHistory();
     updateProject((prev) => {
-      const nextCustomPairs = prev.openTypeFeatures?.customKerningPairs?.map((p) =>
-        p.enabled && p.firstUnicode === leftCode && p.secondUnicode === rightCode
-          ? { ...p, amount: safeVal }
-          : p
+      // Sync the matching enabled custom pair, if one exists, so the
+      // effective value follows the added pair (M23).
+      const nextCustomPairs = syncCustomKerningPairAmounts(
+        prev.openTypeFeatures?.customKerningPairs,
+        new Map([[codePairKey(leftCode, rightCode), safeVal]])
       );
       return {
         ...prev,
@@ -452,12 +483,13 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     updateProject((prev) => {
       const next = { ...(prev.kerning || {}) };
       delete next[key];
+      // Disable the matching custom pair, if one exists, so the removed
+      // pair stops affecting the effective value (M23).
       const nextCustomPairs =
         left && right && prev.openTypeFeatures?.customKerningPairs
-          ? prev.openTypeFeatures.customKerningPairs.map((p) =>
-              p.firstUnicode === left && p.secondUnicode === right
-                ? { ...p, enabled: false }
-                : p
+          ? disableCustomKerningPairs(
+              prev.openTypeFeatures.customKerningPairs,
+              new Set([codePairKey(left, right)])
             )
           : undefined;
       return {
@@ -492,13 +524,34 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     commitKerningHistory();
     updateProject((prev) => {
       const next = { ...(prev.kerning || {}) };
+      // Only the pairs this preset writes are synced to the custom
+      // pairs, so other custom values are left alone (M23).
+      const writtenValues = new Map<string, number>();
       for (const p of existingPairs) {
         const key = formatKerningPairKey(p.left, p.right);
-        next[key] = Math.round(p.defaultVal * emScale);
+        const value = Math.round(p.defaultVal * emScale);
+        next[key] = value;
+        const leftCode = p.left.codePointAt(0);
+        const rightCode = p.right.codePointAt(0);
+        if (leftCode && rightCode) {
+          writtenValues.set(codePairKey(leftCode, rightCode), value);
+        }
       }
+      const nextCustomPairs = syncCustomKerningPairAmounts(
+        prev.openTypeFeatures?.customKerningPairs,
+        writtenValues
+      );
       return {
         ...prev,
         kerning: next,
+        ...(nextCustomPairs && prev.openTypeFeatures
+          ? {
+              openTypeFeatures: {
+                ...prev.openTypeFeatures,
+                customKerningPairs: nextCustomPairs,
+              },
+            }
+          : {}),
         updatedAt: Date.now(),
       };
     });
@@ -548,6 +601,9 @@ export const KerningModal: React.FC<KerningModalProps> = ({
 
     let autoKernedCount = 0;
     let skippedExistingCount = 0;
+    // Only the pairs auto-kerning writes are synced to the custom pairs,
+    // so other custom values are left alone (M23).
+    const writtenValues = new Map<string, number>();
 
     for (const cand of candidateMap.values()) {
       const alreadyRegistered = Object.prototype.hasOwnProperty.call(nextKerning, cand.preferredKey);
@@ -563,6 +619,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       const offset = calculateAutoKernOffset(leftGlyph, rightGlyph, undefined, upm);
       if (offset !== 0) {
         nextKerning[cand.preferredKey] = offset;
+        writtenValues.set(codePairKey(cand.leftCode, cand.rightCode), offset);
         autoKernedCount++;
       }
     }
@@ -578,11 +635,25 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     }
 
     commitKerningHistory();
-    updateProject((prev) => ({
-      ...prev,
-      kerning: nextKerning,
-      updatedAt: Date.now(),
-    }));
+    updateProject((prev) => {
+      const nextCustomPairs = syncCustomKerningPairAmounts(
+        prev.openTypeFeatures?.customKerningPairs,
+        writtenValues
+      );
+      return {
+        ...prev,
+        kerning: nextKerning,
+        ...(nextCustomPairs && prev.openTypeFeatures
+          ? {
+              openTypeFeatures: {
+                ...prev.openTypeFeatures,
+                customKerningPairs: nextCustomPairs,
+              },
+            }
+          : {}),
+        updatedAt: Date.now(),
+      };
+    });
 
     notify(
       skippedExistingCount > 0
@@ -680,7 +751,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       themeClasses={themeClasses}
       leftInfo={
         <span className={`text-[11px] font-mono hidden sm:inline ${themeClasses.textMuted}`}>
-          登録ペア: {Object.keys(kerningPairs).length}件 / UPM: {upm}
+          登録ペア: {effectiveKerningPairCount}件 / UPM: {upm}
         </span>
       }
     />
@@ -706,7 +777,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
               id: 'kerning',
               label: 'ペアカーニング調整（約物・欧文・かな）',
               shortLabel: 'ペアカーニング調整',
-              count: Object.keys(kerningPairs).length,
+              count: effectiveKerningPairCount,
             },
             {
               id: 'sidebearing',
@@ -841,11 +912,31 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                         type="button"
                         onClick={() => {
                           commitKerningHistory();
-                          updateProject((prev) => ({
-                            ...prev,
-                            kerning: {},
-                            updatedAt: Date.now(),
-                          }));
+                          updateProject((prev) => {
+                            // Disable the custom pairs matching the deleted
+                            // pairs, so they stop affecting the effective
+                            // value (M23). Custom-only pairs are left alone.
+                            const deletedCodePairs = new Set(
+                              kerningRecordToCodePairMap(prev.kerning).keys()
+                            );
+                            const nextCustomPairs = disableCustomKerningPairs(
+                              prev.openTypeFeatures?.customKerningPairs,
+                              deletedCodePairs
+                            );
+                            return {
+                              ...prev,
+                              kerning: {},
+                              ...(nextCustomPairs && prev.openTypeFeatures
+                                ? {
+                                    openTypeFeatures: {
+                                      ...prev.openTypeFeatures,
+                                      customKerningPairs: nextCustomPairs,
+                                    },
+                                  }
+                                : {}),
+                              updatedAt: Date.now(),
+                            };
+                          });
                           setIsConfirmingClearAll(false);
                           notify('登録済みのカーニングをすべて削除しました', 'info');
                         }}
@@ -934,7 +1025,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                         : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted}`
                     }`}
                   >
-                    {isSelectedPairRegistered ? '登録済み' : '未登録 (±0)'}
+                    {isSelectedPairRegistered || hasEffectivePairValue ? '登録済み' : '未登録 (±0)'}
                   </span>
                   <span className={`font-mono text-sm font-bold ${themeClasses.accentText}`}>
                     「{pairGlyphs.leftChar || '?'}」と「{pairGlyphs.rightChar || '?'}」
@@ -956,6 +1047,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                 )}
 
                 {!isSelectedPairRegistered &&
+                  !hasEffectivePairValue &&
                   recommendedPresetValue !== null &&
                   canAdjustSelectedPair && (
                     <div
@@ -993,7 +1085,13 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                   onInteractionStart={beginSliderHistorySession}
                   onChange={(v) => handleUpdateKerningValue(v)}
                   showNumberInput
-                  hint={`${kernSliderMin} (詰める) ・ 0 (基準) ・ +${kernSliderMax} (広げる)`}
+                  allowNumberInputOutOfRange
+                  hint={
+                    `${kernSliderMin} (詰める) ・ 0 (基準) ・ +${kernSliderMax} (広げる)` +
+                    (isPairValueOutOfRange
+                      ? `。現在の値 ${currentPairValue} はスライダー範囲外です。数値入力では範囲外の値もそのまま編集できます。`
+                      : '')
+                  }
                   theme={theme}
                   themeClasses={themeClasses}
                 />

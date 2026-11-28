@@ -1,8 +1,12 @@
 // Tests for the mojikumi view/hook fixes (review 2026-11-24): M14, M19,
-// M20, M27 (builder only; the engine options are not wired yet), M31.
+// M20, M25 (custom kerning in the preview), M26 (preview palt follows
+// the project OpenType setting), M27 (builder), M31.
 import { describe, expect, it } from 'vitest';
 import { FontProject, GlyphData } from '../../types';
-import { buildTypesettingAdvanceOptions } from './useMojikumiStudioState';
+import {
+  buildTypesettingAdvanceOptions,
+  resolveMojikumiPaltEnabled,
+} from './useMojikumiStudioState';
 import { buildPreviewProject } from '../testpreview/hooks/useTestPreviewState';
 
 function makeGlyph(unicode: number, char: string, advanceWidth: number): GlyphData {
@@ -60,7 +64,7 @@ function makeProject(): FontProject {
   } as unknown as FontProject;
 }
 
-describe('buildTypesettingAdvanceOptions (M27, unwired)', () => {
+describe('buildTypesettingAdvanceOptions (M25, M27)', () => {
   it('converts advanceWidth and kerning to em units with "left,right" char keys', () => {
     const { advances, kerningEm } = buildTypesettingAdvanceOptions(makeProject());
     expect(advances).toEqual({ 'あ': 1, 'い': 0.5, A: 0.6 });
@@ -73,6 +77,61 @@ describe('buildTypesettingAdvanceOptions (M27, unwired)', () => {
     const { advances, kerningEm } = buildTypesettingAdvanceOptions(project);
     expect(advances['あ']).toBe(0.5);
     expect(kerningEm['あ,い']).toBe(-0.025);
+  });
+
+  it('lets enabled OpenType customKerningPairs override project.kerning (M25)', () => {
+    const project = makeProject();
+    project.openTypeFeatures = {
+      enabled: true,
+      customKerningPairs: [
+        { id: 'k1', firstUnicode: 0x3042, secondUnicode: 0x3044, amount: -100, enabled: true },
+        { id: 'k2', firstUnicode: 0x0041, secondUnicode: 0x0056, amount: 25, enabled: true },
+        { id: 'k3', firstUnicode: 0x3044, secondUnicode: 0x0041, amount: 999, enabled: false },
+      ],
+    } as unknown as FontProject['openTypeFeatures'];
+    const { kerningEm } = buildTypesettingAdvanceOptions(project);
+    expect(kerningEm).toEqual({
+      'あ,い': -0.1,
+      'あ,A': 0.1,
+      'い,A': -0.025,
+      'A,V': 0.025,
+    });
+  });
+
+  it('ignores custom pairs when the OpenType features are disabled (M25)', () => {
+    const project = makeProject();
+    project.openTypeFeatures = {
+      enabled: false,
+      customKerningPairs: [
+        { id: 'k1', firstUnicode: 0x3042, secondUnicode: 0x3044, amount: -100, enabled: true },
+      ],
+    } as unknown as FontProject['openTypeFeatures'];
+    const { kerningEm } = buildTypesettingAdvanceOptions(project);
+    expect(kerningEm).toEqual({ 'あ,い': -0.05, 'あ,A': 0.1, 'い,A': -0.025 });
+  });
+});
+
+describe('resolveMojikumiPaltEnabled (M26)', () => {
+  it('is enabled by default, like the compiler', () => {
+    expect(resolveMojikumiPaltEnabled(makeProject())).toBe(true);
+    const project = makeProject();
+    project.openTypeFeatures = { enabled: true } as unknown as FontProject['openTypeFeatures'];
+    expect(resolveMojikumiPaltEnabled(project)).toBe(true);
+  });
+
+  it('is disabled when palt is off or the OpenType features are off', () => {
+    const paltOff = makeProject();
+    paltOff.openTypeFeatures = {
+      enabled: true,
+      palt: { enabled: false },
+    } as unknown as FontProject['openTypeFeatures'];
+    expect(resolveMojikumiPaltEnabled(paltOff)).toBe(false);
+    const featuresOff = makeProject();
+    featuresOff.openTypeFeatures = {
+      enabled: false,
+      palt: { enabled: true },
+    } as unknown as FontProject['openTypeFeatures'];
+    expect(resolveMojikumiPaltEnabled(featuresOff)).toBe(false);
   });
 });
 

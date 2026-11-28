@@ -166,13 +166,27 @@ describe('characterListData', () => {
     expect(sanzui!.chars.map((c) => c.char)).toContain('海');
   });
 
-  it('isGlyphWritten only counts glyphs with contours', () => {
+  it('isGlyphWritten counts contours or filled pixels (M22)', () => {
     expect(isGlyphWritten(undefined)).toBe(false);
     expect(isGlyphWritten(glyph('あ', false))).toBe(false);
     expect(isGlyphWritten(glyph('あ', true))).toBe(true);
+    // A pixel-only glyph counts as written, like the creation grid does.
+    const pixelOnly: GlyphData = {
+      ...glyph('あ', false),
+      pixelData: { width: 2, height: 2, data: [0, 1, 0, 0] },
+    };
+    expect(isGlyphWritten(pixelOnly)).toBe(true);
+    // Pixel data with no filled cell does not count.
+    const pixelEmpty: GlyphData = {
+      ...glyph('あ', false),
+      pixelData: { width: 2, height: 2, data: [0, 0, 0, 0] },
+    };
+    expect(isGlyphWritten(pixelEmpty)).toBe(false);
     const chars = getCharacterListChars('hiragana').slice(0, 3);
     const glyphs = { [chars[0].code]: glyph(chars[0].char, true) };
     expect(countWritten(chars, glyphs)).toBe(1);
+    const pixelGlyphs = { [chars[1].code]: pixelOnly };
+    expect(countWritten(chars, pixelGlyphs)).toBe(1);
   });
 
   it('filters flat characters by character and by code', () => {
@@ -193,6 +207,13 @@ describe('characterListData', () => {
     expect(filterCharacterListChars(symbols, '空白').map((c) => c.code)).toEqual([0x3000]);
     expect(filterCharacterListChars(getCharacterListChars('ascii_symbols'), 'スペース').map((c) => c.code)).toEqual([0x0020]);
     expect(matchesCharacterListItem({ char: 'あ', code: 0x3042 }, '3042')).toBe(true);
+    // Name search, same as the creation grid filter (L16): '全角空白'
+    // finds U+3000 and '半角空白' finds U+0020 by their category names.
+    expect(filterCharacterListChars(symbols, '全角空白').map((c) => c.code)).toEqual([0x3000]);
+    expect(
+      filterCharacterListChars(getCharacterListChars('ascii_symbols'), '半角空白').map((c) => c.code)
+    ).toEqual([0x0020]);
+    expect(matchesCharacterListItem({ char: ' ', code: 0x0020 }, '半角空白')).toBe(true);
   });
 
   it('filters radical sections by radical name, reading, and variant form', () => {
@@ -681,7 +702,17 @@ describe('CharacterListTab', () => {
       expect(container.textContent).toContain('みず・さんずい・したみず');
       expect(container.textContent).not.toContain('にんべん');
       expect(container.textContent).toContain(`一致 ${sanzui.chars.length}件`);
+      // The count includes the whole radical-matched section, and the
+      // label says so (L17).
+      expect(container.textContent).toContain('部首に一致したセクションの全文字を含む');
       expect(container.textContent).toContain('作成済み 0 / 10050字');
+      // A query matching only individual kanji shows the plain count.
+      act(() => {
+        setter.call(input, '愛');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(container.textContent).toContain('一致 1件');
+      expect(container.textContent).not.toContain('部首に一致したセクションの全文字を含む');
     } finally {
       unmount();
     }

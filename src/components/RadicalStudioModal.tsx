@@ -365,7 +365,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     setActivePenContour((prev) => (prev === null ? prev : null));
   }, [selectedPartId, setUndoStack, setRedoStack, setSelectedContourId, setSelectedNodeId, setActivePenContour]);
 
-  // Related Kanji list containing current radical for watermark tracing guide picker
+  // Related Kanji list whose primary radical is the current radical,
+  // for the watermark tracing guide picker
   const relatedKanjiList = useMemo(() => {
     if (!activePart) return ['休', '体', '保', '信', '作', '使', '個', '倍', '値', '倶'];
 

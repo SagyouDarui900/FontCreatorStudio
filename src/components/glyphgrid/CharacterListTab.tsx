@@ -11,6 +11,8 @@ import {
   getCharacterListChars,
   getRadicalSections,
   isGlyphWritten,
+  matchesRadicalSection,
+  normalizeCharacterSearchQuery,
   uniqueChars,
   type CharacterListGroupId,
   type CharacterListItem,
@@ -369,6 +371,15 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
     return filteredFlatChars.length;
   }, [activeGroup, filteredFlatChars, filteredRadicalSections]);
 
+  // In the radical group a section whose radical itself matches keeps
+  // all its kanji, so the match count can include whole sections. When
+  // that happens the count label says so (L17).
+  const radicalNameMatched = useMemo(() => {
+    if (activeGroup !== 'radical' || !isSearching) return false;
+    const normalized = normalizeCharacterSearchQuery(searchQuery);
+    return radicalSections.some((section) => matchesRadicalSection(section, normalized));
+  }, [activeGroup, isSearching, radicalSections, searchQuery]);
+
   const sections = useMemo<VirtualListSection[]>(() => {
     if (activeGroup === 'radical') {
       return filteredRadicalSections.map((section) => ({
@@ -506,7 +517,9 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
           <div className="flex items-center gap-2 shrink-0 tabular-nums">
             {isSearching && (
               <span className={`font-semibold ${themeClasses.accentText}`}>
-                一致 {matchCount}件
+                {activeGroup === 'radical' && radicalNameMatched
+                  ? `一致 ${matchCount}件（部首に一致したセクションの全文字を含む）`
+                  : `一致 ${matchCount}件`}
               </span>
             )}
             <span>{progressPercent}%</span>
