@@ -188,7 +188,7 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
             <div className={`hidden sm:flex items-center gap-2 min-w-0 ${themeClasses.textMuted}`}>
               <Sparkles className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />
               <span className="truncate text-xs">
-                フォント出力（OTF/TTF/WOFF/WOFF2）時に縦書き・合字・GPOSテーブルが自動バインドされます
+                フォント出力（OTF）時に縦書き・合字・GPOSテーブルが自動バインドされます
               </span>
             </div>
           }
