@@ -429,6 +429,7 @@ export function useGlyphSynthesisState({
         unitsPerEm,
         ascender: project.metadata?.ascender,
         descender: project.metadata?.descender,
+        pixelFontSettings: project.pixelFontSettings,
       });
 
       if (generatedCount === 0) {
@@ -519,6 +520,7 @@ export function useGlyphSynthesisState({
     project.glyphs,
     project.metadata?.ascender,
     project.metadata?.descender,
+    project.pixelFontSettings,
     unitsPerEm,
     updateProject,
   ]);
@@ -539,6 +541,7 @@ export function useGlyphSynthesisState({
         unitsPerEm,
         ascender: project.metadata?.ascender,
         descender: project.metadata?.descender,
+        pixelFontSettings: project.pixelFontSettings,
       });
 
       if (generatedCount === 0) {
@@ -617,6 +620,7 @@ export function useGlyphSynthesisState({
     project.glyphs,
     project.metadata?.ascender,
     project.metadata?.descender,
+    project.pixelFontSettings,
     smallOffsetX,
     smallOffsetY,
     smallOverwrite,
