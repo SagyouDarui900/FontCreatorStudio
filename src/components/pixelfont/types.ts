@@ -19,4 +19,6 @@ export interface PixelFontStudioModalProps {
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   /** Commit history for one glyph (target unicode) before pixel edits. */
   commitHistory?: (targetUnicode?: number) => void;
+  /** Commit project-level config history before pixel font settings change. */
+  commitProjectHistory?: () => void;
 }

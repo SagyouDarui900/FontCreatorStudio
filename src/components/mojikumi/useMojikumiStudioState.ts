@@ -24,11 +24,13 @@ import {
   MojikumiSidebarTab,
 } from './types';
 import { useIsTopModal } from '../modals/ModalStackFrame';
+import { buildDefaultOpenTypeFeaturesConfig } from '../openTypeFeatures/openTypePresets';
 // Persisted editing state lives in ./persistedState (no heavy imports) so
 // AppModalsHost can hold it without pulling this hook's compileFont
 // dependency into the startup bundle. Re-exported here for existing users.
 import {
   createDefaultMojikumiPersistedState,
+  readMojikumiConfig,
   type MojikumiPersistedState,
 } from './persistedState';
 export { createDefaultMojikumiPersistedState, type MojikumiPersistedState };
@@ -141,9 +143,9 @@ export function useMojikumiStudioState({
 }: UseMojikumiStudioStateParams) {
   const persistedDefaults = useMemo(
     () => createDefaultMojikumiPersistedState(project),
-    // Only mojikumiSettings affects createDefaultMojikumiPersistedState.
+    // Only the effective mojikumi config affects createDefaultMojikumiPersistedState.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [project.mojikumiSettings]
+    [project.openTypeFeatures?.mojikumi, project.mojikumiSettings]
   );
   const [layoutMode, setLayoutMode] = usePersistedField(
     persistedState,
@@ -596,12 +598,27 @@ export function useMojikumiStudioState({
   const handleSaveToProject = useCallback(() => {
     // Mojikumi config is project-level data: register it in the project
     // history before saving so Ctrl+Z can restore the previous config.
+    // L8: save to openTypeFeatures.mojikumi (the location the type note
+    // prefers). The old mojikumiSettings field is dropped on save; it is
+    // read only when loading a project saved before the move.
     commitProjectHistory?.();
-    setProject((prev) => ({
-      ...prev,
-      mojikumiSettings: currentConfig,
-      updatedAt: Date.now(),
-    }));
+    setProject((prev) => {
+      const { mojikumiSettings: _dropped, ...rest } = prev;
+      const baseFeatures =
+        prev.openTypeFeatures ??
+        buildDefaultOpenTypeFeaturesConfig(
+          prev.metadata.unitsPerEm || 1000,
+          prev.metadata.ascender || 880
+        );
+      return {
+        ...rest,
+        openTypeFeatures: {
+          ...baseFeatures,
+          mojikumi: currentConfig,
+        },
+        updatedAt: Date.now(),
+      };
+    });
     onShowToast('文字組み設定（プリセット・禁則・ぶら下がり・段落字下げ）を保存しました。Q数・H数・字詰め・行数・カスタムテキスト・レイアウト種別・縦横は保存されません', 'success');
   }, [currentConfig, onShowToast, setProject, commitProjectHistory]);
 

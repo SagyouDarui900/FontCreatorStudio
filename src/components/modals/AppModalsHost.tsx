@@ -22,6 +22,7 @@ import {
 } from '../testpreview/persistedState';
 import {
   createDefaultMojikumiPersistedState,
+  readMojikumiConfig,
   type MojikumiPersistedState,
 } from '../mojikumi/persistedState';
 
@@ -207,13 +208,15 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
   );
 
   // [group d] A different project starts from defaults again, and Undo /
-  // same-ID project reload syncs mojikumiSettings into currentConfig.
+  // same-ID project reload syncs the effective mojikumi config (L8:
+  // openTypeFeatures.mojikumi, with mojikumiSettings as a read-only
+  // fallback) into currentConfig.
   const prevProjectIdRef = useRef(project.id);
-  const prevMojikumiSettingsRef = useRef(project.mojikumiSettings);
+  const prevMojikumiConfigRef = useRef(readMojikumiConfig(project));
   useEffect(() => {
     if (prevProjectIdRef.current !== project.id) {
       prevProjectIdRef.current = project.id;
-      prevMojikumiSettingsRef.current = project.mojikumiSettings;
+      prevMojikumiConfigRef.current = readMojikumiConfig(project);
       setTestPreviewPersisted(createDefaultTestPreviewPersistedState());
       setMojikumiPersisted(createDefaultMojikumiPersistedState(project));
       // Export settings also restart from the new project's defaults:
@@ -224,10 +227,10 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
       setExportCustomScale(1.0);
       setExportMergeOverlaps(!isPixel);
       setExportBalanceSideBearings(!isPixel);
-    } else if (prevMojikumiSettingsRef.current !== project.mojikumiSettings) {
-      prevMojikumiSettingsRef.current = project.mojikumiSettings;
+    } else if (prevMojikumiConfigRef.current !== readMojikumiConfig(project)) {
+      prevMojikumiConfigRef.current = readMojikumiConfig(project);
       const nextConfig =
-        project.mojikumiSettings ?? createDefaultMojikumiPersistedState(project).currentConfig;
+        readMojikumiConfig(project) ?? createDefaultMojikumiPersistedState(project).currentConfig;
       setMojikumiPersisted((prev) =>
         prev.currentConfig === nextConfig ? prev : { ...prev, currentConfig: nextConfig }
       );
@@ -358,6 +361,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             theme={theme}
             onShowToast={showToast}
             commitHistory={commitHistory}
+            commitBatchHistory={commitBatchHistory}
             commitProjectHistory={commitProjectHistory}
           />
         );
@@ -655,6 +659,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onSelectGlyph={(u) => onSelectGlyph(u)}
             onShowToast={showToast}
             commitHistory={commitHistory}
+            commitProjectHistory={commitProjectHistory}
           />
         );
 

@@ -203,3 +203,95 @@ describe('validateFontProject two-node contours and metadata (L44, L45)', () => 
     expect(res.warnings.some((w) => w.includes('2文字未満'))).toBe(true);
   });
 });
+
+describe('validateStoredFontProjectWithReport IVS glyphs (M7)', () => {
+  it('keeps an IVS glyph note and vectorContoursBackup through a restore', () => {
+    const report = validateStoredFontProjectWithReport(
+      makeStoredProject({
+        ivsVariants: {
+          '3042_E0101': {
+            id: '3042_E0101',
+            baseUnicode: 12354,
+            selectorCode: 0xe0101,
+            note: 'variant note',
+            glyph: {
+              unicode: 12354,
+              char: 'あ',
+              name: 'uni3042.uE0101',
+              advanceWidth: 1000,
+              lsb: 50,
+              contours: [
+                {
+                  id: 'c1',
+                  closed: true,
+                  nodes: [
+                    { id: 'n1', x: 100, y: 100, type: 'corner' },
+                    { id: 'n2', x: 200, y: 100, type: 'corner' },
+                    { id: 'n3', x: 200, y: 200, type: 'corner' },
+                  ],
+                },
+              ],
+              notes: 'glyph memo',
+              vectorContoursBackup: [
+                {
+                  id: 'c1',
+                  closed: true,
+                  nodes: [
+                    { id: 'n1', x: 10, y: 10, type: 'corner' },
+                    { id: 'n2', x: 20, y: 10, type: 'corner' },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      })
+    );
+    expect(report).not.toBeNull();
+    const variant = report!.project.ivsVariants!['3042_E0101'];
+    expect(variant).toBeDefined();
+    expect(variant.glyph.notes).toBe('glyph memo');
+    expect(variant.glyph.vectorContoursBackup?.[0].nodes[0].x).toBe(10);
+  });
+
+  it('counts invalid IVS contours, nodes and pixel data like base glyphs', () => {
+    const report = validateStoredFontProjectWithReport(
+      makeStoredProject({
+        ivsVariants: {
+          '3042_E0101': {
+            id: '3042_E0101',
+            baseUnicode: 12354,
+            selectorCode: 0xe0101,
+            glyph: {
+              unicode: 12354,
+              char: 'あ',
+              name: 'uni3042.uE0101',
+              advanceWidth: 1000,
+              lsb: 50,
+              contours: [
+                {
+                  id: 'c1',
+                  closed: true,
+                  nodes: [
+                    { id: 'n1', x: 100, y: 100, type: 'corner' },
+                    { id: 'bad', x: NaN, y: 100, type: 'corner' },
+                    { id: 'n3', x: 200, y: 200, type: 'corner' },
+                  ],
+                },
+                { id: 'short', closed: true, nodes: [{ id: 'n1', x: 1, y: 1, type: 'corner' }] },
+              ],
+              pixelData: { width: 2, height: 2, data: [1] },
+            },
+          },
+        },
+      })
+    );
+    expect(report).not.toBeNull();
+    // One bad node and one short contour are dropped from the IVS glyph.
+    expect(report!.removed.nodes).toBe(1);
+    expect(report!.removed.contours).toBe(1);
+    expect(report!.removed.removedPixelData).toBe(1);
+    expect(report!.project.ivsVariants!['3042_E0101'].glyph.contours.length).toBe(1);
+    expect(report!.project.ivsVariants!['3042_E0101'].glyph.pixelData).toBeUndefined();
+  });
+});

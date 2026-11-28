@@ -1,4 +1,4 @@
-import { FontProject, IvsGlyphVariant, formatIvsVariantKey } from '../../types';
+import { FontProject, IvsGlyphVariant, PathContour, formatIvsVariantKey } from '../../types';
 import { DEFAULT_ASCENDER, DEFAULT_DESCENDER } from './constants';
 import { sanitizeStoredTraceSettings } from '../traceSettings';
 import { normalizePixelDataValues, isPixelDataLengthValid } from '../pixelFontUtils';
@@ -617,6 +617,66 @@ export function stripInvalidPixelData(project: FontProject): {
  * validateStoredFontProjectWithReport when the caller also needs the
  * counts of removed or replaced items and the warnings.
  */
+
+/**
+ * Validate one contour list the same way for base glyphs and IVS variant
+ * glyphs (M7): drop non-object contours, non-object / non-finite nodes and
+ * contours left with fewer than 2 nodes, counting each removal in
+ * `removed` so the restore report matches the base-glyph counts.
+ */
+function validateContourList(rawContours: unknown, removed: RemovedValidationCounts): PathContour[] {
+  const list = Array.isArray(rawContours) ? rawContours : [];
+  const validContours: PathContour[] = [];
+  for (let ci = 0; ci < list.length; ci++) {
+    const c = list[ci];
+    if (!c || typeof c !== 'object' || Array.isArray(c)) {
+      removed.contours++;
+      continue;
+    }
+    const rawNodes = Array.isArray((c as Record<string, unknown>).nodes)
+      ? (c as Record<string, any>).nodes
+      : [];
+    const validNodes = [];
+    for (let ni = 0; ni < rawNodes.length; ni++) {
+      const n = rawNodes[ni];
+      if (!n || typeof n !== 'object' || Array.isArray(n)) {
+        removed.nodes++;
+        continue;
+      }
+      if (!Number.isFinite(n.x) || !Number.isFinite(n.y)) {
+        removed.nodes++;
+        continue;
+      }
+      const handleIn =
+        n.handleIn && typeof n.handleIn === 'object' && Number.isFinite(n.handleIn.x) && Number.isFinite(n.handleIn.y)
+          ? { x: n.handleIn.x, y: n.handleIn.y }
+          : null;
+      const handleOut =
+        n.handleOut && typeof n.handleOut === 'object' && Number.isFinite(n.handleOut.x) && Number.isFinite(n.handleOut.y)
+          ? { x: n.handleOut.x, y: n.handleOut.y }
+          : null;
+      validNodes.push({
+        id: typeof n.id === 'string' ? n.id : `node_${ci}_${ni}`,
+        x: n.x,
+        y: n.y,
+        type: (n.type === 'smooth' || n.type === 'symmetric' ? n.type : 'corner') as 'corner' | 'smooth' | 'symmetric',
+        handleIn,
+        handleOut,
+      });
+    }
+    if (validNodes.length < 2) {
+      removed.contours++;
+      continue;
+    }
+    validContours.push({
+      id: typeof (c as Record<string, unknown>).id === 'string' ? (c as Record<string, any>).id : `contour_${ci}`,
+      nodes: validNodes,
+      closed: Boolean((c as Record<string, unknown>).closed),
+    });
+  }
+  return validContours;
+}
+
 export function validateStoredFontProject(data: unknown): FontProject | null {
   return validateStoredFontProjectWithReport(data)?.project ?? null;
 }
@@ -779,61 +839,8 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
     const advWidth = advValid ? g.advanceWidth : upm;
     const lsb = lsbValid ? g.lsb : 50;
 
-    // Contours check
-    const rawContours = Array.isArray(g.contours) ? g.contours : [];
-    const validContours = [];
-
-    for (let ci = 0; ci < rawContours.length; ci++) {
-      const c = rawContours[ci];
-      if (!c || typeof c !== 'object' || Array.isArray(c)) {
-        removed.contours++;
-        continue;
-      }
-      const rawNodes = Array.isArray(c.nodes) ? c.nodes : [];
-      const validNodes = [];
-
-      for (let ni = 0; ni < rawNodes.length; ni++) {
-        const n = rawNodes[ni];
-        if (!n || typeof n !== 'object' || Array.isArray(n)) {
-          removed.nodes++;
-          continue;
-        }
-        if (!Number.isFinite(n.x) || !Number.isFinite(n.y)) {
-          removed.nodes++;
-          continue;
-        }
-
-        let handleIn = null;
-        if (n.handleIn && typeof n.handleIn === 'object' && Number.isFinite(n.handleIn.x) && Number.isFinite(n.handleIn.y)) {
-          handleIn = { x: n.handleIn.x, y: n.handleIn.y };
-        }
-
-        let handleOut = null;
-        if (n.handleOut && typeof n.handleOut === 'object' && Number.isFinite(n.handleOut.x) && Number.isFinite(n.handleOut.y)) {
-          handleOut = { x: n.handleOut.x, y: n.handleOut.y };
-        }
-
-        validNodes.push({
-          id: typeof n.id === 'string' ? n.id : `node_${ci}_${ni}`,
-          x: n.x,
-          y: n.y,
-          type: n.type === 'smooth' || n.type === 'symmetric' ? n.type : 'corner',
-          handleIn,
-          handleOut,
-        });
-      }
-
-      if (validNodes.length < 2) {
-        removed.contours++;
-        continue;
-      }
-
-      validContours.push({
-        id: typeof c.id === 'string' ? c.id : `contour_${ci}`,
-        nodes: validNodes,
-        closed: Boolean(c.closed),
-      });
-    }
+    // Contours check (shared with IVS variants, see validateContourList).
+    const validContours = validateContourList(g.contours, removed);
 
     // PixelData check
     let validPixelData = undefined;
@@ -894,41 +901,7 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
       }
       const advValid = typeof g.advanceWidth === 'number' && Number.isFinite(g.advanceWidth) && g.advanceWidth > 0;
       const lsbValid = typeof g.lsb === 'number' && Number.isFinite(g.lsb);
-      const rawContours = Array.isArray(g.contours) ? g.contours : [];
-      const validContours = [];
-      for (let ci = 0; ci < rawContours.length; ci++) {
-        const c = rawContours[ci];
-        if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
-        const rawNodes = Array.isArray(c.nodes) ? c.nodes : [];
-        const validNodes = [];
-        for (let ni = 0; ni < rawNodes.length; ni++) {
-          const n = rawNodes[ni];
-          if (!n || typeof n !== 'object' || !Number.isFinite(n.x) || !Number.isFinite(n.y)) continue;
-          const handleIn =
-            n.handleIn && typeof n.handleIn === 'object' && Number.isFinite(n.handleIn.x) && Number.isFinite(n.handleIn.y)
-              ? { x: n.handleIn.x, y: n.handleIn.y }
-              : null;
-          const handleOut =
-            n.handleOut && typeof n.handleOut === 'object' && Number.isFinite(n.handleOut.x) && Number.isFinite(n.handleOut.y)
-              ? { x: n.handleOut.x, y: n.handleOut.y }
-              : null;
-          validNodes.push({
-            id: typeof n.id === 'string' ? n.id : `node_${ci}_${ni}`,
-            x: n.x,
-            y: n.y,
-            type: (n.type === 'smooth' || n.type === 'symmetric' ? n.type : 'corner') as 'corner' | 'smooth' | 'symmetric',
-            handleIn,
-            handleOut,
-          });
-        }
-        if (validNodes.length >= 2) {
-          validContours.push({
-            id: typeof c.id === 'string' ? c.id : `contour_${ci}`,
-            nodes: validNodes,
-            closed: Boolean(c.closed),
-          });
-        }
-      }
+      const validContours = validateContourList(g.contours, removed);
       let validPixelData = undefined;
       if (g.pixelData && typeof g.pixelData === 'object' && !Array.isArray(g.pixelData)) {
         const p = g.pixelData;
@@ -943,6 +916,8 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
             data: p.data.map((d: any) => (d ? 1 : 0)),
             shape: p.shape,
           };
+        } else {
+          removed.removedPixelData++;
         }
       }
       const normalizedKey = formatIvsVariantKey(v.baseUnicode, v.selectorCode);
@@ -962,6 +937,13 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
           advanceWidth: advValid ? g.advanceWidth : upm,
           lsb: lsbValid ? g.lsb : 50,
           contours: validContours,
+          // M7: an IVS glyph keeps the same fields as a base glyph.
+          // notes and vectorContoursBackup used to be dropped on every
+          // restore; the backup goes through the same contour validation.
+          ...(typeof g.notes === 'string' ? { notes: g.notes } : {}),
+          ...(Array.isArray(g.vectorContoursBackup)
+            ? { vectorContoursBackup: validateContourList(g.vectorContoursBackup, removed) }
+            : {}),
           ...(validPixelData ? { pixelData: validPixelData } : {}),
           modified: g.modified !== undefined ? Boolean(g.modified) : validContours.length > 0,
           ...(typeof g.locked === 'boolean' ? { locked: g.locked } : {}),

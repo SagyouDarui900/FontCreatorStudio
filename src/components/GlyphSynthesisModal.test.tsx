@@ -450,7 +450,7 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
     });
   });
 
-  it('calls commitProjectHistory before applying a batch (M8)', () => {
+  it('does not register a project-history entry for a glyph-only batch (M5)', () => {
     let project = makeTestProject();
     const setProject = vi.fn((updater: React.SetStateAction<FontProject>) => {
       project = typeof updater === 'function' ? updater(project) : updater;
@@ -483,10 +483,10 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
       executeBtn!.click();
     });
 
-    expect(commitProjectHistory).toHaveBeenCalledTimes(1);
-    expect(commitProjectHistory.mock.invocationCallOrder[0]).toBeLessThan(
-      setProject.mock.invocationCallOrder[0]
-    );
+    // Batch synthesis changes glyphs only, so no project-history entry
+    // is registered: the old entry held a snapshot equal to the current
+    // config and the first Undo after a batch changed nothing.
+    expect(commitProjectHistory).not.toHaveBeenCalled();
     expect(project.glyphs['ば'.codePointAt(0)!]?.contours.length).toBe(3);
 
     act(() => {

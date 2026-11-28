@@ -30,6 +30,12 @@ interface UseGlyphSynthesisStateParams {
   setProject?: React.Dispatch<React.SetStateAction<FontProject>>;
   onUpdateProject?: (updater: (prev: FontProject) => FontProject) => void;
   commitHistory?: (targetUnicode?: number) => void;
+  /**
+   * Retained for API compatibility. Batch synthesis changes glyphs only,
+   * so it no longer registers a project-history entry (M5): the entry
+   * held a snapshot equal to the current config, and Undo picked it
+   * first, changing nothing.
+   */
   commitProjectHistory?: () => void;
   showToast?: (message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
   onShowToast?: (message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
@@ -57,7 +63,6 @@ export function useGlyphSynthesisState({
   setProject,
   onUpdateProject,
   commitHistory,
-  commitProjectHistory,
   showToast,
   onShowToast,
 }: UseGlyphSynthesisStateParams) {
@@ -475,7 +480,8 @@ export function useGlyphSynthesisState({
           commitHistory?.(Number(key));
         }
       }
-      commitProjectHistory?.();
+      // M5: no commitProjectHistory here: synthesis changes glyphs only,
+      // and a project entry would be undone first while changing nothing.
       // Merge into the current glyphs instead of replacing them, so a
       // second batch run in the same mount keeps the first run's results.
       updateProject((prev) => ({
@@ -505,7 +511,6 @@ export function useGlyphSynthesisState({
   }, [
     availableDakutenSources,
     commitHistory,
-    commitProjectHistory,
     dakuOffsetX,
     dakuOffsetY,
     dakuOverwrite,
@@ -580,7 +585,8 @@ export function useGlyphSynthesisState({
           commitHistory?.(Number(key));
         }
       }
-      commitProjectHistory?.();
+      // M5: no commitProjectHistory here: synthesis changes glyphs only,
+      // and a project entry would be undone first while changing nothing.
       // Merge into the current glyphs instead of replacing them, so a
       // second batch run in the same mount keeps the first run's results.
       updateProject((prev) => ({
@@ -610,7 +616,6 @@ export function useGlyphSynthesisState({
   }, [
     availableSmallSources,
     commitHistory,
-    commitProjectHistory,
     isExecuting,
     notify,
     onClose,

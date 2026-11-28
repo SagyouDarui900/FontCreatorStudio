@@ -137,7 +137,7 @@ export interface FontProject {
   pixelFontSettings?: PixelFontProjectSettings;
   /** Trace underdrawing settings, without image data (see StoredTraceSettings). */
   traceSettings?: StoredTraceSettings;
-  /** @deprecated Alias for backwards compatibility; prefer openTypeFeatures.mojikumi */
+  /** @deprecated Read-only alias for backwards compatibility; prefer openTypeFeatures.mojikumi. New saves write to openTypeFeatures.mojikumi and drop this field. */
   mojikumiSettings?: MojikumiConfig;
   createdAt: number;
   updatedAt: number;

@@ -55,7 +55,11 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
           onClick={() => {
             const cur = traceSettings.scale ?? 1;
             const next = Math.round(Math.max(TRACE_SCALE_MIN, cur - 0.05) * 100) / 100;
-            onChangeTraceSettings?.({ ...traceSettings, scale: next });
+            // M8: functional update, so the stored settings (not the
+            // display object with the glyph-switch override text) are
+            // scaled. An object spread here wrote the override's empty
+            // text into the stored trace settings.
+            onChangeTraceSettings?.((s) => ({ ...s, scale: next }));
           }}
           className={`w-5 h-5 rounded flex items-center justify-center ${
             isLight ? 'bg-stone-100 hover:bg-stone-200 text-stone-700' : 'bg-[#1c2a20] hover:bg-[#25382b] text-emerald-200'
@@ -71,10 +75,11 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
           step="0.01"
           value={traceSettings.scale ?? 1}
           onChange={(e) => {
-            onChangeTraceSettings?.({
-              ...traceSettings,
+            // M8: functional update (see the scale buttons above).
+            onChangeTraceSettings?.((s) => ({
+              ...s,
               scale: parseFloat(e.target.value),
-            });
+            }));
           }}
           className={`w-16 sm:w-20 cursor-pointer h-1 rounded-lg touch-pan-x ${
             isLight ? 'bg-stone-200 accent-emerald-600' : 'bg-[#25362b] accent-emerald-500'
@@ -85,7 +90,8 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
           onClick={() => {
             const cur = traceSettings.scale ?? 1;
             const next = Math.round(Math.min(TRACE_SCALE_MAX, cur + 0.05) * 100) / 100;
-            onChangeTraceSettings?.({ ...traceSettings, scale: next });
+            // M8: functional update (see the shrink button above).
+            onChangeTraceSettings?.((s) => ({ ...s, scale: next }));
           }}
           className={`w-5 h-5 rounded flex items-center justify-center ${
             isLight ? 'bg-stone-100 hover:bg-stone-200 text-stone-700' : 'bg-[#1c2a20] hover:bg-[#25382b] text-emerald-200'
