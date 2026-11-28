@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
+import { createCanvas, Path2D as CanvasPath2D } from '@napi-rs/canvas';
 import {
   pixelGridToContours,
+  rasterizeGlyphToPixelGrid,
+  computePixelGridMapping,
   resamplePixelGrid,
   getBresenhamLine,
   getMidpointCircle,
@@ -181,5 +184,64 @@ describe('pixelFontUtils', () => {
     expect(isPixelDataLengthValid({ width: 2, height: 2, data: [1, 0, 0, 1] })).toBe(true);
     expect(isPixelDataLengthValid({ width: 2, height: 2, data: [1, 0, 0] })).toBe(false);
     expect(isPixelDataLengthValid({ width: 2, height: 2, data: [1, 0, 0, 1, 0] })).toBe(false);
+  });
+});
+
+describe('M15 shared pixel grid mapping', () => {
+  it('centres a square-cell grid for a narrow glyph', () => {
+    // advanceWidth 500, em height 1000, 8x8 grid, 8% margins:
+    // usableWidth 420, usableHeight 840, cell 52.5, originX 40, topY 290.
+    const m = computePixelGridMapping(8, 8, 500, 800, -200);
+    expect(m.cell).toBeCloseTo(52.5, 6);
+    expect(m.originX).toBeCloseTo(40, 6);
+    expect(m.topY).toBeCloseTo(290, 6);
+    expect(m.usableWidth).toBeCloseTo(420, 6);
+    expect(m.usableHeight).toBeCloseTo(840, 6);
+  });
+
+  it('pixelGridToContours places a cell exactly on the shared mapping', () => {
+    const m = computePixelGridMapping(8, 8, 500, 800, -200);
+    const grid = new Uint8Array(8 * 8);
+    grid[3 * 8 + 2] = 1;
+    const contours = pixelGridToContours(grid, 8, 8, 1000, 800, -200, 500, 'square', true);
+    expect(contours).toHaveLength(1);
+    const xs = contours[0].nodes.map((n) => n.x);
+    const ys = contours[0].nodes.map((n) => n.y);
+    // The edge-marching output rounds coordinates to integers, so
+    // bounds agree with the mapping within 0.5 units.
+    expect(Math.abs(Math.min(...xs) - (m.originX + 2 * m.cell))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(Math.max(...xs) - (m.originX + 3 * m.cell))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(Math.min(...ys) - (m.topY + 3 * m.cell))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(Math.max(...ys) - (m.topY + 4 * m.cell))).toBeLessThanOrEqual(0.5);
+  });
+
+  it('grid -> contours -> grid round-trips the same pixels for a narrow glyph', () => {
+    const prevDocument = (globalThis as Record<string, unknown>).document;
+    const prevPath2D = (globalThis as Record<string, unknown>).Path2D;
+    (globalThis as Record<string, unknown>).document = {
+      createElement: (tag: string) => (tag === 'canvas' ? createCanvas(1, 1) : null),
+    };
+    (globalThis as Record<string, unknown>).Path2D = CanvasPath2D;
+    try {
+      const grid = new Uint8Array(8 * 8);
+      // L shape plus an isolated pixel.
+      for (let x = 1; x <= 4; x++) grid[1 * 8 + x] = 1;
+      for (let y = 1; y <= 5; y++) grid[y * 8 + 1] = 1;
+      grid[6 * 8 + 6] = 1;
+      const contours = pixelGridToContours(grid, 8, 8, 1000, 800, -200, 500, 'square', true);
+      const glyph = {
+        unicode: 0x3042,
+        char: 'あ',
+        advanceWidth: 500,
+        contours,
+      } as Parameters<typeof rasterizeGlyphToPixelGrid>[0];
+      const back = rasterizeGlyphToPixelGrid(glyph, 8, 8, 1000, 800, -200);
+      expect(Array.from(back)).toEqual(Array.from(grid));
+    } finally {
+      if (prevDocument === undefined) delete (globalThis as Record<string, unknown>).document;
+      else (globalThis as Record<string, unknown>).document = prevDocument;
+      if (prevPath2D === undefined) delete (globalThis as Record<string, unknown>).Path2D;
+      else (globalThis as Record<string, unknown>).Path2D = prevPath2D;
+    }
   });
 });
