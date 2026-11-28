@@ -125,6 +125,7 @@ export interface ProjectConfigSnapshot {
   kerning?: Record<string, number>;
   openTypeFeatures?: FontProject['openTypeFeatures'];
   mojikumiSettings?: FontProject['mojikumiSettings'];
+  pixelFontSettings?: FontProject['pixelFontSettings'];
 }
 
 function snapshotProjectConfig(project: FontProject): ProjectConfigSnapshot {
@@ -136,6 +137,9 @@ function snapshotProjectConfig(project: FontProject): ProjectConfigSnapshot {
       : undefined,
     mojikumiSettings: project.mojikumiSettings
       ? JSON.parse(JSON.stringify(project.mojikumiSettings))
+      : undefined,
+    pixelFontSettings: project.pixelFontSettings
+      ? JSON.parse(JSON.stringify(project.pixelFontSettings))
       : undefined,
   };
 }
@@ -253,6 +257,14 @@ export function useUndoRedo({
   // MRU order of IVS variant keys with history, capped at MAX_HISTORY_GLYPHS
   // like the base-glyph order. Used by the shared eviction below.
   const ivsHistoryOrderRef = useRef<string[]>([]);
+
+  // History entries that stand for "this glyph did not exist" (L9).
+  // commitHistory for a missing glyph pushes a placeholder glyph marked
+  // here; undoing it deletes the glyph instead of restoring an empty
+  // placeholder, so undoing an add-only import removes the added glyph.
+  // The marker lives in a WeakSet, not on the glyph, so it never leaks
+  // into the project or a saved file.
+  const absentGlyphEntriesRef = useRef(new WeakSet<object>());
 
   // Monotonic operation sequence shared by the glyph, IVS and project
   // histories. Every committed entry is stamped with the sequence number
@@ -549,15 +561,17 @@ export function useUndoRedo({
         let ivsUndoChanged = false;
         let ivsRedoChanged = false;
 
+        // M4: clear Redo only when an entry was actually added. A
+        // no-change commit must not discard a usable Redo stack.
         if (!last || !areGlyphsEqual(last, existingGlyph)) {
           const entry = cloneGlyph(existingGlyph);
           opSeqRef.current.set(entry, nextSequence());
           nextIvsUndoMap[activeIvsKey] = [...currentUndo.slice(-49), entry];
           ivsUndoChanged = true;
-        }
-        if (nextIvsRedoMap[activeIvsKey] && nextIvsRedoMap[activeIvsKey].length > 0) {
-          delete nextIvsRedoMap[activeIvsKey];
-          ivsRedoChanged = true;
+          if (nextIvsRedoMap[activeIvsKey] && nextIvsRedoMap[activeIvsKey].length > 0) {
+            delete nextIvsRedoMap[activeIvsKey];
+            ivsRedoChanged = true;
+          }
         }
         const nextUndoMap = { ...undoStacksRef.current };
         const nextRedoMap = { ...redoStacksRef.current };
@@ -588,6 +602,7 @@ export function useUndoRedo({
       }
 
       const unicode = targetUnicode ?? selectedUnicode;
+      const glyphExists = Boolean(projectRef.current.glyphs[unicode]);
       const existingGlyph = projectRef.current.glyphs[unicode] || {
         unicode,
         char: unicode === selectedUnicode ? selectedChar : String.fromCodePoint(unicode),
@@ -606,16 +621,32 @@ export function useUndoRedo({
       let undoChanged = false;
       let redoChanged = false;
 
-      if (!last || !areGlyphsEqual(last, existingGlyph)) {
+      // L9: a missing glyph is recorded as "did not exist", not as an
+      // empty placeholder glyph. Undoing it deletes the glyph.
+      const lastIsAbsent = last ? absentGlyphEntriesRef.current.has(last) : false;
+      if (!glyphExists) {
+        if (!last || !lastIsAbsent) {
+          const entry = cloneGlyph(existingGlyph);
+          absentGlyphEntriesRef.current.add(entry);
+          opSeqRef.current.set(entry, nextSequence());
+          nextUndoMap[unicode] = [...currentUndo.slice(-49), entry];
+          undoChanged = true;
+          if (nextRedoMap[unicode] && nextRedoMap[unicode].length > 0) {
+            delete nextRedoMap[unicode];
+            redoChanged = true;
+          }
+        }
+      } else if (!last || !areGlyphsEqual(last, existingGlyph)) {
         const entry = cloneGlyph(existingGlyph);
         opSeqRef.current.set(entry, nextSequence());
         nextUndoMap[unicode] = [...currentUndo.slice(-49), entry];
         undoChanged = true;
-      }
-
-      if (nextRedoMap[unicode] && nextRedoMap[unicode].length > 0) {
-        delete nextRedoMap[unicode];
-        redoChanged = true;
+        // M4: clear Redo only when an entry was actually added. A
+        // no-change commit must not discard a usable Redo stack.
+        if (nextRedoMap[unicode] && nextRedoMap[unicode].length > 0) {
+          delete nextRedoMap[unicode];
+          redoChanged = true;
+        }
       }
 
       const nextIvsUndoMap = { ...ivsUndoStacksRef.current };
@@ -673,6 +704,7 @@ export function useUndoRedo({
         const evictedSet = new Set<number>();
 
         for (const unicode of uniqueTargets) {
+          const glyphExists = Boolean(projectRef.current.glyphs[unicode]);
           const existingGlyph = projectRef.current.glyphs[unicode] || {
             unicode,
             char: String.fromCodePoint(unicode),
@@ -687,15 +719,22 @@ export function useUndoRedo({
 
           const currentUndo = nextUndoMap[unicode] || [];
           const last = currentUndo.length > 0 ? currentUndo[currentUndo.length - 1] : null;
-          if (!last || !areGlyphsEqual(last, existingGlyph)) {
+          // L9: record a missing glyph as "did not exist" (see commitHistory).
+          const lastIsAbsent = last ? absentGlyphEntriesRef.current.has(last) : false;
+          const shouldAdd = !glyphExists
+            ? !last || !lastIsAbsent
+            : !last || !areGlyphsEqual(last, existingGlyph);
+          if (shouldAdd) {
             const entry = cloneGlyph(existingGlyph);
+            if (!glyphExists) absentGlyphEntriesRef.current.add(entry);
             opSeqRef.current.set(entry, nextSequence());
             nextUndoMap[unicode] = [...currentUndo.slice(-49), entry];
             undoChanged = true;
-          }
-          if (nextRedoMap[unicode] && nextRedoMap[unicode].length > 0) {
-            delete nextRedoMap[unicode];
-            redoChanged = true;
+            // M4: clear Redo only when an entry was actually added.
+            if (nextRedoMap[unicode] && nextRedoMap[unicode].length > 0) {
+              delete nextRedoMap[unicode];
+              redoChanged = true;
+            }
           }
         }
 
@@ -752,10 +791,11 @@ export function useUndoRedo({
             opSeqRef.current.set(entry, nextSequence());
             nextIvsUndoMap[ivsKey] = [...currentUndo.slice(-49), entry];
             ivsUndoChanged = true;
-          }
-          if (nextIvsRedoMap[ivsKey] && nextIvsRedoMap[ivsKey].length > 0) {
-            delete nextIvsRedoMap[ivsKey];
-            ivsRedoChanged = true;
+            // M4: clear Redo only when an entry was actually added.
+            if (nextIvsRedoMap[ivsKey] && nextIvsRedoMap[ivsKey].length > 0) {
+              delete nextIvsRedoMap[ivsKey];
+              ivsRedoChanged = true;
+            }
           }
         }
 
@@ -867,6 +907,13 @@ export function useUndoRedo({
   // and stamped with a fresh redo-time sequence number (so a later Redo
   // re-applies operations in the reverse order they were undone), and run
   // the shared eviction over the base + IVS maps.
+  //
+  // L7: the restored glyph keeps the lock state the glyph has now.
+  // Locking is a guard, not edit content, so Undo must not flip it.
+  // L9: an entry marked "did not exist" deletes the glyph instead of
+  // restoring an empty placeholder. M6: this may undo a glyph other than
+  // the selected one; currentGlyphRef is then left alone, and the redo
+  // snapshot comes from the project, not from the selected glyph.
   const undoGlyphStack = useCallback(
     (unicode: number) => {
       const stack = undoStacksRef.current[unicode] || [];
@@ -878,12 +925,19 @@ export function useUndoRedo({
       const previous = stack[stack.length - 1];
       const seq = opSeqOf(previous);
       const nextUndoStack = stack.slice(0, stack.length - 1);
-      const currentSnapshot = currentGlyphRef.current;
+      const isSelected = unicode === selectedUnicode;
+      const currentGlyph = isSelected
+        ? currentGlyphRef.current
+        : projectRef.current.glyphs[unicode];
+      const isAbsentEntry = absentGlyphEntriesRef.current.has(previous);
       const redoList = redoStacksRef.current[unicode] || [];
-      const redoEntry = cloneGlyph(currentSnapshot);
-      opSeqRef.current.set(redoEntry, seq);
-      redoSeqRef.current.set(redoEntry, nextSequence());
-      const nextRedoStack = [...redoList.slice(-49), redoEntry];
+      let nextRedoStack = redoList;
+      if (currentGlyph) {
+        const redoEntry = cloneGlyph(currentGlyph);
+        opSeqRef.current.set(redoEntry, seq);
+        redoSeqRef.current.set(redoEntry, nextSequence());
+        nextRedoStack = [...redoList.slice(-49), redoEntry];
+      }
 
       const nextUndoMap = {
         ...undoStacksRef.current,
@@ -919,11 +973,34 @@ export function useUndoRedo({
         }
       );
 
+      if (isAbsentEntry) {
+        if (isSelected) {
+          currentGlyphRef.current = {
+            unicode,
+            char: currentGlyph?.char || String.fromCodePoint(unicode),
+            name: `uni${unicode.toString(16).toUpperCase().padStart(4, '0')}`,
+            advanceWidth: projectRef.current.metadata?.unitsPerEm || 1000,
+            lsb: 50,
+            contours: [],
+            modified: false,
+          };
+        }
+        setProject((prevProj) => {
+          if (!prevProj.glyphs[unicode]) return prevProj;
+          const nextGlyphs = { ...prevProj.glyphs };
+          delete nextGlyphs[unicode];
+          return { ...prevProj, glyphs: nextGlyphs, updatedAt: Date.now() };
+        });
+        return;
+      }
+
+      const currentLocked = projectRef.current.glyphs[unicode]?.locked;
       const restoredGlyph: GlyphData = {
         ...previous,
+        locked: currentLocked,
         modified: true,
       };
-      currentGlyphRef.current = restoredGlyph;
+      if (isSelected) currentGlyphRef.current = restoredGlyph;
 
       setProject((prevProj) => ({
         ...prevProj,
@@ -934,7 +1011,7 @@ export function useUndoRedo({
         updatedAt: Date.now(),
       }));
     },
-    [activeIvsKey, currentGlyphRef, setProject, applyEvictionAndBudget, opSeqOf, syncHistoryMaps, nextSequence]
+    [activeIvsKey, selectedUnicode, currentGlyphRef, projectRef, setProject, applyEvictionAndBudget, opSeqOf, syncHistoryMaps, nextSequence]
   );
 
   const undoIvsStack = useCallback(
@@ -948,7 +1025,13 @@ export function useUndoRedo({
       const previous = stack[stack.length - 1];
       const seq = opSeqOf(previous);
       const nextUndoStack = stack.slice(0, stack.length - 1);
-      const currentSnapshot = currentGlyphRef.current;
+      // M6/H4: an IVS entry can be undone while another glyph is
+      // selected. The redo snapshot then comes from the project, and
+      // currentGlyphRef (the selected base glyph) is left alone.
+      const isActiveIvs = activeIvsKey === ivsKey;
+      const currentSnapshot = isActiveIvs
+        ? currentGlyphRef.current
+        : projectRef.current.ivsVariants?.[ivsKey]?.glyph ?? currentGlyphRef.current;
       const redoList = ivsRedoStacksRef.current[ivsKey] || [];
       const redoEntry = cloneGlyph(currentSnapshot);
       opSeqRef.current.set(redoEntry, seq);
@@ -983,8 +1066,13 @@ export function useUndoRedo({
         }
       );
 
-      const restoredGlyph: GlyphData = { ...previous, modified: true };
-      currentGlyphRef.current = restoredGlyph;
+      const restoredGlyph: GlyphData = {
+        ...previous,
+        // L7: keep the lock state the variant glyph has now (see undoGlyphStack).
+        locked: projectRef.current.ivsVariants?.[ivsKey]?.glyph?.locked,
+        modified: true,
+      };
+      if (isActiveIvs) currentGlyphRef.current = restoredGlyph;
 
       setProject((prevProj) => {
         const existingVariant = prevProj.ivsVariants?.[ivsKey];
@@ -1003,7 +1091,7 @@ export function useUndoRedo({
         };
       });
     },
-    [selectedUnicode, currentGlyphRef, setProject, applyEvictionAndBudget, opSeqOf, syncHistoryMaps, nextSequence]
+    [selectedUnicode, activeIvsKey, currentGlyphRef, projectRef, setProject, applyEvictionAndBudget, opSeqOf, syncHistoryMaps, nextSequence]
   );
 
   const undoProjectStack = useCallback(() => {
@@ -1029,17 +1117,61 @@ export function useUndoRedo({
       kerning: previous.kerning,
       openTypeFeatures: previous.openTypeFeatures,
       mojikumiSettings: previous.mojikumiSettings,
+      // M9: pixel font settings are part of the project snapshot, so
+      // undoing a settings change restores the previous settings.
+      pixelFontSettings: previous.pixelFontSettings,
       updatedAt: Date.now(),
     }));
   }, [projectRef, setProject, opSeqOf, nextSequence]);
 
   // Undo the most recent operation, whichever kind it was: compare the
-  // sequence numbers stamped on the top entries of the current glyph (or
-  // IVS) undo stack and the project undo stack. While an IVS variant is
-  // being edited, a project-level change is no longer blanket-disabled:
-  // it is undone whenever it is newer than the newest IVS entry, and the
-  // IVS entry is undone whenever it is newer. The base glyph stack stays
-  // out of reach while IVS editing is active, as before.
+  // sequence numbers stamped on the top entries of the glyph undo stacks
+  // and the project undo stack. While an IVS variant is being edited, a
+  // project-level change is no longer blanket-disabled: it is undone
+  // whenever it is newer than the newest IVS entry, and the IVS entry is
+  // undone whenever it is newer. The base glyph stack stays out of reach
+  // while IVS editing is active, as before.
+  //
+  // M6 / H4: the glyph candidate is the most recent entry across ALL
+  // base glyphs, not only the selected one. A batch operation (UPM
+  // scaling, batch synthesis) registers one entry per glyph after the
+  // project entry, so the project entry is deferred until every glyph
+  // entry stamped after it has been undone, and the Undo button stays
+  // enabled while any glyph still has history.
+  const newestGlyphUndo = useCallback((): { kind: 'glyph'; unicode: number; seq: number } | { kind: 'ivs'; key: string; seq: number } | null => {
+    let best: { kind: 'glyph'; unicode: number; seq: number } | { kind: 'ivs'; key: string; seq: number } | null = null;
+    for (const [key, stack] of Object.entries(undoStacksRef.current)) {
+      const seq = undoTopSeq(stack);
+      if (seq >= 0 && (!best || seq > best.seq)) {
+        best = { kind: 'glyph', unicode: Number(key), seq };
+      }
+    }
+    for (const [key, stack] of Object.entries(ivsUndoStacksRef.current)) {
+      const seq = undoTopSeq(stack);
+      if (seq >= 0 && (!best || seq > best.seq)) {
+        best = { kind: 'ivs', key, seq };
+      }
+    }
+    return best;
+  }, [undoTopSeq]);
+
+  const newestGlyphRedo = useCallback((): { kind: 'glyph'; unicode: number; seq: number } | { kind: 'ivs'; key: string; seq: number } | null => {
+    let best: { kind: 'glyph'; unicode: number; seq: number } | { kind: 'ivs'; key: string; seq: number } | null = null;
+    for (const [key, stack] of Object.entries(redoStacksRef.current)) {
+      const seq = redoTopSeq(stack);
+      if (seq >= 0 && (!best || seq > best.seq)) {
+        best = { kind: 'glyph', unicode: Number(key), seq };
+      }
+    }
+    for (const [key, stack] of Object.entries(ivsRedoStacksRef.current)) {
+      const seq = redoTopSeq(stack);
+      if (seq >= 0 && (!best || seq > best.seq)) {
+        best = { kind: 'ivs', key, seq };
+      }
+    }
+    return best;
+  }, [redoTopSeq]);
+
   const handleUndo = useCallback(() => {
     if (activeIvsKey) {
       const ivsKey = activeIvsKey;
@@ -1057,19 +1189,16 @@ export function useUndoRedo({
       return;
     }
 
-    const unicode = selectedUnicode;
-    const stack = undoStacksRef.current[unicode] || [];
+    const bestGlyph = newestGlyphUndo();
     const projectStack = projectUndoStackRef.current;
-    if (stack.length === 0 && projectStack.length === 0) return;
-    if (
-      stack.length > 0 &&
-      (projectStack.length === 0 || undoTopSeq(stack) >= undoTopSeq(projectStack))
-    ) {
-      undoGlyphStack(unicode);
+    if (!bestGlyph && projectStack.length === 0) return;
+    if (bestGlyph && (projectStack.length === 0 || bestGlyph.seq >= undoTopSeq(projectStack))) {
+      if (bestGlyph.kind === 'glyph') undoGlyphStack(bestGlyph.unicode);
+      else undoIvsStack(bestGlyph.key);
     } else {
       undoProjectStack();
     }
-  }, [activeIvsKey, selectedUnicode, undoTopSeq, undoGlyphStack, undoIvsStack, undoProjectStack]);
+  }, [activeIvsKey, newestGlyphUndo, undoTopSeq, undoGlyphStack, undoIvsStack, undoProjectStack]);
 
   const redoGlyphStack = useCallback(
     (unicode: number) => {
@@ -1082,10 +1211,27 @@ export function useUndoRedo({
       const next = stack[stack.length - 1];
       const seq = opSeqOf(next);
       const nextRedoStack = stack.slice(0, stack.length - 1);
-      const currentSnapshot = currentGlyphRef.current;
+      const isSelected = unicode === selectedUnicode;
+      const currentGlyph =
+        (isSelected
+          ? currentGlyphRef.current
+          : projectRef.current.glyphs[unicode]) || {
+          unicode,
+          char: String.fromCodePoint(unicode),
+          name: `uni${unicode.toString(16).toUpperCase().padStart(4, '0')}`,
+          advanceWidth: projectRef.current.metadata?.unitsPerEm || 1000,
+          lsb: 50,
+          contours: [],
+        };
       const undoList = undoStacksRef.current[unicode] || [];
-      const undoEntry = cloneGlyph(currentSnapshot);
+      const undoEntry = cloneGlyph(currentGlyph);
       opSeqRef.current.set(undoEntry, seq);
+      // L9: the glyph does not exist now (it was deleted by undoing an
+      // add), so the entry pushed back to the undo stack stands for
+      // "did not exist" again and a later Undo deletes it again.
+      if (!projectRef.current.glyphs[unicode]) {
+        absentGlyphEntriesRef.current.add(undoEntry);
+      }
       const nextUndoStack = [...undoList.slice(-49), undoEntry];
 
       const nextRedoMap = {
@@ -1124,9 +1270,11 @@ export function useUndoRedo({
 
       const restoredGlyph: GlyphData = {
         ...next,
+        // L7: keep the lock state the glyph has now (see undoGlyphStack).
+        locked: projectRef.current.glyphs[unicode]?.locked,
         modified: true,
       };
-      currentGlyphRef.current = restoredGlyph;
+      if (isSelected) currentGlyphRef.current = restoredGlyph;
 
       setProject((prevProj) => ({
         ...prevProj,
@@ -1137,7 +1285,7 @@ export function useUndoRedo({
         updatedAt: Date.now(),
       }));
     },
-    [activeIvsKey, currentGlyphRef, setProject, applyEvictionAndBudget, opSeqOf, syncHistoryMaps]
+    [activeIvsKey, selectedUnicode, currentGlyphRef, projectRef, setProject, applyEvictionAndBudget, opSeqOf, syncHistoryMaps]
   );
 
   const redoIvsStack = useCallback(
@@ -1151,7 +1299,12 @@ export function useUndoRedo({
       const next = stack[stack.length - 1];
       const seq = opSeqOf(next);
       const nextRedoStack = stack.slice(0, stack.length - 1);
-      const currentSnapshot = currentGlyphRef.current;
+      // M6/H4: see undoIvsStack for why the snapshot source depends on
+      // whether this variant is the active one.
+      const isActiveIvs = activeIvsKey === ivsKey;
+      const currentSnapshot = isActiveIvs
+        ? currentGlyphRef.current
+        : projectRef.current.ivsVariants?.[ivsKey]?.glyph ?? currentGlyphRef.current;
       const undoList = ivsUndoStacksRef.current[ivsKey] || [];
       const undoEntry = cloneGlyph(currentSnapshot);
       opSeqRef.current.set(undoEntry, seq);
@@ -1185,8 +1338,13 @@ export function useUndoRedo({
         }
       );
 
-      const restoredGlyph: GlyphData = { ...next, modified: true };
-      currentGlyphRef.current = restoredGlyph;
+      const restoredGlyph: GlyphData = {
+        ...next,
+        // L7: keep the lock state the variant glyph has now (see undoGlyphStack).
+        locked: projectRef.current.ivsVariants?.[ivsKey]?.glyph?.locked,
+        modified: true,
+      };
+      if (isActiveIvs) currentGlyphRef.current = restoredGlyph;
 
       setProject((prevProj) => {
         const existingVariant = prevProj.ivsVariants?.[ivsKey];
@@ -1205,7 +1363,7 @@ export function useUndoRedo({
         };
       });
     },
-    [selectedUnicode, currentGlyphRef, setProject, applyEvictionAndBudget, opSeqOf, syncHistoryMaps]
+    [selectedUnicode, activeIvsKey, currentGlyphRef, projectRef, setProject, applyEvictionAndBudget, opSeqOf, syncHistoryMaps]
   );
 
   const redoProjectStack = useCallback(() => {
@@ -1230,6 +1388,8 @@ export function useUndoRedo({
       kerning: next.kerning,
       openTypeFeatures: next.openTypeFeatures,
       mojikumiSettings: next.mojikumiSettings,
+      // M9: pixel font settings are part of the project snapshot.
+      pixelFontSettings: next.pixelFontSettings,
       updatedAt: Date.now(),
     }));
   }, [projectRef, setProject, opSeqOf]);
@@ -1257,19 +1417,19 @@ export function useUndoRedo({
       return;
     }
 
-    const unicode = selectedUnicode;
-    const stack = redoStacksRef.current[unicode] || [];
+    const bestGlyph = newestGlyphRedo();
     const projectStack = projectRedoStackRef.current;
-    if (stack.length === 0 && projectStack.length === 0) return;
+    if (!bestGlyph && projectStack.length === 0) return;
     if (
-      stack.length > 0 &&
-      (projectStack.length === 0 || redoTopSeq(stack) >= redoTopSeq(projectStack))
+      bestGlyph &&
+      (projectStack.length === 0 || bestGlyph.seq >= redoTopSeq(projectStack))
     ) {
-      redoGlyphStack(unicode);
+      if (bestGlyph.kind === 'glyph') redoGlyphStack(bestGlyph.unicode);
+      else redoIvsStack(bestGlyph.key);
     } else {
       redoProjectStack();
     }
-  }, [activeIvsKey, selectedUnicode, redoTopSeq, redoGlyphStack, redoIvsStack, redoProjectStack]);
+  }, [activeIvsKey, newestGlyphRedo, redoTopSeq, redoGlyphStack, redoIvsStack, redoProjectStack]);
 
   const pushSnapshot = useCallback(
     (glyph: GlyphData, targetUnicode?: number) => {
@@ -1463,6 +1623,7 @@ export function useUndoRedo({
     redoStacksRef.current = {};
     ivsUndoStacksRef.current = {};
     ivsRedoStacksRef.current = {};
+    absentGlyphEntriesRef.current = new WeakSet();
     historyOrderRef.current = [];
     ivsHistoryOrderRef.current = [];
     sequenceRef.current = 0;
@@ -1499,7 +1660,17 @@ export function useUndoRedo({
     // unrelated to the IVS glyph, so they are no longer disabled by IVS
     // editing. handleUndo/handleRedo still pick the most recent operation
     // first by sequence number.
-    canUndo: currentUndoStack.length > 0 || projectUndoStack.length > 0,
-    canRedo: currentRedoStack.length > 0 || projectRedoStack.length > 0,
+    //
+    // M6: Undo/Redo stay enabled while ANY glyph (not only the selected
+    // one) still has history, because handleUndo falls back to the most
+    // recent entry of another glyph.
+    canUndo:
+      Object.values(undoStacks).some((s) => s.length > 0) ||
+      Object.values(ivsUndoStacks).some((s) => s.length > 0) ||
+      projectUndoStack.length > 0,
+    canRedo:
+      Object.values(redoStacks).some((s) => s.length > 0) ||
+      Object.values(ivsRedoStacks).some((s) => s.length > 0) ||
+      projectRedoStack.length > 0,
   };
 }

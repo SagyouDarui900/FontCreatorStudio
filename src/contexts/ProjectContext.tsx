@@ -52,7 +52,7 @@ export interface ProjectContextType {
   handleUndo: () => void;
   handleRedo: () => void;
   commitHistory: (targetUnicode?: number) => void;
-  commitBatchHistory: (targetUnicodes: number[]) => void;
+  commitBatchHistory: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
   commitProjectHistory: () => void;
   discardLastHistoryEntry: (expectedContours?: PathContour[], targetUnicode?: number) => boolean;
   clearHistory: () => void;
@@ -543,8 +543,19 @@ export function ProjectProvider({
       // and take it into account as well.
       const indexedDbSaved = await saveProjectToIndexedDbWhenIdle(projectRef.current);
 
-      if (localSaved || indexedDbSaved) {
+      // H5: report success only when both stores confirmed the save.
+      // A copy saved to only one store is not a complete persist: the
+      // restore step picks the newer copy, so a one-sided save can still
+      // be lost, and the user must be told which side is missing.
+      if (localSaved && indexedDbSaved) {
         showToast(`文字「${selectedChar}」の変更をブラウザに即時永続化しました`, 'success');
+      } else if (localSaved || indexedDbSaved) {
+        showToast(
+          localSaved
+            ? `文字「${selectedChar}」の変更はLocalStorageに保存しましたが、IndexedDBへの保存は確認できていません。編集内容は保持されています。`
+            : `文字「${selectedChar}」の変更はIndexedDBに保存しましたが、LocalStorageへの保存は確認できていません。編集内容は保持されています。`,
+          'warning'
+        );
       } else {
         showToast(
           `文字「${selectedChar}」の変更をブラウザに保存できませんでした。編集内容は保持されています。`,

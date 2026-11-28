@@ -18,6 +18,8 @@ interface UsePixelGridStateProps {
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   /** Commit history for one glyph (target unicode) before pixel edits. */
   commitHistory?: (targetUnicode?: number) => void;
+  /** Commit project-level config history before pixel font settings change. */
+  commitProjectHistory?: () => void;
 }
 
 export function usePixelGridState({
@@ -27,6 +29,7 @@ export function usePixelGridState({
   selectedUnicode,
   onShowToast,
   commitHistory,
+  commitProjectHistory,
 }: UsePixelGridStateProps) {
   const defaultW = project.pixelFontSettings?.defaultWidth || 16;
   const defaultH = project.pixelFontSettings?.defaultHeight || 16;
@@ -70,14 +73,42 @@ export function usePixelGridState({
   // single Ctrl+Z wipe the whole pixel edit at once. Registering once
   // per session (first stroke / restore / save of the current glyph)
   // makes the pixel edit one undoable step in the main history.
+  // M9: register the project-level history for a pixel-font settings
+  // change before the glyph history, so the glyph edit is undone first
+  // and the settings change after it (same order as FontInfoModal).
+  // Only commits when the save would actually change the settings, so a
+  // stroke that leaves them alone adds no project entry.
+  const commitPixelSettingsHistoryIfNeeded = useCallback(
+    (grid?: Uint8Array, w?: number, h?: number, shape?: PixelDotShape, merge?: boolean) => {
+      const prev = projectRef.current.pixelFontSettings;
+      const targetGrid = grid ?? currentGridRef.current;
+      const hasFilledPixels = targetGrid ? targetGrid.some((v) => v !== 0) : false;
+      const nextIsPixel = hasFilledPixels ? true : (prev?.isPixelFontProject ?? false);
+      const nextWidth = prev?.defaultWidth ?? (w ?? gridWidth);
+      const nextHeight = prev?.defaultHeight ?? (h ?? gridHeight);
+      const nextDotShape = shape ?? dotShape;
+      const nextMerge = merge ?? mergeContours;
+      const changed =
+        !prev ||
+        prev.isPixelFontProject !== nextIsPixel ||
+        prev.defaultWidth !== nextWidth ||
+        prev.defaultHeight !== nextHeight ||
+        (prev.dotShape ?? 'square') !== nextDotShape ||
+        (prev.mergeContours ?? true) !== nextMerge;
+      if (changed) commitProjectHistory?.();
+    },
+    [gridWidth, gridHeight, dotShape, mergeContours, commitProjectHistory]
+  );
+
   const mainHistoryCommittedRef = useRef(false);
   const commitMainHistoryOnce = useCallback(
-    (uCode: number) => {
+    (uCode: number, withPixelSettings: boolean = true) => {
       if (mainHistoryCommittedRef.current) return;
       mainHistoryCommittedRef.current = true;
+      if (withPixelSettings) commitPixelSettingsHistoryIfNeeded();
       commitHistory?.(uCode);
     },
-    [commitHistory]
+    [commitHistory, commitPixelSettingsHistoryIfNeeded]
   );
 
   const isCurrentGridDirty = useCallback(() => {
@@ -151,6 +182,11 @@ export function usePixelGridState({
       const h = customH ?? gridHeight;
       const shape = customDotShape ?? dotShape;
       const merge = customMergeContours ?? mergeContours;
+      // M9: register the project history when this save changes the
+      // pixel font settings. commitMainHistoryOnce already did this for
+      // the stroke paths; this covers direct saves, and the equality
+      // check in commitProjectHistory makes a repeat call a no-op.
+      commitPixelSettingsHistoryIfNeeded(targetGrid, w, h, shape, merge);
       // Only a grid with filled pixels (or an already-pixel project) marks
       // the project as a pixel font project. Merely opening or switching
       // glyphs must not convert a vector project.
@@ -229,7 +265,7 @@ export function usePixelGridState({
       });
       savedGridRef.current = { unicode: uCode, width: w, height: h, grid: new Uint8Array(targetGrid) };
     },
-    [currentUnicode, gridWidth, gridHeight, dotShape, mergeContours, setProject]
+    [currentUnicode, gridWidth, gridHeight, dotShape, mergeContours, setProject, commitPixelSettingsHistoryIfNeeded]
   );
 
   const autoSaveGlyphRef = useRef(autoSaveGlyph);
@@ -362,7 +398,7 @@ export function usePixelGridState({
       asc,
       desc
     );
-    commitMainHistoryOnce(currentUnicode);
+    commitMainHistoryOnce(currentUnicode, false);
     setProject((prev) => {
       const existing = prev.glyphs[currentUnicode];
       if (!existing) return prev;
@@ -456,6 +492,11 @@ export function usePixelGridState({
   // Drawing one glyph at another size (autoSaveGlyph) does not.
   const updatePixelDefaultSize = useCallback(
     (w: number, h: number) => {
+      // M9: an explicit default-size change is a project-level change;
+      // register its history first, but only when the size changes.
+      const prevSettings = projectRef.current.pixelFontSettings;
+      if (prevSettings?.defaultWidth === w && prevSettings?.defaultHeight === h) return;
+      commitProjectHistory?.();
       setProject((prev) => {
         const prevSettings = prev.pixelFontSettings;
         return {
@@ -474,7 +515,7 @@ export function usePixelGridState({
         };
       });
     },
-    [setProject]
+    [setProject, commitProjectHistory]
   );
 
   const requestGridSizeChange = useCallback(

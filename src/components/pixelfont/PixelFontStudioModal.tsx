@@ -53,6 +53,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
   onSelectGlyph,
   onShowToast,
   commitHistory,
+  commitProjectHistory,
 }) => {
   const themeClasses = getThemeClasses(theme);
   const [glyphSearchQuery, setGlyphSearchQuery] = useState<string>('');
@@ -109,6 +110,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     selectedUnicode,
     onShowToast,
     commitHistory,
+    commitProjectHistory,
   });
 
   const {

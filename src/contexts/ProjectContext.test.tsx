@@ -160,6 +160,24 @@ describe('quick save no longer downloads a glyph JSON (M2)', () => {
     }
   });
 
+  it('quick save reports a partial save when only LocalStorage succeeds (H5)', async () => {
+    const saveToIndexedDb = vi.fn(async () => false);
+    const h = mount(saveToIndexedDb);
+    try {
+      await act(async () => {
+        h.ctx.handleQuickSaveCurrentGlyph();
+        await vi.waitFor(() => {
+          expect(h.toasts.length).toBe(1);
+        });
+      });
+
+      expect(h.toasts[0]).toContain('IndexedDBへの保存は確認できていません');
+      expect(h.toasts[0]).not.toContain('即時永続化しました');
+    } finally {
+      h.unmount();
+    }
+  });
+
   it('the separate glyph JSON export still downloads the file', () => {
     const h = mount(async () => true);
     try {

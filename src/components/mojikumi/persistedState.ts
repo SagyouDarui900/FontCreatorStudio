@@ -31,6 +31,15 @@ export interface MojikumiPersistedState {
   currentConfig: MojikumiConfig;
 }
 
+/**
+ * L8: read the effective mojikumi config. New saves go to
+ * `openTypeFeatures.mojikumi`; the old `mojikumiSettings` field is read
+ * only for projects saved before the move.
+ */
+export function readMojikumiConfig(project: FontProject): MojikumiConfig | undefined {
+  return project.openTypeFeatures?.mojikumi ?? project.mojikumiSettings;
+}
+
 export function createDefaultMojikumiPersistedState(project: FontProject): MojikumiPersistedState {
   return {
     layoutMode: 'book_spread',
@@ -47,7 +56,7 @@ export function createDefaultMojikumiPersistedState(project: FontProject): Mojik
     charsPerLine: 20,
     lineCount: 14,
     showBodyGrid: false,
-    currentConfig: project.mojikumiSettings || {
+    currentConfig: readMojikumiConfig(project) || {
       preset: 'beta',
       table: PRESET_BETA,
       kinsoku: 'weak_v2',
