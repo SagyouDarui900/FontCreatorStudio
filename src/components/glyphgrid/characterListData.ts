@@ -6,7 +6,12 @@ import { JIS_LEVEL_4_KANJI } from '../../data/jisLevel4';
 import { KANGXI_214_RADICALS } from '../../data/kangxi214Radicals';
 import { getKangxiRadicalForKanji } from '../../data/kanjiKangxiRadicals';
 import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTables';
+import { isGlyphCompleted } from '../../utils/glyphCompletion';
+import { toHiragana } from '../../utils/kana';
 import type { GlyphData } from '../../types/glyph';
+
+/** Re-exported so existing importers keep working; defined in utils/kana.ts. */
+export { toHiragana };
 
 export interface CharacterListItem {
   char: string;
@@ -135,9 +140,15 @@ export function getRadicalSections(): RadicalSection[] {
   return sections;
 }
 
-/** A glyph counts as written when it has at least one contour. */
+/**
+ * A glyph counts as written when it has at least one contour or at least
+ * one filled pixel cell. This is the same definition as
+ * isGlyphCompleted (see src/utils/glyphCompletion.ts), which the creation
+ * grid and the JIS progress use, so a pixel-only glyph counts as written
+ * in the character list tab too.
+ */
 export function isGlyphWritten(glyph: GlyphData | undefined | null): boolean {
-  return Boolean(glyph && Array.isArray(glyph.contours) && glyph.contours.length > 0);
+  return isGlyphCompleted(glyph);
 }
 
 export function countWritten(
@@ -164,13 +175,6 @@ export function uniqueChars(chars: CharacterListItem[]): CharacterListItem[] {
   return result;
 }
 
-/** Katakana (U+30A1–U+30F6) to hiragana, for kana-insensitive matching. */
-export function toHiragana(text: string): string {
-  return text.replace(/[ァ-ヶ]/g, (ch) =>
-    String.fromCharCode(ch.charCodeAt(0) - 0x60)
-  );
-}
-
 /**
  * Normalize a search query the same way the creation grid does:
  * trim and lowercase. An empty result means "no search".
@@ -180,11 +184,35 @@ export function normalizeCharacterSearchQuery(query: string): string {
 }
 
 /**
+ * Character names from getCategoryCharList, keyed by code point. Built
+ * lazily once, so name search does not rebuild the category lists on
+ * every keystroke. A code point can have more than one name when it
+ * appears in several categories.
+ */
+let characterNamesByCode: Map<number, string[]> | null = null;
+
+function getCharacterNames(code: number): string[] {
+  if (!characterNamesByCode) {
+    characterNamesByCode = new Map<number, string[]>();
+    for (const category of UNICODE_CATEGORIES) {
+      for (const item of getCategoryCharList(category)) {
+        if (!item.name) continue;
+        const names = characterNamesByCode.get(item.code) ?? [];
+        if (!names.includes(item.name)) names.push(item.name);
+        characterNamesByCode.set(item.code, names);
+      }
+    }
+  }
+  return characterNamesByCode.get(code) ?? [];
+}
+
+/**
  * Does one list character match a normalized search query?
  * Same rules as the creation grid filter: the character itself, the
- * code point as hex (plain, U+..., 0x..., zero-padded to 4 digits), and
- * the special words 全角 / 空白 / スペース. There is no per-kanji
- * reading data, so a kanji cannot be found by its reading.
+ * code point as hex (plain, U+..., 0x..., zero-padded to 4 digits), the
+ * character name from getCategoryCharList (for example '全角空白' finds
+ * U+3000), and the special words 全角 / 空白 / スペース. There is no
+ * per-kanji reading data, so a kanji cannot be found by its reading.
  */
 export function matchesCharacterListItem(
   item: CharacterListItem,
@@ -202,6 +230,9 @@ export function matchesCharacterListItem(
     `u+${hexPadded}`.includes(query) ||
     `0x${hex}`.includes(query) ||
     `0x${hexPadded}`.includes(query) ||
+    getCharacterNames(item.code).some((name) =>
+      name.toLowerCase().includes(query)
+    ) ||
     (query === '全角' &&
       (item.code === 0x3000 || (item.code >= 0xff01 && item.code <= 0xff5e))) ||
     (query === '空白' && (item.code === 0x3000 || item.code === 0x0020)) ||

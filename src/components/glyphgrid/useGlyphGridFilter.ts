@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { FontProject, GlyphData } from '../../types';
 import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTables';
+import { isGlyphCompleted } from '../../utils/glyphCompletion';
 import { STORAGE_KEYS, getStorageItem, setStorageItem } from '../../utils/storageKeys';
 import { GridDensity } from './types';
 
@@ -22,15 +23,6 @@ const CATEGORY_COUNT_MAP: Record<string, number> = (() => {
 
 const formatCategoryCount = (id: string): string =>
   `${(CATEGORY_COUNT_MAP[id] ?? 0).toLocaleString()}字`;
-
-export const isGlyphCompleted = (g?: GlyphData | null): boolean => {
-  if (!g) return false;
-  const hasVector = Array.isArray(g.contours) && g.contours.length > 0;
-  if (hasVector) return true;
-  return Boolean(
-    g.pixelData && Array.isArray(g.pixelData.data) && g.pixelData.data.some((d) => d === 1)
-  );
-};
 
 const getDefaultSidebarWidth = () => {
   if (typeof window !== 'undefined' && window.innerWidth >= 1280) {

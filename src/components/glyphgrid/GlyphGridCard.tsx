@@ -2,6 +2,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Lock, MoreHorizontal } from 'lucide-react';
 import { GlyphData } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
+import { isGlyphCompleted } from '../../utils/glyphCompletion';
 import { groupContoursForRendering, getSafeGlyphViewBox } from '../../utils/path';
 import { DAKUTEN_MAPPINGS } from '../../utils/dakutenHelper';
 import { KANA_PAIRS } from '../../data/unicodeTables';
@@ -38,7 +39,9 @@ export const GlyphGridCard = memo(
         Array.isArray(glyphData.pixelData.data) &&
         glyphData.pixelData.data.some((d) => d === 1)
     );
-    const isCompleted = hasContours || hasPixel;
+    // Same definition as the character list tab and the JIS progress:
+    // see src/utils/glyphCompletion.ts.
+    const isCompleted = isGlyphCompleted(glyphData);
     const renderGroups = useMemo(() => {
       if (!hasContours || !glyphData?.contours) return [];
       return groupContoursForRendering(glyphData.contours);
