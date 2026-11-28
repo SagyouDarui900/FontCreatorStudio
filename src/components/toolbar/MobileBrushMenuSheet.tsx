@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Sliders, X, ChevronRight, Paintbrush } from 'lucide-react';
 import { BrushStyle, ToolMode, UserPenPreset, ThemeClasses } from '../../types';
 import { PEN_PRESETS } from '../../utils/path';
+import { getBrushMenuDisplayWidth } from '../../utils/presetData';
 import { PRESSURE_MODES, isCustomPenPreset } from './toolbarConstants';
 
 export interface MobileBrushMenuSheetProps {
@@ -231,7 +232,7 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  <div className="flex-1 min-w-0">
  <div className="flex items-center justify-between">
  <span className="text-xs font-bold">{preset.name}</span>
- <span className="text-[10px] font-mono opacity-70">太さ {preset.defaultWidth}px</span>
+ <span className="text-[10px] font-mono opacity-70">太さ {getBrushMenuDisplayWidth(preset.id)}px</span>
  </div>
  <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5 leading-relaxed line-clamp-2">
  {preset.description}

@@ -395,6 +395,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     zoom,
     autoSmoothBrush,
     smoothStrength,
+    autoUnionBrush,
     activePenPreset,
     brushStraightMode,
     customGuidelines,

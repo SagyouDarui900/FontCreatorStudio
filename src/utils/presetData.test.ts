@@ -7,6 +7,10 @@ import {
   makeUniquePresetName,
   clampBrushWidth,
   DEFAULT_PEN_PRESETS,
+  getBrushMenuDisplayWidth,
+  saveStickyBrushConfig,
+  getStyleDefaultLineGap,
+  getStyleDefaultDottedSpacing,
 } from './presetData';
 import { PEN_PRESETS } from './path/pressure';
 import type { UserPenPreset } from '../types';
@@ -265,5 +269,40 @@ describe('presetData - pen preset validation and storage', () => {
       expect(penInfo).toBeDefined();
       expect(preset!.brushWidth).toBe(penInfo!.defaultWidth);
     }
+  });
+});
+
+describe('M10 brush menu display width', () => {
+  beforeEach(() => {
+    (globalThis as Record<string, unknown>).localStorage = createMemoryLocalStorage();
+  });
+
+  afterEach(() => {
+    delete (globalThis as Record<string, unknown>).localStorage;
+  });
+
+  it('shows the sticky width that selecting the style applies, not PEN_PRESETS.defaultWidth', () => {
+    // PEN_PRESETS says brush 45 / signpen 38, but the sticky default
+    // (and the width handleChangeBrushStyle restores) is 42 / 22.
+    expect(getBrushMenuDisplayWidth('brush')).toBe(42);
+    expect(getBrushMenuDisplayWidth('signpen')).toBe(22);
+    expect(getBrushMenuDisplayWidth('sumi')).toBe(54);
+    expect(getBrushMenuDisplayWidth('sharp')).toBe(36);
+    expect(getBrushMenuDisplayWidth('marker')).toBe(32);
+  });
+
+  it('follows a saved sticky width after the user changes it', () => {
+    saveStickyBrushConfig('brush', { brushWidth: 60 });
+    expect(getBrushMenuDisplayWidth('brush')).toBe(60);
+    expect(getBrushMenuDisplayWidth('signpen')).toBe(22);
+  });
+});
+
+describe('M14 style default line gaps', () => {
+  it('returns 30 for double_line / dotted and 0 for other styles', () => {
+    expect(getStyleDefaultLineGap('double_line')).toBe(30);
+    expect(getStyleDefaultLineGap('brush')).toBe(0);
+    expect(getStyleDefaultDottedSpacing('dotted')).toBe(30);
+    expect(getStyleDefaultDottedSpacing('brush')).toBe(0);
   });
 });
