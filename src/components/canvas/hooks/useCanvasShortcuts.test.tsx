@@ -12,11 +12,8 @@ const gridSettings = {
   showGrid: true,
   gridSize: 100,
   snapToGrid: false,
-  snapToPoints: false,
   snapToGuides: false,
   showMetrics: false,
-  showPoints: true,
-  showHandles: true,
 } as GridSettings;
 
 function baseProps(overrides: Partial<UseCanvasShortcutsProps> = {}): UseCanvasShortcutsProps {
@@ -218,6 +215,57 @@ describe('useCanvasShortcuts (Round 3, L14)', () => {
       expect(onSelectPrevGlyph).toHaveBeenCalledTimes(1);
     } finally {
       button.remove();
+      cleanup();
+    }
+  });
+
+  it('H toggles only the crosshair, leaving highContrastCursor unchanged (L14)', () => {
+    const onChangeGridSettings = vi.fn();
+    const { cleanup } = renderShortcuts(
+      baseProps({
+        gridSettings: {
+          ...gridSettings,
+          showCursorCrosshair: false,
+          highContrastCursor: true,
+        },
+        onChangeGridSettings,
+      })
+    );
+    try {
+      act(() => {
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'h', bubbles: true, cancelable: true })
+        );
+      });
+      expect(onChangeGridSettings).toHaveBeenCalledTimes(1);
+      const updater = onChangeGridSettings.mock.calls[0][0] as (
+        prev: GridSettings
+      ) => GridSettings;
+      const next = updater({
+        ...gridSettings,
+        showCursorCrosshair: false,
+        highContrastCursor: true,
+      });
+      expect(next.showCursorCrosshair).toBe(true);
+      expect(next.highContrastCursor).toBe(true);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('Alt+W toggles the outline-only display (L15)', () => {
+    const setOutlineOnly = vi.fn();
+    const { cleanup } = renderShortcuts(baseProps({ setOutlineOnly }));
+    try {
+      act(() => {
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'w', altKey: true, bubbles: true, cancelable: true })
+        );
+      });
+      expect(setOutlineOnly).toHaveBeenCalledTimes(1);
+      const updater = setOutlineOnly.mock.calls[0][0] as (prev: boolean) => boolean;
+      expect(updater(false)).toBe(true);
+    } finally {
       cleanup();
     }
   });

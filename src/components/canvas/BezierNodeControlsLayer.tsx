@@ -1,5 +1,5 @@
 import React, { useRef, useSyncExternalStore } from 'react';
-import { PathContour, BezierNode, Point, ToolMode, GridSettings } from '../../types';
+import { PathContour, BezierNode, Point, ToolMode } from '../../types';
 import { contoursToSvgPath } from '../../utils/path';
 import { getHoverCanvasPos, subscribeHoverCanvasPos } from './hoverStore';
 import { useLiveViewportZoom } from './viewportStore';
@@ -417,7 +417,6 @@ export interface BezierNodeControlsLayerProps {
   selectedNodeId: string | null;
   selectedNodeIds?: string[];
   nodeStyle: 'clean' | 'full' | 'selected_only';
-  gridSettings: GridSettings;
   isLight: boolean;
   startNodeOrHandleDrag: StartNodeOrHandleDrag;
   handleToggleNodeType: HandleToggleNodeType;
@@ -437,7 +436,6 @@ const BezierNodeControlsInner: React.FC<
   selectedNodeId,
   selectedNodeIds,
   nodeStyle,
-  gridSettings,
   isLight,
   startNodeOrHandleDrag,
   handleToggleNodeType,
@@ -494,11 +492,9 @@ const BezierNodeControlsInner: React.FC<
             return null;
           }
 
-          // For inactive contours, if not in node mode or eraser node mode and showPoints is false, don't overwhelm screen
-          if (!isContourActive && toolMode !== 'node' && !isEraserNodeMode && !gridSettings.showPoints) {
-            return null;
-          }
-
+          // Node points and handles are always shown: the former
+          // showPoints / showHandles settings had no UI and were fixed
+          // to true, so they were removed from GridSettings.
           const isNodeInteractive = toolMode === 'select' || toolMode === 'node';
           const isHandleInteractive = toolMode === 'select' || toolMode === 'node' || toolMode === 'pen';
 
@@ -526,9 +522,7 @@ const BezierNodeControlsInner: React.FC<
                     isNodeInteractive={isNodeInteractive}
                     isHandleInteractive={isHandleInteractive}
                     nodeStyle={nodeStyle}
-                    showHandles={
-                      gridSettings.showHandles || isSelected || (toolMode === 'node' && isContourActive)
-                    }
+                    showHandles
                     isLight={isLight}
                     isGlyphLocked={isGlyphLocked}
                     dragRef={dragRef}

@@ -546,7 +546,6 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
           showNodes={showNodes}
           toolMode={toolMode}
           eraserMode={eraserMode}
-          gridSettings={gridSettings}
           contours={contours}
           selectedContourId={selectedContourId}
           selectedContourIds={selectedContourIds}

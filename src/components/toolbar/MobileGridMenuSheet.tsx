@@ -1,7 +1,7 @@
 import React from 'react';
 import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
 import { createPortal } from 'react-dom';
-import { X, Grid, Magnet, Eye, Move, Bookmark, Save, Download, Ruler, Crosshair, Layers } from 'lucide-react';
+import { X, Grid, Magnet, Eye, Move, Bookmark, Save, Download, Ruler, Crosshair, Contrast, Layers } from 'lucide-react';
 import { GridSettings, JapaneseGuidePattern, ThemeClasses } from '../../types';
 import { VERTICAL_GUIDES, JAPANESE_GUIDES } from '../ToolBar';
 import { GRID_PURPOSE_PRESETS } from './toolbarConstants';
@@ -424,7 +424,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  onClick={() =>
  setGridSettings((s) => {
   const next = !s.showCursorCrosshair;
-  return { ...s, showCursorCrosshair: next, highContrastCursor: next };
+  return { ...s, showCursorCrosshair: next };
  })
  }
  className={`p-2.5 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 ${
@@ -437,6 +437,26 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  >
  <Crosshair className="w-4 h-4" />
  <span>照準ポインター</span>
+ </button>
+
+ <button
+ type="button"
+ onClick={() =>
+ setGridSettings((s) => ({
+  ...s,
+  highContrastCursor: s.highContrastCursor === false,
+ }))
+ }
+ className={`p-2.5 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 ${
+ gridSettings.highContrastCursor !== false
+ ? 'bg-emerald-600 text-white border-emerald-600'
+ : isLight
+ ? 'bg-stone-50 border-stone-200 text-stone-600'
+ : 'bg-stone-900 border-stone-800 text-stone-400'
+ }`}
+ >
+ <Contrast className="w-4 h-4" />
+ <span>高コントラストカーソル</span>
  </button>
  </div>
 

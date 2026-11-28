@@ -691,13 +691,42 @@ export function clearAllSnapshots(): { success: boolean; freedBytes: number; del
 }
 
 /**
+ * キャッシュ整理の対象。いずれも localStorage に保存されたユーザー設定で、
+ * 整理すると次回起動時に既定値に戻る。一時的なキャッシュではないため、
+ * 実行前に確認ダイアログでこの一覧を示す。
+ */
+export const NON_ESSENTIAL_CACHE_TARGETS: { fragment: string; label: string }[] = [
+  { fragment: 'guide_assist', label: 'ガイド補助設定' },
+  { fragment: 'subtoolbar', label: 'サブツールバー設定' },
+  { fragment: 'palm_rejection', label: 'パームリジェクション設定' },
+  { fragment: 'overlay', label: '参照表示設定' },
+  { fragment: 'sidebar_width', label: 'サイドバー幅設定' },
+];
+
+/** 現在 localStorage に保存されているキャッシュ整理の対象を返す。 */
+export function listNonEssentialCacheTargets(): { key: string; label: string }[] {
+  const found: { key: string; label: string }[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key) continue;
+      const target = NON_ESSENTIAL_CACHE_TARGETS.find((t) => key.includes(t.fragment));
+      if (target) found.push({ key, label: target.label });
+    }
+  } catch {
+    // ignore storage read errors; the dialog falls back to the fixed list
+  }
+  return found;
+}
+
+/**
  * Clear non-essential editor caches to instantly free up space
  */
 export function clearNonEssentialCache(): { success: boolean; freedBytes: number; clearedKeys: string[] } {
   let freedBytes = 0;
   const clearedKeys: string[] = [];
 
-  const nonEssentialKeyFragments = ['guide_assist', 'subtoolbar', 'palm_rejection', 'overlay', 'sidebar_width'];
+  const nonEssentialKeyFragments = NON_ESSENTIAL_CACHE_TARGETS.map((t) => t.fragment);
 
   try {
     const keysToRemove: string[] = [];

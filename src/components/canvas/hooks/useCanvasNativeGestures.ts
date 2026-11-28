@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Point, ToolMode, TraceSettings } from '../../../types';
 import { computeWheelZoomTransform } from './viewportMath';
 import { clampTraceScale } from '../traceOptions';
+import { clampBrushWidth } from '../../../utils/presetData';
 import { setLiveViewport } from '../viewportStore';
 
 export interface UseCanvasNativeGesturesProps {
@@ -192,14 +193,14 @@ export function useCanvasNativeGestures({
         const sizeDelta = -Math.sign(deltaY) * (e.shiftKey ? 10 : 2);
         if (toolModeRef.current === 'eraser') {
           setEraserSize((prev) => {
-            const next = Math.max(2, Math.min(160, prev + sizeDelta));
+            const next = Math.max(8, Math.min(160, prev + sizeDelta));
             showCanvasToast(`消しゴムサイズ: ${next}px`);
             return next;
           });
         } else {
           if (onChangeBrushWidthRef.current) {
             const currentW = brushWidthRef.current || 28;
-            const nextW = Math.max(1, Math.min(200, currentW + sizeDelta));
+            const nextW = clampBrushWidth(currentW + sizeDelta);
             onChangeBrushWidthRef.current(nextW);
             showCanvasToast(`筆太さ: ${nextW}px`);
           }

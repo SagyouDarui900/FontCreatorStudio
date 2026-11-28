@@ -102,16 +102,12 @@ export interface GridSettings {
   showGrid: boolean;
   gridSize: number;
   snapToGrid: boolean;
-  snapToPoints: boolean;
   snapToGuides?: boolean;
   showMetrics: boolean;
-  showPoints: boolean;
-  showHandles: boolean;
   showRulers?: boolean;
   japaneseGuide?: JapaneseGuidePattern; // 'cross' (十), 'tian' (田), 'jiugong' (九宮格 3x3), 'mi' (米字格), 'sixteen' (十六宮格 4x4)
   verticalGuide?: VerticalGuidePattern; // 'center' (X=500), 'thirds' (1/3, 2/3), 'quarters' (1/4, 2/4, 3/4), 'eighths' (8等分)
   showVerticalCenter?: boolean; // 左右中心線 (X=500)
-  showVerticalGuides?: boolean; // 縦分割線 (1/4, 1/3, 1/8等)
   showBodyFrame?: boolean; // 漢字字面枠 85% (850x850)
   showKanaFrame?: boolean; // 仮名字面枠 78% (780x780)
   gridOpacity?: number; // グリッド・ガイド線の濃度 (10〜100%、デフォルト30%)

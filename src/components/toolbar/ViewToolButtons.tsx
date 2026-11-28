@@ -5,6 +5,7 @@ import {
   Magnet,
   Eye,
   Crosshair,
+  Contrast,
   Save,
   Layers,
 } from 'lucide-react';
@@ -159,7 +160,7 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
           onClick={() =>
             setGridSettings((s) => {
               const next = !s.showCursorCrosshair;
-              return { ...s, showCursorCrosshair: next, highContrastCursor: next };
+              return { ...s, showCursorCrosshair: next };
             })
           }
           className={`w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
@@ -170,6 +171,24 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
           title="十字ポインター・照準ガイド線 (クリックで表示/非表示)"
         >
           <Crosshair className="w-4 h-4 sm:w-4 sm:h-4 shrink-0" />
+        </button>
+
+        {/* High Contrast Cursor Toggle (independent of the crosshair reticle) */}
+        <button
+          onClick={() =>
+            setGridSettings((s) => ({
+              ...s,
+              highContrastCursor: s.highContrastCursor === false,
+            }))
+          }
+          className={`w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
+            gridSettings.highContrastCursor !== false
+              ? themeClasses.activeTool
+              : themeClasses.activeToolHover
+          }`}
+          title="高コントラストカーソル (照準ポインターとは独立して切り替え)"
+        >
+          <Contrast className="w-4 h-4 sm:w-4 sm:h-4 shrink-0" />
         </button>
       </div>
 

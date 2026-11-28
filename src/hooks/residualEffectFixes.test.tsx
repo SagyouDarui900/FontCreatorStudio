@@ -26,10 +26,7 @@ const baseGridSettings: GridSettings = {
   showGrid: true,
   gridSize: 50,
   snapToGrid: false,
-  snapToPoints: false,
   showMetrics: true,
-  showPoints: true,
-  showHandles: true,
 };
 
 function makeProject(familyName: string): FontProject {

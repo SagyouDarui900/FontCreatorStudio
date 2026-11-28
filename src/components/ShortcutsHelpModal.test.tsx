@@ -82,6 +82,34 @@ describe('ShortcutsHelpModal & RadicalShortcutsHelpModal', () => {
     container.remove();
   });
 
+  it('lists F as focus mode with the modal-fullscreen note, and Alt+W for outline display (M17/L15)', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const onClose = vi.fn();
+
+    act(() => {
+      root.render(
+        <ShortcutsHelpModal
+          isOpen={true}
+          onClose={onClose}
+          theme="light"
+          initialTab="shortcuts"
+        />
+      );
+    });
+
+    expect(container.textContent).toContain('サイドバー収納の集中モード切替');
+    expect(container.textContent).toContain('このモーダルを開いているときは F でモーダルの全画面を切り替える');
+    expect(container.textContent).toContain('輪郭線表示と塗りつぶし表示を切り替え');
+    expect(container.textContent).toContain('Alt + W');
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
   it('closes RadicalShortcutsHelpModal on Escape', () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
