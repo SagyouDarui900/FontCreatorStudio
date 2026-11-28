@@ -158,12 +158,89 @@ describe('buildGposTableBytes', () => {
     // valueFormat on the parsed SinglePos subtable, so only the values
     // themselves are asserted here. The written valueFormat (0x0004,
     // xAdvance only) is covered by the byte layout in buildGposTableBytes.
-    expect(subtable.coverage.glyphs).toEqual([glyphA, glyphHiragana]);
-    expect(subtable.values.map((v: any) => v.xAdvance)).toEqual([-120, -500]);
+    // Kana lives in pkna only: palt covers the Latin glyph alone, so
+    // enabling both features tightens kana exactly once.
+    expect(subtable.coverage.glyphs).toEqual([glyphA]);
+    expect(subtable.values.map((v: any) => v.xAdvance)).toEqual([-120]);
 
     const pknaLookup = gpos.lookups[1];
     expect(pknaLookup.subtables[0].coverage.glyphs).toEqual([glyphHiragana]);
     expect(pknaLookup.subtables[0].values.map((v: any) => v.xAdvance)).toEqual([-500]);
+  });
+
+  it('writes kana into pkna only, never into palt', () => {
+    const project: FontProject = {
+      id: 'gpos-kana-only',
+      name: 'Gpos Kana Only',
+      createdAt: 0,
+      updatedAt: 0,
+      metadata: {
+        familyName: 'GposTest',
+        styleName: 'Regular',
+        designer: '',
+        copyright: '',
+        version: '1.0',
+        unitsPerEm: 1000,
+        ascender: 800,
+        descender: -200,
+        lineGap: 100,
+        capHeight: 700,
+        xHeight: 500,
+      },
+      glyphs: {
+        65: {
+          char: 'A',
+          name: 'A',
+          unicode: 65,
+          advanceWidth: 1000,
+          lsb: 50,
+          contours: [rectContour('c1')],
+        },
+        12354: {
+          char: 'あ',
+          name: 'uni3042',
+          unicode: 12354,
+          advanceWidth: 1000,
+          lsb: 50,
+          contours: [rectContour('c2')],
+        },
+      },
+    };
+    const base = compileFont(
+      {
+        ...project,
+        openTypeFeatures: {
+          enabled: true,
+          verticalWriting: { enabled: true, defaultVertAdvance: 1000, vertOriginY: 800, substitutions: [] },
+          ligatures: [],
+          customKerningPairs: [],
+          palt: {
+            enabled: false,
+            autoDerivePalt: true,
+            autoDeriveVpal: true,
+            opticalSideBearingPercent: 5,
+            paltList: [],
+            vpalList: [],
+          },
+        },
+      },
+      { skipBlobUrl: true, scaleFactor: 1.0 }
+    );
+    const glyphHiragana = base.font.charToGlyphIndex('あ');
+    const gposBytes = buildGposTableBytes(
+      [{ glyphIndex: glyphHiragana, xAdvance: -500 }],
+      new Map([[glyphHiragana, 12354]])
+    );
+    expect(gposBytes).not.toBeNull();
+    const reparsed = opentype.parse(
+      injectSfntTables(base.buffer, [{ tag: 'GPOS', data: gposBytes! }])
+    );
+    const gpos = (reparsed as any).tables.gpos;
+    const featureTags = gpos.features.map((f: any) => f.tag);
+    expect(featureTags).toEqual(['pkna']);
+    expect(gpos.lookups).toHaveLength(1);
+    expect(gpos.lookups[0].subtables[0].coverage.glyphs).toEqual([glyphHiragana]);
+    expect(gpos.lookups[0].subtables[0].values.map((v: any) => v.xAdvance)).toEqual([-500]);
   });
 
   it('writes kern pairs as a GPOS kern PairPos lookup that getKerningValue reads', () => {

@@ -616,17 +616,20 @@ describe('compileFont with palt / vpal (H1)', () => {
   it('writes a GPOS palt/pkna table with the derived advance adjustment', () => {
     // Glyph outline is 400 wide in a 1000 advance; 5% padding (50 each
     // side) gives proportionalAdvance 500, so xAdvance is -500.
+    // The glyph is kana, so the adjustment lives in pkna only: palt
+    // must not carry it, or both features on would tighten it twice.
     const compiled = compileFont(paltProject(5), { skipBlobUrl: true, scaleFactor: 1.0 });
     expect(readSfntTable(compiled.buffer, 'GPOS')).not.toBeNull();
     const reparsed = opentype.parse(compiled.buffer);
     const gpos = (reparsed as any).tables.gpos;
     expect(gpos).toBeDefined();
-    expect(gpos.features.map((f: any) => f.tag)).toEqual(
-      expect.arrayContaining(['palt', 'pkna'])
-    );
-    const paltLookup = gpos.lookups[0];
-    expect(paltLookup.lookupType).toBe(1);
-    expect(paltLookup.subtables[0].values.map((v: any) => v.xAdvance)).toEqual([-500]);
+    const featureTags = gpos.features.map((f: any) => f.tag);
+    expect(featureTags).toContain('pkna');
+    expect(featureTags).not.toContain('palt');
+    const pknaFeature = gpos.features.find((f: any) => f.tag === 'pkna');
+    const pknaLookup = gpos.lookups[pknaFeature.feature.lookupListIndexes[0]];
+    expect(pknaLookup.lookupType).toBe(1);
+    expect(pknaLookup.subtables[0].values.map((v: any) => v.xAdvance)).toEqual([-500]);
   });
 
   it('writes full-em vmtx, centered vhea, VORG, and GPOS vpal tables without corrupting beta metrics', () => {
@@ -673,10 +676,13 @@ describe('compileFont with palt / vpal (H1)', () => {
 
   it('keeps an explicit opticalSideBearingPercent of 0 instead of falling back to 5', () => {
     // 0% padding: proportionalAdvance is the bare outline width 400.
+    // The glyph is kana, so the adjustment is in the pkna lookup.
     const compiled = compileFont(paltProject(0), { skipBlobUrl: true, scaleFactor: 1.0 });
     const reparsed = opentype.parse(compiled.buffer);
     const gpos = (reparsed as any).tables.gpos;
-    expect(gpos.lookups[0].subtables[0].values.map((v: any) => v.xAdvance)).toEqual([-600]);
+    const pknaFeature = gpos.features.find((f: any) => f.tag === 'pkna');
+    const pknaLookup = gpos.lookups[pknaFeature.feature.lookupListIndexes[0]];
+    expect(pknaLookup.subtables[0].values.map((v: any) => v.xAdvance)).toEqual([-600]);
   });
 });
 
@@ -1342,10 +1348,11 @@ describe('compileFont palt / vpal scaling with export scale (E-H1)', () => {
 
   it('scales a derived palt advance to the 1.35x outline instead of the 1.0x value', () => {
     // Outline 400 wide, 5% padding: 1.0x gives proportionalAdvance 500
-    // (xAdvance -500); at 1.35x the outline is 540 wide with scaled
-    // padding, so proportionalAdvance is 675 (xAdvance -325).
+    // (xAdvance -500). At 1.35x the outline's per-glyph safeScale is
+    // min(1.35, (450-20)/350) = 1.2286, so proportionalAdvance is 614
+    // (xAdvance -386) instead of the full-scale 675.
     const compiled = compileFont(paltProject(), { skipBlobUrl: true, scaleFactor: 1.35 });
-    expect(gposXAdvances(compiled.buffer)).toEqual([-325]);
+    expect(gposXAdvances(compiled.buffer)).toEqual([-386]);
   });
 
   it('scales a saved palt list to the export scale, and leaves 1.0x unchanged', () => {
@@ -1363,16 +1370,20 @@ describe('compileFont palt / vpal scaling with export scale (E-H1)', () => {
       },
     ];
     const scaled = compileFont(paltProject(saved), { skipBlobUrl: true, scaleFactor: 1.35 });
-    expect(gposXAdvances(scaled.buffer)).toEqual([-325]);
+    expect(gposXAdvances(scaled.buffer)).toEqual([-386]);
     const unscaled = compileFont(paltProject(saved), { skipBlobUrl: true, scaleFactor: 1.0 });
     expect(gposXAdvances(unscaled.buffer)).toEqual([-500]);
   });
 
   it('scales a derived vpal advance to the export scale', () => {
     // Outline 500 high, 5% padding: 1.0x gives vertical advance 600;
-    // at 1.35x it is 810. The vmtx advance stays at the default vertical
-    // advance (1000); the tightening is carried by the GPOS vpal
-    // SinglePos: yAdvance = 810 - 1000 = -190 (at 1.0x it is -400).
+    // at 1.35x the per-glyph safeScale is 1.2286, so it is 737. The
+    // vmtx advance stays at the default vertical advance (1000); the
+    // tightening is carried by the GPOS vpal SinglePos: yAdvance =
+    // 737 - 1000 = -263 (at 1.0x it is -400). The yPlacement uses the
+    // scaled padding too: the scaled outline top is font y 780, so
+    // the top side bearing is 20 and yPlacement is 20 - round(50*1.35)
+    // = -48 (at 1.0x it is 100 - 50 = 50).
     // Glyph order: .notdef, あ, space, fullwidth space.
     const scaled = compileFont(paltProject(), { skipBlobUrl: true, scaleFactor: 1.35 });
     const vmtx = readSfntTable(scaled.buffer, 'vmtx');
@@ -1385,7 +1396,8 @@ describe('compileFont palt / vpal scaling with export scale (E-H1)', () => {
     expect(vpalFeature).toBeDefined();
     const vpalLookup =
       reparsed.tables.gpos.lookups[vpalFeature.feature.lookupListIndexes[0]];
-    expect(vpalLookup.subtables[0].values[0].yAdvance).toBe(-190);
+    expect(vpalLookup.subtables[0].values[0].yAdvance).toBe(-263);
+    expect(vpalLookup.subtables[0].values[0].yPlacement).toBe(-48);
     const unscaled = compileFont(paltProject(), { skipBlobUrl: true, scaleFactor: 1.0 });
     const reparsedUnscaled: any = opentype.parse(unscaled.buffer);
     const vpalFeatureUnscaled = reparsedUnscaled.tables.gpos.features.find(
@@ -1394,6 +1406,7 @@ describe('compileFont palt / vpal scaling with export scale (E-H1)', () => {
     const vpalLookupUnscaled =
       reparsedUnscaled.tables.gpos.lookups[vpalFeatureUnscaled.feature.lookupListIndexes[0]];
     expect(vpalLookupUnscaled.subtables[0].values[0].yAdvance).toBe(-400);
+    expect(vpalLookupUnscaled.subtables[0].values[0].yPlacement).toBe(50);
   });
 });
 
@@ -1470,11 +1483,12 @@ describe('compileFont OS/2 win metrics from actual outlines (E-H2)', () => {
 
 describe('compileFont pixel glyph uses sanitized metrics (E-M2)', () => {
   it('sizes a pixel glyph from the sanitized descender, not the raw metadata value', () => {
-    // Raw descender 0 would be passed as -200 by `|| DEFAULT_DESCENDER`
-    // (effective em 1000, cell 420, glyph 840 wide). The sanitized
-    // descender is 0, so the effective em is 800 - 0 = 800 and the
-    // glyph is 672 units wide. (An ascender of 0 cannot be used here:
-    // opentype.js rejects a falsy ascender when constructing the Font.)
+    // Raw descender 0 is not < 0, so the compiler falls back to
+    // safeAscender - UPM = -200 (the same condition the screen uses);
+    // the effective em is 800 - (-200) = 1000, the cell is 420 and
+    // the glyph is 840 units wide. (An ascender of 0 cannot be used
+    // here: opentype.js rejects a falsy ascender when constructing
+    // the Font.)
     const project = createMockProject({
       metadata: {
         ...createMockProject().metadata,
@@ -1496,8 +1510,8 @@ describe('compileFont pixel glyph uses sanitized metrics (E-M2)', () => {
     const compiled = compileFont(project, { skipBlobUrl: true, scaleFactor: 1.0 });
     const glyph = compiled.font.glyphs.get(compiled.font.charToGlyphIndex('A'));
     const bbox = glyph.getBoundingBox();
-    expect(bbox.x2 - bbox.x1).toBe(672);
-    expect(bbox.y2 - bbox.y1).toBe(672);
+    expect(bbox.x2 - bbox.x1).toBe(840);
+    expect(bbox.y2 - bbox.y1).toBe(840);
   });
 });
 
@@ -1532,5 +1546,272 @@ describe('compileFont PostScript glyph name sanitizing (E-M3)', () => {
     expect(names).toContain('My_Glyph__1_');
     expect(names).toContain('My_Glyph__1__2');
     expect(names).toContain('___');
+  });
+});
+
+describe('compileFont invalid vertical metrics fall back like the screen (M2)', () => {
+  it('writes UPM-proportional fallbacks for ascender/descender/capHeight/xHeight/lineGap', () => {
+    const project = createMockProject({
+      metadata: {
+        ...createMockProject().metadata,
+        ascender: 0,
+        descender: 0,
+        capHeight: -100,
+        xHeight: 0,
+        lineGap: -50,
+      },
+      glyphs: {},
+    });
+    const compiled = compileFont(project, { skipBlobUrl: true, scaleFactor: 1.0 });
+    expect(compiled.font.ascender).toBe(800);
+    expect(compiled.font.descender).toBe(-200);
+    expect(compiled.font.tables.os2.sCapHeight).toBe(700);
+    expect(compiled.font.tables.os2.sxHeight).toBe(500);
+    expect(compiled.font.tables.hhea.lineGap).toBe(0);
+    expect(compiled.font.tables.hhea.ascender).toBe(800);
+    expect(compiled.font.tables.hhea.descender).toBe(-200);
+  });
+
+  it('keeps a valid ascender/descender/capHeight/xHeight/lineGap as-is', () => {
+    const project = createMockProject({
+      metadata: {
+        ...createMockProject().metadata,
+        ascender: 880,
+        descender: -120,
+        capHeight: 740,
+        xHeight: 520,
+        lineGap: 120,
+      },
+      glyphs: {},
+    });
+    const compiled = compileFont(project, { skipBlobUrl: true, scaleFactor: 1.0 });
+    expect(compiled.font.ascender).toBe(880);
+    expect(compiled.font.descender).toBe(-120);
+    expect(compiled.font.tables.os2.sCapHeight).toBe(740);
+    expect(compiled.font.tables.os2.sxHeight).toBe(520);
+    expect(compiled.font.tables.hhea.lineGap).toBe(120);
+  });
+});
+
+describe('compileFont palt/pkna split for kana (H3)', () => {
+  const rect = (id: string): PathContour => ({
+    id,
+    closed: true,
+    nodes: [
+      { id: `${id}n1`, x: 100, y: 100, type: 'corner' },
+      { id: `${id}n2`, x: 500, y: 100, type: 'corner' },
+      { id: `${id}n3`, x: 500, y: 600, type: 'corner' },
+      { id: `${id}n4`, x: 100, y: 600, type: 'corner' },
+    ],
+  });
+
+  it('puts Latin glyphs in palt and kana glyphs in pkna only', () => {
+    const project = createMockProject({
+      glyphs: {
+        65: { char: 'A', name: 'A', unicode: 65, advanceWidth: 1000, lsb: 50, contours: [rect('c1')] },
+        12354: { char: 'あ', name: 'uni3042', unicode: 12354, advanceWidth: 1000, lsb: 50, contours: [rect('c2')] },
+      },
+      openTypeFeatures: {
+        enabled: true,
+        verticalWriting: { enabled: true, defaultVertAdvance: 1000, vertOriginY: 800, substitutions: [] },
+        ligatures: [],
+        customKerningPairs: [],
+        palt: {
+          enabled: true,
+          autoDerivePalt: true,
+          autoDeriveVpal: true,
+          opticalSideBearingPercent: 5,
+          paltList: [],
+          vpalList: [],
+        },
+      } as any,
+    });
+    const compiled = compileFont(project, { skipBlobUrl: true, scaleFactor: 1.0 });
+    const reparsed = opentype.parse(compiled.buffer);
+    const gpos = (reparsed as any).tables.gpos;
+    const glyphA = compiled.font.charToGlyphIndex('A');
+    const glyphHiragana = compiled.font.charToGlyphIndex('あ');
+    const paltFeature = gpos.features.find((f: any) => f.tag === 'palt');
+    const pknaFeature = gpos.features.find((f: any) => f.tag === 'pkna');
+    expect(paltFeature).toBeDefined();
+    expect(pknaFeature).toBeDefined();
+    const paltLookup = gpos.lookups[paltFeature.feature.lookupListIndexes[0]];
+    const pknaLookup = gpos.lookups[pknaFeature.feature.lookupListIndexes[0]];
+    expect(paltLookup.subtables[0].coverage.glyphs).toEqual([glyphA]);
+    expect(paltLookup.subtables[0].values.map((v: any) => v.xAdvance)).toEqual([-500]);
+    expect(pknaLookup.subtables[0].coverage.glyphs).toEqual([glyphHiragana]);
+    expect(pknaLookup.subtables[0].values.map((v: any) => v.xAdvance)).toEqual([-500]);
+  });
+});
+
+describe('compileFont bounding box uses true curve extremes (L2)', () => {
+  it('does not let a bezier control point outside the curve inflate winAscent', () => {
+    // Cubic from (100,100) to (500,100) with control points at y -500:
+    // the curve itself only reaches y -350 (font y 1150), while the
+    // control points would claim font y 1300.
+    const curveContour: PathContour = {
+      id: 'c1',
+      closed: true,
+      nodes: [
+        { id: 'n1', x: 100, y: 100, type: 'corner', handleOut: { x: 100, y: -500 } },
+        { id: 'n2', x: 500, y: 100, type: 'corner', handleIn: { x: 500, y: -500 } },
+      ],
+    };
+    const project = createMockProject({
+      glyphs: {
+        65: { char: 'A', name: 'A', unicode: 65, advanceWidth: 1000, lsb: 50, contours: [curveContour] },
+      },
+    });
+    const compiled = compileFont(project, { skipBlobUrl: true, scaleFactor: 1.0 });
+    expect(compiled.font.tables.os2.usWinAscent).toBe(1150);
+  });
+
+  it('does not let a bezier control point outside the curve inflate the left side bearing', () => {
+    // Cubic from (300,100) to (300,600) with control points at x -200:
+    // the curve itself only reaches x -75, while the control points
+    // would claim x -200.
+    const curveContour: PathContour = {
+      id: 'c1',
+      closed: true,
+      nodes: [
+        { id: 'n1', x: 300, y: 100, type: 'corner', handleOut: { x: -200, y: 100 } },
+        { id: 'n2', x: 300, y: 600, type: 'corner', handleIn: { x: -200, y: 600 } },
+      ],
+    };
+    const project = createMockProject({
+      glyphs: {
+        65: { char: 'A', name: 'A', unicode: 65, advanceWidth: 1000, lsb: 50, contours: [curveContour] },
+      },
+    });
+    const compiled = compileFont(project, { skipBlobUrl: true, scaleFactor: 1.0, balanceSideBearings: false });
+    const hhea = readSfntTable(compiled.buffer, 'hhea');
+    expect(hhea).not.toBeNull();
+    const hheaView = new DataView(hhea!.buffer);
+    expect(hheaView.getInt16(12, false)).toBe(-75);
+  });
+});
+
+describe('compileFont uniqueID reflects metric, palt and GSUB changes (L5)', () => {
+  function uniqueIdOf(project: FontProject): string {
+    const compiled = compileFont(project, { skipBlobUrl: true, scaleFactor: 1.0 });
+    return (opentype.parse(compiled.buffer) as any).names.windows.uniqueID.en;
+  }
+
+  function baseProject(): FontProject {
+    return createMockProject({
+      glyphs: {
+        65: {
+          char: 'A',
+          name: 'A',
+          unicode: 65,
+          advanceWidth: 1000,
+          lsb: 50,
+          contours: [
+            {
+              id: 'c1',
+              closed: true,
+              nodes: [
+                { id: 'n1', x: 100, y: 100, type: 'corner' },
+                { id: 'n2', x: 500, y: 100, type: 'corner' },
+                { id: 'n3', x: 500, y: 600, type: 'corner' },
+                { id: 'n4', x: 100, y: 600, type: 'corner' },
+              ],
+            },
+          ],
+        },
+      },
+    });
+  }
+
+  it('changes when descender, capHeight, lineGap or weight changes', () => {
+    const baseId = uniqueIdOf(baseProject());
+    const descender = createMockProject({
+      ...baseProject(),
+      metadata: { ...baseProject().metadata, descender: -300 },
+    });
+    expect(uniqueIdOf(descender)).not.toBe(baseId);
+    const capHeight = createMockProject({
+      ...baseProject(),
+      metadata: { ...baseProject().metadata, capHeight: 800 },
+    });
+    expect(uniqueIdOf(capHeight)).not.toBe(baseId);
+    const lineGap = createMockProject({
+      ...baseProject(),
+      metadata: { ...baseProject().metadata, lineGap: 200 },
+    });
+    expect(uniqueIdOf(lineGap)).not.toBe(baseId);
+    const weight = createMockProject({
+      ...baseProject(),
+      metadata: { ...baseProject().metadata, usWeightClass: 700 },
+    });
+    expect(uniqueIdOf(weight)).not.toBe(baseId);
+  });
+
+  it('changes when the palt list or a ligature rule changes', () => {
+    const withPalt = (proportionalAdvance: number): FontProject =>
+      ({
+        ...baseProject(),
+        openTypeFeatures: {
+          enabled: true,
+          verticalWriting: { enabled: true, defaultVertAdvance: 1000, vertOriginY: 800, substitutions: [] },
+          ligatures: [],
+          customKerningPairs: [],
+          palt: {
+            enabled: true,
+            autoDerivePalt: false,
+            autoDeriveVpal: false,
+            opticalSideBearingPercent: 5,
+            paltList: [
+              {
+                unicode: 65,
+                char: 'A',
+                originalAdvance: 1000,
+                proportionalAdvance,
+                xPlacement: -50,
+                deltaAdvance: proportionalAdvance - 1000,
+                opticalMarginLeft: 100,
+                opticalMarginRight: 400,
+                enabled: true,
+              },
+            ],
+            vpalList: [],
+          },
+        },
+      }) as unknown as FontProject;
+    expect(uniqueIdOf(withPalt(600))).not.toBe(uniqueIdOf(withPalt(500)));
+
+    const withLigature = (enabled: boolean): FontProject =>
+      ({
+        ...baseProject(),
+        openTypeFeatures: {
+          enabled: true,
+          verticalWriting: { enabled: true, defaultVertAdvance: 1000, vertOriginY: 800, substitutions: [] },
+          ligatures: [
+            {
+              id: 'liga_ffi',
+              type: 'liga',
+              name: 'ffi 合字',
+              inputChars: ['f', 'f', 'i'],
+              substituteUnicode: 0xfb03,
+              enabled,
+            },
+          ],
+          customKerningPairs: [],
+          palt: { enabled: false, autoDerivePalt: false, autoDeriveVpal: false, opticalSideBearingPercent: 5, paltList: [], vpalList: [] },
+        },
+      }) as unknown as FontProject;
+    expect(uniqueIdOf(withLigature(true))).not.toBe(uniqueIdOf(withLigature(false)));
+  });
+});
+
+describe('default vertical origin follows 0.8 x UPM (L3)', () => {
+  it('builds the default config with vertOriginY 800 for UPM 1000', async () => {
+    const { buildDefaultOpenTypeFeaturesConfig } = await import(
+      '../../components/openTypeFeatures/openTypePresets'
+    );
+    expect(buildDefaultOpenTypeFeaturesConfig(1000).verticalWriting.vertOriginY).toBe(800);
+    expect(buildDefaultOpenTypeFeaturesConfig(2000).verticalWriting.vertOriginY).toBe(1600);
+    expect(buildDefaultOpenTypeFeaturesConfig(1000, 880).verticalWriting.vertOriginY).toBe(880);
+    expect(buildDefaultOpenTypeFeaturesConfig(1000, undefined).verticalWriting.vertOriginY).toBe(800);
   });
 });
