@@ -366,6 +366,12 @@ export const KerningModal: React.FC<KerningModalProps> = ({
   const kernSliderMax = Math.round(150 * emScale);
   const kernSliderStep = Math.max(1, Math.round(5 * emScale));
 
+  // A saved value can sit outside the slider range (the saved value has
+  // no range limit). In that case the number input keeps the value
+  // instead of clamping it to the range edge (L19).
+  const isPairValueOutOfRange =
+    currentPairValue < kernSliderMin || currentPairValue > kernSliderMax;
+
   const beginSliderHistorySession = () => {
     if (!hasCommittedSliderHistoryRef.current) {
       commitKerningHistory();
@@ -1079,7 +1085,13 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                   onInteractionStart={beginSliderHistorySession}
                   onChange={(v) => handleUpdateKerningValue(v)}
                   showNumberInput
-                  hint={`${kernSliderMin} (詰める) ・ 0 (基準) ・ +${kernSliderMax} (広げる)`}
+                  allowNumberInputOutOfRange
+                  hint={
+                    `${kernSliderMin} (詰める) ・ 0 (基準) ・ +${kernSliderMax} (広げる)` +
+                    (isPairValueOutOfRange
+                      ? `。現在の値 ${currentPairValue} はスライダー範囲外です。数値入力では範囲外の値もそのまま編集できます。`
+                      : '')
+                  }
                   theme={theme}
                   themeClasses={themeClasses}
                 />

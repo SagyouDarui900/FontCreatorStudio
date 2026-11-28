@@ -702,7 +702,17 @@ describe('CharacterListTab', () => {
       expect(container.textContent).toContain('みず・さんずい・したみず');
       expect(container.textContent).not.toContain('にんべん');
       expect(container.textContent).toContain(`一致 ${sanzui.chars.length}件`);
+      // The count includes the whole radical-matched section, and the
+      // label says so (L17).
+      expect(container.textContent).toContain('部首に一致したセクションの全文字を含む');
       expect(container.textContent).toContain('作成済み 0 / 10050字');
+      // A query matching only individual kanji shows the plain count.
+      act(() => {
+        setter.call(input, '愛');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(container.textContent).toContain('一致 1件');
+      expect(container.textContent).not.toContain('部首に一致したセクションの全文字を含む');
     } finally {
       unmount();
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RADICAL_KANJI_DATABASE } from './kanjiRadicalDatabase';
+import { RADICAL_KANJI_DATABASE, searchRadicalDatabase } from './kanjiRadicalDatabase';
 import { getRadicalSections } from '../components/glyphgrid/characterListData';
 import { JIS_LEVEL_1_KANJI } from './jisLevel1';
 import { JIS_LEVEL_2_KANJI } from './jisLevel2';
@@ -54,5 +54,28 @@ describe('RADICAL_KANJI_DATABASE (M24)', () => {
     const person = RADICAL_KANJI_DATABASE.find((e) => e.id === 'kangxi_9')!;
     expect(person.kanjiList).toContain('休');
     expect(person.kanjiList.length).toBe(337);
+  });
+});
+
+// M28: radical search normalizes kana, so a hiragana reading query
+// finds the katakana reading, like the character list tab does.
+describe('searchRadicalDatabase (M28)', () => {
+  it("finds 水部 by the hiragana reading 'すい'", () => {
+    const ids = searchRadicalDatabase('すい', 'all').map((r) => r.id);
+    expect(ids).toContain('kangxi_85');
+  });
+
+  it("finds 水部 by the katakana reading 'スイ' too", () => {
+    const ids = searchRadicalDatabase('スイ', 'all').map((r) => r.id);
+    expect(ids).toContain('kangxi_85');
+  });
+
+  it("finds 水部 by the name 'さんずい' and by the kanji '海'", () => {
+    expect(searchRadicalDatabase('さんずい', 'all').map((r) => r.id)).toContain('kangxi_85');
+    expect(searchRadicalDatabase('海', 'all').map((r) => r.id)).toContain('kangxi_85');
+  });
+
+  it('returns no entry for an unmatched query', () => {
+    expect(searchRadicalDatabase('zzz', 'all')).toEqual([]);
   });
 });

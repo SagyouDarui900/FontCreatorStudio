@@ -248,6 +248,9 @@ export const BatchRadicalModal: React.FC<BatchRadicalModalProps> = ({
               全解除
             </button>
           </div>
+          <p className={`text-[10.5px] ${themeClasses.textMuted}`}>
+            既定では未作成の最大30字だけが選ばれています。「全選択」で候補の全文字を選べます。
+          </p>
 
           {/* Candidates Grid */}
           <div className="min-h-[240px] max-h-[45vh] overflow-y-auto">

@@ -44,6 +44,13 @@ export interface SliderRowProps {
   hint?: string;
   /** 値の表示方法。未指定時は value をそのまま表示する。 */
   formatValue?: (value: number) => string;
+  /**
+   * When true, the number input keeps a value outside [min, max] instead
+   * of clamping it to the range edge. The slider itself can only pick
+   * values inside the range. Use it when a saved value can exceed the
+   * slider range and must survive editing (L19).
+   */
+  allowNumberInputOutOfRange?: boolean;
   id?: string;
   theme?: ThemeMode;
   themeClasses?: ThemeClasses;
@@ -62,6 +69,7 @@ export const SliderRow: React.FC<SliderRowProps> = ({
   disabled = false,
   hint,
   formatValue,
+  allowNumberInputOutOfRange = false,
   id: idProp,
   theme = 'light',
   themeClasses: passedThemeClasses,
@@ -74,7 +82,9 @@ export const SliderRow: React.FC<SliderRowProps> = ({
   const handleNumberChange = (raw: string) => {
     const parsed = Number(raw);
     if (!Number.isFinite(parsed)) return;
-    onChange(Math.min(max, Math.max(min, parsed)));
+    onChange(
+      allowNumberInputOutOfRange ? parsed : Math.min(max, Math.max(min, parsed))
+    );
   };
 
   return (

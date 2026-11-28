@@ -10,6 +10,7 @@
  */
 
 import { KANGXI_214_RADICALS } from './kangxi214Radicals';
+import { toHiragana } from '../utils/kana';
 
 export interface RadicalEntry {
   id: string;
@@ -83,7 +84,11 @@ export function getRadicalsByCategory(category: string): RadicalEntry[] {
 }
 
 /**
- * Filter radical database by search query or category
+ * Filter radical database by search query or category. The query and
+ * the radical name, reading and description are compared after
+ * hiragana normalization, the same comparison the character list tab
+ * and the Kangxi tab use, so a hiragana query such as 'すい' finds the
+ * katakana reading 'スイ' (M28).
  */
 export function searchRadicalDatabase(query: string, category: string = 'all'): RadicalEntry[] {
   let list = RADICAL_KANJI_DATABASE;
@@ -97,14 +102,14 @@ export function searchRadicalDatabase(query: string, category: string = 'all'): 
   if (!query || query.trim() === '') {
     return list;
   }
-  const q = query.trim().toLowerCase();
+  const q = toHiragana(query.trim().toLowerCase());
   return list.filter(
     (r) =>
-      r.char.includes(q) ||
-      r.name.toLowerCase().includes(q) ||
-      r.reading.toLowerCase().includes(q) ||
-      r.description.toLowerCase().includes(q) ||
-      r.kanjiList.some((k) => k.includes(q))
+      toHiragana(r.char.toLowerCase()).includes(q) ||
+      toHiragana(r.name.toLowerCase()).includes(q) ||
+      toHiragana(r.reading.toLowerCase()).includes(q) ||
+      toHiragana(r.description.toLowerCase()).includes(q) ||
+      r.kanjiList.some((k) => toHiragana(k.toLowerCase()).includes(q))
   );
 }
 
