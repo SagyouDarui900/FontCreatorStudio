@@ -54,36 +54,6 @@ const kangxi214Entries: RadicalEntry[] = KANGXI_214_RADICALS.map((k) => ({
 export const RADICAL_KANJI_DATABASE: RadicalEntry[] = kangxi214Entries;
 
 /**
- * Quick lookup helper to find radical entry by char or id
- */
-export function getRadicalEntry(charOrId: string): RadicalEntry | undefined {
-  if (!charOrId) return undefined;
-  return RADICAL_KANJI_DATABASE.find(
-    (r) => r.id === charOrId || r.char === charOrId || r.name.includes(charOrId)
-  );
-}
-
-/**
- * Find all radical entries that contain a specific Kanji character
- */
-export function getRadicalsForKanji(kanjiChar: string): RadicalEntry[] {
-  if (!kanjiChar || kanjiChar.trim().length === 0) return [];
-  const char = kanjiChar.trim()[0];
-  return RADICAL_KANJI_DATABASE.filter((r) => r.kanjiList.includes(char) || r.char === char);
-}
-
-/**
- * Get all radical entries belonging to a category
- */
-export function getRadicalsByCategory(category: string): RadicalEntry[] {
-  if (!category || category === 'all') return RADICAL_KANJI_DATABASE;
-  if (category === 'kangxi') {
-    return RADICAL_KANJI_DATABASE.filter((r) => r.id.startsWith('kangxi_'));
-  }
-  return RADICAL_KANJI_DATABASE.filter((r) => r.category === category);
-}
-
-/**
  * Filter radical database by search query or category. The query and
  * the radical name, reading and description are compared after
  * hiragana normalization, the same comparison the character list tab
@@ -111,17 +81,4 @@ export function searchRadicalDatabase(query: string, category: string = 'all'): 
       toHiragana(r.description.toLowerCase()).includes(q) ||
       r.kanjiList.some((k) => toHiragana(k.toLowerCase()).includes(q))
   );
-}
-
-/**
- * Return an array of all unique Kanji characters present in the radical database
- */
-export function getAllDatabaseKanji(): string[] {
-  const set = new Set<string>();
-  for (const entry of RADICAL_KANJI_DATABASE) {
-    for (const k of entry.kanjiList) {
-      set.add(k);
-    }
-  }
-  return Array.from(set);
 }
