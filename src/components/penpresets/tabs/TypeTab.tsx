@@ -1,5 +1,6 @@
 import React from 'react';
 import { BrushStyle, UserPenPreset } from '../../../types';
+import { getStyleDefaultLineGap, getStyleDefaultDottedSpacing } from '../../../utils/presetData';
 import { BRUSH_STYLE_INFO } from '../constants';
 
 interface TypeTabProps {
@@ -21,7 +22,23 @@ export const TypeTab: React.FC<TypeTabProps> = ({
             <button
               key={st}
               type="button"
-              onClick={() => setWorkingPreset((prev) => ({ ...prev, brushStyle: st }))}
+              onClick={() =>
+                setWorkingPreset((prev) => {
+                  // M14: switching to double_line / dotted sets the gap
+                  // to the style default (30) when it is unset or 0, so
+                  // a newly created pen of these styles draws its
+                  // characteristic shape instead of a solid line. An
+                  // explicit non-zero gap set by the user is kept.
+                  const next: UserPenPreset = { ...prev, brushStyle: st };
+                  if (st === 'double_line' && !prev.doubleLineGap) {
+                    next.doubleLineGap = getStyleDefaultLineGap(st);
+                  }
+                  if (st === 'dotted' && !prev.dottedSpacing) {
+                    next.dottedSpacing = getStyleDefaultDottedSpacing(st);
+                  }
+                  return next;
+                })
+              }
               className={`p-2 rounded-lg border text-left transition-colors flex flex-col justify-between space-y-1 cursor-pointer ${
                 isSelected
                   ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 shadow-sm'

@@ -173,3 +173,172 @@ describe('pen preset tabs show the round-D editors', () => {
     expect(container.textContent).toContain('筆のしなり');
   });
 });
+
+describe('M13 sharp-style controls are disabled', () => {
+  const sharpNote = '角筆・多角形ペン・角丸筆では描画に反映されません';
+
+  it('ShapeTab disables the nib, spacing and cap/join controls for sharp styles', () => {
+    const { container } = render(
+      <ShapeTab {...tabProps()} isSharpStyle={true} />
+    );
+    expect(container.textContent).toContain(sharpNote);
+    // Nib angle slider is disabled.
+    const ranges = Array.from(container.querySelectorAll('input[type="range"]'));
+    expect(ranges.length).toBeGreaterThan(0);
+    expect(ranges.every((r) => (r as HTMLInputElement).disabled)).toBe(true);
+    // Line-cap buttons are disabled.
+    const capButton = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('丸 (ラウンド)')
+    );
+    expect(capButton).toBeDefined();
+    expect((capButton as HTMLButtonElement).disabled).toBe(true);
+    expect(capButton?.getAttribute('title')).toBe(sharpNote);
+  });
+
+  it('ShapeTab leaves the same controls enabled for other styles', () => {
+    const { container } = render(<ShapeTab {...tabProps()} />);
+    expect(container.textContent).not.toContain(sharpNote);
+    const ranges = Array.from(container.querySelectorAll('input[type="range"]'));
+    expect(ranges.some((r) => !(r as HTMLInputElement).disabled)).toBe(true);
+  });
+
+  it('SettingsTab disables the stabilizer controls for sharp styles', () => {
+    const { container } = render(
+      <SettingsTab {...tabProps()} isSharpStyle={true} />
+    );
+    expect(container.textContent).toContain(sharpNote);
+    const switches = Array.from(container.querySelectorAll('button[role="switch"]'));
+    // autoSmoothBrush, legacyStabilization and smoothPreserveCorners
+    // are disabled; autoUnionBrush stays enabled.
+    const disabled = switches.filter((b) => (b as HTMLButtonElement).disabled);
+    expect(disabled.length).toBe(3);
+  });
+
+  it('TaperTab disables the time and force-taper controls for sharp styles', () => {
+    const { container } = render(
+      <TaperTab {...tabProps()} isSharpStyle={true} />
+    );
+    const switches = Array.from(container.querySelectorAll('button[role="switch"]'));
+    expect(switches.every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+  });
+
+  it('DynamicTab and RandomTab disable only the speed / angle / spacing controls', () => {
+    const dynamic = render(<DynamicTab {...tabProps()} isSharpStyle={true} />);
+    const dynamicRanges = Array.from(
+      dynamic.container.querySelectorAll('input[type="range"]')
+    );
+    // speedWidthFactor and speedFeatherFactor disabled; the three
+    // pressure / brushFlex sliders stay enabled.
+    expect(dynamicRanges.filter((r) => (r as HTMLInputElement).disabled).length).toBe(2);
+    const random = render(<RandomTab {...tabProps()} isSharpStyle={true} />);
+    const randomRanges = Array.from(
+      random.container.querySelectorAll('input[type="range"]')
+    );
+    // jitterAngle and jitterSpacing disabled; the other three stay enabled.
+    expect(randomRanges.filter((r) => (r as HTMLInputElement).disabled).length).toBe(2);
+  });
+});
+
+describe('L11 tab fallbacks match the drawing defaults', () => {
+  function sparsePreset(): UserPenPreset {
+    return {
+      id: 'sparse',
+      name: 'sparse',
+      brushStyle: 'brush',
+      brushWidth: 38,
+      pressureSensitivity: 'high',
+      autoSmoothBrush: true,
+      smoothStrength: 'standard',
+      smoothPreserveCorners: true,
+      autoUnionBrush: true,
+    } as UserPenPreset;
+  }
+
+  it('TaperTab falls back to taper widths 100 / lengths 0 and forceTaper false', () => {
+    const { container } = render(
+      <TaperTab workingPreset={sparsePreset()} setWorkingPreset={vi.fn() as any} />
+    );
+    const values = Array.from(container.querySelectorAll('input[type="range"]')).map(
+      (r) => (r as HTMLInputElement).value
+    );
+    // Order: start width, end width, start length, end length,
+    // start opacity, end opacity, start time, end time.
+    expect(values).toEqual(['100', '100', '0', '0', '100', '100', '100', '100']);
+    const switches = Array.from(container.querySelectorAll('button[role="switch"]'));
+    expect(switches).toHaveLength(2);
+    expect(switches[0].getAttribute('aria-checked')).toBe('false');
+    expect(switches[1].getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('ShapeTab falls back to nibAngle 0', () => {
+    const { container } = render(
+      <ShapeTab workingPreset={sparsePreset()} setWorkingPreset={vi.fn() as any} />
+    );
+    const values = Array.from(container.querySelectorAll('input[type="range"]')).map(
+      (r) => (r as HTMLInputElement).value
+    );
+    // Order: nibAspectRatio, nibAngle, nibSpacing, doubleLineGap, dottedSpacing.
+    expect(values).toEqual(['0', '0', '1', '0', '0']);
+  });
+});
+
+describe('M14 switching to double_line / dotted sets the style default gap', () => {
+  it('sets doubleLineGap to 30 when switching from a brush preset with gap 0', async () => {
+    const { TypeTab } = await import('./TypeTab');
+    const setWorkingPreset = vi.fn();
+    const { container } = render(
+      <TypeTab
+        workingPreset={{ ...defaultPreset(), doubleLineGap: 0, dottedSpacing: 0 }}
+        setWorkingPreset={setWorkingPreset as any}
+      />
+    );
+    const doubleButton = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('二重線ペン')
+    );
+    expect(doubleButton).toBeDefined();
+    act(() => {
+      doubleButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(setWorkingPreset).toHaveBeenCalledTimes(1);
+    const updater = setWorkingPreset.mock.calls[0][0] as (
+      prev: UserPenPreset
+    ) => UserPenPreset;
+    const next = updater({ ...defaultPreset(), doubleLineGap: 0 } as UserPenPreset);
+    expect(next.brushStyle).toBe('double_line');
+    expect(next.doubleLineGap).toBe(30);
+
+    const dottedButton = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('点線ペン')
+    );
+    act(() => {
+      dottedButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const dottedUpdater = setWorkingPreset.mock.calls[1][0] as (
+      prev: UserPenPreset
+    ) => UserPenPreset;
+    const dottedNext = dottedUpdater({ ...defaultPreset(), dottedSpacing: 0 } as UserPenPreset);
+    expect(dottedNext.brushStyle).toBe('dotted');
+    expect(dottedNext.dottedSpacing).toBe(30);
+  });
+
+  it('keeps an explicit non-zero gap when switching styles', async () => {
+    const { TypeTab } = await import('./TypeTab');
+    const setWorkingPreset = vi.fn();
+    const { container } = render(
+      <TypeTab
+        workingPreset={{ ...defaultPreset(), doubleLineGap: 50 }}
+        setWorkingPreset={setWorkingPreset as any}
+      />
+    );
+    const doubleButton = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('二重線ペン')
+    );
+    act(() => {
+      doubleButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const updater = setWorkingPreset.mock.calls[0][0] as (
+      prev: UserPenPreset
+    ) => UserPenPreset;
+    expect(updater({ ...defaultPreset(), doubleLineGap: 50 } as UserPenPreset).doubleLineGap).toBe(50);
+  });
+});

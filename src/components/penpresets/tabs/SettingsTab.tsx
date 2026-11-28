@@ -5,11 +5,17 @@ import { SliderControl, ToggleControl } from '../Controls';
 interface SettingsTabProps {
   workingPreset: UserPenPreset;
   setWorkingPreset: React.Dispatch<React.SetStateAction<UserPenPreset>>;
+  /** M13: true for sharp / polygon / sharp_round, whose dedicated
+   * drawing path ignores several fields. Those controls are disabled. */
+  isSharpStyle?: boolean;
 }
+
+const SHARP_NOTE = '角筆・多角形ペン・角丸筆では描画に反映されません';
 
 export const SettingsTab: React.FC<SettingsTabProps> = ({
   workingPreset,
   setWorkingPreset,
+  isSharpStyle = false,
 }) => {
   return (
     <div className="space-y-2.5">
@@ -21,6 +27,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         <ToggleControl
           label="手ぶれ補正を有効化"
           checked={workingPreset.autoSmoothBrush ?? true}
+          disabled={isSharpStyle}
+          disabledNote={SHARP_NOTE}
           onChange={(v) => setWorkingPreset((prev) => ({ ...prev, autoSmoothBrush: v }))}
         />
 
@@ -28,6 +36,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           <SliderControl
             label="常時補正強度"
             value={workingPreset.smoothingIntensity ?? 55}
+            disabled={isSharpStyle}
+            disabledNote={SHARP_NOTE}
             min={0}
             max={100}
             step={5}
@@ -43,6 +53,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             unit=""
             onChange={(v) => setWorkingPreset((prev) => ({ ...prev, speedStabilization: v }))}
             desc="速く書いたところほど強く補正する"
+            disabled={isSharpStyle}
+            disabledNote={SHARP_NOTE}
           />
         </div>
 
@@ -51,6 +63,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
+              disabled={isSharpStyle}
+              title={isSharpStyle ? SHARP_NOTE : undefined}
               onClick={() => setWorkingPreset((prev) => ({ ...prev, stabilizationMethod: 'pre' }))}
               className={`py-1.5 px-2.5 rounded-md text-xs font-semibold border flex items-center justify-center space-x-1.5 cursor-pointer ${
                 (workingPreset.stabilizationMethod || 'pre') === 'pre'
@@ -62,6 +76,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </button>
             <button
               type="button"
+              disabled={isSharpStyle}
+              title={isSharpStyle ? SHARP_NOTE : undefined}
               onClick={() => setWorkingPreset((prev) => ({ ...prev, stabilizationMethod: 'post' }))}
               className={`py-1.5 px-2.5 rounded-md text-xs font-semibold border flex items-center justify-center space-x-1.5 cursor-pointer ${
                 workingPreset.stabilizationMethod === 'post'
@@ -80,11 +96,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           checked={workingPreset.legacyStabilization ?? false}
           onChange={(v) => setWorkingPreset((prev) => ({ ...prev, legacyStabilization: v }))}
           desc="旧方式の3点平均による事前補正をかける"
+          disabled={isSharpStyle}
+          disabledNote={SHARP_NOTE}
         />
 
         <ToggleControl
           label="折れ・角の張り出しを保持 (転折保護)"
           checked={workingPreset.smoothPreserveCorners ?? true}
+          disabled={isSharpStyle}
+          disabledNote={SHARP_NOTE}
           onChange={(v) => setWorkingPreset((prev) => ({ ...prev, smoothPreserveCorners: v }))}
         />
         <ToggleControl

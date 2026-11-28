@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Eye } from 'lucide-react';
 import { UserPenPreset, StrokePoint, BezierNode } from '../../types';
 import { strokePointsToOutline, contoursToSvgPath } from '../../utils/path';
+import { effectiveSmoothingForPreset } from '../../utils/brush/brushOutlinePreview';
 
 interface PenPreviewSectionProps {
   workingPreset: UserPenPreset;
@@ -91,7 +92,7 @@ export const PenPreviewSection: React.FC<PenPreviewSectionProps> = ({
       true,
       workingPreset.pressureSensitivity,
       workingPreset.pressureCurve,
-      workingPreset.smoothingIntensity ?? 50,
+      effectiveSmoothingForPreset(workingPreset),
       { customPreset: workingPreset, disableAutoStraight: true }
     );
 

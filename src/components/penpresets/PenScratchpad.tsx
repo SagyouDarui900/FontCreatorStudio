@@ -6,6 +6,7 @@ import {
   calibrateStylusPressure,
   computeMouseSpeedPressure,
   blendStrokePressure,
+  effectiveSmoothingForPreset,
 } from '../../utils/brush';
 
 interface PenScratchpadProps {
@@ -84,7 +85,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
         true,
         workingPreset.pressureSensitivity,
         workingPreset.pressureCurve,
-        workingPreset.smoothingIntensity ?? 50,
+        effectiveSmoothingForPreset(workingPreset),
         { customPreset: workingPreset }
       );
       const livePath = contoursToSvgPath([liveContour]);
@@ -155,7 +156,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
         true,
         workingPreset.pressureSensitivity,
         workingPreset.pressureCurve,
-        workingPreset.smoothingIntensity ?? 50,
+        effectiveSmoothingForPreset(workingPreset),
         { customPreset: workingPreset }
       );
       const pathStr = contoursToSvgPath([contour]);
