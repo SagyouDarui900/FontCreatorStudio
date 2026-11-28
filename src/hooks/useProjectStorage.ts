@@ -15,6 +15,31 @@ import {
 
 export const LOCAL_STORAGE_KEY = LOCAL_STORAGE_PROJECT_KEY;
 
+/**
+ * H5: choose which stored copy to restore by updatedAt. Returns 'db'
+ * when the IndexedDB copy is newer or the two are equal (IndexedDB wins
+ * ties, as before), 'local' when the LocalStorage copy is newer, and
+ * null when neither copy exists. Missing or non-finite updatedAt counts
+ * as 0, so a copy without a timestamp never beats a timestamped one.
+ */
+export function selectNewerStoredProject(
+  dbProject: FontProject | null,
+  localProject: FontProject | null
+): 'db' | 'local' | null {
+  if (dbProject && !localProject) return 'db';
+  if (localProject && !dbProject) return 'local';
+  if (!dbProject || !localProject) return null;
+  const dbAt =
+    typeof dbProject.updatedAt === 'number' && Number.isFinite(dbProject.updatedAt)
+      ? dbProject.updatedAt
+      : 0;
+  const localAt =
+    typeof localProject.updatedAt === 'number' && Number.isFinite(localProject.updatedAt)
+      ? localProject.updatedAt
+      : 0;
+  return localAt > dbAt ? 'local' : 'db';
+}
+
 // IndexedDB auto-save retry policy: bounded retries, no infinite loop.
 const MAX_INDEXEDDB_AUTO_SAVE_RETRIES = 3;
 const INDEXEDDB_AUTO_SAVE_RETRY_DELAY_MS = 5000;
@@ -176,36 +201,42 @@ export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
       let restoreFailure: string | null = null;
 
       try {
+        // H5: read both stores and adopt the newer copy by updatedAt.
+        // IndexedDB is no longer adopted blindly: a LocalStorage copy
+        // written later (for example by the synchronous save on page
+        // close, when the IndexedDB write did not finish in time) wins.
+        // When IndexedDB cannot be read at all, its data may still be
+        // newer, so a LocalStorage copy is used only as a fallback and is
+        // not written back over the unreadable IndexedDB data.
+        type ValidatedCandidate = ReturnType<typeof normalizeValidatedProject>;
+        let dbCandidate: ValidatedCandidate | null = null;
+        let dbRaw: unknown = null;
+        let dbUnreadable = false;
+        let localCandidate: ValidatedCandidate | null = null;
+        let localRaw: unknown = null;
+
         // 1. Try reading from IndexedDB. A read failure ('error') is not
         // "no data" (1-1): record it and fall through to the LocalStorage
         // fallback, but never treat it as an empty store.
         const dbResult = await loadProjectFromIndexedDB();
         if (dbResult.status === 'error') {
           storedDataFound = true;
+          dbUnreadable = true;
           restoreFailure = 'IndexedDBに保存されたプロジェクトデータの読み込みに失敗しました。';
         } else if (dbResult.status === 'ok' && dbResult.project) {
           storedDataFound = true;
-          const { project: validatedDb, removed, warnings, removedGlyphLabels } = normalizeValidatedProject(
+          dbRaw = dbResult.project;
+          const validated = normalizeValidatedProject(
             validateStoredFontProjectWithReport(dbResult.project)
           );
-          if (validatedDb && !isCancelled) {
-            if (removed) preservePreRestoreSnapshot(dbResult.project);
-            projectRef.current = validatedDb;
-            lastHydratedUpdatedAtRef.current = validatedDb.updatedAt ?? null;
-            lastHydratedProjectRef.current = validatedDb;
-            setProject(validatedDb);
-            isHydratedRef.current = true;
-            setIsStorageLoading(false);
-            const removedNotice = formatRemovedDataNotice(removed, warnings, removedGlyphLabels);
-            if (removedNotice) {
-              onShowToastRef.current(removedNotice, 'warning');
-            }
-            return;
+          if (validated.project) {
+            dbCandidate = validated;
+          } else {
+            restoreFailure = 'IndexedDBに保存されたプロジェクトデータが無効なため、復元できませんでした。';
           }
-          restoreFailure = 'IndexedDBに保存されたプロジェクトデータが無効なため、復元できませんでした。';
         }
 
-        // 2. Fallback to LocalStorage if IndexedDB has no existing project
+        // 2. Read LocalStorage as a candidate, not only as a fallback.
         try {
           const savedLocal = localStorage.getItem(LOCAL_STORAGE_KEY);
           if (savedLocal) {
@@ -221,34 +252,13 @@ export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
               parsed = undefined;
             }
             if (parsed !== undefined) {
-              const { project: validatedLocal, removed, warnings, removedGlyphLabels } = normalizeValidatedProject(
+              localRaw = parsed;
+              const validated = normalizeValidatedProject(
                 validateStoredFontProjectWithReport(parsed)
               );
-              if (validatedLocal && !isCancelled) {
-                if (removed) preservePreRestoreSnapshot(parsed);
-                projectRef.current = validatedLocal;
-                lastHydratedUpdatedAtRef.current = validatedLocal.updatedAt ?? null;
-                lastHydratedProjectRef.current = validatedLocal;
-                setProject(validatedLocal);
-                isHydratedRef.current = true;
-                setIsStorageLoading(false);
-                const removedNotice = formatRemovedDataNotice(removed, warnings, removedGlyphLabels);
-                if (removedNotice) {
-                  onShowToastRef.current(removedNotice, 'warning');
-                }
-                if (restoreFailure) {
-                  // IndexedDB could not be read, so the LocalStorage
-                  // copy is used instead. It is not written back to
-                  // IndexedDB: the unreadable data there may be newer
-                  // than this copy.
-                  onShowToastRef.current(
-                    `${restoreFailure} 古いLocalStorageのコピーを表示しています。IndexedDBのデータは上書きしていません。`,
-                    'warning'
-                  );
-                }
-                return;
-              }
-              if (!restoreFailure) {
+              if (validated.project) {
+                localCandidate = validated;
+              } else if (!restoreFailure) {
                 restoreFailure = 'LocalStorageに保存されたプロジェクトデータが無効なため、復元できませんでした。';
               }
             }
@@ -261,7 +271,49 @@ export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
           }
         }
 
-        // 3. Fallback to fresh default project if nothing was in storage.
+        // 3. Adopt the newer of the two validated candidates.
+        const chosenSource = selectNewerStoredProject(
+          dbCandidate?.project ?? null,
+          localCandidate?.project ?? null
+        );
+        if (chosenSource && !isCancelled) {
+          const chosen = chosenSource === 'db' ? dbCandidate! : localCandidate!;
+          const chosenRaw = chosenSource === 'db' ? dbRaw : localRaw;
+          const { project: validated, removed, warnings, removedGlyphLabels } = chosen;
+          // Unreachable: selectNewerStoredProject only picks a copy that exists.
+          if (!validated) return;
+          if (removed) preservePreRestoreSnapshot(chosenRaw);
+          projectRef.current = validated;
+          lastHydratedUpdatedAtRef.current = validated.updatedAt ?? null;
+          lastHydratedProjectRef.current = validated;
+          setProject(validated);
+          isHydratedRef.current = true;
+          setIsStorageLoading(false);
+          const removedNotice = formatRemovedDataNotice(removed, warnings, removedGlyphLabels);
+          if (removedNotice) {
+            onShowToastRef.current(removedNotice, 'warning');
+          }
+          if (chosenSource === 'local') {
+            if (dbUnreadable) {
+              // IndexedDB could not be read, so the LocalStorage
+              // copy is used instead. It is not written back to
+              // IndexedDB: the unreadable data there may be newer
+              // than this copy.
+              onShowToastRef.current(
+                `${restoreFailure} 古いLocalStorageのコピーを表示しています。IndexedDBのデータは上書きしていません。`,
+                'warning'
+              );
+            } else if (dbCandidate?.project) {
+              onShowToastRef.current(
+                'LocalStorageにIndexedDBより新しい保存がありました。新しい方のコピーを復元しました。',
+                'info'
+              );
+            }
+          }
+          return;
+        }
+
+        // 4. Fallback to fresh default project if nothing was in storage.
         // If stored data existed but could not be restored, do not silently
         // overwrite it with a default project: keep the default only in
         // memory, leave hydration incomplete so auto-save stays stopped,
