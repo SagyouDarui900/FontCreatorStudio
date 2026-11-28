@@ -203,3 +203,50 @@ describe('validateFontProject two-node contours and metadata (L44, L45)', () => 
     expect(res.warnings.some((w) => w.includes('2文字未満'))).toBe(true);
   });
 });
+
+describe('validateStoredFontProjectWithReport UPM-proportional defaults (L4)', () => {
+  it('replaces invalid metadata with UPM-proportional defaults for UPM 2000', () => {
+    const report = validateStoredFontProjectWithReport(
+      makeStoredProject({
+        metadata: {
+          unitsPerEm: 2000,
+          ascender: 'tall',
+          descender: NaN,
+          capHeight: 'tall',
+          xHeight: null,
+          lineGap: 'wide',
+        },
+        glyphs: {
+          12354: {
+            unicode: 12354,
+            char: 'あ',
+            name: 'uni3042',
+            advanceWidth: 2000,
+            lsb: 'wide',
+            contours: [],
+          },
+        },
+      })
+    );
+    expect(report).not.toBeNull();
+    expect(report!.project.metadata.ascender).toBe(1600);
+    expect(report!.project.metadata.descender).toBe(-400);
+    expect(report!.project.metadata.capHeight).toBe(1400);
+    expect(report!.project.metadata.xHeight).toBe(1000);
+    expect(report!.project.metadata.lineGap).toBe(100);
+    expect(report!.project.glyphs[12354].lsb).toBe(100);
+  });
+
+  it('keeps the 1000-UPM defaults for UPM 1000', () => {
+    const report = validateStoredFontProjectWithReport(
+      makeStoredProject({
+        metadata: { ascender: 'tall', descender: NaN, capHeight: 'tall', xHeight: null },
+      })
+    );
+    expect(report).not.toBeNull();
+    expect(report!.project.metadata.ascender).toBe(800);
+    expect(report!.project.metadata.descender).toBe(-200);
+    expect(report!.project.metadata.capHeight).toBe(700);
+    expect(report!.project.metadata.xHeight).toBe(500);
+  });
+});

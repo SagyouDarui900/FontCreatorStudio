@@ -30,6 +30,7 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
   theme,
   onShowToast,
   commitProjectHistory,
+  exportScaleFactor,
 }) => {
   const themeClasses = getThemeClasses(theme ?? (isLight ? 'light' : 'dark'));
   const resolvedTheme = theme ?? (isLight ? 'light' : 'dark');
@@ -217,6 +218,7 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
         <VertFeaturesPanel
           verticalWriting={config.verticalWriting}
           existingUnicodes={existingUnicodes}
+          unitsPerEm={project.metadata.unitsPerEm}
           themeClasses={themeClasses}
           onAutoDetectVerticalGlyphs={handleAutoDetectVerticalGlyphs}
           onToggleVerticalWriting={toggleVerticalWriting}
@@ -254,7 +256,9 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
 
       {activeTab === 'palt' && (
         <PaltMetricsPanel
+          project={project}
           paltConfig={config.palt}
+          exportScaleFactor={exportScaleFactor}
           opticalSideBearingPercent={opticalSideBearingPercent}
           themeClasses={themeClasses}
           onChangeOpticalSideBearingPercent={setOpticalSideBearingPercent}

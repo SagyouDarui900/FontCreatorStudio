@@ -128,6 +128,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [isExporting, setIsExporting] = useState(false);
   const [copiedCss, setCopiedCss] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  // Non-fatal compile warnings (dropped kern pairs, excluded empty
+  // IVS variants) from the preview compile below, shown next to the
+  // validation warnings so they reach the user instead of being
+  // discarded. The export itself returns the same warnings; they are
+  // stored here too in case the user exports before the preview runs.
+  const [compileWarnings, setCompileWarnings] = useState<string[]>([]);
 
   // Dynamic preview font cleanup refs & live preview state
   const previewFontUrlRef = useRef<string | null>(null);
@@ -251,12 +257,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               `フォントの検証に失敗しました: ${validationResult.errors.join(' / ')}`
             );
           }
-          const { blobUrl } = compileFont(exportProject, compileOptions);
+          const { blobUrl, warnings: previewWarnings } = compileFont(exportProject, compileOptions);
           createdUrl = blobUrl;
           if (!isMounted || version !== previewVersionRef.current) {
             URL.revokeObjectURL(blobUrl);
             return;
           }
+          setCompileWarnings(previewWarnings);
 
           const uniqueFamilyName = `PreviewFont_${Date.now()}`;
           const fontFace = new FontFace(uniqueFamilyName, `url(${blobUrl})`);
@@ -283,6 +290,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           // stale glyphs on screen.
           cleanupPreviewFont();
           setPreviewFontFamily('ExportPreviewFont');
+          setCompileWarnings([]);
           setPreviewError(
             err instanceof Error && err.message
               ? err.message
@@ -325,6 +333,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     [baseValidation, excludedPixelGlyphs]
   );
 
+  // Validation warnings and compile warnings are shown together in
+  // the same place: both describe the font that will be written.
+  const allWarnings: string[] = useMemo(
+    () => Array.from(new Set([...validation.warnings, ...compileWarnings])),
+    [validation, compileWarnings]
+  );
+
   if (!isOpen) return null;
 
   const glyphCount = Object.keys(exportProject.glyphs).length;
@@ -343,6 +358,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     try {
       if (action === 'share') {
         const res = await shareOrDownloadFont(exportProject, format, compileOptions);
+        setCompileWarnings(res.warnings);
         if (onShowToast) {
           if (res.method === 'cancelled') {
             onShowToast('フォントの共有・保存をキャンセルしました', 'info');
@@ -351,7 +367,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           }
         }
       } else {
-        downloadFont(exportProject, format, compileOptions);
+        const { warnings: exportWarnings } = downloadFont(exportProject, format, compileOptions);
+        setCompileWarnings(exportWarnings);
         if (onShowToast) {
           onShowToast(`.${format.toUpperCase()} フォントファイルをダウンロードしました！`, 'success');
         }
@@ -502,11 +519,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             />
           )}
 
-          {validation.warnings.length > 0 && (
+          {allWarnings.length > 0 && (
             <ModalAlert
               tone="warning"
-              title={`書き出し前の検証で警告が検出されました（${validation.warnings.length}件）`}
-              items={validation.warnings}
+              title={`書き出し前の検証で警告が検出されました（${allWarnings.length}件）`}
+              items={allWarnings}
               theme={theme}
             />
           )}

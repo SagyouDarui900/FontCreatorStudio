@@ -66,9 +66,9 @@ export async function shareOrDownloadFont(
   project: FontProject,
   format: 'otf' = 'otf',
   options?: CompileFontOptions
-): Promise<{ method: 'share' | 'download' | 'cancelled'; filename: string }> {
+): Promise<{ method: 'share' | 'download' | 'cancelled'; filename: string; warnings: string[] }> {
   assertValidFontProject(project);
-  const { buffer } = compileFont(project, { ...options, skipBlobUrl: true });
+  const { buffer, warnings } = compileFont(project, { ...options, skipBlobUrl: true });
   const filename = buildExportFontFilename(project.metadata, format);
   const mimeType = 'font/otf';
   const blob = new Blob([buffer], { type: mimeType });
@@ -86,11 +86,11 @@ export async function shareOrDownloadFont(
           title: `${project.metadata.familyName || 'フォント'} (${format.toUpperCase()})`,
           text: `フォントファイル: ${filename}`,
         });
-        return { method: 'share', filename };
+        return { method: 'share', filename, warnings };
       }
     } catch (shareErr: any) {
       if (shareErr?.name === 'AbortError') {
-        return { method: 'cancelled', filename };
+        return { method: 'cancelled', filename, warnings };
       }
       console.warn('Web Share failed, falling back to download:', shareErr);
     }
@@ -112,20 +112,23 @@ export async function shareOrDownloadFont(
     } catch (_) {}
   }, 60000);
 
-  return { method: 'download', filename };
+  return { method: 'download', filename, warnings };
 }
 
 /**
- * Download the generated font file (.otf, CFF outlines)
+ * Download the generated font file (.otf, CFF outlines).
+ * Returns the non-fatal compile warnings (e.g. kern pairs dropped
+ * from the kern table, empty IVS variants excluded) so the caller can
+ * show them instead of silently discarding them.
  */
 export function downloadFont(
   project: FontProject,
   format: 'otf' = 'otf',
   options?: CompileFontOptions
-) {
+): { warnings: string[] } {
   try {
     assertValidFontProject(project);
-    const { buffer } = compileFont(project, { ...options, skipBlobUrl: true });
+    const { buffer, warnings } = compileFont(project, { ...options, skipBlobUrl: true });
     const mimeType = 'font/otf';
     const blob = new Blob([buffer], { type: mimeType });
     const url = URL.createObjectURL(blob);
@@ -142,6 +145,7 @@ export function downloadFont(
         URL.revokeObjectURL(url);
       } catch (_) {}
     }, 60000);
+    return { warnings };
   } catch (err) {
     console.error('Failed to export font:', err);
     throw err;

@@ -46,14 +46,28 @@ export const DEFAULT_LIGATURE_PRESETS: readonly LigaturePresetInfo[] = [
 
 export function buildDefaultOpenTypeFeaturesConfig(
   unitsPerEm = 1000,
-  ascender = 880
+  ascender?: number
 ): OpenTypeFeaturesConfig {
+  const upm =
+    typeof unitsPerEm === 'number' && Number.isFinite(unitsPerEm) && unitsPerEm > 0
+      ? unitsPerEm
+      : 1000;
+  // The vertical origin defaults to the ascender, and an unset ascender
+  // defaults to 0.8 x UPM (800 for the default UPM), matching the
+  // compile-time safeAscender and the screen baseline. The old value
+  // 880 was the CJK ideographic EM box (+880/-120) of bundled CJK
+  // fonts, not this app's ascender, so it made the displayed origin
+  // differ from the written VORG value.
+  const resolvedAscender =
+    typeof ascender === 'number' && Number.isFinite(ascender) && ascender > 0
+      ? ascender
+      : Math.round(upm * 0.8);
   return {
     enabled: true,
     verticalWriting: {
       enabled: true,
       defaultVertAdvance: unitsPerEm || 1000,
-      vertOriginY: ascender || 880,
+      vertOriginY: resolvedAscender,
       substitutions: DEFAULT_VERT_PRESETS.map((p, idx) => ({
         id: `vsub_${idx}`,
         sourceUnicode: p.sourceUnicode,

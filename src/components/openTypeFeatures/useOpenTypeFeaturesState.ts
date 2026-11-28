@@ -12,6 +12,7 @@ import {
   buildDefaultOpenTypeFeaturesConfig,
   parseUnicodeCodePoint,
 } from './openTypePresets';
+import { resolveBaselineY } from '../../utils/font/constants';
 import { OpenTypeTab } from './types';
 import { useIsTopModal } from '../modals/ModalStackFrame';
 
@@ -97,7 +98,7 @@ export function useOpenTypeFeaturesState({
   const config: OpenTypeFeaturesConfig = useMemo(() => {
     const defaults = buildDefaultOpenTypeFeaturesConfig(
       project.metadata.unitsPerEm || 1000,
-      project.metadata.ascender || 880
+      resolveBaselineY(project.metadata.ascender, project.metadata.unitsPerEm || 1000)
     );
     if (!project.openTypeFeatures) {
       return defaults;

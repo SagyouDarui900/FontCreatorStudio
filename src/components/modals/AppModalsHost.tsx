@@ -195,6 +195,16 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
   const [exportBalanceSideBearings, setExportBalanceSideBearings] = useState<boolean>(
     () => !project.pixelFontSettings?.isPixelFontProject
   );
+  // The effective export scale (same logic as ExportModal): the
+  // OpenType panel displays palt/vpal values scaled by it, so the
+  // shown tightening matches the written GPOS values.
+  const exportScaleFactor = project.pixelFontSettings?.isPixelFontProject
+    ? 1.0
+    : exportSizePreset === 'standard_jp'
+      ? 1.35
+      : exportSizePreset === 'raw'
+        ? 1.0
+        : exportCustomScale;
 
   // [group d] Test Preview / Mojikumi Studio editing state kept here so it
   // survives switching between the two modals (each modal unmounts when
@@ -624,6 +634,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             theme={theme}
             onShowToast={showToast}
             commitProjectHistory={commitProjectHistory}
+            exportScaleFactor={exportScaleFactor}
           />
         );
 

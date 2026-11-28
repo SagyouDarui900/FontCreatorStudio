@@ -1,5 +1,4 @@
 import { FontProject, IvsGlyphVariant, formatIvsVariantKey } from '../../types';
-import { DEFAULT_ASCENDER, DEFAULT_DESCENDER } from './constants';
 import { sanitizeStoredTraceSettings } from '../traceSettings';
 import { normalizePixelDataValues, isPixelDataLengthValid } from '../pixelFontUtils';
 
@@ -36,8 +35,6 @@ export interface FontValidationResult {
   removed: RemovedValidationCounts;
 }
 
-const DEFAULT_CAP_HEIGHT = 700;
-const DEFAULT_X_HEIGHT = 500;
 const DEFAULT_LINE_GAP = 100;
 
 function isValidUnicode(value: unknown): value is number {
@@ -640,6 +637,10 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
   if (typeof upm !== 'number' || !Number.isFinite(upm) || upm <= 0) {
     return null;
   }
+  // The UPM used for sanitization fallbacks, clamped to the same
+  // 16..16384 range compileFont uses, so a stored project with an
+  // out-of-range UPM gets fallbacks in the units the compiler writes.
+  const sanitizedUpm = Math.max(16, Math.min(16384, Math.round(upm)));
 
   // Glyphs check
   if (!proj.glyphs || typeof proj.glyphs !== 'object' || Array.isArray(proj.glyphs)) {
@@ -663,12 +664,17 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
   };
 
   // Metadata: replace non-finite values with defaults and notify.
+  // The defaults scale with the project's UPM, matching the compiler
+  // and screen fallbacks (ascender 0.8, descender -0.2, capHeight 0.7,
+  // xHeight 0.5 em), instead of the fixed 1000-UPM values. lineGap
+  // keeps its fixed default of 100: the compiler falls back to 0, and
+  // no UPM-proportional line-gap default exists elsewhere.
   const sanitizedMetadata: Record<string, unknown> = { ...proj.metadata };
   const metadataDefaults: Record<string, number> = {
-    ascender: DEFAULT_ASCENDER,
-    descender: DEFAULT_DESCENDER,
-    capHeight: DEFAULT_CAP_HEIGHT,
-    xHeight: DEFAULT_X_HEIGHT,
+    ascender: Math.round(sanitizedUpm * 0.8),
+    descender: Math.round(sanitizedUpm * -0.2),
+    capHeight: Math.round(sanitizedUpm * 0.7),
+    xHeight: Math.round(sanitizedUpm * 0.5),
     lineGap: DEFAULT_LINE_GAP,
   };
   const metadataLabels: Record<string, string> = {
@@ -777,7 +783,10 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
     if (!advValid) removed.replacedAdvanceWidth++;
     if (!lsbValid) removed.replacedLsb++;
     const advWidth = advValid ? g.advanceWidth : upm;
-    const lsb = lsbValid ? g.lsb : 50;
+    // The lsb fallback scales with the project UPM (0.05 em), as in
+    // the compiler's .notdef margin, instead of the fixed 50 of a
+    // 1000-UPM project.
+    const lsb = lsbValid ? g.lsb : Math.round(sanitizedUpm * 0.05);
 
     // Contours check
     const rawContours = Array.isArray(g.contours) ? g.contours : [];
@@ -960,7 +969,7 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
           char: typeof g.char === 'string' ? g.char : String.fromCodePoint(v.baseUnicode),
           name: typeof g.name === 'string' ? g.name : `uni${baseHex}.u${selHex}`,
           advanceWidth: advValid ? g.advanceWidth : upm,
-          lsb: lsbValid ? g.lsb : 50,
+          lsb: lsbValid ? g.lsb : Math.round(sanitizedUpm * 0.05),
           contours: validContours,
           ...(validPixelData ? { pixelData: validPixelData } : {}),
           modified: g.modified !== undefined ? Boolean(g.modified) : validContours.length > 0,

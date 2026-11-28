@@ -25,6 +25,17 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
       : 'bg-[#101813] border-[#2d4034] text-emerald-100 focus:border-emerald-500 focus:ring-emerald-500'
   }`;
 
+  // Display fallbacks use 0.8 x UPM, the same value the compiler
+  // writes when ascender is unset (safeAscender), not the 880 of the
+  // CJK ideographic EM box (+880/-120).
+  const defaultAscender = Math.round(
+    (typeof formData.unitsPerEm === 'number' &&
+    Number.isFinite(formData.unitsPerEm) &&
+    formData.unitsPerEm > 0
+      ? formData.unitsPerEm
+      : 1000) * 0.8
+  );
+
   return (
     <div className="space-y-3 anim-fade">
       <div
@@ -91,7 +102,7 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
           </label>
           <input
             type="number"
-            value={formData.typoAscender ?? formData.ascender ?? 880}
+            value={formData.typoAscender ?? formData.ascender ?? defaultAscender}
             onChange={(e) => setFormData({ ...formData, typoAscender: Number(e.target.value) })}
             className={inputCls}
           />
@@ -117,7 +128,7 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
           </label>
           <input
             type="number"
-            value={formData.winAscent ?? Math.max(formData.ascender ?? 880, 800)}
+            value={formData.winAscent ?? Math.max(formData.ascender ?? defaultAscender, defaultAscender)}
             onChange={(e) => setFormData({ ...formData, winAscent: Number(e.target.value) })}
             className={inputCls}
           />

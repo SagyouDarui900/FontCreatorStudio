@@ -3,6 +3,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import { compileFont } from './compilerCore';
 import {
   buildExportFontFilename,
+  downloadFont,
   loadFontFromFile,
   MAX_IMPORT_FONT_BYTES,
   sanitizeFontFilenamePart,
@@ -115,9 +116,40 @@ describe('loadFontFromFile & export I/O safety', () => {
       skipBlobUrl: true,
     });
 
-    expect(res).toEqual({ method: 'cancelled', filename: 'MyFont-Regular.otf' });
+    expect(res).toEqual({ method: 'cancelled', filename: 'MyFont-Regular.otf', warnings: [] });
     expect(shareSpy).toHaveBeenCalledTimes(1);
     expect(clickSpy).not.toHaveBeenCalled();
+  });
+
+  it('returns compile warnings from shareOrDownloadFont and downloadFont', async () => {
+    // An empty IVS variant produces a compile warning; it must reach
+    // the caller through both export entry points instead of being
+    // discarded.
+    const project = makeMinimalProject('WarnFont', 'Regular');
+    (project as any).ivsVariants = {
+      '12354_E0100': {
+        id: '12354_E0100',
+        baseUnicode: 12354,
+        selectorCode: 0xe0100,
+        glyph: {
+          unicode: 12354,
+          char: 'あ',
+          name: 'uni3042.uE0100',
+          advanceWidth: 1000,
+          lsb: 50,
+          contours: [],
+          modified: true,
+        },
+        updatedAt: 0,
+      },
+    };
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const shared = await shareOrDownloadFont(project, 'otf', { skipBlobUrl: true });
+    expect(shared.warnings.length).toBeGreaterThan(0);
+    expect(shared.warnings[0]).toMatch(/IVS異体字/);
+    const downloaded = downloadFont(project, 'otf', { skipBlobUrl: true });
+    expect(downloaded.warnings).toEqual(shared.warnings);
+    expect(clickSpy).toHaveBeenCalled();
   });
 
   it('rejects oversized font files exceeding MAX_IMPORT_FONT_BYTES', async () => {
