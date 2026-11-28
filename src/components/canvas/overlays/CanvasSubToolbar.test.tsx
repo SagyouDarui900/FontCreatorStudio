@@ -83,11 +83,8 @@ describe('CanvasSubToolbar ResizeObserver scheduling', () => {
             gridSize: 100,
             gridOpacity: 0.5,
             snapToGrid: false,
-            snapToPoints: false,
             snapToGuides: false,
             showMetrics: true,
-            showPoints: true,
-            showHandles: true,
           }}
           toolMode="brush"
           setShowMobileBrushSheet={vi.fn()}

@@ -327,7 +327,6 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           onChangeGridSettings((prev) => ({
             ...prev,
             showCursorCrosshair: next,
-            highContrastCursor: next,
           }));
           showCanvasToast(
             next ? '照準ポインター・十字線: ON' : '照準ポインター・十字線: OFF',

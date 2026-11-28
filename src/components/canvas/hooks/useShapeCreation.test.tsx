@@ -12,11 +12,8 @@ const gridSettings = {
   showGrid: true,
   gridSize: 100,
   snapToGrid: false,
-  snapToPoints: false,
   snapToGuides: false,
   showMetrics: false,
-  showPoints: true,
-  showHandles: true,
 } as GridSettings;
 
 const snapMetrics = {

@@ -241,10 +241,7 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
           showGrid: true,
           gridSize: 50,
           snapToGrid: false,
-          snapToPoints: false,
           showMetrics: true,
-          showPoints: true,
-          showHandles: true,
         },
         snapMetrics: { ascender: 800, capHeight: 700, xHeight: 500, baseline: 800, descender: 1000, advanceWidth: 1000, lsb: 50 },
         customGuidelines: [],
@@ -707,10 +704,7 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
           gridSize: 50,
           snapToGrid: false,
           snapToGuides: false,
-          snapToPoints: false,
           showMetrics: true,
-          showPoints: true,
-          showHandles: true,
         },
         snapMetrics: {
           lsb: 50,
@@ -830,10 +824,7 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
           gridSize: 50,
           snapToGrid: false,
           snapToGuides: false,
-          snapToPoints: false,
           showMetrics: true,
-          showPoints: true,
-          showHandles: true,
         },
         snapMetrics: {
           lsb: 50,
@@ -922,10 +913,7 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
           gridSize: 50,
           snapToGrid: false,
           snapToGuides: false,
-          snapToPoints: false,
           showMetrics: true,
-          showPoints: true,
-          showHandles: true,
         },
         onChangeContours,
         onCommitHistory,
@@ -1102,10 +1090,7 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
           showGrid: true,
           gridSize: 50,
           snapToGrid: false,
-          snapToPoints: false,
           showMetrics: true,
-          showPoints: true,
-          showHandles: true,
           showCursorCrosshair: false,
         },
         snapMetrics: { ascender: 800, capHeight: 700, xHeight: 500, baseline: 800, descender: 1000, advanceWidth: 1000, lsb: 50 },
@@ -1687,16 +1672,6 @@ describe('Selection, Transform, Node & ContextMenu remediation tests', () => {
             selectedNodeId="n3"
             selectedNodeIds={['n1', 'n3']}
             nodeStyle="clean"
-            gridSettings={{
-              showGrid: false,
-              gridSize: 50,
-              showMetrics: false,
-              showPoints: true,
-              showHandles: false,
-              snapToGrid: false,
-              snapToPoints: false,
-              snapToGuides: false,
-            }}
             isLight
             startNodeOrHandleDrag={vi.fn()}
             handleToggleNodeType={vi.fn()}
@@ -1754,10 +1729,7 @@ describe('Selection, Transform, Node & ContextMenu remediation tests', () => {
           gridSize: 50,
           snapToGrid: false,
           snapToGuides: false,
-          snapToPoints: false,
           showMetrics: true,
-          showPoints: true,
-          showHandles: true,
         },
         snapMetrics: {
           lsb: 50,

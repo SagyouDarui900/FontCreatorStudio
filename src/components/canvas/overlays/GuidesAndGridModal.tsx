@@ -159,16 +159,13 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
               <div className="font-bold text-stone-800 dark:text-stone-100 flex items-center gap-1.5 text-[12.5px]">
                 <span>方眼グリッド & 吸着</span>
               </div>
-              {/* Alt Shortcut Info Badge */}
+              {/* Shortcut Info Badge */}
               <div
                 className="flex items-center gap-1 text-[10px] text-stone-600 dark:text-stone-300 bg-white/80 dark:bg-stone-800/80 px-2 py-0.5 rounded-md border border-stone-200 dark:border-stone-700"
-                title="キーボードショートカット: Gキーで表示切替、Altキーを押しながら +/- でサイズ微調整"
+                title="キーボードショートカット: Gキーで表示切替"
               >
                 <kbd className="font-mono font-bold bg-stone-200 dark:bg-stone-700 px-1 rounded text-[9px]">G</kbd>
                 <span>表示切替</span>
-                <span className="text-stone-300 dark:text-stone-600">/</span>
-                <kbd className="font-mono font-bold bg-stone-200 dark:bg-stone-700 px-1 rounded text-[9px]">S</kbd>
-                <span>吸着</span>
               </div>
             </div>
 
@@ -522,7 +519,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
           <div>
             <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5 flex items-center justify-between">
               <span>文字の描画表示モード</span>
-              <span className="text-[10px] font-mono text-stone-400">Shift+O / Alt+O</span>
+              <span className="text-[10px] font-mono text-stone-400">Shift+O / Alt+O / Alt+W</span>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               <button

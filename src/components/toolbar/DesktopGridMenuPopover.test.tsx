@@ -13,10 +13,7 @@ const BASE_SETTINGS: GridSettings = {
   showGrid: true,
   gridSize: 50,
   snapToGrid: true,
-  snapToPoints: true,
   showMetrics: true,
-  showPoints: true,
-  showHandles: true,
 };
 
 function findGuideSnapButton(): HTMLButtonElement | undefined {
@@ -84,6 +81,20 @@ describe('DesktopGridMenuPopover guide snap toggle', () => {
     });
     const updater = onSet.mock.calls[0][0] as (prev: GridSettings) => GridSettings;
     expect(updater(settings).snapToGuides).toBe(true);
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
+
+  it('does not advertise the nonexistent Alt +/- grid-size shortcut (M18)', () => {
+    const onSet = vi.fn<(updater: React.SetStateAction<GridSettings>) => void>();
+    const { host, root } = renderPopover(BASE_SETTINGS, onSet);
+
+    expect(document.body.textContent).not.toContain('Alt');
+    expect(document.body.textContent).not.toContain('+/-');
+    expect(document.body.textContent).toContain('G');
 
     act(() => {
       root.unmount();

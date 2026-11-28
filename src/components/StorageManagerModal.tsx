@@ -3,6 +3,7 @@ import { FontProject } from '../types';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
 import { validateStoredFontProjectWithReport } from '../utils/font/validation';
 import { useIsTopModal } from './modals/ModalStackFrame';
+import { ConfirmDialog } from './modals/ConfirmDialog';
 import { ModalAlert } from './modals/ModalAlert';
 import { ModalFooter } from './modals/ModalFooter';
 import {
@@ -21,6 +22,8 @@ import {
  clearAllSnapshots,
  clearNonEssentialCache,
  exportProjectJsonFile,
+ NON_ESSENTIAL_CACHE_TARGETS,
+ listNonEssentialCacheTargets,
  downloadSnapshotJsonFile,
  formatBytes,
  formatDateTime,
@@ -90,6 +93,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
  const [confirmClearAll, setConfirmClearAll] = useState(false);
  const [confirmDeleteBreakdownItem, setConfirmDeleteBreakdownItem] = useState<{ key: string; label: string } | null>(null);
+ const [confirmCleanCache, setConfirmCleanCache] = useState(false);
  const [isFullscreen, setIsFullscreen] = useState(false);
 
  // Refresh storage data
@@ -131,6 +135,8 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  setConfirmDeleteId(null);
  } else if (confirmDeleteBreakdownItem) {
  setConfirmDeleteBreakdownItem(null);
+ } else if (confirmCleanCache) {
+ setConfirmCleanCache(false);
  } else if (confirmClearAll) {
  setConfirmClearAll(false);
  } else if (isCreatingSnapshot) {
@@ -175,6 +181,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  confirmRestoreId,
  confirmDeleteId,
  confirmDeleteBreakdownItem,
+ confirmCleanCache,
  confirmClearAll,
  isCreatingSnapshot,
  isFullscreen,
@@ -284,14 +291,26 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
 
  // Handle cleaning non-essential cache
  const handleCleanCache = () => {
+ setConfirmCleanCache(false);
  const res = clearNonEssentialCache();
  if (res.success) {
- onShowToast(`一時キャッシュをクリーンアップし、${formatBytes(res.freedBytes)} を開放しました`, 'success');
+ onShowToast(`一時キャッシュを整理し、${formatBytes(res.freedBytes)} を開放しました。削除した設定は次回起動時に既定値に戻ります`, 'success');
  refreshStorageData();
  } else {
  onShowToast('キャッシュのクリアに失敗しました', 'error');
  }
  };
+
+ // Confirm dialog message for cache cleanup: list the user settings that
+ // will be deleted (those actually stored, or the full target list when
+ // nothing is stored yet).
+ const cleanCacheConfirmMessage = useMemo(() => {
+ const storedLabels = listNonEssentialCacheTargets().map((t) => t.label);
+ const labels = storedLabels.length > 0
+ ? Array.from(new Set(storedLabels))
+ : NON_ESSENTIAL_CACHE_TARGETS.map((t) => t.label);
+ return `次の保存データを削除します（保存されているものだけが対象です）。削除した設定は次回起動時に既定値に戻ります：${labels.join('、')}。実行しますか？`;
+ }, [confirmCleanCache]);
 
  if (!isOpen) return null;
 
@@ -573,9 +592,9 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
 
  <div className="flex items-center space-x-2">
  <button
- onClick={handleCleanCache}
+ onClick={() => setConfirmCleanCache(true)}
  className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-colors flex items-center space-x-1 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
- title="作業画面の一時キャッシュをクリアして空き容量を確保"
+ title="作業画面の一時キャッシュをクリアして空き容量を確保（参照表示などの設定も削除されます）"
  >
  <RefreshCw className={`w-3.5 h-3.5 ${themeClasses.textMuted}`} />
  <span>キャッシュ整理</span>
@@ -937,6 +956,17 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  </div>
  </div>
  </div>
+ )}
+
+ {/* CONFIRM CACHE CLEANUP DIALOG */}
+ {confirmCleanCache && (
+ <ConfirmDialog
+ message={cleanCacheConfirmMessage}
+ confirmLabel="整理する"
+ theme={theme}
+ onConfirm={handleCleanCache}
+ onCancel={() => setConfirmCleanCache(false)}
+ />
  )}
 
  {/* CONFIRM CLEAR ALL DIALOG */}
