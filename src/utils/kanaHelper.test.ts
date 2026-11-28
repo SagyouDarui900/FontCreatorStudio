@@ -447,3 +447,69 @@ describe('batchGenerateSmallKana pixel parents, fallback and kana pairs (H4/H5/M
     expect(small.vectorContoursBackup).toBeUndefined();
   });
 });
+
+describe('M16 pixel parents use the project pixel-font settings', () => {
+  const aCode = 'あ'.codePointAt(0)!;
+  const smallACode = 'ぁ'.codePointAt(0)!;
+
+  function pixelA(): Record<number, GlyphData> {
+    const data = new Array(16).fill(0);
+    data[1 * 4 + 1] = 1;
+    data[1 * 4 + 2] = 1;
+    return {
+      [aCode]: {
+        unicode: aCode,
+        char: 'あ',
+        name: 'uni3042',
+        advanceWidth: 1000,
+        lsb: 0,
+        contours: [],
+        pixelData: { width: 4, height: 4, data },
+      },
+    };
+  }
+
+  const options = {
+    scope: 'hiragana' as const,
+    overwriteExisting: true,
+    unitsPerEm: 1000,
+  };
+
+  it('uses square merged dots without project settings (compiler default)', () => {
+    const res = batchGenerateSmallKana(pixelA(), options);
+    expect(res.generatedCount).toBe(1);
+    const target = res.updatedGlyphs[smallACode];
+    expect(target.contours).toHaveLength(1);
+    expect(target.contours[0].nodes.every((n) => n.type === 'corner')).toBe(true);
+  });
+
+  it('uses round unmerged dots when the project sets dotShape round and merge off', () => {
+    const res = batchGenerateSmallKana(pixelA(), {
+      ...options,
+      pixelFontSettings: {
+        defaultWidth: 16,
+        defaultHeight: 16,
+        dotShape: 'round',
+        mergeContours: false,
+      },
+    });
+    expect(res.generatedCount).toBe(1);
+    const target = res.updatedGlyphs[smallACode];
+    // Two adjacent pixels stay two separate round dots.
+    expect(target.contours).toHaveLength(2);
+    expect(target.contours.every((c) => c.nodes.every((n) => n.type === 'smooth'))).toBe(true);
+  });
+
+  it('keeps two separate square dots when merge is off with the square shape', () => {
+    const res = batchGenerateSmallKana(pixelA(), {
+      ...options,
+      pixelFontSettings: {
+        defaultWidth: 16,
+        defaultHeight: 16,
+        dotShape: 'square',
+        mergeContours: false,
+      },
+    });
+    expect(res.updatedGlyphs[smallACode].contours).toHaveLength(2);
+  });
+});

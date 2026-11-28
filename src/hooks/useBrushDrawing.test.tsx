@@ -11,9 +11,11 @@ import { PathContour } from '../types';
 function BrushHarness({
   store,
   zoom,
+  autoUnionBrush = true,
 }: {
   store: { current: any };
   zoom: number;
+  autoUnionBrush?: boolean;
 }) {
   const [contours, setContours] = React.useState<PathContour[]>([]);
   const contoursRef = React.useRef<PathContour[]>(contours);
@@ -27,6 +29,7 @@ function BrushHarness({
     pressureSensitivity: 'off',
     smoothingIntensity: 50,
     zoom,
+    autoUnionBrush,
     screenToCanvas: (x, y) => ({ x, y }),
     contoursRef,
     onChangeContours: (next) => setContours(next as PathContour[]),
@@ -37,13 +40,13 @@ function BrushHarness({
   return null;
 }
 
-function renderBrush(zoom: number) {
+function renderBrush(zoom: number, autoUnionBrush: boolean = true) {
   const store: { current: any; contours?: PathContour[] } = { current: null };
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   act(() => {
-    root.render(<BrushHarness store={store} zoom={zoom} />);
+    root.render(<BrushHarness store={store} zoom={zoom} autoUnionBrush={autoUnionBrush} />);
   });
   const cleanup = () => {
     act(() => {
@@ -402,6 +405,70 @@ describe('useBrushDrawing (finger tap dots)', () => {
       expect(lo.store.current.brushStrokePointsRef.current.length).toBe(1);
     } finally {
       lo.cleanup();
+    }
+  });
+});
+
+describe('useBrushDrawing (M11 autoUnionBrush)', () => {
+  const drawStroke = async (store: { current: any }, x0: number, x1: number, y: number, t0: number) => {
+    act(() => {
+      store.current.handleBrushPointerDown(
+        fakePointerEvent({ clientX: x0, clientY: y, timeStamp: t0 }),
+        { x: x0, y }
+      );
+    });
+    act(() => {
+      store.current.handleBrushPointerMove(fakePointerEvent({ clientX: (x0 + x1) / 2, clientY: y, timeStamp: t0 + 16 }));
+      store.current.handleBrushPointerMove(fakePointerEvent({ clientX: x1, clientY: y, timeStamp: t0 + 32 }));
+    });
+    await flushRaf();
+    act(() => {
+      store.current.handleBrushPointerUp(
+        fakePointerEvent({ clientX: x1, clientY: y, timeStamp: t0 + 48 })
+      );
+    });
+  };
+
+  it('merges a second overlapping stroke into one contour when autoUnionBrush is true (the default)', async () => {
+    const { store, cleanup } = renderBrush(1, true);
+    try {
+      await drawStroke(store, 100, 200, 100, 1000);
+      expect(store.contours).toHaveLength(1);
+      await drawStroke(store, 150, 250, 100, 2000);
+      expect(store.contours).toHaveLength(1);
+      const xs = store.contours![0].nodes.map((n: any) => n.x);
+      expect(Math.min(...xs)).toBeLessThan(100);
+      // The mouse blend pulls the stroke end slightly short of 250,
+      // but the merged outline must extend well past the first
+      // stroke's end (200).
+      expect(Math.max(...xs)).toBeGreaterThan(230);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('keeps two overlapping strokes separate when autoUnionBrush is false', async () => {
+    const { store, cleanup } = renderBrush(1, false);
+    try {
+      await drawStroke(store, 100, 200, 100, 1000);
+      await drawStroke(store, 150, 250, 100, 2000);
+      expect(store.contours).toHaveLength(2);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('leaves non-overlapping strokes untouched when autoUnionBrush is true', async () => {
+    const { store, cleanup } = renderBrush(1, true);
+    try {
+      await drawStroke(store, 100, 200, 100, 1000);
+      expect(store.contours).toHaveLength(1);
+      const first = store.contours![0];
+      await drawStroke(store, 100, 200, 300, 2000);
+      expect(store.contours).toHaveLength(2);
+      expect(store.contours![0]).toBe(first);
+    } finally {
+      cleanup();
     }
   });
 });

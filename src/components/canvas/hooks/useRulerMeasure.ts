@@ -54,7 +54,7 @@ export function useRulerMeasure({
       pendingSnapGuidesRef.current = null;
       const liveContours = contoursRef?.current || contours;
       let startPos = pos;
-      if (!e.altKey && (gridSettings.snapToGuides !== false || gridSettings.snapToGrid)) {
+      if (!e.altKey && (gridSettings.snapToGuides === true || gridSettings.snapToGrid)) {
         const snapRes = snapSinglePoint(
           pos,
           liveContours,
@@ -88,7 +88,7 @@ export function useRulerMeasure({
       let endY = pos.y;
       let nextGuides: SnapGuideLine[] = [];
 
-      if (!e.altKey && (gridSettings.snapToGuides !== false || gridSettings.snapToGrid)) {
+      if (!e.altKey && (gridSettings.snapToGuides === true || gridSettings.snapToGrid)) {
         const snapRes = snapSinglePoint(
           pos,
           liveContours,

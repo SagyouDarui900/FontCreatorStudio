@@ -13,6 +13,7 @@ import {
 import {
   strokePointsToOutline,
   contoursToSvgPath,
+  unionContours,
   generateStraightStrokePoints,
   snapToStraightAngle,
 } from '../utils/path';
@@ -41,6 +42,9 @@ export interface BrushStrokeConfig {
   smoothingIntensity: number;
   autoSmoothBrush?: boolean;
   smoothStrength?: 'light' | 'standard' | 'strong' | 'mild';
+  // M11: when true, a committed stroke is merged with the existing
+  // contours it overlaps (the preset's "autoUnionBrush" setting).
+  autoUnionBrush?: boolean;
   activePenPreset?: PenPresetInfo | UserPenPreset | null;
 }
 
@@ -98,6 +102,7 @@ export interface UseBrushDrawingOptions {
   zoom?: number;
   autoSmoothBrush?: boolean;
   smoothStrength?: 'light' | 'standard' | 'strong' | 'mild';
+  autoUnionBrush?: boolean;
   activePenPreset?: PenPresetInfo | UserPenPreset | null;
   brushStraightMode?: boolean;
   customGuidelines?: CustomGuideline[];
@@ -133,6 +138,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     zoom = 1,
     autoSmoothBrush,
     smoothStrength,
+    autoUnionBrush,
     activePenPreset,
     brushStraightMode,
     customGuidelines,
@@ -224,6 +230,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         smoothingIntensity,
         autoSmoothBrush,
         smoothStrength,
+        autoUnionBrush,
         activePenPreset,
       }
     );
@@ -235,6 +242,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     smoothingIntensity,
     autoSmoothBrush,
     smoothStrength,
+    autoUnionBrush,
     activePenPreset,
   ]);
 
@@ -345,6 +353,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         smoothingIntensity,
         autoSmoothBrush,
         smoothStrength,
+        autoUnionBrush,
         activePenPreset,
       };
 
@@ -408,6 +417,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
       smoothingIntensity,
       autoSmoothBrush,
       smoothStrength,
+      autoUnionBrush,
       activePenPreset,
       isStylusActive,
       setIsStylusActive,
@@ -641,7 +651,16 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     if (commitPts.length > 0) {
       const finalizedContour = getProcessedBrushContour(commitPts, true);
       const currentContours = contoursRef.current || [];
-      const nextContours = [...currentContours, finalizedContour];
+      // M11: autoUnionBrush merges a committed stroke with the
+      // contours it overlaps. unionContours leaves non-overlapping
+      // contours untouched (same objects), so a stroke that touches
+      // nothing commits exactly as before. forceProcessSingle is
+      // false, matching the pen tool's open-stroke self-merge, so a
+      // lone stroke is not re-processed.
+      const nextContours =
+        getStrokeConfig().autoUnionBrush && currentContours.length > 0
+          ? unionContours([...currentContours, finalizedContour], 1.2, false)
+          : [...currentContours, finalizedContour];
       onCommitHistory?.();
       contoursRef.current = nextContours;
       onChangeContours(nextContours, { skipHistory: true });
@@ -656,6 +675,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
   }, [
     ingestRawEvents,
     getProcessedBrushContour,
+    getStrokeConfig,
     contoursRef,
     onChangeContours,
     onCommitHistory,

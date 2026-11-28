@@ -19,6 +19,7 @@ import {
 import {
   UserPenPreset,
   PressureCurveConfig,
+  isGeometricBrushStyle,
 } from '../../types';
 import {
   DEFAULT_PRESSURE_CURVES,
@@ -26,6 +27,8 @@ import {
   validateImportedPenPresets,
   makeUniquePresetName,
   clampBrushWidth,
+  getStyleDefaultLineGap,
+  getStyleDefaultDottedSpacing,
 } from '../../utils/presetData';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../../utils/theme';
 import { PenPresetsModalProps, StudioTab } from './types';
@@ -184,8 +187,8 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
       taperCurve: currentParams.taperCurve ?? 'linear',
       lineCap: currentParams.lineCap ?? 'round',
       lineJoin: currentParams.lineJoin ?? 'miter',
-      doubleLineGap: currentParams.doubleLineGap ?? 0,
-      dottedSpacing: currentParams.dottedSpacing ?? 0,
+      doubleLineGap: currentParams.doubleLineGap ?? getStyleDefaultLineGap(currentParams.brushStyle ?? 'brush'),
+      dottedSpacing: currentParams.dottedSpacing ?? getStyleDefaultDottedSpacing(currentParams.brushStyle ?? 'brush'),
       brushFlex: currentParams.brushFlex ?? 0,
       inkPooling: currentParams.inkPooling ?? 0,
       roughnessScale: currentParams.roughnessScale ?? 50,
@@ -228,8 +231,8 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
         antiAlias: currentParams.antiAlias ?? clean.antiAlias,
         lineCap: currentParams.lineCap ?? clean.lineCap,
         lineJoin: currentParams.lineJoin ?? clean.lineJoin,
-        doubleLineGap: currentParams.doubleLineGap ?? clean.doubleLineGap,
-        dottedSpacing: currentParams.dottedSpacing ?? clean.dottedSpacing,
+        doubleLineGap: currentParams.doubleLineGap ?? getStyleDefaultLineGap(currentParams.brushStyle ?? clean.brushStyle),
+        dottedSpacing: currentParams.dottedSpacing ?? getStyleDefaultDottedSpacing(currentParams.brushStyle ?? clean.brushStyle),
         minWidth: currentParams.minWidth ?? clean.minWidth,
         maxWidth: currentParams.maxWidth ?? clean.maxWidth,
         jitterPosition: currentParams.jitterPosition ?? clean.jitterPosition,
@@ -723,18 +726,21 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
               <TaperTab
                 workingPreset={workingPreset}
                 setWorkingPreset={setWorkingPreset}
+                isSharpStyle={isGeometricBrushStyle(workingPreset.brushStyle)}
               />
             )}
             {activeTab === 'shape' && (
               <ShapeTab
                 workingPreset={workingPreset}
                 setWorkingPreset={setWorkingPreset}
+                isSharpStyle={isGeometricBrushStyle(workingPreset.brushStyle)}
               />
             )}
             {activeTab === 'random' && (
               <RandomTab
                 workingPreset={workingPreset}
                 setWorkingPreset={setWorkingPreset}
+                isSharpStyle={isGeometricBrushStyle(workingPreset.brushStyle)}
               />
             )}
             {activeTab === 'type' && (
@@ -747,6 +753,7 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
               <DynamicTab
                 workingPreset={workingPreset}
                 setWorkingPreset={setWorkingPreset}
+                isSharpStyle={isGeometricBrushStyle(workingPreset.brushStyle)}
               />
             )}
             {activeTab === 'texture' && (
@@ -759,6 +766,7 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
               <SettingsTab
                 workingPreset={workingPreset}
                 setWorkingPreset={setWorkingPreset}
+                isSharpStyle={isGeometricBrushStyle(workingPreset.brushStyle)}
               />
             )}
           </div>

@@ -5,11 +5,17 @@ import { SliderControl } from '../Controls';
 interface DynamicTabProps {
   workingPreset: UserPenPreset;
   setWorkingPreset: React.Dispatch<React.SetStateAction<UserPenPreset>>;
+  /** M13: true for sharp / polygon / sharp_round, whose dedicated
+   * drawing path ignores several fields. Those controls are disabled. */
+  isSharpStyle?: boolean;
 }
+
+const SHARP_NOTE = '角筆・多角形ペン・角丸筆では描画に反映されません';
 
 export const DynamicTab: React.FC<DynamicTabProps> = ({
   workingPreset,
   setWorkingPreset,
+  isSharpStyle = false,
 }) => {
   return (
     <div className="space-y-2.5">
@@ -28,10 +34,14 @@ export const DynamicTab: React.FC<DynamicTabProps> = ({
             unit="%"
             onChange={(v) => setWorkingPreset((prev) => ({ ...prev, speedWidthFactor: v }))}
             desc="正: 速く引くと太い / 負: 速く払うと細くなる"
+            disabled={isSharpStyle}
+            disabledNote={SHARP_NOTE}
           />
           <SliderControl
             label="速度:かすれ"
             value={workingPreset.speedFeatherFactor ?? 0}
+            disabled={isSharpStyle}
+            disabledNote={SHARP_NOTE}
             min={0}
             max={100}
             step={5}

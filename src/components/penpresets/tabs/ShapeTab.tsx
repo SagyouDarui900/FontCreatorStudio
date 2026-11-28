@@ -5,11 +5,17 @@ import { SliderControl, ToggleControl } from '../Controls';
 interface ShapeTabProps {
   workingPreset: UserPenPreset;
   setWorkingPreset: React.Dispatch<React.SetStateAction<UserPenPreset>>;
+  /** M13: true for sharp / polygon / sharp_round, whose dedicated
+   * drawing path ignores several fields. Those controls are disabled. */
+  isSharpStyle?: boolean;
 }
+
+const SHARP_NOTE = '角筆・多角形ペン・角丸筆では描画に反映されません';
 
 export const ShapeTab: React.FC<ShapeTabProps> = ({
   workingPreset,
   setWorkingPreset,
+  isSharpStyle = false,
 }) => {
   return (
     <div className="space-y-2.5">
@@ -28,16 +34,20 @@ export const ShapeTab: React.FC<ShapeTabProps> = ({
             unit="%"
             onChange={(v) => setWorkingPreset((prev) => ({ ...prev, nibAspectRatio: v }))}
             desc="0% = 円形断面, 100% = 極平チゼル・カリグラフィー"
+            disabled={isSharpStyle}
+            disabledNote={SHARP_NOTE}
           />
           <SliderControl
             label="初期角度"
-            value={workingPreset.nibAngle ?? 25}
+            value={workingPreset.nibAngle ?? 0}
             min={0}
             max={180}
             step={5}
             unit="°"
             onChange={(v) => setWorkingPreset((prev) => ({ ...prev, nibAngle: v }))}
             desc="明朝体(25°〜45°)やカリグラフィーの傾斜角"
+            disabled={isSharpStyle}
+            disabledNote={SHARP_NOTE}
           />
         </div>
 
@@ -46,6 +56,8 @@ export const ShapeTab: React.FC<ShapeTabProps> = ({
           checked={workingPreset.nibFollowDirection ?? false}
           onChange={(v) => setWorkingPreset((prev) => ({ ...prev, nibFollowDirection: v }))}
           desc="ON: 進行方向に追従 / OFF: 固定角度（カリグラフィー・隷書調）"
+          disabled={isSharpStyle}
+          disabledNote={SHARP_NOTE}
         />
         <ToggleControl
           label="太さを固定 (均一ストローク)"
@@ -62,26 +74,32 @@ export const ShapeTab: React.FC<ShapeTabProps> = ({
             unit="%"
             onChange={(v) => setWorkingPreset((prev) => ({ ...prev, nibSpacing: v }))}
             desc="輪郭生成のサンプリング間隔。1%ではこれまでと同じ間隔。大きいほど粗い輪郭になる"
+            disabled={isSharpStyle}
+            disabledNote={SHARP_NOTE}
           />
           <SliderControl
             label="二重線の間隔"
-            value={workingPreset.doubleLineGap ?? 0}
+            value={workingPreset.doubleLineGap ?? (workingPreset.brushStyle === 'double_line' ? 30 : 0)}
             min={0}
             max={100}
             step={5}
             unit="%"
             onChange={(v) => setWorkingPreset((prev) => ({ ...prev, doubleLineGap: v }))}
             desc="二重線ペン（ラウンドBで追加）の2本の線の間の距離。既存の筆では描画に反映されない"
+            disabled={isSharpStyle}
+            disabledNote={SHARP_NOTE}
           />
           <SliderControl
             label="点線の間隔"
-            value={workingPreset.dottedSpacing ?? 0}
+            value={workingPreset.dottedSpacing ?? (workingPreset.brushStyle === 'dotted' ? 30 : 0)}
             min={0}
             max={100}
             step={5}
             unit="%"
             onChange={(v) => setWorkingPreset((prev) => ({ ...prev, dottedSpacing: v }))}
             desc="点線・破線ペン（ラウンドBで追加）の点と点の間の距離。既存の筆では描画に反映されない"
+            disabled={isSharpStyle}
+            disabledNote={SHARP_NOTE}
           />
         </div>
 
@@ -97,6 +115,8 @@ export const ShapeTab: React.FC<ShapeTabProps> = ({
               <button
                 key={opt.value}
                 type="button"
+                disabled={isSharpStyle}
+                title={isSharpStyle ? SHARP_NOTE : undefined}
                 onClick={() => setWorkingPreset((prev) => ({ ...prev, lineCap: opt.value }))}
                 className={`py-1.5 px-2 rounded-md text-xs font-semibold border flex items-center justify-center space-x-1.5 cursor-pointer ${
                   (workingPreset.lineCap || 'round') === opt.value
@@ -123,6 +143,8 @@ export const ShapeTab: React.FC<ShapeTabProps> = ({
               <button
                 key={opt.value}
                 type="button"
+                disabled={isSharpStyle}
+                title={isSharpStyle ? SHARP_NOTE : undefined}
                 onClick={() => setWorkingPreset((prev) => ({ ...prev, lineJoin: opt.value }))}
                 className={`py-1.5 px-2 rounded-md text-xs font-semibold border flex items-center justify-center space-x-1.5 cursor-pointer ${
                   (workingPreset.lineJoin || 'miter') === opt.value

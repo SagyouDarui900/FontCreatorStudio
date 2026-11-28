@@ -145,10 +145,10 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  <button
  type="button"
  onClick={() =>
- setGridSettings((s) => ({ ...s, snapToGuides: s.snapToGuides === false ? true : false }))
+ setGridSettings((s) => ({ ...s, snapToGuides: !s.snapToGuides }))
  }
  className={`w-full p-3 rounded-xl border text-xs font-bold flex items-center justify-between mb-3 shrink-0 ${
- gridSettings.snapToGuides !== false
+ gridSettings.snapToGuides === true
  ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
  : isLight
  ? 'bg-stone-50 border-stone-200 text-stone-600'
@@ -157,7 +157,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  >
  <span>ガイド線に吸着</span>
  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-black/10 dark:bg-white/10">
- {gridSettings.snapToGuides !== false ? 'ON' : 'OFF'}
+ {gridSettings.snapToGuides === true ? 'ON' : 'OFF'}
  </span>
  </button>
 

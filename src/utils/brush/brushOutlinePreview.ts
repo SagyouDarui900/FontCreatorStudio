@@ -39,3 +39,22 @@ export function calculateEffectiveSmoothing(
   }
   return Math.max(40, smoothingIntensity);
 }
+
+/**
+ * M12: the effective smoothing for a pen preset, using the same
+ * calculation as the canvas drawing path (buildBrushContour). The
+ * modal preview and scratchpad must use this instead of the raw
+ * smoothingIntensity, or the preview shows a different smoothness
+ * than the stroke actually drawn.
+ */
+export function effectiveSmoothingForPreset(preset: {
+  autoSmoothBrush?: boolean;
+  smoothStrength?: 'light' | 'standard' | 'strong' | 'mild';
+  smoothingIntensity?: number;
+}): number {
+  return calculateEffectiveSmoothing(
+    preset.autoSmoothBrush,
+    preset.smoothStrength,
+    preset.smoothingIntensity ?? 50
+  );
+}

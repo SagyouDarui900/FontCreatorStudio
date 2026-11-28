@@ -13,6 +13,7 @@ import {
 } from './brushPressure';
 import {
   calculateEffectiveSmoothing,
+  effectiveSmoothingForPreset,
   getDecimatedPointsForLivePreview,
   MAX_LIVE_PREVIEW_POINTS,
 } from './brushOutlinePreview';
@@ -182,6 +183,32 @@ describe('brushOutlinePreview', () => {
     expect(calculateEffectiveSmoothing(true, 'standard', 50)).toBe(62);
     expect(calculateEffectiveSmoothing(true, 'mild', 30)).toBe(40);
     expect(calculateEffectiveSmoothing(true, 'mild', 75)).toBe(75);
+  });
+
+  it('M12: effectiveSmoothingForPreset matches the canvas drawing path for a preset', () => {
+    // Default brush preset: smoothingIntensity 55, standard, auto ON.
+    // The raw value is 55; the canvas draws with 62.
+    expect(
+      effectiveSmoothingForPreset({
+        autoSmoothBrush: true,
+        smoothStrength: 'standard',
+        smoothingIntensity: 55,
+      })
+    ).toBe(62);
+    expect(
+      effectiveSmoothingForPreset({
+        autoSmoothBrush: false,
+        smoothStrength: 'standard',
+        smoothingIntensity: 55,
+      })
+    ).toBe(55);
+    expect(
+      effectiveSmoothingForPreset({
+        autoSmoothBrush: true,
+        smoothStrength: 'strong',
+        smoothingIntensity: 50,
+      })
+    ).toBe(82);
   });
 
   it('decimates points for rapid live preview', () => {

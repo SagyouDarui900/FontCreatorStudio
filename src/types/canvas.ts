@@ -103,6 +103,7 @@ export interface GridSettings {
   gridSize: number;
   snapToGrid: boolean;
   snapToPoints: boolean;
+  /** Guide-line snapping. Undefined means OFF, the same as false. */
   snapToGuides?: boolean;
   showMetrics: boolean;
   showPoints: boolean;

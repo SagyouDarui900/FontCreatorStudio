@@ -25,6 +25,33 @@ export type BrushStyle =
   | 'round_nib'
   | 'fine_brush';
 
+/**
+ * Geometric pens (sharp / polygon / sharp_round) use a dedicated
+ * drawing path (sharpContours.ts) instead of the main subdivided
+ * path. That path has no nib model and no speed tracking, so these
+ * fields have no drawing effect for these styles: lineCap, lineJoin
+ * (the cap and joint define each geometric style), nibAngle,
+ * nibAspectRatio, nibFollowDirection, nibSpacing, jitterAngle,
+ * jitterSpacing, speedWidthFactor, speedFeatherFactor,
+ * taperStartTime, taperEndTime, forceTaper, forceTaperEnd,
+ * smoothingIntensity / autoSmoothBrush / smoothStrength /
+ * smoothPreserveCorners / stabilizationMethod / speedStabilization /
+ * legacyStabilization (no centreline smoothing is applied), and
+ * doubleLineGap / dottedSpacing (only double_line / dotted use
+ * them). The pen preset modal disables those controls for these
+ * styles. Supported fields include the taper lengths / widths /
+ * opacities, taperTipShape, taperCurve, constantWidth, minWidth /
+ * maxWidth, pressure factors, pressureGamma, tipSharpness, inkBleed,
+ * inkPooling, edgeRoughness, roughnessScale, axisSlant, brushFlex,
+ * jitterSize, jitterPosition (+ jitterConstrainPerp) and
+ * jitterOpacity.
+ */
+export const GEOMETRIC_BRUSH_STYLES: BrushStyle[] = ['sharp', 'polygon', 'sharp_round'];
+
+export function isGeometricBrushStyle(style: BrushStyle): boolean {
+  return GEOMETRIC_BRUSH_STYLES.includes(style);
+}
+
 export interface PenPresetInfo {
   id: BrushStyle;
   name: string;
@@ -82,8 +109,12 @@ export interface PressureCurveConfig {
  * dotted pens (double_line / dotted). For other styles they have no
  * drawing effect. When the style is double_line / dotted and the field
  * is absent, the drawing uses 30 (% of the stroke width) as the style
- * default; an explicit 0 draws a single solid line.
+ * default; an explicit 0 draws a single solid line. The preset modal
+ * stores 30 when a preset is created for, or switched to, one of
+ * these styles, so a stored 0 always means an explicit solid line.
  * Smoothing itself is applied through smoothingIntensity / autoSmoothBrush.
+ * Geometric pens (sharp / polygon / sharp_round) use a dedicated path;
+ * see GEOMETRIC_BRUSH_STYLES above for the fields that path ignores.
  */
 export interface UserPenPreset {
   id: string;
@@ -132,9 +163,9 @@ export interface UserPenPreset {
   lineCap?: 'round' | 'square' | 'butt';
   // 角の接合。既定 'miter' (既存の尖った角と同じ)。
   lineJoin?: 'miter' | 'round' | 'bevel';
-  // 二重線の間隔 (0 - 100)。既定 0。ラウンドBの二重線ペンで使用。
+  // 二重線の間隔 (0 - 100)。未指定の場合は二重線ペンでは 30、二重線ペン以外では 0。明示的な 0 は実線。ラウンドBの二重線ペンで使用。
   doubleLineGap?: number;
-  // 点線の間隔 (0 - 100)。既定 0。ラウンドBの点線・破線ペンで使用。
+  // 点線の間隔 (0 - 100)。未指定の場合は点線ペンでは 30、点線ペン以外では 0。明示的な 0 は実線。ラウンドBの点線・破線ペンで使用。
   dottedSpacing?: number;
 
   // ランダム (Random Jitter)

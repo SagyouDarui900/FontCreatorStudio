@@ -14,6 +14,7 @@ import {
 } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
 import { PEN_PRESETS } from '../../utils/path';
+import { getBrushMenuDisplayWidth } from '../../utils/presetData';
 import { PEN_ICONS, PRESSURE_MODES, isCustomPenPreset } from './toolbarConstants';
 
 export interface DesktopBrushMenuPopoverProps {
@@ -217,7 +218,7 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold">{preset.name}</span>
-                  <span className="text-[10px] font-mono opacity-70">太さ {preset.defaultWidth}px</span>
+                  <span className="text-[10px] font-mono opacity-70">太さ {getBrushMenuDisplayWidth(preset.id)}px</span>
                 </div>
                 <p className="text-[10.5px] leading-relaxed opacity-75 mt-0.5 font-normal">
                   {preset.description}

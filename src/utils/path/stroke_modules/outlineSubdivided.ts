@@ -1490,7 +1490,7 @@ export function strokePointsToOutline(
 
   const isSharpStart = Boolean(cp)
     ? tipShape === 'sharp' || Boolean(cp?.forceTaper) || startHalfW <= 2.5
-    : startHalfW <= 2.0;
+    : startHalfW <= 2.5;
 
   if (isSharpStart && !isChiselStyle) {
     const tipExt = Math.max(2.0, Math.min(10.0, startHalfW * 1.15));

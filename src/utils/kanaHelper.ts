@@ -1,4 +1,4 @@
-import { GlyphData, PathContour } from '../types';
+import { GlyphData, PathContour, PixelFontProjectSettings } from '../types';
 import { KANA_PAIRS } from '../data/unicodeTables';
 import { createSmallKanaContours, getContoursBoundingBox, SmallKanaOptions } from './pathUtils';
 import { pixelGridToContours, normalizePixelGrid } from './pixelFontUtils';
@@ -8,6 +8,11 @@ export interface BatchSmallKanaOptions extends SmallKanaOptions {
   overwriteExisting?: boolean;
   scope?: 'all' | 'hiragana' | 'katakana';
   descender?: number;
+  /** M16: project pixel-font settings, so pixel-only source glyphs
+   * convert with the same dot shape and merge setting as the
+   * compiler. Without it the conversion falls back to square dots
+   * with merging on. */
+  pixelFontSettings?: PixelFontProjectSettings;
 }
 
 /**
@@ -20,7 +25,8 @@ function resolveSourceContours(
   glyph: GlyphData,
   upm: number,
   ascender?: number,
-  descender?: number
+  descender?: number,
+  pixelFontSettings?: PixelFontProjectSettings
 ): PathContour[] {
   const contours = glyph.contours || [];
   if (contours.length > 0) return contours;
@@ -53,8 +59,8 @@ function resolveSourceContours(
     normalizedAscender,
     normalizedDescender,
     advWidth,
-    pixelData.shape || 'square',
-    true
+    pixelData.shape || pixelFontSettings?.dotShape || 'square',
+    pixelFontSettings?.mergeContours !== false
   );
 }
 
@@ -105,7 +111,8 @@ export function batchGenerateSmallKana(
       sourceGlyph,
       upm,
       options?.ascender,
-      options?.descender
+      options?.descender,
+      options?.pixelFontSettings
     );
     if (sourceContours.length === 0) {
       // 親文字が未作図ならスキップ

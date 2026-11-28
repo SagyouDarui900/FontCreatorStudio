@@ -441,6 +441,35 @@ export function loadStickyBrushConfigs(): Record<BrushStyle, StickyBrushConfig> 
   return { ...DEFAULT_BRUSH_CONFIGS };
 }
 
+/**
+ * Width the brush menu shows for a style, and the width selecting the
+ * style actually applies: the sticky width saved for that style
+ * (handleChangeBrushStyle restores exactly this value). It falls back
+ * to the style's built-in default when nothing was saved, so the
+ * displayed width never comes from PEN_PRESETS.defaultWidth, which
+ * is a separate, unrelated value.
+ */
+export function getBrushMenuDisplayWidth(style: BrushStyle): number {
+  return loadStickyBrushConfigs()[style]?.brushWidth ?? DEFAULT_BRUSH_CONFIGS[style]?.brushWidth ?? 38;
+}
+
+/**
+ * Style default for the double-line gap and the dotted spacing
+ * (percent of the stroke width). The drawing uses 30 when the field
+ * is absent for these styles; a preset that stores an explicit 0
+ * draws a single solid line.
+ */
+export const DOUBLE_LINE_DEFAULT_GAP = 30;
+export const DOTTED_DEFAULT_SPACING = 30;
+
+export function getStyleDefaultLineGap(style: BrushStyle): number {
+  return style === 'double_line' ? DOUBLE_LINE_DEFAULT_GAP : 0;
+}
+
+export function getStyleDefaultDottedSpacing(style: BrushStyle): number {
+  return style === 'dotted' ? DOTTED_DEFAULT_SPACING : 0;
+}
+
 export function saveStickyBrushConfig(style: BrushStyle, config: Partial<StickyBrushConfig>): boolean {
   try {
     const current = loadStickyBrushConfigs();

@@ -5,11 +5,17 @@ import { SliderControl, ToggleControl } from '../Controls';
 interface TaperTabProps {
   workingPreset: UserPenPreset;
   setWorkingPreset: React.Dispatch<React.SetStateAction<UserPenPreset>>;
+  /** M13: true for sharp / polygon / sharp_round, whose dedicated
+   * drawing path ignores several fields. Those controls are disabled. */
+  isSharpStyle?: boolean;
 }
+
+const SHARP_NOTE = '角筆・多角形ペン・角丸筆では描画に反映されません';
 
 export const TaperTab: React.FC<TaperTabProps> = ({
   workingPreset,
   setWorkingPreset,
+  isSharpStyle = false,
 }) => {
   return (
     <div className="space-y-2.5">
@@ -21,7 +27,7 @@ export const TaperTab: React.FC<TaperTabProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-0.5">
           <SliderControl
             label="入りの太さ"
-            value={workingPreset.taperStartWidth ?? 20}
+            value={workingPreset.taperStartWidth ?? 100}
             min={0}
             max={100}
             step={5}
@@ -30,7 +36,7 @@ export const TaperTab: React.FC<TaperTabProps> = ({
           />
           <SliderControl
             label="抜きの太さ"
-            value={workingPreset.taperEndWidth ?? 10}
+            value={workingPreset.taperEndWidth ?? 100}
             min={0}
             max={100}
             step={5}
@@ -39,7 +45,7 @@ export const TaperTab: React.FC<TaperTabProps> = ({
           />
           <SliderControl
             label="入りの長さ"
-            value={workingPreset.taperStartLength ?? 30}
+            value={workingPreset.taperStartLength ?? 0}
             min={0}
             max={100}
             step={5}
@@ -48,7 +54,7 @@ export const TaperTab: React.FC<TaperTabProps> = ({
           />
           <SliderControl
             label="抜きの長さ"
-            value={workingPreset.taperEndLength ?? 40}
+            value={workingPreset.taperEndLength ?? 0}
             min={0}
             max={100}
             step={5}
@@ -84,6 +90,8 @@ export const TaperTab: React.FC<TaperTabProps> = ({
             unit="%"
             onChange={(v) => setWorkingPreset((prev) => ({ ...prev, taperStartTime: v }))}
             desc="書き始めの時間のうち入り抜きをかける割合。100%では長さによる入りの範囲のまま。小さいほど、ゆっくり書き始めたときの入りが短くなる"
+            disabled={isSharpStyle}
+            disabledNote={SHARP_NOTE}
           />
           <SliderControl
             label="抜きの時間"
@@ -94,6 +102,8 @@ export const TaperTab: React.FC<TaperTabProps> = ({
             unit="%"
             onChange={(v) => setWorkingPreset((prev) => ({ ...prev, taperEndTime: v }))}
             desc="書き終わりの時間のうち入り抜きをかける割合。100%では長さによる抜きの範囲のまま。小さいほど、ゆっくり書き終えたときの抜きが短くなる"
+            disabled={isSharpStyle}
+            disabledNote={SHARP_NOTE}
           />
         </div>
 
@@ -154,12 +164,16 @@ export const TaperTab: React.FC<TaperTabProps> = ({
 
         <ToggleControl
           label="強制入り抜き (マウス/タッチでもハライ適用)"
-          checked={workingPreset.forceTaper ?? true}
+          checked={workingPreset.forceTaper ?? false}
+          disabled={isSharpStyle}
+          disabledNote={SHARP_NOTE}
           onChange={(v) => setWorkingPreset((prev) => ({ ...prev, forceTaper: v }))}
         />
         <ToggleControl
           label="強制抜き (末端の払い自動先細り)"
           checked={workingPreset.forceTaperEnd ?? false}
+          disabled={isSharpStyle}
+          disabledNote={SHARP_NOTE}
           onChange={(v) => setWorkingPreset((prev) => ({ ...prev, forceTaperEnd: v }))}
         />
       </div>

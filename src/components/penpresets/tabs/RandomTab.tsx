@@ -5,11 +5,17 @@ import { SliderControl, ToggleControl } from '../Controls';
 interface RandomTabProps {
   workingPreset: UserPenPreset;
   setWorkingPreset: React.Dispatch<React.SetStateAction<UserPenPreset>>;
+  /** M13: true for sharp / polygon / sharp_round, whose dedicated
+   * drawing path ignores several fields. Those controls are disabled. */
+  isSharpStyle?: boolean;
 }
+
+const SHARP_NOTE = '角筆・多角形ペン・角丸筆では描画に反映されません';
 
 export const RandomTab: React.FC<RandomTabProps> = ({
   workingPreset,
   setWorkingPreset,
+  isSharpStyle = false,
 }) => {
   return (
     <div className="space-y-2.5">
@@ -41,6 +47,8 @@ export const RandomTab: React.FC<RandomTabProps> = ({
           <SliderControl
             label="回転ランダム"
             value={workingPreset.jitterAngle ?? 0}
+            disabled={isSharpStyle}
+            disabledNote={SHARP_NOTE}
             min={0}
             max={100}
             step={5}
@@ -66,6 +74,8 @@ export const RandomTab: React.FC<RandomTabProps> = ({
             unit="%"
             onChange={(v) => setWorkingPreset((prev) => ({ ...prev, jitterSpacing: v }))}
             desc="筆先間隔のばらつき。筆先間隔と組み合わせて使う"
+            disabled={isSharpStyle}
+            disabledNote={SHARP_NOTE}
           />
         </div>
 

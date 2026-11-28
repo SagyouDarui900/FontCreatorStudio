@@ -214,6 +214,54 @@ export function floodFill(
   }
 }
 
+export interface PixelGridMapping {
+  /** Usable area margins (screen coordinates). */
+  marginX: number;
+  marginY: number;
+  /** Usable area size (screen coordinates). */
+  usableWidth: number;
+  usableHeight: number;
+  /** Square cell size: one grid cell is cell x cell screen units. */
+  cell: number;
+  /** Screen coordinate of the top-left corner of grid cell (0, 0). */
+  originX: number;
+  topY: number;
+}
+
+/**
+ * M15: the single shared mapping between a pixel grid and screen
+ * coordinates, used by both pixelGridToContours and
+ * rasterizeGlyphToPixelGrid. Both directions use square cells and
+ * centre the grid in the usable area: the grid is scaled by one
+ * cell size on both axes, so a dot stays square regardless of
+ * advanceWidth, and a grid -> contours -> grid round trip returns
+ * the same pixels.
+ */
+export function computePixelGridMapping(
+  width: number,
+  height: number,
+  advanceWidth: number,
+  ascender: number,
+  descender: number,
+  marginPercent: number = 0.08
+): PixelGridMapping {
+  const effectiveEm = Math.max(10, ascender - descender);
+  const marginY = effectiveEm * marginPercent;
+  const marginX = Math.max(10, advanceWidth) * marginPercent;
+
+  const usableWidth = Math.max(10, advanceWidth - 2 * marginX);
+  const usableHeight = Math.max(10, effectiveEm - 2 * marginY);
+
+  // Square cells: use one cell size for both axes so a dot stays square
+  // regardless of advanceWidth. The grid is centered in the usable area.
+  const cell = Math.min(usableWidth / width, usableHeight / height);
+
+  const originX = marginX + (usableWidth - cell * width) / 2;
+  const topY = marginY + (usableHeight - cell * height) / 2;
+
+  return { marginX, marginY, usableWidth, usableHeight, cell, originX, topY };
+}
+
 /**
  * Convert 2D Pixel Grid into Vector Path Contours (in editor Screen Coordinates: Y=0 top, Y=effectiveEm bottom).
  * Uses integer grid-vertex edge marching to merge adjacent pixels into optimal clockwise outer / CCW hole polygons.
@@ -238,21 +286,19 @@ export function pixelGridToContours(
   // what counts as filled (any non-zero value is filled).
   grid = normalizePixelGrid(grid);
 
-  const effectiveEm = Math.max(10, ascender - descender);
-  const marginY = effectiveEm * marginPercent;
-  const marginX = Math.max(10, advanceWidth) * marginPercent;
-
-  const usableWidth = Math.max(10, advanceWidth - 2 * marginX);
-  const usableHeight = Math.max(10, effectiveEm - 2 * marginY);
-
-  // Square cells: use one cell size for both axes so a dot stays square
-  // regardless of advanceWidth. The grid is centered in the usable area.
-  const cell = Math.min(usableWidth / width, usableHeight / height);
+  // Square cells, centred in the usable area (see
+  // computePixelGridMapping): one cell size for both axes so a dot
+  // stays square regardless of advanceWidth.
+  const { cell, originX, topY } = computePixelGridMapping(
+    width,
+    height,
+    advanceWidth,
+    ascender,
+    descender,
+    marginPercent
+  );
   const cellW = cell;
   const cellH = cell;
-
-  const originX = marginX + (usableWidth - cellW * width) / 2;
-  const topY = marginY + (usableHeight - cellH * height) / 2;
 
   // Screen coordinates: y0 < y1 (top to bottom)
   const getCellBounds = (gx: number, gy: number) => {
@@ -549,16 +595,19 @@ export function rasterizeGlyphToPixelGrid(
   const ctx = canvas.getContext('2d');
   if (!ctx) return grid;
 
-  const effectiveEm = Math.max(10, ascender - descender);
-  const marginY = effectiveEm * marginPercent;
+  // M15: use the same square-cell, centred mapping as
+  // pixelGridToContours (computePixelGridMapping). Previously this
+  // stretched X and Y separately from the margins, so a grid ->
+  // contours -> grid round trip moved pixels for narrow glyphs.
   const advWidth = Math.max(10, glyph.advanceWidth || 1000);
-  const marginX = advWidth * marginPercent;
-
-  const usableWidth = Math.max(10, advWidth - 2 * marginX);
-  const usableHeight = Math.max(10, effectiveEm - 2 * marginY);
-
-  const scaleX = width / usableWidth;
-  const scaleY = height / usableHeight;
+  const { cell, originX, topY } = computePixelGridMapping(
+    width,
+    height,
+    advWidth,
+    ascender,
+    descender,
+    marginPercent
+  );
 
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, width, height);
@@ -572,8 +621,8 @@ export function rasterizeGlyphToPixelGrid(
     for (const contour of group) {
       if (!contour.nodes || contour.nodes.length === 0) continue;
       const nodes = contour.nodes;
-      const toPxX = (x: number) => (x - marginX) * scaleX;
-      const toPxY = (y: number) => (y - marginY) * scaleY;
+      const toPxX = (x: number) => (x - originX) / cell;
+      const toPxY = (y: number) => (y - topY) / cell;
 
       for (let i = 0; i < nodes.length; i++) {
         const node = nodes[i];

@@ -1,4 +1,4 @@
-import { PathContour, GlyphData } from '../types';
+import { PathContour, GlyphData, PixelFontProjectSettings } from '../types';
 import { generateId } from './path/id';
 import { getContoursBoundingBox, normalizeGlyphContoursWinding } from './path/bounds';
 import { pixelGridToContours, normalizePixelGrid } from './pixelFontUtils';
@@ -489,7 +489,8 @@ export function resolveSourceContours(
   glyph: GlyphData,
   upm: number,
   ascender?: number,
-  descender?: number
+  descender?: number,
+  pixelFontSettings?: PixelFontProjectSettings
 ): PathContour[] {
   const contours = glyph.contours || [];
   if (contours.length > 0) return contours;
@@ -522,8 +523,8 @@ export function resolveSourceContours(
     normalizedAscender,
     normalizedDescender,
     advWidth,
-    pixelData.shape || 'square',
-    true
+    pixelData.shape || pixelFontSettings?.dotShape || 'square',
+    pixelFontSettings?.mergeContours !== false
   );
 }
 
@@ -610,6 +611,8 @@ export function batchSynthesizeDakuten(
     unitsPerEm?: number;
     ascender?: number;
     descender?: number;
+    /** M16: project pixel-font settings; see kanaHelper. */
+    pixelFontSettings?: PixelFontProjectSettings;
   }
 ): {
   updatedGlyphs: Record<number, GlyphData>;
@@ -696,7 +699,8 @@ export function batchSynthesizeDakuten(
       sourceGlyph,
       upm,
       options?.ascender,
-      options?.descender
+      options?.descender,
+      options?.pixelFontSettings
     );
     if (sourceContours.length === 0) {
       // 親文字が未作成ならスキップ

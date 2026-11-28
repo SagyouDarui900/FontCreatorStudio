@@ -474,3 +474,54 @@ describe('dakutenHelper', () => {
     expect(paAccentBbox.minY).toBe(150);
   });
 });
+
+describe('M16 pixel parents use the project pixel-font settings', () => {
+  const kaCode = 'か'.codePointAt(0)!;
+  const gaCode = 'が'.codePointAt(0)!;
+
+  function pixelKa(): Record<number, GlyphData> {
+    const data = new Array(16).fill(0);
+    data[1 * 4 + 1] = 1;
+    data[1 * 4 + 2] = 1;
+    return {
+      [kaCode]: {
+        unicode: kaCode,
+        char: 'か',
+        name: 'uni304B',
+        advanceWidth: 1000,
+        lsb: 0,
+        contours: [],
+        pixelData: { width: 4, height: 4, data },
+      },
+    };
+  }
+
+  const options = {
+    scope: 'hiragana' as const,
+    overwriteExisting: true,
+    unitsPerEm: 1000,
+  };
+
+  it('merges the pixel base into one contour without project settings', () => {
+    const res = batchSynthesizeDakuten(pixelKa(), options);
+    // か has a dakuten target (が) but no handakuten target.
+    expect(res.generatedCount).toBe(1);
+    // 1 merged base contour + 2 dakuten accent contours.
+    expect(res.updatedGlyphs[gaCode].contours).toHaveLength(3);
+  });
+
+  it('keeps two separate round base dots with round shape and merge off', () => {
+    const res = batchSynthesizeDakuten(pixelKa(), {
+      ...options,
+      pixelFontSettings: {
+        defaultWidth: 16,
+        defaultHeight: 16,
+        dotShape: 'round',
+        mergeContours: false,
+      },
+    });
+    expect(res.generatedCount).toBe(1);
+    // 2 round base dots + 2 dakuten accent contours.
+    expect(res.updatedGlyphs[gaCode].contours).toHaveLength(4);
+  });
+});
