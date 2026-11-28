@@ -856,7 +856,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
             y: Number((prevNode.y + dist * Math.sin(snapped)).toFixed(2)),
           };
         }
-      } else if (!e.altKey && (gridSettings.snapToGuides !== false || gridSettings.snapToGrid)) {
+      } else if (!e.altKey && (gridSettings.snapToGuides === true || gridSettings.snapToGrid)) {
         const snapRes = snapSinglePoint(
           pos,
           contours,

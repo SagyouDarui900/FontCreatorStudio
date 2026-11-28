@@ -49,20 +49,20 @@ function renderPopover(
 }
 
 describe('DesktopGridMenuPopover guide snap toggle', () => {
-  it('shows ON when snapToGuides is unset (default on) and clicking turns it off', () => {
+  it('shows OFF when snapToGuides is unset (undefined means off) and clicking turns it on', () => {
     const onSet = vi.fn<(updater: React.SetStateAction<GridSettings>) => void>();
     const { host, root } = renderPopover(BASE_SETTINGS, onSet);
 
     const button = findGuideSnapButton();
     expect(button).toBeDefined();
-    expect(button?.textContent).toContain('ON');
+    expect(button?.textContent).toContain('OFF');
 
     act(() => {
       button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     expect(onSet).toHaveBeenCalledTimes(1);
     const updater = onSet.mock.calls[0][0] as (prev: GridSettings) => GridSettings;
-    expect(updater(BASE_SETTINGS).snapToGuides).toBe(false);
+    expect(updater(BASE_SETTINGS).snapToGuides).toBe(true);
 
     act(() => {
       root.unmount();

@@ -151,17 +151,17 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
       <button
         type="button"
         onClick={() =>
-          setGridSettings((s) => ({ ...s, snapToGuides: s.snapToGuides === false ? true : false }))
+          setGridSettings((s) => ({ ...s, snapToGuides: !s.snapToGuides }))
         }
         className={`w-full p-1.5 rounded-lg border text-xs font-bold flex items-center justify-between cursor-pointer mb-3 ${
-          gridSettings.snapToGuides !== false
+          gridSettings.snapToGuides === true
             ? 'bg-emerald-600 text-white border-emerald-600'
             : 'bg-stone-50 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-400'
         }`}
         title="ルーラーから引いたガイド線などへの吸着。方眼への吸着を切ってもガイド線には吸着します"
       >
         <span>ガイド線に吸着</span>
-        <span className="text-[10px] font-mono">{gridSettings.snapToGuides !== false ? 'ON' : 'OFF'}</span>
+        <span className="text-[10px] font-mono">{gridSettings.snapToGuides === true ? 'ON' : 'OFF'}</span>
       </button>
 
       {/* Grid Size Adjustment Slider */}
