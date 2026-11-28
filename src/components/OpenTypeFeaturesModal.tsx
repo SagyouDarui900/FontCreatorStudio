@@ -4,7 +4,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { getThemeClasses } from '../utils/theme';
-import { parseKerningPairKey } from '../utils/font/validation';
+import { countDistinctKerningPairs } from '../utils/kerningPairs';
 import { ModalShell } from './modals/ModalShell';
 import { ModalTabs, type ModalTabItem } from './modals/ModalTabs';
 import { ModalFooter } from './modals/ModalFooter';
@@ -85,25 +85,14 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
 
   if (!isOpen) return null;
 
-  const activeKerningPairCount = (() => {
-    const seenPairs = new Set<string>();
-    for (const pairKey of Object.keys(project.kerning || {})) {
-      const { left, right } = parseKerningPairKey(pairKey);
-      if (left !== null && right !== null) {
-        seenPairs.add(`${left}:${right}`);
-      } else {
-        seenPairs.add(`raw:${pairKey}`);
-      }
-    }
-    if (config.enabled) {
-      for (const pair of config.customKerningPairs || []) {
-        if (pair.enabled && Number.isFinite(pair.amount)) {
-          seenPairs.add(`${pair.firstUnicode}:${pair.secondUnicode}`);
-        }
-      }
-    }
-    return seenPairs.size;
-  })();
+  // Distinct active kerning pairs (project.kerning + enabled custom
+  // pairs, deduped by code pair). The KerningModal footer and tab badge
+  // show the same count (M23); see src/utils/kerningPairs.ts.
+  const activeKerningPairCount = countDistinctKerningPairs(
+    project.kerning,
+    config.customKerningPairs,
+    config.enabled
+  );
 
   const tabs: ModalTabItem[] = [
     {
