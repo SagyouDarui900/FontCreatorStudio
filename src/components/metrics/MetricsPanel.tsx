@@ -509,12 +509,11 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
 
         {activeTab === 'precision' ? (
           <div
-            className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y p-2"
-            style={{
-              paddingBottom: effectiveIsOverlay
-                ? 'max(env(safe-area-inset-bottom, 0px) + 24px, 24px)'
-                : 'max(env(safe-area-inset-bottom, 0px) + 16px, 20px)',
-            }}
+            className={`flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y p-2 ${
+              effectiveIsOverlay
+                ? 'pb-5 sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]'
+                : 'pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]'
+            }`}
           >
             <PrecisionInspector
               contours={contours}
@@ -541,12 +540,11 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
         ) : (
           /* Scrollable Panel Content */
           <div
-            className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y p-2 space-y-2"
-            style={{
-              paddingBottom: effectiveIsOverlay
-                ? 'max(env(safe-area-inset-bottom, 0px) + 24px, 24px)'
-                : 'max(env(safe-area-inset-bottom, 0px) + 16px, 20px)',
-            }}
+            className={`flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y p-2 space-y-2 ${
+              effectiveIsOverlay
+                ? 'pb-5 sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]'
+                : 'pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]'
+            }`}
           >
           {isGlyphLocked && (
             <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300 text-[11px] font-semibold">

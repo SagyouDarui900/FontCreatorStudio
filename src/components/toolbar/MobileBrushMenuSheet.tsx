@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Sliders, X, ChevronRight, Paintbrush } from 'lucide-react';
 import { BrushStyle, ToolMode, UserPenPreset, ThemeClasses } from '../../types';
 import { PEN_PRESETS } from '../../utils/path';
 import { getBrushMenuDisplayWidth } from '../../utils/presetData';
 import { PRESSURE_MODES, isCustomPenPreset } from './toolbarConstants';
+import { useDialogFocusTrap } from '../modals/ModalStackFrame';
 
 export interface MobileBrushMenuSheetProps {
   isOpen: boolean;
@@ -49,6 +50,9 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
   smoothingIntensity,
   onChangeSmoothingIntensity,
 }) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocusTrap(dialogRef, isOpen, onClose);
+
   if (!isOpen || typeof document === 'undefined') return null;
 
   const isCustomPen = Boolean(
@@ -62,7 +66,12 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  onClick={() => onClose()}
  />
  <div
- className={`relative z-10 w-full rounded-t-2xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] border-t shadow-2xl max-h-[82dvh] flex flex-col anim-slide-up ${themeClasses.cardBg}`}
+ ref={dialogRef}
+ role="dialog"
+ aria-modal="true"
+ aria-label="手書きペンの種類と設定"
+ data-allow-native-scroll="true"
+ className={`relative z-10 w-full rounded-t-2xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] border-t shadow-2xl max-h-[82dvh] flex flex-col overflow-hidden anim-slide-up ${themeClasses.cardBg}`}
  >
  <div className="flex items-center justify-between pb-2 border-b border-stone-200 dark:border-stone-800 mb-2 shrink-0">
  <span className="font-bold text-sm text-emerald-800 dark:text-emerald-300">
@@ -71,19 +80,22 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  <div className="flex items-center space-x-1">
  {onOpenPenPresetsModal && (
  <button
+ type="button"
  onClick={() => {
  onClose();
  onOpenPenPresetsModal();
  }}
- className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center space-x-1 cursor-pointer"
+ className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center space-x-1 cursor-pointer"
  >
  <Sliders className="w-3 h-3" />
  <span>作成</span>
  </button>
  )}
  <button
+ type="button"
  onClick={() => onClose()}
- className="p-1 rounded-full text-stone-400 hover:text-stone-600 dark:hover:text-stone-200"
+ aria-label="閉じる"
+ className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full text-stone-400 hover:text-stone-600 dark:hover:text-stone-200"
  >
  <X className="w-5 h-5" />
  </button>
@@ -124,7 +136,7 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  </button>
  )}
 
- <div className="space-y-1.5 overflow-y-auto pr-1 flex-1 pb-2">
+ <div className="space-y-1.5 overflow-y-auto overscroll-contain touch-pan-y pr-1 flex-1 min-h-0 pb-2">
  {/* Custom User Pens in Mobile Sheet */}
  {customPresets.length > 0 && (
  <div className="mb-2.5 pb-2 border-b border-stone-200/80 dark:border-[#223025]">
@@ -241,6 +253,44 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  </button>
  );
  })}
+ </div>
+
+ {/* Mobile Brush Width Control */}
+ <div className="pt-2.5 mt-2 border-t border-stone-200 dark:border-stone-800 shrink-0">
+ <div className="flex items-center justify-between text-xs mb-1 font-bold">
+ <span>線の太さ (Brush Width)</span>
+ <span className="font-mono text-emerald-600 dark:text-emerald-400">
+ {brushWidth} px
+ </span>
+ </div>
+ <input
+ type="range"
+ min={4}
+ max={150}
+ value={brushWidth}
+ onChange={(e) => setBrushWidth(parseInt(e.target.value, 10))}
+ className="w-full accent-emerald-600 dark:accent-emerald-400 cursor-pointer h-2 bg-stone-200 dark:bg-[#202d24] rounded-lg touch-pan-x"
+ />
+ <div className="grid grid-cols-6 gap-1 mt-1.5">
+ {[8, 16, 28, 48, 80, 120].map((w) => (
+ <button
+ key={w}
+ type="button"
+ onClick={() => setBrushWidth(w)}
+ className={`py-1 rounded text-[10px] font-bold border transition-colors text-center ${
+ brushWidth === w
+ ? isLight
+ ? 'bg-emerald-700 text-white border-emerald-700'
+ : 'bg-emerald-500 text-stone-950 border-emerald-500'
+ : isLight
+ ? 'bg-stone-100 hover:bg-stone-200 text-stone-700 border-stone-200'
+ : 'bg-[#18231c] hover:bg-[#1f2d24] text-emerald-200/80 border-[#2c4033]'
+ }`}
+ >
+ {w}
+ </button>
+ ))}
+ </div>
  </div>
 
  {/* Mobile Pressure Sensitivity & Smoothing Controls */}

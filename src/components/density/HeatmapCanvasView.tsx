@@ -478,7 +478,6 @@ export const HeatmapCanvasView: React.FC<HeatmapCanvasViewProps> = React.memo(({
                             fill={nInfo.color}
                             stroke={isSelected ? '#ffffff' : '#1c1917'}
                             strokeWidth={isSelected ? 3.5 : 2}
-                            className="transition-transform group-hover:scale-125"
                           />
                         </g>
                       );

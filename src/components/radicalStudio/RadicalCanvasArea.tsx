@@ -236,7 +236,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  onPointerMove={handlePartPenHudPointerMove}
  onPointerUp={handlePartPenHudPointerUp}
  onPointerCancel={handlePartPenHudPointerUp}
- className="flex items-center px-1 py-1 -ml-0.5 cursor-grab active:cursor-grabbing text-stone-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+ className="flex items-center px-1.5 py-1 -ml-0.5 cursor-grab active:cursor-grabbing touch-none text-stone-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
  title="ドラッグして好きな場所に移動"
  >
  <GripVertical className="w-3.5 h-3.5" />

@@ -1105,7 +1105,7 @@ function AppContent() {
 
   if (isStorageLoading) {
     return (
-      <div className={`w-screen h-screen flex flex-col items-center justify-center ${themeClasses.canvasOuterBg}`}>
+      <div className={`w-screen h-[100dvh] flex flex-col items-center justify-center ${themeClasses.canvasOuterBg}`}>
         <div className="flex flex-col items-center gap-3">
           <div
             className="w-8 h-8 border-3 rounded-full animate-spin"

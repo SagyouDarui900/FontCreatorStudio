@@ -42,6 +42,7 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
   setOutlineOnly,
   toolMode,
   setShowMobileBrushSheet,
+  setShowMobileGuidesSheet,
   brushStyle,
   brushWidth,
   onChangeBrushStyle,
@@ -235,7 +236,7 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
     <>
       {!isMobileFocusMode && showSubToolbar ? (
         <div
-          className={`h-9 border-b flex items-center gap-1 px-1.5 sm:px-2 shrink-0 z-20 select-none ${themeClasses.subtoolbarBg}`}
+          className={`min-h-9 py-0.5 border-b flex items-center gap-1 px-1.5 sm:px-2 shrink-0 z-20 select-none ${themeClasses.subtoolbarBg}`}
         >
           {/* Fixed Left Scroll Jump Button (outside scroll container) */}
           {subToolbarCanScrollLeft && (
@@ -415,45 +416,64 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
 
             {/* Custom Guidelines Lock & Clear */}
             {customGuidelines.length > 0 && (
-              <div className="hidden sm:flex items-center space-x-1 pl-1 border-l border-stone-200 dark:border-stone-700">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextLocked = !lockGuidelines;
-                    setLockGuidelines(nextLocked);
-                    showCanvasToast(
-                      nextLocked ? 'ガイド線をロックしました' : 'ガイド線のロックを解除しました (移動可能)'
-                    );
-                  }}
-                  className={`px-1.5 py-1 rounded border flex items-center space-x-1 text-xs font-bold cursor-pointer ${
-                    lockGuidelines
-                      ? isLight
-                        ? 'bg-stone-100 border-stone-300 text-stone-600'
-                        : 'bg-stone-800 border-stone-700 text-stone-300'
-                      : 'bg-amber-100 dark:bg-amber-950 border-amber-400 text-amber-900 dark:text-amber-200'
-                  }`}
-                  title={
-                    lockGuidelines
-                      ? 'ガイド線ロック中 (クリックで移動可能に解除)'
-                      : 'ガイド線移動可能 (クリックでロック)'
-                  }
-                >
-                  {lockGuidelines ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-                  <span className="text-[10px]">{lockGuidelines ? 'ガイド固定' : '移動可能'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    // M14: route through the shared handler so clearing
-                    // asks for confirmation (guidelines have no Undo).
-                    handleClearAllGuidelines();
-                  }}
-                  className="p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-950 text-stone-400 hover:text-rose-600 cursor-pointer"
-                  title="カスタムガイド線を全消去（確認あり）"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              <>
+                {setShowMobileGuidesSheet && (
+                  <button
+                    type="button"
+                    onClick={() => setShowMobileGuidesSheet(true)}
+                    className={`sm:hidden px-1.5 py-1 rounded border flex items-center space-x-1 text-[10px] font-bold cursor-pointer ${
+                      lockGuidelines
+                        ? isLight
+                          ? 'bg-stone-100 border-stone-300 text-stone-600'
+                          : 'bg-stone-800 border-stone-700 text-stone-300'
+                        : 'bg-amber-100 dark:bg-amber-950 border-amber-400 text-amber-900 dark:text-amber-200'
+                    }`}
+                    title="カスタムガイド線の固定・消去設定"
+                  >
+                    {lockGuidelines ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                    <span>ガイド({customGuidelines.length})</span>
+                  </button>
+                )}
+                <div className="hidden sm:flex items-center space-x-1 pl-1 border-l border-stone-200 dark:border-stone-700">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextLocked = !lockGuidelines;
+                      setLockGuidelines(nextLocked);
+                      showCanvasToast(
+                        nextLocked ? 'ガイド線をロックしました' : 'ガイド線のロックを解除しました (移動可能)'
+                      );
+                    }}
+                    className={`px-1.5 py-1 rounded border flex items-center space-x-1 text-xs font-bold cursor-pointer ${
+                      lockGuidelines
+                        ? isLight
+                          ? 'bg-stone-100 border-stone-300 text-stone-600'
+                          : 'bg-stone-800 border-stone-700 text-stone-300'
+                        : 'bg-amber-100 dark:bg-amber-950 border-amber-400 text-amber-900 dark:text-amber-200'
+                    }`}
+                    title={
+                      lockGuidelines
+                        ? 'ガイド線ロック中 (クリックで移動可能に解除)'
+                        : 'ガイド線移動可能 (クリックでロック)'
+                    }
+                  >
+                    {lockGuidelines ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                    <span className="text-[10px]">{lockGuidelines ? 'ガイド固定' : '移動可能'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      // M14: route through the shared handler so clearing
+                      // asks for confirmation (guidelines have no Undo).
+                      handleClearAllGuidelines();
+                    }}
+                    className="p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-950 text-stone-400 hover:text-rose-600 cursor-pointer"
+                    title="カスタムガイド線を全消去（確認あり）"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </>
             )}
 
             {/* Collapse Subtoolbar button */}

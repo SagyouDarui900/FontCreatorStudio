@@ -361,7 +361,7 @@ export const GlyphGridToolbar: React.FC<GlyphGridToolbarProps> = React.memo(({
                   onClick={() => {
                     quickTabsRef.current?.scrollBy({ left: -120, behavior: 'smooth' });
                   }}
-                  className={`shrink-0 w-5 h-6 max-sm:min-w-[26px] max-sm:min-h-[26px] rounded flex items-center justify-center border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+                  className={`shrink-0 w-5 h-6 max-sm:min-w-[32px] max-sm:min-h-[32px] rounded flex items-center justify-center border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
                   title="左へスクロール"
                 >
                   <ChevronLeft className="w-3 h-3" />
@@ -403,7 +403,7 @@ export const GlyphGridToolbar: React.FC<GlyphGridToolbarProps> = React.memo(({
                   onClick={() => {
                     quickTabsRef.current?.scrollBy({ left: 120, behavior: 'smooth' });
                   }}
-                  className={`shrink-0 w-5 h-6 max-sm:min-w-[26px] max-sm:min-h-[26px] rounded flex items-center justify-center border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+                  className={`shrink-0 w-5 h-6 max-sm:min-w-[32px] max-sm:min-h-[32px] rounded flex items-center justify-center border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
                   title="右へスクロール"
                 >
                   <ChevronRight className="w-3 h-3" />
@@ -449,7 +449,7 @@ export const GlyphGridToolbar: React.FC<GlyphGridToolbarProps> = React.memo(({
                   placeholder="直接"
                   value={customCharInput}
                   onChange={(e) => setCustomCharInput(e.target.value)}
-                  className={`w-14 min-w-[56px] border rounded-md px-1 py-1 text-xs text-center focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                  className={`w-[60px] min-w-[60px] border rounded-md px-1.5 py-1 text-xs text-center focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
                   title="任意の文字を直接入力して即座に開く (例: 龍)"
                 />
                 <button

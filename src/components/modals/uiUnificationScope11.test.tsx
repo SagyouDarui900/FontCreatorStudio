@@ -299,7 +299,7 @@ describe('UI unification scope 11 modals (2026-11-27 audit)', () => {
     unmount();
   });
 
-  it('TestPreviewModal uses bg-black/85 fullscreen backdrop and 92vh height', () => {
+  it('TestPreviewModal uses bg-black/85 fullscreen backdrop and 92dvh height', () => {
     const project = createSampleProject();
     const { container, unmount } = renderWithRoot(
       <TestPreviewModal
@@ -312,7 +312,7 @@ describe('UI unification scope 11 modals (2026-11-27 audit)', () => {
       />
     );
     expect(container.innerHTML).not.toContain('bg-black/90');
-    expect(container.innerHTML).toContain('sm:max-h-[92vh]');
+    expect(container.innerHTML).toContain('sm:max-h-[92dvh]');
     expect(container.innerHTML).not.toContain('accent-emerald-700');
     unmount();
   });

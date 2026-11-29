@@ -132,7 +132,7 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
               className="p-1.5 rounded-md hover:bg-emerald-100 dark:hover:bg-[#25382b] text-emerald-700 dark:text-emerald-400 transition-colors shadow-2xs"
               title="パネルを展開"
             >
-              <ChevronLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
+              <ChevronLeft className="w-4 h-4" />
             </button>
             <div className="mt-5 flex flex-col items-center space-y-2">
               <Sliders className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -143,7 +143,7 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
           </div>
         ) : (
           <div
-            className={`hidden md:flex static inset-y-0 right-0 w-80 lg:w-88 xl:w-96 border-l flex-col shrink-0 min-h-0 relative overflow-hidden transition-[width] ${
+            className={`hidden md:flex static inset-y-0 right-0 w-64 lg:w-80 xl:w-96 border-l flex-col shrink-0 min-h-0 relative overflow-hidden ${
               isLight ? 'bg-white border-[#d8e6df]' : 'bg-[#162119] border-[#25362b]'
             }`}
           >
@@ -712,8 +712,8 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  onClick={() => handleInsertToGlyph(true)}
  className={`w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center space-x-2 shadow-lg transition-colors ${
  isLight
- ? 'bg-emerald-800 text-white hover:bg-emerald-900 active:scale-[0.99]'
- : 'bg-emerald-600 text-white hover:bg-emerald-500 active:scale-[0.99]'
+ ? 'bg-emerald-800 text-white hover:bg-emerald-900'
+ : 'bg-emerald-600 text-white hover:bg-emerald-500'
  }`}
  >
  <BookmarkPlus className="w-4 h-4" />
@@ -819,7 +819,7 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  }}
  className={`w-7 h-7 rounded-md font-bold text-xs flex items-center justify-center transition-colors ${
  isSelected
- ? 'bg-emerald-700 text-white scale-105'
+ ? 'bg-emerald-700 text-white ring-1 ring-emerald-400'
  : isLight
  ? 'bg-white border border-stone-200 text-stone-700 hover:border-emerald-400'
  : 'bg-[#18261e] border border-stone-800 text-stone-300 hover:border-emerald-600'
@@ -855,8 +855,8 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  onClick={() => handleBatchInsertToGlyphs(true)}
  className={`w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center space-x-2 shadow-lg transition-colors ${
  isLight
- ? 'bg-emerald-800 text-white hover:bg-emerald-900 active:scale-[0.99]'
- : 'bg-emerald-600 text-white hover:bg-emerald-500 active:scale-[0.99]'
+ ? 'bg-emerald-800 text-white hover:bg-emerald-900'
+ : 'bg-emerald-600 text-white hover:bg-emerald-500'
  }`}
  >
  <BookmarkPlus className="w-4 h-4" />

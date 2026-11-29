@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Ruler } from 'lucide-react';
+import { X, Ruler, Sliders, ChevronRight } from 'lucide-react';
 import { BrushStyle } from '../../../types';
 import { PEN_PRESETS } from '../../../utils/path';
+import { useDialogFocusTrap } from '../../modals/ModalStackFrame';
 
 export interface MobileBrushSettingsSheetProps {
   isOpen: boolean;
@@ -19,6 +20,7 @@ export interface MobileBrushSettingsSheetProps {
   showCanvasToast: (msg: string, sub?: string) => void;
   brushStyle?: BrushStyle;
   onChangeBrushStyle?: (style: BrushStyle) => void;
+  onOpenPenPresetsModal?: () => void;
 }
 
 export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> = React.memo(
@@ -37,13 +39,18 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
     showCanvasToast,
     brushStyle = 'brush',
     onChangeBrushStyle,
+    onOpenPenPresetsModal,
   }) => {
+    const dialogRef = useRef<HTMLDivElement>(null);
+    useDialogFocusTrap(dialogRef, isOpen, onClose);
+
     if (!isOpen || typeof document === 'undefined') return null;
 
     return createPortal(
       <div className="sm:hidden fixed inset-0 z-50 flex flex-col justify-end">
         <div className="fixed inset-0 bg-black/60 anim-fade" onClick={onClose} />
         <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="手書きペンの種類と太さ"
@@ -57,8 +64,10 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
               <span>手書きペンの種類と太さ</span>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="p-1 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500"
+              aria-label="閉じる"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500"
             >
               <X className="w-4 h-4" />
             </button>
@@ -247,6 +256,26 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
                 );
               })}
             </div>
+            {onOpenPenPresetsModal && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenPenPresetsModal();
+                }}
+                className={`mt-3 w-full p-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer ${
+                  isLight
+                    ? 'bg-stone-100 hover:bg-stone-200/80 border-stone-300 text-stone-900'
+                    : 'bg-[#1b2720] hover:bg-[#23352b] border-[#2c4033] text-stone-100'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Sliders className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>カスタムペン作成・プリセット管理</span>
+                </span>
+                <ChevronRight className="w-4 h-4 text-stone-400" />
+              </button>
+            )}
           </div>
           </div>
         </div>

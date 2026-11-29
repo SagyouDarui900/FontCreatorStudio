@@ -71,7 +71,7 @@ export const TestPreviewModal: React.FC<TestPreviewModalWithPersistedProps> = (p
         className={`w-full flex flex-col overflow-hidden ${
           isFullscreen
             ? `w-screen h-[100dvh] rounded-none border-none ${themeClasses.modalBg} ${themeClasses.textPrimary}`
-            : `w-full sm:max-w-7xl border-0 sm:border rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl h-[100dvh] sm:h-[92vh] sm:max-h-[92vh] ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`
+            : `w-full sm:max-w-7xl border-0 sm:border rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl h-[100dvh] sm:h-[92dvh] sm:max-h-[92dvh] ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`
         }`}
       >
         {/* Header Bar and Guidance Banner */}

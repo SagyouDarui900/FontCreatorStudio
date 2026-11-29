@@ -671,10 +671,10 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
       />
 
       <div
-        className={`w-full h-full flex flex-col overflow-hidden transition-[width,height] ${
+        className={`w-full h-full flex flex-col overflow-hidden ${
           isFullscreen
             ? `fixed inset-0 z-[60] w-screen h-[100dvh] ${themeClasses.modalBg}`
-            : `w-full sm:w-[98vw] h-[100dvh] sm:h-[92vh] sm:max-h-[92vh] max-w-[1720px] rounded-none sm:rounded-2xl border-0 sm:border shadow-none sm:shadow-2xl ${themeClasses.modalBg} ${themeClasses.border}`
+            : `w-full sm:w-[98vw] h-[100dvh] sm:h-[92dvh] sm:max-h-[92dvh] max-w-[1720px] rounded-none sm:rounded-2xl border-0 sm:border shadow-none sm:shadow-2xl ${themeClasses.modalBg} ${themeClasses.border}`
         }`}
       >
         {/* MODAL TOP HEADER */}

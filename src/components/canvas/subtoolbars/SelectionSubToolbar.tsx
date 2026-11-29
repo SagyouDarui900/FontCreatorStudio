@@ -178,7 +178,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
                 type="button"
                 disabled={isGlyphLocked}
                 onClick={() => handleAlignSelected('left')}
-                className={`p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
+                className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
                 title="左揃え"
               >
                 <AlignLeft className="w-3 h-3" />
@@ -187,7 +187,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
                 type="button"
                 disabled={isGlyphLocked}
                 onClick={() => handleAlignSelected('centerH')}
-                className={`p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
+                className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
                 title="水平中央揃え"
               >
                 <AlignCenter className="w-3 h-3" />
@@ -196,7 +196,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
                 type="button"
                 disabled={isGlyphLocked}
                 onClick={() => handleAlignSelected('right')}
-                className={`p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
+                className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
                 title="右揃え"
               >
                 <AlignRight className="w-3 h-3" />
@@ -205,7 +205,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
                 type="button"
                 disabled={isGlyphLocked}
                 onClick={() => handleAlignSelected('top')}
-                className={`p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
+                className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
                 title="上揃え"
               >
                 <AlignStartVertical className="w-3 h-3" />
@@ -214,7 +214,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
                 type="button"
                 disabled={isGlyphLocked}
                 onClick={() => handleAlignSelected('centerV')}
-                className={`p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
+                className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
                 title="垂直中央揃え"
               >
                 <AlignCenterVertical className="w-3 h-3" />
@@ -223,7 +223,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
                 type="button"
                 disabled={isGlyphLocked}
                 onClick={() => handleAlignSelected('bottom')}
-                className={`p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
+                className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
                 title="下揃え"
               >
                 <AlignEndVertical className="w-3 h-3" />
@@ -316,7 +316,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
         type="button"
         disabled={isGlyphLocked}
         onClick={handleFlipHSelected}
-        className={`p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 ${lockBtnClass}`}
+        className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 ${lockBtnClass}`}
         title="左右反転"
       >
         <FlipHorizontal className="w-3 h-3" />
@@ -325,7 +325,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
         type="button"
         disabled={isGlyphLocked}
         onClick={handleFlipVSelected}
-        className={`p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 ${lockBtnClass}`}
+        className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 ${lockBtnClass}`}
         title="上下反転"
       >
         <FlipVertical className="w-3 h-3" />
@@ -354,7 +354,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
         type="button"
         disabled={isGlyphLocked}
         onClick={() => handleSlantSelected(10)}
-        className={`p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 ${lockBtnClass}`}
+        className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 ${lockBtnClass}`}
         title="斜体 (+10°)"
       >
         <Italic className="w-3 h-3" />
@@ -363,7 +363,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
         type="button"
         disabled={isGlyphLocked}
         onClick={handleDuplicateSelected}
-        className={`p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 ${lockBtnClass}`}
+        className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 ${lockBtnClass}`}
         title="複製"
       >
         <Copy className="w-3 h-3" />
@@ -372,7 +372,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
         type="button"
         disabled={isGlyphLocked}
         onClick={handleDeleteSelected}
-        className={`p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400 ${lockBtnClass}`}
+        className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400 ${lockBtnClass}`}
         title="削除 (Delete)"
       >
         <Trash2 className="w-3 h-3" />
@@ -385,7 +385,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
           setSelectedNodeId(null);
           setSelectedHandleType(null);
         }}
-        className="p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer"
+        className="min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer"
         title="選択解除 (Esc)"
       >
         <X className="w-3 h-3" />

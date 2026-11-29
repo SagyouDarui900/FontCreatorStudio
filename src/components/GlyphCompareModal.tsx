@@ -415,8 +415,8 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
                         }
                         title={c.name}
                         style={{ backgroundColor: c.hex }}
-                        className={`w-7 h-7 rounded-full transition-transform flex items-center justify-center cursor-pointer ${
-                          isSelected ? 'ring-2 ring-offset-2 ring-emerald-500 scale-110' : 'hover:scale-105'
+                        className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer ${
+                          isSelected ? 'ring-2 ring-offset-2 ring-emerald-500' : 'hover:opacity-90'
                         }`}
                       >
                         {isSelected && <Check className="w-3.5 h-3.5 text-white" />}

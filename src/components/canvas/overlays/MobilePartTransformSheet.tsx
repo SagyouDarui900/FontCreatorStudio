@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -28,6 +28,7 @@ import {
   BookmarkPlus,
 } from 'lucide-react';
 import type { AlignDirection, DistributeDirection } from '../../../utils/geometry/alignment';
+import { useDialogFocusTrap } from '../../modals/ModalStackFrame';
 
 export interface MobilePartTransformSheetProps {
   isOpen: boolean;
@@ -83,6 +84,9 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
     handleDeleteSelected,
     isGlyphLocked = false,
   }) => {
+    const dialogRef = useRef<HTMLDivElement>(null);
+    useDialogFocusTrap(dialogRef, isOpen, onClose);
+
     if (!isOpen || typeof document === 'undefined') return null;
     const disabledCls = isGlyphLocked ? 'opacity-45 cursor-not-allowed' : '';
 
@@ -90,6 +94,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
       <div className="sm:hidden fixed inset-0 z-50 flex flex-col justify-end">
         <div className="fixed inset-0 bg-black/60 anim-fade" onClick={onClose} />
         <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="選択輪郭パーツの変形・調整"
@@ -108,8 +113,10 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
               )}
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="p-1 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500"
+              aria-label="閉じる"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500"
             >
               <X className="w-4 h-4" />
             </button>

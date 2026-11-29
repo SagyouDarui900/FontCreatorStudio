@@ -47,11 +47,11 @@ export const DesktopShapeMenuPopover: React.FC<DesktopShapeMenuPopoverProps> = R
         top: `${anchorTop}px`,
         ...(anchorLeft !== undefined ? { left: `${anchorLeft}px` } : {}),
         ...(anchorRight !== undefined ? { right: `${anchorRight}px` } : {}),
-        maxHeight: `calc(100vh - ${anchorTop}px - 24px)`,
+        maxHeight: `calc(100dvh - ${anchorTop}px - 16px)`,
       }}
       className={`fixed inset-x-3 max-w-xs mx-auto sm:inset-x-auto sm:bottom-auto sm:fixed ${
         anchorLeft === undefined && anchorRight === undefined ? 'sm:left-13 md:left-14' : ''
-      } sm:w-72 z-50 p-2.5 pb-8 rounded-xl border shadow-2xl overflow-y-auto ${themeClasses.cardBg}`}
+      } sm:w-72 z-50 p-2.5 pb-6 rounded-xl border shadow-2xl overflow-y-auto overscroll-contain touch-pan-y ${themeClasses.cardBg}`}
     >
       <div className={`px-1 py-0.5 text-[11px] font-bold border-b mb-2 flex items-center justify-between ${themeClasses.border}`}>
         <span className={isLight ? 'text-emerald-800' : 'text-emerald-400'}>図形を選択</span>
@@ -63,10 +63,11 @@ export const DesktopShapeMenuPopover: React.FC<DesktopShapeMenuPopoverProps> = R
               e.stopPropagation();
               onClose();
             }}
-            className="p-1 rounded-md hover:bg-stone-200 dark:hover:bg-[#25362b] opacity-70 hover:opacity-100 cursor-pointer"
+            className="min-w-[36px] min-h-[36px] p-1 rounded-md flex items-center justify-center hover:bg-stone-200 dark:hover:bg-[#25362b] opacity-70 hover:opacity-100 cursor-pointer"
             title="閉じる"
+            aria-label="閉じる"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
       </div>

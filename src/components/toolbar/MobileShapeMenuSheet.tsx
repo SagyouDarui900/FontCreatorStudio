@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { ToolMode, ThemeClasses } from '../../types';
+import { useDialogFocusTrap } from '../modals/ModalStackFrame';
 
 export interface MobileShapeMenuSheetProps {
   isOpen: boolean;
@@ -26,6 +27,9 @@ export const MobileShapeMenuSheet: React.FC<MobileShapeMenuSheetProps> = React.m
   setLastSelectedShape,
   SHAPE_TOOLS,
 }) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocusTrap(dialogRef, isOpen, onClose);
+
   if (!isOpen || typeof document === 'undefined') return null;
 
   return createPortal(
@@ -35,7 +39,12 @@ export const MobileShapeMenuSheet: React.FC<MobileShapeMenuSheetProps> = React.m
  onClick={() => onClose()}
  />
  <div
- className={`relative z-10 w-full rounded-t-2xl p-4 border-t shadow-2xl max-h-[82dvh] flex flex-col anim-slide-up pb-[calc(1rem+env(safe-area-inset-bottom,0px))] ${themeClasses.cardBg}`}
+ ref={dialogRef}
+ role="dialog"
+ aria-modal="true"
+ aria-label="幾何学図形ツールを選択"
+ data-allow-native-scroll="true"
+ className={`relative z-10 w-full rounded-t-2xl p-4 border-t shadow-2xl max-h-[82dvh] flex flex-col overflow-hidden anim-slide-up pb-[calc(1rem+env(safe-area-inset-bottom,0px))] ${themeClasses.cardBg}`}
  >
  {/* Header */}
  <div className="flex items-center justify-between pb-2.5 border-b border-stone-200 dark:border-stone-800 mb-2.5 shrink-0">
@@ -44,16 +53,18 @@ export const MobileShapeMenuSheet: React.FC<MobileShapeMenuSheetProps> = React.m
  <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 font-bold">全20種類</span>
  </div>
  <button
+ type="button"
  onClick={() => onClose()}
- className="p-1.5 rounded-full text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 bg-stone-100 dark:bg-[#202d24]"
+ className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 bg-stone-100 dark:bg-[#202d24]"
  title="閉じる"
+ aria-label="閉じる"
  >
  <X className="w-5 h-5" />
  </button>
  </div>
 
- {/* Scrollable Shape Grid with Categorized Headers and Bottom Padding (pb-24) */}
- <div className="overflow-y-auto pr-1 flex-1 min-h-0 space-y-4 pb-2">
+ {/* Scrollable Shape Grid */}
+ <div className="overflow-y-auto overscroll-contain touch-pan-y pr-1 flex-1 min-h-0 space-y-4 pb-2">
  {/* Category 1 */}
  <div>
  <div className="text-[11px] font-bold text-stone-500 dark:text-emerald-400/90 mb-1.5 px-1">

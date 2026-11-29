@@ -66,13 +66,14 @@ export const ThemeMenuDropdown: React.FC<ThemeMenuDropdownProps> = ({
               </div>
               <button
                 onClick={onClose}
-                className={`p-1 rounded-lg cursor-pointer ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
+                aria-label="閉じる"
+                className={`min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 p-1.5 sm:p-1 flex items-center justify-center rounded-lg cursor-pointer ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-1.5 max-h-[380px] overflow-y-auto p-0.5">
+            <div className="space-y-1.5 max-h-[min(380px,calc(100dvh-6.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] overflow-y-auto overscroll-contain touch-pan-y p-0.5">
               {THEME_PRESETS.map((p) => {
                 const isActive = theme === p.id;
                 return (

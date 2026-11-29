@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   FlipHorizontal,
   FlipVertical,
@@ -117,13 +118,11 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
     };
 
     window.addEventListener('pointerdown', handlePointerDownOutside);
-    window.addEventListener('touchstart', handlePointerDownOutside);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('scroll', handleDismiss, true);
     window.addEventListener('resize', handleDismiss);
     return () => {
       window.removeEventListener('pointerdown', handlePointerDownOutside);
-      window.removeEventListener('touchstart', handlePointerDownOutside);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('scroll', handleDismiss, true);
       window.removeEventListener('resize', handleDismiss);
@@ -159,9 +158,9 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
     setPos({ left: nextLeft, top: nextTop });
   }, [isOpen, x, y, hasSelection, selectedContourCount, selectedNodeCount, contourCount, hasClipboard]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
       ref={menuRef}
       data-allow-native-scroll="true"
@@ -514,6 +513,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
           <span className="font-mono text-[10px] opacity-60">Alt+→</span>
         </button>
       )}
-    </div>
+    </div>,
+    document.body
   );
 };

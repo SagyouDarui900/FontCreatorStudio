@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Move } from 'lucide-react';
 import { FontProject, GlyphData, Point } from '../../types';
 import { PixelDotShape, BrushStampShape } from './types';
 
@@ -71,6 +72,8 @@ export const PixelDrawingCanvas: React.FC<PixelDrawingCanvasProps> = ({
 }) => {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const [boxSize, setBoxSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [canvasZoom, setCanvasZoom] = useState<1 | 2 | 3>(1);
+  const [isPanMode, setIsPanMode] = useState<boolean>(false);
 
   useEffect(() => {
     const el = wrapperRef.current;
@@ -350,33 +353,90 @@ export const PixelDrawingCanvas: React.FC<PixelDrawingCanvasProps> = ({
     canvasRef,
   ]);
 
+  const scaledW = boxSize.w > 0 ? Math.round(boxSize.w * canvasZoom) : undefined;
+  const scaledH = boxSize.h > 0 ? Math.round(boxSize.h * canvasZoom) : undefined;
+
   return (
-    <div
-      ref={wrapperRef}
-      className="flex-1 flex items-center justify-center w-full h-full min-h-0 min-w-0 p-2 sm:p-4 overflow-hidden"
-    >
+    <div className="flex-1 flex flex-col w-full h-full min-h-0 min-w-0">
       <div
-        className="relative rounded-none overflow-hidden border-2 touch-none flex items-center justify-center shrink-0"
-        style={{
-          borderColor: isLight ? '#047857' : '#34d399',
-          width: boxSize.w > 0 ? `${boxSize.w}px` : undefined,
-          height: boxSize.h > 0 ? `${boxSize.h}px` : undefined,
-          aspectRatio: `${gridWidth} / ${gridHeight}`,
-        }}
+        ref={wrapperRef}
+        data-allow-native-scroll={canvasZoom > 1 ? 'true' : undefined}
+        className={`flex-1 flex w-full h-full min-h-0 min-w-0 p-2 sm:p-4 ${
+          canvasZoom > 1 ? 'overflow-auto overscroll-contain touch-pan-x touch-pan-y' : 'items-center justify-center overflow-hidden'
+        }`}
       >
-        <canvas
-          onContextMenu={(e) => e.preventDefault()}
-          ref={canvasRef}
-          width={gridWidth * cellPx}
-          height={gridHeight * cellPx}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerCancel}
-          onPointerLeave={onPointerLeave}
-          className="w-full h-full block cursor-crosshair touch-none"
-          style={{ imageRendering: 'pixelated' }}
-        />
+        <div
+          className={`relative rounded-none overflow-hidden border-2 flex items-center justify-center shrink-0 ${
+            canvasZoom > 1 ? 'm-auto' : ''
+          } ${isPanMode && canvasZoom > 1 ? 'touch-pan-x touch-pan-y' : 'touch-none'}`}
+          style={{
+            borderColor: isLight ? '#047857' : '#34d399',
+            width: scaledW ? `${scaledW}px` : undefined,
+            height: scaledH ? `${scaledH}px` : undefined,
+            aspectRatio: `${gridWidth} / ${gridHeight}`,
+          }}
+        >
+          <canvas
+            onContextMenu={(e) => e.preventDefault()}
+            ref={canvasRef}
+            width={gridWidth * cellPx}
+            height={gridHeight * cellPx}
+            onPointerDown={isPanMode && canvasZoom > 1 ? undefined : handlePointerDown}
+            onPointerMove={isPanMode && canvasZoom > 1 ? undefined : handlePointerMove}
+            onPointerUp={isPanMode && canvasZoom > 1 ? undefined : handlePointerUp}
+            onPointerCancel={isPanMode && canvasZoom > 1 ? undefined : handlePointerCancel}
+            onPointerLeave={onPointerLeave}
+            className={`w-full h-full block ${
+              isPanMode && canvasZoom > 1 ? 'cursor-grab touch-pan-x touch-pan-y pointer-events-none' : 'cursor-crosshair touch-none'
+            }`}
+            style={{ imageRendering: 'pixelated' }}
+          />
+        </div>
+      </div>
+
+      {/* Compact Pixel Canvas Zoom & Pan Bar (preserves rounded-none aesthetic) */}
+      <div
+        className={`flex items-center justify-center gap-1.5 px-2 py-1 border-t shrink-0 text-[11px] font-mono ${
+          isLight ? 'bg-[#f4f7f5] border-stone-200 text-stone-700' : 'bg-[#0e1511] border-[#223228] text-emerald-200'
+        }`}
+      >
+        <span className="text-[10px] opacity-70 mr-0.5">表示倍率:</span>
+        {([1, 2, 3] as const).map((z) => (
+          <button
+            key={z}
+            type="button"
+            onClick={() => {
+              setCanvasZoom(z);
+              if (z === 1) setIsPanMode(false);
+            }}
+            className={`px-2.5 min-h-[28px] rounded-none border font-bold cursor-pointer transition-colors ${
+              canvasZoom === z
+                ? 'bg-emerald-700 text-white border-emerald-700'
+                : isLight
+                ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-100'
+                : 'bg-[#17231c] border-[#2a3d31] text-emerald-200 hover:bg-[#1f2f25]'
+            }`}
+          >
+            {z}x
+          </button>
+        ))}
+        {canvasZoom > 1 && (
+          <button
+            type="button"
+            onClick={() => setIsPanMode((prev) => !prev)}
+            className={`ml-1 px-2.5 min-h-[28px] rounded-none border font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+              isPanMode
+                ? 'bg-amber-600 text-white border-amber-600'
+                : isLight
+                ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-100'
+                : 'bg-[#17231c] border-[#2a3d31] text-emerald-200 hover:bg-[#1f2f25]'
+            }`}
+            title="ONにすると指ドラッグでキャンバスを移動できます"
+          >
+            <Move className="w-3 h-3" />
+            <span>{isPanMode ? '移動中' : '移動'}</span>
+          </button>
+        )}
       </div>
     </div>
   );

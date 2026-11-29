@@ -774,7 +774,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
         className={`w-full ${
           isFullscreen
             ? 'h-[100dvh] max-h-none rounded-none border-0'
-            : 'sm:max-w-7xl h-[100dvh] sm:h-[92vh] sm:max-h-[92vh] rounded-none shadow-none sm:shadow-2xl border-0 sm:border'
+            : 'sm:max-w-7xl h-[100dvh] sm:h-[92dvh] sm:max-h-[92dvh] rounded-none shadow-none sm:shadow-2xl border-0 sm:border'
         } flex flex-col overflow-hidden select-none ${themeClasses.modalBg} ${themeClasses.border}`}
       >
         <input

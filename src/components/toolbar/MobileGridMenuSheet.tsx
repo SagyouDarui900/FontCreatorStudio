@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
 import { createPortal } from 'react-dom';
-import { X, Grid, Magnet, Eye, Move, Bookmark, Save, Download, Ruler, Crosshair, Contrast, Layers } from 'lucide-react';
-import { GridSettings, JapaneseGuidePattern, ThemeClasses } from '../../types';
+import { X, Grid, Eye, Save, Download, Ruler, Crosshair, Contrast, Layers, SlidersHorizontal } from 'lucide-react';
+import { GridSettings, ThemeClasses } from '../../types';
 import { VERTICAL_GUIDES, JAPANESE_GUIDES } from '../ToolBar';
 import { GRID_PURPOSE_PRESETS } from './toolbarConstants';
+import { useDialogFocusTrap } from '../modals/ModalStackFrame';
 
 export interface MobileGridMenuSheetProps {
   isOpen: boolean;
@@ -33,6 +34,9 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
   onQuickSaveGlyph,
   onOpenExportModal,
 }) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocusTrap(dialogRef, isOpen, onClose);
+
   if (!isOpen || typeof document === 'undefined') return null;
 
   return createPortal(
@@ -42,6 +46,11 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  onClick={() => onClose()}
  />
  <div
+ ref={dialogRef}
+ role="dialog"
+ aria-modal="true"
+ aria-label="方眼グリッド・ガイド設定"
+ data-allow-native-scroll="true"
  className={`relative z-10 w-full rounded-t-2xl p-4 border-t shadow-2xl max-h-[85dvh] flex flex-col anim-slide-up pb-[calc(1rem+env(safe-area-inset-bottom,0px))] overflow-hidden ${themeClasses.cardBg}`}
  >
  {/* Header */}
@@ -51,16 +60,18 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  <span className="font-extrabold text-sm text-emerald-800 dark:text-emerald-300">方眼グリッド・ガイド設定</span>
  </div>
  <button
+ type="button"
  onClick={() => onClose()}
- className="p-1.5 rounded-full text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 bg-stone-100 dark:bg-[#202d24]"
+ className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 bg-stone-100 dark:bg-[#202d24]"
  title="閉じる"
+ aria-label="閉じる"
  >
  <X className="w-5 h-5" />
  </button>
  </div>
 
  {/* Scrollable Body Container - Ensures all buttons and sliders are easily reachable */}
- <div className="overflow-y-auto pr-1 flex-1 min-h-0 space-y-3 pb-2 touch-pan-y">
+ <div className="overflow-y-auto overscroll-contain pr-1 flex-1 min-h-0 space-y-3 pb-2 touch-pan-y">
 
  {/* Purpose Presets */}
  <div className="shrink-0">
@@ -196,7 +207,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  }));
  }
  }}
- className="w-12 text-center font-mono font-bold text-emerald-700 dark:text-emerald-300 text-sm bg-transparent focus:outline-hidden"
+ className="w-14 text-center font-mono font-bold text-emerald-700 dark:text-emerald-300 text-base sm:text-sm bg-transparent focus:outline-hidden"
  />
  <span className="text-xs font-mono text-stone-500 font-bold">px</span>
  </div>
@@ -460,8 +471,23 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  </button>
  </div>
 
- {/* Quick Actions Footer (Trace & Save) */}
+ {/* Quick Actions Footer (Trace & Save & Details) */}
  <div className="grid grid-cols-2 gap-2 shrink-0">
+ <button
+ type="button"
+ onClick={() => {
+ onClose();
+ window.dispatchEvent(new CustomEvent('fontcreator:open-guides-sheet'));
+ }}
+ className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 col-span-2 cursor-pointer ${
+ isLight
+ ? 'bg-stone-100 hover:bg-stone-200 text-stone-800 border-stone-300'
+ : 'bg-stone-800/90 hover:bg-stone-800 text-emerald-200 border-stone-700'
+ }`}
+ >
+ <SlidersHorizontal className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+ <span>頂点表示・カスタムガイド詳細</span>
+ </button>
  {onOpenTraceModal && (
  <button
  type="button"
@@ -472,7 +498,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
  isLight
  ? 'bg-stone-100 hover:bg-stone-200 text-stone-800 border-stone-300'
- : 'bg-stone-850 hover:bg-stone-800 text-emerald-200 border-stone-700'
+ : 'bg-stone-800/90 hover:bg-stone-800 text-emerald-200 border-stone-700'
  }`}
  >
  <Layers className="w-4 h-4" />

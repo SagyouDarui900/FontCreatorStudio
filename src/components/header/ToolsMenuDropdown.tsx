@@ -44,6 +44,8 @@ interface ToolsMenuDropdownProps {
   onOpenExportModal?: () => void;
   showMetricsDrawer?: boolean;
   onToggleMetricsDrawer?: () => void;
+  showRadicals?: boolean;
+  onToggleRadicals?: () => void;
   onOpenPixelStudio?: () => void;
   onOpenRadicalStudio: () => void;
   onOpenPenPresetsModal?: () => void;
@@ -81,6 +83,8 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
   onOpenExportModal,
   showMetricsDrawer,
   onToggleMetricsDrawer,
+  showRadicals,
+  onToggleRadicals,
   onOpenPixelStudio,
   onOpenRadicalStudio,
   onOpenPenPresetsModal,
@@ -191,32 +195,62 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
               </span>
             </button>
 
-            {/* Mobile Metrics Panel Trigger */}
-            {onToggleMetricsDrawer && (
-              <button
-                onClick={() => {
-                  onToggleMetricsDrawer();
-                  onClose();
-                }}
-                className={`w-full md:hidden p-2 rounded-xl border text-left flex items-center justify-between cursor-pointer ${
-                  showMetricsDrawer
-                    ? themeClasses.activeTool
-                    : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
-                }`}
-              >
-                <div className="flex items-center space-x-2 min-w-0 flex-1 mr-2">
-                  <SlidersHorizontal className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-bold truncate" title="メトリクスパネル">メトリクスパネル</div>
-                    <div className={`text-[11px] jp-wrap leading-tight ${themeClasses.textMuted}`}>
-                      {showMetricsDrawer ? '表示中 (タップで閉じる)' : '文字枠・送り幅の調整'}
+            {/* Mobile & Tablet Drawer Triggers (< lg) */}
+            {(onToggleMetricsDrawer || onToggleRadicals) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 lg:hidden">
+                {onToggleMetricsDrawer && (
+                  <button
+                    onClick={() => {
+                      onToggleMetricsDrawer();
+                      onClose();
+                    }}
+                    className={`w-full p-2 rounded-xl border text-left flex items-center justify-between cursor-pointer ${
+                      showMetricsDrawer
+                        ? themeClasses.activeTool
+                        : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
+                    }`}
+                  >
+                    <div className="flex items-center space-x-2 min-w-0 flex-1 mr-2">
+                      <SlidersHorizontal className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold truncate" title="メトリクスパネル">メトリクスパネル</div>
+                        <div className={`text-[11px] jp-wrap leading-tight ${themeClasses.textMuted}`}>
+                          {showMetricsDrawer ? '表示中 (タップで閉じる)' : '文字枠・送り幅の調整'}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
-                <span className={`text-xs font-bold shrink-0 ${themeClasses.accentText}`}>
-                  {showMetricsDrawer ? '閉じる' : '開く ➔'}
-                </span>
-              </button>
+                    <span className={`text-xs font-bold shrink-0 ${themeClasses.accentText}`}>
+                      {showMetricsDrawer ? '閉じる' : '開く ➔'}
+                    </span>
+                  </button>
+                )}
+                {onToggleRadicals && (
+                  <button
+                    onClick={() => {
+                      onToggleRadicals();
+                      onClose();
+                    }}
+                    className={`w-full p-2 rounded-xl border text-left flex items-center justify-between cursor-pointer ${
+                      showRadicals
+                        ? themeClasses.activeTool
+                        : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
+                    }`}
+                  >
+                    <div className="flex items-center space-x-2 min-w-0 flex-1 mr-2">
+                      <Layers className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold truncate" title="部首パレット">部首パレット</div>
+                        <div className={`text-[11px] jp-wrap leading-tight ${themeClasses.textMuted}`}>
+                          {showRadicals ? '表示中 (タップで閉じる)' : '康熙214部首・パーツ挿入'}
+                        </div>
+                      </div>
+                    </div>
+                    <span className={`text-xs font-bold shrink-0 ${themeClasses.accentText}`}>
+                      {showRadicals ? '閉じる' : '開く ➔'}
+                    </span>
+                  </button>
+                )}
+              </div>
             )}
 
             {/* Section 1: 作字・編集ツール */}

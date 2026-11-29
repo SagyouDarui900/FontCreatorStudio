@@ -102,6 +102,7 @@ export interface CanvasFloatingOverlaysProps {
   setBrushStraightMode: (val: boolean) => void;
   brushStyle: BrushStyle;
   onChangeBrushStyle?: (style: BrushStyle) => void;
+  onOpenPenPresetsModal?: () => void;
   showMobileGuidesSheet: boolean;
   setShowMobileGuidesSheet: (val: boolean) => void;
   nodeStyle: 'clean' | 'full' | 'selected_only';
@@ -205,6 +206,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
   setBrushStraightMode,
   brushStyle,
   onChangeBrushStyle,
+  onOpenPenPresetsModal,
   showMobileGuidesSheet,
   setShowMobileGuidesSheet,
   nodeStyle,
@@ -302,6 +304,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
           onSetToolMode={onSetToolMode}
           showCanvasToast={showCanvasToast}
           isLight={isLight}
+          isMobileFocusMode={isMobileFocusMode}
         />
       )}
 
@@ -420,6 +423,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         showCanvasToast={showCanvasToast}
         brushStyle={brushStyle}
         onChangeBrushStyle={onChangeBrushStyle}
+        onOpenPenPresetsModal={onOpenPenPresetsModal}
       />
 
       {/* Guides & Grid Settings Modal / Sheet */}

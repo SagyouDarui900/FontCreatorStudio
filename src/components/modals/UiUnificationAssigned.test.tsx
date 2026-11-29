@@ -295,7 +295,7 @@ describe('UI unification assigned scope 2026-11-27 (M-06 / M-08 / M-09 / M-10 / 
     unmount();
   });
 
-  it('PixelFontStudioModal keeps the sharp pixel-grid rounded-none concept with a 92vh cap', () => {
+  it('PixelFontStudioModal keeps the sharp pixel-grid rounded-none concept with a 92dvh cap', () => {
     const { container, unmount } = renderWithRoot(
       <PixelFontStudioModal
         isOpen={true}
@@ -311,7 +311,7 @@ describe('UI unification assigned scope 2026-11-27 (M-06 / M-08 / M-09 / M-10 / 
     );
     expect(container.textContent).toContain('ピクセルフォント・クリエイター');
     expect(container.innerHTML).toContain('rounded-none');
-    expect(container.innerHTML).toContain('sm:max-h-[92vh]');
+    expect(container.innerHTML).toContain('sm:max-h-[92dvh]');
     expect(container.innerHTML).not.toContain('sm:max-h-[920px]');
     unmount();
   });

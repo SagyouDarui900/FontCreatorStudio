@@ -95,8 +95,10 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
             <span>ガイド枠・方眼グリッド設定</span>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-700 dark:hover:text-stone-300 transition-colors cursor-pointer"
+            aria-label="閉じる"
+            className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-700 dark:hover:text-stone-300 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

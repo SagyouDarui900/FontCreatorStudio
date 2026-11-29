@@ -361,7 +361,7 @@ export const PixelExportPanel: React.FC<PixelExportPanelProps> = ({
   // Desktop Right Panel
   return (
     <div
-      className={`hidden md:flex w-64 sm:w-72 border-l-2 p-3 flex-col justify-between shrink-0 overflow-y-auto ${
+      className={`hidden md:flex w-56 lg:w-64 xl:w-72 border-l-2 p-3 flex-col justify-between shrink-0 overflow-y-auto ${
         isLight ? 'bg-stone-100 border-stone-300' : 'bg-[#101812] border-[#294232]'
       }`}
     >

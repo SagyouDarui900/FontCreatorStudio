@@ -264,7 +264,7 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
           effectiveIsOverlay
             ? 'fixed top-[calc(2.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-0 left-0 z-40 w-full sm:w-80 md:w-[340px] shadow-2xl anim-slide-left outline-none'
             : 'relative z-10 shadow-none shrink-0 h-full outline-none'
-        } border-r flex flex-col select-none ${isResizing ? '' : 'transition-[width] duration-150'} ${themeClasses.sidebarBg} ${themeClasses.border}`}
+        } border-r flex flex-col select-none ${themeClasses.sidebarBg} ${themeClasses.border}`}
       >
         {/* Left Sidebar Drag Resizer Handle */}
         {!effectiveIsOverlay && (
@@ -283,10 +283,10 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
             }}
           >
             <div
-              className={`w-1 h-14 rounded transition-[transform,background-color] flex items-center justify-center ${
+              className={`w-1 h-14 rounded flex items-center justify-center ${
                 isResizing
-                  ? 'bg-emerald-500 scale-110'
-                  : 'bg-stone-300 dark:bg-stone-600 group-hover:bg-emerald-500 group-hover:scale-105'
+                  ? 'bg-emerald-500'
+                  : 'bg-stone-300 dark:bg-stone-600 group-hover:bg-emerald-500'
               }`}
             >
               <div className="w-0.5 h-6 rounded bg-white/50 dark:bg-black/40" />
@@ -581,7 +581,9 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
         {/* Pagination Footer (creation grid only) */}
         {panelTab === 'create' && totalPages > 1 && (
           <div
-            className={`p-2 border-t flex flex-col gap-1.5 shrink-0 pb-[max(env(safe-area-inset-bottom),10px)] ${themeClasses.toolbarBg} ${themeClasses.border}`}
+            className={`p-2 border-t flex flex-col gap-1.5 shrink-0 ${
+              effectiveIsOverlay ? 'max-sm:pb-2 sm:pb-[max(env(safe-area-inset-bottom),10px)]' : 'pb-[max(env(safe-area-inset-bottom),10px)]'
+            } ${themeClasses.toolbarBg} ${themeClasses.border}`}
           >
             <div className="flex items-center justify-between text-[11px] px-0.5">
               <span className={`font-medium tabular-nums ${themeClasses.textMuted}`}>

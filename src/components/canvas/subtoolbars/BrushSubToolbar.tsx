@@ -109,7 +109,7 @@ export const BrushSubToolbar: React.FC<BrushSubToolbarProps> = ({
             <button
               type="button"
               onClick={() => onChangeBrushWidth(Math.max(4, brushWidth - 4))}
-              className="w-5 h-5 font-bold hover:bg-stone-200 dark:hover:bg-stone-700 rounded text-stone-600 dark:text-stone-300 cursor-pointer flex items-center justify-center"
+              className="w-7 h-7 font-bold hover:bg-stone-200 dark:hover:bg-stone-700 rounded text-stone-600 dark:text-stone-300 cursor-pointer flex items-center justify-center"
               title="線を細く"
             >
               -
@@ -118,7 +118,7 @@ export const BrushSubToolbar: React.FC<BrushSubToolbarProps> = ({
             <button
               type="button"
               onClick={() => onChangeBrushWidth(Math.min(150, brushWidth + 4))}
-              className="w-5 h-5 font-bold hover:bg-stone-200 dark:hover:bg-stone-700 rounded text-stone-600 dark:text-stone-300 cursor-pointer flex items-center justify-center"
+              className="w-7 h-7 font-bold hover:bg-stone-200 dark:hover:bg-stone-700 rounded text-stone-600 dark:text-stone-300 cursor-pointer flex items-center justify-center"
               title="線を太く"
             >
               +

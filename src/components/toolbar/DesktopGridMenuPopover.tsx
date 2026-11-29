@@ -57,11 +57,11 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
         top: `${anchorTop}px`,
         ...(anchorLeft !== undefined ? { left: `${anchorLeft}px` } : {}),
         ...(anchorRight !== undefined ? { right: `${anchorRight}px` } : {}),
-        maxHeight: `calc(100vh - ${anchorTop}px - 24px)`,
+        maxHeight: `calc(100dvh - ${anchorTop}px - 16px)`,
       }}
       className={`fixed inset-x-3 max-w-xs mx-auto sm:inset-x-auto sm:bottom-auto sm:fixed ${
         anchorLeft === undefined && anchorRight === undefined ? 'sm:left-13 md:left-14' : ''
-      } sm:w-72 z-50 p-3 pb-6 rounded-xl border shadow-2xl overflow-y-auto ${themeClasses.cardBg}`}
+      } sm:w-72 z-50 p-3 pb-6 rounded-xl border shadow-2xl overflow-y-auto overscroll-contain touch-pan-y ${themeClasses.cardBg}`}
     >
       <div className={`flex items-center justify-between pb-2 mb-2.5 border-b ${themeClasses.border}`}>
         <div className="flex items-center gap-1.5 font-bold text-xs text-emerald-700 dark:text-emerald-400">
@@ -71,9 +71,10 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
         <button
           type="button"
           onClick={onClose}
-          className="p-1 rounded-md text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer"
+          className="min-w-[36px] min-h-[36px] p-1 rounded-md flex items-center justify-center text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer"
+          aria-label="閉じる"
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="w-4 h-4" />
         </button>
       </div>
 
@@ -180,7 +181,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
                   return { ...prev, gridSize: Math.max(5, current - step) };
                 })
               }
-              className="w-5 h-5 rounded flex items-center justify-center border border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-800 text-xs font-bold leading-none select-none cursor-pointer"
+              className="w-8 h-8 rounded flex items-center justify-center border border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-800 text-sm font-bold leading-none select-none cursor-pointer"
               title="縮小 (-)"
             >
               -
@@ -209,7 +210,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
                     e.currentTarget.blur();
                   }
                 }}
-                className="w-8 text-center font-mono font-bold text-emerald-700 dark:text-emerald-300 text-xs bg-transparent focus:outline-hidden"
+                className="w-14 sm:w-12 min-w-[3rem] text-center font-mono font-bold text-emerald-700 dark:text-emerald-300 text-xs bg-transparent focus:outline-hidden"
               />
               <span className="text-[9px] font-mono text-stone-500 font-bold">px</span>
             </div>
@@ -222,7 +223,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
                   return { ...prev, gridSize: Math.min(250, current + step) };
                 })
               }
-              className="w-5 h-5 rounded flex items-center justify-center border border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-800 text-xs font-bold leading-none select-none cursor-pointer"
+              className="w-8 h-8 rounded flex items-center justify-center border border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-800 text-sm font-bold leading-none select-none cursor-pointer"
               title="拡大 (+)"
             >
               +

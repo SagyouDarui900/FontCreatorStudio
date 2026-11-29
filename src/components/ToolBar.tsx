@@ -163,25 +163,25 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
       }
     };
     document.addEventListener('pointerdown', handleClickOutside);
-    document.addEventListener('touchstart', handleClickOutside);
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('pointerdown', handleClickOutside);
-      document.removeEventListener('touchstart', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [showShapeMenu, showBrushMenu, showGridMenu]);
 
   const calculateAnchor = useCallback(
     (rect: DOMRect): { top: number; left?: number; right?: number } => {
+      const vw = window.visualViewport?.width || window.innerWidth;
+      const vh = window.visualViewport?.height || window.innerHeight;
       const safeVerticalTop = Math.max(
         48,
-        Math.min(rect.top - 16, Math.max(48, window.innerHeight - 360))
+        Math.min(rect.top - 16, Math.max(48, vh - 320))
       );
       if (effectivePosition === 'top') {
         return {
-          top: Math.max(40, rect.bottom + 4),
-          left: Math.max(8, Math.min(window.innerWidth - 330, rect.left)),
+          top: Math.max(40, Math.min(rect.bottom + 4, Math.max(40, vh - 260))),
+          left: Math.max(8, Math.min(vw - 330, rect.left)),
         };
       } else if (effectivePosition === 'left') {
         return {
@@ -191,7 +191,7 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
       } else {
         return {
           top: safeVerticalTop,
-          right: Math.max(8, window.innerWidth - rect.left + 6),
+          right: Math.max(8, vw - rect.left + 6),
         };
       }
     },
@@ -221,20 +221,22 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
 
   const handleOpenPositionMenu = useCallback(
     (rect: DOMRect) => {
+      const vw = window.visualViewport?.width || window.innerWidth;
+      const vh = window.visualViewport?.height || window.innerHeight;
       if (effectivePosition === 'top') {
         setPositionMenuAnchorStyle({
-          top: `${Math.max(40, rect.bottom + 4)}px`,
-          left: `${Math.max(8, Math.min(window.innerWidth - 270, rect.left - 100))}px`,
+          top: `${Math.max(40, Math.min(rect.bottom + 4, Math.max(40, vh - 200)))}px`,
+          left: `${Math.max(8, Math.min(vw - 270, rect.left - 100))}px`,
         });
       } else if (effectivePosition === 'left') {
         setPositionMenuAnchorStyle({
-          top: `${Math.max(12, Math.min(rect.top - 40, window.innerHeight - 200))}px`,
+          top: `${Math.max(12, Math.min(rect.top - 40, Math.max(12, vh - 200)))}px`,
           left: `${rect.right + 6}px`,
         });
       } else {
         setPositionMenuAnchorStyle({
-          top: `${Math.max(12, Math.min(rect.top - 40, window.innerHeight - 200))}px`,
-          right: `${Math.max(8, window.innerWidth - rect.left + 6)}px`,
+          top: `${Math.max(12, Math.min(rect.top - 40, Math.max(12, vh - 200)))}px`,
+          right: `${Math.max(8, vw - rect.left + 6)}px`,
         });
       }
       setShowPositionMenu(true);

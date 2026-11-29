@@ -107,7 +107,7 @@ export const PixelGlyphDrawer: React.FC<PixelGlyphDrawerProps> = ({
                 <button
                   key={item.unicode}
                   onClick={() => onSelectGlyphItem(item.unicode)}
-                  className={`aspect-square min-h-[52px] flex flex-col items-center justify-center border relative transition-colors active:scale-95 cursor-pointer ${
+                  className={`aspect-square min-h-[52px] flex flex-col items-center justify-center border relative transition-colors cursor-pointer ${
                     isSelected
                       ? 'bg-emerald-600 text-white border-emerald-400 font-extrabold shadow-md'
                       : isLight
@@ -171,7 +171,7 @@ export const PixelGlyphDrawer: React.FC<PixelGlyphDrawerProps> = ({
 
   return (
     <div
-      className={`hidden md:flex w-60 sm:w-64 border-r-2 flex-col shrink-0 z-20 overflow-hidden ${
+      className={`hidden md:flex w-52 lg:w-60 xl:w-64 border-r-2 flex-col shrink-0 z-20 overflow-hidden ${
         isLight ? 'bg-stone-50 border-stone-300' : 'bg-[#101812] border-[#294232]'
       }`}
     >

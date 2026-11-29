@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Sliders,
@@ -24,6 +24,7 @@ import { TraceSettings, GlyphOverlaySettings, PathContour, ToolMode } from '../.
 import { ThemeMode, getThemeClasses } from '../../../utils/theme';
 import { DAKUTEN_MAPPINGS } from '../../../utils/dakutenHelper';
 import { KANA_PAIRS } from '../../../data/unicodeTables';
+import { useDialogFocusTrap } from '../../modals/ModalStackFrame';
 
 export interface MobileAuxMenuDrawerProps {
   isOpen: boolean;
@@ -101,6 +102,9 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
     onSelectPrevUncompletedGlyph,
     onSelectNextUncompletedGlyph,
   }) => {
+    const dialogRef = useRef<HTMLDivElement>(null);
+    useDialogFocusTrap(dialogRef, isOpen, onClose);
+
     if (!isOpen || typeof document === 'undefined') return null;
 
     const themeClasses = getThemeClasses(theme || (isLight ? 'light' : 'dark'));
@@ -117,6 +121,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
           onClick={onClose}
         />
         <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="キャンバス操作・補助メニュー"
@@ -133,8 +138,9 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                 <span className="font-bold text-sm">キャンバス操作・補助メニュー</span>
               </div>
               <button
+                type="button"
                 onClick={onClose}
-                className="p-1.5 rounded-md hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-500 transition-colors"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-500 transition-colors"
                 aria-label="閉じる"
               >
                 <X className="w-4 h-4" />

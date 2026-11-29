@@ -132,7 +132,7 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
           type="button"
           onClick={() => handleSetPenStrokeWidth(penStrokeWidth - (penStrokeWidth > 20 ? 5 : 2))}
           disabled={penStrokeWidth <= 2}
-          className="w-5 h-5 rounded bg-white dark:bg-stone-700 text-stone-700 dark:text-stone-200 font-bold text-xs flex items-center justify-center hover:bg-stone-200 dark:hover:bg-stone-600 disabled:opacity-30 cursor-pointer"
+          className="w-7 h-7 rounded bg-white dark:bg-stone-700 text-stone-700 dark:text-stone-200 font-bold text-xs flex items-center justify-center hover:bg-stone-200 dark:hover:bg-stone-600 disabled:opacity-30 cursor-pointer"
           title={`線の太さを減らす (-${penStrokeWidth > 20 ? 5 : 2}px)`}
         >
           -
@@ -149,7 +149,7 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
               const val = parseInt(e.target.value, 10);
               if (!isNaN(val)) handleSetPenStrokeWidth(val);
             }}
-            className="w-10 h-5 text-center text-xs font-mono tabular-nums font-bold bg-white dark:bg-stone-700 rounded border border-stone-300 dark:border-stone-600 text-stone-900 dark:text-stone-100 focus:outline-emerald-500"
+            className="w-14 h-7 text-center text-xs font-mono tabular-nums font-bold bg-white dark:bg-stone-700 rounded border border-stone-300 dark:border-stone-600 text-stone-900 dark:text-stone-100 focus:outline-emerald-500"
           />
           <span className="text-[9px] text-stone-400 font-mono ml-0.5">px</span>
         </div>
@@ -159,7 +159,7 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
           type="button"
           onClick={() => handleSetPenStrokeWidth(penStrokeWidth + (penStrokeWidth >= 20 ? 5 : 2))}
           disabled={penStrokeWidth >= 300}
-          className="w-5 h-5 rounded bg-white dark:bg-stone-700 text-stone-700 dark:text-stone-200 font-bold text-xs flex items-center justify-center hover:bg-stone-200 dark:hover:bg-stone-600 disabled:opacity-30 cursor-pointer"
+          className="w-7 h-7 rounded bg-white dark:bg-stone-700 text-stone-700 dark:text-stone-200 font-bold text-xs flex items-center justify-center hover:bg-stone-200 dark:hover:bg-stone-600 disabled:opacity-30 cursor-pointer"
           title={`線の太さを増やす (+${penStrokeWidth >= 20 ? 5 : 2}px)`}
         >
           +

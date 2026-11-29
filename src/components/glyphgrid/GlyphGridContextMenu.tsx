@@ -81,7 +81,7 @@ export const GlyphGridContextMenu: React.FC<GlyphGridContextMenuProps> = ({
       ref={contextMenuRef}
       style={{ top: pos.top, left: pos.left }}
       onContextMenu={(e) => e.preventDefault()}
-      className={`fixed z-[60] w-52 max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] overflow-y-auto p-1.5 rounded-md border shadow-xl anim-pop ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+      className={`fixed z-[60] w-52 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain touch-pan-y p-1.5 rounded-md border shadow-xl anim-pop ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
     >
       <div className={`px-2 py-1 border-b text-[11px] font-bold flex items-center justify-between mb-1 ${themeClasses.border} ${themeClasses.accentText}`}>
         <span className="flex items-center gap-1 min-w-0 truncate">

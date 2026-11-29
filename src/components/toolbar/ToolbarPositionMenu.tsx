@@ -83,7 +83,7 @@ export const ToolbarPositionMenu: React.FC<ToolbarPositionMenuProps> = ({
     <div
       ref={menuRef}
       style={anchorStyle}
-      className={`fixed z-50 w-64 p-2 rounded-xl border shadow-xl ${themeClasses.cardBg}`}
+      className={`fixed z-50 w-64 max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain touch-pan-y p-2 rounded-xl border shadow-xl ${themeClasses.cardBg}`}
       role="dialog"
       aria-label="ツールバー配置設定"
     >
@@ -94,10 +94,11 @@ export const ToolbarPositionMenu: React.FC<ToolbarPositionMenuProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="p-1 rounded text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer"
+          className="min-w-[36px] min-h-[36px] p-1 rounded flex items-center justify-center text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer"
           title="閉じる"
+          aria-label="閉じる"
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="w-4 h-4" />
         </button>
       </div>
 

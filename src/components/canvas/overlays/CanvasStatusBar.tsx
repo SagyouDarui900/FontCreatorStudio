@@ -168,7 +168,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
 
   return (
     <div
-      className={`relative w-full h-8 border-t shrink-0 z-30 select-none flex items-center justify-between px-1.5 sm:px-2 gap-1.5 text-[11px] overflow-visible ${barSurface}`}
+      className={`relative w-full h-10 sm:h-8 border-t shrink-0 z-30 select-none flex items-center justify-between px-1.5 sm:px-2 gap-1.5 text-[11px] overflow-visible ${barSurface}`}
     >
       {/* Popover: Guide Legend anchored above status bar (shared for desktop & mobile) */}
       {showGuideAssist && (
@@ -569,13 +569,13 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
           <button
             type="button"
             onClick={() => setIsMobileAuxMenuOpen(true)}
-            className={`h-6 px-2 rounded text-[10.5px] font-bold flex items-center gap-1 border shrink-0 ${
+            className={`h-8 px-2.5 rounded text-[11px] font-bold flex items-center gap-1 border shrink-0 ${
               isLight
                 ? 'bg-white border-emerald-200 text-emerald-800'
                 : 'bg-[#17261c] border-emerald-800 text-emerald-300'
             }`}
           >
-            <SlidersHorizontal className="w-3 h-3" />
+            <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>補助</span>
           </button>
 
@@ -588,12 +588,12 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                   handleDrawRulerAsStroke?.();
                 }}
                 disabled={isGlyphLocked}
-                className={`h-6 px-1.5 rounded bg-emerald-600 text-white text-[10px] font-bold flex items-center gap-0.5 ${
+                className={`h-8 px-2 rounded bg-emerald-600 text-white text-[10.5px] font-bold flex items-center gap-0.5 ${
                   isGlyphLocked ? 'opacity-45 cursor-not-allowed' : ''
                 }`}
                 title="定規を直線として作成"
               >
-                <PenTool className="w-2.5 h-2.5" />
+                <PenTool className="w-3 h-3" />
                 <span>直線</span>
               </button>
               <button
@@ -602,10 +602,10 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                   e.stopPropagation();
                   handleConvertRulerToGuideline?.();
                 }}
-                className="h-6 px-1.5 rounded bg-sky-600 text-white text-[10px] font-bold flex items-center gap-0.5"
+                className="h-8 px-2 rounded bg-sky-600 text-white text-[10.5px] font-bold flex items-center gap-0.5"
                 title="ガイド線を作成"
               >
-                <Ruler className="w-2.5 h-2.5" />
+                <Ruler className="w-3 h-3" />
                 <span>ガイド</span>
               </button>
               <button
@@ -614,10 +614,11 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                   e.stopPropagation();
                   setRulerMeasurement?.(null);
                 }}
-                className="h-6 w-6 rounded bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-300 flex items-center justify-center"
+                className="h-8 w-8 rounded bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-300 flex items-center justify-center"
                 title="定規計測をクリア"
+                aria-label="定規計測をクリア"
               >
-                <X className="w-3 h-3" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
           ) : toolMode === 'node' && selectedNodeCount > 0 ? (
@@ -631,7 +632,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                     selectedNodeCount > 1 ? undefined : selectedNodeId || undefined
                   )
                 }
-                className={`h-6 px-1.5 rounded text-[10px] bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300 border border-sky-300 dark:border-sky-700 font-bold ${
+                className={`h-8 px-2 rounded text-[10.5px] bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300 border border-sky-300 dark:border-sky-700 font-bold ${
                   isGlyphLocked ? 'opacity-45 cursor-not-allowed' : ''
                 }`}
               >
@@ -641,11 +642,11 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                 type="button"
                 disabled={isGlyphLocked}
                 onClick={() => handleDeleteSelectedNode?.()}
-                className={`h-6 px-1.5 rounded text-[10px] bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700 font-bold flex items-center gap-0.5 ${
+                className={`h-8 px-2 rounded text-[10.5px] bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700 font-bold flex items-center gap-0.5 ${
                   isGlyphLocked ? 'opacity-45 cursor-not-allowed' : ''
                 }`}
               >
-                <Trash2 className="w-2.5 h-2.5" />
+                <Trash2 className="w-3 h-3" />
                 <span>削除</span>
               </button>
             </div>
@@ -656,7 +657,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
           <button
             type="button"
             onClick={() => handleToggleGuideAssist(!showGuideAssist)}
-            className={`h-6 px-1.5 rounded border text-[10.5px] font-bold flex items-center gap-0.5 ${
+            className={`h-8 px-2 rounded border text-[10.5px] font-bold flex items-center gap-1 ${
               showGuideAssist
                 ? 'bg-emerald-600 text-white border-emerald-600'
                 : isLight
@@ -664,28 +665,29 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                 : 'bg-[#17261c] border-emerald-800 text-emerald-300'
             }`}
           >
-            <HelpCircle className="w-3 h-3" />
+            <HelpCircle className="w-3.5 h-3.5" />
             <span>凡例</span>
           </button>
           <button
             type="button"
             onClick={() => resetView('100%')}
-            className={`h-6 px-1.5 rounded font-mono tabular-nums text-[10.5px] font-bold ${iconBtnClass}`}
+            className={`h-8 px-1.5 rounded font-mono tabular-nums text-[10.5px] font-bold ${iconBtnClass}`}
           >
             {Math.round(zoom * 100)}%
           </button>
           <button
             type="button"
             onClick={() => resetView('fit')}
-            className={`h-6 w-6 flex items-center justify-center rounded ${iconBtnClass}`}
+            className={`h-8 w-8 flex items-center justify-center rounded ${iconBtnClass}`}
             title="全体表示"
+            aria-label="全体表示"
           >
             <Maximize2 className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             onClick={() => resetView('width')}
-            className={`h-6 px-1.5 rounded text-[10px] font-bold ${iconBtnClass}`}
+            className={`h-8 px-2 rounded text-[10.5px] font-bold ${iconBtnClass}`}
           >
             幅
           </button>

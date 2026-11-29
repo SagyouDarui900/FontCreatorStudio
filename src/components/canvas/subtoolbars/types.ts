@@ -32,6 +32,7 @@ export interface CanvasSubToolbarProps {
   onChangeGridSettings?: React.Dispatch<React.SetStateAction<GridSettings>>;
   toolMode: ToolMode;
   setShowMobileBrushSheet: (show: boolean) => void;
+  setShowMobileGuidesSheet?: (show: boolean) => void;
   brushStyle: BrushStyle;
   onChangeBrushStyle?: (style: BrushStyle) => void;
   brushWidth: number;

@@ -109,7 +109,7 @@ const PresetCard = React.memo<PresetCardProps>(({
     >
       <div
         onClick={() => onLoadPreset(radical)}
-        className={`w-12 h-12 rounded-md border shrink-0 flex items-center justify-center cursor-pointer transition-transform hover:scale-105 ${
+        className={`w-12 h-12 rounded-md border shrink-0 flex items-center justify-center cursor-pointer transition-colors ${
           isLoadedInCanvas
             ? isLight
               ? 'bg-emerald-100 border-emerald-500'
@@ -379,7 +379,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
               className="p-1.5 rounded-md hover:bg-emerald-100 dark:hover:bg-[#25382b] text-emerald-700 dark:text-emerald-400 transition-colors shadow-2xs"
               title="ライブラリを展開"
             >
-              <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+              <ChevronRight className="w-4 h-4" />
             </button>
             <div className="mt-5 flex flex-col items-center space-y-2">
               <Shapes className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -394,7 +394,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
           </div>
         ) : (
           <div
-            className={`hidden md:flex static inset-y-0 left-0 w-64 xl:w-72 border-r flex-col shrink-0 min-h-0 relative overflow-hidden transition-[width] ${
+            className={`hidden md:flex static inset-y-0 left-0 w-56 lg:w-64 xl:w-72 border-r flex-col shrink-0 min-h-0 relative overflow-hidden ${
               isLight ? 'bg-white border-stone-200/60' : 'bg-[#162119] border-stone-800/60'
             }`}
           >
@@ -799,8 +799,8 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  onClick={() => onBatchInsertRadicalEntry(radical)}
  className={`w-full py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors ${
  isLight
- ? 'bg-emerald-800 hover:bg-emerald-900 text-white active:scale-[0.99]'
- : 'bg-emerald-700 hover:bg-emerald-600 text-white active:scale-[0.99]'
+ ? 'bg-emerald-800 hover:bg-emerald-900 text-white'
+ : 'bg-emerald-700 hover:bg-emerald-600 text-white'
  }`}
  title={`部首「${radical.name}」を主部首とする漢字 ${radical.kanjiList.length} 文字すべてに一括配置（既存文字は輪郭を追加合成）`}
  >
@@ -825,7 +825,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  }}
  className={`relative p-1.5 rounded-md text-base font-serif font-bold transition-colors flex flex-col items-center justify-center group/k ${
  isWatermark
- ? 'bg-emerald-700 text-white scale-105 ring-2 ring-emerald-500'
+ ? 'bg-emerald-700 text-white ring-2 ring-emerald-500'
  : isLight
  ? 'bg-stone-50 hover:bg-emerald-100 text-stone-800 border border-stone-200 hover:border-emerald-400'
  : 'bg-[#152018] hover:bg-[#203628] text-emerald-100 border border-[#25382b] hover:border-emerald-500'

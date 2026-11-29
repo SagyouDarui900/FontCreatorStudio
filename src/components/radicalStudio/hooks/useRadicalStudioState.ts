@@ -277,8 +277,12 @@ export function useRadicalStudioState({
 
   // UI Panels
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [isLeftSidebarOpen, setIsLeftSidebarOpen] = useState<boolean>(true);
-  const [isRightSidebarOpen, setIsRightSidebarOpen] = useState<boolean>(true);
+  const [isLeftSidebarOpen, setIsLeftSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  const [isRightSidebarOpen, setIsRightSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
   const [rightTab, setRightTab] = useState<'transform' | 'compose'>('transform');
   const [mobileSheetSnap, setMobileSheetSnap] = useState<MobileSheetSnap>('peek');
   const [mobileSheetTab, setMobileSheetTab] = useState<MobileSheetTab>('radicals');

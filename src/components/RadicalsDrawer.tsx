@@ -658,9 +658,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
           effectiveIsOverlay
             ? 'fixed top-[calc(2.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-0 right-0 z-40 w-full sm:w-[var(--radicals-width)] sm:max-w-[85vw] shadow-2xl anim-slide-right'
             : 'relative z-10 shrink-0 h-full w-[var(--radicals-width)]'
-        } border-l flex flex-col min-h-0 select-none ${
-          isResizing ? '' : 'transition-[width,background-color,border-color] duration-150'
-        } ${themeClasses.sidebarBg} ${themeClasses.border}`}
+        } border-l flex flex-col min-h-0 select-none ${themeClasses.sidebarBg} ${themeClasses.border}`}
       >
         {/* Left Edge Drag Resizer Handle */}
         <div
@@ -674,10 +672,10 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
           title={`左右にドラッグして部首パネル幅を調整 (${drawerWidth}px) / ダブルクリックで初期値にリセット`}
         >
           <div
-            className={`w-1 h-14 rounded transition-[transform,background-color] flex items-center justify-center ${
+            className={`w-1 h-14 rounded flex items-center justify-center ${
               isResizing
-                ? 'bg-emerald-500 scale-110'
-                : 'bg-stone-300 dark:bg-stone-600 group-hover:bg-emerald-500 group-hover:scale-105'
+                ? 'bg-emerald-500'
+                : 'bg-stone-300 dark:bg-stone-600 group-hover:bg-emerald-500'
             }`}
           >
             <div className="w-0.5 h-6 rounded bg-white/50 dark:bg-black/40" />

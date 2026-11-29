@@ -446,7 +446,8 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       const clickPos = screenToCanvas(e.clientX, e.clientY);
       const liveContours = contoursRef.current || contours;
       const liveContour = liveContours.find((c) => c.id === contour.id) || contour;
-      const insertResult = insertNodeOnContourAtPoint(liveContour, clickPos, 16 / zoom);
+      const insertHitDist = e.pointerType === 'touch' ? Math.max(28 / zoom, 22) : 16 / zoom;
+      const insertResult = insertNodeOnContourAtPoint(liveContour, clickPos, insertHitDist);
       if (insertResult) {
         const newContours = liveContours.map((c) => (c.id === contour.id ? insertResult.updatedContour : c));
         onCommitHistory?.();
@@ -495,8 +496,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       const activeSession = nodeDragSessionRef.current;
       if (!activeSession) return false;
 
-      // H6: without a pressed pointer, a move must not drag the node.
-      if (e.buttons === 0) return false;
+      // H6: without a pressed mouse button, a move must not drag the node.
       if (e.pointerType === 'mouse' && typeof e.buttons === 'number' && (e.buttons & 1) === 0) {
         return false;
       }

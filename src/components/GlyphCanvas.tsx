@@ -254,18 +254,28 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   const shapePickerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
+    const handleClickOutside = (e: PointerEvent) => {
       if (shapePickerRef.current && !shapePickerRef.current.contains(e.target as Node)) {
         setShowShapePickerDropdown(false);
       }
     };
     if (showShapePickerDropdown) {
-      document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('pointerdown', handleClickOutside);
     }
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('pointerdown', handleClickOutside);
     };
   }, [showShapePickerDropdown]);
+
+  useEffect(() => {
+    const handleOpenGuidesSheet = () => {
+      setShowMobileGuidesSheet(true);
+    };
+    window.addEventListener('fontcreator:open-guides-sheet', handleOpenGuidesSheet);
+    return () => {
+      window.removeEventListener('fontcreator:open-guides-sheet', handleOpenGuidesSheet);
+    };
+  }, [setShowMobileGuidesSheet]);
 
   // Dragging metrics guide lines
   const [draggingMetric, setDraggingMetric] = useState<'lsb' | 'rsb' | null>(null);
@@ -1011,7 +1021,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
 
       const targetEl = e.target as HTMLElement;
       if (targetEl.closest('button, a, input, select, textarea, [role="button"]')) return;
-      const touch = e.touches[0];
+      const touch = e.touches[0] as Touch & { touchType?: string };
+      if (touch.touchType === 'stylus') return;
       const clientX = touch.clientX;
       const clientY = touch.clientY;
       canvasLongPressOpenedAtRef.current = 0;
@@ -1335,6 +1346,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
         onChangeGridSettings={onChangeGridSettings}
         toolMode={toolMode}
         setShowMobileBrushSheet={setShowMobileBrushSheet}
+        setShowMobileGuidesSheet={setShowMobileGuidesSheet}
         brushStyle={brushStyle}
         brushWidth={brushWidth}
         onChangeBrushStyle={onChangeBrushStyle}
@@ -1622,6 +1634,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           setBrushStraightMode={setBrushStraightMode}
           brushStyle={brushStyle}
           onChangeBrushStyle={onChangeBrushStyle}
+          onOpenPenPresetsModal={onOpenPenPresetsModal}
           showMobileGuidesSheet={showMobileGuidesSheet}
           setShowMobileGuidesSheet={setShowMobileGuidesSheet}
           nodeStyle={nodeStyle}

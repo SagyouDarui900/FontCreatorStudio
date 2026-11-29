@@ -1815,7 +1815,7 @@ describe('Selection, Transform, Node & ContextMenu remediation tests', () => {
       );
     });
 
-    const buttons = Array.from(container.querySelectorAll('button'));
+    const buttons = Array.from(document.body.querySelectorAll('button'));
     const findBtn = (txt: string) => buttons.find((b) => b.textContent?.includes(txt));
     expect(findBtn('角 ⇄ スムーズ切替')).toBeDefined();
     expect(findBtn('中間頂点を追加')).toBeDefined();

@@ -440,6 +440,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   const activePenContourRef = useRef<PathContour | null>(activePenContour);
   activePenContourRef.current = activePenContour;
 
+  const palmRejectedPointerIdsRef = useRef<Set<number>>(new Set());
+
   // Reset any active pointer locks and in-progress sessions when toolMode changes
   useEffect(() => {
     penDragHandleSessionRef.current = null;
@@ -451,6 +453,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     activePanPointerIdRef.current = null;
     touchPointersRef.current.clear();
     pointerTypesRef.current.clear();
+    palmRejectedPointerIdsRef.current.clear();
     isTwoFingerGestureRef.current = false;
     pinchStartedRef.current = false;
     activeTwoFingerIdsRef.current = null;
@@ -540,7 +543,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     if (e.pointerType === 'touch' && twoFingerCooldownUntilRef.current > Date.now()) {
       return;
     }
-    if (e.pointerType === 'touch' && (isPenDrawingRef.current || Date.now() - lastPenActiveTimeRef.current < 200)) {
+    if (e.pointerType === 'touch' && isPenDrawingRef.current) {
       return;
     }
 
@@ -585,6 +588,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       lastPenActiveTimeRef.current = Date.now();
       isTwoFingerGestureRef.current = false;
       activeTwoFingerIdsRef.current = null;
+      palmRejectedPointerIdsRef.current.clear();
       if (!isStylusActiveRef.current) {
         isStylusActiveRef.current = true;
         setIsStylusActive(true);
@@ -607,26 +611,24 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     }
 
     // PALM REJECTION
-    const isPenRecentlyActive = Date.now() - lastPenActiveTimeRef.current < 1500;
+    // Keep rejected first touch inside touchPointersRef so a second finger
+    // landing right after can still initiate 2-finger pinch/pan/Undo.
+    const msSincePenActive = Date.now() - lastPenActiveTimeRef.current;
+    const isPenRecentlyActive = msSincePenActive < 1500;
+    const isPenPostLiftCooldown = msSincePenActive < 200;
     const isPalmRejectionActive =
       palmRejectionMode === 'strict_pen_only' ||
       (palmRejectionMode === 'auto' && (isPenDrawingRef.current || isPenRecentlyActive));
 
-    if (e.pointerType === 'touch' && isPalmRejectionActive && !isPenDrawingRef.current) {
+    if (e.pointerType === 'touch' && (isPalmRejectionActive || isPenPostLiftCooldown) && !isPenDrawingRef.current) {
       if (touchPointersRef.current.size === 1) {
         const posCheck = screenToCanvas(e.clientX, e.clientY);
         const hitThreshold = 30 / zoomRef.current;
-        if (Math.abs(posCheck.x - lsb) <= hitThreshold || Math.abs(posCheck.x - advanceWidth) <= hitThreshold) {
-          // Allow guideline adjustment
-        } else {
-          touchPointersRef.current.delete(e.pointerId);
-          pointerTypesRef.current.delete(e.pointerId);
-          // A9: show the palm-rejection toast at most once per 5 seconds.
-          const palmToastNow = Date.now();
-          if (palmToastNow - lastPalmToastTimeRef.current >= 5000) {
-            lastPalmToastTimeRef.current = palmToastNow;
-            showCanvasToast('パームリジェクション', 'ペン先以外の接触を自動ブロック中');
-          }
+        const isOnMetricsGuideline =
+          !isPenPostLiftCooldown &&
+          (Math.abs(posCheck.x - lsb) <= hitThreshold || Math.abs(posCheck.x - advanceWidth) <= hitThreshold);
+        if (!isOnMetricsGuideline) {
+          palmRejectedPointerIdsRef.current.add(e.pointerId);
           return;
         }
       }
@@ -643,6 +645,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       .filter(([id]) => pointerTypesRef.current.get(id) === 'touch');
 
     if (fingerTouches.length >= 2 && !isPenDrawingRef.current) {
+      palmRejectedPointerIdsRef.current.clear();
       isTwoFingerGestureRef.current = true;
       activeTwoFingerIdsRef.current = [fingerTouches[0][0], fingerTouches[1][0]];
       activeDrawingPointerIdRef.current = null;
@@ -896,6 +899,14 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         pendingHoverPosRef.current = penPos;
         setHoverCanvasPos(penPos);
         setPenMousePos(penPos);
+        if (e.pointerType === 'touch') {
+          setTouchLoupeState({
+            visible: true,
+            screenX: e.clientX,
+            screenY: e.clientY,
+            canvasPos: penPos,
+          });
+        }
         return;
       }
 
@@ -984,6 +995,14 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       pendingHoverPosRef.current = penPos;
       setHoverCanvasPos(penPos);
       setPenMousePos(penPos);
+      if (e.pointerType === 'touch') {
+        setTouchLoupeState({
+          visible: true,
+          screenX: e.clientX,
+          screenY: e.clientY,
+          canvasPos: penPos,
+        });
+      }
       return;
     }
 
@@ -1100,6 +1119,18 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   const handlePointerMove = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
     if (e.pointerType === 'touch' && touchPointersRef.current.has(e.pointerId)) {
       touchPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    if (palmRejectedPointerIdsRef.current.has(e.pointerId) && !isTwoFingerGestureRef.current) {
+      const palmToastNow = Date.now();
+      if (
+        palmRejectionMode !== 'off' &&
+        palmToastNow - lastPalmToastTimeRef.current >= 5000
+      ) {
+        lastPalmToastTimeRef.current = palmToastNow;
+        showCanvasToast('パームリジェクション', 'ペン先以外の接触を自動ブロック中');
+      }
+      return;
     }
 
     // Isolate active drawing pointer from secondary pointer movements
@@ -1402,6 +1433,15 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       const currentContour = activePenContourRef.current;
       const session = penDragHandleSessionRef.current;
 
+      if (e.pointerType === 'touch' && (session || currentContour)) {
+        setTouchLoupeState({
+          visible: true,
+          screenX: e.clientX,
+          screenY: e.clientY,
+          canvasPos: pos,
+        });
+      }
+
       if (session && currentContour) {
         if (penMode === 'corner') {
           return;
@@ -1525,10 +1565,25 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     }
 
     const wasTouch = e.pointerType === 'touch';
+    const wasPalmRejected = palmRejectedPointerIdsRef.current.delete(e.pointerId);
     touchPointersRef.current.delete(e.pointerId);
     pointerTypesRef.current.delete(e.pointerId);
     if (touchPointersRef.current.size === 0) {
       activeDrawingPointerIdRef.current = null;
+    }
+
+    if (wasPalmRejected && !isTwoFingerGestureRef.current && touchPointersRef.current.size === 0) {
+      maxTouchCountRef.current = 0;
+      hasMovedSignificantRef.current = false;
+      pinchStartedRef.current = false;
+      if (palmRejectionMode !== 'off') {
+        const palmToastNow = Date.now();
+        if (palmToastNow - lastPalmToastTimeRef.current >= 5000) {
+          lastPalmToastTimeRef.current = palmToastNow;
+          showCanvasToast('パームリジェクション', 'ペン先以外の接触を自動ブロック中');
+        }
+      }
+      return;
     }
 
     if (e.pointerType === 'pen') {
@@ -1866,6 +1921,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     }
 
     const cancelledPointerType = pointerTypesRef.current.get(e.pointerId) || e.pointerType;
+    palmRejectedPointerIdsRef.current.delete(e.pointerId);
     pointerTypesRef.current.delete(e.pointerId);
     touchPointersRef.current.delete(e.pointerId);
 

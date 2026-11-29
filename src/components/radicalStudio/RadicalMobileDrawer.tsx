@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   Shapes,
   Layers,
@@ -106,6 +106,30 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
   notify,
   commitPartChange,
 }) => {
+  const dragStartYRef = useRef<number | null>(null);
+  const didSwipeRef = useRef(false);
+
+  const handleGrabPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    dragStartYRef.current = e.clientY;
+    didSwipeRef.current = false;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+
+  const handleGrabPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const startY = dragStartYRef.current;
+    dragStartYRef.current = null;
+    if (startY === null) return;
+    const dy = e.clientY - startY;
+    if (Math.abs(dy) >= 24) {
+      didSwipeRef.current = true;
+      if (dy < 0) {
+        setMobileSheetSnap(mobileSheetSnap === 'peek' ? 'half' : 'full');
+      } else {
+        setMobileSheetSnap(mobileSheetSnap === 'full' ? 'half' : 'peek');
+      }
+    }
+  };
+
   return (
      <div
  className={`flex md:hidden fixed bottom-0 inset-x-0 z-40 flex-col transition-[height] duration-300 ease-out shadow-2xl border-t select-none ${
@@ -118,15 +142,24 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  mobileSheetSnap === 'peek'
  ? 'calc(54px + env(safe-area-inset-bottom, 0px))'
  : mobileSheetSnap === 'half'
- ? '48vh'
- : '85vh',
+ ? '48dvh'
+ : '85dvh',
  paddingBottom: mobileSheetSnap === 'peek' ? 'max(env(safe-area-inset-bottom, 0px), 2px)' : '0px',
  }}
  >
  {/* Bottom Sheet Grab Handle & Mode Toggle */}
  <div
- className="w-full flex flex-col items-center pt-2 pb-1 cursor-grab active:cursor-grabbing select-none"
+ className="w-full flex flex-col items-center pt-2 pb-1 cursor-grab active:cursor-grabbing select-none touch-none"
+ onPointerDown={handleGrabPointerDown}
+ onPointerUp={handleGrabPointerUp}
+ onPointerCancel={() => {
+ dragStartYRef.current = null;
+ }}
  onClick={() => {
+ if (didSwipeRef.current) {
+ didSwipeRef.current = false;
+ return;
+ }
  if (mobileSheetSnap === 'peek') setMobileSheetSnap('half');
  else if (mobileSheetSnap === 'half') setMobileSheetSnap('full');
  else setMobileSheetSnap('peek');
@@ -217,9 +250,9 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
 
  {/* Bottom Sheet Expandable Content */}
  {mobileSheetSnap !== 'peek' && (
- <div className="flex-1 min-h-0 overflow-y-auto p-3 overscroll-contain">
+ <div className="flex-1 min-h-0 overflow-y-auto p-3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] overscroll-contain touch-pan-y">
  {mobileSheetTab === 'radicals' && (
- <div className="space-y-3 pb-8">
+ <div className="space-y-3 pb-4">
  {/* Category switcher */}
  <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-stone-200/70 dark:bg-[#1b261f]">
  <button

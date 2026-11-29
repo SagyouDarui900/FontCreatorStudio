@@ -197,7 +197,7 @@ export const PressureGraph: React.FC<PressureGraphProps> = ({
               fill="#059669"
               stroke="#ffffff"
               strokeWidth={2}
-              className="cursor-grab active:cursor-grabbing hover:scale-125 transition-transform"
+              className="cursor-grab active:cursor-grabbing"
               onPointerDown={handleGraphPointerDown('p1')}
             />
 
@@ -209,7 +209,7 @@ export const PressureGraph: React.FC<PressureGraphProps> = ({
               fill="#0284c7"
               stroke="#ffffff"
               strokeWidth={2}
-              className="cursor-grab active:cursor-grabbing hover:scale-125 transition-transform"
+              className="cursor-grab active:cursor-grabbing"
               onPointerDown={handleGraphPointerDown('p2')}
             />
           </svg>
