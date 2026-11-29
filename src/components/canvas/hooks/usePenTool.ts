@@ -1,7 +1,7 @@
 import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { PathContour, Point, BezierNode, ToolMode } from '../../../types';
 import { contoursToSvgPath, unionContours, hasContourIntersections, expandStrokeContours } from '../../../utils/path';
-import { setPenMousePos } from '../penMouseStore';
+import { setPenMousePos, resetPenInteractionMeta } from '../penMouseStore';
 import { STORAGE_KEYS, getStorageItem, setStorageItem } from '../../../utils/storageKeys';
 
 interface UsePenToolOptions {
@@ -81,6 +81,8 @@ export function usePenTool({
     if (!activePenContour) return;
     if (activePenContour.nodes.length <= 1) {
       setActivePenContour(null);
+      setPenMousePos(null);
+      resetPenInteractionMeta();
       setSelectedNodeId(null);
       setSelectedHandleType(null);
       showCanvasToast('パスを消去しました');
@@ -101,6 +103,7 @@ export function usePenTool({
       const count = activePenContour.nodes.length;
       setActivePenContour(null);
       setPenMousePos(null);
+      resetPenInteractionMeta();
       setSelectedNodeId(null);
       setSelectedHandleType(null);
       showCanvasToast('作図中のパスをリセット・破棄しました', `${count} 点を消去`);
@@ -213,6 +216,7 @@ export function usePenTool({
       setSelectedContourIds([]);
       setActivePenContour(null);
       setPenMousePos(null);
+      resetPenInteractionMeta();
       setSelectedNodeId(null);
       showCanvasToast(
         closed ? '閉じた輪郭として確定しました' : `開いた線 (太さ: ${targetWidth}px) として確定しました`,

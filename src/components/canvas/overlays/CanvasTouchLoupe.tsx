@@ -17,6 +17,8 @@ export interface CanvasTouchLoupeProps {
   isOutlineMode: boolean;
   selectedContourIds?: string[];
   selectedNodeId?: string | null;
+  activePenContour?: PathContour | null;
+  penSvgPath?: string;
 }
 
 export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
@@ -27,6 +29,8 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
     isOutlineMode,
     selectedContourIds = [],
     selectedNodeId = null,
+    activePenContour = null,
+    penSvgPath = '',
   }) => {
     if (!touchLoupeState.visible || !touchLoupeState.canvasPos) return null;
 
@@ -54,6 +58,15 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
       selectedContourIds.length > 0
         ? contours.filter((c) => selectedContourIds.includes(c.id))
         : contours;
+
+    const penLastNode =
+      activePenContour && activePenContour.nodes.length > 0
+        ? activePenContour.nodes[activePenContour.nodes.length - 1]
+        : null;
+    const penFirstNode =
+      activePenContour && activePenContour.nodes.length > 0
+        ? activePenContour.nodes[0]
+        : null;
 
     return (
       <div
@@ -165,6 +178,109 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
                 </g>
               );
             })
+          )}
+
+          {/* In-Progress Pen Contour inside Loupe */}
+          {activePenContour && (
+            <g>
+              {penSvgPath && activePenContour.nodes.length > 1 && (
+                <path
+                  d={penSvgPath}
+                  fill="none"
+                  stroke="#0284c7"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )}
+              {penLastNode && Math.hypot(cx - penLastNode.x, cy - penLastNode.y) > 0.5 && (
+                penLastNode.handleOut ? (
+                  <path
+                    d={`M ${penLastNode.x} ${penLastNode.y} C ${penLastNode.handleOut.x} ${penLastNode.handleOut.y}, ${cx} ${cy}, ${cx} ${cy}`}
+                    fill="none"
+                    stroke="#0ea5e9"
+                    strokeWidth="0.9"
+                    strokeDasharray="2 1.5"
+                  />
+                ) : (
+                  <line
+                    x1={penLastNode.x}
+                    y1={penLastNode.y}
+                    x2={cx}
+                    y2={cy}
+                    stroke="#0ea5e9"
+                    strokeWidth="0.9"
+                    strokeDasharray="2 1.5"
+                  />
+                )
+              )}
+              {activePenContour.nodes.map((node, idx) => {
+                const isFirst = idx === 0;
+                const isLast = idx === activePenContour.nodes.length - 1;
+                return (
+                  <g key={`lpen-${node.id}`}>
+                    {node.handleIn && (
+                      <>
+                        <line
+                          x1={node.x}
+                          y1={node.y}
+                          x2={node.handleIn.x}
+                          y2={node.handleIn.y}
+                          stroke="#0284c7"
+                          strokeWidth="0.6"
+                        />
+                        <circle
+                          cx={node.handleIn.x}
+                          cy={node.handleIn.y}
+                          r="1.2"
+                          fill="#ffffff"
+                          stroke="#0284c7"
+                          strokeWidth="0.6"
+                        />
+                      </>
+                    )}
+                    {node.handleOut && (
+                      <>
+                        <line
+                          x1={node.x}
+                          y1={node.y}
+                          x2={node.handleOut.x}
+                          y2={node.handleOut.y}
+                          stroke="#f59e0b"
+                          strokeWidth="0.6"
+                        />
+                        <circle
+                          cx={node.handleOut.x}
+                          cy={node.handleOut.y}
+                          r="1.2"
+                          fill="#ffffff"
+                          stroke="#f59e0b"
+                          strokeWidth="0.6"
+                        />
+                      </>
+                    )}
+                    <circle
+                      cx={node.x}
+                      cy={node.y}
+                      r={isFirst ? 2.4 : 1.8}
+                      fill={isFirst ? '#10b981' : isLast ? '#f59e0b' : '#0284c7'}
+                      stroke="#ffffff"
+                      strokeWidth="0.6"
+                    />
+                  </g>
+                );
+              })}
+              {penFirstNode && activePenContour.nodes.length >= 2 && Math.hypot(cx - penFirstNode.x, cy - penFirstNode.y) <= 18 && (
+                <circle
+                  cx={penFirstNode.x}
+                  cy={penFirstNode.y}
+                  r="4.2"
+                  fill="none"
+                  stroke="#10b981"
+                  strokeWidth="0.8"
+                />
+              )}
+            </g>
           )}
 
           {/* Precision Crosshairs */}

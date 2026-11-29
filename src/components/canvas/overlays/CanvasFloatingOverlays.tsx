@@ -1,5 +1,16 @@
 import React from 'react';
-import { Hand, Undo, Redo, Minimize } from 'lucide-react';
+import {
+  Hand,
+  Undo,
+  Redo,
+  Minimize,
+  GripVertical,
+  PenTool,
+  RotateCcw,
+  CornerDownLeft,
+  Check,
+  X,
+} from 'lucide-react';
 import {
   Point,
   ToolMode,
@@ -123,6 +134,19 @@ export interface CanvasFloatingOverlaysProps {
   onOpenGlyphSynthesisModal?: () => void;
   onSelectPrevUncompletedGlyph?: () => void;
   onSelectNextUncompletedGlyph?: () => void;
+  activePenContour?: PathContour | null;
+  penSvgPath?: string;
+  penMode?: 'bezier' | 'corner';
+  setPenMode?: (mode: 'bezier' | 'corner') => void;
+  penStrokeWidth?: number;
+  handleFinishPenContour?: (closed: boolean) => void;
+  handleUndoPenNode?: () => void;
+  handleResetPenContour?: () => void;
+  penHudPos?: { x: number; y: number } | null;
+  setPenHudPos?: (pos: { x: number; y: number } | null) => void;
+  handlePenHudPointerDown?: (e: React.PointerEvent) => void;
+  handlePenHudPointerMove?: (e: React.PointerEvent) => void;
+  handlePenHudPointerUp?: (e: React.PointerEvent) => void;
 }
 
 export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = React.memo(({
@@ -225,6 +249,19 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
   onOpenGlyphSynthesisModal,
   onSelectPrevUncompletedGlyph,
   onSelectNextUncompletedGlyph,
+  activePenContour = null,
+  penSvgPath = '',
+  penMode = 'bezier',
+  setPenMode,
+  penStrokeWidth = 36,
+  handleFinishPenContour,
+  handleUndoPenNode,
+  handleResetPenContour,
+  penHudPos = null,
+  setPenHudPos,
+  handlePenHudPointerDown,
+  handlePenHudPointerMove,
+  handlePenHudPointerUp,
 }) => {
   const effectiveTraceSettings: TraceSettings = traceSettings || {
     enabled: false,
@@ -308,6 +345,122 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         />
       )}
 
+      {/* Active Pen Drawing In-Progress Floating Action HUD */}
+      {toolMode === 'pen' && activePenContour && activePenContour.nodes.length > 0 && (
+        <div
+          style={
+            penHudPos
+              ? { left: `${penHudPos.x}px`, top: `${penHudPos.y}px` }
+              : undefined
+          }
+          className={`absolute z-30 pointer-events-auto select-none max-w-[calc(100%-16px)] overflow-x-auto no-scrollbar ${
+            penHudPos
+              ? ''
+              : 'left-1/2 -translate-x-1/2 bottom-3 sm:bottom-auto sm:top-2.5'
+          }`}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div
+            className={`px-2 py-1 rounded-lg border shadow-lg flex items-center gap-1.5 text-xs whitespace-nowrap ${
+              isLight
+                ? 'bg-white/95 border-emerald-300/90 text-stone-800'
+                : 'bg-[#121c15]/95 border-emerald-700/70 text-emerald-100'
+            }`}
+          >
+            {handlePenHudPointerDown && (
+              <div
+                onPointerDown={handlePenHudPointerDown}
+                onPointerMove={handlePenHudPointerMove}
+                onPointerUp={handlePenHudPointerUp}
+                onPointerCancel={handlePenHudPointerUp}
+                className="flex items-center px-1 py-1 -ml-0.5 cursor-grab active:cursor-grabbing touch-none text-stone-400 hover:text-emerald-600 dark:hover:text-emerald-400"
+                title="ドラッグして移動"
+              >
+                <GripVertical className="w-3.5 h-3.5" />
+              </div>
+            )}
+
+            <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold font-mono text-[11px] tabular-nums shrink-0">
+              <PenTool className="w-3 h-3 shrink-0" />
+              <span>{activePenContour.nodes.length}点</span>
+            </div>
+
+            {setPenMode && (
+              <button
+                type="button"
+                onClick={() => setPenMode(penMode === 'bezier' ? 'corner' : 'bezier')}
+                className={`px-2 py-1 rounded text-[11px] font-bold border cursor-pointer shrink-0 ${
+                  penMode === 'corner'
+                    ? 'bg-amber-100 dark:bg-amber-950/70 border-amber-400/70 text-amber-800 dark:text-amber-200'
+                    : isLight
+                    ? 'bg-stone-100 border-stone-300 text-stone-700 hover:bg-stone-200'
+                    : 'bg-stone-800 border-stone-700 text-stone-200 hover:bg-stone-700'
+                }`}
+                title="次の頂点モード切替 (ベジェ曲線 ↔ 直線角)"
+              >
+                {penMode === 'corner' ? '直線(角)' : '曲線'}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleUndoPenNode}
+              className={`px-2 py-1 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0 ${
+                isLight
+                  ? 'bg-stone-100 hover:bg-stone-200 text-stone-700'
+                  : 'bg-[#1e2d23] hover:bg-[#283d30] text-emerald-200'
+              }`}
+              title="直前の1点を取り消す (Backspace / Ctrl+Z)"
+            >
+              <RotateCcw className="w-3 h-3 shrink-0" />
+              <span>1点戻す</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleFinishPenContour?.(false)}
+              disabled={activePenContour.nodes.length < 2}
+              className="px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-semibold flex items-center gap-1 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer shrink-0"
+              title={`開いた線（太さ ${penStrokeWidth}px）で確定 (Enter)`}
+            >
+              <CornerDownLeft className="w-3 h-3 shrink-0" />
+              <span>線で確定</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleFinishPenContour?.(true)}
+              disabled={activePenContour.nodes.length < 3}
+              className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer shrink-0"
+              title="始点につないで閉じた塗り輪郭として確定 (Shift+Enter)"
+            >
+              <Check className="w-3 h-3 shrink-0" />
+              <span>閉じて確定</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleResetPenContour}
+              className="p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400 cursor-pointer shrink-0"
+              title="作図中のパスを破棄 (Esc)"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+
+            {penHudPos && setPenHudPos && (
+              <button
+                type="button"
+                onClick={() => setPenHudPos(null)}
+                className="p-1 rounded hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 cursor-pointer shrink-0"
+                title="位置をリセット"
+              >
+                <RotateCcw className="w-2.5 h-2.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Mobile & Tablet Precision Touch Loupe */}
       <CanvasTouchLoupe
         touchLoupeState={touchLoupeState}
@@ -316,6 +469,8 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         isOutlineMode={isOutlineMode}
         selectedContourIds={selectedContourIds}
         selectedNodeId={selectedNodeId}
+        activePenContour={activePenContour}
+        penSvgPath={penSvgPath}
       />
 
       {/* Toast Notification */}

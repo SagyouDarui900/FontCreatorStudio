@@ -442,4 +442,129 @@ describe('useRadicalCanvas bug & leak fixes', () => {
     });
     container.remove();
   });
+
+  it('supports drag-to-pull Bezier handles, flattening last-node handleOut on click, and drag-to-close curves in pen mode', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    let api!: ReturnType<typeof useRadicalCanvas>;
+    let latestParts: CustomPart[] = [{
+      ...createRectPart(),
+      contours: [],
+    }];
+    const setToolMode = vi.fn();
+
+    function Harness() {
+      const [parts, setParts] = React.useState<CustomPart[]>(latestParts);
+      latestParts = parts;
+      const [selectedNodeId, setSelectedNodeId] = React.useState<string | null>(null);
+      const [selectedContourId, setSelectedContourId] = React.useState<string | null>(null);
+      const [zoom, setZoom] = React.useState(1);
+      const [pan, setPan] = React.useState({ x: 0, y: 0 });
+      const [activeSnapLines, setActiveSnapLines] = React.useState<{ x: number | null; y: number | null }>({ x: null, y: null });
+
+      api = useRadicalCanvas({
+        activePart: parts[0],
+        commitPartChange: (contours) => {
+          setParts((prev) => prev.map((p) => ({ ...p, contours })));
+        },
+        toolMode: 'pen',
+        setToolMode,
+        brushStyle: 'marumoji',
+        brushWidth: 40,
+        isStraightMode: false,
+        pressureSensitivity: 'off',
+        eraserMode: 'stroke',
+        eraserRadius: 20,
+        isAutoUnionMode: false,
+        notify: vi.fn(),
+        zoom,
+        setZoom,
+        pan,
+        setPan,
+        isSpacePressed: false,
+        selectedNodeId,
+        setSelectedNodeId,
+        selectedContourId,
+        setSelectedContourId,
+        activeSnapLines,
+        setActiveSnapLines,
+        setParts,
+        isSnapEnabled: false,
+        showGrid: false,
+        setUndoStack: vi.fn(),
+        setRedoStack: vi.fn(),
+      });
+
+      return <svg ref={api.svgCanvasRef} />;
+    }
+
+    act(() => {
+      root.render(<Harness />);
+    });
+
+    vi.spyOn(api.svgCanvasRef.current!, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 1000,
+      height: 1000,
+      right: 1000,
+      bottom: 1000,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    // 1. Place node 0 at (100, 100)
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 100, 100));
+      api.handlePointerUp(makePointerEvent('pointerup', 100, 100));
+    });
+    // 2. Place node 1 at (300, 100) and drag to pull handles
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 300, 100));
+      api.handlePointerMove(makePointerEvent('pointermove', 340, 140));
+    });
+    expect(api.isPenDraggingHandle).toBe(true);
+    act(() => {
+      api.handlePointerUp(makePointerEvent('pointerup', 340, 140));
+    });
+    expect(api.isPenDraggingHandle).toBe(false);
+    expect(api.activePenContour?.nodes[1].handleOut).toEqual({ x: 340, y: 140 });
+
+    // 3. Click node 1 again to flatten handleOut without adding a duplicate node
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 301, 101));
+      api.handlePointerUp(makePointerEvent('pointerup', 301, 101));
+    });
+    expect(api.activePenContour?.nodes.length).toBe(2);
+    expect(api.activePenContour?.nodes[1].handleOut).toBeNull();
+    expect(api.activePenContour?.nodes[1].handleIn).toEqual({ x: 260, y: 60 });
+
+    // 4. Place node 2 at (200, 300)
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 200, 300));
+      api.handlePointerUp(makePointerEvent('pointerup', 200, 300));
+    });
+
+    // 5. Drag on firstNode (100, 100) within threshold to close with curved handles
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 104, 102));
+      api.handlePointerMove(makePointerEvent('pointermove', 130, 80));
+      api.handlePointerUp(makePointerEvent('pointerup', 130, 80));
+    });
+
+    expect(api.activePenContour).toBeNull();
+    expect(latestParts[0].contours.length).toBe(1);
+    expect(latestParts[0].contours[0].closed).toBe(true);
+    expect(latestParts[0].contours[0].nodes[0].handleOut).toEqual({ x: 130, y: 80 });
+    expect(latestParts[0].contours[0].nodes[0].handleIn).toEqual({ x: 70, y: 120 });
+    expect(setToolMode).not.toHaveBeenCalledWith('select');
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });

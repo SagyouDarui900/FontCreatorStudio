@@ -34,3 +34,69 @@ export function subscribePenMousePos(listener: () => void): () => void {
 export function usePenMousePos(): Point | null {
   return useSyncExternalStore(subscribePenMousePos, getPenMousePos);
 }
+
+export interface PenInteractionMeta {
+  isDraggingHandle: boolean;
+  pointerType: string;
+  isClosingPath: boolean;
+  isShiftLocked: boolean;
+}
+
+const DEFAULT_PEN_META: PenInteractionMeta = {
+  isDraggingHandle: false,
+  pointerType: 'mouse',
+  isClosingPath: false,
+  isShiftLocked: false,
+};
+
+let penInteractionMeta: PenInteractionMeta = { ...DEFAULT_PEN_META };
+const metaListeners = new Set<() => void>();
+
+export function getPenCloseThreshold(zoom: number, pointerType?: string): number {
+  const safeZoom = Math.max(0.05, zoom || 1);
+  return (pointerType === 'touch' ? 28 : 22) / safeZoom;
+}
+
+export function getPenReEditThreshold(zoom: number, pointerType?: string): number {
+  const safeZoom = Math.max(0.05, zoom || 1);
+  return (pointerType === 'touch' ? 18 : 12) / safeZoom;
+}
+
+export function setPenInteractionMeta(partial: Partial<PenInteractionMeta>): void {
+  const next: PenInteractionMeta = {
+    isDraggingHandle: partial.isDraggingHandle ?? penInteractionMeta.isDraggingHandle,
+    pointerType: partial.pointerType ?? penInteractionMeta.pointerType,
+    isClosingPath: partial.isClosingPath ?? penInteractionMeta.isClosingPath,
+    isShiftLocked: partial.isShiftLocked ?? penInteractionMeta.isShiftLocked,
+  };
+  if (
+    next.isDraggingHandle === penInteractionMeta.isDraggingHandle &&
+    next.pointerType === penInteractionMeta.pointerType &&
+    next.isClosingPath === penInteractionMeta.isClosingPath &&
+    next.isShiftLocked === penInteractionMeta.isShiftLocked
+  ) {
+    return;
+  }
+  penInteractionMeta = next;
+  metaListeners.forEach((listener) => listener());
+}
+
+export function resetPenInteractionMeta(): void {
+  setPenInteractionMeta(DEFAULT_PEN_META);
+}
+
+export function getPenInteractionMeta(): PenInteractionMeta {
+  return penInteractionMeta;
+}
+
+export function subscribePenInteractionMeta(listener: () => void): () => void {
+  metaListeners.add(listener);
+  return () => {
+    metaListeners.delete(listener);
+  };
+}
+
+export function usePenInteractionMeta(): PenInteractionMeta {
+  return useSyncExternalStore(subscribePenInteractionMeta, getPenInteractionMeta);
+}
+

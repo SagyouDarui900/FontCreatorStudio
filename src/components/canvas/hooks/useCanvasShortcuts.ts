@@ -150,11 +150,15 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           return;
         }
 
-        // Enter: finish and commit open path
+        // Enter: finish and commit open path (Shift+Enter closes and fills if >= 3 nodes)
         if (e.key === 'Enter') {
           e.preventDefault();
           e.stopPropagation();
-          handleFinishPenContour(false);
+          if (e.shiftKey && activePenContour.nodes.length >= 3) {
+            handleFinishPenContour(true);
+          } else {
+            handleFinishPenContour(false);
+          }
           return;
         }
       }

@@ -135,6 +135,17 @@ export function useRadicalCanvas({
   const brushRafIdRef = useRef<number | null>(null);
   const mouseSmoothSpeedRef = useRef<number>(0.5);
   const isPenDraggingHandleRef = useRef<boolean>(false);
+  const [isPenDraggingHandle, setIsPenDraggingHandle] = useState<boolean>(false);
+  const penDragSessionRef = useRef<{
+    startPos: Point;
+    nodeId: string;
+    isDraggingHandle: boolean;
+    isClosingPath?: boolean;
+    isReEditingLast?: boolean;
+    lockedHandleIn?: Point | null;
+    originalStartNode?: BezierNode;
+    hadHandleOutBeforeReEdit?: boolean;
+  } | null>(null);
   const [isPenNearFirstNode, setIsPenNearFirstNode] = useState<boolean>(false);
 
   const selectedNodeIdRef = useRef<string | null>(selectedNodeId);
@@ -258,6 +269,8 @@ export function useRadicalCanvas({
     touchPinchInitialDistRef.current = null;
 
     isPenDraggingHandleRef.current = false;
+    setIsPenDraggingHandle((prev) => (prev ? false : prev));
+    penDragSessionRef.current = null;
     setPenMousePos((prev) => (prev === null ? prev : null));
     setIsPenNearFirstNode((prev) => (prev ? false : prev));
 
@@ -581,11 +594,28 @@ export function useRadicalCanvas({
  // Pen Tool
  if (toolMode === 'pen') {
  const currentPenContour = activePenContourRef.current;
- if (!currentPenContour) {
+ let penPos = e.altKey ? pos : snapToGuides(pos).point;
+
+ if (e.shiftKey && currentPenContour && currentPenContour.nodes.length > 0) {
+ const prevNode = currentPenContour.nodes[currentPenContour.nodes.length - 1];
+ const dx = pos.x - prevNode.x;
+ const dy = pos.y - prevNode.y;
+ const dist = Math.hypot(dx, dy);
+ if (dist > 0) {
+ const angle = Math.atan2(dy, dx);
+ const snappedAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+ penPos = {
+ x: Number((prevNode.x + dist * Math.cos(snappedAngle)).toFixed(2)),
+ y: Number((prevNode.y + dist * Math.sin(snappedAngle)).toFixed(2)),
+ };
+ }
+ }
+
+ if (!currentPenContour || currentPenContour.nodes.length === 0) {
  const newNode: BezierNode = {
  id: generateId(),
- x: pos.x,
- y: pos.y,
+ x: penPos.x,
+ y: penPos.y,
  handleIn: null,
  handleOut: null,
  type: 'corner',
@@ -600,31 +630,73 @@ export function useRadicalCanvas({
  selectedNodeIdRef.current = newNode.id;
  setSelectedNodeId(newNode.id);
  isPenDraggingHandleRef.current = true;
- dragStartPointRef.current = pos;
- setDragStartPoint(pos);
+ setIsPenDraggingHandle(false);
+ penDragSessionRef.current = {
+ startPos: penPos,
+ nodeId: newNode.id,
+ isDraggingHandle: false,
+ lockedHandleIn: null,
+ };
+ dragStartPointRef.current = penPos;
+ setDragStartPoint(penPos);
+ setPenMousePos(penPos);
  } else {
  // Check if clicking near first node to close contour
  const firstNode = currentPenContour.nodes[0];
- const distToFirst = Math.hypot(pos.x - firstNode.x, pos.y - firstNode.y);
+ const closeThresh = (e.pointerType === 'touch' ? 28 : 22) / Math.max(0.1, zoom);
+ const distToFirst = Math.min(
+ Math.hypot(penPos.x - firstNode.x, penPos.y - firstNode.y),
+ Math.hypot(pos.x - firstNode.x, pos.y - firstNode.y)
+ );
 
- if (distToFirst < 22 / zoom && currentPenContour.nodes.length >= 2) {
- const finishedContour: PathContour = {
- ...currentPenContour,
- closed: true,
+ if (distToFirst <= closeThresh && currentPenContour.nodes.length >= 2) {
+ const startAnchor = { x: firstNode.x, y: firstNode.y };
+ selectedNodeIdRef.current = firstNode.id;
+ setSelectedNodeId(firstNode.id);
+ isPenDraggingHandleRef.current = true;
+ setIsPenDraggingHandle(false);
+ penDragSessionRef.current = {
+ startPos: startAnchor,
+ nodeId: firstNode.id,
+ isDraggingHandle: false,
+ isClosingPath: true,
+ lockedHandleIn: firstNode.handleIn ?? null,
+ originalStartNode: firstNode,
  };
- commitPartChange([...activePart.contours, finishedContour]);
- activePenContourRef.current = null;
- setActivePenContour(null);
- selectedContourIdRef.current = finishedContour.id;
- setSelectedContourId(finishedContour.id);
- selectedNodeIdRef.current = null;
- setSelectedNodeId(null);
- setToolMode('select');
+ dragStartPointRef.current = startAnchor;
+ setDragStartPoint(startAnchor);
+ setPenMousePos(startAnchor);
+ setIsPenNearFirstNode(true);
+ } else {
+ const lastNode = currentPenContour.nodes[currentPenContour.nodes.length - 1];
+ const reEditThresh = (e.pointerType === 'touch' ? 18 : 12) / Math.max(0.1, zoom);
+ const distToLast = Math.min(
+ Math.hypot(penPos.x - lastNode.x, penPos.y - lastNode.y),
+ Math.hypot(pos.x - lastNode.x, pos.y - lastNode.y)
+ );
+
+ if (distToLast <= reEditThresh) {
+ const lastAnchor = { x: lastNode.x, y: lastNode.y };
+ selectedNodeIdRef.current = lastNode.id;
+ setSelectedNodeId(lastNode.id);
+ isPenDraggingHandleRef.current = true;
+ setIsPenDraggingHandle(false);
+ penDragSessionRef.current = {
+ startPos: lastAnchor,
+ nodeId: lastNode.id,
+ isDraggingHandle: false,
+ isReEditingLast: true,
+ lockedHandleIn: lastNode.handleIn ?? null,
+ hadHandleOutBeforeReEdit: Boolean(lastNode.handleOut),
+ };
+ dragStartPointRef.current = lastAnchor;
+ setDragStartPoint(lastAnchor);
+ setPenMousePos(lastAnchor);
  } else {
  const newNode: BezierNode = {
  id: generateId(),
- x: pos.x,
- y: pos.y,
+ x: penPos.x,
+ y: penPos.y,
  handleIn: null,
  handleOut: null,
  type: 'corner',
@@ -638,8 +710,17 @@ export function useRadicalCanvas({
  selectedNodeIdRef.current = newNode.id;
  setSelectedNodeId(newNode.id);
  isPenDraggingHandleRef.current = true;
- dragStartPointRef.current = pos;
- setDragStartPoint(pos);
+ setIsPenDraggingHandle(false);
+ penDragSessionRef.current = {
+ startPos: penPos,
+ nodeId: newNode.id,
+ isDraggingHandle: false,
+ lockedHandleIn: null,
+ };
+ dragStartPointRef.current = penPos;
+ setDragStartPoint(penPos);
+ setPenMousePos(penPos);
+ }
  }
  }
  return;
@@ -818,8 +899,39 @@ export function useRadicalCanvas({
  }
 
  if (toolMode === 'pen') {
- if (!penMousePos || Math.hypot(penMousePos.x - pos.x, penMousePos.y - pos.y) > 0.5) {
- setPenMousePos(pos);
+ const currentPenContour = activePenContourRef.current;
+ let previewPos = e.altKey ? rawPos : pos;
+ if (!isPenDraggingHandleRef.current) {
+   if (e.shiftKey && currentPenContour && currentPenContour.nodes.length > 0) {
+     const prevNode = currentPenContour.nodes[currentPenContour.nodes.length - 1];
+     const dx = rawPos.x - prevNode.x;
+     const dy = rawPos.y - prevNode.y;
+     const dist = Math.hypot(dx, dy);
+     if (dist > 0) {
+       const angle = Math.atan2(dy, dx);
+       const snappedAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+       previewPos = {
+         x: Number((prevNode.x + dist * Math.cos(snappedAngle)).toFixed(2)),
+         y: Number((prevNode.y + dist * Math.sin(snappedAngle)).toFixed(2)),
+       };
+     }
+     if (activeSnapLines.x !== null || activeSnapLines.y !== null) {
+       setActiveSnapLines({ x: null, y: null });
+     }
+   }
+   if (currentPenContour && currentPenContour.nodes.length >= 2) {
+     const firstNode = currentPenContour.nodes[0];
+     const closeThresh = (e.pointerType === 'touch' ? 28 : 22) / Math.max(0.1, zoom);
+     if (
+       Math.hypot(rawPos.x - firstNode.x, rawPos.y - firstNode.y) <= closeThresh ||
+       Math.hypot(previewPos.x - firstNode.x, previewPos.y - firstNode.y) <= closeThresh
+     ) {
+       previewPos = { x: firstNode.x, y: firstNode.y };
+     }
+   }
+   if (!penMousePos || Math.hypot(penMousePos.x - previewPos.x, penMousePos.y - previewPos.y) > 0.5) {
+     setPenMousePos(previewPos);
+   }
  }
  }
 
@@ -922,26 +1034,65 @@ export function useRadicalCanvas({
  // Pen Tool Hover and Dragging Handle
  if (toolMode === 'pen') {
  const currentPenContour = activePenContourRef.current;
- const currentNodeId = selectedNodeIdRef.current;
+ const session = penDragSessionRef.current;
+ const closeThresh = (e.pointerType === 'touch' ? 28 : 22) / Math.max(0.1, zoom);
  if (currentPenContour && currentPenContour.nodes.length >= 2) {
  const firstNode = currentPenContour.nodes[0];
- const dist = Math.hypot(pos.x - firstNode.x, pos.y - firstNode.y);
- setIsPenNearFirstNode(dist < 22 / zoom);
+ const dist = Math.hypot(rawPos.x - firstNode.x, rawPos.y - firstNode.y);
+ setIsPenNearFirstNode(Boolean(session?.isClosingPath) || dist <= closeThresh);
  } else {
  setIsPenNearFirstNode(false);
  }
 
- if (isPenDraggingHandleRef.current && currentPenContour && currentNodeId) {
- const dx = pos.x - dragStartPointRef.current.x;
- const dy = pos.y - dragStartPointRef.current.y;
- if (Math.hypot(dx, dy) > 3) {
+ if (isPenDraggingHandleRef.current && session && currentPenContour) {
+ let dx = rawPos.x - session.startPos.x;
+ let dy = rawPos.y - session.startPos.y;
+ const dist = Math.hypot(dx, dy);
+ if (dist > 3 / Math.max(0.1, zoom)) {
+ session.isDraggingHandle = true;
+ setIsPenDraggingHandle(true);
+ if (e.shiftKey) {
+ const angle = Math.atan2(dy, dx);
+ const snappedAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+ dx = dist * Math.cos(snappedAngle);
+ dy = dist * Math.sin(snappedAngle);
+ }
+ const handleOut: Point = {
+ x: Number((session.startPos.x + dx).toFixed(2)),
+ y: Number((session.startPos.y + dy).toFixed(2)),
+ };
+ const oppositeHandle: Point = {
+ x: Number((session.startPos.x - dx).toFixed(2)),
+ y: Number((session.startPos.y - dy).toFixed(2)),
+ };
+ const isAlt = e.altKey;
  const updatedNodes = currentPenContour.nodes.map((node) => {
- if (node.id !== currentNodeId) return node;
+ if (node.id !== session.nodeId) return node;
+ if (session.isClosingPath) {
+ const keepExistingOut = isAlt && session.originalStartNode?.handleOut;
  return {
  ...node,
- type: 'smooth' as const,
- handleOut: { x: pos.x, y: pos.y },
- handleIn: { x: 2 * node.x - pos.x, y: 2 * node.y - pos.y },
+ type: isAlt ? ('corner' as const) : ('smooth' as const),
+ handleIn: oppositeHandle,
+ handleOut: keepExistingOut ? session.originalStartNode!.handleOut! : handleOut,
+ };
+ }
+ if (session.isReEditingLast) {
+ return {
+ ...node,
+ type: session.lockedHandleIn ? ('corner' as const) : ('smooth' as const),
+ handleOut,
+ handleIn: session.lockedHandleIn ?? null,
+ };
+ }
+ if (!isAlt) {
+ session.lockedHandleIn = oppositeHandle;
+ }
+ return {
+ ...node,
+ type: isAlt ? ('corner' as const) : ('smooth' as const),
+ handleOut,
+ handleIn: isAlt ? (session.lockedHandleIn ?? null) : oppositeHandle,
  };
  });
  const updatedPenContour = {
@@ -1161,7 +1312,80 @@ export function useRadicalCanvas({
 
  // Finalize Pen dragging
  if (toolMode === 'pen') {
+ const session = penDragSessionRef.current;
+ const currentPenContour = activePenContourRef.current;
  isPenDraggingHandleRef.current = false;
+ setIsPenDraggingHandle(false);
+ penDragSessionRef.current = null;
+ if (session && currentPenContour && activePart) {
+ if (session.isClosingPath && currentPenContour.nodes.length >= 2) {
+ const nodes = [...currentPenContour.nodes];
+ const startNode =
+ !session.isDraggingHandle && session.originalStartNode
+ ? { ...session.originalStartNode }
+ : { ...nodes[0] };
+ const lastIdx = nodes.length - 1;
+ const lastNode = nodes[lastIdx];
+ if (
+ !session.isDraggingHandle &&
+ startNode.handleOut &&
+ !startNode.handleIn &&
+ (startNode.type === 'smooth' || startNode.type === 'symmetric')
+ ) {
+ const hdx = startNode.handleOut.x - startNode.x;
+ const hdy = startNode.handleOut.y - startNode.y;
+ nodes[0] = {
+ ...startNode,
+ handleIn: {
+ x: Number((startNode.x - hdx).toFixed(2)),
+ y: Number((startNode.y - hdy).toFixed(2)),
+ },
+ };
+ } else {
+ nodes[0] = startNode;
+ }
+ if (
+ lastIdx > 0 &&
+ lastNode.handleIn &&
+ !lastNode.handleOut &&
+ (lastNode.type === 'smooth' || lastNode.type === 'symmetric')
+ ) {
+ const ldx = lastNode.x - lastNode.handleIn.x;
+ const ldy = lastNode.y - lastNode.handleIn.y;
+ nodes[lastIdx] = {
+ ...lastNode,
+ handleOut: {
+ x: Number((lastNode.x + ldx).toFixed(2)),
+ y: Number((lastNode.y + ldy).toFixed(2)),
+ },
+ };
+ }
+ const finishedContour: PathContour = {
+ ...currentPenContour,
+ closed: true,
+ nodes,
+ };
+ commitPartChange([...activePart.contours, finishedContour]);
+ activePenContourRef.current = null;
+ setActivePenContour(null);
+ selectedContourIdRef.current = finishedContour.id;
+ setSelectedContourId(finishedContour.id);
+ selectedNodeIdRef.current = null;
+ setSelectedNodeId(null);
+ setIsPenNearFirstNode(false);
+ notify('パスを閉じました', 'success');
+ } else if (session.isReEditingLast && !session.isDraggingHandle && session.hadHandleOutBeforeReEdit) {
+ const updatedNodes = currentPenContour.nodes.map((node) =>
+ node.id === session.nodeId
+ ? { ...node, type: 'corner' as const, handleOut: null }
+ : node
+ );
+ const updatedContour = { ...currentPenContour, nodes: updatedNodes };
+ activePenContourRef.current = updatedContour;
+ setActivePenContour(updatedContour);
+ notify('次セグメントを直線（角）に切替', 'info');
+ }
+ }
  return;
  }
 
@@ -1517,6 +1741,7 @@ export function useRadicalCanvas({
     penHudPos,
     setPenHudPos,
     isPenNearFirstNode,
+    isPenDraggingHandle,
     eraserHoverPos,
     setEraserHoverPos,
     shapeStartPoint,

@@ -203,6 +203,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     penHudPos,
     setPenHudPos,
     isPenNearFirstNode,
+    isPenDraggingHandle,
     eraserHoverPos,
     setEraserHoverPos,
     shapeStartPoint,
@@ -973,6 +974,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
               penSvgPath={penSvgPath}
               penMousePos={penMousePos}
               isPenNearFirstNode={isPenNearFirstNode}
+              isPenDraggingHandle={isPenDraggingHandle}
               shapeStartPoint={shapeStartPoint}
               shapeCurrentPoint={shapeCurrentPoint}
               getShapeContours={getShapeContours}

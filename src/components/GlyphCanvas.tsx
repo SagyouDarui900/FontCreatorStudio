@@ -73,7 +73,7 @@ import {
 } from './canvas/cursors';
 import { GlyphCanvasProps } from './canvas/glyphCanvasTypes';
 import { hitTestContours } from './canvas/canvasHitTest';
-import { setPenMousePos } from './canvas/penMouseStore';
+import { setPenMousePos, resetPenInteractionMeta } from './canvas/penMouseStore';
 import { setHoverCanvasPos } from './canvas/hoverStore';
 import { getInkColors } from './canvas/glyphCanvasConstants';
 import { resolveCanvasMetrics } from '../utils/font/constants';
@@ -471,9 +471,14 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     handleSetPenCapStyle,
     activePenContour,
     setActivePenContour,
+    penHudPos,
+    setPenHudPos,
     handleUndoPenNode,
     handleResetPenContour,
     handleFinishPenContour,
+    handlePenHudPointerDown,
+    handlePenHudPointerMove,
+    handlePenHudPointerUp,
     penSvgPath,
   } = usePenTool({
     toolMode,
@@ -1075,6 +1080,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     if (drawingReticleRef.current) drawingReticleRef.current.style.display = 'none';
     clearHoverPos();
     setPenMousePos(null);
+    resetPenInteractionMeta();
   }, [clearHoverPos]);
 
   // Consolidated Tool Switch & Pointer Loss Cleanup
@@ -1653,6 +1659,19 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           onOpenGlyphSynthesisModal={onOpenGlyphSynthesisModal}
           onSelectPrevUncompletedGlyph={onSelectPrevUncompletedGlyph}
           onSelectNextUncompletedGlyph={onSelectNextUncompletedGlyph}
+          activePenContour={activePenContour}
+          penSvgPath={penSvgPath}
+          penMode={penMode}
+          setPenMode={setPenMode}
+          penStrokeWidth={penStrokeWidth}
+          handleFinishPenContour={handleFinishPenContour}
+          handleUndoPenNode={handleUndoPenNode}
+          handleResetPenContour={handleResetPenContour}
+          penHudPos={penHudPos}
+          setPenHudPos={setPenHudPos}
+          handlePenHudPointerDown={handlePenHudPointerDown}
+          handlePenHudPointerMove={handlePenHudPointerMove}
+          handlePenHudPointerUp={handlePenHudPointerUp}
         />
 
         {/* Canvas Right-Click Context Menu */}

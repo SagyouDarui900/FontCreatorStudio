@@ -86,6 +86,7 @@ export interface RadicalCanvasAreaProps {
   penSvgPath: string;
   penMousePos: Point | null;
   isPenNearFirstNode: boolean;
+  isPenDraggingHandle?: boolean;
   shapeStartPoint: Point | null;
   shapeCurrentPoint: Point | null;
   getShapeContours: (mode: ToolMode, p1: Point, p2: Point) => PathContour[];
@@ -155,6 +156,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
   penSvgPath,
   penMousePos,
   isPenNearFirstNode,
+  isPenDraggingHandle = false,
   shapeStartPoint,
   shapeCurrentPoint,
   getShapeContours,
@@ -220,7 +222,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  ? { left: `${penHudPos.x}px`, top: `${penHudPos.y}px` }
  : { left: '50%', transform: 'translateX(-50%)', top: '20px' }
  }
- className="absolute z-30 pointer-events-auto select-none anim-pop max-sm:max-w-[calc(100%-16px)] max-sm:overflow-x-auto"
+ className="absolute z-30 pointer-events-auto select-none max-sm:max-w-[calc(100%-16px)] max-sm:overflow-x-auto"
  onPointerDown={(e) => e.stopPropagation()}
  >
  <div
@@ -839,38 +841,91 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  )}
 
  {/* Active Pen Path in-progress */}
- {penSvgPath && (
+ {penSvgPath && activePenContour && activePenContour.nodes.length > 1 && (
+ <>
+ {isPenNearFirstNode && activePenContour.nodes.length >= 3 && (
+ <path
+ d={`${penSvgPath} C ${(activePenContour.nodes[activePenContour.nodes.length - 1].handleOut ?? activePenContour.nodes[activePenContour.nodes.length - 1]).x} ${(activePenContour.nodes[activePenContour.nodes.length - 1].handleOut ?? activePenContour.nodes[activePenContour.nodes.length - 1]).y}, ${(activePenContour.nodes[0].handleIn ?? activePenContour.nodes[0]).x} ${(activePenContour.nodes[0].handleIn ?? activePenContour.nodes[0]).y}, ${activePenContour.nodes[0].x} ${activePenContour.nodes[0].y} Z`}
+ fill="#10b981"
+ fillOpacity={0.12}
+ stroke="none"
+ />
+ )}
+ <path
+ d={penSvgPath}
+ fill="none"
+ stroke="#ffffff"
+ strokeWidth={3.6 / Math.max(0.1, zoom)}
+ strokeLinecap="round"
+ strokeLinejoin="round"
+ />
  <path
  d={penSvgPath}
  fill="none"
  stroke="#10b981"
- strokeWidth={3}
+ strokeWidth={2.2 / Math.max(0.1, zoom)}
+ strokeLinecap="round"
+ strokeLinejoin="round"
  />
+ </>
  )}
 
  {/* In-progress Pen Ghost Segment to current cursor */}
- {toolMode === 'pen' && activePenContour && penMousePos && activePenContour.nodes.length > 0 && (
+ {toolMode === 'pen' && activePenContour && penMousePos && activePenContour.nodes.length > 0 && !isPenDraggingHandle && (
  (() => {
  const lastNode = activePenContour.nodes[activePenContour.nodes.length - 1];
+ const firstNode = activePenContour.nodes[0];
+ const targetPt = isPenNearFirstNode && activePenContour.nodes.length >= 2
+ ? { x: firstNode.x, y: firstNode.y }
+ : penMousePos;
+ const hasBezier = Boolean(lastNode.handleOut || (isPenNearFirstNode && firstNode.handleIn));
+ const cp1 = lastNode.handleOut ?? { x: lastNode.x, y: lastNode.y };
+ const cp2 = isPenNearFirstNode && firstNode.handleIn ? firstNode.handleIn : targetPt;
+ const curveD = hasBezier
+ ? `M ${lastNode.x} ${lastNode.y} C ${cp1.x} ${cp1.y}, ${cp2.x} ${cp2.y}, ${targetPt.x} ${targetPt.y}`
+ : null;
+ const z = Math.max(0.1, zoom);
  return (
- <g pointerEvents="none" opacity={0.65}>
+ <g pointerEvents="none" opacity={0.85}>
+ {curveD ? (
+ <path
+ d={curveD}
+ fill="none"
+ stroke="#10b981"
+ strokeWidth={2 / z}
+ strokeDasharray={`${5 / z} ${3 / z}`}
+ />
+ ) : (
  <line
  x1={lastNode.x}
  y1={lastNode.y}
- x2={penMousePos.x}
- y2={penMousePos.y}
+ x2={targetPt.x}
+ y2={targetPt.y}
  stroke="#10b981"
- strokeWidth={2}
- strokeDasharray="4 4"
+ strokeWidth={2 / z}
+ strokeDasharray={`${5 / z} ${3 / z}`}
  />
+ )}
+ {!isPenNearFirstNode && (
+ <circle
+ cx={targetPt.x}
+ cy={targetPt.y}
+ r={4.5 / z}
+ fill="#10b981"
+ fillOpacity={0.35}
+ stroke="#ffffff"
+ strokeWidth={1.2 / z}
+ />
+ )}
  {isPenNearFirstNode && activePenContour.nodes.length >= 2 && (
  <circle
- cx={activePenContour.nodes[0].x}
- cy={activePenContour.nodes[0].y}
- r={10}
- fill="none"
+ cx={firstNode.x}
+ cy={firstNode.y}
+ r={11 / z}
+ fill="#10b981"
+ fillOpacity={0.2}
  stroke="#10b981"
- strokeWidth={2.5}
+ strokeWidth={2.2 / z}
  />
  )}
  </g>
@@ -1018,26 +1073,33 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
 
  {/* Active Pen Contour Nodes */}
  {activePenContour &&
- activePenContour.nodes.map((node, idx) => (
- <g key={node.id}>
- {idx === 0 && (
- <circle
- cx={node.x}
- cy={node.y}
- r={7}
- fill="#f59e0b"
- stroke="#ffffff"
- strokeWidth={2}
+ activePenContour.nodes.map((node, idx) => {
+ const z = Math.max(0.1, zoom);
+ const isFirst = idx === 0;
+ const isLast = idx === activePenContour.nodes.length - 1;
+ return (
+ <g key={node.id} pointerEvents="none">
+ {node.handleIn && (
+ <g>
+ <line
+ x1={node.x}
+ y1={node.y}
+ x2={node.handleIn.x}
+ y2={node.handleIn.y}
+ stroke="#0284c7"
+ strokeWidth={1.5 / z}
+ strokeDasharray={`${3 / z} ${2 / z}`}
  />
+ <circle
+ cx={node.handleIn.x}
+ cy={node.handleIn.y}
+ r={4 / z}
+ fill="#ffffff"
+ stroke="#0284c7"
+ strokeWidth={1.5 / z}
+ />
+ </g>
  )}
- <circle
- cx={node.x}
- cy={node.y}
- r={idx === 0 ? 5 : 4.5}
- fill={idx === 0 ? '#ef4444' : '#10b981'}
- stroke="#ffffff"
- strokeWidth={1.5}
- />
  {node.handleOut && (
  <g>
  <line
@@ -1045,21 +1107,41 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  y1={node.y}
  x2={node.handleOut.x}
  y2={node.handleOut.y}
- stroke="#3b82f6"
- strokeWidth={1.5}
+ stroke="#f59e0b"
+ strokeWidth={1.5 / z}
+ strokeDasharray={`${3 / z} ${2 / z}`}
  />
  <circle
  cx={node.handleOut.x}
  cy={node.handleOut.y}
- r={4}
- fill="#3b82f6"
- stroke="#ffffff"
- strokeWidth={1.5}
+ r={4 / z}
+ fill="#ffffff"
+ stroke="#f59e0b"
+ strokeWidth={1.5 / z}
  />
  </g>
  )}
+ {isFirst && (
+ <circle
+ cx={node.x}
+ cy={node.y}
+ r={7.5 / z}
+ fill="#f59e0b"
+ stroke="#ffffff"
+ strokeWidth={2 / z}
+ />
+ )}
+ <circle
+ cx={node.x}
+ cy={node.y}
+ r={(isFirst ? 5.2 : 4.6) / z}
+ fill={isFirst ? '#ef4444' : isLast ? '#f59e0b' : '#10b981'}
+ stroke="#ffffff"
+ strokeWidth={1.5 / z}
+ />
  </g>
- ))}
+ );
+ })}
  </g>
  </svg>
 

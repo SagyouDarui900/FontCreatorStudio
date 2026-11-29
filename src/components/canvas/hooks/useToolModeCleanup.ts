@@ -2,7 +2,7 @@ import React, { useEffect, useCallback, useRef } from 'react';
 import { ToolMode, Point, PathContour, SnapGuideLine } from '../../../types';
 import type { TouchLoupeState } from '../overlays/CanvasTouchLoupe';
 import { isShapeToolMode } from './useShapeCreation';
-import { setPenMousePos } from '../penMouseStore';
+import { setPenMousePos, resetPenInteractionMeta } from '../penMouseStore';
 
 export type { TouchLoupeState };
 
@@ -94,6 +94,7 @@ export function useToolModeCleanup(options: UseToolModeCleanupOptions) {
       opts.isPenDrawingRef.current = false;
       opts.setActivePenContour(null);
       setPenMousePos(null);
+      resetPenInteractionMeta();
     }
     // H9: the guide-eraser mode belongs to the ruler tool only.
     opts.setIsGuideEraserActive?.(false);
@@ -127,6 +128,7 @@ export function useToolModeCleanup(options: UseToolModeCleanupOptions) {
     opts.isPenDrawingRef.current = false;
     opts.setActivePenContour(null);
     setPenMousePos(null);
+    resetPenInteractionMeta();
     opts.setShapeStartPoint(null);
     opts.setShapeCurrentPoint(null);
     opts.setMarqueeSelection(null);

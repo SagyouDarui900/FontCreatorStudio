@@ -19,7 +19,13 @@ import { usePointerTransformDispatch } from './usePointerTransformDispatch';
 import { usePointerGuidelineDrag } from './usePointerGuidelineDrag';
 import { computePinchTransform } from './viewportMath';
 import { setHoverCanvasPos, getHoverCanvasPos } from '../hoverStore';
-import { setPenMousePos } from '../penMouseStore';
+import {
+  setPenMousePos,
+  setPenInteractionMeta,
+  resetPenInteractionMeta,
+  getPenCloseThreshold,
+  getPenReEditThreshold,
+} from '../penMouseStore';
 import { setLiveViewport, setLiveRulerViewport } from '../viewportStore';
 
 /** Double-tap window for the touch Fit / 100% toggle. */
@@ -435,7 +441,13 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     startPos: Point;
     nodeId: string;
     isDraggingHandle: boolean;
+    isClosingPath?: boolean;
+    isReEditingLast?: boolean;
+    lockedHandleIn?: Point | null;
+    originalStartNode?: BezierNode;
+    hadHandleOutBeforeReEdit?: boolean;
   } | null>(null);
+  const penSnapGuidesActiveRef = useRef<boolean>(false);
 
   const activePenContourRef = useRef<PathContour | null>(activePenContour);
   activePenContourRef.current = activePenContour;
@@ -445,6 +457,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   // Reset any active pointer locks and in-progress sessions when toolMode changes
   useEffect(() => {
     penDragHandleSessionRef.current = null;
+    penSnapGuidesActiveRef.current = false;
+    resetPenInteractionMeta();
     cancelMarqueeRaf();
     commitDirectPinchToDom();
     setSvgGesturing(false);
@@ -842,8 +856,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
     // PEN TOOL
     if (toolMode === 'pen') {
-      let penPos = pos;
       const currentContour = activePenContourRef.current;
+      let penPos = pos;
 
       // Shift key for next node placement: snap to 45 degree angle relative to previous node
       if (e.shiftKey && currentContour && currentContour.nodes.length > 0) {
@@ -869,6 +883,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
           gridSettings
         );
         penPos = snapRes.point;
+        penSnapGuidesActiveRef.current = snapRes.activeGuides.length > 0;
         setActiveSnapGuides(snapRes.activeGuides);
       }
 
@@ -894,7 +909,14 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
           startPos: penPos,
           nodeId: firstNode.id,
           isDraggingHandle: false,
+          lockedHandleIn: null,
         };
+        setPenInteractionMeta({
+          isDraggingHandle: false,
+          isClosingPath: false,
+          pointerType: e.pointerType || 'mouse',
+          isShiftLocked: Boolean(e.shiftKey),
+        });
         hoverCanvasPosRef.current = penPos;
         pendingHoverPosRef.current = penPos;
         setHoverCanvasPos(penPos);
@@ -911,63 +933,81 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       }
 
       const firstNode = currentContour.nodes[0];
-      const distToStart = Math.hypot(penPos.x - firstNode.x, penPos.y - firstNode.y);
-      const closeThreshold = (e.pointerType === 'touch' ? 28 : 18) / zoomRef.current;
+      const distToStart = Math.min(
+        Math.hypot(penPos.x - firstNode.x, penPos.y - firstNode.y),
+        Math.hypot(pos.x - firstNode.x, pos.y - firstNode.y)
+      );
+      const closeThreshold = getPenCloseThreshold(zoomRef.current, e.pointerType);
 
       if (currentContour.nodes.length >= 2 && distToStart <= closeThreshold) {
-        const nodes = [...currentContour.nodes];
-        const startNode = nodes[0];
-        const lastIdx = nodes.length - 1;
-        const lastNode = nodes[lastIdx];
-
-        let updatedStartNode = { ...startNode };
-        // Smooth handle continuity: If start node has handleOut and is smooth, derive its closing handleIn
-        if (startNode.handleOut && !startNode.handleIn && (startNode.type === 'smooth' || startNode.type === 'symmetric')) {
-          const hdx = startNode.handleOut.x - startNode.x;
-          const hdy = startNode.handleOut.y - startNode.y;
-          updatedStartNode = {
-            ...startNode,
-            handleIn: {
-              x: Number((startNode.x - hdx).toFixed(2)),
-              y: Number((startNode.y - hdy).toFixed(2)),
-            },
-          };
-        }
-        nodes[0] = updatedStartNode;
-
-        // Also mirror closing outgoing handle on lastNode when it was pulled smooth
-        if (lastIdx > 0 && lastNode.handleIn && !lastNode.handleOut && (lastNode.type === 'smooth' || lastNode.type === 'symmetric')) {
-          const ldx = lastNode.x - lastNode.handleIn.x;
-          const ldy = lastNode.y - lastNode.handleIn.y;
-          nodes[lastIdx] = {
-            ...lastNode,
-            handleOut: {
-              x: Number((lastNode.x + ldx).toFixed(2)),
-              y: Number((lastNode.y + ldy).toFixed(2)),
-            },
-          };
-        }
-
-        const closedContour: PathContour = {
-          ...currentContour,
-          closed: true,
-          nodes,
+        const startAnchor = { x: firstNode.x, y: firstNode.y };
+        penDragHandleSessionRef.current = {
+          startPos: startAnchor,
+          nodeId: firstNode.id,
+          isDraggingHandle: false,
+          isClosingPath: true,
+          lockedHandleIn: firstNode.handleIn ?? null,
+          originalStartNode: firstNode,
         };
-        const baseContours = opts.contoursRef.current || contours;
-        const nextContours = [...baseContours, closedContour];
-        onCommitHistory?.();
-        opts.contoursRef.current = nextContours;
-        onChangeContours(nextContours, { skipHistory: true });
-        activePenContourRef.current = null;
-        setActivePenContour(null);
-        setSelectedContourId(closedContour.id);
-        setSelectedContourIds([closedContour.id]);
-        setSelectedNodeId(null);
+        setPenInteractionMeta({
+          isDraggingHandle: false,
+          isClosingPath: true,
+          pointerType: e.pointerType || 'mouse',
+          isShiftLocked: Boolean(e.shiftKey),
+        });
+        setSelectedNodeId(firstNode.id);
         setSelectedHandleType(null);
-        setActiveSnapGuides([]);
-        penDragHandleSessionRef.current = null;
-        setPenMousePos(null);
-        showCanvasToast('ペンパスを閉じました（塗り輪郭）', `${closedContour.nodes.length} 頂点`);
+        hoverCanvasPosRef.current = startAnchor;
+        pendingHoverPosRef.current = startAnchor;
+        setHoverCanvasPos(startAnchor);
+        setPenMousePos(startAnchor);
+        if (e.pointerType === 'touch') {
+          setTouchLoupeState({
+            visible: true,
+            screenX: e.clientX,
+            screenY: e.clientY,
+            canvasPos: startAnchor,
+          });
+        }
+        return;
+      }
+
+      const lastNode = currentContour.nodes[currentContour.nodes.length - 1];
+      const reEditThreshold = getPenReEditThreshold(zoomRef.current, e.pointerType);
+      const distToLast = Math.min(
+        Math.hypot(penPos.x - lastNode.x, penPos.y - lastNode.y),
+        Math.hypot(pos.x - lastNode.x, pos.y - lastNode.y)
+      );
+      if (distToLast <= reEditThreshold) {
+        const lastAnchor = { x: lastNode.x, y: lastNode.y };
+        penDragHandleSessionRef.current = {
+          startPos: lastAnchor,
+          nodeId: lastNode.id,
+          isDraggingHandle: false,
+          isReEditingLast: true,
+          lockedHandleIn: lastNode.handleIn ?? null,
+          hadHandleOutBeforeReEdit: Boolean(lastNode.handleOut),
+        };
+        setPenInteractionMeta({
+          isDraggingHandle: false,
+          isClosingPath: false,
+          pointerType: e.pointerType || 'mouse',
+          isShiftLocked: Boolean(e.shiftKey),
+        });
+        setSelectedNodeId(lastNode.id);
+        setSelectedHandleType(null);
+        hoverCanvasPosRef.current = lastAnchor;
+        pendingHoverPosRef.current = lastAnchor;
+        setHoverCanvasPos(lastAnchor);
+        setPenMousePos(lastAnchor);
+        if (e.pointerType === 'touch') {
+          setTouchLoupeState({
+            visible: true,
+            screenX: e.clientX,
+            screenY: e.clientY,
+            canvasPos: lastAnchor,
+          });
+        }
         return;
       }
 
@@ -990,7 +1030,14 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         startPos: penPos,
         nodeId: nextNode.id,
         isDraggingHandle: false,
+        lockedHandleIn: null,
       };
+      setPenInteractionMeta({
+        isDraggingHandle: false,
+        isClosingPath: false,
+        pointerType: e.pointerType || 'mouse',
+        isShiftLocked: Boolean(e.shiftKey),
+      });
       hoverCanvasPosRef.current = penPos;
       pendingHoverPosRef.current = penPos;
       setHoverCanvasPos(penPos);
@@ -1429,20 +1476,19 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     // the pen-only external store immediately (no hover threshold or rAF
     // batching) so the rubber-band tracks the pointer without lag.
     if (toolMode === 'pen') {
-      setPenMousePos(pos);
       const currentContour = activePenContourRef.current;
       const session = penDragHandleSessionRef.current;
 
-      if (e.pointerType === 'touch' && (session || currentContour)) {
-        setTouchLoupeState({
-          visible: true,
-          screenX: e.clientX,
-          screenY: e.clientY,
-          canvasPos: pos,
-        });
-      }
-
       if (session && currentContour) {
+        setPenMousePos(pos);
+        if (e.pointerType === 'touch') {
+          setTouchLoupeState({
+            visible: true,
+            screenX: e.clientX,
+            screenY: e.clientY,
+            canvasPos: pos,
+          });
+        }
         if (penMode === 'corner') {
           return;
         }
@@ -1454,6 +1500,12 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         const threshold = 3 / zoomRef.current;
         if (dist >= threshold) {
           session.isDraggingHandle = true;
+          setPenInteractionMeta({
+            isDraggingHandle: true,
+            isClosingPath: Boolean(session.isClosingPath),
+            pointerType: e.pointerType || 'mouse',
+            isShiftLocked: Boolean(e.shiftKey),
+          });
 
           // Shift key: 45° angle snapping for handle pull
           if (e.shiftKey) {
@@ -1469,22 +1521,43 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
             y: Number((session.startPos.y + dy).toFixed(2)),
           };
 
-          // Opposite direction defines handleIn (unless Alt key is pressed)
+          const oppositeHandle: Point = {
+            x: Number((session.startPos.x - dx).toFixed(2)),
+            y: Number((session.startPos.y - dy).toFixed(2)),
+          };
+
           const isAlt = e.altKey;
-          const handleIn: Point | null = isAlt
-            ? null
-            : {
-                x: Number((session.startPos.x - dx).toFixed(2)),
-                y: Number((session.startPos.y - dy).toFixed(2)),
-              };
 
           const updatedNodes = currentContour.nodes.map((node) => {
             if (node.id !== session.nodeId) return node;
+
+            if (session.isClosingPath) {
+              const keepExistingOut = isAlt && session.originalStartNode?.handleOut;
+              return {
+                ...node,
+                type: isAlt ? ('corner' as const) : ('smooth' as const),
+                handleIn: oppositeHandle,
+                handleOut: keepExistingOut ? session.originalStartNode!.handleOut! : handleOut,
+              };
+            }
+
+            if (session.isReEditingLast) {
+              return {
+                ...node,
+                type: session.lockedHandleIn ? ('corner' as const) : ('smooth' as const),
+                handleOut,
+                handleIn: session.lockedHandleIn ?? null,
+              };
+            }
+
+            if (!isAlt) {
+              session.lockedHandleIn = oppositeHandle;
+            }
             return {
               ...node,
               type: isAlt ? ('corner' as const) : ('smooth' as const),
               handleOut,
-              handleIn: isAlt ? (node.handleIn ?? null) : handleIn,
+              handleIn: isAlt ? (session.lockedHandleIn ?? null) : oppositeHandle,
             };
           });
 
@@ -1494,10 +1567,80 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
           };
           activePenContourRef.current = updatedContour;
           setActivePenContour(updatedContour);
-          setSelectedHandleType('handleOut');
+          setSelectedHandleType(session.isClosingPath ? 'handleIn' : 'handleOut');
         }
 
         return;
+      }
+
+      // Live snap & Shift 45° preview when aiming the next anchor point
+      let resolvedPos = pos;
+      if (e.shiftKey && currentContour && currentContour.nodes.length > 0) {
+        const prevNode = currentContour.nodes[currentContour.nodes.length - 1];
+        const dx = pos.x - prevNode.x;
+        const dy = pos.y - prevNode.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0) {
+          const angle = Math.atan2(dy, dx);
+          const snapped = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+          resolvedPos = {
+            x: Number((prevNode.x + dist * Math.cos(snapped)).toFixed(2)),
+            y: Number((prevNode.y + dist * Math.sin(snapped)).toFixed(2)),
+          };
+        }
+        if (penSnapGuidesActiveRef.current) {
+          penSnapGuidesActiveRef.current = false;
+          setActiveSnapGuides([]);
+        }
+      } else if (!e.altKey && (gridSettings.snapToGuides === true || gridSettings.snapToGrid)) {
+        const snapRes = snapSinglePoint(
+          pos,
+          contours,
+          snapMetrics,
+          customGuidelines,
+          Math.max(7, Math.round(12 / zoomRef.current)),
+          gridSettings
+        );
+        resolvedPos = snapRes.point;
+        if (snapRes.activeGuides.length > 0 || penSnapGuidesActiveRef.current) {
+          penSnapGuidesActiveRef.current = snapRes.activeGuides.length > 0;
+          setActiveSnapGuides(snapRes.activeGuides);
+        }
+      } else if (penSnapGuidesActiveRef.current) {
+        penSnapGuidesActiveRef.current = false;
+        setActiveSnapGuides([]);
+      }
+
+      if (currentContour && currentContour.nodes.length >= 2) {
+        const firstNode = currentContour.nodes[0];
+        const closeThreshold = getPenCloseThreshold(zoomRef.current, e.pointerType);
+        const nearStart =
+          Math.hypot(pos.x - firstNode.x, pos.y - firstNode.y) <= closeThreshold ||
+          Math.hypot(resolvedPos.x - firstNode.x, resolvedPos.y - firstNode.y) <= closeThreshold;
+        if (nearStart) {
+          resolvedPos = { x: firstNode.x, y: firstNode.y };
+          if (penSnapGuidesActiveRef.current) {
+            penSnapGuidesActiveRef.current = false;
+            setActiveSnapGuides([]);
+          }
+        }
+      }
+
+      setPenMousePos(resolvedPos);
+      setPenInteractionMeta({
+        isDraggingHandle: false,
+        isClosingPath: false,
+        pointerType: e.pointerType || 'mouse',
+        isShiftLocked: Boolean(e.shiftKey),
+      });
+
+      if (e.pointerType === 'touch' && currentContour) {
+        setTouchLoupeState({
+          visible: true,
+          screenX: e.clientX,
+          screenY: e.clientY,
+          canvasPos: resolvedPos,
+        });
       }
 
       if (currentContour) {
@@ -1513,7 +1656,11 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     handleTracePointerMove,
     screenToCanvas,
     toolMode,
-    gridSettings.showCursorCrosshair,
+    gridSettings,
+    contours,
+    snapMetrics,
+    customGuidelines,
+    setActiveSnapGuides,
     isSpacePressed,
     updateLivePressureThrottled,
     updateHoverPos,
@@ -1546,6 +1693,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     penMode,
     setActivePenContour,
     setSelectedHandleType,
+    setTouchLoupeState,
   ]);
 
   const handlePointerUp = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
@@ -1786,11 +1934,100 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
     // Finish Pen Tool Drag/Click determination
     if (toolMode === 'pen') {
+      setPenInteractionMeta({
+        isDraggingHandle: false,
+        isClosingPath: false,
+        isShiftLocked: false,
+      });
       if (penDragHandleSessionRef.current) {
         const session = penDragHandleSessionRef.current;
         const currentContour = activePenContourRef.current;
         if (currentContour) {
-          if (penMode === 'corner' || !session.isDraggingHandle) {
+          if (session.isClosingPath && currentContour.nodes.length >= 2) {
+            const nodes = [...currentContour.nodes];
+            const startNode =
+              !session.isDraggingHandle && session.originalStartNode
+                ? { ...session.originalStartNode }
+                : { ...nodes[0] };
+            const lastIdx = nodes.length - 1;
+            const lastNode = nodes[lastIdx];
+
+            let updatedStartNode = { ...startNode };
+            if (
+              !session.isDraggingHandle &&
+              startNode.handleOut &&
+              !startNode.handleIn &&
+              (startNode.type === 'smooth' || startNode.type === 'symmetric')
+            ) {
+              const hdx = startNode.handleOut.x - startNode.x;
+              const hdy = startNode.handleOut.y - startNode.y;
+              updatedStartNode = {
+                ...startNode,
+                handleIn: {
+                  x: Number((startNode.x - hdx).toFixed(2)),
+                  y: Number((startNode.y - hdy).toFixed(2)),
+                },
+              };
+            }
+            nodes[0] = updatedStartNode;
+
+            if (
+              lastIdx > 0 &&
+              lastNode.handleIn &&
+              !lastNode.handleOut &&
+              (lastNode.type === 'smooth' || lastNode.type === 'symmetric')
+            ) {
+              const ldx = lastNode.x - lastNode.handleIn.x;
+              const ldy = lastNode.y - lastNode.handleIn.y;
+              nodes[lastIdx] = {
+                ...lastNode,
+                handleOut: {
+                  x: Number((lastNode.x + ldx).toFixed(2)),
+                  y: Number((lastNode.y + ldy).toFixed(2)),
+                },
+              };
+            }
+
+            const closedContour: PathContour = {
+              ...currentContour,
+              closed: true,
+              nodes,
+            };
+            const baseContours = opts.contoursRef.current || contours;
+            const nextContours = [...baseContours, closedContour];
+            onCommitHistory?.();
+            opts.contoursRef.current = nextContours;
+            onChangeContours(nextContours, { skipHistory: true });
+            activePenContourRef.current = null;
+            setActivePenContour(null);
+            setSelectedContourId(closedContour.id);
+            setSelectedContourIds([closedContour.id]);
+            setSelectedNodeId(null);
+            setSelectedHandleType(null);
+            penSnapGuidesActiveRef.current = false;
+            setActiveSnapGuides([]);
+            penDragHandleSessionRef.current = null;
+            setPenMousePos(null);
+            showCanvasToast('ペンパスを閉じました（塗り輪郭）', `${closedContour.nodes.length} 頂点`);
+            return;
+          }
+
+          if (session.isReEditingLast) {
+            if (!session.isDraggingHandle && session.hadHandleOutBeforeReEdit) {
+              const updatedNodes = currentContour.nodes.map((node) => {
+                if (node.id !== session.nodeId) return node;
+                return {
+                  ...node,
+                  type: 'corner' as const,
+                  handleOut: null,
+                };
+              });
+              const updatedContour = { ...currentContour, nodes: updatedNodes };
+              activePenContourRef.current = updatedContour;
+              setActivePenContour(updatedContour);
+              showCanvasToast('次セグメントを直線（角）に切替', 'このまま直線で続けられます');
+            }
+          } else if (penMode === 'corner' || !session.isDraggingHandle) {
             // Corner mode or single click (< 3px movement): Sharp corner vertex with no handles (linear segment)
             const updatedNodes = currentContour.nodes.map((node) => {
               if (node.id !== session.nodeId) return node;
@@ -1823,6 +2060,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       }
       handleNodeDragEnd();
       setSelectedHandleType(null);
+      penSnapGuidesActiveRef.current = false;
       setActiveSnapGuides([]);
       return;
     } else {
@@ -1878,11 +2116,15 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     handleGuidelinePointerUp,
     setMarqueeSelection,
     contours,
+    opts.contoursRef,
+    onCommitHistory,
+    onChangeContours,
     selectedNodeIds,
     setSelectedNodeIds,
     selectedContourIds,
     setSelectedContourIds,
     setSelectedContourId,
+    setSelectedNodeId,
     showCanvasToast,
     toolMode,
     handleRulerPointerUp,
@@ -1962,6 +2204,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
     // Discard in-progress interactions without committing partial work or triggering tap undo/redo
     penDragHandleSessionRef.current = null;
+    penSnapGuidesActiveRef.current = false;
+    resetPenInteractionMeta();
     // H6: cancel the node drag properly instead of just dropping the
     // session: restore the pre-drag contour, drop the pending RAF
     // update, and clear the handle selection, or the next hover moves

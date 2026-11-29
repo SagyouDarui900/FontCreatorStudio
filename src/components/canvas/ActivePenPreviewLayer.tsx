@@ -1,7 +1,12 @@
 import React from 'react';
 import { PathContour } from '../../types';
 import { useHoverCanvasPos } from './hoverStore';
-import { usePenMousePos } from './penMouseStore';
+import {
+  usePenMousePos,
+  usePenInteractionMeta,
+  getPenCloseThreshold,
+  getPenReEditThreshold,
+} from './penMouseStore';
 
 export interface ActivePenPreviewLayerProps {
   activePenContour: PathContour | null;
@@ -26,10 +31,73 @@ export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React
     // the dispatcher writes on every pen pointermove (no hover threshold
     // or rAF batching), so the rubber-band tracks the pointer immediately.
     const penMousePos = usePenMousePos();
+    const penMeta = usePenInteractionMeta();
     if (!activePenContour) return null;
+
+    const firstNode = activePenContour.nodes[0];
+    const lastNode = activePenContour.nodes[activePenContour.nodes.length - 1];
+    const mouseTarget = penMousePos || hoverCanvasPos;
+    const closeThreshold = getPenCloseThreshold(zoom, penMeta.pointerType);
+    const reEditThreshold = getPenReEditThreshold(zoom, penMeta.pointerType);
+
+    const distToStart =
+      firstNode && mouseTarget
+        ? Math.hypot(mouseTarget.x - firstNode.x, mouseTarget.y - firstNode.y)
+        : Infinity;
+    const isNearStart =
+      penMeta.isClosingPath ||
+      (!penMeta.isDraggingHandle &&
+        activePenContour.nodes.length >= 2 &&
+        distToStart <= closeThreshold);
+
+    const distToLast =
+      lastNode && mouseTarget
+        ? Math.hypot(mouseTarget.x - lastNode.x, mouseTarget.y - lastNode.y)
+        : Infinity;
+    const isNearLastToFlatten =
+      !penMeta.isDraggingHandle &&
+      !isNearStart &&
+      Boolean(lastNode?.handleOut) &&
+      distToLast <= reEditThreshold;
+
+    const targetPoint = isNearStart && firstNode ? { x: firstNode.x, y: firstNode.y } : mouseTarget;
+    const showNextSegmentRubberband = Boolean(
+      lastNode &&
+        targetPoint &&
+        (!penMeta.isDraggingHandle || penMeta.isClosingPath)
+    );
+
+    const hasBezierRubberband = Boolean(
+      lastNode &&
+        (lastNode.handleOut || (isNearStart && firstNode?.handleIn))
+    );
+    const cp1 = lastNode?.handleOut ?? (lastNode ? { x: lastNode.x, y: lastNode.y } : { x: 0, y: 0 });
+    const cp2 =
+      isNearStart && firstNode?.handleIn
+        ? firstNode.handleIn
+        : (targetPoint ?? { x: 0, y: 0 });
+    const curvePathD =
+      lastNode && targetPoint && hasBezierRubberband
+        ? `M ${lastNode.x} ${lastNode.y} C ${cp1.x} ${cp1.y}, ${cp2.x} ${cp2.y}, ${targetPoint.x} ${targetPoint.y}`
+        : null;
+
+    const closedPreviewD =
+      isNearStart && activePenContour.nodes.length >= 3 && firstNode && lastNode
+        ? `${penSvgPath} C ${cp1.x} ${cp1.y}, ${cp2.x} ${cp2.y}, ${firstNode.x} ${firstNode.y} Z`
+        : null;
 
     return (
       <g className="active-pen-in-progress pointer-events-none select-none">
+        {/* Subtle closed fill preview when aiming at the start node */}
+        {closedPreviewD && (
+          <path
+            d={closedPreviewD}
+            fill={selectionColor}
+            fillOpacity={0.09}
+            stroke="none"
+          />
+        )}
+
         {/* Committed segments path */}
         {activePenContour.nodes.length > 1 && (
           <>
@@ -38,7 +106,7 @@ export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React
               d={penSvgPath}
               fill="none"
               stroke="#0284c7"
-              strokeOpacity={0.25}
+              strokeOpacity={0.22}
               strokeWidth={penStrokeWidth}
               strokeLinecap={penCapStyle}
               strokeLinejoin={penCapStyle === 'round' ? 'round' : 'miter'}
@@ -64,116 +132,155 @@ export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React
           </>
         )}
 
-        {/* Rubber-band dynamic guide curve or line from last node to current mouse/hover pos */}
-        {(() => {
-          const lastNode = activePenContour.nodes[activePenContour.nodes.length - 1];
-          const mouseTarget = penMousePos || hoverCanvasPos;
-          if (!lastNode || !mouseTarget) return null;
+        {/* Rubber-band dynamic guide curve or line (hidden while pulling new vertex handles) */}
+        {showNextSegmentRubberband && lastNode && targetPoint && (
+          <g>
+            {/* Rubberband cubic curve or straight line */}
+            {curvePathD ? (
+              <>
+                <path
+                  d={curvePathD}
+                  fill="none"
+                  stroke="#ffffff"
+                  strokeWidth={3.5 / zoom}
+                  strokeDasharray="5 3"
+                />
+                <path
+                  d={curvePathD}
+                  fill="none"
+                  stroke={isNearStart ? selectionColor : '#0ea5e9'}
+                  strokeWidth={2 / zoom}
+                  strokeDasharray="5 3"
+                />
+              </>
+            ) : (
+              <>
+                <line
+                  x1={lastNode.x}
+                  y1={lastNode.y}
+                  x2={targetPoint.x}
+                  y2={targetPoint.y}
+                  stroke="#ffffff"
+                  strokeWidth={3.5 / zoom}
+                  strokeDasharray="5 3"
+                />
+                <line
+                  x1={lastNode.x}
+                  y1={lastNode.y}
+                  x2={targetPoint.x}
+                  y2={targetPoint.y}
+                  stroke={isNearStart ? selectionColor : '#0ea5e9'}
+                  strokeWidth={2 / zoom}
+                  strokeDasharray="5 3"
+                />
+              </>
+            )}
 
-          const firstNode = activePenContour.nodes[0];
-          const distToStart = Math.hypot(mouseTarget.x - firstNode.x, mouseTarget.y - firstNode.y);
-          const isNearStart = activePenContour.nodes.length >= 2 && distToStart <= 24 / zoom;
-          const targetPoint = isNearStart ? { x: firstNode.x, y: firstNode.y } : mouseTarget;
-
-          // Compute cubic bezier rubberband when lastNode has handleOut or when closing with firstNode.handleIn
-          const hasBezierRubberband = Boolean(lastNode.handleOut || (isNearStart && firstNode.handleIn));
-          const cp1 = lastNode.handleOut ?? { x: lastNode.x, y: lastNode.y };
-          const cp2 = isNearStart && firstNode.handleIn ? firstNode.handleIn : targetPoint;
-          const curvePathD = hasBezierRubberband
-            ? `M ${lastNode.x} ${lastNode.y} C ${cp1.x} ${cp1.y}, ${cp2.x} ${cp2.y}, ${targetPoint.x} ${targetPoint.y}`
-            : null;
-
-          return (
-            <g>
-              {/* Rubberband cubic curve or straight line */}
-              {curvePathD ? (
-                <>
-                  <path
-                    d={curvePathD}
-                    fill="none"
-                    stroke="#ffffff"
-                    strokeWidth={3.5 / zoom}
-                    strokeDasharray="5 3"
-                  />
-                  <path
-                    d={curvePathD}
-                    fill="none"
-                    stroke={isNearStart ? selectionColor : '#0ea5e9'}
-                    strokeWidth={2 / zoom}
-                    strokeDasharray="5 3"
-                  />
-                </>
-              ) : (
-                <>
-                  <line
-                    x1={lastNode.x}
-                    y1={lastNode.y}
-                    x2={targetPoint.x}
-                    y2={targetPoint.y}
-                    stroke="#ffffff"
-                    strokeWidth={3.5 / zoom}
-                    strokeDasharray="5 3"
-                  />
-                  <line
-                    x1={lastNode.x}
-                    y1={lastNode.y}
-                    x2={targetPoint.x}
-                    y2={targetPoint.y}
-                    stroke={isNearStart ? selectionColor : '#0ea5e9'}
-                    strokeWidth={2 / zoom}
-                    strokeDasharray="5 3"
-                  />
-                </>
-              )}
-
-              {/* Ghost node preview at cursor location */}
-              {!isNearStart && (
-                <g transform={`translate(${mouseTarget.x}, ${mouseTarget.y})`}>
-                  <circle
-                    r={8 / zoom}
-                    fill="#0ea5e9"
-                    fillOpacity={0.2}
-                    stroke="#ffffff"
-                    strokeWidth={1.5 / zoom}
-                    strokeDasharray="3 2"
-                  />
-                  <circle r={3.5 / zoom} fill="#0284c7" stroke="#ffffff" strokeWidth={1.2 / zoom} />
-                </g>
-              )}
-
-              {/* Near start / Close path indicator badge */}
-              {isNearStart && (
-                <g transform={`translate(${firstNode.x}, ${firstNode.y})`}>
-                  <circle r={14 / zoom} fill={selectionColor} fillOpacity={0.2} />
-                  <circle r={10 / zoom} fill={selectionColor} stroke="#ffffff" strokeWidth={2.5 / zoom} />
-                  <g transform={`translate(0, ${-22 / zoom})`}>
+            {/* Ghost node preview at cursor location */}
+            {!isNearStart && !isNearLastToFlatten && !penMeta.isDraggingHandle && (
+              <g transform={`translate(${targetPoint.x}, ${targetPoint.y})`}>
+                <circle
+                  r={8 / zoom}
+                  fill="#0ea5e9"
+                  fillOpacity={0.2}
+                  stroke="#ffffff"
+                  strokeWidth={1.5 / zoom}
+                  strokeDasharray="3 2"
+                />
+                <circle r={3.5 / zoom} fill="#0284c7" stroke="#ffffff" strokeWidth={1.2 / zoom} />
+                {penMeta.isShiftLocked && (
+                  <g transform={`translate(${14 / zoom}, ${-12 / zoom})`}>
                     <rect
-                      x={-45 / zoom}
-                      y={-10 / zoom}
-                      width={90 / zoom}
-                      height={18 / zoom}
-                      rx={4 / zoom}
-                      fill="#022c22"
-                      stroke="#34d399"
-                      strokeWidth={1 / zoom}
+                      x={0}
+                      y={-8 / zoom}
+                      width={26 / zoom}
+                      height={14 / zoom}
+                      rx={3 / zoom}
+                      fill="#0f172a"
+                      fillOpacity={0.85}
                     />
                     <text
-                      x={0}
-                      y={3 / zoom}
-                      fill="#6ee7b7"
-                      fontSize={9.5 / zoom}
+                      x={13 / zoom}
+                      y={2 / zoom}
+                      fill="#38bdf8"
+                      fontSize={8.5 / zoom}
                       fontWeight="bold"
                       textAnchor="middle"
-                      fontFamily="sans-serif"
+                      fontFamily="monospace"
                     >
-                      クリックで閉じる
+                      45°
                     </text>
                   </g>
+                )}
+              </g>
+            )}
+
+            {/* Last node corner-conversion cue when hovering over an anchor with handleOut */}
+            {isNearLastToFlatten && (
+              <g transform={`translate(${lastNode.x}, ${lastNode.y})`}>
+                <circle r={11 / zoom} fill="#f59e0b" fillOpacity={0.22} stroke="#f59e0b" strokeWidth={1.6 / zoom} />
+                <g transform={`translate(0, ${-20 / zoom})`}>
+                  <rect
+                    x={-52 / zoom}
+                    y={-9 / zoom}
+                    width={104 / zoom}
+                    height={16 / zoom}
+                    rx={4 / zoom}
+                    fill="#451a03"
+                    stroke="#f59e0b"
+                    strokeWidth={1 / zoom}
+                  />
+                  <text
+                    x={0}
+                    y={2.5 / zoom}
+                    fill="#fde68a"
+                    fontSize={8.5 / zoom}
+                    fontWeight="bold"
+                    textAnchor="middle"
+                    fontFamily="sans-serif"
+                  >
+                    クリックで直線(角)に切替
+                  </text>
                 </g>
-              )}
-            </g>
-          );
-        })()}
+              </g>
+            )}
+
+            {/* Near start / Close path indicator badge */}
+            {isNearStart && firstNode && (
+              <g transform={`translate(${firstNode.x}, ${firstNode.y})`}>
+                <circle r={14 / zoom} fill={selectionColor} fillOpacity={0.2} />
+                <circle r={10 / zoom} fill={selectionColor} stroke="#ffffff" strokeWidth={2.5 / zoom} />
+                <g transform={`translate(0, ${-22 / zoom})`}>
+                  <rect
+                    x={-52 / zoom}
+                    y={-10 / zoom}
+                    width={104 / zoom}
+                    height={18 / zoom}
+                    rx={4 / zoom}
+                    fill="#022c22"
+                    stroke="#34d399"
+                    strokeWidth={1 / zoom}
+                  />
+                  <text
+                    x={0}
+                    y={3 / zoom}
+                    fill="#6ee7b7"
+                    fontSize={9 / zoom}
+                    fontWeight="bold"
+                    textAnchor="middle"
+                    fontFamily="sans-serif"
+                  >
+                    {penMeta.isClosingPath
+                      ? 'ドラッグで閉じる曲線調整'
+                      : penMeta.pointerType === 'touch'
+                      ? 'タップで閉じる'
+                      : 'クリックで閉じる'}
+                  </text>
+                </g>
+              </g>
+            )}
+          </g>
+        )}
 
         {/* Real-time Bezier Handle Lines and Anchor Controls for In-Progress Pen Nodes */}
         {activePenContour.nodes.map((node) => {
@@ -187,16 +294,16 @@ export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React
                     x2={node.handleIn.x}
                     y2={node.handleIn.y}
                     stroke="#0284c7"
-                    strokeWidth={1.4 / zoom}
+                    strokeWidth={1.6 / zoom}
                     strokeDasharray="3 2"
                   />
                   <circle
                     cx={node.handleIn.x}
                     cy={node.handleIn.y}
-                    r={3.8 / zoom}
+                    r={4.2 / zoom}
                     fill="#ffffff"
                     stroke="#0284c7"
-                    strokeWidth={1.4 / zoom}
+                    strokeWidth={1.6 / zoom}
                   />
                 </g>
               )}
@@ -208,16 +315,16 @@ export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React
                     x2={node.handleOut.x}
                     y2={node.handleOut.y}
                     stroke="#f59e0b"
-                    strokeWidth={1.4 / zoom}
+                    strokeWidth={1.6 / zoom}
                     strokeDasharray="3 2"
                   />
                   <circle
                     cx={node.handleOut.x}
                     cy={node.handleOut.y}
-                    r={3.8 / zoom}
+                    r={4.2 / zoom}
                     fill="#ffffff"
                     stroke="#f59e0b"
-                    strokeWidth={1.4 / zoom}
+                    strokeWidth={1.6 / zoom}
                   />
                 </g>
               )}
@@ -245,11 +352,11 @@ export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React
                 r={isFirst ? 6.5 / zoom : 5 / zoom}
                 fill={isFirst ? selectionColor : isLast ? '#f59e0b' : '#0284c7'}
               />
-              {/* First node indicator letter */}
-              {isFirst && (
+              {/* First node indicator letter (hidden while close badge is displayed to prevent overlap) */}
+              {isFirst && !isNearStart && (
                 <text
                   x={node.x}
-                  y={node.y - 10 / zoom}
+                  y={node.y - 11 / zoom}
                   fill={selectionColor}
                   fontSize={9.5 / zoom}
                   fontWeight="bold"
