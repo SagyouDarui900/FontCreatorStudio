@@ -9,6 +9,7 @@ import {
   RotateCcw,
   CornerDownLeft,
   Check,
+  Search,
   X,
 } from 'lucide-react';
 import {
@@ -147,6 +148,8 @@ export interface CanvasFloatingOverlaysProps {
   handlePenHudPointerDown?: (e: React.PointerEvent) => void;
   handlePenHudPointerMove?: (e: React.PointerEvent) => void;
   handlePenHudPointerUp?: (e: React.PointerEvent) => void;
+  showTouchLoupe?: boolean;
+  handleToggleTouchLoupe?: () => void;
 }
 
 export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = React.memo(({
@@ -262,6 +265,8 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
   handlePenHudPointerDown,
   handlePenHudPointerMove,
   handlePenHudPointerUp,
+  showTouchLoupe = true,
+  handleToggleTouchLoupe,
 }) => {
   const effectiveTraceSettings: TraceSettings = traceSettings || {
     enabled: false,
@@ -402,6 +407,25 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
               </button>
             )}
 
+            {handleToggleTouchLoupe && (
+              <button
+                type="button"
+                onClick={handleToggleTouchLoupe}
+                aria-pressed={showTouchLoupe}
+                className={`px-2 py-1 rounded text-[11px] font-bold border flex items-center gap-1 cursor-pointer shrink-0 ${
+                  showTouchLoupe
+                    ? 'bg-emerald-600 border-emerald-600 text-white'
+                    : isLight
+                    ? 'bg-stone-100 border-stone-300 text-stone-600 hover:bg-stone-200'
+                    : 'bg-stone-800 border-stone-700 text-stone-300 hover:bg-stone-700'
+                }`}
+                title={`タッチ拡大鏡: 現在 ${showTouchLoupe ? 'ON' : 'OFF'}（タップで切替）`}
+              >
+                <Search className="w-3 h-3 shrink-0" />
+                <span>拡大鏡</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleUndoPenNode}
@@ -463,6 +487,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
 
       {/* Mobile & Tablet Precision Touch Loupe */}
       <CanvasTouchLoupe
+        enabled={showTouchLoupe}
         touchLoupeState={touchLoupeState}
         contours={contours}
         theme={theme}
@@ -495,6 +520,8 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         isZenMode={isZenMode}
         palmRejectionMode={palmRejectionMode}
         handleSetPalmRejectionMode={handleSetPalmRejectionMode}
+        showTouchLoupe={showTouchLoupe}
+        onToggleTouchLoupe={handleToggleTouchLoupe}
         toolMode={toolMode}
         selectedNodeId={selectedNodeId || null}
         selectedNodeIds={selectedNodeIds}

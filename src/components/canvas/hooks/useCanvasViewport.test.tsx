@@ -100,4 +100,52 @@ describe('useCanvasViewport initial layout re-centering', () => {
     container.remove();
     vi.useRealTimers();
   });
+
+  it('does not overwrite early user zoom/pan when mount 60ms/240ms fit timers expire', () => {
+    vi.useFakeTimers();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    let api: ReturnType<typeof useCanvasViewport> | null = null;
+
+    function Harness() {
+      const vp = useCanvasViewport({ upm: 1000, showRulers: true });
+      api = vp;
+      return (
+        <div
+          ref={(el) => {
+            if (el) {
+              el.getBoundingClientRect = () => mockRect as DOMRect;
+            }
+            vp.containerRef.current = el;
+          }}
+        />
+      );
+    }
+
+    act(() => {
+      root.render(<Harness />);
+    });
+
+    act(() => {
+      // User zooms and pans before 60ms/240ms timers expire
+      api!.setZoom(2.2);
+      api!.setPan({ x: 310, y: 140 });
+    });
+
+    act(() => {
+      vi.runAllTimers();
+    });
+
+    expect(api!.zoom).toBe(2.2);
+    expect(api!.pan).toEqual({ x: 310, y: 140 });
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+    vi.useRealTimers();
+  });
 });
+

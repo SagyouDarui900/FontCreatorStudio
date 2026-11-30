@@ -12,6 +12,7 @@ export interface CursorReticleOverlayProps {
   brushWidth: number;
   eraserMode: 'stroke' | 'cut' | 'all' | 'node';
   eraserSize: number;
+  eraserStraightMode?: boolean;
 }
 
 export const CursorReticleOverlay: React.FC<CursorReticleOverlayProps> = React.memo(({
@@ -24,6 +25,7 @@ export const CursorReticleOverlay: React.FC<CursorReticleOverlayProps> = React.m
   brushWidth,
   eraserMode,
   eraserSize,
+  eraserStraightMode = false,
 }) => {
   // M6: keep the reticle ring and ticks a constant screen size during pinch zoom.
   const zoom = useLiveViewportZoom();
@@ -406,6 +408,47 @@ export const CursorReticleOverlay: React.FC<CursorReticleOverlayProps> = React.m
                 strokeWidth={1.8 / zoom}
                 strokeDasharray={`${4 / zoom} ${3 / zoom}`}
               />
+              {/* Precision crosshair ticks for straight cut mode */}
+              {eraserMode === 'cut' && eraserStraightMode && (
+                <>
+                  <line
+                    x1={-eraserSize / 2 - 7 / zoom}
+                    y1={0}
+                    x2={eraserSize / 2 + 7 / zoom}
+                    y2={0}
+                    stroke="#ffffff"
+                    strokeWidth={2.4 / zoom}
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1={-eraserSize / 2 - 7 / zoom}
+                    y1={0}
+                    x2={eraserSize / 2 + 7 / zoom}
+                    y2={0}
+                    stroke="#e11d48"
+                    strokeWidth={1.2 / zoom}
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1={0}
+                    y1={-eraserSize / 2 - 7 / zoom}
+                    x2={0}
+                    y2={eraserSize / 2 + 7 / zoom}
+                    stroke="#ffffff"
+                    strokeWidth={2.4 / zoom}
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1={0}
+                    y1={-eraserSize / 2 - 7 / zoom}
+                    x2={0}
+                    y2={eraserSize / 2 + 7 / zoom}
+                    stroke="#e11d48"
+                    strokeWidth={1.2 / zoom}
+                    strokeLinecap="round"
+                  />
+                </>
+              )}
               {/* Center point */}
               <circle
                 cx={0}

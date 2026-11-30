@@ -78,6 +78,7 @@ describe('MobileAuxMenuDrawer & mobile native scroll behavior', () => {
     document.body.appendChild(host);
     const root = createRoot(host);
 
+    const onToggleTouchLoupe = vi.fn();
     act(() => {
       root.render(
         <MobileAuxMenuDrawer
@@ -93,6 +94,8 @@ describe('MobileAuxMenuDrawer & mobile native scroll behavior', () => {
           showCanvasToast={vi.fn()}
           palmRejectionMode="auto"
           handleSetPalmRejectionMode={vi.fn()}
+          showTouchLoupe={true}
+          onToggleTouchLoupe={onToggleTouchLoupe}
           toolMode="brush"
           selectedNodeId={null}
           selectedContourId={null}
@@ -133,11 +136,21 @@ describe('MobileAuxMenuDrawer & mobile native scroll behavior', () => {
     expect(scrollBody?.className).toContain('touch-pan-y');
 
     // Grid / guide settings live only in the toolbar grid menu now:
-    // the aux menu must not duplicate them, but keeps palm rejection.
+    // the aux menu must not duplicate them, but keeps palm rejection and touch loupe.
     expect(dialog?.textContent).not.toContain('方眼グリッドサイズ');
     expect(dialog?.textContent).not.toContain('照準ポインター');
     expect(dialog?.textContent).not.toContain('スナップ吸着');
     expect(dialog?.textContent).toContain('手のひら誤作図防止');
+    expect(dialog?.textContent).toContain('タッチ拡大鏡（ルーペ）: ON');
+
+    const loupeBtn = Array.from(dialog?.querySelectorAll('button') || []).find((b) =>
+      b.textContent?.includes('タッチ拡大鏡（ルーペ）')
+    );
+    expect(loupeBtn).toBeTruthy();
+    act(() => {
+      loupeBtn!.click();
+    });
+    expect(onToggleTouchLoupe).toHaveBeenCalledTimes(1);
 
     act(() => {
       root.unmount();

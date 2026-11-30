@@ -63,8 +63,12 @@ export interface CanvasSubToolbarProps {
   handleFinishPenContour?: (closed: boolean) => void;
   handleUndoPenNode?: () => void;
   handleResetPenContour?: () => void;
+  showTouchLoupe?: boolean;
+  handleToggleTouchLoupe?: () => void;
   eraserMode: 'stroke' | 'cut' | 'node';
   setEraserMode: (mode: 'stroke' | 'cut' | 'node') => void;
+  eraserStraightMode?: boolean;
+  setEraserStraightMode?: React.Dispatch<React.SetStateAction<boolean>>;
   eraserSize: number;
   setEraserSize: React.Dispatch<React.SetStateAction<number>>;
   isShapeTool: boolean;

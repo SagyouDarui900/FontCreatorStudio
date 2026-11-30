@@ -188,6 +188,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     showSubToolbar,
     setShowSubToolbar,
     handleToggleSubToolbar,
+    showTouchLoupe,
+    setShowTouchLoupe,
     autoSmoothBrush,
     setAutoSmoothBrush,
     autoUnionBrush,
@@ -279,6 +281,51 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
 
   // Dragging metrics guide lines
   const [draggingMetric, setDraggingMetric] = useState<'lsb' | 'rsb' | null>(null);
+
+  // Local 60fps drag preview buffer so live node/transform drags don't force
+  // whole-app ProjectContext re-renders on every animation frame.
+  const [dragPreviewContours, setDragPreviewContours] = useState<PathContour[] | null>(null);
+  const dragPreviewContoursRef = useRef<PathContour[] | null>(null);
+  const isTransformSessionActiveRef = useRef<boolean>(false);
+  const activeNodeDragSessionRef = useRef<React.MutableRefObject<import('../hooks/useNodeEditing').NodeDragSession | null> | null>(null);
+
+  useEffect(() => {
+    dragPreviewContoursRef.current = null;
+    setDragPreviewContours(null);
+    isTransformSessionActiveRef.current = false;
+  }, [selectedUnicode]);
+
+  const handleNodeDragChangeContours = useCallback(
+    (nextContours: PathContour[], options?: { skipHistory?: boolean }) => {
+      if (options?.skipHistory && activeNodeDragSessionRef.current?.current) {
+        dragPreviewContoursRef.current = nextContours;
+        contoursRef.current = nextContours;
+        setDragPreviewContours(nextContours);
+        return;
+      }
+      dragPreviewContoursRef.current = null;
+      setDragPreviewContours(null);
+      contoursRef.current = nextContours;
+      onChangeContoursRef.current(nextContours, options);
+    },
+    []
+  );
+
+  const handleTransformChangeContours = useCallback(
+    (nextContours: PathContour[], options?: { skipHistory?: boolean }) => {
+      if (options?.skipHistory && isTransformSessionActiveRef.current) {
+        dragPreviewContoursRef.current = nextContours;
+        contoursRef.current = nextContours;
+        setDragPreviewContours(nextContours);
+        return;
+      }
+      dragPreviewContoursRef.current = null;
+      setDragPreviewContours(null);
+      contoursRef.current = nextContours;
+      onChangeContoursRef.current(nextContours, options);
+    },
+    []
+  );
 
   // Spacebar Hand/Pan navigation state
   const [isSpacePressed, setIsSpacePressed] = useState<boolean>(false);
@@ -437,8 +484,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     handleNodePointerDownOnCanvas,
     handleInsertNodeOnContour,
     handleNodeDragMove,
-    handleNodeDragEnd,
-    handleNodeDragCancel,
+    handleNodeDragEnd: rawHandleNodeDragEnd,
+    handleNodeDragCancel: rawHandleNodeDragCancel,
     handleToggleNodeType,
     handleAddNodeToSelected,
     handleDeleteSelectedNode,
@@ -447,9 +494,10 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   } = useNodeEditing({
     toolMode,
     zoom,
+    zoomRef,
     contours,
     contoursRef,
-    onChangeContours,
+    onChangeContours: handleNodeDragChangeContours,
     onCommitHistory,
     onDiscardLastHistory,
     screenToCanvas,
@@ -460,7 +508,39 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     onDeleteSelectedContour: () => handleDeleteSelectedRef.current(),
     setActiveSnapGuides,
     isGlyphLocked,
+    showTouchLoupe,
   });
+
+  activeNodeDragSessionRef.current = nodeDragSessionRef;
+
+  const handleNodeDragEnd = useCallback((): boolean => {
+    const ended = rawHandleNodeDragEnd();
+    if (dragPreviewContoursRef.current) {
+      const committed = dragPreviewContoursRef.current;
+      dragPreviewContoursRef.current = null;
+      setDragPreviewContours(null);
+      contoursRef.current = committed;
+      onChangeContoursRef.current(committed, { skipHistory: true });
+    }
+    return ended;
+  }, [rawHandleNodeDragEnd]);
+
+  const handleNodeDragCancel = useCallback((): boolean => {
+    dragPreviewContoursRef.current = null;
+    setDragPreviewContours(null);
+    return rawHandleNodeDragCancel();
+  }, [rawHandleNodeDragCancel]);
+
+  const handleToggleTouchLoupe = useCallback(() => {
+    setShowTouchLoupe((prev) => {
+      const next = !prev;
+      if (!next) {
+        setTouchLoupeState((loupePrev) => (loupePrev.visible ? { ...loupePrev, visible: false } : loupePrev));
+      }
+      showCanvasToast(next ? '拡大鏡（ルーペ）をONにしました' : '拡大鏡（ルーペ）をOFFにしました');
+      return next;
+    });
+  }, [setShowTouchLoupe, setTouchLoupeState, showCanvasToast]);
 
   // ---------------- PEN TOOL HOOK ----------------
   const {
@@ -513,10 +593,13 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setEraserSize,
     eraserMode,
     setEraserMode,
+    eraserStraightMode,
+    setEraserStraightMode,
     isErasingRef,
     lastErasePosRef,
     eraserStrokePointsRef,
     activeEraserPathRef,
+    activeEraserGuideRef,
     activeEraserSvgDRef,
     resetEraserVisuals,
     handleEraserPointerDown,
@@ -576,17 +659,17 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     transformSession,
     setTransformSession,
     rotateDisplayAngle,
-    handleTransformPointerDown,
+    handleTransformPointerDown: rawHandleTransformPointerDown,
     handleTransformPointerMove,
-    handleTransformPointerUp,
-    cancelTransformSession,
+    handleTransformPointerUp: rawHandleTransformPointerUp,
+    cancelTransformSession: rawCancelTransformSession,
     pendingTransformContoursRef,
   } = useTransformSession({
     contours,
     contoursRef,
     selectedContourIds,
     screenToCanvas,
-    onChangeContours,
+    onChangeContours: handleTransformChangeContours,
     onCommitHistory,
     onDiscardLastHistory,
     gridSettings,
@@ -597,6 +680,42 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     isGlyphLocked,
     showCanvasToast,
   });
+
+  const handleTransformPointerDown = useCallback(
+    (
+      e: React.PointerEvent,
+      handle: import('./canvas/hooks/useTransformSession').TransformHandleType,
+      overrideTargetIds?: string[]
+    ) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const targets = overrideTargetIds || selectedContourIds;
+      if (!isGlyphLocked && targets.length > 0) {
+        isTransformSessionActiveRef.current = true;
+      }
+      rawHandleTransformPointerDown(e, handle, overrideTargetIds);
+    },
+    [rawHandleTransformPointerDown, isGlyphLocked, selectedContourIds]
+  );
+
+  const handleTransformPointerUp = useCallback((): boolean => {
+    isTransformSessionActiveRef.current = false;
+    const ended = rawHandleTransformPointerUp();
+    if (dragPreviewContoursRef.current) {
+      const committed = dragPreviewContoursRef.current;
+      dragPreviewContoursRef.current = null;
+      setDragPreviewContours(null);
+      contoursRef.current = committed;
+      onChangeContoursRef.current(committed, { skipHistory: true });
+    }
+    return ended;
+  }, [rawHandleTransformPointerUp]);
+
+  const cancelTransformSession = useCallback(() => {
+    isTransformSessionActiveRef.current = false;
+    dragPreviewContoursRef.current = null;
+    setDragPreviewContours(null);
+    rawCancelTransformSession();
+  }, [rawCancelTransformSession]);
 
   const {
     handleDrawRulerAsStroke,
@@ -685,7 +804,11 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
 
   // Keep selection state strictly in-sync with current contours
   useEffect(() => {
-    contoursRef.current = contours;
+    if (!nodeDragSessionRef.current && !isTransformSessionActiveRef.current) {
+      dragPreviewContoursRef.current = null;
+      setDragPreviewContours(null);
+    }
+    contoursRef.current = dragPreviewContoursRef.current ?? contours;
     if (!contours || contours.length === 0) {
       if (activeBrushPathRef.current) {
         activeBrushPathRef.current.setAttribute('d', '');
@@ -774,9 +897,10 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
       }
 
       const pos = screenToCanvas(e.clientX, e.clientY);
+      const liveZoom = zoomRef.current || zoom || 1;
 
       if (toolMode === 'node') {
-        const nodeRadius = 16 / (zoom || 1);
+        const nodeRadius = 16 / liveZoom;
         for (let ci = contours.length - 1; ci >= 0; ci--) {
           const contour = contours[ci];
           for (let ni = contour.nodes.length - 1; ni >= 0; ni--) {
@@ -798,7 +922,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
         }
       }
 
-      const hitId = hitTestContours(contours, pos, Math.max(6, 10 / zoom));
+      const hitId = hitTestContours(contours, pos, Math.max(6, 10 / liveZoom));
       if (hitId) {
         const keptContourIds =
           selectedContourIds.length > 1 && selectedContourIds.includes(hitId)
@@ -918,6 +1042,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     marqueeSelection,
     setMarqueeSelection,
     setTouchLoupeState,
+    showTouchLoupe,
     lsb,
     advanceWidth,
     onChangeLsb,
@@ -1327,6 +1452,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     onSelectionChange(next);
   }, [selectedContourIds, selectedNodeId, selectedHandleType, onSelectionChange]);
 
+  const stageContours = dragPreviewContours ?? contours;
+
   return (
     <div className={`w-full h-full flex flex-col min-h-0 relative overflow-hidden select-none ${themeClasses.canvasOuterBg} ${isAnyModalOpen ? 'pointer-events-none' : ''}`}>
       {/* Universal Docked Sub-Toolbar */}
@@ -1383,8 +1510,12 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
         handleFinishPenContour={handleFinishPenContour}
         handleUndoPenNode={handleUndoPenNode}
         handleResetPenContour={handleResetPenContour}
+        showTouchLoupe={showTouchLoupe}
+        handleToggleTouchLoupe={handleToggleTouchLoupe}
         eraserMode={eraserMode}
         setEraserMode={setEraserMode}
+        eraserStraightMode={eraserStraightMode}
+        setEraserStraightMode={setEraserStraightMode}
         eraserSize={eraserSize}
         setEraserSize={setEraserSize}
         isShapeTool={isShapeTool}
@@ -1518,7 +1649,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           handleDrawRulerAsStroke={handleDrawRulerAsStroke}
           handleConvertRulerToGuideline={handleConvertRulerToGuideline}
           setRulerMeasurement={setRulerMeasurement}
-          contours={contours}
+          contours={stageContours}
           contoursRef={contoursRef}
           isOutlineMode={isOutlineMode}
           selectedContourIds={selectedContourIds}
@@ -1540,11 +1671,13 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           marqueeSelection={marqueeSelection}
           activeBrushPathRef={activeBrushPathRef}
           activeEraserPathRef={activeEraserPathRef}
+          activeEraserGuideRef={activeEraserGuideRef}
           eraserSize={eraserSize}
           activeShapeContours={activeShapeContours}
           rotateDisplayAngle={rotateDisplayAngle}
           showNodes={showNodes}
           eraserMode={eraserMode}
+          eraserStraightMode={eraserStraightMode}
           nodeStyle={nodeStyle}
           startNodeOrHandleDrag={startNodeOrHandleDrag}
           handleToggleNodeType={handleToggleNodeType}
@@ -1580,7 +1713,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           onSetToolMode={onSetToolMode}
           showCanvasToast={showCanvasToast}
           touchLoupeState={touchLoupeState}
-          contours={contours}
+          contours={stageContours}
           isOutlineMode={isOutlineMode}
           canvasToast={canvasToast}
           selectedNodeId={selectedNodeId}
@@ -1672,6 +1805,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           handlePenHudPointerDown={handlePenHudPointerDown}
           handlePenHudPointerMove={handlePenHudPointerMove}
           handlePenHudPointerUp={handlePenHudPointerUp}
+          showTouchLoupe={showTouchLoupe}
+          handleToggleTouchLoupe={handleToggleTouchLoupe}
         />
 
         {/* Canvas Right-Click Context Menu */}

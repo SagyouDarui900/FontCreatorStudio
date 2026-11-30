@@ -17,10 +17,13 @@ import {
 } from "./bounds";
 import { rdpSimplify } from "../imageVectorizer";
 
+const round1 = (v: number) => Math.round(v * 10) / 10;
+
 export function subtractEraserStrokeFromClosedContours(
   contours: PathContour[],
   strokePoints: Point[],
-  radius: number
+  radius: number,
+  capStyle: 'round' | 'butt' = 'round'
 ): PathContour[] {
   if (!contours || contours.length === 0 || !strokePoints || strokePoints.length === 0) {
     return contours || [];
@@ -84,8 +87,8 @@ export function subtractEraserStrokeFromClosedContours(
   ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = radius * 2;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+  ctx.lineCap = capStyle;
+  ctx.lineJoin = capStyle === 'butt' ? 'miter' : 'round';
 
   if (strokePoints.length === 1) {
     const p = strokePoints[0];
@@ -100,10 +103,12 @@ export function subtractEraserStrokeFromClosedContours(
     }
     ctx.stroke();
 
-    for (let i = 0; i < strokePoints.length; i++) {
-      ctx.beginPath();
-      ctx.arc(strokePoints[i].x, strokePoints[i].y, radius, 0, Math.PI * 2);
-      ctx.fill();
+    if (capStyle === 'round') {
+      for (let i = 0; i < strokePoints.length; i++) {
+        ctx.beginPath();
+        ctx.arc(strokePoints[i].x, strokePoints[i].y, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
@@ -218,8 +223,8 @@ export function subtractEraserStrokeFromClosedContours(
 
   const transformedLoops = loops.map((loop) =>
     loop.map((p) => ({
-      x: Math.round(minX + p.x / scale),
-      y: Math.round(minY + p.y / scale),
+      x: round1(minX + p.x / scale),
+      y: round1(minY + p.y / scale),
     }))
   );
 
@@ -286,8 +291,8 @@ export function subtractEraserStrokeFromClosedContours(
           x: curr.x,
           y: curr.y,
           type: 'smooth',
-          handleIn: { x: Math.round(curr.x - hx), y: Math.round(curr.y - hy) },
-          handleOut: { x: Math.round(curr.x + hx), y: Math.round(curr.y + hy) },
+          handleIn: { x: round1(curr.x - hx), y: round1(curr.y - hy) },
+          handleOut: { x: round1(curr.x + hx), y: round1(curr.y + hy) },
         });
       }
     }
@@ -321,7 +326,7 @@ export function subtractEraserFromClosedContour(
   return subtractEraserFromClosedContours([contour], point, radius, prevPoint);
 }
 
-const round1 = (v: number) => Math.round(v * 10) / 10;
+
 
 function lerpPoint(a: Point, b: Point, t: number): Point {
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
@@ -599,7 +604,8 @@ export function sliceOpenContourWithEraser(
 export function subtractEraserStrokeFromContours(
   contours: PathContour[],
   strokePoints: Point[],
-  radius: number
+  radius: number,
+  capStyle: 'round' | 'butt' = 'round'
 ): PathContour[] {
   if (!contours || contours.length === 0 || !strokePoints || strokePoints.length === 0) {
     return contours || [];
@@ -639,10 +645,10 @@ export function subtractEraserStrokeFromContours(
   let newClosed: PathContour[] = [];
   if (hitClosedContours.length > 0) {
     try {
-      newClosed = subtractEraserStrokeVector(hitClosedContours, strokePoints, radius);
+      newClosed = subtractEraserStrokeVector(hitClosedContours, strokePoints, radius, capStyle);
     } catch (err) {
       console.warn('Vector eraser subtraction encountered an error, falling back to bitmap carve:', err);
-      newClosed = subtractEraserStrokeFromClosedContours(hitClosedContours, strokePoints, radius);
+      newClosed = subtractEraserStrokeFromClosedContours(hitClosedContours, strokePoints, radius, capStyle);
     }
   }
 

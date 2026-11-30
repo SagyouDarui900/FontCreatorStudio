@@ -131,10 +131,13 @@ export const GlyphGridCard = memo(
         role="button"
         tabIndex={0}
         aria-pressed={isSelected}
-        onClick={() => {
+        onClick={(e) => {
           if (longPressTriggeredRef.current) {
             longPressTriggeredRef.current = false;
             return;
+          }
+          if (e.detail > 0) {
+            e.currentTarget.blur();
           }
           onSelectGlyph(item.code, item.char);
         }}

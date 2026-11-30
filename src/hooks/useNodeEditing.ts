@@ -9,8 +9,9 @@ import {
   CustomGuideline,
 } from '../types';
 import { generateId } from '../utils/path/id';
-import { toggleNodeType, insertNodeOnContourAtPoint } from '../utils/path/stroke';
+import { toggleNodeType, insertNodeOnContourAtPoint, splitCubicBezier } from '../utils/path/stroke';
 import { snapSinglePoint } from '../utils/snap';
+import { getLiveViewport } from '../components/canvas/viewportStore';
 
 export interface NodeDragSession {
   contourId: string;
@@ -43,6 +44,7 @@ function buildInitialContoursMap(
 export interface UseNodeEditingOptions {
   toolMode: ToolMode;
   zoom: number;
+  zoomRef?: React.MutableRefObject<number>;
   contours: PathContour[];
   contoursRef: React.MutableRefObject<PathContour[]>;
   onChangeContours: (contours: PathContour[], options?: { skipHistory?: boolean }) => void;
@@ -67,6 +69,7 @@ export interface UseNodeEditingOptions {
   onDeleteSelectedContour?: () => void;
   setActiveSnapGuides?: React.Dispatch<React.SetStateAction<SnapGuideLine[]>>;
   isGlyphLocked?: boolean;
+  showTouchLoupe?: boolean;
 }
 
 export interface UseNodeEditingReturn {
@@ -127,6 +130,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
   const {
     toolMode,
     zoom,
+    zoomRef,
     contours,
     contoursRef,
     onChangeContours,
@@ -140,6 +144,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
     onDeleteSelectedContour,
     setActiveSnapGuides,
     isGlyphLocked = false,
+    showTouchLoupe = true,
   } = options;
 
   // Selection & Node Editing State
@@ -311,8 +316,9 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
 
       let foundNode = false;
       const isTouchMode = e.pointerType === 'touch';
-      const handleHitDist = isTouchMode ? Math.max(30 / zoom, 24) : 16 / zoom;
-      const nodeHitDist = isTouchMode ? Math.max(32 / zoom, 26) : 18 / zoom;
+      const liveZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
+      const handleHitDist = isTouchMode ? Math.max(30 / liveZoom, 24) : 16 / liveZoom;
+      const nodeHitDist = isTouchMode ? Math.max(32 / liveZoom, 26) : 18 / liveZoom;
 
       const liveContours = contoursRef.current || contours;
       for (const contour of liveContours) {
@@ -430,7 +436,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       setSelectedHandleType(null);
       return false;
     },
-    [toolMode, zoom, contours, contoursRef, selectedNodeIds, setSelectedContourId, isGlyphLocked, showCanvasToast]
+    [toolMode, zoom, zoomRef, contours, contoursRef, selectedNodeIds, setSelectedContourId, isGlyphLocked, showCanvasToast]
   );
 
   // Insert node on contour at point (node tool click on stroke)
@@ -446,7 +452,8 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       const clickPos = screenToCanvas(e.clientX, e.clientY);
       const liveContours = contoursRef.current || contours;
       const liveContour = liveContours.find((c) => c.id === contour.id) || contour;
-      const insertHitDist = e.pointerType === 'touch' ? Math.max(28 / zoom, 22) : 16 / zoom;
+      const liveZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
+      const insertHitDist = e.pointerType === 'touch' ? Math.max(28 / liveZoom, 22) : 16 / liveZoom;
       const insertResult = insertNodeOnContourAtPoint(liveContour, clickPos, insertHitDist);
       if (insertResult) {
         const newContours = liveContours.map((c) => (c.id === contour.id ? insertResult.updatedContour : c));
@@ -486,7 +493,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       setSelectedContourIds([contour.id]);
       return false;
     },
-    [toolMode, isGlyphLocked, screenToCanvas, zoom, contours, contoursRef, onChangeContours, setSelectedContourId, setSelectedNodeId, onCommitHistory, showCanvasToast]
+    [toolMode, isGlyphLocked, screenToCanvas, zoom, zoomRef, contours, contoursRef, onChangeContours, setSelectedContourId, setSelectedNodeId, onCommitHistory, showCanvasToast]
   );
 
   // Synchronous ref-accelerated 0ms latency node and handle dragging
@@ -515,7 +522,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       const currentContours: PathContour[] = (contoursRef.current as PathContour[]) || contours;
       let snapPos = pos;
 
-      if (e.pointerType === 'touch') {
+      if (showTouchLoupe && e.pointerType === 'touch') {
         setTouchLoupeState({
           visible: true,
           screenX: e.clientX,
@@ -528,7 +535,8 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
         const otherContours = currentContours.filter((c) => c.id !== activeContourId);
         const activeContour = currentContours.find((c) => c.id === activeContourId);
         const currentContourNodes = activeContour ? activeContour.nodes : undefined;
-        const snapThreshold = Math.max(7, Math.round(12 / (zoom || 1)));
+        const liveZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
+        const snapThreshold = Math.max(7, Math.round(12 / liveZoom));
         const snapResult = snapSinglePoint(
           pos,
           otherContours,
@@ -700,12 +708,14 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       gridSettings,
       contours,
       zoom,
+      zoomRef,
       snapMetrics,
       customGuidelines,
       contoursRef,
       onChangeContours,
       onCommitHistory,
       setActiveSnapGuides,
+      showTouchLoupe,
     ]
   );
 
@@ -842,12 +852,12 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
                   const angle = Math.atan2(next.y - prev.y, next.x - prev.x);
                   const hLen = Math.min(45, Math.hypot(next.x - prev.x, next.y - prev.y) * 0.25);
                   handleOut = {
-                    x: Math.round(node.x + Math.cos(angle) * hLen),
-                    y: Math.round(node.y + Math.sin(angle) * hLen),
+                    x: roundTenth(node.x + Math.cos(angle) * hLen),
+                    y: roundTenth(node.y + Math.sin(angle) * hLen),
                   };
                   handleIn = {
-                    x: Math.round(node.x - Math.cos(angle) * hLen),
-                    y: Math.round(node.y - Math.sin(angle) * hLen),
+                    x: roundTenth(node.x - Math.cos(angle) * hLen),
+                    y: roundTenth(node.y - Math.sin(angle) * hLen),
                   };
                 } else if (prev || next) {
                   // Open contour endpoint: generate only the handle on the
@@ -859,8 +869,8 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
                     Math.hypot(other.x - node.x, other.y - node.y) * 0.25
                   );
                   const handle = {
-                    x: Math.round(node.x + Math.cos(angle) * hLen),
-                    y: Math.round(node.y + Math.sin(angle) * hLen),
+                    x: roundTenth(node.x + Math.cos(angle) * hLen),
+                    y: roundTenth(node.y + Math.sin(angle) * hLen),
                   };
                   if (prev) handleIn = handle;
                   else handleOut = handle;
@@ -918,15 +928,41 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
     const nextIdx = target.closed ? (idx + 1) % target.nodes.length : idx + 1;
     const n1 = target.nodes[idx];
     const n2 = target.nodes[nextIdx];
-
-    const newNode: BezierNode = {
-      id: generateId(),
-      x: Math.round((n1.x + n2.x) / 2),
-      y: Math.round((n1.y + n2.y) / 2),
-      type: n1.type || 'smooth',
-    };
-
     const newNodes = [...target.nodes];
+    let newNode: BezierNode;
+
+    if (n1.handleOut || n2.handleIn) {
+      const p0 = { x: n1.x, y: n1.y };
+      const p1 = n1.handleOut ? { x: n1.handleOut.x, y: n1.handleOut.y } : p0;
+      const p3 = { x: n2.x, y: n2.y };
+      const p2 = n2.handleIn ? { x: n2.handleIn.x, y: n2.handleIn.y } : p3;
+      const split = splitCubicBezier(p0, p1, p2, p3, 0.5);
+
+      newNodes[idx] = {
+        ...n1,
+        handleOut: { x: roundTenth(split.left.p1.x), y: roundTenth(split.left.p1.y) },
+      };
+      newNodes[nextIdx] = {
+        ...n2,
+        handleIn: { x: roundTenth(split.right.p2.x), y: roundTenth(split.right.p2.y) },
+      };
+      newNode = {
+        id: generateId(),
+        x: roundTenth(split.left.p3.x),
+        y: roundTenth(split.left.p3.y),
+        handleIn: { x: roundTenth(split.left.p2.x), y: roundTenth(split.left.p2.y) },
+        handleOut: { x: roundTenth(split.right.p1.x), y: roundTenth(split.right.p1.y) },
+        type: 'smooth',
+      };
+    } else {
+      newNode = {
+        id: generateId(),
+        x: roundTenth((n1.x + n2.x) / 2),
+        y: roundTenth((n1.y + n2.y) / 2),
+        type: 'corner',
+      };
+    }
+
     newNodes.splice(idx + 1, 0, newNode);
     const updated = { ...target, nodes: newNodes };
     const nextContours = liveContours.map((c) => (c.id === selectedContourId ? updated : c));

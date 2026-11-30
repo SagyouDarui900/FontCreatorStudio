@@ -22,6 +22,9 @@ export const STORAGE_KEYS = {
     primary: 'fcs_show_subtoolbar',
     legacy: ['mojisaku_show_subtoolbar'],
   },
+  SHOW_TOUCH_LOUPE: {
+    primary: 'fcs_show_touch_loupe',
+  },
   AUTO_UNION_BRUSH: {
     primary: 'fcs_auto_union_brush',
     legacy: ['fontforge_auto_union_brush'],

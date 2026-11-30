@@ -65,10 +65,12 @@ function NodeEditingHarness({
   store,
   initialContours,
   spies,
+  zoomRef,
 }: {
   store: { current: any };
   initialContours: PathContour[];
   spies: { onCommitHistory: any; onDiscardLastHistory: any };
+  zoomRef?: React.MutableRefObject<number>;
 }) {
   const [contours, setContours] = React.useState<PathContour[]>(initialContours);
   const contoursRef = React.useRef<PathContour[]>(contours);
@@ -78,6 +80,7 @@ function NodeEditingHarness({
   const api = useNodeEditing({
     toolMode: 'node',
     zoom: 1,
+    zoomRef,
     contours,
     contoursRef,
     onChangeContours: (next) => setContours(next as PathContour[]),
@@ -93,7 +96,7 @@ function NodeEditingHarness({
   return null;
 }
 
-function renderNodeEditing(initialContours: PathContour[]) {
+function renderNodeEditing(initialContours: PathContour[], zoomRef?: React.MutableRefObject<number>) {
   const store: { current: any; contours?: PathContour[] } = { current: null };
   const spies = {
     onCommitHistory: vi.fn(),
@@ -103,7 +106,7 @@ function renderNodeEditing(initialContours: PathContour[]) {
   document.body.appendChild(container);
   const root = createRoot(container);
   act(() => {
-    root.render(<NodeEditingHarness store={store} initialContours={initialContours} spies={spies} />);
+    root.render(<NodeEditingHarness store={store} initialContours={initialContours} spies={spies} zoomRef={zoomRef} />);
   });
   const cleanup = () => {
     act(() => {
@@ -386,4 +389,58 @@ describe('useNodeEditing (Round 3)', () => {
       cleanup();
     }
   });
+
+  it('splits a curved Bezier segment accurately at t=0.5 in handleAddNodeToSelected without flattening the curve', () => {
+    const curved: PathContour = {
+      id: 'c1',
+      closed: true,
+      nodes: [
+        { id: 'n1', x: 100, y: 100, handleOut: { x: 100, y: 200 }, type: 'smooth' },
+        { id: 'n2', x: 200, y: 100, handleIn: { x: 200, y: 200 }, type: 'smooth' },
+        node('n3', 200, 300),
+      ],
+    };
+    const { store, cleanup } = renderNodeEditing([curved]);
+    try {
+      act(() => {
+        store.current.setSelectedContourIds(['c1']);
+        store.current.setSelectedNodeIds(['n1']);
+      });
+      act(() => {
+        store.current.handleAddNodeToSelected();
+      });
+
+      const nodes = store.contours![0].nodes;
+      expect(nodes).toHaveLength(4);
+      // Cubic midpoint for (100,100)-(100,200)-(200,200)-(200,100) at t=0.5 is (150, 175)
+      expect(nodes[1].x).toBe(150);
+      expect(nodes[1].y).toBe(175);
+      expect(nodes[1].handleIn).toEqual({ x: 125, y: 175 });
+      expect(nodes[1].handleOut).toEqual({ x: 175, y: 175 });
+      expect(nodes[0].handleOut).toEqual({ x: 100, y: 150 });
+      expect(nodes[2].handleIn).toEqual({ x: 200, y: 150 });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('uses zoomRef live zoom for node hit thresholds before React zoom prop updates', () => {
+    const zoomRef = { current: 4 };
+    const { store, cleanup } = renderNodeEditing([rectContour()], zoomRef);
+    try {
+      // At zoom=1 threshold is 18px, so clicking 10px away from (100,100) hits;
+      // at live zoomRef=4 threshold is 18/4 = 4.5px, so clicking 10px away must miss.
+      let hit = true;
+      act(() => {
+        hit = store.current.handleNodePointerDownOnCanvas(
+          { x: 110, y: 100 },
+          fakePointerEvent({ clientX: 110, clientY: 100 })
+        );
+      });
+      expect(hit).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
 });
+

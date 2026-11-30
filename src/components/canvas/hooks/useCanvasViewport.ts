@@ -20,6 +20,7 @@ export function useCanvasViewport({ upm, showRulers = true }: UseCanvasViewportO
   const [isPanning, setIsPanning] = useState<boolean>(false);
   const panStartRef = useRef<Point>({ x: 0, y: 0 });
   const hasUserAdjustedRef = useRef<boolean>(false);
+  const lastAutoFitViewportRef = useRef<{ zoom: number; pan: Point } | null>(null);
 
   const setZoom: React.Dispatch<React.SetStateAction<number>> = useCallback((value) => {
     hasUserAdjustedRef.current = true;
@@ -168,6 +169,7 @@ export function useCanvasViewport({ upm, showRulers = true }: UseCanvasViewportO
       };
       zoomRef.current = clampedZoom;
       panRef.current = nextPan;
+      lastAutoFitViewportRef.current = { zoom: clampedZoom, pan: nextPan };
       setLiveViewport(clampedZoom, nextPan);
       setZoomState((prev) => (prev === clampedZoom ? prev : clampedZoom));
       setPanState((prev) => (prev.x === nextPan.x && prev.y === nextPan.y ? prev : nextPan));
@@ -273,17 +275,34 @@ export function useCanvasViewport({ upm, showRulers = true }: UseCanvasViewportO
     }
   }, [upm, resetView]);
 
-  // Auto-fit on initial mount with rAF and timeouts to handle iframe layout delays
+  // Auto-fit on initial mount with rAF and timeouts to handle iframe layout delays,
+  // without overwriting early user zoom/pan adjustments.
   useEffect(() => {
-    resetView('fit');
-    const rafId = requestAnimationFrame(() => {
+    const shouldAutoFitOnMount = () => {
+      if (hasUserAdjustedRef.current) return false;
+      const lastFit = lastAutoFitViewportRef.current;
+      if (
+        lastFit &&
+        (Math.abs(zoomRef.current - lastFit.zoom) > 1e-4 ||
+          Math.abs(panRef.current.x - lastFit.pan.x) > 0.5 ||
+          Math.abs(panRef.current.y - lastFit.pan.y) > 0.5)
+      ) {
+        return false;
+      }
+      return true;
+    };
+
+    if (shouldAutoFitOnMount()) {
       resetView('fit');
+    }
+    const rafId = requestAnimationFrame(() => {
+      if (shouldAutoFitOnMount()) resetView('fit');
     });
     const t1 = setTimeout(() => {
-      resetView('fit');
+      if (shouldAutoFitOnMount()) resetView('fit');
     }, 60);
     const t2 = setTimeout(() => {
-      resetView('fit');
+      if (shouldAutoFitOnMount()) resetView('fit');
     }, 240);
     return () => {
       cancelAnimationFrame(rafId);

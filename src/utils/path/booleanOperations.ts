@@ -661,10 +661,11 @@ export function unionContours(
       }
     }
 
+    const round1 = (v: number) => Math.round(v * 10) / 10;
     const transformedLoops = loops.map((loop) =>
       loop.map((p) => ({
-        x: Math.round(minX + p.x / scale),
-        y: Math.round(minY + p.y / scale),
+        x: round1(minX + p.x / scale),
+        y: round1(minY + p.y / scale),
       }))
     );
 
@@ -737,8 +738,8 @@ export function unionContours(
             x: curr.x,
             y: curr.y,
             type: 'smooth',
-            handleIn: { x: Math.round(curr.x - hx), y: Math.round(curr.y - hy) },
-            handleOut: { x: Math.round(curr.x + hx), y: Math.round(curr.y + hy) },
+            handleIn: { x: round1(curr.x - hx), y: round1(curr.y - hy) },
+            handleOut: { x: round1(curr.x + hx), y: round1(curr.y + hy) },
           });
         }
       }

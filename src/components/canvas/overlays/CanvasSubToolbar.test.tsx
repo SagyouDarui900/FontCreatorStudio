@@ -3,6 +3,8 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CanvasSubToolbar } from './CanvasSubToolbar';
+import { PenSubToolbar } from '../subtoolbars/PenSubToolbar';
+import { CanvasTouchLoupe } from './CanvasTouchLoupe';
 import { getThemeClasses } from '../../../utils/theme';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -202,5 +204,81 @@ describe('CanvasSubToolbar ResizeObserver scheduling', () => {
     });
     expect(cancelRafSpy).toHaveBeenCalledTimes(1);
     expect(disconnectSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('toggles touch loupe ON/OFF from PenSubToolbar and respects enabled flag in CanvasTouchLoupe', () => {
+    const root = createRoot(container);
+    const onToggle = vi.fn();
+
+    act(() => {
+      root.render(
+        <>
+          <PenSubToolbar
+            penMode="bezier"
+            setPenMode={vi.fn()}
+            penStrokeWidth={30}
+            handleSetPenStrokeWidth={vi.fn()}
+            penCapStyle="round"
+            handleSetPenCapStyle={vi.fn()}
+            showTouchLoupe={true}
+            handleToggleTouchLoupe={onToggle}
+          />
+          <CanvasTouchLoupe
+            enabled={false}
+            touchLoupeState={{ visible: true, screenX: 120, screenY: 200, canvasPos: { x: 250, y: 250 } }}
+            contours={[]}
+            theme="light"
+            isOutlineMode={false}
+          />
+        </>
+      );
+    });
+
+    const btn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('拡大鏡: ON')
+    );
+    expect(btn).toBeTruthy();
+    expect(btn?.getAttribute('aria-pressed')).toBe('true');
+    expect(container.textContent).not.toContain('X:250 Y:250');
+
+    act(() => {
+      btn!.click();
+    });
+    expect(onToggle).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      root.render(
+        <>
+          <PenSubToolbar
+            penMode="bezier"
+            setPenMode={vi.fn()}
+            penStrokeWidth={30}
+            handleSetPenStrokeWidth={vi.fn()}
+            penCapStyle="round"
+            handleSetPenCapStyle={vi.fn()}
+            showTouchLoupe={false}
+            handleToggleTouchLoupe={onToggle}
+          />
+          <CanvasTouchLoupe
+            enabled={true}
+            touchLoupeState={{ visible: true, screenX: 120, screenY: 200, canvasPos: { x: 250, y: 250 } }}
+            contours={[]}
+            theme="light"
+            isOutlineMode={false}
+          />
+        </>
+      );
+    });
+
+    const offBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('拡大鏡: OFF')
+    );
+    expect(offBtn).toBeTruthy();
+    expect(offBtn?.getAttribute('aria-pressed')).toBe('false');
+    expect(container.textContent).toContain('X:250 Y:250');
+
+    act(() => {
+      root.unmount();
+    });
   });
 });

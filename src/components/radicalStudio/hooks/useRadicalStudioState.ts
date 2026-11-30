@@ -268,6 +268,7 @@ export function useRadicalStudioState({
   // Eraser tool settings
   const [eraserMode, setEraserMode] = useState<'stroke' | 'cut' | 'node'>('stroke');
   const [eraserRadius, setEraserRadius] = useState<number>(24);
+  const [isEraserStraightMode, setIsEraserStraightMode] = useState<boolean>(false);
 
   // Insertion & Extraction
   const [targetChar, setTargetChar] = useState<string>(selectedChar || '休');
@@ -601,6 +602,8 @@ export function useRadicalStudioState({
     setEraserMode,
     eraserRadius,
     setEraserRadius,
+    isEraserStraightMode,
+    setIsEraserStraightMode,
     targetChar,
     setTargetChar,
     insertPlacement,

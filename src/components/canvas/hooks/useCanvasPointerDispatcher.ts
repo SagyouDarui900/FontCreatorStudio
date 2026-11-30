@@ -104,6 +104,7 @@ export interface UseCanvasPointerDispatcherOptions {
   marqueeSelection: { start: Point; current: Point } | null;
   setMarqueeSelection: React.Dispatch<React.SetStateAction<{ start: Point; current: Point } | null>>;
   setTouchLoupeState: React.Dispatch<React.SetStateAction<any>>;
+  showTouchLoupe?: boolean;
 
   // Metrics
   lsb: number;
@@ -140,7 +141,7 @@ export interface UseCanvasPointerDispatcherOptions {
   isErasingRef: React.MutableRefObject<boolean>;
   lastErasePosRef: React.MutableRefObject<Point | null>;
   handleEraserPointerDown: (pos: Point, e: React.PointerEvent<SVGSVGElement>) => boolean | void;
-  handleEraserPointerMove: (pos: Point) => void;
+  handleEraserPointerMove: (pos: Point, e?: React.PointerEvent<SVGSVGElement>) => void;
   handleEraserPointerUp: (e?: React.PointerEvent<SVGSVGElement>) => boolean | void;
   handleEraserPointerCancel?: (e?: React.PointerEvent<SVGSVGElement>) => boolean | void;
   eraserReticleRef: React.RefObject<SVGGElement | null>;
@@ -236,6 +237,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     marqueeSelection,
     setMarqueeSelection,
     setTouchLoupeState,
+    showTouchLoupe = true,
     lsb,
     advanceWidth,
     onChangeLsb,
@@ -921,7 +923,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         pendingHoverPosRef.current = penPos;
         setHoverCanvasPos(penPos);
         setPenMousePos(penPos);
-        if (e.pointerType === 'touch') {
+        if (showTouchLoupe && e.pointerType === 'touch') {
           setTouchLoupeState({
             visible: true,
             screenX: e.clientX,
@@ -961,7 +963,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         pendingHoverPosRef.current = startAnchor;
         setHoverCanvasPos(startAnchor);
         setPenMousePos(startAnchor);
-        if (e.pointerType === 'touch') {
+        if (showTouchLoupe && e.pointerType === 'touch') {
           setTouchLoupeState({
             visible: true,
             screenX: e.clientX,
@@ -1000,7 +1002,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         pendingHoverPosRef.current = lastAnchor;
         setHoverCanvasPos(lastAnchor);
         setPenMousePos(lastAnchor);
-        if (e.pointerType === 'touch') {
+        if (showTouchLoupe && e.pointerType === 'touch') {
           setTouchLoupeState({
             visible: true,
             screenX: e.clientX,
@@ -1042,7 +1044,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       pendingHoverPosRef.current = penPos;
       setHoverCanvasPos(penPos);
       setPenMousePos(penPos);
-      if (e.pointerType === 'touch') {
+      if (showTouchLoupe && e.pointerType === 'touch') {
         setTouchLoupeState({
           visible: true,
           screenX: e.clientX,
@@ -1161,6 +1163,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     containerRef,
     canvasGroupRef,
     setSvgGesturing,
+    showTouchLoupe,
   ]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
@@ -1457,7 +1460,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
     // Eraser sweep
     if (toolMode === 'eraser' && isErasingRef.current) {
-      handleEraserPointerMove(pos);
+      handleEraserPointerMove(pos, e);
       return;
     }
 
@@ -1481,7 +1484,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
       if (session && currentContour) {
         setPenMousePos(pos);
-        if (e.pointerType === 'touch') {
+        if (showTouchLoupe && e.pointerType === 'touch') {
           setTouchLoupeState({
             visible: true,
             screenX: e.clientX,
@@ -1634,7 +1637,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         isShiftLocked: Boolean(e.shiftKey),
       });
 
-      if (e.pointerType === 'touch' && currentContour) {
+      if (showTouchLoupe && e.pointerType === 'touch' && currentContour) {
         setTouchLoupeState({
           visible: true,
           screenX: e.clientX,
@@ -1694,6 +1697,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     setActivePenContour,
     setSelectedHandleType,
     setTouchLoupeState,
+    showTouchLoupe,
   ]);
 
   const handlePointerUp = useCallback((e: React.PointerEvent<SVGSVGElement>) => {

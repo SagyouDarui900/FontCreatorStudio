@@ -11,6 +11,7 @@ export interface TouchLoupeState {
 }
 
 export interface CanvasTouchLoupeProps {
+  enabled?: boolean;
   touchLoupeState: TouchLoupeState;
   contours: PathContour[];
   theme: ThemeMode;
@@ -23,6 +24,7 @@ export interface CanvasTouchLoupeProps {
 
 export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
   ({
+    enabled = true,
     touchLoupeState,
     contours,
     theme,
@@ -32,7 +34,7 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
     activePenContour = null,
     penSvgPath = '',
   }) => {
-    if (!touchLoupeState.visible || !touchLoupeState.canvasPos) return null;
+    if (!enabled || !touchLoupeState.visible || !touchLoupeState.canvasPos) return null;
 
     const isLight = isLightTheme(theme);
     const vvWidth = typeof window !== 'undefined' ? (window.visualViewport?.width ?? window.innerWidth) : 375;

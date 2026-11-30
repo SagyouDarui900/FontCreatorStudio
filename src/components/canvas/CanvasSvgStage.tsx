@@ -20,6 +20,7 @@ import {
   isPointNearContour,
 } from '../../utils/path';
 import { getCachedContourSvgPath } from './cursors';
+import { getLiveViewport } from './viewportStore';
 import { CanvasBackgroundLayer } from './CanvasBackgroundLayer';
 import { JapaneseGuidesLayer } from './JapaneseGuidesLayer';
 import { AdjacentGlyphsLayer } from './AdjacentGlyphsLayer';
@@ -109,11 +110,13 @@ export interface CanvasSvgStageProps {
   marqueeSelection: { start: Point; current: Point } | null;
   activeBrushPathRef: React.RefObject<SVGPathElement | null>;
   activeEraserPathRef: React.RefObject<SVGPathElement | null>;
+  activeEraserGuideRef?: React.RefObject<SVGPathElement | null>;
   eraserSize: number;
   activeShapeContours: PathContour[];
   rotateDisplayAngle: number | null;
   showNodes: boolean;
   eraserMode: 'stroke' | 'cut' | 'all' | 'node';
+  eraserStraightMode?: boolean;
   nodeStyle: 'clean' | 'full' | 'selected_only';
   startNodeOrHandleDrag: (
     e: React.PointerEvent,
@@ -203,11 +206,13 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   marqueeSelection,
   activeBrushPathRef,
   activeEraserPathRef,
+  activeEraserGuideRef,
   eraserSize,
   activeShapeContours,
   rotateDisplayAngle,
   showNodes,
   eraserMode,
+  eraserStraightMode = false,
   nodeStyle,
   startNodeOrHandleDrag,
   handleToggleNodeType,
@@ -317,7 +322,8 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
       onDoubleClick={(e) => {
         if (isAnyModalOpen || e.button !== 0 || toolMode !== 'select') return;
         const clickPos = screenToCanvas(e.clientX, e.clientY);
-        const hitContour = contours.find((c) => isPointNearContour(clickPos, c, 24 / zoom));
+        const currentZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
+        const hitContour = contours.find((c) => isPointNearContour(clickPos, c, 12 / currentZoom));
         if (hitContour) {
           if (onSetToolMode) {
             onSetToolMode('node');
@@ -508,12 +514,25 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
           d=""
           fill="none"
           stroke="#f43f5e"
-          strokeWidth={Math.max(8, eraserSize)}
-          strokeLinecap="round"
-          strokeLinejoin="round"
+          strokeWidth={Math.max(4, eraserSize)}
+          strokeLinecap={eraserMode === 'cut' && eraserStraightMode ? 'butt' : 'round'}
+          strokeLinejoin={eraserMode === 'cut' && eraserStraightMode ? 'miter' : 'round'}
           strokeOpacity={0.65}
           pointerEvents="none"
         />
+        {activeEraserGuideRef && (
+          <path
+            ref={activeEraserGuideRef}
+            d=""
+            fill="none"
+            stroke="#ffffff"
+            strokeWidth={1.25}
+            vectorEffect="non-scaling-stroke"
+            strokeDasharray="4 3"
+            strokeOpacity={0.95}
+            pointerEvents="none"
+          />
+        )}
 
         {/* Active Shape in-progress */}
         {isShapeTool && activeShapeContours.length > 0 && (
@@ -583,6 +602,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
           brushWidth={brushWidth}
           eraserMode={eraserMode}
           eraserSize={eraserSize}
+          eraserStraightMode={eraserStraightMode}
         />
 
         {/* Active Smart Snap Guidelines */}

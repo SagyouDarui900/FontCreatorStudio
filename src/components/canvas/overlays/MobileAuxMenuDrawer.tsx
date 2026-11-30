@@ -10,6 +10,7 @@ import {
   Maximize,
   Minimize,
   Shield,
+  Search,
   Trash2,
   Eye,
   EyeOff,
@@ -41,6 +42,8 @@ export interface MobileAuxMenuDrawerProps {
   isZenMode?: boolean;
   palmRejectionMode: 'auto' | 'strict_pen_only' | 'off';
   handleSetPalmRejectionMode: (mode: 'auto' | 'strict_pen_only' | 'off') => void;
+  showTouchLoupe?: boolean;
+  onToggleTouchLoupe?: () => void;
   toolMode: ToolMode;
   selectedNodeId: string | null;
   selectedNodeIds?: string[];
@@ -80,6 +83,8 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
     isZenMode,
     palmRejectionMode,
     handleSetPalmRejectionMode,
+    showTouchLoupe = true,
+    onToggleTouchLoupe,
     toolMode,
     selectedNodeId,
     selectedNodeIds,
@@ -296,6 +301,28 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                 </span>
               </button>
             </div>
+
+            {onToggleTouchLoupe && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onToggleTouchLoupe}
+                  aria-pressed={showTouchLoupe}
+                  className={`flex-1 p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                    showTouchLoupe
+                      ? isLight
+                        ? 'bg-emerald-50 text-emerald-950 border-emerald-300'
+                        : 'bg-[#16251b] text-emerald-300 border-emerald-700'
+                      : isLight
+                      ? 'bg-white text-stone-600 border-stone-200'
+                      : 'bg-[#1a2b20] text-stone-400 border-[#2a4030]'
+                  }`}
+                >
+                  <Search className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>タッチ拡大鏡（ルーペ）: {showTouchLoupe ? 'ON' : 'OFF'}</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Group 3: ツール補助 & アクション */}

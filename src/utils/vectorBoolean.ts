@@ -1,6 +1,6 @@
 import paper from 'paper/dist/paper-core';
 import { BezierNode, NodeType, PathContour, Point } from '../types';
-import { generateId, getContoursBoundingBox, groupContoursWithHoles } from './pathUtils';
+import { generateId, getContoursBoundingBox, groupContoursWithHoles, isContourContained } from './pathUtils';
 
 // Initialize a shared, isolated PaperScope for headless vector operations
 let paperScopeInstance: paper.PaperScope | null = null;
@@ -89,7 +89,7 @@ export function sanitizeContourNodes(nodes: BezierNode[], closed: boolean): Bezi
 
     if (node.handleIn) {
       const hInDist = Math.hypot(node.handleIn.x - node.x, node.handleIn.y - node.y);
-      if (hInDist < 0.3) {
+      if (hInDist < 0.05) {
         node.handleIn = null;
       } else if (hInDist > maxInLen) {
         const ratio = maxInLen / hInDist;
@@ -102,7 +102,7 @@ export function sanitizeContourNodes(nodes: BezierNode[], closed: boolean): Bezi
 
     if (node.handleOut) {
       const hOutDist = Math.hypot(node.handleOut.x - node.x, node.handleOut.y - node.y);
-      if (hOutDist < 0.3) {
+      if (hOutDist < 0.05) {
         node.handleOut = null;
       } else if (hOutDist > maxOutLen) {
         const ratio = maxOutLen / hOutDist;
@@ -257,8 +257,8 @@ export function paperItemToContours(item: paper.Item | null): PathContour[] {
           const dot =
             (handleIn.x - x) * (handleOut.x - x) + (handleIn.y - y) * (handleOut.y - y);
           const cosAngle = dot / (dIn * dOut);
-          if (cosAngle < -0.92) {
-            nodeType = Math.abs(dIn - dOut) < 1.5 ? 'symmetric' : 'smooth';
+          if (cosAngle < -0.995) {
+            nodeType = Math.abs(dIn - dOut) < 0.25 ? 'symmetric' : 'smooth';
           }
         }
       }
@@ -331,6 +331,35 @@ function createCapsulePath(
 }
 
 /**
+ * Helper to build a crisp flat-capped rectangle cut blade between two points.
+ * Used for straight-line eraser cuts so interior cuts have sharp 90-degree edges.
+ */
+function createFlatCutRectPath(
+  scope: paper.PaperScope,
+  p1: Point,
+  p2: Point,
+  radius: number
+): paper.Path {
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 0.001) {
+    return new scope.Path.Circle(new scope.Point(p1.x, p1.y), radius);
+  }
+
+  const nx = (-dy / len) * radius;
+  const ny = (dx / len) * radius;
+
+  const path = new scope.Path();
+  path.closed = true;
+  path.add(new scope.Point(p1.x + nx, p1.y + ny));
+  path.add(new scope.Point(p1.x - nx, p1.y - ny));
+  path.add(new scope.Point(p2.x - nx, p2.y - ny));
+  path.add(new scope.Point(p2.x + nx, p2.y + ny));
+  return path;
+}
+
+/**
  * Divide-and-conquer union of multiple Paper.js PathItems to avoid accumulated boolean errors
  */
 function unionPaperPathItems(scope: paper.PaperScope, items: paper.PathItem[]): paper.PathItem {
@@ -367,7 +396,8 @@ function unionPaperPathItems(scope: paper.PaperScope, items: paper.PathItem[]): 
 export function buildEraserRibbonPath(
   scope: paper.PaperScope,
   strokePoints: Point[],
-  radius: number
+  radius: number,
+  capStyle: 'round' | 'butt' = 'round'
 ): paper.PathItem {
   if (strokePoints.length === 0) {
     return new scope.Path();
@@ -394,6 +424,10 @@ export function buildEraserRibbonPath(
       new scope.Point(cleanPts[0].x, cleanPts[0].y),
       rad
     );
+  }
+
+  if (capStyle === 'butt' && cleanPts.length === 2) {
+    return createFlatCutRectPath(scope, cleanPts[0], cleanPts[1], rad);
   }
 
   const capsules: paper.PathItem[] = [];
@@ -443,7 +477,8 @@ function isContourNearStroke(contour: PathContour, strokePoints: Point[], radius
 export function subtractEraserStrokeVector(
   contours: PathContour[],
   strokePoints: Point[],
-  radius: number
+  radius: number,
+  capStyle: 'round' | 'butt' = 'round'
 ): PathContour[] {
   if (!contours || contours.length === 0 || !strokePoints || strokePoints.length === 0) {
     return contours || [];
@@ -487,7 +522,7 @@ export function subtractEraserStrokeVector(
   }
 
   try {
-    const cutter = buildEraserRibbonPath(scope, strokePoints, radius);
+    const cutter = buildEraserRibbonPath(scope, strokePoints, radius, capStyle);
     const resultingCarvedContours: PathContour[] = [];
 
     for (const group of candidateGroups) {
@@ -515,14 +550,39 @@ export function subtractEraserStrokeVector(
         }
       } else {
         // Compound glyph with holes (e.g. O, A, 日, 国, あ):
-        // Outer path is index 0 (clockwise), child holes index 1..k (counter-clockwise)
+        // Outer path is index 0 (clockwise), child holes index 1..k (counter-clockwise).
+        // Any direct child hole that does NOT come near the eraser stroke can be
+        // excluded from CompoundPath subtraction and restored bit-exact afterwards
+        // provided its enclosing outer wall survives subtraction.
+        const childContours = group.slice(1);
+        const hitHoles: PathContour[] = [];
+        const untouchedHoles: PathContour[] = [];
+        for (const child of childContours) {
+          const isDirectChildHole = !childContours.some(
+            (other) => other !== child && isContourContained(child, other)
+          );
+          if (isDirectChildHole && !isContourNearStroke(child, strokePoints, radius)) {
+            untouchedHoles.push(child);
+          } else {
+            hitHoles.push(child);
+          }
+        }
+
+        if (hitHoles.length === 0 && !isContourNearStroke(group[0], strokePoints, radius)) {
+          resultingCarvedContours.push(...group);
+          continue;
+        }
+
         const outerPath = contourToPaperPath(scope, group[0], false);
-        const holePaths = group.slice(1).map((c) => contourToPaperPath(scope, c, true));
+        const holePaths = hitHoles.map((c) => contourToPaperPath(scope, c, true));
         const childPaths = [outerPath, ...holePaths];
 
-        const compPath = new scope.CompoundPath({
-          children: childPaths,
-        });
+        const compPath =
+          childPaths.length === 1
+            ? outerPath
+            : new scope.CompoundPath({
+                children: childPaths,
+              });
 
         let subtracted: paper.PathItem | null = null;
         try {
@@ -537,6 +597,17 @@ export function subtractEraserStrokeVector(
           subtracted.remove();
           if (converted.length > 0) {
             resultingCarvedContours.push(...converted);
+            for (const uHole of untouchedHoles) {
+              let containingCount = 0;
+              for (const resContour of converted) {
+                if (isContourContained(uHole, resContour)) {
+                  containingCount++;
+                }
+              }
+              if (containingCount % 2 === 1) {
+                resultingCarvedContours.push(uHole);
+              }
+            }
           }
         } else {
           // If failed, preserve original group
@@ -692,6 +763,10 @@ function booleanUnionContoursOrNull(contours: PathContour[]): PathContour[] | nu
     // cut ink belonging to an overlapping stroke of another cluster.
     // Clusters are united with each other only at the end.
     const cleanPaperPath = (p: paper.Path): paper.PathItem => {
+      const crossings = p.getCrossings(p);
+      if (!crossings || crossings.length === 0) {
+        return p;
+      }
       const empty = new scope.Path();
       const cleaned = p.unite(empty);
       empty.remove();

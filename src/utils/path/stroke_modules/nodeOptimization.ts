@@ -3,6 +3,8 @@ import { generateId } from "../id";
 import { getContourSignedArea, getContoursBoundingBox } from "../bounds";
 import { convertContourToCorners, convertContourToSmooth, smoothStrokeContour } from "./smoothing";
 
+const round1 = (v: number) => Math.round(v * 10) / 10;
+
 export function optimizeContourNodes(contours: PathContour[]): PathContour[] {
   if (!contours || contours.length === 0) return [];
 
@@ -168,20 +170,41 @@ export function insertNodeOnContourAtPoint(
     const hasHandles = !!(n0.handleOut || n1.handleIn);
 
     if (hasHandles) {
-      // Sample 20 points along curve
+      // Coarse scan (20 samples) + local refinement for accurate closest-t split
       const samples = 20;
-      for (let s = 1; s < samples; s++) {
-        const t = s / samples;
+      let segBestDist = Infinity;
+      let segBestS = 1;
+      const evalCubic = (t: number) => {
         const omt = 1 - t;
         const cx = omt * omt * omt * p0.x + 3 * omt * omt * t * p1.x + 3 * omt * t * t * p2.x + t * t * t * p3.x;
         const cy = omt * omt * omt * p0.y + 3 * omt * omt * t * p1.y + 3 * omt * t * t * p2.y + t * t * t * p3.y;
-        const d = Math.hypot(cx - pos.x, cy - pos.y);
-        if (d < bestDist) {
-          bestDist = d;
-          bestSegIndex = i;
-          bestT = t;
-          isCurve = true;
+        return Math.hypot(cx - pos.x, cy - pos.y);
+      };
+      for (let s = 1; s < samples; s++) {
+        const t = s / samples;
+        const d = evalCubic(t);
+        if (d < segBestDist) {
+          segBestDist = d;
+          segBestS = s;
         }
+      }
+      const loT = Math.max(0.005, (segBestS - 1) / samples);
+      const hiT = Math.min(0.995, (segBestS + 1) / samples);
+      let segBestT = segBestS / samples;
+      const fineSteps = 24;
+      for (let k = 0; k <= fineSteps; k++) {
+        const t = loT + ((hiT - loT) * k) / fineSteps;
+        const d = evalCubic(t);
+        if (d < segBestDist) {
+          segBestDist = d;
+          segBestT = t;
+        }
+      }
+      if (segBestDist < bestDist) {
+        bestDist = segBestDist;
+        bestSegIndex = i;
+        bestT = segBestT;
+        isCurve = true;
       }
     } else {
       // Straight line projection
@@ -225,21 +248,21 @@ export function insertNodeOnContourAtPoint(
     // Update n0 handleOut
     newNodes[i] = {
       ...n0,
-      handleOut: { x: Math.round(split.left.p1.x), y: Math.round(split.left.p1.y) },
+      handleOut: { x: round1(split.left.p1.x), y: round1(split.left.p1.y) },
     };
 
     // Update n1 handleIn
     newNodes[nextIdx] = {
       ...n1,
-      handleIn: { x: Math.round(split.right.p2.x), y: Math.round(split.right.p2.y) },
+      handleIn: { x: round1(split.right.p2.x), y: round1(split.right.p2.y) },
     };
 
     newNode = {
       id: newNodeId,
-      x: Math.round(split.left.p3.x),
-      y: Math.round(split.left.p3.y),
-      handleIn: { x: Math.round(split.left.p2.x), y: Math.round(split.left.p2.y) },
-      handleOut: { x: Math.round(split.right.p1.x), y: Math.round(split.right.p1.y) },
+      x: round1(split.left.p3.x),
+      y: round1(split.left.p3.y),
+      handleIn: { x: round1(split.left.p2.x), y: round1(split.left.p2.y) },
+      handleOut: { x: round1(split.right.p1.x), y: round1(split.right.p1.y) },
       type: 'smooth',
     };
   } else {
@@ -247,8 +270,8 @@ export function insertNodeOnContourAtPoint(
     const p3 = { x: n1.x, y: n1.y };
     newNode = {
       id: newNodeId,
-      x: Math.round(p0.x + bestT * (p3.x - p0.x)),
-      y: Math.round(p0.y + bestT * (p3.y - p0.y)),
+      x: round1(p0.x + bestT * (p3.x - p0.x)),
+      y: round1(p0.y + bestT * (p3.y - p0.y)),
       type: 'corner',
     };
   }
@@ -281,13 +304,13 @@ export function toggleNodeType(node: BezierNode): BezierNode {
 
     if (handleOut && !handleIn) {
       handleIn = {
-        x: Math.round(node.x - (handleOut.x - node.x)),
-        y: Math.round(node.y - (handleOut.y - node.y)),
+        x: round1(node.x - (handleOut.x - node.x)),
+        y: round1(node.y - (handleOut.y - node.y)),
       };
     } else if (handleIn && !handleOut) {
       handleOut = {
-        x: Math.round(node.x - (handleIn.x - node.x)),
-        y: Math.round(node.y - (handleIn.y - node.y)),
+        x: round1(node.x - (handleIn.x - node.x)),
+        y: round1(node.y - (handleIn.y - node.y)),
       };
     } else if (handleIn && handleOut) {
       // Average direction and collinearize
@@ -305,18 +328,18 @@ export function toggleNodeType(node: BezierNode): BezierNode {
       const dirY = avgDy / norm;
 
       handleOut = {
-        x: Math.round(node.x + dirX * lenOut),
-        y: Math.round(node.y + dirY * lenOut),
+        x: round1(node.x + dirX * lenOut),
+        y: round1(node.y + dirY * lenOut),
       };
       handleIn = {
-        x: Math.round(node.x - dirX * lenIn),
-        y: Math.round(node.y - dirY * lenIn),
+        x: round1(node.x - dirX * lenIn),
+        y: round1(node.y - dirY * lenIn),
       };
     } else {
       // Generate default horizontal smooth handles
       const hLen = 35;
-      handleIn = { x: Math.round(node.x - hLen), y: Math.round(node.y) };
-      handleOut = { x: Math.round(node.x + hLen), y: Math.round(node.y) };
+      handleIn = { x: round1(node.x - hLen), y: round1(node.y) };
+      handleOut = { x: round1(node.x + hLen), y: round1(node.y) };
     }
 
     return {

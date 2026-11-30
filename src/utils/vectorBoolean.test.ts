@@ -367,5 +367,86 @@ describe('vectorBoolean - Vector Boolean Operations & Geometry Sanitation', () =
       const bbox = getContoursBoundingBox(result);
       expect(bbox).not.toBeNull();
     });
+
+    it('preserves untouched child holes bit-exact when erasing only the outer border', () => {
+      const outer = createRectContour(100, 100, 500, 500);
+      const untouchedHole: PathContour = {
+        id: 'hole-untouched',
+        closed: true,
+        nodes: [
+          { id: 'h1', x: 200, y: 200, type: 'corner' },
+          { id: 'h2', x: 350, y: 200, type: 'corner' },
+          { id: 'h3', x: 350, y: 350, type: 'corner' },
+          { id: 'h4', x: 200, y: 350, type: 'corner' },
+        ],
+      };
+
+      // Erase notch on far bottom-right outer edge away from hole [200..350]
+      const strokePoints = [
+        { x: 480, y: 450 },
+        { x: 520, y: 450 },
+      ];
+      const result = subtractEraserStrokeVector([outer, untouchedHole], strokePoints, 15);
+      const preservedHole = result.find((c) => c.id === 'hole-untouched');
+      expect(preservedHole).toBe(untouchedHole);
+    });
+
+    it('carves a flat-bottomed straight notch without curved arcs when capStyle is butt', () => {
+      const subject = createRectContour(100, 100, 300, 300);
+      // Straight vertical cut entering from top (y=80) and stopping inside at y=200
+      const strokePoints = [
+        { x: 200, y: 80 },
+        { x: 200, y: 200 },
+      ];
+      const result = subtractEraserStrokeVector([subject], strokePoints, 10, 'butt');
+      expect(result.length).toBe(1);
+      // Interior end at y=200 should have crisp corner nodes without curve handles
+      const bottomCutNodes = result[0].nodes.filter((n) => Math.abs(n.y - 200) < 0.5);
+      expect(bottomCutNodes.length).toBe(2);
+      for (const node of bottomCutNodes) {
+        expect(node.type).toBe('corner');
+        expect(node.handleIn).toBeNull();
+        expect(node.handleOut).toBeNull();
+      }
+    });
+  });
+
+  describe('precision and handle preservation', () => {
+    it('retains sub-0.3px handles >= 0.05px in sanitizeContourNodes', () => {
+      const nodes: BezierNode[] = [
+        { id: 'n1', x: 100, y: 100, handleOut: { x: 100.15, y: 100 }, type: 'corner' },
+        { id: 'n2', x: 200, y: 100, type: 'corner' },
+        { id: 'n3', x: 200, y: 200, type: 'corner' },
+      ];
+      const sanitized = sanitizeContourNodes(nodes, true);
+      expect(sanitized[0].handleOut).toEqual({ x: 100.15, y: 100 });
+    });
+
+    it('preserves angled corner nodes and asymmetric smooth handles across booleanUnionContours', () => {
+      // Contour with a 15-degree corner kink (cosAngle ~ -0.966) and unequal handle lengths (10 vs 11.2)
+      const c1: PathContour = {
+        id: 'angled',
+        closed: true,
+        nodes: [
+          {
+            id: 'a1',
+            x: 100,
+            y: 100,
+            handleIn: { x: 90, y: 100 },
+            handleOut: { x: 110.8, y: 103 },
+            type: 'corner',
+          },
+          { id: 'a2', x: 250, y: 100, type: 'corner' },
+          { id: 'a3', x: 250, y: 250, type: 'corner' },
+          { id: 'a4', x: 100, y: 250, type: 'corner' },
+        ],
+      };
+      const overlap = createRectContour(200, 150, 320, 280);
+      const result = booleanUnionContours([c1, overlap]);
+      const kinkNode = result.flatMap((c) => c.nodes).find((n) => Math.hypot(n.x - 100, n.y - 100) < 1);
+      expect(kinkNode).toBeDefined();
+      expect(kinkNode!.type).toBe('corner');
+    });
   });
 });
+

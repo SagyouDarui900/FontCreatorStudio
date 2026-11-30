@@ -2,6 +2,7 @@ import {
   Sliders,
   CornerDownLeft,
   RotateCcw,
+  Search,
   X,
 } from 'lucide-react';
 import { PathContour } from '../../../types';
@@ -18,6 +19,8 @@ interface PenSubToolbarProps {
   handleFinishPenContour?: (closed: boolean) => void;
   handleUndoPenNode?: () => void;
   handleResetPenContour?: () => void;
+  showTouchLoupe?: boolean;
+  handleToggleTouchLoupe?: () => void;
 }
 
 export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
@@ -32,6 +35,8 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
   handleFinishPenContour,
   handleUndoPenNode,
   handleResetPenContour,
+  showTouchLoupe = true,
+  handleToggleTouchLoupe,
 }) => {
   const hasActiveNodes = Boolean(activePenContour && activePenContour.nodes.length > 0);
 
@@ -65,6 +70,24 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
             直線(角)
           </button>
         </div>
+      )}
+
+      {/* Touch Magnifier Loupe ON/OFF Toggle */}
+      {handleToggleTouchLoupe && (
+        <button
+          type="button"
+          onClick={handleToggleTouchLoupe}
+          aria-pressed={showTouchLoupe}
+          className={`px-1.5 py-0.5 rounded border text-[10px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+            showTouchLoupe
+              ? 'bg-emerald-600 text-white border-emerald-600'
+              : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-700'
+          }`}
+          title={`パス打ち時の拡大鏡（ルーペ）: 現在 ${showTouchLoupe ? 'ON' : 'OFF'}（クリックで切替）`}
+        >
+          <Search className="w-3 h-3 shrink-0" />
+          <span>拡大鏡: {showTouchLoupe ? 'ON' : 'OFF'}</span>
+        </button>
       )}
 
       {/* In-Progress Pen Action Controls (Compact Inline Toolbar) */}

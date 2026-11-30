@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, Plus, Trash2 } from 'lucide-react';
+import { Activity, Plus, Search, Trash2 } from 'lucide-react';
 import { ToolMode } from '../../../types';
 
 interface NodeAndShapeSubToolbarProps {
@@ -20,6 +20,8 @@ interface NodeAndShapeSubToolbarProps {
   setIsAltFromCenter: React.Dispatch<React.SetStateAction<boolean>>;
   showCanvasToast: (msg: string, sub?: string) => void;
   isLight: boolean;
+  showTouchLoupe?: boolean;
+  handleToggleTouchLoupe?: () => void;
 }
 
 export const NodeAndShapeSubToolbar: React.FC<NodeAndShapeSubToolbarProps> = ({
@@ -40,6 +42,8 @@ export const NodeAndShapeSubToolbar: React.FC<NodeAndShapeSubToolbarProps> = ({
   setIsAltFromCenter,
   showCanvasToast,
   isLight,
+  showTouchLoupe = true,
+  handleToggleTouchLoupe,
 }) => {
   const selectedNodeCount =
     selectedNodeIds.length > 0 ? selectedNodeIds.length : selectedNodeId ? 1 : 0;
@@ -86,6 +90,23 @@ export const NodeAndShapeSubToolbar: React.FC<NodeAndShapeSubToolbarProps> = ({
               詳細
             </button>
           </div>
+
+          {handleToggleTouchLoupe && (
+            <button
+              type="button"
+              onClick={handleToggleTouchLoupe}
+              aria-pressed={showTouchLoupe}
+              className={`px-1.5 py-0.5 rounded border text-[10px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                showTouchLoupe
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-700'
+              }`}
+              title={`タッチ操作時の拡大鏡（ルーペ）: 現在 ${showTouchLoupe ? 'ON' : 'OFF'}（クリックで切替）`}
+            >
+              <Search className="w-3 h-3 shrink-0" />
+              <span>拡大鏡: {showTouchLoupe ? 'ON' : 'OFF'}</span>
+            </button>
+          )}
 
           {selectedNodeCount > 0 && (
             <>

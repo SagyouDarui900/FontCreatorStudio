@@ -67,8 +67,12 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
   handleFinishPenContour,
   handleUndoPenNode,
   handleResetPenContour,
+  showTouchLoupe = true,
+  handleToggleTouchLoupe,
   eraserMode,
   setEraserMode,
+  eraserStraightMode = false,
+  setEraserStraightMode,
   eraserSize,
   setEraserSize,
   isShapeTool,
@@ -256,7 +260,7 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
               A React onWheel here would scroll a second time. */}
           <div
             ref={subToolbarRef}
-            className="flex-1 min-w-0 flex items-center justify-between gap-2 overflow-x-auto touch-scroll-x no-scrollbar"
+            className="flex-1 min-w-0 flex items-center justify-between gap-2 overflow-x-auto xl:overflow-visible xl:flex-wrap xl:gap-y-1 touch-scroll-x no-scrollbar"
           >
             {/* Left: Quick Character Switcher & Context Tool Settings */}
             <div className="flex items-center space-x-1.5 shrink-0">
@@ -314,6 +318,8 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
                   handleFinishPenContour={handleFinishPenContour}
                   handleUndoPenNode={handleUndoPenNode}
                   handleResetPenContour={handleResetPenContour}
+                  showTouchLoupe={showTouchLoupe}
+                  handleToggleTouchLoupe={handleToggleTouchLoupe}
                 />
               )}
 
@@ -322,9 +328,12 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
                 <EraserSubToolbar
                   eraserMode={eraserMode}
                   setEraserMode={setEraserMode}
+                  eraserStraightMode={eraserStraightMode}
+                  setEraserStraightMode={setEraserStraightMode}
                   eraserSize={eraserSize}
                   setEraserSize={setEraserSize}
                   handleClearAll={handleClearAll}
+                  showCanvasToast={showCanvasToast}
                 />
               )}
 
@@ -361,6 +370,8 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
                 setIsAltFromCenter={setIsAltFromCenter}
                 showCanvasToast={showCanvasToast}
                 isLight={isLight}
+                showTouchLoupe={showTouchLoupe}
+                handleToggleTouchLoupe={handleToggleTouchLoupe}
               />
             </div>
 

@@ -155,6 +155,11 @@ export function useCanvasNativeGestures({
       }
     };
 
+    let altWheelDeltaAccum = 0;
+    let lastAltWheelAt = 0;
+    let lastAltToastMsg = '';
+    let lastAltToastAt = 0;
+
     const handleWheelNative = (e: WheelEvent) => {
       if (shouldBypassNativePreventDefault(e.target)) return;
       if (e.cancelable) {
@@ -190,11 +195,30 @@ export function useCanvasNativeGestures({
 
       // 2. Alt + Wheel: Quick Brush / Eraser Size adjustment
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
-        const sizeDelta = -Math.sign(deltaY) * (e.shiftKey ? 10 : 2);
+        const now = Date.now();
+        if (now - lastAltWheelAt > 300) {
+          altWheelDeltaAccum = 0;
+        }
+        lastAltWheelAt = now;
+        altWheelDeltaAccum += deltaY;
+        if (Math.abs(altWheelDeltaAccum) < 25) {
+          return;
+        }
+        const sizeDelta = -Math.sign(altWheelDeltaAccum) * (e.shiftKey ? 10 : 2);
+        altWheelDeltaAccum = 0;
+
+        const emitAltToast = (msg: string) => {
+          if (msg !== lastAltToastMsg || now - lastAltToastAt > 80) {
+            lastAltToastMsg = msg;
+            lastAltToastAt = now;
+            showCanvasToast(msg);
+          }
+        };
+
         if (toolModeRef.current === 'eraser') {
           setEraserSize((prev) => {
             const next = Math.max(8, Math.min(160, prev + sizeDelta));
-            showCanvasToast(`消しゴムサイズ: ${next}px`);
+            emitAltToast(`消しゴムサイズ: ${next}px`);
             return next;
           });
         } else {
@@ -202,7 +226,7 @@ export function useCanvasNativeGestures({
             const currentW = brushWidthRef.current || 28;
             const nextW = clampBrushWidth(currentW + sizeDelta);
             onChangeBrushWidthRef.current(nextW);
-            showCanvasToast(`筆太さ: ${nextW}px`);
+            emitAltToast(`筆太さ: ${nextW}px`);
           }
         }
         return;

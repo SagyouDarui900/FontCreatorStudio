@@ -1,6 +1,10 @@
 import React, { useState, useRef, useCallback } from 'react';
 import { PathContour, Point, ToolMode } from '../../../types';
-import { eraseContoursAtPoint, subtractEraserStrokeFromContours } from '../../../utils/path';
+import {
+  eraseContoursAtPoint,
+  subtractEraserStrokeFromContours,
+  snapToStraightAngle,
+} from '../../../utils/path';
 
 interface UseCanvasEraserOptions {
   toolMode: ToolMode;
@@ -35,12 +39,16 @@ export function useCanvasEraser({
 }: UseCanvasEraserOptions) {
   const [eraserSize, setEraserSize] = useState<number>(36);
   const [eraserMode, setEraserMode] = useState<'stroke' | 'cut' | 'node'>('stroke');
+  const [eraserStraightMode, setEraserStraightMode] = useState<boolean>(false);
 
   const isErasingRef = useRef<boolean>(false);
   const erasedAnyInSessionRef = useRef<boolean>(false);
   const lastErasePosRef = useRef<Point | null>(null);
+  const eraserStartPosRef = useRef<Point | null>(null);
+  const eraserStraightSessionRef = useRef<boolean>(false);
   const eraserStrokePointsRef = useRef<Point[]>([]);
   const activeEraserPathRef = useRef<SVGPathElement | null>(null);
+  const activeEraserGuideRef = useRef<SVGPathElement | null>(null);
   const activeEraserSvgDRef = useRef<string>('');
   const preSessionSelectionRef = useRef<{
     contourIds: string[];
@@ -51,9 +59,14 @@ export function useCanvasEraser({
   const resetEraserVisuals = useCallback(() => {
     isErasingRef.current = false;
     lastErasePosRef.current = null;
+    eraserStartPosRef.current = null;
+    eraserStraightSessionRef.current = false;
     activeEraserSvgDRef.current = '';
     if (activeEraserPathRef.current) {
       activeEraserPathRef.current.setAttribute('d', '');
+    }
+    if (activeEraserGuideRef.current) {
+      activeEraserGuideRef.current.setAttribute('d', '');
     }
     eraserStrokePointsRef.current = [];
     erasedAnyInSessionRef.current = false;
@@ -74,6 +87,9 @@ export function useCanvasEraser({
         nodeId: selectedNodeId ?? null,
       };
       lastErasePosRef.current = pos;
+      eraserStartPosRef.current = pos;
+      eraserStraightSessionRef.current =
+        eraserMode === 'cut' && (eraserStraightMode || Boolean(e.shiftKey));
       eraserStrokePointsRef.current = [pos];
       const eraseRadius = Math.max(2, eraserSize / 2);
 
@@ -82,6 +98,12 @@ export function useCanvasEraser({
         activeEraserSvgDRef.current = d;
         if (activeEraserPathRef.current) {
           activeEraserPathRef.current.setAttribute('d', d);
+        }
+        if (activeEraserGuideRef.current) {
+          activeEraserGuideRef.current.setAttribute(
+            'd',
+            eraserStraightSessionRef.current ? d : ''
+          );
         }
       } else {
         const currentContours = contoursRef.current || [];
@@ -105,6 +127,7 @@ export function useCanvasEraser({
       contoursRef,
       eraserMode,
       eraserSize,
+      eraserStraightMode,
       onChangeContours,
       onCommitHistory,
       selectedContourId,
@@ -117,25 +140,58 @@ export function useCanvasEraser({
   );
 
   const handleEraserPointerMove = useCallback(
-    (pos: Point) => {
+    (pos: Point, e?: React.PointerEvent<SVGSVGElement>) => {
       if (!isErasingRef.current) return false;
 
       const eraseRadius = Math.max(2, eraserSize / 2);
       const prevPos = lastErasePosRef.current || pos;
-      lastErasePosRef.current = pos;
-      eraserStrokePointsRef.current.push(pos);
 
       if (eraserMode === 'cut') {
-        if (activeEraserPathRef.current && eraserStrokePointsRef.current.length > 0) {
-          const pts = eraserStrokePointsRef.current;
-          let d = `M ${pts[0].x} ${pts[0].y}`;
-          for (let i = 1; i < pts.length; i++) {
-            d += ` L ${pts[i].x} ${pts[i].y}`;
-          }
+        const shiftHeld = Boolean(e?.shiftKey);
+        const isStraight = eraserStraightMode || shiftHeld;
+        eraserStraightSessionRef.current = isStraight;
+
+        if (isStraight) {
+          const startPos =
+            eraserStartPosRef.current || eraserStrokePointsRef.current[0] || prevPos;
+          const endPos = shiftHeld
+            ? (() => {
+                const snapped = snapToStraightAngle(startPos.x, startPos.y, pos.x, pos.y);
+                return { x: snapped.x, y: snapped.y };
+              })()
+            : pos;
+
+          lastErasePosRef.current = endPos;
+          eraserStrokePointsRef.current = [startPos, endPos];
+          const d = `M ${startPos.x} ${startPos.y} L ${endPos.x} ${endPos.y}`;
           activeEraserSvgDRef.current = d;
-          activeEraserPathRef.current.setAttribute('d', d);
+          if (activeEraserPathRef.current) {
+            activeEraserPathRef.current.setAttribute('d', d);
+          }
+          if (activeEraserGuideRef.current) {
+            activeEraserGuideRef.current.setAttribute('d', d);
+          }
+        } else {
+          lastErasePosRef.current = pos;
+          eraserStrokePointsRef.current.push(pos);
+          if (eraserStrokePointsRef.current.length > 0) {
+            const pts = eraserStrokePointsRef.current;
+            let d = `M ${pts[0].x} ${pts[0].y}`;
+            for (let i = 1; i < pts.length; i++) {
+              d += ` L ${pts[i].x} ${pts[i].y}`;
+            }
+            activeEraserSvgDRef.current = d;
+            if (activeEraserPathRef.current) {
+              activeEraserPathRef.current.setAttribute('d', d);
+            }
+            if (activeEraserGuideRef.current) {
+              activeEraserGuideRef.current.setAttribute('d', '');
+            }
+          }
         }
       } else {
+        lastErasePosRef.current = pos;
+        eraserStrokePointsRef.current.push(pos);
         const currentContours = contoursRef.current || [];
         const updatedContours = eraseContoursAtPoint(currentContours, pos, eraseRadius, eraserMode, prevPos);
         if (updatedContours !== currentContours) {
@@ -159,6 +215,7 @@ export function useCanvasEraser({
       contoursRef,
       eraserMode,
       eraserSize,
+      eraserStraightMode,
       onChangeContours,
       onCommitHistory,
       setSelectedContourId,
@@ -177,23 +234,38 @@ export function useCanvasEraser({
         }
       } catch {}
 
+      const usedStraight =
+        eraserStraightSessionRef.current || eraserStraightMode || Boolean(e?.shiftKey);
+
       isErasingRef.current = false;
       lastErasePosRef.current = null;
+      eraserStartPosRef.current = null;
+      eraserStraightSessionRef.current = false;
       activeEraserSvgDRef.current = '';
       if (activeEraserPathRef.current) {
         activeEraserPathRef.current.setAttribute('d', '');
+      }
+      if (activeEraserGuideRef.current) {
+        activeEraserGuideRef.current.setAttribute('d', '');
       }
 
       if (eraserMode === 'cut' && eraserStrokePointsRef.current.length > 0) {
         const eraseRadius = Math.max(2, eraserSize / 2);
         const rawPts = eraserStrokePointsRef.current;
         eraserStrokePointsRef.current = [];
+        const hasDragSegment =
+          rawPts.length >= 2 &&
+          Math.hypot(
+            rawPts[rawPts.length - 1].x - rawPts[0].x,
+            rawPts[rawPts.length - 1].y - rawPts[0].y
+          ) >= 1;
         const pts =
           rawPts.length === 1
             ? [rawPts[0], { x: rawPts[0].x + 0.1, y: rawPts[0].y + 0.1 }]
             : rawPts;
+        const capStyle = usedStraight && hasDragSegment ? 'butt' : 'round';
         const currentContours = contoursRef.current || [];
-        const updated = subtractEraserStrokeFromContours(currentContours, pts, eraseRadius);
+        const updated = subtractEraserStrokeFromContours(currentContours, pts, eraseRadius, capStyle);
         if (updated !== currentContours) {
           onCommitHistory?.();
           contoursRef.current = updated;
@@ -208,7 +280,7 @@ export function useCanvasEraser({
             if (!prev) return null;
             return updated.some((c) => c.nodes.some((n) => n.id === prev)) ? prev : null;
           });
-          showCanvasToast('パスを削り・分割しました');
+          showCanvasToast(usedStraight && hasDragSegment ? '直線でパスを切断・削り取りました' : 'パスを削り・分割しました');
         }
       } else if (erasedAnyInSessionRef.current) {
         erasedAnyInSessionRef.current = false;
@@ -231,6 +303,7 @@ export function useCanvasEraser({
       contoursRef,
       eraserMode,
       eraserSize,
+      eraserStraightMode,
       onChangeContours,
       onCommitHistory,
       setSelectedContourId,
@@ -272,10 +345,13 @@ export function useCanvasEraser({
     setEraserSize,
     eraserMode,
     setEraserMode,
+    eraserStraightMode,
+    setEraserStraightMode,
     isErasingRef,
     lastErasePosRef,
     eraserStrokePointsRef,
     activeEraserPathRef,
+    activeEraserGuideRef,
     activeEraserSvgDRef,
     resetEraserVisuals,
     reset: resetEraserVisuals,

@@ -91,6 +91,19 @@ export function useCanvasLocalPrefs({
     });
   }, []);
 
+  // Touch Precision Magnifier Loupe ON/OFF (パス打ち・ノード操作時の拡大鏡)
+  const [showTouchLoupe, setShowTouchLoupeState] = useState<boolean>(() => {
+    return getBooleanStorageItem(STORAGE_KEYS.SHOW_TOUCH_LOUPE, true);
+  });
+
+  const setShowTouchLoupe = useCallback((value: boolean | ((prev: boolean) => boolean)) => {
+    setShowTouchLoupeState((prev) => {
+      const next = typeof value === 'function' ? value(prev) : value;
+      setBooleanStorageItem(STORAGE_KEYS.SHOW_TOUCH_LOUPE, next);
+      return next;
+    });
+  }, []);
+
   // Stroke Smoothing Options & Real-time Auto-Smooth
   const [internalAutoSmoothBrush, setInternalAutoSmoothBrush] = useState<boolean>(() => {
     return getBooleanStorageItem(STORAGE_KEYS.AUTO_SMOOTH_BRUSH, true);
@@ -234,6 +247,8 @@ export function useCanvasLocalPrefs({
     showSubToolbar,
     setShowSubToolbar,
     handleToggleSubToolbar,
+    showTouchLoupe,
+    setShowTouchLoupe,
     autoSmoothBrush,
     setAutoSmoothBrush,
     autoUnionBrush,

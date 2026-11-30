@@ -83,6 +83,8 @@ export interface RadicalCanvasAreaProps {
   activeBrushPathRef: React.RefObject<SVGPathElement | null>;
   brushSvgPath: string;
   activeEraserPathRef: React.RefObject<SVGPathElement | null>;
+  activeEraserGuideRef?: React.RefObject<SVGPathElement | null>;
+  isEraserStraightMode?: boolean;
   penSvgPath: string;
   penMousePos: Point | null;
   isPenNearFirstNode: boolean;
@@ -153,6 +155,8 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
   activeBrushPathRef,
   brushSvgPath,
   activeEraserPathRef,
+  activeEraserGuideRef,
+  isEraserStraightMode = false,
   penSvgPath,
   penMousePos,
   isPenNearFirstNode,
@@ -812,11 +816,24 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  fill="none"
  stroke="#f43f5e"
  strokeWidth={eraserRadius * 2}
- strokeLinecap="round"
- strokeLinejoin="round"
+ strokeLinecap={isEraserStraightMode ? 'butt' : 'round'}
+ strokeLinejoin={isEraserStraightMode ? 'miter' : 'round'}
  opacity={0.45}
  pointerEvents="none"
  />
+ {activeEraserGuideRef && (
+ <path
+ ref={activeEraserGuideRef}
+ d=""
+ fill="none"
+ stroke="#ffffff"
+ strokeWidth={1.25}
+ vectorEffect="non-scaling-stroke"
+ strokeDasharray="4 3"
+ opacity={0.95}
+ pointerEvents="none"
+ />
+ )}
 
  {/* Real-time Circular Touch & Mouse Reticle */}
  {toolMode === 'eraser' && eraserHoverPos && (

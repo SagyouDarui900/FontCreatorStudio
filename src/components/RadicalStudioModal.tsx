@@ -141,6 +141,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     setEraserMode,
     eraserRadius,
     setEraserRadius,
+    isEraserStraightMode,
+    setIsEraserStraightMode,
     targetChar,
     insertPlacement,
     setInsertPlacement,
@@ -197,6 +199,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     setIsMoveAllPart,
     activeBrushPathRef,
     activeEraserPathRef,
+    activeEraserGuideRef,
     activePenContour,
     setActivePenContour,
     penMousePos,
@@ -241,6 +244,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     pressureSensitivity,
     eraserMode,
     eraserRadius,
+    isEraserStraightMode,
     isAutoUnionMode,
     notify,
     zoom,
@@ -902,6 +906,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
               setEraserMode={setEraserMode}
               eraserRadius={eraserRadius}
               setEraserRadius={setEraserRadius}
+              isEraserStraightMode={isEraserStraightMode}
+              setIsEraserStraightMode={setIsEraserStraightMode}
               selectedNodeId={selectedNodeId}
               selectedContourId={selectedContourId}
               handleToggleSelectedNodeType={handleToggleSelectedNodeType}
@@ -971,6 +977,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
               activeBrushPathRef={activeBrushPathRef}
               brushSvgPath={brushSvgPath}
               activeEraserPathRef={activeEraserPathRef}
+              activeEraserGuideRef={activeEraserGuideRef}
+              isEraserStraightMode={isEraserStraightMode}
               penSvgPath={penSvgPath}
               penMousePos={penMousePos}
               isPenNearFirstNode={isPenNearFirstNode}

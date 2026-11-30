@@ -8,6 +8,7 @@ import {
   PenTool,
   Eraser,
   MousePointer,
+  Slash,
 } from 'lucide-react';
 import { CustomPart, ToolMode, BrushStyle, PathContour } from '../../types';
 
@@ -33,6 +34,8 @@ export interface RadicalToolSettingsBarProps {
   setEraserMode: (mode: 'stroke' | 'cut' | 'node') => void;
   eraserRadius: number;
   setEraserRadius: (radius: number) => void;
+  isEraserStraightMode?: boolean;
+  setIsEraserStraightMode?: (mode: boolean) => void;
   selectedNodeId: string | null;
   selectedContourId: string | null;
   handleToggleSelectedNodeType: () => void;
@@ -64,6 +67,8 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
   setEraserMode,
   eraserRadius,
   setEraserRadius,
+  isEraserStraightMode = false,
+  setIsEraserStraightMode,
   selectedNodeId,
   selectedContourId,
   handleToggleSelectedNodeType,
@@ -377,10 +382,28 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  </button>
  </div>
 
+ {/* Straight Cut Toggle in Cut Mode */}
+ {eraserMode === 'cut' && setIsEraserStraightMode && (
+ <button
+ type="button"
+ aria-pressed={isEraserStraightMode}
+ onClick={() => setIsEraserStraightMode(!isEraserStraightMode)}
+ className={`px-2 py-1 rounded text-[11px] font-bold border flex items-center space-x-1 transition-colors shrink-0 cursor-pointer ${
+ isEraserStraightMode
+ ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+ : 'bg-stone-100 dark:bg-[#1a281f] text-stone-600 dark:text-stone-300 border-stone-200 dark:border-[#25382b] hover:bg-stone-200'
+ }`}
+ title="始点から終点まで直線で切断・削り取り (Shiftドラッグで45°固定)"
+ >
+ <Slash className="w-3 h-3 shrink-0" />
+ <span>{isEraserStraightMode ? '直線 ON' : '直線'}</span>
+ </button>
+ )}
+
  {/* Size Selector */}
  <div className="flex items-center space-x-1.5 ml-2">
  <span className="text-[10px] text-stone-400">半径:</span>
- {[12, 24, 36, 50].map((sz) => (
+ {(eraserMode === 'cut' ? [4, 8, 12, 24, 36, 50] : [12, 24, 36, 50]).map((sz) => (
  <button
  key={sz}
  onClick={() => setEraserRadius(sz)}
@@ -398,7 +421,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
 
  <div className="text-[11px] text-stone-400 hidden sm:block">
  {eraserMode === 'cut'
- ? 'なぞった軌跡で輪郭を削り取ります（円形プレビュー表示）'
+ ? (isEraserStraightMode ? '始点→終点を直線で切断（Shiftで45°固定）' : 'なぞった軌跡で輪郭を削り取ります（Shiftで直線カット）')
  : 'ドラッグまたはタップで消去します'}
  </div>
  </div>

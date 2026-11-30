@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { useCanvasEraser } from './useCanvasEraser';
+import { EraserSubToolbar } from '../subtoolbars/EraserSubToolbar';
 import { PathContour } from '../../../types';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -134,6 +135,135 @@ describe('useCanvasEraser (Round 3, M12)', () => {
       expect((store as any).selectedContourIds).toEqual(['c1']);
     } finally {
       cleanup();
+    }
+  });
+
+  it('straight cut mode collapses wobbly intermediate points to [start, end] and slices cleanly', () => {
+    const { store, cleanup } = renderEraser();
+    try {
+      act(() => {
+        store.current.setEraserMode('cut');
+        store.current.setEraserStraightMode(true);
+        store.current.setEraserSize(8);
+      });
+      // Drag diagonally from (90, 120) -> (210, 180) with erratic intermediate points
+      // that would have carved the middle if freehand were active.
+      act(() => {
+        store.current.handleEraserPointerDown({ x: 90, y: 120 }, fakePointerEvent({ clientX: 90, clientY: 120 }));
+      });
+      act(() => {
+        store.current.handleEraserPointerMove({ x: 140, y: 50 }, fakePointerEvent({ clientX: 140, clientY: 50 }));
+      });
+      act(() => {
+        store.current.handleEraserPointerMove({ x: 210, y: 180 }, fakePointerEvent({ clientX: 210, clientY: 180 }));
+      });
+
+      // Straight mode must keep only [start, end] at the arbitrary drag angle
+      expect(store.current.eraserStrokePointsRef.current).toEqual([
+        { x: 90, y: 120 },
+        { x: 210, y: 180 },
+      ]);
+      expect(store.current.activeEraserSvgDRef.current).toBe('M 90 120 L 210 180');
+
+      act(() => {
+        store.current.handleEraserPointerUp(fakePointerEvent({ clientX: 210, clientY: 180 }));
+      });
+
+      // Top-right and bottom-left pieces of [100..200]x[100..200] remain;
+      // the top edge around x=140,y=100 was NOT touched because the wobbly middle point was ignored.
+      expect((store as any).contours.length).toBe(2);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('holding Shift in freehand cut mode snaps to a 45-degree straight cut line', () => {
+    const { store, cleanup } = renderEraser();
+    try {
+      act(() => {
+        store.current.setEraserMode('cut');
+        store.current.setEraserStraightMode(false);
+        store.current.setEraserSize(8);
+      });
+      act(() => {
+        store.current.handleEraserPointerDown({ x: 150, y: 90 }, fakePointerEvent({ shiftKey: true }));
+      });
+      // Slight horizontal drift (x=156, y=210) snaps back to exact vertical (x=150, y=210)
+      act(() => {
+        store.current.handleEraserPointerMove({ x: 156, y: 210 }, fakePointerEvent({ shiftKey: true }));
+      });
+
+      expect(store.current.eraserStrokePointsRef.current).toEqual([
+        { x: 150, y: 90 },
+        { x: 150, y: 210 },
+      ]);
+      expect(store.current.activeEraserSvgDRef.current).toBe('M 150 90 L 150 210');
+
+      act(() => {
+        store.current.handleEraserPointerUp(fakePointerEvent({ shiftKey: true }));
+      });
+      expect((store as any).contours.length).toBe(2);
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+describe('EraserSubToolbar straight cut toggle', () => {
+  it('renders 直線 toggle and 4px/8px presets only when eraserMode is cut', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const setEraserStraightMode = vi.fn();
+
+    try {
+      act(() => {
+        root.render(
+          <EraserSubToolbar
+            eraserMode="stroke"
+            setEraserMode={vi.fn()}
+            eraserStraightMode={false}
+            setEraserStraightMode={setEraserStraightMode}
+            eraserSize={36}
+            setEraserSize={vi.fn()}
+            handleClearAll={vi.fn()}
+          />
+        );
+      });
+      expect(container.textContent).not.toContain('直線');
+      expect(container.textContent).not.toContain('4px');
+
+      act(() => {
+        root.render(
+          <EraserSubToolbar
+            eraserMode="cut"
+            setEraserMode={vi.fn()}
+            eraserStraightMode={false}
+            setEraserStraightMode={setEraserStraightMode}
+            eraserSize={8}
+            setEraserSize={vi.fn()}
+            handleClearAll={vi.fn()}
+          />
+        );
+      });
+
+      const straightBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('直線')
+      );
+      expect(straightBtn).toBeTruthy();
+      expect(straightBtn?.getAttribute('aria-pressed')).toBe('false');
+      expect(container.textContent).toContain('4px');
+      expect(container.textContent).toContain('8px');
+
+      act(() => {
+        straightBtn!.click();
+      });
+      expect(setEraserStraightMode).toHaveBeenCalledWith(true);
+    } finally {
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
     }
   });
 });

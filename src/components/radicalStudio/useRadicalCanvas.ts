@@ -38,6 +38,7 @@ import {
   subtractEraserStrokeFromContours,
   expandStrokeContours,
   getContoursBoundingBox,
+  snapToStraightAngle,
 } from '../../utils/path';
 
 export interface UseRadicalCanvasProps {
@@ -51,6 +52,7 @@ export interface UseRadicalCanvasProps {
   pressureSensitivity: 'high' | 'normal' | 'low' | 'off';
   eraserMode: 'stroke' | 'cut' | 'node';
   eraserRadius: number;
+  isEraserStraightMode?: boolean;
   isAutoUnionMode: boolean;
   notify: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   zoom: number;
@@ -82,6 +84,7 @@ export function useRadicalCanvas({
   pressureSensitivity,
   eraserMode,
   eraserRadius,
+  isEraserStraightMode = false,
   isAutoUnionMode,
   notify,
   zoom,
@@ -190,12 +193,15 @@ export function useRadicalCanvas({
 
   // Eraser modes & settings
   const isErasingRef = useRef<boolean>(false);
+  const eraserStartPosRef = useRef<Point | null>(null);
+  const eraserStraightSessionRef = useRef<boolean>(false);
   const eraserStrokePointsRef = useRef<Point[]>([]);
   const eraserInitialContoursRef = useRef<PathContour[] | null>(null);
   const eraserCurrentContoursRef = useRef<PathContour[] | null>(null);
   const [eraserHoverPos, setEraserHoverPos] = useState<Point | null>(null);
   const activeEraserSvgDRef = useRef<string>('');
   const activeEraserPathRef = useRef<SVGPathElement | null>(null);
+  const activeEraserGuideRef = useRef<SVGPathElement | null>(null);
 
   // Multi-touch gestures (pinch-zoom and pan on mobile/tablet touch screens)
   const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -236,6 +242,8 @@ export function useRadicalCanvas({
     brushStrokePointsRef.current = [];
 
     isErasingRef.current = false;
+    eraserStartPosRef.current = null;
+    eraserStraightSessionRef.current = false;
     eraserStrokePointsRef.current = [];
     eraserInitialContoursRef.current = null;
     eraserCurrentContoursRef.current = null;
@@ -245,6 +253,9 @@ export function useRadicalCanvas({
     }
     if (activeEraserPathRef.current) {
       activeEraserPathRef.current.setAttribute('d', '');
+    }
+    if (activeEraserGuideRef.current) {
+      activeEraserGuideRef.current.setAttribute('d', '');
     }
 
     shapeStartPointRef.current = null;
@@ -567,6 +578,8 @@ export function useRadicalCanvas({
  (e.target as Element).setPointerCapture?.(e.pointerId);
  } catch {}
  isErasingRef.current = true;
+ eraserStartPosRef.current = pos;
+ eraserStraightSessionRef.current = eraserMode === 'cut' && (isEraserStraightMode || Boolean(e.shiftKey));
  eraserStrokePointsRef.current = [pos];
  eraserInitialContoursRef.current = JSON.parse(JSON.stringify(activePart.contours));
  eraserCurrentContoursRef.current = activePart.contours;
@@ -577,6 +590,9 @@ export function useRadicalCanvas({
  activeEraserSvgDRef.current = d;
  if (activeEraserPathRef.current) {
  activeEraserPathRef.current.setAttribute('d', d);
+ }
+ if (activeEraserGuideRef.current) {
+ activeEraserGuideRef.current.setAttribute('d', eraserStraightSessionRef.current ? d : '');
  }
  } else {
  const sourceContours = eraserCurrentContoursRef.current || activePart.contours;
@@ -938,9 +954,30 @@ export function useRadicalCanvas({
  // Eraser continuous sweep while dragging
  if (isErasingRef.current && toolMode === 'eraser' && activePart) {
  const prev = eraserStrokePointsRef.current[eraserStrokePointsRef.current.length - 1] || pos;
- eraserStrokePointsRef.current.push(pos);
 
  if (eraserMode === 'cut') {
+ const shiftHeld = Boolean(e.shiftKey);
+ const isStraight = isEraserStraightMode || shiftHeld;
+ eraserStraightSessionRef.current = isStraight;
+ if (isStraight) {
+ const startPos = eraserStartPosRef.current || eraserStrokePointsRef.current[0] || prev;
+ const endPos = shiftHeld
+ ? (() => {
+ const snapped = snapToStraightAngle(startPos.x, startPos.y, pos.x, pos.y);
+ return { x: snapped.x, y: snapped.y };
+ })()
+ : pos;
+ eraserStrokePointsRef.current = [startPos, endPos];
+ const d = `M ${startPos.x} ${startPos.y} L ${endPos.x} ${endPos.y}`;
+ activeEraserSvgDRef.current = d;
+ if (activeEraserPathRef.current) {
+ activeEraserPathRef.current.setAttribute('d', d);
+ }
+ if (activeEraserGuideRef.current) {
+ activeEraserGuideRef.current.setAttribute('d', d);
+ }
+ } else {
+ eraserStrokePointsRef.current.push(pos);
  const pts = eraserStrokePointsRef.current;
  let d = `M ${pts[0].x} ${pts[0].y}`;
  for (let i = 1; i < pts.length; i++) {
@@ -950,7 +987,12 @@ export function useRadicalCanvas({
  if (activeEraserPathRef.current) {
  activeEraserPathRef.current.setAttribute('d', d);
  }
+ if (activeEraserGuideRef.current) {
+ activeEraserGuideRef.current.setAttribute('d', '');
+ }
+ }
  } else {
+ eraserStrokePointsRef.current.push(pos);
  const sourceContours = eraserCurrentContoursRef.current || activePart.contours;
  const remaining = eraseContoursAtPoint(sourceContours, pos, eraserRadius, eraserMode, prev);
  if (remaining !== sourceContours) {
@@ -1251,22 +1293,32 @@ export function useRadicalCanvas({
  try {
  (e.target as Element).releasePointerCapture?.(e.pointerId);
  } catch {}
+ const usedStraight = eraserStraightSessionRef.current || isEraserStraightMode || Boolean(e.shiftKey);
  isErasingRef.current = false;
+ eraserStartPosRef.current = null;
+ eraserStraightSessionRef.current = false;
  activeEraserSvgDRef.current = '';
  if (activeEraserPathRef.current) {
  activeEraserPathRef.current.setAttribute('d', '');
+ }
+ if (activeEraserGuideRef.current) {
+ activeEraserGuideRef.current.setAttribute('d', '');
  }
 
  if (eraserMode === 'cut' && eraserStrokePointsRef.current.length > 0 && activePart) {
  const rawPts = eraserStrokePointsRef.current;
  eraserStrokePointsRef.current = [];
+ const hasDragSegment =
+ rawPts.length >= 2 &&
+ Math.hypot(rawPts[rawPts.length - 1].x - rawPts[0].x, rawPts[rawPts.length - 1].y - rawPts[0].y) >= 1;
  const pts = rawPts.length === 1
  ? [rawPts[0], { x: rawPts[0].x + 0.1, y: rawPts[0].y + 0.1 }]
  : rawPts;
- const updated = subtractEraserStrokeFromContours(activePart.contours, pts, eraserRadius);
+ const capStyle = usedStraight && hasDragSegment ? 'butt' : 'round';
+ const updated = subtractEraserStrokeFromContours(activePart.contours, pts, eraserRadius, capStyle);
  if (updated !== activePart.contours) {
  commitPartChange(updated);
- notify('パスを削り・分割しました', 'info');
+ notify(usedStraight && hasDragSegment ? '直線でパスを切断・削り取りました' : 'パスを削り・分割しました', 'info');
  }
  } else {
  eraserStrokePointsRef.current = [];
@@ -1569,6 +1621,8 @@ export function useRadicalCanvas({
    setIsDrawingStroke(false);
    brushStrokePointsRef.current = [];
    eraserStrokePointsRef.current = [];
+   eraserStartPosRef.current = null;
+   eraserStraightSessionRef.current = false;
    eraserInitialContoursRef.current = null;
    eraserCurrentContoursRef.current = null;
    isErasingRef.current = false;
@@ -1591,6 +1645,9 @@ export function useRadicalCanvas({
    }
    if (activeEraserPathRef.current) {
      activeEraserPathRef.current.setAttribute('d', '');
+   }
+   if (activeEraserGuideRef.current) {
+     activeEraserGuideRef.current.setAttribute('d', '');
    }
  };
 
@@ -1735,6 +1792,7 @@ export function useRadicalCanvas({
     setIsMoveAllPart,
     activeBrushPathRef,
     activeEraserPathRef,
+    activeEraserGuideRef,
     activePenContour,
     setActivePenContour,
     penMousePos,

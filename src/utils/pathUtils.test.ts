@@ -197,6 +197,19 @@ describe('pathUtils - Vector Path and Geometry Engine', () => {
       expect(res1.length).toBe(1);
       expect(res1[0].fillRule).toBe('nonzero');
     });
+
+    it('uses evenodd fillRule for outer+hole groups and nonzero for separate non-nested strokes', () => {
+      const outer = createRectContour(100, 100, 500, 500);
+      const hole = createRectContour(200, 200, 400, 400);
+      const separate = createRectContour(600, 100, 800, 300);
+
+      const groups = groupContoursForRendering([outer, hole, separate]);
+      expect(groups.length).toBe(2);
+      const holeGroup = groups.find((g) => g.id.includes(outer.id));
+      const separateGroup = groups.find((g) => g.id === separate.id);
+      expect(holeGroup?.fillRule).toBe('evenodd');
+      expect(separateGroup?.fillRule).toBe('nonzero');
+    });
   });
 
   describe('getSafeGlyphViewBox', () => {
