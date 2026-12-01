@@ -817,4 +817,112 @@ describe('useRadicalCanvas bug & leak fixes', () => {
     });
     container.remove();
   });
+
+  it('decides eraser straight cut from the drag, not Shift at pointerup (M3)', () => {
+    const mount = () => {
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container);
+
+      let api!: ReturnType<typeof useRadicalCanvas>;
+      let latestParts: CustomPart[] = [createRectPart()];
+      const notify = vi.fn();
+
+      function Harness() {
+        const [parts, setParts] = React.useState<CustomPart[]>(latestParts);
+        latestParts = parts;
+        const [selectedNodeId, setSelectedNodeId] = React.useState<string | null>(null);
+        const [selectedContourId, setSelectedContourId] = React.useState<string | null>(null);
+        const [toolMode, setToolMode] = React.useState<ToolMode>('eraser');
+        const [zoom, setZoom] = React.useState(1);
+        const [pan, setPan] = React.useState({ x: 0, y: 0 });
+        const [activeSnapLines, setActiveSnapLines] = React.useState<{ x: number | null; y: number | null }>({ x: null, y: null });
+
+        api = useRadicalCanvas({
+          activePart: parts[0],
+          commitPartChange: (contours) => {
+            setParts((prev) => prev.map((p) => ({ ...p, contours })));
+          },
+          toolMode,
+          setToolMode,
+          brushStyle: 'marumoji',
+          brushWidth: 40,
+          isStraightMode: false,
+          pressureSensitivity: 'off',
+          eraserMode: 'cut',
+          eraserRadius: 20,
+          isAutoUnionMode: false,
+          notify,
+          zoom,
+          setZoom,
+          pan,
+          setPan,
+          isSpacePressed: false,
+          selectedNodeId,
+          setSelectedNodeId,
+          selectedContourId,
+          setSelectedContourId,
+          activeSnapLines,
+          setActiveSnapLines,
+          setParts,
+          isSnapEnabled: false,
+          showGrid: false,
+          setUndoStack: vi.fn(),
+          setRedoStack: vi.fn(),
+        });
+
+        return <svg ref={api.svgCanvasRef} />;
+      }
+
+      act(() => {
+        root.render(<Harness />);
+      });
+
+      vi.spyOn(api.svgCanvasRef.current!, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        width: 1000,
+        height: 1000,
+        right: 1000,
+        bottom: 1000,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+
+      return {
+        api,
+        notify,
+        cleanup: () => {
+          act(() => {
+            root.unmount();
+          });
+          container.remove();
+        },
+      };
+    };
+
+    // 自由描画でドラッグし、離す瞬間だけ Shift を押しても直線にならない
+    const freehand = mount();
+    act(() => {
+      freehand.api.handlePointerDown(makePointerEvent('pointerdown', 50, 200));
+      freehand.api.handlePointerMove(makePointerEvent('pointermove', 150, 190));
+      freehand.api.handlePointerMove(makePointerEvent('pointermove', 250, 210));
+      freehand.api.handlePointerMove(makePointerEvent('pointermove', 350, 200));
+      freehand.api.handlePointerUp(makePointerEvent('pointerup', 350, 200, { shiftKey: true }));
+    });
+    expect(freehand.notify).toHaveBeenCalledWith('パスを削り・分割しました', 'info');
+    expect(freehand.notify).not.toHaveBeenCalledWith('直線でパスを切断・削り取りました', 'info');
+    freehand.cleanup();
+
+    // Shift を押したまま直線ドラッグし、離す直前に Shift を離しても直線のまま確定される
+    const straight = mount();
+    act(() => {
+      straight.api.handlePointerDown(makePointerEvent('pointerdown', 50, 200, { shiftKey: true }));
+      straight.api.handlePointerMove(makePointerEvent('pointermove', 350, 200, { shiftKey: true }));
+      straight.api.handlePointerUp(makePointerEvent('pointerup', 350, 200));
+    });
+    expect(straight.notify).toHaveBeenCalledWith('直線でパスを切断・削り取りました', 'info');
+    straight.cleanup();
+  });
 });

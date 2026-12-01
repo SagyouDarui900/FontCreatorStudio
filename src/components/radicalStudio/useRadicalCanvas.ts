@@ -1275,7 +1275,7 @@ export function useRadicalCanvas({
  try {
  (e.target as Element).releasePointerCapture?.(e.pointerId);
  } catch {}
- const usedStraight = eraserStraightSessionRef.current || isEraserStraightMode || Boolean(e.shiftKey);
+ const usedStraight = eraserStraightSessionRef.current || isEraserStraightMode;
  isErasingRef.current = false;
  eraserStartPosRef.current = null;
  eraserStraightSessionRef.current = false;
