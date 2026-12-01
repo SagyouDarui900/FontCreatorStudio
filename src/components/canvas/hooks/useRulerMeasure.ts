@@ -2,6 +2,7 @@ import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { Point, PathContour, GridSettings, SnapGuideLine, CustomGuideline, SnapMetrics, RulerMeasurement } from '../../../types';
 import { snapSinglePoint } from '../../../utils/snap';
 import { generateId } from '../../../utils/path';
+import { MAX_CUSTOM_GUIDELINES } from '../../../utils/customGuidelinesStore';
 
 interface UseRulerMeasureOptions {
   contours: PathContour[];
@@ -175,6 +176,16 @@ export function useRulerMeasure({
       pendingSnapGuidesRef.current = null;
       const current = rulerMeasurementRef.current;
       if (!current) return;
+      // L1: refuse the addition before the success toast below runs.
+      // The guidelines hook also caps the list, but without this check
+      // the toast would claim the guide was created when it was not.
+      if (customGuidelines.length >= MAX_CUSTOM_GUIDELINES) {
+        showCanvasToast(
+          `ガイド線は最大${MAX_CUSTOM_GUIDELINES}本までです`,
+          'これ以上追加できません'
+        );
+        return;
+      }
       const { start, end } = current;
       const dx = end.x - start.x;
       const dy = end.y - start.y;
@@ -228,7 +239,7 @@ export function useRulerMeasure({
         );
       }
     },
-    [setCustomGuidelines, showCanvasToast]
+    [customGuidelines.length, setCustomGuidelines, showCanvasToast]
   );
 
   return {

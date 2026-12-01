@@ -48,6 +48,12 @@ interface FontInfoModalProps {
   commitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
   /** Commit project-level config history before metadata changes. */
   commitProjectHistory?: () => void;
+  /**
+   * H1/M5: called when a UPM change scales the glyphs, so the caller
+   * (App) can scale the guidelines and grid size with the same ratio.
+   * Not called when glyph scaling is off or the UPM is unchanged.
+   */
+  onUpmScaled?: (oldUpm: number, newUpm: number) => void;
 }
 
 type ModalTab = 'info' | 'license' | 'opentype' | 'guide';
@@ -84,6 +90,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
   commitHistory,
   commitBatchHistory,
   commitProjectHistory,
+  onUpmScaled,
 }) => {
   const [activeTab, setActiveTab] = useState<ModalTab>('info');
   const [formData, setFormData] = useState<FontMetadata>(() => toFormMetadata(project.metadata));
@@ -266,6 +273,12 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
           commitHistory?.(key);
         }
       }
+    }
+
+    // H1/M5: scale the guidelines and grid size with the same ratio
+    // and timing as the glyphs (only when glyph scaling runs).
+    if (shouldScale) {
+      onUpmScaled?.(oldUpm, newUpm);
     }
 
     setProject((prev) => {

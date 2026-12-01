@@ -2,6 +2,7 @@ import React from 'react';
 import {
   PathContour,
   BrushStyle,
+  CustomGuideline,
   ToolMode,
   TraceSettings,
   GridSettings,
@@ -51,6 +52,14 @@ export interface GlyphCanvasProps {
   selectedUnicode: number;
   gridSettings: GridSettings;
   onChangeGridSettings?: React.Dispatch<React.SetStateAction<GridSettings>>;
+  /**
+   * Custom guidelines (H1). When provided, App owns the list per project
+   * and persists it; when omitted, useCustomGuidelines keeps it in local
+   * state. Follows the same controlled/optional pattern as the brush
+   * settings above.
+   */
+  customGuidelines?: CustomGuideline[];
+  onChangeCustomGuidelines?: React.Dispatch<React.SetStateAction<CustomGuideline[]>>;
   activeChar: string;
   onSelectPrevGlyph?: () => void;
   onSelectNextGlyph?: () => void;

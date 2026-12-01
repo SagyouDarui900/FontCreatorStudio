@@ -105,6 +105,12 @@ export interface AppModalsHostProps {
   commitHistory: (targetUnicode?: number) => void;
   commitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
   commitProjectHistory?: () => void;
+  /**
+   * H1/M5: called by FontInfoModal when a UPM change scales the glyphs,
+   * so App can scale the guidelines and grid size with the same ratio
+   * and timing. Not called when glyph scaling is off.
+   */
+  onUpmScaled?: (oldUpm: number, newUpm: number) => void;
   activeIvsKey?: string | null;
   onSelectIvsVariant?: (ivsKey: string | null) => void;
   traceSettings: TraceSettings;
@@ -164,6 +170,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
   commitHistory,
   commitBatchHistory,
   commitProjectHistory,
+  onUpmScaled,
   activeIvsKey,
   onSelectIvsVariant,
   traceSettings,
@@ -395,6 +402,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             commitHistory={commitHistory}
             commitBatchHistory={commitBatchHistory}
             commitProjectHistory={commitProjectHistory}
+            onUpmScaled={onUpmScaled}
           />
         );
 

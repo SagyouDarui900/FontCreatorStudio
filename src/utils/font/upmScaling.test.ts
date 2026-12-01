@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  scaleCustomGuidelinesForUpm,
   scaleGlyphForUpm,
+  scaleGridSizeForUpm,
   scaleKerningForUpm,
   scaleMetadataForUpm,
   scaleOpenTypeFeaturesForUpm,
 } from './upmScaling';
-import { FontMetadata, GlyphData, OpenTypeFeaturesConfig } from '../../types';
+import { CustomGuideline, FontMetadata, GlyphData, OpenTypeFeaturesConfig } from '../../types';
 
 function makeGlyph(): GlyphData {
   return {
@@ -120,5 +122,37 @@ describe('UPM scaling (M3)', () => {
     expect(scaled.palt!.paltList[0].xPlacement).toBe(20);
     expect(scaled.palt!.vpalList[0].yPlacement).toBe(40);
     expect(scaled.palt!.vpalList[0].unicode).toBe(65);
+  });
+});
+
+describe('UPM scaling for guidelines and grid size (H1/M5)', () => {
+  it('scales guideline positions and diagonal endpoints, keeping the angle', () => {
+    const guides: CustomGuideline[] = [
+      { id: 'h1', type: 'h', position: 800 },
+      { id: 'v1', type: 'v', position: 401 },
+      {
+        id: 'd1',
+        type: 'diagonal',
+        position: 0,
+        p1: { x: 100, y: 100 },
+        p2: { x: 200, y: 300 },
+        angle: 63.4,
+      },
+    ];
+    const scaled = scaleCustomGuidelinesForUpm(guides, 2048 / 1000);
+    expect(scaled[0].position).toBe(1638);
+    expect(scaled[1].position).toBe(821);
+    expect(scaled[2].p1).toEqual({ x: 205, y: 205 });
+    expect(scaled[2].p2).toEqual({ x: 410, y: 614 });
+    expect(scaled[2].angle).toBe(63.4);
+    expect(scaled[2].position).toBe(0);
+  });
+
+  it('scales gridSize with the UPM ratio and clamps it to 5..250', () => {
+    expect(scaleGridSizeForUpm(50, 2048 / 1000)).toBe(102);
+    expect(scaleGridSizeForUpm(50, 1000 / 2048)).toBe(24);
+    expect(scaleGridSizeForUpm(200, 2)).toBe(250);
+    expect(scaleGridSizeForUpm(4, 0.5)).toBe(5);
+    expect(scaleGridSizeForUpm(50, 1)).toBe(50);
   });
 });
