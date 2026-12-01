@@ -569,6 +569,127 @@ describe('useRadicalCanvas bug & leak fixes', () => {
     container.remove();
   });
 
+  it('does not close a 2-node pen path in the radical studio (H2) and still closes a 3-node path', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    let api!: ReturnType<typeof useRadicalCanvas>;
+    let latestParts: CustomPart[] = [{
+      ...createRectPart(),
+      contours: [],
+    }];
+    const setToolMode = vi.fn();
+    const notify = vi.fn();
+
+    function Harness() {
+      const [parts, setParts] = React.useState<CustomPart[]>(latestParts);
+      latestParts = parts;
+      const [selectedNodeId, setSelectedNodeId] = React.useState<string | null>(null);
+      const [selectedContourId, setSelectedContourId] = React.useState<string | null>(null);
+      const [zoom, setZoom] = React.useState(1);
+      const [pan, setPan] = React.useState({ x: 0, y: 0 });
+      const [activeSnapLines, setActiveSnapLines] = React.useState<{ x: number | null; y: number | null }>({ x: null, y: null });
+
+      api = useRadicalCanvas({
+        activePart: parts[0],
+        commitPartChange: (contours) => {
+          setParts((prev) => prev.map((p) => ({ ...p, contours })));
+        },
+        toolMode: 'pen',
+        setToolMode,
+        brushStyle: 'marumoji',
+        brushWidth: 40,
+        isStraightMode: false,
+        pressureSensitivity: 'off',
+        eraserMode: 'stroke',
+        eraserRadius: 20,
+        isAutoUnionMode: false,
+        notify,
+        zoom,
+        setZoom,
+        pan,
+        setPan,
+        isSpacePressed: false,
+        selectedNodeId,
+        setSelectedNodeId,
+        selectedContourId,
+        setSelectedContourId,
+        activeSnapLines,
+        setActiveSnapLines,
+        setParts,
+        isSnapEnabled: false,
+        showGrid: false,
+        setUndoStack: vi.fn(),
+        setRedoStack: vi.fn(),
+      });
+
+      return <svg ref={api.svgCanvasRef} />;
+    }
+
+    act(() => {
+      root.render(<Harness />);
+    });
+
+    vi.spyOn(api.svgCanvasRef.current!, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 1000,
+      height: 1000,
+      right: 1000,
+      bottom: 1000,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    // 1. Place node 0 at (100, 100)
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 100, 100));
+      api.handlePointerUp(makePointerEvent('pointerup', 100, 100));
+    });
+    // 2. Place node 1 at (300, 100)
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 300, 100));
+      api.handlePointerUp(makePointerEvent('pointerup', 300, 100));
+    });
+    expect(api.activePenContour?.nodes.length).toBe(2);
+
+    // 3. Click near the first node with only 2 nodes: must not close.
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 104, 102));
+      api.handlePointerUp(makePointerEvent('pointerup', 104, 102));
+    });
+    expect(notify).toHaveBeenCalledWith('パスを閉じるには3点以上が必要です', 'info');
+    expect(api.activePenContour?.closed).toBe(false);
+    expect(api.activePenContour?.nodes.length).toBe(2);
+    expect(latestParts[0].contours.length).toBe(0);
+
+    // 4. Place node 2 at (200, 300)
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 200, 300));
+      api.handlePointerUp(makePointerEvent('pointerup', 200, 300));
+    });
+    expect(api.activePenContour?.nodes.length).toBe(3);
+
+    // 5. Drag on firstNode (100, 100) within threshold to close with 3 nodes.
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 104, 102));
+      api.handlePointerMove(makePointerEvent('pointermove', 130, 80));
+      api.handlePointerUp(makePointerEvent('pointerup', 130, 80));
+    });
+
+    expect(api.activePenContour).toBeNull();
+    expect(latestParts[0].contours.length).toBe(1);
+    expect(latestParts[0].contours[0].closed).toBe(true);
+    expect(latestParts[0].contours[0].nodes.length).toBe(3);
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
   it('supports Shift lock, Alt center-origin, zoom-adjusted click threshold, line tool, and Escape cancellation in shape mode', () => {
     const container = document.createElement('div');
     document.body.appendChild(container);

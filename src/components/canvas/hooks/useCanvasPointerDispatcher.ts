@@ -25,6 +25,7 @@ import {
   resetPenInteractionMeta,
   getPenCloseThreshold,
   getPenReEditThreshold,
+  PEN_CLOSE_MIN_NODES,
 } from '../penMouseStore';
 import { setLiveViewport, setLiveRulerViewport } from '../viewportStore';
 
@@ -942,6 +943,10 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       const closeThreshold = getPenCloseThreshold(zoomRef.current, e.pointerType);
 
       if (currentContour.nodes.length >= 2 && distToStart <= closeThreshold) {
+        if (currentContour.nodes.length < PEN_CLOSE_MIN_NODES) {
+          showCanvasToast('パスを閉じるには3点以上が必要です', '2点のパスのまま続けられます');
+          return;
+        }
         const startAnchor = { x: firstNode.x, y: firstNode.y };
         penDragHandleSessionRef.current = {
           startPos: startAnchor,
@@ -1947,7 +1952,9 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         const session = penDragHandleSessionRef.current;
         const currentContour = activePenContourRef.current;
         if (currentContour) {
-          if (session.isClosingPath && currentContour.nodes.length >= 2) {
+          if (session.isClosingPath && currentContour.nodes.length < PEN_CLOSE_MIN_NODES) {
+            showCanvasToast('パスを閉じるには3点以上が必要です', '2点のパスのまま続けられます');
+          } else if (session.isClosingPath && currentContour.nodes.length >= PEN_CLOSE_MIN_NODES) {
             const nodes = [...currentContour.nodes];
             const startNode =
               !session.isDraggingHandle && session.originalStartNode
