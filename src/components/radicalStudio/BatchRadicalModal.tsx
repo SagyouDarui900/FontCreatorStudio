@@ -21,6 +21,8 @@ export interface BatchRadicalModalProps {
   baselineY?: number;
   /** Units per em of the project. The placement preview uses it for its viewBox. */
   unitsPerEm?: number;
+  /** Initial placement inferred from the radical category (defaults to 'hen'). */
+  defaultPlacement?: RadicalPlacement;
 }
 
 /**
@@ -56,12 +58,13 @@ export const BatchRadicalModal: React.FC<BatchRadicalModalProps> = ({
   theme,
   baselineY,
   unitsPerEm,
+  defaultPlacement = 'hen',
 }) => {
   const themeClasses = getThemeClasses(theme);
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocusTrap(dialogRef, isOpen, onClose);
 
-  const [placement, setPlacement] = useState<RadicalPlacement>('hen');
+  const [placement, setPlacement] = useState<RadicalPlacement>(defaultPlacement);
   const [selectedChars, setSelectedChars] = useState<Set<string>>(() => {
     return new Set(getDefaultBatchSelection(defaultKanjiList, allGlyphs));
   });
@@ -70,11 +73,12 @@ export const BatchRadicalModal: React.FC<BatchRadicalModalProps> = ({
   const defaultKanjiKey = defaultKanjiList.join('\u0000');
   React.useEffect(() => {
     if (isOpen) {
+      setPlacement(defaultPlacement);
       setSelectedChars(new Set(getDefaultBatchSelection(defaultKanjiList, allGlyphs)));
       setCustomInput('');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, defaultKanjiKey]);
+  }, [isOpen, defaultKanjiKey, defaultPlacement]);
 
   // Transformed contours preview
   const transformedContours = useMemo(() => {
@@ -89,10 +93,9 @@ export const BatchRadicalModal: React.FC<BatchRadicalModalProps> = ({
   const candidateKanjiList = useMemo(() => {
     const list = [...defaultKanjiList];
     if (customInput.trim()) {
-      const added = customInput
-        .replace(/[\s,、]+/g, '')
-        .split('')
-        .filter((c) => c.trim().length > 0);
+      const added = Array.from(customInput.replace(/[\s,、]+/g, '')).filter(
+        (c) => c.trim().length > 0
+      );
       added.forEach((ch) => {
         if (!list.includes(ch)) list.push(ch);
       });

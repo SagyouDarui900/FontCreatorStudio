@@ -501,6 +501,9 @@ export function unionContours(
       continue;
     }
 
+    const closedCount = cluster.filter((c) => c.closed && (c.nodes?.length ?? 0) >= 3).length;
+    const hasClusterIntersections = hasContourIntersections(cluster);
+
     try {
       const unionRes = tryBooleanUnionContours(cluster);
       if (unionRes.ok && unionRes.contours.length > 0) {
@@ -509,16 +512,22 @@ export function unionContours(
           continue;
         }
         // Paper.js silently returned the input unchanged: the overlaps were
-        // not resolved. A clean single contour needs nothing more, but an
-        // overlapping or self-intersecting cluster falls through to the
-        // raster fallback below instead of being reported as merged.
-        if (cluster.length === 1 && !hasContourIntersections(cluster)) {
+        // not resolved. A clean contour set with <=1 closed contour and no
+        // intersections needs nothing more, whereas intersecting closed
+        // clusters fall through to the raster fallback below.
+        if (closedCount <= 1 && !hasClusterIntersections) {
           resultContours.push(...cluster);
           continue;
         }
       }
     } catch {
       // Fallback to raster algorithm below
+    }
+
+    // Never rasterize clusters made solely of open paths (fill('nonzero') cannot union strokes).
+    if (closedCount === 0) {
+      resultContours.push(...cluster);
+      continue;
     }
 
     const margin = 24;

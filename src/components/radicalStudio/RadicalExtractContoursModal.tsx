@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { X } from 'lucide-react';
 import { GlyphData, PathContour } from '../../types';
 import { getThemeClasses } from '../../utils/theme';
+import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
 
 interface RadicalExtractContoursModalProps {
   isOpen: boolean;
@@ -18,7 +19,6 @@ export const RadicalExtractContoursModal: React.FC<RadicalExtractContoursModalPr
   isLight,
   glyphs,
   onExtractFromGlyph,
-  contoursToSvgPath,
 }) => {
   const [extractSearch, setExtractSearch] = useState<string>('');
   const themeClasses = getThemeClasses(isLight ? 'light' : 'dark');
@@ -78,12 +78,11 @@ export const RadicalExtractContoursModal: React.FC<RadicalExtractContoursModalPr
                 className={`p-2 rounded-lg border flex flex-col items-center justify-center space-y-1 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
               >
                 <div className="w-10 h-10 flex items-center justify-center">
-                  <svg viewBox="0 0 1000 1000" className="w-full h-full">
-                    <path
-                      d={contoursToSvgPath(glyph.contours)}
-                      fill={isLight ? '#1f2937' : '#ecfdf5'}
-                    />
-                  </svg>
+                  <GlyphPreviewSvg
+                    contours={glyph.contours}
+                    fill={isLight ? '#1f2937' : '#ecfdf5'}
+                    className="w-full h-full"
+                  />
                 </div>
                 <span className="text-xs font-bold">{glyph.char}</span>
               </button>

@@ -26,6 +26,7 @@ import {
   KANJI_RADICAL_CATEGORIES,
   RadicalEntry,
 } from '../../data/kanjiRadicalDatabase';
+import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
 
 export interface RadicalLeftSidebarProps {
   isLeftSidebarOpen: boolean;
@@ -207,9 +208,7 @@ const CustomPartCard = React.memo<CustomPartCardProps>(({
   onSelect,
   onDuplicate,
   onDelete,
-  contoursToSvgPath,
 }) => {
-  const svgPath = useMemo(() => contoursToSvgPath(part.contours), [part.contours, contoursToSvgPath]);
   return (
     <div
       onClick={() => onSelect(part.id)}
@@ -229,12 +228,11 @@ const CustomPartCard = React.memo<CustomPartCardProps>(({
         }`}
       >
         {part.contours && part.contours.length > 0 ? (
-          <svg viewBox="0 0 1000 1000" className="w-full h-full">
-            <path
-              d={svgPath}
-              fill={isSelected ? (isLight ? '#064e3b' : '#34d399') : isLight ? '#1f2937' : '#ecfdf5'}
-            />
-          </svg>
+          <GlyphPreviewSvg
+            contours={part.contours}
+            fill={isSelected ? (isLight ? '#064e3b' : '#34d399') : isLight ? '#1f2937' : '#ecfdf5'}
+            className="w-full h-full"
+          />
         ) : (
           <span className="text-[9px] text-stone-400 italic">空白</span>
         )}
@@ -264,7 +262,7 @@ const CustomPartCard = React.memo<CustomPartCardProps>(({
         </div>
       </div>
 
-      <div className="flex flex-col space-y-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="flex flex-col space-y-1 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
         <button
           onClick={(e) => onDuplicate(part, e)}
           className="p-1 rounded hover:bg-emerald-100 dark:hover:bg-[#2d4032] text-stone-500 dark:text-stone-300"

@@ -1,11 +1,14 @@
 import React from 'react';
 import { ZoomIn, ZoomOut, X, Zap } from 'lucide-react';
 import { PathContour } from '../../types';
-import { contoursToSvgPath } from '../../utils/path';
+import { contoursToSvgPath, getSafeGlyphViewBox } from '../../utils/path';
+import { CanvasMetricsMetadataInput, resolveCanvasMetrics } from '../../utils/font/constants';
 import { GlyphDensityAnalysis, NodeDensityInfo } from '../../utils/quality';
 
 export interface HeatmapCanvasViewProps {
   isLight: boolean;
+  metadata?: CanvasMetricsMetadataInput;
+  unitsPerEm?: number;
   zoomLevel: number;
   setZoomLevel: React.Dispatch<React.SetStateAction<number>>;
   showHeatmapNodes: boolean;
@@ -28,6 +31,8 @@ export interface HeatmapCanvasViewProps {
 
 export const HeatmapCanvasView: React.FC<HeatmapCanvasViewProps> = React.memo(({
   isLight,
+  metadata,
+  unitsPerEm,
   zoomLevel,
   setZoomLevel,
   showHeatmapNodes,
@@ -47,6 +52,13 @@ export const HeatmapCanvasView: React.FC<HeatmapCanvasViewProps> = React.memo(({
   handleSimplifyContour,
   handleSimplifyNodeCluster,
 }) => {
+  const resolvedMetrics = resolveCanvasMetrics(metadata, unitsPerEm);
+  const upm = resolvedMetrics.upm;
+  const scale = upm / 1000;
+  const viewBox = getSafeGlyphViewBox(contours, upm);
+  const [vbX, vbY, vbW, vbH] = viewBox.split(' ').map(Number);
+  const emMargin = Math.round(upm * 0.03);
+  const center = upm / 2;
   return (
     <div className="flex-1 min-h-[340px] sm:min-h-[380px] lg:min-h-0 relative flex flex-col p-3 sm:p-4 bg-stone-900/5 dark:bg-black/30">
       {/* Floating Overlay Controls & Legend */}
@@ -237,7 +249,7 @@ export const HeatmapCanvasView: React.FC<HeatmapCanvasViewProps> = React.memo(({
           }}
         >
           <svg
-            viewBox="0 0 1000 1000"
+            viewBox={viewBox}
             className="w-full h-full select-none"
             style={{ touchAction: 'none' }}
           >
@@ -258,77 +270,77 @@ export const HeatmapCanvasView: React.FC<HeatmapCanvasViewProps> = React.memo(({
             {/* Metrics and Guide Lines */}
             {showMetricsGuides && (
               <g className="opacity-60 pointer-events-none">
-                {/* Em-box boundary (0,0 to 1000,1000) */}
+                {/* Em-box boundary */}
                 <rect
-                  x="30"
-                  y="30"
-                  width="940"
-                  height="940"
+                  x={emMargin}
+                  y={emMargin}
+                  width={upm - emMargin * 2}
+                  height={upm - emMargin * 2}
                   fill="none"
                   stroke={isLight ? '#d6d3d1' : '#1d3123'}
-                  strokeWidth="2"
-                  strokeDasharray="8 8"
+                  strokeWidth={2 * scale}
+                  strokeDasharray={`${8 * scale} ${8 * scale}`}
                 />
-                {/* Baseline Y = 800 */}
+                {/* Baseline */}
                 <line
-                  x1="0"
-                  y1="800"
-                  x2="1000"
-                  y2="800"
+                  x1={vbX}
+                  y1={resolvedMetrics.baselineY}
+                  x2={vbX + vbW}
+                  y2={resolvedMetrics.baselineY}
                   stroke="#ef4444"
-                  strokeWidth="3"
-                  strokeDasharray="12 12"
+                  strokeWidth={3 * scale}
+                  strokeDasharray={`${12 * scale} ${12 * scale}`}
                 />
                 <text
-                  x="980"
-                  y="792"
+                  x={upm - 20 * scale}
+                  y={resolvedMetrics.baselineY - 8 * scale}
                   fill="#ef4444"
-                  fontSize="22"
+                  fontSize={22 * scale}
                   fontFamily="monospace"
                   textAnchor="end"
                 >
-                  Baseline (800)
+                  Baseline ({resolvedMetrics.baselineY})
                 </text>
 
-                {/* Ascender Y = 200 */}
+                {/* CapHeight / Ascender guide */}
                 <line
-                  x1="0"
-                  y1="200"
-                  x2="1000"
-                  y2="200"
+                  x1={vbX}
+                  y1={resolvedMetrics.capHeightY}
+                  x2={vbX + vbW}
+                  y2={resolvedMetrics.capHeightY}
                   stroke="#0ea5e9"
-                  strokeWidth="2"
-                  strokeDasharray="8 8"
+                  strokeWidth={2 * scale}
+                  strokeDasharray={`${8 * scale} ${8 * scale}`}
                 />
                 <text
-                  x="980"
-                  y="192"
+                  x={upm - 20 * scale}
+                  y={resolvedMetrics.capHeightY - 8 * scale}
                   fill="#0ea5e9"
-                  fontSize="20"
+                  fontSize={20 * scale}
                   fontFamily="monospace"
                   textAnchor="end"
                 >
-                  Ascender (200)
+                  CapHeight ({resolvedMetrics.capHeightY})
                 </text>
 
                 {/* Center guidelines */}
                 <line
-                  x1="500"
-                  y1="0"
-                  x2="500"
-                  y2="1000"
+                  x1={center}
+                  y1={vbY}
+                  x2={center}
+                  y2={vbY + vbH}
                   stroke={isLight ? '#e7e5e4' : '#192b1f'}
-                  strokeWidth="2"
-                  strokeDasharray="6 6"
+                  strokeWidth={2 * scale}
+                  strokeDasharray={`${6 * scale} ${6 * scale}`}
                 />
                 <line
-                  x1="0"
-                  y1="500"
-                  x2="1000"
-                  y2="500"
+                  x1={vbX}
+                  y1={center}
+                  x2={vbX + vbW}
+                  y2={center}
                   stroke={isLight ? '#e7e5e4' : '#192b1f'}
-                  strokeWidth="2"
-                  strokeDasharray="6 6"
+                  strokeWidth={2 * scale}
+                  strokeDasharray={`${6 * scale} ${6 * scale}`}
                 />
               </g>
             )}
@@ -379,7 +391,7 @@ export const HeatmapCanvasView: React.FC<HeatmapCanvasViewProps> = React.memo(({
                         ? '#f97316'
                         : 'transparent'
                     }
-                    strokeWidth={isSelected ? 6 : isHovered ? 4 : isOverloaded ? 3 : 0}
+                    strokeWidth={(isSelected ? 6 : isHovered ? 4 : isOverloaded ? 3 : 0) * scale}
                     className="transition-[fill,stroke,opacity]"
                   />
                 </g>
@@ -393,18 +405,18 @@ export const HeatmapCanvasView: React.FC<HeatmapCanvasViewProps> = React.memo(({
                   <circle
                     cx={h.x}
                     cy={h.y}
-                    r={h.level === 'critical' ? 36 : 26}
+                    r={(h.level === 'critical' ? 36 : 26) * scale}
                     fill={h.level === 'critical' ? 'url(#heatGlowRed)' : 'url(#heatGlowOrange)'}
                   />
                   {h.level === 'critical' && (
                     <circle
                       cx={h.x}
                       cy={h.y}
-                      r="28"
+                      r={28 * scale}
                       fill="none"
                       stroke="#ef4444"
-                      strokeWidth="3"
-                      strokeDasharray="6 4"
+                      strokeWidth={3 * scale}
+                      strokeDasharray={`${6 * scale} ${4 * scale}`}
                       className="animate-spin"
                       style={{ transformOrigin: `${h.x}px ${h.y}px` }}
                     />
@@ -425,15 +437,17 @@ export const HeatmapCanvasView: React.FC<HeatmapCanvasViewProps> = React.memo(({
                       const isCritical = nInfo.level === 'critical';
                       const isDense = nInfo.level === 'dense';
 
-                      const radius = isSelected
-                        ? 12
-                        : isCritical
-                        ? 9
-                        : isDense
-                        ? 7.5
-                        : nInfo.level === 'moderate'
-                        ? 6
-                        : 4.5;
+                      const radius = (
+                        isSelected
+                          ? 12
+                          : isCritical
+                          ? 9
+                          : isDense
+                          ? 7.5
+                          : nInfo.level === 'moderate'
+                          ? 6
+                          : 4.5
+                      ) * scale;
 
                       return (
                         <g
@@ -450,10 +464,10 @@ export const HeatmapCanvasView: React.FC<HeatmapCanvasViewProps> = React.memo(({
                             <circle
                               cx={nInfo.x}
                               cy={nInfo.y}
-                              r={radius + 8}
+                              r={radius + 8 * scale}
                               fill="none"
                               stroke="#3b82f6"
-                              strokeWidth="4"
+                              strokeWidth={4 * scale}
                             />
                           )}
 
@@ -462,10 +476,10 @@ export const HeatmapCanvasView: React.FC<HeatmapCanvasViewProps> = React.memo(({
                             <circle
                               cx={nInfo.x}
                               cy={nInfo.y}
-                              r={radius + 5}
+                              r={radius + 5 * scale}
                               fill="none"
                               stroke="#ef4444"
-                              strokeWidth="2.5"
+                              strokeWidth={2.5 * scale}
                               opacity="0.75"
                             />
                           )}
@@ -477,7 +491,7 @@ export const HeatmapCanvasView: React.FC<HeatmapCanvasViewProps> = React.memo(({
                             r={radius}
                             fill={nInfo.color}
                             stroke={isSelected ? '#ffffff' : '#1c1917'}
-                            strokeWidth={isSelected ? 3.5 : 2}
+                            strokeWidth={(isSelected ? 3.5 : 2) * scale}
                           />
                         </g>
                       );

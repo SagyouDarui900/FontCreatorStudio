@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { SHAPE_PRESETS, generateShapeByType } from '../../utils/path';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
 import { PathContour } from '../../types';
@@ -10,6 +10,7 @@ interface ShapePresetsTabProps {
   setShapeCategoryFilter: (c: string) => void;
   gridDensity?: RadicalsDensity;
   onInsertWithPlacement: (contours: PathContour[]) => void;
+  unitsPerEm?: number;
 }
 
 export const ShapePresetsTab: React.FC<ShapePresetsTabProps> = ({
@@ -18,7 +19,27 @@ export const ShapePresetsTab: React.FC<ShapePresetsTabProps> = ({
   setShapeCategoryFilter,
   gridDensity = 'medium',
   onInsertWithPlacement,
+  unitsPerEm,
 }) => {
+  const resolvedUpm =
+    unitsPerEm !== undefined && Number.isFinite(unitsPerEm) && unitsPerEm > 0 ? unitsPerEm : 1000;
+
+  const presetItems = useMemo(
+    () =>
+      SHAPE_PRESETS.filter(
+        (p) => shapeCategoryFilter === 'all' || p.category === shapeCategoryFilter
+      ).map((preset) => ({
+        preset,
+        contours: generateShapeByType(
+          preset.id,
+          resolvedUpm / 2,
+          resolvedUpm / 2,
+          resolvedUpm * 0.75
+        ),
+      })),
+    [shapeCategoryFilter, resolvedUpm]
+  );
+
   return (
     <div className="flex-1 flex flex-col min-h-0">
       {/* Category Filter */}
@@ -62,39 +83,36 @@ export const ShapePresetsTab: React.FC<ShapePresetsTabProps> = ({
           }px, 1fr))`,
         }}
       >
-        {SHAPE_PRESETS.filter(
-          (p) => shapeCategoryFilter === 'all' || p.category === shapeCategoryFilter
-        ).map((preset) => {
-          const shapeContours = generateShapeByType(preset.id, 500, 500, 750);
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => onInsertWithPlacement(shapeContours)}
-              className={`min-w-0 overflow-hidden flex flex-col items-center justify-start ${
-                gridDensity === 'compact' ? 'p-1.5' : 'p-2'
-              } rounded-lg border group transition-colors cursor-pointer ${
-                isLight
-                  ? 'bg-white border-[#c8ded3] hover:border-emerald-700 hover:bg-emerald-50 shadow-xs'
-                  : 'bg-[#1a261f] border-[#25362b] hover:border-emerald-500 hover:bg-[#223127]'
-              }`}
-              title={`${preset.name} (${preset.description}) をキャンバスに挿入`}
+        {presetItems.map(({ preset, contours: shapeContours }) => (
+          <button
+            key={preset.id}
+            type="button"
+            onClick={() => onInsertWithPlacement(shapeContours)}
+            className={`min-w-0 overflow-hidden flex flex-col items-center justify-start ${
+              gridDensity === 'compact' ? 'p-1.5' : 'p-2'
+            } rounded-lg border group transition-colors cursor-pointer ${
+              isLight
+                ? 'bg-white border-[#c8ded3] hover:border-emerald-700 hover:bg-emerald-50 shadow-xs'
+                : 'bg-[#1a261f] border-[#25362b] hover:border-emerald-500 hover:bg-[#223127]'
+            }`}
+            title={`${preset.name} (${preset.description}) をキャンバスに挿入`}
+          >
+            <div
+              className={`shrink-0 ${
+                gridDensity === 'large'
+                  ? 'w-14 h-14'
+                  : gridDensity === 'compact'
+                  ? 'w-8 h-8'
+                  : 'w-11 h-11'
+              } flex items-center justify-center p-0.5 overflow-hidden`}
             >
-              <div
-                className={`shrink-0 ${
-                  gridDensity === 'large'
-                    ? 'w-14 h-14'
-                    : gridDensity === 'compact'
-                    ? 'w-8 h-8'
-                    : 'w-11 h-11'
-                } flex items-center justify-center p-0.5 overflow-hidden`}
-              >
-                <GlyphPreviewSvg
-                  contours={shapeContours}
-                  fill={isLight ? '#1f2937' : '#ecfdf5'}
-                  className="w-full h-full"
-                />
-              </div>
+              <GlyphPreviewSvg
+                contours={shapeContours}
+                unitsPerEm={resolvedUpm}
+                fill={isLight ? '#1f2937' : '#ecfdf5'}
+                className="w-full h-full"
+              />
+            </div>
               <span
                 className={`text-[9.5px] sm:text-[10px] font-bold mt-1 w-full text-center leading-[1.25] break-words line-clamp-2 ${
                   isLight ? 'text-stone-800 group-hover:text-emerald-950' : 'text-emerald-200 group-hover:text-white'
@@ -103,8 +121,7 @@ export const ShapePresetsTab: React.FC<ShapePresetsTabProps> = ({
                 {preset.name}
               </span>
             </button>
-          );
-        })}
+        ))}
       </div>
     </div>
   );

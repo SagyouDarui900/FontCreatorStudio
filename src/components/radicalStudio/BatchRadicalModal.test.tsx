@@ -93,4 +93,75 @@ describe('BatchRadicalModal default selection notice (L18)', () => {
       cleanup();
     }
   });
+
+  it('uses defaultPlacement and splits surrogate-pair characters cleanly on customInput', () => {
+    const onBatchInsert = vi.fn();
+    const sourceContours = [
+      {
+        id: 'c1',
+        closed: true,
+        nodes: [
+          { id: 'n1', x: 100, y: 100, handleIn: null, handleOut: null, type: 'corner' as const },
+          { id: 'n2', x: 300, y: 100, handleIn: null, handleOut: null, type: 'corner' as const },
+          { id: 'n3', x: 300, y: 500, handleIn: null, handleOut: null, type: 'corner' as const },
+        ],
+      },
+    ];
+    const { container, cleanup } = render(
+      <BatchRadicalModal
+        isOpen
+        onClose={vi.fn()}
+        radicalName="くさかんむり"
+        sourceContours={sourceContours}
+        defaultKanjiList={[]}
+        defaultPlacement="kanmuri"
+        allGlyphs={{}}
+        onBatchInsert={onBatchInsert}
+        theme="light"
+      />
+    );
+    try {
+      const kanmuriButton = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('冠 (上)')
+      );
+      const henButton = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('偏 (左)')
+      );
+      expect(kanmuriButton?.className).toContain('bg-emerald-600');
+      expect(henButton?.className).not.toContain('bg-emerald-600');
+
+      const input = container.querySelector('input[type="text"]') as HTMLInputElement;
+      expect(input).toBeTruthy();
+      act(() => {
+        const setter = Object.getOwnPropertyDescriptor(
+          window.HTMLInputElement.prototype,
+          'value'
+        )?.set;
+        setter?.call(input, '𠆢花');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      const selectAllButton = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === '全選択'
+      );
+      expect(selectAllButton).toBeTruthy();
+      act(() => {
+        selectAllButton!.click();
+      });
+
+      const submitButton = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('一括流し込み')
+      );
+      expect(submitButton).toBeTruthy();
+      act(() => {
+        submitButton!.click();
+      });
+
+      expect(onBatchInsert).toHaveBeenCalledTimes(1);
+      expect(onBatchInsert.mock.calls[0][1]).toEqual(['𠆢', '花']);
+    } finally {
+      cleanup();
+    }
+  });
 });

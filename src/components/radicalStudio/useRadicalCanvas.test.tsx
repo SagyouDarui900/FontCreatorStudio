@@ -34,7 +34,7 @@ function makePointerEvent(
   type: string,
   clientX: number,
   clientY: number,
-  opts: Partial<{ pointerId: number; pointerType: string; button: number; shiftKey: boolean }> = {}
+  opts: Partial<{ pointerId: number; pointerType: string; button: number; shiftKey: boolean; altKey: boolean }> = {}
 ): React.PointerEvent<SVGSVGElement> {
   const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   return {
@@ -47,6 +47,7 @@ function makePointerEvent(
     pressure: 0.5,
     timeStamp: Date.now(),
     shiftKey: opts.shiftKey ?? false,
+    altKey: opts.altKey ?? false,
     currentTarget: el,
     target: el,
     nativeEvent: {
@@ -561,6 +562,134 @@ describe('useRadicalCanvas bug & leak fixes', () => {
     expect(latestParts[0].contours[0].nodes[0].handleOut).toEqual({ x: 130, y: 80 });
     expect(latestParts[0].contours[0].nodes[0].handleIn).toEqual({ x: 70, y: 120 });
     expect(setToolMode).not.toHaveBeenCalledWith('select');
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('supports Shift lock, Alt center-origin, zoom-adjusted click threshold, line tool, and Escape cancellation in shape mode', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    let api!: ReturnType<typeof useRadicalCanvas>;
+    let latestParts: CustomPart[] = [{ ...createRectPart(), contours: [] }];
+    let latestSelectedContourId: string | null = 'stale-contour';
+
+    function Harness({ tool, currentZoom = 1 }: { tool: ToolMode; currentZoom?: number }) {
+      const [parts, setParts] = React.useState<CustomPart[]>(latestParts);
+      latestParts = parts;
+      const [selectedNodeId, setSelectedNodeId] = React.useState<string | null>('stale-node');
+      const [selectedContourId, setSelectedContourId] = React.useState<string | null>(latestSelectedContourId);
+      latestSelectedContourId = selectedContourId;
+      const [zoom, setZoom] = React.useState(currentZoom);
+      const [pan, setPan] = React.useState({ x: 0, y: 0 });
+      const [activeSnapLines, setActiveSnapLines] = React.useState<{ x: number | null; y: number | null }>({ x: null, y: null });
+
+      React.useEffect(() => {
+        setZoom(currentZoom);
+      }, [currentZoom]);
+
+      api = useRadicalCanvas({
+        activePart: parts[0],
+        commitPartChange: (contours) => {
+          setParts((prev) => prev.map((p) => ({ ...p, contours })));
+        },
+        toolMode: tool,
+        setToolMode: vi.fn(),
+        brushStyle: 'marumoji',
+        brushWidth: 28,
+        isStraightMode: false,
+        pressureSensitivity: 'off',
+        eraserMode: 'stroke',
+        eraserRadius: 20,
+        isAutoUnionMode: false,
+        notify: vi.fn(),
+        zoom,
+        setZoom,
+        pan,
+        setPan,
+        isSpacePressed: false,
+        selectedNodeId,
+        setSelectedNodeId,
+        selectedContourId,
+        setSelectedContourId,
+        activeSnapLines,
+        setActiveSnapLines,
+        setParts,
+        isSnapEnabled: false,
+        showGrid: false,
+        setUndoStack: vi.fn(),
+        setRedoStack: vi.fn(),
+      });
+
+      return <svg ref={api.svgCanvasRef} />;
+    }
+
+    act(() => {
+      root.render(<Harness tool="rect" currentZoom={1} />);
+    });
+
+    const mockRect = () => {
+      vi.spyOn(api.svgCanvasRef.current!, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        width: 1000,
+        height: 1000,
+        right: 1000,
+        bottom: 1000,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+    };
+    mockRect();
+
+    // 1. PointerDown clears stale selection and Shift+Alt creates symmetric centered square
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 500, 500, { shiftKey: true, altKey: true }));
+    });
+    expect(latestSelectedContourId).toBeNull();
+    act(() => {
+      api.handlePointerMove(makePointerEvent('pointermove', 560, 520, { shiftKey: true, altKey: true }));
+    });
+    expect(api.activeShapeContours).toHaveLength(1);
+    act(() => {
+      api.handlePointerUp(makePointerEvent('pointerup', 560, 520, { shiftKey: true, altKey: true }));
+    });
+    const rectNodes = latestParts[0].contours[0].nodes;
+    expect(Math.min(...rectNodes.map((n) => n.x))).toBe(440);
+    expect(Math.max(...rectNodes.map((n) => n.x))).toBe(560);
+    expect(Math.min(...rectNodes.map((n) => n.y))).toBe(440);
+    expect(Math.max(...rectNodes.map((n) => n.y))).toBe(560);
+
+    // 2. Cancel mid-drag discards shape creation
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 100, 100));
+      api.handlePointerMove(makePointerEvent('pointermove', 250, 250));
+      api.cancelShapeCreation();
+    });
+    expect(api.shapeStartPoint).toBeNull();
+    expect(api.activeShapeContours).toHaveLength(0);
+    expect(latestParts[0].contours).toHaveLength(1);
+
+    // 3. Click-create with line tool at zoom=0.5 (6 canvas unit drag < 10 / 0.5 = 20 threshold) creates 240px horizontal bar
+    act(() => {
+      root.render(<Harness tool="line" currentZoom={0.5} />);
+    });
+    mockRect();
+    act(() => {
+      // clientX 200->203 at zoom=0.5 => canvasX 400->406 (distance = 6 < 20)
+      api.handlePointerDown(makePointerEvent('pointerdown', 200, 200));
+      api.handlePointerMove(makePointerEvent('pointermove', 203, 200));
+      api.handlePointerUp(makePointerEvent('pointerup', 203, 200));
+    });
+    expect(latestParts[0].contours).toHaveLength(2);
+    const lineNodes = latestParts[0].contours[1].nodes;
+    expect(Math.max(...lineNodes.map((n) => n.x)) - Math.min(...lineNodes.map((n) => n.x))).toBeCloseTo(240, 0);
+    expect(Math.max(...lineNodes.map((n) => n.y)) - Math.min(...lineNodes.map((n) => n.y))).toBeCloseTo(28, 0);
 
     act(() => {
       root.unmount();

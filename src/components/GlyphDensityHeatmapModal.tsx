@@ -532,6 +532,7 @@ export const GlyphDensityHeatmapModal: React.FC<GlyphDensityHeatmapModalProps> =
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row max-lg:overflow-y-auto max-lg:overscroll-contain">
           <HeatmapCanvasView
             isLight={isLight}
+            metadata={project.metadata}
             zoomLevel={zoomLevel}
             setZoomLevel={setZoomLevel}
             showHeatmapNodes={showHeatmapNodes}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { X, Type, ShieldCheck, Sparkles, Layers } from 'lucide-react';
+import { X, Type, ShieldCheck, Sparkles, Layers, SlidersHorizontal } from 'lucide-react';
 import { BundledFontsModal } from './BundledFontsModal';
 import { BatchRadicalModal } from './radicalStudio/BatchRadicalModal';
 import { KANJI_RADICALS } from '../data/kanjiRadicals';
@@ -50,6 +50,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
   allGlyphs,
   theme,
   isOverlay,
+  onOpenRadicalStudio,
   ascender,
   unitsPerEm,
 }) => {
@@ -72,6 +73,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
     radicalName: string;
     sourceContours: PathContour[];
     defaultKanjiList?: string[];
+    defaultPlacement?: RadicalPlacement;
   } | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [shapeCategoryFilter, setShapeCategoryFilter] = useState<string>('all');
@@ -274,18 +276,20 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
   // Perform font extraction
   const performExtraction = useCallback(
     async (charToExtract: string, regionToExtract: 'full' | 'hen' | 'tsukuri' | 'kanmuri' | 'ashi') => {
-      if (!charToExtract || charToExtract.trim().length === 0) return;
+      const firstChar = Array.from(charToExtract.trim())[0] || '';
+      if (!firstChar) return;
       const requestId = ++extractionRequestIdRef.current;
       setIsExtracting(true);
       try {
         const contours = await extractRadicalFromFont({
-          char: charToExtract.trim()[0],
+          char: firstChar,
           fontFamily: extractFontFamily,
           fontWeight: extractWeight,
           region: regionToExtract,
           smoothing: extractSmoothing,
           fitMargin: 70,
           baselineY,
+          unitsPerEm,
         });
         // Discard results from an older request that finished after a newer one started.
         if (requestId !== extractionRequestIdRef.current) return;
@@ -304,7 +308,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
         }
       }
     },
-    [extractFontFamily, extractWeight, extractSmoothing, showNotice, baselineY]
+    [extractFontFamily, extractWeight, extractSmoothing, showNotice, baselineY, unitsPerEm]
   );
 
   // Trigger extraction when options change in extract tab (debounced so
@@ -344,6 +348,25 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
     showNotice(partName ? `「${partName}」をキャンバスに挿入しました` : '部首をキャンバスに挿入しました');
   };
 
+  const resolveBatchPlacement = useCallback(
+    (category?: string): RadicalPlacement => {
+      if (placement !== 'auto') return placement;
+      if (
+        category === 'hen' ||
+        category === 'tsukuri' ||
+        category === 'kanmuri' ||
+        category === 'ashi' ||
+        category === 'tare' ||
+        category === 'nyo' ||
+        category === 'kamae'
+      ) {
+        return category;
+      }
+      return 'hen';
+    },
+    [placement]
+  );
+
   // High-fidelity insertion for preset radicals using vector cache
   const handleInsertPresetRadical = async (radical: (typeof KANJI_RADICALS)[0]) => {
     try {
@@ -352,7 +375,8 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
         'full',
         selectedFontStyle.fontFamily,
         selectedFontStyle.fontWeight,
-        baselineY
+        baselineY,
+        unitsPerEm
       );
       if (contours && contours.length > 0) {
         handleInsertWithPlacement(contours, `${radical.name} (${selectedFontStyle.label})`, radical.category);
@@ -373,7 +397,8 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
           'full',
           selectedFontStyle.fontFamily,
           selectedFontStyle.fontWeight,
-          baselineY
+          baselineY,
+          unitsPerEm
         );
         if (extracted && extracted.length > 0) {
           contours = extracted;
@@ -389,9 +414,10 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
         radicalName: radical.name,
         sourceContours: contours,
         defaultKanjiList: kanjiList,
+        defaultPlacement: resolveBatchPlacement(radical.category),
       });
     },
-    [selectedFontStyle, baselineY]
+    [selectedFontStyle, baselineY, unitsPerEm, resolveBatchPlacement]
   );
 
   const handleOpenBatchModalForKangxi = useCallback(
@@ -400,25 +426,27 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
       const matchedPreset = KANJI_RADICALS.find(
         (r) => r.char === charToUse || r.char === item.char || r.name.startsWith(item.name)
       );
-      let contours = matchedPreset?.contours || [];
-      if (contours.length === 0) {
-        try {
-          setExtractingKangxiNum(item.number);
-          const extracted = await getOrExtractRadicalContours(
-            charToUse,
-            'full',
-            selectedFontStyle.fontFamily,
-            selectedFontStyle.fontWeight,
-            baselineY
-          );
-          if (extracted && extracted.length > 0) {
-            contours = extracted;
-          }
-        } catch {
-          // ignore
-        } finally {
-          setExtractingKangxiNum(null);
+      let contours: PathContour[] = [];
+      try {
+        setExtractingKangxiNum(item.number);
+        const extracted = await getOrExtractRadicalContours(
+          charToUse,
+          'full',
+          selectedFontStyle.fontFamily,
+          selectedFontStyle.fontWeight,
+          baselineY,
+          unitsPerEm
+        );
+        if (extracted && extracted.length > 0) {
+          contours = extracted;
         }
+      } catch {
+        // fallback below
+      } finally {
+        setExtractingKangxiNum(null);
+      }
+      if (contours.length === 0 && matchedPreset && matchedPreset.contours.length > 0) {
+        contours = matchedPreset.contours;
       }
       if (!contours || contours.length === 0) {
         showNotice(`「${item.char}」の輪郭を取得できませんでした`);
@@ -428,22 +456,27 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
         radicalName: item.name,
         sourceContours: contours,
         defaultKanjiList: item.kanjiList || [],
+        defaultPlacement: resolveBatchPlacement(item.category),
       });
     },
-    [selectedFontStyle, baselineY]
+    [selectedFontStyle, baselineY, unitsPerEm, resolveBatchPlacement, showNotice]
   );
 
-  const handleOpenBatchModalForCustomPart = useCallback((part: CustomPart) => {
-    if (!part.contours || part.contours.length === 0) {
-      showNotice(`「${part.name}」には輪郭が未登録です`);
-      return;
-    }
-    setBatchModalTarget({
-      radicalName: part.name,
-      sourceContours: part.contours,
-      defaultKanjiList: [],
-    });
-  }, []);
+  const handleOpenBatchModalForCustomPart = useCallback(
+    (part: CustomPart) => {
+      if (!part.contours || part.contours.length === 0) {
+        showNotice(`「${part.name}」には輪郭が未登録です`);
+        return;
+      }
+      setBatchModalTarget({
+        radicalName: part.name,
+        sourceContours: part.contours,
+        defaultKanjiList: [],
+        defaultPlacement: resolveBatchPlacement(part.category),
+      });
+    },
+    [resolveBatchPlacement, showNotice]
+  );
 
   // Save contours as custom part (applies the save once the name is decided)
   const applySaveContoursAsPart = async (
@@ -569,7 +602,8 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
             'full',
             selectedFontStyle.fontFamily,
             selectedFontStyle.fontWeight,
-            baselineY
+            baselineY,
+            unitsPerEm
           );
           if (extracted && extracted.length > 0) {
             contours = extracted;
@@ -578,13 +612,15 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
           // fallback to rad.contours
         }
 
+        const now = Date.now();
         toAdd.push({
           id: generateId(),
           name: rad.name,
           category: rad.category as CustomPart['category'],
           description: `定番部首: ${rad.name} (${rad.char})`,
           contours: JSON.parse(JSON.stringify(contours)),
-          createdAt: Date.now(),
+          createdAt: now,
+          updatedAt: now,
         });
       }
     }
@@ -699,9 +735,27 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
               </div>
             </div>
             <div className="flex items-center gap-1 shrink-0">
+              {onOpenRadicalStudio && (
+                <button
+                  type="button"
+                  onClick={onOpenRadicalStudio}
+                  className={`px-2 py-1 rounded text-[10.5px] font-bold border transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+                  title="カスタム部首・フォントパーツスタジオを開く"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">スタジオ</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
+                  if (activeTab === 'custom') {
+                    const customTarget = customParts.find((p) => p.contours && p.contours.length > 0);
+                    if (customTarget) {
+                      handleOpenBatchModalForCustomPart(customTarget);
+                      return;
+                    }
+                  }
                   const firstRad = KANJI_RADICALS.find((r) => r.id === 'rad_kihen') || KANJI_RADICALS[0];
                   handleOpenBatchModalForPreset(firstRad);
                 }}
@@ -844,28 +898,35 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
                       const matched = KANJI_RADICALS.find(
                         (r) => r.char === targetChar || r.char === rad.char
                       );
-                      if (matched && matched.contours.length > 0) {
-                        handleInsertWithPlacement(matched.contours, rad.name, rad.category);
-                      } else {
-                        getOrExtractRadicalContours(
-                          targetChar,
-                          'full',
-                          selectedFontStyle.fontFamily,
-                          selectedFontStyle.fontWeight,
-                          baselineY
-                        )
-                          .then((contours) => {
-                            if (contours && contours.length > 0) {
-                              handleInsertWithPlacement(contours, rad.name, rad.category);
-                            } else {
-                              showNotice('輪郭が見つかりませんでした');
-                            }
-                          })
-                          .catch((err) => {
-                            console.error('Suggested radical extraction failed:', err);
-                            showNotice('抽出に失敗しました。フォントまたは文字を確認してください');
-                          });
-                      }
+                      getOrExtractRadicalContours(
+                        targetChar,
+                        'full',
+                        selectedFontStyle.fontFamily,
+                        selectedFontStyle.fontWeight,
+                        baselineY,
+                        unitsPerEm
+                      )
+                        .then((contours) => {
+                          if (contours && contours.length > 0) {
+                            handleInsertWithPlacement(
+                              contours,
+                              `${rad.name} (${selectedFontStyle.label})`,
+                              rad.category
+                            );
+                          } else if (matched && matched.contours.length > 0) {
+                            handleInsertWithPlacement(matched.contours, rad.name, rad.category);
+                          } else {
+                            showNotice('輪郭が見つかりませんでした');
+                          }
+                        })
+                        .catch((err) => {
+                          if (matched && matched.contours.length > 0) {
+                            handleInsertWithPlacement(matched.contours, rad.name, rad.category);
+                            return;
+                          }
+                          console.error('Suggested radical extraction failed:', err);
+                          showNotice('抽出に失敗しました。フォントまたは文字を確認してください');
+                        });
                     }}
                     className={`px-2 py-0.5 rounded text-[10.5px] font-bold border transition-colors flex items-center gap-1 shrink-0 cursor-pointer overflow-hidden ${
                       isLight
@@ -1023,6 +1084,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
             setActiveTab={setActiveTab}
             showNotice={showNotice}
             baselineY={baselineY}
+            unitsPerEm={unitsPerEm}
           />
         )}
 
@@ -1034,6 +1096,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
             setShapeCategoryFilter={setShapeCategoryFilter}
             gridDensity={gridDensity}
             onInsertWithPlacement={handleInsertWithPlacement}
+            unitsPerEm={unitsPerEm}
           />
         )}
 
@@ -1150,6 +1213,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
           radicalName={batchModalTarget.radicalName}
           sourceContours={batchModalTarget.sourceContours}
           defaultKanjiList={batchModalTarget.defaultKanjiList}
+          defaultPlacement={batchModalTarget.defaultPlacement}
           allGlyphs={allGlyphs}
           onBatchInsert={(contours, chars) => {
             onBatchInsertRadical?.(contours, chars);

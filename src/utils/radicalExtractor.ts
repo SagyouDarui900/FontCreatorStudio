@@ -11,6 +11,12 @@ export interface ExtractRadicalOptions {
   fitMargin?: number;
   /** Baseline Y in screen coordinates. Normalized contours never extend below it. Defaults to 800. */
   baselineY?: number;
+  /** Project unitsPerEm for scaling normalized contours (defaults to 1000). */
+  unitsPerEm?: number;
+}
+
+export function getFirstCodePointChar(input: string): string {
+  return Array.from(input.trim())[0] || '';
 }
 
 export interface KangxiRadicalItem {
@@ -88,9 +94,11 @@ export async function extractRadicalFromFont(
     smoothing = 0.8,
     fitMargin = 80,
     baselineY = 800,
+    unitsPerEm = 1000,
   } = options;
 
-  if (!char || char.trim().length === 0) {
+  const targetChar = getFirstCodePointChar(char);
+  if (!targetChar) {
     return [];
   }
 
@@ -125,7 +133,7 @@ export async function extractRadicalFromFont(
   ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(char.trim()[0], canvasSize / 2, canvasSize / 2 + 10);
+  ctx.fillText(targetChar, canvasSize / 2, canvasSize / 2 + 10);
 
   // Crop / isolate region if specified
   if (region === 'hen') {
@@ -172,12 +180,14 @@ export async function extractRadicalFromFont(
   // is clamped so the normalized contours never extend below the baseline:
   // with the default baseline of 800 and targetY 130, the box is 800x670
   // instead of 800x740 (which ended at 870, below the baseline).
+  const resolvedUpm = Number.isFinite(unitsPerEm) && unitsPerEm > 0 ? unitsPerEm : 1000;
+  const upmScale = resolvedUpm / 1000;
   const resolvedBaselineY =
-    Number.isFinite(baselineY) && baselineY > 0 ? baselineY : 800;
-  const targetX = 100;
-  const targetY = 130;
-  const targetW = 800;
-  const targetH = Math.max(1, Math.min(740, resolvedBaselineY - targetY));
+    Number.isFinite(baselineY) && baselineY > 0 ? baselineY : Math.round(800 * upmScale);
+  const targetX = 100 * upmScale;
+  const targetY = 130 * upmScale;
+  const targetW = 800 * upmScale;
+  const targetH = Math.max(1, Math.min(740 * upmScale, resolvedBaselineY - targetY));
 
   // Scale to target box strictly proportionally to guarantee zero aspect ratio distortion
   const scale = Math.min(targetW / bbox.width, targetH / bbox.height);
@@ -200,15 +210,21 @@ export async function getOrExtractRadicalContours(
   region: 'full' | 'hen' | 'tsukuri' | 'kanmuri' | 'ashi' = 'full',
   fontFamily: string = DEFAULT_RADICAL_FONT_FAMILY,
   fontWeight: number | string = DEFAULT_RADICAL_FONT_WEIGHT,
-  baselineY?: number
+  baselineY?: number,
+  unitsPerEm?: number
 ): Promise<PathContour[]> {
   if (!char || char.trim().length === 0) return [];
-  const cleanChar = char.trim()[0];
+  const cleanChar = getFirstCodePointChar(char);
+  if (!cleanChar) return [];
+  const resolvedUpm =
+    unitsPerEm !== undefined && Number.isFinite(unitsPerEm) && unitsPerEm > 0
+      ? unitsPerEm
+      : 1000;
   const resolvedBaselineY =
     baselineY !== undefined && Number.isFinite(baselineY) && baselineY > 0
       ? baselineY
-      : 800;
-  const cacheKey = `${cleanChar}_${region}_${fontFamily}_${fontWeight}_${resolvedBaselineY}`;
+      : Math.round(800 * (resolvedUpm / 1000));
+  const cacheKey = `${cleanChar}_${region}_${fontFamily}_${fontWeight}_${resolvedBaselineY}_${resolvedUpm}`;
   if (radicalContoursCache.has(cacheKey)) {
     return JSON.parse(JSON.stringify(radicalContoursCache.get(cacheKey)!));
   }
@@ -222,9 +238,10 @@ export async function getOrExtractRadicalContours(
     fontFamily,
     fontWeight,
     region: effectiveRegion,
-    smoothing: 1.3,
+    smoothing: 0.85,
     fitMargin: 70,
     baselineY: resolvedBaselineY,
+    unitsPerEm: resolvedUpm,
   });
 
   if (contours && contours.length > 0) {

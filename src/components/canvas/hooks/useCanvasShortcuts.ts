@@ -51,6 +51,8 @@ export interface UseCanvasShortcutsProps {
   handleCancelNodeDrag?: () => boolean | void;
   cancelTransformSession?: () => void;
   isTransformActive?: boolean;
+  isShapeDragging?: boolean;
+  handleCancelShapeCreation?: () => void;
 }
 
 export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
@@ -101,6 +103,8 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
         handleCancelNodeDrag,
         cancelTransformSession,
         isTransformActive,
+        isShapeDragging,
+        handleCancelShapeCreation,
       } = propsRef.current;
 
       const activeEl = document.activeElement;
@@ -290,6 +294,9 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
         if (toolMode === 'pen' && activePenContour) {
           e.preventDefault();
           handleResetPenContour();
+        } else if (isShapeDragging && handleCancelShapeCreation) {
+          e.preventDefault();
+          handleCancelShapeCreation();
         } else if (marqueeSelection) {
           // L14: cancel the marquee selection drag in progress.
           e.preventDefault();

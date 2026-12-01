@@ -86,6 +86,9 @@ const JisProgressDashboardModal = lazy(() =>
 const IvsVariantManagerModal = lazy(() =>
   import('../ivs/IvsVariantManagerModal').then((module) => ({ default: module.IvsVariantManagerModal }))
 );
+const RadicalStudioModal = lazy(() =>
+  import('../RadicalStudioModal').then((module) => ({ default: module.RadicalStudioModal }))
+);
 
 export interface AppModalsHostProps {
   project: FontProject;
@@ -718,6 +721,21 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onSelectGlyph={(u) => onSelectGlyph(u)}
             onShowToast={showToast}
             theme={theme}
+          />
+        );
+
+      case 'radicalStudio':
+        return (
+          <RadicalStudioModal
+            isOpen
+            onClose={closeThis}
+            project={project}
+            selectedChar={selectedChar}
+            selectedUnicode={selectedUnicode}
+            onInsertToCurrentGlyph={onInsertRadical}
+            onBatchInsertToGlyphs={onBatchInsertRadical}
+            theme={theme}
+            onShowToast={showToast}
           />
         );
     }

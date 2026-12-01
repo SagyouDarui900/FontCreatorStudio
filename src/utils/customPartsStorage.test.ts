@@ -234,12 +234,12 @@ describe('sanitizeCustomParts', () => {
     expect(kept[0].category).toBe('kana');
   });
 
-  it('normalizes duplicate part, contour, and node ids', () => {
-    const parts = sanitizeCustomParts([rawPart(), rawPart()]);
-    expect(parts).toHaveLength(2);
-    expect(parts[0].id).not.toBe(parts[1].id);
-    expect(parts[0].contours[0].id).not.toBe(parts[1].contours[0].id);
-    expect(parts[0].contours[0].nodes[0].id).not.toBe(parts[1].contours[0].nodes[0].id);
+  it('normalizes duplicate part, contour, and node ids across 3+ colliding items', () => {
+    const parts = sanitizeCustomParts([rawPart(), rawPart(), rawPart(), rawPart()]);
+    expect(parts).toHaveLength(4);
+    expect(new Set(parts.map((p) => p.id)).size).toBe(4);
+    expect(new Set(parts.map((p) => p.contours[0].id)).size).toBe(4);
+    expect(new Set(parts.map((p) => p.contours[0].nodes[0].id)).size).toBe(4);
   });
 
   it('drops contours left with no valid nodes', () => {

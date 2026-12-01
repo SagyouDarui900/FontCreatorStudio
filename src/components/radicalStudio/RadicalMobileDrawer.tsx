@@ -22,13 +22,7 @@ import {
 import { CustomPart, PartCategory, PathContour, RadicalPlacement } from '../../types';
 import { StudioRadicalPresetItem } from './types';
 import { searchRadicalDatabase, RadicalEntry } from '../../data/kanjiRadicalDatabase';
-import {
-  scaleContours,
-  rotateSingleContour,
-  slantContours,
-  flipContoursHorizontal,
-  flipContoursVertical,
-} from '../../utils/path';
+import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
 
 export type MobileSheetSnap = 'peek' | 'half' | 'full';
 export type MobileSheetTab = 'radicals' | 'parts' | 'transform' | 'compose';
@@ -100,11 +94,9 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
   handleFlipVPart,
   handleQuickInsertPlacement,
   selectedChar,
-  contoursToSvgPath,
   setWatermarkChar,
   setShowWatermark,
   notify,
-  commitPartChange,
 }) => {
   const dragStartYRef = useRef<number | null>(null);
   const didSwipeRef = useRef(false);
@@ -411,9 +403,11 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  : isLight ? 'bg-white border-stone-200 text-stone-800' : 'bg-[#18261e] border-stone-800 text-emerald-100'
  }`}
  >
- <svg viewBox="0 0 1000 1000" className="w-6 h-6">
- <path d={contoursToSvgPath(p.contours || [])} fill="currentColor" />
- </svg>
+ <GlyphPreviewSvg
+ contours={p.contours || []}
+ fill="currentColor"
+ className="w-6 h-6"
+ />
  <span className="text-[10px] font-bold truncate max-w-full">{p.name}</span>
  </button>
  ))}
@@ -455,12 +449,11 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  >
  <div className="flex items-center space-x-2.5 min-w-0">
  <div className="w-8 h-8 rounded-lg bg-white dark:bg-black/30 border border-stone-200 dark:border-stone-700 flex items-center justify-center shrink-0">
- <svg viewBox="0 0 1000 1000" className="w-6 h-6">
- <path
- d={contoursToSvgPath(part.contours || [])}
+ <GlyphPreviewSvg
+ contours={part.contours || []}
  fill={isLight ? '#047857' : '#34d399'}
+ className="w-6 h-6"
  />
- </svg>
  </div>
  <div className="min-w-0">
  <div className="text-xs font-bold truncate">{part.name}</div>
@@ -513,97 +506,72 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  <span>拡大縮小 (Scale)</span>
  <span className="font-mono text-emerald-600">100%</span>
  </div>
- <div className="grid grid-cols-4 gap-2">
- {[0.7, 0.85, 1.15, 1.3].map((sc) => (
- <button
- key={`scale_btn_${sc}`}
- onClick={() => {
- const scaled = scaleContours(activePart.contours, sc, sc);
- commitPartChange(scaled);
- }}
- className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 active:scale-95 transition-colors min-h-[44px]"
- >
- {sc > 1 ? `+${Math.round((sc - 1) * 100)}%` : `-${Math.round((1 - sc) * 100)}%`}
- </button>
- ))}
- </div>
- </div>
+              <div className="grid grid-cols-4 gap-2">
+                {[0.7, 0.85, 1.15, 1.3].map((sc) => (
+                  <button
+                    key={`scale_btn_${sc}`}
+                    onClick={() => handleScalePart(sc)}
+                    className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 active:scale-95 transition-colors min-h-[44px]"
+                  >
+                    {sc > 1 ? `+${Math.round((sc - 1) * 100)}%` : `-${Math.round((1 - sc) * 100)}%`}
+                  </button>
+                ))}
+              </div>
+            </div>
 
- {/* Rotate & Slant */}
- <div className="p-3 rounded-xl border bg-stone-50 dark:bg-[#16221a] border-stone-200 dark:border-stone-800 space-y-1.5">
- <div className="text-xs font-bold">回転・傾斜 (Rotate / Slant)</div>
- <div className="grid grid-cols-4 gap-2">
- <button
- onClick={() => {
- const firstContour = activePart.contours[0];
- if (!firstContour) return;
- const rotated = rotateSingleContour(firstContour, -15);
- commitPartChange(activePart.contours.map((c, i) => i === 0 ? rotated : c));
- }}
- className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
- >
- <RotateCcw className="w-3.5 h-3.5" />
- <span>-15°</span>
- </button>
- <button
- onClick={() => {
- const firstContour = activePart.contours[0];
- if (!firstContour) return;
- const rotated = rotateSingleContour(firstContour, 15);
- commitPartChange(activePart.contours.map((c, i) => i === 0 ? rotated : c));
- }}
- className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
- >
- <RotateCw className="w-3.5 h-3.5" />
- <span>+15°</span>
- </button>
- <button
- onClick={() => {
- const slanted = slantContours(activePart.contours, -0.2);
- commitPartChange(slanted);
- }}
- className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
- >
- <Italic className="w-3.5 h-3.5" />
- <span>左斜</span>
- </button>
- <button
- onClick={() => {
- const slanted = slantContours(activePart.contours, 0.2);
- commitPartChange(slanted);
- }}
- className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
- >
- <Italic className="w-3.5 h-3.5" />
- <span>右斜</span>
- </button>
- </div>
- </div>
+            {/* Rotate & Slant */}
+            <div className="p-3 rounded-xl border bg-stone-50 dark:bg-[#16221a] border-stone-200 dark:border-stone-800 space-y-1.5">
+              <div className="text-xs font-bold">回転・傾斜 (Rotate / Slant)</div>
+              <div className="grid grid-cols-4 gap-2">
+                <button
+                  onClick={() => handleRotatePart(-15)}
+                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>-15°</span>
+                </button>
+                <button
+                  onClick={() => handleRotatePart(15)}
+                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  <span>+15°</span>
+                </button>
+                <button
+                  onClick={() => handleSlantPart(-10)}
+                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
+                >
+                  <Italic className="w-3.5 h-3.5" />
+                  <span>左斜</span>
+                </button>
+                <button
+                  onClick={() => handleSlantPart(10)}
+                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
+                >
+                  <Italic className="w-3.5 h-3.5" />
+                  <span>右斜</span>
+                </button>
+              </div>
+            </div>
 
- {/* Mirror / Flip */}
- <div className="p-3 rounded-xl border bg-stone-50 dark:bg-[#16221a] border-stone-200 dark:border-stone-800 space-y-1.5">
- <div className="text-xs font-bold">反転・配置 (Flip / Center)</div>
- <div className="grid grid-cols-3 gap-2">
- <button
- onClick={() => {
- const flipped = flipContoursHorizontal(activePart.contours);
- commitPartChange(flipped);
- }}
- className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
- >
- <FlipHorizontal className="w-3.5 h-3.5" />
- <span>左右反転</span>
- </button>
- <button
- onClick={() => {
- const flipped = flipContoursVertical(activePart.contours);
- commitPartChange(flipped);
- }}
- className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
- >
- <FlipVertical className="w-3.5 h-3.5" />
- <span>上下反転</span>
- </button>
+            {/* Mirror / Flip */}
+            <div className="p-3 rounded-xl border bg-stone-50 dark:bg-[#16221a] border-stone-200 dark:border-stone-800 space-y-1.5">
+              <div className="text-xs font-bold">反転・配置 (Flip / Center)</div>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  onClick={handleFlipHPart}
+                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
+                >
+                  <FlipHorizontal className="w-3.5 h-3.5" />
+                  <span>左右反転</span>
+                </button>
+                <button
+                  onClick={handleFlipVPart}
+                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
+                >
+                  <FlipVertical className="w-3.5 h-3.5" />
+                  <span>上下反転</span>
+                </button>
  <button
  onClick={handleCenterPartInCanvas}
  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"

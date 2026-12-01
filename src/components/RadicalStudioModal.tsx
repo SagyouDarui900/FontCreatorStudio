@@ -211,6 +211,12 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     setEraserHoverPos,
     shapeStartPoint,
     shapeCurrentPoint,
+    activeShapeContours,
+    cancelShapeCreation,
+    isShapeShiftLockRatio,
+    setIsShapeShiftLockRatio,
+    isShapeAltFromCenter,
+    setIsShapeAltFromCenter,
     activeShapeType,
     setActiveShapeType,
     showShapeMenu,
@@ -396,6 +402,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
   // Global Keyboard Shortcuts within Studio Modal
   const shortcutsRef = useRef({
     activePenContour,
+    isShapeDragging: Boolean(shapeStartPoint),
+    cancelShapeCreation,
     selectedNodeId,
     selectedContourId,
     handleUndo,
@@ -408,6 +416,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     handleExportLibraryJson,
     handleNudgePart,
     setIsMoveAllPart,
+    isMoveAllPart,
+    handleCloseStudio,
     setIsSpacePressed,
     setToolMode,
     setSelectedContourId,
@@ -421,6 +431,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
   });
   shortcutsRef.current = {
     activePenContour,
+    isShapeDragging: Boolean(shapeStartPoint),
+    cancelShapeCreation,
     selectedNodeId,
     selectedContourId,
     handleUndo,
@@ -433,6 +445,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     handleExportLibraryJson,
     handleNudgePart,
     setIsMoveAllPart,
+    isMoveAllPart,
+    handleCloseStudio,
     setIsSpacePressed,
     setToolMode,
     setSelectedContourId,
@@ -452,6 +466,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
       if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
       const {
         activePenContour: penContour,
+        isShapeDragging,
+        cancelShapeCreation: cancelShape,
         selectedNodeId: nodeId,
         selectedContourId: contourId,
         handleUndo: undo,
@@ -464,6 +480,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
         handleExportLibraryJson: exportLibraryJson,
         handleNudgePart: nudgePart,
         setIsMoveAllPart: setMoveAllPart,
+        isMoveAllPart: moveAllPart,
+        handleCloseStudio: closeStudio,
         setIsSpacePressed: setSpacePressed,
         setToolMode: changeToolMode,
         setSelectedContourId: selectContourId,
@@ -578,12 +596,16 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
           e.preventDefault();
           if (pendingDelete) {
             cancelPendingDelete();
+          } else if (isShapeDragging) {
+            cancelShape();
           } else if (penContour) {
             resetPenContour();
-          } else {
+          } else if (nodeId || contourId || moveAllPart) {
             selectNodeId(null);
             selectContourId(null);
             setMoveAllPart(false);
+          } else {
+            closeStudio();
           }
         }
       }
@@ -617,7 +639,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
 
     const hasLowQualityDefaults = parts.some((p) => {
       const isInitialPart = INITIAL_STUDIO_RADICAL_DEFS.some(
-        (d) => p.name === d.name || p.name.startsWith(d.name.split(' ')[0])
+        (d) => p.name === d.name || p.id === d.id
       );
       if (!isInitialPart || !p.contours || p.contours.length === 0) return false;
       const totalNodes = p.contours.reduce((acc, c) => acc + (c.nodes?.length || 0), 0);
@@ -918,6 +940,10 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
               handleUnionPart={handleUnionPart}
               activePenContour={activePenContour}
               isPenNearFirstNode={isPenNearFirstNode}
+              isShapeShiftLockRatio={isShapeShiftLockRatio}
+              setIsShapeShiftLockRatio={setIsShapeShiftLockRatio}
+              isShapeAltFromCenter={isShapeAltFromCenter}
+              setIsShapeAltFromCenter={setIsShapeAltFromCenter}
             />
 
             <RadicalCanvasArea
@@ -985,6 +1011,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
               isPenDraggingHandle={isPenDraggingHandle}
               shapeStartPoint={shapeStartPoint}
               shapeCurrentPoint={shapeCurrentPoint}
+              activeShapeContours={activeShapeContours}
               getShapeContours={getShapeContours}
               handleUndo={handleUndo}
               handleRedo={handleRedo}

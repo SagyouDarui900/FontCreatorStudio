@@ -72,6 +72,7 @@ export function useRadicalStudioState({
   const initialLoadDoneRef = useRef<boolean>(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveInFlightRef = useRef<boolean>(false);
+  const pendingSaveRef = useRef<boolean>(false);
   const deletedPartRef = useRef<{ part: CustomPart; index: number } | null>(null);
   const deletedPartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -83,7 +84,7 @@ export function useRadicalStudioState({
   const loadPartsFromStorage = useCallback(async () => {
     try {
       const loaded = await loadCustomParts();
-      if (saveTimerRef.current !== null || saveInFlightRef.current) {
+      if (saveTimerRef.current !== null || saveInFlightRef.current || pendingSaveRef.current) {
         // 未保存の編集がある場合は読み込みで上書きしない。
         // 遅延保存が完了すれば保存成功時にイベントが届き、改めて読み込む。
         return;
@@ -154,11 +155,13 @@ export function useRadicalStudioState({
     const json = JSON.stringify(parts);
     if (json === lastSavedStudioJsonRef.current) return;
     lastSavedStudioJsonRef.current = json;
+    pendingSaveRef.current = true;
     if (saveTimerRef.current !== null) {
       clearTimeout(saveTimerRef.current);
     }
     saveTimerRef.current = setTimeout(() => {
       saveTimerRef.current = null;
+      pendingSaveRef.current = false;
       void persistParts(parts);
     }, 500);
     return () => {
@@ -170,13 +173,16 @@ export function useRadicalStudioState({
   }, [parts, persistParts]);
 
   // Save immediately, cancelling any pending debounced save.
-  // Called when the modal closes and when this hook unmounts.
+  // Called when the modal closes.
   const flushSaveParts = useCallback(async () => {
     if (!initialLoadDoneRef.current) return;
+    const hasPending = pendingSaveRef.current || saveTimerRef.current !== null;
     if (saveTimerRef.current !== null) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
+    if (!hasPending) return;
+    pendingSaveRef.current = false;
     const current = partsRef.current;
     lastSavedStudioJsonRef.current = JSON.stringify(current);
     await persistParts(current);
@@ -192,8 +198,9 @@ export function useRadicalStudioState({
         clearTimeout(deletedPartTimerRef.current);
         deletedPartTimerRef.current = null;
       }
-      // アンマウント時に遅延中の保存が残っていれば即座に保存する
-      if (initialLoadDoneRef.current) {
+      // アンマウント時に未送信の変更が残っていれば即座に保存する
+      if (initialLoadDoneRef.current && pendingSaveRef.current) {
+        pendingSaveRef.current = false;
         void saveCustomParts(partsRef.current);
       }
     };
@@ -408,17 +415,12 @@ export function useRadicalStudioState({
   }, [notify]);
 
   // Request Part deletion: show a confirmation dialog instead of deleting immediately.
-  // The last remaining part cannot be deleted.
   const handleDeletePart = useCallback((id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     const target = parts.find((p) => p.id === id);
     if (!target) return;
-    if (parts.length <= 1) {
-      notify('最後のパーツは削除できません', 'warning');
-      return;
-    }
     setPendingDeletePart(target);
-  }, [parts, notify]);
+  }, [parts]);
 
   const cancelDeletePart = useCallback(() => {
     setPendingDeletePart(null);

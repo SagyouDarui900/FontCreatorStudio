@@ -11,6 +11,7 @@ import {
   Slash,
 } from 'lucide-react';
 import { CustomPart, ToolMode, BrushStyle, PathContour } from '../../types';
+import { isShapeToolMode } from '../../utils/path';
 
 const isPressureSensitivity = (value: string): value is 'high' | 'normal' | 'low' | 'off' =>
   ['high', 'normal', 'low', 'off'].includes(value);
@@ -46,6 +47,10 @@ export interface RadicalToolSettingsBarProps {
   handleUnionPart: () => void;
   activePenContour: PathContour | null;
   isPenNearFirstNode: boolean;
+  isShapeShiftLockRatio?: boolean;
+  setIsShapeShiftLockRatio?: React.Dispatch<React.SetStateAction<boolean>>;
+  isShapeAltFromCenter?: boolean;
+  setIsShapeAltFromCenter?: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = React.memo(({
@@ -79,6 +84,10 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
   handleUnionPart,
   activePenContour,
   isPenNearFirstNode,
+  isShapeShiftLockRatio = false,
+  setIsShapeShiftLockRatio,
+  isShapeAltFromCenter = false,
+  setIsShapeAltFromCenter,
 }) => {
   return (
      <div
@@ -236,63 +245,102 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  </button>
  </div>
  </div>
- ) : [
- 'rect',
- 'square',
- 'ellipse',
- 'circle',
- 'rounded_rect',
- 'pill',
- 'triangle',
- 'triangle_down',
- 'right_triangle',
- 'semicircle',
- 'ring',
- 'parallelogram',
- 'star',
- 'sparkle',
- 'starburst',
- 'heart',
- 'diamond',
- 'polygon',
- 'crescent',
- ].includes(toolMode) ? (
- /* ================= SHAPE TOOL OPTIONS ================= */
- <div className="flex items-center space-x-2.5 sm:space-x-4 shrink-0 w-full justify-between">
- <div className="flex items-center space-x-2 shrink-0">
- <span className="text-[11px] font-bold text-stone-500 dark:text-stone-400 shrink-0 flex items-center space-x-1">
- <Shapes className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
- <span>図形描画:</span>
- </span>
+  ) : isShapeToolMode(toolMode) ? (
+  /* ================= SHAPE TOOL OPTIONS ================= */
+  <div className="flex items-center space-x-2.5 sm:space-x-4 shrink-0 w-full justify-between">
+  <div className="flex items-center space-x-2 shrink-0">
+  <span className="text-[11px] font-bold text-stone-500 dark:text-stone-400 shrink-0 flex items-center space-x-1">
+  <Shapes className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+  <span>図形描画:</span>
+  </span>
 
- {/* Auto-Union Switch for Shape */}
- <button
- onClick={() => setIsAutoUnionMode(!isAutoUnionMode)}
- className={`px-2 py-0.5 rounded text-[11px] font-bold border transition-colors flex items-center space-x-1 shrink-0 ${
- isAutoUnionMode
- ? 'bg-emerald-100 text-emerald-900 border-emerald-400 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-600'
- : 'bg-stone-100 text-stone-500 border-stone-200 dark:bg-[#1a261e] dark:text-stone-400 dark:border-[#25382b]'
- }`}
- title="描画した図形を既存の部首パーツに自動合成・合体します"
- >
- <Layers className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
- <span>合体加筆: {isAutoUnionMode ? 'ON' : 'OFF'}</span>
- </button>
+  {toolMode === 'line' && (
+  <div className="flex items-center space-x-1 px-1.5 py-0.5 rounded bg-stone-100/90 dark:bg-[#16241b] border border-stone-200 dark:border-[#223627] shrink-0">
+  <span className="text-[10.5px] font-bold text-stone-600 dark:text-stone-300">太さ</span>
+  <button
+  type="button"
+  onClick={() => setBrushWidth((w) => Math.max(2, w - 4))}
+  disabled={brushWidth <= 2}
+  className="w-5 h-5 rounded flex items-center justify-center bg-white dark:bg-[#1e2e23] border border-stone-200 dark:border-[#2b4030] text-stone-700 dark:text-stone-200 disabled:opacity-30"
+  title="線の太さを細く (-4px)"
+  >
+  <Minus className="w-2.5 h-2.5" />
+  </button>
+  <span className="font-mono tabular-nums font-bold text-[11px] text-emerald-700 dark:text-emerald-300 min-w-[34px] text-center">
+  {brushWidth}px
+  </span>
+  <button
+  type="button"
+  onClick={() => setBrushWidth((w) => Math.min(120, w + 4))}
+  disabled={brushWidth >= 120}
+  className="w-5 h-5 rounded flex items-center justify-center bg-white dark:bg-[#1e2e23] border border-stone-200 dark:border-[#2b4030] text-stone-700 dark:text-stone-200 disabled:opacity-30"
+  title="線の太さを太く (+4px)"
+  >
+  <Plus className="w-2.5 h-2.5" />
+  </button>
+  </div>
+  )}
 
- <button
- onClick={handleUnionPart}
- disabled={!activePart || (activePart.contours?.length ?? 0) === 0}
- className="px-2 py-0.5 rounded text-[11px] font-semibold bg-stone-100 hover:bg-emerald-100 dark:bg-[#18261e] dark:hover:bg-[#203428] text-stone-700 dark:text-emerald-200 border border-stone-200 dark:border-[#25382b] transition-colors"
- title="現在の部首パーツと合体する"
- >
- 既存パーツと合体
- </button>
- </div>
+  {setIsShapeShiftLockRatio && (
+  <button
+  type="button"
+  onClick={() => setIsShapeShiftLockRatio((v) => !v)}
+  className={`px-2 py-0.5 rounded text-[11px] font-bold border transition-colors shrink-0 ${
+  isShapeShiftLockRatio
+  ? 'bg-emerald-100 text-emerald-900 border-emerald-400 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-600'
+  : 'bg-stone-100 text-stone-500 border-stone-200 dark:bg-[#1a261e] dark:text-stone-400 dark:border-[#25382b]'
+  }`}
+  title={toolMode === 'line' ? '直線バーの角度を45°刻みに固定 (Shift)' : '縦横比1:1の正形に固定 (Shift)'}
+  >
+  {toolMode === 'line'
+  ? isShapeShiftLockRatio ? '角度: 45°固定' : '自由角度 (Shift)'
+  : isShapeShiftLockRatio ? '正形固定: ON' : '自由比率 (Shift)'}
+  </button>
+  )}
 
- <div className="flex items-center space-x-2 text-[11px] text-stone-500 dark:text-stone-400">
- <span>ドラッグして図形を配置 (Shiftキーで正形)</span>
- </div>
- </div>
+  {setIsShapeAltFromCenter && (
+  <button
+  type="button"
+  onClick={() => setIsShapeAltFromCenter((v) => !v)}
+  className={`px-2 py-0.5 rounded text-[11px] font-bold border transition-colors shrink-0 ${
+  isShapeAltFromCenter
+  ? 'bg-emerald-100 text-emerald-900 border-emerald-400 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-600'
+  : 'bg-stone-100 text-stone-500 border-stone-200 dark:bg-[#1a261e] dark:text-stone-400 dark:border-[#25382b]'
+  }`}
+  title="ドラッグ開始点を中心に図形を拡大配置 (Alt)"
+  >
+  中心基準: {isShapeAltFromCenter ? 'ON' : 'OFF'}
+  </button>
+  )}
+
+  {/* Auto-Union Switch for Shape */}
+  <button
+  onClick={() => setIsAutoUnionMode(!isAutoUnionMode)}
+  className={`px-2 py-0.5 rounded text-[11px] font-bold border transition-colors flex items-center space-x-1 shrink-0 ${
+  isAutoUnionMode
+  ? 'bg-emerald-100 text-emerald-900 border-emerald-400 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-600'
+  : 'bg-stone-100 text-stone-500 border-stone-200 dark:bg-[#1a261e] dark:text-stone-400 dark:border-[#25382b]'
+  }`}
+  title="描画した図形を既存の部首パーツに自動合成・合体します"
+  >
+  <Layers className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+  <span>合体加筆: {isAutoUnionMode ? 'ON' : 'OFF'}</span>
+  </button>
+
+  <button
+  onClick={handleUnionPart}
+  disabled={!activePart || (activePart.contours?.length ?? 0) === 0}
+  className="px-2 py-0.5 rounded text-[11px] font-semibold bg-stone-100 hover:bg-emerald-100 dark:bg-[#18261e] dark:hover:bg-[#203428] text-stone-700 dark:text-emerald-200 border border-stone-200 dark:border-[#25382b] transition-colors"
+  title="現在の部首パーツと合体する"
+  >
+  既存パーツと合体
+  </button>
+  </div>
+
+  <div className="flex items-center space-x-2 text-[11px] text-stone-500 dark:text-stone-400">
+  <span>ドラッグして図形を配置 (Shift: 正形/45°, Alt: 中心基準)</span>
+  </div>
+  </div>
  ) : toolMode === 'pen' ? (
  /* ================= PEN TOOL OPTIONS & TIPS ================= */
  <div className="flex items-center space-x-2 sm:space-x-3 shrink-0 w-full justify-between">

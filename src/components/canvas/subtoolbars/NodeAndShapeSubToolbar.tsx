@@ -22,6 +22,8 @@ interface NodeAndShapeSubToolbarProps {
   isLight: boolean;
   showTouchLoupe?: boolean;
   handleToggleTouchLoupe?: () => void;
+  brushWidth?: number;
+  onChangeBrushWidth?: (w: number) => void;
 }
 
 export const NodeAndShapeSubToolbar: React.FC<NodeAndShapeSubToolbarProps> = ({
@@ -44,6 +46,8 @@ export const NodeAndShapeSubToolbar: React.FC<NodeAndShapeSubToolbarProps> = ({
   isLight,
   showTouchLoupe = true,
   handleToggleTouchLoupe,
+  brushWidth = 32,
+  onChangeBrushWidth,
 }) => {
   const selectedNodeCount =
     selectedNodeIds.length > 0 ? selectedNodeIds.length : selectedNodeId ? 1 : 0;
@@ -173,28 +177,73 @@ export const NodeAndShapeSubToolbar: React.FC<NodeAndShapeSubToolbarProps> = ({
       {/* Shape Tool modifier options */}
       {isShapeTool && (
         <div className="flex items-center space-x-1.5 ml-1 pl-1.5 border-l border-stone-200 dark:border-stone-700">
+          {toolMode === 'line' && onChangeBrushWidth && (
+            <div className="flex items-center space-x-1 bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 rounded border border-stone-200 dark:border-stone-700">
+              <span className="text-[10px] font-bold text-stone-500 dark:text-stone-400">太さ:</span>
+              <button
+                type="button"
+                onClick={() => onChangeBrushWidth(Math.max(4, (brushWidth || 32) - 4))}
+                disabled={(brushWidth || 32) <= 4}
+                className="w-5 h-5 rounded flex items-center justify-center bg-white dark:bg-stone-700 text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-600 text-xs font-bold disabled:opacity-40 cursor-pointer"
+                title="直線バーを細く (-4px)"
+              >
+                -
+              </button>
+              <span className="font-mono tabular-nums text-[11px] font-bold min-w-[34px] text-center text-emerald-700 dark:text-emerald-300">
+                {brushWidth || 32}px
+              </span>
+              <button
+                type="button"
+                onClick={() => onChangeBrushWidth(Math.min(150, (brushWidth || 32) + 4))}
+                disabled={(brushWidth || 32) >= 150}
+                className="w-5 h-5 rounded flex items-center justify-center bg-white dark:bg-stone-700 text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-600 text-xs font-bold disabled:opacity-40 cursor-pointer"
+                title="直線バーを太く (+4px)"
+              >
+                +
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => {
-              setIsShiftLockRatio((prev) => !prev);
-              showCanvasToast(!isShiftLockRatio ? '正方形・正円比率に固定しました' : '自由比率に切り替えました');
+              const next = !isShiftLockRatio;
+              setIsShiftLockRatio(next);
+              if (toolMode === 'line') {
+                showCanvasToast(next ? '角度を45°刻みに固定しました' : '自由角度に切り替えました');
+              } else {
+                showCanvasToast(next ? '正方形・正円比率に固定しました' : '自由比率に切り替えました');
+              }
             }}
             className={`px-2 py-0.5 rounded text-xs font-bold border flex items-center justify-center gap-1 cursor-pointer ${
               isShiftLockRatio
                 ? 'bg-emerald-600 text-white border-emerald-600'
                 : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-700'
             }`}
-            title="1:1 正方形・正円比率固定 (ドラッグ中Shiftキーでも可能)"
+            title={
+              toolMode === 'line'
+                ? '45°角度スナップ固定 (ドラッグ中Shiftキーでも可能)'
+                : '1:1 正方形・正円比率固定 (ドラッグ中Shiftキーでも可能)'
+            }
           >
-            <span className="hidden sm:inline">比率:</span>
-            <span>{isShiftLockRatio ? '正方形/正円固定' : '自由変形'}</span>
+            <span className="hidden sm:inline">{toolMode === 'line' ? '角度:' : '比率:'}</span>
+            <span>
+              {toolMode === 'line'
+                ? isShiftLockRatio
+                  ? '45°固定'
+                  : '自由角度'
+                : isShiftLockRatio
+                ? '正方形/正円固定'
+                : '自由変形'}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={() => {
-              setIsAltFromCenter((prev) => !prev);
-              showCanvasToast(!isAltFromCenter ? '中心基準作図をONにしました' : '中心基準作図をOFFにしました');
+              const next = !isAltFromCenter;
+              setIsAltFromCenter(next);
+              showCanvasToast(next ? '中心基準作図をONにしました' : '中心基準作図をOFFにしました');
             }}
             className={`flex px-2 py-0.5 rounded text-xs font-bold border items-center space-x-1 cursor-pointer ${
               isAltFromCenter

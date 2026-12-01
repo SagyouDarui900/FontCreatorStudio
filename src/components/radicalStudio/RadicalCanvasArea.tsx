@@ -91,6 +91,7 @@ export interface RadicalCanvasAreaProps {
   isPenDraggingHandle?: boolean;
   shapeStartPoint: Point | null;
   shapeCurrentPoint: Point | null;
+  activeShapeContours?: PathContour[];
   getShapeContours: (mode: ToolMode, p1: Point, p2: Point) => PathContour[];
   handleUndo: () => void;
   handleRedo: () => void;
@@ -163,6 +164,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
   isPenDraggingHandle = false,
   shapeStartPoint,
   shapeCurrentPoint,
+  activeShapeContours,
   getShapeContours,
   handleUndo,
   handleRedo,
@@ -954,7 +956,9 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  {shapeStartPoint && shapeCurrentPoint && (
  <path
  d={contoursToSvgPath(
- getShapeContours(toolMode, shapeStartPoint, shapeCurrentPoint)
+ activeShapeContours && activeShapeContours.length > 0
+ ? activeShapeContours
+ : getShapeContours(toolMode, shapeStartPoint, shapeCurrentPoint)
  )}
  fill="#f59e0b"
  fillOpacity={0.35}

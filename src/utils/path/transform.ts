@@ -188,16 +188,18 @@ export function slantSingleContour(contour: PathContour, angleDeg: number = 12, 
   const bbox = getContoursBoundingBox([contour]);
   const cy = customOriginY !== undefined ? customOriginY : bbox.centerY;
 
+  const round2 = (v: number) => Math.round(v * 100) / 100;
+
   return {
     ...contour,
     nodes: contour.nodes.map((node) => {
-      const x = Math.round(node.x + (node.y - cy) * tan);
+      const x = round2(node.x + (node.y - cy) * tan);
       const y = node.y;
       const handleIn = node.handleIn
-        ? { x: Math.round(node.handleIn.x + (node.handleIn.y - cy) * tan), y: node.handleIn.y }
+        ? { x: round2(node.handleIn.x + (node.handleIn.y - cy) * tan), y: node.handleIn.y }
         : null;
       const handleOut = node.handleOut
-        ? { x: Math.round(node.handleOut.x + (node.handleOut.y - cy) * tan), y: node.handleOut.y }
+        ? { x: round2(node.handleOut.x + (node.handleOut.y - cy) * tan), y: node.handleOut.y }
         : null;
 
       return {
@@ -232,8 +234,8 @@ export function rotateSingleContour(
     const rx = p.x - cx;
     const ry = p.y - cy;
     return {
-      x: Math.round(cx + rx * cos - ry * sin),
-      y: Math.round(cy + rx * sin + ry * cos),
+      x: Math.round((cx + rx * cos - ry * sin) * 100) / 100,
+      y: Math.round((cy + rx * sin + ry * cos) * 100) / 100,
     };
   };
 

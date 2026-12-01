@@ -1423,6 +1423,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     handleCancelNodeDrag: handleNodeDragCancel,
     cancelTransformSession,
     isTransformActive: Boolean(transformSession),
+    isShapeDragging: Boolean(shapeStartPoint),
+    handleCancelShapeCreation: resetShapeCreation,
   });
 
   const lastNotifiedSelectionRef = useRef<{

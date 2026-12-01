@@ -120,8 +120,10 @@ export function sanitizeCustomParts(rawParts: unknown): CustomPart[] {
   if (!Array.isArray(rawParts)) return [];
   const seenIds = new Set<string>();
   const uniqueId = (rawId: unknown): string => {
-    const id = typeof rawId === 'string' && rawId.length > 0 ? rawId : generateId();
-    if (seenIds.has(id)) return generateId();
+    let id = typeof rawId === 'string' && rawId.length > 0 ? rawId : generateId();
+    while (seenIds.has(id)) {
+      id = generateId();
+    }
     seenIds.add(id);
     return id;
   };

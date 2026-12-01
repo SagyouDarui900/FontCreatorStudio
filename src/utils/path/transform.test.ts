@@ -3,6 +3,10 @@ import {
   transformContoursForPlacement,
   flipSingleContourH,
   flipSingleContourV,
+  flipMultipleContoursH,
+  flipMultipleContoursV,
+  rotateSingleContour,
+  slantSingleContour,
   adjustContoursWeight,
 } from './transform';
 import { interpolateContours } from './stroke_modules/straightAndExpand';
@@ -181,6 +185,28 @@ describe('flipSingleContourH / flipSingleContourV winding preservation', () => {
     const flippedV = flipSingleContourV(contour);
     expect(Math.sign(getContourSignedArea(flippedV))).toBe(Math.sign(originalArea));
     expect(getContoursBoundingBox([flippedV])).toEqual(getContoursBoundingBox([contour]));
+  });
+
+  it('preserves signed area sign on multi-contour horizontal and vertical flips', () => {
+    const contours = [rectContour(100, 100, 300, 300), rectContour(400, 100, 700, 500)];
+    const origSigns = contours.map((c) => Math.sign(getContourSignedArea(c)));
+
+    const flippedH = flipMultipleContoursH(contours);
+    expect(flippedH.map((c) => Math.sign(getContourSignedArea(c)))).toEqual(origSigns);
+
+    const flippedV = flipMultipleContoursV(contours);
+    expect(flippedV.map((c) => Math.sign(getContourSignedArea(c)))).toEqual(origSigns);
+  });
+
+  it('keeps 2-decimal precision on rotateSingleContour and slantSingleContour', () => {
+    const contour = rectContour(200, 200, 500, 600);
+    const rotated = rotateSingleContour(contour, 7);
+    const slanted = slantSingleContour(contour, 0.15);
+
+    const hasFractional = (c: PathContour) =>
+      c.nodes.some((n) => !Number.isInteger(n.x) || !Number.isInteger(n.y));
+    expect(hasFractional(rotated)).toBe(true);
+    expect(hasFractional(slanted)).toBe(true);
   });
 });
 

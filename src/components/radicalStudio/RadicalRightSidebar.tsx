@@ -113,7 +113,7 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
     return groupContoursForRendering(
       transformContoursForPlacement(activePart.contours, insertPlacement, activePart.category, { baselineY, unitsPerEm })
     );
-  }, [activePart?.contours, insertPlacement, activePart?.category, baselineY]);
+  }, [activePart?.contours, insertPlacement, activePart?.category, baselineY, unitsPerEm]);
 
   return (
     <>
@@ -218,60 +218,60 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  <input
  type="text"
  value={activePart.name || ''}
- onChange={(e) => {
- const val = e.target.value;
- setParts((prev) =>
- prev.map((p) => (p.id === activePart.id ? { ...p, name: val } : p))
- );
- }}
- className={`w-full px-2.5 py-1.5 rounded-md text-xs font-bold border outline-hidden ${
- isLight
- ? 'bg-[#f7faf8] border-[#c8ded3] focus:border-emerald-700'
- : 'bg-[#101712] border-[#25362b] focus:border-emerald-500 text-emerald-100'
- }`}
- />
- </div>
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setParts((prev) =>
+                          prev.map((p) => (p.id === activePart.id ? { ...p, name: val, updatedAt: Date.now() } : p))
+                        );
+                      }}
+                      className={`w-full px-2.5 py-1.5 rounded-md text-xs font-bold border outline-hidden ${
+                        isLight
+                          ? 'bg-[#f7faf8] border-[#c8ded3] focus:border-emerald-700'
+                          : 'bg-[#101712] border-[#25362b] focus:border-emerald-500 text-emerald-100'
+                      }`}
+                    />
+                  </div>
 
- <div>
- <label className="text-[11px] font-semibold block text-stone-500 mb-1">
- 部位・カテゴリ分類
- </label>
- <select
- value={activePart.category || 'other'}
- onChange={(e) => {
- const cat = e.target.value as PartCategory;
- setParts((prev) =>
- prev.map((p) => (p.id === activePart.id ? { ...p, category: cat } : p))
- );
- }}
- className={`w-full px-2.5 py-1.5 rounded-md text-xs font-medium border outline-hidden ${
- isLight
- ? 'bg-[#f7faf8] border-[#c8ded3]'
- : 'bg-[#101712] border-[#25362b] text-emerald-100'
- }`}
- >
- {CATEGORY_TABS.filter((c) => c.id !== 'all').map((cat) => (
- <option key={cat.id} value={cat.id}>
- {cat.label}
- </option>
- ))}
- </select>
- </div>
+                  <div>
+                    <label className="text-[11px] font-semibold block text-stone-500 mb-1">
+                      部位・カテゴリ分類
+                    </label>
+                    <select
+                      value={activePart.category || 'other'}
+                      onChange={(e) => {
+                        const cat = e.target.value as PartCategory;
+                        setParts((prev) =>
+                          prev.map((p) => (p.id === activePart.id ? { ...p, category: cat, updatedAt: Date.now() } : p))
+                        );
+                      }}
+                      className={`w-full px-2.5 py-1.5 rounded-md text-xs font-medium border outline-hidden ${
+                        isLight
+                          ? 'bg-[#f7faf8] border-[#c8ded3]'
+                          : 'bg-[#101712] border-[#25362b] text-emerald-100'
+                      }`}
+                    >
+                      {CATEGORY_TABS.filter((c) => c.id !== 'all').map((cat) => (
+                        <option key={cat.id} value={cat.id}>
+                          {cat.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
- <div>
- <label className="text-[11px] font-semibold block text-stone-500 mb-1">
- 説明・メモ
- </label>
- <textarea
- value={activePart.description || ''}
- placeholder="使い回し用のメモや構成要素..."
- rows={2}
- onChange={(e) => {
- const val = e.target.value;
- setParts((prev) =>
- prev.map((p) => (p.id === activePart.id ? { ...p, description: val } : p))
- );
- }}
+                  <div>
+                    <label className="text-[11px] font-semibold block text-stone-500 mb-1">
+                      説明・メモ
+                    </label>
+                    <textarea
+                      value={activePart.description || ''}
+                      placeholder="使い回し用のメモや構成要素..."
+                      rows={2}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setParts((prev) =>
+                          prev.map((p) => (p.id === activePart.id ? { ...p, description: val, updatedAt: Date.now() } : p))
+                        );
+                      }}
  className={`w-full px-2.5 py-1.5 rounded-md text-xs border outline-hidden resize-none ${
  isLight
  ? 'bg-[#f7faf8] border-[#c8ded3]'
@@ -861,7 +861,7 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  >
  <BookmarkPlus className="w-4 h-4" />
  <span>
- 選択された {Array.from(new Set([...selectedBatchChars, ...batchCharsInput.split('').filter((c) => c.trim())])).length} 文字に一括挿入して閉じる
+ 選択された {Array.from(new Set([...selectedBatchChars, ...Array.from(batchCharsInput).filter((c) => c.trim())])).length} 文字に一括挿入して閉じる
  </span>
  </button>
  <button

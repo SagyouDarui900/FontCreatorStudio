@@ -35,7 +35,38 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { CustomPart, ToolMode, ShapeType, PathContour } from '../../types';
+import { CustomPart, ToolMode, ShapeType } from '../../types';
+import { isShapeToolMode } from '../../utils/path';
+
+interface RadicalShapeOption {
+  id: ShapeType;
+  shortLabel: string;
+  label: string;
+  icon: React.ReactNode;
+}
+
+const RADICAL_SHAPE_OPTIONS: RadicalShapeOption[] = [
+  { id: 'rect', shortLabel: '四角', label: '四角形 (Rect)', icon: <Square className="w-3.5 h-3.5" /> },
+  { id: 'square', shortLabel: '正方形', label: '正方形 (Square)', icon: <Square className="w-3.5 h-3.5" /> },
+  { id: 'rounded_rect', shortLabel: '角丸', label: '角丸四角形 (Rounded Rect)', icon: <Square className="w-3.5 h-3.5 rounded-sm" /> },
+  { id: 'pill', shortLabel: 'カプセル', label: 'カプセル (Pill)', icon: <CircleDot className="w-3.5 h-3.5" /> },
+  { id: 'ellipse', shortLabel: '楕円', label: '楕円 (Ellipse)', icon: <Circle className="w-3.5 h-3.5" /> },
+  { id: 'circle', shortLabel: '正円', label: '正円 (Circle)', icon: <Circle className="w-3.5 h-3.5" /> },
+  { id: 'triangle', shortLabel: '三角', label: '三角形 (Triangle)', icon: <Triangle className="w-3.5 h-3.5" /> },
+  { id: 'triangle_down', shortLabel: '逆三角', label: '逆三角形 (Triangle Down)', icon: <Triangle className="w-3.5 h-3.5 rotate-180" /> },
+  { id: 'right_triangle', shortLabel: '直角', label: '直角三角形', icon: <Triangle className="w-3.5 h-3.5" /> },
+  { id: 'semicircle', shortLabel: '半円', label: '半円 (Semicircle)', icon: <Circle className="w-3.5 h-3.5" /> },
+  { id: 'ring', shortLabel: 'リング', label: 'ドーナツ (Ring)', icon: <Disc className="w-3.5 h-3.5" /> },
+  { id: 'parallelogram', shortLabel: '平行', label: '平行四辺形', icon: <Slash className="w-3.5 h-3.5" /> },
+  { id: 'diamond', shortLabel: 'ダイヤ', label: '菱形 (Diamond)', icon: <Diamond className="w-3.5 h-3.5" /> },
+  { id: 'polygon', shortLabel: '六角', label: '六角形 (Hexagon)', icon: <Hexagon className="w-3.5 h-3.5" /> },
+  { id: 'star', shortLabel: '星', label: '星型 (Star)', icon: <Star className="w-3.5 h-3.5" /> },
+  { id: 'sparkle', shortLabel: '4芒星', label: '4芒星 (Sparkle)', icon: <Sparkles className="w-3.5 h-3.5" /> },
+  { id: 'starburst', shortLabel: '8芒星', label: '8芒星 (Starburst)', icon: <Sparkles className="w-3.5 h-3.5" /> },
+  { id: 'heart', shortLabel: 'ハート', label: 'ハート (Heart)', icon: <Heart className="w-3.5 h-3.5" /> },
+  { id: 'crescent', shortLabel: '三日月', label: '三日月 (Crescent)', icon: <Moon className="w-3.5 h-3.5" /> },
+  { id: 'line', shortLabel: '直線', label: '直線バー (Line)', icon: <Minus className="w-3.5 h-3.5" /> },
+];
 
 export interface RadicalCanvasToolbarProps {
   toolMode: ToolMode;
@@ -132,6 +163,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
   handleClearCanvas,
   activePart,
 }) => {
+  const activeShapeOption =
+    RADICAL_SHAPE_OPTIONS.find((opt) => opt.id === activeShapeType) ?? RADICAL_SHAPE_OPTIONS[0];
   return (
             <div
           className={`px-2 sm:px-2.5 py-1 border-b shrink-0 min-w-0 relative z-10 max-sm:z-40 ${
@@ -202,128 +235,74 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  <span className="hidden lg:inline">ブラシ</span>
  </button>
 
- {/* Compact Shape Tool with Dropdown */}
- <div className="relative shrink-0">
- <div
- className={`flex items-center rounded text-xs font-semibold border transition-colors ${
- [
- 'rect',
- 'square',
- 'ellipse',
- 'circle',
- 'rounded_rect',
- 'pill',
- 'triangle',
- 'triangle_down',
- 'right_triangle',
- 'semicircle',
- 'ring',
- 'parallelogram',
- 'star',
- 'sparkle',
- 'starburst',
- 'heart',
- 'diamond',
- 'polygon',
- 'crescent',
- ].includes(toolMode)
- ? isLight
- ? 'bg-emerald-800 text-white border-emerald-900 '
- : 'bg-emerald-600 text-white border-emerald-700 '
- : isLight
- ? 'bg-white border-stone-200 hover:bg-emerald-50 text-stone-700'
- : 'bg-[#18261e] border-[#283e2f] hover:bg-[#203428] text-emerald-200'
- }`}
- >
- <button
- onClick={() => setToolMode(activeShapeType)}
- className="p-1.5 pl-2 pr-1 flex items-center gap-1"
- title="図形描画ツール"
- >
- {activeShapeType === 'rect' && <Square className="w-3.5 h-3.5" />}
- {activeShapeType === 'square' && <Square className="w-3.5 h-3.5" />}
- {activeShapeType === 'ellipse' && <Circle className="w-3.5 h-3.5" />}
- {activeShapeType === 'circle' && <Circle className="w-3.5 h-3.5" />}
- {activeShapeType === 'triangle' && <Triangle className="w-3.5 h-3.5" />}
- {activeShapeType === 'right_triangle' && <Triangle className="w-3.5 h-3.5" />}
- {activeShapeType === 'pill' && <CircleDot className="w-3.5 h-3.5" />}
- {activeShapeType === 'semicircle' && <Circle className="w-3.5 h-3.5" />}
- {activeShapeType === 'ring' && <Disc className="w-3.5 h-3.5" />}
- {activeShapeType === 'parallelogram' && <Slash className="w-3.5 h-3.5" />}
- {activeShapeType === 'diamond' && <Diamond className="w-3.5 h-3.5" />}
- {activeShapeType === 'polygon' && <Hexagon className="w-3.5 h-3.5" />}
- {activeShapeType === 'star' && <Star className="w-3.5 h-3.5" />}
- {activeShapeType === 'sparkle' && <Sparkles className="w-3.5 h-3.5" />}
- {activeShapeType === 'starburst' && <Sparkles className="w-3.5 h-3.5" />}
- {activeShapeType === 'heart' && <Heart className="w-3.5 h-3.5" />}
- {activeShapeType === 'crescent' && <Moon className="w-3.5 h-3.5" />}
- <span className="hidden xl:inline text-[11px]">
- {activeShapeType === 'rect' ? '四角' : activeShapeType === 'ellipse' ? '円' : activeShapeType === 'triangle' ? '三角' : activeShapeType === 'pill' ? 'カプセル' : activeShapeType === 'star' ? '星' : activeShapeType === 'heart' ? 'ハート' : activeShapeType === 'diamond' ? 'ダイヤ' : '図形'}
- </span>
- </button>
- <button
- onClick={(e) => {
- e.stopPropagation();
- setShowShapeMenu((prev) => !prev);
- }}
- className="p-1.5 pr-1.5 pl-0.5 opacity-70 hover:opacity-100 transition-opacity"
- title="図形の種類を選択"
- >
- <ChevronDown className="w-3 h-3" />
- </button>
- </div>
+  {/* Compact Shape Tool with Dropdown */}
+  <div className="relative shrink-0">
+  <div
+  className={`flex items-center rounded text-xs font-semibold border transition-colors ${
+  isShapeToolMode(toolMode)
+  ? isLight
+  ? 'bg-emerald-800 text-white border-emerald-900 '
+  : 'bg-emerald-600 text-white border-emerald-700 '
+  : isLight
+  ? 'bg-white border-stone-200 hover:bg-emerald-50 text-stone-700'
+  : 'bg-[#18261e] border-[#283e2f] hover:bg-[#203428] text-emerald-200'
+  }`}
+  >
+  <button
+  onClick={() => setToolMode(activeShapeType)}
+  className="p-1.5 pl-2 pr-1 flex items-center gap-1"
+  title={`図形描画ツール (${activeShapeOption.label})`}
+  >
+  {activeShapeOption.icon}
+  <span className="hidden xl:inline text-[11px]">
+  {activeShapeOption.shortLabel}
+  </span>
+  </button>
+  <button
+  onClick={(e) => {
+  e.stopPropagation();
+  setShowShapeMenu((prev) => !prev);
+  }}
+  className="p-1.5 pr-1.5 pl-0.5 opacity-70 hover:opacity-100 transition-opacity"
+  title="図形の種類を選択"
+  >
+  <ChevronDown className="w-3 h-3" />
+  </button>
+  </div>
 
- {/* Dropdown Menu for Shapes */}
- {showShapeMenu && (
- <div
- className={`absolute top-full left-0 mt-1.5 p-1 rounded-lg border shadow-xl z-50 grid grid-cols-4 sm:grid-cols-6 gap-1 anim-pop max-sm:hidden ${
- isLight
- ? 'bg-white/95 border-stone-200 '
- : 'bg-[#152219]/95 border-[#283e2f] '
- }`}
- >
- {[
- { id: 'rect' as ShapeType, label: '四角形 (Rect)', icon: <Square className="w-3.5 h-3.5" /> },
- { id: 'square' as ShapeType, label: '正方形 (Square)', icon: <Square className="w-3.5 h-3.5" /> },
- { id: 'ellipse' as ShapeType, label: '楕円 (Ellipse)', icon: <Circle className="w-3.5 h-3.5" /> },
- { id: 'circle' as ShapeType, label: '正円 (Circle)', icon: <Circle className="w-3.5 h-3.5" /> },
- { id: 'pill' as ShapeType, label: 'カプセル (Pill)', icon: <CircleDot className="w-3.5 h-3.5" /> },
- { id: 'triangle' as ShapeType, label: '三角形 (Triangle)', icon: <Triangle className="w-3.5 h-3.5" /> },
- { id: 'right_triangle' as ShapeType, label: '直角三角形', icon: <Triangle className="w-3.5 h-3.5" /> },
- { id: 'semicircle' as ShapeType, label: '半円 (Semicircle)', icon: <Circle className="w-3.5 h-3.5" /> },
- { id: 'ring' as ShapeType, label: 'ドーナツ (Ring)', icon: <Disc className="w-3.5 h-3.5" /> },
- { id: 'parallelogram' as ShapeType, label: '平行四辺形', icon: <Slash className="w-3.5 h-3.5" /> },
- { id: 'diamond' as ShapeType, label: '菱形 (Diamond)', icon: <Diamond className="w-3.5 h-3.5" /> },
- { id: 'polygon' as ShapeType, label: '六角形 (Hexagon)', icon: <Hexagon className="w-3.5 h-3.5" /> },
- { id: 'star' as ShapeType, label: '星型 (Star)', icon: <Star className="w-3.5 h-3.5" /> },
- { id: 'sparkle' as ShapeType, label: '4芒星 (Sparkle)', icon: <Sparkles className="w-3.5 h-3.5" /> },
- { id: 'starburst' as ShapeType, label: '8芒星 (Starburst)', icon: <Sparkles className="w-3.5 h-3.5" /> },
- { id: 'heart' as ShapeType, label: 'ハート (Heart)', icon: <Heart className="w-3.5 h-3.5" /> },
- { id: 'crescent' as ShapeType, label: '三日月 (Crescent)', icon: <Moon className="w-3.5 h-3.5" /> },
- ].map((s) => (
- <button
- key={s.id}
- onClick={(e) => {
- e.stopPropagation();
- setActiveShapeType(s.id);
- setToolMode(s.id);
- setShowShapeMenu(false);
- }}
- className={`p-1.5 rounded flex items-center justify-center transition-colors ${
- toolMode === s.id
- ? 'bg-emerald-800 text-white '
- : isLight
- ? 'hover:bg-emerald-100 text-stone-700'
- : 'hover:bg-[#203225] text-emerald-200'
- }`}
- title={s.label}
- >
- {s.icon}
- </button>
- ))}
- </div>
- )}
- </div>
+  {/* Dropdown Menu for Shapes */}
+  {showShapeMenu && (
+  <div
+  className={`absolute top-full left-0 mt-1.5 p-1 rounded-lg border shadow-xl z-50 grid grid-cols-4 sm:grid-cols-5 gap-1 anim-pop max-sm:hidden ${
+  isLight
+  ? 'bg-white/95 border-stone-200 '
+  : 'bg-[#152219]/95 border-[#283e2f] '
+  }`}
+  >
+  {RADICAL_SHAPE_OPTIONS.map((s) => (
+  <button
+  key={s.id}
+  onClick={(e) => {
+  e.stopPropagation();
+  setActiveShapeType(s.id);
+  setToolMode(s.id);
+  setShowShapeMenu(false);
+  }}
+  className={`p-1.5 rounded flex items-center justify-center transition-colors ${
+  toolMode === s.id
+  ? 'bg-emerald-800 text-white '
+  : isLight
+  ? 'hover:bg-emerald-100 text-stone-700'
+  : 'hover:bg-[#203225] text-emerald-200'
+  }`}
+  title={s.label}
+  >
+  {s.icon}
+  </button>
+  ))}
+  </div>
+  )}
+  </div>
 
  <button
  onClick={() => setToolMode('eraser')}
@@ -769,31 +748,13 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
         {/* Mobile-only menus: rendered outside the horizontal scroll container so they are not clipped (below 640px) */}
         {showShapeMenu && (
         <div
-        className={`absolute top-full left-2 mt-1.5 p-1 rounded-lg border shadow-xl z-50 grid grid-cols-4 gap-1 anim-pop sm:hidden ${
+        className={`absolute top-full left-2 mt-1.5 p-1 rounded-lg border shadow-xl z-50 grid grid-cols-5 gap-1 anim-pop sm:hidden ${
         isLight
         ? 'bg-white/95 border-stone-200 '
         : 'bg-[#152219]/95 border-[#283e2f] '
         }`}
         >
-        {[
-        { id: 'rect' as ShapeType, label: '四角形 (Rect)', icon: <Square className="w-3.5 h-3.5" /> },
-        { id: 'square' as ShapeType, label: '正方形 (Square)', icon: <Square className="w-3.5 h-3.5" /> },
-        { id: 'ellipse' as ShapeType, label: '楕円 (Ellipse)', icon: <Circle className="w-3.5 h-3.5" /> },
-        { id: 'circle' as ShapeType, label: '正円 (Circle)', icon: <Circle className="w-3.5 h-3.5" /> },
-        { id: 'pill' as ShapeType, label: 'カプセル (Pill)', icon: <CircleDot className="w-3.5 h-3.5" /> },
-        { id: 'triangle' as ShapeType, label: '三角形 (Triangle)', icon: <Triangle className="w-3.5 h-3.5" /> },
-        { id: 'right_triangle' as ShapeType, label: '直角三角形', icon: <Triangle className="w-3.5 h-3.5" /> },
-        { id: 'semicircle' as ShapeType, label: '半円 (Semicircle)', icon: <Circle className="w-3.5 h-3.5" /> },
-        { id: 'ring' as ShapeType, label: 'ドーナツ (Ring)', icon: <Disc className="w-3.5 h-3.5" /> },
-        { id: 'parallelogram' as ShapeType, label: '平行四辺形', icon: <Slash className="w-3.5 h-3.5" /> },
-        { id: 'diamond' as ShapeType, label: '菱形 (Diamond)', icon: <Diamond className="w-3.5 h-3.5" /> },
-        { id: 'polygon' as ShapeType, label: '六角形 (Hexagon)', icon: <Hexagon className="w-3.5 h-3.5" /> },
-        { id: 'star' as ShapeType, label: '星型 (Star)', icon: <Star className="w-3.5 h-3.5" /> },
-        { id: 'sparkle' as ShapeType, label: '4芒星 (Sparkle)', icon: <Sparkles className="w-3.5 h-3.5" /> },
-        { id: 'starburst' as ShapeType, label: '8芒星 (Starburst)', icon: <Sparkles className="w-3.5 h-3.5" /> },
-        { id: 'heart' as ShapeType, label: 'ハート (Heart)', icon: <Heart className="w-3.5 h-3.5" /> },
-        { id: 'crescent' as ShapeType, label: '三日月 (Crescent)', icon: <Moon className="w-3.5 h-3.5" /> },
-        ].map((s) => (
+        {RADICAL_SHAPE_OPTIONS.map((s) => (
         <button
         key={s.id}
         onClick={(e) => {

@@ -51,7 +51,8 @@ export type ShapeType =
   | 'ring'
   | 'pill'
   | 'parallelogram'
-  | 'crescent';
+  | 'crescent'
+  | 'line';
 
 export interface ShapePreset {
   id: ShapeType;

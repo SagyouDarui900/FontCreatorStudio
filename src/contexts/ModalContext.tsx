@@ -22,7 +22,8 @@ export type ModalId =
   | 'mojikumi'
   | 'penPresets'
   | 'jisProgress'
-  | 'ivsManager';
+  | 'ivsManager'
+  | 'radicalStudio';
 
 export interface ModalContextType {
   // Modal stack & active (top) modal ID state & direct controllers
@@ -84,6 +85,8 @@ export interface ModalContextType {
   setIsJisProgressModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   isIvsManagerOpen: boolean;
   setIsIvsManagerOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  isRadicalStudioOpen: boolean;
+  setIsRadicalStudioOpen: React.Dispatch<React.SetStateAction<boolean>>;
 
   // Helper flags and actions
   isAnyModalOpen: boolean;
@@ -190,6 +193,7 @@ export function ModalProvider({ children }: { children: React.ReactNode }) {
       setIsPenPresetsModalOpen: createModalSetter('penPresets'),
       setIsJisProgressModalOpen: createModalSetter('jisProgress'),
       setIsIvsManagerOpen: createModalSetter('ivsManager'),
+      setIsRadicalStudioOpen: createModalSetter('radicalStudio'),
     }),
     [createModalSetter]
   );
@@ -236,6 +240,7 @@ export function ModalProvider({ children }: { children: React.ReactNode }) {
       isPenPresetsModalOpen: modalStack.includes('penPresets'),
       isJisProgressModalOpen: modalStack.includes('jisProgress'),
       isIvsManagerOpen: modalStack.includes('ivsManager'),
+      isRadicalStudioOpen: modalStack.includes('radicalStudio'),
       ...modalSetters,
       isAnyModalOpen,
       closeAllModals,

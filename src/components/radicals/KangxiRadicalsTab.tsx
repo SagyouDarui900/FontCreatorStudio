@@ -25,6 +25,8 @@ interface KangxiRadicalsTabProps {
   showNotice: (msg: string) => void;
   /** Baseline Y in screen coordinates. Extracted contours never extend below it. */
   baselineY?: number;
+  /** Project unitsPerEm for scaling extracted contours. */
+  unitsPerEm?: number;
 }
 
 /**
@@ -91,6 +93,7 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = ({
   setActiveTab,
   showNotice,
   baselineY,
+  unitsPerEm,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedStrokeRange, setSelectedStrokeRange] = useState<string>('all');
@@ -124,17 +127,11 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = ({
     radicalName: string,
     category?: string
   ) => {
-    // 1. Try to match with authentic vector bezier contours in KANJI_RADICALS
     const matchedPreset = KANJI_RADICALS.find(
       (r) => r.char === charToInsert || r.name.startsWith(radicalName)
     );
-    if (matchedPreset && matchedPreset.contours.length > 0) {
-      onInsertWithPlacement(matchedPreset.contours, radicalName, category || matchedPreset.category);
-      showNotice(`「${charToInsert}」(${radicalName}) を挿入しました`);
-      return;
-    }
 
-    // 2. Extract vector contours via font engine
+    // 1. Extract vector contours in the active font style first
     try {
       setExtractingKangxiNum(radicalNumber);
       const contours = await getOrExtractRadicalContours(
@@ -142,7 +139,8 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = ({
         'full',
         selectedFontStyle.fontFamily,
         selectedFontStyle.fontWeight,
-        baselineY
+        baselineY,
+        unitsPerEm
       );
       if (contours && contours.length > 0) {
         onInsertWithPlacement(
@@ -157,6 +155,13 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = ({
       console.warn('Vector extraction fallback:', err);
     } finally {
       setExtractingKangxiNum(null);
+    }
+
+    // 2. Fallback to preset bezier contours when font extraction yields no contours
+    if (matchedPreset && matchedPreset.contours.length > 0) {
+      onInsertWithPlacement(matchedPreset.contours, radicalName, category || matchedPreset.category);
+      showNotice(`「${charToInsert}」(${radicalName}) を挿入しました`);
+      return;
     }
 
     showNotice(`「${charToInsert}」の輪郭抽出に失敗しました`);

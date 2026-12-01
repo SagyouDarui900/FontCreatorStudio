@@ -11,7 +11,9 @@ import { FontProject, Point } from '../../../types';
 import {
   contoursToSvgPath,
   normalizeGlyphContoursWinding,
+  getSafeGlyphViewBox,
 } from '../../../utils/path';
+import { resolveCanvasMetrics } from '../../../utils/font/constants';
 import { QualityIssue } from '../types';
 
 interface QualityIssueCardProps {
@@ -34,6 +36,11 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
   const glyphData = project.glyphs?.[issue.unicode];
   const contours = glyphData?.contours || [];
   const svgPath = contoursToSvgPath(normalizeGlyphContoursWinding(contours));
+  const resolvedMetrics = resolveCanvasMetrics(project.metadata);
+  const upm = resolvedMetrics.upm;
+  const scale = upm / 1000;
+  const viewBox = getSafeGlyphViewBox(contours, upm);
+  const [vbX, , vbW] = viewBox.split(' ').map(Number);
 
   return (
     <div
@@ -52,29 +59,29 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
         >
           {/* Grid / Metrics Guide Overlay */}
           <svg
-            viewBox="0 0 1000 1000"
+            viewBox={viewBox}
             className="w-full h-full pointer-events-none absolute inset-0"
           >
-            {/* Baseline Guide (Y = 800) */}
+            {/* Baseline Guide */}
             <line
-              x1="0"
-              y1="800"
-              x2="1000"
-              y2="800"
+              x1={vbX}
+              y1={resolvedMetrics.baselineY}
+              x2={vbX + vbW}
+              y2={resolvedMetrics.baselineY}
               stroke={isLight ? '#ef4444' : '#f87171'}
-              strokeWidth="12"
-              strokeDasharray="24 24"
+              strokeWidth={12 * scale}
+              strokeDasharray={`${24 * scale} ${24 * scale}`}
               opacity="0.65"
             />
-            {/* Ascender / Descender Lines */}
+            {/* CapHeight / Ascender Guide Line */}
             <line
-              x1="0"
-              y1="200"
-              x2="1000"
-              y2="200"
+              x1={vbX}
+              y1={resolvedMetrics.capHeightY}
+              x2={vbX + vbW}
+              y2={resolvedMetrics.capHeightY}
               stroke={isLight ? '#94a3b8' : '#475569'}
-              strokeWidth="8"
-              strokeDasharray="16 16"
+              strokeWidth={8 * scale}
+              strokeDasharray={`${16 * scale} ${16 * scale}`}
               opacity="0.4"
             />
             {/* Render Glyph Contour Path */}
@@ -91,10 +98,10 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
                 key={pIdx}
                 cx={pt.x}
                 cy={pt.y}
-                r="32"
+                r={32 * scale}
                 fill="#ef4444"
                 stroke="#ffffff"
-                strokeWidth="8"
+                strokeWidth={8 * scale}
               />
             ))}
             {/* Thin stroke marker points */}
@@ -103,10 +110,10 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
                 key={`thin-${pIdx}`}
                 cx={pt.x}
                 cy={pt.y}
-                r="28"
+                r={28 * scale}
                 fill="#f59e0b"
                 stroke="#ffffff"
-                strokeWidth="6"
+                strokeWidth={6 * scale}
               />
             ))}
             {/* Thick stroke marker points */}
@@ -115,10 +122,10 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
                 key={`thick-${pIdx}`}
                 cx={pt.x}
                 cy={pt.y}
-                r="28"
+                r={28 * scale}
                 fill="#8b5cf6"
                 stroke="#ffffff"
-                strokeWidth="6"
+                strokeWidth={6 * scale}
               />
             ))}
             {/* Extrema marker points */}
@@ -127,26 +134,26 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
                 <circle
                   cx={pt.x}
                   cy={pt.y}
-                  r="26"
+                  r={26 * scale}
                   fill="#06b6d4"
                   stroke="#ffffff"
-                  strokeWidth="6"
+                  strokeWidth={6 * scale}
                 />
                 <line
-                  x1={pt.x - 14}
+                  x1={pt.x - 14 * scale}
                   y1={pt.y}
-                  x2={pt.x + 14}
+                  x2={pt.x + 14 * scale}
                   y2={pt.y}
                   stroke="#ffffff"
-                  strokeWidth="4"
+                  strokeWidth={4 * scale}
                 />
                 <line
                   x1={pt.x}
-                  y1={pt.y - 14}
+                  y1={pt.y - 14 * scale}
                   x2={pt.x}
-                  y2={pt.y + 14}
+                  y2={pt.y + 14 * scale}
                   stroke="#ffffff"
-                  strokeWidth="4"
+                  strokeWidth={4 * scale}
                 />
               </g>
             ))}
@@ -159,7 +166,7 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
                       key={`dn-${c.contourIndex}-${nIdx}`}
                       cx={n.x}
                       cy={n.y}
-                      r={n.level === 'critical' ? 24 : n.level === 'dense' ? 18 : 12}
+                      r={(n.level === 'critical' ? 24 : n.level === 'dense' ? 18 : 12) * scale}
                       fill={n.color}
                       opacity={n.level === 'optimal' ? 0.6 : 0.95}
                     />

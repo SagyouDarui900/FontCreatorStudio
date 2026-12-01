@@ -372,6 +372,8 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
                 isLight={isLight}
                 showTouchLoupe={showTouchLoupe}
                 handleToggleTouchLoupe={handleToggleTouchLoupe}
+                brushWidth={brushWidth}
+                onChangeBrushWidth={onChangeBrushWidth}
               />
             </div>
 

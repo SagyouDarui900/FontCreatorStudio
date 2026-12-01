@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   FontProject,
   GlyphData,
@@ -599,8 +599,8 @@ function AppMain({
     if (viewportWidth < 1280) {
       setShowGridDrawer(false);
     }
-    setShowRadicals(true);
-  }, [viewportWidth, setShowMetricsDrawer, setShowGridDrawer, setShowRadicals]);
+    openModal('radicalStudio');
+  }, [viewportWidth, setShowMetricsDrawer, setShowGridDrawer, openModal]);
 
   // Apply SVG vector contours to current glyph
   const handleApplySvgContours = useCallback(

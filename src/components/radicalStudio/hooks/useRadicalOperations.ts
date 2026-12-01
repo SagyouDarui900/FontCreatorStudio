@@ -18,8 +18,6 @@ import {
   flipSingleContourV,
   slantContours,
   scaleContours,
-  flipContoursHorizontal,
-  flipContoursVertical,
   transformContoursForPlacement,
   getContoursBoundingBox,
   contoursHaveFiniteCoordinates,
@@ -28,6 +26,7 @@ import {
   simplifyGlyphContours,
   flipMultipleContoursH,
   flipMultipleContoursV,
+  getSafeGlyphViewBox,
 } from '../../../utils/path';
 import { parseSvgStringToContours } from '../../../utils/svgParser';
 import { KANJI_RADICALS } from '../../../data/kanjiRadicals';
@@ -310,7 +309,7 @@ export function useRadicalOperations({
       return;
     }
 
-    const typedChars = Array.from(new Set(batchCharsInput.split('').filter((c) => c.trim())));
+    const typedChars = Array.from(new Set(Array.from(batchCharsInput).filter((c) => c.trim())));
     const allTargetChars = Array.from(new Set([...selectedBatchChars, ...typedChars]));
 
     if (allTargetChars.length === 0) {
@@ -333,13 +332,11 @@ export function useRadicalOperations({
 
     if (onBatchInsertToGlyphs) {
       onBatchInsertToGlyphs(positioned, allTargetChars);
+      notify(`「${activePart.name}」を ${allTargetChars.length} 文字 (${allTargetChars.slice(0, 6).join('')}${allTargetChars.length > 6 ? '…' : ''}) に一括挿入しました`, 'success');
     } else {
-      allTargetChars.forEach(() => {
-        onInsertToCurrentGlyph(positioned);
-      });
+      onInsertToCurrentGlyph(positioned);
+      notify(`一括挿入先が未接続のため、「${activePart.name}」を現在編集中文字「${selectedChar}」に挿入しました`, 'info');
     }
-
-    notify(`「${activePart.name}」を ${allTargetChars.length} 文字 (${allTargetChars.slice(0, 6).join('')}${allTargetChars.length > 6 ? '…' : ''}) に一括挿入しました`, 'success');
     if (closeAfter) {
       onClose();
     }
@@ -354,7 +351,18 @@ export function useRadicalOperations({
     let contoursToUse: PathContour[] = [];
     const placement = (radical.category === 'basic' ? 'auto' : radical.category) as RadicalPlacement;
 
-    if (activePart && activePart.contours && activePart.contours.length > 0) {
+    // Only reuse activePart when it clearly corresponds to the clicked radical entry;
+    // otherwise extract/load the clicked radical's own contours.
+    const matchesActivePart = Boolean(
+      activePart &&
+        activePart.contours &&
+        activePart.contours.length > 0 &&
+        (activePart.id === radical.id ||
+          activePart.char === radical.char ||
+          (activePart.name && radical.name && (activePart.name === radical.name || activePart.name.startsWith(`${radical.name} (`))))
+    );
+
+    if (matchesActivePart && activePart) {
       contoursToUse = JSON.parse(JSON.stringify(activePart.contours));
     } else {
       try {
@@ -363,7 +371,8 @@ export function useRadicalOperations({
           'full',
           selectedFontStyle.fontFamily,
           selectedFontStyle.fontWeight,
-          baselineY
+          baselineY,
+          unitsPerEm
         );
         if (extracted && extracted.length > 0) {
           contoursToUse = JSON.parse(JSON.stringify(extracted));
@@ -405,18 +414,16 @@ export function useRadicalOperations({
 
     if (onBatchInsertToGlyphs) {
       onBatchInsertToGlyphs(positioned, radical.kanjiList);
+      notify(
+        `部首「${radical.name}」を収録漢字 ${radical.kanjiList.length} 文字（${radical.kanjiList.slice(0, 6).join('')}${
+          radical.kanjiList.length > 6 ? '…' : ''
+        }）に一括配置しました（既存文字は輪郭を追加合成）`,
+        'success'
+      );
     } else {
-      radical.kanjiList.forEach(() => {
-        onInsertToCurrentGlyph(positioned);
-      });
+      onInsertToCurrentGlyph(positioned);
+      notify(`一括挿入先が未接続のため、部首「${radical.name}」を現在編集中文字「${selectedChar}」に配置しました`, 'info');
     }
-
-    notify(
-      `部首「${radical.name}」を収録漢字 ${radical.kanjiList.length} 文字（${radical.kanjiList.slice(0, 6).join('')}${
-        radical.kanjiList.length > 6 ? '…' : ''
-      }）に一括配置しました（既存文字は輪郭を追加合成）`,
-      'success'
-    );
   };
 
   const handleExtractFromCurrentGlyph = () => {
@@ -465,7 +472,8 @@ export function useRadicalOperations({
         'full',
         selectedFontStyle.fontFamily,
         selectedFontStyle.fontWeight,
-        baselineY
+        baselineY,
+        unitsPerEm
       );
       if (!contours || contours.length === 0) {
         const fallbackRad = KANJI_RADICALS.find((r) => r.name === item.name || r.char === item.char);
@@ -474,23 +482,33 @@ export function useRadicalOperations({
 
       const styleLabel = selectedFontStyle.label;
       const partName = `${item.name} (${styleLabel})`;
+      const nextContours: PathContour[] = JSON.parse(JSON.stringify(contours));
+      const nextDesc = `${item.name}・${selectedFontStyle.subLabel}の高品質ベクター部首`;
 
       const targetPart = parts.find((p) => p.name === partName || p.name === item.name);
       if (targetPart) {
-        const updatedParts = parts.map((p) =>
-          p.id === targetPart.id
-            ? { ...p, contours: JSON.parse(JSON.stringify(contours)), description: `${item.name}・${selectedFontStyle.subLabel}の高品質ベクター部首`, updatedAt: Date.now() }
-            : p
-        );
-        setParts(updatedParts);
+        if (activePart?.id === targetPart.id) {
+          commitPartChange(nextContours);
+          setParts((prev) =>
+            prev.map((p) => (p.id === targetPart.id ? { ...p, description: nextDesc } : p))
+          );
+        } else {
+          setParts((prev) =>
+            prev.map((p) =>
+              p.id === targetPart.id
+                ? { ...p, contours: nextContours, description: nextDesc, updatedAt: Date.now() }
+                : p
+            )
+          );
+        }
         setSelectedPartId(targetPart.id);
       } else {
         const newPart: CustomPart = {
           id: generateId(),
           name: partName,
           category: item.category,
-          description: `${item.name}・${selectedFontStyle.subLabel}の高品質ベクター部首`,
-          contours: JSON.parse(JSON.stringify(contours)),
+          description: nextDesc,
+          contours: nextContours,
           createdAt: Date.now(),
           updatedAt: Date.now(),
         };
@@ -519,14 +537,26 @@ export function useRadicalOperations({
         'full',
         selectedFontStyle.fontFamily,
         selectedFontStyle.fontWeight,
-        baselineY
+        baselineY,
+        unitsPerEm
       );
       if (!contours || contours.length === 0) {
         const fallbackRad = KANJI_RADICALS.find((r) => r.name === item.name || r.char === item.char);
         contours = fallbackRad?.contours || [];
       }
 
-      const positioned = transformContoursForPlacement(contours, placement, item.category, { baselineY, unitsPerEm });
+      const cloned: PathContour[] = contours.map((c) => ({
+        ...c,
+        id: generateId(),
+        nodes: c.nodes.map((n) => ({
+          ...n,
+          id: generateId(),
+          handleIn: n.handleIn ? { ...n.handleIn } : null,
+          handleOut: n.handleOut ? { ...n.handleOut } : null,
+        })),
+      }));
+
+      const positioned = transformContoursForPlacement(cloned, placement, item.category, { baselineY, unitsPerEm });
       if (targetChar && targetChar !== selectedChar && onBatchInsertToGlyphs) {
         onBatchInsertToGlyphs(positioned, [targetChar]);
       } else {
@@ -581,8 +611,10 @@ export function useRadicalOperations({
       notify(`初期部首パーツを「${fontStyle.label}」の高精度ベクターに更新しています...`, 'info');
     }
     try {
-      const updatedParts = [...parts];
-      let updatedCount = 0;
+      const extractedEntries: Array<{
+        def: (typeof INITIAL_STUDIO_RADICAL_DEFS)[number];
+        contours: PathContour[];
+      }> = [];
 
       for (const def of INITIAL_STUDIO_RADICAL_DEFS) {
         const contours = await getOrExtractRadicalContours(
@@ -590,22 +622,33 @@ export function useRadicalOperations({
           'full',
           fontStyle.fontFamily,
           fontStyle.fontWeight,
-          baselineY
+          baselineY,
+          unitsPerEm
         );
         if (contours && contours.length > 0) {
-          const idx = updatedParts.findIndex(
-            (p) => p.name === def.name || p.name.startsWith(def.name.split(' ')[0])
-          );
+          extractedEntries.push({ def, contours });
+        }
+      }
+
+      let updatedCount = 0;
+      setParts((prev) => {
+        const next = [...prev];
+        for (const { def, contours } of extractedEntries) {
+          const isExactDefaultMatch = (p: CustomPart) =>
+            p.name === def.name ||
+            p.name === `${def.name} (${fontStyle.label})` ||
+            p.id === def.id;
+          const idx = next.findIndex(isExactDefaultMatch);
           if (idx >= 0) {
-            updatedParts[idx] = {
-              ...updatedParts[idx],
+            next[idx] = {
+              ...next[idx],
               contours: JSON.parse(JSON.stringify(contours)),
               description: `${def.description} (${fontStyle.label}・高精度ベクター)`,
               updatedAt: Date.now(),
             };
             updatedCount++;
-          } else {
-            updatedParts.push({
+          } else if (!silent) {
+            next.push({
               id: generateId(),
               name: def.name,
               category: def.category as PartCategory,
@@ -617,9 +660,8 @@ export function useRadicalOperations({
             updatedCount++;
           }
         }
-      }
-
-      setParts(updatedParts);
+        return next;
+      });
       if (!silent) {
         notify(`${updatedCount}件の部首パーツを高精度フォント（${fontStyle.label}）ベクターに刷新しました！`, 'success');
       }
@@ -635,32 +677,33 @@ export function useRadicalOperations({
     setIsImportingAll(true);
     notify(`高品質な定番部首（${selectedFontStyle.label}）を順次取り込んでいます...`, 'info');
     try {
-      const existingNames = new Set(parts.map((p) => p.name));
-      const toAdd: CustomPart[] = [];
+      const existingNamesSnapshot = new Set(parts.map((p) => p.name));
+      const candidateItems: CustomPart[] = [];
 
       for (const item of STUDIO_RADICAL_PRESETS) {
         const partName = `${item.name} (${selectedFontStyle.label})`;
-        if (!existingNames.has(item.name) && !existingNames.has(partName)) {
+        if (!existingNamesSnapshot.has(item.name) && !existingNamesSnapshot.has(partName)) {
           let contours: PathContour[] = [];
-          // Fast path: Check predefined authentic contours first
-          const fallbackRad = KANJI_RADICALS.find((r) => r.name === item.name || r.char === item.char);
-          if (fallbackRad && fallbackRad.contours && fallbackRad.contours.length > 0) {
-            contours = JSON.parse(JSON.stringify(fallbackRad.contours));
-          } else {
-            try {
-              contours = await getOrExtractRadicalContours(
-                item.char,
-                'full',
-                selectedFontStyle.fontFamily,
-                selectedFontStyle.fontWeight,
-                baselineY
-              );
-            } catch {
-              // fallback
+          try {
+            contours = await getOrExtractRadicalContours(
+              item.char,
+              'full',
+              selectedFontStyle.fontFamily,
+              selectedFontStyle.fontWeight,
+              baselineY,
+              unitsPerEm
+            );
+          } catch {
+            // fallback below
+          }
+          if (!contours || contours.length === 0) {
+            const fallbackRad = KANJI_RADICALS.find((r) => r.name === item.name || r.char === item.char);
+            if (fallbackRad && fallbackRad.contours && fallbackRad.contours.length > 0) {
+              contours = JSON.parse(JSON.stringify(fallbackRad.contours));
             }
           }
           if (contours && contours.length > 0) {
-            toAdd.push({
+            candidateItems.push({
               id: generateId(),
               name: partName,
               category: item.category,
@@ -670,20 +713,27 @@ export function useRadicalOperations({
               updatedAt: Date.now(),
             });
           }
-          if (toAdd.length % 8 === 0) {
+          if (candidateItems.length % 8 === 0) {
             await new Promise((resolve) => setTimeout(resolve, 0));
           }
         }
       }
 
-      if (toAdd.length === 0) {
+      let addedCount = 0;
+      setParts((prev) => {
+        const currentNames = new Set(prev.map((p) => p.name));
+        const filtered = candidateItems.filter((c) => !currentNames.has(c.name));
+        addedCount = filtered.length;
+        return filtered.length > 0 ? [...filtered, ...prev] : prev;
+      });
+
+      if (addedCount === 0) {
         notify('すべての定番部首はすでにマイパーツに登録されています', 'info');
         return;
       }
 
-      setParts((prev) => [...toAdd, ...prev]);
-      notify(`${toAdd.length}件の高品質定番部首（${selectedFontStyle.label}）をマイパーツに取り込みました！`, 'success');
-    } catch (e) {
+      notify(`${addedCount}件の高品質定番部首（${selectedFontStyle.label}）をマイパーツに取り込みました！`, 'success');
+    } catch {
       notify('部首の一括取り込み中にエラーが発生しました', 'error');
     } finally {
       setIsImportingAll(false);
@@ -737,7 +787,8 @@ export function useRadicalOperations({
   const handleExportPartSvg = () => {
     if (!activePart) return;
     const svgPath = contoursToSvgPath(activePart.contours);
-    const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">\n  <path d="${svgPath}" fill="#000000" fill-rule="evenodd" />\n</svg>`;
+    const viewBox = getSafeGlyphViewBox(activePart.contours, unitsPerEm);
+    const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">\n  <path d="${svgPath}" fill="#000000" fill-rule="evenodd" />\n</svg>`;
     const blob = new Blob([svgContent], { type: 'image/svg+xml' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -813,7 +864,7 @@ export function useRadicalOperations({
       );
       commitPartChange(updated);
     } else {
-      const updated = flipContoursHorizontal(activePart.contours);
+      const updated = flipMultipleContoursH(activePart.contours);
       commitPartChange(updated);
     }
   };
@@ -826,7 +877,7 @@ export function useRadicalOperations({
       );
       commitPartChange(updated);
     } else {
-      const updated = flipContoursVertical(activePart.contours);
+      const updated = flipMultipleContoursV(activePart.contours);
       commitPartChange(updated);
     }
   };

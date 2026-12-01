@@ -543,7 +543,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
             stroke="#f59e0b"
             strokeWidth={2}
             vectorEffect={isOutlineMode ? 'non-scaling-stroke' : undefined}
-            fillRule="nonzero"
+            fillRule="evenodd"
             pointerEvents="none"
           />
         )}

@@ -14,23 +14,9 @@ import {
   generateId,
   contoursToSvgPath,
   strokePointsToOutline,
-  smoothStrokeContour,
-  createRectContour,
-  createEllipseContour,
-  createRoundedRectContour,
-  createTriangleContour,
-  createStarContour,
-  createHeartContour,
-  createSparkleContour,
-  createStarburstContour,
-  createDiamondContour,
-  createHexagonContour,
-  createRightTriangleContour,
-  createSemicircleContour,
-  createRingContours,
-  createPillContour,
-  createParallelogramContour,
-  createCrescentContour,
+  createShapeContoursFromPoints,
+  isShapeToolMode,
+  ShapeDragBuildOptions,
   unionContours,
   normalizeGlyphContoursWinding,
   isPointNearContour,
@@ -110,28 +96,22 @@ export function useRadicalCanvas({
   // Pan and Drag State
   const [isPanning, setIsPanning] = useState(false);
   const isPanningRef = useRef(false);
-  const [, setPanStart] = useState<Point>({ x: 0, y: 0 });
   const panStartRef = useRef<Point>({ x: 0, y: 0 });
   const [isMoveAllPart, setIsMoveAllPart] = useState<boolean>(false);
 
   // Node Dragging State
-  const [, setIsDraggingNode] = useState(false);
   const isDraggingNodeRef = useRef(false);
 
   // Node & Handle Selection Drag States
-  const [, setSelectedHandleType] = useState<'node' | 'handleIn' | 'handleOut' | null>(null);
   const selectedHandleTypeRef = useRef<'node' | 'handleIn' | 'handleOut' | null>(null);
-  const [, setDragStartPoint] = useState<Point>({ x: 0, y: 0 });
   const dragStartPointRef = useRef<Point>({ x: 0, y: 0 });
   const dragStartContoursRef = useRef<PathContour[] | null>(null);
   const dragCurrentContoursRef = useRef<PathContour[] | null>(null);
 
   // Contour Dragging State
-  const [, setIsDraggingContour] = useState(false);
   const isDraggingContourRef = useRef(false);
 
   // Brush / Shape / Pen tool in-progress state & high-performance drawing refs
-  const [, setIsDrawingStroke] = useState(false);
   const isDrawingStrokeRef = useRef(false);
   const brushStrokePointsRef = useRef<StrokePoint[]>([]);
   const activeBrushPathRef = useRef<SVGPathElement>(null);
@@ -167,6 +147,12 @@ export function useRadicalCanvas({
   const shapeStartPointRef = useRef<Point | null>(null);
   const [shapeCurrentPoint, setShapeCurrentPoint] = useState<Point | null>(null);
   const shapeCurrentPointRef = useRef<Point | null>(null);
+  const [shapeDragModifiers, setShapeDragModifiers] = useState<{ shiftKey: boolean; altKey: boolean }>({
+    shiftKey: false,
+    altKey: false,
+  });
+  const [isShapeShiftLockRatio, setIsShapeShiftLockRatio] = useState<boolean>(false);
+  const [isShapeAltFromCenter, setIsShapeAltFromCenter] = useState<boolean>(false);
   const [activeShapeType, setActiveShapeType] = useState<ShapeType>('rect');
   const [showShapeMenu, setShowShapeMenu] = useState<boolean>(false);
   const [activePenContour, setActivePenContour] = useState<PathContour | null>(null);
@@ -238,7 +224,6 @@ export function useRadicalCanvas({
     }
 
     isDrawingStrokeRef.current = false;
-    setIsDrawingStroke((prev) => (prev ? false : prev));
     brushStrokePointsRef.current = [];
 
     isErasingRef.current = false;
@@ -262,14 +247,12 @@ export function useRadicalCanvas({
     shapeCurrentPointRef.current = null;
     setShapeStartPoint((prev) => (prev === null ? prev : null));
     setShapeCurrentPoint((prev) => (prev === null ? prev : null));
+    setShapeDragModifiers((prev) => (!prev.shiftKey && !prev.altKey ? prev : { shiftKey: false, altKey: false }));
 
     isDraggingNodeRef.current = false;
     isDraggingContourRef.current = false;
-    setIsDraggingNode((prev) => (prev ? false : prev));
-    setIsDraggingContour((prev) => (prev ? false : prev));
 
     selectedHandleTypeRef.current = null;
-    setSelectedHandleType((prev) => (prev === null ? prev : null));
 
     dragStartContoursRef.current = null;
     dragCurrentContoursRef.current = null;
@@ -373,60 +356,61 @@ export function useRadicalCanvas({
  return getCanvasCoordsFromClient(e.clientX, e.clientY);
  };
 
- // Shape helper
- const getShapeContours = (mode: ToolMode, p1: Point, p2: Point): PathContour[] => {
- const minX = Math.min(p1.x, p2.x);
- const maxX = Math.max(p1.x, p2.x);
- const minY = Math.min(p1.y, p2.y);
- const maxY = Math.max(p1.y, p2.y);
- const width = Math.max(16, maxX - minX);
- const height = Math.max(16, maxY - minY);
- const cx = (p1.x + p2.x) / 2;
- const cy = (p1.y + p2.y) / 2;
- const rx = width / 2;
- const ry = height / 2;
+  const isShapeTool = isShapeToolMode(toolMode);
 
- switch (mode) {
- case 'rect':
- case 'square':
- return [createRectContour(minX, minY, maxX, maxY)];
- case 'rounded_rect':
- return [createRoundedRectContour(cx, cy, width, height, Math.min(width, height) * 0.2)];
- case 'pill':
- return [createPillContour(cx, cy, width, height)];
- case 'ellipse':
- case 'circle':
- return [createEllipseContour(cx, cy, rx, ry)];
- case 'triangle':
- return [createTriangleContour(cx, cy, width, height, 'up')];
- case 'triangle_down':
- return [createTriangleContour(cx, cy, width, height, 'down')];
- case 'right_triangle':
- return [createRightTriangleContour(cx, cy, width, height)];
- case 'semicircle':
- return [createSemicircleContour(cx, cy, rx, ry, 'top')];
- case 'ring':
- return createRingContours(cx, cy, rx, ry * 0.55);
- case 'parallelogram':
- return [createParallelogramContour(cx, cy, width, height, 18)];
- case 'star':
- return [createStarContour(cx, cy, Math.max(rx, ry), Math.max(rx, ry) * 0.42, 5)];
- case 'heart':
- return [createHeartContour(cx, cy, width, height)];
- case 'sparkle':
- return [createSparkleContour(cx, cy, Math.max(rx, ry), 0.22)];
- case 'starburst':
- return [createStarburstContour(cx, cy, Math.max(rx, ry), 0.45, 8)];
- case 'diamond':
- return [createDiamondContour(cx, cy, width, height)];
- case 'polygon':
- return [createHexagonContour(cx, cy, Math.max(rx, ry))];
- case 'crescent':
- return [createCrescentContour(cx, cy, Math.max(rx, ry))];
- default:
- return [createRectContour(minX, minY, maxX, maxY)];
- }
- };
+  // Keep Shift/Alt preview modifiers live even while the pointer stays still
+  useEffect(() => {
+    if (!isShapeTool || !shapeStartPoint) return;
+    const syncModifiers = (e: KeyboardEvent) => {
+      setShapeDragModifiers((prev) =>
+        prev.shiftKey === e.shiftKey && prev.altKey === e.altKey
+          ? prev
+          : { shiftKey: e.shiftKey, altKey: e.altKey }
+      );
+    };
+    const clearModifiers = () => {
+      setShapeDragModifiers((prev) =>
+        !prev.shiftKey && !prev.altKey ? prev : { shiftKey: false, altKey: false }
+      );
+    };
+    window.addEventListener('keydown', syncModifiers);
+    window.addEventListener('keyup', syncModifiers);
+    window.addEventListener('blur', clearModifiers);
+    return () => {
+      window.removeEventListener('keydown', syncModifiers);
+      window.removeEventListener('keyup', syncModifiers);
+      window.removeEventListener('blur', clearModifiers);
+    };
+  }, [isShapeTool, shapeStartPoint]);
+
+  // Shape helper
+  const getShapeContours = useCallback(
+    (mode: ToolMode, p1: Point, p2: Point, options?: ShapeDragBuildOptions): PathContour[] => {
+      return createShapeContoursFromPoints(mode, p1, p2, {
+        shiftKey: options?.shiftKey,
+        altKey: options?.altKey,
+        ignoreCenterMode: options?.ignoreCenterMode,
+        forceSquare: options?.forceSquare ?? isShapeShiftLockRatio,
+        fromCenter: options?.fromCenter ?? isShapeAltFromCenter,
+        lineWidth: options?.lineWidth ?? (brushWidth || 32),
+      });
+    },
+    [brushWidth, isShapeAltFromCenter, isShapeShiftLockRatio]
+  );
+
+  const activeShapeContours = React.useMemo(() => {
+    if (!isShapeTool || !shapeStartPoint || !shapeCurrentPoint) return [];
+    return getShapeContours(toolMode, shapeStartPoint, shapeCurrentPoint, shapeDragModifiers);
+  }, [getShapeContours, isShapeTool, shapeCurrentPoint, shapeDragModifiers, shapeStartPoint, toolMode]);
+
+  const cancelShapeCreation = useCallback(() => {
+    shapeStartPointRef.current = null;
+    shapeCurrentPointRef.current = null;
+    setShapeStartPoint(null);
+    setShapeCurrentPoint(null);
+    setShapeDragModifiers({ shiftKey: false, altKey: false });
+    setActiveSnapLines({ x: null, y: null });
+  }, [setActiveSnapLines]);
 
  // Wheel zoom & pan on canvas. This is intentionally handled only here;
  // registering a second native listener causes every wheel gesture to apply twice.
@@ -505,7 +489,6 @@ export function useRadicalCanvas({
  setIsPanning(true);
  const nextPanStart = { x: e.clientX - pan.x, y: e.clientY - pan.y };
  panStartRef.current = nextPanStart;
- setPanStart(nextPanStart);
       return;
     }
 
@@ -534,43 +517,25 @@ export function useRadicalCanvas({
  };
  brushStrokePointsRef.current = [firstPt];
  isDrawingStrokeRef.current = true;
- setIsDrawingStroke(true);
  if (activeBrushPathRef.current) {
  activeBrushPathRef.current.setAttribute('d', '');
  }
  return;
  }
 
- // Shape Tools
- const isShape = [
- 'rect',
- 'square',
- 'ellipse',
- 'circle',
- 'rounded_rect',
- 'pill',
- 'triangle',
- 'triangle_down',
- 'right_triangle',
- 'semicircle',
- 'ring',
- 'parallelogram',
- 'star',
- 'heart',
- 'sparkle',
- 'starburst',
- 'diamond',
- 'polygon',
- 'crescent',
- ].includes(toolMode);
-
- if (isShape) {
- shapeStartPointRef.current = pos;
- shapeCurrentPointRef.current = pos;
- setShapeStartPoint(pos);
- setShapeCurrentPoint(pos);
- return;
- }
+  // Shape Tools
+  if (isShapeToolMode(toolMode)) {
+    selectedContourIdRef.current = null;
+    setSelectedContourId(null);
+    selectedNodeIdRef.current = null;
+    setSelectedNodeId(null);
+    shapeStartPointRef.current = pos;
+    shapeCurrentPointRef.current = pos;
+    setShapeStartPoint(pos);
+    setShapeCurrentPoint(pos);
+    setShapeDragModifiers({ shiftKey: Boolean(e.shiftKey), altKey: Boolean(e.altKey) });
+    return;
+  }
 
  // Eraser Tool with pointer capture & live modes
  if (toolMode === 'eraser') {
@@ -654,7 +619,6 @@ export function useRadicalCanvas({
  lockedHandleIn: null,
  };
  dragStartPointRef.current = penPos;
- setDragStartPoint(penPos);
  setPenMousePos(penPos);
  } else {
  // Check if clicking near first node to close contour
@@ -680,7 +644,6 @@ export function useRadicalCanvas({
  originalStartNode: firstNode,
  };
  dragStartPointRef.current = startAnchor;
- setDragStartPoint(startAnchor);
  setPenMousePos(startAnchor);
  setIsPenNearFirstNode(true);
  } else {
@@ -706,7 +669,6 @@ export function useRadicalCanvas({
  hadHandleOutBeforeReEdit: Boolean(lastNode.handleOut),
  };
  dragStartPointRef.current = lastAnchor;
- setDragStartPoint(lastAnchor);
  setPenMousePos(lastAnchor);
  } else {
  const newNode: BezierNode = {
@@ -734,7 +696,6 @@ export function useRadicalCanvas({
  lockedHandleIn: null,
  };
  dragStartPointRef.current = penPos;
- setDragStartPoint(penPos);
  setPenMousePos(penPos);
  }
  }
@@ -749,11 +710,8 @@ export function useRadicalCanvas({
  dragCurrentContoursRef.current = initialContours;
  if (isMoveAllPart) {
  selectedHandleTypeRef.current = null;
- setSelectedHandleType(null);
  isDraggingContourRef.current = true;
- setIsDraggingContour(true);
  dragStartPointRef.current = pos;
- setDragStartPoint(pos);
  return;
  }
  const hitRadius = Math.max(12, 16 / zoom);
@@ -767,11 +725,8 @@ export function useRadicalCanvas({
  const dIn = Math.hypot(pos.x - targetNode.handleIn.x, pos.y - targetNode.handleIn.y);
  if (dIn < hitRadius) {
  selectedHandleTypeRef.current = 'handleIn';
- setSelectedHandleType('handleIn');
  isDraggingNodeRef.current = true;
- setIsDraggingNode(true);
  dragStartPointRef.current = pos;
- setDragStartPoint(pos);
  return;
  }
  }
@@ -779,11 +734,8 @@ export function useRadicalCanvas({
  const dOut = Math.hypot(pos.x - targetNode.handleOut.x, pos.y - targetNode.handleOut.y);
  if (dOut < hitRadius) {
  selectedHandleTypeRef.current = 'handleOut';
- setSelectedHandleType('handleOut');
  isDraggingNodeRef.current = true;
- setIsDraggingNode(true);
  dragStartPointRef.current = pos;
- setDragStartPoint(pos);
  return;
  }
  }
@@ -801,11 +753,8 @@ export function useRadicalCanvas({
  selectedNodeIdRef.current = node.id;
  setSelectedNodeId(node.id);
  selectedHandleTypeRef.current = 'node';
- setSelectedHandleType('node');
  isDraggingNodeRef.current = true;
- setIsDraggingNode(true);
  dragStartPointRef.current = pos;
- setDragStartPoint(pos);
  foundNode = true;
  break;
  }
@@ -839,9 +788,7 @@ export function useRadicalCanvas({
  selectedNodeIdRef.current = null;
  setSelectedNodeId(null);
  isDraggingContourRef.current = true;
- setIsDraggingContour(true);
  dragStartPointRef.current = pos;
- setDragStartPoint(pos);
  } else {
  selectedContourIdRef.current = null;
  setSelectedContourId(null);
@@ -849,7 +796,6 @@ export function useRadicalCanvas({
  setSelectedNodeId(null);
  }
  selectedHandleTypeRef.current = null;
- setSelectedHandleType(null);
  }
  }
  };
@@ -894,7 +840,7 @@ export function useRadicalCanvas({
  }
 
  const rawPos = getCanvasCoords(e);
- const snapped = snapToGuides(rawPos);
+ const snapped = snapToGuides(rawPos, Math.max(7, Math.round(12 / Math.max(0.1, zoom))));
 
  if (isDraggingNodeRef.current || isDraggingContourRef.current || toolMode === 'pen' || shapeStartPointRef.current) {
  if (activeSnapLines.x !== snapped.snapX || activeSnapLines.y !== snapped.snapY) {
@@ -1148,11 +1094,18 @@ export function useRadicalCanvas({
  return;
  }
 
- if (shapeStartPointRef.current) {
- shapeCurrentPointRef.current = pos;
- setShapeCurrentPoint(pos);
- return;
- }
+  if (shapeStartPointRef.current) {
+    const nextShift = Boolean(e.shiftKey);
+    const nextAlt = Boolean(e.altKey);
+    setShapeDragModifiers((prev) =>
+      prev.shiftKey === nextShift && prev.altKey === nextAlt
+        ? prev
+        : { shiftKey: nextShift, altKey: nextAlt }
+    );
+    shapeCurrentPointRef.current = pos;
+    setShapeCurrentPoint(pos);
+    return;
+  }
 
  // Dragging handle or node in Select mode
  if (isDraggingNodeRef.current && selectedNodeIdRef.current && selectedContourIdRef.current && activePart) {
@@ -1221,7 +1174,6 @@ export function useRadicalCanvas({
  setParts((prev) =>
  prev.map((p) => (p.id === activePart.id ? { ...p, contours: updated } : p))
  );
- setDragStartPoint(pos);
  return;
  }
 
@@ -1255,7 +1207,6 @@ export function useRadicalCanvas({
  setParts((prev) =>
  prev.map((p) => (p.id === activePart.id ? { ...p, contours: updated } : p))
  );
- setDragStartPoint(pos);
  return;
  }
  };
@@ -1278,11 +1229,8 @@ export function useRadicalCanvas({
   isPanningRef.current = false;
   setIsPanning(false);
   isDraggingNodeRef.current = false;
-  setIsDraggingNode(false);
   isDraggingContourRef.current = false;
-  setIsDraggingContour(false);
   selectedHandleTypeRef.current = null;
-  setSelectedHandleType(null);
   setActiveSnapLines({ x: null, y: null });
   try {
     (e.currentTarget as Element).releasePointerCapture?.(e.pointerId);
@@ -1475,7 +1423,6 @@ export function useRadicalCanvas({
  } else if (selfMerged && selfMerged.length > 1) {
  commitPartChange(normalizeGlyphContoursWinding([...activePart.contours, ...selfMerged]));
  isDrawingStrokeRef.current = false;
- setIsDrawingStroke(false);
  brushStrokePointsRef.current = [];
  if (activeBrushPathRef.current) {
  activeBrushPathRef.current.setAttribute('d', '');
@@ -1503,7 +1450,6 @@ export function useRadicalCanvas({
  }
  }
  isDrawingStrokeRef.current = false;
- setIsDrawingStroke(false);
  brushStrokePointsRef.current = [];
  if (activeBrushPathRef.current) {
  activeBrushPathRef.current.setAttribute('d', '');
@@ -1511,69 +1457,56 @@ export function useRadicalCanvas({
  return;
  }
 
- // Finalize Shape
- const isShape = [
- 'rect',
- 'square',
- 'ellipse',
- 'circle',
- 'rounded_rect',
- 'pill',
- 'triangle',
- 'triangle_down',
- 'right_triangle',
- 'semicircle',
- 'ring',
- 'parallelogram',
- 'star',
- 'sparkle',
- 'starburst',
- 'heart',
- 'diamond',
- 'polygon',
- 'crescent',
- ].includes(toolMode);
+  // Finalize Shape
+  const startPt = shapeStartPointRef.current;
+  const currPt = shapeCurrentPointRef.current;
+  if (isShapeToolMode(toolMode) && startPt && currPt) {
+    const dist = Math.hypot(
+      currPt.x - startPt.x,
+      currPt.y - startPt.y
+    );
+    const isClickCreate = dist < 10 / (zoom || 1);
+    const p1 = isClickCreate
+      ? toolMode === 'line'
+        ? { x: startPt.x - 120, y: startPt.y }
+        : { x: startPt.x - 120, y: startPt.y - 120 }
+      : startPt;
+    const p2 = isClickCreate
+      ? toolMode === 'line'
+        ? { x: startPt.x + 120, y: startPt.y }
+        : { x: startPt.x + 120, y: startPt.y + 120 }
+      : currPt;
 
- const startPt = shapeStartPointRef.current;
- const currPt = shapeCurrentPointRef.current;
- if (isShape && startPt && currPt) {
- const dist = Math.hypot(
- currPt.x - startPt.x,
- currPt.y - startPt.y
- );
- const p1 =
- dist < 10
- ? { x: startPt.x - 120, y: startPt.y - 120 }
- : startPt;
- const p2 =
- dist < 10
- ? { x: startPt.x + 120, y: startPt.y + 120 }
- : currPt;
-
- const newShapeContours = getShapeContours(toolMode, p1, p2);
- if (isAutoUnionMode && activePart.contours.length > 0) {
- try {
- const unioned = unionContours([...activePart.contours, ...newShapeContours]);
- if (unioned && unioned.length > 0) {
- commitPartChange(normalizeGlyphContoursWinding(unioned));
- } else {
- commitPartChange([...activePart.contours, ...newShapeContours]);
- }
- } catch {
- commitPartChange([...activePart.contours, ...newShapeContours]);
- }
- } else {
- commitPartChange([...activePart.contours, ...newShapeContours]);
- }
- const nextSelectedId = newShapeContours[0]?.id || null;
- selectedContourIdRef.current = nextSelectedId;
- setSelectedContourId(nextSelectedId);
- shapeStartPointRef.current = null;
- shapeCurrentPointRef.current = null;
- setShapeStartPoint(null);
- setShapeCurrentPoint(null);
- }
- };
+    const newShapeContours = getShapeContours(toolMode, p1, p2, {
+      shiftKey: Boolean(e.shiftKey),
+      altKey: Boolean(e.altKey),
+      ignoreCenterMode: isClickCreate,
+    });
+    if (isAutoUnionMode && activePart.contours.length > 0) {
+      try {
+        const unioned = unionContours([...activePart.contours, ...newShapeContours]);
+        if (unioned && unioned.length > 0) {
+          commitPartChange(normalizeGlyphContoursWinding(unioned));
+        } else {
+          commitPartChange([...activePart.contours, ...newShapeContours]);
+        }
+      } catch {
+        commitPartChange([...activePart.contours, ...newShapeContours]);
+      }
+    } else {
+      commitPartChange([...activePart.contours, ...newShapeContours]);
+    }
+    const nextSelectedId = newShapeContours[0]?.id || null;
+    selectedContourIdRef.current = nextSelectedId;
+    setSelectedContourId(nextSelectedId);
+    shapeStartPointRef.current = null;
+    shapeCurrentPointRef.current = null;
+    setShapeStartPoint(null);
+    setShapeCurrentPoint(null);
+    setShapeDragModifiers({ shiftKey: false, altKey: false });
+    setActiveSnapLines({ x: null, y: null });
+  }
+  };
 
  const handlePointerCancel = (e: React.PointerEvent<SVGSVGElement>) => {
    if (e.pointerType === 'touch') {
@@ -1618,7 +1551,6 @@ export function useRadicalCanvas({
    setIsPanning(false);
    isPenDraggingHandleRef.current = false;
    isDrawingStrokeRef.current = false;
-   setIsDrawingStroke(false);
    brushStrokePointsRef.current = [];
    eraserStrokePointsRef.current = [];
    eraserStartPosRef.current = null;
@@ -1632,12 +1564,10 @@ export function useRadicalCanvas({
    shapeCurrentPointRef.current = null;
    setShapeStartPoint(null);
    setShapeCurrentPoint(null);
+   setShapeDragModifiers({ shiftKey: false, altKey: false });
    isDraggingNodeRef.current = false;
-   setIsDraggingNode(false);
    isDraggingContourRef.current = false;
-   setIsDraggingContour(false);
    selectedHandleTypeRef.current = null;
-   setSelectedHandleType(null);
    setActiveSnapLines({ x: null, y: null });
    activeEraserSvgDRef.current = '';
    if (activeBrushPathRef.current) {
@@ -1804,6 +1734,12 @@ export function useRadicalCanvas({
     setEraserHoverPos,
     shapeStartPoint,
     shapeCurrentPoint,
+    activeShapeContours,
+    cancelShapeCreation,
+    isShapeShiftLockRatio,
+    setIsShapeShiftLockRatio,
+    isShapeAltFromCenter,
+    setIsShapeAltFromCenter,
     activeShapeType,
     setActiveShapeType,
     showShapeMenu,
