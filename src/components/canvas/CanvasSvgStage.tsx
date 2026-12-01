@@ -184,8 +184,6 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   handleDoubleClickGuide,
   handleDeleteGuideline,
   rulerMeasurement,
-  handleDrawRulerAsStroke,
-  handleConvertRulerToGuideline,
   setRulerMeasurement,
   contours,
   contoursRef,
@@ -238,10 +236,6 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
 
   // Stable callbacks for memoized layers: inline arrows here would create a
   // new reference on every stage render and defeat the layers' React.memo.
-  const handleClearRulerMeasurement = useCallback(() => {
-    setRulerMeasurement(null);
-  }, [setRulerMeasurement]);
-
   const selContours = useMemo(
     () => contours.filter((c) => selectedContourIds.includes(c.id) && c.nodes.length > 0),
     [contours, selectedContourIds]
@@ -445,12 +439,9 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
         />
 
         {/* 8. Interactive Measurement Tool Overlay */}
-        {toolMode === 'ruler' && gridSettings.showRulers !== false && Boolean(rulerMeasurement) && (
+        {toolMode === 'ruler' && Boolean(rulerMeasurement) && (
           <RulerMeasurementLayer
             rulerMeasurement={rulerMeasurement!}
-            onDrawLine={handleDrawRulerAsStroke}
-            onConvertToGuide={handleConvertRulerToGuideline}
-            onClear={handleClearRulerMeasurement}
           />
         )}
 

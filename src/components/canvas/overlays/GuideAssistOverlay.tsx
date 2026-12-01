@@ -1,6 +1,7 @@
 import React from 'react';
 import { HelpCircle, X, RotateCcw, Move } from 'lucide-react';
 import { ToolMode, TraceSettings } from '../../../types';
+import { isKanaChar } from '../../../utils/gridGuideHelpers';
 
 export interface GuideAssistOverlayProps {
   showGuideAssist: boolean;
@@ -46,7 +47,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
             <HelpCircle className="w-3.5 h-3.5 shrink-0" />
             <span>作図基準ガイド</span>
             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
-              {/[ぁ-んァ-ヶー]/.test(activeChar)
+              {isKanaChar(activeChar)
                 ? '仮名'
                 : /[\u4e00-\u9faf\u3400-\u4dbf]/.test(activeChar)
                 ? '漢字'
@@ -65,7 +66,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
         {/* Contextual Recommendation based on active character */}
         <div
           className={`p-2 rounded-md mb-2.5 text-xs leading-relaxed text-left ${
-            /[ぁ-んァ-ヶー]/.test(activeChar)
+            isKanaChar(activeChar)
               ? isLight
                 ? 'bg-amber-50 text-amber-900 border border-amber-200'
                 : 'bg-amber-950/40 text-amber-200 border border-amber-800/60'
@@ -78,7 +79,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
               : 'bg-sky-950/40 text-sky-200 border border-sky-800/60'
           }`}
         >
-          {/[ぁ-んァ-ヶー]/.test(activeChar) ? (
+          {isKanaChar(activeChar) ? (
             <>
               <div className="font-bold text-xs text-amber-800 dark:text-amber-300 mb-0.5">
                 現在の文字: 「{activeChar}」（和文仮名）

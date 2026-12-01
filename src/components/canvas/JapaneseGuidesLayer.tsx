@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
+import { gridGuideOpacityScale } from '../../utils/gridGuideHelpers';
 import { ThemeMode } from '../../utils/theme';
 import { JapaneseGuidePattern, VerticalGuidePattern } from '../../types';
 import { useLiveViewportZoom } from './viewportStore';
@@ -71,7 +72,8 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
       return null;
     }
 
-    const opacityScale = Math.min(1.1, Math.max(0.25, (gridOpacity ?? DEFAULT_GRID_OPACITY) / 45));
+    // L10: linear in gridOpacity, the same mapping as the grid layer.
+    const opacityScale = gridGuideOpacityScale(gridOpacity);
     const labelColor = isLight ? '#475569' : '#cbd5e1';
     const labelBacking =
       theme === 'sepia'

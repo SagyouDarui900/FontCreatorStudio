@@ -1,6 +1,10 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { Point, PathContour, GridSettings, SnapGuideLine, CustomGuideline, SnapMetrics, RulerMeasurement } from '../../../types';
 import { snapSinglePoint } from '../../../utils/snap';
+import {
+  RULER_MIN_MEASUREMENT,
+  classifyRulerDirection,
+} from '../../../utils/gridGuideHelpers';
 import { generateId } from '../../../utils/path';
 import { MAX_CUSTOM_GUIDELINES } from '../../../utils/customGuidelinesStore';
 
@@ -112,6 +116,9 @@ export function useRulerMeasure({
         const dist = Math.hypot(dx, dy);
         endX = Math.round(current.start.x + Math.cos(snapAngle) * dist);
         endY = Math.round(current.start.y + Math.sin(snapAngle) * dist);
+        // M14: the end point no longer sits on the snapped guide, so the
+        // guide-snap display must not stay visible.
+        nextGuides = [];
       }
 
       const nextMeasurement: RulerMeasurement = {
@@ -150,7 +157,7 @@ export function useRulerMeasure({
       current.end.x - current.start.x,
       current.end.y - current.start.y
     );
-    if (dist < 4) {
+    if (dist < RULER_MIN_MEASUREMENT) {
       rulerMeasurementRef.current = null;
       setRulerMeasurement(null);
       setActiveSnapGuides([]);
@@ -189,21 +196,11 @@ export function useRulerMeasure({
       const { start, end } = current;
       const dx = end.x - start.x;
       const dy = end.y - start.y;
-      const absDx = Math.abs(dx);
-      const absDy = Math.abs(dy);
 
-      let finalType: 'h' | 'v' | 'diagonal' = 'diagonal';
-      if (guideType === 'auto') {
-        if (absDy < 2) {
-          finalType = 'h';
-        } else if (absDx < 2) {
-          finalType = 'v';
-        } else {
-          finalType = 'diagonal';
-        }
-      } else {
-        finalType = guideType;
-      }
+      // M21: horizontal/vertical by angle (within 5 degrees of an axis),
+      // not by a 2 font-unit delta.
+      const direction = guideType === 'auto' ? classifyRulerDirection(dx, dy) : guideType;
+      const finalType: 'h' | 'v' | 'diagonal' = direction;
 
       if (finalType === 'diagonal') {
         const angle = Math.round(((Math.atan2(dy, dx) * 180) / Math.PI) * 10) / 10;
@@ -221,21 +218,23 @@ export function useRulerMeasure({
         setRulerMeasurement(null);
         showCanvasToast(
           '斜めガイド線を作成しました',
-          `角度: ${angle}° / 長さ: ${Math.round(Math.hypot(dx, dy))}px`
+          `角度: ${angle}° / 長さ: ${Math.round(Math.hypot(dx, dy))} unit`
         );
       } else {
         const isHorizontal = finalType === 'h';
+        // M21: an orthogonal guide sits at the measurement start, not at
+        // the midpoint of the (slightly tilted) drag.
         const newGuide: CustomGuideline = {
           id: generateId(),
           type: isHorizontal ? 'h' : 'v',
-          position: isHorizontal ? Math.round((start.y + end.y) / 2) : Math.round((start.x + end.x) / 2),
+          position: isHorizontal ? Math.round(start.y) : Math.round(start.x),
         };
         setCustomGuidelines((prev) => [...prev, newGuide]);
         rulerMeasurementRef.current = null;
         setRulerMeasurement(null);
         showCanvasToast(
           isHorizontal ? '水平ガイド線を作成しました' : '垂直ガイド線を作成しました',
-          `位置: ${newGuide.position}px`
+          `位置: ${newGuide.position} unit`
         );
       }
     },

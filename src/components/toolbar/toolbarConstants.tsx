@@ -33,6 +33,8 @@ import {
   UserPenPreset,
 } from '../../types';
 
+import { GridPurposePresetSettings } from '../../utils/gridGuideHelpers';
+
 export function isCustomPenPreset(preset?: Pick<UserPenPreset, 'id' | 'isCustom'> | null): boolean {
   if (!preset) return false;
   return Boolean(
@@ -137,24 +139,14 @@ export interface GridPurposePreset {
   id: string;
   label: string;
   desc: string;
-  settings: {
-    showGrid: boolean;
-    gridSize: number;
-    gridOpacity: number;
-    japaneseGuide: JapaneseGuidePattern;
-    verticalGuide: VerticalGuidePattern;
-    showBodyFrame: boolean;
-    showKanaFrame: boolean;
-    showMetrics: boolean;
-    showVerticalCenter: boolean;
-  };
+  settings: GridPurposePresetSettings;
 }
 
 export const GRID_PURPOSE_PRESETS: GridPurposePreset[] = [
   {
     id: 'kanji',
     label: '漢字作字',
-    desc: '100px + 田字格 + 85%枠',
+    desc: '100 unit + 田字格 + 85%枠',
     settings: {
       showGrid: true,
       gridSize: 100,
@@ -170,7 +162,7 @@ export const GRID_PURPOSE_PRESETS: GridPurposePreset[] = [
   {
     id: 'kana',
     label: 'かな・バランス',
-    desc: '100px + 十字 + 78%枠',
+    desc: '100 unit + 十字 + 78%枠',
     settings: {
       showGrid: true,
       gridSize: 100,
@@ -186,7 +178,7 @@ export const GRID_PURPOSE_PRESETS: GridPurposePreset[] = [
   {
     id: 'latin',
     label: '欧文メトリクス',
-    desc: '50px + 基準線 + 中心軸',
+    desc: '50 unit + 基準線 + 中心軸',
     settings: {
       showGrid: true,
       gridSize: 50,
@@ -202,7 +194,7 @@ export const GRID_PURPOSE_PRESETS: GridPurposePreset[] = [
   {
     id: 'precision',
     label: '精密方眼',
-    desc: '25px方眼のみ',
+    desc: '25 unit方眼のみ',
     settings: {
       showGrid: true,
       gridSize: 25,

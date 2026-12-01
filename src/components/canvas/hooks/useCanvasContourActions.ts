@@ -93,7 +93,7 @@ export function useCanvasContourActions(options: UseCanvasContourActionsOptions)
     contoursRef.current = updated;
     onChangeContours(updated, { skipHistory: true });
     setRulerMeasurement(null);
-    showCanvasToast('定規のラインから直線ストロークを作成しました', `長さ: ${Math.round(dist)}px / 太さ: ${brushWidth}px`);
+    showCanvasToast('定規のラインから直線ストロークを作成しました', `長さ: ${Math.round(dist)} unit / 太さ: ${brushWidth} unit`);
   }, [
     isGlyphLocked,
     rulerMeasurement,

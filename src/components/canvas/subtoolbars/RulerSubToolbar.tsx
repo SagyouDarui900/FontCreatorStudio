@@ -23,6 +23,30 @@ export const RulerSubToolbar: React.FC<RulerSubToolbarProps> = ({
   setIsGuideEraserActive,
   handleClearAllGuidelines,
 }) => {
+  // L20e: live distance/angle while dragging (active) as well as after release.
+  // M16/M17: y-down angle, font-unit display.
+  const measurementDist = rulerMeasurement
+    ? Math.round(
+        Math.hypot(
+          rulerMeasurement.end.x - rulerMeasurement.start.x,
+          rulerMeasurement.end.y - rulerMeasurement.start.y
+        )
+      )
+    : 0;
+  const measurementAngle = rulerMeasurement
+    ? Math.round(
+        ((Math.atan2(
+          rulerMeasurement.end.y - rulerMeasurement.start.y,
+          rulerMeasurement.end.x - rulerMeasurement.start.x
+        ) *
+          180) /
+          Math.PI %
+          360 +
+          360) %
+          360
+      )
+    : 0;
+
   return (
     <div className="flex items-center space-x-1.5 ml-1 pl-1.5 border-l border-stone-200 dark:border-stone-700 shrink-0 whitespace-nowrap">
       <div className="flex items-center space-x-1.5 text-xs">
@@ -31,54 +55,63 @@ export const RulerSubToolbar: React.FC<RulerSubToolbarProps> = ({
           <span>定規</span>
         </div>
 
-        {rulerMeasurement && !rulerMeasurement.active ? (
+        {rulerMeasurement ? (
           <div className="flex items-center space-x-1.5">
             <span className="font-mono tabular-nums font-bold text-xs px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-900/60 text-sky-900 dark:text-sky-100 border border-sky-300 dark:border-sky-700">
-              {Math.round(Math.hypot(rulerMeasurement.end.x - rulerMeasurement.start.x, rulerMeasurement.end.y - rulerMeasurement.start.y))}px
+              {measurementDist} unit
             </span>
             <span className="font-mono tabular-nums text-[10px] text-stone-500 dark:text-stone-400">
-              ({Math.round(((Math.atan2(-(rulerMeasurement.end.y - rulerMeasurement.start.y), rulerMeasurement.end.x - rulerMeasurement.start.x) * 180 / Math.PI) % 360 + 360) % 360)}°)
+              ({measurementAngle}°)
             </span>
+            {rulerMeasurement.active && (
+              <span className="text-[11px] text-stone-500 dark:text-stone-400 hidden sm:inline">
+                計測中 (Shiftで15°刻みスナップ)
+              </span>
+            )}
 
-            {/* Diagonal Guide Button */}
-            <button
-              type="button"
-              onClick={() => handleConvertRulerToGuideline('diagonal')}
-              className="px-2 py-0.5 rounded text-[11px] font-bold bg-cyan-600 hover:bg-cyan-700 text-white flex items-center space-x-1 cursor-pointer shadow-xs"
-              title="定規の角度のまま斜めガイド線を作成"
-            >
-              <span>斜めガイド化</span>
-            </button>
+            {!rulerMeasurement.active && (
+              <>
+                {/* Diagonal Guide Button */}
+                <button
+                  type="button"
+                  onClick={() => handleConvertRulerToGuideline('diagonal')}
+                  className="px-2 py-0.5 rounded text-[11px] font-bold bg-cyan-600 hover:bg-cyan-700 text-white flex items-center space-x-1 cursor-pointer shadow-xs"
+                  title="定規の角度のまま斜めガイド線を作成"
+                >
+                  <span>斜めガイド化</span>
+                </button>
 
-            {/* Orthogonal Guide Button */}
-            <button
-              type="button"
-              onClick={() => handleConvertRulerToGuideline('auto')}
-              className="px-2 py-0.5 rounded text-[11px] font-bold bg-sky-600 hover:bg-sky-700 text-white flex items-center space-x-1 cursor-pointer shadow-xs"
-              title="水平または垂直ガイド線を作成"
-            >
-              <span>直交ガイド化</span>
-            </button>
+                {/* Orthogonal Guide Button */}
+                <button
+                  type="button"
+                  onClick={() => handleConvertRulerToGuideline('auto')}
+                  className="px-2 py-0.5 rounded text-[11px] font-bold bg-sky-600 hover:bg-sky-700 text-white flex items-center space-x-1 cursor-pointer shadow-xs"
+                  title="水平または垂直ガイド線を作成"
+                >
+                  <span>直交ガイド化</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={handleDrawRulerAsStroke}
-              className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center space-x-1 cursor-pointer shadow-xs"
-              title="計測ラインを直線ストロークとして作図 (Enter)"
-            >
-              <PenTool className="w-3 h-3" />
-              <span>直線化 (Enter)</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={handleDrawRulerAsStroke}
+                  className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center space-x-1 cursor-pointer shadow-xs"
+                  title="計測ラインを直線ストロークとして作図 (Enter)"
+                >
+                  <PenTool className="w-3 h-3" />
+                  <span>直線化 (Enter)</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setRulerMeasurement(null)}
-              className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-300 dark:border-rose-800 cursor-pointer flex items-center gap-1"
-              title="選んだ定規の計測表示を消去 (Esc/Delete)"
-            >
-              <Trash2 className="w-3 h-3" />
-              <span className="hidden sm:inline">定規消去</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setRulerMeasurement(null)}
+                  className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-300 dark:border-rose-800 cursor-pointer flex items-center gap-1"
+                  title="選んだ定規の計測表示を消去 (Esc/Delete)"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span className="hidden sm:inline">定規消去</span>
+                </button>
+              </>
+            )}
           </div>
         ) : (
           <span className="text-[11px] text-stone-500 dark:text-stone-400 hidden sm:inline">
@@ -96,7 +129,7 @@ export const RulerSubToolbar: React.FC<RulerSubToolbarProps> = ({
                 ? 'bg-rose-600 text-white ring-2 ring-rose-400 animate-pulse'
                 : 'bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 border border-stone-300 dark:border-stone-600'
             }`}
-            title="ガイド線消去モード: ガイド線をクリックで即削除"
+            title="ガイド線消去モード: ガイド線をクリックで削除（削除前に確認ダイアログが出ます）"
           >
             <Eraser className="w-3 h-3" />
             <span>{isGuideEraserActive ? '消去モード作動中' : 'ガイド消去モード'}</span>

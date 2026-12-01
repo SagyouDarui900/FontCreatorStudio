@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { ThemeMode } from '../../utils/theme';
 import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
+import { gridGuideOpacityScale } from '../../utils/gridGuideHelpers';
 import { useLiveViewportZoom } from './viewportStore';
 
 interface CanvasBackgroundLayerProps {
@@ -20,14 +21,16 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
     const z = liveZoom && liveZoom > 0 ? liveZoom : 1;
     const size = Math.max(5, gridSize || DEFAULT_GRID_SIZE);
     const upm = unitsPerEm || 1000;
-    const opacityFactor = Math.min(1, Math.max(0.08, gridOpacity / 100));
+    const opacityFactor = gridGuideOpacityScale(gridOpacity);
 
     // Direct crisp vector grid lines centered on upm / 2 (no SVG <pattern> tile clipping or zoom jitter)
     const { minorPath, majorPath } = useMemo(() => {
       if (!showGrid) return { minorPath: '', majorPath: '' };
       const center = upm / 2;
       const majorEvery = size <= 15 ? 5 : size <= 30 ? 4 : 2;
-      const maxSteps = Math.ceil(upm / size) + 1;
+      // L12: only iterate k whose line can fall inside the em box
+      // (|center + k*size| within (0, upm)).
+      const maxSteps = Math.ceil(upm / (2 * size));
 
       const minorSegs: string[] = [];
       const majorSegs: string[] = [];

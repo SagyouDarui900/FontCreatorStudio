@@ -1,28 +1,29 @@
 import React from 'react';
 import { Point } from '../../types';
+import { RULER_MIN_MEASUREMENT, classifyRulerDirection } from '../../utils/gridGuideHelpers';
 import { useLiveViewportZoom } from './viewportStore';
 
 interface RulerMeasurementLayerProps {
   rulerMeasurement: { start: Point; end: Point; active?: boolean } | null;
-  onDrawLine?: () => void;
-  onConvertToGuide?: (type?: 'auto' | 'diagonal' | 'h' | 'v') => void;
-  onClear?: () => void;
 }
 
 export const RulerMeasurementLayer: React.FC<RulerMeasurementLayerProps> = React.memo(
-  ({ rulerMeasurement, onDrawLine, onConvertToGuide, onClear }) => {
+  ({ rulerMeasurement }) => {
     // M6: keep the measurement label a constant screen size during pinch zoom.
     const zoom = useLiveViewportZoom();
     if (!rulerMeasurement) return null;
 
-    const { start, end, active } = rulerMeasurement;
+    const { start, end } = rulerMeasurement;
     const dx = end.x - start.x;
     const dy = end.y - start.y;
     const dist = Math.hypot(dx, dy);
-    if (dist < 2) return null;
-    const angleDeg = Math.round((Math.atan2(-dy, dx) * 180) / Math.PI);
+    // L20e: same threshold as the discard on pointer-up (4 font units).
+    if (dist < RULER_MIN_MEASUREMENT) return null;
+    // M16: y-down angle, the same convention as guide creation, so the
+    // angle shown while measuring matches the angle of the created guide.
+    const angleDeg = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
     const positiveAngle = (angleDeg % 360 + 360) % 360;
-    const isOrthogonal = Math.abs(dx) < 2 || Math.abs(dy) < 2;
+    const isOrthogonal = classifyRulerDirection(dx, dy) !== 'diagonal';
     const midX = (start.x + end.x) / 2;
     const midY = (start.y + end.y) / 2;
     // Offset compact readout label perpendicular to the ruler line so it stays clear of measured strokes
@@ -34,24 +35,15 @@ export const RulerMeasurementLayer: React.FC<RulerMeasurementLayerProps> = React
 
     return (
       <g className="ruler-measurement-layer select-none pointer-events-none">
-        {/* Delta X / Delta Y Projection lines */}
-        {Math.abs(dx) > 10 && Math.abs(dy) > 10 && (
+        {/* Delta X / Delta Y Projection lines. L20e: each axis is shown
+            independently, so a near-horizontal measurement still shows ΔX. */}
+        {Math.abs(dx) > 10 && (
           <g>
             <line
               x1={start.x}
               y1={start.y}
               x2={end.x}
               y2={start.y}
-              stroke="#0ea5e9"
-              strokeWidth={1 / zoom}
-              strokeDasharray="4 4"
-              strokeOpacity={0.6}
-            />
-            <line
-              x1={end.x}
-              y1={start.y}
-              x2={end.x}
-              y2={end.y}
               stroke="#0ea5e9"
               strokeWidth={1 / zoom}
               strokeDasharray="4 4"
@@ -65,8 +57,22 @@ export const RulerMeasurementLayer: React.FC<RulerMeasurementLayerProps> = React
               fontFamily="monospace"
               textAnchor="middle"
             >
-              ΔX: {Math.round(Math.abs(dx))}px
+              ΔX: {Math.round(Math.abs(dx))} unit
             </text>
+          </g>
+        )}
+        {Math.abs(dy) > 10 && (
+          <g>
+            <line
+              x1={end.x}
+              y1={start.y}
+              x2={end.x}
+              y2={end.y}
+              stroke="#0ea5e9"
+              strokeWidth={1 / zoom}
+              strokeDasharray="4 4"
+              strokeOpacity={0.6}
+            />
             <text
               x={end.x + (dx >= 0 ? 6 : -6) / zoom}
               y={(start.y + end.y) / 2}
@@ -75,7 +81,7 @@ export const RulerMeasurementLayer: React.FC<RulerMeasurementLayerProps> = React
               fontFamily="monospace"
               textAnchor={dx >= 0 ? 'start' : 'end'}
             >
-              ΔY: {Math.round(Math.abs(dy))}px
+              ΔY: {Math.round(Math.abs(dy))} unit
             </text>
           </g>
         )}
@@ -131,7 +137,7 @@ export const RulerMeasurementLayer: React.FC<RulerMeasurementLayerProps> = React
             textAnchor="middle"
             dominantBaseline="middle"
           >
-            {Math.round(dist)}px {positiveAngle}°{isOrthogonal ? '・直' : ''}
+            {Math.round(dist)} unit {positiveAngle}°{isOrthogonal ? '・直' : ''}
           </text>
         </g>
       </g>

@@ -1,5 +1,6 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
+import { isGridPurposePresetActive, stepGridSize } from '../../utils/gridGuideHelpers';
 import { createPortal } from 'react-dom';
 import { X, Grid, Eye, Save, Download, Ruler, Crosshair, Contrast, Layers, SlidersHorizontal } from 'lucide-react';
 import { GridSettings, ThemeClasses } from '../../types';
@@ -36,6 +37,25 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocusTrap(dialogRef, isOpen, onClose);
+
+  // M4: draft grid-size input, committed on blur/Enter like
+  // DesktopGridMenuPopover (typing "25" must not clamp "2" to 5 mid-typing).
+  const [draftGridSize, setDraftGridSize] = useState<string>(
+    String(gridSettings.gridSize || DEFAULT_GRID_SIZE)
+  );
+  useEffect(() => {
+    setDraftGridSize(String(gridSettings.gridSize || DEFAULT_GRID_SIZE));
+  }, [gridSettings.gridSize]);
+  const commitDraftGridSize = () => {
+    const parsed = parseInt(draftGridSize, 10);
+    if (isNaN(parsed)) {
+      setDraftGridSize(String(gridSettings.gridSize || DEFAULT_GRID_SIZE));
+      return;
+    }
+    const clamped = Math.max(5, Math.min(250, parsed));
+    setDraftGridSize(String(clamped));
+    setGridSettings((prev) => ({ ...prev, gridSize: clamped }));
+  };
 
   if (!isOpen || typeof document === 'undefined') return null;
 
@@ -80,12 +100,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  </div>
  <div className="grid grid-cols-2 gap-1.5">
  {GRID_PURPOSE_PRESETS.map((preset) => {
- const active =
- (gridSettings.japaneseGuide || 'cross') === preset.settings.japaneseGuide &&
- (gridSettings.verticalGuide || 'none') === preset.settings.verticalGuide &&
- (gridSettings.showBodyFrame !== false) === preset.settings.showBodyFrame &&
- !!gridSettings.showKanaFrame === preset.settings.showKanaFrame &&
- gridSettings.showMetrics === preset.settings.showMetrics;
+ const active = isGridPurposePresetActive(gridSettings, preset.settings);
  return (
  <button
  key={preset.id}
@@ -182,11 +197,10 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  <button
  type="button"
  onClick={() =>
- setGridSettings((prev) => {
- const current = prev.gridSize || DEFAULT_GRID_SIZE;
- const step = current > 100 ? 10 : current <= 20 ? 2 : 5;
- return { ...prev, gridSize: Math.max(5, current - step) };
- })
+ setGridSettings((prev) => ({
+ ...prev,
+ gridSize: stepGridSize(prev.gridSize || DEFAULT_GRID_SIZE, 'down'),
+ }))
  }
  className="w-8 h-8 rounded-lg flex items-center justify-center border border-stone-300 dark:border-stone-700 active:bg-stone-200 dark:active:bg-stone-800 text-base font-bold select-none"
  >
@@ -197,28 +211,36 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  type="number"
  min="5"
  max="250"
- value={gridSettings.gridSize || DEFAULT_GRID_SIZE}
+ value={draftGridSize}
  onChange={(e) => {
- const val = parseInt(e.target.value, 10);
- if (!isNaN(val)) {
+ const next = e.target.value;
+ setDraftGridSize(next);
+ const val = parseInt(next, 10);
+ if (!isNaN(val) && val >= 5 && val <= 250) {
  setGridSettings((prev) => ({
  ...prev,
- gridSize: Math.max(5, Math.min(250, val)),
+ gridSize: val,
  }));
+ }
+ }}
+ onBlur={commitDraftGridSize}
+ onKeyDown={(e) => {
+ if (e.key === 'Enter') {
+ commitDraftGridSize();
+ e.currentTarget.blur();
  }
  }}
  className="w-14 text-center font-mono font-bold text-emerald-700 dark:text-emerald-300 text-base sm:text-sm bg-transparent focus:outline-hidden"
  />
- <span className="text-xs font-mono text-stone-500 font-bold">px</span>
+ <span className="text-xs font-mono text-stone-500 font-bold">unit</span>
  </div>
  <button
  type="button"
  onClick={() =>
- setGridSettings((prev) => {
- const current = prev.gridSize || DEFAULT_GRID_SIZE;
- const step = current >= 100 ? 10 : current < 20 ? 2 : 5;
- return { ...prev, gridSize: Math.min(250, current + step) };
- })
+ setGridSettings((prev) => ({
+ ...prev,
+ gridSize: stepGridSize(prev.gridSize || DEFAULT_GRID_SIZE, 'up'),
+ }))
  }
  className="w-8 h-8 rounded-lg flex items-center justify-center border border-stone-300 dark:border-stone-700 active:bg-stone-200 dark:active:bg-stone-800 text-base font-bold select-none"
  >
@@ -268,7 +290,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  : 'bg-stone-800 border-stone-700 text-stone-300 hover:bg-stone-700'
  }`}
  >
- {size}px
+ {size} unit
  </button>
  ))}
  </div>
@@ -306,7 +328,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  {[
  { label: '極薄', val: 15 },
  { label: '淡め', val: 25 },
- { label: '標準', val: 35 },
+ { label: '標準', val: 30 },
  { label: 'くっきり', val: 60 },
  ].map((p) => (
  <button
@@ -468,6 +490,83 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  >
  <Contrast className="w-4 h-4" />
  <span>高コントラストカーソル</span>
+ </button>
+ </div>
+
+ {/* L8: frame / center-axis toggles (previously only reachable via the
+     preset buttons or the modal). The center axis is drawn inside the
+     metrics layer, so it is disabled while metrics are off (L20b). */}
+ <div className="grid grid-cols-3 gap-1.5 mb-3 shrink-0">
+ <button
+ type="button"
+ onClick={() =>
+ setGridSettings((s) => ({
+ ...s,
+ showBodyFrame: s.showBodyFrame === false ? true : false,
+ }))
+ }
+ className={`p-2.5 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 ${
+ gridSettings.showBodyFrame !== false
+ ? 'bg-emerald-600 text-white border-emerald-600'
+ : isLight
+ ? 'bg-stone-50 border-stone-200 text-stone-600'
+ : 'bg-stone-900 border-stone-800 text-stone-400'
+ }`}
+ >
+ <span>漢字枠 (85%)</span>
+ <span className="text-[10px] font-mono">{gridSettings.showBodyFrame !== false ? 'ON' : 'OFF'}</span>
+ </button>
+ <button
+ type="button"
+ onClick={() =>
+ setGridSettings((s) => ({
+ ...s,
+ showKanaFrame: s.showKanaFrame === false ? true : false,
+ }))
+ }
+ className={`p-2.5 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 ${
+ gridSettings.showKanaFrame !== false
+ ? 'bg-emerald-600 text-white border-emerald-600'
+ : isLight
+ ? 'bg-stone-50 border-stone-200 text-stone-600'
+ : 'bg-stone-900 border-stone-800 text-stone-400'
+ }`}
+ >
+ <span>仮名枠 (78%)</span>
+ <span className="text-[10px] font-mono">{gridSettings.showKanaFrame !== false ? 'ON' : 'OFF'}</span>
+ </button>
+ <button
+ type="button"
+ disabled={gridSettings.showMetrics === false}
+ onClick={() =>
+ setGridSettings((s) => ({
+ ...s,
+ showVerticalCenter: s.showVerticalCenter === false ? true : false,
+ }))
+ }
+ className={`p-2.5 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 ${
+ gridSettings.showMetrics === false
+ ? 'bg-stone-100 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-400 opacity-60'
+ : gridSettings.showVerticalCenter !== false
+ ? 'bg-emerald-600 text-white border-emerald-600'
+ : isLight
+ ? 'bg-stone-50 border-stone-200 text-stone-600'
+ : 'bg-stone-900 border-stone-800 text-stone-400'
+ }`}
+ title={
+ gridSettings.showMetrics === false
+ ? 'メトリクス表示がOFFのため無効です'
+ : '左右中心線'
+ }
+ >
+ <span>中心線</span>
+ <span className="text-[10px] font-mono">
+ {gridSettings.showMetrics === false
+ ? '無効'
+ : gridSettings.showVerticalCenter !== false
+ ? 'ON'
+ : 'OFF'}
+ </span>
  </button>
  </div>
 

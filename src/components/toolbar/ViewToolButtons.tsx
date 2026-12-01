@@ -80,7 +80,7 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
                 ? themeClasses.activeTool
                 : themeClasses.activeToolHover
             }`}
-            title={`方眼グリッド表示 (クリックで切替 / 右クリックまたは▼で設定開閉: 現在${gridSettings.gridSize || DEFAULT_GRID_SIZE}px)`}
+            title={`方眼グリッド表示 (クリックで切替 / 右クリックまたは▼で設定開閉: 現在${gridSettings.gridSize || DEFAULT_GRID_SIZE} unit)`}
           >
             <Grid className="w-4 h-4 sm:w-4 sm:h-4 shrink-0" />
             <span

@@ -1,5 +1,12 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../../utils/gridDefaults';
+import {
+  MAX_CUSTOM_GUIDELINES,
+  clampCustomGuidePosition,
+  isGridPurposePresetActive,
+  stepGridSize,
+} from '../../../utils/gridGuideHelpers';
+import { generateId } from '../../../utils/path';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -73,6 +80,57 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocusTrap(dialogRef, isOpen, onClose);
 
+  // M4: draft grid-size input, committed on blur/Enter like
+  // DesktopGridMenuPopover (typing "25" must not clamp "2" to 5 mid-typing).
+  const [draftGridSize, setDraftGridSize] = useState<string>(
+    String(gridSettings.gridSize || DEFAULT_GRID_SIZE)
+  );
+  useEffect(() => {
+    setDraftGridSize(String(gridSettings.gridSize || DEFAULT_GRID_SIZE));
+  }, [gridSettings.gridSize]);
+  const commitDraftGridSize = () => {
+    const parsed = parseInt(draftGridSize, 10);
+    if (isNaN(parsed)) {
+      setDraftGridSize(String(gridSettings.gridSize || DEFAULT_GRID_SIZE));
+      return;
+    }
+    const clamped = Math.max(5, Math.min(250, parsed));
+    setDraftGridSize(String(clamped));
+    onChangeGridSettings?.((prev) => ({ ...prev, gridSize: clamped }));
+  };
+
+  // L2: numeric custom-guide entry.
+  const [newGuideOrientation, setNewGuideOrientation] = useState<'h' | 'v'>('h');
+  const [newGuidePosition, setNewGuidePosition] = useState<string>('');
+  const handleAddNumericGuide = () => {
+    const parsed = parseInt(newGuidePosition, 10);
+    if (isNaN(parsed)) {
+      showCanvasToast('ガイドの位置を数値で入力してください');
+      return;
+    }
+    if (customGuidelines.length >= MAX_CUSTOM_GUIDELINES) {
+      showCanvasToast(`カスタムガイド線は最大${MAX_CUSTOM_GUIDELINES}本までです`);
+      return;
+    }
+    const position = clampCustomGuidePosition(parsed, upm);
+    const newGuide: CustomGuideline = {
+      id: generateId(),
+      type: newGuideOrientation,
+      position,
+    };
+    setCustomGuidelines([...customGuidelines, newGuide]);
+    setNewGuidePosition('');
+    showCanvasToast(
+      newGuideOrientation === 'h'
+        ? `水平ガイド線を追加しました (Y: ${position})`
+        : `垂直ガイド線を追加しました (X: ${position})`
+    );
+  };
+
+  // L20b: the center axis is drawn by MetricsGuidesLayer, so it does
+  // nothing while metrics are off.
+  const metricsOff = gridSettings.showMetrics === false;
+
   if (!isOpen || typeof document === 'undefined') return null;
 
   return createPortal(
@@ -113,12 +171,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               {GRID_PURPOSE_PRESETS.map((preset) => {
-                const active =
-                  (gridSettings.japaneseGuide || 'cross') === preset.settings.japaneseGuide &&
-                  (gridSettings.verticalGuide || 'none') === preset.settings.verticalGuide &&
-                  (gridSettings.showBodyFrame !== false) === preset.settings.showBodyFrame &&
-                  !!gridSettings.showKanaFrame === preset.settings.showKanaFrame &&
-                  gridSettings.showMetrics === preset.settings.showMetrics;
+                const active = isGridPurposePresetActive(gridSettings, preset.settings);
                 return (
                   <button
                     key={preset.id}
@@ -218,6 +271,71 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
               </button>
             </div>
 
+            {/* L8: guide snap toggle (was missing from this modal). */}
+            <button
+              type="button"
+              onClick={() =>
+                onChangeGridSettings?.((prev) => ({
+                  ...prev,
+                  snapToGuides: prev.snapToGuides !== true,
+                }))
+              }
+              className={`w-full py-2 px-2.5 rounded-lg border font-bold flex items-center justify-between transition-colors mb-2 ${
+                gridSettings.snapToGuides === true
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-white dark:bg-stone-850 border-stone-300 dark:border-stone-700 text-stone-600 dark:text-stone-300'
+              }`}
+              title="ルーラーから引いたガイド線などへの吸着。方眼への吸着を切ってもガイド線には吸着します"
+            >
+              <span>ガイド線に吸着</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/20 font-mono font-bold">
+                {gridSettings.snapToGuides === true ? 'ON' : 'OFF'}
+              </span>
+            </button>
+
+            {/* L20b: metrics / ruler display toggles (previously only in the
+                header toolbar and the mobile sheet). */}
+            <div className="grid grid-cols-2 gap-2 mb-2.5">
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeGridSettings?.((prev) => ({
+                    ...prev,
+                    showMetrics: !prev.showMetrics,
+                  }))
+                }
+                className={`py-2 px-2.5 rounded-lg border font-bold flex items-center justify-between transition-colors ${
+                  gridSettings.showMetrics
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white dark:bg-stone-850 border-stone-300 dark:border-stone-700 text-stone-600 dark:text-stone-300'
+                }`}
+              >
+                <span>メトリクス表示</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/20 font-mono font-bold">
+                  {gridSettings.showMetrics ? 'ON' : 'OFF'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeGridSettings?.((prev) => ({
+                    ...prev,
+                    showRulers: prev.showRulers === false ? true : false,
+                  }))
+                }
+                className={`py-2 px-2.5 rounded-lg border font-bold flex items-center justify-between transition-colors ${
+                  gridSettings.showRulers !== false
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white dark:bg-stone-850 border-stone-300 dark:border-stone-700 text-stone-600 dark:text-stone-300'
+                }`}
+              >
+                <span>目盛定規</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/20 font-mono font-bold">
+                  {gridSettings.showRulers !== false ? 'ON' : 'OFF'}
+                </span>
+              </button>
+            </div>
+
             {/* Intuitive Grid Size Slider & Direct Input Controls */}
             <div className="space-y-2 p-2.5 rounded-lg bg-white/90 dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800">
               <div className="flex items-center justify-between">
@@ -233,11 +351,10 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                   <button
                     type="button"
                     onClick={() =>
-                      onChangeGridSettings?.((prev) => {
-                        const current = prev.gridSize || DEFAULT_GRID_SIZE;
-                        const step = current > 100 ? 10 : current <= 20 ? 2 : 5;
-                        return { ...prev, gridSize: Math.max(5, current - step) };
-                      })
+                      onChangeGridSettings?.((prev) => ({
+                        ...prev,
+                        gridSize: stepGridSize(prev.gridSize || DEFAULT_GRID_SIZE, 'down'),
+                      }))
                     }
                     className="w-6 h-6 rounded flex items-center justify-center border border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-800 text-xs font-bold transition-colors select-none"
                     title="サイズ縮小 (-)"
@@ -249,28 +366,35 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                       type="number"
                       min="5"
                       max="250"
-                      value={gridSettings.gridSize || DEFAULT_GRID_SIZE}
+                      value={draftGridSize}
                       onChange={(e) => {
+                        setDraftGridSize(e.target.value);
                         const val = parseInt(e.target.value, 10);
-                        if (!isNaN(val)) {
+                        if (!isNaN(val) && val >= 5 && val <= 250) {
                           onChangeGridSettings?.((prev) => ({
                             ...prev,
-                            gridSize: Math.max(5, Math.min(250, val)),
+                            gridSize: val,
                           }));
+                        }
+                      }}
+                      onBlur={commitDraftGridSize}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          commitDraftGridSize();
+                          e.currentTarget.blur();
                         }
                       }}
                       className="w-10 bg-transparent text-center font-mono font-bold text-emerald-700 dark:text-emerald-300 text-xs focus:outline-hidden"
                     />
-                    <span className="text-[10px] font-mono text-stone-500 font-bold">px</span>
+                    <span className="text-[10px] font-mono text-stone-500 font-bold">unit</span>
                   </div>
                   <button
                     type="button"
                     onClick={() =>
-                      onChangeGridSettings?.((prev) => {
-                        const current = prev.gridSize || DEFAULT_GRID_SIZE;
-                        const step = current >= 100 ? 10 : current < 20 ? 2 : 5;
-                        return { ...prev, gridSize: Math.min(250, current + step) };
-                      })
+                      onChangeGridSettings?.((prev) => ({
+                        ...prev,
+                        gridSize: stepGridSize(prev.gridSize || DEFAULT_GRID_SIZE, 'up'),
+                      }))
                     }
                     className="w-6 h-6 rounded flex items-center justify-center border border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-800 text-xs font-bold transition-colors select-none"
                     title="サイズ拡大 (+)"
@@ -282,7 +406,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
 
               {/* Range Slider */}
               <div className="flex items-center gap-2 pt-0.5">
-                <span className="text-[10px] font-mono text-stone-400 font-bold">5px</span>
+                <span className="text-[10px] font-mono text-stone-400 font-bold">5 unit</span>
                 <input
                   type="range"
                   min="5"
@@ -297,20 +421,20 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                     }));
                   }}
                   className="flex-1 h-2 bg-stone-200 dark:bg-stone-700 rounded-lg appearance-none cursor-pointer accent-emerald-600 focus:outline-hidden touch-pan-x"
-                  title={`グリッドサイズ: ${gridSettings.gridSize || DEFAULT_GRID_SIZE}px`}
+                  title={`グリッドサイズ: ${gridSettings.gridSize || DEFAULT_GRID_SIZE} unit`}
                 />
-                <span className="text-[10px] font-mono text-stone-400 font-bold">250px</span>
+                <span className="text-[10px] font-mono text-stone-400 font-bold">250 unit</span>
               </div>
 
               {/* Quick Presets */}
               <div className="flex items-center gap-1 pt-1 overflow-x-auto no-scrollbar">
                 <span className="text-[10px] text-stone-500 dark:text-stone-400 font-bold shrink-0 mr-0.5">プリセット:</span>
                 {[
-                  { label: '25px (細)', size: 25 },
-                  { label: '50px (中細)', size: 50 },
-                  { label: '100px (標準)', size: 100 },
-                  { label: '128px (2進)', size: 128 },
-                  { label: '250px (粗)', size: 250 },
+                  { label: '25 unit (細)', size: 25 },
+                  { label: '50 unit (標準)', size: 50 },
+                  { label: '100 unit', size: 100 },
+                  { label: '128 unit (2進)', size: 128 },
+                  { label: '250 unit (粗)', size: 250 },
                 ].map((preset) => (
                   <button
                     key={preset.size}
@@ -367,7 +491,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                 {[
                   { label: '極薄 (15%)', val: 15 },
                   { label: '淡め (25%)', val: 25 },
-                  { label: '標準 (35%)', val: 35 },
+                  { label: '標準 (30%)', val: 30 },
                   { label: 'くっきり (60%)', val: 60 },
                   { label: '濃いめ (85%)', val: 85 },
                 ].map((p) => (
@@ -463,7 +587,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                 onClick={() =>
                   onChangeGridSettings?.((prev) => ({
                     ...prev,
-                    showBodyFrame: !prev.showBodyFrame,
+                    showBodyFrame: prev.showBodyFrame === false ? true : false,
                   }))
                 }
                 className={`p-1.5 rounded-lg border font-bold flex flex-col items-center justify-center text-center transition-colors ${
@@ -481,18 +605,18 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                 onClick={() =>
                   onChangeGridSettings?.((prev) => ({
                     ...prev,
-                    showKanaFrame: !prev.showKanaFrame,
+                    showKanaFrame: prev.showKanaFrame === false ? true : false,
                   }))
                 }
                 className={`p-1.5 rounded-lg border font-bold flex flex-col items-center justify-center text-center transition-colors ${
-                  gridSettings.showKanaFrame
+                  gridSettings.showKanaFrame !== false
                     ? 'bg-amber-100 dark:bg-amber-950 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200'
                     : 'bg-stone-50 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-500'
                 }`}
               >
                 <span className="text-xs">仮名枠 (78%)</span>
                 <span className="font-mono text-[9px] mt-0.5 px-1 rounded bg-black/10 dark:bg-white/10">
-                  {gridSettings.showKanaFrame ? 'ON' : 'OFF'}
+                  {gridSettings.showKanaFrame !== false ? 'ON' : 'OFF'}
                 </span>
               </button>
               <button
@@ -502,16 +626,23 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                     showVerticalCenter: prev.showVerticalCenter === false ? true : false,
                   }))
                 }
+                disabled={metricsOff}
                 className={`p-1.5 rounded-lg border font-bold flex flex-col items-center justify-center text-center transition-colors ${
-                  gridSettings.showVerticalCenter !== false
+                  metricsOff
+                    ? 'bg-stone-100 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-400 opacity-60 cursor-not-allowed'
+                    : gridSettings.showVerticalCenter !== false
                     ? 'bg-purple-100 dark:bg-purple-950 border-purple-300 dark:border-purple-700 text-purple-900 dark:text-purple-200'
                     : 'bg-stone-50 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-500'
                 }`}
-                title={`メトリクス左右中心線 (X=${upm / 2})`}
+                title={
+                  metricsOff
+                    ? 'メトリクス表示がOFFのため無効です（左右中心線はメトリクスガイド内に描かれます）'
+                    : `メトリクス左右中心線 (X=${upm / 2})`
+                }
               >
                 <span className="text-xs">左右中心線</span>
                 <span className="font-mono text-[9px] mt-0.5 px-1 rounded bg-black/10 dark:bg-white/10">
-                  {gridSettings.showVerticalCenter !== false ? 'ON' : 'OFF'}
+                  {metricsOff ? '無効' : gridSettings.showVerticalCenter !== false ? 'ON' : 'OFF'}
                 </span>
               </button>
             </div>
@@ -597,6 +728,65 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
               >
                 {showNodes ? '全隠す' : '非表示中'}
               </button>
+            </div>
+          </div>
+
+          {/* L2: add a custom guideline by number. Guides are kept only in
+              memory (not saved with the project); at most 100 in total. */}
+          <div>
+            <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5 flex items-center justify-between">
+              <span>ガイド線を数値で追加 ({customGuidelines.length}/{MAX_CUSTOM_GUIDELINES}本)</span>
+              <span className="text-[10px] text-stone-400 font-normal">保存されません</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="grid grid-cols-2 gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setNewGuideOrientation('h')}
+                  className={`py-1.5 px-2 rounded-lg border text-xs font-bold transition-colors ${
+                    newGuideOrientation === 'h'
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-stone-50 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300'
+                  }`}
+                >
+                  水平 (Y)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNewGuideOrientation('v')}
+                  className={`py-1.5 px-2 rounded-lg border text-xs font-bold transition-colors ${
+                    newGuideOrientation === 'v'
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-stone-50 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300'
+                  }`}
+                >
+                  垂直 (X)
+                </button>
+              </div>
+              <div className="flex items-center bg-stone-100 dark:bg-stone-800 rounded-lg px-2 py-1 border border-stone-300 dark:border-stone-700 flex-1">
+                <input
+                  type="number"
+                  value={newGuidePosition}
+                  placeholder={newGuideOrientation === 'h' ? 'Y の位置' : 'X の位置'}
+                  onChange={(e) => setNewGuidePosition(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleAddNumericGuide();
+                  }}
+                  className="w-full bg-transparent text-center font-mono font-bold text-emerald-700 dark:text-emerald-300 text-xs focus:outline-hidden"
+                  aria-label={newGuideOrientation === 'h' ? '水平ガイド線のY位置' : '垂直ガイド線のX位置'}
+                />
+                <span className="text-[10px] font-mono text-stone-500 font-bold shrink-0">unit</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleAddNumericGuide}
+                className="py-1.5 px-3 rounded-lg bg-emerald-600 text-white text-xs font-bold shrink-0 hover:bg-emerald-700 transition-colors"
+              >
+                追加
+              </button>
+            </div>
+            <div className="text-[10px] text-stone-400 mt-1">
+              位置は -300〜{upm + 300} unit の範囲に収められます。Enterでも追加できます。
             </div>
           </div>
 

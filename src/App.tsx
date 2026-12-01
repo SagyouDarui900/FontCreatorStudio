@@ -71,6 +71,8 @@ const DEFAULT_GRID_SETTINGS: GridSettings = {
   snapToGrid: false,
   snapToGuides: false,
   showMetrics: true,
+  showRulers: true,
+  showVerticalCenter: true,
   japaneseGuide: 'cross',
   showBodyFrame: true,
   showKanaFrame: true,
