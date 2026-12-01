@@ -117,6 +117,9 @@ export interface CanvasSvgStageProps {
   showNodes: boolean;
   eraserMode: 'stroke' | 'cut' | 'all' | 'node';
   eraserStraightMode?: boolean;
+  // True while the in-progress cut drag is straight (toggle ON, or Shift held
+  // during the drag). Drives the preview line caps; see useCanvasEraser.
+  isEraserStraightDrag?: boolean;
   nodeStyle: 'clean' | 'full' | 'selected_only';
   startNodeOrHandleDrag: (
     e: React.PointerEvent,
@@ -213,6 +216,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   showNodes,
   eraserMode,
   eraserStraightMode = false,
+  isEraserStraightDrag = false,
   nodeStyle,
   startNodeOrHandleDrag,
   handleToggleNodeType,
@@ -515,8 +519,8 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
           fill="none"
           stroke="#f43f5e"
           strokeWidth={Math.max(4, eraserSize)}
-          strokeLinecap={eraserMode === 'cut' && eraserStraightMode ? 'butt' : 'round'}
-          strokeLinejoin={eraserMode === 'cut' && eraserStraightMode ? 'miter' : 'round'}
+          strokeLinecap={eraserMode === 'cut' && (eraserStraightMode || isEraserStraightDrag) ? 'butt' : 'round'}
+          strokeLinejoin={eraserMode === 'cut' && (eraserStraightMode || isEraserStraightDrag) ? 'miter' : 'round'}
           strokeOpacity={0.65}
           pointerEvents="none"
         />

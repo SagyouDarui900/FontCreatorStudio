@@ -40,6 +40,11 @@ export function useCanvasEraser({
   const [eraserSize, setEraserSize] = useState<number>(36);
   const [eraserMode, setEraserMode] = useState<'stroke' | 'cut' | 'node'>('stroke');
   const [eraserStraightMode, setEraserStraightMode] = useState<boolean>(false);
+  // True while the in-progress cut drag is straight (toggle ON, or Shift held
+  // during the drag). The preview in CanvasSvgStage reads this so its line
+  // caps match what pointerup will commit. It is a state (not just the ref)
+  // so the stage re-renders when the drag switches between straight/freehand.
+  const [isEraserStraightDrag, setIsEraserStraightDrag] = useState<boolean>(false);
 
   const isErasingRef = useRef<boolean>(false);
   const erasedAnyInSessionRef = useRef<boolean>(false);
@@ -61,6 +66,7 @@ export function useCanvasEraser({
     lastErasePosRef.current = null;
     eraserStartPosRef.current = null;
     eraserStraightSessionRef.current = false;
+    setIsEraserStraightDrag(false);
     activeEraserSvgDRef.current = '';
     if (activeEraserPathRef.current) {
       activeEraserPathRef.current.setAttribute('d', '');
@@ -90,6 +96,7 @@ export function useCanvasEraser({
       eraserStartPosRef.current = pos;
       eraserStraightSessionRef.current =
         eraserMode === 'cut' && (eraserStraightMode || Boolean(e.shiftKey));
+      setIsEraserStraightDrag(eraserStraightSessionRef.current);
       eraserStrokePointsRef.current = [pos];
       const eraseRadius = Math.max(2, eraserSize / 2);
 
@@ -149,6 +156,11 @@ export function useCanvasEraser({
       if (eraserMode === 'cut') {
         const shiftHeld = Boolean(e?.shiftKey);
         const isStraight = eraserStraightMode || shiftHeld;
+        // Keep the preview state in step with the session ref, but only
+        // re-render when the drag actually switches straight/freehand.
+        if (eraserStraightSessionRef.current !== isStraight) {
+          setIsEraserStraightDrag(isStraight);
+        }
         eraserStraightSessionRef.current = isStraight;
 
         if (isStraight) {
@@ -234,13 +246,18 @@ export function useCanvasEraser({
         }
       } catch {}
 
-      const usedStraight =
-        eraserStraightSessionRef.current || eraserStraightMode || Boolean(e?.shiftKey);
+      // M3: whether the cut was straight is decided only by what the drag
+      // recorded (the session ref, set on every pointermove, and the toggle).
+      // The Shift state at pointerup must not take part: pressing Shift only
+      // at release must not turn a freehand cut straight, and releasing Shift
+      // just before release must not turn a straight drag freehand.
+      const usedStraight = eraserStraightSessionRef.current || eraserStraightMode;
 
       isErasingRef.current = false;
       lastErasePosRef.current = null;
       eraserStartPosRef.current = null;
       eraserStraightSessionRef.current = false;
+      setIsEraserStraightDrag(false);
       activeEraserSvgDRef.current = '';
       if (activeEraserPathRef.current) {
         activeEraserPathRef.current.setAttribute('d', '');
@@ -259,10 +276,17 @@ export function useCanvasEraser({
             rawPts[rawPts.length - 1].x - rawPts[0].x,
             rawPts[rawPts.length - 1].y - rawPts[0].y
           ) >= 1;
+        // M3: a 'butt' cap only applies to a 2-point stroke (see
+        // vectorBoolean.ts: a flat cut rect is built only for exactly 2
+        // points; 3+ points fall back to round capsules). A straight cut can
+        // still hold 3+ points when the toggle was switched on mid-drag, so
+        // collapse such a stroke to [start, end] before cutting.
         const pts =
           rawPts.length === 1
             ? [rawPts[0], { x: rawPts[0].x + 0.1, y: rawPts[0].y + 0.1 }]
-            : rawPts;
+            : usedStraight && hasDragSegment && rawPts.length > 2
+              ? [rawPts[0], rawPts[rawPts.length - 1]]
+              : rawPts;
         const capStyle = usedStraight && hasDragSegment ? 'butt' : 'round';
         const currentContours = contoursRef.current || [];
         const updated = subtractEraserStrokeFromContours(currentContours, pts, eraseRadius, capStyle);
@@ -347,6 +371,7 @@ export function useCanvasEraser({
     setEraserMode,
     eraserStraightMode,
     setEraserStraightMode,
+    isEraserStraightDrag,
     isErasingRef,
     lastErasePosRef,
     eraserStrokePointsRef,
