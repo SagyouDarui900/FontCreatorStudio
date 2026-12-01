@@ -824,38 +824,24 @@ export function adjustContoursWeight(contours: PathContour[], delta: number): Pa
 }
 
 
-/**
- * Transform contours according to placement position (Hen, Tsukuri, Kanmuri, Ashi, etc.)
- *
- * `placement === 'auto'` resolves through `defaultCategory`. When the category
- * does not identify one of hen / tsukuri / kanmuri / ashi / tare / nyo / kamae
- * (for example 'other', 'stroke', 'geometric', 'kana', 'basic', 'all', or an
- * absent value), the placement defaults to 'hen' (left side) instead of
- * returning the contours unchanged at full size.
- *
- * The placed contours never extend below `options.baselineY` (default 800):
- * each placement target box is clamped so its bottom edge is at most the
- * baseline, and the contours are scaled to fit the clamped box.
- *
- * The target boxes are defined for a 1000 UPM em and are scaled by
- * `options.unitsPerEm / 1000` (default 1000), so the same relative position
- * and size hold for other units-per-em values.
- */
-export function transformContoursForPlacement(
-  contours: PathContour[],
-  placement: RadicalPlacement,
-  defaultCategory?: string,
-  options?: PlacementTransformOptions
-): PathContour[] {
-  if (!contours || contours.length === 0 || placement === 'original') {
-    return contours;
-  }
-  // 'full' is not a RadicalPlacement value; treat it as 'original' so a
-  // stale caller can never scale full-size contours by accident.
-  if ((placement as string) === 'full') {
-    return contours;
-  }
+export interface RadicalPlacementTargetBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
+/**
+ * Target box for a radical placement, defined for a 1000 UPM em (M20).
+ * This is the pre-clamp box: transformContoursForPlacement additionally
+ * clamps the box height so the placed contours never extend below the
+ * baseline. The radical studio shows these boxes as its placement
+ * guides, so the two must stay in sync (see RADICAL_PLACEMENT_GUIDE_BOXES).
+ */
+export function getRadicalPlacementTargetBox(
+  placement: RadicalPlacement,
+  defaultCategory?: string
+): RadicalPlacementTargetBox {
   // Resolve 'auto' placement using defaultCategory if provided
   let effectivePlacement: string = placement;
   if (placement === 'auto') {
@@ -864,14 +850,6 @@ export function transformContoursForPlacement(
         ? defaultCategory
         : 'hen';
   }
-
-  const bbox = getContoursBoundingBox(contours);
-  if (bbox.width <= 0 || bbox.height <= 0) return contours;
-
-  const baselineY =
-    options?.baselineY !== undefined && Number.isFinite(options.baselineY)
-      ? options.baselineY
-      : SCREEN_BASELINE_Y;
 
   let targetX = 80;
   let targetY = 160;
@@ -894,7 +872,7 @@ export function transformContoursForPlacement(
       targetH = 660;
       break;
     case 'kanmuri':
-      // Top side: width ~800, height ~320, Y ~140
+      // Top side: width ~800, height ~300, Y ~140
       targetX = 100;
       targetY = 140;
       targetW = 800;
@@ -943,6 +921,55 @@ export function transformContoursForPlacement(
       targetH = 660;
       break;
   }
+
+  return { x: targetX, y: targetY, w: targetW, h: targetH };
+}
+
+/**
+ * Transform contours according to placement position (Hen, Tsukuri, Kanmuri, Ashi, etc.)
+ *
+ * `placement === 'auto'` resolves through `defaultCategory`. When the category
+ * does not identify one of hen / tsukuri / kanmuri / ashi / tare / nyo / kamae
+ * (for example 'other', 'stroke', 'geometric', 'kana', 'basic', 'all', or an
+ * absent value), the placement defaults to 'hen' (left side) instead of
+ * returning the contours unchanged at full size.
+ *
+ * The placed contours never extend below `options.baselineY` (default 800):
+ * each placement target box is clamped so its bottom edge is at most the
+ * baseline, and the contours are scaled to fit the clamped box.
+ *
+ * The target boxes are defined for a 1000 UPM em and are scaled by
+ * `options.unitsPerEm / 1000` (default 1000), so the same relative position
+ * and size hold for other units-per-em values.
+ */
+export function transformContoursForPlacement(
+  contours: PathContour[],
+  placement: RadicalPlacement,
+  defaultCategory?: string,
+  options?: PlacementTransformOptions
+): PathContour[] {
+  if (!contours || contours.length === 0 || placement === 'original') {
+    return contours;
+  }
+  // 'full' is not a RadicalPlacement value; treat it as 'original' so a
+  // stale caller can never scale full-size contours by accident.
+  if ((placement as string) === 'full') {
+    return contours;
+  }
+
+  const bbox = getContoursBoundingBox(contours);
+  if (bbox.width <= 0 || bbox.height <= 0) return contours;
+
+  const baselineY =
+    options?.baselineY !== undefined && Number.isFinite(options.baselineY)
+      ? options.baselineY
+      : SCREEN_BASELINE_Y;
+
+  const targetBox = getRadicalPlacementTargetBox(placement, defaultCategory);
+  let targetX = targetBox.x;
+  let targetY = targetBox.y;
+  let targetW = targetBox.w;
+  let targetH = targetBox.h;
 
   // Target boxes are defined for a 1000 UPM em. Scale them to the
   // project's units per em so placement lands at the same relative

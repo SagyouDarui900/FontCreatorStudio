@@ -24,7 +24,34 @@ import {
   groupContoursForRendering,
 } from '../../utils/path';
 import { resolveBaselineY } from '../../utils/font';
+import { DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
 import { computeTraceCharMetrics } from '../canvas/traceCharMetrics';
+
+/**
+ * The studio canvas is a fixed 1000x1000 EM box, while font metrics are
+ * in the project's UPM. Convert a UPM-space Y to studio space (M19):
+ * baselineY * 1000 / upm. UPM 1000 leaves the value unchanged.
+ */
+export function convertUpmYToStudioSpace(y: number, unitsPerEm?: number): number {
+  const upm =
+    typeof unitsPerEm === 'number' && Number.isFinite(unitsPerEm) && unitsPerEm > 0
+      ? unitsPerEm
+      : 1000;
+  return Math.round((y * 1000) / upm);
+}
+
+/**
+ * Placement guide boxes shown in the studio (M20). These must match the
+ * target boxes in transformContoursForPlacement
+ * (src/utils/path/transform.ts): a part is fitted into the box of its
+ * placement when inserted into a glyph.
+ */
+export const RADICAL_PLACEMENT_GUIDE_BOXES = {
+  hen: { x: 80, y: 160, w: 380, h: 660 },
+  tsukuri: { x: 450, y: 160, w: 490, h: 660 },
+  kanmuri: { x: 100, y: 140, w: 800, h: 300 },
+  ashi: { x: 100, y: 520, w: 800, h: 340 },
+} as const;
 
 export interface RadicalCanvasAreaProps {
   canvasContainerRef: React.RefObject<HTMLDivElement | null>;
@@ -67,6 +94,8 @@ export interface RadicalCanvasAreaProps {
   setZoom: React.Dispatch<React.SetStateAction<number>>;
   resetView: () => void;
   showGrid: boolean;
+  /** Grid interval in studio space; the main canvas gridSize (M22). */
+  gridSize?: number;
   showMetrics: boolean;
   showKanjiGuides: boolean;
   showNineBoxes: boolean;
@@ -140,6 +169,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
   setZoom,
   resetView,
   showGrid,
+  gridSize,
   showMetrics,
   showKanjiGuides,
   showNineBoxes,
@@ -173,7 +203,20 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
 }) => {
   // Screen baseline follows the project ascender so the position shown
   // here matches the exported glyph position (compile uses ascender).
-  const baselineY = resolveBaselineY(project.metadata?.ascender, project.metadata?.unitsPerEm);
+  // The studio canvas is a fixed 1000x1000 EM box, so the UPM-space
+  // baseline is converted to studio space (M19); at UPM 1000 the value
+  // is unchanged.
+  const baselineY = convertUpmYToStudioSpace(
+    resolveBaselineY(project.metadata?.ascender, project.metadata?.unitsPerEm),
+    project.metadata?.unitsPerEm
+  );
+
+  // Grid interval in studio space (M22); falls back to 50 when unset
+  // or invalid so the grid loop below can never run away.
+  const effectiveGridSize =
+    typeof gridSize === 'number' && Number.isFinite(gridSize) && gridSize > 0
+      ? gridSize
+      : DEFAULT_GRID_SIZE;
 
   const getSelectedNodeType = (): NodeType | null => {
     if (!activePart || !selectedContourId || !selectedNodeId) return null;
@@ -549,11 +592,11 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  strokeWidth={2}
  />
 
- {/* Grid Lines */}
+ {/* Grid Lines (M22): interval follows the main canvas gridSize */}
  {showGrid && (
  <g opacity={isLight ? 0.35 : 0.25}>
- {Array.from({ length: 19 }).map((_, i) => {
- const pos = (i + 1) * 50;
+ {Array.from({ length: Math.max(0, Math.ceil(1000 / effectiveGridSize) - 1) }).map((_, i) => {
+ const pos = (i + 1) * effectiveGridSize;
  return (
  <React.Fragment key={pos}>
  <line
@@ -593,65 +636,65 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  <g opacity={0.7}>
  {/* Hen Guide Box (Left 46%) */}
  <rect
- x={40}
- y={40}
- width={420}
- height={920}
+ x={RADICAL_PLACEMENT_GUIDE_BOXES.hen.x}
+ y={RADICAL_PLACEMENT_GUIDE_BOXES.hen.y}
+ width={RADICAL_PLACEMENT_GUIDE_BOXES.hen.w}
+ height={RADICAL_PLACEMENT_GUIDE_BOXES.hen.h}
  fill="#10b981"
  fillOpacity={0.03}
  stroke="#10b981"
  strokeWidth={1.5}
  strokeDasharray="5 5"
  />
- <text x={50} y={80} fill="#10b981" fontSize={26} fontWeight="bold" opacity={0.6}>
+ <text x={90} y={200} fill="#10b981" fontSize={26} fontWeight="bold" opacity={0.6}>
  偏 (HEN)
  </text>
 
  {/* Tsukuri Guide Box (Right 46%) */}
  <rect
- x={540}
- y={40}
- width={420}
- height={920}
+ x={RADICAL_PLACEMENT_GUIDE_BOXES.tsukuri.x}
+ y={RADICAL_PLACEMENT_GUIDE_BOXES.tsukuri.y}
+ width={RADICAL_PLACEMENT_GUIDE_BOXES.tsukuri.w}
+ height={RADICAL_PLACEMENT_GUIDE_BOXES.tsukuri.h}
  fill="#3b82f6"
  fillOpacity={0.03}
  stroke="#3b82f6"
  strokeWidth={1.5}
  strokeDasharray="5 5"
  />
- <text x={550} y={80} fill="#3b82f6" fontSize={26} fontWeight="bold" opacity={0.6}>
+ <text x={460} y={200} fill="#3b82f6" fontSize={26} fontWeight="bold" opacity={0.6}>
  旁 (TSUKURI)
  </text>
 
  {/* Kanmuri Guide Box (Top 36%) */}
  <rect
- x={40}
- y={40}
- width={920}
- height={340}
+ x={RADICAL_PLACEMENT_GUIDE_BOXES.kanmuri.x}
+ y={RADICAL_PLACEMENT_GUIDE_BOXES.kanmuri.y}
+ width={RADICAL_PLACEMENT_GUIDE_BOXES.kanmuri.w}
+ height={RADICAL_PLACEMENT_GUIDE_BOXES.kanmuri.h}
  fill="#f59e0b"
  fillOpacity={0.02}
  stroke="#f59e0b"
  strokeWidth={1.5}
  strokeDasharray="4 6"
  />
- <text x={840} y={80} fill="#f59e0b" fontSize={26} fontWeight="bold" opacity={0.6}>
+ <text x={840} y={180} fill="#f59e0b" fontSize={26} fontWeight="bold" opacity={0.6}>
  冠
  </text>
 
  {/* Ashi Guide Box (Bottom 36%) */}
  <rect
- x={40}
- y={620}
- width={920}
- height={340}
+ x={RADICAL_PLACEMENT_GUIDE_BOXES.ashi.x}
+ y={RADICAL_PLACEMENT_GUIDE_BOXES.ashi.y}
+ width={RADICAL_PLACEMENT_GUIDE_BOXES.ashi.w}
+ height={RADICAL_PLACEMENT_GUIDE_BOXES.ashi.h}
  fill="#ec4899"
  fillOpacity={0.02}
  stroke="#ec4899"
  strokeWidth={1.5}
  strokeDasharray="4 6"
  />
- <text x={840} y={660} fill="#ec4899" fontSize={26} fontWeight="bold" opacity={0.6}>
+ <text x={840} y={560} fill="#ec4899" fontSize={26} fontWeight="bold" opacity={0.6}>
  脚
  </text>
 

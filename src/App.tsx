@@ -1058,6 +1058,8 @@ function AppMain({
         onChangeSmoothStrength={handleChangeSmoothStrength}
         onChangeSmoothPreserveCorners={handleChangeSmoothPreserveCorners}
         onChangeAutoUnionBrush={handleChangeAutoUnionBrush}
+        gridSettings={gridSettings}
+        onChangeGridSettings={setGridSettings}
         onRequestNewProject={handleRequestNewProject}
       />
 

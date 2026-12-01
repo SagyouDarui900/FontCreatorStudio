@@ -34,14 +34,28 @@ export function usePointerMetricsDrag({
 }: UsePointerMetricsDragOptions) {
   const hasCommittedMetricHistoryRef = useRef<boolean>(false);
 
-  // Hit-test and start dragging LSB or RSB line on pointer down
+  // Hit-test and start dragging LSB or RSB line on pointer down.
+  // The LSB/Adv lines are drawn from verticalTopY to verticalBottomY
+  // (MetricsGuidesLayer): verticalTopY is always 0 (ascenderY resolves
+  // to 0, see resolveCanvasMetrics), and verticalBottomY is at least the
+  // UPM. The hook only knows the UPM, not the descender, so the lower
+  // bound allows a 25% UPM margin below the EM box for deep descenders.
+  // Pointer-downs far above or below the drawn lines no longer start a
+  // metric drag (M18).
   const handleMetricsPointerDown = useCallback(
     (pos: Point, e: React.PointerEvent<SVGSVGElement>): boolean => {
       const isTouch = e.pointerType === 'touch';
       const metricHitDist = isTouch ? Math.max(30 / zoom, 26) : 18 / zoom;
-      const isMetricDragAllowed = !lockGuidelines && !isDrawingTool && (toolMode === 'select' || toolMode === 'ruler');
+      // Ruler mode is excluded here (M18): the dispatcher calls this
+      // before the ruler handler, so a click near an LSB/Adv line in
+      // ruler mode used to drag the metric instead of starting a
+      // measurement. Metrics are still draggable in select mode.
+      const isMetricDragAllowed = !lockGuidelines && !isDrawingTool && toolMode === 'select';
+      const metricTopY = -metricHitDist;
+      const metricBottomY = upm + Math.round(upm * 0.25);
+      const isWithinLineYRange = pos.y >= metricTopY && pos.y <= metricBottomY;
 
-      if (isMetricDragAllowed) {
+      if (isMetricDragAllowed && isWithinLineYRange) {
         if (Math.abs(pos.x - lsb) <= metricHitDist) {
           hasCommittedMetricHistoryRef.current = false;
           setDraggingMetric('lsb');
@@ -55,6 +69,7 @@ export function usePointerMetricsDrag({
       } else if (
         lockGuidelines &&
         toolMode === 'select' &&
+        isWithinLineYRange &&
         (Math.abs(pos.x - lsb) <= metricHitDist || Math.abs(pos.x - advanceWidth) <= metricHitDist)
       ) {
         showCanvasToast('ガイド・文字幅線はロックされています', 'ヘッダーの鍵アイコンでロック解除できます');
@@ -62,7 +77,7 @@ export function usePointerMetricsDrag({
 
       return false;
     },
-    [zoom, lsb, advanceWidth, lockGuidelines, isDrawingTool, toolMode, setDraggingMetric, showCanvasToast]
+    [zoom, lsb, advanceWidth, lockGuidelines, isDrawingTool, toolMode, upm, setDraggingMetric, showCanvasToast]
   );
 
   // Update LSB or RSB position while dragging
