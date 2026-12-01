@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { useBrushDrawing } from './useBrushDrawing';
-import { PathContour } from '../types';
+import { PathContour, CustomGuideline, GridSettings } from '../types';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -12,10 +12,12 @@ function BrushHarness({
   store,
   zoom,
   autoUnionBrush = true,
+  options,
 }: {
   store: { current: any };
   zoom: number;
   autoUnionBrush?: boolean;
+  options?: { customGuidelines?: CustomGuideline[]; gridSettings?: GridSettings };
 }) {
   const [contours, setContours] = React.useState<PathContour[]>([]);
   const contoursRef = React.useRef<PathContour[]>(contours);
@@ -30,6 +32,8 @@ function BrushHarness({
     smoothingIntensity: 50,
     zoom,
     autoUnionBrush,
+    customGuidelines: options?.customGuidelines,
+    gridSettings: options?.gridSettings,
     screenToCanvas: (x, y) => ({ x, y }),
     contoursRef,
     onChangeContours: (next) => setContours(next as PathContour[]),
@@ -40,13 +44,17 @@ function BrushHarness({
   return null;
 }
 
-function renderBrush(zoom: number, autoUnionBrush: boolean = true) {
+function renderBrush(
+  zoom: number,
+  autoUnionBrush: boolean = true,
+  options?: { customGuidelines?: CustomGuideline[]; gridSettings?: GridSettings }
+) {
   const store: { current: any; contours?: PathContour[] } = { current: null };
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   act(() => {
-    root.render(<BrushHarness store={store} zoom={zoom} autoUnionBrush={autoUnionBrush} />);
+    root.render(<BrushHarness store={store} zoom={zoom} autoUnionBrush={autoUnionBrush} options={options} />);
   });
   const cleanup = () => {
     act(() => {
@@ -469,6 +477,95 @@ describe('useBrushDrawing (M11 autoUnionBrush)', () => {
       expect(store.contours![0]).toBe(first);
     } finally {
       cleanup();
+    }
+  });
+});
+
+describe('useBrushDrawing (M11: straight-line guide snap)', () => {
+  const guideSettings: GridSettings = {
+    showGrid: true,
+    gridSize: 100,
+    snapToGrid: false,
+    snapToGuides: true,
+    showMetrics: false,
+  };
+  const hGuide = (position: number, id = 'g1'): CustomGuideline => ({ id, type: 'h', position });
+
+  const drawStraight = (store: { current: any }, toX: number, toY: number, extra: Record<string, unknown> = {}) => {
+    act(() => {
+      store.current.handleBrushPointerDown(
+        fakePointerEvent({ clientX: 100, clientY: 100, timeStamp: 1000 }),
+        { x: 100, y: 100 }
+      );
+    });
+    act(() => {
+      store.current.handleBrushPointerMove(
+        fakePointerEvent({ clientX: toX, clientY: toY, timeStamp: 1016, shiftKey: true, ...extra })
+      );
+    });
+    const pts = store.current.brushStrokePointsRef.current as { x: number; y: number }[];
+    return pts[pts.length - 1];
+  };
+
+  it('snaps the straight end to the nearest guide', () => {
+    // End lands at (400, 100); guides at 97 (diff 3) and 104 (diff 4):
+    // the nearest (97) wins, not the last in range.
+    const { store, cleanup } = renderBrush(1, true, {
+      customGuidelines: [hGuide(97, 'g1'), hGuide(104, 'g2')],
+      gridSettings: guideSettings,
+    });
+    try {
+      const end = drawStraight(store, 400, 100);
+      expect(end.y).toBeCloseTo(97, 0);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('does not snap when snapToGuides is OFF', () => {
+    const { store, cleanup } = renderBrush(1, true, {
+      customGuidelines: [hGuide(104)],
+      gridSettings: { ...guideSettings, snapToGuides: false },
+    });
+    try {
+      const end = drawStraight(store, 400, 100);
+      expect(end.y).toBeCloseTo(100, 0);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('Alt disables the straight-line guide snap', () => {
+    const { store, cleanup } = renderBrush(1, true, {
+      customGuidelines: [hGuide(104)],
+      gridSettings: guideSettings,
+    });
+    try {
+      const end = drawStraight(store, 400, 100, { altKey: true });
+      expect(end.y).toBeCloseTo(100, 0);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('uses the zoom-dependent threshold: a 4-unit gap snaps at zoom 1 but not at zoom 4', () => {
+    const atZoom1 = renderBrush(1, true, {
+      customGuidelines: [hGuide(104)],
+      gridSettings: guideSettings,
+    });
+    try {
+      expect(drawStraight(atZoom1.store, 400, 100).y).toBeCloseTo(104, 0);
+    } finally {
+      atZoom1.cleanup();
+    }
+    const atZoom4 = renderBrush(4, true, {
+      customGuidelines: [hGuide(104)],
+      gridSettings: guideSettings,
+    });
+    try {
+      expect(drawStraight(atZoom4.store, 400, 100).y).toBeCloseTo(100, 0);
+    } finally {
+      atZoom4.cleanup();
     }
   });
 });

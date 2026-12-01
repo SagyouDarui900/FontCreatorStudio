@@ -456,6 +456,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     activePenPreset,
     brushStraightMode,
     customGuidelines,
+    gridSettings,
     screenToCanvas,
     contoursRef,
     onChangeContours,

@@ -1,10 +1,103 @@
 import { PathContour, Point, SnapGuideLine, GridSettings } from '../../types';
 import { MetricsTargets, CustomGuideTarget, SnapMovementResult, SnapPointResult } from './types';
 import { projectPointOntoLine } from './math';
-import { getHorizontalSnapTargets, getVerticalSnapTargets } from './targets';
+import { buildContourBBoxCache, getHorizontalSnapTargets, getVerticalSnapTargets } from './targets';
 
 function getNearestCenterAlignedGrid(pos: number, step: number, centerOrigin: number): number {
   return Math.round((pos - centerOrigin) / step) * step + centerOrigin;
+}
+
+/**
+ * L13: snap radius in font units for a zoom level. The old
+ * `Math.max(7, Math.round(12 / zoom))` widened the on-screen radius at
+ * high zoom (14 screen px at zoom 2, 21 at zoom 3). The radius is now
+ * `Math.round(12 / zoom)` as-is, so it stays close to 12 screen px; the
+ * floor of 1 only keeps the threshold from reaching 0 at extreme zoom.
+ */
+export function getSnapThreshold(zoom: number): number {
+  const z = zoom && zoom > 0 ? zoom : 1;
+  return Math.max(1, Math.round(12 / z));
+}
+
+/** L6: guide snapping is OFF unless explicitly enabled. An absent
+ * `gridSettings` therefore means OFF, matching the `GridSettings`
+ * comment "Undefined means OFF". */
+function isGuideSnapEnabled(gridSettings?: GridSettings): boolean {
+  return gridSettings?.snapToGuides === true;
+}
+
+/**
+ * M2: grid snapping only applies to grid lines that are actually drawn.
+ * `showGrid` OFF means no visible grid lines, so there is nothing to
+ * snap to. The `snapToGrid` setting itself is left untouched.
+ */
+function isGridSnapEnabled(gridSettings?: GridSettings): boolean {
+  return gridSettings?.snapToGrid === true && gridSettings?.showGrid === true;
+}
+
+type SnapTarget = ReturnType<typeof getHorizontalSnapTargets>[number];
+
+/**
+ * M10: one comparison rule for both snap functions. A candidate's score
+ * is its distance minus a priority bonus (0.3 per priority point, the
+ * factor `snapContourMovement` already used). A smaller score wins; an
+ * exact score tie keeps the earlier target, so the higher-priority lines
+ * listed first (baseline, LSB) win ties instead of the last-added
+ * custom guide winning through `<=`.
+ */
+function targetScore(diff: number, targetPriority: number, sourcePriority = 0, extraBonus = 0): number {
+  return diff - (targetPriority + sourcePriority + extraBonus) * 0.3;
+}
+
+/**
+ * M10 (grid vs guide): the grid wins only when it is strictly closer
+ * than the guide candidate; on a tie the guide wins. Both snap
+ * functions use this rule.
+ */
+function gridBeatsGuide(
+  gridDiff: number | null,
+  guideDiff: number | null
+): boolean {
+  return gridDiff !== null && (guideDiff === null || gridDiff < guideDiff);
+}
+
+interface DiagonalCandidate {
+  guide: CustomGuideTarget;
+  projected: Point;
+  distance: number;
+}
+
+function findBestDiagonalGuide(
+  point: Point,
+  customGuides: CustomGuideTarget[],
+  threshold: number
+): DiagonalCandidate | null {
+  let best: DiagonalCandidate | null = null;
+  for (const guide of customGuides) {
+    if (guide.type === 'diagonal' && guide.p1) {
+      const { projected, distance } = projectPointOntoLine(point, guide.p1, guide.p2, guide.angle);
+      if (distance <= threshold && (best === null || distance < best.distance)) {
+        best = { guide, projected, distance };
+      }
+    }
+  }
+  return best;
+}
+
+function diagonalSnapGuide(candidate: DiagonalCandidate, idPrefix = 'snap-diag'): SnapGuideLine {
+  const { guide, projected } = candidate;
+  return {
+    id: `${idPrefix}-${guide.id}`,
+    type: 'diagonal',
+    position: 0,
+    targetName: guide.label || `斜めガイド (${Math.round(guide.angle ?? 0)}°)`,
+    targetType: 'custom',
+    color: guide.color || '#06b6d4',
+    snapPoint: { x: projected.x, y: projected.y },
+    p1: guide.p1,
+    p2: guide.p2,
+    angle: guide.angle,
+  };
 }
 
 /**
@@ -17,22 +110,25 @@ export function snapContourMovement(
   otherContours: PathContour[],
   metrics: MetricsTargets,
   customGuides: CustomGuideTarget[] = [],
-  threshold: number = 10,
+  threshold: number,
   activeContourNodes?: { x: number; y: number }[],
   gridSettings?: GridSettings
 ): SnapMovementResult {
-  const allowGuideSnap = gridSettings ? gridSettings.snapToGuides === true : true;
-  const allowGridSnap = gridSettings ? gridSettings.snapToGrid === true : false;
+  const allowGuideSnap = isGuideSnapEnabled(gridSettings);
+  const allowGridSnap = isGridSnapEnabled(gridSettings);
 
   // If both guide snap and grid snap are disabled, return raw movement with zero snapping
   if (!allowGuideSnap && !allowGridSnap) {
     return { dx: rawDx, dy: rawDy, activeGuides: [] };
   }
 
-  const hTargets = allowGuideSnap ? getHorizontalSnapTargets(metrics, otherContours, customGuides, gridSettings) : [];
-  const vTargets = allowGuideSnap ? getVerticalSnapTargets(metrics, otherContours, customGuides, gridSettings) : [];
-
-  const activeGuides: SnapGuideLine[] = [];
+  const bboxCache = buildContourBBoxCache(otherContours);
+  const hTargets = allowGuideSnap
+    ? getHorizontalSnapTargets(metrics, otherContours, customGuides, gridSettings, undefined, undefined, bboxCache)
+    : [];
+  const vTargets = allowGuideSnap
+    ? getVerticalSnapTargets(metrics, otherContours, customGuides, gridSettings, undefined, undefined, bboxCache)
+    : [];
 
   // Current tentative positions with raw delta
   const curMinX = initialBBox.minX + rawDx;
@@ -50,16 +146,15 @@ export function snapContourMovement(
     { pos: curCenterY, name: '中央', priority: 1 },
   ];
 
-  // Also include nodes if provided (up to 10 nodes to keep it fast)
+  // L15: all nodes of the moved contour are snap sources, not just the
+  // first 10. A node past the 10th can be the one closest to a target.
   if (activeContourNodes && activeContourNodes.length > 0) {
-    const sampledNodes = activeContourNodes.slice(0, 10);
-    for (const node of sampledNodes) {
+    for (const node of activeContourNodes) {
       ySources.push({ pos: node.y + rawDy, name: 'アンカー', priority: 2 });
     }
   }
 
-  let bestSnapY: { delta: number; target: typeof hTargets[0]; source: typeof ySources[0]; score: number } | null = null;
-  let minDiffY = threshold;
+  let bestSnapY: { delta: number; target: SnapTarget; source: typeof ySources[0]; score: number; diff: number } | null = null;
 
   for (const src of ySources) {
     for (const target of hTargets) {
@@ -67,9 +162,7 @@ export function snapContourMovement(
       if (diff <= threshold) {
         // Boost priority for baseline with bottom edge
         const isBaselineBottom = target.type === 'baseline' && src.name === '下端';
-        // Priority gives a slight bonus (up to 4px) to favor key metrics when difference is similar
-        const priorityBonus = (target.priority + src.priority + (isBaselineBottom ? 4 : 0)) * 0.3;
-        const score = diff - priorityBonus;
+        const score = targetScore(diff, target.priority, src.priority, isBaselineBottom ? 4 : 0);
 
         if (bestSnapY === null || score < bestSnapY.score) {
           bestSnapY = {
@@ -77,8 +170,8 @@ export function snapContourMovement(
             target,
             source: src,
             score,
+            diff,
           };
-          minDiffY = diff;
         }
       }
     }
@@ -87,8 +180,8 @@ export function snapContourMovement(
   // Check magnetic grid snap candidate
   const gridCenterOrigin = (metrics.upm ?? metrics.descender ?? 1000) / 2;
   let bestGridSnapY: { delta: number; nearestGridY: number; source: typeof ySources[0]; diff: number } | null = null;
-  if (gridSettings?.snapToGrid && gridSettings.gridSize > 1) {
-    const step = gridSettings.gridSize;
+  if (allowGridSnap && (gridSettings?.gridSize ?? 0) > 1) {
+    const step = gridSettings!.gridSize;
     for (const src of ySources) {
       const nearestGridY = getNearestCenterAlignedGrid(src.pos, step, gridCenterOrigin);
       const diff = Math.abs(src.pos - nearestGridY);
@@ -105,38 +198,15 @@ export function snapContourMovement(
     }
   }
 
-  // Determine whether guide snap or grid snap wins for Y
-  let finalDy = rawDy;
-  // If snapToGrid is enabled, grid snap is chosen if no guide snap, or if grid snap is closer
-  const useGridY = bestGridSnapY !== null && (bestSnapY === null || bestGridSnapY.diff < minDiffY - 1);
+  // Determine whether guide snap or grid snap wins for Y (M10: grid wins
+  // only when strictly closer; on a tie the guide wins).
+  const useGridY = gridBeatsGuide(bestGridSnapY?.diff ?? null, bestSnapY?.diff ?? null);
 
+  let finalDy = rawDy;
   if (useGridY && bestGridSnapY) {
     finalDy = rawDy + bestGridSnapY.delta;
-    activeGuides.push({
-      id: `snap-grid-h-${bestGridSnapY.nearestGridY}`,
-      type: 'h',
-      position: bestGridSnapY.nearestGridY,
-      targetName: `グリッド線 (Y: ${bestGridSnapY.nearestGridY}) [${bestGridSnapY.source.name}吸着]`,
-      targetType: 'grid',
-      color: '#10b981',
-      matchedSource: bestGridSnapY.source.name,
-      snapPoint: { x: curCenterX, y: bestGridSnapY.nearestGridY },
-    });
   } else if (bestSnapY) {
     finalDy = rawDy + bestSnapY.delta;
-    activeGuides.push({
-      id: `snap-h-${bestSnapY.target.type}-${bestSnapY.target.position}`,
-      type: 'h',
-      position: bestSnapY.target.position,
-      targetName: `${bestSnapY.target.name} [${bestSnapY.source.name}吸着]`,
-      targetType: bestSnapY.target.type,
-      color: bestSnapY.target.color,
-      matchedSource: bestSnapY.source.name,
-      snapPoint: {
-        x: curCenterX,
-        y: bestSnapY.target.position,
-      },
-    });
   }
 
   // --- Vertical Snapping (X-axis: LSB, etc.) ---
@@ -147,22 +217,19 @@ export function snapContourMovement(
   ];
 
   if (activeContourNodes && activeContourNodes.length > 0) {
-    const sampledNodes = activeContourNodes.slice(0, 10);
-    for (const node of sampledNodes) {
+    for (const node of activeContourNodes) {
       xSources.push({ pos: node.x + rawDx, name: 'アンカー', priority: 2 });
     }
   }
 
-  let bestSnapX: { delta: number; target: typeof vTargets[0]; source: typeof xSources[0]; score: number } | null = null;
-  let minDiffX = threshold;
+  let bestSnapX: { delta: number; target: SnapTarget; source: typeof xSources[0]; score: number; diff: number } | null = null;
 
   for (const src of xSources) {
     for (const target of vTargets) {
       const diff = Math.abs(src.pos - target.position);
       if (diff <= threshold) {
         const isLsbLeft = target.type === 'lsb' && src.name === '左端';
-        const priorityBonus = (target.priority + src.priority + (isLsbLeft ? 4 : 0)) * 0.3;
-        const score = diff - priorityBonus;
+        const score = targetScore(diff, target.priority, src.priority, isLsbLeft ? 4 : 0);
 
         if (bestSnapX === null || score < bestSnapX.score) {
           bestSnapX = {
@@ -170,8 +237,8 @@ export function snapContourMovement(
             target,
             source: src,
             score,
+            diff,
           };
-          minDiffX = diff;
         }
       }
     }
@@ -179,8 +246,8 @@ export function snapContourMovement(
 
   // Check magnetic grid snap candidate for X
   let bestGridSnapX: { delta: number; nearestGridX: number; source: typeof xSources[0]; diff: number } | null = null;
-  if (gridSettings?.snapToGrid && gridSettings.gridSize > 1) {
-    const step = gridSettings.gridSize;
+  if (allowGridSnap && (gridSettings?.gridSize ?? 0) > 1) {
+    const step = gridSettings!.gridSize;
     for (const src of xSources) {
       const nearestGridX = getNearestCenterAlignedGrid(src.pos, step, gridCenterOrigin);
       const diff = Math.abs(src.pos - nearestGridX);
@@ -197,36 +264,118 @@ export function snapContourMovement(
     }
   }
 
-  let finalDx = rawDx;
-  const useGridX = bestGridSnapX !== null && (bestSnapX === null || bestGridSnapX.diff < minDiffX - 1);
+  const useGridX = gridBeatsGuide(bestGridSnapX?.diff ?? null, bestSnapX?.diff ?? null);
 
+  let finalDx = rawDx;
   if (useGridX && bestGridSnapX) {
     finalDx = rawDx + bestGridSnapX.delta;
-    activeGuides.push({
-      id: `snap-grid-v-${bestGridSnapX.nearestGridX}`,
-      type: 'v',
-      position: bestGridSnapX.nearestGridX,
-      targetName: `グリッド線 (X: ${bestGridSnapX.nearestGridX}) [${bestGridSnapX.source.name}吸着]`,
-      targetType: 'grid',
-      color: '#10b981',
-      matchedSource: bestGridSnapX.source.name,
-      snapPoint: { x: bestGridSnapX.nearestGridX, y: curCenterY + (finalDy - rawDy) },
-    });
   } else if (bestSnapX) {
     finalDx = rawDx + bestSnapX.delta;
-    activeGuides.push({
-      id: `snap-v-${bestSnapX.target.type}-${bestSnapX.target.position}`,
-      type: 'v',
-      position: bestSnapX.target.position,
-      targetName: `${bestSnapX.target.name} [${bestSnapX.source.name}吸着]`,
-      targetType: bestSnapX.target.type,
-      color: bestSnapX.target.color,
-      matchedSource: bestSnapX.source.name,
-      snapPoint: {
-        x: bestSnapX.target.position,
-        y: curCenterY + (finalDy - rawDy),
-      },
-    });
+  }
+
+  // --- Diagonal Guidelines (M9) ---
+  // Like snapSinglePoint's projection snap, but applied as a movement
+  // delta: each moved source point (bbox corners/center and every node)
+  // is projected onto each diagonal guide, and the closest projection
+  // within the threshold is a candidate delta adjustment.
+  let diagonalCandidate: DiagonalCandidate | null = null;
+  let diagonalSource: Point | null = null;
+  if (allowGuideSnap) {
+    const movedPoints: Point[] = [
+      { x: curMinX, y: curMinY },
+      { x: curMaxX, y: curMaxY },
+      { x: curCenterX, y: curCenterY },
+    ];
+    if (activeContourNodes) {
+      for (const node of activeContourNodes) {
+        movedPoints.push({ x: node.x + rawDx, y: node.y + rawDy });
+      }
+    }
+    for (const point of movedPoints) {
+      const candidate = findBestDiagonalGuide(point, customGuides, threshold);
+      if (candidate && (diagonalCandidate === null || candidate.distance < diagonalCandidate.distance)) {
+        diagonalCandidate = candidate;
+        diagonalSource = point;
+      }
+    }
+  }
+
+  // H2/L7 (same rule as snapSinglePoint): the diagonal wins only when
+  // it is strictly closer than the snap distance actually applied on
+  // either axis (guide or grid winner). An axis that did not snap
+  // counts as threshold + 1, so an unopposed diagonal still wins.
+  const appliedDiffY = useGridY && bestGridSnapY
+    ? bestGridSnapY.diff
+    : bestSnapY
+      ? bestSnapY.diff
+      : threshold + 1;
+  const appliedDiffX = useGridX && bestGridSnapX
+    ? bestGridSnapX.diff
+    : bestSnapX
+      ? bestSnapX.diff
+      : threshold + 1;
+
+  const activeGuides: SnapGuideLine[] = [];
+  if (diagonalCandidate && diagonalSource && diagonalCandidate.distance < Math.min(appliedDiffX, appliedDiffY)) {
+    finalDx = rawDx + (diagonalCandidate.projected.x - diagonalSource.x);
+    finalDy = rawDy + (diagonalCandidate.projected.y - diagonalSource.y);
+    activeGuides.push(diagonalSnapGuide(diagonalCandidate));
+  } else {
+    if (useGridY && bestGridSnapY) {
+      activeGuides.push({
+        id: `snap-grid-h-${bestGridSnapY.nearestGridY}`,
+        type: 'h',
+        position: bestGridSnapY.nearestGridY,
+        targetName: `グリッド線 (Y: ${bestGridSnapY.nearestGridY}) [${bestGridSnapY.source.name}吸着]`,
+        targetType: 'grid',
+        color: '#10b981',
+        matchedSource: bestGridSnapY.source.name,
+        // L14: the marker X is the snapped center X, not the pre-snap one.
+        snapPoint: { x: curCenterX + (finalDx - rawDx), y: bestGridSnapY.nearestGridY },
+      });
+    } else if (bestSnapY) {
+      activeGuides.push({
+        id: `snap-h-${bestSnapY.target.type}-${bestSnapY.target.position}`,
+        type: 'h',
+        position: bestSnapY.target.position,
+        targetName: `${bestSnapY.target.name} [${bestSnapY.source.name}吸着]`,
+        targetType: bestSnapY.target.type,
+        color: bestSnapY.target.color,
+        matchedSource: bestSnapY.source.name,
+        // L14: the marker X is the snapped center X, not the pre-snap one.
+        snapPoint: {
+          x: curCenterX + (finalDx - rawDx),
+          y: bestSnapY.target.position,
+        },
+      });
+    }
+
+    if (useGridX && bestGridSnapX) {
+      activeGuides.push({
+        id: `snap-grid-v-${bestGridSnapX.nearestGridX}`,
+        type: 'v',
+        position: bestGridSnapX.nearestGridX,
+        targetName: `グリッド線 (X: ${bestGridSnapX.nearestGridX}) [${bestGridSnapX.source.name}吸着]`,
+        targetType: 'grid',
+        color: '#10b981',
+        matchedSource: bestGridSnapX.source.name,
+        snapPoint: { x: bestGridSnapX.nearestGridX, y: curCenterY + (finalDy - rawDy) },
+      });
+    } else if (bestSnapX) {
+      activeGuides.push({
+        id: `snap-v-${bestSnapX.target.type}-${bestSnapX.target.position}`,
+        type: 'v',
+        position: bestSnapX.target.position,
+        targetName: `${bestSnapX.target.name} [${bestSnapX.source.name}吸着]`,
+        targetType: bestSnapX.target.type,
+        color: bestSnapX.target.color,
+        matchedSource: bestSnapX.source.name,
+        snapPoint: {
+          x: bestSnapX.target.position,
+          y: curCenterY + (finalDy - rawDy),
+        },
+      });
+    }
   }
 
   return {
@@ -244,47 +393,52 @@ export function snapSinglePoint(
   otherContours: PathContour[],
   metrics: MetricsTargets,
   customGuides: CustomGuideTarget[] = [],
-  threshold: number = 8,
+  threshold: number,
   gridSettings?: GridSettings,
   currentContourNodes?: { id?: string; x: number; y: number }[],
   excludeNodeId?: string
 ): SnapPointResult {
-  const allowGuideSnap = gridSettings ? gridSettings.snapToGuides === true : true;
-  const allowGridSnap = gridSettings ? gridSettings.snapToGrid === true : false;
+  const allowGuideSnap = isGuideSnapEnabled(gridSettings);
+  const allowGridSnap = isGridSnapEnabled(gridSettings);
 
   // If both guide snap and grid snap are disabled, return raw point directly with zero snapping
   if (!allowGuideSnap && !allowGridSnap) {
     return { point: { x: Math.round(rawPos.x), y: Math.round(rawPos.y) }, activeGuides: [] };
   }
 
+  const bboxCache = buildContourBBoxCache(otherContours);
   const hTargets = allowGuideSnap
-    ? getHorizontalSnapTargets(metrics, otherContours, customGuides, gridSettings, currentContourNodes, excludeNodeId)
+    ? getHorizontalSnapTargets(metrics, otherContours, customGuides, gridSettings, currentContourNodes, excludeNodeId, bboxCache)
     : [];
   const vTargets = allowGuideSnap
-    ? getVerticalSnapTargets(metrics, otherContours, customGuides, gridSettings, currentContourNodes, excludeNodeId)
+    ? getVerticalSnapTargets(metrics, otherContours, customGuides, gridSettings, currentContourNodes, excludeNodeId, bboxCache)
     : [];
 
-  const activeGuides: SnapGuideLine[] = [];
-
-  // Y axis snap
+  // Y axis snap — M10: pick by score (distance minus priority bonus),
+  // not by distance alone, so the priority design in targets.ts applies.
   let snappedY = rawPos.y;
-  let bestTargetY: typeof hTargets[0] | null = null;
-  let minDiffY = threshold;
+  let bestTargetY: SnapTarget | null = null;
+  let bestGuideDiffY: number | null = null;
+  let bestScoreY = Number.POSITIVE_INFINITY;
 
   for (const target of hTargets) {
     const diff = Math.abs(rawPos.y - target.position);
-    if (diff <= minDiffY) {
-      minDiffY = diff;
-      bestTargetY = target;
+    if (diff <= threshold) {
+      const score = targetScore(diff, target.priority);
+      if (score < bestScoreY) {
+        bestTargetY = target;
+        bestGuideDiffY = diff;
+        bestScoreY = score;
+      }
     }
   }
 
   // Evaluate grid snap for Y
   const gridCenterOrigin = (metrics.upm ?? metrics.descender ?? 1000) / 2;
   let gridSnapY: number | null = null;
-  let gridDiffY = threshold + 1;
-  if (gridSettings?.snapToGrid && gridSettings.gridSize > 1) {
-    const step = gridSettings.gridSize;
+  let gridDiffY: number | null = null;
+  if (allowGridSnap && (gridSettings?.gridSize ?? 0) > 1) {
+    const step = gridSettings!.gridSize;
     const nearestGridY = getNearestCenterAlignedGrid(rawPos.y, step, gridCenterOrigin);
     const diff = Math.abs(rawPos.y - nearestGridY);
     if (diff <= threshold) {
@@ -293,51 +447,44 @@ export function snapSinglePoint(
     }
   }
 
-  // If snapToGrid is active, grid snap wins if it's closer than the nearest guide, or if guide is absent
-  const useGridY = gridSnapY !== null && (bestTargetY === null || gridDiffY < minDiffY);
+  // M10: grid wins only when strictly closer than the guide; on a tie
+  // the guide wins.
+  const useGridY = gridBeatsGuide(gridDiffY, bestGuideDiffY);
 
   if (useGridY && gridSnapY !== null) {
     snappedY = gridSnapY;
-    activeGuides.push({
-      id: `snap-pt-grid-h-${gridSnapY}`,
-      type: 'h',
-      position: gridSnapY,
-      targetName: `グリッド線 (Y: ${gridSnapY})`,
-      targetType: 'grid',
-      color: '#10b981',
-      snapPoint: { x: rawPos.x, y: gridSnapY },
-    });
   } else if (bestTargetY) {
     snappedY = bestTargetY.position;
-    activeGuides.push({
-      id: `snap-pt-h-${bestTargetY.type}-${bestTargetY.position}`,
-      type: 'h',
-      position: bestTargetY.position,
-      targetName: bestTargetY.name,
-      targetType: bestTargetY.type,
-      color: bestTargetY.color,
-      snapPoint: { x: rawPos.x, y: bestTargetY.position },
-    });
   }
+  const appliedDiffY = useGridY && gridDiffY !== null
+    ? gridDiffY
+    : bestTargetY && bestGuideDiffY !== null
+      ? bestGuideDiffY
+      : threshold + 1;
 
   // X axis snap
   let snappedX = rawPos.x;
-  let bestTargetX: typeof vTargets[0] | null = null;
-  let minDiffX = threshold;
+  let bestTargetX: SnapTarget | null = null;
+  let bestGuideDiffX: number | null = null;
+  let bestScoreX = Number.POSITIVE_INFINITY;
 
   for (const target of vTargets) {
     const diff = Math.abs(rawPos.x - target.position);
-    if (diff <= minDiffX) {
-      minDiffX = diff;
-      bestTargetX = target;
+    if (diff <= threshold) {
+      const score = targetScore(diff, target.priority);
+      if (score < bestScoreX) {
+        bestTargetX = target;
+        bestGuideDiffX = diff;
+        bestScoreX = score;
+      }
     }
   }
 
   // Evaluate grid snap for X
   let gridSnapX: number | null = null;
-  let gridDiffX = threshold + 1;
-  if (gridSettings?.snapToGrid && gridSettings.gridSize > 1) {
-    const step = gridSettings.gridSize;
+  let gridDiffX: number | null = null;
+  if (allowGridSnap && (gridSettings?.gridSize ?? 0) > 1) {
+    const step = gridSettings!.gridSize;
     const nearestGridX = getNearestCenterAlignedGrid(rawPos.x, step, gridCenterOrigin);
     const diff = Math.abs(rawPos.x - nearestGridX);
     if (diff <= threshold) {
@@ -346,69 +493,79 @@ export function snapSinglePoint(
     }
   }
 
-  // If snapToGrid is active, grid snap wins if it's closer than the nearest guide, or if guide is absent
-  const useGridX = gridSnapX !== null && (bestTargetX === null || gridDiffX < minDiffX);
+  const useGridX = gridBeatsGuide(gridDiffX, bestGuideDiffX);
 
   if (useGridX && gridSnapX !== null) {
     snappedX = gridSnapX;
-    activeGuides.push({
-      id: `snap-pt-grid-v-${gridSnapX}`,
-      type: 'v',
-      position: gridSnapX,
-      targetName: `グリッド線 (X: ${gridSnapX})`,
-      targetType: 'grid',
-      color: '#10b981',
-      snapPoint: { x: gridSnapX, y: snappedY },
-    });
   } else if (bestTargetX) {
     snappedX = bestTargetX.position;
-    activeGuides.push({
-      id: `snap-pt-v-${bestTargetX.type}-${bestTargetX.position}`,
-      type: 'v',
-      position: bestTargetX.position,
-      targetName: bestTargetX.name,
-      targetType: bestTargetX.type,
-      color: bestTargetX.color,
-      snapPoint: { x: bestTargetX.position, y: snappedY },
-    });
   }
+  const appliedDiffX = useGridX && gridDiffX !== null
+    ? gridDiffX
+    : bestTargetX && bestGuideDiffX !== null
+      ? bestGuideDiffX
+      : threshold + 1;
 
   // Diagonal Guidelines snap evaluation
+  let diagonalCandidate: DiagonalCandidate | null = null;
   if (allowGuideSnap) {
-    let bestDiagGuide: CustomGuideTarget | null = null;
-    let minDiagDist = threshold;
-    let bestDiagProj: Point | null = null;
+    diagonalCandidate = findBestDiagonalGuide(rawPos, customGuides, threshold);
+  }
 
-    for (const guide of customGuides) {
-      if (guide.type === 'diagonal' && guide.p1) {
-        const { projected, distance } = projectPointOntoLine(rawPos, guide.p1, guide.p2, guide.angle);
-        if (distance <= minDiagDist) {
-          minDiagDist = distance;
-          bestDiagGuide = guide;
-          bestDiagProj = projected;
-        }
-      }
+  const activeGuides: SnapGuideLine[] = [];
+  // H2/L7: the diagonal wins only when it is strictly closer than the
+  // snap distance actually applied on either axis (guide or grid
+  // winner). A single-axis snap is no longer unconditionally discarded,
+  // and a grid win is no longer ignored in the comparison.
+  if (diagonalCandidate && diagonalCandidate.distance < Math.min(appliedDiffX, appliedDiffY)) {
+    snappedX = diagonalCandidate.projected.x;
+    snappedY = diagonalCandidate.projected.y;
+    activeGuides.push(diagonalSnapGuide(diagonalCandidate, 'snap-pt-diag'));
+  } else {
+    if (useGridY && gridSnapY !== null) {
+      activeGuides.push({
+        id: `snap-pt-grid-h-${gridSnapY}`,
+        type: 'h',
+        position: gridSnapY,
+        targetName: `グリッド線 (Y: ${gridSnapY})`,
+        targetType: 'grid',
+        color: '#10b981',
+        // L14: the marker uses the snapped X, symmetric with the V guide.
+        snapPoint: { x: snappedX, y: gridSnapY },
+      });
+    } else if (bestTargetY) {
+      activeGuides.push({
+        id: `snap-pt-h-${bestTargetY.type}-${bestTargetY.position}`,
+        type: 'h',
+        position: bestTargetY.position,
+        targetName: bestTargetY.name,
+        targetType: bestTargetY.type,
+        color: bestTargetY.color,
+        // L14: the marker uses the snapped X, symmetric with the V guide.
+        snapPoint: { x: snappedX, y: bestTargetY.position },
+      });
     }
 
-    if (bestDiagGuide && bestDiagProj) {
-      const hasBothHV = (bestTargetX !== null || (useGridX && gridSnapX !== null)) && 
-                        (bestTargetY !== null || (useGridY && gridSnapY !== null));
-      if (!hasBothHV || minDiagDist < Math.min(minDiffX, minDiffY)) {
-        snappedX = bestDiagProj.x;
-        snappedY = bestDiagProj.y;
-        activeGuides.push({
-          id: `snap-pt-diag-${bestDiagGuide.id}`,
-          type: 'diagonal',
-          position: 0,
-          targetName: bestDiagGuide.label || `斜めガイド (${Math.round(bestDiagGuide.angle ?? 0)}°)`,
-          targetType: 'custom',
-          color: bestDiagGuide.color || '#06b6d4',
-          snapPoint: { x: snappedX, y: snappedY },
-          p1: bestDiagGuide.p1,
-          p2: bestDiagGuide.p2,
-          angle: bestDiagGuide.angle,
-        });
-      }
+    if (useGridX && gridSnapX !== null) {
+      activeGuides.push({
+        id: `snap-pt-grid-v-${gridSnapX}`,
+        type: 'v',
+        position: gridSnapX,
+        targetName: `グリッド線 (X: ${gridSnapX})`,
+        targetType: 'grid',
+        color: '#10b981',
+        snapPoint: { x: gridSnapX, y: snappedY },
+      });
+    } else if (bestTargetX) {
+      activeGuides.push({
+        id: `snap-pt-v-${bestTargetX.type}-${bestTargetX.position}`,
+        type: 'v',
+        position: bestTargetX.position,
+        targetName: bestTargetX.name,
+        targetType: bestTargetX.type,
+        color: bestTargetX.color,
+        snapPoint: { x: bestTargetX.position, y: snappedY },
+      });
     }
   }
 

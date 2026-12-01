@@ -10,7 +10,7 @@ import {
 } from '../types';
 import { generateId } from '../utils/path/id';
 import { toggleNodeType, insertNodeOnContourAtPoint, splitCubicBezier } from '../utils/path/stroke';
-import { snapSinglePoint } from '../utils/snap';
+import { snapSinglePoint, getSnapThreshold } from '../utils/snap';
 import { getLiveViewport } from '../components/canvas/viewportStore';
 
 export interface NodeDragSession {
@@ -536,7 +536,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
         const activeContour = currentContours.find((c) => c.id === activeContourId);
         const currentContourNodes = activeContour ? activeContour.nodes : undefined;
         const liveZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
-        const snapThreshold = Math.max(7, Math.round(12 / liveZoom));
+        const snapThreshold = getSnapThreshold(liveZoom);
         const snapResult = snapSinglePoint(
           pos,
           otherContours,

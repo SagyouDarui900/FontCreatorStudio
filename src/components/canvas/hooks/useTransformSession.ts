@@ -8,7 +8,7 @@ import {
   SnapMetrics,
 } from '../../../types';
 import { getContoursBoundingBox } from '../../../utils/path';
-import { snapContourMovement, snapSinglePoint } from '../../../utils/snap';
+import { snapContourMovement, snapSinglePoint, getSnapThreshold } from '../../../utils/snap';
 
 export type TransformHandleType =
   | 'move'
@@ -146,7 +146,7 @@ export function useTransformSession({
 
         if (!e.altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
           const otherContours = currentContours.filter((c) => !activeTargetIds.includes(c.id));
-          const snapThreshold = Math.max(7, Math.round(12 / zoom));
+          const snapThreshold = getSnapThreshold(zoom);
           const allInitialNodes = precomputedNodes || initialContours.flatMap((c) => c.nodes);
           const snapResult = snapContourMovement(
             initialBBox,
@@ -274,7 +274,7 @@ export function useTransformSession({
 
       if (!e.altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
         const otherContours = currentContours.filter((c) => !activeTargetIds.includes(c.id));
-        const snapThreshold = Math.max(7, Math.round(12 / zoom));
+        const snapThreshold = getSnapThreshold(zoom);
         const snapResult = snapSinglePoint(
           pos,
           otherContours,
