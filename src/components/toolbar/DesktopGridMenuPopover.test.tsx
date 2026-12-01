@@ -101,4 +101,45 @@ describe('DesktopGridMenuPopover guide snap toggle', () => {
     });
     host.remove();
   });
+
+  it('shows the kana frame as ON when showKanaFrame is unset (L20c)', () => {
+    const onSet = vi.fn<(updater: React.SetStateAction<GridSettings>) => void>();
+    const settings: GridSettings = { ...BASE_SETTINGS, showKanaFrame: undefined };
+    const { host, root } = renderPopover(settings, onSet);
+
+    const button = Array.from(document.body.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('仮名枠')
+    ) as HTMLButtonElement | undefined;
+    expect(button).toBeDefined();
+    expect(button?.textContent).toContain('ON');
+
+    act(() => {
+      button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const updater = onSet.mock.calls[0][0] as (prev: GridSettings) => GridSettings;
+    expect(updater(settings).showKanaFrame).toBe(false);
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
+
+  it('disables the center-axis toggle while metrics are off (L20b)', () => {
+    const onSet = vi.fn<(updater: React.SetStateAction<GridSettings>) => void>();
+    const settings: GridSettings = { ...BASE_SETTINGS, showMetrics: false };
+    const { host, root } = renderPopover(settings, onSet);
+
+    const button = Array.from(document.body.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('中心線')
+    ) as HTMLButtonElement | undefined;
+    expect(button).toBeDefined();
+    expect(button?.disabled).toBe(true);
+    expect(button?.textContent).toContain('無効');
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
 });

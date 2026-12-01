@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
+import { isGridPurposePresetActive, stepGridSize } from '../../utils/gridGuideHelpers';
 import { createPortal } from 'react-dom';
 import { Grid, X } from 'lucide-react';
 import { GridSettings } from '../../types';
@@ -85,12 +86,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
         </div>
         <div className="grid grid-cols-2 gap-1">
           {GRID_PURPOSE_PRESETS.map((preset) => {
-            const active =
-              (gridSettings.japaneseGuide || 'cross') === preset.settings.japaneseGuide &&
-              (gridSettings.verticalGuide || 'none') === preset.settings.verticalGuide &&
-              (gridSettings.showBodyFrame !== false) === preset.settings.showBodyFrame &&
-              !!gridSettings.showKanaFrame === preset.settings.showKanaFrame &&
-              gridSettings.showMetrics === preset.settings.showMetrics;
+            const active = isGridPurposePresetActive(gridSettings, preset.settings);
             return (
               <button
                 key={preset.id}
@@ -165,6 +161,37 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
         <span className="text-[10px] font-mono">{gridSettings.snapToGuides === true ? 'ON' : 'OFF'}</span>
       </button>
 
+      {/* L20b: metrics / ruler display toggles (previously only in the
+          header toolbar and the mobile sheet). */}
+      <div className="grid grid-cols-2 gap-1.5 mb-3">
+        <button
+          type="button"
+          onClick={() => setGridSettings((s) => ({ ...s, showMetrics: !s.showMetrics }))}
+          className={`p-1.5 rounded-lg border text-xs font-bold flex items-center justify-between cursor-pointer ${
+            gridSettings.showMetrics
+              ? 'bg-emerald-600 text-white border-emerald-600'
+              : 'bg-stone-50 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-400'
+          }`}
+        >
+          <span>メトリクス表示</span>
+          <span className="text-[10px] font-mono">{gridSettings.showMetrics ? 'ON' : 'OFF'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            setGridSettings((s) => ({ ...s, showRulers: s.showRulers === false ? true : false }))
+          }
+          className={`p-1.5 rounded-lg border text-xs font-bold flex items-center justify-between cursor-pointer ${
+            gridSettings.showRulers !== false
+              ? 'bg-emerald-600 text-white border-emerald-600'
+              : 'bg-stone-50 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-400'
+          }`}
+        >
+          <span>目盛定規</span>
+          <span className="text-[10px] font-mono">{gridSettings.showRulers !== false ? 'ON' : 'OFF'}</span>
+        </button>
+      </div>
+
       {/* Grid Size Adjustment Slider */}
       <div className="space-y-2 p-2 rounded-xl bg-stone-50/80 dark:bg-stone-900/60 border border-stone-200 dark:border-stone-800 mb-2.5">
         <div className="flex items-center justify-between">
@@ -175,11 +202,10 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
             <button
               type="button"
               onClick={() =>
-                setGridSettings((prev) => {
-                  const current = prev.gridSize || DEFAULT_GRID_SIZE;
-                  const step = current > 100 ? 10 : current <= 20 ? 2 : 5;
-                  return { ...prev, gridSize: Math.max(5, current - step) };
-                })
+                setGridSettings((prev) => ({
+                  ...prev,
+                  gridSize: stepGridSize(prev.gridSize || DEFAULT_GRID_SIZE, 'down'),
+                }))
               }
               className="w-8 h-8 rounded flex items-center justify-center border border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-800 text-sm font-bold leading-none select-none cursor-pointer"
               title="縮小 (-)"
@@ -212,16 +238,15 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
                 }}
                 className="w-14 sm:w-12 min-w-[3rem] text-center font-mono font-bold text-emerald-700 dark:text-emerald-300 text-xs bg-transparent focus:outline-hidden"
               />
-              <span className="text-[9px] font-mono text-stone-500 font-bold">px</span>
+              <span className="text-[9px] font-mono text-stone-500 font-bold">unit</span>
             </div>
             <button
               type="button"
               onClick={() =>
-                setGridSettings((prev) => {
-                  const current = prev.gridSize || DEFAULT_GRID_SIZE;
-                  const step = current >= 100 ? 10 : current < 20 ? 2 : 5;
-                  return { ...prev, gridSize: Math.min(250, current + step) };
-                })
+                setGridSettings((prev) => ({
+                  ...prev,
+                  gridSize: stepGridSize(prev.gridSize || DEFAULT_GRID_SIZE, 'up'),
+                }))
               }
               className="w-8 h-8 rounded flex items-center justify-center border border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-800 text-sm font-bold leading-none select-none cursor-pointer"
               title="拡大 (+)"
@@ -308,7 +333,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
             {[
               { label: '極薄', val: 15 },
               { label: '淡め', val: 25 },
-              { label: '標準', val: 35 },
+              { label: '標準', val: 30 },
               { label: 'くっきり', val: 60 },
             ].map((p) => (
               <button
@@ -416,15 +441,20 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
         </button>
         <button
           type="button"
-          onClick={() => setGridSettings((prev) => ({ ...prev, showKanaFrame: !prev.showKanaFrame }))}
+          onClick={() =>
+            setGridSettings((prev) => ({
+              ...prev,
+              showKanaFrame: prev.showKanaFrame === false ? true : false,
+            }))
+          }
           className={`py-1 px-1 rounded text-[10px] font-bold border text-center cursor-pointer ${
-            gridSettings.showKanaFrame
+            gridSettings.showKanaFrame !== false
               ? 'bg-amber-100 dark:bg-amber-950 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200'
               : 'bg-stone-50 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-500'
           }`}
           title="仮名字面枠 78% (780x780)"
         >
-          仮名枠 {gridSettings.showKanaFrame ? 'ON' : 'OFF'}
+          仮名枠 {gridSettings.showKanaFrame !== false ? 'ON' : 'OFF'}
         </button>
         <button
           type="button"
@@ -434,14 +464,26 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
               showVerticalCenter: prev.showVerticalCenter === false ? true : false,
             }))
           }
+          disabled={gridSettings.showMetrics === false}
           className={`py-1 px-1 rounded text-[10px] font-bold border text-center cursor-pointer ${
-            gridSettings.showVerticalCenter !== false
+            gridSettings.showMetrics === false
+              ? 'bg-stone-100 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-400 opacity-60 cursor-not-allowed'
+              : gridSettings.showVerticalCenter !== false
               ? 'bg-purple-100 dark:bg-purple-950 border-purple-300 dark:border-purple-700 text-purple-900 dark:text-purple-200'
               : 'bg-stone-50 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-500'
           }`}
-          title="左右中心線 (X=500)"
+          title={
+            gridSettings.showMetrics === false
+              ? 'メトリクス表示がOFFのため無効です（左右中心線はメトリクスガイド内に描かれます）'
+              : '左右中心線 (X=500)'
+          }
         >
-          中心線 {gridSettings.showVerticalCenter !== false ? 'ON' : 'OFF'}
+          中心線{' '}
+          {gridSettings.showMetrics === false
+            ? '無効'
+            : gridSettings.showVerticalCenter !== false
+            ? 'ON'
+            : 'OFF'}
         </button>
       </div>
 
