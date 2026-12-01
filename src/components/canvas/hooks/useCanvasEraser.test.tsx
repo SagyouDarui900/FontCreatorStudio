@@ -31,6 +31,7 @@ function EraserHarness({ store }: { store: { current: any } }) {
   const [selectedContourIds, setSelectedContourIds] = React.useState<string[]>(['c1']);
   const [selectedContourId, setSelectedContourId] = React.useState<string | null>('c1');
   const [selectedNodeId, setSelectedNodeId] = React.useState<string | null>('n2');
+  const toastMock = React.useRef(vi.fn());
   const api = useCanvasEraser({
     toolMode: 'eraser',
     contours,
@@ -38,7 +39,7 @@ function EraserHarness({ store }: { store: { current: any } }) {
     onChangeContours: (next) => setContours(next as PathContour[]),
     onCommitHistory: vi.fn(),
     onUndo: vi.fn(),
-    showCanvasToast: vi.fn(),
+    showCanvasToast: toastMock.current,
     selectedContourIds,
     selectedContourId,
     selectedNodeId,
@@ -51,6 +52,7 @@ function EraserHarness({ store }: { store: { current: any } }) {
   (store as any).selectedContourIds = selectedContourIds;
   (store as any).selectedContourId = selectedContourId;
   (store as any).selectedNodeId = selectedNodeId;
+  (store as any).showCanvasToast = toastMock.current;
   return null;
 }
 
@@ -203,6 +205,169 @@ describe('useCanvasEraser (Round 3, M12)', () => {
         store.current.handleEraserPointerUp(fakePointerEvent({ shiftKey: true }));
       });
       expect((store as any).contours.length).toBe(2);
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+describe('useCanvasEraser straight cut (M3, L1)', () => {
+  it('pressing Shift only at pointerup does not turn a freehand cut into a straight cut', () => {
+    const { store, cleanup } = renderEraser();
+    try {
+      act(() => {
+        store.current.setEraserMode('cut');
+        store.current.setEraserStraightMode(false);
+        store.current.setEraserSize(8);
+      });
+      act(() => {
+        store.current.handleEraserPointerDown({ x: 90, y: 150 }, fakePointerEvent());
+      });
+      act(() => {
+        store.current.handleEraserPointerMove({ x: 140, y: 160 }, fakePointerEvent());
+      });
+      act(() => {
+        store.current.handleEraserPointerMove({ x: 210, y: 150 }, fakePointerEvent());
+      });
+      // Freehand drag: 3+ points recorded.
+      expect(store.current.eraserStrokePointsRef.current.length).toBeGreaterThan(2);
+      act(() => {
+        store.current.handleEraserPointerUp(fakePointerEvent({ shiftKey: true }));
+      });
+      // The cut happened (the rect is split) but as a freehand cut.
+      expect((store as any).contours.length).toBe(2);
+      expect((store as any).showCanvasToast).toHaveBeenCalledWith('パスを削り・分割しました');
+      expect((store as any).showCanvasToast).not.toHaveBeenCalledWith(
+        '直線でパスを切断・削り取りました'
+      );
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('releasing Shift just before pointerup keeps a straight Shift drag straight', () => {
+    const { store, cleanup } = renderEraser();
+    try {
+      act(() => {
+        store.current.setEraserMode('cut');
+        store.current.setEraserStraightMode(false);
+        store.current.setEraserSize(8);
+      });
+      act(() => {
+        store.current.handleEraserPointerDown({ x: 150, y: 90 }, fakePointerEvent({ shiftKey: true }));
+      });
+      act(() => {
+        store.current.handleEraserPointerMove({ x: 156, y: 210 }, fakePointerEvent({ shiftKey: true }));
+      });
+      // Snapped to a vertical straight drag: only [start, end] recorded.
+      expect(store.current.eraserStrokePointsRef.current).toEqual([
+        { x: 150, y: 90 },
+        { x: 150, y: 210 },
+      ]);
+      // Release Shift without moving the pointer, then release the pointer.
+      act(() => {
+        store.current.handleEraserPointerUp(fakePointerEvent({ shiftKey: false }));
+      });
+      expect((store as any).contours.length).toBe(2);
+      expect((store as any).showCanvasToast).toHaveBeenCalledWith(
+        '直線でパスを切断・削り取りました'
+      );
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('a straight cut committed from 3+ freehand points collapses to [start, end]', () => {
+    const { store, cleanup } = renderEraser();
+    try {
+      act(() => {
+        store.current.setEraserMode('cut');
+        store.current.setEraserStraightMode(false);
+        store.current.setEraserSize(8);
+      });
+      act(() => {
+        store.current.handleEraserPointerDown({ x: 150, y: 90 }, fakePointerEvent());
+      });
+      act(() => {
+        store.current.handleEraserPointerMove({ x: 250, y: 150 }, fakePointerEvent());
+      });
+      act(() => {
+        store.current.handleEraserPointerMove({ x: 150, y: 210 }, fakePointerEvent());
+      });
+      expect(store.current.eraserStrokePointsRef.current.length).toBe(3);
+      // Turn the straight toggle on mid-drag without moving the pointer.
+      act(() => {
+        store.current.setEraserStraightMode(true);
+      });
+      act(() => {
+        store.current.handleEraserPointerUp(fakePointerEvent());
+      });
+      expect((store as any).showCanvasToast).toHaveBeenCalledWith(
+        '直線でパスを切断・削り取りました'
+      );
+      // Collapsed [start, end] is the vertical x=150 line, splitting the
+      // rect into 2. The uncollapsed freehand path would carve through the
+      // right side and leave 3 pieces (top-right and bottom-right corners).
+      expect((store as any).contours.length).toBe(2);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('reports a straight drag while Shift is held and freehand once Shift is released', () => {
+    const { store, cleanup } = renderEraser();
+    try {
+      act(() => {
+        store.current.setEraserMode('cut');
+        store.current.setEraserStraightMode(false);
+        store.current.setEraserSize(8);
+      });
+      act(() => {
+        store.current.handleEraserPointerDown({ x: 150, y: 90 }, fakePointerEvent({ shiftKey: true }));
+      });
+      expect(store.current.isEraserStraightDrag).toBe(true);
+      act(() => {
+        store.current.handleEraserPointerMove({ x: 150, y: 210 }, fakePointerEvent({ shiftKey: true }));
+      });
+      expect(store.current.isEraserStraightDrag).toBe(true);
+      // Release Shift and keep dragging: the drag becomes freehand.
+      act(() => {
+        store.current.handleEraserPointerMove({ x: 160, y: 220 }, fakePointerEvent({ shiftKey: false }));
+      });
+      expect(store.current.isEraserStraightDrag).toBe(false);
+      act(() => {
+        store.current.handleEraserPointerUp(fakePointerEvent());
+      });
+      expect(store.current.isEraserStraightDrag).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('reports a straight drag when the toggle is on from pointerdown', () => {
+    const { store, cleanup } = renderEraser();
+    try {
+      act(() => {
+        store.current.setEraserMode('cut');
+        store.current.setEraserStraightMode(true);
+        store.current.setEraserSize(8);
+      });
+      expect(store.current.isEraserStraightDrag).toBe(false);
+      act(() => {
+        store.current.handleEraserPointerDown({ x: 90, y: 120 }, fakePointerEvent());
+      });
+      expect(store.current.isEraserStraightDrag).toBe(true);
+      act(() => {
+        store.current.handleEraserPointerMove({ x: 210, y: 180 }, fakePointerEvent());
+      });
+      expect(store.current.isEraserStraightDrag).toBe(true);
+      act(() => {
+        store.current.handleEraserPointerUp(fakePointerEvent());
+      });
+      expect(store.current.isEraserStraightDrag).toBe(false);
+      expect((store as any).showCanvasToast).toHaveBeenCalledWith(
+        '直線でパスを切断・削り取りました'
+      );
     } finally {
       cleanup();
     }

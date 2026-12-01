@@ -595,6 +595,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setEraserMode,
     eraserStraightMode,
     setEraserStraightMode,
+    isEraserStraightDrag,
     isErasingRef,
     lastErasePosRef,
     eraserStrokePointsRef,
@@ -1680,6 +1681,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           showNodes={showNodes}
           eraserMode={eraserMode}
           eraserStraightMode={eraserStraightMode}
+          isEraserStraightDrag={isEraserStraightDrag}
           nodeStyle={nodeStyle}
           startNodeOrHandleDrag={startNodeOrHandleDrag}
           handleToggleNodeType={handleToggleNodeType}
