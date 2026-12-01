@@ -172,6 +172,7 @@ export interface UseCanvasPointerDispatcherOptions {
   draggingGuidelineId: string | null;
   setDraggingGuidelineId: (id: string | null) => void;
   updateDraggingGuideline: (pos: Point) => boolean;
+  finishDraggingGuideline?: () => boolean;
 
   isDraggingTrace: boolean;
   isResizingTrace: boolean;
@@ -285,6 +286,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     draggingGuidelineId,
     setDraggingGuidelineId,
     updateDraggingGuideline,
+    finishDraggingGuideline,
     handleTracePointerMove,
     handleTraceAdjustPointerDown,
     resetTraceDragState,
@@ -532,6 +534,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     draggingGuidelineId,
     setDraggingGuidelineId,
     updateDraggingGuideline,
+    finishDraggingGuideline,
   });
 
   const handlePointerDown = useCallback((e: React.PointerEvent<SVGSVGElement>) => {

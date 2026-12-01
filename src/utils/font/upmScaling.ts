@@ -1,4 +1,5 @@
 import {
+  CustomGuideline,
   FontMetadata,
   GlyphData,
   IvsGlyphVariant,
@@ -16,7 +17,11 @@ import {
  * lineGap, typo* and win*), glyph advanceWidth / lsb / contour coordinates
  * (including vectorContoursBackup), IVS variant glyphs, kerning amounts,
  * OpenType vertical metrics, custom kerning amounts and the palt/vpal
- * lists. Not scaled, because they are not font-unit quantities: code
+ * lists. Custom guidelines and the grid size are scaled separately
+ * (scaleCustomGuidelinesForUpm / scaleGridSizeForUpm): both are
+ * font-unit quantities, but guidelines live in per-project localStorage
+ * and gridSize in the app-level grid settings, not in the project.
+ * Not scaled, because they are not font-unit quantities: code
  * points (ligature / substitution targets), mojikumi table values (em
  * ratios), pixel grid sizes, trace settings and weight/width classes.
  */
@@ -152,6 +157,40 @@ export function scaleIvsVariantForUpm(variant: IvsGlyphVariant, ratio: number, o
     glyph: scaleGlyphForUpm(variant.glyph, ratio, oldUpm),
     updatedAt: Date.now(),
   };
+}
+
+/**
+ * Scale custom guidelines for a UPM change (H1). Positions and diagonal
+ * endpoints are font-unit quantities, so they scale with the same ratio
+ * as the glyphs. The diagonal angle is unchanged by uniform scaling.
+ * The `position` of a diagonal guide is a dummy 0 (see CustomGuideline)
+ * and is left as-is.
+ */
+export function scaleCustomGuidelinesForUpm(
+  guides: CustomGuideline[],
+  ratio: number
+): CustomGuideline[] {
+  return guides.map((g) => {
+    if (g.type === 'diagonal') {
+      return {
+        ...g,
+        p1: g.p1 ? { x: Math.round(g.p1.x * ratio), y: Math.round(g.p1.y * ratio) } : g.p1,
+        p2: g.p2 ? { x: Math.round(g.p2.x * ratio), y: Math.round(g.p2.y * ratio) } : g.p2,
+      };
+    }
+    return { ...g, position: Math.round(g.position * ratio) };
+  });
+}
+
+/**
+ * Scale the grid size for a UPM change (M5). gridSize is an absolute
+ * font-unit value, so without scaling the EM square would hold twice as
+ * many cells after UPM 1000 -> 2048. Clamped to the same 5..250 range
+ * the grid-size inputs accept.
+ */
+export function scaleGridSizeForUpm(gridSize: number, ratio: number): number {
+  if (!Number.isFinite(gridSize) || !Number.isFinite(ratio)) return gridSize;
+  return Math.max(5, Math.min(250, Math.round(gridSize * ratio)));
 }
 
 /** Scale a kerning map (values are font-unit offsets). */

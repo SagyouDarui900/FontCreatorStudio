@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
+  CustomGuideline,
   FontProject,
   GlyphData,
   PathContour,
@@ -37,6 +38,14 @@ import { ModalProvider, useModalContext } from './contexts/ModalContext';
 import { ProjectProvider, useProjectContext } from './contexts/ProjectContext';
 import { STORAGE_KEYS, getStorageItem, setStorageItem } from './utils/storageKeys';
 import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from './utils/gridDefaults';
+import {
+  loadCustomGuidelines,
+  saveCustomGuidelines,
+} from './utils/customGuidelinesStore';
+import {
+  scaleCustomGuidelinesForUpm,
+  scaleGridSizeForUpm,
+} from './utils/font/upmScaling';
 import { contoursHaveFiniteCoordinates } from './utils/path';
 import { AppModalsHost } from './components/modals/AppModalsHost';
 import { toStoredTraceSettings, areStoredTraceSettingsEqual } from './utils/traceSettings';
@@ -344,6 +353,42 @@ function AppMain({
       // ignore storage quota / private mode failures
     }
   }, [gridSettings]);
+
+  // H1: custom guidelines are owned here, per project, and persisted to
+  // localStorage under a per-project key (see customGuidelinesStore).
+  // They are NOT part of the FontProject: JSON backup / IndexedDB
+  // auto-save / LocalStorage project copies do not include them.
+  // The list is swapped during render when the project id changes
+  // (React's adjust-state-during-render pattern), so the save effect
+  // below always writes the newly loaded project's own list, never the
+  // previous project's list under the new id.
+  const [customGuidelines, setCustomGuidelines] = useState<CustomGuideline[]>(() =>
+    loadCustomGuidelines(project.id)
+  );
+  const [guidelinesProjectId, setGuidelinesProjectId] = useState(project.id);
+  if (guidelinesProjectId !== project.id) {
+    setGuidelinesProjectId(project.id);
+    setCustomGuidelines(loadCustomGuidelines(project.id));
+  }
+
+  useEffect(() => {
+    saveCustomGuidelines(project.id, customGuidelines);
+  }, [project.id, customGuidelines]);
+
+  // H1/M5: scale the guidelines and the grid size when a UPM change
+  // scales the glyphs. Called from FontInfoModal only when its
+  // "scale glyphs on resize" path runs, so guides stay aligned with
+  // the glyphs; when glyph scaling is off, guides and gridSize are
+  // left alone for the same reason.
+  const handleUpmScaled = useCallback((oldUpm: number, newUpm: number) => {
+    if (!oldUpm || !newUpm || oldUpm === newUpm) return;
+    const ratio = newUpm / oldUpm;
+    setCustomGuidelines((prev) => scaleCustomGuidelinesForUpm(prev, ratio));
+    setGridSettings((prev) => ({
+      ...prev,
+      gridSize: scaleGridSizeForUpm(prev.gridSize ?? DEFAULT_GRID_SIZE, ratio),
+    }));
+  }, []);
 
   // Quick profile for handwriting-optimized settings
   const handleApplyHandwritingPreset = useCallback(() => {
@@ -846,6 +891,8 @@ function AppMain({
               activeChar={selectedChar}
               gridSettings={gridSettings}
               onChangeGridSettings={setGridSettings}
+              customGuidelines={customGuidelines}
+              onChangeCustomGuidelines={setCustomGuidelines}
               overlaySettings={overlaySettings}
               theme={theme}
               project={project}
@@ -975,6 +1022,7 @@ function AppMain({
         commitHistory={commitHistory}
         commitBatchHistory={commitBatchHistory}
         commitProjectHistory={commitProjectHistory}
+        onUpmScaled={handleUpmScaled}
         activeIvsKey={activeIvsKey}
         onSelectIvsVariant={handleSelectIvsVariant}
         traceSettings={traceSettings}

@@ -125,15 +125,18 @@ export const CustomGuidelinesLayer: React.FC<CustomGuidelinesLayerProps> = React
                   className="transition-colors"
                 />
 
-                {/* Angle badge & quick delete badge */}
+                {/* Angle badge & quick delete badge.
+                    L4: the badge also shows the diagonal's origin (p1)
+                    coordinates, like the H/V badges show their position.
+                    There is still no angle editor (out of scope). */}
                 <g
                   transform={`translate(${diag.originX}, ${diag.originY})`}
                   className="pointer-events-auto"
                 >
                   <rect
-                    x={-28 / zoom}
+                    x={-48 / zoom}
                     y={-18 / zoom}
-                    width={56 / zoom}
+                    width={96 / zoom}
                     height={16 / zoom}
                     rx={3 / zoom}
                     fill={isGuideEraserActive && isHovered ? '#ef4444' : '#0f172a'}
@@ -151,13 +154,15 @@ export const CustomGuidelinesLayer: React.FC<CustomGuidelinesLayerProps> = React
                     textAnchor="middle"
                     className="select-none pointer-events-none"
                   >
-                    {isGuideEraserActive && isHovered ? '削除' : `${diag.angleDeg}°`}
+                    {isGuideEraserActive && isHovered
+                      ? '削除'
+                      : `${diag.angleDeg}° (${Math.round(diag.originX)}, ${Math.round(diag.originY)})`}
                   </text>
 
                   {/* Individual delete 'x' button when hovered and not in mass eraser mode */}
                   {canInteract && isHovered && !isGuideEraserActive && onDeleteGuide && (
                     <g
-                      transform={`translate(${34 / zoom}, ${-10 / zoom})`}
+                      transform={`translate(${54 / zoom}, ${-10 / zoom})`}
                       className="cursor-pointer"
                       onClick={(e) => {
                         e.stopPropagation();
@@ -222,8 +227,11 @@ export const CustomGuidelinesLayer: React.FC<CustomGuidelinesLayerProps> = React
                     strokeDasharray={`${5 / zoom} ${3 / zoom}`}
                     className="transition-colors"
                   />
-                  {/* Label badge */}
-                  <g transform={`translate(${-50}, ${guide.position})`}>
+                  {/* Label badge.
+                      L5: the offset is /zoom so the badge stays the same
+                      screen distance from the line at any zoom (the badge
+                      size itself was already /zoom). */}
+                  <g transform={`translate(${-50 / zoom}, ${guide.position})`}>
                     <rect
                       x={-5 / zoom}
                       y={-14 / zoom}
@@ -304,8 +312,8 @@ export const CustomGuidelinesLayer: React.FC<CustomGuidelinesLayerProps> = React
                     strokeDasharray={`${5 / zoom} ${3 / zoom}`}
                     className="transition-colors"
                   />
-                  {/* Label badge */}
-                  <g transform={`translate(${guide.position}, ${-20})`}>
+                  {/* Label badge. L5: the offset is /zoom, as above. */}
+                  <g transform={`translate(${guide.position}, ${-20 / zoom})`}>
                     <rect
                       x={-24 / zoom}
                       y={-14 / zoom}

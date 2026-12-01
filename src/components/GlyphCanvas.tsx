@@ -112,6 +112,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   selectedUnicode,
   gridSettings,
   onChangeGridSettings,
+  customGuidelines: customGuidelinesProp,
+  onChangeCustomGuidelines,
   activeChar,
   onCommitHistory,
   onDiscardLastHistory,
@@ -362,31 +364,9 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   const [activeSnapGuides, setActiveSnapGuides] = useState<SnapGuideLine[]>([]);
   const isShapeTool = isShapeToolMode(toolMode);
 
-  // Custom Guidelines Hook
-  const {
-    customGuidelines,
-    setCustomGuidelines,
-    lockGuidelines,
-    setLockGuidelines,
-    draggingGuidelineId,
-    setDraggingGuidelineId,
-    newGuidelineType,
-    setNewGuidelineType,
-    isGuideEraserActive,
-    setIsGuideEraserActive,
-    handleDeleteGuideline,
-    handleClearAllGuidelines,
-    handlePointerDownGuide,
-    handleDoubleClickGuide,
-    updateDraggingGuideline,
-  } = useCustomGuidelines({
-    upm,
-    toolMode,
-    isShapeTool,
-    showCanvasToast,
-  });
-
-  // Dynamic snap metrics calculated from project metadata and font canvas UPM
+  // Dynamic snap metrics calculated from project metadata and font canvas UPM.
+  // Computed before the guidelines hook: the drag-end snap (M6/L17) needs
+  // the metrics, and the hook needs them at call time.
   const snapMetrics = useMemo(() => {
     const resolved = resolveCanvasMetrics(project?.metadata, upm);
     return {
@@ -408,6 +388,36 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     project?.metadata?.capHeight,
     project?.metadata?.xHeight,
   ]);
+
+  // Custom Guidelines Hook. H1: when App passes the list, it owns the
+  // per-project guidelines (persisted to localStorage); otherwise the
+  // hook keeps them in local state.
+  const {
+    customGuidelines,
+    setCustomGuidelines,
+    lockGuidelines,
+    setLockGuidelines,
+    draggingGuidelineId,
+    setDraggingGuidelineId,
+    isGuideEraserActive,
+    setIsGuideEraserActive,
+    handleDeleteGuideline,
+    handleClearAllGuidelines,
+    handlePointerDownGuide,
+    handleDoubleClickGuide,
+    updateDraggingGuideline,
+    finishDraggingGuideline,
+  } = useCustomGuidelines({
+    upm,
+    toolMode,
+    isShapeTool,
+    showCanvasToast,
+    customGuidelines: customGuidelinesProp,
+    onCustomGuidelinesChange: onChangeCustomGuidelines,
+    gridSettings,
+    snapMetrics,
+    zoom,
+  });
 
   const {
     rulerMeasurement,
@@ -1094,6 +1104,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     draggingGuidelineId,
     setDraggingGuidelineId,
     updateDraggingGuideline,
+    finishDraggingGuideline,
     isDraggingTrace,
     isResizingTrace,
     handleTracePointerMove,

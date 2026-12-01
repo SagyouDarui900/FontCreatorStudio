@@ -27,6 +27,14 @@ export interface GlyphData {
 export interface CustomGuideline {
   id: string;
   type: 'h' | 'v' | 'diagonal';
+  /**
+   * L3: for 'h'/'v' this is the line's coordinate (y / x). For
+   * 'diagonal' it is an unused dummy 0: drawing
+   * (CustomGuidelinesLayer.getDiagonalLineEndpoints) and snapping
+   * (snapOperations / useCustomGuidelines.finishDraggingGuideline)
+   * read only p1/p2/angle. The field stays required so the type does
+   * not change; do not read position for diagonal guides.
+   */
   position: number;
   p1?: { x: number; y: number };
   p2?: { x: number; y: number };
