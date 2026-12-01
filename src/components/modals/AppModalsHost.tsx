@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   FontProject,
+  GridSettings,
   PathContour,
   TraceSettings,
   UserPenPreset,
@@ -143,6 +144,10 @@ export interface AppModalsHostProps {
   onChangeSmoothStrength?: (strength: 'mild' | 'standard' | 'strong') => void;
   onChangeSmoothPreserveCorners?: (enabled: boolean) => void;
   onChangeAutoUnionBrush?: (enabled: boolean) => void;
+  // Grid/guide settings shared with the radical studio (M22).
+  // Optional so existing callers keep working.
+  gridSettings?: GridSettings;
+  onChangeGridSettings?: (settings: GridSettings) => void;
   // Passed through to ExportModal. Optional: when omitted, ExportModal hides
   // its new-project button. AppModalsHost does not define a handler itself;
   // the caller (App) must supply the existing new-project handler.
@@ -197,6 +202,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
   onChangeSmoothStrength,
   onChangeSmoothPreserveCorners,
   onChangeAutoUnionBrush,
+  gridSettings,
+  onChangeGridSettings,
   onRequestNewProject,
 }) => {
   const { modalStack, openModal, closeModal, closeModalById, closeAllModals } = useModalContext();
@@ -790,6 +797,12 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
                     onChangeAutoUnionBrush,
                     onApplyPenPreset,
                   }
+                : undefined
+            }
+            gridSettings={gridSettings}
+            onGridSettingsChange={
+              onChangeGridSettings
+                ? { onChangeGridSettings }
                 : undefined
             }
           />

@@ -49,6 +49,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
   onShowToast,
   brushSettings,
   onBrushSettingsChange,
+  gridSettings,
+  onGridSettingsChange,
 }) => {
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
@@ -124,6 +126,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     setShowWatermarkPicker,
     isSnapEnabled,
     setIsSnapEnabled,
+    studioGridSize,
     activeSnapLines,
     setActiveSnapLines,
     insertMode,
@@ -185,6 +188,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     onShowToast,
     brushSettings,
     onBrushSettingsChange,
+    gridSettings,
+    onGridSettingsChange,
   });
 
   // Close the studio, flushing any pending debounced save first so that
@@ -281,6 +286,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     setParts,
     isSnapEnabled,
     showGrid,
+    gridSize: studioGridSize,
     setUndoStack,
     setRedoStack,
   });
@@ -1001,6 +1007,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
               setZoom={setZoom}
               resetView={resetView}
               showGrid={showGrid}
+              gridSize={studioGridSize}
               showMetrics={showMetrics}
               showKanjiGuides={showKanjiGuides}
               showNineBoxes={showNineBoxes}

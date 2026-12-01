@@ -14,6 +14,7 @@ import {
 } from '../../types';
 import { buildBrushContour, BrushStrokeConfig } from '../../hooks/useBrushDrawing';
 import { STORAGE_KEYS, getStorageItem } from '../../utils/storageKeys';
+import { DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
 import { getPenCloseThreshold, PEN_CLOSE_MIN_NODES } from '../canvas/penMouseStore';
 import {
   generateId,
@@ -68,6 +69,8 @@ export interface UseRadicalCanvasProps {
   setParts: React.Dispatch<React.SetStateAction<CustomPart[]>>;
   isSnapEnabled: boolean;
   showGrid: boolean;
+  /** Grid interval in studio space; the main canvas gridSize (M22). */
+  gridSize?: number;
   setUndoStack: React.Dispatch<React.SetStateAction<PathContour[][]>>;
   setRedoStack: React.Dispatch<React.SetStateAction<PathContour[][]>>;
 }
@@ -82,6 +85,95 @@ export interface UseRadicalCanvasProps {
  */
 export function buildRadicalBrushContour(pts: StrokePoint[], cfg: BrushStrokeConfig): PathContour {
   return buildBrushContour(pts, cfg);
+}
+
+export interface StudioSnapOptions {
+  isSnapEnabled: boolean;
+  showGrid: boolean;
+  /** Grid snap interval in studio space; the main canvas gridSize (M22). */
+  gridSize?: number;
+}
+
+/**
+ * Magnetic guide & grid snapping for the radical studio (M22, L19).
+ * Single implementation shared by the studio canvas; the duplicate in
+ * useRadicalStudioState was deleted.
+ *
+ * - Key lines are fixed in the 1000x1000 studio space.
+ * - Grid snapping uses the main canvas gridSize (default 50) and is
+ *   center-aligned like the main canvas (`getNearestCenterAlignedGrid`
+ *   in src/utils/snap/snapOperations.ts, center origin 500): the
+ *   nearest grid line is `round((pos - 500) / step) * step + 500`.
+ *   The old origin-aligned `round(pos / 25) * 25` disagreed with the
+ *   main canvas whenever the grid size did not divide 500.
+ * - Grid snapping only applies when the grid is shown (as before).
+ */
+export function snapStudioPointToGuides(
+  pos: Point,
+  snapDist = 12,
+  options: StudioSnapOptions
+): { point: Point; snapX: number | null; snapY: number | null } {
+  const { isSnapEnabled, showGrid } = options;
+  const gridSize =
+    typeof options.gridSize === 'number' &&
+    Number.isFinite(options.gridSize) &&
+    options.gridSize > 0
+      ? options.gridSize
+      : DEFAULT_GRID_SIZE;
+  if (!isSnapEnabled) {
+    return { point: pos, snapX: null, snapY: null };
+  }
+
+  const keyXLines = [500, 460, 540, 333, 667];
+  const keyYLines = [500, 380, 620, 333, 667];
+
+  let snappedX = pos.x;
+  let activeSnapX: number | null = null;
+  let minDistX = snapDist;
+
+  for (const lx of keyXLines) {
+    const d = Math.abs(pos.x - lx);
+    if (d < minDistX) {
+      minDistX = d;
+      snappedX = lx;
+      activeSnapX = lx;
+    }
+  }
+
+  if (activeSnapX === null && showGrid) {
+    const gridX = Math.round((pos.x - 500) / gridSize) * gridSize + 500;
+    if (Math.abs(pos.x - gridX) < snapDist) {
+      snappedX = gridX;
+      activeSnapX = gridX;
+    }
+  }
+
+  let snappedY = pos.y;
+  let activeSnapY: number | null = null;
+  let minDistY = snapDist;
+
+  for (const ly of keyYLines) {
+    const d = Math.abs(pos.y - ly);
+    if (d < minDistY) {
+      minDistY = d;
+      snappedY = ly;
+      activeSnapY = ly;
+    }
+  }
+
+  if (activeSnapY === null && showGrid) {
+    const gridY = Math.round((pos.y - 500) / gridSize) * gridSize + 500;
+    if (Math.abs(pos.y - gridY) < snapDist) {
+      snappedY = gridY;
+      activeSnapY = gridY;
+    }
+  }
+
+  return {
+    point: { x: snappedX, y: snappedY },
+    snapX: activeSnapX,
+    snapY: activeSnapY,
+  };
 }
 
 export function useRadicalCanvas({
@@ -117,6 +209,7 @@ export function useRadicalCanvas({
   setParts,
   isSnapEnabled,
   showGrid,
+  gridSize,
   setUndoStack,
   setRedoStack,
 }: UseRadicalCanvasProps) {
@@ -307,65 +400,12 @@ export function useRadicalCanvas({
     setActiveSnapLines((prev) => (prev.x === null && prev.y === null ? prev : { x: null, y: null }));
   }, [toolMode, activePart?.id, setActiveSnapLines]);
 
-  // Magnetic guide & grid snapping helper
+  // Magnetic guide & grid snapping helper (M22, L19). Single
+  // implementation; see the exported snapStudioPointToGuides above.
   const snapToGuides = useCallback(
-    (pos: Point, snapDist = 12): { point: Point; snapX: number | null; snapY: number | null } => {
-      if (!isSnapEnabled) {
-        return { point: pos, snapX: null, snapY: null };
-      }
-
-      const keyXLines = [500, 460, 540, 333, 667];
-      const keyYLines = [500, 380, 620, 333, 667];
-
-      let snappedX = pos.x;
-      let activeSnapX: number | null = null;
-      let minDistX = snapDist;
-
-      for (const lx of keyXLines) {
-        const d = Math.abs(pos.x - lx);
-        if (d < minDistX) {
-          minDistX = d;
-          snappedX = lx;
-          activeSnapX = lx;
-        }
-      }
-
-      if (activeSnapX === null && showGrid) {
-        const gridX = Math.round(pos.x / 25) * 25;
-        if (Math.abs(pos.x - gridX) < snapDist) {
-          snappedX = gridX;
-          activeSnapX = gridX;
-        }
-      }
-
-      let snappedY = pos.y;
-      let activeSnapY: number | null = null;
-      let minDistY = snapDist;
-
-      for (const ly of keyYLines) {
-        const d = Math.abs(pos.y - ly);
-        if (d < minDistY) {
-          minDistY = d;
-          snappedY = ly;
-          activeSnapY = ly;
-        }
-      }
-
-      if (activeSnapY === null && showGrid) {
-        const gridY = Math.round(pos.y / 25) * 25;
-        if (Math.abs(pos.y - gridY) < snapDist) {
-          snappedY = gridY;
-          activeSnapY = gridY;
-        }
-      }
-
-      return {
-        point: { x: snappedX, y: snappedY },
-        snapX: activeSnapX,
-        snapY: activeSnapY,
-      };
-    },
-    [isSnapEnabled, showGrid]
+    (pos: Point, snapDist = 12): { point: Point; snapX: number | null; snapY: number | null } =>
+      snapStudioPointToGuides(pos, snapDist, { isSnapEnabled, showGrid, gridSize }),
+    [isSnapEnabled, showGrid, gridSize]
   );
 
 

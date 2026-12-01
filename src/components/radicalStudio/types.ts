@@ -1,4 +1,4 @@
-import { BrushStyle, CustomPart, PartCategory, PathContour, FontProject, PressureCurveConfig, UserPenPreset } from '../../types';
+import { BrushStyle, CustomPart, GridSettings, PartCategory, PathContour, FontProject, PressureCurveConfig, UserPenPreset } from '../../types';
 import { ThemeMode } from '../../utils/theme';
 import type { ToastAction } from '../Toast';
 import { KANGXI_214_RADICALS } from '../../data/kangxi214Radicals';
@@ -111,6 +111,15 @@ export interface RadicalStudioBrushSettingsChangeHandlers {
   onApplyPenPreset: (preset: UserPenPreset) => void;
 }
 
+/**
+ * Change callbacks for the shared grid settings. The studio calls
+ * these when the user changes a guide/snap setting inside the studio,
+ * so the main canvas reflects the change as well.
+ */
+export interface RadicalStudioGridSettingsChangeHandlers {
+  onChangeGridSettings: (settings: GridSettings) => void;
+}
+
 export interface RadicalStudioModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -125,6 +134,10 @@ export interface RadicalStudioModalProps {
   // studio falls back to its own defaults.
   brushSettings?: RadicalStudioBrushSettings;
   onBrushSettingsChange?: RadicalStudioBrushSettingsChangeHandlers;
+  // Shared grid/guide settings from the main canvas (M22). When omitted,
+  // the studio falls back to its own defaults.
+  gridSettings?: GridSettings;
+  onGridSettingsChange?: RadicalStudioGridSettingsChangeHandlers;
 }
 
 export const CATEGORY_TABS: { id: PartCategory; label: string; icon?: string }[] = [

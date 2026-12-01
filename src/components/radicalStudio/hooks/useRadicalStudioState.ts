@@ -7,7 +7,6 @@ import {
   BrushStyle,
   PressureCurveConfig,
   RadicalPlacement,
-  Point,
   UserPenPreset,
 } from '../../../types';
 import { generateId } from '../../../utils/path';
@@ -28,8 +27,20 @@ import {
   CUSTOM_PARTS_STORAGE_KEY,
   RadicalStudioBrushSettings,
   RadicalStudioBrushSettingsChangeHandlers,
+  RadicalStudioGridSettingsChangeHandlers,
   sanitizeCustomParts,
 } from '../types';
+import type { GridSettings } from '../../../types';
+import {
+  applyStudioGridToggle,
+  resolveStudioGridSize,
+  resolveStudioKanjiGuides,
+  resolveStudioNineBoxes,
+  resolveStudioShowGrid,
+  resolveStudioShowMetrics,
+  resolveStudioSnapEnabled,
+  type StudioGridToggleKey,
+} from '../studioGridSync';
 import { MobileSheetTab, MobileSheetSnap } from '../RadicalMobileDrawer';
 
 interface UseRadicalStudioStateProps {
@@ -40,6 +51,11 @@ interface UseRadicalStudioStateProps {
   // brush changes back through onBrushSettingsChange.
   brushSettings?: RadicalStudioBrushSettings;
   onBrushSettingsChange?: RadicalStudioBrushSettingsChangeHandlers;
+  // Shared grid/guide settings from the main canvas (M22). Same
+  // pair rule as the brush settings: both must be present for sharing
+  // to apply, otherwise the studio uses its own local state.
+  gridSettings?: GridSettings;
+  onGridSettingsChange?: RadicalStudioGridSettingsChangeHandlers;
 }
 
 export function useRadicalStudioState({
@@ -47,6 +63,8 @@ export function useRadicalStudioState({
   onShowToast,
   brushSettings,
   onBrushSettingsChange,
+  gridSettings,
+  onGridSettingsChange,
 }: UseRadicalStudioStateProps) {
   // The shared settings only take effect as a pair: values without a
   // change handler would leave studio edits invisible (the shared value
@@ -55,6 +73,10 @@ export function useRadicalStudioState({
     brushSettings && onBrushSettingsChange ? brushSettings : undefined;
   const sharedBrushChange =
     brushSettings && onBrushSettingsChange ? onBrushSettingsChange : undefined;
+  const sharedGridSettings =
+    gridSettings && onGridSettingsChange ? gridSettings : undefined;
+  const sharedGridChange =
+    gridSettings && onGridSettingsChange ? onGridSettingsChange : undefined;
 
   // Notification helper
   const notify = useCallback(
@@ -421,20 +443,72 @@ export function useRadicalStudioState({
   const [zoom, setZoom] = useState<number>(0.55);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 200, y: 140 });
 
-  // Guide Overlays
-  const [showGrid, setShowGrid] = useState<boolean>(true);
-  const [showKanjiGuides, setShowKanjiGuides] = useState<boolean>(true);
+  // Guide Overlays (M22): when the main canvas GridSettings are shared,
+  // these values come from them (see studioGridSync.ts) and studio
+  // toggles report back through onGridSettingsChange, so the main
+  // canvas reflects the change as well. Without shared settings the
+  // local state below is used and reset on each open, as before.
+  const [internalShowGrid, setInternalShowGrid] = useState<boolean>(() =>
+    resolveStudioShowGrid(gridSettings)
+  );
+  const [internalShowKanjiGuides, setInternalShowKanjiGuides] = useState<boolean>(() =>
+    resolveStudioKanjiGuides(gridSettings)
+  );
   const [isWireframeMode, setIsWireframeMode] = useState<boolean>(false);
-  const [showNineBoxes, setShowNineBoxes] = useState<boolean>(false);
-  const [showMetrics, setShowMetrics] = useState<boolean>(true);
+  const [internalShowNineBoxes, setInternalShowNineBoxes] = useState<boolean>(() =>
+    resolveStudioNineBoxes(gridSettings)
+  );
+  const [internalShowMetrics, setInternalShowMetrics] = useState<boolean>(() =>
+    resolveStudioShowMetrics(gridSettings)
+  );
+  const makeGridToggleSetter = (key: StudioGridToggleKey) =>
+    (value: boolean) => {
+      if (sharedGridSettings && sharedGridChange) {
+        sharedGridChange.onChangeGridSettings(applyStudioGridToggle(sharedGridSettings, key, value));
+      } else {
+        const setters = {
+          showGrid: setInternalShowGrid,
+          showKanjiGuides: setInternalShowKanjiGuides,
+          showNineBoxes: setInternalShowNineBoxes,
+          showMetrics: setInternalShowMetrics,
+          isSnapEnabled: setInternalIsSnapEnabled,
+        } as const;
+        setters[key](value);
+      }
+    };
+  const showGrid = sharedGridSettings
+    ? resolveStudioShowGrid(sharedGridSettings)
+    : internalShowGrid;
+  const setShowGrid = makeGridToggleSetter('showGrid');
+  const showKanjiGuides = sharedGridSettings
+    ? resolveStudioKanjiGuides(sharedGridSettings)
+    : internalShowKanjiGuides;
+  const setShowKanjiGuides = makeGridToggleSetter('showKanjiGuides');
+  const showNineBoxes = sharedGridSettings
+    ? resolveStudioNineBoxes(sharedGridSettings)
+    : internalShowNineBoxes;
+  const setShowNineBoxes = makeGridToggleSetter('showNineBoxes');
+  const showMetrics = sharedGridSettings
+    ? resolveStudioShowMetrics(sharedGridSettings)
+    : internalShowMetrics;
+  const setShowMetrics = makeGridToggleSetter('showMetrics');
+  // Grid interval used by the studio grid drawing and grid snapping
+  // (M22): the main canvas gridSize, default 50.
+  const studioGridSize = resolveStudioGridSize(sharedGridSettings);
   const [showWatermark, setShowWatermark] = useState<boolean>(true);
   const [watermarkChar, setWatermarkChar] = useState<string>(selectedChar || '休');
   const [watermarkOpacity, setWatermarkOpacity] = useState<number>(0.18);
   const [watermarkScale, setWatermarkScale] = useState<number>(1.0);
   const [showWatermarkPicker, setShowWatermarkPicker] = useState<boolean>(false);
 
-  // Snapping
-  const [isSnapEnabled, setIsSnapEnabled] = useState<boolean>(true);
+  // Snapping (M22): same sharing rule as the guide overlays above.
+  const [internalIsSnapEnabled, setInternalIsSnapEnabled] = useState<boolean>(() =>
+    resolveStudioSnapEnabled(gridSettings)
+  );
+  const isSnapEnabled = sharedGridSettings
+    ? resolveStudioSnapEnabled(sharedGridSettings)
+    : internalIsSnapEnabled;
+  const setIsSnapEnabled = makeGridToggleSetter('isSnapEnabled');
   const [activeSnapLines, setActiveSnapLines] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
 
   // Batch insertion states
@@ -632,66 +706,10 @@ export function useRadicalStudioState({
     });
   }, [pendingDeletePart, parts, selectedPartId, notify, restoreDeletedPart]);
 
-  // Magnetic guide & grid snapping helper
-  const snapToGuides = useCallback(
-    (pos: Point, snapDist = 12): { point: Point; snapX: number | null; snapY: number | null } => {
-      if (!isSnapEnabled) {
-        return { point: pos, snapX: null, snapY: null };
-      }
-
-      const keyXLines = [500, 460, 540, 333, 667];
-      const keyYLines = [500, 380, 620, 333, 667];
-
-      let snappedX = pos.x;
-      let activeSnapX: number | null = null;
-      let minDistX = snapDist;
-
-      for (const lx of keyXLines) {
-        const d = Math.abs(pos.x - lx);
-        if (d < minDistX) {
-          minDistX = d;
-          snappedX = lx;
-          activeSnapX = lx;
-        }
-      }
-
-      if (activeSnapX === null && showGrid) {
-        const gridX = Math.round(pos.x / 25) * 25;
-        if (Math.abs(pos.x - gridX) < snapDist) {
-          snappedX = gridX;
-          activeSnapX = gridX;
-        }
-      }
-
-      let snappedY = pos.y;
-      let activeSnapY: number | null = null;
-      let minDistY = snapDist;
-
-      for (const ly of keyYLines) {
-        const d = Math.abs(pos.y - ly);
-        if (d < minDistY) {
-          minDistY = d;
-          snappedY = ly;
-          activeSnapY = ly;
-        }
-      }
-
-      if (activeSnapY === null && showGrid) {
-        const gridY = Math.round(pos.y / 25) * 25;
-        if (Math.abs(pos.y - gridY) < snapDist) {
-          snappedY = gridY;
-          activeSnapY = gridY;
-        }
-      }
-
-      return {
-        point: { x: snappedX, y: snappedY },
-        snapX: activeSnapX,
-        snapY: activeSnapY,
-      };
-    },
-    [isSnapEnabled, showGrid]
-  );
+  // NOTE (L19): the magnetic guide & grid snapping helper used to be
+  // duplicated here and in useRadicalCanvas. The copy here was unused
+  // (no caller), so it was deleted; useRadicalCanvas owns the single
+  // implementation (snapStudioPointToGuides).
 
   return {
     parts,
@@ -773,6 +791,7 @@ export function useRadicalStudioState({
     setShowWatermarkPicker,
     isSnapEnabled,
     setIsSnapEnabled,
+    studioGridSize,
     activeSnapLines,
     setActiveSnapLines,
     insertMode,
@@ -830,6 +849,5 @@ export function useRadicalStudioState({
     confirmDeletePart,
     cancelDeletePart,
     flushSaveParts,
-    snapToGuides,
   };
 }
