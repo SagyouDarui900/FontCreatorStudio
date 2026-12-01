@@ -16,6 +16,35 @@ import { isShapeToolMode } from '../../utils/path';
 const isPressureSensitivity = (value: string): value is 'high' | 'normal' | 'low' | 'off' =>
   ['high', 'normal', 'low', 'off'].includes(value);
 
+/**
+ * Brush styles selectable in the radical studio (M2). Every id is a
+ * real BrushStyle: the list is typed without `as BrushStyle` casts, so
+ * the type checker rejects a style that does not exist. The labels use
+ * the same Japanese short names as the main canvas pen presets
+ * (PEN_PRESETS in utils/path/pressure.ts); the button renders the first
+ * space-separated token. The eight newer styles (mincho_nib,
+ * reisho_chisel, g_pen, pixel_dot, bristle, reed, round_nib,
+ * fine_brush) are selectable here, as on the main canvas. The former
+ * entries 'mincho', 'gothic' and 'plain' do not exist in BrushStyle and
+ * drew an identical uniform line, so they were removed.
+ */
+export const RADICAL_BRUSH_STYLE_OPTIONS: { id: BrushStyle; label: string }[] = [
+  { id: 'brush', label: '毛筆 (Calligraphy)' },
+  { id: 'mincho_nib', label: '明朝筆 (Mincho Nib)' },
+  { id: 'marker', label: 'マーカー (Chisel)' },
+  { id: 'sumi', label: '墨筆 (Sumi)' },
+  { id: 'signpen', label: 'サインペン (Signpen)' },
+  { id: 'marumoji', label: '丸文字 (Marumoji)' },
+  { id: 'fountain', label: '万年筆 (Fountain)' },
+  { id: 'reisho_chisel', label: '隷書筆 (Reisho)' },
+  { id: 'g_pen', label: 'Gペン (G Pen)' },
+  { id: 'pixel_dot', label: 'ピクセル筆 (Pixel)' },
+  { id: 'bristle', label: '刷毛 (Bristle)' },
+  { id: 'reed', label: '葦ペン (Reed)' },
+  { id: 'round_nib', label: '丸ペン (Round Nib)' },
+  { id: 'fine_brush', label: '面相筆 (Fine Brush)' },
+];
+
 export interface RadicalToolSettingsBarProps {
   toolMode: ToolMode;
   isLight: boolean;
@@ -106,19 +135,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
 
  {/* Brush Style Selector Pills */}
  <div className="flex items-center space-x-1 bg-stone-100 dark:bg-[#1a281f] p-0.5 rounded-lg border border-stone-200 dark:border-[#25382b] overflow-x-auto">
- {(
- [
- { id: 'brush' as BrushStyle, label: '毛筆 (Calligraphy)' },
- { id: 'mincho' as BrushStyle, label: '明朝体 (Mincho)' },
- { id: 'gothic' as BrushStyle, label: 'ゴシック (Gothic)' },
- { id: 'marker' as BrushStyle, label: 'マーカー (Chisel)' },
- { id: 'sumi' as BrushStyle, label: '墨筆 (Sumi)' },
- { id: 'signpen' as BrushStyle, label: 'サインペン (Signpen)' },
- { id: 'marumoji' as BrushStyle, label: '丸文字 (Marumoji)' },
- { id: 'fountain' as BrushStyle, label: '万年筆 (Fountain)' },
- { id: 'plain' as BrushStyle, label: '標準 (Round)' },
- ] as const
- ).map((b) => (
+ {RADICAL_BRUSH_STYLE_OPTIONS.map((b) => (
  <button
  key={b.id}
  onClick={() => setBrushStyle(b.id)}

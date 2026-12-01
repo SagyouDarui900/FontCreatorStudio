@@ -996,6 +996,14 @@ function AppMain({
         onChangePressureCurve={handleChangePressureCurve}
         onClearActivePenPreset={handleClearActivePenPreset}
         onResetCanvasPrefs={handleResetCanvasPrefs}
+        onChangeBrushStyle={handleChangeBrushStyle}
+        onChangeBrushWidth={handleChangeBrushWidth}
+        onChangePressureSensitivity={handleChangePressureSensitivity}
+        onChangeSmoothingIntensity={handleChangeSmoothingIntensity}
+        onChangeAutoSmoothBrush={handleChangeAutoSmoothBrush}
+        onChangeSmoothStrength={handleChangeSmoothStrength}
+        onChangeSmoothPreserveCorners={handleChangeSmoothPreserveCorners}
+        onChangeAutoUnionBrush={handleChangeAutoUnionBrush}
         onRequestNewProject={handleRequestNewProject}
       />
 
