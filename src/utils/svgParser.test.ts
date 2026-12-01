@@ -252,6 +252,67 @@ describe('parseSvgStringToContours fit (S-B5 / S-C2)', () => {
     expect(nodes[1].y).toBe(920);
     expect(res.warnings.join(' ')).toContain('幅が 0');
   });
+
+  it('centers contours in a 2048 EM box with unitsPerEm 2048', () => {
+    const res = parseSvgStringToContours(
+      wrap('<rect x="0" y="0" width="100" height="100"/>'),
+      true,
+      { unitsPerEm: 2048 }
+    );
+    const bbox = getContoursBoundingBox(res.contours);
+    expect(bbox.minX).toBe(164);
+    expect(bbox.minY).toBe(164);
+    expect(bbox.width).toBe(1720);
+    expect(bbox.height).toBe(1720);
+  });
+
+  it('baseline mode aligns the bottom edge to y=1638 with unitsPerEm 2048', () => {
+    const res = parseSvgStringToContours(
+      wrap('<rect x="0" y="100" width="100" height="200"/>'),
+      true,
+      { fitMode: 'baseline', unitsPerEm: 2048 }
+    );
+    const bbox = getContoursBoundingBox(res.contours);
+    expect(bbox.maxY).toBe(1638);
+    expect(bbox.minX).toBe(594);
+  });
+
+  it('viewbox mode maps the viewBox rect into a 2048 EM box with unitsPerEm 2048', () => {
+    const res = parseSvgStringToContours(
+      wrap('<rect x="50" y="50" width="10" height="10"/>', 'viewBox="0 0 100 100"'),
+      true,
+      { fitMode: 'viewbox', unitsPerEm: 2048 }
+    );
+    const bbox = getContoursBoundingBox(res.contours);
+    expect(bbox.minX).toBe(1024);
+    expect(bbox.minY).toBe(1024);
+    expect(bbox.width).toBe(172);
+    expect(bbox.height).toBe(172);
+  });
+
+  it('zero-width bbox centers at x=1024 with unitsPerEm 2048', () => {
+    const res = parseSvgStringToContours(wrap('<path d="M100 100 L100 500"/>'), true, {
+      unitsPerEm: 2048,
+    });
+    expect(res.contours).toHaveLength(1);
+    const nodes = res.contours[0].nodes;
+    expect(nodes.every((n) => n.x === 1024)).toBe(true);
+    expect(nodes[0].y).toBe(164);
+    expect(nodes[1].y).toBe(1884);
+  });
+
+  it('invalid unitsPerEm falls back to the 1000 EM box', () => {
+    const res = parseSvgStringToContours(
+      wrap('<rect x="0" y="0" width="100" height="100"/>'),
+      true,
+      { unitsPerEm: 0 }
+    );
+    const bbox = getContoursBoundingBox(res.contours);
+    expect(bbox.minX).toBe(80);
+    expect(bbox.minY).toBe(80);
+    expect(bbox.width).toBe(840);
+    expect(bbox.height).toBe(840);
+  });
 });
 
 describe('parseSvgStringToContours degenerate contours and Z merge (S-B9 / S-B11)', () => {

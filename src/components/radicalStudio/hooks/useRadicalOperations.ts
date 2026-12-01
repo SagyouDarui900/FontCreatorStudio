@@ -808,7 +808,7 @@ export function useRadicalOperations({
     reader.onload = (event) => {
       try {
         const text = event.target?.result as string;
-        const res = parseSvgStringToContours(text, true);
+        const res = parseSvgStringToContours(text, true, { unitsPerEm });
         if (res.contours.length === 0) {
           notify('SVGファイル内に有効なベクターパスが見つかりませんでした', 'warning');
           return;

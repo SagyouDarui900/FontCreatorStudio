@@ -7,12 +7,14 @@ import {
 } from './pathUtils';
 import { SCREEN_BASELINE_Y } from './font/constants';
 
-/** Placement of parsed contours inside the 1000x1000 EM box. */
+/** Placement of parsed contours inside the EM box (size from unitsPerEm, default 1000). */
 export type SvgFitMode = 'center' | 'baseline' | 'viewbox';
 
 export interface SvgParseOptions {
   fitMode?: SvgFitMode;
   maxContours?: number;
+  /** EM size of the project the contours are fitted into (default 1000). */
+  unitsPerEm?: number;
 }
 
 export interface SvgParseResult {
@@ -28,7 +30,7 @@ export interface SvgParseResult {
 
 /** Maximum number of contours taken from one SVG. */
 export const SVG_MAX_CONTOURS = 1000;
-/** Margin kept around fitted contours inside the 1000x1000 EM box. */
+/** Margin kept around fitted contours inside the EM box, at the 1000 basis (scaled with unitsPerEm). */
 export const SVG_FIT_MARGIN = 80;
 /** Baseline Y used by the 'baseline' fit mode. */
 export const SVG_BASELINE_Y = SCREEN_BASELINE_Y;
@@ -289,12 +291,19 @@ export function stripSvgDoctype(svgString: string): string {
  */
 export function parseSvgStringToContours(
   svgString: string,
-  fitTo1000Em: boolean = true,
+  fitToEm: boolean = true,
   options?: SvgParseOptions
 ): SvgParseResult {
   const warnings: string[] = [];
   const fitMode: SvgFitMode = options?.fitMode ?? 'center';
   const maxContours = options?.maxContours ?? SVG_MAX_CONTOURS;
+  const requestedUnitsPerEm = options?.unitsPerEm;
+  const unitsPerEm =
+    typeof requestedUnitsPerEm === 'number' &&
+    Number.isFinite(requestedUnitsPerEm) &&
+    requestedUnitsPerEm > 0
+      ? requestedUnitsPerEm
+      : 1000;
 
   const parser = new DOMParser();
   const doc = parser.parseFromString(stripSvgDoctype(svgString), 'image/svg+xml');
@@ -522,15 +531,15 @@ export function parseSvgStringToContours(
     );
   }
 
-  // Fit contours into the standard 1000x1000 coordinate system if requested.
+  // Fit contours into the project EM box if requested.
   let finalContours = limitedContours;
-  if (fitTo1000Em) {
+  if (fitToEm) {
     finalContours = fitContoursToEmBox(limitedContours, fitMode, {
       x: viewBoxX,
       y: viewBoxY,
       width: viewBoxW,
       height: viewBoxH,
-    }, warnings);
+    }, warnings, unitsPerEm);
   }
 
   // Merge Z endpoints in fitted units, so the threshold is applied after
@@ -673,23 +682,27 @@ interface ViewBoxRect {
 }
 
 /**
- * Fits contours into the 1000x1000 EM box (margin 80 on each side).
+ * Fits contours into the EM box (margin 8% on each side, size unitsPerEm).
  * - center: scale to fit, centered.
- * - baseline: scale to fit, bottom edge aligned to the baseline (y=800).
+ * - baseline: scale to fit, bottom edge aligned to the baseline (y=80% of the EM box).
  * - viewbox: map the viewBox rect itself into the EM box, keeping its
  *   origin and margins.
- * A zero width fits height only (x centered at 500); a zero height fits
- * width only (y centered at 500). Both zero skips fitting with a notice.
+ * A zero width fits height only (x centered); a zero height fits
+ * width only (y centered). Both zero skips fitting with a notice.
  */
 export function fitContoursToEmBox(
   contours: PathContour[],
   fitMode: SvgFitMode,
   viewBox: ViewBoxRect,
-  warnings?: string[]
+  warnings?: string[],
+  unitsPerEm: number = 1000
 ): PathContour[] {
   if (contours.length === 0) return contours;
-  const margin = SVG_FIT_MARGIN;
-  const targetSize = 1000 - margin * 2;
+  const emSize = Number.isFinite(unitsPerEm) && unitsPerEm > 0 ? unitsPerEm : 1000;
+  const margin = (SVG_FIT_MARGIN * emSize) / 1000;
+  const targetSize = emSize - margin * 2;
+  const center = emSize / 2;
+  const baselineY = (SVG_BASELINE_Y * emSize) / 1000;
 
   if (fitMode === 'viewbox') {
     const scale = Math.min(targetSize / viewBox.width, targetSize / viewBox.height);
@@ -710,7 +723,7 @@ export function fitContoursToEmBox(
     warnings?.push('境界ボックスの幅が 0 のため、高さ方向だけフィットしました。');
     const scale = targetSize / bbox.height;
     return transformContours(contours, (p) => ({
-      x: Math.round(500),
+      x: Math.round(center),
       y: Math.round(margin + (p.y - bbox.minY) * scale),
     }));
   }
@@ -719,15 +732,15 @@ export function fitContoursToEmBox(
     const scale = targetSize / bbox.width;
     return transformContours(contours, (p) => ({
       x: Math.round(margin + (p.x - bbox.minX) * scale),
-      y: Math.round(500),
+      y: Math.round(center),
     }));
   }
 
   const scale = Math.min(targetSize / bbox.width, targetSize / bbox.height);
   if (fitMode === 'baseline') {
     return transformContours(contours, (p) => ({
-      x: Math.round(500 + (p.x - bbox.centerX) * scale),
-      y: Math.round(SVG_BASELINE_Y - (bbox.maxY - p.y) * scale),
+      x: Math.round(center + (p.x - bbox.centerX) * scale),
+      y: Math.round(baselineY - (bbox.maxY - p.y) * scale),
     }));
   }
   const targetX = margin + (targetSize - bbox.width * scale) / 2;

@@ -192,7 +192,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
       return;
     }
     try {
-      const res = parseSvgStringToContours(text, fit, { fitMode: mode });
+      const res = parseSvgStringToContours(text, fit, { fitMode: mode, unitsPerEm: resolvedUnitsPerEm });
       if (res.contours.length === 0) {
         setSvgParseError('ベクターパス（path / rect / polygon等）が見つかりませんでした。');
         setSvgParsedContours([]);
@@ -206,7 +206,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
       setSvgParsedContours([]);
       setSvgWarnings([]);
     }
-  }, []);
+  }, [resolvedUnitsPerEm]);
 
   // Debounced SVG parsing (300ms) so every keystroke does not re-parse.
   useEffect(() => {
@@ -695,8 +695,8 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                 >
                   {svgParsedContours.length > 0 ? (
                     // parseSvgStringToContours fits imported SVG contours into
-                    // the 1000 EM box, so the preview stays at 1000 here.
-                    <svg viewBox={getSafeGlyphViewBox(svgParsedContours, 1000)} className="w-full h-full">
+                    // the project EM box, so the preview uses the project UPM here.
+                    <svg viewBox={getSafeGlyphViewBox(svgParsedContours, resolvedUnitsPerEm)} className="w-full h-full">
                       <path
                         d={contoursToSvgPath(svgParsedContours)}
                         fill={isLight ? '#064e3b' : '#34d399'}
