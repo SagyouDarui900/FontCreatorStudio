@@ -1,4 +1,4 @@
-import { CustomPart, PartCategory, PathContour, FontProject } from '../../types';
+import { BrushStyle, CustomPart, PartCategory, PathContour, FontProject, PressureCurveConfig, UserPenPreset } from '../../types';
 import { ThemeMode } from '../../utils/theme';
 import type { ToastAction } from '../Toast';
 import { KANGXI_214_RADICALS } from '../../data/kangxi214Radicals';
@@ -71,6 +71,46 @@ export const STUDIO_RADICAL_PRESETS: StudioRadicalPresetItem[] = [
   { id: 'rad_kana_kurikaeshi', char: '々', name: '同の字点 (送り点)', category: 'kana', description: '漢字繰り返し記号 (佐々木, 時々, 日々)' },
 ];
 
+/**
+ * Brush settings shared between the main canvas and the radical studio
+ * (M1). The main canvas owns these values in App (`useToolState`); the
+ * studio receives them through AppModalsHost and uses them as its brush
+ * state, so opening the studio keeps the current pen instead of
+ * resetting to defaults. The studio reports its own brush changes back
+ * through RadicalStudioBrushSettingsChangeHandlers.
+ */
+export interface RadicalStudioBrushSettings {
+  brushStyle: BrushStyle;
+  brushWidth: number;
+  pressureSensitivity: 'high' | 'normal' | 'low' | 'off';
+  pressureCurve: PressureCurveConfig;
+  smoothingIntensity: number;
+  autoSmoothBrush: boolean;
+  smoothStrength: 'mild' | 'standard' | 'strong';
+  smoothPreserveCorners: boolean;
+  autoUnionBrush: boolean;
+  activePenPreset?: UserPenPreset | null;
+  penPresets: UserPenPreset[];
+}
+
+/**
+ * Change callbacks for the shared brush settings. The studio calls
+ * these when the user changes a brush setting inside the studio, so
+ * the main canvas reflects the change as well.
+ */
+export interface RadicalStudioBrushSettingsChangeHandlers {
+  onChangeBrushStyle: (style: BrushStyle) => void;
+  onChangeBrushWidth: (width: number) => void;
+  onChangePressureSensitivity: (sensitivity: 'high' | 'normal' | 'low' | 'off') => void;
+  onChangePressureCurve: (curve: PressureCurveConfig) => void;
+  onChangeSmoothingIntensity: (value: number) => void;
+  onChangeAutoSmoothBrush: (enabled: boolean) => void;
+  onChangeSmoothStrength: (strength: 'mild' | 'standard' | 'strong') => void;
+  onChangeSmoothPreserveCorners: (enabled: boolean) => void;
+  onChangeAutoUnionBrush: (enabled: boolean) => void;
+  onApplyPenPreset: (preset: UserPenPreset) => void;
+}
+
 export interface RadicalStudioModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -81,6 +121,10 @@ export interface RadicalStudioModalProps {
   onBatchInsertToGlyphs?: (contours: PathContour[], targetChars: string[]) => void;
   theme: ThemeMode;
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error', action?: ToastAction) => void;
+  // Shared brush settings from the main canvas (M1). When omitted, the
+  // studio falls back to its own defaults.
+  brushSettings?: RadicalStudioBrushSettings;
+  onBrushSettingsChange?: RadicalStudioBrushSettingsChangeHandlers;
 }
 
 export const CATEGORY_TABS: { id: PartCategory; label: string; icon?: string }[] = [

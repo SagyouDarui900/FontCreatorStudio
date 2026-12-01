@@ -5,10 +5,13 @@ import {
   PathContour,
   ToolMode,
   BrushStyle,
+  PressureCurveConfig,
   RadicalPlacement,
   Point,
+  UserPenPreset,
 } from '../../../types';
 import { generateId } from '../../../utils/path';
+import { DEFAULT_PRESSURE_CURVES } from '../../../utils/presetData';
 import { makeUniquePartName } from '../../../utils/customParts';
 import {
   RADICAL_FONT_OPTIONS,
@@ -23,6 +26,8 @@ import {
 import type { ToastAction } from '../../../components/Toast';
 import {
   CUSTOM_PARTS_STORAGE_KEY,
+  RadicalStudioBrushSettings,
+  RadicalStudioBrushSettingsChangeHandlers,
   sanitizeCustomParts,
 } from '../types';
 import { MobileSheetTab, MobileSheetSnap } from '../RadicalMobileDrawer';
@@ -30,12 +35,27 @@ import { MobileSheetTab, MobileSheetSnap } from '../RadicalMobileDrawer';
 interface UseRadicalStudioStateProps {
   selectedChar: string;
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error', action?: ToastAction) => void;
+  // Shared brush settings from the main canvas (M1). When provided, the
+  // studio uses these values instead of its own defaults and reports
+  // brush changes back through onBrushSettingsChange.
+  brushSettings?: RadicalStudioBrushSettings;
+  onBrushSettingsChange?: RadicalStudioBrushSettingsChangeHandlers;
 }
 
 export function useRadicalStudioState({
   selectedChar,
   onShowToast,
+  brushSettings,
+  onBrushSettingsChange,
 }: UseRadicalStudioStateProps) {
+  // The shared settings only take effect as a pair: values without a
+  // change handler would leave studio edits invisible (the shared value
+  // would keep winning), so both must be present for sharing to apply.
+  const sharedBrushSettings =
+    brushSettings && onBrushSettingsChange ? brushSettings : undefined;
+  const sharedBrushChange =
+    brushSettings && onBrushSettingsChange ? onBrushSettingsChange : undefined;
+
   // Notification helper
   const notify = useCallback(
     (text: string, type: 'success' | 'info' | 'warning' | 'error' = 'info', action?: ToastAction) => {
@@ -232,11 +252,171 @@ export function useRadicalStudioState({
 
   // Editor Tools & Viewport
   const [toolMode, setToolMode] = useState<ToolMode>('select');
-  const [brushWidth, setBrushWidth] = useState<number>(36);
-  const [brushStyle, setBrushStyle] = useState<BrushStyle>('brush');
-  const [pressureSensitivity, setPressureSensitivity] = useState<'high' | 'normal' | 'low' | 'off'>('normal');
+
+  // Brush settings (M1). When the main canvas shares its settings
+  // (brushSettings), the shared value wins and changes are reported back
+  // through sharedBrushChange, so the studio and the main canvas
+  // stay in sync. Without shared settings the internal state is the
+  // source of truth, as before. This mirrors the prop-over-internal
+  // pattern of useCanvasLocalPrefs.
+  const [internalBrushWidth, setInternalBrushWidth] = useState<number>(
+    () => brushSettings?.brushWidth ?? 36
+  );
+  const brushWidth = sharedBrushSettings?.brushWidth ?? internalBrushWidth;
+  const setBrushWidth: React.Dispatch<React.SetStateAction<number>> = useCallback(
+    (value) => {
+      const next = typeof value === 'function' ? value(brushWidth) : value;
+      if (sharedBrushChange) {
+        sharedBrushChange.onChangeBrushWidth(next);
+      } else {
+        setInternalBrushWidth(next);
+      }
+    },
+    [brushWidth, sharedBrushChange]
+  );
+
+  const [internalBrushStyle, setInternalBrushStyle] = useState<BrushStyle>(
+    () => brushSettings?.brushStyle ?? 'brush'
+  );
+  const brushStyle = sharedBrushSettings?.brushStyle ?? internalBrushStyle;
+  const setBrushStyle = useCallback(
+    (style: BrushStyle) => {
+      if (sharedBrushChange) {
+        sharedBrushChange.onChangeBrushStyle(style);
+      } else {
+        setInternalBrushStyle(style);
+      }
+    },
+    [sharedBrushChange]
+  );
+
+  const [internalPressureSensitivity, setInternalPressureSensitivity] = useState<
+    'high' | 'normal' | 'low' | 'off'
+  >(() => brushSettings?.pressureSensitivity ?? 'normal');
+  const pressureSensitivity = sharedBrushSettings?.pressureSensitivity ?? internalPressureSensitivity;
+  const setPressureSensitivity = useCallback(
+    (sensitivity: 'high' | 'normal' | 'low' | 'off') => {
+      if (sharedBrushChange) {
+        sharedBrushChange.onChangePressureSensitivity(sensitivity);
+      } else {
+        setInternalPressureSensitivity(sensitivity);
+      }
+    },
+    [sharedBrushChange]
+  );
+
+  const [internalPressureCurve, setInternalPressureCurve] = useState<PressureCurveConfig>(
+    () => brushSettings?.pressureCurve ?? DEFAULT_PRESSURE_CURVES.soft
+  );
+  const pressureCurve = sharedBrushSettings?.pressureCurve ?? internalPressureCurve;
+  const setPressureCurve = useCallback(
+    (curve: PressureCurveConfig) => {
+      if (sharedBrushChange) {
+        sharedBrushChange.onChangePressureCurve(curve);
+      } else {
+        setInternalPressureCurve(curve);
+      }
+    },
+    [sharedBrushChange]
+  );
+
+  const [internalSmoothingIntensity, setInternalSmoothingIntensity] = useState<number>(
+    () => brushSettings?.smoothingIntensity ?? 50
+  );
+  const smoothingIntensity = sharedBrushSettings?.smoothingIntensity ?? internalSmoothingIntensity;
+  const setSmoothingIntensity = useCallback(
+    (value: number) => {
+      if (sharedBrushChange) {
+        sharedBrushChange.onChangeSmoothingIntensity(value);
+      } else {
+        setInternalSmoothingIntensity(value);
+      }
+    },
+    [sharedBrushChange]
+  );
+
+  const [internalAutoSmoothBrush, setInternalAutoSmoothBrush] = useState<boolean>(
+    () => brushSettings?.autoSmoothBrush ?? true
+  );
+  const autoSmoothBrush = sharedBrushSettings?.autoSmoothBrush ?? internalAutoSmoothBrush;
+  const setAutoSmoothBrush = useCallback(
+    (enabled: boolean) => {
+      if (sharedBrushChange) {
+        sharedBrushChange.onChangeAutoSmoothBrush(enabled);
+      } else {
+        setInternalAutoSmoothBrush(enabled);
+      }
+    },
+    [sharedBrushChange]
+  );
+
+  const [internalSmoothStrength, setInternalSmoothStrength] = useState<
+    'mild' | 'standard' | 'strong'
+  >(() => brushSettings?.smoothStrength ?? 'standard');
+  const smoothStrength = sharedBrushSettings?.smoothStrength ?? internalSmoothStrength;
+  const setSmoothStrength = useCallback(
+    (strength: 'mild' | 'standard' | 'strong') => {
+      if (sharedBrushChange) {
+        sharedBrushChange.onChangeSmoothStrength(strength);
+      } else {
+        setInternalSmoothStrength(strength);
+      }
+    },
+    [sharedBrushChange]
+  );
+
+  const [internalSmoothPreserveCorners, setInternalSmoothPreserveCorners] = useState<boolean>(
+    () => brushSettings?.smoothPreserveCorners ?? true
+  );
+  const smoothPreserveCorners =
+    sharedBrushSettings?.smoothPreserveCorners ?? internalSmoothPreserveCorners;
+  const setSmoothPreserveCorners = useCallback(
+    (enabled: boolean) => {
+      if (sharedBrushChange) {
+        sharedBrushChange.onChangeSmoothPreserveCorners(enabled);
+      } else {
+        setInternalSmoothPreserveCorners(enabled);
+      }
+    },
+    [sharedBrushChange]
+  );
+
+  const [internalActivePenPreset, setInternalActivePenPreset] = useState<
+    UserPenPreset | null | undefined
+  >(() => brushSettings?.activePenPreset);
+  const activePenPreset = sharedBrushSettings?.activePenPreset ?? internalActivePenPreset;
+  const setActivePenPreset = useCallback(
+    (preset: UserPenPreset | null | undefined) => {
+      if (sharedBrushChange && preset) {
+        sharedBrushChange.onApplyPenPreset(preset);
+      } else {
+        setInternalActivePenPreset(preset);
+      }
+    },
+    [sharedBrushChange]
+  );
+
+  // The preset list is owned by the main canvas; the studio keeps it
+  // available for preset application (via activePenPreset) but has no
+  // preset picker UI of its own.
+  const [internalPenPresets] = useState<UserPenPreset[]>(() => brushSettings?.penPresets ?? []);
+  const penPresets = sharedBrushSettings?.penPresets ?? internalPenPresets;
+
   const [isStraightMode, setIsStraightMode] = useState<boolean>(false);
-  const [isAutoUnionMode, setIsAutoUnionMode] = useState<boolean>(true);
+  const [internalIsAutoUnionMode, setInternalIsAutoUnionMode] = useState<boolean>(
+    () => brushSettings?.autoUnionBrush ?? true
+  );
+  const isAutoUnionMode = sharedBrushSettings?.autoUnionBrush ?? internalIsAutoUnionMode;
+  const setIsAutoUnionMode = useCallback(
+    (mode: boolean) => {
+      if (sharedBrushChange) {
+        sharedBrushChange.onChangeAutoUnionBrush(mode);
+      } else {
+        setInternalIsAutoUnionMode(mode);
+      }
+    },
+    [sharedBrushChange]
+  );
   const [showPenShortcutsHelp, setShowPenShortcutsHelp] = useState<boolean>(false);
   const [zoom, setZoom] = useState<number>(0.55);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 200, y: 140 });
@@ -548,6 +728,19 @@ export function useRadicalStudioState({
     setBrushStyle,
     pressureSensitivity,
     setPressureSensitivity,
+    pressureCurve,
+    setPressureCurve,
+    smoothingIntensity,
+    setSmoothingIntensity,
+    autoSmoothBrush,
+    setAutoSmoothBrush,
+    smoothStrength,
+    setSmoothStrength,
+    smoothPreserveCorners,
+    setSmoothPreserveCorners,
+    activePenPreset,
+    setActivePenPreset,
+    penPresets,
     isStraightMode,
     setIsStraightMode,
     isAutoUnionMode,

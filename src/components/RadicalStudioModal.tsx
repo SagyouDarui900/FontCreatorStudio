@@ -47,6 +47,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
   onBatchInsertToGlyphs,
   theme,
   onShowToast,
+  brushSettings,
+  onBrushSettingsChange,
 }) => {
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
@@ -85,6 +87,11 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     setBrushStyle,
     pressureSensitivity,
     setPressureSensitivity,
+    pressureCurve,
+    smoothingIntensity,
+    autoSmoothBrush,
+    smoothStrength,
+    activePenPreset,
     isStraightMode,
     setIsStraightMode,
     isAutoUnionMode,
@@ -176,6 +183,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
   } = useRadicalStudioState({
     selectedChar,
     onShowToast,
+    brushSettings,
+    onBrushSettingsChange,
   });
 
   // Close the studio, flushing any pending debounced save first so that
@@ -248,6 +257,11 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     brushWidth,
     isStraightMode,
     pressureSensitivity,
+    pressureCurve,
+    smoothingIntensity,
+    autoSmoothBrush,
+    smoothStrength,
+    activePenPreset,
     eraserMode,
     eraserRadius,
     isEraserStraightMode,

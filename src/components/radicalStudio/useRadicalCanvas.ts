@@ -6,14 +6,17 @@ import {
   StrokePoint,
   ToolMode,
   BrushStyle,
+  PressureCurveConfig,
+  PenPresetInfo,
+  UserPenPreset,
   ShapeType,
   BezierNode,
 } from '../../types';
+import { buildBrushContour, BrushStrokeConfig } from '../../hooks/useBrushDrawing';
 import { STORAGE_KEYS, getStorageItem } from '../../utils/storageKeys';
 import {
   generateId,
   contoursToSvgPath,
-  strokePointsToOutline,
   createShapeContoursFromPoints,
   isShapeToolMode,
   ShapeDragBuildOptions,
@@ -36,6 +39,15 @@ export interface UseRadicalCanvasProps {
   brushWidth: number;
   isStraightMode: boolean;
   pressureSensitivity: 'high' | 'normal' | 'low' | 'off';
+  // H1: the remaining brush settings shared with the main canvas. They
+  // are fed into buildBrushContour together with the fields above, so
+  // the studio draws the same outline as the main canvas for the same
+  // brush. All are optional so existing callers keep working.
+  pressureCurve?: PressureCurveConfig | null;
+  smoothingIntensity?: number;
+  autoSmoothBrush?: boolean;
+  smoothStrength?: 'light' | 'standard' | 'strong' | 'mild';
+  activePenPreset?: PenPresetInfo | UserPenPreset | null;
   eraserMode: 'stroke' | 'cut' | 'node';
   eraserRadius: number;
   isEraserStraightMode?: boolean;
@@ -59,6 +71,18 @@ export interface UseRadicalCanvasProps {
   setRedoStack: React.Dispatch<React.SetStateAction<PathContour[][]>>;
 }
 
+/**
+ * H1: the radical studio builds brush outlines with the same function
+ * the main canvas uses (`buildBrushContour` in useBrushDrawing), so the
+ * same brush settings (pen preset, effective smoothing, pressure curve)
+ * produce the same outline in both places. Previously the studio called
+ * `strokePointsToOutline` directly with a fixed smoothing of 62, no
+ * pressure curve and no pen preset, so the same pen drew differently.
+ */
+export function buildRadicalBrushContour(pts: StrokePoint[], cfg: BrushStrokeConfig): PathContour {
+  return buildBrushContour(pts, cfg);
+}
+
 export function useRadicalCanvas({
   activePart,
   commitPartChange,
@@ -68,6 +92,11 @@ export function useRadicalCanvas({
   brushWidth,
   isStraightMode,
   pressureSensitivity,
+  pressureCurve,
+  smoothingIntensity = 50,
+  autoSmoothBrush,
+  smoothStrength,
+  activePenPreset,
   eraserMode,
   eraserRadius,
   isEraserStraightMode = false,
@@ -1000,16 +1029,16 @@ export function useRadicalCanvas({
  brushStrokePointsRef.current[brushStrokePointsRef.current.length - 1],
  ]
  : sampledPoints;
- const contour = strokePointsToOutline(
-   pts,
+ const contour = buildRadicalBrushContour(pts, {
    brushWidth,
    brushStyle,
-   true,
    pressureSensitivity,
-   undefined,
-   62,
-   { density: 'high', subdivisionStep: 1.5, widthSmoothingPasses: 1 },
- );
+   pressureCurve,
+   smoothingIntensity,
+   autoSmoothBrush,
+   smoothStrength,
+   activePenPreset,
+ });
  if (contour && contour.nodes.length >= 3) {
  activeBrushPathRef.current.setAttribute('d', contoursToSvgPath([contour]));
  }
@@ -1404,16 +1433,16 @@ export function useRadicalCanvas({
  brushStrokePointsRef.current[brushStrokePointsRef.current.length - 1],
  ]
  : brushStrokePointsRef.current;
- const rawContour = strokePointsToOutline(
- finalPoints,
+ const rawContour = buildRadicalBrushContour(finalPoints, {
  brushWidth,
  brushStyle,
- true,
  pressureSensitivity,
- undefined,
- 62,
- { density: 'high', subdivisionStep: 1.5, widthSmoothingPasses: 1 },
- );
+ pressureCurve,
+ smoothingIntensity,
+ autoSmoothBrush,
+ smoothStrength,
+ activePenPreset,
+ });
  if (rawContour && rawContour.nodes.length >= 3) {
  let strokeContour = rawContour;
  try {

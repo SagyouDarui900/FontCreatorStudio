@@ -132,6 +132,17 @@ export interface AppModalsHostProps {
   onChangePressureCurve: (curve: PressureCurveConfig) => void;
   onClearActivePenPreset?: () => void;
   onResetCanvasPrefs?: () => void;
+  // Brush change handlers shared with the radical studio (M1). When
+  // provided, the studio reports brush changes back to the main canvas
+  // through these. Optional so existing callers keep working.
+  onChangeBrushStyle?: (style: BrushStyle) => void;
+  onChangeBrushWidth?: (width: number) => void;
+  onChangePressureSensitivity?: (sensitivity: 'high' | 'normal' | 'low' | 'off') => void;
+  onChangeSmoothingIntensity?: (value: number) => void;
+  onChangeAutoSmoothBrush?: (enabled: boolean) => void;
+  onChangeSmoothStrength?: (strength: 'mild' | 'standard' | 'strong') => void;
+  onChangeSmoothPreserveCorners?: (enabled: boolean) => void;
+  onChangeAutoUnionBrush?: (enabled: boolean) => void;
   // Passed through to ExportModal. Optional: when omitted, ExportModal hides
   // its new-project button. AppModalsHost does not define a handler itself;
   // the caller (App) must supply the existing new-project handler.
@@ -178,6 +189,14 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
   onChangePressureCurve,
   onClearActivePenPreset,
   onResetCanvasPrefs,
+  onChangeBrushStyle,
+  onChangeBrushWidth,
+  onChangePressureSensitivity,
+  onChangeSmoothingIntensity,
+  onChangeAutoSmoothBrush,
+  onChangeSmoothStrength,
+  onChangeSmoothPreserveCorners,
+  onChangeAutoUnionBrush,
   onRequestNewProject,
 }) => {
   const { modalStack, openModal, closeModal, closeModalById, closeAllModals } = useModalContext();
@@ -736,6 +755,42 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onBatchInsertToGlyphs={onBatchInsertRadical}
             theme={theme}
             onShowToast={showToast}
+            brushSettings={{
+              brushStyle,
+              brushWidth,
+              pressureSensitivity,
+              pressureCurve,
+              smoothingIntensity,
+              autoSmoothBrush,
+              smoothStrength,
+              smoothPreserveCorners,
+              autoUnionBrush,
+              activePenPreset,
+              penPresets,
+            }}
+            onBrushSettingsChange={
+              onChangeBrushStyle &&
+              onChangeBrushWidth &&
+              onChangePressureSensitivity &&
+              onChangeSmoothingIntensity &&
+              onChangeAutoSmoothBrush &&
+              onChangeSmoothStrength &&
+              onChangeSmoothPreserveCorners &&
+              onChangeAutoUnionBrush
+                ? {
+                    onChangeBrushStyle,
+                    onChangeBrushWidth,
+                    onChangePressureSensitivity,
+                    onChangePressureCurve,
+                    onChangeSmoothingIntensity,
+                    onChangeAutoSmoothBrush,
+                    onChangeSmoothStrength,
+                    onChangeSmoothPreserveCorners,
+                    onChangeAutoUnionBrush,
+                    onApplyPenPreset,
+                  }
+                : undefined
+            }
           />
         );
     }
