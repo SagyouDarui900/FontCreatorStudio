@@ -56,7 +56,7 @@ function makeProject(): FontProject {
   };
 }
 
-function mount(saveToIndexedDb: () => Promise<boolean>) {
+function mount(saveToIndexedDb: () => Promise<boolean>, project: FontProject = makeProject()) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -67,12 +67,12 @@ function mount(saveToIndexedDb: () => Promise<boolean>) {
     return null;
   }
   function Wrapper() {
-    const [project, setProject] = React.useState<FontProject>(makeProject());
-    const projectRef = React.useRef(project);
-    projectRef.current = project;
+    const [projectState, setProject] = React.useState<FontProject>(project);
+    const projectRef = React.useRef(projectState);
+    projectRef.current = projectState;
     return (
       <ProjectProvider
-        project={project}
+        project={projectState}
         setProject={setProject}
         projectRef={projectRef}
         saveProjectToIndexedDbWhenIdle={saveToIndexedDb}
@@ -321,6 +321,91 @@ describe('contours+lsb combined update uses one setProject and one history commi
     } finally {
       combined.unmount();
       separate.unmount();
+    }
+  });
+});
+
+describe('setSelectedChar selects the glyph for the given char', () => {
+  it('changes selectedUnicode, selectedChar and currentGlyph', () => {
+    const h = mount(async () => true);
+    try {
+      expect(h.ctx.selectedChar).toBe('あ');
+      expect(h.ctx.selectedUnicode).toBe(0x3042);
+
+      act(() => {
+        h.ctx.setSelectedChar('い');
+      });
+
+      expect(h.ctx.selectedUnicode).toBe(0x3044);
+      expect(h.ctx.selectedChar).toBe('い');
+      expect(h.ctx.currentGlyph.unicode).toBe(0x3044);
+      expect(h.ctx.currentGlyph.char).toBe('い');
+
+      act(() => {
+        h.ctx.setSelectedChar('あ');
+      });
+      expect(h.ctx.selectedUnicode).toBe(0x3042);
+      expect(h.ctx.selectedChar).toBe('あ');
+      expect(h.ctx.currentGlyph).toBe(h.ctx.project.glyphs[0x3042]);
+    } finally {
+      h.unmount();
+    }
+  });
+
+  it('does nothing for an empty string', () => {
+    const h = mount(async () => true);
+    try {
+      act(() => {
+        h.ctx.setSelectedChar('');
+      });
+      expect(h.ctx.selectedUnicode).toBe(0x3042);
+      expect(h.ctx.selectedChar).toBe('あ');
+    } finally {
+      h.unmount();
+    }
+  });
+
+  it('handles a character outside the BMP via its full code point', () => {
+    const h = mount(async () => true);
+    try {
+      act(() => {
+        h.ctx.setSelectedChar('𠀀');
+      });
+      expect(h.ctx.selectedUnicode).toBe(0x20000);
+      expect(h.ctx.selectedChar).toBe('𠀀');
+    } finally {
+      h.unmount();
+    }
+  });
+
+  it('clears an active IVS variant selection', () => {
+    const project = makeProject();
+    project.glyphs[0x8fbb] = makeGlyph(0x8fbb, '辻');
+    project.ivsVariants = {
+      '8FBB_E0101': {
+        id: '8FBB_E0101',
+        baseUnicode: 0x8fbb,
+        selectorCode: 0xe0101,
+        glyph: makeGlyph(0x8fbb, '辻'),
+      },
+    };
+    const h = mount(async () => true, project);
+    try {
+      act(() => {
+        h.ctx.handleSelectIvsVariant('8FBB_E0101');
+      });
+      expect(h.ctx.activeIvsKey).toBe('8FBB_E0101');
+      expect(h.ctx.selectedChar).toBe('辻');
+
+      act(() => {
+        h.ctx.setSelectedChar('あ');
+      });
+
+      expect(h.ctx.activeIvsKey).toBeNull();
+      expect(h.ctx.selectedUnicode).toBe(0x3042);
+      expect(h.ctx.selectedChar).toBe('あ');
+    } finally {
+      h.unmount();
     }
   });
 });

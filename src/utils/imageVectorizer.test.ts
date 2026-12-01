@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { traceClosedBoundaryLoops, pointsToBezierContourNodes } from './imageVectorizer';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { traceClosedBoundaryLoops, pointsToBezierContourNodes, vectorizeImage } from './imageVectorizer';
 import { Point } from '../types';
 
 describe('traceClosedBoundaryLoops (M22)', () => {
@@ -63,5 +63,92 @@ describe('pointsToBezierContourNodes with open contours (M21)', () => {
 
     const nodes = pointsToBezierContourNodes(pts);
     expect(nodes).toHaveLength(9);
+  });
+});
+
+describe('vectorizeImage viewBox follows unitsPerEm', () => {
+  // The test environment is node, so document/canvas are stubbed: the
+  // source canvas hands vectorizeImage a fixed 2D context whose
+  // getImageData returns a dark square on a white background.
+  const size = 20;
+  const block = 8;
+  const blockStart = 6;
+
+  const makeImageData = (dark: boolean) => {
+    const data = new Uint8ClampedArray(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const i = (y * size + x) * 4;
+        const isDark =
+          dark && x >= blockStart && x < blockStart + block && y >= blockStart && y < blockStart + block;
+        const v = isDark ? 0 : 255;
+        data[i] = v;
+        data[i + 1] = v;
+        data[i + 2] = v;
+        data[i + 3] = 255;
+      }
+    }
+    return { data, width: size, height: size };
+  };
+
+  const runWithImage = async (dark: boolean, options?: { unitsPerEm?: number }) => {
+    const stubCtx = {
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => makeImageData(dark)),
+    };
+    const docCanvas = { width: 0, height: 0, getContext: () => stubCtx };
+    vi.stubGlobal('document', { createElement: vi.fn(() => docCanvas) });
+    const sourceCanvas = {
+      width: size,
+      height: size,
+      getContext: () => stubCtx,
+    } as unknown as HTMLCanvasElement;
+    return vectorizeImage(sourceCanvas, options);
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('uses viewBox 0 0 1000 1000 and fits contours into the 1000 EM box by default', async () => {
+    const result = await runWithImage(true);
+    expect(result.svgString).toContain('viewBox="0 0 1000 1000"');
+    expect(result.contours.length).toBeGreaterThan(0);
+    for (const contour of result.contours) {
+      for (const node of contour.nodes) {
+        expect(node.x).toBeGreaterThanOrEqual(0);
+        expect(node.x).toBeLessThanOrEqual(1000);
+        expect(node.y).toBeGreaterThanOrEqual(0);
+        expect(node.y).toBeLessThanOrEqual(1000);
+      }
+    }
+  });
+
+  it('uses viewBox 0 0 2048 2048 and fits contours into the 2048 EM box for unitsPerEm 2048', async () => {
+    const result = await runWithImage(true, { unitsPerEm: 2048 });
+    expect(result.svgString).toContain('viewBox="0 0 2048 2048"');
+    expect(result.contours.length).toBeGreaterThan(0);
+    let maxCoord = 0;
+    for (const contour of result.contours) {
+      for (const node of contour.nodes) {
+        expect(node.x).toBeGreaterThanOrEqual(0);
+        expect(node.x).toBeLessThanOrEqual(2048);
+        expect(node.y).toBeGreaterThanOrEqual(0);
+        expect(node.y).toBeLessThanOrEqual(2048);
+        maxCoord = Math.max(maxCoord, node.x, node.y);
+      }
+    }
+    // The fit itself scales with unitsPerEm: coordinates extend past 1000
+    // instead of staying inside the old 1000 box.
+    expect(maxCoord).toBeGreaterThan(1000);
+  });
+
+  it('uses the unitsPerEm viewBox for the empty SVG when no contour is found', async () => {
+    const result = await runWithImage(false, { unitsPerEm: 2048 });
+    expect(result.contours).toHaveLength(0);
+    expect(result.svgString).toBe(
+      '<svg viewBox="0 0 2048 2048" xmlns="http://www.w3.org/2000/svg"></svg>'
+    );
   });
 });

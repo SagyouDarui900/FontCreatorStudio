@@ -274,11 +274,11 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   />
                 )}
 
-                {/* Radical / Parts */}
+                {/* Radical / Parts Studio */}
                 <ToolMenuCard
                   icon={<Shapes className="w-4 h-4" />}
-                  title="部首・パーツパレット"
-                  description="214部首・偏旁冠脚の合成"
+                  title="部首スタジオ"
+                  description="カスタム部首・パーツの作成・編集"
                   onClick={() => {
                     onOpenRadicalStudio();
                     onClose();
