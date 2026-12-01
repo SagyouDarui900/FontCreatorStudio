@@ -1,7 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Point, PathContour, ToolMode, GridSettings, SnapGuideLine, CustomGuideline, SnapMetrics } from '../../../types';
 import { createShapeContoursFromPoints, isShapeToolMode } from '../../../utils/path';
-import { snapSinglePoint } from '../../../utils/snap';
+import { snapSinglePoint, getSnapThreshold } from '../../../utils/snap';
 
 export { isShapeToolMode };
 
@@ -103,12 +103,29 @@ export function useShapeCreation({
 
   const handleShapePointerDown = useCallback((pos: Point, e: React.PointerEvent) => {
     if (!isShapeTool) return false;
-    latestShapePointRef.current = pos;
-    setShapeStartPoint(pos);
-    setShapeCurrentPoint(pos);
+    // M12: the start point snaps like the end point does, so the first
+    // corner sits on a guide/grid line. A click-create is then centered
+    // on the snapped start point as well.
+    let startPos = pos;
+    if (!e.altKey && (gridSettings.snapToGuides === true || gridSettings.snapToGrid)) {
+      const currentContours = contoursRef.current || contours;
+      const snapResult = snapSinglePoint(
+        pos,
+        currentContours,
+        snapMetrics,
+        customGuidelines,
+        getSnapThreshold(zoom),
+        gridSettings
+      );
+      startPos = snapResult.point;
+      setActiveSnapGuides(snapResult.activeGuides);
+    }
+    latestShapePointRef.current = startPos;
+    setShapeStartPoint(startPos);
+    setShapeCurrentPoint(startPos);
     setDragKeyModifiers({ shiftKey: e.shiftKey, altKey: e.altKey });
     return true;
-  }, [isShapeTool]);
+  }, [contours, contoursRef, customGuidelines, gridSettings, isShapeTool, setActiveSnapGuides, snapMetrics, zoom]);
 
   const handleShapePointerMove = useCallback(
     (pos: Point, e: React.PointerEvent) => {
@@ -120,14 +137,18 @@ export function useShapeCreation({
           : { shiftKey: e.shiftKey, altKey: e.altKey }
       );
       let snapPos = pos;
-      if (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid)) {
+      // M13: Alt disables snapping here too. Alt keeps its other role
+      // (draw from center, via isAltFromCenter/dragKeyModifiers), so
+      // both behaviors coexist: Alt + drag draws from the center
+      // without snapping.
+      if (!e.altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
         const currentContours = contoursRef.current || contours;
         const snapResult = snapSinglePoint(
           pos,
           currentContours,
           snapMetrics,
           customGuidelines,
-          Math.max(7, Math.round(12 / zoom)),
+          getSnapThreshold(zoom),
           gridSettings
         );
         snapPos = snapResult.point;

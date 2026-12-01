@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { snapSinglePoint, snapContourMovement } from './snapOperations';
+import { snapSinglePoint, snapContourMovement, getSnapThreshold } from './snapOperations';
 import { GridSettings } from '../../types';
 
 const baseGridSettings: GridSettings = {
@@ -12,6 +12,31 @@ const baseGridSettings: GridSettings = {
   showBodyFrame: false,
   showKanaFrame: false,
 };
+
+/** Guide snapping on, grid off unless overridden; metrics on, center off. */
+const snapSettings = (over: Partial<GridSettings> = {}): GridSettings => ({
+  showGrid: true,
+  gridSize: 50,
+  snapToGrid: false,
+  snapToGuides: true,
+  showMetrics: true,
+  japaneseGuide: 'none',
+  showBodyFrame: false,
+  showKanaFrame: false,
+  showVerticalCenter: false,
+  ...over,
+});
+
+const metricsBase = { lsb: 100, advanceWidth: 900, descender: 1000 };
+
+const diagonalGuide = (id = 'd1') => ({
+  id,
+  type: 'diagonal' as const,
+  position: 0,
+  p1: { x: 0, y: 6 },
+  p2: { x: 1000, y: 1006 },
+  angle: 45,
+});
 
 describe('center-aligned grid snapping', () => {
   it('snaps points relative to canvas center (upm / 2) for non-divisor grid sizes', () => {
@@ -43,5 +68,284 @@ describe('center-aligned grid snapping', () => {
     const res = snapContourMovement(initialBBox, 125, -25, [], metrics, [], 10, undefined, baseGridSettings);
     expect(res.dx).toBe(128); // maxX 500 + 128 = 628
     expect(res.dy).toBe(-28); // minY 400 - 28 = 372
+  });
+});
+
+describe('M3: snap targets follow what is drawn', () => {
+  it('does not snap to the undrawn 9%/91% jizura frame', () => {
+    const res = snapSinglePoint({ x: 500, y: 92 }, [], metricsBase, [], 8, snapSettings());
+    expect(res.point).toEqual({ x: 500, y: 92 });
+  });
+
+  it('does not snap to metrics when showMetrics is OFF', () => {
+    const res = snapSinglePoint(
+      { x: 500, y: 798 },
+      [],
+      metricsBase,
+      [],
+      8,
+      snapSettings({ showMetrics: false })
+    );
+    expect(res.point).toEqual({ x: 500, y: 798 });
+  });
+
+  it('snaps to the baseline when showMetrics is ON', () => {
+    const res = snapSinglePoint({ x: 500, y: 798 }, [], metricsBase, [], 8, snapSettings());
+    expect(res.point).toEqual({ x: 500, y: 800 });
+    expect(res.activeGuides.some((g) => g.targetType === 'baseline')).toBe(true);
+  });
+
+  it('snaps to the center line only when showVerticalCenter is ON', () => {
+    const on = snapSinglePoint(
+      { x: 500, y: 503 },
+      [],
+      metricsBase,
+      [],
+      8,
+      snapSettings({ showMetrics: false, showVerticalCenter: true })
+    );
+    expect(on.point).toEqual({ x: 500, y: 500 });
+    const off = snapSinglePoint(
+      { x: 503, y: 503 },
+      [],
+      metricsBase,
+      [],
+      8,
+      snapSettings({ showMetrics: false, showVerticalCenter: false })
+    );
+    expect(off.point).toEqual({ x: 503, y: 503 });
+  });
+});
+
+describe('M2: grid snap follows grid visibility', () => {
+  it('does not snap to grid lines when showGrid is OFF', () => {
+    const res = snapSinglePoint(
+      { x: 503, y: 497 },
+      [],
+      metricsBase,
+      [],
+      8,
+      { ...baseGridSettings, gridSize: 50, showGrid: false }
+    );
+    expect(res.point).toEqual({ x: 503, y: 497 });
+  });
+
+  it('snaps to grid lines when showGrid is ON', () => {
+    const res = snapSinglePoint(
+      { x: 503, y: 497 },
+      [],
+      metricsBase,
+      [],
+      8,
+      { ...baseGridSettings, gridSize: 50, showGrid: true }
+    );
+    expect(res.point).toEqual({ x: 500, y: 500 });
+  });
+});
+
+describe('L6: absent gridSettings means snap OFF', () => {
+  it('snapSinglePoint without gridSettings does not snap', () => {
+    const res = snapSinglePoint({ x: 503, y: 497 }, [], metricsBase, [], 8, undefined);
+    expect(res.point).toEqual({ x: 503, y: 497 });
+    expect(res.activeGuides).toEqual([]);
+  });
+
+  it('snapContourMovement without gridSettings returns the raw delta', () => {
+    const bbox = { minX: 400, minY: 400, maxX: 500, maxY: 500, centerX: 450, centerY: 450 };
+    const res = snapContourMovement(bbox, 53, -47, [], metricsBase, [], 10, undefined, undefined);
+    expect(res.dx).toBe(53);
+    expect(res.dy).toBe(-47);
+    expect(res.activeGuides).toEqual([]);
+  });
+});
+
+describe('M10: one priority / grid-vs-guide rule in both snap functions', () => {
+  it('single point: baseline beats a custom guide at the same distance', () => {
+    const guides = [{ id: 'g1', type: 'h' as const, position: 800 }];
+    const res = snapSinglePoint({ x: 500, y: 805 }, [], metricsBase, guides, 8, snapSettings());
+    expect(res.point).toEqual({ x: 500, y: 800 });
+    expect(res.activeGuides.find((g) => g.type === 'h')?.targetType).toBe('baseline');
+  });
+
+  it('single point: on a grid/guide tie the guide wins', () => {
+    const guides = [{ id: 'g1', type: 'h' as const, position: 500 }];
+    const res = snapSinglePoint(
+      { x: 500, y: 502 },
+      [],
+      metricsBase,
+      guides,
+      8,
+      snapSettings({ snapToGrid: true, gridSize: 4, showMetrics: false })
+    );
+    expect(res.point.y).toBe(500);
+    expect(res.activeGuides.find((g) => g.type === 'h')?.targetType).toBe('custom');
+  });
+
+  it('movement: baseline beats a custom guide at the same distance', () => {
+    const bbox = { minX: 400, minY: 400, maxX: 500, maxY: 500, centerX: 450, centerY: 450 };
+    const guides = [{ id: 'g1', type: 'h' as const, position: 800 }];
+    const res = snapContourMovement(bbox, 0, 302, [], metricsBase, guides, 10, undefined, snapSettings());
+    expect(res.dy).toBe(300);
+    expect(res.activeGuides.find((g) => g.type === 'h')?.targetType).toBe('baseline');
+  });
+
+  it('movement: on a grid/guide tie the guide wins, on a grid lead the grid wins', () => {
+    const bbox = { minX: 400, minY: 400, maxX: 500, maxY: 500, centerX: 450, centerY: 450 };
+    const settings = snapSettings({ snapToGrid: true, gridSize: 50, showMetrics: false });
+    const tie = snapContourMovement(
+      bbox, 0, 52, [], metricsBase,
+      [{ id: 'g1', type: 'h' as const, position: 500 }],
+      10, undefined, settings
+    );
+    expect(tie.dy).toBe(50);
+    expect(tie.activeGuides.find((g) => g.type === 'h')?.targetType).toBe('custom');
+    const gridLead = snapContourMovement(
+      bbox, 0, 52, [], metricsBase,
+      [{ id: 'g1', type: 'h' as const, position: 505 }],
+      10, undefined, settings
+    );
+    expect(gridLead.dy).toBe(50);
+    expect(gridLead.activeGuides.find((g) => g.type === 'h')?.targetType).toBe('grid');
+  });
+});
+
+describe('H2/L7: diagonal guides only win when strictly closer', () => {
+  it('single point: a farther diagonal does not discard a single-axis snap', () => {
+    const guides = [
+      { id: 'g1', type: 'h' as const, position: 500 },
+      diagonalGuide(),
+    ];
+    const res = snapSinglePoint(
+      { x: 500, y: 502 },
+      [],
+      metricsBase,
+      guides,
+      12,
+      snapSettings({ showMetrics: false, snapToGrid: false })
+    );
+    expect(res.point).toEqual({ x: 500, y: 500 });
+    expect(res.activeGuides.some((g) => g.type === 'diagonal')).toBe(false);
+    expect(res.activeGuides.find((g) => g.type === 'h')?.targetType).toBe('custom');
+  });
+
+  it('single point: a closer diagonal wins and removes the H/V guides', () => {
+    const guides = [
+      { id: 'g1', type: 'h' as const, position: 508 },
+      diagonalGuide(),
+    ];
+    const res = snapSinglePoint(
+      { x: 500, y: 502 },
+      [],
+      metricsBase,
+      guides,
+      12,
+      snapSettings({ showMetrics: false, snapToGrid: false })
+    );
+    expect(res.point).toEqual({ x: 498, y: 504 });
+    expect(res.activeGuides).toHaveLength(1);
+    expect(res.activeGuides[0].type).toBe('diagonal');
+  });
+
+  it('single point: a diagonal does not beat a grid win it is farther from (L7)', () => {
+    const guides = [
+      { id: 'g1', type: 'h' as const, position: 507 },
+      diagonalGuide(),
+    ];
+    const res = snapSinglePoint(
+      { x: 500, y: 502 },
+      [],
+      metricsBase,
+      guides,
+      12,
+      snapSettings({ showMetrics: false, snapToGrid: true, gridSize: 50 })
+    );
+    expect(res.point.y).toBe(500);
+    expect(res.activeGuides.some((g) => g.type === 'diagonal')).toBe(false);
+    expect(res.activeGuides.find((g) => g.type === 'h')?.targetType).toBe('grid');
+  });
+});
+
+describe('M9: contour movement snaps to diagonal guides', () => {
+  const bbox = { minX: 400, minY: 400, maxX: 500, maxY: 500, centerX: 450, centerY: 450 };
+
+  it('moves the contour onto the diagonal when unopposed', () => {
+    const res = snapContourMovement(
+      bbox, 50, 52, [], metricsBase, [diagonalGuide()], 10, undefined,
+      snapSettings({ showMetrics: false, snapToGrid: false })
+    );
+    expect(res.dx).toBe(48);
+    expect(res.dy).toBe(54);
+    expect(res.activeGuides).toHaveLength(1);
+    expect(res.activeGuides[0].type).toBe('diagonal');
+  });
+
+  it('keeps the closer horizontal snap over a farther diagonal', () => {
+    const guides = [
+      { id: 'g1', type: 'h' as const, position: 500 },
+      diagonalGuide(),
+    ];
+    const res = snapContourMovement(
+      bbox, 50, 52, [], metricsBase, guides, 10, undefined,
+      snapSettings({ showMetrics: false, snapToGrid: false })
+    );
+    expect(res.dx).toBe(50);
+    expect(res.dy).toBe(50);
+    expect(res.activeGuides.some((g) => g.type === 'diagonal')).toBe(false);
+  });
+});
+
+describe('L13: snap threshold follows zoom without a floor of 7', () => {
+  it('returns Math.round(12 / zoom) with a floor of 1', () => {
+    expect(getSnapThreshold(1)).toBe(12);
+    expect(getSnapThreshold(2)).toBe(6);
+    expect(getSnapThreshold(3)).toBe(4);
+    expect(getSnapThreshold(4)).toBe(3);
+    expect(getSnapThreshold(12)).toBe(1);
+    expect(getSnapThreshold(100)).toBe(1);
+    expect(getSnapThreshold(0.5)).toBe(24);
+  });
+});
+
+describe('L14: snap markers use the snapped coordinates', () => {
+  it('single point: the H guide marker X is the snapped X', () => {
+    const guides = [
+      { id: 'g1', type: 'h' as const, position: 500 },
+      { id: 'g2', type: 'v' as const, position: 500 },
+    ];
+    const res = snapSinglePoint(
+      { x: 503, y: 502 },
+      [],
+      metricsBase,
+      guides,
+      8,
+      snapSettings({ showMetrics: false })
+    );
+    expect(res.point).toEqual({ x: 500, y: 500 });
+    expect(res.activeGuides.find((g) => g.type === 'h')?.snapPoint).toEqual({ x: 500, y: 500 });
+    expect(res.activeGuides.find((g) => g.type === 'v')?.snapPoint).toEqual({ x: 500, y: 500 });
+  });
+
+  it('movement: the grid Y guide marker X is the snapped center X', () => {
+    const bbox = { minX: 400, minY: 400, maxX: 500, maxY: 500, centerX: 450, centerY: 450 };
+    const res = snapContourMovement(bbox, 125, -25, [], metricsBase, [], 10, undefined, baseGridSettings);
+    expect(res.dx).toBe(128);
+    expect(res.dy).toBe(-28);
+    // Snapped center is (450 + 128, 450 - 28) = (578, 422).
+    expect(res.activeGuides.find((g) => g.type === 'h')?.snapPoint).toEqual({ x: 578, y: 372 });
+    expect(res.activeGuides.find((g) => g.type === 'v')?.snapPoint).toEqual({ x: 628, y: 422 });
+  });
+});
+
+describe('L15: movement snap uses all contour nodes', () => {
+  it('snaps on the 11th node, not just the first 10', () => {
+    const bbox = { minX: 0, minY: 0, maxX: 100, maxY: 100, centerX: 50, centerY: 50 };
+    const nodes = [
+      ...Array.from({ length: 10 }, () => ({ x: 0, y: 0 })),
+      { x: 0, y: 105 },
+    ];
+    const res = snapContourMovement(
+      bbox, 0, 690, [], metricsBase, [], 8, nodes, snapSettings()
+    );
+    expect(res.dy).toBe(695);
   });
 });

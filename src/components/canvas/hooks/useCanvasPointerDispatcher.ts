@@ -11,7 +11,7 @@ import {
   RulerMeasurement,
   TraceSettings,
 } from '../../../types';
-import { snapSinglePoint } from '../../../utils/snap';
+import { snapSinglePoint, getSnapThreshold } from '../../../utils/snap';
 import { isPointNearContour } from '../../../utils/path';
 import { generateId } from '../../../utils/path';
 import { usePointerMetricsDrag } from './usePointerMetricsDrag';
@@ -880,13 +880,16 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
           };
         }
       } else if (!e.altKey && (gridSettings.snapToGuides === true || gridSettings.snapToGrid)) {
+        // M15: the in-progress path's existing vertices are snap
+        // targets, so a new node aligns with vertices already placed.
         const snapRes = snapSinglePoint(
           pos,
           contours,
           snapMetrics,
           customGuidelines,
-          Math.max(7, Math.round(12 / zoomRef.current)),
-          gridSettings
+          getSnapThreshold(zoomRef.current),
+          gridSettings,
+          currentContour ? currentContour.nodes : undefined
         );
         penPos = snapRes.point;
         penSnapGuidesActiveRef.current = snapRes.activeGuides.length > 0;
@@ -1604,13 +1607,15 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
           setActiveSnapGuides([]);
         }
       } else if (!e.altKey && (gridSettings.snapToGuides === true || gridSettings.snapToGrid)) {
+        // M15: same-path vertices are snap targets in the preview too.
         const snapRes = snapSinglePoint(
           pos,
           contours,
           snapMetrics,
           customGuidelines,
-          Math.max(7, Math.round(12 / zoomRef.current)),
-          gridSettings
+          getSnapThreshold(zoomRef.current),
+          gridSettings,
+          currentContour ? currentContour.nodes : undefined
         );
         resolvedPos = snapRes.point;
         if (snapRes.activeGuides.length > 0 || penSnapGuidesActiveRef.current) {

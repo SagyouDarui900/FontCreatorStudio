@@ -2,6 +2,29 @@ import { PathContour, SnapGuideLine, GridSettings } from '../../types';
 import { getContoursBoundingBox } from '../pathUtils';
 import { MetricsTargets, CustomGuideTarget } from './types';
 
+export type ContourBBox = ReturnType<typeof getContoursBoundingBox>;
+
+/**
+ * Precomputed bounding boxes for `otherContours`, shared by the horizontal
+ * and vertical target builders within one snap call so each contour's box
+ * is computed once instead of twice (L20g).
+ */
+export function buildContourBBoxCache(otherContours: PathContour[]): Map<PathContour, ContourBBox> {
+  const cache = new Map<PathContour, ContourBBox>();
+  for (const contour of otherContours) {
+    cache.set(contour, getContoursBoundingBox([contour]));
+  }
+  return cache;
+}
+
+function getCachedBBox(
+  contour: PathContour,
+  bboxCache?: Map<PathContour, ContourBBox>
+): ContourBBox {
+  const cached = bboxCache?.get(contour);
+  return cached ?? getContoursBoundingBox([contour]);
+}
+
 /**
  * Build all potential horizontal snap target lines
  */
@@ -11,66 +34,72 @@ export function getHorizontalSnapTargets(
   customGuides: CustomGuideTarget[] = [],
   gridSettings?: GridSettings,
   currentContourNodes?: { id?: string; x: number; y: number }[],
-  excludeNodeId?: string
+  excludeNodeId?: string,
+  bboxCache?: Map<PathContour, ContourBBox>
 ): { position: number; name: string; type: SnapGuideLine['targetType']; color: string; priority: number }[] {
   const targets: { position: number; name: string; type: SnapGuideLine['targetType']; color: string; priority: number }[] = [];
   const upm = metrics.upm ?? 1000;
+  // M3: metrics lines are only snap targets when they are drawn, i.e.
+  // when showMetrics is ON (MetricsGuidesLayer returns null otherwise).
+  const showMetrics = gridSettings?.showMetrics === true;
 
   // 1. Baseline (Highest priority)
-  const baselineY = metrics.baseline ?? Math.round(upm * 0.8);
-  targets.push({
-    position: baselineY,
-    name: `ベースライン (Y: ${Math.round(baselineY)})`,
-    type: 'baseline',
-    color: '#ef4444', // Red
-    priority: 10,
-  });
-
-  // 2. Standard Font Metrics (Ascender, CapHeight, xHeight, Descender)
-  if (metrics.ascender !== undefined) {
+  if (showMetrics) {
+    const baselineY = metrics.baseline ?? Math.round(upm * 0.8);
     targets.push({
-      position: metrics.ascender,
-      name: `アセンダー (Y: ${Math.round(metrics.ascender)})`,
-      type: 'metric',
-      color: '#3b82f6', // Blue
-      priority: 9,
+      position: baselineY,
+      name: `ベースライン (Y: ${Math.round(baselineY)})`,
+      type: 'baseline',
+      color: '#ef4444', // Red
+      priority: 10,
     });
+
+    // 2. Standard Font Metrics (Ascender, CapHeight, xHeight, Descender)
+    if (metrics.ascender !== undefined) {
+      targets.push({
+        position: metrics.ascender,
+        name: `アセンダー (Y: ${Math.round(metrics.ascender)})`,
+        type: 'metric',
+        color: '#3b82f6', // Blue
+        priority: 9,
+      });
+    }
+
+    if (metrics.capHeight !== undefined) {
+      targets.push({
+        position: metrics.capHeight,
+        name: `キャップハイト (Y: ${Math.round(metrics.capHeight)})`,
+        type: 'metric',
+        color: '#3b82f6',
+        priority: 8,
+      });
+    }
+
+    if (metrics.xHeight !== undefined) {
+      targets.push({
+        position: metrics.xHeight,
+        name: `エックスハイト (Y: ${Math.round(metrics.xHeight)})`,
+        type: 'metric',
+        color: '#3b82f6',
+        priority: 7,
+      });
+    }
+
+    if (metrics.descender !== undefined) {
+      targets.push({
+        position: metrics.descender,
+        name: `ディセンダー (Y: ${Math.round(metrics.descender)})`,
+        type: 'metric',
+        color: '#ef4444',
+        priority: 9,
+      });
+    }
   }
 
-  if (metrics.capHeight !== undefined) {
-    targets.push({
-      position: metrics.capHeight,
-      name: `キャップハイト (Y: ${Math.round(metrics.capHeight)})`,
-      type: 'metric',
-      color: '#3b82f6',
-      priority: 8,
-    });
-  }
-
-  if (metrics.xHeight !== undefined) {
-    targets.push({
-      position: metrics.xHeight,
-      name: `エックスハイト (Y: ${Math.round(metrics.xHeight)})`,
-      type: 'metric',
-      color: '#3b82f6',
-      priority: 7,
-    });
-  }
-
-  if (metrics.descender !== undefined) {
-    targets.push({
-      position: metrics.descender,
-      name: `ディセンダー (Y: ${Math.round(metrics.descender)})`,
-      type: 'metric',
-      color: '#ef4444',
-      priority: 9,
-    });
-  }
-
-  // 3. Japanese Virtual Body & Jizura Frames (仮想ボディ & 実字面 82%)
+  // 3. EM frame edges (always drawn by the canvas background layer).
+  // M3: the 9%/91% jizura frame targets were removed — no layer draws
+  // those lines, so snapping to them was snapping to invisible lines.
   const half = upm / 2;
-  const jizuraTop = Math.round(upm * 0.09);
-  const jizuraBottom = Math.round(upm * 0.91);
   const third1 = Number((upm / 3).toFixed(1));
   const third2 = Number(((upm * 2) / 3).toFixed(1));
   const quarter1 = upm / 4;
@@ -82,19 +111,20 @@ export function getHorizontalSnapTargets(
 
   targets.push(
     { position: 0, name: 'ボディ枠上端 (Y: 0)', type: 'metric', color: '#10b981', priority: 8 },
-    { position: upm, name: `ボディ枠下端 (Y: ${upm})`, type: 'metric', color: '#10b981', priority: 8 },
-    { position: jizuraTop, name: `字面枠上端 (Y: ${jizuraTop})`, type: 'metric', color: '#059669', priority: 8 },
-    { position: jizuraBottom, name: `字面枠下端 (Y: ${jizuraBottom})`, type: 'metric', color: '#059669', priority: 8 }
+    { position: upm, name: `ボディ枠下端 (Y: ${upm})`, type: 'metric', color: '#10b981', priority: 8 }
   );
 
   // 4. Canvas Center (十文字中央ガイド)
-  targets.push({
-    position: half,
-    name: `十文字中央ガイド (Y: ${half})`,
-    type: 'center',
-    color: '#06b6d4',
-    priority: 8,
-  });
+  // M3: only a snap target when the center line is shown.
+  if (gridSettings?.showVerticalCenter !== false) {
+    targets.push({
+      position: half,
+      name: `十文字中央ガイド (Y: ${half})`,
+      type: 'center',
+      color: '#06b6d4',
+      priority: 8,
+    });
+  }
 
   // 5. Same-contour node alignment (水平整列)
   if (currentContourNodes && currentContourNodes.length > 0) {
@@ -157,7 +187,7 @@ export function getHorizontalSnapTargets(
   // 8. Bounding boxes & nodes of other contours
   for (let i = 0; i < otherContours.length; i++) {
     const contour = otherContours[i];
-    const bbox = getContoursBoundingBox([contour]);
+    const bbox = getCachedBBox(contour, bboxCache);
     if (bbox.width > 0 || bbox.height > 0) {
       targets.push({
         position: bbox.minY,
@@ -195,13 +225,12 @@ export function getVerticalSnapTargets(
   customGuides: CustomGuideTarget[] = [],
   gridSettings?: GridSettings,
   currentContourNodes?: { id?: string; x: number; y: number }[],
-  excludeNodeId?: string
+  excludeNodeId?: string,
+  bboxCache?: Map<PathContour, ContourBBox>
 ): { position: number; name: string; type: SnapGuideLine['targetType']; color: string; priority: number }[] {
   const targets: { position: number; name: string; type: SnapGuideLine['targetType']; color: string; priority: number }[] = [];
   const upm = metrics.upm ?? 1000;
   const half = upm / 2;
-  const jizuraLeft = Math.round(upm * 0.09);
-  const jizuraRight = Math.round(upm * 0.91);
   const third1 = Number((upm / 3).toFixed(1));
   const third2 = Number(((upm * 2) / 3).toFixed(1));
   const quarter1 = upm / 4;
@@ -210,41 +239,49 @@ export function getVerticalSnapTargets(
   const bodyRight = upm * 0.925;
   const kanaLeft = upm * 0.11;
   const kanaRight = upm * 0.89;
+  // M3: metrics lines are only snap targets when they are drawn, i.e.
+  // when showMetrics is ON (MetricsGuidesLayer returns null otherwise).
+  const showMetrics = gridSettings?.showMetrics === true;
 
   // 1. LSB (Left Side Bearing - Highest priority for X)
-  targets.push({
-    position: metrics.lsb,
-    name: `左余白 (LSB: ${Math.round(metrics.lsb)})`,
-    type: 'lsb',
-    color: '#10b981', // Bright emerald
-    priority: 10,
-  });
+  if (showMetrics) {
+    targets.push({
+      position: metrics.lsb,
+      name: `左余白 (LSB: ${Math.round(metrics.lsb)})`,
+      type: 'lsb',
+      color: '#10b981', // Bright emerald
+      priority: 10,
+    });
 
-  // 2. RSB (Advance Width)
-  targets.push({
-    position: metrics.advanceWidth,
-    name: `送り幅 (RSB: ${Math.round(metrics.advanceWidth)})`,
-    type: 'rsb',
-    color: '#10b981',
-    priority: 9,
-  });
+    // 2. RSB (Advance Width)
+    targets.push({
+      position: metrics.advanceWidth,
+      name: `送り幅 (RSB: ${Math.round(metrics.advanceWidth)})`,
+      type: 'rsb',
+      color: '#10b981',
+      priority: 9,
+    });
+  }
 
-  // 3. Japanese Virtual Body & Jizura Frames (仮想ボディ & 実字面 82%)
+  // 3. EM frame edges (always drawn by the canvas background layer).
+  // M3: the 9%/91% jizura frame targets were removed — no layer draws
+  // those lines, so snapping to them was snapping to invisible lines.
   targets.push(
     { position: 0, name: 'ボディ枠左端 (X: 0)', type: 'metric', color: '#10b981', priority: 8 },
-    { position: upm, name: `ボディ枠右端 (X: ${upm})`, type: 'metric', color: '#10b981', priority: 8 },
-    { position: jizuraLeft, name: `字面枠左端 (X: ${jizuraLeft})`, type: 'metric', color: '#059669', priority: 8 },
-    { position: jizuraRight, name: `字面枠右端 (X: ${jizuraRight})`, type: 'metric', color: '#059669', priority: 8 }
+    { position: upm, name: `ボディ枠右端 (X: ${upm})`, type: 'metric', color: '#10b981', priority: 8 }
   );
 
   // 4. Canvas Center (十文字中央ガイド)
-  targets.push({
-    position: half,
-    name: `十文字中央ガイド (X: ${half})`,
-    type: 'center',
-    color: '#06b6d4',
-    priority: 8,
-  });
+  // M3: only a snap target when the center line is shown.
+  if (gridSettings?.showVerticalCenter !== false) {
+    targets.push({
+      position: half,
+      name: `十文字中央ガイド (X: ${half})`,
+      type: 'center',
+      color: '#06b6d4',
+      priority: 8,
+    });
+  }
 
   // 5. Same-contour node alignment (垂直整列)
   if (currentContourNodes && currentContourNodes.length > 0) {
@@ -323,7 +360,7 @@ export function getVerticalSnapTargets(
   // 6. Bounding boxes of other contours
   for (let i = 0; i < otherContours.length; i++) {
     const contour = otherContours[i];
-    const bbox = getContoursBoundingBox([contour]);
+    const bbox = getCachedBBox(contour, bboxCache);
     if (bbox.width > 0 || bbox.height > 0) {
       targets.push({
         position: bbox.minX,

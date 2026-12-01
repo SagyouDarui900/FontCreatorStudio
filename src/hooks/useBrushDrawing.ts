@@ -9,7 +9,9 @@ import {
   PenPresetInfo,
   UserPenPreset,
   CustomGuideline,
+  GridSettings,
 } from '../types';
+import { getSnapThreshold } from '../utils/snap';
 import {
   strokePointsToOutline,
   contoursToSvgPath,
@@ -106,6 +108,7 @@ export interface UseBrushDrawingOptions {
   activePenPreset?: PenPresetInfo | UserPenPreset | null;
   brushStraightMode?: boolean;
   customGuidelines?: CustomGuideline[];
+  gridSettings?: GridSettings;
   screenToCanvas: (clientX: number, clientY: number) => Point;
   contoursRef: React.MutableRefObject<PathContour[]>;
   onChangeContours: (contours: PathContour[], options?: { skipHistory?: boolean }) => void;
@@ -142,6 +145,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     activePenPreset,
     brushStraightMode,
     customGuidelines,
+    gridSettings,
     screenToCanvas,
     contoursRef,
     onChangeContours,
@@ -453,15 +457,30 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         let endX = snapped.x;
         let endY = snapped.y;
 
-        // Snap to custom guidelines if within 12px
-        if (customGuidelines && customGuidelines.length > 0) {
+        // M11: straight-line guide snap honors the guide-snap setting,
+        // uses the same zoom-dependent threshold as every other snap,
+        // picks the nearest guide (not the last one in range), and Alt
+        // disables it. Diagonal guides stay out of scope here: a
+        // straight segment snaps per axis only.
+        if (!e.altKey && gridSettings?.snapToGuides === true && customGuidelines && customGuidelines.length > 0) {
+          const threshold = getSnapThreshold(zoom);
+          let bestH: { position: number; diff: number } | null = null;
+          let bestV: { position: number; diff: number } | null = null;
           for (const guide of customGuidelines) {
-            if (guide.type === 'h' && Math.abs(endY - guide.position) < 12) {
-              endY = guide.position;
-            } else if (guide.type === 'v' && Math.abs(endX - guide.position) < 12) {
-              endX = guide.position;
+            if (guide.type === 'h') {
+              const diff = Math.abs(endY - guide.position);
+              if (diff <= threshold && (bestH === null || diff < bestH.diff)) {
+                bestH = { position: guide.position, diff };
+              }
+            } else if (guide.type === 'v') {
+              const diff = Math.abs(endX - guide.position);
+              if (diff <= threshold && (bestV === null || diff < bestV.diff)) {
+                bestV = { position: guide.position, diff };
+              }
             }
           }
+          if (bestH) endY = bestH.position;
+          if (bestV) endX = bestV.position;
         }
 
         // Straight-line pressure: same rules as normal drawing. Pen uses
@@ -576,6 +595,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
       brushStraightMode,
       screenToCanvas,
       customGuidelines,
+      gridSettings,
       pressureSensitivity,
       ingestRawEvents,
       getLivePreviewSvgPath,

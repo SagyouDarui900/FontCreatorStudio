@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { useShapeCreation } from './useShapeCreation';
-import { PathContour, GridSettings, SnapMetrics } from '../../../types';
+import { PathContour, GridSettings, SnapMetrics, CustomGuideline } from '../../../types';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -29,9 +29,11 @@ const snapMetrics = {
 function ShapeHarness({
   store,
   zoom,
+  overrides,
 }: {
   store: { current: any; created?: PathContour[] };
   zoom: number;
+  overrides?: { gridSettings?: GridSettings; customGuidelines?: CustomGuideline[] };
 }) {
   const [contours, setContours] = React.useState<PathContour[]>([]);
   const contoursRef = React.useRef<PathContour[]>(contours);
@@ -45,8 +47,8 @@ function ShapeHarness({
     contours,
     contoursRef,
     snapMetrics,
-    customGuidelines: [],
-    gridSettings,
+    customGuidelines: overrides?.customGuidelines ?? [],
+    gridSettings: overrides?.gridSettings ?? gridSettings,
     onChangeContours: (next) => {
       store.created = next as PathContour[];
       setContours(next as PathContour[]);
@@ -60,7 +62,11 @@ function ShapeHarness({
   return null;
 }
 
-function renderShape(zoom: number, toolMode: 'rect' | 'line' = 'rect') {
+function renderShape(
+  zoom: number,
+  toolMode: 'rect' | 'line' = 'rect',
+  overrides?: { gridSettings?: GridSettings; customGuidelines?: CustomGuideline[] }
+) {
   const store: { current: any; created?: PathContour[] } = { current: null };
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -79,8 +85,8 @@ function renderShape(zoom: number, toolMode: 'rect' | 'line' = 'rect') {
       contours,
       contoursRef,
       snapMetrics,
-      customGuidelines: [],
-      gridSettings,
+      customGuidelines: overrides?.customGuidelines ?? [],
+      gridSettings: overrides?.gridSettings ?? gridSettings,
       onChangeContours: (next) => {
         store.created = next as PathContour[];
         setContours(next as PathContour[]);
@@ -95,7 +101,7 @@ function renderShape(zoom: number, toolMode: 'rect' | 'line' = 'rect') {
   }
 
   act(() => {
-    root.render(toolMode === 'rect' ? <ShapeHarness store={store} zoom={zoom} /> : <ModeHarness />);
+    root.render(toolMode === 'rect' ? <ShapeHarness store={store} zoom={zoom} overrides={overrides} /> : <ModeHarness />);
   });
   const cleanup = () => {
     act(() => {
@@ -211,6 +217,103 @@ describe('useShapeCreation (Round 3, L11)', () => {
       expect(bboxWidth(store.created!)).toBeCloseTo(180, 0);
       expect(bboxHeight(store.created!)).toBeCloseTo(24, 0);
     } finally {
+      cleanup();
+    }
+  });
+});
+
+describe('useShapeCreation (M12/M13: start-point snap and Alt)', () => {
+  const snapGridSettings: GridSettings = {
+    showGrid: true,
+    gridSize: 100,
+    snapToGrid: false,
+    snapToGuides: true,
+    showMetrics: false,
+  };
+  const hGuide100: CustomGuideline[] = [{ id: 'g1', type: 'h', position: 100 }];
+
+  it('M12: the start point snaps to a guide, and a click-create centers on the snapped point', () => {
+    const { store, cleanup } = renderShape(1, 'rect', {
+      gridSettings: snapGridSettings,
+      customGuidelines: hGuide100,
+    });
+    try {
+      act(() => {
+        store.current.handleShapePointerDown({ x: 103, y: 98 }, { shiftKey: false, altKey: false } as any);
+      });
+      expect(store.current.shapeStartPoint).toEqual({ x: 103, y: 100 });
+      act(() => {
+        store.current.handleShapePointerUp({ shiftKey: false, altKey: false } as any);
+      });
+      expect(store.created).toHaveLength(1);
+      const xs = store.created!.flatMap((c) => c.nodes.map((n) => n.x));
+      const ys = store.created!.flatMap((c) => c.nodes.map((n) => n.y));
+      expect((Math.min(...xs) + Math.max(...xs)) / 2).toBe(103);
+      expect((Math.min(...ys) + Math.max(...ys)) / 2).toBe(100);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('M12: a dragged shape starts on the snapped point', () => {
+    const { store, cleanup } = renderShape(1, 'rect', {
+      gridSettings: snapGridSettings,
+      customGuidelines: hGuide100,
+    });
+    try {
+      act(() => {
+        store.current.handleShapePointerDown({ x: 103, y: 98 }, { shiftKey: false, altKey: false } as any);
+      });
+      act(() => {
+        store.current.handleShapePointerMove({ x: 200, y: 200 }, { shiftKey: false, altKey: false } as any);
+      });
+      act(() => {
+        store.current.handleShapePointerUp({ shiftKey: false, altKey: false } as any);
+      });
+      expect(store.created).toHaveLength(1);
+      const xs = store.created!.flatMap((c) => c.nodes.map((n) => n.x));
+      const ys = store.created!.flatMap((c) => c.nodes.map((n) => n.y));
+      expect(Math.min(...xs)).toBe(103);
+      expect(Math.min(...ys)).toBe(100);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('M13: Alt disables snapping for both the start point and the drag', () => {
+    // The mock runs the callback synchronously and must return a
+    // nullish id: the hook assigns the return value to shapeRafRef,
+    // so a non-null id would block the next move from scheduling.
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return undefined as unknown as number;
+    });
+    const { store, cleanup } = renderShape(1, 'rect', {
+      gridSettings: snapGridSettings,
+      customGuidelines: hGuide100,
+    });
+    try {
+      act(() => {
+        store.current.handleShapePointerDown({ x: 103, y: 98 }, { shiftKey: false, altKey: true } as any);
+      });
+      expect(store.current.shapeStartPoint).toEqual({ x: 103, y: 98 });
+      // Drag the end near the guide: with Alt it stays at 102 instead
+      // of snapping to 100; without Alt the same move snaps to 100.
+      // (The preview rect itself uses Alt for center mode, so the
+      // end point is asserted via shapeCurrentPoint, not the preview.)
+      act(() => {
+        store.current.handleShapePointerDown({ x: 103, y: 200 }, { shiftKey: false, altKey: false } as any);
+      });
+      act(() => {
+        store.current.handleShapePointerMove({ x: 200, y: 102 }, { shiftKey: false, altKey: true } as any);
+      });
+      expect(store.current.shapeCurrentPoint).toEqual({ x: 200, y: 102 });
+      act(() => {
+        store.current.handleShapePointerMove({ x: 200, y: 102 }, { shiftKey: false, altKey: false } as any);
+      });
+      expect(store.current.shapeCurrentPoint).toEqual({ x: 200, y: 100 });
+    } finally {
+      rafSpy.mockRestore();
       cleanup();
     }
   });
