@@ -10,7 +10,8 @@ export interface VectorizeOptions {
   brightness?: number; // -100 to 100 (default: 0)
   invert?: boolean; // invert binary mask (default: false)
   minArea?: number; // minimum contour point count to filter noise (default: 8)
-  fitMargin?: number; // margin inside 1000x1000 EM box (default: 80)
+  fitMargin?: number; // margin inside the EM box (default: 80)
+  unitsPerEm?: number; // EM square size the contours and SVG viewBox are fitted to (default: 1000)
 }
 
 export interface VectorizeResult {
@@ -36,8 +37,14 @@ export async function vectorizeImage(
     smoothing: 2.5,
     minArea: 8,
     fitMargin: 80,
+    unitsPerEm: 1000,
     ...options,
   };
+
+  // EM square size for the fitted contours and the SVG viewBox. Invalid
+  // values fall back to 1000 so the previous output is unchanged.
+  const unitsPerEm =
+    Number.isFinite(opts.unitsPerEm) && opts.unitsPerEm > 0 ? opts.unitsPerEm : 1000;
 
   let canvasW: number;
   let canvasH: number;
@@ -204,18 +211,18 @@ export async function vectorizeImage(
     };
   });
 
-  // 8. Normalize & Fit to 1000x1000 EM Box coordinate system
+  // 8. Normalize & Fit to the unitsPerEm x unitsPerEm EM Box coordinate system
   if (rawContours.length === 0) {
     return {
       contours: [],
-      svgString: '<svg viewBox="0 0 1000 1000" xmlns="http://www.w3.org/2000/svg"></svg>',
+      svgString: `<svg viewBox="0 0 ${unitsPerEm} ${unitsPerEm}" xmlns="http://www.w3.org/2000/svg"></svg>`,
       width: canvasW,
       height: canvasH,
     };
   }
 
   const bbox = getContoursBoundingBox(rawContours);
-  const targetSize = 1000 - opts.fitMargin * 2;
+  const targetSize = unitsPerEm - opts.fitMargin * 2;
   const scale = Math.min(targetSize / (bbox.width || 1), targetSize / (bbox.height || 1));
 
   const targetX = opts.fitMargin + (targetSize - bbox.width * scale) / 2;
@@ -243,7 +250,7 @@ export async function vectorizeImage(
     })
     .join(' ');
 
-  const svgString = `<svg viewBox="0 0 1000 1000" xmlns="http://www.w3.org/2000/svg">\n  <path d="${svgPathData}" fill="#000000" fill-rule="evenodd" />\n</svg>`;
+  const svgString = `<svg viewBox="0 0 ${unitsPerEm} ${unitsPerEm}" xmlns="http://www.w3.org/2000/svg">\n  <path d="${svgPathData}" fill="#000000" fill-rule="evenodd" />\n</svg>`;
 
   return {
     contours: fittedContours,

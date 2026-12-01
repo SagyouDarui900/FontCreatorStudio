@@ -402,6 +402,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             selectedChar={selectedChar}
             theme={theme}
             onShowToast={showToast}
+            unitsPerEm={project.metadata?.unitsPerEm || 1000}
           />
         );
 

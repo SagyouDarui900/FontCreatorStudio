@@ -53,6 +53,8 @@ interface SvgVectorizerModalProps {
   selectedChar: string;
   theme: ThemeMode;
   onShowToast?: (text: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
+  /** Project unitsPerEm for the vectorized contours and SVG viewBox (default: 1000). */
+  unitsPerEm?: number;
 }
 
 export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
@@ -62,7 +64,12 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
   selectedChar,
   theme,
   onShowToast,
+  unitsPerEm,
 }) => {
+  // EM square size for vectorized contours and the preview viewBox.
+  // Invalid values fall back to 1000 so the previous behaviour is unchanged.
+  const resolvedUnitsPerEm =
+    Number.isFinite(unitsPerEm) && (unitsPerEm as number) > 0 ? (unitsPerEm as number) : 1000;
   const [activeTab, setActiveTab] = useState<'vectorizer' | 'svg_import'>('vectorizer');
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
@@ -140,6 +147,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
         invert,
         minArea,
         fitMargin: 80,
+        unitsPerEm: resolvedUnitsPerEm,
       });
       // Discard results from an older request that finished after a newer one started.
       if (requestId !== vectorizeRequestIdRef.current) return;
@@ -158,7 +166,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
         setIsProcessing(false);
       }
     }
-  }, [rawImageSrc, threshold, smoothing, contrast, brightness, invert, minArea, onShowToast]);
+  }, [rawImageSrc, threshold, smoothing, contrast, brightness, invert, minArea, resolvedUnitsPerEm, onShowToast]);
 
   useEffect(() => {
     if (rawImageSrc) {
@@ -454,7 +462,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                   )}
 
                   {/* Generated Vector Contours */}
-                  <svg viewBox={getSafeGlyphViewBox(vectorContours, 1000)} className="w-full h-full z-10 p-2">
+                  <svg viewBox={getSafeGlyphViewBox(vectorContours, resolvedUnitsPerEm)} className="w-full h-full z-10 p-2">
                     <path
                       d={contoursToSvgPath(vectorContours)}
                       fill={isLight ? '#064e3b' : '#34d399'}
@@ -686,6 +694,8 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                   } ${themeClasses.border}`}
                 >
                   {svgParsedContours.length > 0 ? (
+                    // parseSvgStringToContours fits imported SVG contours into
+                    // the 1000 EM box, so the preview stays at 1000 here.
                     <svg viewBox={getSafeGlyphViewBox(svgParsedContours, 1000)} className="w-full h-full">
                       <path
                         d={contoursToSvgPath(svgParsedContours)}

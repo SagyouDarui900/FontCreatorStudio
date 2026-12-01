@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import React from 'react';
+import React, { createRef } from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModalProvider, useModalContext } from '../../contexts/ModalContext';
 import { AppModalsHost } from './AppModalsHost';
 import { RadicalsDrawer } from '../RadicalsDrawer';
+import { ToolsMenuDropdown } from '../header/ToolsMenuDropdown';
 import { QualityIssueCard } from '../quality/panels/QualityIssueCard';
 import { HeatmapCanvasView } from '../density/HeatmapCanvasView';
 import { createDefaultProject } from '../../utils/font/projectDefaults';
@@ -196,26 +197,192 @@ describe('Code review fixes verification', () => {
         studioBtn!.click();
       });
 
-      await vi.waitFor(() => {
-        const dialog = container.querySelector('[role="dialog"][aria-label="部首・作字パーツ工房"]');
-        expect(dialog).not.toBeNull();
-      });
+      // RadicalStudioModal is lazy-loaded; the chunk takes several seconds
+      // to load in this environment, longer than vi.waitFor's 1000 ms
+      // default and the 5000 ms default test timeout.
+      await vi.waitFor(
+        () => {
+          const dialog = container.querySelector('[role="dialog"][aria-label="部首・作字パーツ工房"]');
+          expect(dialog).not.toBeNull();
+        },
+        { timeout: 20000 }
+      );
 
       act(() => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       });
 
-      await vi.waitFor(() => {
-        const dialog = container.querySelector('[role="dialog"][aria-label="部首・作字パーツ工房"]');
-        expect(dialog).toBeNull();
-      });
+      await vi.waitFor(
+        () => {
+          const dialog = container.querySelector('[role="dialog"][aria-label="部首・作字パーツ工房"]');
+          expect(dialog).toBeNull();
+        },
+        { timeout: 20000 }
+      );
     } finally {
       await act(async () => {
         root.unmount();
       });
       container.remove();
     }
-  });
+  }, 30000);
+
+  it('mounts RadicalStudioModal via AppModalsHost when the header Tools menu card is clicked', async () => {
+    if (typeof window.matchMedia !== 'function') {
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        value: vi.fn().mockImplementation((query: string) => ({
+          matches: false,
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        })),
+      });
+    }
+    const project = createDefaultProject();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const traceSettings: TraceSettings = {
+      enabled: false,
+      type: 'image',
+      text: 'あ',
+      fontFamily: "'Noto Sans JP', sans-serif",
+      fontSize: 800,
+      opacity: 0.5,
+      scale: 1,
+      offsetX: 0,
+      offsetY: 0,
+      rotation: 0,
+      contrast: 1,
+      brightness: 1,
+    };
+
+    function Harness() {
+      const { openModal } = useModalContext();
+      return (
+        <>
+          <ToolsMenuDropdown
+            isOpen
+            onToggleOpen={vi.fn()}
+            onClose={vi.fn()}
+            menuRef={createRef<HTMLDivElement>()}
+            isLight
+            theme="light"
+            onOpenExportModal={vi.fn()}
+            onOpenPixelStudio={vi.fn()}
+            onOpenRadicalStudio={() => openModal('radicalStudio')}
+            onOpenPenPresetsModal={vi.fn()}
+            onOpenTraceModal={vi.fn()}
+            onOpenSvgModal={vi.fn()}
+            onOpenGlyphSynthesisModal={vi.fn()}
+            onOpenBatchNormalizeModal={vi.fn()}
+            onOpenWeightInterpolationModal={vi.fn()}
+            onOpenKerningModal={vi.fn()}
+            onOpenQualityModal={vi.fn()}
+            onOpenGlyphCompareModal={vi.fn()}
+            onOpenOpenTypeFeaturesModal={vi.fn()}
+            onOpenMojikumiStudio={vi.fn()}
+            onOpenGridFittingModal={vi.fn()}
+            onTriggerImportTtf={vi.fn()}
+            onTriggerLoadProjectJson={vi.fn()}
+            onSaveProjectJson={vi.fn()}
+            onOpenFontInfoModal={vi.fn()}
+            onOpenStorageManagerModal={vi.fn()}
+            onOpenShortcutsModal={vi.fn()}
+            onOpenThemeMenu={vi.fn()}
+            onStartNewProject={vi.fn()}
+          />
+          <AppModalsHost
+            project={project}
+            setProject={vi.fn()}
+            selectedChar="あ"
+            selectedUnicode={0x3042}
+            onSelectGlyph={vi.fn()}
+            theme="light"
+            themeClasses={getThemeClasses('light')}
+            isLight={true}
+            changeTheme={vi.fn()}
+            showToast={vi.fn()}
+            commitHistory={vi.fn()}
+            traceSettings={traceSettings}
+            setTraceSettings={vi.fn()}
+            overlaySettings={{
+              enabled: false,
+              referenceChar: '',
+              opacity: 0.3,
+              color: '#000000',
+              renderMode: 'outline',
+              offsetX: 0,
+              offsetY: 0,
+              scale: 1,
+              showMetrics: false,
+            }}
+            setOverlaySettings={vi.fn()}
+            onApplySvgContours={vi.fn()}
+            onInsertRadical={vi.fn()}
+            onBatchInsertRadical={vi.fn()}
+            brushStyle="brush"
+            brushWidth={36}
+            pressureSensitivity="normal"
+            pressureCurve={DEFAULT_PRESSURE_CURVES.normal}
+            smoothingIntensity={5}
+            autoSmoothBrush={true}
+            smoothStrength="standard"
+            smoothPreserveCorners={true}
+            autoUnionBrush={true}
+            penPresets={[]}
+            setPenPresets={vi.fn()}
+            onApplyPenPreset={vi.fn()}
+            onChangePressureCurve={vi.fn()}
+          />
+        </>
+      );
+    }
+
+    try {
+      act(() => {
+        root.render(
+          <ModalProvider>
+            <Harness />
+          </ModalProvider>
+        );
+      });
+
+      // The menu is rendered into a portal on document.body.
+      const titleEl = Array.from(document.body.querySelectorAll('div')).find(
+        (el) => el.textContent === '部首スタジオ'
+      );
+      expect(titleEl).toBeDefined();
+      const card = titleEl!.closest('button');
+      expect(card).not.toBeNull();
+
+      act(() => {
+        card!.click();
+      });
+
+      // RadicalStudioModal is lazy-loaded; the chunk takes several seconds
+      // to load in this environment, longer than vi.waitFor's 1000 ms
+      // default and the 5000 ms default test timeout.
+      await vi.waitFor(
+        () => {
+          const dialog = container.querySelector('[role="dialog"][aria-label="部首・作字パーツ工房"]');
+          expect(dialog).not.toBeNull();
+        },
+        { timeout: 20000 }
+      );
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  }, 30000);
 
   it('scales QualityIssueCard SVG viewBox and guide metrics to project unitsPerEm', () => {
     const project = createUpm2048Project();

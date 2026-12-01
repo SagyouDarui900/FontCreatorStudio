@@ -574,8 +574,12 @@ function AppMain({
     if (viewportWidth < 1280) {
       setShowGridDrawer(false);
     }
-    setShowRadicals(true);
-  }, [viewportWidth, setShowMetricsDrawer, setShowGridDrawer, setShowRadicals]);
+    // Header menu opens the studio modal directly (same as the drawer's
+    // Studio button). Close the radicals drawer if it is open so it does
+    // not stay behind the modal (z-60) and reappear when the modal closes.
+    setShowRadicals(false);
+    openModal('radicalStudio');
+  }, [viewportWidth, setShowMetricsDrawer, setShowGridDrawer, setShowRadicals, openModal]);
   const handleOpenPixelStudio = useCallback(() => setIsPixelStudioOpen(true), [setIsPixelStudioOpen]);
   const handleOpenStorageManagerModal = useCallback(() => setIsStorageManagerOpen(true), [setIsStorageManagerOpen]);
   const handleOpenShortcutsModal = useCallback(() => setIsShortcutsModalOpen(true), [setIsShortcutsModalOpen]);

@@ -159,7 +159,7 @@ describe('ToolsMenuDropdown UI unification (H-1 / H-2 / H-3 / L-01)', () => {
 
   const TOOL_TITLES = [
     'ピクセルフォント',
-    '部首・パーツパレット',
+    '部首スタジオ',
     'カスタムペン',
     '下絵トレース',
     'SVGインポート',

@@ -132,7 +132,16 @@ export function ProjectProvider({
     }
   }, [activeIvsVariant, project.glyphs, selectedUnicode]);
 
-  const setSelectedChar = useCallback((_char: string) => {}, []);
+  // selectedChar is derived from selectedUnicode (see the useMemo above),
+  // so selecting a char means selecting its code point. This mirrors
+  // handleSelectGlyph: the IVS variant selection is cleared, because the
+  // char belongs to the base glyph.
+  const setSelectedChar = useCallback((char: string) => {
+    const unicode = char.codePointAt(0);
+    if (unicode === undefined) return;
+    setActiveIvsKey(null);
+    setSelectedUnicode(unicode);
+  }, []);
 
   const currentGlyph: GlyphData = useMemo(() => {
     if (activeIvsVariant?.glyph) {

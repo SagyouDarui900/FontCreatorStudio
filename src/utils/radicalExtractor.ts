@@ -164,6 +164,7 @@ export async function extractRadicalFromFont(
     smoothing: Math.min(smoothing, 0.85),
     minArea: 6,
     fitMargin,
+    unitsPerEm,
   });
 
   if (!result.contours || result.contours.length === 0) {
