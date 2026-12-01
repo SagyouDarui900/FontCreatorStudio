@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { Point, PathContour, GridSettings, SnapGuideLine, CustomGuideline, SnapMetrics, RulerMeasurement } from '../../../types';
-import { snapSinglePoint } from '../../../utils/snap';
+import { snapSinglePoint, getSnapThreshold } from '../../../utils/snap';
 import {
   RULER_MIN_MEASUREMENT,
   classifyRulerDirection,
@@ -65,7 +65,7 @@ export function useRulerMeasure({
           liveContours,
           snapMetrics,
           customGuidelines,
-          Math.max(7, Math.round(12 / zoom)),
+          getSnapThreshold(zoom),
           gridSettings
         );
         startPos = snapRes.point;
@@ -99,7 +99,7 @@ export function useRulerMeasure({
           liveContours,
           snapMetrics,
           customGuidelines,
-          Math.max(7, Math.round(12 / zoom)),
+          getSnapThreshold(zoom),
           gridSettings
         );
         endX = snapRes.point.x;

@@ -115,8 +115,17 @@ export function getHorizontalSnapTargets(
   );
 
   // 4. Canvas Center (十文字中央ガイド)
-  // M3: only a snap target when the center line is shown.
-  if (gridSettings?.showVerticalCenter !== false) {
+  // M3: only a snap target when the center line is shown. The center line
+  // is drawn either by MetricsGuidesLayer (showVerticalCenter) or by
+  // JapaneseGuidesLayer (cross/tian/sixteen/mi, or center/quarters/eighths
+  // vertical guides), so any of those keeps the target.
+  if (
+    gridSettings?.showVerticalCenter !== false ||
+    (gridSettings?.japaneseGuide !== undefined &&
+      ['cross', 'tian', 'sixteen', 'mi'].includes(gridSettings.japaneseGuide)) ||
+    (gridSettings?.verticalGuide !== undefined &&
+      ['center', 'quarters', 'eighths'].includes(gridSettings.verticalGuide))
+  ) {
     targets.push({
       position: half,
       name: `十文字中央ガイド (Y: ${half})`,
@@ -272,8 +281,17 @@ export function getVerticalSnapTargets(
   );
 
   // 4. Canvas Center (十文字中央ガイド)
-  // M3: only a snap target when the center line is shown.
-  if (gridSettings?.showVerticalCenter !== false) {
+  // M3: only a snap target when the center line is shown. The center line
+  // is drawn either by MetricsGuidesLayer (showVerticalCenter) or by
+  // JapaneseGuidesLayer (cross/tian/sixteen/mi, or center/quarters/eighths
+  // vertical guides), so any of those keeps the target.
+  if (
+    gridSettings?.showVerticalCenter !== false ||
+    (gridSettings?.japaneseGuide !== undefined &&
+      ['cross', 'tian', 'sixteen', 'mi'].includes(gridSettings.japaneseGuide)) ||
+    (gridSettings?.verticalGuide !== undefined &&
+      ['center', 'quarters', 'eighths'].includes(gridSettings.verticalGuide))
+  ) {
     targets.push({
       position: half,
       name: `十文字中央ガイド (X: ${half})`,
