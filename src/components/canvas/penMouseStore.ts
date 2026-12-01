@@ -57,6 +57,13 @@ export function getPenCloseThreshold(zoom: number, pointerType?: string): number
   return (pointerType === 'touch' ? 28 : 22) / safeZoom;
 }
 
+/**
+ * Minimum node count required to close a pen path. A closed contour with
+ * fewer nodes has zero area (the path only goes back along the same line),
+ * so the exported font shows an empty glyph.
+ */
+export const PEN_CLOSE_MIN_NODES = 3;
+
 export function getPenReEditThreshold(zoom: number, pointerType?: string): number {
   const safeZoom = Math.max(0.05, zoom || 1);
   return (pointerType === 'touch' ? 18 : 12) / safeZoom;

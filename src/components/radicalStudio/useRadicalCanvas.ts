@@ -10,6 +10,7 @@ import {
   BezierNode,
 } from '../../types';
 import { STORAGE_KEYS, getStorageItem } from '../../utils/storageKeys';
+import { getPenCloseThreshold, PEN_CLOSE_MIN_NODES } from '../canvas/penMouseStore';
 import {
   generateId,
   contoursToSvgPath,
@@ -623,13 +624,17 @@ export function useRadicalCanvas({
  } else {
  // Check if clicking near first node to close contour
  const firstNode = currentPenContour.nodes[0];
- const closeThresh = (e.pointerType === 'touch' ? 28 : 22) / Math.max(0.1, zoom);
+ const closeThresh = getPenCloseThreshold(zoom, e.pointerType);
  const distToFirst = Math.min(
  Math.hypot(penPos.x - firstNode.x, penPos.y - firstNode.y),
  Math.hypot(pos.x - firstNode.x, pos.y - firstNode.y)
  );
 
  if (distToFirst <= closeThresh && currentPenContour.nodes.length >= 2) {
+ if (currentPenContour.nodes.length < PEN_CLOSE_MIN_NODES) {
+ notify('パスを閉じるには3点以上が必要です', 'info');
+ return;
+ }
  const startAnchor = { x: firstNode.x, y: firstNode.y };
  selectedNodeIdRef.current = firstNode.id;
  setSelectedNodeId(firstNode.id);
@@ -883,7 +888,7 @@ export function useRadicalCanvas({
    }
    if (currentPenContour && currentPenContour.nodes.length >= 2) {
      const firstNode = currentPenContour.nodes[0];
-     const closeThresh = (e.pointerType === 'touch' ? 28 : 22) / Math.max(0.1, zoom);
+     const closeThresh = getPenCloseThreshold(zoom, e.pointerType);
      if (
        Math.hypot(rawPos.x - firstNode.x, rawPos.y - firstNode.y) <= closeThresh ||
        Math.hypot(previewPos.x - firstNode.x, previewPos.y - firstNode.y) <= closeThresh
@@ -1023,7 +1028,7 @@ export function useRadicalCanvas({
  if (toolMode === 'pen') {
  const currentPenContour = activePenContourRef.current;
  const session = penDragSessionRef.current;
- const closeThresh = (e.pointerType === 'touch' ? 28 : 22) / Math.max(0.1, zoom);
+ const closeThresh = getPenCloseThreshold(zoom, e.pointerType);
  if (currentPenContour && currentPenContour.nodes.length >= 2) {
  const firstNode = currentPenContour.nodes[0];
  const dist = Math.hypot(rawPos.x - firstNode.x, rawPos.y - firstNode.y);
@@ -1318,7 +1323,9 @@ export function useRadicalCanvas({
  setIsPenDraggingHandle(false);
  penDragSessionRef.current = null;
  if (session && currentPenContour && activePart) {
- if (session.isClosingPath && currentPenContour.nodes.length >= 2) {
+ if (session.isClosingPath && currentPenContour.nodes.length < PEN_CLOSE_MIN_NODES) {
+ notify('パスを閉じるには3点以上が必要です', 'info');
+ } else if (session.isClosingPath && currentPenContour.nodes.length >= PEN_CLOSE_MIN_NODES) {
  const nodes = [...currentPenContour.nodes];
  const startNode =
  !session.isDraggingHandle && session.originalStartNode

@@ -1086,5 +1086,225 @@ describe('two-finger pinch GPU compositing & zero re-render fast path', () => {
     resetPenInteractionMeta();
     container.remove();
   });
+
+  it('does not close a 2-node pen path (H2) and still closes a 3-node path', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    setPenMousePos(null);
+    resetPenInteractionMeta();
+    const setActiveSnapGuides = vi.fn();
+    const onChangeContours = vi.fn();
+    const showCanvasToast = vi.fn();
+    const latestActivePen: { current: PathContour | null } = { current: null };
+    let api!: ReturnType<typeof useCanvasPointerDispatcher>;
+
+    function PenCloseHarness() {
+      const zoomRef = React.useRef(1);
+      const panRef = React.useRef({ x: 0, y: 0 });
+      const panStartRef = React.useRef({ x: 0, y: 0 });
+      const containerRef = React.useRef<HTMLDivElement | null>(null);
+      const canvasGroupRef = React.useRef<SVGGElement | null>(null);
+      const contoursRef = React.useRef<PathContour[]>([]);
+      const emptyRef = React.useRef<any>(null);
+      const emptyArrRef = React.useRef<any[]>([]);
+      const falseRef = React.useRef(false);
+      const [activePenContour, setActivePenContour] = React.useState<PathContour | null>(null);
+      latestActivePen.current = activePenContour;
+
+      api = useCanvasPointerDispatcher({
+        zoom: 1,
+        pan: { x: 0, y: 0 },
+        setZoom: vi.fn(),
+        setPan: vi.fn(),
+        zoomRef,
+        panRef,
+        screenToCanvas: (x, y) => ({ x, y }),
+        resetView: vi.fn(),
+        containerRef,
+        canvasGroupRef,
+        getContainerRectFast: () => ({ left: 0, top: 0, width: 1000, height: 1000 }),
+        isSpacePressed: false,
+        isPanning: false,
+        setIsPanning: vi.fn(),
+        panStartRef,
+        toolMode: 'pen',
+        isShapeTool: false,
+        eraserMode: 'stroke',
+        penMode: 'bezier',
+        palmRejectionMode: 'off',
+        isStylusActive: false,
+        setIsStylusActive: vi.fn(),
+        setLiveStylusPressure: vi.fn(),
+        contours: contoursRef.current,
+        contoursRef,
+        selectedContourIds: [],
+        setSelectedContourIds: vi.fn(),
+        selectedContourId: null,
+        setSelectedContourId: vi.fn(),
+        selectedNodeId: null,
+        setSelectedNodeId: vi.fn(),
+        selectedHandleType: null,
+        setSelectedHandleType: vi.fn(),
+        marqueeSelection: null,
+        setMarqueeSelection: vi.fn(),
+        setTouchLoupeState: vi.fn(),
+        lsb: 50,
+        advanceWidth: 1000,
+        onChangeLsb: vi.fn(),
+        onChangeAdvanceWidth: vi.fn(),
+        draggingMetric: null,
+        setDraggingMetric: vi.fn(),
+        handleBrushPointerDown: vi.fn(),
+        handleBrushPointerMove: vi.fn(() => false),
+        handleBrushPointerUp: vi.fn(() => false),
+        brushStrokePointsRef: emptyArrRef,
+        activeBrushPathRef: React.useRef<SVGPathElement | null>(null),
+        handleNodePointerDownOnCanvas: vi.fn(() => false),
+        handleNodeDragMove: vi.fn(() => false),
+        handleNodeDragEnd: vi.fn(),
+        nodeDragSessionRef: emptyRef,
+        shapeStartPoint: null,
+        handleShapePointerDown: vi.fn(),
+        handleShapePointerMove: vi.fn(),
+        handleShapePointerUp: vi.fn(),
+        setShapeStartPoint: vi.fn(),
+        setShapeCurrentPoint: vi.fn(),
+        isErasingRef: falseRef,
+        lastErasePosRef: emptyRef,
+        handleEraserPointerDown: vi.fn(),
+        handleEraserPointerMove: vi.fn(),
+        handleEraserPointerUp: vi.fn(),
+        eraserReticleRef: emptyRef,
+        drawingReticleRef: emptyRef,
+        resetEraserVisuals: vi.fn(),
+        activePenContour,
+        setActivePenContour,
+        penStrokeWidth: 20,
+        penCapStyle: 'round',
+        autoResolveBrushOverlap: false,
+        handleTransformPointerMove: vi.fn(() => false),
+        handleTransformPointerUp: vi.fn(() => false),
+        setTransformSession: vi.fn(),
+        rulerMeasurement: null,
+        handleRulerPointerDown: vi.fn(),
+        handleRulerPointerMove: vi.fn(() => false),
+        handleRulerPointerUp: vi.fn(),
+        lockGuidelines: false,
+        draggingGuidelineId: null,
+        setDraggingGuidelineId: vi.fn(),
+        updateDraggingGuideline: vi.fn(() => false),
+        isDraggingTrace: false,
+        isResizingTrace: false,
+        handleTracePointerMove: vi.fn(() => false),
+        resetTraceDragState: vi.fn(),
+        traceSettings: {
+          enabled: false,
+          type: 'char',
+          text: '',
+          fontFamily: 'sans-serif',
+          fontSize: 1000,
+          opacity: 0.2,
+          scale: 1,
+          offsetX: 0,
+          offsetY: 0,
+        },
+        gridSettings: {
+          showGrid: true,
+          gridSize: 100,
+          snapToGrid: true,
+          showMetrics: false,
+        },
+        snapMetrics: { ascender: 800, capHeight: 700, xHeight: 500, baseline: 800, descender: 1000, advanceWidth: 1000, lsb: 50 },
+        customGuidelines: [],
+        setActiveSnapGuides,
+        onChangeContours,
+        showCanvasToast,
+      });
+
+      return React.createElement(
+        'div',
+        { ref: containerRef },
+        React.createElement('svg', { 'data-testid': 'stage-svg' })
+      );
+    }
+
+    act(() => {
+      root.render(React.createElement(PenCloseHarness));
+    });
+
+    const svgEl = container.querySelector('svg[data-testid="stage-svg"]') as SVGSVGElement;
+    const makeMouse = (x: number, y: number) =>
+      ({
+        pointerId: 1,
+        pointerType: 'mouse',
+        button: 0,
+        clientX: x,
+        clientY: y,
+        shiftKey: false,
+        altKey: false,
+        currentTarget: svgEl,
+      }) as unknown as React.PointerEvent<SVGSVGElement>;
+
+    // 1. Click node 1 at (100, 100)
+    act(() => {
+      api.handlePointerDown(makeMouse(104, 97));
+      api.handlePointerUp(makeMouse(104, 97));
+    });
+    expect(latestActivePen.current?.nodes).toHaveLength(1);
+
+    // 2. Click node 2 at (300, 100)
+    act(() => {
+      api.handlePointerDown(makeMouse(300, 100));
+      api.handlePointerUp(makeMouse(300, 100));
+    });
+    expect(latestActivePen.current?.nodes).toHaveLength(2);
+
+    // 3. Click near the first node with only 2 nodes: must not close.
+    act(() => {
+      api.handlePointerDown(makeMouse(120, 100));
+      api.handlePointerUp(makeMouse(120, 100));
+    });
+    expect(onChangeContours).not.toHaveBeenCalled();
+    expect(showCanvasToast).toHaveBeenCalledWith(
+      'パスを閉じるには3点以上が必要です',
+      '2点のパスのまま続けられます'
+    );
+    expect(getPenInteractionMeta().isClosingPath).toBe(false);
+    expect(latestActivePen.current?.closed).toBe(false);
+    expect(latestActivePen.current?.nodes).toHaveLength(2);
+
+    // 4. Place node 3 at (200, 300)
+    act(() => {
+      api.handlePointerDown(makeMouse(200, 300));
+      api.handlePointerUp(makeMouse(200, 300));
+    });
+    expect(latestActivePen.current?.nodes).toHaveLength(3);
+
+    // 5. Click near the first node with 3 nodes: closes as before.
+    act(() => {
+      api.handlePointerDown(makeMouse(120, 100));
+      api.handlePointerMove(makeMouse(130, 80));
+    });
+    expect(getPenInteractionMeta().isClosingPath).toBe(true);
+    act(() => {
+      api.handlePointerUp(makeMouse(130, 80));
+    });
+
+    expect(onChangeContours).toHaveBeenCalledTimes(1);
+    const committed = onChangeContours.mock.calls[0][0] as PathContour[];
+    expect(committed).toHaveLength(1);
+    expect(committed[0].closed).toBe(true);
+    expect(committed[0].nodes).toHaveLength(3);
+    expect(latestActivePen.current).toBeNull();
+
+    act(() => {
+      root.unmount();
+    });
+    setPenMousePos(null);
+    resetPenInteractionMeta();
+    container.remove();
+  });
 });
 
