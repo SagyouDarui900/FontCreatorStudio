@@ -1,8 +1,9 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { X } from 'lucide-react';
 import { GlyphData, PathContour } from '../../types';
 import { getThemeClasses } from '../../utils/theme';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
+import { useDialogFocusTrap } from '../modals/ModalStackFrame';
 
 interface RadicalExtractContoursModalProps {
   isOpen: boolean;
@@ -22,6 +23,8 @@ export const RadicalExtractContoursModal: React.FC<RadicalExtractContoursModalPr
 }) => {
   const [extractSearch, setExtractSearch] = useState<string>('');
   const themeClasses = getThemeClasses(isLight ? 'light' : 'dark');
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocusTrap(dialogRef, isOpen, onClose);
 
   const filteredGlyphs = useMemo(() => {
     return glyphs.filter((g) => {
@@ -36,8 +39,17 @@ export const RadicalExtractContoursModal: React.FC<RadicalExtractContoursModalPr
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/75 anim-fade select-none">
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/75 anim-fade select-none"
+      onClick={onClose}
+    >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="文字データからパーツを抽出"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
         className={`w-full max-w-lg rounded-2xl border shadow-2xl flex flex-col max-h-[85vh] overflow-hidden ${themeClasses.modalBg} ${themeClasses.border}`}
       >
         <div className={`px-3.5 py-2.5 sm:px-5 sm:py-2.5 border-b flex items-center justify-between shrink-0 ${themeClasses.headerBg} ${themeClasses.border}`}>

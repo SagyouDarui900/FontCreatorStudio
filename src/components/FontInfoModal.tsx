@@ -23,6 +23,7 @@ import {
   scaleMetadataForUpm,
   scaleOpenTypeFeaturesForUpm,
 } from '../utils/font/upmScaling';
+import { clampUnitsPerEm } from '../utils/font/metrics';
 import { inferWeightClassFromStyleName } from '../utils/font';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
 import { exportProjectJsonFile } from '../utils/storageManager';
@@ -103,8 +104,19 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
   // Stored in the same normalized form as formData, so the initial state
   // (e.g. an inferred usWeightClass) does not count as an edit.
   const savedMetadataRef = useRef<FontMetadata>(toFormMetadata(project.metadata));
+  const upmScaleBaseRef = useRef<FontMetadata>(toFormMetadata(project.metadata));
   const formDataRef = useRef<FontMetadata>(formData);
   formDataRef.current = formData;
+  const handleNonUpmFormDataChange: React.Dispatch<React.SetStateAction<FontMetadata>> = useCallback(
+    (updater) => {
+      setFormData((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        upmScaleBaseRef.current = next;
+        return next;
+      });
+    },
+    []
+  );
   const isFormDirty = useCallback(
     () => JSON.stringify(formDataRef.current) !== JSON.stringify(savedMetadataRef.current),
     []
@@ -129,6 +141,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
       const meta = metadataRef.current;
       const normalized = toFormMetadata(meta);
       savedMetadataRef.current = normalized;
+      upmScaleBaseRef.current = normalized;
       setFormData(normalized);
     }
   }, [isOpen]);
@@ -229,30 +242,73 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
   };
 
   // M3: UPM-proportional values are scaled in one place
-  // (scaleMetadataForUpm in utils/font/upmScaling.ts): ascender,
-  // descender, capHeight, xHeight, lineGap and the typo/win metrics.
-  // The form keeps the scaled values, so handleSubmit must not scale
-  // the metadata again.
+  // (scaleMetadataForUpm in utils/font/upmScaling.ts) from the pre-UPM
+  // base snapshot (upmScaleBaseRef) so intermediate typing never causes
+  // cumulative rounding drift or collapses descender to 0.
   const handleUpmChange = (newUpmVal: number) => {
-    const oldVal = formData.unitsPerEm || 1000;
-    const ratio = newUpmVal > 0 && oldVal > 0 ? newUpmVal / oldVal : 1;
+    if (!Number.isFinite(newUpmVal) || newUpmVal <= 0) return;
+    const clampedNewUpm = clampUnitsPerEm(newUpmVal);
+    const base = upmScaleBaseRef.current;
+    const baseUpm =
+      typeof base.unitsPerEm === 'number' && Number.isFinite(base.unitsPerEm) && base.unitsPerEm > 0
+        ? base.unitsPerEm
+        : 1000;
+    const ratio = clampedNewUpm / baseUpm;
+    const scaled = scaleMetadataForUpm(
+      {
+        ...base,
+        ascender: base.ascender ?? DEFAULT_ASCENDER,
+        descender: base.descender ?? -200,
+      },
+      ratio
+    );
     setFormData((prev) => ({
-      ...scaleMetadataForUpm(
-        {
-          ...prev,
-          ascender: prev.ascender ?? DEFAULT_ASCENDER,
-          descender: prev.descender ?? -200,
-        },
-        ratio
-      ),
-      unitsPerEm: newUpmVal,
+      ...prev,
+      ascender: scaled.ascender,
+      descender: scaled.descender,
+      capHeight: scaled.capHeight,
+      xHeight: scaled.xHeight,
+      lineGap: scaled.lineGap,
+      typoAscender: scaled.typoAscender,
+      typoDescender: scaled.typoDescender,
+      typoLineGap: scaled.typoLineGap,
+      winAscent: scaled.winAscent,
+      winDescent: scaled.winDescent,
+      unitsPerEm: clampedNewUpm,
     }));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const oldUpm = project.metadata.unitsPerEm || 1000;
-    const newUpm = formData.unitsPerEm || 1000;
+    const oldUpm = clampUnitsPerEm(project.metadata.unitsPerEm);
+    const newUpm = clampUnitsPerEm(formData.unitsPerEm);
+    const asc = formData.ascender;
+    const desc = formData.descender;
+    if (typeof asc !== 'number' || !Number.isFinite(asc) || asc <= 0) {
+      onShowToast?.('アセンダ (Ascender) は 1 以上の数値を指定してください', 'warning');
+      return;
+    }
+    if (typeof desc !== 'number' || !Number.isFinite(desc) || desc >= 0) {
+      onShowToast?.('ディセンダ (Descender) は負の数値（-1 以下）を指定してください', 'warning');
+      return;
+    }
+
+    const sanitizedFormData: FontMetadata = {
+      ...formData,
+      unitsPerEm: newUpm,
+      ascender: Math.round(asc),
+      descender: Math.round(desc),
+      ...(formData.winAscent !== undefined && Number.isFinite(formData.winAscent)
+        ? { winAscent: Math.max(0, Math.round(formData.winAscent)) }
+        : {}),
+      ...(formData.winDescent !== undefined && Number.isFinite(formData.winDescent)
+        ? { winDescent: Math.max(0, Math.round(formData.winDescent)) }
+        : {}),
+      ...(formData.usWeightClass !== undefined && Number.isFinite(formData.usWeightClass)
+        ? { usWeightClass: Math.max(1, Math.min(1000, Math.round(formData.usWeightClass))) }
+        : {}),
+    };
+
     const shouldScale = scaleGlyphsOnResize && oldUpm !== newUpm && oldUpm > 0 && newUpm > 0;
     const scale = shouldScale ? newUpm / oldUpm : 1;
 
@@ -286,7 +342,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
         return {
           ...prev,
           metadata: {
-            ...formData,
+            ...sanitizedFormData,
           },
           updatedAt: Date.now(),
         };
@@ -316,7 +372,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
       return {
         ...prev,
         metadata: {
-          ...formData,
+          ...sanitizedFormData,
         },
         glyphs: updatedGlyphs,
         ...(updatedIvsVariants !== undefined ? { ivsVariants: updatedIvsVariants } : {}),
@@ -335,7 +391,9 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
         onShowToast('フォント情報を保存しました', 'success');
       }
     }
-    savedMetadataRef.current = formData;
+    savedMetadataRef.current = sanitizedFormData;
+    upmScaleBaseRef.current = sanitizedFormData;
+    setFormData(sanitizedFormData);
     onClose();
   };
 
@@ -608,7 +666,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
                   isLight={isLight}
                   themeClasses={themeClasses}
                   formData={formData}
-                  setFormData={setFormData}
+                  setFormData={handleNonUpmFormDataChange}
                   project={project}
                   scaleGlyphsOnResize={scaleGlyphsOnResize}
                   setScaleGlyphsOnResize={setScaleGlyphsOnResize}
@@ -679,7 +737,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
           {activeTab === 'opentype' && (
             <OpenTypeMetricsSection
               formData={formData}
-              setFormData={setFormData}
+              setFormData={handleNonUpmFormDataChange}
               isLight={isLight}
               themeClasses={themeClasses}
             />

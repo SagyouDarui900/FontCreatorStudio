@@ -168,15 +168,15 @@ export const GlyphGridCard = memo(
         className={`group relative flex flex-col items-center justify-between p-1 rounded-lg border w-full ${cardDimensionClass} cursor-pointer transition-colors duration-150 select-none overflow-hidden focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 ${
           isSelected
             ? isLight
-              ? `bg-white ${themeClasses?.accentBorder || 'border-emerald-600'} ring-2 ring-offset-1 ring-emerald-600/40 z-10 shadow-sm`
+              ? `${themeClasses?.cardBg || 'bg-white'} ${themeClasses?.accentBorder || 'border-emerald-600'} ring-2 ring-offset-1 ring-emerald-600/40 z-10 shadow-sm`
               : `${themeClasses?.cardBg || 'bg-[#18231c]'} ${themeClasses?.accentBorder || 'border-emerald-400'} ring-2 ring-offset-1 ring-offset-stone-900 ring-emerald-500/40 z-10 shadow-sm`
             : isCompleted
             ? isLight
-              ? `bg-white ${themeClasses?.border || 'border-stone-200'} text-stone-900 hover:border-emerald-400`
-              : `${themeClasses?.cardBg || 'bg-[#18231c]'} ${themeClasses?.border || 'border-[#223026]'} text-stone-100 hover:border-emerald-400`
+              ? `${themeClasses?.cardBg || 'bg-white'} ${themeClasses?.border || 'border-stone-200'} ${themeClasses?.textPrimary || 'text-stone-900'} hover:border-emerald-400`
+              : `${themeClasses?.cardBg || 'bg-[#18231c]'} ${themeClasses?.border || 'border-[#223026]'} ${themeClasses?.textPrimary || 'text-stone-100'} hover:border-emerald-400`
             : isLight
-            ? `bg-stone-50/70 ${themeClasses?.border || 'border-stone-200/80'} text-stone-400 hover:bg-white hover:border-emerald-300`
-            : `bg-stone-900/30 ${themeClasses?.border || 'border-[#1a251e]'} text-stone-500 hover:bg-[#18231c] hover:border-emerald-500/40`
+            ? `${themeClasses?.appBg || 'bg-stone-50/70'} ${themeClasses?.border || 'border-stone-200/80'} ${themeClasses?.textMuted || 'text-stone-400'} opacity-75 hover:opacity-100 hover:border-emerald-300`
+            : `bg-stone-900/30 ${themeClasses?.border || 'border-[#1a251e]'} ${themeClasses?.textMuted || 'text-stone-500'} opacity-75 hover:opacity-100 hover:bg-[#18231c] hover:border-emerald-500/40`
         }`}
       >
         {/* Subtle Manuscript Guide Crosshairs */}
@@ -194,10 +194,8 @@ export const GlyphGridCard = memo(
                   isSelected
                     ? themeClasses?.accentText || (isLight ? 'text-emerald-900' : 'text-emerald-300')
                     : isCompleted
-                    ? isLight
-                      ? 'text-stone-900'
-                      : 'text-stone-100'
-                    : 'text-stone-500 dark:text-stone-400'
+                    ? themeClasses?.textPrimary || (isLight ? 'text-stone-900' : 'text-stone-100')
+                    : themeClasses?.textMuted || (isLight ? 'text-stone-500' : 'text-stone-400')
                 }`}
               >
                 {item.char}
@@ -208,10 +206,8 @@ export const GlyphGridCard = memo(
                 isSelected
                   ? `${themeClasses?.accentText || (isLight ? 'text-emerald-800' : 'text-emerald-300')} opacity-85 font-semibold`
                   : isCompleted
-                  ? isLight
-                    ? 'text-stone-500 font-medium'
-                    : 'text-stone-400 font-medium'
-                  : 'text-stone-400 dark:text-stone-600'
+                  ? `${themeClasses?.textMuted || (isLight ? 'text-stone-500' : 'text-stone-400')} font-medium`
+                  : `${themeClasses?.textMuted || (isLight ? 'text-stone-400' : 'text-stone-600')} opacity-80`
               }`}
             >
               {item.code.toString(16).toUpperCase().padStart(4, '0')}
@@ -281,8 +277,8 @@ export const GlyphGridCard = memo(
                     ? 'bg-amber-200 border-amber-500 text-amber-950'
                     : 'bg-amber-900 border-amber-400 text-amber-100'
                   : isLight
-                  ? 'bg-amber-50 border-amber-300 text-amber-800'
-                  : 'bg-amber-950/60 border-amber-700 text-amber-300'
+                  ? `bg-amber-50 border-amber-300 text-amber-800 ${isCompleted ? '' : 'opacity-65'}`
+                  : `bg-amber-950/60 border-amber-700 text-amber-300 ${isCompleted ? '' : 'opacity-65'}`
               }`}
             >
               全角空白
@@ -295,20 +291,22 @@ export const GlyphGridCard = memo(
                     ? 'bg-sky-200 border-sky-500 text-sky-950'
                     : 'bg-sky-900 border-sky-400 text-sky-100'
                   : isLight
-                  ? 'bg-sky-50 border-sky-300 text-sky-800'
-                  : 'bg-sky-950/60 border-sky-700 text-sky-300'
+                  ? `bg-sky-50 border-sky-300 text-sky-800 ${isCompleted ? '' : 'opacity-65'}`
+                  : `bg-sky-950/60 border-sky-700 text-sky-300 ${isCompleted ? '' : 'opacity-65'}`
               }`}
             >
               半角空白
             </div>
           ) : (
             <span
-              className={`${fallbackFontSize} font-normal leading-none select-none transition-colors truncate ${
+              className={`${fallbackFontSize} font-normal leading-none select-none transition-opacity truncate ${
                 isSelected
                   ? isLight
-                    ? 'text-emerald-900 font-medium'
-                    : 'text-emerald-200 font-medium'
-                  : ''
+                    ? 'text-emerald-900 font-medium opacity-60'
+                    : 'text-emerald-200 font-medium opacity-60'
+                  : isCompleted
+                  ? ''
+                  : 'opacity-35'
               }`}
             >
               {item.char}
@@ -319,15 +317,15 @@ export const GlyphGridCard = memo(
         {/* Bottom Bar: Mini badge if applicable */}
         <div className="w-full flex items-center justify-between px-1 pb-0.5 z-10 leading-none shrink-0 h-2.5">
           {hasContours ? (
-            <span className="text-[8px] font-mono text-emerald-700 dark:text-emerald-400 font-bold opacity-80">
+            <span className={`text-[8px] font-mono font-bold opacity-85 ${themeClasses?.accentText || (isLight ? 'text-emerald-700' : 'text-emerald-400')}`}>
               {strokeCount}画
             </span>
           ) : dakutenInfo && dakutenInfo.type === 'seion' && dakutenInfo.daku ? (
-            <span className="text-[7px] text-amber-600 dark:text-amber-400 font-semibold opacity-60">
+            <span className={`text-[7px] font-semibold opacity-70 ${isLight ? 'text-amber-700' : 'text-amber-400'}`}>
               濁
             </span>
           ) : pair ? (
-            <span className="text-[7px] text-indigo-500 dark:text-indigo-400 font-semibold opacity-60">
+            <span className={`text-[7px] font-semibold opacity-70 ${isLight ? 'text-indigo-600' : 'text-indigo-400'}`}>
               小
             </span>
           ) : (

@@ -76,12 +76,12 @@ export const PaltMetricsPanel: React.FC<PaltMetricsPanelProps> = ({
   const paltList = useMemo(
     () => (paltConfig?.paltList || []).map(scaleForDisplay),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [paltConfig?.paltList, project?.glyphs, displayScale]
+    [paltConfig?.paltList, project?.glyphs, project?.metadata?.unitsPerEm, displayScale]
   );
   const vpalList = useMemo(
     () => (paltConfig?.vpalList || []).map(scaleForDisplay),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [paltConfig?.vpalList, project?.glyphs, displayScale]
+    [paltConfig?.vpalList, project?.glyphs, project?.metadata?.unitsPerEm, displayScale]
   );
   const activeList = metricsView === 'palt' ? paltList : vpalList;
 

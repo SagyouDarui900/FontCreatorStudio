@@ -195,7 +195,14 @@ function getDB(): Promise<IDBDatabase> {
       return;
     }
 
-    const request = window.indexedDB.open(DB_NAME, DB_VERSION);
+    let request: IDBOpenDBRequest;
+    try {
+      request = window.indexedDB.open(DB_NAME, DB_VERSION);
+    } catch (err) {
+      dbPromise = null;
+      reject(err instanceof Error ? err : new Error('Failed to open IndexedDB.'));
+      return;
+    }
 
     request.onupgradeneeded = (event) => {
       const db = (event.target as IDBOpenDBRequest).result;
@@ -222,6 +229,11 @@ function getDB(): Promise<IDBDatabase> {
       // the database instead of reusing the rejection.
       dbPromise = null;
       reject(request.error);
+    };
+
+    request.onblocked = () => {
+      dbPromise = null;
+      reject(new Error('IndexedDBの接続が他のタブ等によりブロックされました。'));
     };
   });
 
@@ -284,6 +296,7 @@ export async function loadCustomParts(): Promise<CustomPart[]> {
       const req = store.getAll();
       req.onsuccess = () => resolve(req.result as CustomPart[]);
       req.onerror = () => reject(req.error);
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB load transaction was aborted.'));
     });
 
     if (parts && parts.length > 0) {
@@ -410,6 +423,7 @@ export async function saveCustomParts(parts: CustomPart[]): Promise<SaveCustomPa
     await new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB save transaction was aborted.'));
     });
 
     markCustomPartsInitialized();

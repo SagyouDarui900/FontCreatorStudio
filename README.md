@@ -1,8 +1,8 @@
-# 和文手書きフォント・作字スタジオ (Japanese Handwriting Font Studio)
+# Font Creator Studio（和文手書きフォント・作字スタジオ）
 
 ブラウザ上でひらがな、カタカナ、英数字、記号、JIS漢字（第一水準〜第四水準・教育漢字）の手書きおよびベクター作字を行い、フォントファイルを出力するWebアプリケーションです。
 
-OpenType（`.otf`）形式での出力に対応しています。
+OpenType（`.otf` / CFFアウトライン）形式での出力に対応しています（`.ttf` や `.woff2` 形式での書き出しには未対応、読み込みは `.ttf` / `.otf` / `.woff` に対応）。
 
 PC（マウス・液晶ペンタブレット）、タブレット（iPad / Apple Pencil）、スマートフォン（タッチ操作）で動作します。PWA（Progressive Web App）に対応しており、オフライン環境でも動作します。
 
@@ -65,7 +65,7 @@ PC（マウス・液晶ペンタブレット）、タブレット（iPad / Apple
 
 ### 5. 組版設計・フォント出力
 - **出力形式**:
-  - OpenType (`.otf`)。
+  - OpenType (`.otf` / CFFアウトライン) に対応（`.ttf` / `.woff2` の直接出力には未対応）。ウェイト補間の一括出力では、5段階の `.otf` ファイルをZIPアーカイブで書き出します。
 - **OpenType機能**:
   - 縦書き置換機能（`GSUB vert`）: 句読点、括弧、長音符、小書き仮名の縦書き用グリフ置換テーブルの生成。
   - プロポーショナル字幅（`GPOS kern` / `GSUB palt`）の定義。
@@ -80,8 +80,8 @@ PC（マウス・液晶ペンタブレット）、タブレット（iPad / Apple
 - **部首・パーツの再利用**: 部首や既存グリフからパーツを作成し、漢字の作字に再利用できます。
 - **グリフ合成**: 既存の清音グリフから濁点・半濁点付き文字や小書き文字を一括生成できます。
 - **画像トレース・SVG取り込み**: 画像から輪郭を抽出するほか、SVGのパスをフォント用の輪郭として取り込めます。
-- **フォント読み込み**: `.ttf` / `.otf` フォントを読み込んでプロジェクトに利用できます。
-- **一括調整・ウェイト補間**: グリフのサイズや太さをまとめて調整し、ウェイトを補間したフォントをZIP形式で出力できます。
+- **フォント読み込み**: `.ttf` / `.otf` / `.woff` フォントを読み込んでプロジェクトに利用できます。
+- **一括調整・ウェイト補間**: グリフのサイズや太さをまとめて調整し、5段階ウェイトの `.otf` ファイルをZIP形式で出力できます。
 - **カーニング・品質管理**: 文字ペアの間隔調整、輪郭の品質診断と修正、密度ヒートマップによるノードの確認・単純化ができます。
 - **比較・出力支援**: 複数グリフの重ね合わせ比較、低解像度向けのグリッド整列、JIS文字の作成進捗確認に対応しています。
 - **異体字管理・文字組み**: IVS異体字の管理や、複数のレイアウトでの文字組み・組版確認ができます。
@@ -117,7 +117,7 @@ PC（マウス・液晶ペンタブレット）、タブレット（iPad / Apple
 | `Alt` + 矢印キー | 選択中のノード・輪郭の移動（0.1px単位） |
 | `C` | ペン描画中はパスを閉じて確定 / ノード選択中はスムーズ（曲線）/ コーナー（角）属性の切り替え |
 | `Enter` | ペン描画中は開いたパスとして確定 / 定規計測中は計測線をストローク化 / 通常時は次の文字へ移動 |
-| `Shift` + `Enter` | 通常時は前の文字へ移動 |
+| `Shift` + `Enter` | ペン描画中はパスを閉じて確定（3点以上） / 通常時は前の文字へ移動 |
 | `Backspace` / `Delete` | ペン作図中は直前の1点を削除。通常時は選択要素を削除 |
 | `Ctrl` / `Cmd` + `Z` | 取り消し (Undo) |
 | `Ctrl` / `Cmd` + `Shift` + `Z` | やり直し (Redo) |
@@ -163,25 +163,26 @@ PC（マウス・液晶ペンタブレット）、タブレット（iPad / Apple
 ## 開発・ビルド手順
 
 ### 必要な環境
-- Node.js 18.0.0 以上
-- npm 9.0.0 以上
+以下のいずれかの環境で利用できます。
+- **Node.js / npm**: Node.js 18.0.0 以上、npm 9.0.0 以上
+- **Bun**: Bun 1.1.0 以上（`bun.lock` 同梱）
 
-### コマンド一覧
+### コマンド一覧 (npm / Bun)
 ```bash
 # 依存パッケージのインストール
-npm install
+npm install          # または: bun install
 
 # 開発サーバーの起動 (ポート 3000)
-npm run dev
+npm run dev          # または: bun run dev
 
 # 型チェック (TypeScript)
-npm run lint
+npm run typecheck    # または: bun run typecheck （npm run lint / bun run lint も同等）
 
 # 単体テストの実行 (Vitest)
-npm run test
+npm run test         # または: bun run test
 
 # 本番用ビルド (dist ディレクトリに出力)
-npm run build
+npm run build        # または: bun run build
 ```
 
 ---
@@ -191,10 +192,11 @@ npm run build
 ```text
 .
 ├── .github/workflows/           # GitHub Actions (deploy.yml)
-├── public/                      # 静的ファイル、PWAアイコン
-│   └── assets/aistudio/         # 空ディレクトリ用の .gitignore のみ
+├── public/                      # 静的ファイル、PWAアイコン (apple-touch-icon.png, icon.svg, pwa-*.png, robots.txt)
+│   └── assets/                  # アセット格納用ディレクトリ
 ├── scripts/                     # 補助スクリプト
-│   ├── create_adjust_panel.py
+│   ├── generate-kangxi-kanji-lists.ts
+│   ├── generate-kanji-kangxi-radicals.mjs
 │   └── generate_pwa_icons.js
 ├── src/
 │   ├── App.tsx                  # ルートUIコンポーネント
@@ -202,7 +204,7 @@ npm run build
 │   ├── index.css
 │   ├── types.ts                 # types/ への再エクスポート
 │   ├── vite-env.d.ts
-│   ├── components/              # React UIコンポーネント (33ファイル、25フォルダ)
+│   ├── components/              # React UIコンポーネント (46ファイル、25フォルダ)
 │   │   ├── canvas/              # キャンバス描画レイヤー群 (hooks, overlays, subtoolbars)
 │   │   ├── batch/               # 一括処理
 │   │   ├── density/             # 密度ヒートマップ
@@ -232,13 +234,13 @@ npm run build
 │   │   ├── GlyphGrid.tsx        # 文字選択グリッド
 │   │   ├── Header.tsx           # 上部メニューバー
 │   │   ├── ToolBar.tsx          # 左側ツール選択パレット
-│   │   └── ...                  # その他モーダル、パネル (計33ファイル)
+│   │   └── ...                  # その他モーダル・パネル・テスト
 │   ├── contexts/                # React Context (ModalContext, ProjectContext)
 │   ├── data/                    # JIS漢字、部首、Unicode表などの静的データ
-│   ├── hooks/                   # アプリケーションロジック用フック (useUndoRedo, useProjectStorage, useBrushDrawing, useNodeEditing, useAppShortcuts など)
+│   ├── hooks/                   # アプリケーションロジック用フック (29ファイル: useUndoRedo, useProjectStorage, useBrushDrawing, useNodeEditing, useAppShortcuts など)
 │   ├── types/                   # 型定義 (brush, canvas, font, geometry, glyph, mojikumi)
-│   └── utils/                   # ユーティリティ
-│       ├── font/                # フォントコンパイラ
+│   └── utils/                   # ユーティリティ (59ファイル、6フォルダ)
+│       ├── font/                # フォントコンパイラ・入出力
 │       ├── path/                # ベクターパス幾何計算、スプライン変換 (stroke_modules)
 │       ├── brush/               # ブラシ
 │       ├── geometry/            # 幾何計算
@@ -249,13 +251,13 @@ npm run build
 │       └── theme.ts             # カラーテーマ定義
 ├── .env.example
 ├── .gitignore
+├── LICENSE
+├── README.md
 ├── index.html
 ├── metadata.json
 ├── package.json
 ├── package-lock.json
 ├── bun.lock
-├── test_stroke.ts               # 手動確認用スクリプト (テストではない)
-├── tmp/                         # 一時スクリプト (clean_help_styles.py)
 ├── tsconfig.json
 └── vite.config.ts
 ```

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FontMetadata, FontProject } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
+import { clampUnitsPerEm } from '../../utils/font/metrics';
 
 interface MetricsSettingsSectionProps {
   isLight: boolean;
@@ -23,6 +24,100 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
   setScaleGlyphsOnResize,
   handleUpmChange,
 }) => {
+  const effectiveUpm = formData.unitsPerEm ?? 1000;
+  const effectiveAsc = formData.ascender ?? 800;
+  const effectiveDesc = formData.descender ?? -200;
+
+  const [upmDraft, setUpmDraft] = useState<string>(String(effectiveUpm));
+  const [ascDraft, setAscDraft] = useState<string>(String(effectiveAsc));
+  const [descDraft, setDescDraft] = useState<string>(String(effectiveDesc));
+
+  const upmInputRef = useRef<HTMLInputElement>(null);
+  const ascInputRef = useRef<HTMLInputElement>(null);
+  const descInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (document.activeElement !== upmInputRef.current) {
+      setUpmDraft(String(effectiveUpm));
+    }
+  }, [effectiveUpm]);
+
+  useEffect(() => {
+    if (document.activeElement !== ascInputRef.current) {
+      setAscDraft(String(effectiveAsc));
+    }
+  }, [effectiveAsc]);
+
+  useEffect(() => {
+    if (document.activeElement !== descInputRef.current) {
+      setDescDraft(String(effectiveDesc));
+    }
+  }, [effectiveDesc]);
+
+  const handleUpmInputChange = (raw: string) => {
+    setUpmDraft(raw);
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const parsed = Number(trimmed);
+    if (Number.isFinite(parsed) && parsed >= 16 && parsed <= 16384) {
+      const rounded = Math.round(parsed);
+      if (rounded !== effectiveUpm) {
+        handleUpmChange(rounded);
+      }
+    }
+  };
+
+  const commitUpmBlur = () => {
+    const trimmed = upmDraft.trim();
+    if (!trimmed) {
+      setUpmDraft(String(effectiveUpm));
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setUpmDraft(String(effectiveUpm));
+      return;
+    }
+    const clamped = clampUnitsPerEm(parsed);
+    setUpmDraft(String(clamped));
+    if (clamped !== effectiveUpm) {
+      handleUpmChange(clamped);
+    }
+  };
+
+  const handleMetricFieldChange = (
+    field: 'ascender' | 'descender',
+    raw: string,
+    setDraft: React.Dispatch<React.SetStateAction<string>>
+  ) => {
+    setDraft(raw);
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === '-' || trimmed === '+') return;
+    const parsed = Number(trimmed);
+    if (Number.isFinite(parsed)) {
+      const rounded = Math.round(parsed);
+      setFormData((prev) => ({ ...prev, [field]: rounded }));
+    }
+  };
+
+  const commitMetricBlur = (
+    draft: string,
+    fallback: number,
+    setDraft: React.Dispatch<React.SetStateAction<string>>
+  ) => {
+    const trimmed = draft.trim();
+    if (!trimmed || trimmed === '-' || trimmed === '+') {
+      setDraft(String(fallback));
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      setDraft(String(fallback));
+      return;
+    }
+    setDraft(String(Math.round(parsed)));
+  };
+
   const borderCls = themeClasses ? themeClasses.border : isLight ? 'border-[#d8e6df]' : 'border-[#25362b]';
   const labelCls = `text-xs font-medium ${themeClasses ? themeClasses.accentText : isLight ? 'text-stone-600' : 'text-emerald-400'}`;
   const inputCls = `border rounded-lg p-2.5 sm:p-2 text-sm font-mono focus:outline-none focus:ring-1 ${
@@ -51,7 +146,7 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
         <div className="flex flex-col space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-1">
-            <label className={`${labelCls} truncate`}>
+            <label htmlFor="font-info-upm" className={`${labelCls} truncate`}>
               UPM (サイズ)
             </label>
             <div className="flex items-center gap-1 shrink-0">
@@ -59,9 +154,12 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
                 <button
                   key={val}
                   type="button"
-                  onClick={() => handleUpmChange(val)}
+                  onClick={() => {
+                    setUpmDraft(String(val));
+                    handleUpmChange(val);
+                  }}
                   className={`px-1.5 py-0.5 rounded text-[10px] font-mono border transition-colors cursor-pointer ${
-                    (formData.unitsPerEm ?? 1000) === val
+                    effectiveUpm === val
                       ? themeClasses
                         ? `${themeClasses.accentBtn} border-transparent font-bold`
                         : 'bg-emerald-600 text-white font-bold border-emerald-600'
@@ -78,33 +176,48 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
             </div>
           </div>
           <input
-            type="number"
-            value={formData.unitsPerEm ?? 1000}
-            onChange={(e) => handleUpmChange(Number(e.target.value) || 1000)}
+            ref={upmInputRef}
+            id="font-info-upm"
+            type="text"
+            inputMode="numeric"
+            aria-label="UPM (サイズ)"
+            value={upmDraft}
+            onChange={(e) => handleUpmInputChange(e.target.value)}
+            onBlur={commitUpmBlur}
             className={inputCls}
           />
         </div>
 
         <div className="flex flex-col space-y-1">
-          <label className={labelCls}>
+          <label htmlFor="font-info-ascender" className={labelCls}>
             アセンダ (Ascender)
           </label>
           <input
-            type="number"
-            value={formData.ascender ?? 800}
-            onChange={(e) => setFormData({ ...formData, ascender: Number(e.target.value) || 800 })}
+            ref={ascInputRef}
+            id="font-info-ascender"
+            type="text"
+            inputMode="numeric"
+            aria-label="アセンダ (Ascender)"
+            value={ascDraft}
+            onChange={(e) => handleMetricFieldChange('ascender', e.target.value, setAscDraft)}
+            onBlur={() => commitMetricBlur(ascDraft, effectiveAsc, setAscDraft)}
             className={inputCls}
           />
         </div>
 
         <div className="flex flex-col space-y-1">
-          <label className={labelCls}>
+          <label htmlFor="font-info-descender" className={labelCls}>
             ディセンダ (Descender)
           </label>
           <input
-            type="number"
-            value={formData.descender ?? -200}
-            onChange={(e) => setFormData({ ...formData, descender: Number(e.target.value) || -200 })}
+            ref={descInputRef}
+            id="font-info-descender"
+            type="text"
+            inputMode="numeric"
+            aria-label="ディセンダ (Descender)"
+            value={descDraft}
+            onChange={(e) => handleMetricFieldChange('descender', e.target.value, setDescDraft)}
+            onBlur={() => commitMetricBlur(descDraft, effectiveDesc, setDescDraft)}
             className={inputCls}
           />
         </div>

@@ -72,6 +72,11 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
   setNormalizeWinding,
 }) => {
   const themeClasses = propThemeClasses || getThemeClasses(isLight ? 'light' : 'dark');
+  const [advanceInput, setAdvanceInput] = React.useState<string>(() => String(advanceWidth));
+
+  React.useEffect(() => {
+    setAdvanceInput(String(advanceWidth));
+  }, [advanceWidth]);
 
   const SCOPE_ITEMS: { id: TargetScope; label: string; sub: string }[] = [
     { id: 'all', label: '全文字一括', sub: '全体均一' },
@@ -339,9 +344,26 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
             <div className="flex items-center gap-1 ml-auto">
               <input
                 type="number"
+                min={1}
                 disabled={!unifyAdvance}
-                value={advanceWidth}
-                onChange={(e) => setAdvanceWidth(Number(e.target.value))}
+                value={advanceInput}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setAdvanceInput(raw);
+                  const parsed = Number(raw);
+                  if (raw.trim() !== '' && Number.isFinite(parsed) && parsed >= 1) {
+                    setAdvanceWidth(Math.round(parsed));
+                  }
+                }}
+                onBlur={() => {
+                  const parsed = Number(advanceInput);
+                  const next =
+                    advanceInput.trim() !== '' && Number.isFinite(parsed) && parsed >= 1
+                      ? Math.round(parsed)
+                      : Math.max(1, Math.round(unitsPerEm));
+                  setAdvanceWidth(next);
+                  setAdvanceInput(String(next));
+                }}
                 className={`w-20 border rounded-lg p-1 text-right font-mono tabular-nums text-xs font-bold ${
                   themeClasses.cardBg
                 } ${themeClasses.border} ${!unifyAdvance && 'opacity-40 cursor-not-allowed'}`}

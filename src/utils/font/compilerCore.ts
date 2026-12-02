@@ -35,6 +35,36 @@ import {
 } from './cmapTable';
 import type { PaltGlyphMetric, VpalGlyphMetric } from '../../types';
 
+/**
+ * Convert low-level opentype.js / serialization errors into clear,
+ * user-friendly Japanese diagnostics for ExportModal and batch exporters.
+ */
+export function formatFontCompileError(err: unknown): string {
+  const rawMessage = err instanceof Error ? err.message : String(err ?? '').trim();
+  if (!rawMessage) {
+    return 'フォントデータの生成中に不明なエラーが発生しました。フォント情報や各グリフのパス構成をご確認ください。';
+  }
+
+  // Already localized Japanese errors from validation / GSUB / kern / GPOS / self-parse
+  if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(rawMessage)) {
+    return rawMessage;
+  }
+
+  if (/\b(NaN|Infinity)\b|non-?finite|invalid coordinate/i.test(rawMessage)) {
+    return 'パス座標に不正な数値（NaN / Infinity）が含まれているためフォントを生成できません。「品質チェック」で破損データの修復をお試しください。';
+  }
+
+  if (/(cff|charstring|subroutine|stack|rangeerror|dataview|offset|too many)/i.test(rawMessage)) {
+    return '文字の輪郭（ノード数や複雑さ）がOpenType (CFF) の出力上限または構造制限を超えている可能性があります。「パス最適化 / 単純化」や「品質チェック」をお試しください。';
+  }
+
+  if (/(ascii|encoding|name table|names|unitsperem|postscript|cmap)/i.test(rawMessage)) {
+    return 'フォント情報（フォント名・UPM・メタデータ）の記述形式が不正です。「フォント情報設定」をご確認ください。';
+  }
+
+  return `フォントの生成中にエラーが発生しました（詳細: ${rawMessage}）。「品質チェック」または「フォント情報設定」をご確認ください。`;
+}
+
 export interface CompileFontOptions {
   /**
    * Scale factor for exported glyphs.
@@ -81,6 +111,28 @@ function safeFromCodePoint(code: number): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Drop non-finite (NaN / Infinity) Bezier control handles before running
+ * bounding-box, scaling, or Paper.js boolean union steps so a single broken
+ * handle degrades to the vertex point instead of poisoning geometry.
+ */
+function sanitizeNonFiniteContourHandles(contours: PathContour[]): PathContour[] {
+  return contours.map((contour) => ({
+    ...contour,
+    nodes: contour.nodes.map((node) => ({
+      ...node,
+      handleIn:
+        node.handleIn && Number.isFinite(node.handleIn.x) && Number.isFinite(node.handleIn.y)
+          ? node.handleIn
+          : null,
+      handleOut:
+        node.handleOut && Number.isFinite(node.handleOut.x) && Number.isFinite(node.handleOut.y)
+          ? node.handleOut
+          : null,
+    })),
+  }));
 }
 
 /**
@@ -431,10 +483,9 @@ export function compileFont(
     const shouldMerge = options?.mergeOverlaps === true;
 
     // Filter degenerate or single-node contours that cannot form a valid polygon/path
-    glyphContours = glyphContours.filter((c) => {
-      if (!c || !c.nodes || c.nodes.length < 2) return false;
-      return true;
-    });
+    glyphContours = sanitizeNonFiniteContourHandles(
+      glyphContours.filter((c) => Boolean(c && c.nodes && c.nodes.length >= 2))
+    );
 
     if (glyphContours.length > 0) {
       const origBbox = getContoursBoundingBox(glyphContours);
@@ -732,7 +783,7 @@ export function compileFont(
       const variantIndex = glyphsList.length;
       const hex = sub.sourceUnicode.toString(16).toUpperCase().padStart(4, '0');
       const variantGlyph = new opentype.Glyph({
-        name: `uni${hex}.vert`,
+        name: uniqueGlyphName(usedGlyphNames, `uni${hex}.vert`),
         advanceWidth: upm,
         path: contoursToOpenTypePath(variantContours, baselineY),
       });
@@ -799,7 +850,9 @@ export function compileFont(
       }
     }
 
-    glyphContours = glyphContours.filter((c) => Boolean(c && c.nodes && c.nodes.length >= 2));
+    glyphContours = sanitizeNonFiniteContourHandles(
+      glyphContours.filter((c) => Boolean(c && c.nodes && c.nodes.length >= 2))
+    );
     const baseHex = variant.baseUnicode.toString(16).toUpperCase().padStart(4, '0');
     const selHex = variant.selectorCode.toString(16).toUpperCase().padStart(4, '0');
     if (glyphContours.length === 0) {
@@ -945,12 +998,18 @@ export function compileFont(
   if (hheaMinLeftSideBearing === Number.POSITIVE_INFINITY) hheaMinLeftSideBearing = 0;
   if (hheaMinRightSideBearing === Number.POSITIVE_INFINITY) hheaMinRightSideBearing = 0;
 
-  // Generate safe ASCII PostScript name (no spaces, pure ASCII)
-  const rawFamily = project.metadata.familyName || 'CustomFont';
-  const rawStyle = project.metadata.styleName || 'Regular';
+  // Generate safe display names and PostScript name (<= 63 ASCII chars, no spaces)
+  const rawFamily = (project.metadata.familyName || '').trim() || 'CustomFont';
+  const rawStyle = (project.metadata.styleName || '').trim() || 'Regular';
+  const englishDisplayFamily =
+    rawFamily.replace(/[^\x20-\x7e]/g, ' ').replace(/\s+/g, ' ').trim() || 'CustomJapaneseFont';
+  const englishDisplayStyle =
+    rawStyle.replace(/[^\x20-\x7e]/g, ' ').replace(/\s+/g, ' ').trim() || 'Regular';
   const safeAsciiFamily = rawFamily.replace(/[^a-zA-Z0-9]/g, '') || 'CustomJapaneseFont';
   const safeAsciiStyle = rawStyle.replace(/[^a-zA-Z0-9]/g, '') || 'Regular';
-  const postScriptName = `${safeAsciiFamily}-${safeAsciiStyle}`;
+  const psStyle = safeAsciiStyle.slice(0, 20);
+  const psFamilyMax = Math.max(1, 63 - psStyle.length - 1);
+  const postScriptName = `${safeAsciiFamily.slice(0, psFamilyMax)}-${psStyle}`;
 
   const rawWeight = project.metadata.usWeightClass;
   const inferredWeightClass = inferWeightClassFromStyleName(rawStyle);
@@ -1006,7 +1065,10 @@ export function compileFont(
     description: project.metadata.description || '',
     glyphs: glyphsList,
   });
-  (font as any).weightClass = safeWeightClass;
+  // opentype.js derives head.macStyle bit 0 (BOLD) from font.weightClass >= 600,
+  // whereas OS/2.usWeightClass is taken from font.tables.os2.usWeightClass below.
+  // Align font.weightClass with isBold so SemiBold (600) does not falsely set head.macStyle BOLD.
+  (font as any).weightClass = isBold ? 700 : 400;
   (font as any).italicAngle = safeItalicAngle;
 
   // Windows 11, macOS & Japanese OS/2 Compatibility Configuration
@@ -1263,18 +1325,24 @@ export function compileFont(
   // or Windows clips the glyphs. An explicitly set value still wins.
   font.tables.os2.usWinAscent = Math.max(
     0,
-    Math.round(
-      typeof rawWinAscent === 'number' && Number.isFinite(rawWinAscent)
-        ? rawWinAscent
-        : Math.max(asc, outlineYMax ?? asc)
+    Math.min(
+      0xffff,
+      Math.round(
+        typeof rawWinAscent === 'number' && Number.isFinite(rawWinAscent)
+          ? rawWinAscent
+          : Math.max(asc, outlineYMax ?? asc)
+      )
     )
   );
   font.tables.os2.usWinDescent = Math.max(
     0,
-    Math.round(
-      typeof rawWinDescent === 'number' && Number.isFinite(rawWinDescent)
-        ? rawWinDescent
-        : Math.max(Math.abs(desc), outlineYMin !== null && outlineYMin < 0 ? -outlineYMin : 0)
+    Math.min(
+      0xffff,
+      Math.round(
+        typeof rawWinDescent === 'number' && Number.isFinite(rawWinDescent)
+          ? rawWinDescent
+          : Math.max(Math.abs(desc), outlineYMin !== null && outlineYMin < 0 ? -outlineYMin : 0)
+      )
     )
   );
   font.tables.os2.sTypoAscender =
@@ -1457,15 +1525,15 @@ export function compileFont(
       (font.names as any)[plat] = {};
     }
     const platNames = (font.names as any)[plat];
-    platNames.fontFamily = { en: safeAsciiFamily, ...(rawFamily ? { ja: rawFamily } : {}) };
-    platNames.fontSubfamily = { en: safeAsciiStyle, ...(rawStyle ? { ja: rawStyle } : {}) };
+    platNames.fontFamily = { en: englishDisplayFamily, ...(rawFamily ? { ja: rawFamily } : {}) };
+    platNames.fontSubfamily = { en: englishDisplayStyle, ...(rawStyle ? { ja: rawStyle } : {}) };
     platNames.fullName = {
-      en: `${safeAsciiFamily} ${safeAsciiStyle}`,
+      en: `${englishDisplayFamily} ${englishDisplayStyle}`,
       ...(rawFamily ? { ja: `${rawFamily} ${rawStyle}` } : {}),
     };
     platNames.postScriptName = { en: postScriptName };
-    platNames.preferredFamily = { en: safeAsciiFamily, ...(rawFamily ? { ja: rawFamily } : {}) };
-    platNames.preferredSubfamily = { en: safeAsciiStyle, ...(rawStyle ? { ja: rawStyle } : {}) };
+    platNames.preferredFamily = { en: englishDisplayFamily, ...(rawFamily ? { ja: rawFamily } : {}) };
+    platNames.preferredSubfamily = { en: englishDisplayStyle, ...(rawStyle ? { ja: rawStyle } : {}) };
     platNames.version = { en: project.metadata.version || 'Version 1.000' };
     platNames.uniqueID = { en: `${uniqueIdVersion};${postScriptName};${contentHash}` };
 
@@ -1516,7 +1584,7 @@ export function compileFont(
     const kerningPairByIndex = new Map<string, KernPair>();
 
     for (const [pairKey, val] of Object.entries(configuredKerning)) {
-      if (typeof val !== 'number' || Math.abs(val) < 0.1) continue;
+      if (typeof val !== 'number' || !Number.isFinite(val) || Math.round(val) === 0) continue;
 
       // Shared with validateFontProject: "char1,char2", "U+XXXX,0xXXXX"
       // hex, or "44,65" decimal code points. A key whose left or right
@@ -1752,7 +1820,12 @@ export function compileFont(
     }
   }
 
-  let buffer = font.toArrayBuffer();
+  let buffer: ArrayBuffer;
+  try {
+    buffer = font.toArrayBuffer();
+  } catch (serializeErr: unknown) {
+    throw new Error(formatFontCompileError(serializeErr));
+  }
 
   // Insert the binary kern table into the serialized font. opentype.js
   // never writes a kern table, so it has to be injected here; the
@@ -1987,11 +2060,10 @@ export function compileFont(
   // OpenType regardless of the requested filename extension.
   try {
     opentype.parse(buffer);
-  } catch (parseErr: any) {
+  } catch (parseErr: unknown) {
     console.error('OpenType sanity parse failed after compilation:', parseErr);
-    throw new Error(
-      `生成されたフォントバイナリの検証に失敗しました: ${parseErr?.message || '破損したOpenTypeデータです'}`
-    );
+    const detail = parseErr instanceof Error && parseErr.message ? parseErr.message : '破損したOpenTypeデータです';
+    throw new Error(`生成されたフォントバイナリの検証に失敗しました: ${detail}`);
   }
 
   let blobUrl = '';

@@ -58,7 +58,7 @@ const SHORTCUTS: ShortcutItem[] = [
   { keys: ['Shift', '+', '['], description: '消しゴムサイズを縮小（消しゴムツール時）', category: 'drawing' },
   { keys: ['Shift', '+', ']'], description: '消しゴムサイズを拡大（消しゴムツール時）', category: 'drawing' },
   { keys: ['Enter'], description: 'ペン描画中は開いたパスとして確定 / 定規計測中は計測線をストローク化 / 通常時は次の文字へ移動', category: 'drawing' },
-  { keys: ['Shift', '+', 'Enter'], description: '前の文字に移動（通常時）', category: 'nav' },
+  { keys: ['Shift', '+', 'Enter'], description: 'ペン描画中はパスを閉じて確定（3点以上） / 通常時は前の文字に移動', category: 'nav' },
   { keys: ['Backspace', '/', 'Delete'], description: 'ペン描画中は直前の 1 点を削除 / 通常時は選択要素を削除', category: 'drawing' },
 
   // 表示・ズーム

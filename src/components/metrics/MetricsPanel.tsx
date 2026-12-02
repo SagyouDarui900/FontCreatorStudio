@@ -547,7 +547,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
             }`}
           >
           {isGlyphLocked && (
-            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300 text-[11px] font-semibold">
+            <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 text-[11px] font-semibold ${isLight ? 'text-amber-800' : 'text-amber-300'}`}>
               <Lock className="w-3.5 h-3.5 shrink-0" />
               <span>編集ロック中（移動・変形は無効）</span>
             </div>

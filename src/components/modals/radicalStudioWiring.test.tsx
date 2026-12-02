@@ -208,6 +208,12 @@ describe('Code review fixes verification', () => {
         { timeout: 20000 }
       );
 
+      // Flush React's scheduled passive useEffect hooks (ModalStackFrame / RadicalStudioModal
+      // keydown listeners) before dispatching Escape under heavy parallel suite load.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+
       act(() => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       });

@@ -151,3 +151,86 @@ describe('FontInfoModal unsaved-changes confirmation', () => {
     }
   });
 });
+
+describe('FontInfoModal EM & OpenType metrics inputs', () => {
+  it('scales ascender and descender cleanly across multi-digit UPM typing without collapsing descender to 0', () => {
+    const onClose = vi.fn();
+    const setProject = vi.fn();
+    const onShowToast = vi.fn();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const project = makeProject();
+
+    act(() => {
+      root.render(
+        <FontInfoModal
+          isOpen={true}
+          onClose={onClose}
+          project={project}
+          setProject={setProject}
+          theme="light"
+          onShowToast={onShowToast}
+        />
+      );
+    });
+
+    try {
+      const upmInput = container.querySelector('input[aria-label="UPM (サイズ)"]') as HTMLInputElement;
+      const ascInput = container.querySelector('input[aria-label="アセンダ (Ascender)"]') as HTMLInputElement;
+      const descInput = container.querySelector('input[aria-label="ディセンダ (Descender)"]') as HTMLInputElement;
+
+      expect(upmInput.value).toBe('1000');
+      expect(ascInput.value).toBe('800');
+      expect(descInput.value).toBe('-200');
+
+      // Type "2048" keystroke by keystroke: "", "2", "20", "204", "2048"
+      for (const step of ['', '2', '20', '204', '2048']) {
+        act(() => {
+          setInputValue(upmInput, step);
+        });
+      }
+
+      expect(upmInput.value).toBe('2048');
+      expect(ascInput.value).toBe('1638');
+      expect(descInput.value).toBe('-410');
+
+      // Allows intermediate '-' in descender without snapping
+      act(() => {
+        descInput.focus();
+        setInputValue(descInput, '-');
+      });
+      expect(descInput.value).toBe('-');
+
+      // Entering 0 for descender and submitting is rejected with warning toast
+      act(() => {
+        setInputValue(descInput, '0');
+      });
+      const saveBtn = findButton('設定を保存')!;
+      act(() => {
+        saveBtn.click();
+      });
+      expect(onShowToast).toHaveBeenCalledWith(
+        expect.stringContaining('ディセンダ'),
+        'warning'
+      );
+      expect(setProject).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+
+      // Fix descender back to -410 and submit succeeds
+      act(() => {
+        setInputValue(descInput, '-410');
+      });
+      act(() => {
+        saveBtn.click();
+      });
+      expect(setProject).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  });
+});

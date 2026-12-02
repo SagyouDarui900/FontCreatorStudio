@@ -37,6 +37,8 @@ import { BezierNodeControlsLayer } from './BezierNodeControlsLayer';
 import { ActivePenPreviewLayer } from './ActivePenPreviewLayer';
 import { CursorReticleOverlay } from './overlays/CursorReticleOverlay';
 import { SmartSnapGuidesLayer } from './SmartSnapGuidesLayer';
+import type { NodeDragSession } from '../../hooks/useNodeEditing';
+import type { TransformHandleType } from './hooks/useTransformSession';
 
 export interface CanvasSvgStageProps {
   canvasGroupRef: React.RefObject<SVGGElement | null>;
@@ -87,7 +89,7 @@ export interface CanvasSvgStageProps {
   rulerMeasurement: RulerMeasurement | null;
   handleDrawRulerAsStroke: () => void;
   handleConvertRulerToGuideline: () => void;
-  setRulerMeasurement: React.Dispatch<React.SetStateAction<any>>;
+  setRulerMeasurement: React.Dispatch<React.SetStateAction<RulerMeasurement | null>>;
   contours: PathContour[];
   contoursRef?: React.MutableRefObject<PathContour[]>;
   isOutlineMode: boolean;
@@ -101,11 +103,15 @@ export interface CanvasSvgStageProps {
   setSelectedNodeId: (id: string | null) => void;
   selectedHandleType: 'node' | 'handleIn' | 'handleOut' | null;
   setSelectedHandleType: (type: 'node' | 'handleIn' | 'handleOut' | null) => void;
-  nodeDragSessionRef: React.MutableRefObject<any>;
+  nodeDragSessionRef: React.MutableRefObject<NodeDragSession | null>;
   handleInsertNodeOnContour?: (e: React.PointerEvent, contour: PathContour) => boolean;
   onCommitHistory?: () => void;
   showCanvasToast: (msg: string, sub?: string) => void;
-  handleTransformPointerDown: (e: React.PointerEvent, op: any, handle?: any) => void;
+  handleTransformPointerDown: (
+    e: React.PointerEvent,
+    handle: TransformHandleType,
+    overrideTargetIds?: string[]
+  ) => void;
   onSetToolMode?: (mode: ToolMode) => void;
   marqueeSelection: { start: Point; current: Point } | null;
   activeBrushPathRef: React.RefObject<SVGPathElement | null>;

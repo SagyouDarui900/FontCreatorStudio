@@ -123,6 +123,53 @@ describe('UPM scaling (M3)', () => {
     expect(scaled.palt!.vpalList[0].yPlacement).toBe(40);
     expect(scaled.palt!.vpalList[0].unicode).toBe(65);
   });
+
+  it('scales verticalWriting substitution font-unit offsets while preserving undefined fields and skipping non-finite kerning', () => {
+    const config: OpenTypeFeaturesConfig = {
+      enabled: true,
+      verticalWriting: {
+        enabled: true,
+        defaultVertAdvance: 1000,
+        vertOriginY: 880,
+        substitutions: [
+          {
+            id: 's1',
+            sourceUnicode: 0x3002,
+            vertUnicode: 0xfe12,
+            enabled: true,
+            xOffset: 50,
+            yOffset: -120,
+            vertAdvanceHeight: 900,
+          },
+          {
+            id: 's2',
+            sourceUnicode: 0x30fc,
+            vertUnicode: 0xfe31,
+            enabled: true,
+          },
+        ],
+      },
+      ligatures: [],
+      customKerningPairs: [],
+    };
+    const scaled = scaleOpenTypeFeaturesForUpm(config, 2.048)!;
+    expect(scaled.verticalWriting.substitutions[0].xOffset).toBe(102);
+    expect(scaled.verticalWriting.substitutions[0].yOffset).toBe(-246);
+    expect(scaled.verticalWriting.substitutions[0].vertAdvanceHeight).toBe(1843);
+    expect(scaled.verticalWriting.substitutions[1].xOffset).toBeUndefined();
+    expect(scaled.verticalWriting.substitutions[1].yOffset).toBeUndefined();
+    expect(scaled.verticalWriting.substitutions[1].vertAdvanceHeight).toBeUndefined();
+
+    expect(scaleKerningForUpm({ 'A,B': -30, 'C,D': Number.NaN }, 2)).toEqual({ 'A,B': -60 });
+
+    const invalidGlyph = scaleGlyphForUpm(
+      { ...makeGlyph(), advanceWidth: Number.NaN, lsb: Number.NaN },
+      2,
+      1000
+    );
+    expect(invalidGlyph.advanceWidth).toBe(2000);
+    expect(invalidGlyph.lsb).toBe(0);
+  });
 });
 
 describe('UPM scaling for guidelines and grid size (H1/M5)', () => {

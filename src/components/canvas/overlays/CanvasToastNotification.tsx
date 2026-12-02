@@ -27,7 +27,7 @@ export const CanvasToastNotification: React.FC<CanvasToastNotificationProps> = R
             {canvasToast.message}
           </div>
           {canvasToast.subText && (
-            <div className="text-[9.5px] sm:text-[10px] text-stone-300 dark:text-emerald-300 font-normal leading-tight mt-0.5 truncate">
+            <div className={`text-[9.5px] sm:text-[10px] font-normal leading-tight mt-0.5 truncate ${isLight ? 'text-stone-300' : 'text-emerald-300'}`}>
               {canvasToast.subText}
             </div>
           )}

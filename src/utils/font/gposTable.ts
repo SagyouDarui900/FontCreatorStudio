@@ -94,10 +94,12 @@ export function isKanaUnicode(unicode: number): boolean {
 export const GPOS_MAX_TABLE_SIZE = 0xffff;
 
 function clampInt16(value: number): number {
+  if (!Number.isFinite(value)) return 0;
   return Math.max(-32768, Math.min(32767, Math.round(value)));
 }
 
 function clampUint16(value: number): number {
+  if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.min(0xffff, Math.round(value)));
 }
 
@@ -512,19 +514,19 @@ export function buildVheaTableBytes(metrics: VheaMetrics): Uint8Array {
   const out = new Uint8Array(36);
   const view = new DataView(out.buffer);
   view.setUint32(0, 0x00010000, false); // version 1.0
-  view.setInt16(4, metrics.ascender, false);
-  view.setInt16(6, metrics.descender, false);
-  view.setInt16(8, metrics.lineGap, false);
-  view.setUint16(10, metrics.advanceHeightMax, false);
-  view.setInt16(12, metrics.minTopSideBearing, false);
-  view.setInt16(14, metrics.minBottomSideBearing, false);
-  view.setInt16(16, metrics.xMaxExtent, false);
+  view.setInt16(4, clampInt16(metrics.ascender), false);
+  view.setInt16(6, clampInt16(metrics.descender), false);
+  view.setInt16(8, clampInt16(metrics.lineGap), false);
+  view.setUint16(10, clampUint16(metrics.advanceHeightMax), false);
+  view.setInt16(12, clampInt16(metrics.minTopSideBearing), false);
+  view.setInt16(14, clampInt16(metrics.minBottomSideBearing), false);
+  view.setInt16(16, clampInt16(metrics.xMaxExtent), false);
   view.setInt16(18, 1, false); // caretSlopeRise
   view.setInt16(20, 0, false); // caretSlopeRun
   view.setInt16(22, 0, false); // caretOffset
   // reserved1..4 (24..31) stay 0
   view.setInt16(32, 0, false); // metricDataFormat
-  view.setUint16(34, metrics.numberOfVMetrics, false);
+  view.setUint16(34, clampUint16(metrics.numberOfVMetrics), false);
   return out;
 }
 
@@ -569,18 +571,18 @@ export function buildHheaTableBytes(metrics: HheaMetrics): Uint8Array {
   const out = new Uint8Array(36);
   const view = new DataView(out.buffer);
   view.setUint32(0, 0x00010000, false); // version 1.0
-  view.setInt16(4, metrics.ascender, false);
-  view.setInt16(6, metrics.descender, false);
-  view.setInt16(8, metrics.lineGap, false);
-  view.setUint16(10, metrics.advanceWidthMax, false);
-  view.setInt16(12, metrics.minLeftSideBearing, false);
-  view.setInt16(14, metrics.minRightSideBearing, false);
-  view.setInt16(16, metrics.xMaxExtent, false);
+  view.setInt16(4, clampInt16(metrics.ascender), false);
+  view.setInt16(6, clampInt16(metrics.descender), false);
+  view.setInt16(8, clampInt16(metrics.lineGap), false);
+  view.setUint16(10, clampUint16(metrics.advanceWidthMax), false);
+  view.setInt16(12, clampInt16(metrics.minLeftSideBearing), false);
+  view.setInt16(14, clampInt16(metrics.minRightSideBearing), false);
+  view.setInt16(16, clampInt16(metrics.xMaxExtent), false);
   view.setInt16(18, 1, false); // caretSlopeRise
   view.setInt16(20, 0, false); // caretSlopeRun
   view.setInt16(22, 0, false); // caretOffset
   // reserved1..4 (24..31) stay 0
   view.setInt16(32, 0, false); // metricDataFormat
-  view.setUint16(34, metrics.numberOfHMetrics, false);
+  view.setUint16(34, clampUint16(metrics.numberOfHMetrics), false);
   return out;
 }

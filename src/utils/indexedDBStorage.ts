@@ -29,6 +29,20 @@ function forgetSharedDb(): void {
 }
 
 /**
+ * Safely detect browser storage quota exceeded errors without relying on any casts.
+ */
+export function isQuotaExceededError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const record = err as { name?: unknown; code?: unknown };
+  return (
+    record.name === 'QuotaExceededError' ||
+    record.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    record.code === 22 ||
+    record.code === 1014
+  );
+}
+
+/**
  * Open or upgrade the IndexedDB database
  */
 export function openFontStudioDB(): Promise<IDBDatabase> {
@@ -41,7 +55,14 @@ export function openFontStudioDB(): Promise<IDBDatabase> {
       return;
     }
 
-    const request = window.indexedDB.open(DB_NAME, DB_VERSION);
+    let request: IDBOpenDBRequest;
+    try {
+      request = window.indexedDB.open(DB_NAME, DB_VERSION);
+    } catch (err) {
+      sharedDbPromise = null;
+      reject(err instanceof Error ? err : new Error('Failed to open IndexedDB.'));
+      return;
+    }
 
     request.onupgradeneeded = (event) => {
       const db = (event.target as IDBOpenDBRequest).result;
@@ -73,6 +94,11 @@ export function openFontStudioDB(): Promise<IDBDatabase> {
     request.onerror = () => {
       sharedDbPromise = null;
       reject(request.error || new Error('Failed to open IndexedDB.'));
+    };
+
+    request.onblocked = () => {
+      sharedDbPromise = null;
+      reject(new Error('IndexedDBの接続が他のタブ等によりブロックされました。'));
     };
   });
 
@@ -179,6 +205,16 @@ export async function loadProjectFromIndexedDB(): Promise<IndexedDBLoadResult> {
         console.warn('Failed to read project from IndexedDB:', request.error);
         resolve({ status: 'error', project: null, updatedAt: 0 });
       };
+
+      tx.onerror = () => {
+        console.warn('IndexedDB read transaction failed:', tx.error);
+        resolve({ status: 'error', project: null, updatedAt: 0 });
+      };
+
+      tx.onabort = () => {
+        console.warn('IndexedDB read transaction aborted:', tx.error);
+        resolve({ status: 'error', project: null, updatedAt: 0 });
+      };
     });
   } catch (err) {
     console.warn('Failed to read from IndexedDB:', err);
@@ -208,6 +244,9 @@ export async function listAutosaveHistoryFromIndexedDB(): Promise<IndexedDBAutoS
       request.onerror = () => {
         resolve([]);
       };
+
+      tx.onerror = () => resolve([]);
+      tx.onabort = () => resolve([]);
     });
   } catch (err) {
     console.warn('Failed to list IndexedDB autosave history:', err);
@@ -237,6 +276,9 @@ export async function loadAutosaveEntryFromIndexedDB(id: string): Promise<FontPr
       request.onerror = () => {
         resolve(null);
       };
+
+      tx.onerror = () => resolve(null);
+      tx.onabort = () => resolve(null);
     });
   } catch (err) {
     console.warn('Failed to load entry from IndexedDB:', err);
@@ -297,6 +339,7 @@ export async function clearIndexedDBStorage(): Promise<boolean> {
 
       tx.oncomplete = () => resolve(true);
       tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
     });
   } catch (err) {
     console.warn('Failed to clear IndexedDB:', err);

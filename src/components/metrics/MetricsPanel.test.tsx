@@ -801,4 +801,30 @@ describe('MetricsPanel & PrecisionInspector fixes', () => {
 
     act(() => root.unmount());
   });
+
+  it('computes RSB and preset highlights cleanly when advanceWidth/lsb fall back to defaults', () => {
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <MetricsPanel
+          advanceWidth={undefined as unknown as number}
+          lsb={undefined as unknown as number}
+          unitsPerEm={1000}
+          onChangeAdvanceWidth={vi.fn()}
+          onChangeLsb={vi.fn()}
+          contours={[makeRectContour('c1', 100, 100, 700, 800)]}
+          onChangeContours={vi.fn()}
+          onCommitHistory={vi.fn()}
+          selectedChar="あ"
+          selectedUnicode={0x3042}
+          theme="light"
+        />
+      );
+    });
+
+    expect(container.textContent).toContain('300 px');
+    expect(container.textContent).not.toContain('NaN px');
+
+    act(() => root.unmount());
+  });
 });

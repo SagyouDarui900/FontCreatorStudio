@@ -323,4 +323,32 @@ describe('UI unification: OpenType rule-card grids (M-14)', () => {
     expect(container.innerHTML).toContain('min-w-[64px]');
     unmount();
   });
+
+  it('VertFeaturesPanel scales unset defaultVertAdvance/vertOriginY and slider max bounds for unitsPerEm=2048', () => {
+    const { container, unmount } = renderModal(
+      <VertFeaturesPanel
+        verticalWriting={{
+          enabled: true,
+          defaultVertAdvance: 0,
+          vertOriginY: Number.NaN,
+          substitutions: [],
+        }}
+        unitsPerEm={2048}
+        existingUnicodes={new Set([0x3042])}
+        themeClasses={themeClasses}
+        onAutoDetectVerticalGlyphs={vi.fn()}
+        onToggleVerticalWriting={vi.fn()}
+        onCommitHistory={vi.fn()}
+        onUpdateVerticalMetricField={vi.fn()}
+        onToggleVertSub={vi.fn()}
+      />
+    );
+    expect(container.textContent).toContain('2048 units');
+    expect(container.textContent).toContain('1638 units');
+    const ranges = Array.from(container.querySelectorAll('input[type="range"]')) as HTMLInputElement[];
+    expect(ranges).toHaveLength(2);
+    expect(Number(ranges[0].max)).toBeGreaterThanOrEqual(4096);
+    expect(Number(ranges[1].max)).toBeGreaterThanOrEqual(2458);
+    unmount();
+  });
 });

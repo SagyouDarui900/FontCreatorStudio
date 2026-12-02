@@ -166,14 +166,12 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
       data-allow-native-scroll="true"
       style={{ left: pos.left, top: pos.top }}
       onContextMenu={(e) => e.preventDefault()}
-      className={`fixed z-50 w-56 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain touch-pan-y rounded-md border shadow-2xl p-1 flex flex-col gap-0.5 text-xs anim-pop select-none ${
-        isLight
-          ? 'bg-white border-stone-200 text-stone-800 shadow-stone-400/30'
-          : 'bg-[#151f19] border-emerald-900/60 text-emerald-100 shadow-black/60'
+      className={`fixed z-[55] w-56 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain touch-pan-y rounded-md border shadow-2xl p-1 flex flex-col gap-0.5 text-xs anim-pop select-none ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary} ${
+        isLight ? 'shadow-stone-400/30' : 'shadow-black/60'
       }`}
     >
       {/* Selection context label */}
-      <div className="px-2 py-1 text-[10px] font-bold tracking-wider text-stone-400 dark:text-emerald-500 uppercase border-b border-stone-200/60 dark:border-emerald-900/40 mb-1 flex items-center justify-between gap-2">
+      <div className={`px-2 py-1 text-[10px] font-bold tracking-wider uppercase border-b mb-1 flex items-center justify-between gap-2 ${themeClasses.textMuted} ${themeClasses.border}`}>
         <span className="flex items-center gap-1">
           <span>キャンバス操作</span>
           {isGlyphLocked && (
@@ -184,7 +182,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
           )}
         </span>
         {(hasSelection || selectedNodeCount > 0) && (
-          <span className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+          <span className={`font-mono tabular-nums ${themeClasses.accentText}`}>
             {selectedNodeCount > 0
               ? `${selectedNodeCount}頂点`
               : `${selectedContourCount}個選択中`}
@@ -194,7 +192,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
 
       {selectedNodeCount > 0 && (
         <>
-          <div className="px-2 py-0.5 text-[10px] font-bold text-stone-400 dark:text-emerald-500 uppercase">
+          <div className={`px-2 py-0.5 text-[10px] font-bold uppercase ${themeClasses.textMuted}`}>
             頂点操作 ({selectedNodeCount}点)
           </div>
           {onToggleNodeType && (
@@ -251,7 +249,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
               <span>選択頂点を削除</span>
             </button>
           )}
-          <div className="my-1 border-t border-stone-200/60 dark:border-emerald-900/40" />
+          <div className={`my-1 border-t ${themeClasses.border}`} />
         </>
       )}
 
@@ -441,7 +439,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
             </button>
           )}
 
-          <div className="my-1 border-t border-stone-200/60 dark:border-emerald-900/40" />
+          <div className={`my-1 border-t ${themeClasses.border}`} />
         </>
       ) : null}
 
@@ -478,7 +476,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
       )}
 
       {/* Glyph Navigation Items */}
-      <div className="px-2 py-0.5 text-[10px] font-bold text-stone-400 dark:text-emerald-500 uppercase mt-0.5">
+      <div className={`px-2 py-0.5 text-[10px] font-bold uppercase mt-0.5 ${themeClasses.textMuted}`}>
         文字送り
       </div>
 

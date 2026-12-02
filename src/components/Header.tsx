@@ -139,8 +139,17 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
+        const active = document.activeElement;
+        const wasInTools = Boolean(toolsPanelRef.current && active && toolsPanelRef.current.contains(active));
+        const wasInTheme = Boolean(themePanelRef.current && active && themePanelRef.current.contains(active));
         setShowToolsMenu(false);
         setShowThemeMenu(false);
+        if (wasInTools) {
+          toolsMenuRef.current?.querySelector<HTMLElement>('button')?.focus();
+        } else if (wasInTheme) {
+          themeMenuRef.current?.querySelector<HTMLElement>('button')?.focus();
+        }
       }
     };
     document.addEventListener('pointerdown', handleClickOutside);

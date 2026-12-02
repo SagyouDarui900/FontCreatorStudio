@@ -66,18 +66,24 @@ export function scaleMetadataForUpm(metadata: FontMetadata, ratio: number): Font
   return next;
 }
 
+function scaleFiniteRounded(value: number, ratio: number, fallback: number = 0): number {
+  if (!Number.isFinite(value) || !Number.isFinite(ratio)) return fallback;
+  return Math.round(value * ratio);
+}
+
 function scaleContourList(contours: PathContour[] | undefined, ratio: number): PathContour[] {
+  if (!Number.isFinite(ratio) || ratio <= 0) return contours || [];
   return (contours || []).map((c) => ({
     ...c,
     nodes: (c.nodes || []).map((n) => ({
       ...n,
-      x: Math.round(n.x * ratio),
-      y: Math.round(n.y * ratio),
+      x: scaleFiniteRounded(n.x, ratio),
+      y: scaleFiniteRounded(n.y, ratio),
       handleIn: n.handleIn
-        ? { x: Math.round(n.handleIn.x * ratio), y: Math.round(n.handleIn.y * ratio) }
+        ? { x: scaleFiniteRounded(n.handleIn.x, ratio), y: scaleFiniteRounded(n.handleIn.y, ratio) }
         : null,
       handleOut: n.handleOut
-        ? { x: Math.round(n.handleOut.x * ratio), y: Math.round(n.handleOut.y * ratio) }
+        ? { x: scaleFiniteRounded(n.handleOut.x, ratio), y: scaleFiniteRounded(n.handleOut.y, ratio) }
         : null,
     })),
   }));
@@ -85,10 +91,16 @@ function scaleContourList(contours: PathContour[] | undefined, ratio: number): P
 
 /** Scale one glyph: advanceWidth, lsb, contours and vectorContoursBackup. */
 export function scaleGlyphForUpm(glyph: GlyphData, ratio: number, oldUpm: number): GlyphData {
+  if (!Number.isFinite(ratio) || ratio <= 0) return glyph;
+  const baseAdvance =
+    typeof glyph.advanceWidth === 'number' && Number.isFinite(glyph.advanceWidth) && glyph.advanceWidth > 0
+      ? glyph.advanceWidth
+      : oldUpm;
+  const baseLsb = typeof glyph.lsb === 'number' && Number.isFinite(glyph.lsb) ? glyph.lsb : 0;
   return {
     ...glyph,
-    advanceWidth: Math.round((glyph.advanceWidth || oldUpm) * ratio),
-    lsb: Math.round(glyph.lsb * ratio),
+    advanceWidth: Math.max(1, Math.round(baseAdvance * ratio)),
+    lsb: Math.round(baseLsb * ratio),
     contours: scaleContourList(glyph.contours, ratio),
     ...(glyph.vectorContoursBackup
       ? { vectorContoursBackup: scaleContourList(glyph.vectorContoursBackup, ratio) }
@@ -99,24 +111,24 @@ export function scaleGlyphForUpm(glyph: GlyphData, ratio: number, oldUpm: number
 function scalePaltMetric(m: PaltGlyphMetric, ratio: number): PaltGlyphMetric {
   return {
     ...m,
-    originalAdvance: Math.round(m.originalAdvance * ratio),
-    proportionalAdvance: Math.round(m.proportionalAdvance * ratio),
-    xPlacement: Math.round(m.xPlacement * ratio),
-    deltaAdvance: Math.round(m.deltaAdvance * ratio),
-    opticalMarginLeft: Math.round(m.opticalMarginLeft * ratio),
-    opticalMarginRight: Math.round(m.opticalMarginRight * ratio),
+    originalAdvance: scaleFiniteRounded(m.originalAdvance, ratio, m.originalAdvance),
+    proportionalAdvance: scaleFiniteRounded(m.proportionalAdvance, ratio, m.proportionalAdvance),
+    xPlacement: scaleFiniteRounded(m.xPlacement, ratio),
+    deltaAdvance: scaleFiniteRounded(m.deltaAdvance, ratio),
+    opticalMarginLeft: scaleFiniteRounded(m.opticalMarginLeft, ratio),
+    opticalMarginRight: scaleFiniteRounded(m.opticalMarginRight, ratio),
   };
 }
 
 function scaleVpalMetric(m: VpalGlyphMetric, ratio: number): VpalGlyphMetric {
   return {
     ...m,
-    originalAdvance: Math.round(m.originalAdvance * ratio),
-    proportionalAdvance: Math.round(m.proportionalAdvance * ratio),
-    yPlacement: Math.round(m.yPlacement * ratio),
-    deltaAdvance: Math.round(m.deltaAdvance * ratio),
-    opticalMarginTop: Math.round(m.opticalMarginTop * ratio),
-    opticalMarginBottom: Math.round(m.opticalMarginBottom * ratio),
+    originalAdvance: scaleFiniteRounded(m.originalAdvance, ratio, m.originalAdvance),
+    proportionalAdvance: scaleFiniteRounded(m.proportionalAdvance, ratio, m.proportionalAdvance),
+    yPlacement: scaleFiniteRounded(m.yPlacement, ratio),
+    deltaAdvance: scaleFiniteRounded(m.deltaAdvance, ratio),
+    opticalMarginTop: scaleFiniteRounded(m.opticalMarginTop, ratio),
+    opticalMarginBottom: scaleFiniteRounded(m.opticalMarginBottom, ratio),
   };
 }
 
@@ -125,19 +137,38 @@ export function scaleOpenTypeFeaturesForUpm(
   config: OpenTypeFeaturesConfig | undefined,
   ratio: number
 ): OpenTypeFeaturesConfig | undefined {
-  if (!config) return config;
+  if (!config || !Number.isFinite(ratio) || ratio <= 0) return config;
   const next: OpenTypeFeaturesConfig = { ...config };
   if (config.verticalWriting) {
     next.verticalWriting = {
       ...config.verticalWriting,
-      defaultVertAdvance: Math.round(config.verticalWriting.defaultVertAdvance * ratio),
-      vertOriginY: Math.round(config.verticalWriting.vertOriginY * ratio),
+      defaultVertAdvance: scaleFiniteRounded(
+        config.verticalWriting.defaultVertAdvance,
+        ratio,
+        config.verticalWriting.defaultVertAdvance
+      ),
+      vertOriginY: scaleFiniteRounded(
+        config.verticalWriting.vertOriginY,
+        ratio,
+        config.verticalWriting.vertOriginY
+      ),
+      substitutions: (config.verticalWriting.substitutions || []).map((sub) => {
+        const xOffset = scaleFontUnitValue(sub.xOffset, ratio);
+        const yOffset = scaleFontUnitValue(sub.yOffset, ratio);
+        const vertAdvanceHeight = scaleFontUnitValue(sub.vertAdvanceHeight, ratio);
+        return {
+          ...sub,
+          ...(xOffset !== undefined ? { xOffset } : {}),
+          ...(yOffset !== undefined ? { yOffset } : {}),
+          ...(vertAdvanceHeight !== undefined ? { vertAdvanceHeight } : {}),
+        };
+      }),
     };
   }
   if (config.customKerningPairs) {
     next.customKerningPairs = config.customKerningPairs.map((p) => ({
       ...p,
-      amount: Math.round(p.amount * ratio),
+      amount: scaleFiniteRounded(p.amount, ratio),
     }));
   }
   if (config.palt) {
@@ -170,15 +201,16 @@ export function scaleCustomGuidelinesForUpm(
   guides: CustomGuideline[],
   ratio: number
 ): CustomGuideline[] {
+  if (!Number.isFinite(ratio) || ratio <= 0) return guides;
   return guides.map((g) => {
     if (g.type === 'diagonal') {
       return {
         ...g,
-        p1: g.p1 ? { x: Math.round(g.p1.x * ratio), y: Math.round(g.p1.y * ratio) } : g.p1,
-        p2: g.p2 ? { x: Math.round(g.p2.x * ratio), y: Math.round(g.p2.y * ratio) } : g.p2,
+        p1: g.p1 ? { x: scaleFiniteRounded(g.p1.x, ratio), y: scaleFiniteRounded(g.p1.y, ratio) } : g.p1,
+        p2: g.p2 ? { x: scaleFiniteRounded(g.p2.x, ratio), y: scaleFiniteRounded(g.p2.y, ratio) } : g.p2,
       };
     }
-    return { ...g, position: Math.round(g.position * ratio) };
+    return { ...g, position: scaleFiniteRounded(g.position, ratio) };
   });
 }
 
@@ -189,7 +221,7 @@ export function scaleCustomGuidelinesForUpm(
  * the grid-size inputs accept.
  */
 export function scaleGridSizeForUpm(gridSize: number, ratio: number): number {
-  if (!Number.isFinite(gridSize) || !Number.isFinite(ratio)) return gridSize;
+  if (!Number.isFinite(gridSize) || !Number.isFinite(ratio) || ratio <= 0) return gridSize;
   return Math.max(5, Math.min(250, Math.round(gridSize * ratio)));
 }
 
@@ -198,10 +230,12 @@ export function scaleKerningForUpm(
   kerning: Record<string, number> | undefined,
   ratio: number
 ): Record<string, number> | undefined {
-  if (!kerning) return kerning;
+  if (!kerning || !Number.isFinite(ratio) || ratio <= 0) return kerning;
   const next: Record<string, number> = {};
   for (const [key, value] of Object.entries(kerning)) {
-    next[key] = Math.round(value * ratio);
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      next[key] = Math.round(value * ratio);
+    }
   }
   return next;
 }

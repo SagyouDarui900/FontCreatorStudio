@@ -35,7 +35,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { CustomPart, ToolMode, ShapeType } from '../../types';
+import { CustomPart, PathContour, ToolMode, ShapeType } from '../../types';
 import { isShapeToolMode } from '../../utils/path';
 
 interface RadicalShapeOption {
@@ -88,8 +88,8 @@ export interface RadicalCanvasToolbarProps {
   zoom: number;
   setZoom: React.Dispatch<React.SetStateAction<number>>;
   resetView: () => void;
-  undoStack: any[];
-  redoStack: any[];
+  undoStack: PathContour[][];
+  redoStack: PathContour[][];
   handleUndo: () => void;
   handleRedo: () => void;
   showKanjiGuides: boolean;

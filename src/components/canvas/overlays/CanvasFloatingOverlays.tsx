@@ -614,7 +614,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         onClose={() => setShowMobileGuidesSheet(false)}
         isLight={isLight}
         gridSettings={gridSettings}
-        onChangeGridSettings={onChangeGridSettings as any}
+        onChangeGridSettings={onChangeGridSettings}
         upm={upm}
         isOutlineMode={isOutlineMode}
         setOutlineOnly={setOutlineOnly}

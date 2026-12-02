@@ -162,9 +162,9 @@ export const GlyphGridContextMenu: React.FC<GlyphGridContextMenuProps> = ({
                       onClose();
                     }}
                     title={isDakuLocked ? `生成先「${dakuInfo.daku}」は編集ロック中です` : undefined}
-                    className="w-full text-left px-2 py-1 rounded hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center gap-1.5 font-medium text-stone-800 dark:text-stone-200 transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed"
+                    className={`w-full text-left px-2 py-1 rounded flex items-center gap-1.5 font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed ${themeClasses.activeToolHover} ${themeClasses.textPrimary}`}
                   >
-                    <Wand2 className="w-3.5 h-3.5 text-stone-600 dark:text-stone-400" />
+                    <Wand2 className={`w-3.5 h-3.5 ${themeClasses.textMuted}`} />
                     <span>濁音「{dakuInfo.daku}」を生成{isDakuLocked ? ' (ロック中)' : ''}</span>
                   </button>
                 )}
@@ -177,9 +177,9 @@ export const GlyphGridContextMenu: React.FC<GlyphGridContextMenuProps> = ({
                       onClose();
                     }}
                     title={isHandakuLocked ? `生成先「${dakuInfo.handaku}」は編集ロック中です` : undefined}
-                    className="w-full text-left px-2 py-1 rounded hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center gap-1.5 font-medium text-stone-800 dark:text-stone-200 transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed"
+                    className={`w-full text-left px-2 py-1 rounded flex items-center gap-1.5 font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed ${themeClasses.activeToolHover} ${themeClasses.textPrimary}`}
                   >
-                    <Wand2 className="w-3.5 h-3.5 text-stone-600 dark:text-stone-400" />
+                    <Wand2 className={`w-3.5 h-3.5 ${themeClasses.textMuted}`} />
                     <span>半濁音「{dakuInfo.handaku}」を生成{isHandakuLocked ? ' (ロック中)' : ''}</span>
                   </button>
                 )}

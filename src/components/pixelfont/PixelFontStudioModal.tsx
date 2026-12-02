@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { FontProject, GlyphData } from '../../types';
 import { getThemeClasses } from '../../utils/theme';
-import { shareOrDownloadFont } from '../../utils/font';
+import { shareOrDownloadFont, formatFontCompileError } from '../../utils/font';
 import { pixelGridToContours, rasterizeGlyphToPixelGrid, resamplePixelGrid, normalizePixelGrid } from '../../utils/pixelFontUtils';
 import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTables';
 import { PixelFontStudioModalProps } from './types';
@@ -545,15 +545,22 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
         normalizeWinding: true,
       });
 
+      if (result.method === 'cancelled') {
+        onShowToast('フォントの共有・保存をキャンセルしました', 'info');
+        return;
+      }
+
       const formatUpper = format.toUpperCase();
+      const warningNote =
+        result.warnings.length > 0 ? `（警告: ${result.warnings[0]}）` : '';
       const msg =
         result.method === 'share'
-          ? `「${project.metadata.familyName || 'PixelFont'}」の ${formatUpper} 共有シートを開きました`
-          : `「${project.metadata.familyName || 'PixelFont'}」を ${formatUpper} 形式 (.${format}) で出力しました`;
-      onShowToast(msg, 'success');
-    } catch (err: any) {
+          ? `「${project.metadata.familyName || 'PixelFont'}」の ${formatUpper} 共有シートを開きました${warningNote}`
+          : `「${project.metadata.familyName || 'PixelFont'}」を ${formatUpper} 形式 (.${format}) で出力しました${warningNote}`;
+      onShowToast(msg, result.warnings.length > 0 ? 'warning' : 'success');
+    } catch (err: unknown) {
       console.error('Failed to export OTF font:', err);
-      onShowToast(`フォントの書き出しに失敗しました: ${err?.message || '不明なエラー'}`, 'error');
+      onShowToast(formatFontCompileError(err), 'error');
     }
   };
 

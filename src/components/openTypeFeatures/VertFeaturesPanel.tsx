@@ -36,20 +36,25 @@ export const VertFeaturesPanel: React.FC<VertFeaturesPanelProps> = ({
   onUpdateVerticalMetricField,
   onToggleVertSub,
 }) => {
-  const defaultVertAdvance =
-    typeof verticalWriting?.defaultVertAdvance === 'number' && Number.isFinite(verticalWriting.defaultVertAdvance)
-      ? verticalWriting.defaultVertAdvance
+  const safeUpm =
+    typeof unitsPerEm === 'number' && Number.isFinite(unitsPerEm) && unitsPerEm > 0
+      ? Math.round(unitsPerEm)
       : 1000;
+  const defaultVertAdvance =
+    typeof verticalWriting?.defaultVertAdvance === 'number' &&
+    Number.isFinite(verticalWriting.defaultVertAdvance) &&
+    verticalWriting.defaultVertAdvance > 0
+      ? verticalWriting.defaultVertAdvance
+      : safeUpm;
   // An unset vertOriginY falls back to 0.8 x UPM, the same value the
   // compiler writes as VORG when it is unset (safeAscender), not 880.
   const vertOriginY =
     typeof verticalWriting?.vertOriginY === 'number' && Number.isFinite(verticalWriting.vertOriginY)
       ? verticalWriting.vertOriginY
-      : Math.round(
-          (typeof unitsPerEm === 'number' && Number.isFinite(unitsPerEm) && unitsPerEm > 0
-            ? unitsPerEm
-            : 1000) * 0.8
-        );
+      : Math.round(safeUpm * 0.8);
+  const minVertAdvance = Math.max(50, Math.min(500, Math.round(safeUpm * 0.5)));
+  const maxVertAdvance = Math.max(2000, Math.round(safeUpm * 2));
+  const maxVertOriginY = Math.max(1200, Math.round(safeUpm * 1.2));
   const substitutions = verticalWriting?.substitutions ?? [];
 
   return (
@@ -114,8 +119,8 @@ export const VertFeaturesPanel: React.FC<VertFeaturesPanelProps> = ({
             </label>
             <input
               type="range"
-              min={500}
-              max={2000}
+              min={minVertAdvance}
+              max={maxVertAdvance}
               step={10}
               value={defaultVertAdvance}
               onPointerDown={onCommitHistory}
@@ -139,7 +144,7 @@ export const VertFeaturesPanel: React.FC<VertFeaturesPanelProps> = ({
             <input
               type="range"
               min={0}
-              max={1200}
+              max={maxVertOriginY}
               step={10}
               value={vertOriginY}
               onPointerDown={onCommitHistory}

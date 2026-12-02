@@ -22,7 +22,7 @@ export function optimizeContourNodes(contours: PathContour[]): PathContour[] {
       if (node.handleIn) {
         const hx = Math.round(node.handleIn.x);
         const hy = Math.round(node.handleIn.y);
-        if (hx !== x || hy !== y) {
+        if (Number.isFinite(hx) && Number.isFinite(hy) && (hx !== x || hy !== y)) {
           handleIn = { x: hx, y: hy };
         }
       }
@@ -31,7 +31,7 @@ export function optimizeContourNodes(contours: PathContour[]): PathContour[] {
       if (node.handleOut) {
         const hx = Math.round(node.handleOut.x);
         const hy = Math.round(node.handleOut.y);
-        if (hx !== x || hy !== y) {
+        if (Number.isFinite(hx) && Number.isFinite(hy) && (hx !== x || hy !== y)) {
           handleOut = { x: hx, y: hy };
         }
       }

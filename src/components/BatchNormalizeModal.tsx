@@ -85,14 +85,20 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
 
   const wasOpenRef = useRef<boolean>(false);
   const lastSyncedUpmRef = useRef<number>(upm);
+  const lastSelectedUnicodeRef = useRef<number>(selectedUnicode);
 
-  // Synchronize preview glyph and UPM-scaled preset dimensions when modal opens or UPM changes
+  // Synchronize preview glyph and UPM-scaled preset dimensions when modal opens,
+  // selectedUnicode changes, or UPM changes — without resetting user's preview
+  // character choice when changing size presets or dragging sliders.
   useEffect(() => {
     if (!isOpen) {
       wasOpenRef.current = false;
       return;
     }
-    setPreviewUnicode(selectedUnicode);
+    if (!wasOpenRef.current || lastSelectedUnicodeRef.current !== selectedUnicode) {
+      setPreviewUnicode(selectedUnicode);
+      lastSelectedUnicodeRef.current = selectedUnicode;
+    }
     if (!wasOpenRef.current || lastSyncedUpmRef.current !== upm) {
       if (sizePreset !== 'custom') {
         const dims = getPresetDimensions(sizePreset, upm);
@@ -145,37 +151,49 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     }
   };
 
-  // Filter glyphs matching scope
-  const targetGlyphs = useMemo(() => {
+  const isUnicodeInScope = (u: number): boolean => {
+    if (scope === 'all') return true;
+    if (scope === 'current') return u === selectedUnicode;
+    if (scope === 'hiragana') return u >= 0x3041 && u <= 0x3096;
+    if (scope === 'katakana') return u >= 0x30a1 && u <= 0x30fa;
+    if (scope === 'kanji') return (u >= 0x4e00 && u <= 0x9fff) || (u >= 0x3400 && u <= 0x4dbf);
+    if (scope === 'latin') return u >= 0x0020 && u <= 0x007e;
+    return false;
+  };
+
+  // Filter glyphs and IVS variants matching scope
+  const { targetGlyphs, targetIvsEntries } = useMemo(() => {
     const list: GlyphData[] = [];
     const all = Object.values(project.glyphs) as GlyphData[];
 
     for (const g of all) {
       if (!g || !g.contours || g.contours.length === 0) continue;
-      const u = g.unicode;
-
-      if (scope === 'all') {
+      if (isUnicodeInScope(g.unicode)) {
         list.push(g);
-      } else if (scope === 'current') {
-        if (u === selectedUnicode) list.push(g);
-      } else if (scope === 'hiragana') {
-        if (u >= 0x3041 && u <= 0x3096) list.push(g);
-      } else if (scope === 'katakana') {
-        if (u >= 0x30a1 && u <= 0x30fa) list.push(g);
-      } else if (scope === 'kanji') {
-        if ((u >= 0x4e00 && u <= 0x9fff) || (u >= 0x3400 && u <= 0x4dbf)) list.push(g);
-      } else if (scope === 'latin') {
-        if (u >= 0x0020 && u <= 0x007e) list.push(g);
       }
     }
-    return list;
-  }, [project.glyphs, scope, selectedUnicode]);
+
+    const ivsList: Array<[string, NonNullable<FontProject['ivsVariants']>[string]]> = [];
+    for (const [ivsKey, variant] of Object.entries(project.ivsVariants || {})) {
+      if (!variant?.glyph?.contours || variant.glyph.contours.length === 0) continue;
+      if (isUnicodeInScope(variant.baseUnicode)) {
+        ivsList.push([ivsKey, variant]);
+      }
+    }
+
+    return { targetGlyphs: list, targetIvsEntries: ivsList };
+  }, [project.glyphs, project.ivsVariants, scope, selectedUnicode]);
 
   const unlockedTargetGlyphs = useMemo(
     () => targetGlyphs.filter((g) => !g.locked),
     [targetGlyphs]
   );
-  const lockedTargetCount = targetGlyphs.length - unlockedTargetGlyphs.length;
+  const unlockedTargetIvs = useMemo(
+    () => targetIvsEntries.filter(([, variant]) => !variant.glyph.locked),
+    [targetIvsEntries]
+  );
+  const lockedTargetCount =
+    targetGlyphs.length - unlockedTargetGlyphs.length + (targetIvsEntries.length - unlockedTargetIvs.length);
 
   // Preview sample glyph
   const previewGlyph = useMemo(() => {
@@ -189,22 +207,27 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     return currentInTarget || targetGlyphs[0];
   }, [targetGlyphs, project.glyphs, previewUnicode, selectedUnicode]);
 
+  const safeTargetWidth = Number.isFinite(targetWidth) && targetWidth > 0 ? targetWidth : Math.round(upm * 0.82);
+  const safeTargetHeight = Number.isFinite(targetHeight) && targetHeight > 0 ? targetHeight : Math.round(upm * 0.82);
+  const safeAdvanceWidth = Number.isFinite(advanceWidth) && advanceWidth > 0 ? Math.round(advanceWidth) : upm;
+  const scaledWeightDelta = weightDelta * (upm / 1000);
+
   // Normalized preview contours
   const normalizedPreviewContours = useMemo(() => {
     if (!previewGlyph || !previewGlyph.contours) return [];
     const res = normalizeGlyph(previewGlyph.contours, {
       mode: 'fitBox',
-      targetWidth,
-      targetHeight,
+      targetWidth: safeTargetWidth,
+      targetHeight: safeTargetHeight,
       alignHorizontal: alignH,
       alignVertical: alignV,
       targetCenterX: halfUpm,
       targetCenterY: halfUpm,
       targetBaselineY: baselineY,
       unifyAdvanceWidth: unifyAdvance,
-      targetAdvanceWidth: advanceWidth,
+      targetAdvanceWidth: safeAdvanceWidth,
       optimizePoints,
-      weightDelta,
+      weightDelta: scaledWeightDelta,
       normalizeWinding,
     });
     return res.contours;
@@ -212,28 +235,44 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     previewGlyph,
     halfUpm,
     baselineY,
-    targetWidth,
-    targetHeight,
+    safeTargetWidth,
+    safeTargetHeight,
     alignH,
     alignV,
     unifyAdvance,
-    advanceWidth,
+    safeAdvanceWidth,
     optimizePoints,
-    weightDelta,
+    scaledWeightDelta,
     normalizeWinding,
   ]);
 
   if (!isOpen) return null;
 
   const handleApplyBatch = () => {
-    if (targetGlyphs.length === 0) {
+    if (targetGlyphs.length === 0 && targetIvsEntries.length === 0) {
       onShowToast?.('処理対象の文字がありません。先に文字を作成してください。', 'warning');
       return;
     }
-    if (unlockedTargetGlyphs.length === 0) {
+    if (unlockedTargetGlyphs.length === 0 && unlockedTargetIvs.length === 0) {
       onShowToast?.('選択中の対象文字はすべて編集ロックされています', 'warning');
       return;
     }
+
+    const buildConfig = () => ({
+      mode: 'fitBox' as const,
+      targetWidth: safeTargetWidth,
+      targetHeight: safeTargetHeight,
+      alignHorizontal: alignH,
+      alignVertical: alignV,
+      targetCenterX: halfUpm,
+      targetCenterY: halfUpm,
+      targetBaselineY: baselineY,
+      unifyAdvanceWidth: unifyAdvance,
+      targetAdvanceWidth: safeAdvanceWidth,
+      optimizePoints,
+      weightDelta: scaledWeightDelta,
+      normalizeWinding,
+    });
 
     const normalizedByUnicode = new Map<
       number,
@@ -242,23 +281,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
 
     for (const g of unlockedTargetGlyphs) {
       if (!g.contours || g.contours.length === 0) continue;
-
-      const normResult = normalizeGlyph(g.contours, {
-        mode: 'fitBox',
-        targetWidth,
-        targetHeight,
-        alignHorizontal: alignH,
-        alignVertical: alignV,
-        targetCenterX: halfUpm,
-        targetCenterY: halfUpm,
-        targetBaselineY: baselineY,
-        unifyAdvanceWidth: unifyAdvance,
-        targetAdvanceWidth: advanceWidth,
-        optimizePoints,
-        weightDelta,
-        normalizeWinding,
-      });
-
+      const normResult = normalizeGlyph(g.contours, buildConfig());
       normalizedByUnicode.set(g.unicode, {
         contours: normResult.contours,
         advanceWidth: normResult.advanceWidth,
@@ -266,10 +289,31 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       });
     }
 
-    const targetUnicodes = Array.from(normalizedByUnicode.keys());
-    if (targetUnicodes.length === 0) return;
+    const normalizedByIvsKey = new Map<
+      string,
+      { contours: PathContour[]; advanceWidth?: number; lsb?: number }
+    >();
 
-    commitBatchHistory?.(targetUnicodes);
+    for (const [ivsKey, variant] of unlockedTargetIvs) {
+      const g = variant.glyph;
+      if (!g.contours || g.contours.length === 0) continue;
+      const normResult = normalizeGlyph(g.contours, buildConfig());
+      normalizedByIvsKey.set(ivsKey, {
+        contours: normResult.contours,
+        advanceWidth: normResult.advanceWidth,
+        lsb: normResult.lsb,
+      });
+    }
+
+    const targetUnicodes = Array.from(normalizedByUnicode.keys());
+    const targetIvsKeys = Array.from(normalizedByIvsKey.keys());
+    if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) return;
+
+    if (targetIvsKeys.length > 0) {
+      commitBatchHistory?.(targetUnicodes, targetIvsKeys);
+    } else {
+      commitBatchHistory?.(targetUnicodes);
+    }
 
     setProject((prev) => {
       const updatedGlyphs = { ...prev.glyphs };
@@ -281,23 +325,52 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
           contours: normResult.contours,
           advanceWidth: normResult.advanceWidth ?? current.advanceWidth,
           lsb: normResult.lsb ?? current.lsb,
+          ...(current.pixelData ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
           modified: true,
         };
       }
+
+      let nextIvsVariants = prev.ivsVariants;
+      if (targetIvsKeys.length > 0 && prev.ivsVariants) {
+        nextIvsVariants = { ...prev.ivsVariants };
+        const now = Date.now();
+        for (const [ivsKey, normResult] of normalizedByIvsKey) {
+          const variant = nextIvsVariants[ivsKey];
+          if (!variant || variant.glyph.locked || !variant.glyph.contours || variant.glyph.contours.length === 0) {
+            continue;
+          }
+          nextIvsVariants[ivsKey] = {
+            ...variant,
+            glyph: {
+              ...variant.glyph,
+              contours: normResult.contours,
+              advanceWidth: normResult.advanceWidth ?? variant.glyph.advanceWidth,
+              lsb: normResult.lsb ?? variant.glyph.lsb,
+              ...(variant.glyph.pixelData ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+              modified: true,
+            },
+            updatedAt: now,
+          };
+        }
+      }
+
       return {
         ...prev,
         glyphs: updatedGlyphs,
+        ...(nextIvsVariants !== prev.ivsVariants ? { ivsVariants: nextIvsVariants } : {}),
         updatedAt: Date.now(),
       };
     });
 
+    const totalChanged = targetUnicodes.length + targetIvsKeys.length;
+    const ivsNote = targetIvsKeys.length > 0 ? `（うちIVS ${targetIvsKeys.length}件）` : '';
     if (lockedTargetCount > 0) {
       onShowToast?.(
-        `${targetUnicodes.length}文字のサイズ・太さ・品質を一括正規化しました（ロック中の${lockedTargetCount}文字をスキップ）`,
+        `${totalChanged}文字${ivsNote}のサイズ・太さ・品質を一括正規化しました（ロック中の${lockedTargetCount}文字をスキップ）`,
         'info'
       );
     } else {
-      onShowToast?.(`${targetUnicodes.length}文字のサイズ・太さ・品質を一括正規化しました`, 'success');
+      onShowToast?.(`${totalChanged}文字${ivsNote}のサイズ・太さ・品質を一括正規化しました`, 'success');
     }
     onClose();
   };
@@ -306,6 +379,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   const normSvg = contoursToSvgPath(normalizeGlyphContoursWinding(normalizedPreviewContours));
   const origBbox = previewGlyph ? getContoursBoundingBox(previewGlyph.contours || []) : { width: 0, height: 0 };
   const normBbox = getContoursBoundingBox(normalizedPreviewContours);
+  const totalUnlockedCount = unlockedTargetGlyphs.length + unlockedTargetIvs.length;
 
   return (
     <ModalShell
@@ -323,20 +397,20 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
         <ModalFooter
           primaryLabel={
             lockedTargetCount > 0
-              ? `ロック除く ${unlockedTargetGlyphs.length} 文字に一括適用`
-              : `対象 ${unlockedTargetGlyphs.length} 文字に一括適用`
+              ? `ロック除く ${totalUnlockedCount} 文字に一括適用`
+              : `対象 ${totalUnlockedCount} 文字に一括適用`
           }
           primaryIcon={<Sparkles className="w-4 h-4 fill-current shrink-0" />}
           onPrimary={handleApplyBatch}
-          primaryDisabled={unlockedTargetGlyphs.length === 0}
+          primaryDisabled={totalUnlockedCount === 0}
           onCancel={onClose}
           theme={theme}
           themeClasses={themeClasses}
           leftInfo={
             <span className={`text-[11px] font-mono hidden sm:inline ${themeClasses.textMuted}`}>
               {lockedTargetCount > 0
-                ? `選択中: ${unlockedTargetGlyphs.length}文字（ロック中 ${lockedTargetCount}文字除外）`
-                : `選択中: ${unlockedTargetGlyphs.length}文字`}
+                ? `選択中: ${totalUnlockedCount}文字（ロック中 ${lockedTargetCount}文字除外）`
+                : `選択中: ${totalUnlockedCount}文字`}
             </span>
           }
         />
@@ -354,13 +428,15 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
                 previewGlyph={previewGlyph}
                 origSvg={origSvg}
                 normSvg={normSvg}
+                normalizedPreviewContours={normalizedPreviewContours}
+                alignV={alignV}
                 origBbox={origBbox}
                 normBbox={normBbox}
-                targetWidth={targetWidth}
-                targetHeight={targetHeight}
+                targetWidth={safeTargetWidth}
+                targetHeight={safeTargetHeight}
                 scope={scope}
                 setScope={setScope}
-                targetGlyphsCount={targetGlyphs.length}
+                targetGlyphsCount={targetGlyphs.length + targetIvsEntries.length}
                 targetGlyphs={targetGlyphs}
                 onSelectPreviewGlyph={(g) => setPreviewUnicode(g.unicode)}
               />

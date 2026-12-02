@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as opentype from 'opentype.js';
-import { compileFont, inferWeightClassFromStyleName } from './compilerCore';
+import { compileFont, formatFontCompileError, inferWeightClassFromStyleName } from './compilerCore';
 import {
   validateFontProject,
   validateStoredFontProject,
@@ -1815,3 +1815,174 @@ describe('default vertical origin follows 0.8 x UPM (L3)', () => {
     expect(buildDefaultOpenTypeFeaturesConfig(1000, undefined).verticalWriting.vertOriginY).toBe(800);
   });
 });
+
+describe('formatFontCompileError', () => {
+  it('translates opentype/JS serialization errors into user-friendly Japanese guidance', () => {
+    expect(formatFontCompileError(new Error('NaN coordinate in path'))).toContain('品質チェック');
+    expect(formatFontCompileError(new RangeError('Offset is outside the bounds of the DataView'))).toContain('OpenType (CFF)');
+    expect(formatFontCompileError(new Error('Invalid unitsPerEm value'))).toContain('フォント情報設定');
+    expect(formatFontCompileError(new Error('フォントの検証に失敗しました: sample'))).toBe('フォントの検証に失敗しました: sample');
+  });
+});
+
+describe('font export regression guards', () => {
+  const sampleRect = (): PathContour => ({
+    id: 'reg-rect',
+    closed: true,
+    nodes: [
+      { id: 'r1', x: 100, y: 100, type: 'corner' },
+      { id: 'r2', x: 600, y: 100, type: 'corner' },
+      { id: 'r3', x: 600, y: 700, type: 'corner' },
+      { id: 'r4', x: 100, y: 700, type: 'corner' },
+    ],
+  });
+
+  it('deduplicates unencoded .vert glyph names when a collision exists', () => {
+    const project = createMockProject({
+      glyphs: {
+        [0x3063]: {
+          unicode: 0x3063,
+          char: 'っ',
+          name: 'uni3063',
+          advanceWidth: 1000,
+          lsb: 0,
+          contours: [sampleRect()],
+        },
+        [0x3064]: {
+          unicode: 0x3064,
+          char: 'つ',
+          name: 'uni3063.vert',
+          advanceWidth: 1000,
+          lsb: 0,
+          contours: [sampleRect()],
+        },
+      },
+      openTypeFeatures: {
+        enabled: true,
+        verticalWriting: {
+          enabled: true,
+          defaultVertAdvance: 1000,
+          vertOriginY: 800,
+          substitutions: [
+            { id: 'sub1', sourceUnicode: 0x3063, vertUnicode: 0x3063, enabled: true },
+            { id: 'sub2', sourceUnicode: 0x3063, vertUnicode: 0x3063, xOffset: 50, enabled: true },
+          ],
+        },
+        ligatures: [],
+        customKerningPairs: [],
+        palt: {
+          enabled: false,
+          autoDerivePalt: false,
+          autoDeriveVpal: false,
+          opticalSideBearingPercent: 5,
+          paltList: [],
+          vpalList: [],
+        },
+      },
+    });
+
+    const compiled = compileFont(project, { skipBlobUrl: true });
+    const reparsed: any = opentype.parse(compiled.buffer);
+    const names = Array.from({ length: reparsed.glyphs.length }, (_, idx) => reparsed.glyphs.get(idx).name);
+    expect(names).toContain('uni3063.vert');
+    expect(names).toContain('uni3063.vert_2');
+    expect(names).toContain('uni3063.vert_3');
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('sanitizes non-finite Bezier handles even when mergeOverlaps is enabled', () => {
+    const project = createMockProject({
+      glyphs: {
+        [0x41]: {
+          unicode: 0x41,
+          char: 'A',
+          name: 'A',
+          advanceWidth: 700,
+          lsb: 0,
+          contours: [
+            {
+              id: 'nan-handle',
+              closed: true,
+              nodes: [
+                { id: 'n1', x: 100, y: 100, type: 'smooth', handleIn: { x: Number.NaN, y: 100 }, handleOut: null },
+                { id: 'n2', x: 500, y: 100, type: 'smooth', handleIn: null, handleOut: { x: 500, y: Number.POSITIVE_INFINITY } },
+                { id: 'n3', x: 300, y: 700, type: 'corner' },
+              ],
+            },
+          ],
+        },
+      },
+    });
+
+    const compiled = compileFont(project, { skipBlobUrl: true, mergeOverlaps: true });
+    const reparsed: any = opentype.parse(compiled.buffer);
+    expect(reparsed.hasChar('A')).toBe(true);
+    const commands = reparsed.charToGlyph('A').path.commands;
+    expect(commands.length).toBeGreaterThan(0);
+    for (const cmd of commands) {
+      for (const val of [cmd.x, cmd.y, cmd.x1, cmd.y1, cmd.x2, cmd.y2]) {
+        if (val !== undefined) expect(Number.isFinite(val)).toBe(true);
+      }
+    }
+  });
+
+  it('keeps head.macStyle BOLD bit aligned with OS/2.fsSelection for SemiBold and Bold', () => {
+    const semiProj = createMockProject({
+      metadata: {
+        ...createMockProject().metadata,
+        styleName: 'SemiBold',
+        usWeightClass: 600,
+      },
+    });
+    const semiParsed: any = opentype.parse(compileFont(semiProj, { skipBlobUrl: true }).buffer);
+    expect(semiParsed.tables.os2.usWeightClass).toBe(600);
+    expect(semiParsed.tables.os2.fsSelection & 0x0020).toBe(0);
+    expect(semiParsed.tables.head.macStyle & 0x0001).toBe(0);
+
+    const boldProj = createMockProject({
+      metadata: {
+        ...createMockProject().metadata,
+        styleName: 'Bold',
+        usWeightClass: 700,
+      },
+    });
+    const boldParsed: any = opentype.parse(compileFont(boldProj, { skipBlobUrl: true }).buffer);
+    expect(boldParsed.tables.os2.usWeightClass).toBe(700);
+    expect(boldParsed.tables.os2.fsSelection & 0x0020).toBe(0x0020);
+    expect(boldParsed.tables.head.macStyle & 0x0001).toBe(0x0001);
+  });
+
+  it('preserves ASCII spaces in English display family names and caps PostScript names at 63 chars', () => {
+    const longFamily = 'My Extremely Long Hand Drawn Display Font Family Name With Spaces 1234567890';
+    const proj = createMockProject({
+      metadata: {
+        ...createMockProject().metadata,
+        familyName: longFamily,
+        styleName: 'Bold Italic',
+      },
+    });
+    const parsed: any = opentype.parse(compileFont(proj, { skipBlobUrl: true }).buffer);
+    expect(parsed.names.windows.fontFamily.en).toBe(longFamily);
+    expect(parsed.names.windows.fontSubfamily.en).toBe('Bold Italic');
+    expect(parsed.names.windows.postScriptName.en.length).toBeLessThanOrEqual(63);
+    expect(parsed.names.windows.postScriptName.en).toMatch(/^[A-Za-z0-9]+-[A-Za-z0-9]+$/);
+  });
+
+  it('ignores non-finite or zero-rounded kerning values when compiling directly', () => {
+    const proj = createMockProject({
+      glyphs: {
+        [0x41]: { unicode: 0x41, char: 'A', name: 'A', advanceWidth: 700, lsb: 0, contours: [sampleRect()] },
+        [0x56]: { unicode: 0x56, char: 'V', name: 'V', advanceWidth: 700, lsb: 0, contours: [sampleRect()] },
+      },
+      kerning: {
+        'A,V': Number.NaN,
+        'V,A': 0.2,
+      },
+    });
+    const compiled = compileFont(proj, { skipBlobUrl: true });
+    const parsed: any = opentype.parse(compiled.buffer);
+    expect(parsed.getKerningValue(parsed.charToGlyph('A'), parsed.charToGlyph('V'))).toBe(0);
+    expect(parsed.getKerningValue(parsed.charToGlyph('V'), parsed.charToGlyph('A'))).toBe(0);
+  });
+});
+

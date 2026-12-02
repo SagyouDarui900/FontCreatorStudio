@@ -324,7 +324,7 @@ export function useProjectFileIO({
       const msg =
         err instanceof Error && err.message.includes('サイズ')
           ? err.message
-          : 'フォントファイルの読み込みに失敗しました。TTFまたはOTF形式であることを確認してください。';
+          : 'フォントファイルの読み込みに失敗しました。TTF / OTF / WOFF形式であることを確認してください。';
       notify(msg, 'error');
     } finally {
       e.target.value = '';

@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { FontProject, GlyphData } from '../../types';
+import { FontProject, GlyphData, PathContour } from '../../types';
 import { getSafeGlyphViewBox } from '../../utils/path';
+import { resolveBaselineY } from '../../utils/font/constants';
 import { getThemeClasses, ThemeClasses } from '../../utils/theme';
-import { TargetScope } from './types';
+import { AlignVertical, TargetScope } from './types';
 import { Eye, Layers, Columns2 } from 'lucide-react';
 import { ModalSection } from '../modals/ModalSection';
 
@@ -13,6 +14,8 @@ export interface BatchPreviewSectionProps {
   previewGlyph: GlyphData | null;
   origSvg: string;
   normSvg: string;
+  normalizedPreviewContours?: PathContour[];
+  alignV?: AlignVertical;
   origBbox: { width: number; height: number };
   normBbox: { width: number; height: number };
   targetWidth: number;
@@ -31,6 +34,8 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
   previewGlyph,
   origSvg,
   normSvg,
+  normalizedPreviewContours,
+  alignV = 'center',
   origBbox,
   normBbox,
   targetWidth,
@@ -45,8 +50,20 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
   const [viewMode, setViewMode] = useState<'overlay' | 'side' | 'norm'>('overlay');
 
   const upm = project?.metadata?.unitsPerEm || 1000;
-  const baselineY = Math.round(upm * 0.8);
+  const baselineY = resolveBaselineY(project?.metadata?.ascender, upm);
   const half = upm / 2;
+  const targetFrameY = alignV === 'baseline' ? baselineY - targetHeight : (upm - targetHeight) / 2;
+  const combinedViewBoxContours = React.useMemo(
+    () => [
+      ...(previewGlyph?.contours || []),
+      ...(normalizedPreviewContours || []),
+    ],
+    [previewGlyph?.contours, normalizedPreviewContours]
+  );
+  const afterViewBoxContours = React.useMemo(
+    () => normalizedPreviewContours || previewGlyph?.contours,
+    [normalizedPreviewContours, previewGlyph?.contours]
+  );
 
   // Extract a few sample glyphs from targetGlyphs for quick switching
   const quickSampleGlyphs = React.useMemo(() => {
@@ -179,8 +196,8 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
           <div className="flex flex-col items-center">
             <span className={`text-[10px] font-bold mb-1 ${themeClasses.accentText}`}>【調整後】</span>
             <div className={`relative w-full aspect-square max-w-[200px] border rounded-xl overflow-hidden flex items-center justify-center ${isLight ? 'bg-emerald-50/30' : 'bg-emerald-950/20'} ${themeClasses.border}`}>
-              <svg viewBox={getSafeGlyphViewBox(previewGlyph?.contours, upm)} className="absolute inset-0 w-full h-full pointer-events-none p-1.5">
-                <rect x={(upm - targetWidth) / 2} y={(upm - targetHeight) / 2} width={targetWidth} height={targetHeight} fill="none" stroke="#10b981" strokeWidth={upm * 0.004} strokeDasharray="6 6" />
+              <svg viewBox={getSafeGlyphViewBox(afterViewBoxContours, upm)} className="absolute inset-0 w-full h-full pointer-events-none p-1.5">
+                <rect x={(upm - targetWidth) / 2} y={targetFrameY} width={targetWidth} height={targetHeight} fill="none" stroke="#10b981" strokeWidth={upm * 0.004} strokeDasharray="6 6" />
                 <line x1="0" y1={baselineY} x2={upm} y2={baselineY} stroke="#ef4444" strokeWidth={upm * 0.004} strokeDasharray="8 8" opacity={0.4} />
                 {normSvg && <path d={normSvg} fill="#059669" opacity="0.95" fillRule="nonzero" />}
               </svg>
@@ -193,7 +210,7 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
       ) : (
         /* Overlay or Normalized Only Stage */
         <div className={`relative w-full aspect-square max-w-[280px] mx-auto border rounded-2xl overflow-hidden flex items-center justify-center ${isLight ? 'bg-stone-50' : 'bg-black/30'} ${themeClasses.border}`}>
-          <svg viewBox={getSafeGlyphViewBox(previewGlyph?.contours, upm)} className="absolute inset-0 w-full h-full pointer-events-none p-2">
+          <svg viewBox={getSafeGlyphViewBox(combinedViewBoxContours, upm)} className="absolute inset-0 w-full h-full pointer-events-none p-2">
             {/* EM Box Boundary */}
             <rect x="0" y="0" width={upm} height={upm} fill="none" stroke="#94a3b8" strokeWidth={upm * 0.005} strokeDasharray="6 6" opacity={0.35} />
             {/* Baseline */}
@@ -205,7 +222,7 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
             {/* Target frame box (Dashed Emerald) */}
             <rect
               x={(upm - targetWidth) / 2}
-              y={(upm - targetHeight) / 2}
+              y={targetFrameY}
               width={targetWidth}
               height={targetHeight}
               fill="none"

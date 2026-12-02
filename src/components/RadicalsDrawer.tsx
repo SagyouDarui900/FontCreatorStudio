@@ -13,7 +13,8 @@ import {
   FontStyleOption,
 } from '../utils/radicalExtractor';
 import { isLightTheme, getThemeClasses } from '../utils/theme';
-import { useModalContext } from '../contexts/ModalContext';
+import { useModalContext, useExternalModalPresence } from '../contexts/ModalContext';
+import { useDialogFocusTrap } from './modals/ModalStackFrame';
 import {
   loadCustomParts,
   saveCustomParts,
@@ -137,6 +138,13 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
   const modalStackRef = useRef(modalStack);
   modalStackRef.current = modalStack;
   const escapeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const duplicateDialogRef = useRef<HTMLDivElement>(null);
+  useExternalModalPresence(Boolean(pendingDuplicateSave));
+  useDialogFocusTrap(
+    duplicateDialogRef,
+    Boolean(pendingDuplicateSave),
+    () => setPendingDuplicateSave(null)
+  );
 
   const showNotice = useCallback((msg: string) => {
     setStatusNotice(msg);
@@ -1145,13 +1153,15 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
       {/* Duplicate name confirmation: overwrite or save under a different name */}
       {pendingDuplicateSave && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
           onClick={() => setPendingDuplicateSave(null)}
         >
           <div
+            ref={duplicateDialogRef}
             role="alertdialog"
             aria-modal="true"
             aria-label="同名パーツの保存確認"
+            tabIndex={-1}
             className={`w-full max-w-xs rounded-lg border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:pb-3 space-y-2 shadow-xl ${themeClasses.cardBg} ${themeClasses.border}`}
             onClick={(e) => e.stopPropagation()}
           >

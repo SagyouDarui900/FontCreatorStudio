@@ -14,6 +14,33 @@ import { isIOSDevice } from '../platform';
 
 export const MAX_IMPORT_FONT_BYTES = 30 * 1024 * 1024; // 30 MB
 
+interface OpentypeLocalizedEntry {
+  ja?: string;
+  en?: string;
+  [lang: string]: string | undefined;
+}
+
+interface OpentypeNameSection {
+  preferredFamily?: OpentypeLocalizedEntry;
+  preferredSubfamily?: OpentypeLocalizedEntry;
+  fontFamily?: OpentypeLocalizedEntry;
+  fontSubfamily?: OpentypeLocalizedEntry;
+  designer?: OpentypeLocalizedEntry;
+  designerURL?: OpentypeLocalizedEntry;
+  copyright?: OpentypeLocalizedEntry;
+  license?: OpentypeLocalizedEntry;
+  licenseURL?: OpentypeLocalizedEntry;
+  version?: OpentypeLocalizedEntry;
+  manufacturer?: OpentypeLocalizedEntry;
+  description?: OpentypeLocalizedEntry;
+}
+
+interface OpentypeNameTable extends OpentypeNameSection {
+  windows?: OpentypeNameSection;
+  unicode?: OpentypeNameSection;
+  macintosh?: OpentypeNameSection;
+}
+
 /**
  * Sanitize a filename component so path traversal (../, /, \) or illegal characters
  * cannot leak into downloaded file names or ZIP archive entries.
@@ -88,8 +115,8 @@ export async function shareOrDownloadFont(
         });
         return { method: 'share', filename, warnings };
       }
-    } catch (shareErr: any) {
-      if (shareErr?.name === 'AbortError') {
+    } catch (shareErr: unknown) {
+      if (shareErr instanceof Error && shareErr.name === 'AbortError') {
         return { method: 'cancelled', filename, warnings };
       }
       console.warn('Web Share failed, falling back to download:', shareErr);
@@ -284,73 +311,74 @@ export async function loadFontFromFile(
     typeof os2?.usWinDescent === 'number' && Number.isFinite(os2.usWinDescent) && os2.usWinDescent >= 0
       ? Math.round(os2.usWinDescent * scale)
       : undefined;
+  const names = (font.names || {}) as unknown as OpentypeNameTable;
   const parsedManufacturer =
-    (font.names as any)?.manufacturer?.en ||
-    (font.names as any)?.manufacturer?.ja ||
+    names.manufacturer?.en ||
+    names.manufacturer?.ja ||
     undefined;
   const parsedDescription =
-    (font.names as any)?.description?.en ||
-    (font.names as any)?.description?.ja ||
+    names.description?.en ||
+    names.description?.ja ||
     undefined;
 
   const metadata: Partial<FontMetadata> = {
     familyName:
-      (font.names as any)?.windows?.preferredFamily?.ja ||
-      (font.names as any)?.windows?.preferredFamily?.en ||
-      (font.names as any)?.windows?.fontFamily?.ja ||
-      (font.names as any)?.windows?.fontFamily?.en ||
-      (font.names as any)?.unicode?.preferredFamily?.en ||
-      (font.names as any)?.unicode?.fontFamily?.en ||
-      (font.names as any)?.macintosh?.preferredFamily?.en ||
-      (font.names as any)?.macintosh?.fontFamily?.en ||
-      (font.names as any)?.preferredFamily?.en ||
-      font.names.fontFamily?.en ||
-      font.names.fontFamily?.ja ||
+      names.windows?.preferredFamily?.ja ||
+      names.windows?.preferredFamily?.en ||
+      names.windows?.fontFamily?.ja ||
+      names.windows?.fontFamily?.en ||
+      names.unicode?.preferredFamily?.en ||
+      names.unicode?.fontFamily?.en ||
+      names.macintosh?.preferredFamily?.en ||
+      names.macintosh?.fontFamily?.en ||
+      names.preferredFamily?.en ||
+      names.fontFamily?.en ||
+      names.fontFamily?.ja ||
       file.name.replace(/\.[^/.]+$/, ''),
     styleName:
-      (font.names as any)?.windows?.preferredSubfamily?.en ||
-      (font.names as any)?.windows?.fontSubfamily?.en ||
-      (font.names as any)?.unicode?.preferredSubfamily?.en ||
-      (font.names as any)?.unicode?.fontSubfamily?.en ||
-      (font.names as any)?.macintosh?.preferredSubfamily?.en ||
-      (font.names as any)?.macintosh?.fontSubfamily?.en ||
-      (font.names as any)?.preferredSubfamily?.en ||
-      font.names.fontSubfamily?.en ||
+      names.windows?.preferredSubfamily?.en ||
+      names.windows?.fontSubfamily?.en ||
+      names.unicode?.preferredSubfamily?.en ||
+      names.unicode?.fontSubfamily?.en ||
+      names.macintosh?.preferredSubfamily?.en ||
+      names.macintosh?.fontSubfamily?.en ||
+      names.preferredSubfamily?.en ||
+      names.fontSubfamily?.en ||
       'Regular',
     designer:
-      (font.names as any)?.windows?.designer?.en ||
-      (font.names as any)?.unicode?.designer?.en ||
-      font.names.designer?.en ||
-      font.names.designer?.ja ||
+      names.windows?.designer?.en ||
+      names.unicode?.designer?.en ||
+      names.designer?.en ||
+      names.designer?.ja ||
       '',
     designerUrl:
-      (font.names as any)?.windows?.designerURL?.en ||
-      (font.names as any)?.unicode?.designerURL?.en ||
-      font.names.designerURL?.en ||
-      font.names.designerURL?.ja ||
+      names.windows?.designerURL?.en ||
+      names.unicode?.designerURL?.en ||
+      names.designerURL?.en ||
+      names.designerURL?.ja ||
       '',
     copyright:
-      (font.names as any)?.windows?.copyright?.en ||
-      (font.names as any)?.unicode?.copyright?.en ||
-      font.names.copyright?.en ||
-      font.names.copyright?.ja ||
+      names.windows?.copyright?.en ||
+      names.unicode?.copyright?.en ||
+      names.copyright?.en ||
+      names.copyright?.ja ||
       '',
     license:
-      (font.names as any)?.windows?.license?.en ||
-      (font.names as any)?.unicode?.license?.en ||
-      font.names.license?.en ||
-      font.names.license?.ja ||
+      names.windows?.license?.en ||
+      names.unicode?.license?.en ||
+      names.license?.en ||
+      names.license?.ja ||
       '',
     licenseUrl:
-      (font.names as any)?.windows?.licenseURL?.en ||
-      (font.names as any)?.unicode?.licenseURL?.en ||
-      font.names.licenseURL?.en ||
-      font.names.licenseURL?.ja ||
+      names.windows?.licenseURL?.en ||
+      names.unicode?.licenseURL?.en ||
+      names.licenseURL?.en ||
+      names.licenseURL?.ja ||
       '',
     version:
-      (font.names as any)?.windows?.version?.en ||
-      (font.names as any)?.unicode?.version?.en ||
-      font.names.version?.en ||
+      names.windows?.version?.en ||
+      names.unicode?.version?.en ||
+      names.version?.en ||
       '1.000',
     unitsPerEm: 1000,
     ascender: importBaselineY,

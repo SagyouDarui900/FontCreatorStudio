@@ -415,4 +415,42 @@ describe('buildVmtxTableBytes / buildVheaTableBytes', () => {
     );
     expect(gposBytes).not.toBeNull();
   });
+
+  it('clamps out-of-range and non-finite fields in vhea and hhea tables instead of wrapping', async () => {
+    const { buildHheaTableBytes } = await import('./gposTable');
+    const vhea = buildVheaTableBytes({
+      ascender: 40000,
+      descender: -40000,
+      lineGap: Number.NaN,
+      advanceHeightMax: 70000,
+      minTopSideBearing: -40000,
+      minBottomSideBearing: 40000,
+      xMaxExtent: 40000,
+      numberOfVMetrics: 70000,
+    });
+    const vView = new DataView(vhea.buffer);
+    expect(vView.getInt16(4, false)).toBe(32767);
+    expect(vView.getInt16(6, false)).toBe(-32768);
+    expect(vView.getInt16(8, false)).toBe(0);
+    expect(vView.getUint16(10, false)).toBe(65535);
+    expect(vView.getUint16(34, false)).toBe(65535);
+
+    const hhea = buildHheaTableBytes({
+      ascender: 40000,
+      descender: -40000,
+      lineGap: Number.POSITIVE_INFINITY,
+      advanceWidthMax: 70000,
+      minLeftSideBearing: -40000,
+      minRightSideBearing: 40000,
+      xMaxExtent: 40000,
+      numberOfHMetrics: 70000,
+    });
+    const hView = new DataView(hhea.buffer);
+    expect(hView.getInt16(4, false)).toBe(32767);
+    expect(hView.getInt16(6, false)).toBe(-32768);
+    expect(hView.getInt16(8, false)).toBe(0);
+    expect(hView.getUint16(10, false)).toBe(65535);
+    expect(hView.getUint16(34, false)).toBe(65535);
+  });
 });
+

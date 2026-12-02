@@ -206,7 +206,7 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
                   type="button"
                   onClick={() => onSetAdvancePreset(p.val)}
                   className={`px-2 py-1 rounded-md border text-[10.5px] font-bold transition-colors cursor-pointer ${
-                    advanceWidth === p.val
+                    effectiveAdv === p.val
                       ? `${themeClasses.activeTool} border`
                       : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`
                   }`}
@@ -306,7 +306,7 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
                   type="button"
                   onClick={() => onSetLsbPreset(p.val)}
                   className={`px-2 py-1 rounded-md border text-[10.5px] font-bold transition-colors cursor-pointer ${
-                    lsb === p.val
+                    effectiveLsb === p.val
                       ? `${themeClasses.activeTool} border`
                       : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`
                   }`}
@@ -320,7 +320,7 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
           {/* Bounding Box & Margin Balance Readout */}
           {contours.some((c) => c.nodes && c.nodes.length > 0) && (() => {
             const actualLsb = Math.round(bbox.minX);
-            const actualRsb = Math.round(advanceWidth - bbox.maxX);
+            const actualRsb = Math.round(effectiveAdv - bbox.maxX);
             const diff = actualLsb - actualRsb;
             const isLeftLeaning = diff < -15;
             const isRightLeaning = diff > 15;

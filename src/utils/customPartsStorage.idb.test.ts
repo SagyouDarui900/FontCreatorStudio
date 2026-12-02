@@ -270,4 +270,24 @@ describe('customPartsStorage - IndexedDB (cache audit fixes)', () => {
     const reloaded = await mod.loadCustomParts();
     expect(reloaded.map((p) => p.id)).toEqual(['p2', 'p1']);
   });
+
+  it('indexedDB.open が同期例外を投げても reject せず LocalStorage フォールバックへ移行する', async () => {
+    const spy = vi.spyOn(fake, 'open').mockImplementationOnce(() => {
+      throw new Error('SecurityError: IDB blocked in private context');
+    });
+    const res = await mod.saveCustomParts([makePart('sync-fail', 1000)]);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(res.fallbackSavedCount).toBe(1);
+    expect(localStorageStub.getItem(mod.LOCAL_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it('isQuotaExceededError は各種ブラウザの容量超過エラーを判定できる', async () => {
+    const { isQuotaExceededError } = await import('./indexedDBStorage');
+    expect(isQuotaExceededError({ name: 'QuotaExceededError' })).toBe(true);
+    expect(isQuotaExceededError({ name: 'NS_ERROR_DOM_QUOTA_REACHED' })).toBe(true);
+    expect(isQuotaExceededError({ code: 22 })).toBe(true);
+    expect(isQuotaExceededError({ code: 1014 })).toBe(true);
+    expect(isQuotaExceededError(new Error('other'))).toBe(false);
+    expect(isQuotaExceededError(null)).toBe(false);
+  });
 });

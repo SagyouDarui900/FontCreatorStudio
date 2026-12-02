@@ -44,7 +44,7 @@ export default defineConfig(() => {
         // ここに列挙すると同一ファイルがマニフェストに 2 回入る。
         manifest: {
           id: './',
-          name: 'FontCreator',
+          name: 'Font Creator Studio',
           short_name: 'FontCreator',
           description: 'ブラウザ上で手書き・デザインフォントの作成、パス輪郭の単純化、サイドベアリング自動設定、OTF出力ができるフォント開発スタジオ。',
           theme_color: '#0f172a',

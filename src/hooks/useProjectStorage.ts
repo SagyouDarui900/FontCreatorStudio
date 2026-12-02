@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { FontProject } from '../types';
 import { createDefaultProject } from '../utils/font/projectDefaults';
 import { validateStoredFontProjectWithReport } from '../utils/font/validation';
-import { clearIndexedDBStorage } from '../utils/indexedDBStorage';
+import { clearIndexedDBStorage, isQuotaExceededError } from '../utils/indexedDBStorage';
 import {
   setLastAutoSaveTimestamp,
   LOCAL_STORAGE_PROJECT_KEY,
@@ -451,12 +451,8 @@ export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
         try {
           localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(projectRef.current));
           setLastAutoSaveTimestamp(Date.now());
-        } catch (e: any) {
-          const isQuota =
-            e?.name === 'QuotaExceededError' ||
-            e?.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
-            e?.code === 22 ||
-            e?.code === 1014;
+        } catch (e: unknown) {
+          const isQuota = isQuotaExceededError(e);
           if (isQuota && Date.now() - lastQuotaWarningRef.current > 120000) {
             lastQuotaWarningRef.current = Date.now();
             if (indexedDbSaved) {

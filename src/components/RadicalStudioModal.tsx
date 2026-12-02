@@ -200,10 +200,12 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
   }, [flushSaveParts, onClose]);
 
   const dialogRef = useRef<HTMLDivElement>(null);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
   useDialogFocusTrap(
     dialogRef,
     isOpen && !showPenShortcutsHelp && !pendingDeletePart && !showExtractModal && !isLicenseModalOpen
   );
+  useDialogFocusTrap(deleteDialogRef, Boolean(pendingDeletePart), cancelDeletePart);
 
   const {
     svgCanvasRef,
@@ -1124,10 +1126,17 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
         isLight={isLight}
       />
       {pendingDeletePart && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4">
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4"
+          onClick={cancelDeletePart}
+        >
           <div
+            ref={deleteDialogRef}
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
             className={`w-full max-w-xs rounded-xl border p-4 shadow-2xl ${themeClasses.modalBg} ${themeClasses.border}`}
             role="alertdialog"
+            aria-modal="true"
             aria-label="パーツの削除確認"
           >
             <p className="text-sm font-bold">「{pendingDeletePart.name}」を削除しますか？</p>

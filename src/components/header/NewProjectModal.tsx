@@ -40,7 +40,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
   const themeClasses = getThemeClasses(resolvedTheme);
 
   return createPortal(
-    <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-[60] anim-fade">
+    <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-[80] anim-fade">
       <div
         ref={dialogRef}
         role="dialog"

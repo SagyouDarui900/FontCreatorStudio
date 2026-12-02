@@ -124,8 +124,8 @@ export interface RadicalCanvasAreaProps {
   getShapeContours: (mode: ToolMode, p1: Point, p2: Point) => PathContour[];
   handleUndo: () => void;
   handleRedo: () => void;
-  undoStack: any[];
-  redoStack: any[];
+  undoStack: PathContour[][];
+  redoStack: PathContour[][];
 }
 
 export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({

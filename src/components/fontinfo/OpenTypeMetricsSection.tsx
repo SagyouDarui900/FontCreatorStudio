@@ -1,7 +1,75 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FontMetadata } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
 import { DEFAULT_DESCENDER } from '../../utils/font/constants';
+
+interface DraftNumberInputProps {
+  id: string;
+  ariaLabel: string;
+  value: number;
+  allowDecimal?: boolean;
+  onCommit: (val: number) => void;
+  className: string;
+}
+
+const DraftNumberInput: React.FC<DraftNumberInputProps> = ({
+  id,
+  ariaLabel,
+  value,
+  allowDecimal = false,
+  onCommit,
+  className,
+}) => {
+  const [draft, setDraft] = useState<string>(String(value));
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (document.activeElement !== inputRef.current) {
+      setDraft(String(value));
+    }
+  }, [value]);
+
+  const handleChange = (raw: string) => {
+    setDraft(raw);
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === '-' || trimmed === '+' || trimmed.endsWith('.')) return;
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return;
+    onCommit(allowDecimal ? parsed : Math.round(parsed));
+  };
+
+  const handleBlur = () => {
+    const trimmed = draft.trim();
+    if (!trimmed || trimmed === '-' || trimmed === '+') {
+      setDraft(String(value));
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      setDraft(String(value));
+      return;
+    }
+    const normalized = allowDecimal ? parsed : Math.round(parsed);
+    setDraft(String(normalized));
+    if (normalized !== value) {
+      onCommit(normalized);
+    }
+  };
+
+  return (
+    <input
+      ref={inputRef}
+      id={id}
+      type="text"
+      inputMode={allowDecimal ? 'decimal' : 'numeric'}
+      aria-label={ariaLabel}
+      value={draft}
+      onChange={(e) => handleChange(e.target.value)}
+      onBlur={handleBlur}
+      className={className}
+    />
+  );
+};
 
 export interface OpenTypeMetricsSectionProps {
   formData: FontMetadata;
@@ -28,13 +96,17 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
   // Display fallbacks use 0.8 x UPM, the same value the compiler
   // writes when ascender is unset (safeAscender), not the 880 of the
   // CJK ideographic EM box (+880/-120).
-  const defaultAscender = Math.round(
-    (typeof formData.unitsPerEm === 'number' &&
+  const safeUpm =
+    typeof formData.unitsPerEm === 'number' &&
     Number.isFinite(formData.unitsPerEm) &&
     formData.unitsPerEm > 0
       ? formData.unitsPerEm
-      : 1000) * 0.8
-  );
+      : 1000;
+  const defaultAscender = Math.round(safeUpm * 0.8);
+  const defaultDescender =
+    typeof formData.descender === 'number' && Number.isFinite(formData.descender)
+      ? formData.descender
+      : Math.round(safeUpm * (DEFAULT_DESCENDER / 1000));
 
   return (
     <div className="space-y-3 anim-fade">
@@ -59,7 +131,7 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
           </label>
           <select
             value={formData.usWeightClass ?? 400}
-            onChange={(e) => setFormData({ ...formData, usWeightClass: Number(e.target.value) })}
+            onChange={(e) => setFormData((prev) => ({ ...prev, usWeightClass: Number(e.target.value) }))}
             className={`w-full border rounded-lg px-3 py-2 sm:py-2 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 ${
               themeClasses
                 ? `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`
@@ -89,7 +161,7 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
             type="text"
             maxLength={4}
             value={formData.vendorId || 'OTED'}
-            onChange={(e) => setFormData({ ...formData, vendorId: e.target.value.toUpperCase() })}
+            onChange={(e) => setFormData((prev) => ({ ...prev, vendorId: e.target.value.toUpperCase() }))}
             placeholder="OTED"
             className={inputCls}
           />
@@ -97,79 +169,85 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
 
         {/* Typo Ascender */}
         <div className="flex flex-col space-y-1">
-          <label className={labelCls}>
+          <label htmlFor="ot-typo-ascender" className={labelCls}>
             sTypoAscender (OS/2 アセンダ)
           </label>
-          <input
-            type="number"
+          <DraftNumberInput
+            id="ot-typo-ascender"
+            ariaLabel="sTypoAscender (OS/2 アセンダ)"
             value={formData.typoAscender ?? formData.ascender ?? defaultAscender}
-            onChange={(e) => setFormData({ ...formData, typoAscender: Number(e.target.value) })}
+            onCommit={(val) => setFormData((prev) => ({ ...prev, typoAscender: val }))}
             className={inputCls}
           />
         </div>
 
         {/* Typo Descender */}
         <div className="flex flex-col space-y-1">
-          <label className={labelCls}>
+          <label htmlFor="ot-typo-descender" className={labelCls}>
             sTypoDescender (OS/2 ディセンダ)
           </label>
-          <input
-            type="number"
-            value={formData.typoDescender ?? formData.descender ?? DEFAULT_DESCENDER}
-            onChange={(e) => setFormData({ ...formData, typoDescender: Number(e.target.value) })}
+          <DraftNumberInput
+            id="ot-typo-descender"
+            ariaLabel="sTypoDescender (OS/2 ディセンダ)"
+            value={formData.typoDescender ?? defaultDescender}
+            onCommit={(val) => setFormData((prev) => ({ ...prev, typoDescender: val }))}
             className={inputCls}
           />
         </div>
 
         {/* Win Ascent */}
         <div className="flex flex-col space-y-1">
-          <label className={labelCls}>
+          <label htmlFor="ot-win-ascent" className={labelCls}>
             usWinAscent (Windows 上部限界)
           </label>
-          <input
-            type="number"
+          <DraftNumberInput
+            id="ot-win-ascent"
+            ariaLabel="usWinAscent (Windows 上部限界)"
             value={formData.winAscent ?? Math.max(formData.ascender ?? defaultAscender, defaultAscender)}
-            onChange={(e) => setFormData({ ...formData, winAscent: Number(e.target.value) })}
+            onCommit={(val) => setFormData((prev) => ({ ...prev, winAscent: Math.max(0, val) }))}
             className={inputCls}
           />
         </div>
 
         {/* Win Descent */}
         <div className="flex flex-col space-y-1">
-          <label className={labelCls}>
+          <label htmlFor="ot-win-descent" className={labelCls}>
             usWinDescent (Windows 下部限界)
           </label>
-          <input
-            type="number"
-            value={formData.winDescent ?? Math.abs(formData.descender ?? DEFAULT_DESCENDER)}
-            onChange={(e) => setFormData({ ...formData, winDescent: Number(e.target.value) })}
+          <DraftNumberInput
+            id="ot-win-descent"
+            ariaLabel="usWinDescent (Windows 下部限界)"
+            value={formData.winDescent ?? Math.abs(defaultDescender)}
+            onCommit={(val) => setFormData((prev) => ({ ...prev, winDescent: Math.max(0, val) }))}
             className={inputCls}
           />
         </div>
 
         {/* Typo LineGap */}
         <div className="flex flex-col space-y-1">
-          <label className={labelCls}>
+          <label htmlFor="ot-typo-linegap" className={labelCls}>
             sTypoLineGap (追加行間)
           </label>
-          <input
-            type="number"
+          <DraftNumberInput
+            id="ot-typo-linegap"
+            ariaLabel="sTypoLineGap (追加行間)"
             value={formData.typoLineGap ?? formData.lineGap ?? 0}
-            onChange={(e) => setFormData({ ...formData, typoLineGap: Number(e.target.value) })}
+            onCommit={(val) => setFormData((prev) => ({ ...prev, typoLineGap: val }))}
             className={inputCls}
           />
         </div>
 
         {/* Italic Angle */}
         <div className="flex flex-col space-y-1">
-          <label className={labelCls}>
+          <label htmlFor="ot-italic-angle" className={labelCls}>
             italicAngle (イタリック傾斜角)
           </label>
-          <input
-            type="number"
-            step="0.5"
+          <DraftNumberInput
+            id="ot-italic-angle"
+            ariaLabel="italicAngle (イタリック傾斜角)"
             value={formData.italicAngle ?? 0}
-            onChange={(e) => setFormData({ ...formData, italicAngle: Number(e.target.value) })}
+            allowDecimal={true}
+            onCommit={(val) => setFormData((prev) => ({ ...prev, italicAngle: val }))}
             className={inputCls}
           />
         </div>

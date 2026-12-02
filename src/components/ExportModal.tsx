@@ -20,6 +20,7 @@ import {
   validateFontProject,
   stripInvalidPixelData,
   inferWeightClassFromStyleName,
+  formatFontCompileError,
   FontValidationResult,
   CompileFontOptions,
 } from '../utils/font';
@@ -163,6 +164,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   useEffect(() => {
     if (!isOpen || !isTopModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
       const activeTag = document.activeElement?.tagName.toLowerCase();
       const isInput = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
       if (e.key === 'Escape') {
@@ -265,7 +267,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           }
           setCompileWarnings(previewWarnings);
 
-          const uniqueFamilyName = `PreviewFont_${Date.now()}`;
+          const uniqueFamilyName = `PreviewFont_${Date.now()}_${version}`;
           const fontFace = new FontFace(uniqueFamilyName, `url(${blobUrl})`);
           await fontFace.load();
           if (!isMounted || version !== previewVersionRef.current) {
@@ -291,11 +293,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           cleanupPreviewFont();
           setPreviewFontFamily('ExportPreviewFont');
           setCompileWarnings([]);
-          setPreviewError(
-            err instanceof Error && err.message
-              ? err.message
-              : 'プレビュー用フォントの生成に失敗しました。'
-          );
+          setPreviewError(formatFontCompileError(err));
         }
       };
 
@@ -376,9 +374,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     } catch (err) {
       if (onShowToast) {
         onShowToast(
-          err instanceof Error && err.message
-            ? `フォントの書き出しに失敗しました: ${err.message}`
-            : 'フォントの書き出しに失敗しました。パス構成をご確認ください。',
+          `フォントの書き出しに失敗しました: ${formatFontCompileError(err)}`,
           'error'
         );
       }

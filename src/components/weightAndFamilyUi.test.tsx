@@ -6,6 +6,8 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import { FontInfoModal } from './FontInfoModal';
 import { ExportModal } from './ExportModal';
 import { WeightInterpolationModal } from './WeightInterpolationModal';
+import { BatchNormalizeModal } from './BatchNormalizeModal';
+import { ModalProvider } from '../contexts/ModalContext';
 import { FontProject } from '../types';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -763,5 +765,219 @@ describe('Weight Interpolation & Family Settings Audit Fixes', () => {
     expect(updatedPixelProj.glyphs[0x3046].contours.length).toBeGreaterThan(0);
     expect(updatedPixelProj.glyphs[0x3046].pixelData).toBeUndefined();
     pixelModal.unmount();
+  });
+
+  it('WeightInterpolationModal clears pixelData even when pixel glyph already has materialized contours and displays resolved contour count in Master dropdown', () => {
+    const proj = makeProject();
+    // Pixel Studio stores both contours and pixelData on a glyph; adjusting weight must clear stale pixelData.
+    proj.glyphs[0x3044].locked = false;
+    proj.glyphs[0x3044].pixelData = {
+      width: 4,
+      height: 4,
+      data: [
+        0, 1, 1, 0,
+        1, 1, 1, 1,
+        1, 1, 1, 1,
+        0, 1, 1, 0,
+      ],
+    };
+    // Pixel-only glyph without pre-built contours must show resolved >0 contour count in Master select
+    proj.glyphs[0x3046] = {
+      unicode: 0x3046,
+      char: 'う',
+      name: 'uni3046',
+      advanceWidth: 1000,
+      lsb: 100,
+      contours: [],
+      pixelData: {
+        width: 4,
+        height: 4,
+        data: [
+          1, 1, 1, 1,
+          1, 0, 0, 1,
+          1, 0, 0, 1,
+          1, 1, 1, 1,
+        ],
+      },
+    };
+
+    let currentProj = proj;
+    const { container, unmount } = renderModal(
+      <WeightInterpolationModal
+        isOpen={true}
+        onClose={vi.fn()}
+        project={currentProj}
+        setProject={(u) => {
+          currentProj = typeof u === 'function' ? u(currentProj) : u;
+        }}
+        selectedUnicode={0x3042}
+        theme="dark"
+        onShowToast={vi.fn()}
+      />
+    );
+
+    const masterTabBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('2マスター')
+    )!;
+    act(() => {
+      masterTabBtn.click();
+    });
+    const optionU = Array.from(container.querySelectorAll('option')).find((o) =>
+      o.textContent?.includes('う')
+    );
+    expect(optionU?.textContent).not.toContain('(0輪郭)');
+
+    // Return to Family tab and apply Bold
+    const familyTabBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('ファミリー展開')
+    )!;
+    act(() => {
+      familyTabBtn.click();
+    });
+    const applyBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('現在のプロジェクトに適用')
+    )!;
+    act(() => {
+      applyBtn.click();
+    });
+
+    expect(currentProj.glyphs[0x3044].pixelData).toBeUndefined();
+    unmount();
+  });
+
+  it('BatchNormalizeModal scales weightDelta by UPM, preserves preview glyph across presets, normalizes IVS, clears stale pixelData, and prevents invalid advanceWidth', () => {
+    const proj = makeProject();
+    proj.metadata.unitsPerEm = 2000;
+    proj.metadata.ascender = 1700;
+    proj.glyphs[0x3044].locked = false;
+    proj.glyphs[0x3044].advanceWidth = 2000;
+    proj.glyphs[0x3044].pixelData = {
+      width: 2,
+      height: 2,
+      data: [1, 1, 1, 1],
+    };
+    proj.glyphs[0x3042].advanceWidth = 2000;
+    proj.glyphs[0x3042].contours = [
+      {
+        id: 'c-a-2k',
+        closed: true,
+        nodes: [
+          { id: 'a1', x: 500, y: 500, handleIn: null, handleOut: null, type: 'corner' },
+          { id: 'a2', x: 1500, y: 500, handleIn: null, handleOut: null, type: 'corner' },
+          { id: 'a3', x: 1500, y: 1500, handleIn: null, handleOut: null, type: 'corner' },
+          { id: 'a4', x: 500, y: 1500, handleIn: null, handleOut: null, type: 'corner' },
+        ],
+      },
+    ];
+    proj.ivsVariants = {
+      '3042_E0100': {
+        id: '3042_E0100',
+        baseUnicode: 0x3042,
+        selectorCode: 0xe0100,
+        updatedAt: 1000,
+        glyph: {
+          unicode: 0x3042,
+          char: 'あ',
+          name: 'uni3042.E0100',
+          advanceWidth: 2000,
+          lsb: 500,
+          contours: [
+            {
+              id: 'c-ivs-2k',
+              closed: true,
+              nodes: [
+                { id: 'v1', x: 500, y: 500, handleIn: null, handleOut: null, type: 'corner' },
+                { id: 'v2', x: 1500, y: 500, handleIn: null, handleOut: null, type: 'corner' },
+                { id: 'v3', x: 1500, y: 1500, handleIn: null, handleOut: null, type: 'corner' },
+                { id: 'v4', x: 500, y: 1500, handleIn: null, handleOut: null, type: 'corner' },
+              ],
+            },
+          ],
+        },
+      },
+    };
+
+    let currentProj = proj;
+    const commitBatchHistory = vi.fn();
+    const { container, unmount } = renderModal(
+      <ModalProvider>
+        <BatchNormalizeModal
+          isOpen={true}
+          onClose={vi.fn()}
+          project={currentProj}
+          setProject={(u) => {
+            currentProj = typeof u === 'function' ? u(currentProj) : u;
+          }}
+          selectedUnicode={0x3042}
+          commitBatchHistory={commitBatchHistory}
+          theme="dark"
+          onShowToast={vi.fn()}
+        />
+      </ModalProvider>
+    );
+
+    // Switch preview character to 'い'
+    const switchBtnI = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'い'
+    );
+    expect(switchBtnI).toBeDefined();
+    act(() => {
+      switchBtnI!.click();
+    });
+    expect(container.textContent).toContain('「い」');
+
+    // Click '大振り' preset -> preview must remain 'い' instead of snapping back to 'あ'
+    const largeBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('大振り')
+    );
+    expect(largeBtn).toBeDefined();
+    act(() => {
+      largeBtn!.click();
+    });
+    expect(container.textContent).toContain('「い」');
+
+    // Baseline guide in preview should follow ascender (1700), not hardcoded 80% (1600)
+    const baselineLine = Array.from(container.querySelectorAll('line')).find(
+      (line) => line.getAttribute('stroke') === '#f87171'
+    );
+    expect(baselineLine?.getAttribute('y1')).toBe('1700');
+
+    // Set weightDelta to +10 -> at 2000 UPM, scaledWeightDelta is +20 (expands 1780x1780 to 1820x1820)
+    const weightRange = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="range"]')).find(
+      (inp) => inp.min === '-20' && inp.max === '20'
+    )!;
+    const rangeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      rangeSetter.call(weightRange, '10');
+      weightRange.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    // Simulate clearing advanceWidth input (would previously propagate 0)
+    const advInput = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="number"]')).find(
+      (inp) => inp.min === '1'
+    )!;
+    typeIntoInput(advInput, '');
+
+    const applyBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('一括適用')
+    )!;
+    act(() => {
+      applyBtn.click();
+    });
+
+    // IVS variant was normalized and recorded in commitBatchHistory
+    expect(commitBatchHistory).toHaveBeenCalledWith([0x3042, 0x3044], ['3042_E0100']);
+    // 2000 UPM * 0.89 = 1780 target box, plus (+10 * 2 = +20 on each side => +40 total) => width 1820
+    const xs = currentProj.glyphs[0x3042].contours[0].nodes.map((n) => n.x);
+    expect(Math.max(...xs) - Math.min(...xs)).toBe(1820);
+    // advanceWidth was NOT overwritten with 0 when input was cleared
+    expect(currentProj.glyphs[0x3042].advanceWidth).toBe(2000);
+    // Stale pixelData was cleared on 'い'
+    expect(currentProj.glyphs[0x3044].pixelData).toBeUndefined();
+    // IVS variant also scaled to 1820
+    const ivsXs = currentProj.ivsVariants!['3042_E0100'].glyph.contours[0].nodes.map((n) => n.x);
+    expect(Math.max(...ivsXs) - Math.min(...ivsXs)).toBe(1820);
+
+    unmount();
   });
 });

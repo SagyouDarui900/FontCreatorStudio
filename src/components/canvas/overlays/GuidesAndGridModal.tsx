@@ -39,7 +39,7 @@ interface GuidesAndGridModalProps {
   onClose: () => void;
   isLight: boolean;
   gridSettings: GridSettings;
-  onChangeGridSettings?: (updater: (prev: GridSettings) => GridSettings) => void;
+  onChangeGridSettings?: React.Dispatch<React.SetStateAction<GridSettings>>;
   upm?: number;
   isOutlineMode: boolean;
   setOutlineOnly: (val: boolean) => void;

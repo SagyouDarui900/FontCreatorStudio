@@ -19,6 +19,7 @@ import {
 } from '../utils/path';
 import {
   compileFont,
+  formatFontCompileError,
   sanitizeFontFilenamePart,
   DEFAULT_UPM,
   DEFAULT_ASCENDER,
@@ -217,12 +218,21 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   });
   const [interpFactor, setInterpFactor] = useState<number>(0.5); // 0.0 to 1.0
 
+  const wasOpenRef = React.useRef<boolean>(false);
+  const lastSelectedUnicodeRef = React.useRef<number>(selectedUnicode);
+
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (!wasOpenRef.current || lastSelectedUnicodeRef.current !== selectedUnicode) {
       setPreviewUnicode(selectedUnicode);
       setMasterAUnicode(selectedUnicode);
       const other = nonEmptyGlyphs.find((g) => g.unicode !== selectedUnicode);
       setMasterBUnicode(other ? other.unicode : selectedUnicode);
+      lastSelectedUnicodeRef.current = selectedUnicode;
+      wasOpenRef.current = true;
     }
   }, [isOpen, selectedUnicode, nonEmptyGlyphs]);
 
@@ -366,10 +376,11 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
         char: ch,
         unicode: u,
         groups: groupContoursForRendering(adjusted),
+        viewBox: getSafeGlyphViewBox(adjusted, upm),
         hasGlyph: true,
       };
     });
-  }, [previewSampleText, project.glyphs, weightDelta, scaledWeightDelta, resolveGlyphContours]);
+  }, [previewSampleText, project.glyphs, weightDelta, scaledWeightDelta, resolveGlyphContours, upm]);
 
   // Master interpolation contours
   const glyphA = project.glyphs[masterAUnicode];
@@ -455,11 +466,11 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       if (sourceContours.length === 0 || g.locked) continue;
       const modified = adjustContoursWeight(sourceContours, scaledWeightDelta);
       const bbox = getContoursBoundingBox(modified);
-      const materializedFromPixel = (!g.contours || g.contours.length === 0) && Boolean(g.pixelData);
+      const shouldClearPixel = Boolean(g.pixelData);
       updatedGlyphs[g.unicode] = {
         ...g,
         contours: modified,
-        ...(materializedFromPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+        ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
         lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
         modified: true,
       };
@@ -476,13 +487,13 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
         if (sourceContours.length === 0 || g.locked) continue;
         const modified = adjustContoursWeight(sourceContours, scaledWeightDelta);
         const bbox = getContoursBoundingBox(modified);
-        const materializedFromPixel = (!g.contours || g.contours.length === 0) && Boolean(g.pixelData);
+        const shouldClearPixel = Boolean(g.pixelData);
         nextIvsVariants[ivsKey] = {
           ...variant,
           glyph: {
             ...g,
             contours: modified,
-            ...(materializedFromPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+            ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
             lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
             modified: true,
           },
@@ -593,11 +604,12 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
           ? JSON.parse(JSON.stringify(sourceContours))
           : adjustContoursWeight(sourceContours, scaledWeightDelta);
       const bbox = getContoursBoundingBox(adjusted);
-      const materializedFromPixel = (!g.contours || g.contours.length === 0) && Boolean(g.pixelData);
+      const shouldClearPixel =
+        Boolean(g.pixelData) && (weightDelta !== 0 || !g.contours || g.contours.length === 0);
       updatedGlyphs[Number(key)] = {
         ...g,
         contours: adjusted,
-        ...(materializedFromPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+        ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
         lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
         modified: true,
       };
@@ -623,13 +635,14 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
             ? JSON.parse(JSON.stringify(sourceContours))
             : adjustContoursWeight(sourceContours, scaledWeightDelta);
         const bbox = getContoursBoundingBox(adjusted);
-        const materializedFromPixel = (!g.contours || g.contours.length === 0) && Boolean(g.pixelData);
+        const shouldClearPixel =
+          Boolean(g.pixelData) && (weightDelta !== 0 || !g.contours || g.contours.length === 0);
         updatedIvsVariants[ivsKey] = {
           ...variant,
           glyph: {
             ...g,
             contours: adjusted,
-            ...(materializedFromPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+            ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
             lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
             modified: true,
           },
@@ -684,6 +697,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
         const scaledPresetDelta = p.delta * emScale;
         // Clone project for this weight
         const weightGlyphs: Record<number, GlyphData> = {};
+        const isPixelProject = Boolean(project.pixelFontSettings?.isPixelFontProject);
         for (const [key, rawG] of Object.entries(project.glyphs || {})) {
           const g = rawG as GlyphData;
           if (!g) continue;
@@ -697,11 +711,12 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
               ? JSON.parse(JSON.stringify(sourceContours))
               : adjustContoursWeight(sourceContours, scaledPresetDelta);
           const bbox = getContoursBoundingBox(adjusted);
-          const materializedFromPixel = (!g.contours || g.contours.length === 0) && Boolean(g.pixelData);
+          const shouldClearPixel =
+            Boolean(g.pixelData) && (p.delta !== 0 || !g.contours || g.contours.length === 0);
           weightGlyphs[Number(key)] = {
             ...g,
             contours: adjusted,
-            ...(materializedFromPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+            ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
             lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
           };
         }
@@ -722,13 +737,14 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
                 ? JSON.parse(JSON.stringify(sourceContours))
                 : adjustContoursWeight(sourceContours, scaledPresetDelta);
             const bbox = getContoursBoundingBox(adjusted);
-            const materializedFromPixel = (!g.contours || g.contours.length === 0) && Boolean(g.pixelData);
+            const shouldClearPixel =
+              Boolean(g.pixelData) && (p.delta !== 0 || !g.contours || g.contours.length === 0);
             weightIvsVariants[ivsKey] = {
               ...variant,
               glyph: {
                 ...g,
                 contours: adjusted,
-                ...(materializedFromPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+                ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
                 lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
               },
             };
@@ -748,7 +764,8 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
 
         const result = compileFont(weightProj, {
           scaleFactor: 1.0,
-          mergeOverlaps: true,
+          mergeOverlaps: !isPixelProject,
+          balanceSideBearings: !isPixelProject,
           normalizeWinding: true,
           skipBlobUrl: true,
         });
@@ -787,8 +804,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       );
     } catch (error) {
       console.error('Batch export error:', error);
-      const message = error instanceof Error ? error.message : '不明なエラー';
-      onShowToast?.(`ウェイト出力中にエラーが発生しました: ${message}`, 'error');
+      onShowToast?.(`ウェイト出力中にエラーが発生しました: ${formatFontCompileError(error)}`, 'error');
     } finally {
       setIsExportingZip(false);
     }
@@ -1159,7 +1175,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
                       className={`shrink-0 flex flex-col items-center rounded-lg p-0.5 transition-colors cursor-pointer ${themeClasses.activeToolHover} disabled:cursor-default`}
                     >
                       {item.hasGlyph ? (
-                        <svg viewBox={`0 0 ${upm} ${upm}`} className="w-9 h-9 pointer-events-none">
+                        <svg viewBox={item.viewBox} className="w-9 h-9 pointer-events-none">
                           {item.groups.map((group) => (
                             <path
                               key={group.id}
@@ -1369,7 +1385,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
                     >
                       {(nonEmptyGlyphs.length > 0 ? nonEmptyGlyphs : (Object.values(project.glyphs || {}) as GlyphData[])).map((g) => (
                         <option key={g.unicode} value={g.unicode}>
-                          {g.char || `U+${g.unicode.toString(16).toUpperCase()}`} ({g.contours?.length || 0}輪郭)
+                          {g.char || `U+${g.unicode.toString(16).toUpperCase()}`} ({resolveGlyphContours(g).length}輪郭)
                         </option>
                       ))}
                     </select>
@@ -1387,7 +1403,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
                     >
                       {(nonEmptyGlyphs.length > 0 ? nonEmptyGlyphs : (Object.values(project.glyphs || {}) as GlyphData[])).map((g) => (
                         <option key={g.unicode} value={g.unicode}>
-                          {g.char || `U+${g.unicode.toString(16).toUpperCase()}`} ({g.contours?.length || 0}輪郭)
+                          {g.char || `U+${g.unicode.toString(16).toUpperCase()}`} ({resolveGlyphContours(g).length}輪郭)
                         </option>
                       ))}
                     </select>
