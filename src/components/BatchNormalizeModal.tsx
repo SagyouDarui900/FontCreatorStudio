@@ -2,11 +2,19 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Sparkles } from 'lucide-react';
 import { FontProject, GlyphData, PathContour } from '../types';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
-import { normalizeGlyph, getContoursBoundingBox, contoursToSvgPath, normalizeGlyphContoursWinding } from '../utils/path';
+import {
+  normalizeGlyph,
+  getContoursBoundingBox,
+  contoursToSvgPath,
+  normalizeGlyphContoursWinding,
+  isSmallKanaOrNarrowProtectedUnicode,
+} from '../utils/path';
+import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import { resolveBaselineY } from '../utils/font/constants';
 import {
   AlignHorizontal,
   AlignVertical,
+  BatchNormalizePersistedState,
   SizePreset,
   TargetScope,
   BatchPreviewSection,
@@ -16,7 +24,7 @@ import { useIsTopModal } from './modals/ModalStackFrame';
 import { ModalShell } from './modals/ModalShell';
 import { ModalFooter } from './modals/ModalFooter';
 
-export type { TargetScope } from './batch';
+export type { TargetScope, BatchNormalizePersistedState } from './batch';
 
 interface BatchNormalizeModalProps {
   isOpen: boolean;
@@ -25,6 +33,9 @@ interface BatchNormalizeModalProps {
   setProject: React.Dispatch<React.SetStateAction<FontProject>>;
   selectedUnicode: number;
   commitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
+  persistedState?: Partial<BatchNormalizePersistedState>;
+  onPersistedStateChange?: (next: BatchNormalizePersistedState) => void;
+  onMetricsChanged?: (reason: string) => void;
   theme: ThemeMode;
   onShowToast?: (text: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
 }
@@ -53,6 +64,9 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   setProject,
   selectedUnicode,
   commitBatchHistory,
+  persistedState,
+  onPersistedStateChange,
+  onMetricsChanged,
   theme,
   onShowToast,
 }) => {
@@ -60,22 +74,26 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   const themeClasses = getThemeClasses(theme);
   const upm = project.metadata?.unitsPerEm || 1000;
   const halfUpm = upm / 2;
-  // Normalization baseline follows the project ascender so the aligned
-  // position matches the exported glyph position (compile uses ascender).
   const baselineY = resolveBaselineY(project.metadata?.ascender, upm);
 
   const initialPreset = getPresetDimensions('standard', upm);
-  const [scope, setScope] = useState<TargetScope>('all');
-  const [sizePreset, setSizePreset] = useState<SizePreset>('standard');
-  const [targetWidth, setTargetWidth] = useState<number>(initialPreset.width);
-  const [targetHeight, setTargetHeight] = useState<number>(initialPreset.height);
-  const [alignH, setAlignH] = useState<AlignHorizontal>('center');
-  const [alignV, setAlignV] = useState<AlignVertical>('center');
-  const [unifyAdvance, setUnifyAdvance] = useState<boolean>(true);
-  const [advanceWidth, setAdvanceWidth] = useState<number>(initialPreset.advanceWidth);
-  const [optimizePoints, setOptimizePoints] = useState<boolean>(true);
-  const [weightDelta, setWeightDelta] = useState<number>(0);
-  const [normalizeWinding, setNormalizeWinding] = useState<boolean>(true);
+  const [scope, setScope] = useState<TargetScope>(persistedState?.scope ?? 'all');
+  const [sizePreset, setSizePreset] = useState<SizePreset>(persistedState?.sizePreset ?? 'standard');
+  const [targetWidth, setTargetWidth] = useState<number>(persistedState?.targetWidth ?? initialPreset.width);
+  const [targetHeight, setTargetHeight] = useState<number>(persistedState?.targetHeight ?? initialPreset.height);
+  const [alignH, setAlignH] = useState<AlignHorizontal>(persistedState?.alignH ?? 'center');
+  const [alignV, setAlignV] = useState<AlignVertical>(persistedState?.alignV ?? 'center');
+  const [unifyAdvance, setUnifyAdvance] = useState<boolean>(persistedState?.unifyAdvance ?? true);
+  const [advanceWidth, setAdvanceWidth] = useState<number>(persistedState?.advanceWidth ?? initialPreset.advanceWidth);
+  const [optimizePoints, setOptimizePoints] = useState<boolean>(persistedState?.optimizePoints ?? true);
+  const [weightDelta, setWeightDelta] = useState<number>(persistedState?.weightDelta ?? 0);
+  const [normalizeWinding, setNormalizeWinding] = useState<boolean>(persistedState?.normalizeWinding ?? true);
+  const [protectSmallKanaOrNarrow, setProtectSmallKanaOrNarrow] = useState<boolean>(
+    persistedState?.protectSmallKanaOrNarrow ?? true
+  );
+  const [includePixelGlyphs, setIncludePixelGlyphs] = useState<boolean>(
+    persistedState?.includePixelGlyphs ?? true
+  );
 
   // Allow previewing specific glyph
   const [previewUnicode, setPreviewUnicode] = useState<number>(selectedUnicode);
@@ -87,9 +105,39 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   const lastSyncedUpmRef = useRef<number>(upm);
   const lastSelectedUnicodeRef = useRef<number>(selectedUnicode);
 
-  // Synchronize preview glyph and UPM-scaled preset dimensions when modal opens,
-  // selectedUnicode changes, or UPM changes — without resetting user's preview
-  // character choice when changing size presets or dragging sliders.
+  useEffect(() => {
+    onPersistedStateChange?.({
+      scope,
+      sizePreset,
+      targetWidth,
+      targetHeight,
+      alignH,
+      alignV,
+      unifyAdvance,
+      advanceWidth,
+      optimizePoints,
+      weightDelta,
+      normalizeWinding,
+      protectSmallKanaOrNarrow,
+      includePixelGlyphs,
+    });
+  }, [
+    onPersistedStateChange,
+    scope,
+    sizePreset,
+    targetWidth,
+    targetHeight,
+    alignH,
+    alignV,
+    unifyAdvance,
+    advanceWidth,
+    optimizePoints,
+    weightDelta,
+    normalizeWinding,
+    protectSmallKanaOrNarrow,
+    includePixelGlyphs,
+  ]);
+
   useEffect(() => {
     if (!isOpen) {
       wasOpenRef.current = false;
@@ -137,7 +185,6 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isTopModal, isFullscreen, onClose]);
 
-  // Apply preset values scaled to project UPM
   const handlePresetChange = (preset: SizePreset) => {
     setSizePreset(preset);
     if (preset !== 'custom') {
@@ -162,27 +209,34 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   };
 
   // Filter glyphs and IVS variants matching scope
-  const { targetGlyphs, targetIvsEntries } = useMemo(() => {
+  const { targetGlyphs, targetIvsEntries, pixelGlyphCount } = useMemo(() => {
     const list: GlyphData[] = [];
     const all = Object.values(project.glyphs) as GlyphData[];
+    let pixelOnlyCount = 0;
 
     for (const g of all) {
-      if (!g || !g.contours || g.contours.length === 0) continue;
-      if (isUnicodeInScope(g.unicode)) {
-        list.push(g);
-      }
+      if (!g || !isUnicodeInScope(g.unicode)) continue;
+      const pixelOnly = isPixelOnlyGlyph(g);
+      if (pixelOnly) pixelOnlyCount++;
+      if (!includePixelGlyphs && pixelOnly) continue;
+      const resolved = resolveGlyphContoursForTools(g, project);
+      if (resolved.length === 0) continue;
+      list.push(g);
     }
 
     const ivsList: Array<[string, NonNullable<FontProject['ivsVariants']>[string]]> = [];
     for (const [ivsKey, variant] of Object.entries(project.ivsVariants || {})) {
-      if (!variant?.glyph?.contours || variant.glyph.contours.length === 0) continue;
-      if (isUnicodeInScope(variant.baseUnicode)) {
-        ivsList.push([ivsKey, variant]);
-      }
+      if (!variant?.glyph || !isUnicodeInScope(variant.baseUnicode)) continue;
+      const pixelOnly = isPixelOnlyGlyph(variant.glyph);
+      if (pixelOnly) pixelOnlyCount++;
+      if (!includePixelGlyphs && pixelOnly) continue;
+      const resolved = resolveGlyphContoursForTools(variant.glyph, project);
+      if (resolved.length === 0) continue;
+      ivsList.push([ivsKey, variant]);
     }
 
-    return { targetGlyphs: list, targetIvsEntries: ivsList };
-  }, [project.glyphs, project.ivsVariants, scope, selectedUnicode]);
+    return { targetGlyphs: list, targetIvsEntries: ivsList, pixelGlyphCount: pixelOnlyCount };
+  }, [project, scope, selectedUnicode, includePixelGlyphs]);
 
   const unlockedTargetGlyphs = useMemo(
     () => targetGlyphs.filter((g) => !g.locked),
@@ -197,15 +251,20 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
 
   // Preview sample glyph
   const previewGlyph = useMemo(() => {
-    if (project.glyphs[previewUnicode]?.contours?.length) {
-      return project.glyphs[previewUnicode];
+    const explicit = project.glyphs[previewUnicode];
+    if (explicit && resolveGlyphContoursForTools(explicit, project).length > 0) {
+      return explicit;
     }
     if (targetGlyphs.length === 0) {
       return project.glyphs[selectedUnicode] || (Object.values(project.glyphs) as GlyphData[])[0] || null;
     }
     const currentInTarget = targetGlyphs.find((g) => g.unicode === previewUnicode);
     return currentInTarget || targetGlyphs[0];
-  }, [targetGlyphs, project.glyphs, previewUnicode, selectedUnicode]);
+  }, [targetGlyphs, project, previewUnicode, selectedUnicode]);
+
+  const resolvedPreviewOrigContours = useMemo(() => {
+    return resolveGlyphContoursForTools(previewGlyph, project);
+  }, [previewGlyph, project]);
 
   const safeTargetWidth = Number.isFinite(targetWidth) && targetWidth > 0 ? targetWidth : Math.round(upm * 0.82);
   const safeTargetHeight = Number.isFinite(targetHeight) && targetHeight > 0 ? targetHeight : Math.round(upm * 0.82);
@@ -213,9 +272,11 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   const scaledWeightDelta = weightDelta * (upm / 1000);
 
   // Normalized preview contours
-  const normalizedPreviewContours = useMemo(() => {
-    if (!previewGlyph || !previewGlyph.contours) return [];
-    const res = normalizeGlyph(previewGlyph.contours, {
+  const { contours: normalizedPreviewContours, lsb: normPreviewLsb, advanceWidth: normPreviewAdv } = useMemo(() => {
+    if (resolvedPreviewOrigContours.length === 0) {
+      return { contours: [] as PathContour[], lsb: 0, advanceWidth: previewGlyph?.advanceWidth };
+    }
+    return normalizeGlyph(resolvedPreviewOrigContours, {
       mode: 'fitBox',
       targetWidth: safeTargetWidth,
       targetHeight: safeTargetHeight,
@@ -229,10 +290,13 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       optimizePoints,
       weightDelta: scaledWeightDelta,
       normalizeWinding,
+      protectSmallKanaOrNarrow,
+      unicode: previewGlyph?.unicode,
     });
-    return res.contours;
   }, [
-    previewGlyph,
+    resolvedPreviewOrigContours,
+    previewGlyph?.unicode,
+    previewGlyph?.advanceWidth,
     halfUpm,
     baselineY,
     safeTargetWidth,
@@ -244,6 +308,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     optimizePoints,
     scaledWeightDelta,
     normalizeWinding,
+    protectSmallKanaOrNarrow,
   ]);
 
   if (!isOpen) return null;
@@ -258,7 +323,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       return;
     }
 
-    const buildConfig = () => ({
+    const buildConfig = (unicode?: number) => ({
       mode: 'fitBox' as const,
       targetWidth: safeTargetWidth,
       targetHeight: safeTargetHeight,
@@ -272,6 +337,8 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       optimizePoints,
       weightDelta: scaledWeightDelta,
       normalizeWinding,
+      protectSmallKanaOrNarrow,
+      unicode,
     });
 
     const normalizedByUnicode = new Map<
@@ -280,8 +347,9 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     >();
 
     for (const g of unlockedTargetGlyphs) {
-      if (!g.contours || g.contours.length === 0) continue;
-      const normResult = normalizeGlyph(g.contours, buildConfig());
+      const sourceContours = resolveGlyphContoursForTools(g, project);
+      if (sourceContours.length === 0) continue;
+      const normResult = normalizeGlyph(sourceContours, buildConfig(g.unicode));
       normalizedByUnicode.set(g.unicode, {
         contours: normResult.contours,
         advanceWidth: normResult.advanceWidth,
@@ -296,8 +364,9 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
 
     for (const [ivsKey, variant] of unlockedTargetIvs) {
       const g = variant.glyph;
-      if (!g.contours || g.contours.length === 0) continue;
-      const normResult = normalizeGlyph(g.contours, buildConfig());
+      const sourceContours = resolveGlyphContoursForTools(g, project);
+      if (sourceContours.length === 0) continue;
+      const normResult = normalizeGlyph(sourceContours, buildConfig(variant.baseUnicode));
       normalizedByIvsKey.set(ivsKey, {
         contours: normResult.contours,
         advanceWidth: normResult.advanceWidth,
@@ -319,7 +388,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       const updatedGlyphs = { ...prev.glyphs };
       for (const [unicode, normResult] of normalizedByUnicode) {
         const current = updatedGlyphs[unicode];
-        if (!current || current.locked || !current.contours || current.contours.length === 0) continue;
+        if (!current || current.locked) continue;
         updatedGlyphs[unicode] = {
           ...current,
           contours: normResult.contours,
@@ -336,7 +405,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
         const now = Date.now();
         for (const [ivsKey, normResult] of normalizedByIvsKey) {
           const variant = nextIvsVariants[ivsKey];
-          if (!variant || variant.glyph.locked || !variant.glyph.contours || variant.glyph.contours.length === 0) {
+          if (!variant || variant.glyph.locked) {
             continue;
           }
           nextIvsVariants[ivsKey] = {
@@ -362,6 +431,8 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       };
     });
 
+    onMetricsChanged?.('palt');
+
     const totalChanged = targetUnicodes.length + targetIvsKeys.length;
     const ivsNote = targetIvsKeys.length > 0 ? `（うちIVS ${targetIvsKeys.length}件）` : '';
     if (lockedTargetCount > 0) {
@@ -375,11 +446,19 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     onClose();
   };
 
-  const origSvg = previewGlyph ? contoursToSvgPath(normalizeGlyphContoursWinding(previewGlyph.contours || [])) : '';
+  const origSvg = resolvedPreviewOrigContours.length > 0
+    ? contoursToSvgPath(normalizeGlyphContoursWinding(resolvedPreviewOrigContours))
+    : '';
   const normSvg = contoursToSvgPath(normalizeGlyphContoursWinding(normalizedPreviewContours));
-  const origBbox = previewGlyph ? getContoursBoundingBox(previewGlyph.contours || []) : { width: 0, height: 0 };
+  const origBbox = resolvedPreviewOrigContours.length > 0
+    ? getContoursBoundingBox(resolvedPreviewOrigContours)
+    : { width: 0, height: 0 };
   const normBbox = getContoursBoundingBox(normalizedPreviewContours);
   const totalUnlockedCount = unlockedTargetGlyphs.length + unlockedTargetIvs.length;
+  const isPixelPreview = isPixelOnlyGlyph(previewGlyph);
+  const isProtectedPreview = Boolean(
+    protectSmallKanaOrNarrow && isSmallKanaOrNarrowProtectedUnicode(previewGlyph?.unicode)
+  );
 
   return (
     <ModalShell
@@ -416,7 +495,6 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
         />
       }
     >
-        {/* Content: Balanced 2-Column CAD Studio Layout on lg+ */}
         <div>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             {/* Left: Dedicated Visual Stage (5 cols) */}
@@ -426,12 +504,19 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
                 themeClasses={themeClasses}
                 project={project}
                 previewGlyph={previewGlyph}
+                resolvedOrigContours={resolvedPreviewOrigContours}
+                isPixelPreviewGlyph={isPixelPreview}
+                isProtectedPreviewGlyph={isProtectedPreview}
                 origSvg={origSvg}
                 normSvg={normSvg}
                 normalizedPreviewContours={normalizedPreviewContours}
                 alignV={alignV}
                 origBbox={origBbox}
                 normBbox={normBbox}
+                origAdvanceWidth={previewGlyph?.advanceWidth}
+                normAdvanceWidth={normPreviewAdv ?? previewGlyph?.advanceWidth}
+                origLsb={previewGlyph?.lsb}
+                normLsb={normPreviewLsb}
                 targetWidth={safeTargetWidth}
                 targetHeight={safeTargetHeight}
                 scope={scope}
@@ -473,6 +558,11 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
                 setOptimizePoints={setOptimizePoints}
                 normalizeWinding={normalizeWinding}
                 setNormalizeWinding={setNormalizeWinding}
+                protectSmallKanaOrNarrow={protectSmallKanaOrNarrow}
+                setProtectSmallKanaOrNarrow={setProtectSmallKanaOrNarrow}
+                includePixelGlyphs={includePixelGlyphs}
+                setIncludePixelGlyphs={setIncludePixelGlyphs}
+                pixelGlyphCount={pixelGlyphCount}
               />
             </div>
           </div>

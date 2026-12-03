@@ -275,7 +275,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  onPointerDown={(e) => e.stopPropagation()}
  >
  <div
- className={`px-2 py-1 rounded-full border shadow-xl flex items-center space-x-1.5 text-xs whitespace-nowrap ${
+ className={`px-2 py-1 rounded-full border flex items-center space-x-1.5 text-xs whitespace-nowrap ${
  isLight
  ? 'bg-white/95 border-emerald-300/80 text-stone-800 '
  : 'bg-[#121c15]/95 border-emerald-700/60 text-emerald-100 '
@@ -305,7 +305,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  <button
  type="button"
  onClick={handleUndoPartPenNode}
- className={`px-2 py-0.5 rounded-full text-[11px] font-semibold flex items-center space-x-1 transition-colors active:scale-95 whitespace-nowrap ${
+ className={`px-2 py-0.5 rounded-full text-[11px] font-semibold flex items-center space-x-1 transition-colors whitespace-nowrap ${
  isLight
  ? 'bg-stone-100 hover:bg-emerald-100 text-stone-700 hover:text-emerald-900'
  : 'bg-[#1e2d23] hover:bg-[#283d30] text-emerald-200'
@@ -322,7 +322,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  type="button"
  onClick={() => handleFinishPartPenContour(false)}
  disabled={activePenContour.nodes.length < 2}
- className={`px-2 py-0.5 rounded-l-full text-[11px] font-semibold flex items-center space-x-1 transition-colors disabled:opacity-30 active:scale-95 whitespace-nowrap ${
+ className={`px-2 py-0.5 rounded-l-full text-[11px] font-semibold flex items-center space-x-1 transition-colors disabled:opacity-30 whitespace-nowrap ${
  isLight
  ? 'bg-sky-50 hover:bg-sky-100 text-sky-800 border-r border-sky-200'
  : 'bg-sky-950/70 hover:bg-sky-900/80 text-sky-200 border-r border-sky-800'
@@ -336,7 +336,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  <button
  type="button"
  onClick={() => setShowPenStrokeMenu((prev) => !prev)}
- className={`px-1.5 py-0.5 rounded-r-full text-[10px] font-mono font-bold flex items-center space-x-0.5 transition-colors active:scale-95 ${
+ className={`px-1.5 py-0.5 rounded-r-full text-[10px] font-mono font-bold flex items-center space-x-0.5 transition-colors ${
  isLight
  ? 'bg-sky-100 hover:bg-sky-200 text-sky-900'
  : 'bg-sky-900/90 hover:bg-sky-800 text-sky-100'
@@ -353,7 +353,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  onClick={() => setShowPenStrokeMenu(false)}
  >
  <div
- className={`p-3 rounded-xl shadow-2xl border flex flex-col space-y-2.5 min-w-[240px] text-xs pointer-events-auto anim-pop ${
+ className={`p-3 rounded-xl border flex flex-col space-y-2.5 min-w-[240px] text-xs pointer-events-auto ${
  isLight
  ? 'bg-white/95 border-sky-200 text-stone-800 '
  : 'bg-[#0f1b14]/95 border-sky-800/80 text-sky-100 '
@@ -425,7 +425,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  handleFinishPartPenContour(false);
  }}
  disabled={activePenContour.nodes.length < 2}
- className="mt-1 w-full py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-30 text-white font-bold text-xs flex items-center justify-center space-x-1.5 shadow-md active:scale-98 transition-colors cursor-pointer"
+ className="mt-1 w-full py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-30 text-white font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
  >
  <CornerDownLeft className="w-3.5 h-3.5" />
  <span>この太さ ({penStrokeWidth}px) で線確定</span>
@@ -440,7 +440,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  type="button"
  onClick={() => handleFinishPartPenContour(true)}
  disabled={activePenContour.nodes.length < 3}
- className="px-2.5 py-0.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center space-x-1 transition-colors disabled:opacity-30 active:scale-95 whitespace-nowrap"
+ className="px-2.5 py-0.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center space-x-1 transition-colors disabled:opacity-30 whitespace-nowrap"
  title="パスを閉じて輪郭として確定する (Enter)"
  >
  <Check className="w-3 h-3 shrink-0" />
@@ -449,6 +449,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
 
  {/* Discard / Reset Path */}
  <button
+ type="button"
  onClick={handleResetPartPenContour}
  className="p-1 rounded-full hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400 transition-colors"
  title="作図中のパスを破棄・リセットする (Esc)"
@@ -459,6 +460,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  {/* Reset Position (only if moved) */}
  {penHudPos && (
  <button
+ type="button"
  onClick={() => setPenHudPos(null)}
  className="p-1 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 transition-colors"
  title="位置を上部中央にリセット"
@@ -473,11 +475,11 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  {/* Floating Path / Node Direct Editing Mini Toolbar Overlay */}
  {toolMode === 'select' && (selectedContourId || selectedNodeId) && activePart && (
  <div
- className="absolute z-20 top-4 left-1/2 -translate-x-1/2 max-sm:left-2 max-sm:right-2 max-sm:translate-x-0 max-sm:overflow-x-auto pointer-events-auto select-none anim-pop"
+ className="absolute z-20 top-4 left-1/2 -translate-x-1/2 max-sm:left-2 max-sm:right-2 max-sm:translate-x-0 max-sm:overflow-x-auto pointer-events-auto select-none"
  onPointerDown={(e) => e.stopPropagation()}
  >
  <div
- className={`px-2.5 py-1.5 rounded-full border shadow-xl flex items-center space-x-1.5 text-xs max-sm:w-max ${
+ className={`px-2.5 py-1.5 rounded-full border flex items-center space-x-1.5 text-xs max-sm:w-max ${
  isLight
  ? 'bg-white/95 border-emerald-300 text-stone-800 '
  : 'bg-[#121c15]/95 border-emerald-700 text-emerald-100 '
@@ -1210,8 +1212,9 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  </svg>
 
  {/* Mobile Floating Canvas Quick Controls (Zoom, Fit, Undo, Redo) */}
- <div className="md:hidden absolute top-3 right-3 z-30 flex items-center space-x-1 bg-white/95 dark:bg-[#152019]/95 px-2 py-1 rounded-full border border-stone-200 dark:border-stone-700 shadow-lg text-xs max-sm:top-16">
+ <div className="md:hidden absolute top-3 right-3 z-30 flex items-center space-x-1 bg-white dark:bg-[#152019] px-2 py-1 rounded-full border border-stone-300 dark:border-stone-700 text-xs max-sm:top-16">
  <button
+ type="button"
  onClick={handleUndo}
  disabled={undoStack.length === 0}
  className="p-1 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-30 text-stone-700 dark:text-stone-300"
@@ -1220,6 +1223,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  <Undo2 className="w-3.5 h-3.5" />
  </button>
  <button
+ type="button"
  onClick={handleRedo}
  disabled={redoStack.length === 0}
  className="p-1 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-30 text-stone-700 dark:text-stone-300"
@@ -1229,6 +1233,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  </button>
  <div className="w-[1px] h-3 bg-stone-300 dark:bg-stone-700 mx-0.5" />
  <button
+ type="button"
  onClick={() => setZoom((z) => Math.max(0.2, Number((z * 0.8).toFixed(2))))}
  className="p-1 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300"
  title="縮小"
@@ -1236,13 +1241,15 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  <ZoomOut className="w-3.5 h-3.5" />
  </button>
  <button
+ type="button"
  onClick={resetView}
- className="px-1 text-[10px] font-mono font-bold text-stone-700 dark:text-emerald-300"
+ className="px-1 text-[10px] font-mono tabular-nums font-bold text-stone-700 dark:text-emerald-300"
  title="全体表示 (フィット)"
  >
  {Math.round(zoom * 100)}%
  </button>
  <button
+ type="button"
  onClick={() => setZoom((z) => Math.min(5, Number((z * 1.25).toFixed(2))))}
  className="p-1 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300"
  title="拡大"

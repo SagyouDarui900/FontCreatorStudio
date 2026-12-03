@@ -35,7 +35,7 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
   return (
     <div
       data-allow-native-scroll="true"
-      className={`absolute ${isMobileFocusMode ? 'max-sm:top-12 sm:top-8' : 'top-7 sm:top-8'} left-1/2 -translate-x-1/2 z-30 px-2.5 sm:px-3.5 py-1.5 rounded-xl border shadow-lg flex items-center gap-2 max-sm:flex-wrap max-sm:justify-center text-xs font-medium pointer-events-auto max-w-[96vw] overflow-x-auto overscroll-contain touch-pan-x no-scrollbar ${
+      className={`absolute ${isMobileFocusMode ? 'max-sm:top-12 sm:top-8' : 'top-7 sm:top-8'} left-1/2 -translate-x-1/2 z-30 px-2.5 sm:px-3.5 py-1.5 rounded-xl border flex items-center gap-2 max-sm:flex-wrap max-sm:justify-center text-xs font-medium pointer-events-auto max-w-[96vw] overflow-x-auto overscroll-contain touch-pan-x no-scrollbar ${
         isLight
           ? 'bg-white/95 border-stone-200/90 text-stone-800 '
           : 'bg-[#141e17]/95 border-emerald-800/60 text-emerald-100 '
@@ -54,6 +54,7 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
       <div className="flex items-center space-x-1 shrink-0">
         <span className={`text-[10.5px] ${isLight ? 'text-stone-500' : 'text-stone-400'}`}>サイズ:</span>
         <button
+          type="button"
           onClick={() => {
             const cur = traceSettings.scale ?? 1;
             const next = Math.round(Math.max(TRACE_SCALE_MIN, cur - 0.05) * 100) / 100;
@@ -83,12 +84,13 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
               scale: parseFloat(e.target.value),
             }));
           }}
-          className={`w-16 sm:w-20 cursor-pointer h-1 rounded-lg touch-pan-x ${
+          className={`w-16 sm:w-20 cursor-pointer h-1 rounded-lg touch-none ${
             isLight ? 'bg-stone-200 accent-emerald-600' : 'bg-[#25362b] accent-emerald-500'
           }`}
           title="下絵サイズ（青枠ハンドルやホイールでも調整可能）"
         />
         <button
+          type="button"
           onClick={() => {
             const cur = traceSettings.scale ?? 1;
             const next = Math.round(Math.min(TRACE_SCALE_MAX, cur + 0.05) * 100) / 100;
@@ -102,7 +104,7 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
         >
           <Plus className="w-2.5 h-2.5" />
         </button>
-        <span className={`font-mono text-[11px] w-9 text-right font-bold ${isLight ? 'text-emerald-800' : 'text-emerald-300'}`}>
+        <span className={`font-mono tabular-nums text-[11px] w-9 text-right font-bold ${isLight ? 'text-emerald-800' : 'text-emerald-300'}`}>
           {Math.round((traceSettings.scale ?? 1) * 100)}%
         </span>
       </div>
@@ -112,6 +114,7 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
       {/* Quick Fit Size Presets */}
       <div className="flex items-center space-x-1 shrink-0">
         <button
+          type="button"
           onClick={() => onChangeTraceSettings?.((prev) => ({ ...prev, scale: 0.78 }))}
           className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
             Math.abs((traceSettings.scale ?? 1) - 0.78) < 0.02
@@ -125,6 +128,7 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
           仮名 78%
         </button>
         <button
+          type="button"
           onClick={() => onChangeTraceSettings?.((prev) => ({ ...prev, scale: 0.85 }))}
           className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
             Math.abs((traceSettings.scale ?? 1) - 0.85) < 0.02
@@ -138,6 +142,7 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
           漢字 85%
         </button>
         <button
+          type="button"
           onClick={() => onChangeTraceSettings?.((prev) => ({ ...prev, scale: 1.0 }))}
           className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
             Math.abs((traceSettings.scale ?? 1) - 1.0) < 0.02
@@ -188,6 +193,7 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
       <div className="flex items-center space-x-1.5 shrink-0 max-sm:basis-full max-sm:justify-center">
         {/* Position Reset Button */}
         <button
+          type="button"
           onClick={handleResetTracePosition}
           className={`px-2 py-1 rounded text-[10.5px] font-bold flex items-center space-x-1 border ${
             (traceSettings.offsetX !== 0 || traceSettings.offsetY !== 0)
@@ -204,6 +210,7 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
 
         {/* Reset All */}
         <button
+          type="button"
           onClick={handleResetTraceAll}
           className={`px-1.5 py-1 rounded text-[10px] flex items-center space-x-0.5 ${
             isLight ? 'text-stone-500 hover:bg-stone-200' : 'text-stone-400 hover:bg-[#25382b]'
@@ -214,6 +221,7 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
         </button>
 
         <button
+          type="button"
           onClick={() => {
             onSetToolMode?.('brush');
             showCanvasToast('下絵調整を完了しました');

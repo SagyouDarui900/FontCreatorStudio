@@ -321,6 +321,9 @@ export function usePixelDrawing({
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.stopPropagation();
+    if (e.pointerType === 'touch') {
+      setHoverPos(null);
+    }
     try {
       if ((e.target as HTMLElement)?.hasPointerCapture?.(e.pointerId)) {
         (e.target as HTMLElement).releasePointerCapture(e.pointerId);
@@ -335,6 +338,9 @@ export function usePixelDrawing({
 
   const handlePointerCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.stopPropagation();
+    if (e.pointerType === 'touch') {
+      setHoverPos(null);
+    }
     try {
       if ((e.currentTarget as HTMLCanvasElement)?.hasPointerCapture?.(e.pointerId)) {
         (e.currentTarget as HTMLCanvasElement).releasePointerCapture(e.pointerId);

@@ -109,6 +109,83 @@ function createCleanDefaultPreset(): UserPenPreset {
   };
 }
 
+const MAX_PEN_PRESET_IMPORT_BYTES = 10 * 1024 * 1024;
+
+function buildWorkingPresetFromProps(
+  currentParams: PenPresetsModalProps['currentParams'],
+  activePenPreset?: UserPenPreset | null
+): UserPenPreset {
+  const clean = createCleanDefaultPreset();
+  const baseId = activePenPreset?.id || `custom-pen-${Date.now()}`;
+  const baseName = activePenPreset?.name?.trim() || 'デジタルペン';
+  const baseIsCustom = activePenPreset ? activePenPreset.isCustom !== false : true;
+  const brushStyle = currentParams.brushStyle ?? activePenPreset?.brushStyle ?? clean.brushStyle;
+
+  return {
+    ...clean,
+    ...(activePenPreset ?? {}),
+    id: baseId,
+    name: baseName,
+    isCustom: baseIsCustom,
+    brushStyle,
+    brushWidth: clampBrushWidth(currentParams.brushWidth ?? activePenPreset?.brushWidth ?? 36),
+    pressureSensitivity: currentParams.pressureSensitivity ?? activePenPreset?.pressureSensitivity ?? clean.pressureSensitivity,
+    pressureCurve: currentParams.pressureCurve || activePenPreset?.pressureCurve || clean.pressureCurve,
+    autoSmoothBrush: currentParams.autoSmoothBrush ?? activePenPreset?.autoSmoothBrush ?? clean.autoSmoothBrush,
+    smoothStrength: currentParams.smoothStrength ?? activePenPreset?.smoothStrength ?? clean.smoothStrength,
+    smoothPreserveCorners: currentParams.smoothPreserveCorners ?? activePenPreset?.smoothPreserveCorners ?? clean.smoothPreserveCorners,
+    autoUnionBrush: currentParams.autoUnionBrush ?? activePenPreset?.autoUnionBrush ?? clean.autoUnionBrush,
+    smoothingIntensity: currentParams.smoothingIntensity ?? activePenPreset?.smoothingIntensity ?? clean.smoothingIntensity,
+    taperStartLength: currentParams.taperStartLength ?? activePenPreset?.taperStartLength ?? clean.taperStartLength,
+    taperEndLength: currentParams.taperEndLength ?? activePenPreset?.taperEndLength ?? clean.taperEndLength,
+    taperStartWidth: currentParams.taperStartWidth ?? activePenPreset?.taperStartWidth ?? clean.taperStartWidth,
+    taperEndWidth: currentParams.taperEndWidth ?? activePenPreset?.taperEndWidth ?? clean.taperEndWidth,
+    taperStartOpacity: currentParams.taperStartOpacity ?? activePenPreset?.taperStartOpacity ?? clean.taperStartOpacity,
+    taperEndOpacity: currentParams.taperEndOpacity ?? activePenPreset?.taperEndOpacity ?? clean.taperEndOpacity,
+    taperStartTime: currentParams.taperStartTime ?? activePenPreset?.taperStartTime ?? clean.taperStartTime,
+    taperEndTime: currentParams.taperEndTime ?? activePenPreset?.taperEndTime ?? clean.taperEndTime,
+    forceTaper: currentParams.forceTaper ?? activePenPreset?.forceTaper ?? clean.forceTaper,
+    forceTaperEnd: currentParams.forceTaperEnd ?? activePenPreset?.forceTaperEnd ?? clean.forceTaperEnd,
+    taperTipShape: currentParams.taperTipShape ?? activePenPreset?.taperTipShape ?? clean.taperTipShape,
+    taperCurve: currentParams.taperCurve ?? activePenPreset?.taperCurve ?? clean.taperCurve,
+    nibAngle: currentParams.nibAngle ?? activePenPreset?.nibAngle ?? clean.nibAngle,
+    nibAspectRatio: currentParams.nibAspectRatio ?? activePenPreset?.nibAspectRatio ?? clean.nibAspectRatio,
+    nibFollowDirection: currentParams.nibFollowDirection ?? activePenPreset?.nibFollowDirection ?? clean.nibFollowDirection,
+    nibSpacing: currentParams.nibSpacing ?? activePenPreset?.nibSpacing ?? clean.nibSpacing,
+    constantWidth: currentParams.constantWidth ?? activePenPreset?.constantWidth ?? clean.constantWidth,
+    antiAlias: currentParams.antiAlias ?? activePenPreset?.antiAlias ?? clean.antiAlias,
+    lineCap: currentParams.lineCap ?? activePenPreset?.lineCap ?? clean.lineCap,
+    lineJoin: currentParams.lineJoin ?? activePenPreset?.lineJoin ?? clean.lineJoin,
+    doubleLineGap: currentParams.doubleLineGap ?? activePenPreset?.doubleLineGap ?? getStyleDefaultLineGap(brushStyle),
+    dottedSpacing: currentParams.dottedSpacing ?? activePenPreset?.dottedSpacing ?? getStyleDefaultDottedSpacing(brushStyle),
+    minWidth: currentParams.minWidth ?? activePenPreset?.minWidth ?? clean.minWidth,
+    maxWidth: currentParams.maxWidth ?? activePenPreset?.maxWidth ?? clean.maxWidth,
+    jitterPosition: currentParams.jitterPosition ?? activePenPreset?.jitterPosition ?? clean.jitterPosition,
+    jitterConstrainPerp: currentParams.jitterConstrainPerp ?? activePenPreset?.jitterConstrainPerp ?? clean.jitterConstrainPerp,
+    jitterSize: currentParams.jitterSize ?? activePenPreset?.jitterSize ?? clean.jitterSize,
+    jitterOpacity: currentParams.jitterOpacity ?? activePenPreset?.jitterOpacity ?? clean.jitterOpacity,
+    jitterAngle: currentParams.jitterAngle ?? activePenPreset?.jitterAngle ?? clean.jitterAngle,
+    jitterSpacing: currentParams.jitterSpacing ?? activePenPreset?.jitterSpacing ?? clean.jitterSpacing,
+    speedWidthFactor: currentParams.speedWidthFactor ?? activePenPreset?.speedWidthFactor ?? clean.speedWidthFactor,
+    speedOpacityFactor: currentParams.speedOpacityFactor ?? activePenPreset?.speedOpacityFactor ?? clean.speedOpacityFactor,
+    speedFeatherFactor: currentParams.speedFeatherFactor ?? activePenPreset?.speedFeatherFactor ?? clean.speedFeatherFactor,
+    pressureWidthFactor: currentParams.pressureWidthFactor ?? activePenPreset?.pressureWidthFactor ?? clean.pressureWidthFactor,
+    pressureOpacityFactor: currentParams.pressureOpacityFactor ?? activePenPreset?.pressureOpacityFactor ?? clean.pressureOpacityFactor,
+    pressureFeatherFactor: currentParams.pressureFeatherFactor ?? activePenPreset?.pressureFeatherFactor ?? clean.pressureFeatherFactor,
+    brushFlex: currentParams.brushFlex ?? activePenPreset?.brushFlex ?? clean.brushFlex,
+    stabilizationMethod: currentParams.stabilizationMethod ?? activePenPreset?.stabilizationMethod ?? clean.stabilizationMethod,
+    speedStabilization: currentParams.speedStabilization ?? activePenPreset?.speedStabilization ?? clean.speedStabilization,
+    legacyStabilization: currentParams.legacyStabilization ?? activePenPreset?.legacyStabilization ?? clean.legacyStabilization,
+    inkBleed: currentParams.inkBleed ?? activePenPreset?.inkBleed ?? clean.inkBleed,
+    axisSlant: currentParams.axisSlant ?? activePenPreset?.axisSlant ?? clean.axisSlant,
+    edgeRoughness: currentParams.edgeRoughness ?? activePenPreset?.edgeRoughness ?? clean.edgeRoughness,
+    tipSharpness: currentParams.tipSharpness ?? activePenPreset?.tipSharpness ?? clean.tipSharpness,
+    pressureGamma: currentParams.pressureGamma ?? activePenPreset?.pressureGamma ?? clean.pressureGamma,
+    inkPooling: currentParams.inkPooling ?? activePenPreset?.inkPooling ?? clean.inkPooling,
+    roughnessScale: currentParams.roughnessScale ?? activePenPreset?.roughnessScale ?? clean.roughnessScale,
+  };
+}
+
 export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
   isOpen,
   onClose,
@@ -131,137 +208,21 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
   const toastTimerRef = useRef<number | null>(null);
 
   // Active Working Preset State
-  const [workingPreset, setWorkingPreset] = useState<UserPenPreset>(() => {
-    return {
-      id: `custom-pen-${Date.now()}`,
-      name: 'デジタルペン',
-      isCustom: true,
-      brushStyle: currentParams.brushStyle || 'brush',
-      brushWidth: currentParams.brushWidth || 36,
-      pressureSensitivity: currentParams.pressureSensitivity || 'high',
-      pressureCurve: currentParams.pressureCurve || DEFAULT_PRESSURE_CURVES.soft,
-      autoSmoothBrush: currentParams.autoSmoothBrush ?? true,
-      smoothStrength: currentParams.smoothStrength || 'standard',
-      smoothPreserveCorners: currentParams.smoothPreserveCorners ?? true,
-      autoUnionBrush: currentParams.autoUnionBrush ?? true,
-      smoothingIntensity: currentParams.smoothingIntensity ?? 55,
-      taperStartLength: currentParams.taperStartLength ?? 0,
-      taperEndLength: currentParams.taperEndLength ?? 0,
-      taperStartWidth: currentParams.taperStartWidth ?? 100,
-      taperEndWidth: currentParams.taperEndWidth ?? 100,
-      taperStartOpacity: currentParams.taperStartOpacity ?? 100,
-      taperEndOpacity: currentParams.taperEndOpacity ?? 100,
-      taperStartTime: currentParams.taperStartTime ?? 100,
-      taperEndTime: currentParams.taperEndTime ?? 100,
-      forceTaper: currentParams.forceTaper ?? false,
-      forceTaperEnd: currentParams.forceTaperEnd ?? false,
-      taperTipShape: currentParams.taperTipShape || 'round',
-      nibAngle: currentParams.nibAngle ?? 0,
-      nibAspectRatio: currentParams.nibAspectRatio ?? 0,
-      nibFollowDirection: currentParams.nibFollowDirection ?? false,
-      nibSpacing: currentParams.nibSpacing ?? 1,
-      constantWidth: currentParams.constantWidth ?? false,
-      antiAlias: currentParams.antiAlias ?? true,
-      jitterPosition: currentParams.jitterPosition ?? 0,
-      jitterConstrainPerp: currentParams.jitterConstrainPerp ?? true,
-      jitterSize: currentParams.jitterSize ?? 0,
-      jitterOpacity: currentParams.jitterOpacity ?? 0,
-      jitterAngle: currentParams.jitterAngle ?? 0,
-      jitterSpacing: currentParams.jitterSpacing ?? 0,
-      speedWidthFactor: currentParams.speedWidthFactor ?? 0,
-      speedOpacityFactor: currentParams.speedOpacityFactor ?? 0,
-      speedFeatherFactor: currentParams.speedFeatherFactor ?? 0,
-      pressureWidthFactor: currentParams.pressureWidthFactor ?? 0,
-      pressureOpacityFactor: currentParams.pressureOpacityFactor ?? 0,
-      pressureFeatherFactor: currentParams.pressureFeatherFactor ?? 0,
-      stabilizationMethod: currentParams.stabilizationMethod || 'pre',
-      speedStabilization: currentParams.speedStabilization ?? 0,
-      legacyStabilization: currentParams.legacyStabilization ?? false,
-      inkBleed: currentParams.inkBleed ?? 0,
-      axisSlant: currentParams.axisSlant ?? 0,
-      edgeRoughness: currentParams.edgeRoughness ?? 0,
-      tipSharpness: currentParams.tipSharpness ?? 0,
-      pressureGamma: currentParams.pressureGamma ?? 1.0,
-      minWidth: currentParams.minWidth ?? 0,
-      maxWidth: currentParams.maxWidth ?? 0,
-      taperCurve: currentParams.taperCurve ?? 'linear',
-      lineCap: currentParams.lineCap ?? 'round',
-      lineJoin: currentParams.lineJoin ?? 'miter',
-      doubleLineGap: currentParams.doubleLineGap ?? getStyleDefaultLineGap(currentParams.brushStyle ?? 'brush'),
-      dottedSpacing: currentParams.dottedSpacing ?? getStyleDefaultDottedSpacing(currentParams.brushStyle ?? 'brush'),
-      brushFlex: currentParams.brushFlex ?? 0,
-      inkPooling: currentParams.inkPooling ?? 0,
-      roughnessScale: currentParams.roughnessScale ?? 50,
-    };
-  });
+  const [workingPreset, setWorkingPreset] = useState<UserPenPreset>(() =>
+    buildWorkingPresetFromProps(currentParams, activePenPreset)
+  );
 
   const prevIsOpenRef = useRef(false);
 
   useEffect(() => {
     if (isOpen && !prevIsOpenRef.current) {
-      const clean = createCleanDefaultPreset();
-      setWorkingPreset((prev) => ({
-        ...prev,
-        brushStyle: currentParams.brushStyle ?? clean.brushStyle,
-        brushWidth: clampBrushWidth(currentParams.brushWidth),
-        pressureSensitivity: currentParams.pressureSensitivity ?? clean.pressureSensitivity,
-        pressureCurve: currentParams.pressureCurve || clean.pressureCurve,
-        autoSmoothBrush: currentParams.autoSmoothBrush ?? clean.autoSmoothBrush,
-        smoothStrength: currentParams.smoothStrength ?? clean.smoothStrength,
-        smoothPreserveCorners: currentParams.smoothPreserveCorners ?? clean.smoothPreserveCorners,
-        autoUnionBrush: currentParams.autoUnionBrush ?? clean.autoUnionBrush,
-        smoothingIntensity: currentParams.smoothingIntensity ?? clean.smoothingIntensity,
-        taperStartLength: currentParams.taperStartLength ?? clean.taperStartLength,
-        taperEndLength: currentParams.taperEndLength ?? clean.taperEndLength,
-        taperStartWidth: currentParams.taperStartWidth ?? clean.taperStartWidth,
-        taperEndWidth: currentParams.taperEndWidth ?? clean.taperEndWidth,
-        taperStartOpacity: currentParams.taperStartOpacity ?? clean.taperStartOpacity,
-        taperEndOpacity: currentParams.taperEndOpacity ?? clean.taperEndOpacity,
-        taperStartTime: currentParams.taperStartTime ?? clean.taperStartTime,
-        taperEndTime: currentParams.taperEndTime ?? clean.taperEndTime,
-        forceTaper: currentParams.forceTaper ?? clean.forceTaper,
-        forceTaperEnd: currentParams.forceTaperEnd ?? clean.forceTaperEnd,
-        taperTipShape: currentParams.taperTipShape ?? clean.taperTipShape,
-        taperCurve: currentParams.taperCurve ?? clean.taperCurve,
-        nibAngle: currentParams.nibAngle ?? clean.nibAngle,
-        nibAspectRatio: currentParams.nibAspectRatio ?? clean.nibAspectRatio,
-        nibFollowDirection: currentParams.nibFollowDirection ?? clean.nibFollowDirection,
-        nibSpacing: currentParams.nibSpacing ?? clean.nibSpacing,
-        constantWidth: currentParams.constantWidth ?? clean.constantWidth,
-        antiAlias: currentParams.antiAlias ?? clean.antiAlias,
-        lineCap: currentParams.lineCap ?? clean.lineCap,
-        lineJoin: currentParams.lineJoin ?? clean.lineJoin,
-        doubleLineGap: currentParams.doubleLineGap ?? getStyleDefaultLineGap(currentParams.brushStyle ?? clean.brushStyle),
-        dottedSpacing: currentParams.dottedSpacing ?? getStyleDefaultDottedSpacing(currentParams.brushStyle ?? clean.brushStyle),
-        minWidth: currentParams.minWidth ?? clean.minWidth,
-        maxWidth: currentParams.maxWidth ?? clean.maxWidth,
-        jitterPosition: currentParams.jitterPosition ?? clean.jitterPosition,
-        jitterConstrainPerp: currentParams.jitterConstrainPerp ?? clean.jitterConstrainPerp,
-        jitterSize: currentParams.jitterSize ?? clean.jitterSize,
-        jitterOpacity: currentParams.jitterOpacity ?? clean.jitterOpacity,
-        jitterAngle: currentParams.jitterAngle ?? clean.jitterAngle,
-        jitterSpacing: currentParams.jitterSpacing ?? clean.jitterSpacing,
-        speedWidthFactor: currentParams.speedWidthFactor ?? clean.speedWidthFactor,
-        speedOpacityFactor: currentParams.speedOpacityFactor ?? clean.speedOpacityFactor,
-        speedFeatherFactor: currentParams.speedFeatherFactor ?? clean.speedFeatherFactor,
-        pressureWidthFactor: currentParams.pressureWidthFactor ?? clean.pressureWidthFactor,
-        pressureOpacityFactor: currentParams.pressureOpacityFactor ?? clean.pressureOpacityFactor,
-        pressureFeatherFactor: currentParams.pressureFeatherFactor ?? clean.pressureFeatherFactor,
-        brushFlex: currentParams.brushFlex ?? clean.brushFlex,
-        stabilizationMethod: currentParams.stabilizationMethod ?? clean.stabilizationMethod,
-        speedStabilization: currentParams.speedStabilization ?? clean.speedStabilization,
-        legacyStabilization: currentParams.legacyStabilization ?? clean.legacyStabilization,
-        inkBleed: currentParams.inkBleed ?? clean.inkBleed,
-        axisSlant: currentParams.axisSlant ?? clean.axisSlant,
-        edgeRoughness: currentParams.edgeRoughness ?? clean.edgeRoughness,
-        tipSharpness: currentParams.tipSharpness ?? clean.tipSharpness,
-        pressureGamma: currentParams.pressureGamma ?? clean.pressureGamma,
-        inkPooling: currentParams.inkPooling ?? clean.inkPooling,
-        roughnessScale: currentParams.roughnessScale ?? clean.roughnessScale,
-      }));
+      const nextPreset = buildWorkingPresetFromProps(currentParams, activePenPreset);
+      setWorkingPreset(nextPreset);
+      setRenameInput(nextPreset.name);
+      setIsRenaming(false);
     }
     prevIsOpenRef.current = isOpen;
-  }, [isOpen, currentParams]);
+  }, [isOpen, currentParams, activePenPreset]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -303,13 +264,21 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
     if (!isOpen || !isTopModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      const isTextField =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT' ||
+        Boolean(target?.isContentEditable);
       if (e.key === 'Escape') {
-        e.preventDefault();
         if (pendingDeletePreset) {
+          e.preventDefault();
           setPendingDeletePreset(null);
         } else if (isRenaming) {
+          e.preventDefault();
           setIsRenaming(false);
-        } else {
+        } else if (!isTextField) {
+          e.preventDefault();
           onClose();
         }
       }
@@ -451,14 +420,22 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
     a.href = url;
     a.download = `font_pen_presets_${Date.now()}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast('プリセットをJSONファイルとして保存しました');
   };
 
   const handleImportPresets = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    if (file.size > MAX_PEN_PRESET_IMPORT_BYTES) {
+      showToast('ファイルサイズが大きすぎます（最大 10MB まで）');
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => {
+      showToast('JSONファイルの読み込みに失敗しました');
+    };
     reader.onload = (event) => {
       try {
         const parsed = JSON.parse(event.target?.result as string);
@@ -491,7 +468,6 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
       }
     };
     reader.readAsText(file);
-    e.target.value = '';
   };
 
   const applyRename = (rawName: string) => {
@@ -525,13 +501,13 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="ブラシ・ペン設定"
-      className="fixed inset-0 z-[60] flex flex-col sm:items-center sm:justify-center bg-black/75 anim-fade select-none p-0 sm:p-4"
+      className="fixed inset-0 z-[60] flex flex-col sm:items-center sm:justify-center bg-black/75 select-none p-0 sm:p-4"
     >
       <div
         className={`relative flex flex-col min-h-0 overflow-hidden ${themeClasses.modalBg} ${themeClasses.textPrimary} ${
           isFullscreen
-            ? 'w-screen h-[100dvh] rounded-none border-none shadow-none'
-            : `w-full ${showPresetDrawer ? 'sm:max-w-5xl xl:max-w-7xl' : 'sm:max-w-4xl xl:max-w-6xl'} h-[100dvh] sm:h-[88vh] sm:max-h-[92vh] rounded-none sm:rounded-2xl border-0 sm:border ${themeClasses.border} shadow-none sm:shadow-2xl`
+            ? 'w-screen h-[100dvh] rounded-none border-none'
+            : `w-full ${showPresetDrawer ? 'sm:max-w-5xl xl:max-w-7xl' : 'sm:max-w-4xl xl:max-w-6xl'} h-[100dvh] sm:h-[88vh] sm:max-h-[92vh] rounded-none sm:rounded-2xl border-0 sm:border ${themeClasses.border}`
         }`}
       >
         {/* Header */}
@@ -544,7 +520,7 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
               title="プリセット一覧を開く"
             >
               <span className="text-xs font-bold">ブラシ ({presets.length})</span>
-              <ChevronRight className={`w-3.5 h-3.5 transition-transform ${showPresetDrawer ? 'rotate-90' : ''}`} />
+              <ChevronRight className={`w-3.5 h-3.5 ${showPresetDrawer ? 'rotate-90' : ''}`} />
             </button>
 
             <div className={`h-4 border-l shrink-0 ${themeClasses.border}`} />
@@ -559,7 +535,7 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
                   className={`px-2 py-0.5 text-xs border rounded-md font-bold focus:outline-none min-w-0 max-w-[140px] sm:max-w-none ${themeClasses.cardBg} ${themeClasses.textPrimary} ${themeClasses.accentBorder}`}
                   autoFocus
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                       applyRename(renameInput);
                     }
                   }}
@@ -856,7 +832,7 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
               role="alertdialog"
               aria-modal="true"
               aria-label="プリセットの削除確認"
-              className={`w-full max-w-xs rounded-xl border p-4 shadow-2xl ${themeClasses.modalBg} ${themeClasses.border}`}
+              className={`w-full max-w-xs rounded-xl border p-4 ${themeClasses.modalBg} ${themeClasses.border}`}
             >
               <div className={`text-sm font-bold ${themeClasses.textPrimary}`}>プリセットを削除しますか？</div>
               <p className={`mt-1 text-xs ${themeClasses.textMuted}`}>

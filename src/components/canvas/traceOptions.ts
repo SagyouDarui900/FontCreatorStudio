@@ -35,5 +35,16 @@ export function clampTraceScale(value: number): number {
   return Math.min(TRACE_SCALE_MAX, Math.max(TRACE_SCALE_MIN, value));
 }
 
+export function normalizeTraceRotation(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const mod = (((value + 180) % 360) + 360) % 360;
+  let wrapped = mod - 180;
+  if (wrapped === -180 && value > 0) {
+    wrapped = 180;
+  }
+  const rounded = Math.round(wrapped * 100) / 100;
+  return rounded === 0 ? 0 : rounded;
+}
+
 /** Trace opacity default, shared by the modal and the reference layer. */
 export const TRACE_DEFAULT_OPACITY = 0.18;

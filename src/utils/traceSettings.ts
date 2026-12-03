@@ -1,5 +1,10 @@
 import { StoredTraceSettings, TraceSettings } from '../types';
-import { TRACE_DEFAULT_OPACITY, TRACE_SCALE_MAX, TRACE_SCALE_MIN } from '../components/canvas/traceOptions';
+import {
+  TRACE_DEFAULT_OPACITY,
+  TRACE_SCALE_MAX,
+  TRACE_SCALE_MIN,
+  normalizeTraceRotation,
+} from '../components/canvas/traceOptions';
 
 /**
  * Trace settings persistence.
@@ -30,14 +35,14 @@ export function sanitizeStoredTraceSettings(raw: unknown): StoredTraceSettings |
   return {
     enabled: typeof s.enabled === 'boolean' ? s.enabled : true,
     type: s.type === 'image' ? 'image' : 'char',
-    text: typeof s.text === 'string' ? s.text.slice(0, 1) : '',
+    text: typeof s.text === 'string' ? (Array.from(s.text)[0] ?? '') : '',
     fontFamily: typeof s.fontFamily === 'string' ? s.fontFamily : "'Noto Sans JP', sans-serif",
     fontSize: clampedNumber(s.fontSize, 1000, 200, 2000),
     opacity: clampedNumber(s.opacity, TRACE_DEFAULT_OPACITY, 0, 1),
     scale: clampedNumber(s.scale, 1, TRACE_SCALE_MIN, TRACE_SCALE_MAX),
     offsetX: finiteNumber(s.offsetX, 0),
     offsetY: finiteNumber(s.offsetY, 0),
-    rotation: finiteNumber(s.rotation, 0),
+    rotation: normalizeTraceRotation(finiteNumber(s.rotation, 0)),
     contrast: clampedNumber(s.contrast, 1, 0.5, 3),
     brightness: clampedNumber(s.brightness, 1, 0.5, 2),
     grayscale: Boolean(s.grayscale),

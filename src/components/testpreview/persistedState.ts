@@ -17,6 +17,7 @@ export interface TestPreviewPersistedState {
   autoBalanceMargins: boolean;
   fontScaleMultiplier: number;
   isWaterfall: boolean;
+  isShapedText: boolean;
   selectedCharInfo: {
     char: string;
     unicode: number;
@@ -54,6 +55,7 @@ export function createDefaultTestPreviewPersistedState(): TestPreviewPersistedSt
     autoBalanceMargins: false,
     fontScaleMultiplier: 1.0,
     isWaterfall: false,
+    isShapedText: false,
     selectedCharInfo: null,
     adjustDx: 0,
     adjustDy: 0,

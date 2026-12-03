@@ -9,19 +9,42 @@ import {
   synthesizeDakutenContours,
 } from '../../utils/dakutenHelper';
 import { batchGenerateSmallKana } from '../../utils/kanaHelper';
+import { isGlyphCompleted, resolveSourceContours } from '../../utils/glyphCompletion';
 import {
   SmallKanaOptions,
   contoursToSvgPath,
   createSmallKanaContours,
+  getContoursBoundingBox,
   normalizeGlyphContoursWinding,
 } from '../../utils/path';
 import {
+  DakutenPreviewMeta,
   DakutenSourceItem,
+  GlyphSynthesisPersistedState,
   KanaScope,
+  SmallKanaPreviewMeta,
   SmallKanaSourceItem,
   SynthesisTab,
 } from './types';
 import { useIsTopModal } from '../modals/ModalStackFrame';
+
+export const DEFAULT_SYNTHESIS_PERSISTED_STATE: GlyphSynthesisPersistedState = {
+  activeTab: 'dakuten',
+  dakuScope: 'all',
+  dakuStyle: 'standard',
+  handakuStyle: 'standard',
+  dakuOffsetX: 0,
+  dakuOffsetY: 0,
+  dakuScale: 1.0,
+  dakuOverwrite: false,
+  smallScope: 'all',
+  smallScale: 0.72,
+  smallPlacement: 'bottom-left',
+  smallOffsetX: 0,
+  smallOffsetY: 0,
+  smallWeightBoost: 4,
+  smallOverwrite: false,
+};
 
 interface UseGlyphSynthesisStateParams {
   isOpen: boolean;
@@ -30,25 +53,16 @@ interface UseGlyphSynthesisStateParams {
   setProject?: React.Dispatch<React.SetStateAction<FontProject>>;
   onUpdateProject?: (updater: (prev: FontProject) => FontProject) => void;
   commitHistory?: (targetUnicode?: number) => void;
-  /**
-   * Retained for API compatibility. Batch synthesis changes glyphs only,
-   * so it no longer registers a project-history entry (M5): the entry
-   * held a snapshot equal to the current config, and Undo picked it
-   * first, changing nothing.
-   */
+  commitBatchHistory?: (targetUnicodes: number[]) => void;
   commitProjectHistory?: () => void;
+  persistedState?: Partial<GlyphSynthesisPersistedState>;
+  onPersistedStateChange?: (next: GlyphSynthesisPersistedState) => void;
+  onMetricsChanged?: (reason: string) => void;
   showToast?: (message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
   onShowToast?: (message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
 }
 
 const noopUpdateProject = (_updater: (prev: FontProject) => FontProject): void => {};
-
-/** A source glyph counts as drawn when it has contours, or pixel data with filled dots. */
-const hasDrawnGlyph = (glyph: FontProject['glyphs'][number] | undefined): boolean => {
-  if (!glyph) return false;
-  if (glyph.contours && glyph.contours.length > 0) return true;
-  return Boolean(glyph.pixelData?.data?.some((d) => d !== 0));
-};
 
 const matchesKanaScope = (code: number, scope: KanaScope): boolean => {
   if (scope === 'hiragana') return code >= 0x3041 && code <= 0x3096;
@@ -63,33 +77,106 @@ export function useGlyphSynthesisState({
   setProject,
   onUpdateProject,
   commitHistory,
+  commitBatchHistory,
+  persistedState,
+  onPersistedStateChange,
+  onMetricsChanged,
   showToast,
   onShowToast,
 }: UseGlyphSynthesisStateParams) {
-  const [activeTab, setActiveTab] = useState<SynthesisTab>('dakuten');
+  const hasPersistence = Boolean(persistedState || onPersistedStateChange);
+
+  const [activeTab, setActiveTab] = useState<SynthesisTab>(
+    persistedState?.activeTab ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.activeTab
+  );
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isExecuting, setIsExecuting] = useState<boolean>(false);
 
   // Dakuten State
-  const [dakuScope, setDakuScope] = useState<KanaScope>('all');
-  const [dakuStyle, setDakuStyle] = useState<DakutenStyle>('standard');
-  const [handakuStyle, setHandakuStyle] = useState<HandakutenStyle>('standard');
-  const [dakuOffsetX, setDakuOffsetX] = useState<number>(0);
-  const [dakuOffsetY, setDakuOffsetY] = useState<number>(0);
-  const [dakuScale, setDakuScale] = useState<number>(1.0);
-  const [dakuOverwrite, setDakuOverwrite] = useState<boolean>(false);
+  const [dakuScope, setDakuScope] = useState<KanaScope>(
+    persistedState?.dakuScope ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.dakuScope
+  );
+  const [dakuStyle, setDakuStyle] = useState<DakutenStyle>(
+    persistedState?.dakuStyle ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.dakuStyle
+  );
+  const [handakuStyle, setHandakuStyle] = useState<HandakutenStyle>(
+    persistedState?.handakuStyle ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.handakuStyle
+  );
+  const [dakuOffsetX, setDakuOffsetX] = useState<number>(
+    persistedState?.dakuOffsetX ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.dakuOffsetX
+  );
+  const [dakuOffsetY, setDakuOffsetY] = useState<number>(
+    persistedState?.dakuOffsetY ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.dakuOffsetY
+  );
+  const [dakuScale, setDakuScale] = useState<number>(
+    persistedState?.dakuScale ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.dakuScale
+  );
+  const [dakuOverwrite, setDakuOverwrite] = useState<boolean>(
+    persistedState?.dakuOverwrite ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.dakuOverwrite
+  );
   const [dakuPreviewChar, setDakuPreviewChar] = useState<string>('か');
   const [dakuPreviewKind, setDakuPreviewKind] = useState<'daku' | 'handaku'>('daku');
 
   // Small Kana State
-  const [smallScope, setSmallScope] = useState<KanaScope>('all');
-  const [smallScale, setSmallScale] = useState<number>(0.72);
-  const [smallPlacement, setSmallPlacement] = useState<SmallKanaOptions['placement']>('bottom-left');
-  const [smallOffsetX, setSmallOffsetX] = useState<number>(0);
-  const [smallOffsetY, setSmallOffsetY] = useState<number>(0);
-  const [smallWeightBoost, setSmallWeightBoost] = useState<number>(4);
-  const [smallOverwrite, setSmallOverwrite] = useState<boolean>(false);
+  const [smallScope, setSmallScope] = useState<KanaScope>(
+    persistedState?.smallScope ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.smallScope
+  );
+  const [smallScale, setSmallScale] = useState<number>(
+    persistedState?.smallScale ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.smallScale
+  );
+  const [smallPlacement, setSmallPlacement] = useState<SmallKanaOptions['placement']>(
+    persistedState?.smallPlacement ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.smallPlacement
+  );
+  const [smallOffsetX, setSmallOffsetX] = useState<number>(
+    persistedState?.smallOffsetX ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.smallOffsetX
+  );
+  const [smallOffsetY, setSmallOffsetY] = useState<number>(
+    persistedState?.smallOffsetY ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.smallOffsetY
+  );
+  const [smallWeightBoost, setSmallWeightBoost] = useState<number>(
+    persistedState?.smallWeightBoost ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.smallWeightBoost
+  );
+  const [smallOverwrite, setSmallOverwrite] = useState<boolean>(
+    persistedState?.smallOverwrite ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.smallOverwrite
+  );
   const [smallPreviewChar, setSmallPreviewChar] = useState<string>('つ');
+
+  useEffect(() => {
+    onPersistedStateChange?.({
+      activeTab,
+      dakuScope,
+      dakuStyle,
+      handakuStyle,
+      dakuOffsetX,
+      dakuOffsetY,
+      dakuScale,
+      dakuOverwrite,
+      smallScope,
+      smallScale,
+      smallPlacement: smallPlacement || 'bottom-left',
+      smallOffsetX,
+      smallOffsetY,
+      smallWeightBoost,
+      smallOverwrite,
+    });
+  }, [
+    onPersistedStateChange,
+    activeTab,
+    dakuScope,
+    dakuStyle,
+    handakuStyle,
+    dakuOffsetX,
+    dakuOffsetY,
+    dakuScale,
+    dakuOverwrite,
+    smallScope,
+    smallScale,
+    smallPlacement,
+    smallOffsetX,
+    smallOffsetY,
+    smallWeightBoost,
+    smallOverwrite,
+  ]);
 
   const updateProject = useMemo<(updater: (prev: FontProject) => FontProject) => void>(() => {
     if (onUpdateProject) return onUpdateProject;
@@ -144,7 +231,7 @@ export function useGlyphSynthesisState({
       .map(([char, info]) => {
         const code = char.codePointAt(0) || 0;
         const glyph = project.glyphs[code];
-        const hasContours = hasDrawnGlyph(glyph);
+        const hasContours = isGlyphCompleted(glyph);
         return {
           char,
           code,
@@ -161,7 +248,7 @@ export function useGlyphSynthesisState({
       .map(([char, pair]) => {
         const code = char.codePointAt(0) || 0;
         const glyph = project.glyphs[code];
-        const hasContours = hasDrawnGlyph(glyph);
+        const hasContours = isGlyphCompleted(glyph);
         return {
           char,
           code,
@@ -173,9 +260,6 @@ export function useGlyphSynthesisState({
       .filter((item) => matchesKanaScope(item.code, smallScope));
   }, [project.glyphs, smallScope]);
 
-  // Whether the preview character was picked by hand. A hand-picked
-  // character is kept when the scope changes; auto-selection only runs
-  // on first open or when nothing was picked by hand.
   const dakuPreviewManualRef = useRef(false);
   const smallPreviewManualRef = useRef(false);
 
@@ -189,14 +273,12 @@ export function useGlyphSynthesisState({
     setSmallPreviewChar(char);
   }, []);
 
-  // Reset the session settings when isOpen toggles, so a previous
-  // session does not carry over when the modal stays mounted and only
-  // isOpen changes (closing normally unmounts the modal, but this does
-  // not depend on that).
+  // Only reset on isOpen toggle when standalone (no persistedState prop supplied)
   const prevOpenForResetRef = useRef(isOpen);
   useEffect(() => {
     if (prevOpenForResetRef.current === isOpen) return;
     prevOpenForResetRef.current = isOpen;
+    if (hasPersistence) return;
     setActiveTab('dakuten');
     setDakuScope('all');
     setDakuStyle('standard');
@@ -217,9 +299,8 @@ export function useGlyphSynthesisState({
     setSmallPreviewChar('つ');
     dakuPreviewManualRef.current = false;
     smallPreviewManualRef.current = false;
-  }, [isOpen]);
+  }, [isOpen, hasPersistence]);
 
-  // Only auto-pick a drawn preview glyph on modal open or scope change (never override manual clicks)
   const prevOpenRef = useRef(false);
 
   useEffect(() => {
@@ -266,7 +347,6 @@ export function useGlyphSynthesisState({
     smallPreviewChar,
   ]);
 
-  // Keep preview mark kind valid for the selected character
   useEffect(() => {
     const info = DAKUTEN_MAPPINGS[dakuPreviewChar];
     if (!info) return;
@@ -277,7 +357,6 @@ export function useGlyphSynthesisState({
     }
   }, [dakuPreviewChar, dakuPreviewKind]);
 
-  // When switching dakuten/handakuten styles, auto-switch preview so user sees immediate feedback
   const handleSelectDakuStyle = useCallback((style: DakutenStyle) => {
     setDakuStyle(style);
     setDakuPreviewKind('daku');
@@ -301,21 +380,48 @@ export function useGlyphSynthesisState({
     [availableDakutenSources, dakuPreviewChar]
   );
 
-  const unitsPerEm = project.metadata?.unitsPerEm && project.metadata.unitsPerEm > 0
-    ? project.metadata.unitsPerEm
-    : 1000;
+  const unitsPerEm =
+    project.metadata?.unitsPerEm && project.metadata.unitsPerEm > 0
+      ? project.metadata.unitsPerEm
+      : 1000;
 
-  const dakutenPreviewSvgPath = useMemo(() => {
+  const { dakutenPreviewSvgPath, dakutenPreviewMeta } = useMemo<{
+    dakutenPreviewSvgPath: string;
+    dakutenPreviewMeta: DakutenPreviewMeta | null;
+  }>(() => {
     const code = dakuPreviewChar.codePointAt(0);
-    if (!code) return '';
+    if (!code) return { dakutenPreviewSvgPath: '', dakutenPreviewMeta: null };
     const glyph = project.glyphs[code];
-    const baseContours = glyph?.contours || [];
-    if (baseContours.length === 0) return '';
+    const baseContours = glyph
+      ? resolveSourceContours(
+          glyph,
+          unitsPerEm,
+          project.metadata?.ascender,
+          project.metadata?.descender,
+          project.pixelFontSettings
+        )
+      : [];
+    if (baseContours.length === 0) return { dakutenPreviewSvgPath: '', dakutenPreviewMeta: null };
 
     const info = DAKUTEN_MAPPINGS[dakuPreviewChar];
     const isHandaku = Boolean(
       info?.handaku && (dakuPreviewKind === 'handaku' || !info?.daku)
     );
+    const targetChar = isHandaku ? info?.handaku : info?.daku;
+    const targetCode = targetChar?.codePointAt(0);
+    const existingTarget = targetCode ? project.glyphs[targetCode] : undefined;
+
+    const standaloneCode = isHandaku ? 0x309c : 0x309b;
+    const standaloneGlyph = project.glyphs[standaloneCode];
+    const standaloneAccent = standaloneGlyph
+      ? resolveSourceContours(
+          standaloneGlyph,
+          unitsPerEm,
+          project.metadata?.ascender,
+          project.metadata?.descender,
+          project.pixelFontSettings
+        )
+      : [];
 
     const synthesized = synthesizeDakutenContours(baseContours, isHandaku, {
       offsetX: dakuOffsetX,
@@ -324,14 +430,39 @@ export function useGlyphSynthesisState({
       dakuStyle,
       handakuStyle,
       unitsPerEm,
+      standaloneAccentContours: standaloneAccent.length > 0 ? standaloneAccent : undefined,
     });
-    // synthesizeDakutenContours already normalizes the winding, so no
-    // second normalization pass is needed here.
-    return contoursToSvgPath(synthesized);
+
+    const combinedBbox = getContoursBoundingBox(synthesized);
+    const lsb = Math.max(0, Math.round(combinedBbox.minX));
+    const baseAdvance = glyph?.advanceWidth || existingTarget?.advanceWidth || unitsPerEm;
+    const rightMargin = Math.max(0, Math.min(lsb, Math.round(unitsPerEm * 0.05)));
+    const previewAdvance = Math.max(baseAdvance, Math.round(combinedBbox.maxX + rightMargin));
+
+    const overflowsUpm =
+      combinedBbox.minX < 0 ||
+      combinedBbox.maxX > unitsPerEm ||
+      combinedBbox.minY < 0 ||
+      combinedBbox.maxY > unitsPerEm;
+
+    return {
+      dakutenPreviewSvgPath: contoursToSvgPath(synthesized),
+      dakutenPreviewMeta: {
+        overflowsUpm,
+        advanceWidened: previewAdvance > baseAdvance,
+        baseAdvance,
+        previewAdvance,
+        lsb,
+        maxX: Math.round(combinedBbox.maxX),
+      },
+    };
   }, [
     dakuPreviewChar,
     dakuPreviewKind,
     project.glyphs,
+    project.metadata?.ascender,
+    project.metadata?.descender,
+    project.pixelFontSettings,
     unitsPerEm,
     dakuOffsetX,
     dakuOffsetY,
@@ -340,12 +471,27 @@ export function useGlyphSynthesisState({
     handakuStyle,
   ]);
 
-  const smallKanaPreviewPaths = useMemo(() => {
+  const { smallKanaPreviewPaths, smallKanaPreviewMeta } = useMemo<{
+    smallKanaPreviewPaths: { basePath: string; smallPath: string };
+    smallKanaPreviewMeta: SmallKanaPreviewMeta | null;
+  }>(() => {
     const code = smallPreviewChar.codePointAt(0);
-    if (!code) return { basePath: '', smallPath: '' };
+    if (!code) {
+      return { smallKanaPreviewPaths: { basePath: '', smallPath: '' }, smallKanaPreviewMeta: null };
+    }
     const glyph = project.glyphs[code];
-    const baseContours = glyph?.contours || [];
-    if (baseContours.length === 0) return { basePath: '', smallPath: '' };
+    const baseContours = glyph
+      ? resolveSourceContours(
+          glyph,
+          unitsPerEm,
+          project.metadata?.ascender,
+          project.metadata?.descender,
+          project.pixelFontSettings
+        )
+      : [];
+    if (baseContours.length === 0) {
+      return { smallKanaPreviewPaths: { basePath: '', smallPath: '' }, smallKanaPreviewMeta: null };
+    }
 
     const smallContours = createSmallKanaContours(baseContours, {
       scale: smallScale,
@@ -357,14 +503,31 @@ export function useGlyphSynthesisState({
       ascender: project.metadata?.ascender,
     });
 
+    const normalizedSmall = normalizeGlyphContoursWinding(smallContours);
+    const smallBbox = getContoursBoundingBox(normalizedSmall);
+    const overflowsUpm =
+      smallBbox.minX < 0 ||
+      smallBbox.maxX > unitsPerEm ||
+      smallBbox.minY < 0 ||
+      smallBbox.maxY > unitsPerEm;
+
     return {
-      basePath: contoursToSvgPath(normalizeGlyphContoursWinding(baseContours)),
-      smallPath: contoursToSvgPath(normalizeGlyphContoursWinding(smallContours)),
+      smallKanaPreviewPaths: {
+        basePath: contoursToSvgPath(normalizeGlyphContoursWinding(baseContours)),
+        smallPath: contoursToSvgPath(normalizedSmall),
+      },
+      smallKanaPreviewMeta: {
+        overflowsUpm,
+        maxX: Math.round(smallBbox.maxX),
+        maxY: Math.round(smallBbox.maxY),
+      },
     };
   }, [
     smallPreviewChar,
     project.glyphs,
     project.metadata?.ascender,
+    project.metadata?.descender,
+    project.pixelFontSettings,
     unitsPerEm,
     smallScale,
     smallPlacement,
@@ -383,7 +546,7 @@ export function useGlyphSynthesisState({
         if (!targetCode) continue;
         const existing = project.glyphs[targetCode];
         if (existing?.locked) continue;
-        const hasExisting = Boolean(existing?.contours && existing.contours.length > 0);
+        const hasExisting = isGlyphCompleted(existing);
         if (!hasExisting || dakuOverwrite) count++;
       }
     }
@@ -396,7 +559,7 @@ export function useGlyphSynthesisState({
       if (!item.hasContours) continue;
       const existing = project.glyphs[item.smallUnicode];
       if (existing?.locked) continue;
-      const hasExisting = Boolean(existing?.contours && existing.contours.length > 0);
+      const hasExisting = isGlyphCompleted(existing);
       if (!hasExisting || smallOverwrite) count++;
     }
     return count;
@@ -451,7 +614,7 @@ export function useGlyphSynthesisState({
             const target = project.glyphs[targetCode];
             if (target?.locked) {
               lockedCount++;
-            } else if (target?.contours && target.contours.length > 0 && !dakuOverwrite) {
+            } else if (isGlyphCompleted(target) && !dakuOverwrite) {
               existingCount++;
             }
           }
@@ -469,31 +632,33 @@ export function useGlyphSynthesisState({
         return;
       }
 
-      if (!commitHistory) {
+      const changedUnicodes = Object.entries(updatedGlyphs)
+        .filter(([key, glyph]) => project.glyphs[Number(key)] !== glyph)
+        .map(([key]) => Number(key));
+
+      if (commitBatchHistory) {
+        commitBatchHistory(changedUnicodes);
+      } else if (commitHistory) {
+        for (const u of changedUnicodes) {
+          commitHistory(u);
+        }
+      } else {
         console.warn(
           'GlyphSynthesis: commitHistory が渡されていないため、濁点の一括合成の Undo 履歴が登録されません'
         );
       }
-      // Register history for every generated glyph before applying, so
-      // each one can be undone individually.
-      for (const [key, glyph] of Object.entries(updatedGlyphs)) {
-        if (project.glyphs[Number(key)] !== glyph) {
-          commitHistory?.(Number(key));
-        }
-      }
-      // M5: no commitProjectHistory here: synthesis changes glyphs only,
-      // and a project entry would be undone first while changing nothing.
-      // Merge into the current glyphs instead of replacing them, so a
-      // second batch run in the same mount keeps the first run's results.
+
       updateProject((prev) => ({
         ...prev,
         glyphs: { ...prev.glyphs, ...updatedGlyphs },
         updatedAt: Date.now(),
       }));
 
+      onMetricsChanged?.('palt');
+
       notify(
         `濁音・半濁音 ${generatedCount} 文字を一括自動合成しました！${
-          commitHistory ? '' : '（履歴が利用できないため Undo できません）'
+          commitBatchHistory || commitHistory ? '' : '（履歴が利用できないため Undo できません）'
         }`,
         'success'
       );
@@ -511,6 +676,7 @@ export function useGlyphSynthesisState({
     if (succeeded) onClose();
   }, [
     availableDakutenSources,
+    commitBatchHistory,
     commitHistory,
     dakuOffsetX,
     dakuOffsetY,
@@ -522,6 +688,7 @@ export function useGlyphSynthesisState({
     isExecuting,
     notify,
     onClose,
+    onMetricsChanged,
     project.glyphs,
     project.metadata?.ascender,
     project.metadata?.descender,
@@ -559,7 +726,7 @@ export function useGlyphSynthesisState({
           const target = project.glyphs[item.smallUnicode];
           if (target?.locked) {
             lockedCount++;
-          } else if (target?.contours && target.contours.length > 0 && !smallOverwrite) {
+          } else if (isGlyphCompleted(target) && !smallOverwrite) {
             existingCount++;
           }
         }
@@ -576,31 +743,33 @@ export function useGlyphSynthesisState({
         return;
       }
 
-      if (!commitHistory) {
+      const changedUnicodes = Object.entries(updatedGlyphs)
+        .filter(([key, glyph]) => project.glyphs[Number(key)] !== glyph)
+        .map(([key]) => Number(key));
+
+      if (commitBatchHistory) {
+        commitBatchHistory(changedUnicodes);
+      } else if (commitHistory) {
+        for (const u of changedUnicodes) {
+          commitHistory(u);
+        }
+      } else {
         console.warn(
           'GlyphSynthesis: commitHistory が渡されていないため、小書き文字の一括生成の Undo 履歴が登録されません'
         );
       }
-      // Register history for every generated glyph before applying, so
-      // each one can be undone individually.
-      for (const [key, glyph] of Object.entries(updatedGlyphs)) {
-        if (project.glyphs[Number(key)] !== glyph) {
-          commitHistory?.(Number(key));
-        }
-      }
-      // M5: no commitProjectHistory here: synthesis changes glyphs only,
-      // and a project entry would be undone first while changing nothing.
-      // Merge into the current glyphs instead of replacing them, so a
-      // second batch run in the same mount keeps the first run's results.
+
       updateProject((prev) => ({
         ...prev,
         glyphs: { ...prev.glyphs, ...updatedGlyphs },
         updatedAt: Date.now(),
       }));
 
+      onMetricsChanged?.('palt');
+
       notify(
         `小書き文字 ${generatedCount} 文字を一括自動スケール生成しました！${
-          commitHistory ? '' : '（履歴が利用できないため Undo できません）'
+          commitBatchHistory || commitHistory ? '' : '（履歴が利用できないため Undo できません）'
         }`,
         'success'
       );
@@ -618,10 +787,12 @@ export function useGlyphSynthesisState({
     if (succeeded) onClose();
   }, [
     availableSmallSources,
+    commitBatchHistory,
     commitHistory,
     isExecuting,
     notify,
     onClose,
+    onMetricsChanged,
     project.glyphs,
     project.metadata?.ascender,
     project.metadata?.descender,
@@ -662,6 +833,7 @@ export function useGlyphSynthesisState({
     setDakuPreviewKind,
     availableDakutenSources,
     dakutenPreviewSvgPath,
+    dakutenPreviewMeta,
     dakutenTargetCount,
     resetDakutenOffsets,
     handleExecuteDakutenBatch,
@@ -684,6 +856,7 @@ export function useGlyphSynthesisState({
     setSmallPreviewChar: handleSelectSmallPreviewChar,
     availableSmallSources,
     smallKanaPreviewPaths,
+    smallKanaPreviewMeta,
     smallKanaTargetCount,
     resetSmallKanaOffsets,
     handleExecuteSmallKanaBatch,

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   GripVertical,
   Maximize2,
@@ -15,13 +15,133 @@ import {
 import { FontProject } from '../../types';
 import { DEFAULT_UPM, resolveBaselineY } from '../../utils/font/constants';
 import { groupContoursForRendering } from '../../utils/path';
-import { TestPreviewState, clampAdjustOffset, clampAdjustScale } from './hooks/useTestPreviewState';
+import {
+  ADJUST_OFFSET_MAX,
+  ADJUST_OFFSET_MIN,
+  ADJUST_SCALE_MAX,
+  ADJUST_SCALE_MIN,
+  TestPreviewState,
+  clampAdjustOffset,
+  clampAdjustScale,
+} from './hooks/useTestPreviewState';
 
 interface CharAdjustPanelProps {
   project: FontProject;
   state: TestPreviewState;
   onSelectGlyphForEdit?: (unicode: number) => void;
 }
+
+interface DraftNumberInputProps {
+  value: number;
+  min: number;
+  max: number;
+  allowNegative?: boolean;
+  clamp: (val: number) => number;
+  onCommit: (val: number) => void;
+  ariaLabel: string;
+  className: string;
+}
+
+const DraftNumberInput: React.FC<DraftNumberInputProps> = ({
+  value,
+  min,
+  max,
+  allowNegative = false,
+  clamp,
+  onCommit,
+  ariaLabel,
+  className,
+}) => {
+  const [draft, setDraft] = useState<string>(() => String(value));
+  const [isFocused, setIsFocused] = useState(false);
+  const lastCommittedRef = useRef<number>(value);
+
+  useEffect(() => {
+    if (!isFocused || value !== lastCommittedRef.current) {
+      setDraft(String(value));
+      lastCommittedRef.current = value;
+    }
+  }, [value, isFocused]);
+
+  const commitDraft = (rawOverride?: string) => {
+    const source = rawOverride !== undefined ? rawOverride : draft;
+    const trimmed = source.trim();
+    if (trimmed === '' || trimmed === '-') {
+      setDraft(String(value));
+      lastCommittedRef.current = value;
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      setDraft(String(value));
+      lastCommittedRef.current = value;
+      return;
+    }
+    const clamped = clamp(parsed);
+    lastCommittedRef.current = clamped;
+    setDraft(String(clamped));
+    if (clamped !== value) {
+      onCommit(clamped);
+    }
+  };
+
+  const pattern = allowNegative ? /^-?\d*$/ : /^\d*$/;
+
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      aria-label={ariaLabel}
+      value={draft}
+      onFocus={(e) => {
+        setIsFocused(true);
+        setDraft(String(value));
+        lastCommittedRef.current = value;
+        e.currentTarget.select();
+      }}
+      onChange={(e) => {
+        const raw = e.target.value;
+        if (!pattern.test(raw)) return;
+        setDraft(raw);
+        if (raw !== '' && raw !== '-') {
+          const parsed = Number(raw);
+          if (Number.isFinite(parsed) && parsed >= min && parsed <= max) {
+            const clamped = clamp(parsed);
+            lastCommittedRef.current = clamped;
+            onCommit(clamped);
+          }
+        }
+      }}
+      onBlur={(e) => {
+        setIsFocused(false);
+        commitDraft(e.currentTarget.value);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commitDraft(e.currentTarget.value);
+          e.currentTarget.blur();
+        } else if (e.key === 'Escape') {
+          e.stopPropagation();
+          setDraft(String(value));
+          lastCommittedRef.current = value;
+          e.currentTarget.blur();
+        } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          const step = e.shiftKey ? 10 : 1;
+          const base = Number.isFinite(Number(draft)) && draft !== '' && draft !== '-' ? Number(draft) : value;
+          const next = clamp(base + (e.key === 'ArrowUp' ? step : -step));
+          lastCommittedRef.current = next;
+          setDraft(String(next));
+          onCommit(next);
+        }
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      className={className}
+    />
+  );
+};
 
 export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
   project,
@@ -389,7 +509,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                       onChange={(e) => setAdjustDx(Number(e.target.value))}
                       onPointerDown={(e) => e.stopPropagation()}
                       onTouchStart={(e) => e.stopPropagation()}
-                      className="flex-1 accent-emerald-600 cursor-pointer h-3 touch-action-none relative z-10"
+                      className="flex-1 accent-emerald-600 cursor-pointer h-3 touch-none relative z-10"
                     />
                     <button
                       type="button"
@@ -401,13 +521,15 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                     >
                       +
                     </button>
-                    <input
-                      type="number"
+                    <DraftNumberInput
                       value={adjustDx}
-                      onChange={(e) => setAdjustDx(clampAdjustOffset(Number(e.target.value) || 0))}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onTouchStart={(e) => e.stopPropagation()}
-                      className={`w-14 px-1 py-0.5 rounded border text-right font-mono font-bold text-xs shrink-0 ${
+                      min={ADJUST_OFFSET_MIN}
+                      max={ADJUST_OFFSET_MAX}
+                      allowNegative={true}
+                      clamp={clampAdjustOffset}
+                      onCommit={(val) => setAdjustDx(val)}
+                      ariaLabel="X位置オフセット (U)"
+                      className={`w-14 px-1 py-0.5 rounded border text-right font-mono tabular-nums font-bold text-xs shrink-0 ${
                         isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[#18231c] border-stone-700 text-emerald-100'
                       }`}
                     />
@@ -435,7 +557,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                       onChange={(e) => setAdjustDy(Number(e.target.value))}
                       onPointerDown={(e) => e.stopPropagation()}
                       onTouchStart={(e) => e.stopPropagation()}
-                      className="flex-1 accent-emerald-600 cursor-pointer h-3 touch-action-none relative z-10"
+                      className="flex-1 accent-emerald-600 cursor-pointer h-3 touch-none relative z-10"
                     />
                     <button
                       type="button"
@@ -447,13 +569,15 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                     >
                       +
                     </button>
-                    <input
-                      type="number"
+                    <DraftNumberInput
                       value={adjustDy}
-                      onChange={(e) => setAdjustDy(clampAdjustOffset(Number(e.target.value) || 0))}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onTouchStart={(e) => e.stopPropagation()}
-                      className={`w-14 px-1 py-0.5 rounded border text-right font-mono font-bold text-xs shrink-0 ${
+                      min={ADJUST_OFFSET_MIN}
+                      max={ADJUST_OFFSET_MAX}
+                      allowNegative={true}
+                      clamp={clampAdjustOffset}
+                      onCommit={(val) => setAdjustDy(val)}
+                      ariaLabel="Y位置オフセット (U)"
+                      className={`w-14 px-1 py-0.5 rounded border text-right font-mono tabular-nums font-bold text-xs shrink-0 ${
                         isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[#18231c] border-stone-700 text-emerald-100'
                       }`}
                     />
@@ -554,7 +678,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                     }}
                     onPointerDown={(e) => e.stopPropagation()}
                     onTouchStart={(e) => e.stopPropagation()}
-                    className="flex-1 accent-emerald-600 cursor-pointer h-3 touch-action-none relative z-10"
+                    className="flex-1 accent-emerald-600 cursor-pointer h-3 touch-none relative z-10"
                   />
                   <button
                     type="button"
@@ -570,17 +694,18 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                   >
                     +
                   </button>
-                  <input
-                    type="number"
+                  <DraftNumberInput
                     value={adjustScaleX}
-                    onChange={(e) => {
-                      const val = clampAdjustScale(Number(e.target.value) || 100);
+                    min={ADJUST_SCALE_MIN}
+                    max={ADJUST_SCALE_MAX}
+                    allowNegative={false}
+                    clamp={clampAdjustScale}
+                    onCommit={(val) => {
                       setAdjustScaleX(val);
                       if (isAspectLocked) setAdjustScaleY(val);
                     }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onTouchStart={(e) => e.stopPropagation()}
-                    className={`w-14 px-1 py-0.5 rounded border text-right font-mono font-bold text-xs shrink-0 ${
+                    ariaLabel="幅倍率 (%)"
+                    className={`w-14 px-1 py-0.5 rounded border text-right font-mono tabular-nums font-bold text-xs shrink-0 ${
                       isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[#18231c] border-stone-700 text-emerald-100'
                     }`}
                   />
@@ -616,7 +741,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                     }}
                     onPointerDown={(e) => e.stopPropagation()}
                     onTouchStart={(e) => e.stopPropagation()}
-                    className="flex-1 accent-emerald-600 cursor-pointer h-3 touch-action-none relative z-10"
+                    className="flex-1 accent-emerald-600 cursor-pointer h-3 touch-none relative z-10"
                   />
                   <button
                     type="button"
@@ -632,17 +757,18 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                   >
                     +
                   </button>
-                  <input
-                    type="number"
+                  <DraftNumberInput
                     value={adjustScaleY}
-                    onChange={(e) => {
-                      const val = clampAdjustScale(Number(e.target.value) || 100);
+                    min={ADJUST_SCALE_MIN}
+                    max={ADJUST_SCALE_MAX}
+                    allowNegative={false}
+                    clamp={clampAdjustScale}
+                    onCommit={(val) => {
                       setAdjustScaleY(val);
                       if (isAspectLocked) setAdjustScaleX(val);
                     }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onTouchStart={(e) => e.stopPropagation()}
-                    className={`w-14 px-1 py-0.5 rounded border text-right font-mono font-bold text-xs shrink-0 ${
+                    ariaLabel="高さ倍率 (%)"
+                    className={`w-14 px-1 py-0.5 rounded border text-right font-mono tabular-nums font-bold text-xs shrink-0 ${
                       isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[#18231c] border-stone-700 text-emerald-100'
                     }`}
                   />

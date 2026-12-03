@@ -18,11 +18,15 @@ import {
   Maximize2,
   Check,
   X,
+  FileCode,
+  Upload,
 } from 'lucide-react';
 import { CustomPart, PartCategory, PathContour, RadicalPlacement } from '../../types';
 import { StudioRadicalPresetItem } from './types';
-import { searchRadicalDatabase, RadicalEntry } from '../../data/kanjiRadicalDatabase';
+import { searchRadicalDatabase } from '../../data/kanjiRadicalDatabase';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
+import { getContoursBoundingBox } from '../../utils/path';
+import { RADICAL_FONT_OPTIONS, FontStyleOption } from '../../utils/radicalExtractor';
 
 export type MobileSheetSnap = 'peek' | 'half' | 'full';
 export type MobileSheetTab = 'radicals' | 'parts' | 'transform' | 'compose';
@@ -62,6 +66,11 @@ export interface RadicalMobileDrawerProps {
   setShowWatermark: (show: boolean) => void;
   notify: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   commitPartChange: (contours: PathContour[]) => void;
+  selectedFontStyle?: FontStyleOption;
+  setSelectedFontStyle?: (style: FontStyleOption) => void;
+  handleUnionPart?: () => void;
+  handleExportPartSvg?: () => void;
+  onClickImportSvg?: () => void;
 }
 
 export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.memo(({
@@ -97,9 +106,17 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
   setWatermarkChar,
   setShowWatermark,
   notify,
+  selectedFontStyle,
+  setSelectedFontStyle,
+  handleUnionPart,
+  handleExportPartSvg,
+  onClickImportSvg,
 }) => {
   const dragStartYRef = useRef<number | null>(null);
   const didSwipeRef = useRef(false);
+  const activePartBbox = activePart?.contours?.length
+    ? getContoursBoundingBox(activePart.contours)
+    : null;
 
   const handleGrabPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     dragStartYRef.current = e.clientY;
@@ -124,10 +141,10 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
 
   return (
      <div
- className={`flex md:hidden fixed bottom-0 inset-x-0 z-40 flex-col transition-[height] duration-300 ease-out shadow-2xl border-t select-none ${
+ className={`flex md:hidden fixed bottom-0 inset-x-0 z-40 flex-col border-t select-none ${
  isLight
- ? 'bg-white/98 border-stone-300 text-stone-800'
- : 'bg-[#121c15]/98 border-[#25362b] text-emerald-100'
+ ? 'bg-white border-stone-300 text-stone-800'
+ : 'bg-[#121c15] border-[#25362b] text-emerald-100'
  }`}
  style={{
  height:
@@ -163,6 +180,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  {/* Bottom Sheet 4-Tab Navigation Strip */}
  <div className="flex items-center justify-around px-1 pb-1 border-b border-inherit shrink-0">
  <button
+ type="button"
  onClick={() => {
  setMobileSheetTab('radicals');
  if (mobileSheetSnap === 'peek') setMobileSheetSnap('half');
@@ -178,6 +196,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  </button>
 
  <button
+ type="button"
  onClick={() => {
  setMobileSheetTab('parts');
  if (mobileSheetSnap === 'peek') setMobileSheetSnap('half');
@@ -193,6 +212,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  </button>
 
  <button
+ type="button"
  onClick={() => {
  setMobileSheetTab('transform');
  if (mobileSheetSnap === 'peek') setMobileSheetSnap('half');
@@ -208,6 +228,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  </button>
 
  <button
+ type="button"
  onClick={() => {
  setMobileSheetTab('compose');
  if (mobileSheetSnap === 'peek') setMobileSheetSnap('half');
@@ -224,6 +245,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
 
  {/* Snap expand/collapse toggle button */}
  <button
+ type="button"
  onClick={() => {
  if (mobileSheetSnap === 'peek') setMobileSheetSnap('half');
  else if (mobileSheetSnap === 'half') setMobileSheetSnap('peek');
@@ -248,36 +270,62 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  {/* Category switcher */}
  <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-stone-200/70 dark:bg-[#1b261f]">
  <button
+ type="button"
  onClick={() => setLeftSidebarTab('presets')}
  className={`py-1.5 text-xs font-bold rounded-lg ${
  leftSidebarTab === 'presets'
- ? 'bg-white dark:bg-[#25362b] text-emerald-900 dark:text-emerald-200 shadow-xs'
+ ? 'bg-white dark:bg-[#25362b] text-emerald-900 dark:text-emerald-200 border border-stone-200 dark:border-stone-700'
  : 'text-stone-600 dark:text-stone-400'
  }`}
  >
  標準部首 214
  </button>
  <button
+ type="button"
  onClick={() => setLeftSidebarTab('kanji_db')}
  className={`py-1.5 text-xs font-bold rounded-lg ${
  leftSidebarTab === 'kanji_db'
- ? 'bg-white dark:bg-[#25362b] text-emerald-900 dark:text-emerald-200 shadow-xs'
+ ? 'bg-white dark:bg-[#25362b] text-emerald-900 dark:text-emerald-200 border border-stone-200 dark:border-stone-700'
  : 'text-stone-600 dark:text-stone-400'
  }`}
  >
  部首別漢字
  </button>
  <button
+ type="button"
  onClick={() => setLeftSidebarTab('custom')}
  className={`py-1.5 text-xs font-bold rounded-lg ${
  leftSidebarTab === 'custom'
- ? 'bg-white dark:bg-[#25362b] text-emerald-900 dark:text-emerald-200 shadow-xs'
+ ? 'bg-white dark:bg-[#25362b] text-emerald-900 dark:text-emerald-200 border border-stone-200 dark:border-stone-700'
  : 'text-stone-600 dark:text-stone-400'
  }`}
  >
  マイパーツ ({parts.length})
  </button>
  </div>
+
+ {/* Font style picker for presets on mobile */}
+ {leftSidebarTab === 'presets' && selectedFontStyle && setSelectedFontStyle && (
+   <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+     <span className="text-[10px] font-bold text-stone-500 dark:text-stone-400 shrink-0">書体:</span>
+     {RADICAL_FONT_OPTIONS.map((opt) => (
+       <button
+         key={opt.id}
+         type="button"
+         onClick={() => setSelectedFontStyle(opt)}
+         className={`px-2 py-1 rounded-md text-[10.5px] font-bold border shrink-0 transition-colors ${
+           selectedFontStyle.id === opt.id
+             ? 'bg-emerald-700 text-white border-emerald-700'
+             : isLight
+               ? 'bg-stone-50 border-stone-200 text-stone-700'
+               : 'bg-[#18261e] border-stone-700 text-emerald-200'
+         }`}
+       >
+         {opt.label}
+       </button>
+     ))}
+   </div>
+ )}
 
  {/* Search box */}
  <div className="relative">
@@ -295,6 +343,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  />
  {searchQuery && (
  <button
+ type="button"
  onClick={() => setSearchQuery('')}
  className="absolute right-2.5 top-2.5 text-stone-400 hover:text-stone-600"
  >
@@ -308,9 +357,10 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
  {filteredPresets.map((item) => (
  <button
+ type="button"
  key={`m_preset_${item.id}`}
  onClick={() => handleLoadPreset(item)}
- className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 active:scale-95 transition-colors min-h-[58px] ${
+ className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-colors min-h-[58px] ${
  isLight
  ? 'bg-stone-50/80 border-stone-200 hover:border-emerald-500 hover:bg-white text-stone-800'
  : 'bg-[#18261e] border-stone-800 hover:border-emerald-500 hover:bg-[#203328] text-emerald-100'
@@ -386,8 +436,9 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  {leftSidebarTab === 'custom' && (
  <div className="space-y-2">
  <button
+ type="button"
  onClick={() => handleCreateNewPart(activeCategory)}
- className="w-full py-2.5 rounded-xl font-bold text-xs bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center space-x-1.5 shadow-sm"
+ className="w-full py-2.5 rounded-xl font-bold text-xs bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center space-x-1.5"
  >
  <Plus className="w-3.5 h-3.5" />
  <span>新規マイパーツを作成</span>
@@ -395,6 +446,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
  {parts.map((p) => (
  <button
+ type="button"
  key={`m_custom_p_${p.id}`}
  onClick={() => setSelectedPartId(p.id)}
  className={`p-2 rounded-xl border flex flex-col items-center justify-center gap-1 ${
@@ -424,6 +476,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  パーツ構成 ({parts.length}個)
  </span>
  <button
+ type="button"
  onClick={() => handleCreateNewPart(activeCategory)}
  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white flex items-center space-x-1"
  >
@@ -465,6 +518,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
 
  <div className="flex items-center space-x-1">
  <button
+ type="button"
  onClick={(e) => {
  e.stopPropagation();
  handleDuplicatePart(part);
@@ -475,6 +529,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  <Copy className="w-4 h-4" />
  </button>
  <button
+ type="button"
  onClick={(e) => {
  e.stopPropagation();
  handleDeletePart(part.id);
@@ -504,14 +559,19 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  <div className="p-3 rounded-xl border bg-stone-50 dark:bg-[#16221a] border-stone-200 dark:border-stone-800 space-y-1.5">
  <div className="flex justify-between text-xs font-bold">
  <span>拡大縮小 (Scale)</span>
- <span className="font-mono text-emerald-600">100%</span>
+ <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+ {activePartBbox && (activePartBbox.width > 0 || activePartBbox.height > 0)
+   ? `${Math.round(activePartBbox.width)}×${Math.round(activePartBbox.height)}`
+   : '空'}
+ </span>
  </div>
               <div className="grid grid-cols-4 gap-2">
                 {[0.7, 0.85, 1.15, 1.3].map((sc) => (
                   <button
                     key={`scale_btn_${sc}`}
+                    type="button"
                     onClick={() => handleScalePart(sc)}
-                    className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 active:scale-95 transition-colors min-h-[44px]"
+                    className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 transition-colors min-h-[44px]"
                   >
                     {sc > 1 ? `+${Math.round((sc - 1) * 100)}%` : `-${Math.round((1 - sc) * 100)}%`}
                   </button>
@@ -524,29 +584,33 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
               <div className="text-xs font-bold">回転・傾斜 (Rotate / Slant)</div>
               <div className="grid grid-cols-4 gap-2">
                 <button
+                  type="button"
                   onClick={() => handleRotatePart(-15)}
-                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
+                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 min-h-[44px]"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>-15°</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleRotatePart(15)}
-                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
+                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 min-h-[44px]"
                 >
                   <RotateCw className="w-3.5 h-3.5" />
                   <span>+15°</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleSlantPart(-10)}
-                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
+                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 min-h-[44px]"
                 >
                   <Italic className="w-3.5 h-3.5" />
                   <span>左斜</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleSlantPart(10)}
-                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
+                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 min-h-[44px]"
                 >
                   <Italic className="w-3.5 h-3.5" />
                   <span>右斜</span>
@@ -559,28 +623,73 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
               <div className="text-xs font-bold">反転・配置 (Flip / Center)</div>
               <div className="grid grid-cols-3 gap-2">
                 <button
+                  type="button"
                   onClick={handleFlipHPart}
-                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
+                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 min-h-[44px]"
                 >
                   <FlipHorizontal className="w-3.5 h-3.5" />
                   <span>左右反転</span>
                 </button>
                 <button
+                  type="button"
                   onClick={handleFlipVPart}
-                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
+                  className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 min-h-[44px]"
                 >
                   <FlipVertical className="w-3.5 h-3.5" />
                   <span>上下反転</span>
                 </button>
  <button
+ type="button"
  onClick={handleCenterPartInCanvas}
- className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 active:scale-95 min-h-[44px]"
+ className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 min-h-[44px]"
  >
  <Maximize2 className="w-3.5 h-3.5" />
  <span>中央揃え</span>
  </button>
  </div>
  </div>
+
+            {/* Union & SVG I/O */}
+            {(handleUnionPart || handleExportPartSvg || onClickImportSvg) && (
+              <div className="p-3 rounded-xl border bg-stone-50 dark:bg-[#16221a] border-stone-200 dark:border-stone-800 space-y-2">
+                <div className="text-xs font-bold">合成・SVG入出力</div>
+                {handleUnionPart && (
+                  <button
+                    type="button"
+                    onClick={handleUnionPart}
+                    disabled={!activePart.contours?.length}
+                    className="w-full py-2.5 rounded-lg text-xs font-bold bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white flex items-center justify-center space-x-1.5 min-h-[44px]"
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>重なりを合体（白抜け防止）</span>
+                  </button>
+                )}
+                {(handleExportPartSvg || onClickImportSvg) && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {handleExportPartSvg && (
+                      <button
+                        type="button"
+                        onClick={handleExportPartSvg}
+                        className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 min-h-[44px]"
+                      >
+                        <FileCode className="w-3.5 h-3.5" />
+                        <span>SVG出力</span>
+                      </button>
+                    )}
+                    {onClickImportSvg && (
+                      <button
+                        type="button"
+                        onClick={onClickImportSvg}
+                        className="py-2 rounded-lg text-xs font-bold bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center justify-center space-x-1 min-h-[44px]"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>SVG読込</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
  </div>
  ) : (
  <div className="text-stone-400 text-xs text-center py-6">
@@ -608,10 +717,11 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  ] as const
  ).map((plc) => (
  <button
+ type="button"
  key={`m_plc_${plc.id}`}
  onClick={() => handleQuickInsertPlacement(plc.id)}
  disabled={!activePart || (activePart.contours?.length ?? 0) === 0}
- className="p-2.5 rounded-xl border bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700 flex flex-col items-center justify-center gap-1 active:scale-95 disabled:opacity-40 min-h-[54px]"
+ className="p-2.5 rounded-xl border bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700 flex flex-col items-center justify-center gap-1 disabled:opacity-40 min-h-[54px]"
  >
  <span className="text-sm font-bold">{plc.label.split(' ')[0]}</span>
  <span className="text-[10px] text-stone-400">{plc.label.split(' ')[1]}</span>
@@ -620,9 +730,10 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  </div>
 
  <button
+ type="button"
  onClick={() => handleQuickInsertPlacement('original', true)}
  disabled={!activePart || (activePart.contours?.length ?? 0) === 0}
- className="w-full py-3 rounded-xl font-bold text-sm bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center space-x-2 shadow-lg shadow-emerald-950/20 active:scale-98 min-h-[48px]"
+ className="w-full py-3 rounded-xl font-bold text-sm bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white flex items-center justify-center space-x-2 min-h-[48px]"
  >
  <Check className="w-4 h-4" />
  <span>「{selectedChar}」にパーツを保存・反映</span>

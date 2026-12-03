@@ -1,10 +1,11 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import {
   Copy,
   CheckCircle2,
   FolderArchive,
   Minus,
   Plus,
+  X,
 } from 'lucide-react';
 import JSZip from 'jszip';
 import { FontProject, GlyphData, IvsGlyphVariant, PathContour } from '../types';
@@ -22,11 +23,9 @@ import {
   formatFontCompileError,
   sanitizeFontFilenamePart,
   DEFAULT_UPM,
-  DEFAULT_ASCENDER,
-  DEFAULT_DESCENDER,
   resolveBaselineY,
 } from '../utils/font';
-import { pixelGridToContours, normalizePixelGrid } from '../utils/pixelFontUtils';
+import { resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import { createLocalSnapshot } from '../utils/storageManager';
 import { useIsTopModal } from './modals/ModalStackFrame';
 import { ModalShell } from './modals/ModalShell';
@@ -44,17 +43,15 @@ interface WeightInterpolationModalProps {
   selectedUnicode: number;
   theme: ThemeMode;
   onShowToast?: (text: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
-  // Commits the pre-change snapshot of one glyph's history. Called with a
-  // unicode for each glyph the batch apply actually changes; called with
-  // no argument it commits the selected glyph (used by the single-glyph
-  // master-interpolation apply).
   onCommitHistory?: (targetUnicode?: number) => void;
-  // Batched pre-change snapshot commit for multi-glyph / IVS updates.
   onCommitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
-  // Commits the pre-change project-level config (styleName /
-  // usWeightClass) before the batch apply rewrites the metadata.
   onCommitProjectHistory?: () => void;
-  // Navigates directly to edit a glyph clicked inside the sample strip.
+  onCommitAtomicBatch?: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
+  onMetricsChanged?: (reason: string) => void;
   onSelectGlyphForEdit?: (unicode: number) => void;
 }
 
@@ -140,6 +137,8 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   onCommitHistory,
   onCommitBatchHistory,
   onCommitProjectHistory,
+  onCommitAtomicBatch,
+  onMetricsChanged,
   onSelectGlyphForEdit,
 }) => {
   const isLight = isLightTheme(theme);
@@ -149,11 +148,9 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       ? project.metadata.unitsPerEm
       : DEFAULT_UPM;
   const emScale = upm / 1000;
-  // Preview baseline follows the project ascender so the position shown
-  // here matches the exported glyph position (compile uses ascender).
   const baselineY = resolveBaselineY(project.metadata?.ascender, upm);
 
-  // Mode: 'family' (Weight expansion / variation) or 'master' (Master-to-master morphing)
+  // Mode: 'family' or 'master'
   const [activeTab, setActiveTab] = useState<'family' | 'master'>('family');
 
   // Family settings
@@ -163,7 +160,18 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   const [showOriginalOverlay, setShowOriginalOverlay] = useState<boolean>(true);
   const [previewSampleText, setPreviewSampleText] = useState<string>('永青木あいうABC123');
   const [isExportingZip, setIsExportingZip] = useState<boolean>(false);
+  const [zipProgress, setZipProgress] = useState<{ current: number; total: number; label: string } | null>(null);
+  const [zipMergeOverlaps, setZipMergeOverlaps] = useState<boolean>(() => !project.pixelFontSettings?.isPixelFontProject);
+  const [zipBalanceSideBearings, setZipBalanceSideBearings] = useState<boolean>(() => !project.pixelFontSettings?.isPixelFontProject);
+  const [adjustAdvanceWidth, setAdjustAdvanceWidth] = useState<boolean>(false);
+  const [pendingNewProject, setPendingNewProject] = useState<{
+    styleName: string;
+    usWeightClass: number;
+    projectName: string;
+  } | null>(null);
   const [previewUnicode, setPreviewUnicode] = useState<number>(selectedUnicode);
+  const [masterSearchQuery, setMasterSearchQuery] = useState<string>('');
+  const abortZipRef = useRef<boolean>(false);
 
   // Fullscreen mode state
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -172,34 +180,8 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
 
   // Helper to resolve vector contours for any glyph (including pixelData-only glyphs)
   const resolveGlyphContours = useCallback(
-    (g?: GlyphData | null): PathContour[] => {
-      if (!g) return [];
-      if (g.contours && g.contours.length > 0) return g.contours;
-      if (g.pixelData?.data && g.pixelData.width && g.pixelData.height) {
-        const pGrid = normalizePixelGrid(g.pixelData.data);
-        if (pGrid.some((val) => val === 1)) {
-          return pixelGridToContours(
-            pGrid,
-            g.pixelData.width,
-            g.pixelData.height,
-            upm,
-            project.metadata?.ascender || DEFAULT_ASCENDER,
-            project.metadata?.descender || DEFAULT_DESCENDER,
-            g.advanceWidth || upm,
-            g.pixelData.shape || project.pixelFontSettings?.dotShape || 'square',
-            project.pixelFontSettings?.mergeContours !== false
-          );
-        }
-      }
-      return [];
-    },
-    [
-      upm,
-      project.metadata?.ascender,
-      project.metadata?.descender,
-      project.pixelFontSettings?.dotShape,
-      project.pixelFontSettings?.mergeContours,
-    ]
+    (g?: GlyphData | null): PathContour[] => resolveGlyphContoursForTools(g, project),
+    [project]
   );
 
   const nonEmptyGlyphs = useMemo(
@@ -224,8 +206,12 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   useEffect(() => {
     if (!isOpen) {
       wasOpenRef.current = false;
+      abortZipRef.current = true;
+      setPendingNewProject(null);
       return;
     }
+    setZipMergeOverlaps(!project.pixelFontSettings?.isPixelFontProject);
+    setZipBalanceSideBearings(!project.pixelFontSettings?.isPixelFontProject);
     if (!wasOpenRef.current || lastSelectedUnicodeRef.current !== selectedUnicode) {
       setPreviewUnicode(selectedUnicode);
       setMasterAUnicode(selectedUnicode);
@@ -234,7 +220,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       lastSelectedUnicodeRef.current = selectedUnicode;
       wasOpenRef.current = true;
     }
-  }, [isOpen, selectedUnicode, nonEmptyGlyphs]);
+  }, [isOpen, selectedUnicode, nonEmptyGlyphs, project.pixelFontSettings?.isPixelFontProject]);
 
   const isTopModal = useIsTopModal();
 
@@ -429,8 +415,6 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
 
   // Apply Weight Delta to Current Project
   const handleApplyToProject = () => {
-    // ±0px changes nothing: applying would still rewrite every target
-    // glyph's lsb and push a history entry, so refuse instead.
     if (weightDelta === 0) {
       onShowToast?.('太さオフセットが ±0px のため、適用する変更がありません', 'info');
       return;
@@ -445,16 +429,31 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       return;
     }
 
-    // Register undo history before changing anything: every glyph the
-    // batch rewrites gets its own pre-change snapshot (preferring a single
-    // batched commit when provided by AppModalsHost).
+    const shouldUpdateMetadata = scope === 'all';
+    const presetObj = WEIGHT_PRESETS.find((p) => p.delta === weightDelta);
+    const newStyleName = presetObj ? presetObj.styleName : project.metadata.styleName;
+    const newWeightClass = presetObj
+      ? presetObj.usWeightClass
+      : estimateWeightClassFromDelta(weightDelta);
+
     const changedUnicodes = targetGlyphs.map((g) => g.unicode);
     const changedIvsKeys = targetIvsVariants.map(([key]) => key);
-    if (onCommitBatchHistory) {
-      onCommitBatchHistory(changedUnicodes, changedIvsKeys);
+
+    if (onCommitAtomicBatch) {
+      onCommitAtomicBatch(changedUnicodes, changedIvsKeys, {
+        includeProject: shouldUpdateMetadata,
+        label: 'weight-batch',
+      });
     } else {
-      for (const u of changedUnicodes) {
-        onCommitHistory?.(u);
+      if (onCommitBatchHistory) {
+        onCommitBatchHistory(changedUnicodes, changedIvsKeys);
+      } else {
+        for (const u of changedUnicodes) {
+          onCommitHistory?.(u);
+        }
+      }
+      if (shouldUpdateMetadata) {
+        onCommitProjectHistory?.();
       }
     }
 
@@ -467,11 +466,17 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       const modified = adjustContoursWeight(sourceContours, scaledWeightDelta);
       const bbox = getContoursBoundingBox(modified);
       const shouldClearPixel = Boolean(g.pixelData);
+      const computedLsb =
+        Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb;
+      const nextAdvance = adjustAdvanceWidth
+        ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledWeightDelta * 2))
+        : g.advanceWidth;
       updatedGlyphs[g.unicode] = {
         ...g,
         contours: modified,
         ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
-        lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
+        advanceWidth: nextAdvance,
+        lsb: computedLsb,
         modified: true,
       };
       count++;
@@ -488,33 +493,25 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
         const modified = adjustContoursWeight(sourceContours, scaledWeightDelta);
         const bbox = getContoursBoundingBox(modified);
         const shouldClearPixel = Boolean(g.pixelData);
+        const computedLsb =
+          Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb;
+        const nextAdvance = adjustAdvanceWidth
+          ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledWeightDelta * 2))
+          : g.advanceWidth;
         nextIvsVariants[ivsKey] = {
           ...variant,
           glyph: {
             ...g,
             contours: modified,
             ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
-            lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
+            advanceWidth: nextAdvance,
+            lsb: computedLsb,
             modified: true,
           },
           updatedAt: now,
         };
         count++;
       }
-    }
-
-    // Keep the font metadata in sync ONLY when applying to the whole font.
-    // Partial-scope edits (kana/kanji/latin/current) must not relabel the
-    // entire font project as Bold/Light.
-    const shouldUpdateMetadata = scope === 'all';
-    const presetObj = WEIGHT_PRESETS.find((p) => p.delta === weightDelta);
-    const newStyleName = presetObj ? presetObj.styleName : project.metadata.styleName;
-    const newWeightClass = presetObj
-      ? presetObj.usWeightClass
-      : estimateWeightClassFromDelta(weightDelta);
-
-    if (shouldUpdateMetadata) {
-      onCommitProjectHistory?.();
     }
 
     setProject({
@@ -531,6 +528,8 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       updatedAt: Date.now(),
     });
 
+    onMetricsChanged?.('palt');
+
     const sign = weightDelta > 0 ? `+${weightDelta}px` : `${weightDelta}px`;
     const lockedNote = lockedTargetCount > 0 ? `（ロック保護 ${lockedTargetCount}件除外）` : '';
     const metaNote = !shouldUpdateMetadata
@@ -545,8 +544,8 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     onClose();
   };
 
-  // Duplicate as New Weight Project
-  const handleCreateNewWeightProject = () => {
+  // Duplicate as New Weight Project (Step 1: open inline confirmation)
+  const handleRequestNewWeightProject = () => {
     const presetObj = WEIGHT_PRESETS.find((p) => p.delta === weightDelta);
     const newStyleName = presetObj
       ? presetObj.styleName
@@ -559,18 +558,21 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       ? presetObj.usWeightClass
       : estimateWeightClassFromDelta(weightDelta);
     const newProjectName = `${project.metadata.familyName || 'Font'} ${newStyleName}`;
+    setPendingNewProject({
+      styleName: newStyleName,
+      usWeightClass: newWeightClass,
+      projectName: newProjectName,
+    });
+  };
 
-    // Replacing the current project also clears the Undo history (a new
-    // project id triggers clearHistory), so confirm first and keep the
-    // current project as a restorable snapshot. Abort when the snapshot
-    // cannot be created, instead of losing the project silently.
-    const confirmed = window.confirm(
-      `新しいウェイトプロジェクト「${newProjectName}」を作成します。\n` +
-        `現在のプロジェクト「${project.name || project.metadata.familyName || '名称未設定'}」は画面から置き換わり、Undo 履歴もリセットされます。\n` +
-        `元のプロジェクトはスナップショットとして保存し、ストレージ管理から復元できます。\n` +
-        `続行しますか？`
-    );
-    if (!confirmed) return;
+  // Duplicate as New Weight Project (Step 2: confirmed via inline card)
+  const handleConfirmNewWeightProject = () => {
+    if (!pendingNewProject) return;
+    const {
+      styleName: newStyleName,
+      usWeightClass: newWeightClass,
+      projectName: newProjectName,
+    } = pendingNewProject;
 
     const snapshotRes = createLocalSnapshot(
       project,
@@ -583,6 +585,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
           '元のプロジェクトのスナップショット作成に失敗したため、新規プロジェクト作成を中止しました',
         'error'
       );
+      setPendingNewProject(null);
       return;
     }
 
@@ -667,6 +670,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       updatedAt: now,
     };
 
+    setPendingNewProject(null);
     setProject(newProj);
     onShowToast?.(
       `新しいウェイトプロジェクト「${newProjectName}」を作成しました！元のプロジェクトはスナップショットに保存しました（ストレージ管理から復元できます）。`,
@@ -675,9 +679,19 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     onClose();
   };
 
-  // Batch Export Entire Weight Family as ZIP
+  // Batch Export Entire Weight Family as ZIP (yielding & cancellable)
   const handleBatchExportWeightFamilyZip = async () => {
+    abortZipRef.current = false;
     setIsExportingZip(true);
+
+    const exportPresets = [
+      { name: 'Light', delta: -22, usWeightClass: 300 },
+      { name: 'Regular', delta: 0, usWeightClass: 400 },
+      { name: 'Medium', delta: 22, usWeightClass: 500 },
+      { name: 'Bold', delta: 70, usWeightClass: 700 },
+      { name: 'ExtraBold', delta: 100, usWeightClass: 800 },
+    ];
+    setZipProgress({ current: 0, total: exportPresets.length, label: exportPresets[0].name });
     onShowToast?.('全ウェイトファミリーをコンパイル中...', 'info');
 
     try {
@@ -685,19 +699,22 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       const safeFamilyName = sanitizeFontFilenamePart(project.metadata.familyName, 'MyCustomFont');
       const collectedWarnings = new Set<string>();
 
-      const exportPresets = [
-        { name: 'Light', delta: -22, usWeightClass: 300 },
-        { name: 'Regular', delta: 0, usWeightClass: 400 },
-        { name: 'Medium', delta: 22, usWeightClass: 500 },
-        { name: 'Bold', delta: 70, usWeightClass: 700 },
-        { name: 'ExtraBold', delta: 100, usWeightClass: 800 },
-      ];
+      for (let i = 0; i < exportPresets.length; i++) {
+        if (abortZipRef.current) {
+          onShowToast?.('ウェイトファミリーのZIP出力を中断しました', 'warning');
+          return;
+        }
+        const p = exportPresets[i];
+        setZipProgress({ current: i + 1, total: exportPresets.length, label: p.name });
+        // Yield to UI thread so progress updates & cancel button stay responsive
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        if (abortZipRef.current) {
+          onShowToast?.('ウェイトファミリーのZIP出力を中断しました', 'warning');
+          return;
+        }
 
-      for (const p of exportPresets) {
         const scaledPresetDelta = p.delta * emScale;
-        // Clone project for this weight
         const weightGlyphs: Record<number, GlyphData> = {};
-        const isPixelProject = Boolean(project.pixelFontSettings?.isPixelFontProject);
         for (const [key, rawG] of Object.entries(project.glyphs || {})) {
           const g = rawG as GlyphData;
           if (!g) continue;
@@ -713,10 +730,14 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
           const bbox = getContoursBoundingBox(adjusted);
           const shouldClearPixel =
             Boolean(g.pixelData) && (p.delta !== 0 || !g.contours || g.contours.length === 0);
+          const nextAdv = adjustAdvanceWidth && p.delta !== 0
+            ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledPresetDelta * 2))
+            : g.advanceWidth;
           weightGlyphs[Number(key)] = {
             ...g,
             contours: adjusted,
             ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+            advanceWidth: nextAdv,
             lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
           };
         }
@@ -739,12 +760,16 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
             const bbox = getContoursBoundingBox(adjusted);
             const shouldClearPixel =
               Boolean(g.pixelData) && (p.delta !== 0 || !g.contours || g.contours.length === 0);
+            const nextAdv = adjustAdvanceWidth && p.delta !== 0
+              ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledPresetDelta * 2))
+              : g.advanceWidth;
             weightIvsVariants[ivsKey] = {
               ...variant,
               glyph: {
                 ...g,
                 contours: adjusted,
                 ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+                advanceWidth: nextAdv,
                 lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
               },
             };
@@ -764,8 +789,8 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
 
         const result = compileFont(weightProj, {
           scaleFactor: 1.0,
-          mergeOverlaps: !isPixelProject,
-          balanceSideBearings: !isPixelProject,
+          mergeOverlaps: zipMergeOverlaps,
+          balanceSideBearings: zipBalanceSideBearings,
           normalizeWinding: true,
           skipBlobUrl: true,
         });
@@ -780,6 +805,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
         }
       }
 
+      if (abortZipRef.current) return;
       const zipBlob = await zip.generateAsync({ type: 'blob' });
       const url = URL.createObjectURL(zipBlob);
       const a = document.createElement('a');
@@ -807,6 +833,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       onShowToast?.(`ウェイト出力中にエラーが発生しました: ${formatFontCompileError(error)}`, 'error');
     } finally {
       setIsExportingZip(false);
+      setZipProgress(null);
     }
   };
 
@@ -864,42 +891,106 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   // cancel button (M-10). The two extra actions (ZIP export, new weight
   // project) stay in leftInfo so no action is dropped.
   const familyFooter = (
-    <ModalFooter
-      primaryLabel="現在のプロジェクトに適用"
-      primaryIcon={<CheckCircle2 className="w-4 h-4 shrink-0" />}
-      onPrimary={handleApplyToProject}
-      primaryDisabled={weightDelta === 0}
-      primaryTitle={
-        weightDelta === 0
-          ? '太さオフセットが ±0px のため適用する変更がありません'
-          : '適用すると各文字の左余白（lsb）も輪郭の左端に合わせて再計算します'
-      }
-      onCancel={onClose}
-      theme={theme}
-      themeClasses={themeClasses}
-      leftInfo={
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
+    <div className="space-y-2.5 w-full">
+      {pendingNewProject && (
+        <div
+          className={`p-3 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${themeClasses.subtoolbarBg} border-amber-500/40`}
+          role="region"
+          aria-label="新規ウェイトプロジェクト作成の確認"
+        >
+          <div className="space-y-0.5 min-w-0">
+            <p className="font-bold">
+              「{pendingNewProject.projectName}」を新規プロジェクトとして作成しますか？
+            </p>
+            <p className={`text-[11px] leading-snug ${themeClasses.textMuted}`}>
+              現在のプロジェクトはスナップショットに保存され、画面上の Undo 履歴はリセットされます。
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 justify-end">
+            <button
+              type="button"
+              onClick={() => setPendingNewProject(null)}
+              className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+            >
+              作成しない
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmNewWeightProject}
+              className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${themeClasses.accentBtn}`}
+            >
+              確定して新規作成
+            </button>
+          </div>
+        </div>
+      )}
+
+      {zipProgress && (
+        <div className={`p-2.5 rounded-xl border text-xs flex items-center justify-between gap-3 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+          <div className="flex-1 min-w-0 space-y-1">
+            <div className="flex items-center justify-between font-mono text-[11px]">
+              <span className="font-bold truncate">ZIP コンパイル中: {zipProgress.label}</span>
+              <span>
+                {zipProgress.current}/{zipProgress.total} ({Math.round((zipProgress.current / zipProgress.total) * 100)}%)
+              </span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-black/15 dark:bg-white/15 overflow-hidden">
+              <div
+                className="h-full bg-emerald-600"
+                style={{ width: `${Math.round((zipProgress.current / zipProgress.total) * 100)}%` }}
+              />
+            </div>
+          </div>
           <button
             type="button"
-            onClick={handleBatchExportWeightFamilyZip}
-            disabled={isExportingZip}
-            className={`min-h-[44px] sm:min-h-0 px-3.5 py-2.5 sm:py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors border cursor-pointer ${themeClasses.accentBadge} hover:opacity-90 disabled:opacity-50`}
+            onClick={() => {
+              abortZipRef.current = true;
+            }}
+            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} text-rose-500`}
           >
-            <FolderArchive className="w-4 h-4 shrink-0" />
-            <span>全5ウェイト一括ZIP出力</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleCreateNewWeightProject}
-            className={`min-h-[44px] sm:min-h-0 px-3 py-2.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
-          >
-            <Copy className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">新規ウェイトプロジェクト作成</span>
-            <span className="sm:hidden">新規複製</span>
+            <X className="w-3.5 h-3.5" />
+            <span>中断</span>
           </button>
         </div>
-      }
-    />
+      )}
+
+      <ModalFooter
+        primaryLabel="現在のプロジェクトに適用"
+        primaryIcon={<CheckCircle2 className="w-4 h-4 shrink-0" />}
+        onPrimary={handleApplyToProject}
+        primaryDisabled={weightDelta === 0}
+        primaryTitle={
+          weightDelta === 0
+            ? '太さオフセットが ±0px のため適用する変更がありません'
+            : '適用すると各文字の左余白（lsb）も輪郭の左端に合わせて再計算します'
+        }
+        onCancel={onClose}
+        theme={theme}
+        themeClasses={themeClasses}
+        leftInfo={
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={handleBatchExportWeightFamilyZip}
+              disabled={isExportingZip}
+              className={`min-h-[44px] sm:min-h-0 px-3.5 py-2.5 sm:py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors border cursor-pointer ${themeClasses.accentBadge} hover:opacity-90 disabled:opacity-50`}
+            >
+              <FolderArchive className="w-4 h-4 shrink-0" />
+              <span>全5ウェイト一括ZIP出力</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleRequestNewWeightProject}
+              className={`min-h-[44px] sm:min-h-0 px-3 py-2.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+            >
+              <Copy className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">新規ウェイトプロジェクト作成</span>
+              <span className="sm:hidden">新規複製</span>
+            </button>
+          </div>
+        }
+      />
+    </div>
   );
 
   const masterFooter = (
@@ -1349,6 +1440,39 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
                   ))}
                 </div>
 
+                <div className={`pt-2 border-t space-y-1.5 ${themeClasses.border}`}>
+                  <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={adjustAdvanceWidth}
+                      onChange={(e) => setAdjustAdvanceWidth(e.target.checked)}
+                      className="rounded accent-emerald-600 w-4 h-4"
+                    />
+                    <span className="font-semibold">送り幅 (advanceWidth) も太さ変化に合わせて自動補正する</span>
+                  </label>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 text-[11px]">
+                    <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={zipMergeOverlaps}
+                        onChange={(e) => setZipMergeOverlaps(e.target.checked)}
+                        className="rounded accent-emerald-600 w-3.5 h-3.5"
+                      />
+                      <span className={themeClasses.textMuted}>ZIP出力時に重なり輪郭を結合</span>
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={zipBalanceSideBearings}
+                        onChange={(e) => setZipBalanceSideBearings(e.target.checked)}
+                        className="rounded accent-emerald-600 w-3.5 h-3.5"
+                      />
+                      <span className={themeClasses.textMuted}>ZIP出力時に左右余白をバランス調整</span>
+                    </label>
+                  </div>
+                </div>
+
                 <p className={`text-[11px] leading-relaxed ${themeClasses.textMuted}`}>
                   ※ 適用すると各文字の左余白（lsb）を輪郭の左端に合わせて再計算します。手動で調整した余白は上書きされます。
                 </p>
@@ -1372,43 +1496,73 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
               themeClasses={themeClasses}
             >
               <div className="space-y-3">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                  {/* Master A */}
-                  <div className={`p-2.5 rounded-xl border space-y-1.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
-                    <label className="text-xs font-bold block text-sky-600 dark:text-sky-400">
-                      マスター A (始点 0%)
-                    </label>
-                    <select
-                      value={masterAUnicode}
-                      onChange={(e) => setMasterAUnicode(Number(e.target.value))}
-                      className={`w-full p-2 rounded-lg border text-xs font-bold outline-hidden ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
-                    >
-                      {(nonEmptyGlyphs.length > 0 ? nonEmptyGlyphs : (Object.values(project.glyphs || {}) as GlyphData[])).map((g) => (
-                        <option key={g.unicode} value={g.unicode}>
-                          {g.char || `U+${g.unicode.toString(16).toUpperCase()}`} ({resolveGlyphContours(g).length}輪郭)
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                <input
+                  type="text"
+                  value={masterSearchQuery}
+                  onChange={(e) => setMasterSearchQuery(e.target.value)}
+                  placeholder="マスター候補を文字・コードで絞り込み..."
+                  className={`w-full px-2.5 py-1.5 rounded-lg border text-xs outline-hidden ${themeClasses.cardBg} ${themeClasses.border}`}
+                />
+                {(() => {
+                  const baseList =
+                    nonEmptyGlyphs.length > 0
+                      ? nonEmptyGlyphs
+                      : (Object.values(project.glyphs || {}) as GlyphData[]);
+                  const q = masterSearchQuery.trim().toLowerCase();
+                  const filteredList = q
+                    ? baseList.filter(
+                        (g) =>
+                          g.char.toLowerCase().includes(q) ||
+                          g.unicode.toString(16).toLowerCase().includes(q)
+                      )
+                    : baseList;
+                  const ensureIncluded = (selectedU: number) => {
+                    if (filteredList.some((g) => g.unicode === selectedU)) return filteredList;
+                    const found = baseList.find((g) => g.unicode === selectedU);
+                    return found ? [found, ...filteredList] : filteredList;
+                  };
+                  const listA = ensureIncluded(masterAUnicode);
+                  const listB = ensureIncluded(masterBUnicode);
+                  return (
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                      {/* Master A */}
+                      <div className={`p-2.5 rounded-xl border space-y-1.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                        <label className="text-xs font-bold block text-sky-600 dark:text-sky-400">
+                          マスター A (始点 0%)
+                        </label>
+                        <select
+                          value={masterAUnicode}
+                          onChange={(e) => setMasterAUnicode(Number(e.target.value))}
+                          className={`w-full p-2 rounded-lg border text-xs font-bold outline-hidden ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                        >
+                          {listA.map((g) => (
+                            <option key={g.unicode} value={g.unicode}>
+                              {g.char || `U+${g.unicode.toString(16).toUpperCase()}`} ({resolveGlyphContours(g).length}輪郭)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-                  {/* Master B */}
-                  <div className={`p-2.5 rounded-xl border space-y-1.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
-                    <label className="text-xs font-bold block text-rose-600 dark:text-rose-400">
-                      マスター B (終点 100%)
-                    </label>
-                    <select
-                      value={masterBUnicode}
-                      onChange={(e) => setMasterBUnicode(Number(e.target.value))}
-                      className={`w-full p-2 rounded-lg border text-xs font-bold outline-hidden ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
-                    >
-                      {(nonEmptyGlyphs.length > 0 ? nonEmptyGlyphs : (Object.values(project.glyphs || {}) as GlyphData[])).map((g) => (
-                        <option key={g.unicode} value={g.unicode}>
-                          {g.char || `U+${g.unicode.toString(16).toUpperCase()}`} ({resolveGlyphContours(g).length}輪郭)
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
+                      {/* Master B */}
+                      <div className={`p-2.5 rounded-xl border space-y-1.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                        <label className="text-xs font-bold block text-rose-600 dark:text-rose-400">
+                          マスター B (終点 100%)
+                        </label>
+                        <select
+                          value={masterBUnicode}
+                          onChange={(e) => setMasterBUnicode(Number(e.target.value))}
+                          className={`w-full p-2 rounded-lg border text-xs font-bold outline-hidden ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                        >
+                          {listB.map((g) => (
+                            <option key={g.unicode} value={g.unicode}>
+                              {g.char || `U+${g.unicode.toString(16).toUpperCase()}`} ({resolveGlyphContours(g).length}輪郭)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <ModalAlert
                   tone={

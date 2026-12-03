@@ -273,10 +273,10 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
   {/* Dropdown Menu for Shapes */}
   {showShapeMenu && (
   <div
-  className={`absolute top-full left-0 mt-1.5 p-1 rounded-lg border shadow-xl z-50 grid grid-cols-4 sm:grid-cols-5 gap-1 anim-pop max-sm:hidden ${
+  className={`absolute top-full left-0 mt-1.5 p-1 rounded-lg border z-50 grid grid-cols-4 sm:grid-cols-5 gap-1 max-sm:hidden ${
   isLight
-  ? 'bg-white/95 border-stone-200 '
-  : 'bg-[#152219]/95 border-[#283e2f] '
+  ? 'bg-white border-stone-300 '
+  : 'bg-[#152219] border-[#283e2f] '
   }`}
   >
   {RADICAL_SHAPE_OPTIONS.map((s) => (
@@ -586,8 +586,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
               className={`p-1 px-2 rounded text-[11px] font-bold border transition-colors shrink-0 flex items-center space-x-1 ${
                 showWatermark
                   ? isLight
-                    ? 'bg-emerald-100 border-emerald-400 text-emerald-950 shadow-2xs'
-                    : 'bg-emerald-950/80 border-emerald-600 text-emerald-200 shadow-2xs'
+                    ? 'bg-emerald-100 border-emerald-400 text-emerald-950'
+                    : 'bg-emerald-950/80 border-emerald-600 text-emerald-200'
                   : isLight
                   ? 'bg-white border-[#d8e6df] text-stone-500 hover:bg-stone-50'
                   : 'bg-[#1a261f] border-[#25362b] text-stone-400 hover:bg-[#223328]'
@@ -634,10 +634,10 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                 {/* Floating Watermark Related Kanji Picker Panel */}
                 {showWatermarkPicker && (
                   <div
-                    className={`absolute top-full right-0 mt-1.5 z-40 p-3 rounded-xl border shadow-2xl w-72 sm:w-80 space-y-2.5 anim-pop max-sm:hidden ${
+                    className={`absolute top-full right-0 mt-1.5 z-40 p-3 rounded-xl border w-72 sm:w-80 space-y-2.5 max-sm:hidden ${
                       isLight
-                        ? 'bg-white/95 border-emerald-300 text-stone-800 '
-                        : 'bg-[#121d15]/95 border-emerald-700 text-emerald-100 '
+                        ? 'bg-white border-emerald-300 text-stone-800 '
+                        : 'bg-[#121d15] border-emerald-700 text-emerald-100 '
                     }`}
                     onPointerDown={(e) => e.stopPropagation()}
                   >
@@ -647,6 +647,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                         <span>参照下絵（透かし漢字）の調整</span>
                       </span>
                       <button
+                        type="button"
                         onClick={() => setShowWatermarkPicker(false)}
                         className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 p-0.5 rounded"
                       >
@@ -661,6 +662,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                       <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto p-1.5 rounded-lg border bg-stone-50 dark:bg-[#0c140e] border-stone-200 dark:border-stone-800">
                         {relatedKanjiList.map((kanji, idx) => (
                           <button
+                            type="button"
                             key={`wm_kanji_${kanji}_${idx}`}
                             onClick={() => {
                               setWatermarkChar(kanji);
@@ -669,7 +671,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                             }}
                             className={`w-7 h-7 rounded-md font-bold text-xs flex items-center justify-center transition-colors ${
                               watermarkChar === kanji
-                                ? 'bg-emerald-700 text-white scale-105 ring-2 ring-emerald-400 font-extrabold'
+                                ? 'bg-emerald-700 text-white ring-1 ring-emerald-400 font-extrabold'
                                 : isLight
                                 ? 'bg-white border border-stone-200 text-stone-800 hover:border-emerald-400'
                                 : 'bg-[#1a2820] border border-stone-800 text-stone-200 hover:border-emerald-600'
@@ -748,14 +750,15 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
         {/* Mobile-only menus: rendered outside the horizontal scroll container so they are not clipped (below 640px) */}
         {showShapeMenu && (
         <div
-        className={`absolute top-full left-2 mt-1.5 p-1 rounded-lg border shadow-xl z-50 grid grid-cols-5 gap-1 anim-pop sm:hidden ${
+        className={`absolute top-full left-2 mt-1.5 p-1 rounded-lg border z-50 grid grid-cols-5 gap-1 sm:hidden ${
         isLight
-        ? 'bg-white/95 border-stone-200 '
-        : 'bg-[#152219]/95 border-[#283e2f] '
+        ? 'bg-white border-stone-300 '
+        : 'bg-[#152219] border-[#283e2f] '
         }`}
         >
         {RADICAL_SHAPE_OPTIONS.map((s) => (
         <button
+        type="button"
         key={s.id}
         onClick={(e) => {
         e.stopPropagation();
@@ -779,10 +782,10 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
         )}
         {showWatermarkPicker && (
           <div
-            className={`absolute top-full right-2 mt-1.5 z-40 p-3 rounded-xl border shadow-2xl w-72 max-w-[calc(100vw-1rem)] space-y-2.5 anim-pop sm:hidden ${
+            className={`absolute top-full right-2 mt-1.5 z-40 p-3 rounded-xl border w-72 max-w-[calc(100vw-1rem)] space-y-2.5 sm:hidden ${
               isLight
-                ? 'bg-white/95 border-emerald-300 text-stone-800 '
-                : 'bg-[#121d15]/95 border-emerald-700 text-emerald-100 '
+                ? 'bg-white border-emerald-300 text-stone-800 '
+                : 'bg-[#121d15] border-emerald-700 text-emerald-100 '
             }`}
             onPointerDown={(e) => e.stopPropagation()}
           >
@@ -792,6 +795,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                 <span>参照下絵（透かし漢字）の調整</span>
               </span>
               <button
+                type="button"
                 onClick={() => setShowWatermarkPicker(false)}
                 className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 p-0.5 rounded"
               >
@@ -806,6 +810,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
               <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto p-1.5 rounded-lg border bg-stone-50 dark:bg-[#0c140e] border-stone-200 dark:border-stone-800">
                 {relatedKanjiList.map((kanji, idx) => (
                   <button
+                    type="button"
                     key={`wm_kanji_${kanji}_${idx}`}
                     onClick={() => {
                       setWatermarkChar(kanji);
@@ -814,7 +819,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                     }}
                     className={`w-7 h-7 rounded-md font-bold text-xs flex items-center justify-center transition-colors ${
                       watermarkChar === kanji
-                        ? 'bg-emerald-700 text-white scale-105 ring-2 ring-emerald-400 font-extrabold'
+                        ? 'bg-emerald-700 text-white ring-1 ring-emerald-400 font-extrabold'
                         : isLight
                         ? 'bg-white border border-stone-200 text-stone-800 hover:border-emerald-400'
                         : 'bg-[#1a2820] border border-stone-800 text-stone-200 hover:border-emerald-600'

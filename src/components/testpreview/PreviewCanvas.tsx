@@ -53,8 +53,29 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
     setHoveredGlyphInfo,
     isFullscreen,
     isLight,
+    mobileTab,
+    isMobileScreen,
     getGlyphMetric,
   } = state;
+
+  const isMobilePreviewFocused = isMobileScreen && mobileTab === 'preview';
+
+  const getFontFeatureSettings = useCallback(
+    (mode: 'horizontal' | 'vertical', tsume: boolean): string => {
+      const features = ['"kern" 1', '"liga" 1', '"dlig" 1'];
+      if (mode === 'vertical') {
+        features.push('"vert" 1', '"vrt2" 1');
+      }
+      if (tsume) {
+        features.push('"palt" 1', '"pkna" 1');
+        if (mode === 'vertical') {
+          features.push('"vpal" 1');
+        }
+      }
+      return features.join(', ');
+    },
+    []
+  );
 
   const drawnGlyphsCount = useMemo(() => {
     return Object.values(project.glyphs || {}).filter(
@@ -298,7 +319,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
                 isSelected
                   ? 'ring-2 ring-emerald-500 bg-emerald-500/20 text-emerald-950 dark:text-emerald-100 z-10'
                   : !metric
-                  ? 'hover:bg-stone-500/15 hover:ring-1 hover:ring-stone-400/60 opacity-90'
+                  ? 'hover:bg-stone-500/15 hover:ring-1 hover:ring-stone-400/60'
                   : 'hover:bg-emerald-500/15 hover:ring-1 hover:ring-emerald-400/80'
               }`}
               style={{
@@ -370,7 +391,9 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
             : 'bg-[radial-gradient(#25362b_1px,transparent_1px)] [background-size:24px_24px]'
           : ''
       }`
-    : `order-1 md:order-2 w-full h-[40vh] sm:h-[44vh] md:h-full md:flex-1 shrink-0 md:shrink min-h-0 flex flex-col overflow-auto overscroll-contain p-2.5 sm:p-8 select-text relative border-b md:border-b-0 ${
+    : `order-1 md:order-2 w-full ${
+        isMobilePreviewFocused ? 'flex-1 h-full' : 'h-[40vh] sm:h-[44vh] shrink-0'
+      } md:h-full md:flex-1 md:shrink min-h-0 flex flex-col overflow-auto overscroll-contain p-2.5 sm:p-8 select-text relative border-b md:border-b-0 ${
         isLight ? 'bg-[#eef4f0]' : 'bg-[#0b100d]'
       } ${
         showGenkoGrid
@@ -424,9 +447,10 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
                       textAlign: textAlign,
                       writingMode: 'vertical-rl',
                       textOrientation: 'mixed',
-                      fontFeatureSettings: useTsume ? '"dlig" 1, "palt" 1, "pkna" 1, "vpal" 1' : '"dlig" 1',
+                      height: `${Math.max(220, Math.round(size * 6))}px`,
+                      fontFeatureSettings: getFontFeatureSettings('vertical', useTsume),
                     }}
-                    className={`whitespace-pre-wrap min-h-[200px] w-max min-w-full break-normal py-1 ${isLight ? 'text-stone-900' : 'text-emerald-100'}`}
+                    className={`whitespace-pre-wrap w-max min-w-full break-normal py-1 ${isLight ? 'text-stone-900' : 'text-emerald-100'}`}
                   >
                     {renderText(size)}
                   </div>
@@ -440,7 +464,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
                     letterSpacing: `${letterSpacing}em`,
                     textAlign: textAlign,
                     writingMode: 'horizontal-tb',
-                    fontFeatureSettings: useTsume ? '"dlig" 1, "palt" 1, "pkna" 1' : '"dlig" 1',
+                    fontFeatureSettings: getFontFeatureSettings('horizontal', useTsume),
                   }}
                   className={`whitespace-pre-wrap break-words ${isLight ? 'text-stone-900' : 'text-emerald-100'}`}
                 >
@@ -537,7 +561,19 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
 
             <div
               dir="ltr"
-              className={`relative ${writingMode === 'vertical' ? 'w-max min-w-full' : 'w-full overflow-hidden'}`}
+              className={`relative ${
+                writingMode === 'vertical'
+                  ? `w-max min-w-full ${
+                      isFullscreen
+                        ? 'h-[calc(100dvh-260px)] min-h-[340px]'
+                        : isMobileScreen
+                          ? isMobilePreviewFocused
+                            ? 'h-[calc(100dvh-250px)] min-h-[300px]'
+                            : 'h-[220px]'
+                          : 'h-[440px] lg:h-[500px]'
+                    }`
+                  : 'w-full overflow-hidden'
+              }`}
             >
               {/* Multi-line Notebook Ruling Layer */}
               {showNotebookGuides && (() => {
@@ -687,15 +723,11 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
                   textAlign: textAlign,
                   writingMode: writingMode === 'vertical' ? 'vertical-rl' : 'horizontal-tb',
                   textOrientation: writingMode === 'vertical' ? 'mixed' : undefined,
-                  fontFeatureSettings: useTsume
-                    ? writingMode === 'vertical'
-                      ? '"dlig" 1, "palt" 1, "pkna" 1, "vpal" 1'
-                      : '"dlig" 1, "palt" 1, "pkna" 1'
-                    : '"dlig" 1',
+                  fontFeatureSettings: getFontFeatureSettings(writingMode, useTsume),
                 }}
-                className={`relative z-10 whitespace-pre-wrap select-text min-h-[300px] ${
+                className={`relative z-10 whitespace-pre-wrap select-text ${
                   isLight ? 'text-stone-900' : 'text-emerald-50'
-                } ${writingMode === 'vertical' ? 'h-full w-full break-normal' : 'w-full break-words'}`}
+                } ${writingMode === 'vertical' ? 'h-full w-full break-normal' : 'min-h-[300px] w-full break-words'}`}
               >
                 {renderedText}
               </div>

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FontProject } from '../../types';
 import { balanceProjectGlyphMargins } from '../../utils/font/projectDefaults';
 import { TestPreviewModal } from './TestPreviewModal';
+import { createDefaultTestPreviewPersistedState } from './persistedState';
 import { MojikumiStudioModal } from '../MojikumiStudioModal';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -329,5 +330,126 @@ describe('TestPreview & Mojikumi verification', () => {
     });
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onOpenTestPreview).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps uncreated inline spans free of opacity-90, includes kern/liga/vert fontFeatureSettings, bounds vertical column height, and persists isShapedText', () => {
+    const project = createTypesettingProject();
+    let latestPersisted = createDefaultTestPreviewPersistedState();
+    function StatefulHarness() {
+      const [persisted, setPersisted] = React.useState(latestPersisted);
+      latestPersisted = persisted;
+      return (
+        <TestPreviewModal
+          isOpen={true}
+          onClose={vi.fn()}
+          project={project}
+          setProject={vi.fn()}
+          theme="light"
+          onShowToast={vi.fn()}
+          persistedState={persisted}
+          onPersistedStateChange={setPersisted}
+        />
+      );
+    }
+
+    const { container } = renderIntoDom(<StatefulHarness />);
+
+    const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
+      setter?.call(textarea, 'A未あ');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    const uncreatedSpan = Array.from(container.querySelectorAll('span')).find((s) => s.textContent === '未');
+    expect(uncreatedSpan).toBeDefined();
+    expect(uncreatedSpan!.className).not.toContain('opacity-90');
+
+    // Switch to vertical writing and check fontFeatureSettings + bounded height
+    const verticalBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('縦組み')
+    );
+    act(() => {
+      verticalBtn!.click();
+    });
+    const writingEl = Array.from(container.querySelectorAll('div')).find(
+      (el) => (el as HTMLElement).style.writingMode === 'vertical-rl'
+    ) as HTMLElement | undefined;
+    expect(writingEl).toBeDefined();
+    expect(writingEl!.style.fontFeatureSettings).toContain('"kern"');
+    expect(writingEl!.style.fontFeatureSettings).toContain('"liga"');
+    expect(writingEl!.style.fontFeatureSettings).toContain('"vert"');
+    expect(writingEl!.parentElement?.className).toContain('h-[440px]');
+
+    // Toggle 整形表示 and verify it persists into persistedState
+    const shapedBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('整形表示')
+    );
+    expect(shapedBtn).toBeDefined();
+    act(() => {
+      shapedBtn!.click();
+    });
+    expect(latestPersisted.isShapedText).toBe(true);
+  });
+
+  it('switches mobile tabs cleanly and expands PreviewCanvas when プレビュー tab or プレビュー確認 is clicked', () => {
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: 390, writable: true, configurable: true });
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+
+    try {
+      const project = createTypesettingProject();
+      const { container } = renderIntoDom(
+        <TestPreviewModal
+          isOpen={true}
+          onClose={vi.fn()}
+          project={project}
+          setProject={vi.fn()}
+          theme="light"
+          onShowToast={vi.fn()}
+        />
+      );
+
+      // Click adjust tab first, then click プレビュー確認 inside CharAdjustPanel
+      const adjustTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) =>
+        b.textContent?.includes('文字調整')
+      ) as HTMLButtonElement | undefined;
+      expect(adjustTab).toBeDefined();
+      act(() => {
+        adjustTab!.click();
+      });
+      expect(adjustTab!.getAttribute('aria-selected')).toBe('true');
+
+      // Select 'あ' so CharAdjustPanel shows the bottom プレビュー確認 button
+      const charSelect = Array.from(container.querySelectorAll('select')).find((s) =>
+        Array.from(s.options).some((o) => o.value === String(0x3042))
+      )!;
+      act(() => {
+        charSelect.value = String(0x3042);
+        charSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      const confirmPreviewBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('プレビュー確認')
+      ) as HTMLButtonElement | undefined;
+      expect(confirmPreviewBtn).toBeDefined();
+      act(() => {
+        confirmPreviewBtn!.click();
+      });
+
+      const previewTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) =>
+        b.textContent?.includes('プレビュー')
+      ) as HTMLButtonElement | undefined;
+      expect(previewTab?.getAttribute('aria-selected')).toBe('true');
+      // Sidebar controls are unmounted while preview tab is active on mobile
+      expect(container.querySelector('textarea')).toBeNull();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: originalInnerWidth, writable: true, configurable: true });
+      act(() => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    }
   });
 });

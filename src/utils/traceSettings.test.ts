@@ -6,6 +6,7 @@ import {
   TRACE_SCALE_MAX,
   TRACE_SCALE_MIN,
   clampTraceScale,
+  normalizeTraceRotation,
 } from '../components/canvas/traceOptions';
 
 const baseSettings: TraceSettings = {
@@ -105,4 +106,21 @@ describe('areStoredTraceSettingsEqual', () => {
     expect(areStoredTraceSettingsEqual(a as any, b as any)).toBe(true);
     expect(areStoredTraceSettingsEqual(a as any, { ...b, scale: 1.5 } as any)).toBe(false);
   });
+
+  it('normalizes trace rotation into [-180, 180] and preserves surrogate pairs in stored text', () => {
+    expect(normalizeTraceRotation(270)).toBe(-90);
+    expect(normalizeTraceRotation(-270)).toBe(90);
+    expect(normalizeTraceRotation(180)).toBe(180);
+    expect(normalizeTraceRotation(-180)).toBe(-180);
+    expect(normalizeTraceRotation(360)).toBe(0);
+    expect(normalizeTraceRotation(Number.NaN)).toBe(0);
+
+    const sanitized = sanitizeStoredTraceSettings({
+      text: '𠮷あ',
+      rotation: 270,
+    });
+    expect(sanitized?.text).toBe('𠮷');
+    expect(sanitized?.rotation).toBe(-90);
+  });
 });
+

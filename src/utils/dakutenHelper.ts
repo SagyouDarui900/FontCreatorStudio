@@ -1,8 +1,9 @@
 import { PathContour, GlyphData, PixelFontProjectSettings } from '../types';
 import { generateId } from './path/id';
 import { getContoursBoundingBox, normalizeGlyphContoursWinding } from './path/bounds';
-import { pixelGridToContours, normalizePixelGrid } from './pixelFontUtils';
-import { DEFAULT_UPM } from './font/constants';
+import { isGlyphCompleted, resolveSourceContours } from './glyphCompletion';
+
+export { resolveSourceContours };
 
 /**
  * 日本語の清音・濁音・半濁音の対応マップ
@@ -479,54 +480,7 @@ function placeAccentNearParentTopRight(
   return clampToEmBox(translateContours(accent, dx, dy), upm);
 }
 
-/**
- * pixelData のみを持つグリフの輪郭を返す。contours がある場合はそれを
- * そのまま返す。品質チェック（checker.ts）とコンパイラと同じ方法で
- * pixelGridToContours により変換する。upm / ascender / descender は
- * 正規化した値を渡す（未指定時は upm の 80% / -20% を既定値とする）。
- */
-export function resolveSourceContours(
-  glyph: GlyphData,
-  upm: number,
-  ascender?: number,
-  descender?: number,
-  pixelFontSettings?: PixelFontProjectSettings
-): PathContour[] {
-  const contours = glyph.contours || [];
-  if (contours.length > 0) return contours;
-  const pixelData = glyph.pixelData;
-  if (!pixelData || !pixelData.width || !pixelData.height) return [];
-  if (!Array.isArray(pixelData.data) || !pixelData.data.some((d) => d !== 0)) return [];
-  const normalizedUpm = Number.isFinite(upm) && upm > 0 ? upm : DEFAULT_UPM;
-  const normalizedAscender =
-    typeof ascender === 'number' && Number.isFinite(ascender) && ascender > 0
-      ? ascender
-      : Math.round(normalizedUpm * 0.8);
-  const normalizedDescender =
-    typeof descender === 'number' && Number.isFinite(descender)
-      ? descender
-      : Math.round(-normalizedUpm * 0.2);
-  const advWidth = Math.round(
-    Number.isFinite(glyph.advanceWidth) && (glyph.advanceWidth ?? 0) > 0
-      ? (glyph.advanceWidth ?? DEFAULT_UPM)
-      : glyph.unicode > 255
-        ? normalizedUpm
-        : Math.round(normalizedUpm / 2)
-  );
-  const pGrid = normalizePixelGrid(pixelData.data);
-  if (!pGrid.some((val) => val === 1)) return [];
-  return pixelGridToContours(
-    pGrid,
-    pixelData.width,
-    pixelData.height,
-    normalizedUpm,
-    normalizedAscender,
-    normalizedDescender,
-    advWidth,
-    pixelData.shape || pixelFontSettings?.dotShape || 'square',
-    pixelFontSettings?.mergeContours !== false
-  );
-}
+
 
 /**
  * 生成先グリフから補助データを除く。contours を置き換えるときに古い
@@ -627,18 +581,32 @@ export function batchSynthesizeDakuten(
   const scope = options?.scope ?? 'all';
   const upm = options?.unitsPerEm && options.unitsPerEm > 0 ? options.unitsPerEm : 1000;
 
-  // standalone の濁点・半濁点グリフ（U+309B / U+309C）。輪郭がある場合
-  // はその輪郭を濁点・半濁点の形状として使う。ない場合は手続き生成を使う。
+  // standalone の濁点・半濁点グリフ（U+309B / U+309C）。輪郭または pixelData がある
+  // 場合はその解決済み輪郭を濁点・半濁点の形状として使う。ない場合は手続き生成を使う。
   const standaloneDakuten = glyphs[0x309b];
   const standaloneHandakuten = glyphs[0x309c];
+  const resolvedStandaloneDaku = standaloneDakuten
+    ? resolveSourceContours(
+        standaloneDakuten,
+        upm,
+        options?.ascender,
+        options?.descender,
+        options?.pixelFontSettings
+      )
+    : [];
+  const resolvedStandaloneHandaku = standaloneHandakuten
+    ? resolveSourceContours(
+        standaloneHandakuten,
+        upm,
+        options?.ascender,
+        options?.descender,
+        options?.pixelFontSettings
+      )
+    : [];
   const standaloneDakutenContours =
-    standaloneDakuten?.contours && standaloneDakuten.contours.length > 0
-      ? standaloneDakuten.contours
-      : undefined;
+    resolvedStandaloneDaku.length > 0 ? resolvedStandaloneDaku : undefined;
   const standaloneHandakutenContours =
-    standaloneHandakuten?.contours && standaloneHandakuten.contours.length > 0
-      ? standaloneHandakuten.contours
-      : undefined;
+    resolvedStandaloneHandaku.length > 0 ? resolvedStandaloneHandaku : undefined;
 
   const buildTarget = (
     sourceChar: string,
@@ -650,8 +618,7 @@ export function batchSynthesizeDakuten(
   ): void => {
     const existing = glyphs[targetCode];
     if (existing?.locked) return;
-    const hasExistingContours = existing && existing.contours && existing.contours.length > 0;
-    if (hasExistingContours && !overwrite) return;
+    if (isGlyphCompleted(existing) && !overwrite) return;
     const combined = synthesizeDakutenContours(sourceContours, isHandakuten, {
       ...options,
       standaloneAccentContours: isHandakuten
@@ -662,10 +629,12 @@ export function batchSynthesizeDakuten(
     // batchGenerateSmallKana と同じ方式。
     const combinedBbox = getContoursBoundingBox(combined);
     const lsb = Math.max(0, Math.round(combinedBbox.minX));
-    // advanceWidth は親文字の値を維持し、合成後の右端がそれを超える
-    // 場合だけ広げる。
+    // advanceWidth は親文字の値を維持し、合成後の右端がそれを超える場合だけ
+    // 右端座標 + 最小余白（lsb に比例した最大 5% UPM）まで広げる。
     const baseAdvance = sourceGlyph.advanceWidth || existing?.advanceWidth || upm;
-    const advanceWidth = Math.max(baseAdvance, Math.round(combinedBbox.maxX - lsb));
+    const rightMargin = Math.max(0, Math.min(lsb, Math.round(upm * 0.05)));
+    const minRequiredAdvance = Math.round(combinedBbox.maxX + rightMargin);
+    const advanceWidth = Math.max(baseAdvance, minRequiredAdvance);
     updatedGlyphs[targetCode] = {
       ...withoutAuxData(existing),
       unicode: targetCode,

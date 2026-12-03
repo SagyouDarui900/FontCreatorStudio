@@ -22,7 +22,15 @@ import {
   TRACE_FONT_OPTIONS,
   TRACE_SCALE_MAX,
   TRACE_SCALE_MIN,
+  normalizeTraceRotation,
 } from './canvas/traceOptions';
+
+const MAX_TRACE_IMAGE_BYTES = 20 * 1024 * 1024;
+const MAX_TRACE_IMAGE_DIM = 2048;
+
+function firstCodePoint(value: string): string {
+  return Array.from(value)[0] ?? '';
+}
 
 interface TraceSettingsModalProps {
   isOpen: boolean;
@@ -52,6 +60,8 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
   );
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isLicenseModalOpen, setIsLicenseModalOpen] = useState<boolean>(false);
+  const [textDraft, setTextDraft] = useState<string>(traceSettings.text || '');
+  const isComposingTextRef = useRef<boolean>(false);
 
   const themeClasses = getThemeClasses(theme);
 
@@ -89,34 +99,82 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isComposingTextRef.current) {
+      setTextDraft(traceSettings.text || '');
+    }
+  }, [traceSettings.text, isOpen]);
+
   // Current active image source (either per-char or global)
   const currentImageSrc =
     traceSettings.charImages?.[selectedUnicode] || traceSettings.imageSrc;
 
   if (!isOpen) return null;
 
+  const applyUploadedDataUrl = (dataUrl: string) => {
+    if (applyMode === 'char') {
+      setTraceSettings((prev) => ({
+        ...prev,
+        enabled: true,
+        type: 'image',
+        charImages: {
+          ...(prev.charImages || {}),
+          [selectedUnicode]: dataUrl,
+        },
+      }));
+    } else {
+      setTraceSettings((prev) => ({
+        ...prev,
+        enabled: true,
+        type: 'image',
+        imageSrc: dataUrl,
+      }));
+    }
+  };
+
   const handleImageUpload = (file: File) => {
+    if (file.size > MAX_TRACE_IMAGE_BYTES) {
+      onShowToast?.('画像ファイルが大きすぎます（最大 20MB まで）', 'warning');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (event) => {
       const dataUrl = event.target?.result as string;
-      if (applyMode === 'char') {
-        setTraceSettings((prev) => ({
-          ...prev,
-          enabled: true,
-          type: 'image',
-          charImages: {
-            ...(prev.charImages || {}),
-            [selectedUnicode]: dataUrl,
-          },
-        }));
-      } else {
-        setTraceSettings((prev) => ({
-          ...prev,
-          enabled: true,
-          type: 'image',
-          imageSrc: dataUrl,
-        }));
+      if (!dataUrl) {
+        onShowToast?.('下絵画像の読み込みに失敗しました。ファイルを確認して再度お試しください。', 'error');
+        return;
       }
+      const img = new Image();
+      img.onload = () => {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (w <= 0 || h <= 0) {
+          onShowToast?.('画像サイズを取得できませんでした。別の画像をお試しください。', 'error');
+          return;
+        }
+        if (w > MAX_TRACE_IMAGE_DIM || h > MAX_TRACE_IMAGE_DIM) {
+          const ratio = Math.min(MAX_TRACE_IMAGE_DIM / w, MAX_TRACE_IMAGE_DIM / h);
+          const targetW = Math.max(1, Math.round(w * ratio));
+          const targetH = Math.max(1, Math.round(h * ratio));
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, targetW, targetH);
+            const mime = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+            const resizedUrl = canvas.toDataURL(mime, 0.92);
+            applyUploadedDataUrl(resizedUrl);
+            onShowToast?.(`大きな画像を ${targetW}×${targetH}px に最適化して読み込みました`, 'info');
+            return;
+          }
+        }
+        applyUploadedDataUrl(dataUrl);
+      };
+      img.onerror = () => {
+        onShowToast?.('画像ファイルをデコードできませんでした。対応形式（PNG / JPEG / WebP）をご確認ください。', 'error');
+      };
+      img.src = dataUrl;
     };
     reader.onerror = () => {
       if (onShowToast) {
@@ -310,6 +368,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
                   <button
+                    type="button"
                     onClick={() => fileInputRef.current?.click()}
                     className={`py-2 px-2.5 rounded-lg border flex items-center justify-center space-x-1.5 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
                   >
@@ -318,6 +377,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => cameraInputRef.current?.click()}
                     className={`py-2 px-2.5 rounded-lg border flex items-center justify-center space-x-1.5 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
                   >
@@ -326,6 +386,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                   </button>
 
                   <button
+                    type="button"
                     onClick={handlePasteClipboardImage}
                     className={`py-2 px-2.5 rounded-lg border flex items-center justify-center space-x-1.5 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
                   >
@@ -340,6 +401,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                       <span>画像を読み込みました</span>
                     </span>
                     <button
+                      type="button"
                       onClick={handleDeleteImage}
                       className="text-rose-600 hover:underline cursor-pointer"
                     >
@@ -373,6 +435,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                     </span>
                   </div>
                   <button
+                    type="button"
                     onClick={handleResetPosition}
                     className={`min-h-[44px] px-3 py-2 rounded-lg border flex items-center space-x-1 text-[11px] transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
                   >
@@ -438,13 +501,13 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                   <div className="space-y-1">
                     <SliderRow
                       label="回転角度"
-                      value={traceSettings.rotation ?? 0}
+                      value={normalizeTraceRotation(traceSettings.rotation ?? 0)}
                       min={-180}
                       max={180}
                       step={1}
                       unit="°"
                       showNumberInput
-                      onChange={(v) => setTraceSettings((s) => ({ ...s, rotation: v }))}
+                      onChange={(v) => setTraceSettings((s) => ({ ...s, rotation: normalizeTraceRotation(v) }))}
                       theme={theme}
                       themeClasses={themeClasses}
                     />
@@ -526,10 +589,11 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                   </label>
 
                   <button
+                    type="button"
                     onClick={() =>
                       setTraceSettings((s) => ({
                         ...s,
-                        rotation: ((s.rotation || 0) + 90) % 360,
+                        rotation: normalizeTraceRotation((s.rotation || 0) + 90),
                       }))
                     }
                     className={`min-h-[44px] py-1 px-2 rounded-lg border text-[11px] font-semibold flex items-center justify-center space-x-1 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
@@ -580,13 +644,31 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
               >
                 <div className="flex flex-col space-y-1">
                   <label className={themeClasses.textMuted}>
-                    表示文字 (初期値: 現在選択中の文字)
+                    表示文字 (空白時は選択文字「{activeChar || 'あ'}」を表示)
                   </label>
                   <input
                     type="text"
-                    maxLength={1}
-                    value={traceSettings.text || activeChar || ''}
-                    onChange={(e) => setTraceSettings((s) => ({ ...s, text: e.target.value }))}
+                    value={textDraft}
+                    placeholder={activeChar || 'あ'}
+                    onCompositionStart={() => {
+                      isComposingTextRef.current = true;
+                    }}
+                    onCompositionEnd={(e) => {
+                      isComposingTextRef.current = false;
+                      const ch = firstCodePoint(e.currentTarget.value);
+                      setTextDraft(ch);
+                      setTraceSettings((s) => ({ ...s, text: ch }));
+                    }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (isComposingTextRef.current) {
+                        setTextDraft(val);
+                        return;
+                      }
+                      const ch = firstCodePoint(val);
+                      setTextDraft(ch);
+                      setTraceSettings((s) => ({ ...s, text: ch }));
+                    }}
                     className={`border rounded-lg p-2 focus:outline-none ${themeClasses.appBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
                   />
                 </div>
@@ -625,6 +707,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                     <span>お手本文字の位置・サイズ調整</span>
                   </span>
                   <button
+                    type="button"
                     onClick={handleResetPosition}
                     className={`min-h-[44px] px-3 py-2 rounded-lg border flex items-center space-x-1 text-[11px] transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
                   >
@@ -723,13 +806,13 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                   <div className="space-y-0.5">
                     <SliderRow
                       label="回転角度"
-                      value={traceSettings.rotation ?? 0}
+                      value={normalizeTraceRotation(traceSettings.rotation ?? 0)}
                       min={-180}
                       max={180}
                       step={1}
                       unit="°"
                       showNumberInput
-                      onChange={(v) => setTraceSettings((s) => ({ ...s, rotation: v }))}
+                      onChange={(v) => setTraceSettings((s) => ({ ...s, rotation: normalizeTraceRotation(v) }))}
                       theme={theme}
                       themeClasses={themeClasses}
                     />

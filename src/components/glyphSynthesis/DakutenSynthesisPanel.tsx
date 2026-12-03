@@ -1,5 +1,5 @@
 import React from 'react';
-import { Info, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Info, RotateCcw } from 'lucide-react';
 import { ModalSection } from '../modals/ModalSection';
 import {
   DAKUTEN_MAPPINGS,
@@ -7,7 +7,7 @@ import {
   HandakutenStyle,
 } from '../../utils/dakutenHelper';
 import { ThemeClasses } from '../../utils/theme';
-import { DakutenSourceItem, KanaScope } from './types';
+import { DakutenPreviewMeta, DakutenSourceItem, KanaScope } from './types';
 
 interface DakutenSynthesisPanelProps {
   isLight: boolean;
@@ -33,6 +33,7 @@ interface DakutenSynthesisPanelProps {
   dakuPreviewKind: 'daku' | 'handaku';
   onChangeDakuPreviewKind: (kind: 'daku' | 'handaku') => void;
   dakutenPreviewSvgPath: string;
+  dakutenPreviewMeta?: DakutenPreviewMeta | null;
   unitsPerEm?: number;
 }
 
@@ -85,6 +86,7 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
   dakuPreviewKind,
   onChangeDakuPreviewKind,
   dakutenPreviewSvgPath,
+  dakutenPreviewMeta,
   unitsPerEm = 1000,
 }) => {
   const previewMapping = DAKUTEN_MAPPINGS[dakuPreviewChar];
@@ -346,6 +348,18 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
 
             {dakutenPreviewSvgPath ? (
               <svg viewBox={`0 0 ${unitsPerEm} ${unitsPerEm}`} className="w-full h-full p-2">
+                {dakutenPreviewMeta && (
+                  <line
+                    x1={dakutenPreviewMeta.previewAdvance}
+                    y1={0}
+                    x2={dakutenPreviewMeta.previewAdvance}
+                    y2={unitsPerEm}
+                    stroke={dakutenPreviewMeta.advanceWidened ? '#f59e0b' : '#38bdf8'}
+                    strokeWidth={Math.max(2, unitsPerEm * 0.004)}
+                    strokeDasharray="6 6"
+                    opacity={0.7}
+                  />
+                )}
                 <path
                   d={dakutenPreviewSvgPath}
                   fill={isLight ? '#0f172a' : '#34d399'}
@@ -358,6 +372,21 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
               </div>
             )}
           </div>
+
+          {dakutenPreviewMeta && (
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-mono">
+              <span className={`px-1.5 py-0.5 rounded border ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textMuted}`}>
+                送り幅: {dakutenPreviewMeta.previewAdvance}U
+                {dakutenPreviewMeta.advanceWidened ? ` (元${dakutenPreviewMeta.baseAdvance}Uから自動拡張)` : ''}
+              </span>
+              {dakutenPreviewMeta.overflowsUpm && (
+                <span className="px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300 font-bold flex items-center gap-1">
+                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                  <span>UPM境界超過</span>
+                </span>
+              )}
+            </div>
+          )}
 
           <div className={`mt-2 text-[11px] text-center flex items-center gap-1.5 ${themeClasses.textMuted}`}>
             <Info className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />

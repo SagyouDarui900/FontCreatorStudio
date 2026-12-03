@@ -29,7 +29,7 @@ import {
 import { FontProject, GlyphData } from '../../types';
 import { getThemeClasses } from '../../utils/theme';
 import { shareOrDownloadFont, formatFontCompileError } from '../../utils/font';
-import { pixelGridToContours, rasterizeGlyphToPixelGrid, resamplePixelGrid, normalizePixelGrid } from '../../utils/pixelFontUtils';
+import { pixelGridToContours, rasterizeGlyphToPixelGrid, resamplePixelGrid, normalizePixelGrid, drawPixelDotShape } from '../../utils/pixelFontUtils';
 import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTables';
 import { PixelFontStudioModalProps } from './types';
 import { usePixelGridState } from './hooks/usePixelGridState';
@@ -580,7 +580,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     for (let gy = 0; gy < gridHeight; gy++) {
       for (let gx = 0; gx < gridWidth; gx++) {
         if (activeGrid[gy * gridWidth + gx] === 1) {
-          oCtx.fillRect(gx * scale, gy * scale, scale, scale);
+          drawPixelDotShape(oCtx, gx * scale, gy * scale, scale, scale, dotShape);
         }
       }
     }
@@ -631,9 +631,12 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
 
     const cols = Math.ceil(Math.sqrt(entries.length));
     const rows = Math.ceil(entries.length / cols);
+    const cellScale = dotShape === 'square' ? 1 : Math.max(4, Math.min(16, pngScale || 8));
+    const cellBoxW = gridWidth * cellScale;
+    const cellBoxH = gridHeight * cellScale;
     const sheetCanvas = document.createElement('canvas');
-    sheetCanvas.width = cols * gridWidth;
-    sheetCanvas.height = rows * gridHeight;
+    sheetCanvas.width = cols * cellBoxW;
+    sheetCanvas.height = rows * cellBoxH;
     const sCtx = sheetCanvas.getContext('2d');
     if (!sCtx) return;
 
@@ -644,16 +647,24 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
       const u = parseInt(uStr, 10);
       const col = idx % cols;
       const row = Math.floor(idx / cols);
-      const startX = col * gridWidth;
-      const startY = row * gridHeight;
+      const startX = col * cellBoxW;
+      const startY = row * cellBoxH;
 
       const gGrid = getGlyphBitmapAtStudioSize(g);
+      const glyphShape = dotShape === 'square' ? (g.pixelData?.shape || 'square') : dotShape;
 
       sCtx.fillStyle = '#ffffff';
       for (let gy = 0; gy < gridHeight; gy++) {
         for (let gx = 0; gx < gridWidth; gx++) {
           if (gGrid[gy * gridWidth + gx] === 1) {
-            sCtx.fillRect(startX + gx, startY + gy, 1, 1);
+            drawPixelDotShape(
+              sCtx,
+              startX + gx * cellScale,
+              startY + gy * cellScale,
+              cellScale,
+              cellScale,
+              cellScale === 1 ? 'square' : glyphShape
+            );
           }
         }
       }
@@ -664,8 +675,8 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
         unicode: u,
         x: startX,
         y: startY,
-        w: gridWidth,
-        h: gridHeight,
+        w: cellBoxW,
+        h: cellBoxH,
       };
     });
 
@@ -676,9 +687,10 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     aPng.download = `${safeFileBase}_spritesheet_${gridWidth}x${gridHeight}.png`;
     aPng.click();
 
-    const jsonBlob = new Blob([JSON.stringify({ fontName: project.name, gridWidth, gridHeight, glyphs: atlasJson }, null, 2)], {
-      type: 'application/json',
-    });
+    const jsonBlob = new Blob(
+      [JSON.stringify({ fontName: project.name, gridWidth, gridHeight, dotShape, cellScale, glyphs: atlasJson }, null, 2)],
+      { type: 'application/json' }
+    );
     const jsonUrl = URL.createObjectURL(jsonBlob);
     const aJson = document.createElement('a');
     aJson.href = jsonUrl;
@@ -765,7 +777,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="ピクセルフォント・クリエイター"
-      className="fixed inset-0 z-[60] flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 anim-fade pointer-events-auto"
+      className="fixed inset-0 z-[60] flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 pointer-events-auto"
       onPointerDown={(e) => e.stopPropagation()}
       onPointerMove={(e) => e.stopPropagation()}
       onPointerUp={(e) => e.stopPropagation()}
@@ -781,7 +793,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
         className={`w-full ${
           isFullscreen
             ? 'h-[100dvh] max-h-none rounded-none border-0'
-            : 'sm:max-w-7xl h-[100dvh] sm:h-[92dvh] sm:max-h-[92dvh] rounded-none shadow-none sm:shadow-2xl border-0 sm:border'
+            : 'sm:max-w-7xl h-[100dvh] sm:h-[92dvh] sm:max-h-[92dvh] rounded-none border-0 sm:border'
         } flex flex-col overflow-hidden select-none ${themeClasses.modalBg} ${themeClasses.border}`}
       >
         <input
@@ -1657,7 +1669,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
 
         {/* MOBILE BOTTOM NAVIGATION BAR */}
         <div
-          className={`flex md:hidden items-center justify-around h-14 shrink-0 border-t z-30 shadow-lg ${themeClasses.headerBg} ${themeClasses.border}`}
+          className={`flex md:hidden items-center justify-around h-14 shrink-0 border-t z-30 ${themeClasses.headerBg} ${themeClasses.border}`}
           style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 2px)' }}
         >
           {[
@@ -1671,6 +1683,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
             return (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => setMobileTab(tab.id)}
                 className={`flex-1 min-h-[44px] flex flex-col items-center justify-center py-1 transition-colors relative cursor-pointer ${
                   isActive
@@ -1679,7 +1692,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
                 }`}
               >
                 <div className="relative">
-                  <Icon className={`w-4 h-4 ${isActive ? 'scale-110' : ''}`} />
+                  <Icon className="w-4 h-4" />
                   {tab.badge && parseInt(tab.badge, 10) > 0 && (
                     <span className={`absolute -top-1.5 -right-3 text-[8.5px] font-mono px-1 rounded-full font-bold leading-tight ${themeClasses.accentBtn}`}>
                       {tab.badge}

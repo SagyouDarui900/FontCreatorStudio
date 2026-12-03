@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { TraceSettingsModal } from './TraceSettingsModal';
+import { TraceReferenceLayer } from './canvas/TraceReferenceLayer';
 import { TraceSettings } from '../types';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -197,4 +198,74 @@ describe('TraceSettingsModal image deletion and apply scope', () => {
 
     cleanup();
   });
+
+  it('cycles 90-degree rotation cleanly within [-180, 180] and handles surrogate-pair char text', () => {
+    const { container, getLatestSettings, cleanup } = renderModal({
+      ...baseSettings,
+      type: 'image',
+      rotation: 90,
+    });
+
+    const rotBtn = findButton(container, '90°回転');
+    expect(rotBtn).toBeTruthy();
+
+    act(() => { rotBtn?.click(); });
+    expect(getLatestSettings().rotation).toBe(180);
+
+    act(() => { rotBtn?.click(); });
+    expect(getLatestSettings().rotation).toBe(-90);
+
+    act(() => { rotBtn?.click(); });
+    expect(getLatestSettings().rotation).toBe(0);
+
+    const charTab = findButton(container, '標準フォント下絵');
+    act(() => { charTab?.click(); });
+
+    const textInput = container.querySelector('input[type="text"]') as HTMLInputElement;
+    expect(textInput).toBeTruthy();
+
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(textInput, '𠮷あ');
+      textInput.dispatchEvent(new Event('input', { bubbles: true }));
+      textInput.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(getLatestSettings().text).toBe('𠮷');
+
+    cleanup();
+  });
+
+  it('rotates TraceReferenceLayer corner resize handles to match the rotated underdrawing frame', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(
+        <svg>
+          <TraceReferenceLayer
+            traceSettings={{
+              ...baseSettings,
+              type: 'char',
+              rotation: 45,
+            }}
+            isLight
+            activeChar="あ"
+            toolMode="trace_adjust"
+            unitsPerEm={1000}
+          />
+        </svg>
+      );
+    });
+
+    const nwHandle = container.querySelector('[data-trace-handle="nw"]');
+    expect(nwHandle).not.toBeNull();
+    expect(nwHandle?.parentElement?.getAttribute('transform')).toBe('rotate(45, 500, 500)');
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });
+

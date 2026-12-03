@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Move } from 'lucide-react';
 import { FontProject, GlyphData, Point } from '../../types';
 import { PixelDotShape, BrushStampShape } from './types';
+import { computePixelGridMapping, drawPixelDotShape, fitRectWithAspect } from '../../utils/pixelFontUtils';
+import { resolveBaselineY } from '../../utils/font/constants';
 
 interface PixelDrawingCanvasProps {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
@@ -145,12 +147,16 @@ export const PixelDrawingCanvas: React.FC<PixelDrawingCanvasProps> = ({
 
       if (traceSource === 'image' && traceImageRef.current) {
         const img = traceImageRef.current;
-        const scale = traceScale / 100;
-        const drawW = width * scale;
-        const drawH = height * scale;
-        const dx = (width - drawW) / 2 + traceOffsetX * cellW;
-        const dy = (height - drawH) / 2 + traceOffsetY * cellH;
-        ctx.drawImage(img, dx, dy, drawW, drawH);
+        const rect = fitRectWithAspect(
+          width,
+          height,
+          img.naturalWidth || img.width || width,
+          img.naturalHeight || img.height || height,
+          traceScale / 100
+        );
+        const dx = rect.x + traceOffsetX * cellW;
+        const dy = rect.y + traceOffsetY * cellH;
+        ctx.drawImage(img, dx, dy, rect.w, rect.h);
       } else {
         const charToDraw = traceChar || currentGlyph.char || 'A';
         const scale = traceScale / 100;
@@ -165,47 +171,11 @@ export const PixelDrawingCanvas: React.FC<PixelDrawingCanvasProps> = ({
     }
 
     // 3. Active Pixels
+    ctx.fillStyle = isLight ? '#064e3b' : '#34d399';
     for (let gy = 0; gy < gridHeight; gy++) {
       for (let gx = 0; gx < gridWidth; gx++) {
-        const isFilled = renderGrid[gy * gridWidth + gx] === 1;
-
-        if (isFilled) {
-          const px = gx * cellW;
-          const py = gy * cellH;
-
-          ctx.fillStyle = isLight ? '#064e3b' : '#34d399';
-
-          if (dotShape === 'square') {
-            ctx.fillRect(px, py, cellW, cellH);
-          } else if (dotShape === 'round') {
-            ctx.beginPath();
-            ctx.arc(px + cellW / 2, py + cellH / 2, Math.min(cellW, cellH) * 0.46, 0, Math.PI * 2);
-            ctx.fill();
-          } else if (dotShape === 'squircle') {
-            const inset = Math.min(cellW, cellH) * 0.04;
-            const cr = Math.min(cellW, cellH) * 0.25;
-            ctx.beginPath();
-            if (typeof ctx.roundRect === 'function') {
-              ctx.roundRect(
-                px + inset,
-                py + inset,
-                Math.max(1, cellW - inset * 2),
-                Math.max(1, cellH - inset * 2),
-                cr
-              );
-            } else {
-              ctx.fillRect(px + inset, py + inset, Math.max(1, cellW - inset * 2), Math.max(1, cellH - inset * 2));
-            }
-            ctx.fill();
-          } else if (dotShape === 'diamond') {
-            ctx.beginPath();
-            ctx.moveTo(px + cellW / 2, py);
-            ctx.lineTo(px + cellW, py + cellH / 2);
-            ctx.lineTo(px + cellW / 2, py + cellH);
-            ctx.lineTo(px, py + cellH / 2);
-            ctx.closePath();
-            ctx.fill();
-          }
+        if (renderGrid[gy * gridWidth + gx] === 1) {
+          drawPixelDotShape(ctx, gx * cellW, gy * cellH, cellW, cellH, dotShape);
         }
       }
     }
@@ -266,17 +236,18 @@ export const PixelDrawingCanvas: React.FC<PixelDrawingCanvasProps> = ({
       ctx.stroke();
     }
 
-    // 5.1 Baseline
+    // 5.1 Baseline (uses the same square-cell mapping as pixelGridToContours)
     if (showMetricsGuides) {
+      const upm = project.metadata.unitsPerEm || 1000;
       const asc = project.metadata.ascender ?? 800;
       const desc = project.metadata.descender ?? -200;
-      const totalH = Math.max(10, asc - desc);
-      const marginY = totalH * 0.08;
-      const usableHeight = Math.max(10, totalH - 2 * marginY);
-      const cellHMath = usableHeight / gridHeight;
-      const topY = asc - marginY;
-      const baselineGy = Math.round(topY / cellHMath);
-      const baselineY = Math.min(height - 1, Math.max(0, baselineGy * cellH));
+      const effectiveEm = Math.max(10, asc - desc);
+      const advW = Math.max(10, currentGlyph.advanceWidth || upm);
+      const mapping = computePixelGridMapping(gridWidth, gridHeight, advW, asc, desc);
+      const baselineScreenY = resolveBaselineY(asc, effectiveEm);
+      const baselineGridRow = (baselineScreenY - mapping.topY) / Math.max(1e-6, mapping.cell);
+      const isOutBottom = baselineGridRow > gridHeight;
+      const baselineY = Math.min(height - 1, Math.max(0, baselineGridRow * cellH));
 
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = isLight ? 'rgba(37, 99, 235, 0.75)' : 'rgba(96, 165, 250, 0.75)';
@@ -289,7 +260,11 @@ export const PixelDrawingCanvas: React.FC<PixelDrawingCanvasProps> = ({
 
       ctx.fillStyle = isLight ? 'rgba(37, 99, 235, 0.85)' : 'rgba(96, 165, 250, 0.85)';
       ctx.font = 'bold 9px monospace';
-      ctx.fillText('Baseline (基準線)', 4, Math.max(10, baselineY - 3));
+      ctx.fillText(
+        isOutBottom ? 'Baseline (下枠外)' : 'Baseline (基準線)',
+        4,
+        Math.max(10, baselineY - 3)
+      );
     }
 
     // 6. Hover Brush Cursor Footprint

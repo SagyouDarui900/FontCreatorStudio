@@ -291,9 +291,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
                 } ${
                   !isPixelProject && autoBalanceMargins
                     ? 'bg-amber-600 text-white border-amber-700'
-                    : isLight
-                    ? 'bg-emerald-800 text-white border-emerald-900'
-                    : 'bg-emerald-500 text-stone-950 border-emerald-400'
+                    : inactiveToggleCls
                 }`}
                 title={
                   isPixelProject

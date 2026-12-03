@@ -105,6 +105,8 @@ export function useRadicalStudioState({
   });
 
   const [selectedPartId, setSelectedPartId] = useState<string>(() => parts[0]?.id || '');
+  const selectedPartIdRef = useRef<string>(selectedPartId);
+  selectedPartIdRef.current = selectedPartId;
 
   // 最新の parts を常に参照するための ref（遅延保存と閉じる時の即時保存で使う）
   const partsRef = useRef<CustomPart[]>(parts);
@@ -522,9 +524,48 @@ export function useRadicalStudioState({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [isSpacePressed, setIsSpacePressed] = useState<boolean>(false);
 
-  // Undo / Redo history stacks
-  const [undoStack, setUndoStack] = useState<PathContour[][]>([]);
-  const [redoStack, setRedoStack] = useState<PathContour[][]>([]);
+  // Undo / Redo history stacks isolated per part ID
+  const [partHistoryMap, setPartHistoryMap] = useState<
+    Record<string, { undo: PathContour[][]; redo: PathContour[][] }>
+  >({});
+
+  const activeHistoryKey = activePart?.id || selectedPartId || '';
+  const undoStack = useMemo(
+    () => (activeHistoryKey ? partHistoryMap[activeHistoryKey]?.undo ?? [] : []),
+    [partHistoryMap, activeHistoryKey]
+  );
+  const redoStack = useMemo(
+    () => (activeHistoryKey ? partHistoryMap[activeHistoryKey]?.redo ?? [] : []),
+    [partHistoryMap, activeHistoryKey]
+  );
+
+  const setUndoStack: React.Dispatch<React.SetStateAction<PathContour[][]>> = useCallback((action) => {
+    const partId = selectedPartIdRef.current;
+    if (!partId) return;
+    setPartHistoryMap((prev) => {
+      const currentEntry = prev[partId] ?? { undo: [], redo: [] };
+      const nextUndo = typeof action === 'function' ? action(currentEntry.undo) : action;
+      if (nextUndo === currentEntry.undo) return prev;
+      return {
+        ...prev,
+        [partId]: { undo: nextUndo, redo: currentEntry.redo },
+      };
+    });
+  }, []);
+
+  const setRedoStack: React.Dispatch<React.SetStateAction<PathContour[][]>> = useCallback((action) => {
+    const partId = selectedPartIdRef.current;
+    if (!partId) return;
+    setPartHistoryMap((prev) => {
+      const currentEntry = prev[partId] ?? { undo: [], redo: [] };
+      const nextRedo = typeof action === 'function' ? action(currentEntry.redo) : action;
+      if (nextRedo === currentEntry.redo) return prev;
+      return {
+        ...prev,
+        [partId]: { undo: currentEntry.undo, redo: nextRedo },
+      };
+    });
+  }, []);
 
   // Eraser tool settings
   const [eraserMode, setEraserMode] = useState<'stroke' | 'cut' | 'node'>('stroke');
@@ -549,15 +590,25 @@ export function useRadicalStudioState({
   const [mobileSheetSnap, setMobileSheetSnap] = useState<MobileSheetSnap>('peek');
   const [mobileSheetTab, setMobileSheetTab] = useState<MobileSheetTab>('radicals');
 
-  // History management
+  // History management (isolated per part)
   const commitPartChange = useCallback(
     (newContours: PathContour[]) => {
       if (!activePart) return;
-      setUndoStack((prev) => [...prev.slice(-25), activePart.contours]);
-      setRedoStack([]);
+      const partId = activePart.id;
+      const prevSnapshot = activePart.contours;
+      setPartHistoryMap((prev) => {
+        const entry = prev[partId] ?? { undo: [], redo: [] };
+        return {
+          ...prev,
+          [partId]: {
+            undo: [...entry.undo.slice(-25), prevSnapshot],
+            redo: [],
+          },
+        };
+      });
       setParts((prev) =>
         prev.map((p) =>
-          p.id === activePart.id
+          p.id === partId
             ? { ...p, contours: newContours, updatedAt: Date.now() }
             : p
         )
@@ -568,12 +619,23 @@ export function useRadicalStudioState({
 
   const handleUndo = useCallback(() => {
     if (!activePart || undoStack.length === 0) return;
+    const partId = activePart.id;
     const prevContours = undoStack[undoStack.length - 1];
-    setUndoStack((prev) => prev.slice(0, prev.length - 1));
-    setRedoStack((prev) => [...prev, activePart.contours]);
+    const currentContours = activePart.contours;
+    setPartHistoryMap((prev) => {
+      const entry = prev[partId] ?? { undo: [], redo: [] };
+      if (entry.undo.length === 0) return prev;
+      return {
+        ...prev,
+        [partId]: {
+          undo: entry.undo.slice(0, entry.undo.length - 1),
+          redo: [...entry.redo, currentContours],
+        },
+      };
+    });
     setParts((prev) =>
       prev.map((p) =>
-        p.id === activePart.id
+        p.id === partId
           ? { ...p, contours: prevContours, updatedAt: Date.now() }
           : p
       )
@@ -582,12 +644,23 @@ export function useRadicalStudioState({
 
   const handleRedo = useCallback(() => {
     if (!activePart || redoStack.length === 0) return;
+    const partId = activePart.id;
     const nextContours = redoStack[redoStack.length - 1];
-    setRedoStack((prev) => prev.slice(0, prev.length - 1));
-    setUndoStack((prev) => [...prev, activePart.contours]);
+    const currentContours = activePart.contours;
+    setPartHistoryMap((prev) => {
+      const entry = prev[partId] ?? { undo: [], redo: [] };
+      if (entry.redo.length === 0) return prev;
+      return {
+        ...prev,
+        [partId]: {
+          undo: [...entry.undo, currentContours],
+          redo: entry.redo.slice(0, entry.redo.length - 1),
+        },
+      };
+    });
     setParts((prev) =>
       prev.map((p) =>
-        p.id === activePart.id
+        p.id === partId
           ? { ...p, contours: nextContours, updatedAt: Date.now() }
           : p
       )
@@ -699,6 +772,12 @@ export function useRadicalStudioState({
     deletedPartTimerRef.current = setTimeout(() => {
       deletedPartRef.current = null;
       deletedPartTimerRef.current = null;
+      setPartHistoryMap((prev) => {
+        if (!(target.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
     }, 5000);
     notify(`「${target.name}」を削除しました`, 'info', {
       label: '取り消す',

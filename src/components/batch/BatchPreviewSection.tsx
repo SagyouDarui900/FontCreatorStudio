@@ -12,12 +12,19 @@ export interface BatchPreviewSectionProps {
   themeClasses?: ThemeClasses;
   project: FontProject;
   previewGlyph: GlyphData | null;
+  resolvedOrigContours?: PathContour[];
+  isPixelPreviewGlyph?: boolean;
+  isProtectedPreviewGlyph?: boolean;
   origSvg: string;
   normSvg: string;
   normalizedPreviewContours?: PathContour[];
   alignV?: AlignVertical;
   origBbox: { width: number; height: number };
   normBbox: { width: number; height: number };
+  origAdvanceWidth?: number;
+  normAdvanceWidth?: number;
+  origLsb?: number;
+  normLsb?: number;
   targetWidth: number;
   targetHeight: number;
   scope: TargetScope;
@@ -32,12 +39,19 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
   themeClasses: propThemeClasses,
   project,
   previewGlyph,
+  resolvedOrigContours,
+  isPixelPreviewGlyph = false,
+  isProtectedPreviewGlyph = false,
   origSvg,
   normSvg,
   normalizedPreviewContours,
   alignV = 'center',
   origBbox,
   normBbox,
+  origAdvanceWidth,
+  normAdvanceWidth,
+  origLsb,
+  normLsb,
   targetWidth,
   targetHeight,
   scope,
@@ -53,16 +67,17 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
   const baselineY = resolveBaselineY(project?.metadata?.ascender, upm);
   const half = upm / 2;
   const targetFrameY = alignV === 'baseline' ? baselineY - targetHeight : (upm - targetHeight) / 2;
+  const baseOrigContours = resolvedOrigContours || previewGlyph?.contours || [];
   const combinedViewBoxContours = React.useMemo(
     () => [
-      ...(previewGlyph?.contours || []),
+      ...baseOrigContours,
       ...(normalizedPreviewContours || []),
     ],
-    [previewGlyph?.contours, normalizedPreviewContours]
+    [baseOrigContours, normalizedPreviewContours]
   );
   const afterViewBoxContours = React.useMemo(
-    () => normalizedPreviewContours || previewGlyph?.contours,
-    [normalizedPreviewContours, previewGlyph?.contours]
+    () => normalizedPreviewContours || baseOrigContours,
+    [normalizedPreviewContours, baseOrigContours]
   );
 
   // Extract a few sample glyphs from targetGlyphs for quick switching
@@ -82,7 +97,7 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
     // Pick diverse candidates: kana, kanji, latin
     for (const g of targetGlyphs) {
       if (samples.length >= 6) break;
-      if (!seen.has(g.char) && g.contours && g.contours.length > 0) {
+      if (!seen.has(g.char)) {
         samples.push(g);
         seen.add(g.char);
       }
@@ -92,15 +107,28 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
 
   const scaleRatioX = origBbox.width > 0 ? (normBbox.width / origBbox.width) * 100 : 100;
   const scaleRatioY = origBbox.height > 0 ? (normBbox.height / origBbox.height) * 100 : 100;
+  const effectiveNormAdv = normAdvanceWidth ?? origAdvanceWidth ?? previewGlyph?.advanceWidth ?? upm;
 
   return (
     <ModalSection
       title="プレビュー確認"
       themeClasses={themeClasses}
       badge={
-        <span className={`px-2 py-0.5 rounded-md font-mono text-xs font-bold border ${themeClasses.accentBadge}`}>
-          「{previewGlyph?.char || 'あ'}」
-        </span>
+        <div className="flex items-center gap-1 flex-wrap">
+          {isPixelPreviewGlyph && (
+            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold border border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300">
+              ドット→ベクター変換
+            </span>
+          )}
+          {isProtectedPreviewGlyph && (
+            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold border border-sky-500/40 bg-sky-500/15 text-sky-600 dark:text-sky-300">
+              拡大保護対象
+            </span>
+          )}
+          <span className={`px-2 py-0.5 rounded-md font-mono text-xs font-bold border ${themeClasses.accentBadge}`}>
+            「{previewGlyph?.char || 'あ'}」
+          </span>
+        </div>
       }
     >
       <div className="flex flex-col gap-3">
@@ -181,8 +209,9 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
           <div className="flex flex-col items-center">
             <span className={`text-[10px] font-bold mb-1 ${themeClasses.textMuted}`}>【調整前】</span>
             <div className={`relative w-full aspect-square max-w-[200px] border rounded-xl overflow-hidden flex items-center justify-center ${isLight ? 'bg-stone-50' : 'bg-black/30'} ${themeClasses.border}`}>
-              <svg viewBox={getSafeGlyphViewBox(previewGlyph?.contours, upm)} className="absolute inset-0 w-full h-full pointer-events-none p-1.5">
+              <svg viewBox={getSafeGlyphViewBox(baseOrigContours, upm)} className="absolute inset-0 w-full h-full pointer-events-none p-1.5">
                 <rect x="0" y="0" width={upm} height={upm} fill="none" stroke="#94a3b8" strokeWidth={upm * 0.005} strokeDasharray="4 4" opacity={0.3} />
+                <line x1={origAdvanceWidth ?? previewGlyph?.advanceWidth ?? upm} y1="0" x2={origAdvanceWidth ?? previewGlyph?.advanceWidth ?? upm} y2={upm} stroke="#f59e0b" strokeWidth={upm * 0.004} strokeDasharray="6 6" opacity={0.45} />
                 <line x1="0" y1={baselineY} x2={upm} y2={baselineY} stroke="#ef4444" strokeWidth={upm * 0.004} strokeDasharray="8 8" opacity={0.4} />
                 {origSvg && <path d={origSvg} fill={isLight ? '#475569' : '#94a3b8'} opacity="0.85" fillRule="nonzero" />}
               </svg>
@@ -198,6 +227,7 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
             <div className={`relative w-full aspect-square max-w-[200px] border rounded-xl overflow-hidden flex items-center justify-center ${isLight ? 'bg-emerald-50/30' : 'bg-emerald-950/20'} ${themeClasses.border}`}>
               <svg viewBox={getSafeGlyphViewBox(afterViewBoxContours, upm)} className="absolute inset-0 w-full h-full pointer-events-none p-1.5">
                 <rect x={(upm - targetWidth) / 2} y={targetFrameY} width={targetWidth} height={targetHeight} fill="none" stroke="#10b981" strokeWidth={upm * 0.004} strokeDasharray="6 6" />
+                <line x1={effectiveNormAdv} y1="0" x2={effectiveNormAdv} y2={upm} stroke="#f59e0b" strokeWidth={upm * 0.004} strokeDasharray="6 6" opacity={0.55} />
                 <line x1="0" y1={baselineY} x2={upm} y2={baselineY} stroke="#ef4444" strokeWidth={upm * 0.004} strokeDasharray="8 8" opacity={0.4} />
                 {normSvg && <path d={normSvg} fill="#059669" opacity="0.95" fillRule="nonzero" />}
               </svg>
@@ -213,6 +243,8 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
           <svg viewBox={getSafeGlyphViewBox(combinedViewBoxContours, upm)} className="absolute inset-0 w-full h-full pointer-events-none p-2">
             {/* EM Box Boundary */}
             <rect x="0" y="0" width={upm} height={upm} fill="none" stroke="#94a3b8" strokeWidth={upm * 0.005} strokeDasharray="6 6" opacity={0.35} />
+            {/* AdvanceWidth right guide */}
+            <line x1={effectiveNormAdv} y1="0" x2={effectiveNormAdv} y2={upm} stroke="#f59e0b" strokeWidth={upm * 0.004} strokeDasharray="6 6" opacity={0.55} />
             {/* Baseline */}
             <line x1="0" y1={baselineY} x2={upm} y2={baselineY} stroke="#f87171" strokeWidth={upm * 0.004} strokeDasharray="10 10" opacity={0.5} />
             {/* Center crosshair */}
@@ -262,24 +294,30 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
       {/* Metrics Summary Card */}
       <div className={`p-2.5 rounded-xl border grid grid-cols-3 gap-2 text-center ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
         <div className="flex flex-col">
-          <span className={`text-[10px] ${themeClasses.textMuted}`}>元の字面</span>
+          <span className={`text-[10px] ${themeClasses.textMuted}`}>変換前 W×H</span>
           <span className="font-mono text-xs font-bold">
             {Math.round(origBbox.width)}×{Math.round(origBbox.height)}
           </span>
         </div>
         <div className="flex flex-col border-x border-current/10">
-          <span className={`text-[10px] ${themeClasses.textMuted}`}>目標字面枠</span>
+          <span className={`text-[10px] ${themeClasses.textMuted}`}>変換後 (目標 {targetWidth}×{targetHeight})</span>
           <span className={`font-mono text-xs font-bold ${themeClasses.accentText}`}>
-            {targetWidth}×{targetHeight}
+            {Math.round(normBbox.width)}×{Math.round(normBbox.height)}
           </span>
         </div>
         <div className="flex flex-col">
-          <span className={`text-[10px] ${themeClasses.textMuted}`}>倍率推移</span>
+          <span className={`text-[10px] ${themeClasses.textMuted}`}>X / Y 倍率</span>
           <span className="font-mono text-xs font-bold">
-            {Math.round(scaleRatioX)}%
+            {Math.round(scaleRatioX)}% / {Math.round(scaleRatioY)}%
           </span>
         </div>
       </div>
+      {(origLsb !== undefined || normLsb !== undefined) && (
+        <div className={`flex items-center justify-between text-[10px] font-mono px-1 ${themeClasses.textMuted}`}>
+          <span>LSB: {origLsb ?? 0} → {normLsb ?? 0}</span>
+          <span>送り幅: {origAdvanceWidth ?? upm} → {effectiveNormAdv}</span>
+        </div>
+      )}
       </div>
     </ModalSection>
   );

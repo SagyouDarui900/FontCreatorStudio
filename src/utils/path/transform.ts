@@ -1017,6 +1017,33 @@ export function transformContoursForPlacement(
  * - Removes degenerate contours (< 2 nodes)
  */
 
+const SMALL_KANA_PROTECTED_UNICODES = new Set<number>([
+  0x3041, 0x3043, 0x3045, 0x3047, 0x3049, 0x3063, 0x3083, 0x3085, 0x3087, 0x308e, 0x3095, 0x3096,
+  0x30a1, 0x30a3, 0x30a5, 0x30a7, 0x30a9, 0x30c3, 0x30e3, 0x30e5, 0x30e7, 0x30ee, 0x30f5, 0x30f6,
+]);
+
+const PUNCTUATION_PROTECTED_UNICODES = new Set<number>([
+  0x0021, 0x0022, 0x0027, 0x0028, 0x0029, 0x002c, 0x002d, 0x002e, 0x002f, 0x003a, 0x003b, 0x003f,
+  0x005b, 0x005c, 0x005d, 0x005f, 0x0060, 0x007b, 0x007c, 0x007d,
+  0x3001, 0x3002, 0x3008, 0x3009, 0x300a, 0x300b, 0x300c, 0x300d, 0x300e, 0x300f,
+  0x3010, 0x3011, 0x3014, 0x3015, 0x301c, 0x30fb, 0x30fc,
+  0xff01, 0xff08, 0xff09, 0xff0c, 0xff0e, 0xff1a, 0xff1b, 0xff1f, 0xff3b, 0xff3d, 0xff5b, 0xff5d,
+  0x2025, 0x2026,
+]);
+
+const PUNCTUATION_KEEP_Y_UNICODES = new Set<number>([
+  0x002c, 0x002d, 0x002e, 0x003a, 0x003b, 0x005f,
+  0x3001, 0x3002, 0x301c, 0x30fb, 0x30fc,
+  0xff0c, 0xff0e, 0xff1a, 0xff1b, 0x2025, 0x2026,
+]);
+
+export function isSmallKanaOrNarrowProtectedUnicode(unicode?: number): boolean {
+  if (unicode === undefined) return false;
+  if (SMALL_KANA_PROTECTED_UNICODES.has(unicode)) return true;
+  if (unicode >= 0x31f0 && unicode <= 0x31ff) return true;
+  return PUNCTUATION_PROTECTED_UNICODES.has(unicode);
+}
+
 export interface GlyphNormalizeConfig {
   targetWidth?: number; // e.g. 800 for kana, 860 for kanji, 600 for latin
   targetHeight?: number; // e.g. 800 for kana, 860 for kanji, 700 for latin cap
@@ -1032,6 +1059,8 @@ export interface GlyphNormalizeConfig {
   optimizePoints?: boolean; // reduce & clean nodes
   weightDelta?: number; // +/- delta for stroke weight normalization
   normalizeWinding?: boolean; // clockwise outer, counter-clockwise inner
+  protectSmallKanaOrNarrow?: boolean;
+  unicode?: number;
 }
 
 /**
@@ -1057,10 +1086,22 @@ export function normalizeGlyph(
   let scaleX = 1;
   let scaleY = 1;
 
+  const isProtected = Boolean(
+    config.protectSmallKanaOrNarrow &&
+      (isSmallKanaOrNarrowProtectedUnicode(config.unicode) ||
+        (config.unicode === undefined &&
+          config.mode === 'fitBox' &&
+          bbox.width < (config.targetWidth || 800) * 0.35 &&
+          bbox.height < (config.targetHeight || 800) * 0.35))
+  );
+
   if (config.mode === 'fitBox') {
     const targetW = config.targetWidth || 800;
     const targetH = config.targetHeight || 800;
-    const scale = Math.min(targetW / bbox.width, targetH / bbox.height);
+    let scale = Math.min(targetW / bbox.width, targetH / bbox.height);
+    if (isProtected) {
+      scale = Math.min(scale, 1.0);
+    }
     scaleX = scale;
     scaleY = scale;
   } else if (config.mode === 'scalePercentage') {
@@ -1084,7 +1125,11 @@ export function normalizeGlyph(
     finalCX = targetCX;
   }
 
-  if (config.alignVertical === 'center') {
+  const preservePunctY = Boolean(
+    isProtected && config.unicode !== undefined && PUNCTUATION_KEEP_Y_UNICODES.has(config.unicode)
+  );
+
+  if (config.alignVertical === 'center' && !preservePunctY) {
     finalCY = targetCY;
   } else if (config.alignVertical === 'baseline') {
     // align bottom to baseline

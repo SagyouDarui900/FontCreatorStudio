@@ -751,10 +751,20 @@ export function useRadicalOperations({
     notify('部首パーツライブラリをJSON形式で保存しました', 'success');
   };
 
+  const MAX_RADICAL_IMPORT_FILE_BYTES = 15 * 1024 * 1024;
+
   const handleImportLibraryJson = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    if (file.size > MAX_RADICAL_IMPORT_FILE_BYTES) {
+      notify('ファイルサイズが大きすぎます（15MB以下のJSONファイルを選択してください）', 'error');
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => {
+      notify('JSONファイルの読み込みに失敗しました', 'error');
+    };
     reader.onload = (event) => {
       try {
         const json = JSON.parse(event.target?.result as string);
@@ -781,7 +791,6 @@ export function useRadicalOperations({
       }
     };
     reader.readAsText(file);
-    e.target.value = '';
   };
 
   const handleExportPartSvg = () => {
@@ -797,14 +806,22 @@ export function useRadicalOperations({
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     notify(`「${activePart.name}」をSVG出力しました`, 'success');
   };
 
   const handleImportSvgFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file || !activePart) return;
+    if (file.size > MAX_RADICAL_IMPORT_FILE_BYTES) {
+      notify('SVGファイルサイズが大きすぎます（15MB以下を選択してください）', 'error');
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => {
+      notify('SVGファイルの読み込みに失敗しました', 'error');
+    };
     reader.onload = (event) => {
       try {
         const text = event.target?.result as string;
@@ -824,7 +841,6 @@ export function useRadicalOperations({
       }
     };
     reader.readAsText(file);
-    e.target.value = '';
   };
 
   const handleSlantPart = (angleDeg: number) => {

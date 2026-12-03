@@ -161,6 +161,24 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
     const activeBoxW = traceSettings.type === 'char' ? charBoxSize : imgBoxW;
     const activeBoxH = traceSettings.type === 'char' ? charBoxSize : imgBoxH;
 
+    const rotationDeg = traceSettings.rotation || 0;
+    const rotateTransform = rotationDeg !== 0 ? `rotate(${rotationDeg}, ${half}, ${half})` : undefined;
+    const rad = (rotationDeg * Math.PI) / 180;
+    const cosR = Math.cos(rad);
+    const sinR = Math.sin(rad);
+    const rotatedCornersY = [
+      [activeBoxX, activeBoxY],
+      [activeBoxX + activeBoxW, activeBoxY],
+      [activeBoxX + activeBoxW, activeBoxY + activeBoxH],
+      [activeBoxX, activeBoxY + activeBoxH],
+    ].map(([cx, cy]) => half + (cx - half) * sinR + (cy - half) * cosR);
+    const visualTopY = Math.min(...rotatedCornersY);
+    const visualBottomY = Math.max(...rotatedCornersY);
+    const mod180 = ((rotationDeg % 180) + 180) % 180;
+    const swapDiagCursors = Math.abs(mod180 - 90) < 45;
+    const nwSeCursor = swapDiagCursors ? 'cursor-nesw-resize' : 'cursor-nwse-resize';
+    const neSwCursor = swapDiagCursors ? 'cursor-nwse-resize' : 'cursor-nesw-resize';
+
     const handleStroke = isLight ? '#0284c7' : '#38bdf8';
 
     return (
@@ -171,22 +189,20 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
           transform={contentTransform}
         >
           {traceSettings.type === 'char' ? (
-            <g>
+            <g transform={rotateTransform}>
               {/* Standard OpenType EM/Baseline Rendering without double-shrinking */}
-              <g transform={`rotate(${traceSettings.rotation || 0}, ${half}, ${half})`}>
-                <text
-                  x={anchorX}
-                  y={effectiveY}
-                  textAnchor="middle"
-                  dominantBaseline={dominantBaseline}
-                  fontSize={effectiveFontSize}
-                  fontFamily={fontFamily}
-                  fill={isLight ? '#0284c7' : '#38bdf8'}
-                  className="font-normal pointer-events-none select-none"
-                >
-                  {charToRender}
-                </text>
-              </g>
+              <text
+                x={anchorX}
+                y={effectiveY}
+                textAnchor="middle"
+                dominantBaseline={dominantBaseline}
+                fontSize={effectiveFontSize}
+                fontFamily={fontFamily}
+                fill={isLight ? '#0284c7' : '#38bdf8'}
+                className="font-normal pointer-events-none select-none"
+              >
+                {charToRender}
+              </text>
 
               {/* In Trace Adjust Mode: Interactive Move Backdrop for Char */}
               {isAdjustMode && (
@@ -327,90 +343,96 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                 vectorEffect="non-scaling-stroke"
               />
 
-              {/* Corner Resize Handles */}
-              {/* Top-Left (NW) */}
-              <g
-                transform={`translate(${activeBoxX}, ${activeBoxY})`}
-                className="cursor-nwse-resize"
-                onPointerDown={(e) => onPointerDownResize?.(e, 'nw')}
-              >
-                <rect
-                  x={-9 / z}
-                  y={-9 / z}
-                  width={18 / z}
-                  height={18 / z}
-                  fill={isLight ? '#ffffff' : '#0f172a'}
-                  stroke={handleStroke}
-                  strokeWidth={2.5}
-                  vectorEffect="non-scaling-stroke"
-                  rx={3 / z}
-                  className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
-                />
+              {/* Corner Resize Handles rotated to match frame */}
+              <g transform={rotateTransform}>
+                {/* Top-Left (NW) */}
+                <g
+                  data-trace-handle="nw"
+                  transform={`translate(${activeBoxX}, ${activeBoxY})`}
+                  className={nwSeCursor}
+                  onPointerDown={(e) => onPointerDownResize?.(e, 'nw')}
+                >
+                  <rect
+                    x={-9 / z}
+                    y={-9 / z}
+                    width={18 / z}
+                    height={18 / z}
+                    fill={isLight ? '#ffffff' : '#0f172a'}
+                    stroke={handleStroke}
+                    strokeWidth={2.5}
+                    vectorEffect="non-scaling-stroke"
+                    rx={3 / z}
+                    className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
+                  />
+                </g>
+
+                {/* Top-Right (NE) */}
+                <g
+                  data-trace-handle="ne"
+                  transform={`translate(${activeBoxX + activeBoxW}, ${activeBoxY})`}
+                  className={neSwCursor}
+                  onPointerDown={(e) => onPointerDownResize?.(e, 'ne')}
+                >
+                  <rect
+                    x={-9 / z}
+                    y={-9 / z}
+                    width={18 / z}
+                    height={18 / z}
+                    fill={isLight ? '#ffffff' : '#0f172a'}
+                    stroke={handleStroke}
+                    strokeWidth={2.5}
+                    vectorEffect="non-scaling-stroke"
+                    rx={3 / z}
+                    className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
+                  />
+                </g>
+
+                {/* Bottom-Right (SE) */}
+                <g
+                  data-trace-handle="se"
+                  transform={`translate(${activeBoxX + activeBoxW}, ${activeBoxY + activeBoxH})`}
+                  className={nwSeCursor}
+                  onPointerDown={(e) => onPointerDownResize?.(e, 'se')}
+                >
+                  <rect
+                    x={-9 / z}
+                    y={-9 / z}
+                    width={18 / z}
+                    height={18 / z}
+                    fill={isLight ? '#ffffff' : '#0f172a'}
+                    stroke={handleStroke}
+                    strokeWidth={2.5}
+                    vectorEffect="non-scaling-stroke"
+                    rx={3 / z}
+                    className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
+                  />
+                </g>
+
+                {/* Bottom-Left (SW) */}
+                <g
+                  data-trace-handle="sw"
+                  transform={`translate(${activeBoxX}, ${activeBoxY + activeBoxH})`}
+                  className={neSwCursor}
+                  onPointerDown={(e) => onPointerDownResize?.(e, 'sw')}
+                >
+                  <rect
+                    x={-9 / z}
+                    y={-9 / z}
+                    width={18 / z}
+                    height={18 / z}
+                    fill={isLight ? '#ffffff' : '#0f172a'}
+                    stroke={handleStroke}
+                    strokeWidth={2.5}
+                    vectorEffect="non-scaling-stroke"
+                    rx={3 / z}
+                    className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
+                  />
+                </g>
               </g>
 
-              {/* Top-Right (NE) */}
+              {/* Scale % Tag at upright Top-Center of rotated Bounding Box */}
               <g
-                transform={`translate(${activeBoxX + activeBoxW}, ${activeBoxY})`}
-                className="cursor-nesw-resize"
-                onPointerDown={(e) => onPointerDownResize?.(e, 'ne')}
-              >
-                <rect
-                  x={-9 / z}
-                  y={-9 / z}
-                  width={18 / z}
-                  height={18 / z}
-                  fill={isLight ? '#ffffff' : '#0f172a'}
-                  stroke={handleStroke}
-                  strokeWidth={2.5}
-                  vectorEffect="non-scaling-stroke"
-                  rx={3 / z}
-                  className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
-                />
-              </g>
-
-              {/* Bottom-Right (SE) */}
-              <g
-                transform={`translate(${activeBoxX + activeBoxW}, ${activeBoxY + activeBoxH})`}
-                className="cursor-nwse-resize"
-                onPointerDown={(e) => onPointerDownResize?.(e, 'se')}
-              >
-                <rect
-                  x={-9 / z}
-                  y={-9 / z}
-                  width={18 / z}
-                  height={18 / z}
-                  fill={isLight ? '#ffffff' : '#0f172a'}
-                  stroke={handleStroke}
-                  strokeWidth={2.5}
-                  vectorEffect="non-scaling-stroke"
-                  rx={3 / z}
-                  className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
-                />
-              </g>
-
-              {/* Bottom-Left (SW) */}
-              <g
-                transform={`translate(${activeBoxX}, ${activeBoxY + activeBoxH})`}
-                className="cursor-nesw-resize"
-                onPointerDown={(e) => onPointerDownResize?.(e, 'sw')}
-              >
-                <rect
-                  x={-9 / z}
-                  y={-9 / z}
-                  width={18 / z}
-                  height={18 / z}
-                  fill={isLight ? '#ffffff' : '#0f172a'}
-                  stroke={handleStroke}
-                  strokeWidth={2.5}
-                  vectorEffect="non-scaling-stroke"
-                  rx={3 / z}
-                  className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
-                />
-              </g>
-
-              {/* Scale % Tag at Top-Center of Bounding Box */}
-              <g
-                transform={`translate(${half}, ${activeBoxY - 14 / z})`}
+                transform={`translate(${half}, ${visualTopY - 14 / z})`}
                 className="pointer-events-none"
               >
                 <rect
@@ -443,7 +465,7 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
           {/* Trace font load status for character underdrawings */}
           {traceSettings.type === 'char' && traceFontStatus !== 'ready' && (
             <g
-              transform={`translate(${half}, ${activeBoxY + activeBoxH + 18 / z})`}
+              transform={`translate(${half}, ${visualBottomY + 18 / z})`}
               className="pointer-events-none"
             >
               <text

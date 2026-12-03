@@ -296,7 +296,6 @@ describe('Weight Interpolation & Family Settings Audit Fixes', () => {
     const setNewProj = vi.fn((updater) => {
       newWeightProj = typeof updater === 'function' ? updater(newWeightProj) : updater;
     });
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const modal2 = renderModal(
       <WeightInterpolationModal
         isOpen={true}
@@ -316,13 +315,19 @@ describe('Weight Interpolation & Family Settings Audit Fixes', () => {
       createNewBtn!.click();
     });
 
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    const confirmInlineBtn = Array.from(modal2.container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('確定して新規作成')
+    );
+    expect(confirmInlineBtn).toBeDefined();
+    act(() => {
+      confirmInlineBtn!.click();
+    });
+
     expect(newWeightProj.metadata.styleName).toBe('Bold');
     expect(newWeightProj.metadata.usWeightClass).toBe(700);
     expect(newWeightProj.id).not.toBe(baseProj.id);
 
     modal2.unmount();
-    confirmSpy.mockRestore();
   });
 
   it('WeightInterpolationModal apply button is disabled at ±0px and new-project creation can be cancelled', () => {
@@ -363,8 +368,7 @@ describe('Weight Interpolation & Family Settings Audit Fixes', () => {
 
     unmount();
 
-    // Declining the replacement confirm leaves the project untouched.
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    // Declining the inline replacement confirm leaves the project untouched.
     const modal2 = renderModal(
       <WeightInterpolationModal
         isOpen={true}
@@ -382,10 +386,15 @@ describe('Weight Interpolation & Family Settings Audit Fixes', () => {
     act(() => {
       createNewBtn!.click();
     });
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    const cancelInlineBtn = Array.from(modal2.container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('作成しない')
+    );
+    expect(cancelInlineBtn).toBeDefined();
+    act(() => {
+      cancelInlineBtn!.click();
+    });
     expect(setProject).not.toHaveBeenCalled();
     modal2.unmount();
-    confirmSpy.mockRestore();
   });
 
   it('WeightInterpolationModal batch apply commits history for every changed glyph and for the project metadata', () => {

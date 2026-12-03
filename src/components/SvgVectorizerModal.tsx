@@ -23,6 +23,8 @@ import { SliderRow } from './modals/SliderRow';
 
 /** Maximum SVG text size accepted for parsing (1 MB). */
 const SVG_TEXT_MAX_BYTES = 1024 * 1024;
+/** Maximum uploaded raster image size for vectorization (20 MB). */
+const VECTOR_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 
 /**
  * Decodes an SVG file buffer, following the encoding declared in the XML
@@ -114,6 +116,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
   useEffect(() => {
     if (!isOpen || !isTopModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
       const activeTag = document.activeElement?.tagName.toLowerCase();
       const isInput = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
       if (e.key === 'Escape') {
@@ -224,6 +227,10 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
   };
 
   const handleSvgFileUpload = (file: File) => {
+    if (file.size > SVG_TEXT_MAX_BYTES) {
+      setSvgParseError('SVGファイルが 1MB を超えているため読み込みませんでした。');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (e) => {
       const buffer = e.target?.result as ArrayBuffer | null;
@@ -239,10 +246,21 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
   };
 
   const handleImageFileUpload = (file: File) => {
+    if (file.size > VECTOR_IMAGE_MAX_BYTES) {
+      onShowToast?.('画像ファイルが大きすぎます（最大 20MB まで）', 'warning');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (e) => {
       const dataUrl = e.target?.result as string;
+      if (!dataUrl) {
+        onShowToast?.('画像ファイルの読み込みに失敗しました。', 'error');
+        return;
+      }
       setRawImageSrc(dataUrl);
+    };
+    reader.onerror = () => {
+      onShowToast?.('画像ファイルの読み込みに失敗しました。', 'error');
     };
     reader.readAsDataURL(file);
   };
@@ -288,7 +306,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
     link.href = url;
     link.download = `glyph_${selectedChar || 'vector'}.svg`;
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
@@ -313,7 +331,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
             onClick={() => setActiveTab('vectorizer')}
             className={`py-2 px-2.5 sm:px-3 rounded-xl border flex items-center justify-center space-x-1.5 sm:space-x-2 transition-colors cursor-pointer ${
               activeTab === 'vectorizer'
-                ? `${themeClasses.cardBg} ${themeClasses.accentBorder} ${themeClasses.accentText} font-bold shadow-xs`
+                ? `${themeClasses.cardBg} ${themeClasses.accentBorder} ${themeClasses.accentText} font-bold`
                 : `border-transparent ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
             }`}
           >
@@ -327,7 +345,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
             onClick={() => setActiveTab('svg_import')}
             className={`py-2 px-2.5 sm:px-3 rounded-xl border flex items-center justify-center space-x-1.5 sm:space-x-2 transition-colors cursor-pointer ${
               activeTab === 'svg_import'
-                ? `${themeClasses.cardBg} ${themeClasses.accentBorder} ${themeClasses.accentText} font-bold shadow-xs`
+                ? `${themeClasses.cardBg} ${themeClasses.accentBorder} ${themeClasses.accentText} font-bold`
                 : `border-transparent ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
             }`}
           >
@@ -474,7 +492,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
 
                   {isProcessing && (
                     <div className="absolute inset-0 bg-black/45 flex items-center justify-center text-white space-x-2 z-20">
-                      <RefreshCw className="w-5 h-5 animate-spin text-emerald-400" />
+                      <RefreshCw className="w-5 h-5 text-emerald-400" />
                       <span className="text-xs font-bold">ベクター解析中...</span>
                     </div>
                   )}
@@ -489,7 +507,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                       <span className="flex items-center space-x-1.5">
                         <span>ベクター化パラメーター調整</span>
                       </span>
-                      <span className={`text-[10px] font-mono font-normal ${themeClasses.textMuted}`}>
+                      <span className={`text-[10px] font-mono tabular-nums font-normal ${themeClasses.textMuted}`}>
                         輪郭数: {vectorContours.length}
                       </span>
                     </div>
@@ -536,6 +554,18 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                       unit="x"
                       formatValue={(v) => v.toFixed(1)}
                       onChange={setContrast}
+                      theme={theme}
+                      themeClasses={themeClasses}
+                    />
+
+                    <SliderRow
+                      label="ノイズ除去 (最小輪郭点数)"
+                      value={minArea}
+                      min={2}
+                      max={80}
+                      step={2}
+                      unit="点"
+                      onChange={setMinArea}
                       theme={theme}
                       themeClasses={themeClasses}
                     />
@@ -644,7 +674,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                     }}
                     className="w-4 h-4 accent-emerald-600 rounded"
                   />
-                  <span>1000×1000 EM枠に自動フィット</span>
+                  <span>{resolvedUnitsPerEm}×{resolvedUnitsPerEm} EM枠に自動フィット</span>
                 </label>
 
                 {fitToEm && (
@@ -671,7 +701,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                 <textarea
                   value={svgText}
                   onChange={(e) => handleSvgTextChange(e.target.value)}
-                  placeholder={`<svg viewBox="0 0 1000 1000">\n  <path d="M 100 100 L 900 100 ..." />\n</svg>`}
+                  placeholder={`<svg viewBox="0 0 ${resolvedUnitsPerEm} ${resolvedUnitsPerEm}">\n  <path d="M 100 100 L 900 100 ..." />\n</svg>`}
                   className={`flex-1 min-h-[200px] sm:min-h-[220px] p-3 rounded-xl border font-mono text-[11px] leading-relaxed resize-none outline-hidden ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
                 />
                 {svgParseError && (
@@ -687,7 +717,14 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
 
               {/* Preview */}
               <div className="space-y-3 flex flex-col">
-                <span className="text-[11px] font-bold">抽出プレビュー:</span>
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold">抽出プレビュー:</span>
+                  {svgParsedContours.length > 0 && (
+                    <span className={`text-[10px] font-mono tabular-nums ${themeClasses.textMuted}`}>
+                      輪郭数: {svgParsedContours.length}
+                    </span>
+                  )}
+                </div>
                 <div
                   className={`flex-1 min-h-[200px] sm:min-h-[220px] rounded-2xl border flex items-center justify-center p-3 relative overflow-hidden ${
                     isLight ? 'bg-white' : 'bg-black/30'

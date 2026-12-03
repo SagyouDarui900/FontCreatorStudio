@@ -129,7 +129,7 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
           >
             <button
               type="button"
-              className="p-1.5 rounded-md hover:bg-emerald-100 dark:hover:bg-[#25382b] text-emerald-700 dark:text-emerald-400 transition-colors shadow-2xs"
+              className="p-1.5 rounded-md hover:bg-emerald-100 dark:hover:bg-[#25382b] text-emerald-700 dark:text-emerald-400 transition-colors"
               title="パネルを展開"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -577,8 +577,8 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  <div
  className={`w-full aspect-square max-w-[280px] mx-auto rounded-xl border-2 flex items-center justify-center relative p-3 transition-colors ${
  isLight
- ? 'bg-[#fafcfb] border-emerald-200 shadow-inner'
- : 'bg-[#0b120d] border-emerald-900/60 shadow-inner'
+ ? 'bg-[#fafcfb] border-emerald-200'
+ : 'bg-[#0b120d] border-emerald-900/60'
  }`}
  >
  <svg viewBox={`0 0 ${unitsPerEm} ${unitsPerEm}`} className="w-full h-full">
@@ -709,8 +709,9 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  {insertMode === 'single' ? (
  <div className="space-y-2 pt-2">
  <button
+ type="button"
  onClick={() => handleInsertToGlyph(true)}
- className={`w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center space-x-2 shadow-lg transition-colors ${
+ className={`w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center space-x-2 transition-colors ${
  isLight
  ? 'bg-emerald-800 text-white hover:bg-emerald-900'
  : 'bg-emerald-600 text-white hover:bg-emerald-500'
@@ -852,8 +853,9 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  {/* Primary Batch Action Button */}
  <div className="space-y-1.5 pt-1">
  <button
+ type="button"
  onClick={() => handleBatchInsertToGlyphs(true)}
- className={`w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center space-x-2 shadow-lg transition-colors ${
+ className={`w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center space-x-2 transition-colors ${
  isLight
  ? 'bg-emerald-800 text-white hover:bg-emerald-900'
  : 'bg-emerald-600 text-white hover:bg-emerald-500'

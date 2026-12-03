@@ -373,8 +373,8 @@ describe('dakutenHelper', () => {
     );
     // lsb は親文字の lsb 45 ではなく合成後の最小 x 100 になる
     expect(res.updatedGlyphs[gaCode].lsb).toBe(100);
-    // 右端 900 - lsb 100 = 800 が親文字の advanceWidth 500 を超えるため広がる
-    expect(res.updatedGlyphs[gaCode].advanceWidth).toBe(800);
+    // 右端 900 が親文字の advanceWidth 500 を超えるため、右端 + 右余白分 (950) まで広がる（lsb を引いて過小にならない）
+    expect(res.updatedGlyphs[gaCode].advanceWidth).toBe(950);
   });
 
   it('H4+H5: pixel-only parent is synthesized and pixelData/vectorContoursBackup are removed from the target', () => {

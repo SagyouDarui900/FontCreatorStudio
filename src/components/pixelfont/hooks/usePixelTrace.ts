@@ -1,5 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { GlyphData } from '../../../types';
+import { fitRectWithAspect } from '../../../utils/pixelFontUtils';
+
+const MAX_PIXEL_TRACE_FILE_BYTES = 15 * 1024 * 1024;
 
 interface UsePixelTraceProps {
   currentGlyph: GlyphData;
@@ -42,21 +45,36 @@ export function usePixelTrace({
     e.target.value = '';
     if (!file) return;
 
+    if (file.size > MAX_PIXEL_TRACE_FILE_BYTES) {
+      onShowToast('画像サイズが大きすぎます（15MB以下を選択してください）', 'error');
+      return;
+    }
+
     const reader = new FileReader();
+    reader.onerror = () => {
+      onShowToast('下絵画像ファイルの読み込みに失敗しました', 'error');
+    };
     reader.onload = (event) => {
-      const src = event.target?.result as string;
-      setTraceImageSrc(src);
-      setTraceSource('image');
-      setShowTrace(true);
+      const src = event.target?.result;
+      if (typeof src !== 'string') {
+        onShowToast('下絵画像データを読み取れませんでした', 'error');
+        return;
+      }
 
       const img = new Image();
       img.onload = () => {
         traceImageRef.current = img;
+        setTraceImageSrc(src);
+        setTraceSource('image');
+        setShowTrace(true);
         setTraceImageVersion((v) => v + 1);
+        onShowToast('下絵画像を読み込みました', 'success');
+      };
+      img.onerror = () => {
+        traceImageRef.current = null;
+        onShowToast('画像をデコードできませんでした。別の画像ファイルをお試しください', 'error');
       };
       img.src = src;
-
-      onShowToast('下絵画像を読み込みました', 'success');
     };
     reader.readAsDataURL(file);
   };
@@ -79,12 +97,16 @@ export function usePixelTrace({
 
     if (traceSource === 'image' && traceImageRef.current) {
       const img = traceImageRef.current;
-      const scale = traceScale / 100;
-      const drawW = gridWidth * scale;
-      const drawH = gridHeight * scale;
-      const dx = (gridWidth - drawW) / 2 + traceOffsetX;
-      const dy = (gridHeight - drawH) / 2 + traceOffsetY;
-      offCtx.drawImage(img, dx, dy, drawW, drawH);
+      const rect = fitRectWithAspect(
+        gridWidth,
+        gridHeight,
+        img.naturalWidth || img.width || gridWidth,
+        img.naturalHeight || img.height || gridHeight,
+        traceScale / 100
+      );
+      const dx = rect.x + traceOffsetX;
+      const dy = rect.y + traceOffsetY;
+      offCtx.drawImage(img, dx, dy, rect.w, rect.h);
     } else {
       const charToDraw = traceChar || currentGlyph.char || 'A';
       const scale = traceScale / 100;

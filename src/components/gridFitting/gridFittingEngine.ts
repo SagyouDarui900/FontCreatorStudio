@@ -1,6 +1,8 @@
-import { GlyphData, PathContour, BezierNode } from '../../types';
+import { GlyphData, PathContour, BezierNode, Point } from '../../types';
 import { GridFittingConfig, RenderingMode, StemInfo } from './types';
 import { CanvasMetricsMetadataInput, resolveCanvasMetrics } from '../../utils/font/constants';
+import { isPointInPolygon, sampleContourPoints } from '../../utils/path/bounds';
+import { computeLsbFromContours } from '../../utils/glyphCompletion';
 
 /**
  * Convert contour set to SVG Path 'd' attribute string
@@ -38,6 +40,17 @@ export function contoursToSvgPath(contours: PathContour[]): string {
   return contours.map(contourToSvgPath).filter(Boolean).join(' ');
 }
 
+function isPointFilledEvenOdd(pt: Point, closedPolygons: Point[][]): boolean {
+  if (closedPolygons.length === 0) return true;
+  let parity = 0;
+  for (const poly of closedPolygons) {
+    if (poly.length >= 3 && isPointInPolygon(pt, poly)) {
+      parity++;
+    }
+  }
+  return parity % 2 === 1;
+}
+
 /**
  * Detect vertical and horizontal stems from contour nodes
  */
@@ -45,25 +58,53 @@ export function detectGlyphStems(contours: PathContour[], ppem: number, upm: num
   const stems: StemInfo[] = [];
   if (!contours || contours.length === 0 || ppem <= 0) return stems;
 
+  const normalizedUpm = upm > 0 ? upm : 1000;
   const nodes: BezierNode[] = [];
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
   for (const c of contours) {
-    if (c.nodes) nodes.push(...c.nodes);
+    if (c.nodes) {
+      for (const n of c.nodes) {
+        nodes.push(n);
+        if (Number.isFinite(n.x)) {
+          if (n.x < minX) minX = n.x;
+          if (n.x > maxX) maxX = n.x;
+        }
+        if (Number.isFinite(n.y)) {
+          if (n.y < minY) minY = n.y;
+          if (n.y > maxY) maxY = n.y;
+        }
+      }
+    }
   }
 
-  if (nodes.length < 2) return stems;
+  if (nodes.length < 2 || !Number.isFinite(minX) || !Number.isFinite(minY)) return stems;
 
-  const pxUnit = upm / ppem;
+  const pxUnit = normalizedUpm / ppem;
+  const minStemU = Math.max(10, normalizedUpm * 0.015);
+  const maxStemU = Math.max(minStemU + 1, normalizedUpm * 0.25);
+
+  // Sample closed polygons to distinguish filled stem interiors from empty counter gaps
+  const closedPolygons: Point[][] = contours
+    .filter((c) => c.closed && c.nodes && c.nodes.length >= 3)
+    .map((c) => sampleContourPoints(c, 8))
+    .filter((pts) => pts.length >= 3);
 
   // Group nodes by X coordinate (for vertical stems)
-  const xThreshold = Math.max(12, pxUnit * 0.25);
-  const xGroups: { x: number; count: number }[] = [];
+  const xThreshold = Math.max(normalizedUpm * 0.012, pxUnit * 0.25);
+  const xGroups: { x: number; count: number; minY: number; maxY: number }[] = [];
 
   for (const n of nodes) {
     const existing = xGroups.find((g) => Math.abs(g.x - n.x) < xThreshold);
     if (existing) {
       existing.count++;
+      existing.minY = Math.min(existing.minY, n.y);
+      existing.maxY = Math.max(existing.maxY, n.y);
     } else {
-      xGroups.push({ x: n.x, count: 1 });
+      xGroups.push({ x: n.x, count: 1, minY: n.y, maxY: n.y });
     }
   }
 
@@ -72,8 +113,18 @@ export function detectGlyphStems(contours: PathContour[], ppem: number, upm: num
     const left = significantX[i];
     const right = significantX[i + 1];
     const dist = right.x - left.x;
-    if (dist >= 15 && dist <= 240) {
+    if (dist >= minStemU && dist <= maxStemU) {
       const center = (left.x + right.x) / 2;
+      if (closedPolygons.length > 0) {
+        const overlapMinY = Math.max(left.minY, right.minY);
+        const overlapMaxY = Math.min(left.maxY, right.maxY);
+        const spanLow = overlapMaxY > overlapMinY ? overlapMinY : minY;
+        const spanHigh = overlapMaxY > overlapMinY ? overlapMaxY : maxY;
+        const hasFilledSample = [0.25, 0.5, 0.75].some((t) =>
+          isPointFilledEvenOdd({ x: center, y: spanLow + (spanHigh - spanLow) * t }, closedPolygons)
+        );
+        if (!hasFilledSample) continue;
+      }
       const roundedGridCenter = Math.round(center / pxUnit) * pxUnit;
       stems.push({
         id: `vstem_${i}_${Math.round(left.x)}`,
@@ -87,15 +138,17 @@ export function detectGlyphStems(contours: PathContour[], ppem: number, upm: num
   }
 
   // Group nodes by Y coordinate (for horizontal stems)
-  const yThreshold = Math.max(12, pxUnit * 0.25);
-  const yGroups: { y: number; count: number }[] = [];
+  const yThreshold = Math.max(normalizedUpm * 0.012, pxUnit * 0.25);
+  const yGroups: { y: number; count: number; minX: number; maxX: number }[] = [];
 
   for (const n of nodes) {
     const existing = yGroups.find((g) => Math.abs(g.y - n.y) < yThreshold);
     if (existing) {
       existing.count++;
+      existing.minX = Math.min(existing.minX, n.x);
+      existing.maxX = Math.max(existing.maxX, n.x);
     } else {
-      yGroups.push({ y: n.y, count: 1 });
+      yGroups.push({ y: n.y, count: 1, minX: n.x, maxX: n.x });
     }
   }
 
@@ -104,8 +157,18 @@ export function detectGlyphStems(contours: PathContour[], ppem: number, upm: num
     const top = significantY[i];
     const bottom = significantY[i + 1];
     const dist = bottom.y - top.y;
-    if (dist >= 15 && dist <= 240) {
+    if (dist >= minStemU && dist <= maxStemU) {
       const center = (top.y + bottom.y) / 2;
+      if (closedPolygons.length > 0) {
+        const overlapMinX = Math.max(top.minX, bottom.minX);
+        const overlapMaxX = Math.min(top.maxX, bottom.maxX);
+        const spanLow = overlapMaxX > overlapMinX ? overlapMinX : minX;
+        const spanHigh = overlapMaxX > overlapMinX ? overlapMaxX : maxX;
+        const hasFilledSample = [0.25, 0.5, 0.75].some((t) =>
+          isPointFilledEvenOdd({ x: spanLow + (spanHigh - spanLow) * t, y: center }, closedPolygons)
+        );
+        if (!hasFilledSample) continue;
+      }
       const roundedGridCenter = Math.round(center / pxUnit) * pxUnit;
       stems.push({
         id: `hstem_${i}_${Math.round(top.y)}`,
@@ -270,6 +333,7 @@ export function applyGridFittingToGlyph(
   return {
     ...glyph,
     contours: newContours,
+    lsb: computeLsbFromContours(newContours, glyph.lsb ?? 0),
     modified: true,
   };
 }

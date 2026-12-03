@@ -5,6 +5,39 @@ import { ThemeMode } from '../../utils/theme';
 export type SynthesisTab = 'dakuten' | 'smallKana';
 export type KanaScope = 'all' | 'hiragana' | 'katakana';
 
+export interface GlyphSynthesisPersistedState {
+  activeTab: SynthesisTab;
+  dakuScope: KanaScope;
+  dakuStyle: 'standard' | 'brush' | 'round' | 'square';
+  handakuStyle: 'standard' | 'brush' | 'solid';
+  dakuOffsetX: number;
+  dakuOffsetY: number;
+  dakuScale: number;
+  dakuOverwrite: boolean;
+  smallScope: KanaScope;
+  smallScale: number;
+  smallPlacement: 'bottom-left' | 'center' | 'bottom-center' | 'baseline';
+  smallOffsetX: number;
+  smallOffsetY: number;
+  smallWeightBoost: number;
+  smallOverwrite: boolean;
+}
+
+export interface DakutenPreviewMeta {
+  overflowsUpm: boolean;
+  advanceWidened: boolean;
+  baseAdvance: number;
+  previewAdvance: number;
+  lsb: number;
+  maxX: number;
+}
+
+export interface SmallKanaPreviewMeta {
+  overflowsUpm: boolean;
+  maxX: number;
+  maxY: number;
+}
+
 export interface GlyphSynthesisModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -12,7 +45,11 @@ export interface GlyphSynthesisModalProps {
   setProject?: React.Dispatch<React.SetStateAction<FontProject>>;
   onUpdateProject?: (updater: (prev: FontProject) => FontProject) => void;
   commitHistory?: (targetUnicode?: number) => void;
+  commitBatchHistory?: (targetUnicodes: number[]) => void;
   commitProjectHistory?: () => void;
+  persistedState?: Partial<GlyphSynthesisPersistedState>;
+  onPersistedStateChange?: (next: GlyphSynthesisPersistedState) => void;
+  onMetricsChanged?: (reason: string) => void;
   showToast?: (message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
   onShowToast?: (message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
   theme: ThemeMode;

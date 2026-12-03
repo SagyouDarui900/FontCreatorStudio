@@ -1,8 +1,7 @@
-import { GlyphData, PathContour, PixelFontProjectSettings } from '../types';
+import { GlyphData, PixelFontProjectSettings } from '../types';
 import { KANA_PAIRS } from '../data/unicodeTables';
 import { createSmallKanaContours, getContoursBoundingBox, SmallKanaOptions } from './pathUtils';
-import { pixelGridToContours, normalizePixelGrid } from './pixelFontUtils';
-import { DEFAULT_UPM } from './font/constants';
+import { isGlyphCompleted, resolveSourceContours } from './glyphCompletion';
 
 export interface BatchSmallKanaOptions extends SmallKanaOptions {
   overwriteExisting?: boolean;
@@ -15,54 +14,7 @@ export interface BatchSmallKanaOptions extends SmallKanaOptions {
   pixelFontSettings?: PixelFontProjectSettings;
 }
 
-/**
- * pixelData のみを持つグリフの輪郭を返す。contours がある場合はそれを
- * そのまま返す。品質チェック（checker.ts）とコンパイラと同じ方法で
- * pixelGridToContours により変換する。upm / ascender / descender は
- * 正規化した値を渡す（未指定時は upm の 80% / -20% を既定値とする）。
- */
-function resolveSourceContours(
-  glyph: GlyphData,
-  upm: number,
-  ascender?: number,
-  descender?: number,
-  pixelFontSettings?: PixelFontProjectSettings
-): PathContour[] {
-  const contours = glyph.contours || [];
-  if (contours.length > 0) return contours;
-  const pixelData = glyph.pixelData;
-  if (!pixelData || !pixelData.width || !pixelData.height) return [];
-  if (!Array.isArray(pixelData.data) || !pixelData.data.some((d) => d !== 0)) return [];
-  const normalizedUpm = Number.isFinite(upm) && upm > 0 ? upm : DEFAULT_UPM;
-  const normalizedAscender =
-    typeof ascender === 'number' && Number.isFinite(ascender) && ascender > 0
-      ? ascender
-      : Math.round(normalizedUpm * 0.8);
-  const normalizedDescender =
-    typeof descender === 'number' && Number.isFinite(descender)
-      ? descender
-      : Math.round(-normalizedUpm * 0.2);
-  const advWidth = Math.round(
-    Number.isFinite(glyph.advanceWidth) && (glyph.advanceWidth ?? 0) > 0
-      ? (glyph.advanceWidth ?? DEFAULT_UPM)
-      : glyph.unicode > 255
-        ? normalizedUpm
-        : Math.round(normalizedUpm / 2)
-  );
-  const pGrid = normalizePixelGrid(pixelData.data);
-  if (!pGrid.some((val) => val === 1)) return [];
-  return pixelGridToContours(
-    pGrid,
-    pixelData.width,
-    pixelData.height,
-    normalizedUpm,
-    normalizedAscender,
-    normalizedDescender,
-    advWidth,
-    pixelData.shape || pixelFontSettings?.dotShape || 'square',
-    pixelFontSettings?.mergeContours !== false
-  );
-}
+
 
 /**
  * 生成先グリフから補助データを除く。contours を置き換えるときに古い
@@ -123,9 +75,7 @@ export function batchGenerateSmallKana(
     const existing = glyphs[targetUnicode];
     if (existing?.locked) continue;
 
-    const hasExistingContours = existing && existing.contours && existing.contours.length > 0;
-
-    if (!hasExistingContours || overwrite) {
+    if (!isGlyphCompleted(existing) || overwrite) {
       const smallContours = createSmallKanaContours(sourceContours, options);
       const bbox = getContoursBoundingBox(smallContours);
 

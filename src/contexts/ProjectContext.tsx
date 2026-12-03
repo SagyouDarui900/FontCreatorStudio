@@ -53,6 +53,11 @@ export interface ProjectContextType {
   handleRedo: () => void;
   commitHistory: (targetUnicode?: number) => void;
   commitBatchHistory: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
+  commitAtomicBatch: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
   commitProjectHistory: () => void;
   discardLastHistoryEntry: (expectedContours?: PathContour[], targetUnicode?: number) => boolean;
   clearHistory: () => void;
@@ -171,6 +176,7 @@ export function ProjectProvider({
     setUndoStack,
     commitHistory,
     commitBatchHistory,
+    commitAtomicBatch,
     commitProjectHistory,
     discardLastHistoryEntry,
     clearHistory,
@@ -673,6 +679,7 @@ export function ProjectProvider({
       handleRedo,
       commitHistory,
       commitBatchHistory,
+      commitAtomicBatch,
       clearHistory,
       commitProjectHistory,
       discardLastHistoryEntry,
@@ -726,6 +733,7 @@ export function ProjectProvider({
       handleRedo,
       commitHistory,
       commitBatchHistory,
+      commitAtomicBatch,
       clearHistory,
       commitProjectHistory,
       discardLastHistoryEntry,

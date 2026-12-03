@@ -10,6 +10,8 @@ import {
   floodFill,
   normalizePixelDataValues,
   isPixelDataLengthValid,
+  drawPixelDotShape,
+  fitRectWithAspect,
 } from './pixelFontUtils';
 import { contoursToOpenTypePath } from './font/paths';
 
@@ -245,3 +247,27 @@ describe('M15 shared pixel grid mapping', () => {
     }
   });
 });
+
+describe('Pixel font dotShape PNG helper & fitRectWithAspect', () => {
+  it('draws distinct round and diamond dot shapes leaving outer corners transparent', () => {
+    for (const shape of ['round', 'diamond', 'squircle'] as const) {
+      const canvas = createCanvas(20, 20);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#000000';
+      drawPixelDotShape(ctx as unknown as CanvasRenderingContext2D, 0, 0, 20, 20, shape);
+      const data = ctx.getImageData(0, 0, 20, 20).data;
+      // Top-left corner (0,0) must remain transparent, while center (10,10) is opaque
+      expect(data[(0 * 20 + 0) * 4 + 3]).toBe(0);
+      expect(data[(10 * 20 + 10) * 4 + 3]).toBeGreaterThan(200);
+    }
+  });
+
+  it('fits non-square images inside a square container with centered aspect ratio', () => {
+    const fitted = fitRectWithAspect(1000, 1000, 800, 400, 1);
+    expect(fitted.w).toBeCloseTo(1000, 5);
+    expect(fitted.h).toBeCloseTo(500, 5);
+    expect(fitted.x).toBeCloseTo(0, 5);
+    expect(fitted.y).toBeCloseTo(250, 5);
+  });
+});
+

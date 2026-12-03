@@ -1,10 +1,10 @@
 import React from 'react';
-import { Info, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Info, RotateCcw } from 'lucide-react';
 import { ModalSection } from '../modals/ModalSection';
 import { KANA_PAIRS } from '../../data/unicodeTables';
 import { SmallKanaOptions } from '../../utils/path';
 import { ThemeClasses } from '../../utils/theme';
-import { KanaScope, SmallKanaSourceItem } from './types';
+import { KanaScope, SmallKanaPreviewMeta, SmallKanaSourceItem } from './types';
 
 interface SmallKanaSynthesisPanelProps {
   isLight: boolean;
@@ -28,6 +28,7 @@ interface SmallKanaSynthesisPanelProps {
   smallPreviewChar: string;
   onSelectPreviewChar: (char: string) => void;
   smallKanaPreviewPaths: { basePath: string; smallPath: string };
+  smallKanaPreviewMeta?: SmallKanaPreviewMeta | null;
   unitsPerEm?: number;
 }
 
@@ -72,6 +73,7 @@ export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = (
   smallPreviewChar,
   onSelectPreviewChar,
   smallKanaPreviewPaths,
+  smallKanaPreviewMeta,
   unitsPerEm = 1000,
 }) => {
   return (
@@ -294,7 +296,7 @@ export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = (
         >
           <div className="flex flex-col items-center justify-center">
           <div
-            className={`w-44 h-44 sm:w-56 sm:h-56 lg:w-full lg:h-auto lg:aspect-square lg:max-w-[250px] relative rounded-xl border flex items-center justify-center overflow-hidden shadow-inner ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+            className={`w-44 h-44 sm:w-56 sm:h-56 lg:w-full lg:h-auto lg:aspect-square lg:max-w-[250px] relative rounded-xl border flex items-center justify-center overflow-hidden ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
           >
             <div className="absolute inset-0 pointer-events-none opacity-20">
               <div className="absolute left-1/2 top-0 bottom-0 w-px border-r border-dashed border-current" />
@@ -323,6 +325,15 @@ export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = (
               </div>
             )}
           </div>
+
+          {smallKanaPreviewMeta?.overflowsUpm && (
+            <div className="mt-2 flex items-center justify-center text-[10px] font-mono">
+              <span className="px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300 font-bold flex items-center gap-1">
+                <AlertTriangle className="w-3 h-3 shrink-0" />
+                <span>UPM境界超過</span>
+              </span>
+            </div>
+          )}
 
           <div className={`mt-2 text-[11px] text-center flex items-center gap-1.5 ${themeClasses.textMuted}`}>
             <Info className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />

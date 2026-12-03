@@ -168,6 +168,7 @@ function AppMain({
     handleRedo,
     commitHistory,
     commitBatchHistory,
+    commitAtomicBatch,
     commitProjectHistory,
     discardLastHistoryEntry,
     clearHistory,
@@ -1023,6 +1024,7 @@ function AppMain({
         showToast={showToast}
         commitHistory={commitHistory}
         commitBatchHistory={commitBatchHistory}
+        commitAtomicBatch={commitAtomicBatch}
         commitProjectHistory={commitProjectHistory}
         onUpmScaled={handleUpmScaled}
         activeIvsKey={activeIvsKey}

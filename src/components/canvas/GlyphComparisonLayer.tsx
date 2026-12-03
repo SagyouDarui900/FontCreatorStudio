@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { GlyphOverlaySettings, FontProject, GlyphData } from '../../types';
 import { contoursToSvgPath, groupContoursForRendering } from '../../utils/path';
+import { resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
 
 interface GlyphComparisonLayerProps {
   overlaySettings?: GlyphOverlaySettings;
@@ -34,21 +35,30 @@ export const GlyphComparisonLayer: React.FC<GlyphComparisonLayerProps> = React.m
       }
 
       return undefined;
-    }, [isEnabled, project, overlaySettings?.referenceUnicode, overlaySettings?.referenceChar]);
+    }, [isEnabled, project, overlaySettings]);
+
+    const resolvedContours = useMemo(() => {
+      if (!isEnabled || !refGlyph) return [];
+      return resolveGlyphContoursForTools(
+        refGlyph,
+        project?.metadata ?? { unitsPerEm: upm },
+        project?.pixelFontSettings
+      );
+    }, [isEnabled, refGlyph, project?.metadata, project?.pixelFontSettings, upm]);
 
     const renderGroups = useMemo(() => {
-      if (!isEnabled || !refGlyph || !refGlyph.contours || refGlyph.contours.length === 0) {
+      if (!isEnabled || resolvedContours.length === 0) {
         return [];
       }
-      return groupContoursForRendering(refGlyph.contours);
-    }, [isEnabled, refGlyph]);
+      return groupContoursForRendering(resolvedContours);
+    }, [isEnabled, resolvedContours]);
 
     const pathData = useMemo(() => {
-      if (!isEnabled || !refGlyph || !refGlyph.contours || refGlyph.contours.length === 0) {
+      if (!isEnabled || resolvedContours.length === 0) {
         return undefined;
       }
-      return contoursToSvgPath(refGlyph.contours);
-    }, [isEnabled, refGlyph]);
+      return contoursToSvgPath(resolvedContours);
+    }, [isEnabled, resolvedContours]);
 
     if (!isEnabled || !overlaySettings || !refGlyph || renderGroups.length === 0) return null;
 

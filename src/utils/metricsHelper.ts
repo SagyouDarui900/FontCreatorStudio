@@ -1,6 +1,7 @@
-import { GlyphData, PathContour, Point } from '../types';
+import { GlyphData, PathContour, PixelFontProjectSettings, Point } from '../types';
 import { getContoursBoundingBox, sampleContourPoints } from './path/bounds';
 import { transformContours } from './path/transform';
+import { isGlyphCompleted, resolveSourceContours } from './glyphCompletion';
 
 /**
  * よく使われるカーニングペアプリセット
@@ -181,6 +182,11 @@ export interface SidebearingBatchOptions {
   targetAdvance?: number; // uniform advance width (e.g. 1000 for fullwidth, 500 for halfwidth)
   offsetDelta?: number; // +/- delta for offsets
   unitsPerEm?: number; // project UPM; passed to calculateOptimalSpacing so results match the project
+  pixelOptions?: {
+    ascender?: number;
+    descender?: number;
+    pixelFontSettings?: PixelFontProjectSettings;
+  };
 }
 
 /**
@@ -220,6 +226,15 @@ export function isCharInScope(
 /**
  * サイドベアリング（左右余白・送り幅）の一括調整
  */
+export interface SidebearingChangeDetail {
+  unicode: number;
+  char: string;
+  prevLsb: number;
+  newLsb: number;
+  prevAdvance: number;
+  newAdvance: number;
+}
+
 export function batchAdjustSidebearings(
   glyphs: Record<number, GlyphData>,
   options: SidebearingBatchOptions
@@ -227,18 +242,32 @@ export function batchAdjustSidebearings(
   updatedGlyphs: Record<number, GlyphData>;
   modifiedCount: number;
   lockedSkippedCount: number;
+  changedDetails: SidebearingChangeDetail[];
 } {
   const updatedGlyphs: Record<number, GlyphData> = { ...glyphs };
   const upm = options.unitsPerEm && options.unitsPerEm > 0 ? options.unitsPerEm : 1000;
   let modifiedCount = 0;
   let lockedSkippedCount = 0;
+  const changedDetails: SidebearingChangeDetail[] = [];
 
   for (const [codeStr, glyph] of Object.entries(glyphs)) {
     if (!glyph) continue;
     const code = Number(codeStr);
     if (!isCharInScope(code, options.scope)) continue;
 
-    const contours = glyph.contours || [];
+    if (!isGlyphCompleted(glyph)) continue;
+
+    const rawContours = glyph.contours || [];
+    const hadVectorContours = rawContours.some((c) => c.nodes && c.nodes.length > 0);
+    const contours = hadVectorContours
+      ? rawContours
+      : resolveSourceContours(
+          glyph,
+          upm,
+          options.pixelOptions?.ascender,
+          options.pixelOptions?.descender,
+          options.pixelOptions?.pixelFontSettings
+        );
     if (!contours.some((c) => c.nodes && c.nodes.length > 0)) continue;
 
     if (glyph.locked) {
@@ -247,11 +276,11 @@ export function batchAdjustSidebearings(
     }
 
     const bbox = getContoursBoundingBox(contours);
-    const prevAdvance = glyph.advanceWidth;
-    const prevLsb = glyph.lsb;
+    const prevAdvance = glyph.advanceWidth && glyph.advanceWidth > 0 ? glyph.advanceWidth : upm;
+    const prevLsb = glyph.lsb ?? Math.round(bbox.minX);
 
-    let newAdvance = prevAdvance && prevAdvance > 0 ? prevAdvance : upm;
-    let newLsb = prevLsb ?? Math.round(upm * 0.05);
+    let newAdvance = prevAdvance;
+    let newLsb = prevLsb;
     let newContours = contours;
 
     if (options.mode === 'smart-auto') {
@@ -312,23 +341,43 @@ export function batchAdjustSidebearings(
       }
     }
 
-    const contoursChanged = newContours !== contours;
-    const metricsChanged = newAdvance !== prevAdvance || newLsb !== prevLsb;
-    if (!contoursChanged && !metricsChanged) {
+    const contoursShifted = newContours !== contours;
+    const metricsChanged = newAdvance !== glyph.advanceWidth || newLsb !== glyph.lsb;
+    if (!contoursShifted && !metricsChanged) {
       continue;
     }
 
-    updatedGlyphs[code] = {
-      ...glyph,
-      advanceWidth: newAdvance,
-      lsb: newLsb,
-      contours: newContours,
-      modified: true,
-    };
+    // If a pixel-only glyph had its shape shifted horizontally, materialize contours and clear stale pixelData
+    const nextGlyph: GlyphData =
+      !hadVectorContours && !contoursShifted
+        ? {
+            ...glyph,
+            advanceWidth: newAdvance,
+            lsb: newLsb,
+            modified: true,
+          }
+        : {
+            ...glyph,
+            advanceWidth: newAdvance,
+            lsb: newLsb,
+            contours: newContours,
+            ...(hadVectorContours ? {} : { pixelData: undefined }),
+            modified: true,
+          };
+
+    updatedGlyphs[code] = nextGlyph;
+    changedDetails.push({
+      unicode: code,
+      char: glyph.char || String.fromCodePoint(code),
+      prevLsb: glyph.lsb ?? prevLsb,
+      newLsb,
+      prevAdvance: glyph.advanceWidth ?? prevAdvance,
+      newAdvance,
+    });
     modifiedCount++;
   }
 
-  return { updatedGlyphs, modifiedCount, lockedSkippedCount };
+  return { updatedGlyphs, modifiedCount, lockedSkippedCount, changedDetails };
 }
 
 function getScanlineExtremumX(
@@ -386,19 +435,41 @@ export function calculateAutoKernOffset(
   leftGlyph: GlyphData,
   rightGlyph: GlyphData,
   targetGap?: number,
-  unitsPerEm: number = 1000
+  unitsPerEm: number = 1000,
+  pixelOptions?: {
+    ascender?: number;
+    descender?: number;
+    pixelFontSettings?: PixelFontProjectSettings;
+  }
 ): number {
-  if (!leftGlyph?.contours?.length || !rightGlyph?.contours?.length) {
+  if (!leftGlyph || !rightGlyph) return 0;
+
+  const upm = unitsPerEm > 0 ? unitsPerEm : 1000;
+  const leftContours = resolveSourceContours(
+    leftGlyph,
+    upm,
+    pixelOptions?.ascender,
+    pixelOptions?.descender,
+    pixelOptions?.pixelFontSettings
+  );
+  const rightContours = resolveSourceContours(
+    rightGlyph,
+    upm,
+    pixelOptions?.ascender,
+    pixelOptions?.descender,
+    pixelOptions?.pixelFontSettings
+  );
+
+  if (leftContours.length === 0 || rightContours.length === 0) {
     return 0;
   }
 
-  const upm = unitsPerEm > 0 ? unitsPerEm : 1000;
   const emScale = upm / 1000;
   const resolvedTargetGap = targetGap !== undefined ? targetGap : Math.round(40 * emScale);
   const advanceX = leftGlyph.advanceWidth > 0 ? leftGlyph.advanceWidth : upm;
 
-  const leftBbox = getContoursBoundingBox(leftGlyph.contours);
-  const rightBbox = getContoursBoundingBox(rightGlyph.contours);
+  const leftBbox = getContoursBoundingBox(leftContours);
+  const rightBbox = getContoursBoundingBox(rightContours);
 
   if (leftBbox.width <= 0 || rightBbox.width <= 0) return 0;
 
@@ -407,10 +478,10 @@ export function calculateAutoKernOffset(
 
   if (maxY <= minY) return 0;
 
-  const leftPolylines = leftGlyph.contours
+  const leftPolylines = leftContours
     .filter((c) => c.nodes && c.nodes.length > 0)
     .map((c) => ({ pts: sampleContourPoints(c, 16), closed: c.closed }));
-  const rightPolylines = rightGlyph.contours
+  const rightPolylines = rightContours
     .filter((c) => c.nodes && c.nodes.length > 0)
     .map((c) => ({ pts: sampleContourPoints(c, 16), closed: c.closed }));
 

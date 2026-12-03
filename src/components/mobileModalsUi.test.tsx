@@ -722,4 +722,52 @@ describe('SVG Import UI & Mobile-Optimized Studio Modals', () => {
 
     unmount();
   });
+
+  it('SvgVectorizerModal displays dynamic unitsPerEm EM label, fitMode select, contour count, and parser warnings', () => {
+    vi.useFakeTimers();
+    const { container, unmount } = renderWithRoot(
+      <SvgVectorizerModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onApplyContours={vi.fn()}
+        selectedChar="あ"
+        theme="light"
+        unitsPerEm={2048}
+      />
+    );
+
+    const svgTabBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('SVG読込')
+    );
+    expect(svgTabBtn).toBeDefined();
+    act(() => {
+      svgTabBtn!.click();
+    });
+
+    expect(container.textContent).toContain('2048×2048 EM枠に自動フィット');
+    const select = container.querySelector('select') as HTMLSelectElement;
+    expect(select).not.toBeNull();
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(['center', 'baseline', 'viewbox']);
+
+    const textarea = container.querySelector('textarea')!;
+    const svgWithWarning =
+      '<svg viewBox="0 0 100 100"><path d="M 10 10 L 90 10 L 90 90 Z" /><path d="M 0 0 L 10 10" fill="none" stroke="black" /></svg>';
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+      setter.call(textarea, svgWithWarning);
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      textarea.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(350);
+    });
+
+    expect(container.textContent).toContain('輪郭数: 1');
+    expect(container.textContent).toContain('SVGの読み込み時の注意');
+    expect(container.textContent).toContain('fill="none"');
+
+    unmount();
+  });
 });
+

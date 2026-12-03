@@ -174,7 +174,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
                   type="button"
                   onClick={() => setBrushWidth((w) => Math.max(2, w - (w > 20 ? 4 : 2)))}
                   disabled={brushWidth <= 2}
-                  className="w-5 h-5 rounded flex items-center justify-center font-bold bg-white dark:bg-[#1e2e23] border border-stone-200 dark:border-[#2b4030] text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-[#283e2f] disabled:opacity-30 transition-colors shadow-2xs"
+                  className="w-5 h-5 rounded flex items-center justify-center font-bold bg-white dark:bg-[#1e2e23] border border-stone-200 dark:border-[#2b4030] text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-[#283e2f] disabled:opacity-30 transition-colors"
                   title="線を細く (-2px / -4px)"
                 >
                   <Minus className="w-2.5 h-2.5" />
@@ -186,14 +186,14 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
                   step={2}
                   value={brushWidth}
                   onChange={(e) => setBrushWidth(Number(e.target.value))}
-                  className="w-14 sm:w-20 accent-emerald-600 h-1.5 cursor-pointer"
+                  className="w-14 sm:w-20 accent-emerald-600 h-1.5 cursor-pointer touch-none"
                   title={`太さ: ${brushWidth}px`}
                 />
                 <button
                   type="button"
                   onClick={() => setBrushWidth((w) => Math.min(120, w + (w >= 20 ? 4 : 2)))}
                   disabled={brushWidth >= 120}
-                  className="w-5 h-5 rounded flex items-center justify-center font-bold bg-white dark:bg-[#1e2e23] border border-stone-200 dark:border-[#2b4030] text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-[#283e2f] disabled:opacity-30 transition-colors shadow-2xs"
+                  className="w-5 h-5 rounded flex items-center justify-center font-bold bg-white dark:bg-[#1e2e23] border border-stone-200 dark:border-[#2b4030] text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-[#283e2f] disabled:opacity-30 transition-colors"
                   title="線を太く (+2px / +4px)"
                 >
                   <Plus className="w-2.5 h-2.5" />
@@ -413,10 +413,11 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
 
  <div className="flex items-center space-x-1 bg-stone-100 dark:bg-[#1a281f] p-0.5 rounded-lg border border-stone-200 dark:border-[#25382b]">
  <button
+ type="button"
  onClick={() => setEraserMode('stroke')}
  className={`px-2.5 py-1 rounded text-[11px] font-bold transition-colors ${
  eraserMode === 'stroke'
- ? 'bg-rose-600 text-white shadow-xs'
+ ? 'bg-rose-600 text-white'
  : 'text-stone-600 dark:text-stone-300 hover:text-stone-900'
  }`}
  title="交差した輪郭を一括削除"
@@ -424,10 +425,11 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  輪郭一括
  </button>
  <button
+ type="button"
  onClick={() => setEraserMode('cut')}
  className={`px-2.5 py-1 rounded text-[11px] font-bold transition-colors ${
  eraserMode === 'cut'
- ? 'bg-rose-600 text-white shadow-xs'
+ ? 'bg-rose-600 text-white'
  : 'text-stone-600 dark:text-stone-300 hover:text-stone-900'
  }`}
  title="ドラッグした軌跡でベジェ曲線を切断・削り取り"
@@ -435,10 +437,11 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  部分割 (Cut)
  </button>
  <button
+ type="button"
  onClick={() => setEraserMode('node')}
  className={`px-2.5 py-1 rounded text-[11px] font-bold transition-colors ${
  eraserMode === 'node'
- ? 'bg-rose-600 text-white shadow-xs'
+ ? 'bg-rose-600 text-white'
  : 'text-stone-600 dark:text-stone-300 hover:text-stone-900'
  }`}
  title="範囲内のアンカーノードのみ削除"
@@ -455,7 +458,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  onClick={() => setIsEraserStraightMode(!isEraserStraightMode)}
  className={`px-2 py-1 rounded text-[11px] font-bold border flex items-center space-x-1 transition-colors shrink-0 cursor-pointer ${
  isEraserStraightMode
- ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+ ? 'bg-rose-600 text-white border-rose-600'
  : 'bg-stone-100 dark:bg-[#1a281f] text-stone-600 dark:text-stone-300 border-stone-200 dark:border-[#25382b] hover:bg-stone-200'
  }`}
  title="始点から終点まで直線で切断・削り取り (Shiftドラッグで45°固定)"
@@ -470,11 +473,12 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  <span className="text-[10px] text-stone-400">半径:</span>
  {(eraserMode === 'cut' ? [4, 8, 12, 24, 36, 50] : [12, 24, 36, 50]).map((sz) => (
  <button
+ type="button"
  key={sz}
  onClick={() => setEraserRadius(sz)}
- className={`w-6 h-6 rounded-full text-[10px] font-bold flex items-center justify-center transition-colors ${
+ className={`w-6 h-6 rounded-full text-[10px] font-mono tabular-nums font-bold flex items-center justify-center transition-colors ${
  eraserRadius === sz
- ? 'bg-rose-500 text-white scale-110 shadow-xs'
+ ? 'bg-rose-600 text-white ring-1 ring-rose-400'
  : 'bg-stone-200 dark:bg-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-300'
  }`}
  >

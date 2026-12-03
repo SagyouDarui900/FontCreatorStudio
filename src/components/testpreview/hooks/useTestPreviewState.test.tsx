@@ -1015,4 +1015,120 @@ describe('low review items (L2, L4, L7, L8, L9, L10, L11, L39, L42)', () => {
     expect(styleTag!.textContent).toContain("format('opentype')");
     expect(styleTag!.textContent).not.toContain("format('truetype')");
   });
+
+  it('allows mid-typing negative/empty/multi-digit values in CharAdjustPanel and clamps on blur', () => {
+    const project = makeProject();
+    mount(<Harness project={project} />);
+    const state = () => latestState!;
+    act(() => {
+      state().selectCharForAdjust({ char: 'あ', unicode: 0x3042, lineIndex: 0, charIndex: 0 });
+    });
+
+    const { container } = mount(<CharAdjustPanel project={project} state={state()} />);
+    const xInput = container.querySelector('input[aria-label="X位置オフセット (U)"]') as HTMLInputElement;
+    const widthInput = container.querySelector('input[aria-label="幅倍率 (%)"]') as HTMLInputElement;
+    expect(xInput).not.toBeNull();
+    expect(widthInput).not.toBeNull();
+
+    const setVal = (el: HTMLInputElement, val: string) => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(el, val);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    // Typing "-" alone does not immediately snap to 0
+    act(() => {
+      xInput.focus();
+      setVal(xInput, '-');
+    });
+    expect(xInput.value).toBe('-');
+
+    // Completing "-25" commits immediately
+    act(() => {
+      setVal(xInput, '-25');
+    });
+    expect(state().adjustDx).toBe(-25);
+
+    // Typing "1" then "2" then "0" for scaleX does not snap "1" to 40 mid-typing
+    act(() => {
+      widthInput.focus();
+      setVal(widthInput, '');
+    });
+    expect(widthInput.value).toBe('');
+    act(() => {
+      setVal(widthInput, '1');
+    });
+    expect(widthInput.value).toBe('1');
+    expect(state().adjustScaleX).toBe(100);
+    act(() => {
+      setVal(widthInput, '120');
+    });
+    expect(state().adjustScaleX).toBe(120);
+
+    // Out-of-range value clamps on blur
+    act(() => {
+      xInput.focus();
+      setVal(xInput, '999');
+    });
+    act(() => {
+      xInput.blur();
+    });
+    expect(state().adjustDx).toBe(200);
+  });
+
+  it('preserves negative LSB when saving transformed glyph contours', () => {
+    let current = makeProject();
+    const setProject = vi.fn((updater: React.SetStateAction<FontProject>) => {
+      current = typeof updater === 'function' ? updater(current) : updater;
+    });
+    function WritableHarness() {
+      latestState = useTestPreviewState({
+        isOpen: true,
+        onClose: () => {},
+        project: current,
+        setProject,
+        theme: 'light',
+      });
+      return null;
+    }
+    mount(<WritableHarness />);
+    act(() => {
+      latestState!.selectCharForAdjust({ char: 'あ', unicode: 0x3042, lineIndex: 0, charIndex: 0 });
+      // Glyph 'あ' starts at x = 100; shifting by dx = -150 moves minX to -50
+      latestState!.setAdjustDx(-150);
+    });
+    act(() => {
+      latestState!.handleApplyTransformToGlyph();
+    });
+    expect(current.glyphs[0x3042].lsb).toBe(-50);
+  });
+
+  it('cleans up active preview font when FontFace.load() rejects', async () => {
+    const deleteSpy = vi.fn();
+    const addSpy = vi.fn();
+    const origFonts = document.fonts;
+    Object.defineProperty(document, 'fonts', {
+      value: { add: addSpy, delete: deleteSpy },
+      configurable: true,
+    });
+    class MockFontFace {
+      constructor(public family: string, public source: string) {}
+      load() {
+        return Promise.reject(new Error('bad font'));
+      }
+    }
+    (globalThis as Record<string, unknown>).FontFace = MockFontFace;
+
+    try {
+      mount(<Harness project={makeProject()} />);
+      advanceCompile();
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(latestState!.errorMsg).toBe('プレビュー用フォントの読み込みに失敗しました。');
+    } finally {
+      Object.defineProperty(document, 'fonts', { value: origFonts, configurable: true });
+    }
+  });
 });

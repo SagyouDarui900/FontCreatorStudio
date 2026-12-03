@@ -677,3 +677,87 @@ export function rasterizeGlyphToPixelGrid(
 
   return grid;
 }
+
+/**
+ * Draw a single pixel dot cell onto a 2D canvas context honoring the chosen PixelDotShape.
+ */
+export function drawPixelDotShape(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  cellW: number,
+  cellH: number,
+  shape: PixelDotShape
+): void {
+  if (shape === 'round') {
+    ctx.beginPath();
+    ctx.arc(px + cellW / 2, py + cellH / 2, Math.min(cellW, cellH) * 0.46, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (shape === 'squircle') {
+    const inset = Math.min(cellW, cellH) * 0.04;
+    const cr = Math.min(cellW, cellH) * 0.25;
+    const rw = Math.max(1, cellW - inset * 2);
+    const rh = Math.max(1, cellH - inset * 2);
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(px + inset, py + inset, rw, rh, cr);
+    } else {
+      const r = Math.min(cr, rw / 2, rh / 2);
+      const sx = px + inset;
+      const sy = py + inset;
+      ctx.moveTo(sx + r, sy);
+      ctx.lineTo(sx + rw - r, sy);
+      ctx.arcTo(sx + rw, sy, sx + rw, sy + r, r);
+      ctx.lineTo(sx + rw, sy + rh - r);
+      ctx.arcTo(sx + rw, sy + rh, sx + rw - r, sy + rh, r);
+      ctx.lineTo(sx + r, sy + rh);
+      ctx.arcTo(sx, sy + rh, sx, sy + rh - r, r);
+      ctx.lineTo(sx, sy + r);
+      ctx.arcTo(sx, sy, sx + r, sy, r);
+      ctx.closePath();
+    }
+    ctx.fill();
+  } else if (shape === 'diamond') {
+    ctx.beginPath();
+    ctx.moveTo(px + cellW / 2, py);
+    ctx.lineTo(px + cellW, py + cellH / 2);
+    ctx.lineTo(px + cellW / 2, py + cellH);
+    ctx.lineTo(px, py + cellH / 2);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.fillRect(px, py, cellW, cellH);
+  }
+}
+
+/**
+ * Fit a content rectangle (e.g. uploaded trace image) inside a container while preserving aspect ratio.
+ */
+export function fitRectWithAspect(
+  containerW: number,
+  containerH: number,
+  contentW: number,
+  contentH: number,
+  scale: number = 1
+): { x: number; y: number; w: number; h: number } {
+  const safeW = contentW > 0 ? contentW : containerW;
+  const safeH = contentH > 0 ? contentH : containerH;
+  const boxW = containerW * scale;
+  const boxH = containerH * scale;
+  const contentAspect = safeW / Math.max(1e-6, safeH);
+  const boxAspect = boxW / Math.max(1e-6, boxH);
+  let drawW = boxW;
+  let drawH = boxH;
+  if (contentAspect > boxAspect) {
+    drawH = boxW / contentAspect;
+  } else {
+    drawW = boxH * contentAspect;
+  }
+  return {
+    x: (containerW - drawW) / 2,
+    y: (containerH - drawH) / 2,
+    w: drawW,
+    h: drawH,
+  };
+}
+

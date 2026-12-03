@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { PenTool, RotateCcw } from 'lucide-react';
+import { PenTool, RotateCcw, Undo2 } from 'lucide-react';
 import { UserPenPreset, StrokePoint } from '../../types';
 import { strokePointsToOutline, contoursToSvgPath } from '../../utils/path';
 import {
@@ -22,12 +22,28 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
   mobileView,
   showToast,
 }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const scratchpadCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const logicalSizeRef = useRef<{ width: number; height: number }>({ width: 320, height: 400 });
   const isDrawingScratchpadRef = useRef<boolean>(false);
   const scratchpadPointsRef = useRef<StrokePoint[]>([]);
   const scratchpadContoursRef = useRef<string[]>([]);
   const scratchpadSmoothSpeedRef = useRef<number>(0.5);
   const [livePressure, setLivePressure] = useState<number>(0);
+  const [strokeCount, setStrokeCount] = useState<number>(0);
+
+  const getLocalPoint = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = scratchpadCanvasRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) {
+      return { x: 0, y: 0 };
+    }
+    const scaleX = logicalSizeRef.current.width / rect.width;
+    const scaleY = logicalSizeRef.current.height / rect.height;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  }, []);
 
   // Same pressure rules as actual drawing (useBrushDrawing): pen uses
   // calibrated stylus pressure, mouse / touch use speed-based pseudo
@@ -41,23 +57,17 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
     } else if (typeof e.pressure === 'number' && e.pressure > 0 && e.pressure !== 0.5) {
       rawPres = e.pressure;
     } else if (last && last.time) {
-      const rect = scratchpadCanvasRef.current?.getBoundingClientRect();
-      if (rect) {
-        const scaleX = (scratchpadCanvasRef.current?.width ?? rect.width) / rect.width;
-        const scaleY = (scratchpadCanvasRef.current?.height ?? rect.height) / rect.height;
-        const x = (e.clientX - rect.left) * scaleX;
-        const y = (e.clientY - rect.top) * scaleY;
-        const dt = Date.now() - last.time;
-        const ds = Math.hypot(x - last.x, y - last.y);
-        const { smoothSpeed, rawPressure } = computeMouseSpeedPressure(dt, ds, scratchpadSmoothSpeedRef.current);
-        scratchpadSmoothSpeedRef.current = smoothSpeed;
-        rawPres = rawPressure;
-      }
+      const { x, y } = getLocalPoint(e);
+      const dt = Date.now() - last.time;
+      const ds = Math.hypot(x - last.x, y - last.y);
+      const { smoothSpeed, rawPressure } = computeMouseSpeedPressure(dt, ds, scratchpadSmoothSpeedRef.current);
+      scratchpadSmoothSpeedRef.current = smoothSpeed;
+      rawPres = rawPressure;
     } else {
       rawPres = 0.55;
     }
     return blendStrokePressure(e.pointerType, workingPreset.pressureSensitivity, rawPres, last?.pressure);
-  }, [workingPreset.pressureSensitivity]);
+  }, [getLocalPoint, workingPreset.pressureSensitivity]);
 
   const redrawScratchpad = useCallback(() => {
     const canvas = scratchpadCanvasRef.current;
@@ -65,7 +75,11 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const dpr = canvas.width / Math.max(1, logicalSizeRef.current.width);
+    ctx.save?.();
+    ctx.setTransform?.(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform?.(dpr, 0, 0, dpr, 0, 0);
 
     // Draw committed stroke paths
     ctx.fillStyle = isLight ? '#0f172a' : '#f8fafc';
@@ -97,7 +111,35 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
         } catch (_) {}
       }
     }
+    ctx.restore?.();
   }, [isLight, workingPreset]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    const canvas = scratchpadCanvasRef.current;
+    if (!container || !canvas) return;
+
+    const syncCanvasResolution = () => {
+      const rect = container.getBoundingClientRect();
+      const cssW = Math.max(1, Math.round(rect.width || 320));
+      const cssH = Math.max(1, Math.round(rect.height || 400));
+      const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
+      const targetW = Math.round(cssW * dpr);
+      const targetH = Math.round(cssH * dpr);
+      logicalSizeRef.current = { width: cssW, height: cssH };
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+      redrawScratchpad();
+    };
+
+    syncCanvasResolution();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => syncCanvasResolution());
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [mobileView, redrawScratchpad]);
 
   useEffect(() => {
     redrawScratchpad();
@@ -111,11 +153,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
       (e.target as Element).setPointerCapture(e.pointerId);
     } catch (_) {}
 
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    const x = (e.clientX - rect.left) * scaleX;
-    const y = (e.clientY - rect.top) * scaleY;
+    const { x, y } = getLocalPoint(e);
     const rawPressure = computeScratchPressure(e);
 
     isDrawingScratchpadRef.current = true;
@@ -128,14 +166,9 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
   const handleScratchpadPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isDrawingScratchpadRef.current) return;
     e.preventDefault();
-    const canvas = scratchpadCanvasRef.current;
-    if (!canvas) return;
+    if (!scratchpadCanvasRef.current) return;
 
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    const x = (e.clientX - rect.left) * scaleX;
-    const y = (e.clientY - rect.top) * scaleY;
+    const { x, y } = getLocalPoint(e);
     const rawPressure = computeScratchPressure(e);
 
     setLivePressure(rawPressure);
@@ -162,6 +195,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
       const pathStr = contoursToSvgPath([contour]);
       if (pathStr) {
         scratchpadContoursRef.current.push(pathStr);
+        setStrokeCount(scratchpadContoursRef.current.length);
       }
     }
     scratchpadPointsRef.current = [];
@@ -171,9 +205,17 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
     redrawScratchpad();
   };
 
+  const handleUndoScratchpad = () => {
+    if (scratchpadContoursRef.current.length === 0) return;
+    scratchpadContoursRef.current.pop();
+    setStrokeCount(scratchpadContoursRef.current.length);
+    redrawScratchpad();
+  };
+
   const handleClearScratchpad = () => {
     scratchpadContoursRef.current = [];
     scratchpadPointsRef.current = [];
+    setStrokeCount(0);
     redrawScratchpad();
     showToast('試し書きキャンバスを消去しました');
   };
@@ -189,18 +231,35 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
           <PenTool className="w-3.5 h-3.5 text-emerald-500" />
           <span>試し書きキャンバス</span>
         </span>
-        <button
-          type="button"
-          onClick={handleClearScratchpad}
-          className="p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 transition-colors cursor-pointer"
-          title="試し書きを消去"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex items-center space-x-1">
+          <button
+            type="button"
+            onClick={handleUndoScratchpad}
+            disabled={strokeCount === 0}
+            className="p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-200 transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+            title="直前の1画を取り消す"
+            aria-label="直前の1画を取り消す"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleClearScratchpad}
+            disabled={strokeCount === 0}
+            className="p-1 rounded hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+            title="試し書きを消去"
+            aria-label="試し書きを消去"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Canvas Scratchpad Container */}
-      <div className="relative flex-1 rounded-lg border border-stone-200 dark:border-stone-800 overflow-hidden bg-white dark:bg-stone-950 shadow-inner min-h-[180px]">
+      <div
+        ref={containerRef}
+        className="relative flex-1 rounded-lg border border-stone-200 dark:border-stone-800 overflow-hidden bg-white dark:bg-stone-950 min-h-[180px]"
+      >
         <canvas
           ref={scratchpadCanvasRef}
           width={320}
@@ -209,7 +268,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
           onPointerMove={handleScratchpadPointerMove}
           onPointerUp={handleScratchpadPointerUp}
           onPointerCancel={handleScratchpadPointerUp}
-          className="w-full h-full cursor-crosshair touch-none"
+          className="w-full h-full cursor-crosshair touch-none block"
         />
         <div className="absolute bottom-1.5 right-2 text-[10px] text-stone-400 dark:text-stone-600 pointer-events-none">
           マウス・ペンタブ対応
@@ -221,14 +280,15 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
         <span>リアルタイム筆圧:</span>
         <div className="flex-1 h-1.5 bg-stone-200 dark:bg-stone-800 rounded-full overflow-hidden">
           <div
-            className="h-full bg-emerald-500 transition-[width] duration-75"
+            className="h-full bg-emerald-500"
             style={{ width: `${Math.round(livePressure * 100)}%` }}
           />
         </div>
-        <span className="font-mono w-8 text-right font-bold text-emerald-600 dark:text-emerald-400">
+        <span className="font-mono tabular-nums w-8 text-right font-bold text-emerald-600 dark:text-emerald-400">
           {Math.round(livePressure * 100)}%
         </span>
       </div>
     </div>
   );
 };
+

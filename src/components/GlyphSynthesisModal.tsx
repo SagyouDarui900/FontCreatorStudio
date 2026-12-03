@@ -20,7 +20,11 @@ export const GlyphSynthesisModal: React.FC<GlyphSynthesisModalProps> = ({
   setProject,
   onUpdateProject,
   commitHistory,
+  commitBatchHistory,
   commitProjectHistory,
+  persistedState,
+  onPersistedStateChange,
+  onMetricsChanged,
   showToast,
   onShowToast,
   theme,
@@ -35,7 +39,11 @@ export const GlyphSynthesisModal: React.FC<GlyphSynthesisModalProps> = ({
     setProject,
     onUpdateProject,
     commitHistory,
+    commitBatchHistory,
     commitProjectHistory,
+    persistedState,
+    onPersistedStateChange,
+    onMetricsChanged,
     showToast,
     onShowToast,
   });
@@ -124,6 +132,7 @@ export const GlyphSynthesisModal: React.FC<GlyphSynthesisModalProps> = ({
           dakuPreviewKind={state.dakuPreviewKind}
           onChangeDakuPreviewKind={state.setDakuPreviewKind}
           dakutenPreviewSvgPath={state.dakutenPreviewSvgPath}
+          dakutenPreviewMeta={state.dakutenPreviewMeta}
         />
       ) : (
         <SmallKanaSynthesisPanel
@@ -149,6 +158,7 @@ export const GlyphSynthesisModal: React.FC<GlyphSynthesisModalProps> = ({
           smallPreviewChar={state.smallPreviewChar}
           onSelectPreviewChar={state.setSmallPreviewChar}
           smallKanaPreviewPaths={state.smallKanaPreviewPaths}
+          smallKanaPreviewMeta={state.smallKanaPreviewMeta}
         />
       )}
     </ModalShell>

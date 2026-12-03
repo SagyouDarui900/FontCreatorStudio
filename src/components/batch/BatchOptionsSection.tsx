@@ -39,6 +39,11 @@ export interface BatchOptionsSectionProps {
   setOptimizePoints: (o: boolean) => void;
   normalizeWinding: boolean;
   setNormalizeWinding: (w: boolean) => void;
+  protectSmallKanaOrNarrow?: boolean;
+  setProtectSmallKanaOrNarrow?: (p: boolean) => void;
+  includePixelGlyphs?: boolean;
+  setIncludePixelGlyphs?: (i: boolean) => void;
+  pixelGlyphCount?: number;
 }
 
 export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.memo(({
@@ -70,6 +75,11 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
   setOptimizePoints,
   normalizeWinding,
   setNormalizeWinding,
+  protectSmallKanaOrNarrow = true,
+  setProtectSmallKanaOrNarrow,
+  includePixelGlyphs = true,
+  setIncludePixelGlyphs,
+  pixelGlyphCount = 0,
 }) => {
   const themeClasses = propThemeClasses || getThemeClasses(isLight ? 'light' : 'dark');
   const [advanceInput, setAdvanceInput] = React.useState<string>(() => String(advanceWidth));
@@ -87,7 +97,7 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
     { id: 'current', label: '現在の文字', sub: `「${previewChar}」のみ` },
   ];
 
-  const minBoxSize = Math.max(100, Math.round(unitsPerEm * 0.5));
+  const minBoxSize = Math.max(50, Math.round(unitsPerEm * 0.1));
   const maxBoxSize = Math.max(minBoxSize + 100, Math.round(unitsPerEm * 0.96));
   const sizeStep = Math.max(10, Math.round(unitsPerEm / 100));
 
@@ -135,6 +145,22 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
               );
             })}
           </div>
+          {setIncludePixelGlyphs && pixelGlyphCount > 0 && (
+            <label className={`mt-2 p-2 rounded-xl border flex items-center justify-between gap-2 text-xs cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+              <div className="min-w-0">
+                <span className="font-semibold block">ピクセル文字もベクター変換して対象に含める ({pixelGlyphCount}字)</span>
+                <span className={`text-[10px] block ${themeClasses.textMuted}`}>
+                  ※ ドットグリフをアウトライン化し、元のドットデータ編集は解除されます
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={includePixelGlyphs}
+                onChange={(e) => setIncludePixelGlyphs(e.target.checked)}
+                className="rounded accent-emerald-600 w-4 h-4 shrink-0"
+              />
+            </label>
+          )}
         </ModalSection>
       )}
 
@@ -212,6 +238,23 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
               />
             </div>
           </div>
+
+          {setProtectSmallKanaOrNarrow && (
+            <label className={`p-2 rounded-xl border flex items-center justify-between gap-2 text-xs cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+              <div className="min-w-0">
+                <span className="font-semibold block">小書き・約物の自動拡大を防止</span>
+                <span className={`text-[10px] block ${themeClasses.textMuted}`}>
+                  「っ・ゃ・。・、・,.」等の小さな文字が全角サイズへ拡大されるのを防ぎます
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={protectSmallKanaOrNarrow}
+                onChange={(e) => setProtectSmallKanaOrNarrow(e.target.checked)}
+                className="rounded accent-emerald-600 w-4 h-4 shrink-0"
+              />
+            </label>
+          )}
         </div>
       </ModalSection>
 

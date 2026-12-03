@@ -467,11 +467,14 @@ const [testText, setTestText] = usePersistedField(
     persistedDefaults.isWaterfall
   );
   // Shaped-text display mode (M30): one text node per line so kerning and
-  // ligatures shape across characters. Default off: per-character spans
-  // are needed for click selection and hover inspection. Kept in local
-  // state (not persisted) because TestPreviewPersistedState lives in
-  // persistedState.ts, which is outside this change.
-  const [isShapedText, setIsShapedText] = useState<boolean>(false);
+  // ligatures shape across characters. Persisted so switching to Mojikumi
+  // Studio and back keeps the setting.
+  const [isShapedText, setIsShapedText] = usePersistedField(
+    persistedState,
+    onPersistedStateChange,
+    'isShapedText',
+    persistedDefaults.isShapedText
+  );
   // Pixel projects compile with scaleFactor fixed to 1.0 and
   // balanceSideBearings fixed to false (see the compile effect below),
   // so the two toggles must show that they are fixed instead of looking
@@ -970,6 +973,7 @@ const [testText, setTestText] = usePersistedField(
             .catch(() => {
               URL.revokeObjectURL(blobUrl);
               if (!cancelled && compileVersion === fontVersionRef.current) {
+                cleanupActivePreviewFont();
                 setErrorMsg('プレビュー用フォントの読み込みに失敗しました。');
               }
             });
@@ -1178,7 +1182,7 @@ const [testText, setTestText] = usePersistedField(
     );
 
     const newBbox = getContoursBoundingBox(transformedContours);
-    const newLsb = Math.max(0, Math.round(newBbox.minX));
+    const newLsb = Math.round(newBbox.minX);
 
     commitHistory?.(unicode);
     setProject((prev) => {

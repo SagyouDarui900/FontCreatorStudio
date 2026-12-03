@@ -40,7 +40,7 @@ export const SliderControl: React.FC<SliderControlProps> = ({
     >
       <div className="flex items-center justify-between text-xs">
         <span className="font-medium text-stone-700 dark:text-stone-300">{label}</span>
-        <span className="font-mono text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+        <span className="font-mono tabular-nums text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
           {safeValue}
           {unit}
         </span>
@@ -63,7 +63,7 @@ export const SliderControl: React.FC<SliderControlProps> = ({
           value={safeValue}
           disabled={disabled}
           onChange={(e) => onChange(parseFloat(e.target.value))}
-          className="flex-1 accent-emerald-600 h-1.5 bg-stone-200 dark:bg-stone-700 rounded-lg cursor-pointer disabled:cursor-not-allowed"
+          className="flex-1 accent-emerald-600 h-1.5 bg-stone-200 dark:bg-stone-700 rounded-lg cursor-pointer touch-none disabled:cursor-not-allowed"
         />
         <button
           type="button"
@@ -112,12 +112,12 @@ export const ToggleControl: React.FC<ToggleControlProps> = ({
         aria-disabled={disabled}
         disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:cursor-not-allowed ${
+        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none disabled:cursor-not-allowed ${
           checked ? 'bg-emerald-600' : 'bg-stone-300 dark:bg-stone-700'
         }`}
       >
         <span
-          className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+          className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white ring-0 ${
             checked ? 'translate-x-4' : 'translate-x-0'
           }`}
         />

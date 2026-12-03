@@ -104,7 +104,7 @@ export const PenPreviewSection: React.FC<PenPreviewSectionProps> = ({
 
   return (
     <div className="p-1.5 sm:px-2.5 sm:py-1.5 bg-stone-100/70 dark:bg-[#121c16]/90 border-b border-stone-200 dark:border-stone-800 shrink-0">
-      <div className="relative w-full h-18 sm:h-20 md:h-22 rounded-lg overflow-hidden border border-stone-200/80 dark:border-stone-800 shadow-inner bg-stone-200/30 dark:bg-stone-900/40">
+      <div className="relative w-full h-18 sm:h-20 md:h-22 rounded-lg overflow-hidden border border-stone-200/80 dark:border-stone-800 bg-stone-200/30 dark:bg-stone-900/40">
         {/* Checkerboard Pattern for Transparency Visibility */}
         <svg className="absolute inset-0 w-full h-full opacity-20 pointer-events-none" xmlns="http://www.w3.org/2000/svg">
           <defs>

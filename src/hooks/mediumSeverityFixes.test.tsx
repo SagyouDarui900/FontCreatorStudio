@@ -472,7 +472,6 @@ describe('Medium-severity fixes verification', () => {
     );
     expect(confirmBtn).toBeDefined();
 
-    // Second click executes deletion
     act(() => {
       confirmBtn!.click();
     });
@@ -483,4 +482,109 @@ describe('Medium-severity fixes verification', () => {
     });
     container.remove();
   });
+
+  it('PenPresetsModal preserves activePenPreset id, name, and overwrite save button across reopens', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const activeCustom: UserPenPreset = {
+      ...DEFAULT_PEN_PRESETS[0],
+      id: 'preset-custom-keep',
+      name: 'マイお気に入り筆',
+      isCustom: true,
+      brushStyle: 'brush',
+      brushWidth: 42,
+      pressureSensitivity: 'high',
+    };
+    const presets = [activeCustom, ...DEFAULT_PEN_PRESETS];
+
+    act(() => {
+      root.render(
+        <ModalProvider>
+          <PenPresetsModal
+            isOpen
+            onClose={vi.fn()}
+            currentParams={{
+              brushStyle: 'brush',
+              brushWidth: 42,
+              pressureSensitivity: 'high',
+              autoSmoothBrush: true,
+              smoothStrength: 'standard',
+              smoothPreserveCorners: true,
+              autoUnionBrush: true,
+            }}
+            activePenPreset={activeCustom}
+            onApplyPreset={vi.fn()}
+            presets={presets}
+            onUpdatePresets={vi.fn()}
+            theme="dark"
+          />
+        </ModalProvider>
+      );
+    });
+
+    expect(container.textContent).toContain('マイお気に入り筆');
+    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.includes('上書き保存'))).toBe(true);
+
+    // Close and reopen
+    act(() => {
+      root.render(
+        <ModalProvider>
+          <PenPresetsModal
+            isOpen={false}
+            onClose={vi.fn()}
+            currentParams={{
+              brushStyle: 'brush',
+              brushWidth: 42,
+              pressureSensitivity: 'high',
+              autoSmoothBrush: true,
+              smoothStrength: 'standard',
+              smoothPreserveCorners: true,
+              autoUnionBrush: true,
+            }}
+            activePenPreset={activeCustom}
+            onApplyPreset={vi.fn()}
+            presets={presets}
+            onUpdatePresets={vi.fn()}
+            theme="dark"
+          />
+        </ModalProvider>
+      );
+    });
+
+    act(() => {
+      root.render(
+        <ModalProvider>
+          <PenPresetsModal
+            isOpen
+            onClose={vi.fn()}
+            currentParams={{
+              brushStyle: 'brush',
+              brushWidth: 42,
+              pressureSensitivity: 'high',
+              autoSmoothBrush: true,
+              smoothStrength: 'standard',
+              smoothPreserveCorners: true,
+              autoUnionBrush: true,
+            }}
+            activePenPreset={activeCustom}
+            onApplyPreset={vi.fn()}
+            presets={presets}
+            onUpdatePresets={vi.fn()}
+            theme="dark"
+          />
+        </ModalProvider>
+      );
+    });
+
+    expect(container.textContent).toContain('マイお気に入り筆');
+    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.includes('上書き保存'))).toBe(true);
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });
+

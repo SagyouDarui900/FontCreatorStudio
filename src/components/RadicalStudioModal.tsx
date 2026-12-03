@@ -391,12 +391,10 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
   }, [isOpen, resetView]);
 
   useEffect(() => {
-    setUndoStack((prev) => (prev.length === 0 ? prev : []));
-    setRedoStack((prev) => (prev.length === 0 ? prev : []));
     setSelectedContourId((prev) => (prev === null ? prev : null));
     setSelectedNodeId((prev) => (prev === null ? prev : null));
     setActivePenContour((prev) => (prev === null ? prev : null));
-  }, [selectedPartId, setUndoStack, setRedoStack, setSelectedContourId, setSelectedNodeId, setActivePenContour]);
+  }, [selectedPartId, setSelectedContourId, setSelectedNodeId, setActivePenContour]);
 
   // Related Kanji list whose primary radical is the current radical,
   // for the watermark tracing guide picker
@@ -702,7 +700,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="部首・作字パーツ工房"
-      className="fixed inset-0 z-[60] flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 select-none anim-fade"
+      className="fixed inset-0 z-[60] flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 select-none"
     >
       <input
         type="file"
@@ -723,7 +721,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
         className={`w-full h-full flex flex-col overflow-hidden ${
           isFullscreen
             ? `fixed inset-0 z-[60] w-screen h-[100dvh] ${themeClasses.modalBg}`
-            : `w-full sm:w-[98vw] h-[100dvh] sm:h-[92dvh] sm:max-h-[92dvh] max-w-[1720px] rounded-none sm:rounded-2xl border-0 sm:border shadow-none sm:shadow-2xl ${themeClasses.modalBg} ${themeClasses.border}`
+            : `w-full sm:w-[98vw] h-[100dvh] sm:h-[92dvh] sm:max-h-[92dvh] max-w-[1720px] rounded-none sm:rounded-2xl border-0 sm:border ${themeClasses.modalBg} ${themeClasses.border}`
         }`}
       >
         {/* MODAL TOP HEADER */}
@@ -748,10 +746,11 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
 
           <div className="hidden md:flex items-center space-x-1.5 shrink-0">
             <button
+              type="button"
               onClick={() => setIsLeftSidebarOpen(!isLeftSidebarOpen)}
               className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer ${
                 isLeftSidebarOpen
-                  ? `${themeClasses.activeTool} shadow-2xs`
+                  ? themeClasses.activeTool
                   : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
               }`}
               title={isLeftSidebarOpen ? 'ライブラリを収納' : 'ライブラリを展開'}
@@ -761,10 +760,11 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={() => setIsRightSidebarOpen(!isRightSidebarOpen)}
               className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer ${
                 isRightSidebarOpen
-                  ? `${themeClasses.activeTool} shadow-2xs`
+                  ? themeClasses.activeTool
                   : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
               }`}
               title={isRightSidebarOpen ? '詳細パネルを収納' : '詳細パネルを展開'}
@@ -776,6 +776,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
 
           <div className="flex items-center space-x-1.5 shrink-0">
             <button
+              type="button"
               onClick={handleExportLibraryJson}
               className={`min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 p-1.5 px-2 rounded-md border text-xs font-semibold flex items-center justify-center space-x-1 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
               title="全パーツライブラリをJSONセーブデータとして書き出し"
@@ -784,6 +785,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
               <span className="hidden lg:inline">保存</span>
             </button>
             <button
+              type="button"
               onClick={() => jsonFileInputRef.current?.click()}
               className={`min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 p-1.5 px-2 rounded-md border text-xs font-semibold flex items-center justify-center space-x-1 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
               title="JSONセーブデータからパーツライブラリを読み込み"
@@ -1117,6 +1119,11 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
           setShowWatermark={setShowWatermark}
           notify={notify}
           commitPartChange={commitPartChange}
+          selectedFontStyle={selectedFontStyle}
+          setSelectedFontStyle={setSelectedFontStyle}
+          handleUnionPart={handleUnionPart}
+          handleExportPartSvg={handleExportPartSvg}
+          onClickImportSvg={() => svgFileInputRef.current?.click()}
         />
       </div>
 
@@ -1134,7 +1141,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
             ref={deleteDialogRef}
             tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-xs rounded-xl border p-4 shadow-2xl ${themeClasses.modalBg} ${themeClasses.border}`}
+            className={`w-full max-w-xs rounded-xl border p-4 ${themeClasses.modalBg} ${themeClasses.border}`}
             role="alertdialog"
             aria-modal="true"
             aria-label="パーツの削除確認"
