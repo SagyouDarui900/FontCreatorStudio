@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { useCanvasNativeGestures } from './useCanvasNativeGestures';
 import { ToolMode } from '../../../types';
+import { clearLiveViewport, getLiveViewport, setLiveViewport, useLiveViewportZoom } from '../viewportStore';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -290,6 +291,143 @@ describe('useCanvasNativeGestures Alt+wheel size changes (M19/M20)', () => {
     act(() => {
       root.unmount();
     });
+    host.remove();
+  });
+});
+
+describe('useCanvasNativeGestures trackpad pinch zoom-out GPU compositing', () => {
+  it('uses GPU CSS transform with overscan during ctrl+wheel zoom-out and commits after idle', () => {
+    vi.useFakeTimers();
+    clearLiveViewport();
+    setLiveViewport(1, { x: 0, y: 0 });
+
+    const origRaf = window.requestAnimationFrame;
+    const origCancelRaf = window.cancelAnimationFrame;
+    let rafQueue: Array<{ id: number; cb: FrameRequestCallback }> = [];
+    let nextRafId = 1;
+    window.requestAnimationFrame = (cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafQueue.push({ id, cb });
+      return id;
+    };
+    window.cancelAnimationFrame = vi.fn((id: number) => {
+      rafQueue = rafQueue.filter((item) => item.id !== id);
+    });
+    const flushRaf = () => {
+      const items = rafQueue;
+      rafQueue = [];
+      items.forEach((item) => item.cb(0));
+    };
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const setZoom = vi.fn();
+    const setPan = vi.fn();
+    let zoomSubscriberRenders = 0;
+    const containerRef: React.RefObject<HTMLDivElement | null> = { current: null };
+    const canvasGroupRef: React.RefObject<SVGGElement | null> = { current: null };
+
+    function Harness() {
+      zoomSubscriberRenders++;
+      useLiveViewportZoom();
+      const zoomRef = React.useRef(1);
+      const panRef = React.useRef({ x: 0, y: 0 });
+
+      useCanvasNativeGestures({
+        containerRef,
+        canvasGroupRef,
+        getContainerRectFast: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+        upm: 1000,
+        isAnyModalOpenRef: { current: false },
+        toolModeRef: { current: 'select' as ToolMode },
+        brushWidthRef: { current: 28 },
+        eraserSizeRef: { current: 20 },
+        onChangeBrushWidthRef: { current: undefined },
+        onChangeTraceSettingsRef: { current: undefined },
+        setEraserSize: vi.fn(),
+        setZoom,
+        setPan,
+        zoomRef,
+        panRef,
+        clampPan: (p) => p,
+        showCanvasToast: vi.fn(),
+        setTouchLoupeState: vi.fn(),
+        isErasingRef: { current: false },
+        resetEraserVisuals: vi.fn(),
+        touchPointersRef: { current: new Map() },
+        pointerTypesRef: { current: new Map() },
+        isTwoFingerGestureRef: { current: false },
+        twoFingerCooldownUntilRef: { current: 0 },
+        isPenDrawingRef: { current: false },
+        lastPenActiveTimeRef: { current: 0 },
+      });
+
+      return (
+        <div
+          ref={(el) => {
+            containerRef.current = el;
+          }}
+        >
+          <svg data-testid="wheel-svg">
+            <g ref={canvasGroupRef} transform="translate(0, 0) scale(1)" />
+          </svg>
+        </div>
+      );
+    }
+
+    act(() => {
+      root.render(<Harness />);
+    });
+
+    const target = containerRef.current as HTMLDivElement;
+    const svgEl = host.querySelector('svg[data-testid="wheel-svg"]') as SVGSVGElement;
+    const gEl = svgEl.querySelector('g') as SVGGElement;
+    const rendersBeforeZoom = zoomSubscriberRenders;
+
+    // Simulate trackpad two-finger pinch OUT (ctrlKey + positive deltaY) across multiple frames
+    for (let i = 0; i < 4; i++) {
+      act(() => {
+        target.dispatchEvent(
+          new WheelEvent('wheel', {
+            deltaY: 40,
+            ctrlKey: true,
+            clientX: 400,
+            clientY: 300,
+            cancelable: true,
+            bubbles: true,
+          })
+        );
+        flushRaf();
+      });
+      expect(gEl.getAttribute('transform')).toBe('translate(0, 0) scale(1)');
+      expect(zoomSubscriberRenders).toBe(rendersBeforeZoom);
+      expect(setZoom).not.toHaveBeenCalled();
+    }
+
+    expect(svgEl.hasAttribute('viewBox')).toBe(true);
+    expect(svgEl.style.transform).toContain('scale(');
+
+    // Advance past 100ms idle commit timeout
+    act(() => {
+      vi.advanceTimersByTime(110);
+    });
+
+    expect(svgEl.hasAttribute('viewBox')).toBe(false);
+    expect(svgEl.style.transform).toBe('');
+    expect(gEl.getAttribute('transform')).not.toBe('translate(0, 0) scale(1)');
+    expect(getLiveViewport()?.zoom).toBeLessThan(1);
+    expect(setZoom).toHaveBeenCalledTimes(1);
+    expect(setPan).toHaveBeenCalledTimes(1);
+    expect(zoomSubscriberRenders).toBe(rendersBeforeZoom + 1);
+
+    window.requestAnimationFrame = origRaf;
+    window.cancelAnimationFrame = origCancelRaf;
+    vi.useRealTimers();
+    act(() => {
+      root.unmount();
+    });
+    clearLiveViewport();
     host.remove();
   });
 });

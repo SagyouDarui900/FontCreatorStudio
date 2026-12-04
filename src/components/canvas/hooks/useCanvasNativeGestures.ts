@@ -3,7 +3,15 @@ import { Point, ToolMode, TraceSettings } from '../../../types';
 import { computeWheelZoomTransform } from './viewportMath';
 import { clampTraceScale } from '../traceOptions';
 import { clampBrushWidth } from '../../../utils/presetData';
-import { setLiveViewport } from '../viewportStore';
+import { setLiveViewport, setLiveRulerViewport } from '../viewportStore';
+import {
+  GpuSvgTransformState,
+  setSvgGesturingAttr,
+  clearSvgOverscan,
+  beginGpuSvgGestureTransform,
+  applyGpuSvgGestureTransform,
+  commitGpuSvgGestureTransform,
+} from './gpuSvgTransform';
 
 export interface UseCanvasNativeGesturesProps {
   containerRef: React.RefObject<HTMLDivElement | null>;
@@ -74,29 +82,42 @@ export function useCanvasNativeGestures({
 
     let wheelRafId: number | null = null;
     let wheelCommitTimer: ReturnType<typeof setTimeout> | null = null;
+    let wheelPendingBase: { zoom: number; pan: Point; vw: number; vh: number } | null = null;
+    const wheelGpuStateRef: { current: GpuSvgTransformState | null } = { current: null };
 
     const setSvgGesturing = (active: boolean) => {
-      const svgEl = canvasGroupRef.current?.ownerSVGElement;
-      if (!svgEl) return;
-      if (active) {
-        if (svgEl.getAttribute('data-gesturing') !== 'true') {
-          svgEl.setAttribute('data-gesturing', 'true');
-        }
-      } else {
-        svgEl.removeAttribute('data-gesturing');
-      }
+      setSvgGesturingAttr(canvasGroupRef.current?.ownerSVGElement, active);
     };
 
     const applyDirectViewportTransform = () => {
-      setLiveViewport(zoomRef.current, panRef.current);
       const g = canvasGroupRef.current;
       if (!g) {
+        setLiveViewport(zoomRef.current, panRef.current);
         setZoom(zoomRef.current);
         setPan(panRef.current);
         return;
       }
-      setSvgGesturing(true);
-      g.setAttribute('transform', `translate(${panRef.current.x}, ${panRef.current.y}) scale(${zoomRef.current})`);
+      setLiveRulerViewport(zoomRef.current, panRef.current);
+      if (!wheelGpuStateRef.current) {
+        const fallbackRect = getContainerRectFast();
+        const base = wheelPendingBase ?? {
+          zoom: zoomRef.current,
+          pan: { x: panRef.current.x, y: panRef.current.y },
+          vw: fallbackRect?.width || 0,
+          vh: fallbackRect?.height || 0,
+        };
+        wheelPendingBase = null;
+        beginGpuSvgGestureTransform(g, base.zoom, base.pan, base.vw, base.vh, wheelGpuStateRef);
+      }
+      const rect = getContainerRectFast();
+      applyGpuSvgGestureTransform({
+        g,
+        targetZoom: zoomRef.current,
+        targetPan: panRef.current,
+        vw: rect?.width || wheelGpuStateRef.current?.vw || 0,
+        vh: rect?.height || wheelGpuStateRef.current?.vh || 0,
+        stateRef: wheelGpuStateRef,
+      });
     };
 
     const commitWheelViewport = () => {
@@ -105,6 +126,18 @@ export function useCanvasNativeGestures({
         cancelAnimationFrame(wheelRafId);
         wheelRafId = null;
       }
+      if (isTwoFingerGestureRef.current) {
+        wheelGpuStateRef.current = null;
+        wheelPendingBase = null;
+        return;
+      }
+      const g = canvasGroupRef.current;
+      if (g) {
+        commitGpuSvgGestureTransform(g, zoomRef.current, panRef.current, wheelGpuStateRef);
+      } else {
+        wheelGpuStateRef.current = null;
+      }
+      wheelPendingBase = null;
       setSvgGesturing(false);
       setLiveViewport(zoomRef.current, panRef.current);
       setZoom(zoomRef.current);
@@ -232,6 +265,16 @@ export function useCanvasNativeGestures({
         return;
       }
 
+      // Capture pre-gesture viewport before mutating refs for GPU CSS delta transform
+      if (!wheelGpuStateRef.current && !wheelPendingBase) {
+        wheelPendingBase = {
+          zoom: zoomRef.current,
+          pan: { x: panRef.current.x, y: panRef.current.y },
+          vw: rect.width,
+          vh: rect.height,
+        };
+      }
+
       // 3. Ctrl / Cmd + Wheel (including Trackpad two-finger pinch): Smooth GPU-batched Zoom
       if (e.ctrlKey || e.metaKey) {
         const result = computeWheelZoomTransform({
@@ -302,8 +345,11 @@ export function useCanvasNativeGestures({
             const g = canvasGroupRef.current;
             if (g) {
               const svgEl = g.ownerSVGElement;
-              if (svgEl && svgEl.style.transform) {
-                svgEl.style.transform = '';
+              if (svgEl) {
+                if (svgEl.style.transform) {
+                  svgEl.style.transform = '';
+                }
+                clearSvgOverscan(svgEl);
               }
               g.setAttribute('transform', `translate(${panRef.current.x}, ${panRef.current.y}) scale(${zoomRef.current})`);
             }
@@ -335,7 +381,12 @@ export function useCanvasNativeGestures({
     return () => {
       if (wheelRafId !== null) cancelAnimationFrame(wheelRafId);
       if (wheelCommitTimer !== null) clearTimeout(wheelCommitTimer);
-      setSvgGesturing(false);
+      if (wheelGpuStateRef.current && canvasGroupRef.current) {
+        commitGpuSvgGestureTransform(canvasGroupRef.current, zoomRef.current, panRef.current, wheelGpuStateRef);
+      } else {
+        clearSvgOverscan(canvasGroupRef.current?.ownerSVGElement);
+        setSvgGesturing(false);
+      }
       el.removeEventListener('gesturestart', preventAll);
       el.removeEventListener('gesturechange', preventAll);
       el.removeEventListener('gestureend', preventAll);

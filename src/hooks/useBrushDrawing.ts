@@ -23,6 +23,7 @@ import {
   calibrateStylusPressure,
   computeMouseSpeedPressure,
   blendStrokePressure,
+  getBrushEventTimeStamp,
   trimTerminalJitter,
   classifyBrushTap,
   calculateEffectiveSmoothing,
@@ -176,6 +177,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
   const activeBrushSvgDRef = useRef<string>('');
   const brushRafIdRef = useRef<number | null>(null);
   const mouseSmoothSpeedRef = useRef<number>(0.5);
+  const mouseSpeedAnchorRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const lastBrushPointRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const strokeBrushConfigRef = useRef<BrushStrokeConfig | null>(null);
 
@@ -191,6 +193,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     strokeBrushConfigRef.current = null;
     brushStrokePointerIdRef.current = null;
     brushTapContactSizeRef.current = undefined;
+    mouseSpeedAnchorRef.current = null;
     activeBrushSvgDRef.current = '';
     if (activeBrushPathRef.current) {
       activeBrushPathRef.current.setAttribute('d', '');
@@ -300,22 +303,38 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         const activePressureSensitivity =
           strokeBrushConfigRef.current?.pressureSensitivity ?? pressureSensitivity;
 
-        let rawPres = 0.5;
+        let pres = 0.5;
         if (activePressureSensitivity === 'off') {
-          rawPres = 0.5;
+          pres = 0.5;
         } else if (ev.pointerType === 'pen') {
-          rawPres = calibrateStylusPressure(typeof ev.pressure === 'number' ? ev.pressure : 0);
+          const rawPres = calibrateStylusPressure(typeof ev.pressure === 'number' ? ev.pressure : 0);
+          pres = blendStrokePressure(ev.pointerType, activePressureSensitivity, rawPres, lastP?.pressure);
         } else if (typeof ev.pressure === 'number' && ev.pressure > 0 && ev.pressure !== 0.5) {
-          rawPres = ev.pressure;
-        } else if (lastP && lastP.time) {
-          const dt = ev.timeStamp - lastP.time;
-          const ds = Math.hypot(subPos.x - lastP.x, subPos.y - lastP.y);
-          const { smoothSpeed, rawPressure } = computeMouseSpeedPressure(dt, ds, mouseSmoothSpeedRef.current);
-          mouseSmoothSpeedRef.current = smoothSpeed;
-          rawPres = rawPressure;
+          pres = blendStrokePressure(ev.pointerType, activePressureSensitivity, ev.pressure, lastP?.pressure);
+        } else {
+          const anchor =
+            mouseSpeedAnchorRef.current ||
+            (lastP ? { x: lastP.x, y: lastP.y, time: lastP.time ?? ev.timeStamp } : null);
+          if (anchor) {
+            const dt = ev.timeStamp - anchor.time;
+            if (dt >= 8) {
+              const dsScreen = Math.hypot(subPos.x - anchor.x, subPos.y - anchor.y) * (zoom || 1);
+              const { smoothSpeed, rawPressure } = computeMouseSpeedPressure(
+                dt,
+                dsScreen,
+                mouseSmoothSpeedRef.current
+              );
+              mouseSmoothSpeedRef.current = smoothSpeed;
+              mouseSpeedAnchorRef.current = { x: subPos.x, y: subPos.y, time: ev.timeStamp };
+              pres = blendStrokePressure(ev.pointerType, activePressureSensitivity, rawPressure, lastP?.pressure);
+            } else {
+              pres = typeof lastP?.pressure === 'number' ? lastP.pressure : 0.55;
+            }
+          } else {
+            mouseSpeedAnchorRef.current = { x: subPos.x, y: subPos.y, time: ev.timeStamp };
+            pres = typeof lastP?.pressure === 'number' ? lastP.pressure : 0.55;
+          }
         }
-
-        const pres = blendStrokePressure(ev.pointerType, activePressureSensitivity, rawPres, lastP?.pressure);
         const ptItem: StrokePoint = {
           x: subPos.x,
           y: subPos.y,
@@ -379,16 +398,19 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         pres = 0.55;
       }
 
+      const eventTime = getBrushEventTimeStamp(e.timeStamp);
+      mouseSpeedAnchorRef.current = { x: pos.x, y: pos.y, time: eventTime };
+
       // Shift-Click straight line connection from previous stroke endpoint
       if (e.shiftKey && lastBrushPointRef.current && Date.now() - lastBrushPointRef.current.time < 120000) {
         const pPrev: StrokePoint = {
           x: lastBrushPointRef.current.x,
           y: lastBrushPointRef.current.y,
           pressure: pres,
-          time: Date.now() - 50,
+          time: eventTime - 50,
           pointerType: e.pointerType,
         };
-        const pCurr: StrokePoint = { x: pos.x, y: pos.y, pressure: pres, time: Date.now(), pointerType: e.pointerType };
+        const pCurr: StrokePoint = { x: pos.x, y: pos.y, pressure: pres, time: eventTime, pointerType: e.pointerType };
         const straightPts = generateStraightStrokePoints(pPrev, pCurr);
         brushStrokePointsRef.current = straightPts;
         freehandPointsRef.current = straightPts;
@@ -402,7 +424,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
           x: pos.x,
           y: pos.y,
           pressure: pres,
-          time: Date.now(),
+          time: eventTime,
           pointerType: e.pointerType,
         };
         brushStrokePointsRef.current = [firstPt];
@@ -486,6 +508,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         // Straight-line pressure: same rules as normal drawing. Pen uses
         // calibrated stylus pressure; mouse / touch use the speed-based
         // pseudo pressure instead of a fixed 0.5.
+        const eventTime = getBrushEventTimeStamp(e.timeStamp);
         const activePressureSensitivity =
           strokeBrushConfigRef.current?.pressureSensitivity ?? pressureSensitivity;
         let pres = 0.5;
@@ -494,10 +517,10 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         } else if (isPen) {
           pres = calibrateStylusPressure(e.pressure && e.pressure > 0 ? e.pressure : 0.15);
         } else {
-          const p0Time = typeof p0.time === 'number' ? p0.time : Date.now();
-          const dt = (e.timeStamp || Date.now()) - p0Time;
-          const ds = Math.hypot(endX - p0.x, endY - p0.y);
-          if (dt > 0 && ds > 0) {
+          const p0Time = typeof p0.time === 'number' ? p0.time : eventTime;
+          const dt = eventTime - p0Time;
+          const ds = Math.hypot(endX - p0.x, endY - p0.y) * (zoom || 1);
+          if (dt >= 8 && ds > 0) {
             const { smoothSpeed, rawPressure } = computeMouseSpeedPressure(dt, ds, mouseSmoothSpeedRef.current);
             mouseSmoothSpeedRef.current = smoothSpeed;
             pres = blendStrokePressure(e.pointerType, activePressureSensitivity, rawPressure, p0.pressure);
@@ -510,7 +533,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
           x: endX,
           y: endY,
           pressure: pres,
-          time: e.timeStamp || Date.now(),
+          time: eventTime,
           pointerType: e.pointerType,
         };
 
@@ -564,8 +587,8 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
           clientX: ev.clientX,
           clientY: ev.clientY,
           pressure: ev.pressure,
-          timeStamp: ev.timeStamp || Date.now(),
-          pointerType: ev.pointerType,
+          timeStamp: getBrushEventTimeStamp(ev.timeStamp),
+          pointerType: ev.pointerType || e.pointerType,
         });
       }
 
@@ -627,6 +650,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
 
     brushStrokePointsRef.current = [];
     freehandPointsRef.current = [];
+    mouseSpeedAnchorRef.current = null;
 
     if (pts.length === 0) {
       strokeBrushConfigRef.current = null;

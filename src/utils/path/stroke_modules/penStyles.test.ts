@@ -773,4 +773,24 @@ describe('round B: new brush styles', () => {
     expect(area(gapMin)).toBeGreaterThan(area(gapBase));
     expect(isPointInContour({ x: 600, y: 502 }, gapMin)).toBe(false);
   });
+
+  it('mouse strokes preserve steady endpoint thickness without pinching toward 0.5', () => {
+    // A straight horizontal mouse stroke with constant pressure 0.62 and smoothing on:
+    // the half-width at the start (x=500) and end (x=700) must match the steady 0.62 pressure
+    // half-width (~19.68) rather than pinching toward the 0.5 half-width (~18.0).
+    const pts: StrokePoint[] = Array.from({ length: 21 }, (_, i) => ({
+      x: 500 + i * 10,
+      y: 500,
+      pressure: 0.62,
+      time: i * 16,
+      pointerType: 'mouse',
+    }));
+    const contour = buildBrushContour(pts, cfg('marker', {}, 50));
+    const startOffsets = contour.nodes.filter((n) => n.x >= 498 && n.x <= 502).map((n) => Math.abs(n.y - 500));
+    const endOffsets = contour.nodes.filter((n) => n.x >= 698 && n.x <= 702).map((n) => Math.abs(n.y - 500));
+    expect(startOffsets.length).toBeGreaterThan(0);
+    expect(endOffsets.length).toBeGreaterThan(0);
+    expect(Math.max(...startOffsets)).toBeGreaterThan(19.4);
+    expect(Math.max(...endOffsets)).toBeGreaterThan(19.4);
+  });
 });

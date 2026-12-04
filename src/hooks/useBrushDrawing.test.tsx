@@ -17,7 +17,12 @@ function BrushHarness({
   store: { current: any };
   zoom: number;
   autoUnionBrush?: boolean;
-  options?: { customGuidelines?: CustomGuideline[]; gridSettings?: GridSettings };
+  options?: {
+    customGuidelines?: CustomGuideline[];
+    gridSettings?: GridSettings;
+    pressureSensitivity?: 'high' | 'normal' | 'low' | 'off';
+    brushStyle?: 'brush' | 'signpen' | 'sumi' | 'marker';
+  };
 }) {
   const [contours, setContours] = React.useState<PathContour[]>([]);
   const contoursRef = React.useRef<PathContour[]>(contours);
@@ -27,8 +32,8 @@ function BrushHarness({
   const api = useBrushDrawing({
     toolMode: 'brush',
     brushWidth: 40,
-    brushStyle: 'brush',
-    pressureSensitivity: 'off',
+    brushStyle: options?.brushStyle ?? 'brush',
+    pressureSensitivity: options?.pressureSensitivity ?? 'off',
     smoothingIntensity: 50,
     zoom,
     autoUnionBrush,
@@ -47,7 +52,12 @@ function BrushHarness({
 function renderBrush(
   zoom: number,
   autoUnionBrush: boolean = true,
-  options?: { customGuidelines?: CustomGuideline[]; gridSettings?: GridSettings }
+  options?: {
+    customGuidelines?: CustomGuideline[];
+    gridSettings?: GridSettings;
+    pressureSensitivity?: 'high' | 'normal' | 'low' | 'off';
+    brushStyle?: 'brush' | 'signpen' | 'sumi' | 'marker';
+  }
 ) {
   const store: { current: any; contours?: PathContour[] } = { current: null };
   const container = document.createElement('div');
@@ -567,5 +577,80 @@ describe('useBrushDrawing (M11: straight-line guide snap)', () => {
     } finally {
       atZoom4.cleanup();
     }
+  });
+});
+
+describe('useBrushDrawing (mouse stroke width stability)', () => {
+  it('uses a consistent event clock from pointerdown through pointermove', async () => {
+    const { store, cleanup } = renderBrush(1, false, { pressureSensitivity: 'high', brushStyle: 'brush' });
+    try {
+      act(() => {
+        store.current.handleBrushPointerDown(
+          fakePointerEvent({ clientX: 100, clientY: 100, timeStamp: 1000 }),
+          { x: 100, y: 100 }
+        );
+      });
+      act(() => {
+        store.current.handleBrushPointerMove(fakePointerEvent({ clientX: 120, clientY: 100, timeStamp: 1020 }));
+        store.current.handleBrushPointerMove(fakePointerEvent({ clientX: 140, clientY: 100, timeStamp: 1040 }));
+      });
+      await flushRaf();
+      const pts = store.current.brushStrokePointsRef.current;
+      expect(pts.length).toBe(3);
+      // Previously pointerdown stored Date.now() (~1.7e12) while move stored e.timeStamp (~1020),
+      // causing pts[1].time < pts[0].time and bogus dt clamping.
+      expect(pts[0].time).toBe(1000);
+      expect(pts[1].time).toBe(1020);
+      expect(pts[2].time).toBe(1040);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('produces consistent mouse pressure across coalesced high-polling events and zoom levels', async () => {
+    const drawCoalesced = async (zoom: number) => {
+      const { store, cleanup } = renderBrush(zoom, false, { pressureSensitivity: 'high', brushStyle: 'sumi' });
+      try {
+        act(() => {
+          store.current.handleBrushPointerDown(
+            fakePointerEvent({ clientX: 100, clientY: 500, timeStamp: 1000 }),
+            { x: 100, y: 500 }
+          );
+        });
+        // Simulate 500Hz coalesced pointer events at constant screen speed (~0.5 px/ms)
+        const coalesced = Array.from({ length: 20 }, (_, i) => ({
+          clientX: 100 + (i + 1) * (2 / zoom),
+          clientY: 500,
+          pressure: 0.5,
+          timeStamp: 1000 + (i + 1) * 4,
+          pointerType: 'mouse',
+        }));
+        act(() => {
+          store.current.handleBrushPointerMove(
+            fakePointerEvent({
+              clientX: 100 + 20 * (2 / zoom),
+              clientY: 500,
+              timeStamp: 1080,
+              nativeEvent: { getCoalescedEvents: () => coalesced },
+            })
+          );
+        });
+        await flushRaf();
+        const pressures = store.current.brushStrokePointsRef.current.map((p: any) => p.pressure as number);
+        return {
+          minP: Math.min(...pressures),
+          maxP: Math.max(...pressures),
+          endP: pressures[pressures.length - 1],
+        };
+      } finally {
+        cleanup();
+      }
+    };
+
+    const zoomLow = await drawCoalesced(0.5);
+    const zoomHigh = await drawCoalesced(2.0);
+    expect(zoomLow.maxP - zoomLow.minP).toBeLessThan(0.08);
+    expect(zoomHigh.maxP - zoomHigh.minP).toBeLessThan(0.08);
+    expect(Math.abs(zoomLow.endP - zoomHigh.endP)).toBeLessThan(0.05);
   });
 });

@@ -10,6 +10,7 @@ import {
   calibrateStylusPressure,
   computeMouseSpeedPressure,
   blendStrokePressure,
+  getBrushEventTimeStamp,
 } from './brushPressure';
 import {
   calculateEffectiveSmoothing,
@@ -160,6 +161,25 @@ describe('brushPressure', () => {
     expect(smoothSpeed).toBeGreaterThan(0);
     expect(rawPressure).toBeGreaterThanOrEqual(0.35);
     expect(rawPressure).toBeLessThanOrEqual(0.80);
+  });
+
+  it('keeps speed unchanged on zero/negative dt and avoids coalesced 8ms clamping distortion', () => {
+    const zeroDt = computeMouseSpeedPressure(0, 20, 0.5);
+    expect(zeroDt.smoothSpeed).toBe(0.5);
+
+    // 8 coalesced 2ms steps at 1 px/ms vs 1 step of 16ms at 1 px/ms should converge closely
+    let coalescedSpeed = 0.5;
+    for (let i = 0; i < 8; i++) {
+      coalescedSpeed = computeMouseSpeedPressure(2, 2, coalescedSpeed).smoothSpeed;
+    }
+    const singleFrame = computeMouseSpeedPressure(16, 16, 0.5);
+    expect(Math.abs(coalescedSpeed - singleFrame.smoothSpeed)).toBeLessThan(0.02);
+  });
+
+  it('resolves consistent monotonic timestamps from pointer events', () => {
+    expect(getBrushEventTimeStamp(1234.5)).toBe(1234.5);
+    expect(getBrushEventTimeStamp(0)).toBeGreaterThan(0);
+    expect(getBrushEventTimeStamp(undefined)).toBeGreaterThan(0);
   });
 
   it('blends stroke pressure according to pointer type', () => {

@@ -14,17 +14,45 @@ export function calibrateStylusPressure(rawP: number): number {
 }
 
 /**
+ * Resolve a consistent monotonic timestamp (ms) from a pointer event,
+ * falling back to performance.now() before Date.now() so pointerdown and
+ * coalesced pointermove events never mix epoch and high-res clocks.
+ */
+export function getBrushEventTimeStamp(timeStamp?: number): number {
+  if (typeof timeStamp === 'number' && Number.isFinite(timeStamp) && timeStamp > 0) {
+    return timeStamp;
+  }
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+    return performance.now();
+  }
+  return Date.now();
+}
+
+function speedToMousePressure(smoothSpeed: number): number {
+  return Math.max(0.42, Math.min(0.64, 0.55 - (smoothSpeed - 0.5) * 0.08));
+}
+
+/**
  * Calculate dynamic pseudo-pressure for mouse/touch inputs based on gesture velocity EMA.
+ * Uses a time-constant EMA so high-polling-rate mice (250-1000Hz) and 60Hz mice produce
+ * matching velocity smoothing without coalesced dt clamping distortion.
  */
 export function computeMouseSpeedPressure(
   dt: number,
   ds: number,
   currentSmoothSpeed: number
 ): { smoothSpeed: number; rawPressure: number } {
-  const safeDt = Math.max(8, dt);
-  const instantSpeed = Math.min(3.0, ds / safeDt);
-  const smoothSpeed = currentSmoothSpeed * 0.85 + instantSpeed * 0.15;
-  const rawPressure = Math.max(0.35, Math.min(0.80, 0.65 - (smoothSpeed - 0.5) * 0.18));
+  if (!Number.isFinite(dt) || dt <= 0 || !Number.isFinite(ds)) {
+    return {
+      smoothSpeed: currentSmoothSpeed,
+      rawPressure: speedToMousePressure(currentSmoothSpeed),
+    };
+  }
+  const safeDt = Math.max(2, dt);
+  const instantSpeed = Math.min(3.0, Math.max(0, ds) / safeDt);
+  const alpha = 1 - Math.exp(-Math.min(dt, 80) / 98);
+  const smoothSpeed = currentSmoothSpeed * (1 - alpha) + instantSpeed * alpha;
+  const rawPressure = speedToMousePressure(smoothSpeed);
   return { smoothSpeed, rawPressure };
 }
 

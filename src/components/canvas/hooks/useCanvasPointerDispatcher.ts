@@ -29,6 +29,13 @@ import {
 } from '../penMouseStore';
 import { setLiveViewport, setLiveRulerViewport } from '../viewportStore';
 import { applyClosingHandleSymmetry } from './usePenTool';
+import {
+  GpuSvgTransformState,
+  setSvgGesturingAttr,
+  beginGpuSvgGestureTransform,
+  applyGpuSvgGestureTransform,
+  commitGpuSvgGestureTransform,
+} from './gpuSvgTransform';
 
 /** Double-tap window for the touch Fit / 100% toggle. */
 export const DOUBLE_TAP_MAX_INTERVAL_MS = 300;
@@ -399,18 +406,10 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   // High-performance pinch RAF scheduler refs
   const pinchRafIdRef = useRef<number | null>(null);
   const pendingPinchUpdateRef = useRef<{ zoom: number; pan: Point } | null>(null);
-  const pinchBaseRef = useRef<{ zoom: number; pan: Point } | null>(null);
+  const pinchBaseRef = useRef<GpuSvgTransformState | null>(null);
 
   const setSvgGesturing = useCallback((active: boolean) => {
-    const svgEl = canvasGroupRef?.current?.ownerSVGElement;
-    if (!svgEl) return;
-    if (active) {
-      if (svgEl.getAttribute('data-gesturing') !== 'true') {
-        svgEl.setAttribute('data-gesturing', 'true');
-      }
-    } else {
-      svgEl.removeAttribute('data-gesturing');
-    }
+    setSvgGesturingAttr(canvasGroupRef?.current?.ownerSVGElement, active);
   }, [canvasGroupRef]);
 
   const commitDirectPinchToDom = useCallback(() => {
@@ -421,14 +420,11 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     pendingPinchUpdateRef.current = null;
     const g = canvasGroupRef?.current;
     if (g) {
-      const svgEl = g.ownerSVGElement;
-      if (svgEl && svgEl.style.transform) {
-        svgEl.style.transform = '';
-      }
       const curPan = panRef.current as { x: number; y: number };
-      g.setAttribute('transform', `translate(${curPan.x}, ${curPan.y}) scale(${zoomRef.current})`);
+      commitGpuSvgGestureTransform(g, zoomRef.current, curPan, pinchBaseRef);
+    } else {
+      pinchBaseRef.current = null;
     }
-    pinchBaseRef.current = null;
   }, [canvasGroupRef, panRef, zoomRef]);
 
   const touchStartTimeRef = useRef<number>(0);
@@ -757,19 +753,6 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       twoFingerStartDistRef.current = dist;
       twoFingerStartCenterRef.current = center;
 
-      // Snapshot gesture-start viewport for GPU CSS transform delta compositing
-      const basePan = panRef.current as { x: number; y: number };
-      pinchBaseRef.current = { zoom: zoomRef.current, pan: { x: basePan.x, y: basePan.y } };
-      const g = canvasGroupRef?.current;
-      if (g) {
-        const svgEl = g.ownerSVGElement;
-        if (svgEl && svgEl.style.transform) {
-          svgEl.style.transform = '';
-        }
-        g.setAttribute('transform', `translate(${basePan.x}, ${basePan.y}) scale(${zoomRef.current})`);
-        setSvgGesturing(true);
-      }
-
       // Cache container bounding rect once at gesture start to eliminate forced reflows during pinch
       const fastRect = getContainerRectFast?.();
       if (fastRect) {
@@ -789,6 +772,26 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         };
       } else {
         twoFingerCachedContainerRectRef.current = null;
+      }
+
+      // Snapshot gesture-start viewport for GPU CSS transform delta compositing
+      const basePan = panRef.current as { x: number; y: number };
+      const g = canvasGroupRef?.current;
+      if (g) {
+        const svgEl = g.ownerSVGElement;
+        const rect = twoFingerCachedContainerRectRef.current;
+        const vw = rect?.width || svgEl?.clientWidth || 0;
+        const vh = rect?.height || svgEl?.clientHeight || 0;
+        beginGpuSvgGestureTransform(g, zoomRef.current, basePan, vw, vh, pinchBaseRef);
+      } else {
+        pinchBaseRef.current = {
+          baseZoom: zoomRef.current,
+          basePan: { x: basePan.x, y: basePan.y },
+          overscanX: 0,
+          overscanY: 0,
+          vw: twoFingerCachedContainerRectRef.current?.width || 0,
+          vh: twoFingerCachedContainerRectRef.current?.height || 0,
+        };
       }
       return;
     }
@@ -1289,36 +1292,18 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
                   setLiveRulerViewport(pending.zoom, pending.pan);
                   const g = canvasGroupRef?.current;
                   if (g) {
-                    setSvgGesturing(true);
                     const svgEl = g.ownerSVGElement;
-                    const base = pinchBaseRef.current;
                     const rect = twoFingerCachedContainerRectRef.current;
-                    const vw = rect?.width || svgEl?.clientWidth || 0;
-                    const vh = rect?.height || svgEl?.clientHeight || 0;
-
-                    if (svgEl && base && vw > 0 && vh > 0) {
-                      const relScale = pending.zoom / base.zoom;
-                      const tx = pending.pan.x - relScale * base.pan.x;
-                      const ty = pending.pan.y - relScale * base.pan.y;
-                      const visMinX = -tx / relScale;
-                      const visMaxX = (vw - tx) / relScale;
-                      const visMinY = -ty / relScale;
-                      const visMaxY = (vh - ty) / relScale;
-                      const pad = 2;
-                      const needsRebaseForClip =
-                        visMinX < -pad || visMaxX > vw + pad || visMinY < -pad || visMaxY > vh + pad;
-                      const needsRebaseForScale = relScale > 1.75 || relScale < 0.68;
-
-                      if (!needsRebaseForClip && !needsRebaseForScale) {
-                        svgEl.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${relScale})`;
-                      } else {
-                        svgEl.style.transform = '';
-                        g.setAttribute('transform', `translate(${pending.pan.x}, ${pending.pan.y}) scale(${pending.zoom})`);
-                        pinchBaseRef.current = { zoom: pending.zoom, pan: { ...pending.pan } };
-                      }
-                    } else {
-                      g.setAttribute('transform', `translate(${pending.pan.x}, ${pending.pan.y}) scale(${pending.zoom})`);
-                    }
+                    const vw = rect?.width || pinchBaseRef.current?.vw || svgEl?.clientWidth || 0;
+                    const vh = rect?.height || pinchBaseRef.current?.vh || svgEl?.clientHeight || 0;
+                    applyGpuSvgGestureTransform({
+                      g,
+                      targetZoom: pending.zoom,
+                      targetPan: pending.pan,
+                      vw,
+                      vh,
+                      stateRef: pinchBaseRef,
+                    });
                   } else {
                     setLiveViewport(pending.zoom, pending.pan);
                     setZoom(pending.zoom);

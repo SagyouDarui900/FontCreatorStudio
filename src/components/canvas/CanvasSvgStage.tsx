@@ -264,9 +264,12 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   useEffect(() => {
     const el = svgRef.current;
     if (!el) return;
+    // Measure the clipped container rather than the <svg> itself so GPU
+    // overscan expansion during zoom-out gestures never alters ruler bounds.
+    const target = el.parentElement ?? el;
     const update = () => {
-      const width = el.clientWidth;
-      const height = el.clientHeight;
+      const width = target.clientWidth;
+      const height = target.clientHeight;
       setViewportSize((prev) =>
         prev.width === width && prev.height === height ? prev : { width, height }
       );
@@ -282,7 +285,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
       });
     };
     const observer = new ResizeObserver(scheduleUpdate);
-    observer.observe(el);
+    observer.observe(target);
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
       observer.disconnect();

@@ -17,6 +17,7 @@ import {
   calibrateStylusPressure,
   computeMouseSpeedPressure,
   blendStrokePressure,
+  getBrushEventTimeStamp,
 } from '../../utils/brush';
 import { STORAGE_KEYS, getStorageItem } from '../../utils/storageKeys';
 import { DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
@@ -245,6 +246,7 @@ export function useRadicalCanvas({
   const activeBrushPathRef = useRef<SVGPathElement>(null);
   const brushRafIdRef = useRef<number | null>(null);
   const mouseSmoothSpeedRef = useRef<number>(0.5);
+  const mouseSpeedAnchorRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const isPenDraggingHandleRef = useRef<boolean>(false);
   const [isPenDraggingHandle, setIsPenDraggingHandle] = useState<boolean>(false);
   const penDragSessionRef = useRef<{
@@ -353,6 +355,7 @@ export function useRadicalCanvas({
 
     isDrawingStrokeRef.current = false;
     brushStrokePointsRef.current = [];
+    mouseSpeedAnchorRef.current = null;
 
     isErasingRef.current = false;
     eraserStartPosRef.current = null;
@@ -588,11 +591,13 @@ export function useRadicalCanvas({
  initialPressure = 0.55;
  }
  mouseSmoothSpeedRef.current = 0.5;
+ const eventTime = getBrushEventTimeStamp(e.timeStamp);
+ mouseSpeedAnchorRef.current = { x: pos.x, y: pos.y, time: eventTime };
  const firstPt: StrokePoint = {
  x: pos.x,
  y: pos.y,
  pressure: initialPressure,
- time: e.timeStamp || Date.now(),
+ time: eventTime,
  pointerType: e.pointerType,
  };
  brushStrokePointsRef.current = [firstPt];
@@ -1038,28 +1043,63 @@ export function useRadicalCanvas({
  // Live Brush Stroke Engine
  if (isDrawingStrokeRef.current && toolMode === 'brush') {
  const native = e.nativeEvent as PointerEvent & { getCoalescedEvents?: () => PointerEvent[] };
- const events = native.getCoalescedEvents ? native.getCoalescedEvents() : [native];
+ const rawEvents = typeof native?.getCoalescedEvents === 'function' ? native.getCoalescedEvents() : null;
+ const events = rawEvents && rawEvents.length > 0 ? rawEvents : [e];
  
  for (const evt of events) {
  const lastPt = brushStrokePointsRef.current[brushStrokePointsRef.current.length - 1];
- const rawPos = getCanvasCoordsFromClient(evt.clientX, evt.clientY);
+ let rawPos = getCanvasCoordsFromClient(evt.clientX, evt.clientY);
  const pointerType = evt.pointerType || e.pointerType;
- const evTime = evt.timeStamp || Date.now();
- let rawPres = 0.5;
- if (pressureSensitivity === 'off') {
- rawPres = 0.5;
- } else if (pointerType === 'pen') {
- rawPres = calibrateStylusPressure(typeof evt.pressure === 'number' ? evt.pressure : 0);
- } else if (typeof evt.pressure === 'number' && evt.pressure > 0 && evt.pressure !== 0.5) {
- rawPres = evt.pressure;
- } else if (lastPt && lastPt.time) {
- const dt = evTime - lastPt.time;
- const ds = Math.hypot(rawPos.x - lastPt.x, rawPos.y - lastPt.y);
- const { smoothSpeed, rawPressure } = computeMouseSpeedPressure(dt, ds, mouseSmoothSpeedRef.current);
- mouseSmoothSpeedRef.current = smoothSpeed;
- rawPres = rawPressure;
+ const evTime = getBrushEventTimeStamp(evt.timeStamp);
+
+ if (pointerType === 'mouse' && lastPt) {
+ rawPos = {
+ x: rawPos.x * 0.75 + lastPt.x * 0.25,
+ y: rawPos.y * 0.75 + lastPt.y * 0.25,
+ };
  }
- const p = blendStrokePressure(pointerType, pressureSensitivity, rawPres, lastPt?.pressure);
+
+ if (lastPt) {
+ const dx = rawPos.x - lastPt.x;
+ const dy = rawPos.y - lastPt.y;
+ const minSampleDist = 1.5 / (zoom || 1);
+ if (dx * dx + dy * dy < minSampleDist * minSampleDist) {
+ continue;
+ }
+ }
+
+ let p = 0.5;
+ if (pressureSensitivity === 'off') {
+ p = 0.5;
+ } else if (pointerType === 'pen') {
+ const rawPres = calibrateStylusPressure(typeof evt.pressure === 'number' ? evt.pressure : 0);
+ p = blendStrokePressure(pointerType, pressureSensitivity, rawPres, lastPt?.pressure);
+ } else if (typeof evt.pressure === 'number' && evt.pressure > 0 && evt.pressure !== 0.5) {
+ p = blendStrokePressure(pointerType, pressureSensitivity, evt.pressure, lastPt?.pressure);
+ } else {
+ const anchor =
+ mouseSpeedAnchorRef.current ||
+ (lastPt ? { x: lastPt.x, y: lastPt.y, time: lastPt.time ?? evTime } : null);
+ if (anchor) {
+ const dt = evTime - anchor.time;
+ if (dt >= 8) {
+ const dsScreen = Math.hypot(rawPos.x - anchor.x, rawPos.y - anchor.y) * (zoom || 1);
+ const { smoothSpeed, rawPressure } = computeMouseSpeedPressure(
+ dt,
+ dsScreen,
+ mouseSmoothSpeedRef.current
+ );
+ mouseSmoothSpeedRef.current = smoothSpeed;
+ mouseSpeedAnchorRef.current = { x: rawPos.x, y: rawPos.y, time: evTime };
+ p = blendStrokePressure(pointerType, pressureSensitivity, rawPressure, lastPt?.pressure);
+ } else {
+ p = typeof lastPt?.pressure === 'number' ? lastPt.pressure : 0.55;
+ }
+ } else {
+ mouseSpeedAnchorRef.current = { x: rawPos.x, y: rawPos.y, time: evTime };
+ p = typeof lastPt?.pressure === 'number' ? lastPt.pressure : 0.55;
+ }
+ }
  brushStrokePointsRef.current.push({
  x: rawPos.x,
  y: rawPos.y,
@@ -1537,6 +1577,7 @@ export function useRadicalCanvas({
  }
  isDrawingStrokeRef.current = false;
  brushStrokePointsRef.current = [];
+ mouseSpeedAnchorRef.current = null;
  if (activeBrushPathRef.current) {
  activeBrushPathRef.current.setAttribute('d', '');
  }

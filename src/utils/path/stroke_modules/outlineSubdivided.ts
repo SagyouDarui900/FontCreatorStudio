@@ -465,16 +465,22 @@ export function strokePointsToOutline(
   const rawSpeeds = new Float64Array(numRaw);
   let validTimeCount = 0;
   for (let i = 1; i < numRaw; i++) {
-    const t0 = rawPts[i - 1].time;
     const t1 = rawPts[i].time;
-    if (typeof t0 === 'number' && typeof t1 === 'number' && t1 > t0) {
-      const dt = Math.max(8, t1 - t0);
-      const ds = rawArcLengths[i] - rawArcLengths[i - 1];
-      rawSpeeds[i] = Math.max(0.08, Math.min(2.5, ds / dt));
-      validTimeCount++;
-    } else {
-      rawSpeeds[i] = rawSpeeds[i - 1] || 0.5;
+    if (typeof t1 === 'number') {
+      let j = i - 1;
+      while (j > 0 && typeof rawPts[j].time === 'number' && t1 - rawPts[j].time! < 8) {
+        j--;
+      }
+      const t0 = rawPts[j].time;
+      if (typeof t0 === 'number' && t1 > t0) {
+        const dt = Math.max(2, t1 - t0);
+        const ds = rawArcLengths[i] - rawArcLengths[j];
+        rawSpeeds[i] = Math.max(0.08, Math.min(2.5, ds / dt));
+        validTimeCount++;
+        continue;
+      }
     }
+    rawSpeeds[i] = rawSpeeds[i - 1] || 0.5;
   }
   if (validTimeCount > 0) {
     rawSpeeds[0] = rawSpeeds[1] || 0.5;
@@ -519,7 +525,7 @@ export function strokePointsToOutline(
       if (i === 0 || i === numRaw - 1) {
         smoothX[i] = rawPts[i].x;
         smoothY[i] = rawPts[i].y;
-        smoothP[i] = isMouseInput ? 0.5 : rawPts[i].pressure;
+        smoothP[i] = rawPts[i].pressure;
         smoothV[i] = rawSpeeds[i];
         continue;
       }
