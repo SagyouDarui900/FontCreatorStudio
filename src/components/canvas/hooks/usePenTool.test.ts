@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { applyClosingHandleSymmetry } from './usePenTool';
+import { BezierNode } from '../../../types';
+
+describe('applyClosingHandleSymmetry', () => {
+  it('mirrors start handleOut -> handleIn and end handleIn -> handleOut for smooth nodes', () => {
+    const nodes: BezierNode[] = [
+      { id: 'n0', x: 100, y: 100, type: 'smooth', handleOut: { x: 140, y: 120 } },
+      { id: 'n1', x: 300, y: 100, type: 'corner' },
+      { id: 'n2', x: 200, y: 300, type: 'symmetric', handleIn: { x: 240, y: 260 } },
+    ];
+
+    const result = applyClosingHandleSymmetry(nodes, false);
+
+    expect(result[0].handleIn).toEqual({ x: 60, y: 80 });
+    expect(result[2].handleOut).toEqual({ x: 160, y: 340 });
+    // Original objects remain unmutated
+    expect(nodes[0].handleIn).toBeUndefined();
+    expect(nodes[2].handleOut).toBeUndefined();
+  });
+
+  it('skips start node handle mirroring when skipStartMirror is true (user already dragged closing handle)', () => {
+    const nodes: BezierNode[] = [
+      { id: 'n0', x: 100, y: 100, type: 'smooth', handleOut: { x: 150, y: 100 } },
+      { id: 'n1', x: 300, y: 100, type: 'corner' },
+      { id: 'n2', x: 200, y: 300, type: 'smooth', handleIn: { x: 230, y: 280 } },
+    ];
+
+    const result = applyClosingHandleSymmetry(nodes, true);
+
+    expect(result[0].handleIn).toBeUndefined();
+    expect(result[2].handleOut).toEqual({ x: 170, y: 320 });
+  });
+
+  it('does not mirror handles for corner nodes or paths shorter than 3 nodes', () => {
+    const shortPath: BezierNode[] = [
+      { id: 'n0', x: 0, y: 0, type: 'smooth', handleOut: { x: 20, y: 20 } },
+      { id: 'n1', x: 100, y: 0, type: 'smooth', handleIn: { x: 80, y: 20 } },
+    ];
+    expect(applyClosingHandleSymmetry(shortPath)).toEqual(shortPath);
+
+    const cornerNodes: BezierNode[] = [
+      { id: 'n0', x: 0, y: 0, type: 'corner', handleOut: { x: 20, y: 20 } },
+      { id: 'n1', x: 100, y: 0, type: 'corner' },
+      { id: 'n2', x: 50, y: 100, type: 'corner', handleIn: { x: 70, y: 80 } },
+    ];
+    const cornerResult = applyClosingHandleSymmetry(cornerNodes);
+    expect(cornerResult[0].handleIn).toBeUndefined();
+    expect(cornerResult[2].handleOut).toBeUndefined();
+  });
+});

@@ -24,6 +24,7 @@ import {
 import { FontProject, GlyphData } from '../types';
 import { GlyphPreviewSvg } from './GlyphPreviewSvg';
 import { copyTextToClipboard } from '../utils/clipboard';
+import { resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import {
   ProjectDiagnosticsReport,
   DiagnosticItem,
@@ -66,11 +67,17 @@ export interface ProjectDiagnosticsPanelProps {
   diagSearchQuery: string;
   setDiagSearchQuery: (query: string) => void;
   isDiagScanning: boolean;
-  onRescan: (scope?: DiagnosticScope) => void;
+  onRescan: (scope?: DiagnosticScope, targetProject?: FontProject) => void;
   onSelectGlyph?: (unicode: number) => void;
   onCloseModal: () => void;
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
-  commitHistory?: () => void;
+  commitHistory?: (targetUnicode?: number) => void;
+  commitBatchHistory?: (targetUnicodes: number[]) => void;
+  commitAtomicBatch?: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
 }
 
 export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = ({
@@ -94,6 +101,8 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
   onCloseModal,
   onShowToast,
   commitHistory,
+  commitBatchHistory,
+  commitAtomicBatch,
 }) => {
   const [showCategoryProgress, setShowCategoryProgress] = useState<boolean>(true);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -180,7 +189,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
 
   // Add empty glyph to project
   const handleAddGlyph = (item: DiagnosticItem) => {
-    if (commitHistory) commitHistory();
+    if (commitHistory) commitHistory(item.unicode);
 
     const newGlyph: GlyphData = {
       unicode: item.unicode,
@@ -192,17 +201,18 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
       modified: true,
     };
 
-    setProject((prev) => ({
-      ...prev,
+    const nextProject: FontProject = {
+      ...project,
       glyphs: {
-        ...prev.glyphs,
+        ...project.glyphs,
         [item.unicode]: newGlyph,
       },
       updatedAt: Date.now(),
-    }));
+    };
+    setProject(nextProject);
 
     notify(`文字「${item.char}」(U+${item.unicode.toString(16).toUpperCase()}) を空グリフとして登録しました`, 'success');
-    onRescan();
+    onRescan(diagScope, nextProject);
   };
 
   // Copy unfinished characters to clipboard
@@ -245,43 +255,53 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
       return;
     }
 
-    if (commitHistory) commitHistory();
+    const addedUnicodes = unregEmptyItems.map((it) => it.unicode);
+    if (commitAtomicBatch) {
+      commitAtomicBatch(addedUnicodes, undefined, { label: 'diagnostics-batch-add' });
+    } else if (commitBatchHistory) {
+      commitBatchHistory(addedUnicodes);
+    } else if (commitHistory) {
+      addedUnicodes.forEach((unicode) => commitHistory(unicode));
+    }
 
-    setProject((prev) => {
-      const nextGlyphs = { ...prev.glyphs };
-      unregEmptyItems.forEach((it) => {
-        nextGlyphs[it.unicode] = {
-          unicode: it.unicode,
-          char: it.char,
-          name: it.glyphName,
-          advanceWidth: prev.metadata.unitsPerEm || 1000,
-          lsb: 50,
-          contours: [],
-          modified: true,
-        };
-      });
-      return {
-        ...prev,
-        glyphs: nextGlyphs,
-        updatedAt: Date.now(),
+    const nextGlyphs = { ...project.glyphs };
+    unregEmptyItems.forEach((it) => {
+      nextGlyphs[it.unicode] = {
+        unicode: it.unicode,
+        char: it.char,
+        name: it.glyphName,
+        advanceWidth: project.metadata.unitsPerEm || 1000,
+        lsb: 50,
+        contours: [],
+        modified: true,
       };
     });
+    const nextProject: FontProject = {
+      ...project,
+      glyphs: nextGlyphs,
+      updatedAt: Date.now(),
+    };
+    setProject(nextProject);
 
     notify(`未登録文字 ${unregEmptyItems.length} 字をプロジェクトに一括登録しました`, 'success');
-    onRescan();
+    onRescan(diagScope, nextProject);
   };
 
-  // SVG Render Helper
+  // SVG Render Helper (includes pixel-only glyphs)
   const renderGlyphThumbnail = (item: DiagnosticItem) => {
     const glyph = project.glyphs[item.unicode];
-    const hasContours = glyph && glyph.contours && glyph.contours.length > 0;
+    const resolvedContours = resolveGlyphContoursForTools(
+      glyph,
+      project.metadata,
+      project.pixelFontSettings
+    );
 
-    if (hasContours) {
+    if (resolvedContours.length > 0) {
       const unitsPerEm = project.metadata.unitsPerEm || 1000;
 
       return (
         <GlyphPreviewSvg
-          contours={glyph.contours}
+          contours={resolvedContours}
           unitsPerEm={unitsPerEm}
           fill={isLight ? '#1c1917' : '#e2e8f0'}
           className="w-full h-full p-0.5"
@@ -331,8 +351,8 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
                 className={`px-2 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors border shrink-0 ${
                   diagScope === sc.id
                     ? isLight
-                      ? 'bg-amber-600 text-white border-amber-700 shadow-xs'
-                      : 'bg-amber-500 text-stone-950 border-amber-400 font-bold shadow-xs'
+                      ? 'bg-amber-600 text-white border-amber-700'
+                      : 'bg-amber-500 text-stone-950 border-amber-400 font-bold'
                     : isLight
                     ? 'bg-white text-stone-600 border-stone-200 hover:bg-stone-100'
                     : 'bg-[#152018] text-stone-300 border-[#25362b] hover:bg-[#202e23]'
@@ -369,7 +389,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
           {filteredItems.some((it) => it.status === 'empty' && !it.isRegisteredInProject) && (
             <button
               onClick={handleBatchAddFilteredEmpty}
-              className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg border text-xs font-bold flex items-center space-x-1 transition-colors shadow-xs ${
+              className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg border text-xs font-bold flex items-center space-x-1 transition-colors ${
                 isLight
                   ? 'bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700'
                   : 'bg-emerald-500 text-stone-950 border-emerald-400 hover:bg-emerald-400'
@@ -390,8 +410,8 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
                 : 'bg-[#1a261f] border-[#25362b] text-emerald-200 hover:bg-[#223328]'
             }`}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isDiagScanning ? 'animate-spin' : ''}`} />
-            <span>再診断</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${isDiagScanning ? 'opacity-60' : ''}`} />
+            <span>{isDiagScanning ? '診断中...' : '再診断'}</span>
           </button>
         </div>
       </div>
@@ -409,8 +429,8 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
             className={`p-2.5 sm:p-3 rounded-xl border text-left transition-colors ${
               diagFilter === 'all'
                 ? isLight
-                  ? 'bg-white border-emerald-500 shadow-xs ring-1 ring-emerald-500/20'
-                  : 'bg-[#1a261f] border-emerald-500 shadow-xs ring-1 ring-emerald-500/30'
+                  ? 'bg-white border-emerald-500 ring-1 ring-emerald-500/20'
+                  : 'bg-[#1a261f] border-emerald-500 ring-1 ring-emerald-500/30'
                 : isLight
                 ? 'bg-white/80 border-stone-200 hover:border-stone-300'
                 : 'bg-[#152018] border-[#25362b] hover:border-stone-700'
@@ -442,8 +462,8 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
             className={`p-3 rounded-xl border text-left transition-colors ${
               diagFilter === 'empty'
                 ? isLight
-                  ? 'bg-white border-rose-500 shadow-xs ring-1 ring-rose-500/20'
-                  : 'bg-[#1a261f] border-rose-500 shadow-xs ring-1 ring-rose-500/30'
+                  ? 'bg-white border-rose-500 ring-1 ring-rose-500/20'
+                  : 'bg-[#1a261f] border-rose-500 ring-1 ring-rose-500/30'
                 : isLight
                 ? 'bg-white/80 border-stone-200 hover:border-stone-300'
                 : 'bg-[#152018] border-[#25362b] hover:border-stone-700'
@@ -475,8 +495,8 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
             className={`p-3 rounded-xl border text-left transition-colors ${
               diagFilter === 'critically_low'
                 ? isLight
-                  ? 'bg-white border-amber-500 shadow-xs ring-1 ring-amber-500/20'
-                  : 'bg-[#1a261f] border-amber-500 shadow-xs ring-1 ring-amber-500/30'
+                  ? 'bg-white border-amber-500 ring-1 ring-amber-500/20'
+                  : 'bg-[#1a261f] border-amber-500 ring-1 ring-amber-500/30'
                 : isLight
                 ? 'bg-white/80 border-stone-200 hover:border-stone-300'
                 : 'bg-[#152018] border-[#25362b] hover:border-stone-700'
@@ -508,8 +528,8 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
             className={`p-3 rounded-xl border text-left transition-colors ${
               diagFilter === 'draft'
                 ? isLight
-                  ? 'bg-white border-orange-500 shadow-xs ring-1 ring-orange-500/20'
-                  : 'bg-[#1a261f] border-orange-500 shadow-xs ring-1 ring-orange-500/30'
+                  ? 'bg-white border-orange-500 ring-1 ring-orange-500/20'
+                  : 'bg-[#1a261f] border-orange-500 ring-1 ring-orange-500/30'
                 : isLight
                 ? 'bg-white/80 border-stone-200 hover:border-stone-300'
                 : 'bg-[#152018] border-[#25362b] hover:border-stone-700'
@@ -668,8 +688,8 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
                 className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center space-x-1 border ${
                   diagFilter === f.id
                     ? isLight
-                      ? 'bg-amber-100 text-amber-950 border-amber-300 shadow-2xs font-bold'
-                      : 'bg-amber-950/80 text-amber-200 border-amber-700 shadow-2xs font-bold'
+                      ? 'bg-amber-100 text-amber-950 border-amber-300 font-bold'
+                      : 'bg-amber-950/80 text-amber-200 border-amber-700 font-bold'
                     : isLight
                     ? 'border-transparent text-stone-600 hover:bg-stone-100'
                     : 'border-transparent text-stone-400 hover:bg-[#1b261e]'
@@ -776,7 +796,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
                     <div
                       className={`w-14 h-14 rounded-xl border shrink-0 flex items-center justify-center p-1 relative overflow-hidden ${
                         isLight
-                          ? 'bg-white border-stone-200 shadow-2xs'
+                          ? 'bg-white border-stone-200'
                           : 'bg-[#111913] border-[#25362b]'
                       }`}
                     >
@@ -882,7 +902,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
                           onClick={() => handleOpenGlyph(item.unicode)}
                           className={`px-3 py-1 rounded-lg border text-xs font-bold flex items-center space-x-1 transition-colors ${
                             isLight
-                              ? 'bg-white border-stone-300 text-stone-800 hover:bg-stone-50 shadow-2xs'
+                              ? 'bg-white border-stone-300 text-stone-800 hover:bg-stone-50'
                               : 'bg-[#1c2920] border-[#25362b] text-emerald-200 hover:bg-[#25382b]'
                           }`}
                         >
@@ -894,7 +914,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
                           onClick={() => handleAddGlyph(item)}
                           className={`px-3 py-1 rounded-lg border text-xs font-bold flex items-center space-x-1 transition-colors ${
                             isLight
-                              ? 'bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700 shadow-2xs'
+                              ? 'bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700'
                               : 'bg-emerald-500 text-stone-950 border-emerald-400 hover:bg-emerald-400'
                           }`}
                         >

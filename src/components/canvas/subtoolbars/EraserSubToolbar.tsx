@@ -32,9 +32,10 @@ export const EraserSubToolbar: React.FC<EraserSubToolbarProps> = ({
         <button
           type="button"
           onClick={() => setEraserMode('stroke')}
+          aria-pressed={eraserMode === 'stroke'}
           className={`px-2.5 py-0.5 rounded text-[11px] font-bold cursor-pointer whitespace-nowrap ${
             eraserMode === 'stroke'
-              ? 'bg-rose-600 text-white shadow-xs'
+              ? 'bg-rose-600 text-white'
               : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
           }`}
           title="触れた線・パーツを消去 (標準消しゴム)"
@@ -44,9 +45,10 @@ export const EraserSubToolbar: React.FC<EraserSubToolbarProps> = ({
         <button
           type="button"
           onClick={() => setEraserMode('cut')}
+          aria-pressed={eraserMode === 'cut'}
           className={`px-2.5 py-0.5 rounded text-[11px] font-bold cursor-pointer whitespace-nowrap ${
             eraserMode === 'cut'
-              ? 'bg-rose-600 text-white shadow-xs'
+              ? 'bg-rose-600 text-white'
               : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
           }`}
           title="なぞった位置のパスを削り取り・分割（Shiftドラッグでも直線カット可能）"
@@ -56,9 +58,10 @@ export const EraserSubToolbar: React.FC<EraserSubToolbarProps> = ({
         <button
           type="button"
           onClick={() => setEraserMode('node')}
+          aria-pressed={eraserMode === 'node'}
           className={`px-2.5 py-0.5 rounded text-[11px] font-bold cursor-pointer whitespace-nowrap ${
             eraserMode === 'node'
-              ? 'bg-rose-600 text-white shadow-xs'
+              ? 'bg-rose-600 text-white'
               : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
           }`}
           title="消しゴム円内の頂点（アンカーポイント）のみ消去"
@@ -84,7 +87,7 @@ export const EraserSubToolbar: React.FC<EraserSubToolbarProps> = ({
           }}
           className={`px-2 py-0.5 rounded text-[11px] font-bold border flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap ${
             eraserStraightMode
-              ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+              ? 'bg-rose-600 text-white border-rose-600'
               : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-700'
           }`}
           title={`直線カット: ${eraserStraightMode ? 'ON' : 'OFF'} (始点と終点を直線でスパスパ切断・Shiftで45°固定)`}
@@ -149,7 +152,7 @@ export const EraserSubToolbar: React.FC<EraserSubToolbarProps> = ({
         title="この文字のすべての輪郭を一括消去 (Ctrl+Zで取り消し可能)"
       >
         <Trash2 className="w-3.5 h-3.5" />
-        <span>文字を全クリア</span>
+        <span>全クリア</span>
       </button>
     </div>
   );

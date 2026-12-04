@@ -31,6 +31,9 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
   onShowToast,
   commitProjectHistory,
   exportScaleFactor,
+  onOpenKerning,
+  metricsStaleNotice,
+  onClearMetricsStale,
 }) => {
   const themeClasses = getThemeClasses(theme ?? (isLight ? 'light' : 'dark'));
   const resolvedTheme = theme ?? (isLight ? 'light' : 'dark');
@@ -54,6 +57,8 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
     setNewLigInputs,
     newLigTargetUnicode,
     setNewLigTargetUnicode,
+    suggestedPuaUnicode,
+    handleApplySuggestedPua,
     previewText,
     setPreviewText,
     previewWritingMode,
@@ -80,6 +85,7 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
     onClose,
     onShowToast,
     commitProjectHistory,
+    onClearMetricsStale,
     isFullscreen,
     onToggleFullscreen: toggleFullscreen,
   });
@@ -226,10 +232,12 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
           newLigType={newLigType}
           newLigInputs={newLigInputs}
           newLigTargetUnicode={newLigTargetUnicode}
+          suggestedPuaUnicode={suggestedPuaUnicode}
           onChangeNewLigName={setNewLigName}
           onChangeNewLigType={setNewLigType}
           onChangeNewLigInputs={setNewLigInputs}
           onChangeNewLigTargetUnicode={setNewLigTargetUnicode}
+          onApplySuggestedPua={handleApplySuggestedPua}
           onAddCustomLigature={handleAddCustomLigature}
           onToggleLigature={toggleLigature}
           onRemoveLigature={handleRemoveLigature}
@@ -238,7 +246,17 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
 
       {activeTab === 'gpos' && (
         <GposKerningPanel
+          project={project}
           kerningPairCount={activeKerningPairCount}
+          metricsStaleNotice={metricsStaleNotice}
+          onOpenKerning={
+            onOpenKerning
+              ? () => {
+                  onClose();
+                  onOpenKerning();
+                }
+              : undefined
+          }
           themeClasses={themeClasses}
         />
       )}
@@ -250,6 +268,15 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
           exportScaleFactor={exportScaleFactor}
           opticalSideBearingPercent={opticalSideBearingPercent}
           themeClasses={themeClasses}
+          metricsStaleNotice={metricsStaleNotice}
+          onOpenKerning={
+            onOpenKerning
+              ? () => {
+                  onClose();
+                  onOpenKerning();
+                }
+              : undefined
+          }
           onChangeOpticalSideBearingPercent={setOpticalSideBearingPercent}
           onAutoDerivePalt={handleAutoDerivePalt}
           onTogglePaltGlobal={togglePaltGlobal}
@@ -261,6 +288,7 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
       {activeTab === 'preview' && (
         <OpenTypePreviewPanel
           project={project}
+          exportScaleFactor={exportScaleFactor}
           previewText={previewText}
           previewWritingMode={previewWritingMode}
           previewUsePalt={previewUsePalt}

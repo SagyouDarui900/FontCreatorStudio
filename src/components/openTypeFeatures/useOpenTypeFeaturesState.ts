@@ -13,6 +13,7 @@ import {
   parseUnicodeCodePoint,
 } from './openTypePresets';
 import { resolveBaselineY } from '../../utils/font/constants';
+import { isGlyphCompleted } from '../../utils/glyphCompletion';
 import { OpenTypeTab } from './types';
 import { useIsTopModal } from '../modals/ModalStackFrame';
 
@@ -23,6 +24,7 @@ interface UseOpenTypeFeaturesStateParams {
   onClose: () => void;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   commitProjectHistory?: () => void;
+  onClearMetricsStale?: () => void;
   /** Fullscreen state (M-11): Escape exits fullscreen first instead of closing. */
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
@@ -35,6 +37,7 @@ export function useOpenTypeFeaturesState({
   onClose,
   onShowToast,
   commitProjectHistory,
+  onClearMetricsStale,
   isFullscreen = false,
   onToggleFullscreen,
 }: UseOpenTypeFeaturesStateParams) {
@@ -90,10 +93,15 @@ export function useOpenTypeFeaturesState({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isTopModal, onClose, isFullscreen, onToggleFullscreen]);
 
-  const existingUnicodes = useMemo(
-    () => new Set(Object.keys(project.glyphs || {}).map(Number)),
-    [project.glyphs]
-  );
+  const existingUnicodes = useMemo(() => {
+    const completed = new Set<number>();
+    for (const [key, glyph] of Object.entries(project.glyphs || {})) {
+      if (isGlyphCompleted(glyph)) {
+        completed.add(Number(key));
+      }
+    }
+    return completed;
+  }, [project.glyphs]);
 
   const config: OpenTypeFeaturesConfig = useMemo(() => {
     const defaults = buildDefaultOpenTypeFeaturesConfig(
@@ -188,7 +196,6 @@ export function useOpenTypeFeaturesState({
 
   const handleAutoDetectVerticalGlyphs = useCallback(() => {
     let count = 0;
-    const existingUnicodes = new Set(Object.keys(project.glyphs).map(Number));
 
     const updatedSubs = config.verticalWriting.substitutions.map((sub) => {
       if (existingUnicodes.has(sub.vertUnicode) || existingUnicodes.has(sub.sourceUnicode)) {
@@ -204,10 +211,27 @@ export function useOpenTypeFeaturesState({
     });
 
     onShowToast(
-      `プロジェクト内から ${count} 件の縦書き対応グリフを全自動検出・登録しました`,
-      'success'
+      `作字済みグリフから ${count} 件の縦書き対応ルールを自動有効化しました`,
+      count > 0 ? 'success' : 'info'
     );
-  }, [config, onShowToast, project.glyphs, updateFeatures]);
+  }, [config, existingUnicodes, onShowToast, updateFeatures]);
+
+  const suggestedPuaUnicode = useMemo(() => {
+    const usedTargets = new Set<number>(existingUnicodes);
+    for (const lig of config.ligatures) {
+      usedTargets.add(lig.substituteUnicode);
+    }
+    for (let cp = 0xe000; cp <= 0xf8ff; cp++) {
+      if (!usedTargets.has(cp)) {
+        return `U+${cp.toString(16).toUpperCase()}`;
+      }
+    }
+    return 'U+E000';
+  }, [config.ligatures, existingUnicodes]);
+
+  const handleApplySuggestedPua = useCallback(() => {
+    setNewLigTargetUnicode(suggestedPuaUnicode);
+  }, [suggestedPuaUnicode]);
 
   const toggleLigature = useCallback(
     (id: string) => {
@@ -235,6 +259,12 @@ export function useOpenTypeFeaturesState({
       return;
     }
 
+    const missingTarget = !existingUnicodes.has(targetUni);
+    const missingInputs = inputArr.filter((ch) => {
+      const cp = ch.codePointAt(0);
+      return cp === undefined || !existingUnicodes.has(cp);
+    });
+
     const newLig: OpenTypeFeatureLigature = {
       id: `lig_custom_${Date.now()}`,
       type: newLigType,
@@ -252,8 +282,15 @@ export function useOpenTypeFeaturesState({
     setNewLigName('');
     setNewLigInputs('');
     setNewLigTargetUnicode('');
-    onShowToast(`合字「${newLig.name}」(${newLigType}) を追加しました`, 'success');
-  }, [config, newLigInputs, newLigName, newLigTargetUnicode, newLigType, onShowToast, updateFeatures]);
+    if (missingTarget || missingInputs.length > 0) {
+      const notes: string[] = [];
+      if (missingTarget) notes.push(`変換先 U+${targetUni.toString(16).toUpperCase()} は未作字`);
+      if (missingInputs.length > 0) notes.push(`入力字「${missingInputs.join('・')}」が未作字`);
+      onShowToast(`合字「${newLig.name}」を追加しました（注意: ${notes.join(' / ')}）`, 'warning');
+    } else {
+      onShowToast(`合字「${newLig.name}」(${newLigType}) を追加しました`, 'success');
+    }
+  }, [config, existingUnicodes, newLigInputs, newLigName, newLigTargetUnicode, newLigType, onShowToast, updateFeatures]);
 
   const handleRemoveLigature = useCallback(
     (id: string) => {
@@ -302,11 +339,12 @@ export function useOpenTypeFeaturesState({
       },
     };
     updateFeatures(updated);
+    onClearMetricsStale?.();
     onShowToast(
       `横書き(palt) ${paltList.length}文字・縦書き(vpal) ${vpalList.length}文字のプロポーショナルメトリクスを算出しました`,
       'success'
     );
-  }, [config, onShowToast, opticalSideBearingPercent, project, updateFeatures]);
+  }, [config, onClearMetricsStale, onShowToast, opticalSideBearingPercent, project, updateFeatures]);
 
   const togglePaltItem = useCallback(
     (unicode: number) => {
@@ -365,6 +403,8 @@ export function useOpenTypeFeaturesState({
     setNewLigInputs,
     newLigTargetUnicode,
     setNewLigTargetUnicode,
+    suggestedPuaUnicode,
+    handleApplySuggestedPua,
     previewText,
     setPreviewText,
     previewWritingMode,

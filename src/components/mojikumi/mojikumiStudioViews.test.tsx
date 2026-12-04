@@ -346,9 +346,7 @@ describe('MojikumiStudioModal (M16 / M17 / M18)', () => {
     expect(container.textContent).toContain('カスタムテキストはプロジェクトに保存されません');
   });
 
-  it('confirms before a work switch discards edited custom text (M16)', () => {
-    const confirmMock = vi.fn(() => false);
-    vi.stubGlobal('confirm', confirmMock);
+  it('confirms inline before a work switch discards edited custom text (M16)', () => {
     const { container } = renderModal();
     const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
     setTextareaValue(textarea, 'これはカスタムの文章です。');
@@ -360,18 +358,31 @@ describe('MojikumiStudioModal (M16 / M17 / M18)', () => {
     act(() => {
       gingaCard!.click();
     });
-    expect(confirmMock).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('『銀河鉄道の夜』に切り替えますか？');
+
+    const cancelBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === 'キャンセル'
+    );
+    expect(cancelBtn).toBeDefined();
+    act(() => {
+      cancelBtn!.click();
+    });
     // Declined: the edited text stays and the header still shows custom.
     expect((container.querySelector('textarea') as HTMLTextAreaElement).value).toBe(
       'これはカスタムの文章です。'
     );
     expect(container.textContent).toContain('カスタムテキスト');
 
-    confirmMock.mockReturnValue(true);
     act(() => {
       gingaCard!.click();
     });
-    expect(confirmMock).toHaveBeenCalledTimes(2);
+    const confirmBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === '切り替えを実行'
+    );
+    expect(confirmBtn).toBeDefined();
+    act(() => {
+      confirmBtn!.click();
+    });
     expect(container.textContent).toContain('銀河鉄道の夜');
     expect(container.textContent).not.toContain('カスタム編集中');
   });

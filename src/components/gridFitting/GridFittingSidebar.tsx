@@ -2,7 +2,13 @@ import React from 'react';
 import { Lock, Search } from 'lucide-react';
 import { GlyphData } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
-import { GridFittingPresetType, GridFittingTab, StemInfo } from './types';
+import { isPixelOnlyGlyph } from '../../utils/glyphCompletion';
+import {
+  GridFittingPresetType,
+  GridFittingStatusFilter,
+  GridFittingTab,
+  StemInfo,
+} from './types';
 
 interface GridFittingSidebarProps {
   themeClasses: ThemeClasses;
@@ -12,6 +18,11 @@ interface GridFittingSidebarProps {
   onApplyPreset: (preset: GridFittingPresetType) => void;
   glyphList: GlyphData[];
   totalGlyphCount: number;
+  filteredTotalCount: number;
+  lockedCount: number;
+  pixelOnlyCount: number;
+  statusFilter: GridFittingStatusFilter;
+  onChangeStatusFilter: (filter: GridFittingStatusFilter) => void;
   showAllGlyphs: boolean;
   onToggleShowAllGlyphs: () => void;
   selectedUnicode: number;
@@ -21,6 +32,13 @@ interface GridFittingSidebarProps {
   onHoverStem: (stemId: string | null) => void;
 }
 
+const STATUS_FILTER_OPTIONS: { id: GridFittingStatusFilter; label: string }[] = [
+  { id: 'all', label: 'すべて' },
+  { id: 'modified', label: '編集済' },
+  { id: 'unmodified', label: '未加工' },
+  { id: 'pixelOnly', label: 'ドット' },
+];
+
 export const GridFittingSidebar: React.FC<GridFittingSidebarProps> = ({
   themeClasses,
   activeTab,
@@ -29,6 +47,11 @@ export const GridFittingSidebar: React.FC<GridFittingSidebarProps> = ({
   onApplyPreset,
   glyphList,
   totalGlyphCount,
+  filteredTotalCount,
+  lockedCount,
+  pixelOnlyCount,
+  statusFilter,
+  onChangeStatusFilter,
   showAllGlyphs,
   onToggleShowAllGlyphs,
   selectedUnicode,
@@ -37,7 +60,7 @@ export const GridFittingSidebar: React.FC<GridFittingSidebarProps> = ({
   hoveredStemId,
   onHoverStem,
 }) => {
-  const isTruncated = !searchQuery.trim() && totalGlyphCount > glyphList.length;
+  const isTruncated = !searchQuery.trim() && filteredTotalCount > glyphList.length;
 
   return (
     <div
@@ -87,37 +110,80 @@ export const GridFittingSidebar: React.FC<GridFittingSidebarProps> = ({
       {/* Glyph Grid Selector */}
       <div className="space-y-1.5">
         <label className={`text-[11px] font-bold uppercase tracking-wider flex items-center justify-between ${themeClasses.textMuted}`}>
-          <span>
-            検証対象文字選択 ({isTruncated ? `${glyphList.length}/${totalGlyphCount}` : glyphList.length}):
+          <span className="tabular-nums">
+            検証対象文字選択 ({isTruncated ? `${glyphList.length}/${filteredTotalCount}` : `${glyphList.length}/${totalGlyphCount}`}):
           </span>
-          {!searchQuery.trim() && totalGlyphCount > 80 && (
+          {!searchQuery.trim() && filteredTotalCount > 80 && (
             <button
               type="button"
               onClick={onToggleShowAllGlyphs}
               className={`text-[10px] font-bold underline cursor-pointer ${themeClasses.accentText}`}
             >
-              {showAllGlyphs ? '80文字に絞る' : `全${totalGlyphCount}文字を表示`}
+              {showAllGlyphs ? '80文字に絞る' : `全${filteredTotalCount}文字を表示`}
             </button>
           )}
         </label>
-        <div className={`grid grid-cols-4 sm:grid-cols-6 md:grid-cols-5 gap-1.5 md:max-h-44 md:overflow-y-auto p-1.5 border rounded-xl ${themeClasses.subtoolbarBg}`}>
-          {glyphList.map((g) => (
+
+        {/* Status filter bar */}
+        <div className="grid grid-cols-4 gap-1">
+          {STATUS_FILTER_OPTIONS.map((opt) => (
             <button
-              key={g.unicode}
-              onClick={() => onSelectUnicode(g.unicode)}
-              title={`${g.char} (U+${g.unicode.toString(16).toUpperCase()})${g.locked ? ' [ロック中]' : ''}`}
-              className={`relative h-10 md:h-9 rounded-lg font-bold text-sm border flex items-center justify-center transition-colors cursor-pointer ${
-                selectedUnicode === g.unicode
+              key={opt.id}
+              type="button"
+              onClick={() => onChangeStatusFilter(opt.id)}
+              className={`py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                statusFilter === opt.id
                   ? `${themeClasses.activeTool} border-transparent`
                   : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
               }`}
             >
-              <span>{g.char}</span>
-              {g.locked && (
-                <Lock className="w-2.5 h-2.5 absolute top-0.5 right-0.5 opacity-75" />
-              )}
+              {opt.label}
             </button>
           ))}
+        </div>
+
+        {(lockedCount > 0 || pixelOnlyCount > 0) && (
+          <div className={`text-[10px] tabular-nums ${themeClasses.textMuted}`}>
+            {lockedCount > 0 && <span>ロック保護: {lockedCount}字 </span>}
+            {pixelOnlyCount > 0 && <span>ドット専用: {pixelOnlyCount}字</span>}
+          </div>
+        )}
+
+        <div className={`grid grid-cols-4 sm:grid-cols-6 md:grid-cols-5 gap-1.5 md:max-h-44 md:overflow-y-auto p-1.5 border rounded-xl ${themeClasses.subtoolbarBg}`}>
+          {glyphList.length === 0 ? (
+            <div className={`col-span-full text-center py-3 text-[11px] ${themeClasses.textMuted}`}>
+              該当する文字がありません
+            </div>
+          ) : (
+            glyphList.map((g) => {
+              const isPixel = isPixelOnlyGlyph(g);
+              return (
+                <button
+                  key={g.unicode}
+                  onClick={() => onSelectUnicode(g.unicode)}
+                  title={`${g.char} (U+${g.unicode.toString(16).toUpperCase()})${g.locked ? ' [ロック中]' : ''}${isPixel ? ' [ドット専用]' : ''}${g.modified ? ' [編集済]' : ''}`}
+                  className={`relative h-10 md:h-9 rounded-lg font-bold text-sm border flex items-center justify-center transition-colors cursor-pointer ${
+                    selectedUnicode === g.unicode
+                      ? `${themeClasses.activeTool} border-transparent`
+                      : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
+                  }`}
+                >
+                  <span>{g.char}</span>
+                  {g.locked && (
+                    <Lock className="w-2.5 h-2.5 absolute top-0.5 right-0.5 opacity-75" />
+                  )}
+                  {isPixel && (
+                    <span className="absolute bottom-0.5 left-0.5 px-0.5 text-[8px] leading-none font-mono rounded bg-sky-500/20 text-sky-600 dark:text-sky-300">
+                      px
+                    </span>
+                  )}
+                  {!isPixel && g.modified && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 absolute bottom-1 right-1" />
+                  )}
+                </button>
+              );
+            })
+          )}
         </div>
       </div>
 
@@ -127,7 +193,7 @@ export const GridFittingSidebar: React.FC<GridFittingSidebarProps> = ({
           <span className="text-xs font-bold flex items-center space-x-1.5">
             <span>検出ステム解析</span>
           </span>
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${themeClasses.accentBadge}`}>
+          <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold tabular-nums ${themeClasses.accentBadge}`}>
             {detectedStems.length} 本
           </span>
         </div>

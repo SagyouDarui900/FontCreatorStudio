@@ -211,6 +211,9 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
             <div className={`relative w-full aspect-square max-w-[200px] border rounded-xl overflow-hidden flex items-center justify-center ${isLight ? 'bg-stone-50' : 'bg-black/30'} ${themeClasses.border}`}>
               <svg viewBox={getSafeGlyphViewBox(baseOrigContours, upm)} className="absolute inset-0 w-full h-full pointer-events-none p-1.5">
                 <rect x="0" y="0" width={upm} height={upm} fill="none" stroke="#94a3b8" strokeWidth={upm * 0.005} strokeDasharray="4 4" opacity={0.3} />
+                {origLsb !== undefined && (
+                  <line x1={origLsb} y1="0" x2={origLsb} y2={upm} stroke="#06b6d4" strokeWidth={upm * 0.004} strokeDasharray="4 4" opacity={0.65} />
+                )}
                 <line x1={origAdvanceWidth ?? previewGlyph?.advanceWidth ?? upm} y1="0" x2={origAdvanceWidth ?? previewGlyph?.advanceWidth ?? upm} y2={upm} stroke="#f59e0b" strokeWidth={upm * 0.004} strokeDasharray="6 6" opacity={0.45} />
                 <line x1="0" y1={baselineY} x2={upm} y2={baselineY} stroke="#ef4444" strokeWidth={upm * 0.004} strokeDasharray="8 8" opacity={0.4} />
                 {origSvg && <path d={origSvg} fill={isLight ? '#475569' : '#94a3b8'} opacity="0.85" fillRule="nonzero" />}
@@ -227,6 +230,9 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
             <div className={`relative w-full aspect-square max-w-[200px] border rounded-xl overflow-hidden flex items-center justify-center ${isLight ? 'bg-emerald-50/30' : 'bg-emerald-950/20'} ${themeClasses.border}`}>
               <svg viewBox={getSafeGlyphViewBox(afterViewBoxContours, upm)} className="absolute inset-0 w-full h-full pointer-events-none p-1.5">
                 <rect x={(upm - targetWidth) / 2} y={targetFrameY} width={targetWidth} height={targetHeight} fill="none" stroke="#10b981" strokeWidth={upm * 0.004} strokeDasharray="6 6" />
+                {normLsb !== undefined && (
+                  <line x1={normLsb} y1="0" x2={normLsb} y2={upm} stroke="#06b6d4" strokeWidth={upm * 0.004} strokeDasharray="4 4" opacity={0.75} />
+                )}
                 <line x1={effectiveNormAdv} y1="0" x2={effectiveNormAdv} y2={upm} stroke="#f59e0b" strokeWidth={upm * 0.004} strokeDasharray="6 6" opacity={0.55} />
                 <line x1="0" y1={baselineY} x2={upm} y2={baselineY} stroke="#ef4444" strokeWidth={upm * 0.004} strokeDasharray="8 8" opacity={0.4} />
                 {normSvg && <path d={normSvg} fill="#059669" opacity="0.95" fillRule="nonzero" />}
@@ -243,6 +249,10 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
           <svg viewBox={getSafeGlyphViewBox(combinedViewBoxContours, upm)} className="absolute inset-0 w-full h-full pointer-events-none p-2">
             {/* EM Box Boundary */}
             <rect x="0" y="0" width={upm} height={upm} fill="none" stroke="#94a3b8" strokeWidth={upm * 0.005} strokeDasharray="6 6" opacity={0.35} />
+            {/* LSB left guide */}
+            {(normLsb ?? origLsb) !== undefined && (
+              <line x1={normLsb ?? origLsb} y1="0" x2={normLsb ?? origLsb} y2={upm} stroke="#06b6d4" strokeWidth={upm * 0.004} strokeDasharray="4 4" opacity={0.7} />
+            )}
             {/* AdvanceWidth right guide */}
             <line x1={effectiveNormAdv} y1="0" x2={effectiveNormAdv} y2={upm} stroke="#f59e0b" strokeWidth={upm * 0.004} strokeDasharray="6 6" opacity={0.55} />
             {/* Baseline */}

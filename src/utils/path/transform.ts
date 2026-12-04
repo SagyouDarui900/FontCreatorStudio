@@ -1031,6 +1031,37 @@ const PUNCTUATION_PROTECTED_UNICODES = new Set<number>([
   0x2025, 0x2026,
 ]);
 
+const NARROW_PROPORTIONAL_PROTECTED_UNICODES = new Set<number>([
+  0x0031, // 1
+  0x0049, // I
+  0x004a, // J
+  0x0066, // f
+  0x0069, // i
+  0x006a, // j
+  0x006c, // l
+  0x0072, // r
+  0x0074, // t
+  0x3044, // い
+  0x304f, // く
+  0x3053, // こ
+  0x3057, // し
+  0x3078, // へ
+  0x308a, // り
+  0x30a4, // イ
+  0x30af, // ク
+  0x30b3, // コ
+  0x30b7, // シ
+  0x30d8, // ヘ
+  0x30ea, // リ
+  0x30ec, // レ
+  0x30ce, // ノ
+  0x30cf, // ハ
+  0xff11, // １
+  0xff29, // Ｉ
+  0xff49, // ｉ
+  0xff4c, // ｌ
+]);
+
 const PUNCTUATION_KEEP_Y_UNICODES = new Set<number>([
   0x002c, 0x002d, 0x002e, 0x003a, 0x003b, 0x005f,
   0x3001, 0x3002, 0x301c, 0x30fb, 0x30fc,
@@ -1041,6 +1072,7 @@ export function isSmallKanaOrNarrowProtectedUnicode(unicode?: number): boolean {
   if (unicode === undefined) return false;
   if (SMALL_KANA_PROTECTED_UNICODES.has(unicode)) return true;
   if (unicode >= 0x31f0 && unicode <= 0x31ff) return true;
+  if (NARROW_PROPORTIONAL_PROTECTED_UNICODES.has(unicode)) return true;
   return PUNCTUATION_PROTECTED_UNICODES.has(unicode);
 }
 
@@ -1060,6 +1092,8 @@ export interface GlyphNormalizeConfig {
   weightDelta?: number; // +/- delta for stroke weight normalization
   normalizeWinding?: boolean; // clockwise outer, counter-clockwise inner
   protectSmallKanaOrNarrow?: boolean;
+  /** Maintain proportional natural width using height-based fitting while preventing over-expansion of small/narrow glyphs. */
+  proportionalProtect?: boolean;
   unicode?: number;
 }
 
@@ -1086,19 +1120,36 @@ export function normalizeGlyph(
   let scaleX = 1;
   let scaleY = 1;
 
+  const targetW = config.targetWidth || 800;
+  const targetH = config.targetHeight || 800;
+  const isNarrowAspect =
+    bbox.width < targetW * 0.45 && bbox.width / Math.max(1, bbox.height) < 0.62;
+  const isTinyUnlabeled =
+    config.unicode === undefined &&
+    config.mode === 'fitBox' &&
+    bbox.width < targetW * 0.35 &&
+    bbox.height < targetH * 0.35;
+  const isTinyLabeled =
+    config.proportionalProtect &&
+    bbox.width < targetW * 0.32 &&
+    bbox.height < targetH * 0.32;
+
   const isProtected = Boolean(
     config.protectSmallKanaOrNarrow &&
       (isSmallKanaOrNarrowProtectedUnicode(config.unicode) ||
-        (config.unicode === undefined &&
-          config.mode === 'fitBox' &&
-          bbox.width < (config.targetWidth || 800) * 0.35 &&
-          bbox.height < (config.targetHeight || 800) * 0.35))
+        isNarrowAspect ||
+        isTinyUnlabeled ||
+        isTinyLabeled)
   );
 
   if (config.mode === 'fitBox') {
-    const targetW = config.targetWidth || 800;
-    const targetH = config.targetHeight || 800;
-    let scale = Math.min(targetW / bbox.width, targetH / bbox.height);
+    let scale = config.proportionalProtect
+      ? Math.min(targetH / bbox.height, targetW / bbox.width)
+      : Math.min(targetW / bbox.width, targetH / bbox.height);
+    if (config.proportionalProtect && isNarrowAspect && bbox.height >= targetH * 0.5) {
+      // Narrow tall glyphs keep height-aligned scale without horizontal bloat
+      scale = Math.min(targetH / bbox.height, 1.05);
+    }
     if (isProtected) {
       scale = Math.min(scale, 1.0);
     }

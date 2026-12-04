@@ -7,6 +7,7 @@ import {
   BatchExtremaOptimizationDetail,
   BatchExtremaOptimizationResult,
 } from './types';
+import { computeLsbFromContours, isPixelOnlyGlyph } from '../glyphCompletion';
 
 export function batchOptimizeProjectExtrema(
   project: FontProject,
@@ -18,6 +19,8 @@ export function batchOptimizeProjectExtrema(
       updatedProject: project,
       processedGlyphsCount: 0,
       optimizedGlyphsCount: 0,
+      lockedSkippedCount: 0,
+      pixelSkippedCount: 0,
       totalNodesAdded: 0,
       details: [],
     };
@@ -26,6 +29,8 @@ export function batchOptimizeProjectExtrema(
   const updatedGlyphs = { ...project.glyphs };
   let processedCount = 0;
   let optimizedCount = 0;
+  let lockedSkippedCount = 0;
+  let pixelSkippedCount = 0;
   let totalAdded = 0;
   const details: BatchExtremaOptimizationDetail[] = [];
 
@@ -34,7 +39,15 @@ export function batchOptimizeProjectExtrema(
   Object.entries(project.glyphs).forEach(([key, glyph]) => {
     const unicode = Number(key);
     if (targetSet && !targetSet.has(unicode)) return;
-    if (!glyph || !glyph.contours || glyph.contours.length === 0) return;
+    if (!glyph) return;
+    if (glyph.locked) {
+      lockedSkippedCount++;
+      return;
+    }
+    if (!glyph.contours || glyph.contours.length === 0) {
+      if (isPixelOnlyGlyph(glyph)) pixelSkippedCount++;
+      return;
+    }
 
     processedCount++;
     const res = optimizeContoursExtrema(glyph.contours, options);
@@ -45,6 +58,7 @@ export function batchOptimizeProjectExtrema(
       updatedGlyphs[unicode] = {
         ...glyph,
         contours: res.contours,
+        lsb: computeLsbFromContours(res.contours, glyph.lsb ?? 0),
         modified: true,
       };
 
@@ -66,6 +80,8 @@ export function batchOptimizeProjectExtrema(
     },
     processedGlyphsCount: processedCount,
     optimizedGlyphsCount: optimizedCount,
+    lockedSkippedCount,
+    pixelSkippedCount,
     totalNodesAdded: totalAdded,
     details,
   };

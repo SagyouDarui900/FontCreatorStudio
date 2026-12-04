@@ -2,7 +2,6 @@ import { FontProject, PathContour } from '../../types';
 import {
   getContoursBoundingBox,
   resolveContourOverlaps,
-  unionContours,
   equalizeContoursStrokeWidth,
   optimizeContoursExtrema,
 } from '../pathUtils';
@@ -11,15 +10,42 @@ import {
   QualityIssueType,
 } from './types';
 import { safePreservingNodeOptimization } from './nodeOptimizer';
-import { findContourIntersections } from './intersectionResolver';
 import { resolveBaselineY } from '../font/constants';
+import { computeLsbFromContours, isPixelOnlyGlyph } from '../glyphCompletion';
 
 export function fixQualityIssue(
   project: FontProject,
   issue: QualityIssue
-): { updatedProject: FontProject; success: boolean; message: string } {
+): {
+  updatedProject: FontProject;
+  success: boolean;
+  message: string;
+  lockedSkipped?: boolean;
+  pixelSkipped?: boolean;
+} {
   const glyph = project.glyphs?.[issue.unicode];
-  if (!glyph || !glyph.contours || glyph.contours.length === 0) {
+  if (!glyph) {
+    return { updatedProject: project, success: false, message: '対象グリフが存在しません' };
+  }
+
+  if (glyph.locked) {
+    return {
+      updatedProject: project,
+      success: false,
+      lockedSkipped: true,
+      message: `文字「${issue.char}」はロック保護されているため変更できません`,
+    };
+  }
+
+  if (!glyph.contours || glyph.contours.length === 0) {
+    if (isPixelOnlyGlyph(glyph)) {
+      return {
+        updatedProject: project,
+        success: false,
+        pixelSkipped: true,
+        message: `文字「${issue.char}」はピクセル（ドット）専用グリフのため、ベクター形状の自動修正対象外です`,
+      };
+    }
     return { updatedProject: project, success: false, message: '対象グリフが存在しません' };
   }
 
@@ -44,10 +70,6 @@ export function fixQualityIssue(
 
     case 'align_baseline': {
       const bbox = getContoursBoundingBox(newContours);
-      // クランプ範囲とフォールバックは UPM 1000 前提の固定値だったため、
-      // UPM に比例させる。UPM 1000 の場合は従来値 (30 / 960 / 970 / 800)
-      // と同一になる。フォールバックは ascender があればそれを使い、
-      // なければ UPM の 80% (resolveBaselineY と同じ基準) を使う。
       const upm =
         typeof project.metadata?.unitsPerEm === 'number' &&
         Number.isFinite(project.metadata.unitsPerEm) &&
@@ -74,12 +96,9 @@ export function fixQualityIssue(
         }
       } else {
         deltaY = targetBaselineY - bbox.maxY;
-        // 文字の形・縦横比を一切変えず、位置のみを平行移動
-        // 仮想ボディの上端 (Y=3% UPM) を突き抜けてクリッピングされないよう安全リミット
         if (bbox.minY + deltaY < topLimit) {
           deltaY = topLimit - bbox.minY;
         }
-        // 仮想ボディの下端 (Y=97% UPM) を突き抜けないよう安全リミット
         if (bbox.maxY + deltaY > bottomLimit) {
           deltaY = bottomLimit - bbox.maxY;
         }
@@ -150,6 +169,7 @@ export function fixQualityIssue(
   updatedGlyphs[issue.unicode] = {
     ...glyph,
     contours: newContours,
+    lsb: computeLsbFromContours(newContours, glyph.lsb ?? 0),
     modified: true,
   };
 
@@ -168,9 +188,16 @@ export function batchFixQualityIssues(
   project: FontProject,
   issues: QualityIssue[],
   filterType?: QualityIssueType
-): { updatedProject: FontProject; fixedCount: number } {
+): {
+  updatedProject: FontProject;
+  fixedCount: number;
+  lockedSkippedCount: number;
+  pixelSkippedCount: number;
+} {
   let currentProject = project;
   let fixedCount = 0;
+  let lockedSkippedCount = 0;
+  let pixelSkippedCount = 0;
 
   const targetIssues = filterType
     ? issues.filter((iss) => {
@@ -184,6 +211,8 @@ export function batchFixQualityIssues(
 
   // 同一文字に対して同一種類の修正が重複適用されないよう整理
   const appliedFixes = new Set<string>();
+  const countedLockedUnicodes = new Set<number>();
+  const countedPixelUnicodes = new Set<number>();
 
   for (const iss of targetIssues) {
     const fixKey = `${iss.unicode}:${iss.autoFixType || iss.type}`;
@@ -194,11 +223,19 @@ export function batchFixQualityIssues(
     if (res.success) {
       currentProject = res.updatedProject;
       fixedCount++;
+    } else if (res.lockedSkipped && !countedLockedUnicodes.has(iss.unicode)) {
+      countedLockedUnicodes.add(iss.unicode);
+      lockedSkippedCount++;
+    } else if (res.pixelSkipped && !countedPixelUnicodes.has(iss.unicode)) {
+      countedPixelUnicodes.add(iss.unicode);
+      pixelSkippedCount++;
     }
   }
 
   return {
     updatedProject: currentProject,
     fixedCount,
+    lockedSkippedCount,
+    pixelSkippedCount,
   };
 }

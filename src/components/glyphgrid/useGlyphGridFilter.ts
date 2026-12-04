@@ -113,9 +113,6 @@ export function buildQuickCategoryTabs(modifiedCount: number) {
 }
 
 const getDefaultSidebarWidth = () => {
-  if (typeof window !== 'undefined' && window.innerWidth >= 1280) {
-    return 304;
-  }
   return 264;
 };
 

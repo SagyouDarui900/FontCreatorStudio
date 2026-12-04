@@ -36,7 +36,13 @@ import { AppMobileNav } from './components/navigation';
 import { KANA_PAIRS } from './data/unicodeTables';
 import { ModalProvider, useModalContext } from './contexts/ModalContext';
 import { ProjectProvider, useProjectContext } from './contexts/ProjectContext';
-import { STORAGE_KEYS, getStorageItem, setStorageItem } from './utils/storageKeys';
+import {
+  STORAGE_KEYS,
+  getStorageItem,
+  setStorageItem,
+  getBooleanStorageItem,
+  setBooleanStorageItem,
+} from './utils/storageKeys';
 import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from './utils/gridDefaults';
 import {
   loadCustomGuidelines,
@@ -592,6 +598,17 @@ function AppMain({
 
   const effectiveToolbarPosition: ToolbarPosition = viewportWidth >= 640 ? toolbarPosition : 'top';
 
+  const [showSubToolbar, setShowSubToolbar] = useState<boolean>(() =>
+    getBooleanStorageItem(STORAGE_KEYS.SHOW_SUBTOOLBAR, true)
+  );
+  const handleToggleSubToolbar = useCallback(() => {
+    setShowSubToolbar((prev) => {
+      const next = !prev;
+      setBooleanStorageItem(STORAGE_KEYS.SHOW_SUBTOOLBAR, next);
+      return next;
+    });
+  }, []);
+
   const openPenPresetsModal = useCallback(() => setIsPenPresetsModalOpen(true), [setIsPenPresetsModalOpen]);
 
   // Drawing-side reset (canvas smoothing settings + pen stroke width),
@@ -757,6 +774,8 @@ function AppMain({
         onToggleGridDrawer={toggleGridDrawer}
         showMetricsDrawer={showMetricsDrawer}
         onToggleMetricsDrawer={toggleMetricsDrawer}
+        showSubToolbar={showSubToolbar}
+        onToggleSubToolbar={handleToggleSubToolbar}
         isZenMode={isZenMode}
         onToggleZenMode={toggleZenMode}
         onApplyHandwritingPreset={handleApplyHandwritingPreset}
@@ -834,12 +853,14 @@ function AppMain({
             activePenPreset={activePenPreset}
             userPresets={penPresets}
             onApplyPreset={handleApplyPenPreset}
+            showSubToolbar={showSubToolbar}
+            onToggleSubToolbar={handleToggleSubToolbar}
           />
 
           <div className="flex-1 min-h-0 h-full w-full relative overflow-hidden">
             {activeIvsVariant && (
               <div
-                className={`absolute top-2 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-1rem)] flex items-center gap-2 px-3 py-1.5 rounded-xl border shadow-md text-xs ${themeClasses.modalBg} ${themeClasses.accentBorder}`}
+                className={`absolute top-2 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-1rem)] flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs ${themeClasses.modalBg} ${themeClasses.accentBorder}`}
               >
                 <span className={`font-bold truncate ${themeClasses.accentText}`}>
                   IVS異体字編集中: 「{selectedChar}」+ U+{activeIvsVariant.selectorCode.toString(16).toUpperCase().padStart(4, '0')}
@@ -929,6 +950,8 @@ function AppMain({
               activePenPreset={activePenPreset}
               isAnyModalOpen={isAnyModalOpen}
               onOpenGlyphCompareModal={handleOpenGlyphCompareModal}
+              showSubToolbar={showSubToolbar}
+              onToggleSubToolbar={handleToggleSubToolbar}
               onSelectionChange={handleCanvasSelectionChange}
             />
           </div>
@@ -958,8 +981,8 @@ function AppMain({
           <div
             className={`${
               isMetricsOverlay
-                ? 'fixed top-[calc(2.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-0 right-0 z-40 shadow-2xl w-full sm:w-80 sm:max-w-[85vw] border-l flex flex-col min-h-0'
-                : 'w-64 xl:w-72 border-l flex flex-col shrink-0 min-h-0'
+                ? 'fixed top-[calc(2.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-0 right-0 z-40 w-full sm:w-80 sm:max-w-[85vw] border-l flex flex-col min-h-0'
+                : 'w-64 border-l flex flex-col shrink-0 min-h-0'
             } ${themeClasses.sidebarBg} ${themeClasses.border}`}
           >
             <MetricsPanel
@@ -1075,7 +1098,7 @@ function AppMain({
       {needRefresh && (
         <div
           role="alert"
-          className={`fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:bottom-4 right-4 z-[70] flex items-center gap-2 max-sm:left-4 max-sm:max-w-[calc(100vw-32px)] max-sm:flex-wrap rounded-lg border px-3 py-2 text-xs font-medium shadow-md ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+          className={`fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:bottom-4 right-4 z-[70] flex items-center gap-2 max-sm:left-4 max-sm:max-w-[calc(100vw-32px)] max-sm:flex-wrap rounded-lg border px-3 py-2 text-xs font-medium ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
         >
           <span>新しいバージョンが利用できます。再読み込みすると更新が反映されます。</span>
           <button

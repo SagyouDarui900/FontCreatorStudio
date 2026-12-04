@@ -1,0 +1,123 @@
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Header } from './Header';
+import { ModalProvider } from '../contexts/ModalContext';
+import { createDefaultProject } from '../utils/font/projectDefaults';
+
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+describe('Header workspace toggles & save button', () => {
+  let container: HTMLDivElement;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    container.remove();
+  });
+
+  it('renders subtoolbar toggle with aria-pressed, direct JSON save button, and drawer aria-pressed states', () => {
+    const onToggleSubToolbar = vi.fn();
+    const onToggleGridDrawer = vi.fn();
+    const onToggleRadicals = vi.fn();
+    const onToggleMetricsDrawer = vi.fn();
+    const onToggleLockGlyph = vi.fn();
+    const onShowToast = vi.fn();
+    const project = createDefaultProject();
+
+    const createObjectUrlSpy = vi.fn(() => 'blob:mock-url');
+    const revokeObjectUrlSpy = vi.fn();
+    vi.stubGlobal('URL', {
+      ...URL,
+      createObjectURL: createObjectUrlSpy,
+      revokeObjectURL: revokeObjectUrlSpy,
+    });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <ModalProvider>
+          <Header
+            project={project}
+            setProject={vi.fn()}
+            canUndo={false}
+            canRedo={false}
+            onUndo={vi.fn()}
+            onRedo={vi.fn()}
+            onOpenTestModal={vi.fn()}
+            onOpenFontInfoModal={vi.fn()}
+            onOpenTraceModal={vi.fn()}
+            onOpenSvgModal={vi.fn()}
+            onOpenBatchNormalizeModal={vi.fn()}
+            onOpenRadicalStudio={vi.fn()}
+            onToggleRadicals={onToggleRadicals}
+            showRadicals={true}
+            onToggleGridDrawer={onToggleGridDrawer}
+            showGridDrawer={false}
+            onToggleMetricsDrawer={onToggleMetricsDrawer}
+            showMetricsDrawer={true}
+            showSubToolbar={false}
+            onToggleSubToolbar={onToggleSubToolbar}
+            selectedChar="あ"
+            selectedUnicode={0x3042}
+            isGlyphLocked={true}
+            onToggleLockGlyph={onToggleLockGlyph}
+            theme="light"
+            onToggleTheme={vi.fn()}
+            onShowToast={onShowToast}
+          />
+        </ModalProvider>
+      );
+    });
+
+    const subToolbarBtn = container.querySelector('#btn-header-subtoolbar') as HTMLButtonElement | null;
+    const saveJsonBtn = container.querySelector('#btn-header-save-json') as HTMLButtonElement | null;
+    const lockBtn = container.querySelector('#btn-header-lock-glyph') as HTMLButtonElement | null;
+    const radicalsBtn = container.querySelector('#btn-header-radicals') as HTMLButtonElement | null;
+    const metricsBtn = container.querySelector('#btn-header-metrics') as HTMLButtonElement | null;
+    const gridBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('文字一覧')
+    );
+
+    expect(subToolbarBtn).not.toBeNull();
+    expect(subToolbarBtn?.getAttribute('aria-pressed')).toBe('false');
+    expect(saveJsonBtn).not.toBeNull();
+    expect(lockBtn?.getAttribute('aria-pressed')).toBe('true');
+    expect(radicalsBtn?.getAttribute('aria-pressed')).toBe('true');
+    expect(metricsBtn?.getAttribute('aria-pressed')).toBe('true');
+    expect(gridBtn?.getAttribute('aria-pressed')).toBe('false');
+
+    act(() => {
+      subToolbarBtn!.click();
+      saveJsonBtn!.click();
+    });
+    expect(onToggleSubToolbar).toHaveBeenCalledTimes(1);
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      root.unmount();
+    });
+    vi.unstubAllGlobals();
+  });
+});

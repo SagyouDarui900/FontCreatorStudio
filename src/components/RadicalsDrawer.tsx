@@ -796,7 +796,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
                 onClick={() => setDrawerWidth(288)}
                 title="幅: 狭め (288px)"
                 className={`px-1.5 py-0.5 rounded font-bold transition-colors cursor-pointer ${
-                  drawerWidth <= 310
+                  drawerWidth <= 304
                     ? themeClasses.activeTool
                     : `${themeClasses.textMuted} hover:bg-black/5 dark:hover:bg-white/10`
                 }`}
@@ -805,10 +805,10 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setDrawerWidth(352)}
-                title="幅: 標準 (352px)"
+                onClick={() => setDrawerWidth(320)}
+                title="幅: 標準 (320px)"
                 className={`px-1.5 py-0.5 rounded font-bold transition-colors cursor-pointer ${
-                  drawerWidth > 310 && drawerWidth < 430
+                  drawerWidth > 304 && drawerWidth < 400
                     ? themeClasses.activeTool
                     : `${themeClasses.textMuted} hover:bg-black/5 dark:hover:bg-white/10`
                 }`}
@@ -820,7 +820,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
                 onClick={() => setDrawerWidth(480)}
                 title="幅: 広め (480px)"
                 className={`px-1.5 py-0.5 rounded font-bold transition-colors cursor-pointer ${
-                  drawerWidth >= 430
+                  drawerWidth >= 400
                     ? themeClasses.activeTool
                     : `${themeClasses.textMuted} hover:bg-black/5 dark:hover:bg-white/10`
                 }`}

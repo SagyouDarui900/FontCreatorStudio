@@ -1,8 +1,14 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BurasagariMode,
   FontProject,
+  KinsokuAdjustMode,
+  KinsokuSetId,
   MojikumiConfig,
   MojikumiPresetId,
+  MojikumiRuleItem,
+  MojikumiTable,
+  ParagraphIndentPresetId,
 } from '../../types';
 import { compileFont, validateFontProject, stripInvalidPixelData } from '../../utils/font';
 import {
@@ -158,6 +164,7 @@ interface UseMojikumiStudioStateParams {
   project: FontProject;
   setProject: React.Dispatch<React.SetStateAction<FontProject>>;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
+  exportScaleFactor?: number;
   persistedState?: MojikumiPersistedState;
   onPersistedStateChange?: React.Dispatch<React.SetStateAction<MojikumiPersistedState>>;
   /** Commit project-level config history before saving the mojikumi config. */
@@ -170,6 +177,7 @@ export function useMojikumiStudioState({
   project,
   setProject,
   onShowToast,
+  exportScaleFactor,
   persistedState,
   onPersistedStateChange,
   commitProjectHistory,
@@ -243,12 +251,19 @@ export function useMojikumiStudioState({
     'isVertical',
     persistedDefaults.isVertical
   );
+  const [useVert, setUseVert] = usePersistedField(
+    persistedState,
+    onPersistedStateChange,
+    'useVert',
+    persistedDefaults.useVert
+  );
   const [fontSource, setFontSource] = usePersistedField(
     persistedState,
     onPersistedStateChange,
     'fontSource',
     persistedDefaults.fontSource
   );
+  const [pendingWorkSwitch, setPendingWorkSwitch] = useState<AozoraWork | null>(null);
   const [compiledFontName, setCompiledFontName] = useState<string>('CustomMojikumiFont');
   const [compileError, setCompileError] = useState<string | null>(null);
 
@@ -339,20 +354,25 @@ export function useMojikumiStudioState({
   // so edits to glyphs outside the preview text never re-trigger compilation,
   // without calling setState synchronously during render.
   const deferredCustomText = useDeferredValue(customText);
+  const previewSubsetText = useMemo(
+    () =>
+      `${deferredCustomText}\n${displayWork.title}\n${displayWork.author}\n${displayWork.headline}\n${displayWork.lead}`,
+    [deferredCustomText, displayWork.title, displayWork.author, displayWork.headline, displayWork.lead]
+  );
   const stablePreviewRef = useRef<{ text: string; preview: FontProject } | null>(null);
   const previewProject = useMemo(() => {
-    const candidate = buildPreviewProject(project, deferredCustomText);
+    const candidate = buildPreviewProject(project, previewSubsetText);
     const prev = stablePreviewRef.current;
     if (
       prev &&
-      prev.text === deferredCustomText &&
+      prev.text === previewSubsetText &&
       isEquivalentPreviewProject(prev.preview, candidate)
     ) {
       return prev.preview;
     }
-    stablePreviewRef.current = { text: deferredCustomText, preview: candidate };
+    stablePreviewRef.current = { text: previewSubsetText, preview: candidate };
     return candidate;
-  }, [project, deferredCustomText]);
+  }, [project, previewSubsetText]);
 
   // Compile project font for live editorial preview with leak-free FontFace/URL lifecycle.
   // Debounced by 250ms (same as ExportModal and TestPreview) so continuous
@@ -379,13 +399,21 @@ export function useMojikumiStudioState({
       compileTimerRef.current = null;
       try {
         const isPixelProject = Boolean(previewProject.pixelFontSettings?.isPixelFontProject);
+        const resolvedScaleFactor =
+          typeof exportScaleFactor === 'number' &&
+          Number.isFinite(exportScaleFactor) &&
+          exportScaleFactor > 0
+            ? exportScaleFactor
+            : isPixelProject
+              ? 1.0
+              : 1.35;
         const previewProjectCleaned = stripInvalidPixelData(previewProject).project;
         const validation = validateFontProject(previewProjectCleaned);
         if (!validation.valid) {
           throw new Error(`フォントの検証に失敗しました: ${validation.errors.join(' / ')}`);
         }
         const { blobUrl } = compileFont(previewProjectCleaned, {
-          scaleFactor: isPixelProject ? 1.0 : 1.35,
+          scaleFactor: resolvedScaleFactor,
           balanceSideBearings: !isPixelProject,
           mergeOverlaps: !isPixelProject,
           normalizeWinding: true,
@@ -469,7 +497,7 @@ export function useMojikumiStudioState({
         compileTimerRef.current = null;
       }
     };
-  }, [isOpen, previewProject, fontSource, releaseCompiledFont]);
+  }, [isOpen, previewProject, fontSource, exportScaleFactor, releaseCompiledFont]);
 
   useEffect(() => {
     return () => {
@@ -507,18 +535,9 @@ export function useMojikumiStudioState({
     [selectedWorkId]
   );
 
-  const handleSelectWork = useCallback(
+  const applyWorkSelection = useCallback(
     (work: AozoraWork) => {
-      // M16: switching works discards edited custom text, so confirm first.
-      if (isCustomText && customText !== work.text) {
-        if (
-          !window.confirm(
-            '編集中のカスタムテキストがあります。別の作品を選択すると編集内容は失われます。切り替えますか？'
-          )
-        ) {
-          return;
-        }
-      }
+      setPendingWorkSwitch(null);
       setSelectedWorkId(work.id);
       setCustomText(work.text);
       setIsCustomText(false);
@@ -527,12 +546,8 @@ export function useMojikumiStudioState({
       onShowToast(`青空文庫『${work.title}』（${work.author}）を読み込みました`, 'info');
       setMobileTab('preview');
     },
-    // L20: include every setter used inside, so a usePersistedField
-    // setter whose identity changes is not captured stale.
     [
       onShowToast,
-      isCustomText,
-      customText,
       setSelectedWorkId,
       setCustomText,
       setIsCustomText,
@@ -542,18 +557,77 @@ export function useMojikumiStudioState({
     ]
   );
 
+  const handleSelectWork = useCallback(
+    (work: AozoraWork) => {
+      // M16: switching works discards edited custom text, so confirm inline.
+      if (isCustomText && customText !== work.text) {
+        setPendingWorkSwitch(work);
+        return;
+      }
+      applyWorkSelection(work);
+    },
+    [applyWorkSelection, isCustomText, customText]
+  );
+
+  const handleConfirmWorkSwitch = useCallback(() => {
+    if (!pendingWorkSwitch) return;
+    applyWorkSelection(pendingWorkSwitch);
+  }, [applyWorkSelection, pendingWorkSwitch]);
+
+  const handleCancelWorkSwitch = useCallback(() => {
+    setPendingWorkSwitch(null);
+  }, []);
+
   const handleSelectPreset = useCallback(
     (presetId: MojikumiPresetId) => {
-      const table = MOJIKUMI_PRESETS[presetId].table;
+      const sourceTable = MOJIKUMI_PRESETS[presetId].table;
+      const clonedTable = Object.fromEntries(
+        Object.entries(sourceTable).map(([k, rule]) => [k, { ...rule }])
+      ) as MojikumiTable;
       setCurrentConfig((prev) => ({
         ...prev,
         preset: presetId,
-        table: { ...table },
+        table: clonedTable,
       }));
       onShowToast(`文字組みアキ量「${MOJIKUMI_PRESETS[presetId].name}」を適用しました`, 'info');
     },
     // L20: include the setter used inside (see handleSelectWork).
     [onShowToast, setCurrentConfig]
+  );
+
+  const handleUpdateCustomRule = useCallback(
+    (
+      ruleKey: keyof MojikumiTable,
+      field: keyof MojikumiRuleItem,
+      rawValue: number
+    ) => {
+      if (!Number.isFinite(rawValue)) return;
+      setCurrentConfig((prev) => {
+        const clonedTable = Object.fromEntries(
+          Object.entries(prev.table).map(([k, rule]) => [k, { ...rule }])
+        ) as MojikumiTable;
+        const target = { ...(clonedTable[ruleKey] || { min: 0, optimal: 0, max: 0, priority: 0 }) };
+        if (field === 'priority') {
+          target.priority = Math.max(0, Math.min(9, Math.round(rawValue)));
+        } else {
+          const clamped = Math.max(0, Math.min(100, Math.round(rawValue * 2) / 2));
+          target[field] = clamped;
+          if (target.min > target.max) {
+            if (field === 'min') target.max = clamped;
+            else target.min = clamped;
+          }
+          if (target.optimal < target.min) target.optimal = target.min;
+          if (target.optimal > target.max) target.optimal = target.max;
+        }
+        clonedTable[ruleKey] = target;
+        return {
+          ...prev,
+          preset: 'custom',
+          table: clonedTable,
+        };
+      });
+    },
+    [setCurrentConfig]
   );
 
   const effectiveCharsPerLine = layoutMode === 'manuscript' ? 20 : charsPerLine;
@@ -675,6 +749,90 @@ export function useMojikumiStudioState({
     onShowToast('文字組み設定JSONをエクスポートしました', 'success');
   }, [currentConfig, onShowToast, project.name]);
 
+  const handleImportJson = useCallback(
+    (file: File) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || '')) as Partial<MojikumiConfig>;
+          if (!parsed || typeof parsed !== 'object' || !parsed.table || typeof parsed.table !== 'object') {
+            throw new Error('設定JSONの形式が不正です（table が見つかりません）');
+          }
+          const validPresets = new Set(Object.keys(MOJIKUMI_PRESETS));
+          const preset: MojikumiPresetId =
+            parsed.preset && validPresets.has(parsed.preset)
+              ? (parsed.preset as MojikumiPresetId)
+              : 'custom';
+          const validKinsoku = new Set<KinsokuSetId>(['strong', 'weak', 'weak_v2', 'none']);
+          const validBurasagari = new Set<BurasagariMode>(['none', 'standard', 'forced']);
+          const validAdjust = new Set<KinsokuAdjustMode>(['push_in', 'push_out']);
+          const validIndent = new Set<ParagraphIndentPresetId>([
+            'none',
+            'visual_half',
+            'visual_full',
+            'visual_full_half',
+          ]);
+
+          const baseTable = MOJIKUMI_PRESETS.beta.table;
+          const importedTable = { ...baseTable } as MojikumiTable;
+          for (const key of Object.keys(baseTable) as (keyof MojikumiTable)[]) {
+            const candidate = (parsed.table as Partial<MojikumiTable>)[key];
+            if (
+              candidate &&
+              typeof candidate.min === 'number' &&
+              Number.isFinite(candidate.min) &&
+              typeof candidate.optimal === 'number' &&
+              Number.isFinite(candidate.optimal) &&
+              typeof candidate.max === 'number' &&
+              Number.isFinite(candidate.max)
+            ) {
+              importedTable[key] = {
+                min: Math.max(0, Math.min(100, candidate.min)),
+                optimal: Math.max(0, Math.min(100, candidate.optimal)),
+                max: Math.max(0, Math.min(100, candidate.max)),
+                priority:
+                  typeof candidate.priority === 'number' && Number.isFinite(candidate.priority)
+                    ? Math.max(0, Math.min(9, Math.round(candidate.priority)))
+                    : baseTable[key].priority,
+              };
+            } else {
+              importedTable[key] = { ...baseTable[key] };
+            }
+          }
+
+          setCurrentConfig((prev) => ({
+            preset,
+            table: importedTable,
+            kinsoku: parsed.kinsoku && validKinsoku.has(parsed.kinsoku) ? parsed.kinsoku : prev.kinsoku,
+            burasagari:
+              parsed.burasagari && validBurasagari.has(parsed.burasagari)
+                ? parsed.burasagari
+                : prev.burasagari,
+            kinsokuAdjust:
+              parsed.kinsokuAdjust && validAdjust.has(parsed.kinsokuAdjust)
+                ? parsed.kinsokuAdjust
+                : prev.kinsokuAdjust,
+            paragraphIndent:
+              parsed.paragraphIndent && validIndent.has(parsed.paragraphIndent)
+                ? parsed.paragraphIndent
+                : prev.paragraphIndent,
+          }));
+          onShowToast('文字組み設定JSONを読み込みました', 'success');
+        } catch (err) {
+          onShowToast(
+            err instanceof Error ? err.message : '文字組み設定JSONの読み込みに失敗しました',
+            'error'
+          );
+        }
+      };
+      reader.onerror = () => {
+        onShowToast('文字組み設定JSONファイルの読み取りに失敗しました', 'error');
+      };
+      reader.readAsText(file, 'utf-8');
+    },
+    [onShowToast, setCurrentConfig]
+  );
+
   return {
     layoutMode,
     setLayoutMode,
@@ -689,9 +847,14 @@ export function useMojikumiStudioState({
     customText,
     setCustomText,
     handleChangeCustomText,
+    pendingWorkSwitch,
+    handleConfirmWorkSwitch,
+    handleCancelWorkSwitch,
     previewProject,
     isVertical,
     setIsVertical,
+    useVert,
+    setUseVert,
     fontSource,
     setFontSource,
     effectiveFontFamily,
@@ -718,7 +881,9 @@ export function useMojikumiStudioState({
     akeLayout,
     handleSelectWork,
     handleSelectPreset,
+    handleUpdateCustomRule,
     handleSaveToProject,
     handleExportJson,
+    handleImportJson,
   };
 }

@@ -42,6 +42,8 @@ export interface HeaderProps {
   showGridDrawer: boolean;
   onToggleMetricsDrawer?: () => void;
   showMetricsDrawer?: boolean;
+  showSubToolbar?: boolean;
+  onToggleSubToolbar?: () => void;
   onToggleZenMode?: () => void;
   isZenMode?: boolean;
   onApplyHandwritingPreset?: () => void;

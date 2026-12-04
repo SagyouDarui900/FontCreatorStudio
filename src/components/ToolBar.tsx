@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { PanelTop, PanelLeft, PanelRight } from 'lucide-react';
+import { PanelTop, PanelLeft, PanelRight, Sliders } from 'lucide-react';
 import {
   ToolMode,
   GridSettings,
@@ -56,6 +56,8 @@ export interface ToolBarProps {
   onApplyPreset?: (preset: UserPenPreset) => void;
   position?: ToolbarPosition;
   onPositionChange?: (position: ToolbarPosition) => void;
+  showSubToolbar?: boolean;
+  onToggleSubToolbar?: () => void;
 }
 
 export const ToolBar: React.FC<ToolBarProps> = React.memo(({
@@ -83,6 +85,8 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
   onApplyPreset,
   position = 'top',
   onPositionChange,
+  showSubToolbar = true,
+  onToggleSubToolbar,
 }) => {
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
@@ -355,6 +359,22 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
         traceEnabled={traceEnabled}
         themeClasses={themeClasses}
       />
+
+      {/* SubToolbar Toggle Button */}
+      {onToggleSubToolbar && (
+        <button
+          type="button"
+          onClick={onToggleSubToolbar}
+          aria-pressed={showSubToolbar}
+          className={`w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
+            showSubToolbar ? themeClasses.activeTool : themeClasses.activeToolHover
+          }`}
+          title={showSubToolbar ? 'ツール詳細（サブツールバー）を隠す' : 'ツール詳細（サブツールバー）を表示'}
+          aria-label={showSubToolbar ? 'ツール詳細を隠す' : 'ツール詳細を表示'}
+        >
+          <Sliders className="w-4 h-4 sm:w-4 sm:h-4 shrink-0" />
+        </button>
+      )}
 
       {/* Toolbar Dock Position Switcher (Desktop only) */}
       {onPositionChange && (

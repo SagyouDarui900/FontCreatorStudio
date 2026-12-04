@@ -19,6 +19,7 @@ interface MagazineLayoutViewProps {
   isVertical: boolean;
   showGrid: boolean;
   zoom: number;
+  useVert?: boolean;
   /** M20: changes when the layout, work or text switches; resets the page position. */
   pageResetKey?: string;
 }
@@ -37,8 +38,10 @@ export const MagazineLayoutView: React.FC<MagazineLayoutViewProps> = ({
   isVertical,
   showGrid,
   zoom,
+  useVert = false,
   pageResetKey,
 }) => {
+  const vertFeatureSettings = useVert ? '"vert" 1, "vrt2" 1' : '"vert" 0, "vrt2" 0';
   const [mobileColView, setMobileColView] = useState<'col1' | 'col2' | 'both'>('col1');
   const [pageIdx, setPageIdx] = useState(0);
 
@@ -49,7 +52,7 @@ export const MagazineLayoutView: React.FC<MagazineLayoutViewProps> = ({
   }, [pageResetKey]);
 
   const paperBg = isLight ? 'bg-white' : 'bg-[#141d16]';
-  const paperBorder = isLight ? 'border-stone-200 shadow-md' : 'border-[#25382b] shadow-md';
+  const paperBorder = isLight ? 'border-stone-200' : 'border-[#25382b]';
   const textColor = isLight ? 'text-stone-900' : 'text-stone-100';
   const leadCardStyle = isLight
     ? 'border-emerald-200 bg-emerald-50/40 text-stone-800'
@@ -98,7 +101,7 @@ export const MagazineLayoutView: React.FC<MagazineLayoutViewProps> = ({
             style={{
               gap: `${lineGapPx}px`,
               fontFamily,
-              fontFeatureSettings: '"vert" 0, "vrt2" 0',
+              fontFeatureSettings: vertFeatureSettings,
               contain: 'content',
             }}
           >
@@ -154,7 +157,7 @@ export const MagazineLayoutView: React.FC<MagazineLayoutViewProps> = ({
                     );
                   }
                   const g = group.glyphs[0];
-                  const vertStyle = getVerticalGlyphStyle(g.char, true);
+                  const vertStyle = useVert ? undefined : getVerticalGlyphStyle(g.char, true);
                   const boxHeightPx = (g.baseAdvanceEm ?? 1.0) * emPx;
                   const alignClass = getMojikumiBoxAlignClass(g.kind, g.baseAdvanceEm, true);
                   return (
@@ -206,7 +209,7 @@ export const MagazineLayoutView: React.FC<MagazineLayoutViewProps> = ({
           style={{
             gap: `${lineGapPx}px`,
             fontFamily,
-            fontFeatureSettings: '"vert" 0, "vrt2" 0',
+            fontFeatureSettings: vertFeatureSettings,
             contain: 'content',
           }}
         >
@@ -319,7 +322,7 @@ export const MagazineLayoutView: React.FC<MagazineLayoutViewProps> = ({
               onClick={() => setMobileColView('col1')}
               className={`px-2.5 py-1.5 min-h-[38px] md:min-h-0 rounded-md text-xs font-bold ${
                 mobileColView === 'col1'
-                  ? 'bg-emerald-700 text-white shadow-xs'
+                  ? 'bg-emerald-700 text-white'
                   : 'text-stone-500 hover:text-stone-800'
               }`}
             >
@@ -330,7 +333,7 @@ export const MagazineLayoutView: React.FC<MagazineLayoutViewProps> = ({
               onClick={() => setMobileColView('col2')}
               className={`px-2.5 py-1.5 min-h-[38px] md:min-h-0 rounded-md text-xs font-bold ${
                 mobileColView === 'col2'
-                  ? 'bg-emerald-700 text-white shadow-xs'
+                  ? 'bg-emerald-700 text-white'
                   : 'text-stone-500 hover:text-stone-800'
               }`}
             >
@@ -341,7 +344,7 @@ export const MagazineLayoutView: React.FC<MagazineLayoutViewProps> = ({
               onClick={() => setMobileColView('both')}
               className={`px-2 py-1.5 min-h-[38px] md:min-h-0 rounded-md text-[11px] ${
                 mobileColView === 'both'
-                  ? 'bg-emerald-700 text-white shadow-xs'
+                  ? 'bg-emerald-700 text-white'
                   : 'text-stone-500 hover:text-stone-800'
               }`}
             >

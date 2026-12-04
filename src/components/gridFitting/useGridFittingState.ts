@@ -2,7 +2,9 @@ import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react'
 import { FontProject, GlyphData } from '../../types';
 import {
   GridFittingConfig,
+  GridFittingPersistedState,
   GridFittingPresetType,
+  GridFittingStatusFilter,
   GridFittingTab,
   MobilePreviewDisplay,
   RenderingMode,
@@ -12,6 +14,7 @@ import {
   detectGlyphStems,
   renderRasterPreviewToCanvas,
 } from './gridFittingEngine';
+import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
 import { useIsTopModal } from '../modals/ModalStackFrame';
 
 export const TARGET_PPEM_SIZES = [9, 10, 12, 14, 16, 18, 20, 24, 32, 48] as const;
@@ -25,7 +28,24 @@ interface UseGridFittingStateOptions {
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   commitHistory?: (targetUnicode?: number) => void;
   commitBatchHistory?: (targetUnicodes: number[]) => void;
+  commitAtomicBatch?: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
+  persistedState?: GridFittingPersistedState;
+  onPersistedStateChange?: (state: GridFittingPersistedState) => void;
+  onMetricsChanged?: (reason: string) => void;
 }
+
+const DEFAULT_GRID_CONFIG: GridFittingConfig = {
+  snapStrength: 1.0,
+  minStemWidthPx: 1.0,
+  snapVertical: true,
+  snapHorizontal: true,
+  snapMetrics: true,
+  adjustHandles: true,
+};
 
 export function useGridFittingState({
   project,
@@ -36,25 +56,58 @@ export function useGridFittingState({
   onShowToast,
   commitHistory,
   commitBatchHistory,
+  commitAtomicBatch,
+  persistedState,
+  onPersistedStateChange,
+  onMetricsChanged,
 }: UseGridFittingStateOptions) {
-  const [selectedPpem, setSelectedPpem] = useState<number>(16);
-  const [renderingMode, setRenderingMode] = useState<RenderingMode>('grayscale');
-  const [showStemOverlay, setShowStemOverlay] = useState(true);
+  const [selectedPpem, setSelectedPpem] = useState<number>(persistedState?.selectedPpem ?? 16);
+  const [renderingMode, setRenderingMode] = useState<RenderingMode>(
+    persistedState?.renderingMode ?? 'grayscale'
+  );
+  const [showStemOverlay, setShowStemOverlay] = useState(persistedState?.showStemOverlay ?? true);
   const [hoveredStemId, setHoveredStemId] = useState<string | null>(null);
-  const [mobilePreviewDisplay, setMobilePreviewDisplay] = useState<MobilePreviewDisplay>('raster');
-  const [enablePreview, setEnablePreview] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [showAllGlyphs, setShowAllGlyphs] = useState(false);
+  const [mobilePreviewDisplay, setMobilePreviewDisplay] = useState<MobilePreviewDisplay>(
+    persistedState?.mobilePreviewDisplay ?? 'raster'
+  );
+  const [enablePreview, setEnablePreview] = useState(persistedState?.enablePreview ?? true);
+  const [searchQuery, setSearchQuery] = useState(persistedState?.searchQuery ?? '');
+  const [showAllGlyphs, setShowAllGlyphs] = useState(persistedState?.showAllGlyphs ?? false);
+  const [statusFilter, setStatusFilter] = useState<GridFittingStatusFilter>(
+    persistedState?.statusFilter ?? 'all'
+  );
   const [activeTab, setActiveTab] = useState<GridFittingTab>('preview');
 
-  const [config, setConfig] = useState<GridFittingConfig>({
-    snapStrength: 1.0,
-    minStemWidthPx: 1.0,
-    snapVertical: true,
-    snapHorizontal: true,
-    snapMetrics: true,
-    adjustHandles: true,
-  });
+  const [config, setConfig] = useState<GridFittingConfig>(
+    persistedState?.config ?? DEFAULT_GRID_CONFIG
+  );
+
+  // Sync persisted state to host
+  useEffect(() => {
+    if (!onPersistedStateChange) return;
+    onPersistedStateChange({
+      selectedPpem,
+      renderingMode,
+      showStemOverlay,
+      mobilePreviewDisplay,
+      enablePreview,
+      searchQuery,
+      showAllGlyphs,
+      statusFilter,
+      config,
+    });
+  }, [
+    onPersistedStateChange,
+    selectedPpem,
+    renderingMode,
+    showStemOverlay,
+    mobilePreviewDisplay,
+    enablePreview,
+    searchQuery,
+    showAllGlyphs,
+    statusFilter,
+    config,
+  ]);
 
   const [selectedUnicode, setSelectedUnicode] = useState<number>(() => {
     const unicodes = Object.keys(project.glyphs).map(Number);
@@ -102,43 +155,82 @@ export function useGridFittingState({
     [project.glyphs, selectedUnicode, upm]
   );
 
+  // Resolve contours for vector + pixel-only glyphs so preview & stem detection never blank out
+  const currentDisplayContours = useMemo(
+    () =>
+      resolveGlyphContoursForTools(
+        currentGlyph,
+        project.metadata,
+        project.pixelFontSettings
+      ),
+    [currentGlyph, project.metadata, project.pixelFontSettings]
+  );
+
   const fittedGlyph = useMemo(() => {
-    if (!enablePreview) return currentGlyph;
-    return applyGridFittingToGlyph(currentGlyph, selectedPpem, upm, config, project.metadata);
-  }, [currentGlyph, selectedPpem, upm, config, enablePreview, project.metadata]);
+    const baseForFit =
+      currentGlyph.contours && currentGlyph.contours.length > 0
+        ? currentGlyph
+        : { ...currentGlyph, contours: currentDisplayContours };
+    if (!enablePreview) return baseForFit;
+    return applyGridFittingToGlyph(baseForFit, selectedPpem, upm, config, project.metadata);
+  }, [currentGlyph, currentDisplayContours, selectedPpem, upm, config, enablePreview, project.metadata]);
 
   const detectedStems = useMemo(() => {
     return detectGlyphStems(
-      enablePreview ? fittedGlyph.contours : currentGlyph.contours,
+      enablePreview ? fittedGlyph.contours : currentDisplayContours,
       selectedPpem,
       upm
     );
-  }, [currentGlyph.contours, fittedGlyph.contours, selectedPpem, upm, enablePreview]);
+  }, [currentDisplayContours, fittedGlyph.contours, selectedPpem, upm, enablePreview]);
 
   const allGlyphs = useMemo(() => Object.values(project.glyphs), [project.glyphs]);
   const totalGlyphCount = allGlyphs.length;
 
+  const { lockedCount, pixelOnlyCount } = useMemo(() => {
+    let locked = 0;
+    let pixel = 0;
+    for (const g of allGlyphs) {
+      if (!g) continue;
+      if (g.locked) locked++;
+      if (isPixelOnlyGlyph(g)) pixel++;
+    }
+    return { lockedCount: locked, pixelOnlyCount: pixel };
+  }, [allGlyphs]);
+
+  const statusFilteredGlyphs = useMemo(() => {
+    if (statusFilter === 'all') return allGlyphs;
+    return allGlyphs.filter((g) => {
+      if (!g) return false;
+      if (statusFilter === 'modified') return Boolean(g.modified);
+      if (statusFilter === 'pixelOnly') return isPixelOnlyGlyph(g);
+      // 'unmodified'
+      return !g.modified && Array.isArray(g.contours) && g.contours.length > 0;
+    });
+  }, [allGlyphs, statusFilter]);
+
   const glyphList = useMemo(() => {
     if (!searchQuery.trim()) {
-      return showAllGlyphs ? allGlyphs : allGlyphs.slice(0, 80);
+      return showAllGlyphs ? statusFilteredGlyphs : statusFilteredGlyphs.slice(0, 80);
     }
 
     const q = searchQuery.toLowerCase().trim();
-    return allGlyphs.filter((g: GlyphData) => {
+    const qHex = q.replace(/^u\+/i, '');
+    return statusFilteredGlyphs.filter((g: GlyphData) => {
       return (
         g.char.toLowerCase().includes(q) ||
         g.name.toLowerCase().includes(q) ||
-        `u+${g.unicode.toString(16)}`.includes(q)
+        `u+${g.unicode.toString(16)}`.includes(q) ||
+        g.unicode.toString(16).toLowerCase().includes(qHex)
       );
     });
-  }, [allGlyphs, searchQuery, showAllGlyphs]);
+  }, [statusFilteredGlyphs, searchQuery, showAllGlyphs]);
 
   // Render raster pixel simulation canvas
   useEffect(() => {
     if (!isOpen) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const contoursToRender = enablePreview ? fittedGlyph.contours : currentGlyph.contours;
+    const contoursToRender = enablePreview ? fittedGlyph.contours : currentDisplayContours;
     renderRasterPreviewToCanvas(
       canvas,
       contoursToRender,
@@ -152,7 +244,7 @@ export function useGridFittingState({
     activeTab,
     mobilePreviewDisplay,
     fittedGlyph.contours,
-    currentGlyph.contours,
+    currentDisplayContours,
     selectedPpem,
     upm,
     renderingMode,
@@ -169,7 +261,7 @@ export function useGridFittingState({
       return;
     }
     if (!currentGlyph.contours || currentGlyph.contours.length === 0) {
-      const hasPixel = Boolean(currentGlyph.pixelData?.data?.some((p) => p === 1));
+      const hasPixel = isPixelOnlyGlyph(currentGlyph);
       onShowToast(
         hasPixel
           ? `「${currentGlyph.char}」はピクセルグリフのため、ベジェ輪郭のグリッド整列は不要です`
@@ -188,15 +280,28 @@ export function useGridFittingState({
       },
       updatedAt: Date.now(),
     }));
+    onMetricsChanged?.('palt');
     onShowToast(
       `「${currentGlyph.char}」のステムを ${selectedPpem}px グリッドに最適化整列しました`,
       'success'
     );
-  }, [currentGlyph, selectedPpem, upm, config, project.metadata, setProject, selectedUnicode, commitHistory, onShowToast]);
+  }, [
+    currentGlyph,
+    selectedPpem,
+    upm,
+    config,
+    project.metadata,
+    setProject,
+    selectedUnicode,
+    commitHistory,
+    onShowToast,
+    onMetricsChanged,
+  ]);
 
   const handleBatchApplyHinting = useCallback(() => {
     let updatedCount = 0;
     let skippedLockedCount = 0;
+    let skippedPixelCount = 0;
     const newGlyphs: Record<number, GlyphData> = { ...project.glyphs };
     const updatedUnicodes: number[] = [];
 
@@ -212,6 +317,8 @@ export function useGridFittingState({
         newGlyphs[uni] = applyGridFittingToGlyph(original, selectedPpem, upm, config, project.metadata);
         updatedUnicodes.push(uni);
         updatedCount++;
+      } else if (isPixelOnlyGlyph(original)) {
+        skippedPixelCount++;
       }
     }
 
@@ -219,13 +326,17 @@ export function useGridFittingState({
       onShowToast(
         skippedLockedCount > 0
           ? `対象となる未ロックの輪郭グリフがありません（ロック中 ${skippedLockedCount} 文字をスキップ）`
-          : '整列可能な輪郭を持つ文字がありません',
+          : skippedPixelCount > 0
+            ? `ピクセル専用文字 (${skippedPixelCount}文字) はグリッド整列の対象外です`
+            : '整列可能な輪郭を持つ文字がありません',
         'warning'
       );
       return;
     }
 
-    if (commitBatchHistory) {
+    if (commitAtomicBatch) {
+      commitAtomicBatch(updatedUnicodes, undefined, { label: 'grid-fitting-batch' });
+    } else if (commitBatchHistory) {
       commitBatchHistory(updatedUnicodes);
     } else {
       for (const uni of updatedUnicodes) {
@@ -238,14 +349,33 @@ export function useGridFittingState({
       glyphs: newGlyphs,
       updatedAt: Date.now(),
     }));
+    onMetricsChanged?.('palt');
 
-    const skippedNote =
-      skippedLockedCount > 0 ? `（ロック中の ${skippedLockedCount} 文字は保護のため除外）` : '';
+    const skippedNotes: string[] = [];
+    if (skippedLockedCount > 0) {
+      skippedNotes.push(`ロック中の ${skippedLockedCount} 文字は保護のため除外`);
+    }
+    if (skippedPixelCount > 0) {
+      skippedNotes.push(`ドット ${skippedPixelCount} 文字は維持`);
+    }
+    const skippedNote = skippedNotes.length > 0 ? `（${skippedNotes.join(' / ')}）` : '';
     onShowToast(
       `全 ${updatedCount} 文字のステムを ${selectedPpem}px グリッドに最適化整列しました${skippedNote}`,
       'success'
     );
-  }, [project.glyphs, project.metadata, selectedPpem, upm, config, setProject, commitBatchHistory, commitHistory, onShowToast]);
+  }, [
+    project.glyphs,
+    project.metadata,
+    selectedPpem,
+    upm,
+    config,
+    setProject,
+    commitAtomicBatch,
+    commitBatchHistory,
+    commitHistory,
+    onShowToast,
+    onMetricsChanged,
+  ]);
 
   const applyPreset = useCallback(
     (presetType: GridFittingPresetType) => {
@@ -309,7 +439,12 @@ export function useGridFittingState({
     setSearchQuery,
     showAllGlyphs,
     setShowAllGlyphs,
+    statusFilter,
+    setStatusFilter,
     totalGlyphCount,
+    filteredTotalCount: statusFilteredGlyphs.length,
+    lockedCount,
+    pixelOnlyCount,
     activeTab,
     setActiveTab,
     canvasRef,

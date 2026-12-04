@@ -30,6 +30,8 @@ interface SmallKanaSynthesisPanelProps {
   smallKanaPreviewPaths: { basePath: string; smallPath: string };
   smallKanaPreviewMeta?: SmallKanaPreviewMeta | null;
   unitsPerEm?: number;
+  overwriteCount?: number;
+  lockedCount?: number;
 }
 
 const SCOPE_OPTIONS: { id: KanaScope; label: string }[] = [
@@ -75,6 +77,8 @@ export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = (
   smallKanaPreviewPaths,
   smallKanaPreviewMeta,
   unitsPerEm = 1000,
+  overwriteCount = 0,
+  lockedCount = 0,
 }) => {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4">
@@ -105,15 +109,29 @@ export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = (
             </div>
           </div>
 
-          <label className={`flex items-center justify-between text-xs cursor-pointer pt-2 border-t ${themeClasses.border}`}>
-            <span className={themeClasses.textMuted}>作成済みの小書き文字を上書き</span>
-            <input
-              type="checkbox"
-              checked={smallOverwrite}
-              onChange={(e) => onChangeSmallOverwrite(e.target.checked)}
-              className="w-4 h-4 rounded text-emerald-600 accent-emerald-600 focus:ring-emerald-500"
-            />
-          </label>
+          <div className={`pt-2 border-t space-y-1 ${themeClasses.border}`}>
+            <label className="flex items-center justify-between text-xs cursor-pointer">
+              <span className={themeClasses.textMuted}>作成済みの小書き文字を上書き</span>
+              <input
+                type="checkbox"
+                checked={smallOverwrite}
+                onChange={(e) => onChangeSmallOverwrite(e.target.checked)}
+                className="w-4 h-4 rounded text-emerald-600 accent-emerald-600 focus:ring-emerald-500"
+              />
+            </label>
+            {(overwriteCount > 0 || lockedCount > 0) && (
+              <div className={`flex flex-wrap items-center gap-2 text-[10.5px] font-mono tabular-nums ${themeClasses.textMuted}`}>
+                {overwriteCount > 0 && (
+                  <span className="text-amber-600 dark:text-amber-300 font-semibold">
+                    上書き対象: {overwriteCount}字
+                  </span>
+                )}
+                {lockedCount > 0 && (
+                  <span>ロック保護スキップ: {lockedCount}字</span>
+                )}
+              </div>
+            )}
+          </div>
           </div>
         </ModalSection>
 

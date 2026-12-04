@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Download,
+  Save,
+  Sliders,
   Play,
   Undo2,
   Redo2,
@@ -60,6 +62,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   showGridDrawer,
   onToggleMetricsDrawer,
   showMetricsDrawer,
+  showSubToolbar = true,
+  onToggleSubToolbar,
   onToggleZenMode,
   isZenMode = false,
   onApplyHandwritingPreset,
@@ -188,6 +192,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       <div className="flex items-center gap-1 sm:gap-1.5 shrink min-w-0">
         <button
           onClick={onToggleGridDrawer}
+          aria-pressed={showGridDrawer}
           className={`hidden sm:inline-flex h-7 px-2 rounded-md items-center gap-1 text-xs font-bold shrink-0 border cursor-pointer ${
             showGridDrawer
               ? themeClasses.activeTool
@@ -230,6 +235,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             <button
               id="btn-header-lock-glyph"
               onClick={onToggleLockGlyph}
+              aria-pressed={isGlyphLocked}
               className={`h-8 sm:h-6 min-w-[32px] sm:min-w-0 px-1.5 rounded-md inline-flex items-center justify-center gap-1 border text-[10px] font-bold shrink-0 whitespace-nowrap cursor-pointer ${
                 isGlyphLocked
                   ? isLight
@@ -311,6 +317,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         <button
           id="btn-header-radicals"
           onClick={onToggleRadicals}
+          aria-pressed={showRadicals}
           className={`h-7 hidden sm:inline-flex px-2 rounded-md text-xs font-semibold items-center gap-1 border cursor-pointer shrink-0 ${
             showRadicals
               ? `${themeClasses.activeTool} font-bold`
@@ -323,7 +330,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         </button>
       </div>
 
-      {/* Right: Clean Tools Dropdown & Theme & Settings & TTF Export */}
+      {/* Right: Clean Tools Dropdown & Theme & Settings & Save & Export */}
       <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
         {/* JIS / 常用漢字 進捗メーター (Desktop & Tablet) */}
         <div className="hidden sm:flex items-center">
@@ -339,6 +346,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           <button
             id="btn-header-metrics"
             onClick={onToggleMetricsDrawer}
+            aria-pressed={Boolean(showMetricsDrawer)}
             className={`px-2 h-7 rounded-md text-xs font-bold hidden sm:inline-flex items-center gap-1 border cursor-pointer shrink-0 ${
               showMetricsDrawer
                 ? themeClasses.activeTool
@@ -348,6 +356,31 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           >
             <MoveHorizontal className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
             <span className="font-bold leading-none hidden lg:inline">メトリクス</span>
+          </button>
+        )}
+
+        {/* SubToolbar Visibility / Re-expand Toggle */}
+        {onToggleSubToolbar && (
+          <button
+            type="button"
+            id="btn-header-subtoolbar"
+            onClick={() => {
+              setShowToolsMenu(false);
+              setShowThemeMenu(false);
+              onToggleSubToolbar();
+            }}
+            aria-pressed={showSubToolbar}
+            className={`h-8 sm:h-7 min-w-[32px] sm:min-w-0 px-1.5 sm:px-2 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1 border cursor-pointer shrink-0 ${
+              showSubToolbar
+                ? `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
+                : themeClasses.activeTool
+            }`}
+            title={showSubToolbar ? 'ツール詳細（サブツールバー）を隠してキャンバスを広く使う' : 'ツール詳細（サブツールバー）を再展開する'}
+          >
+            <Sliders className="w-3.5 h-3.5 shrink-0" />
+            <span className={`${!showSubToolbar ? 'inline' : 'hidden xl:inline'} leading-none`}>
+              ツール詳細
+            </span>
           </button>
         )}
 
@@ -416,6 +449,23 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           menuRef={themeMenuRef}
           panelRef={themePanelRef}
         />
+
+        {/* Direct Save Project (.json) */}
+        <button
+          type="button"
+          id="btn-header-save-json"
+          onClick={() => {
+            setShowToolsMenu(false);
+            setShowThemeMenu(false);
+            handleSaveProjectJson();
+          }}
+          className={`h-8 sm:h-7 min-w-[32px] sm:min-w-0 px-2 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1 border shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
+          title="プロジェクトを手動保存 (.json)"
+          aria-label="プロジェクトを手動保存 (.json)"
+        >
+          <Save className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
+          <span className="hidden lg:inline leading-none whitespace-nowrap">保存</span>
+        </button>
 
         {/* Export Font Modal Prominent Trigger */}
         <button

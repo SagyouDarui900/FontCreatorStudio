@@ -4,16 +4,24 @@ import {
   Sparkles,
   CheckCircle2,
   Info,
+  ExternalLink,
+  Search,
 } from 'lucide-react';
 import { FontProject, GlyphData } from '../types';
 import {
   KERNING_PRESET_GROUPS,
   batchAdjustSidebearings,
   SidebearingBatchOptions,
+  SidebearingChangeDetail,
   calculateAutoKernOffset,
 } from '../utils/metricsHelper';
-import { contoursToSvgPath, normalizeGlyphContoursWinding } from '../utils/path';
-import { DEFAULT_UPM } from '../utils/font';
+import {
+  contoursToSvgPath,
+  normalizeGlyphContoursWinding,
+  getContoursBoundingBox,
+} from '../utils/path';
+import { DEFAULT_UPM, resolveCanvasMetrics } from '../utils/font';
+import { isGlyphCompleted, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import { parseKerningPairKey } from '../utils/font/validation';
 import {
   buildEffectiveKerningByCodePair,
@@ -46,8 +54,24 @@ interface KerningModalProps {
   commitHistory?: (targetUnicode?: number) => void;
   /** Batched history commit for sidebearing changes across multiple glyphs. */
   commitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
+  /** Atomic batched history commit across multiple glyphs with shared batchId. */
+  commitAtomicBatch?: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
   /** Commit project-level config history before kerning changes. */
   commitProjectHistory?: () => void;
+  /** Initial active tab when modal opens. */
+  initialTab?: 'kerning' | 'sidebearing';
+  /** Notify parent that metrics/palt derived data may be stale. */
+  onMetricsChanged?: (reason: string) => void;
+  /** Whether metrics changed elsewhere and palt recalculation is recommended. */
+  metricsStaleNotice?: boolean;
+  /** Open OpenType features modal (e.g. GPOS / palt). */
+  onOpenOpenTypeFeatures?: () => void;
+  /** Open Mojikumi studio modal to verify typesetting. */
+  onOpenMojikumiStudio?: () => void;
 }
 
 function safeCharFromCode(code: number | null): string {
@@ -99,11 +123,7 @@ function findPairKeyInMap(
 }
 
 function hasDrawableGlyph(glyph: GlyphData | null | undefined): boolean {
-  if (!glyph) return false;
-  return Boolean(
-    (glyph.contours && glyph.contours.some((c) => c.nodes && c.nodes.length > 0)) ||
-      (glyph.pixelData?.data && glyph.pixelData.data.some((v) => v === 1))
-  );
+  return isGlyphCompleted(glyph);
 }
 
 export const KerningModal: React.FC<KerningModalProps> = ({
@@ -117,7 +137,13 @@ export const KerningModal: React.FC<KerningModalProps> = ({
   theme,
   commitHistory,
   commitBatchHistory,
+  commitAtomicBatch,
   commitProjectHistory,
+  initialTab,
+  onMetricsChanged,
+  metricsStaleNotice,
+  onOpenOpenTypeFeatures,
+  onOpenMojikumiStudio,
 }) => {
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
@@ -126,7 +152,19 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       ? project.metadata.unitsPerEm
       : DEFAULT_UPM;
   const emScale = upm / 1000;
-  const [activeTab, setActiveTab] = useState<'kerning' | 'sidebearing'>('kerning');
+  const resolvedMetrics = useMemo(
+    () => resolveCanvasMetrics(project.metadata, upm),
+    [project.metadata, upm]
+  );
+  const pixelOptions = useMemo(
+    () => ({
+      ascender: project.metadata?.ascender,
+      descender: project.metadata?.descender,
+      pixelFontSettings: project.pixelFontSettings,
+    }),
+    [project.metadata?.ascender, project.metadata?.descender, project.pixelFontSettings]
+  );
+  const [activeTab, setActiveTab] = useState<'kerning' | 'sidebearing'>(initialTab || 'kerning');
 
   // Unified updater function supporting both prop styles
   const updateProject = useMemo(() => {
@@ -160,14 +198,23 @@ export const KerningModal: React.FC<KerningModalProps> = ({
   const [customValue, setCustomValue] = useState<number>(-100);
   const [sampleText, setSampleText] = useState<string>('「こんにちは」AVANT-GARDE 110番');
   const [autoKernOverwrite, setAutoKernOverwrite] = useState<boolean>(false);
+  const [pairSearchQuery, setPairSearchQuery] = useState<string>('');
+  const [sbLastSummary, setSbLastSummary] = useState<SidebearingChangeDetail[]>([]);
 
   // Fullscreen & Clear confirmation state
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isConfirmingClearAll, setIsConfirmingClearAll] = useState<boolean>(false);
 
-  // Drag-session ref so dragging the slider pushes ONE undo entry instead of every frame
+  // Drag-session ref so dragging the slider or glyph preview pushes ONE undo entry instead of every frame
   const hasCommittedSliderHistoryRef = useRef<boolean>(false);
   const wasOpenRef = useRef<boolean>(false);
+  const pairCompareSvgRef = useRef<SVGSVGElement | null>(null);
+  const dragKernSessionRef = useRef<{
+    startClientX: number;
+    startKern: number;
+    vbWidth: number;
+    svgPixelWidth: number;
+  } | null>(null);
 
   const isTopModal = useIsTopModal();
 
@@ -193,16 +240,24 @@ export const KerningModal: React.FC<KerningModalProps> = ({
   // Select first registered pair (if any) when opening modal so we don't land on phantom '「,「'
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
+      if (initialTab) {
+        setActiveTab(initialTab);
+      }
       const keys = Object.keys(kerningPairs);
       if (keys.length > 0 && !(selectedPairKey in kerningPairs)) {
         setSelectedPairKey(keys[0]);
       } else if (keys.length === 0) {
-        // Pick first preset whose characters both exist, else keep current
+        // Pick first preset whose characters both have drawable glyphs, else keep current
         for (const group of KERNING_PRESET_GROUPS) {
           const available = group.pairs.find((p) => {
             const lc = p.left.codePointAt(0);
             const rc = p.right.codePointAt(0);
-            return Boolean(lc && rc && project.glyphs[lc] && project.glyphs[rc]);
+            return Boolean(
+              lc &&
+                rc &&
+                isGlyphCompleted(project.glyphs[lc]) &&
+                isGlyphCompleted(project.glyphs[rc])
+            );
           });
           if (available) {
             setSelectedPairKey(formatKerningPairKey(available.left, available.right));
@@ -213,7 +268,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       setSbTargetAdvance(upm);
     }
     wasOpenRef.current = isOpen;
-  }, [isOpen, upm, kerningPairs, selectedPairKey, project.glyphs]);
+  }, [isOpen, upm, kerningPairs, selectedPairKey, project.glyphs, initialTab]);
 
   // Keyboard shortcut listener: Escape and F
   useEffect(() => {
@@ -272,13 +327,19 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     [kerningPairs, project.openTypeFeatures]
   );
 
-  // Selected pair character glyphs
+  // Selected pair character glyphs (supports vector + pixel-only glyphs)
   const pairGlyphs = useMemo(() => {
     const { left, right } = parseKerningPairKey(selectedPairKey);
     const leftChar = safeCharFromCode(left);
     const rightChar = safeCharFromCode(right);
     const leftGlyph = left ? project.glyphs[left] : null;
     const rightGlyph = right ? project.glyphs[right] : null;
+    const leftContours = leftGlyph
+      ? resolveGlyphContoursForTools(leftGlyph, project.metadata, project.pixelFontSettings)
+      : [];
+    const rightContours = rightGlyph
+      ? resolveGlyphContoursForTools(rightGlyph, project.metadata, project.pixelFontSettings)
+      : [];
 
     return {
       leftCode: left,
@@ -287,10 +348,12 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       rightChar,
       leftGlyph,
       rightGlyph,
+      leftContours,
+      rightContours,
       leftDrawable: hasDrawableGlyph(leftGlyph),
       rightDrawable: hasDrawableGlyph(rightGlyph),
     };
-  }, [selectedPairKey, project.glyphs]);
+  }, [selectedPairKey, project.glyphs, project.metadata, project.pixelFontSettings]);
 
   const matchedRegisteredKey = useMemo(() => {
     if (!pairGlyphs.leftCode || !pairGlyphs.rightCode) return null;
@@ -353,12 +416,93 @@ export const KerningModal: React.FC<KerningModalProps> = ({
   const [sbOffsetDelta, setSbOffsetDelta] = useState<number>(0);
   const [sbPreviewChar, setSbPreviewChar] = useState<string>('あ');
 
-  // Preview Glyph for Sidebearings
+  // Preview Glyph for Sidebearings (supports vector + pixel-only glyphs)
   const sbPreviewGlyph = useMemo(() => {
     const code = sbPreviewChar.codePointAt(0);
     if (!code) return null;
     return project.glyphs[code] || null;
   }, [sbPreviewChar, project.glyphs]);
+
+  const sbPreviewContours = useMemo(() => {
+    if (!sbPreviewGlyph) return [];
+    return resolveGlyphContoursForTools(
+      sbPreviewGlyph,
+      project.metadata,
+      project.pixelFontSettings
+    );
+  }, [sbPreviewGlyph, project.metadata, project.pixelFontSettings]);
+
+  const pairComparisonLayout = useMemo(() => {
+    const leftAdvance =
+      pairGlyphs.leftGlyph?.advanceWidth && pairGlyphs.leftGlyph.advanceWidth > 0
+        ? pairGlyphs.leftGlyph.advanceWidth
+        : upm;
+    const rightAdvance =
+      pairGlyphs.rightGlyph?.advanceWidth && pairGlyphs.rightGlyph.advanceWidth > 0
+        ? pairGlyphs.rightGlyph.advanceWidth
+        : upm;
+    const rightBaseX = leftAdvance;
+    const rightKernX = leftAdvance + currentPairValue;
+
+    let minX = 0;
+    let minY = 0;
+    let maxX = Math.max(leftAdvance + rightAdvance, rightKernX + rightAdvance, upm * 2);
+    let maxY = upm;
+
+    if (pairGlyphs.leftContours.length > 0) {
+      const lb = getContoursBoundingBox(pairGlyphs.leftContours);
+      minX = Math.min(minX, lb.minX);
+      minY = Math.min(minY, lb.minY);
+      maxX = Math.max(maxX, lb.maxX);
+      maxY = Math.max(maxY, lb.maxY);
+    }
+    if (pairGlyphs.rightContours.length > 0) {
+      const rb = getContoursBoundingBox(pairGlyphs.rightContours);
+      const minShift = Math.min(rightBaseX, rightKernX);
+      const maxShift = Math.max(rightBaseX, rightKernX);
+      minX = Math.min(minX, rb.minX + minShift);
+      minY = Math.min(minY, rb.minY);
+      maxX = Math.max(maxX, rb.maxX + maxShift);
+      maxY = Math.max(maxY, rb.maxY);
+    }
+
+    const padX = Math.round(upm * 0.06);
+    const padY = Math.round(upm * 0.06);
+    const vbX = Math.floor(minX - padX);
+    const vbY = Math.floor(minY - padY);
+    const vbWidth = Math.max(upm, Math.ceil(maxX - minX + padX * 2));
+    const vbHeight = Math.max(upm, Math.ceil(maxY - minY + padY * 2));
+
+    return {
+      leftAdvance,
+      rightBaseX,
+      rightKernX,
+      vbX,
+      vbY,
+      vbWidth,
+      vbHeight,
+      viewBox: `${vbX} ${vbY} ${vbWidth} ${vbHeight}`,
+    };
+  }, [pairGlyphs, upm, currentPairValue]);
+
+  const filteredRegisteredPairs = useMemo(() => {
+    const entries = Object.entries(kerningPairs);
+    const q = pairSearchQuery.trim().toLowerCase();
+    if (!q) return entries;
+    const normalizedHex = q.replace(/^u\+/i, '');
+    return entries.filter(([pairKey]) => {
+      const display = formatPairKeyDisplay(pairKey).toLowerCase();
+      const { left, right } = parseKerningPairKey(pairKey);
+      const leftHex = left ? left.toString(16).toLowerCase() : '';
+      const rightHex = right ? right.toString(16).toLowerCase() : '';
+      return (
+        display.includes(q) ||
+        pairKey.toLowerCase().includes(q) ||
+        leftHex.includes(normalizedHex) ||
+        rightHex.includes(normalizedHex)
+      );
+    });
+  }, [kerningPairs, pairSearchQuery]);
 
   if (!isOpen) return null;
 
@@ -426,6 +570,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     if (targetKey !== selectedPairKey) {
       setSelectedPairKey(targetKey);
     }
+    onMetricsChanged?.('kerning');
   };
 
   // Add custom kerning pair
@@ -438,7 +583,12 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     }
     const leftCode = leftChar.codePointAt(0);
     const rightCode = rightChar.codePointAt(0);
-    if (!leftCode || !rightCode || !project.glyphs[leftCode] || !project.glyphs[rightCode]) {
+    if (
+      !leftCode ||
+      !rightCode ||
+      !isGlyphCompleted(project.glyphs[leftCode]) ||
+      !isGlyphCompleted(project.glyphs[rightCode])
+    ) {
       notify('対象の文字がまだ作図されていないため、ペアを追加できません', 'warning');
       return;
     }
@@ -470,6 +620,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
         updatedAt: Date.now(),
       };
     });
+    onMetricsChanged?.('kerning');
     setSelectedPairKey(pairKey);
     setCustomLeft('');
     setCustomRight('');
@@ -506,6 +657,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
         updatedAt: Date.now(),
       };
     });
+    onMetricsChanged?.('kerning');
     notify(`ペア「${formatPairKeyDisplay(key)}」のカーニング設定を解除しました`, 'info');
   };
 
@@ -514,7 +666,12 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     const existingPairs = group.pairs.filter((p) => {
       const leftCode = p.left.codePointAt(0);
       const rightCode = p.right.codePointAt(0);
-      return Boolean(leftCode && rightCode && project.glyphs[leftCode] && project.glyphs[rightCode]);
+      return Boolean(
+        leftCode &&
+          rightCode &&
+          isGlyphCompleted(project.glyphs[leftCode]) &&
+          isGlyphCompleted(project.glyphs[rightCode])
+      );
     });
     const skippedCount = group.pairs.length - existingPairs.length;
     if (existingPairs.length === 0) {
@@ -555,6 +712,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
         updatedAt: Date.now(),
       };
     });
+    onMetricsChanged?.('kerning');
     notify(
       skippedCount > 0
         ? `プリセット「${group.name}」(${existingPairs.length}ペア) を一括登録しました（作図されていない文字の${skippedCount}ペアを除外）`
@@ -565,7 +723,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
 
   // FontForge AutoKern algorithm execution across preset + existing registered pairs
   const handleAutoKernAllPairs = () => {
-    const glyphEntries = Object.values(project.glyphs || {});
+    const glyphEntries = Object.values(project.glyphs || {}).filter((g) => isGlyphCompleted(g));
     if (glyphEntries.length < 2) {
       notify('オートカーニングを実行するには最低2文字以上の作図が必要です', 'warning');
       return;
@@ -616,7 +774,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       const rightGlyph = project.glyphs[cand.rightCode];
       if (!leftGlyph || !rightGlyph) continue;
 
-      const offset = calculateAutoKernOffset(leftGlyph, rightGlyph, undefined, upm);
+      const offset = calculateAutoKernOffset(leftGlyph, rightGlyph, undefined, upm, pixelOptions);
       if (offset !== 0) {
         nextKerning[cand.preferredKey] = offset;
         writtenValues.set(codePairKey(cand.leftCode, cand.rightCode), offset);
@@ -654,6 +812,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
         updatedAt: Date.now(),
       };
     });
+    onMetricsChanged?.('kerning');
 
     notify(
       skippedExistingCount > 0
@@ -665,9 +824,8 @@ export const KerningModal: React.FC<KerningModalProps> = ({
 
   // Execute Batch Sidebearings
   const handleExecuteSidebearingBatch = () => {
-    const { updatedGlyphs, modifiedCount, lockedSkippedCount } = batchAdjustSidebearings(
-      project.glyphs,
-      {
+    const { updatedGlyphs, modifiedCount, lockedSkippedCount, changedDetails } =
+      batchAdjustSidebearings(project.glyphs, {
         scope: sbScope,
         mode: sbMode,
         lsb: sbLsb,
@@ -675,8 +833,8 @@ export const KerningModal: React.FC<KerningModalProps> = ({
         targetAdvance: sbTargetAdvance,
         offsetDelta: sbOffsetDelta,
         unitsPerEm: upm,
-      }
-    );
+        pixelOptions,
+      });
 
     if (modifiedCount === 0) {
       if (lockedSkippedCount > 0) {
@@ -700,7 +858,9 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       }
     }
 
-    if (commitBatchHistory) {
+    if (commitAtomicBatch) {
+      commitAtomicBatch(changedUnicodes, undefined, { label: 'sidebearing-batch' });
+    } else if (commitBatchHistory) {
       commitBatchHistory(changedUnicodes);
     } else {
       for (const unicode of changedUnicodes) {
@@ -713,9 +873,50 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       glyphs: updatedGlyphs,
       updatedAt: Date.now(),
     }));
+    setSbLastSummary(changedDetails);
+    onMetricsChanged?.('palt');
 
     const lockedNote = lockedSkippedCount > 0 ? `（ロック保護 ${lockedSkippedCount}件除外）` : '';
     notify(`${modifiedCount} 文字の余白・送り幅を一括調整しました！${lockedNote}`, 'success');
+  };
+
+  const handleRightGlyphPointerDown = (e: React.PointerEvent<SVGGElement>) => {
+    if (!canAdjustSelectedPair) return;
+    const svgEl = pairCompareSvgRef.current;
+    if (!svgEl) return;
+    e.preventDefault();
+    const rect = svgEl.getBoundingClientRect();
+    if (rect.width <= 0) return;
+
+    beginSliderHistorySession();
+    dragKernSessionRef.current = {
+      startClientX: e.clientX,
+      startKern: currentPairValue,
+      vbWidth: pairComparisonLayout.vbWidth,
+      svgPixelWidth: rect.width,
+    };
+
+    const handleMove = (moveEvt: PointerEvent) => {
+      const sess = dragKernSessionRef.current;
+      if (!sess) return;
+      const dxPx = moveEvt.clientX - sess.startClientX;
+      const dxUnits = (dxPx / sess.svgPixelWidth) * sess.vbWidth;
+      const minBound = Math.round(kernSliderMin * 2);
+      const maxBound = Math.round(kernSliderMax * 2);
+      const nextKern = Math.max(minBound, Math.min(maxBound, Math.round(sess.startKern + dxUnits)));
+      handleUpdateKerningValue(nextKern);
+    };
+
+    const handleUp = () => {
+      dragKernSessionRef.current = null;
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
   };
 
   // Precompute sample sentence SVG layout cleanly
@@ -725,6 +926,9 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     const items = chars.map((ch, idx) => {
       const code = ch.codePointAt(0);
       const glyph = code ? project.glyphs[code] : null;
+      const contours = glyph
+        ? resolveGlyphContoursForTools(glyph, project.metadata, project.pixelFontSettings)
+        : [];
       const currentAdvance = glyph?.advanceWidth && glyph.advanceWidth > 0 ? glyph.advanceWidth : upm;
 
       let kernOffset = 0;
@@ -737,7 +941,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
 
       const x = cursorX;
       cursorX += currentAdvance + kernOffset;
-      return { ch, idx, glyph, currentAdvance, x };
+      return { ch, idx, glyph, contours, currentAdvance, x };
     });
     const totalWidth = Math.max(upm * 2, cursorX + Math.round(80 * emScale));
     return { items, totalWidth };
@@ -769,7 +973,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       themeClasses={themeClasses}
       footer={footer}
     >
-      {/* Tabs */}
+      {/* Tabs & Cross-tool Quick Bar */}
       <div className="sticky top-0 z-10 -mx-3.5 -mt-3.5 sm:-mx-4 sm:-mt-4 mb-3.5 sm:mb-4">
         <ModalTabs
           tabs={[
@@ -791,6 +995,41 @@ export const KerningModal: React.FC<KerningModalProps> = ({
           themeClasses={themeClasses}
           ariaLabel="カーニング調整のタブ"
         />
+        {(metricsStaleNotice || onOpenOpenTypeFeatures || onOpenMojikumiStudio) && (
+          <div
+            className={`px-3.5 sm:px-4 py-1.5 border-b flex flex-wrap items-center justify-between gap-2 text-[11px] ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+          >
+            <span className={metricsStaleNotice ? 'font-bold text-amber-600 dark:text-amber-400' : themeClasses.textMuted}>
+              {metricsStaleNotice
+                ? 'メトリクスが更新されています。OpenType の palt / vpal 再計算をおすすめします。'
+                : 'GPOS カーニング書き出しや組版確認へ直接移動できます。'}
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onOpenOpenTypeFeatures && (
+                <button
+                  type="button"
+                  onClick={onOpenOpenTypeFeatures}
+                  className={`px-2 py-1 rounded-md border text-[10px] font-bold flex items-center gap-1 cursor-pointer ${
+                    metricsStaleNotice ? themeClasses.accentBtn : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
+                  }`}
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>OpenType設定 (GPOS/palt)</span>
+                </button>
+              )}
+              {onOpenMojikumiStudio && (
+                <button
+                  type="button"
+                  onClick={onOpenMojikumiStudio}
+                  className={`px-2 py-1 rounded-md border text-[10px] font-bold flex items-center gap-1 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>文字組みで確認</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {activeTab === 'kerning' ? (
@@ -937,6 +1176,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                               updatedAt: Date.now(),
                             };
                           });
+                          onMetricsChanged?.('kerning');
                           setIsConfirmingClearAll(false);
                           notify('登録済みのカーニングをすべて削除しました', 'info');
                         }}
@@ -962,13 +1202,30 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                     </button>
                   ))}
               </div>
+              {Object.keys(kerningPairs).length > 0 && (
+                <div className="relative mb-2">
+                  <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${themeClasses.textMuted}`} />
+                  <input
+                    type="search"
+                    value={pairSearchQuery}
+                    onChange={(e) => setPairSearchQuery(e.target.value)}
+                    placeholder="登録ペアを検索（文字 / U+）"
+                    aria-label="登録済みカーニングペアを検索"
+                    className={`w-full pl-8 pr-2.5 py-1 rounded-md border text-[11px] outline-hidden ${themeClasses.cardBg} ${themeClasses.border}`}
+                  />
+                </div>
+              )}
               <div className="flex-1 overflow-y-auto max-h-56 flex flex-col gap-1 pr-1">
                 {Object.entries(kerningPairs).length === 0 ? (
                   <div className={`text-center p-6 text-xs ${themeClasses.textMuted}`}>
                     上のプリセットから一括登録するか、自由な文字ペアを追加してください
                   </div>
+                ) : filteredRegisteredPairs.length === 0 ? (
+                  <div className={`text-center p-4 text-xs ${themeClasses.textMuted}`}>
+                    検索条件に一致するペアがありません
+                  </div>
                 ) : (
-                  Object.entries(kerningPairs).map(([pairKey, val]) => {
+                  filteredRegisteredPairs.map(([pairKey, val]) => {
                     const isActive =
                       selectedPairKey === pairKey || matchedRegisteredKey === pairKey;
                     return (
@@ -985,7 +1242,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                           {formatPairKeyDisplay(pairKey)}
                         </span>
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-xs">
+                          <span className="font-mono font-bold text-xs tabular-nums">
                             {Number(val) > 0 ? `+${val}` : `${val}`}
                           </span>
                           <button
@@ -1098,9 +1355,11 @@ export const KerningModal: React.FC<KerningModalProps> = ({
 
                 {/* Visual Pair Comparison */}
                 <div className="flex flex-col gap-2">
-                  <span className={`text-[11px] font-bold ${themeClasses.textMuted}`}>
-                    字間比較プレビュー（上: カーニングなし / 下: カーニング適用後）:
-                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`text-[11px] font-bold ${themeClasses.textMuted}`}>
+                      字間比較プレビュー（上: カーニングなし / 下: 適用後・右文字を左右ドラッグ可）:
+                    </span>
+                  </div>
 
                   {/* Compare Container */}
                   <div
@@ -1110,19 +1369,40 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                     <div
                       className={`flex items-center gap-3 border-b pb-2 min-w-0 ${themeClasses.border}`}
                     >
-                      <span className={`text-[10px] w-16 shrink-0 ${themeClasses.textMuted}`}>
+                      <span className={`text-[10px] w-16 shrink-0 tabular-nums ${themeClasses.textMuted}`}>
                         通常(±0)
                       </span>
-                      <div className="h-16 min-w-0 flex-1 flex items-center relative overflow-hidden sm:overflow-visible">
+                      <div className="h-16 min-w-0 flex-1 flex items-center relative overflow-hidden">
                         <svg
-                          viewBox={`0 0 ${upm * 2} ${upm}`}
-                          className="w-full max-w-[240px] sm:w-auto h-16 overflow-visible"
+                          viewBox={pairComparisonLayout.viewBox}
+                          className="w-full h-16"
+                          preserveAspectRatio="xMinYMid meet"
                         >
+                          <line
+                            x1={pairComparisonLayout.vbX}
+                            y1={resolvedMetrics.baselineY}
+                            x2={pairComparisonLayout.vbX + pairComparisonLayout.vbWidth}
+                            y2={resolvedMetrics.baselineY}
+                            stroke="#f87171"
+                            strokeWidth={2 * emScale}
+                            strokeDasharray={`${6 * emScale} ${6 * emScale}`}
+                            opacity={0.55}
+                          />
+                          <line
+                            x1={pairComparisonLayout.leftAdvance}
+                            y1={pairComparisonLayout.vbY}
+                            x2={pairComparisonLayout.leftAdvance}
+                            y2={pairComparisonLayout.vbY + pairComparisonLayout.vbHeight}
+                            stroke="#06b6d4"
+                            strokeWidth={2 * emScale}
+                            strokeDasharray={`${4 * emScale} ${4 * emScale}`}
+                            opacity={0.65}
+                          />
                           {/* Left Glyph */}
-                          {pairGlyphs.leftGlyph && (
+                          {pairGlyphs.leftContours.length > 0 && (
                             <path
                               d={contoursToSvgPath(
-                                normalizeGlyphContoursWinding(pairGlyphs.leftGlyph.contours || [])
+                                normalizeGlyphContoursWinding(pairGlyphs.leftContours)
                               )}
                               fill={isLight ? '#57534e' : '#6ee7b7'}
                               fillRule="nonzero"
@@ -1130,15 +1410,11 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                             />
                           )}
                           {/* Right Glyph shifted by regular advance */}
-                          {pairGlyphs.rightGlyph && (
-                            <g
-                              transform={`translate(${
-                                pairGlyphs.leftGlyph?.advanceWidth || upm
-                              }, 0)`}
-                            >
+                          {pairGlyphs.rightContours.length > 0 && (
+                            <g transform={`translate(${pairComparisonLayout.rightBaseX}, 0)`}>
                               <path
                                 d={contoursToSvgPath(
-                                  normalizeGlyphContoursWinding(pairGlyphs.rightGlyph.contours || [])
+                                  normalizeGlyphContoursWinding(pairGlyphs.rightContours)
                                 )}
                                 fill={isLight ? '#57534e' : '#6ee7b7'}
                                 fillRule="nonzero"
@@ -1152,34 +1428,56 @@ export const KerningModal: React.FC<KerningModalProps> = ({
 
                     {/* Row 2: With Kerning */}
                     <div className="flex items-center gap-3 pt-1 min-w-0">
-                      <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 w-16 shrink-0">
+                      <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 w-16 shrink-0 tabular-nums">
                         {currentPairValue > 0 ? `+${currentPairValue}` : currentPairValue} 適用
                       </span>
-                      <div className="h-16 min-w-0 flex-1 flex items-center relative overflow-hidden sm:overflow-visible">
+                      <div className="h-16 min-w-0 flex-1 flex items-center relative overflow-hidden">
                         <svg
-                          viewBox={`0 0 ${upm * 2} ${upm}`}
-                          className="w-full max-w-[240px] sm:w-auto h-16 overflow-visible"
+                          ref={pairCompareSvgRef}
+                          viewBox={pairComparisonLayout.viewBox}
+                          className="w-full h-16 select-none"
+                          preserveAspectRatio="xMinYMid meet"
                         >
+                          <line
+                            x1={pairComparisonLayout.vbX}
+                            y1={resolvedMetrics.baselineY}
+                            x2={pairComparisonLayout.vbX + pairComparisonLayout.vbWidth}
+                            y2={resolvedMetrics.baselineY}
+                            stroke="#f87171"
+                            strokeWidth={2 * emScale}
+                            strokeDasharray={`${6 * emScale} ${6 * emScale}`}
+                            opacity={0.6}
+                          />
+                          <line
+                            x1={pairComparisonLayout.leftAdvance}
+                            y1={pairComparisonLayout.vbY}
+                            x2={pairComparisonLayout.leftAdvance}
+                            y2={pairComparisonLayout.vbY + pairComparisonLayout.vbHeight}
+                            stroke="#06b6d4"
+                            strokeWidth={2 * emScale}
+                            strokeDasharray={`${4 * emScale} ${4 * emScale}`}
+                            opacity={0.65}
+                          />
                           {/* Left Glyph */}
-                          {pairGlyphs.leftGlyph && (
+                          {pairGlyphs.leftContours.length > 0 && (
                             <path
                               d={contoursToSvgPath(
-                                normalizeGlyphContoursWinding(pairGlyphs.leftGlyph.contours || [])
+                                normalizeGlyphContoursWinding(pairGlyphs.leftContours)
                               )}
                               fill={isLight ? '#1c1917' : '#34d399'}
                               fillRule="nonzero"
                             />
                           )}
-                          {/* Right Glyph shifted by regular advance + kerning offset */}
-                          {pairGlyphs.rightGlyph && (
+                          {/* Right Glyph shifted by regular advance + kerning offset (draggable) */}
+                          {pairGlyphs.rightContours.length > 0 && (
                             <g
-                              transform={`translate(${
-                                (pairGlyphs.leftGlyph?.advanceWidth || upm) + currentPairValue
-                              }, 0)`}
+                              transform={`translate(${pairComparisonLayout.rightKernX}, 0)`}
+                              onPointerDown={handleRightGlyphPointerDown}
+                              className={canAdjustSelectedPair ? 'cursor-ew-resize' : undefined}
                             >
                               <path
                                 d={contoursToSvgPath(
-                                  normalizeGlyphContoursWinding(pairGlyphs.rightGlyph.contours || [])
+                                  normalizeGlyphContoursWinding(pairGlyphs.rightContours)
                                 )}
                                 fill={isLight ? '#1c1917' : '#34d399'}
                                 fillRule="nonzero"
@@ -1216,7 +1514,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
 
                 {/* Render Sample Canvas */}
                 <div
-                  className={`p-4 rounded border min-h-20 flex items-center overflow-x-auto shadow-inner ${themeClasses.cardBg} ${themeClasses.border}`}
+                  className={`p-4 rounded border min-h-20 flex items-center overflow-x-auto ${themeClasses.cardBg} ${themeClasses.border}`}
                 >
                   <div className="flex items-center h-20 shrink-0">
                     <svg
@@ -1226,8 +1524,18 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                         width: `${Math.max(240, Math.round((sampleLayout.totalWidth / upm) * 72))}px`,
                       }}
                     >
-                      {sampleLayout.items.map(({ idx, glyph, currentAdvance, x }) => {
-                        if (!glyph || !glyph.contours || glyph.contours.length === 0) {
+                      <line
+                        x1={0}
+                        y1={resolvedMetrics.baselineY}
+                        x2={sampleLayout.totalWidth}
+                        y2={resolvedMetrics.baselineY}
+                        stroke="#f87171"
+                        strokeWidth={2 * emScale}
+                        strokeDasharray={`${6 * emScale} ${6 * emScale}`}
+                        opacity={0.45}
+                      />
+                      {sampleLayout.items.map(({ idx, contours, currentAdvance, x }) => {
+                        if (!contours || contours.length === 0) {
                           return (
                             <g key={idx} transform={`translate(${x}, 0)`}>
                               <rect
@@ -1246,7 +1554,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                         return (
                           <g key={idx} transform={`translate(${x}, 0)`}>
                             <path
-                              d={contoursToSvgPath(normalizeGlyphContoursWinding(glyph.contours))}
+                              d={contoursToSvgPath(normalizeGlyphContoursWinding(contours))}
                               fill={isLight ? '#1c1917' : '#34d399'}
                               fillRule="nonzero"
                             />
@@ -1494,7 +1802,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
             >
               <div className="flex flex-col items-center">
                 <div
-                  className={`w-full max-w-[320px] sm:max-w-[256px] aspect-square relative rounded-lg border flex items-center justify-center overflow-hidden shadow-inner ${themeClasses.cardBg} ${themeClasses.border}`}
+                  className={`w-full max-w-[320px] sm:max-w-[256px] aspect-square relative rounded-lg border flex items-center justify-center overflow-hidden ${themeClasses.cardBg} ${themeClasses.border}`}
                 >
                   {/* Visual Sidebearing Margins */}
                   <div className="absolute inset-0 pointer-events-none opacity-20">
@@ -1502,8 +1810,19 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                     <div className="absolute top-1/2 left-0 right-0 h-px border-b border-dashed border-current" />
                   </div>
 
-                  {sbPreviewGlyph && sbPreviewGlyph.contours && sbPreviewGlyph.contours.length > 0 ? (
+                  {sbPreviewGlyph && sbPreviewContours.length > 0 ? (
                     <svg viewBox={`0 0 ${upm} ${upm}`} className="w-full h-full">
+                      {/* Baseline guideline */}
+                      <line
+                        x1={0}
+                        y1={resolvedMetrics.baselineY}
+                        x2={upm}
+                        y2={resolvedMetrics.baselineY}
+                        stroke="#f87171"
+                        strokeWidth={2 * emScale}
+                        strokeDasharray={`${4 * emScale} ${4 * emScale}`}
+                        opacity={0.65}
+                      />
                       {/* LSB guideline */}
                       <line
                         x1={sbPreviewGlyph.lsb ?? Math.round(upm * 0.05)}
@@ -1526,7 +1845,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                       />
                       {/* Glyph Contours */}
                       <path
-                        d={contoursToSvgPath(normalizeGlyphContoursWinding(sbPreviewGlyph.contours))}
+                        d={contoursToSvgPath(normalizeGlyphContoursWinding(sbPreviewContours))}
                         fill={isLight ? '#1c1917' : '#34d399'}
                         fillRule="nonzero"
                       />
@@ -1542,7 +1861,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                   className={`mt-2 text-[10px] text-center flex items-center gap-1 ${themeClasses.textMuted}`}
                 >
                   <Info className={`w-3 h-3 shrink-0 ${themeClasses.accentText}`} />
-                  <span>緑破線: 左余白(LSB) / 赤破線: 送り幅境界</span>
+                  <span>緑破線: LSB / 赤破線: 送り幅・ベースライン</span>
                 </div>
               </div>
             </ModalSection>
@@ -1556,6 +1875,32 @@ export const KerningModal: React.FC<KerningModalProps> = ({
               <CheckCircle2 className="w-4 h-4" />
               <span>選択カテゴリのサイドベアリングを一括調整</span>
             </button>
+
+            {sbLastSummary.length > 0 && (
+              <div
+                className={`p-2.5 rounded-xl border text-[11px] space-y-1.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+              >
+                <div className="flex items-center justify-between font-bold">
+                  <span>直近の変更サマリー</span>
+                  <span className="font-mono tabular-nums">{sbLastSummary.length}文字</span>
+                </div>
+                <div className="max-h-28 overflow-y-auto space-y-1 font-mono text-[10px] tabular-nums">
+                  {sbLastSummary.slice(0, 8).map((item) => (
+                    <div key={item.unicode} className="flex items-center justify-between gap-2">
+                      <span className="font-sans font-bold">{item.char}</span>
+                      <span className={themeClasses.textMuted}>
+                        LSB {item.prevLsb}→{item.newLsb} / 幅 {item.prevAdvance}→{item.newAdvance}
+                      </span>
+                    </div>
+                  ))}
+                  {sbLastSummary.length > 8 && (
+                    <div className={`text-right ${themeClasses.textMuted}`}>
+                      …他 {sbLastSummary.length - 8} 文字
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

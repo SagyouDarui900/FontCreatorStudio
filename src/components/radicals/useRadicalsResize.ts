@@ -3,9 +3,6 @@ import { STORAGE_KEYS, getStorageItem, setStorageItem } from '../../utils/storag
 import { RadicalsDensity } from './types';
 
 const getDefaultRadicalsWidth = () => {
-  if (typeof window !== 'undefined' && window.innerWidth >= 1280) {
-    return 352;
-  }
   return 320;
 };
 

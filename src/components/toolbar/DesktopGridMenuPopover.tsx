@@ -62,7 +62,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
       }}
       className={`fixed inset-x-3 max-w-xs mx-auto sm:inset-x-auto sm:bottom-auto sm:fixed ${
         anchorLeft === undefined && anchorRight === undefined ? 'sm:left-13 md:left-14' : ''
-      } sm:w-72 z-50 p-3 pb-6 rounded-xl border shadow-2xl overflow-y-auto overscroll-contain touch-pan-y ${themeClasses.cardBg}`}
+      } sm:w-72 z-50 p-3 pb-6 rounded-xl border overflow-y-auto overscroll-contain touch-pan-y ${themeClasses.cardBg}`}
     >
       <div className={`flex items-center justify-between pb-2 mb-2.5 border-b ${themeClasses.border}`}>
         <div className="flex items-center gap-1.5 font-bold text-xs text-emerald-700 dark:text-emerald-400">
@@ -91,6 +91,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
               <button
                 key={preset.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() =>
                   setGridSettings((prev) => ({
                     ...prev,
@@ -118,6 +119,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
       <div className="grid grid-cols-2 gap-1.5 mb-3">
         <button
           type="button"
+          aria-pressed={Boolean(gridSettings.showGrid)}
           onClick={() => setGridSettings((s) => ({ ...s, showGrid: !s.showGrid }))}
           className={`p-1.5 rounded-lg border text-xs font-bold flex items-center justify-between cursor-pointer ${
             gridSettings.showGrid
@@ -130,6 +132,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
         </button>
         <button
           type="button"
+          aria-pressed={Boolean(gridSettings.snapToGrid)}
           onClick={() => setGridSettings((s) => ({ ...s, snapToGrid: !s.snapToGrid }))}
           className={`p-1.5 rounded-lg border text-xs font-bold flex items-center justify-between cursor-pointer ${
             gridSettings.snapToGrid
@@ -147,6 +150,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
           toggled grid and guide snap together. */}
       <button
         type="button"
+        aria-pressed={gridSettings.snapToGuides === true}
         onClick={() =>
           setGridSettings((s) => ({ ...s, snapToGuides: !s.snapToGuides }))
         }
@@ -166,6 +170,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
       <div className="grid grid-cols-2 gap-1.5 mb-3">
         <button
           type="button"
+          aria-pressed={Boolean(gridSettings.showMetrics)}
           onClick={() => setGridSettings((s) => ({ ...s, showMetrics: !s.showMetrics }))}
           className={`p-1.5 rounded-lg border text-xs font-bold flex items-center justify-between cursor-pointer ${
             gridSettings.showMetrics
@@ -178,6 +183,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
         </button>
         <button
           type="button"
+          aria-pressed={gridSettings.showRulers !== false}
           onClick={() =>
             setGridSettings((s) => ({ ...s, showRulers: s.showRulers === false ? true : false }))
           }
@@ -283,6 +289,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
             <button
               key={size}
               type="button"
+              aria-pressed={(gridSettings.gridSize || DEFAULT_GRID_SIZE) === size}
               onClick={() =>
                 setGridSettings((prev) => ({
                   ...prev,
@@ -339,6 +346,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
               <button
                 key={p.val}
                 type="button"
+                aria-pressed={(gridSettings.gridOpacity ?? DEFAULT_GRID_OPACITY) === p.val}
                 onClick={() =>
                   setGridSettings((prev) => ({
                     ...prev,
@@ -371,6 +379,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
             <button
               key={vg.id}
               type="button"
+              aria-pressed={(gridSettings.verticalGuide || 'none') === vg.id}
               onClick={() =>
                 setGridSettings((prev) => ({
                   ...prev,
@@ -402,6 +411,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
             <button
               key={g.id}
               type="button"
+              aria-pressed={(gridSettings.japaneseGuide || 'cross') === g.id}
               onClick={() =>
                 setGridSettings((prev) => ({
                   ...prev,
@@ -424,6 +434,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
       <div className="grid grid-cols-3 gap-1 mb-2">
         <button
           type="button"
+          aria-pressed={gridSettings.showBodyFrame !== false}
           onClick={() =>
             setGridSettings((prev) => ({
               ...prev,
@@ -441,6 +452,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
         </button>
         <button
           type="button"
+          aria-pressed={gridSettings.showKanaFrame !== false}
           onClick={() =>
             setGridSettings((prev) => ({
               ...prev,
@@ -458,6 +470,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
         </button>
         <button
           type="button"
+          aria-pressed={gridSettings.showMetrics !== false && gridSettings.showVerticalCenter !== false}
           onClick={() =>
             setGridSettings((prev) => ({
               ...prev,

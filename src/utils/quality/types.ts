@@ -150,6 +150,8 @@ export interface BatchNodeOptimizationResult {
   updatedProject: FontProject;
   processedGlyphsCount: number;
   optimizedGlyphsCount: number;
+  lockedSkippedCount?: number;
+  pixelSkippedCount?: number;
   totalOriginalNodes: number;
   totalOptimizedNodes: number;
   totalReducedNodes: number;
@@ -178,6 +180,8 @@ export interface BatchStrokeEqualizationResult {
   updatedProject: FontProject;
   processedGlyphsCount: number;
   equalizedGlyphsCount: number;
+  lockedSkippedCount?: number;
+  pixelSkippedCount?: number;
   totalThinFixed: number;
   totalThickFixed: number;
   details: BatchStrokeEqualizationDetail[];
@@ -195,6 +199,8 @@ export interface BatchExtremaOptimizationResult {
   updatedProject: FontProject;
   processedGlyphsCount: number;
   optimizedGlyphsCount: number;
+  lockedSkippedCount?: number;
+  pixelSkippedCount?: number;
   totalNodesAdded: number;
   details: BatchExtremaOptimizationDetail[];
 }
@@ -203,4 +209,6 @@ export interface BatchResolveIntersectionsResult {
   updatedProject: FontProject;
   processedGlyphsCount: number;
   resolvedGlyphsCount: number;
+  lockedSkippedCount?: number;
+  pixelSkippedCount?: number;
 }

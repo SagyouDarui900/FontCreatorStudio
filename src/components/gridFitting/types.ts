@@ -14,6 +14,17 @@ export interface GridFittingModalProps {
   commitHistory?: (targetUnicode?: number) => void;
   /** Commit history for multiple glyphs in a single batch before applying. */
   commitBatchHistory?: (targetUnicodes: number[]) => void;
+  /** Atomic batched history commit across multiple glyphs with shared batchId. */
+  commitAtomicBatch?: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
+  /** Persisted UI settings within session. */
+  persistedState?: GridFittingPersistedState;
+  onPersistedStateChange?: (state: GridFittingPersistedState) => void;
+  /** Notify parent that metrics/palt derived data may be stale. */
+  onMetricsChanged?: (reason: string) => void;
 }
 
 export interface StemInfo {
@@ -38,3 +49,16 @@ export type RenderingMode = 'grayscale' | 'mono' | 'subpixel_lcd';
 export type GridFittingTab = 'preview' | 'stems' | 'settings';
 export type MobilePreviewDisplay = 'raster' | 'vector' | 'both';
 export type GridFittingPresetType = 'retro' | 'web_ui' | 'soft';
+export type GridFittingStatusFilter = 'all' | 'modified' | 'unmodified' | 'pixelOnly';
+
+export interface GridFittingPersistedState {
+  selectedPpem: number;
+  renderingMode: RenderingMode;
+  showStemOverlay: boolean;
+  mobilePreviewDisplay: MobilePreviewDisplay;
+  enablePreview: boolean;
+  searchQuery: string;
+  showAllGlyphs: boolean;
+  statusFilter: GridFittingStatusFilter;
+  config: GridFittingConfig;
+}

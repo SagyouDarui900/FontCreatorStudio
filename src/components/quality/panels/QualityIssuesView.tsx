@@ -50,6 +50,7 @@ export interface QualityIssuesViewProps {
   onFixIssue: (issue: QualityIssue) => void;
   onGoToGlyph: (unicode: number) => void;
   onOpenHeatmap: (unicode: number) => void;
+  onCompareGlyph?: (unicode: number, compareWithUnicode: number) => void;
   notify: (msg: string, type?: 'success' | 'warning' | 'error' | 'info') => void;
 }
 
@@ -79,6 +80,7 @@ export const QualityIssuesView: React.FC<QualityIssuesViewProps> = ({
   onFixIssue,
   onGoToGlyph,
   onOpenHeatmap,
+  onCompareGlyph,
   notify,
 }) => {
   const themeClasses = passedThemeClasses ?? getThemeClasses(isLight ? 'light' : 'dark');
@@ -123,7 +125,7 @@ export const QualityIssuesView: React.FC<QualityIssuesViewProps> = ({
               <button
                 onClick={() => onBatchFix(undefined)}
                 title="修正（白抜き解消・極点最適化・線幅均一化・ベースライン整列）を一括実行します"
-                className={`px-3.5 py-1.5 rounded-xl font-bold text-xs flex items-center space-x-1.5 transition-[transform,background-color] active:scale-[0.98] cursor-pointer ${themeClasses.accentBtn}`}
+                className={`px-3.5 py-1.5 rounded-xl font-bold text-xs flex items-center space-x-1.5 transition-colors cursor-pointer ${themeClasses.accentBtn}`}
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-200" />
                 <span>全 {totalAutoFixableCount} 件を一括自動修正</span>
@@ -455,6 +457,7 @@ export const QualityIssuesView: React.FC<QualityIssuesViewProps> = ({
               onFixIssue={onFixIssue}
               onGoToGlyph={onGoToGlyph}
               onOpenHeatmap={onOpenHeatmap}
+              onCompareGlyph={onCompareGlyph}
             />
           ))
         )}

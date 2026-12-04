@@ -17,6 +17,7 @@ interface PoetryTanzakuViewProps {
   zoom: number;
   isVertical?: boolean;
   showGrid?: boolean;
+  useVert?: boolean;
   /** M20: changes when the layout, work or text switches; resets the slip position. */
   pageResetKey?: string;
 }
@@ -33,13 +34,13 @@ export const PoetryTanzakuView: React.FC<PoetryTanzakuViewProps> = ({
   zoom,
   isVertical = true,
   showGrid = false,
+  useVert = false,
   pageResetKey,
 }) => {
-  // L15: Q-to-px factor is the shared MOJIKUMI_Q_TO_PX. The line-gap
-  // factor stays 1.8 (wider than the other views' 1.35): the poetry slip
-  // intentionally uses wider line spacing than prose views.
+  const vertFeatureSettings = useVert ? '"vert" 1, "vrt2" 1' : '"vert" 0, "vrt2" 0';
+  // L15: Use shared MOJIKUMI_Q_TO_PX consistently for both emPx and lineGapPx.
   const emPx = Math.max(15, Math.round(fontSizeQ * MOJIKUMI_Q_TO_PX * zoom));
-  const lineGapPx = Math.max(0, Math.round((lineFeedH - fontSizeQ) * 1.8 * zoom));
+  const lineGapPx = Math.max(0, Math.round((lineFeedH - fontSizeQ) * MOJIKUMI_Q_TO_PX * zoom));
   const lineGapH = Math.max(0, Math.round((lineFeedH - fontSizeQ) * 10) / 10);
 
   // M14: one slip shows lineCount lines; longer texts continue on more slips.
@@ -59,7 +60,7 @@ export const PoetryTanzakuView: React.FC<PoetryTanzakuViewProps> = ({
   );
 
   const paperBg = isLight ? 'bg-[#fcfbf7]' : 'bg-[#18201a]';
-  const paperBorder = isLight ? 'border-amber-900/20 shadow-xl' : 'border-emerald-950/60 shadow-xl';
+  const paperBorder = isLight ? 'border-amber-900/20' : 'border-emerald-950/60';
   const textColor = isLight ? 'text-[#2a231b]' : 'text-[#f0f4f1]';
   const gridBorder = isLight ? 'border-amber-900/15' : 'border-emerald-500/20';
 
@@ -124,7 +125,7 @@ export const PoetryTanzakuView: React.FC<PoetryTanzakuViewProps> = ({
                 style={{
                   gap: `${lineGapPx}px`,
                   fontFamily,
-                  fontFeatureSettings: '"vert" 0, "vrt2" 0',
+                  fontFeatureSettings: vertFeatureSettings,
                 }}
               >
                 {slipLines.map((line, lIdx) => (
@@ -181,7 +182,7 @@ export const PoetryTanzakuView: React.FC<PoetryTanzakuViewProps> = ({
                         );
                       }
                       const g = group.glyphs[0];
-                      const vertStyle = getVerticalGlyphStyle(g.char, true);
+                      const vertStyle = useVert ? undefined : getVerticalGlyphStyle(g.char, true);
                       const boxHeightPx = (g.baseAdvanceEm ?? 1.0) * emPx;
                       const alignClass = getMojikumiBoxAlignClass(g.kind, g.baseAdvanceEm, true);
                       return (
@@ -230,7 +231,7 @@ export const PoetryTanzakuView: React.FC<PoetryTanzakuViewProps> = ({
                 style={{
                   gap: `${lineGapPx}px`,
                   fontFamily,
-                  fontFeatureSettings: '"vert" 0, "vrt2" 0',
+                  fontFeatureSettings: vertFeatureSettings,
                 }}
               >
                 {slipLines.map((line, lIdx) => (
@@ -288,7 +289,7 @@ export const PoetryTanzakuView: React.FC<PoetryTanzakuViewProps> = ({
           <div className="flex items-center space-x-3">
             <span className="text-sm font-bold tracking-wider">{author} 詠</span>
             {/* Red Hanko Stamp */}
-            <div className="w-8 h-8 rounded-xs border-2 border-red-700 bg-red-600/10 dark:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center justify-center text-[10px] font-bold font-serif shadow-xs">
+            <div className="w-8 h-8 rounded-xs border-2 border-red-700 bg-red-600/10 dark:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center justify-center text-[10px] font-bold font-serif">
               雅印
             </div>
           </div>

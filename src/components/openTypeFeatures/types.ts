@@ -19,6 +19,12 @@ export interface OpenTypeFeaturesModalProps {
    * tightening matches the GPOS values of the written font.
    */
   exportScaleFactor?: number;
+  /** Jump directly to the Kerning adjustment modal from GPOS/palt panels. */
+  onOpenKerning?: () => void;
+  /** True when batch/grid edits invalidated stored kerning/palt metrics. */
+  metricsStaleNotice?: boolean;
+  /** Clears metricsStaleNotice after recalculating palt/vpal. */
+  onClearMetricsStale?: () => void;
 }
 
 export type OpenTypeTab = 'vert' | 'liga' | 'gpos' | 'palt' | 'preview';

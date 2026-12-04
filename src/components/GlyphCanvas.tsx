@@ -77,6 +77,7 @@ import { setPenMousePos, resetPenInteractionMeta } from './canvas/penMouseStore'
 import { setHoverCanvasPos } from './canvas/hoverStore';
 import { getInkColors } from './canvas/glyphCanvasConstants';
 import { resolveCanvasMetrics } from '../utils/font/constants';
+import { isGlyphCompleted } from '../utils/glyphCompletion';
 export type { GlyphCanvasProps };
 
 export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
@@ -136,6 +137,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   showMetricsDrawer,
   onToggleRadicals,
   showRadicals,
+  showSubToolbar: propShowSubToolbar,
+  onToggleSubToolbar,
   onToggleZenMode,
   isZenMode = false,
   onUndo,
@@ -227,7 +230,18 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     onChangeSmoothPreserveCorners,
     propAutoUnionBrush,
     onChangeAutoUnionBrush,
+    propShowSubToolbar,
+    onToggleSubToolbar,
   });
+
+  const completedGlyphCount = useMemo(
+    () => Object.values(project?.glyphs || {}).filter((g) => isGlyphCompleted(g)).length,
+    [project?.glyphs]
+  );
+
+  const handleOpenGuidesSheet = useCallback(() => {
+    setShowMobileGuidesSheet(true);
+  }, [setShowMobileGuidesSheet]);
 
   // Zoom & Pan Viewport State
   const {
@@ -1904,6 +1918,15 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
         isZenMode={isZenMode}
         showGuideAssist={showGuideAssist}
         handleToggleGuideAssist={handleToggleGuideAssist}
+        completedGlyphCount={completedGlyphCount}
+        gridSettings={gridSettings}
+        onChangeGridSettings={onChangeGridSettings}
+        onOpenGuidesSheet={handleOpenGuidesSheet}
+        activePenContour={activePenContour}
+        penStrokeWidth={penStrokeWidth}
+        handleFinishPenContour={handleFinishPenContour}
+        handleUndoPenNode={handleUndoPenNode}
+        handleResetPenContour={handleResetPenContour}
       />
     </div>
   );
@@ -1923,6 +1946,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   if (prev.showGridDrawer !== next.showGridDrawer) return false;
   if (prev.showMetricsDrawer !== next.showMetricsDrawer) return false;
   if (prev.showRadicals !== next.showRadicals) return false;
+  if (prev.showSubToolbar !== next.showSubToolbar) return false;
+  if (prev.onToggleSubToolbar !== next.onToggleSubToolbar) return false;
   if (prev.isZenMode !== next.isZenMode) return false;
   if (prev.canUndo !== next.canUndo) return false;
   if (prev.canRedo !== next.canRedo) return false;
@@ -1977,7 +2002,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   if (prev.onChangeOutlineOnly !== next.onChangeOutlineOnly) return false;
   if (prev.onChangeAdvanceWidth !== next.onChangeAdvanceWidth) return false;
   if (prev.onChangeLsb !== next.onChangeLsb) return false;
-  if ((prev.overlaySettings?.enabled || next.overlaySettings?.enabled) && prev.project?.glyphs !== next.project?.glyphs) return false;
+  if (prev.project?.glyphs !== next.project?.glyphs) return false;
   if (prev.project?.metadata?.unitsPerEm !== next.project?.metadata?.unitsPerEm) return false;
   if (prev.project?.metadata?.ascender !== next.project?.metadata?.ascender) return false;
   if (prev.project?.metadata?.descender !== next.project?.metadata?.descender) return false;

@@ -13,8 +13,8 @@ import {
 } from './types';
 import { findContourIntersections } from './intersectionResolver';
 import { analyzeGlyphContourDensity } from './densityAnalyzer';
-import { resolveBaselineY, DEFAULT_UPM, DEFAULT_ASCENDER, DEFAULT_DESCENDER } from '../font/constants';
-import { pixelGridToContours, normalizePixelGrid } from '../pixelFontUtils';
+import { resolveBaselineY, DEFAULT_UPM } from '../font/constants';
+import { resolveGlyphContoursForTools } from '../glyphCompletion';
 
 export const DEFAULT_BASELINE_Y = 800;
 const DEFAULT_MAX_NODES_PER_CONTOUR = 90;
@@ -72,52 +72,8 @@ function getGlyphGeometrySignature(contours: PathContour[]): string {
   return `${contours.length}_${totalNodes}_${Math.round(bbox.width)}x${Math.round(bbox.height)}_${perContour}`;
 }
 
-/** pixelData のみを持つグリフに塗りつぶしピクセルがあるか判定する。 */
-function hasFilledPixelData(glyph: GlyphData): boolean {
-  return (
-    !!glyph.pixelData &&
-    Array.isArray(glyph.pixelData.data) &&
-    glyph.pixelData.data.some((d) => d !== 0)
-  );
-}
-
-/**
- * グリフの検査対象輪郭を返す。contours が空で pixelData がある場合は
- * コンパイラ (compilerCore.ts) と同じフォールバックで pixelGridToContours
- * により輪郭へ変換する。塗りつぶしピクセルがない場合は空配列を返す。
- */
 function resolveGlyphContours(glyph: GlyphData, project: FontProject): PathContour[] {
-  const contours = glyph.contours || [];
-  if (contours.length > 0) return contours;
-  if (!hasFilledPixelData(glyph) || !glyph.pixelData) return [];
-  const pixelData = glyph.pixelData;
-  if (!pixelData.width || !pixelData.height) return [];
-  const pGrid = normalizePixelGrid(pixelData.data);
-  if (!pGrid.some((val) => val === 1)) return [];
-  const upm =
-    typeof project.metadata?.unitsPerEm === 'number' &&
-    Number.isFinite(project.metadata.unitsPerEm) &&
-    project.metadata.unitsPerEm > 0
-      ? project.metadata.unitsPerEm
-      : DEFAULT_UPM;
-  const advWidth = Math.round(
-    Number.isFinite(glyph.advanceWidth) && (glyph.advanceWidth ?? 0) > 0
-      ? (glyph.advanceWidth ?? 1000)
-      : glyph.unicode > 255
-        ? upm
-        : Math.round(upm / 2)
-  );
-  return pixelGridToContours(
-    pGrid,
-    pixelData.width,
-    pixelData.height,
-    project.metadata?.unitsPerEm || DEFAULT_UPM,
-    project.metadata?.ascender || DEFAULT_ASCENDER,
-    project.metadata?.descender || DEFAULT_DESCENDER,
-    advWidth,
-    pixelData.shape || project.pixelFontSettings?.dotShape || 'square',
-    project.pixelFontSettings?.mergeContours !== false
-  );
+  return resolveGlyphContoursForTools(glyph, project.metadata, project.pixelFontSettings);
 }
 
 /**

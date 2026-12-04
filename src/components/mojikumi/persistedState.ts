@@ -21,6 +21,7 @@ export interface MojikumiPersistedState {
   // M17: true when customText differs from the selected work's text.
   isCustomText: boolean;
   isVertical: boolean;
+  useVert: boolean;
   fontSource: MojikumiFontSource;
   zoom: number;
   fontSizeQ: number;
@@ -49,6 +50,7 @@ export function createDefaultMojikumiPersistedState(project: FontProject): Mojik
     customText: AOZORA_TEXTS[0].text,
     isCustomText: false,
     isVertical: true,
+    useVert: false,
     fontSource: 'custom',
     zoom: 1.0,
     fontSizeQ: 14,

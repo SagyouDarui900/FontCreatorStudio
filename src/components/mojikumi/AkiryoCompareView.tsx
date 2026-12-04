@@ -18,6 +18,7 @@ interface AkiryoCompareViewProps {
   isLight: boolean;
   fontFamily: string;
   zoom: number;
+  useVert?: boolean;
   /** M20: changes when the layout, work or text switches; resets the page position. */
   pageResetKey?: string;
 }
@@ -35,8 +36,10 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
   isLight,
   fontFamily,
   zoom,
+  useVert = false,
   pageResetKey,
 }) => {
+  const vertFeatureSettings = useVert ? '"vert" 1, "vrt2" 1' : '"vert" 0, "vrt2" 0';
   const [mobileTab, setMobileTab] = useState<'all' | 'beta' | 'tsume' | 'ake'>('all');
   const [pageIdx, setPageIdx] = useState(0);
 
@@ -73,7 +76,7 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
             style={{
               gap: `${lineGapPx}px`,
               fontFamily,
-              fontFeatureSettings: '"vert" 0, "vrt2" 0',
+              fontFeatureSettings: vertFeatureSettings,
               contain: 'content',
             }}
           >
@@ -129,7 +132,7 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
                     );
                   }
                   const g = group.glyphs[0];
-                  const vertStyle = getVerticalGlyphStyle(g.char, true);
+                  const vertStyle = useVert ? undefined : getVerticalGlyphStyle(g.char, true);
                   const boxHeightPx = (g.baseAdvanceEm ?? 1.0) * emPx;
                   const alignClass = getMojikumiBoxAlignClass(g.kind, g.baseAdvanceEm, true);
                   return (
@@ -182,7 +185,7 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
           style={{
             gap: `${lineGapPx}px`,
             fontFamily,
-            fontFeatureSettings: '"vert" 0, "vrt2" 0',
+            fontFeatureSettings: vertFeatureSettings,
             contain: 'content',
           }}
         >
@@ -276,7 +279,7 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
           onClick={() => setMobileTab('all')}
           className={`flex-1 py-2 min-h-[38px] rounded-md font-bold transition-colors ${
             mobileTab === 'all'
-              ? 'bg-white dark:bg-stone-800 text-emerald-800 dark:text-emerald-300 shadow-xs'
+              ? 'bg-white dark:bg-stone-800 text-emerald-800 dark:text-emerald-300'
               : 'text-stone-500'
           }`}
         >
@@ -286,7 +289,7 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
           onClick={() => setMobileTab('beta')}
           className={`flex-1 py-2 min-h-[38px] rounded-md font-bold transition-colors ${
             mobileTab === 'beta'
-              ? 'bg-white dark:bg-stone-800 text-emerald-800 dark:text-emerald-300 shadow-xs'
+              ? 'bg-white dark:bg-stone-800 text-emerald-800 dark:text-emerald-300'
               : 'text-stone-500'
           }`}
         >
@@ -296,7 +299,7 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
           onClick={() => setMobileTab('tsume')}
           className={`flex-1 py-2 min-h-[38px] rounded-md font-bold transition-colors ${
             mobileTab === 'tsume'
-              ? 'bg-white dark:bg-stone-800 text-blue-800 dark:text-blue-300 shadow-xs'
+              ? 'bg-white dark:bg-stone-800 text-blue-800 dark:text-blue-300'
               : 'text-stone-500'
           }`}
         >
@@ -306,7 +309,7 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
           onClick={() => setMobileTab('ake')}
           className={`flex-1 py-2 min-h-[38px] rounded-md font-bold transition-colors ${
             mobileTab === 'ake'
-              ? 'bg-white dark:bg-stone-800 text-purple-800 dark:text-purple-300 shadow-xs'
+              ? 'bg-white dark:bg-stone-800 text-purple-800 dark:text-purple-300'
               : 'text-stone-500'
           }`}
         >
@@ -358,7 +361,7 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
           return (
             <div
               key={col.id}
-              className={`flex flex-col rounded-2xl border overflow-hidden shadow-sm ${col.borderActive} ${
+              className={`flex flex-col rounded-2xl border overflow-hidden ${col.borderActive} ${
                 isLight ? 'bg-white border-stone-200' : 'bg-[#152319] border-[#25382b]'
               }`}
             >

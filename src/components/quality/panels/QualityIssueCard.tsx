@@ -14,6 +14,7 @@ import {
   getSafeGlyphViewBox,
 } from '../../../utils/path';
 import { resolveCanvasMetrics } from '../../../utils/font/constants';
+import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../../../utils/glyphCompletion';
 import { QualityIssue } from '../types';
 
 interface QualityIssueCardProps {
@@ -23,6 +24,7 @@ interface QualityIssueCardProps {
   onFixIssue: (issue: QualityIssue) => void;
   onGoToGlyph: (unicode: number) => void;
   onOpenHeatmap: (unicode: number) => void;
+  onCompareGlyph?: (unicode: number, compareWithUnicode: number) => void;
 }
 
 export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
@@ -32,9 +34,16 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
   onFixIssue,
   onGoToGlyph,
   onOpenHeatmap,
+  onCompareGlyph,
 }) => {
   const glyphData = project.glyphs?.[issue.unicode];
-  const contours = glyphData?.contours || [];
+  const isLocked = Boolean(glyphData?.locked);
+  const isPixelOnly = isPixelOnlyGlyph(glyphData);
+  const contours = resolveGlyphContoursForTools(
+    glyphData,
+    project.metadata,
+    project.pixelFontSettings
+  );
   const svgPath = contoursToSvgPath(normalizeGlyphContoursWinding(contours));
   const resolvedMetrics = resolveCanvasMetrics(project.metadata);
   const upm = resolvedMetrics.upm;
@@ -236,6 +245,30 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
               : '境界逸脱'}
           </span>
 
+          {isLocked && (
+            <span
+              className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                isLight
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  : 'bg-amber-950/60 text-amber-300 border-amber-800'
+              }`}
+            >
+              ロック中
+            </span>
+          )}
+
+          {isPixelOnly && (
+            <span
+              className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                isLight
+                  ? 'bg-stone-100 text-stone-700 border-stone-300'
+                  : 'bg-stone-900 text-stone-300 border-stone-700'
+              }`}
+            >
+              ドット専用
+            </span>
+          )}
+
           {/* Issue Title */}
           <h4 className="text-xs font-bold text-stone-900 dark:text-white">
             {issue.title}
@@ -307,20 +340,32 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
         {/* Primary Auto-Fix Action */}
         {issue.canAutoFix && (
           <button
+            type="button"
             onClick={() => onFixIssue(issue)}
-            title="輪郭の重なりや極点を自動修正します"
-            className={`w-full sm:w-auto px-3.5 py-1.5 rounded-lg font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors shrink-0 cursor-pointer ${
-              issue.autoFixType === 'merge_intersection'
-                ? isLight
-                  ? 'bg-amber-600 hover:bg-amber-700 text-white border border-amber-700'
-                  : 'bg-amber-600 hover:bg-amber-500 text-white border border-amber-500'
-                : issue.autoFixType === 'optimize_extrema'
-                ? isLight
-                  ? 'bg-cyan-700 hover:bg-cyan-800 text-white border border-cyan-800'
-                  : 'bg-cyan-600 hover:bg-cyan-500 text-white border border-cyan-500'
-                : isLight
-                ? 'bg-emerald-700 text-white hover:bg-emerald-800 border border-emerald-800'
-                : 'bg-emerald-600 text-white hover:bg-emerald-500 border border-emerald-500'
+            disabled={isLocked || isPixelOnly}
+            title={
+              isLocked
+                ? 'このグリフは編集ロックされているため自動修正できません'
+                : isPixelOnly
+                ? 'ドット専用グリフは自動修正の対象外です'
+                : '輪郭の重なりや極点を自動修正します'
+            }
+            className={`w-full sm:w-auto px-3.5 py-1.5 rounded-lg font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors shrink-0 ${
+              isLocked || isPixelOnly
+                ? 'opacity-45 cursor-not-allowed bg-stone-200 text-stone-600 border border-stone-300 dark:bg-stone-800 dark:text-stone-400 dark:border-stone-700'
+                : `cursor-pointer ${
+                    issue.autoFixType === 'merge_intersection'
+                      ? isLight
+                        ? 'bg-amber-600 hover:bg-amber-700 text-white border border-amber-700'
+                        : 'bg-amber-600 hover:bg-amber-500 text-white border border-amber-500'
+                      : issue.autoFixType === 'optimize_extrema'
+                      ? isLight
+                        ? 'bg-cyan-700 hover:bg-cyan-800 text-white border border-cyan-800'
+                        : 'bg-cyan-600 hover:bg-cyan-500 text-white border border-cyan-500'
+                      : isLight
+                      ? 'bg-emerald-700 text-white hover:bg-emerald-800 border border-emerald-800'
+                      : 'bg-emerald-600 text-white hover:bg-emerald-500 border border-emerald-500'
+                  }`
             }`}
           >
             {issue.autoFixType === 'equalize_strokes' ? (
@@ -352,9 +397,36 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
           </button>
         )}
 
+        {/* Duplicate Shape Comparison Jump */}
+        {(() => {
+          const duplicateWithUnicode = issue.details?.duplicateWithUnicode;
+          if (
+            issue.type !== 'duplicate_shape' ||
+            typeof duplicateWithUnicode !== 'number' ||
+            !onCompareGlyph
+          ) {
+            return null;
+          }
+          return (
+            <button
+              type="button"
+              onClick={() => onCompareGlyph(issue.unicode, duplicateWithUnicode)}
+              title={`比較対象「${issue.details?.duplicateWithChar || ''}」をグリフ比較モーダルで重ね合わせ確認します`}
+              className={`w-full sm:w-auto px-2.5 py-1.5 rounded-lg font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors border shrink-0 cursor-pointer ${
+                isLight
+                  ? 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
+                  : 'bg-emerald-950/60 text-emerald-300 border-emerald-800 hover:bg-emerald-900'
+              }`}
+            >
+              <span>グリフ比較で確認</span>
+            </button>
+          );
+        })()}
+
         {/* Density Heatmap Modal Button if excessive nodes */}
         {issue.type === 'excessive_nodes' && (
           <button
+            type="button"
             onClick={() => onOpenHeatmap(issue.unicode)}
             title="この文字の輪郭密度ヒートマップを開き、過密アンカー箇所を可視化してクリックで即時単純化します"
             className={`w-full sm:w-auto px-2.5 py-1.5 rounded-lg font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors border shrink-0 cursor-pointer ${
@@ -370,6 +442,7 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
 
         {/* Open in Canvas button */}
         <button
+          type="button"
           onClick={() => onGoToGlyph(issue.unicode)}
           className={`w-full sm:w-auto px-3 py-1.5 rounded-lg font-semibold text-xs flex items-center justify-center space-x-1.5 transition-colors border shrink-0 cursor-pointer ${
             isLight

@@ -7,6 +7,7 @@ import { ModalAlert } from '../modals/ModalAlert';
 
 interface OpenTypePreviewPanelProps {
   project: FontProject;
+  exportScaleFactor?: number;
   previewText: string;
   previewWritingMode: 'vertical-rl' | 'horizontal-tb';
   previewUsePalt: boolean;
@@ -19,6 +20,7 @@ interface OpenTypePreviewPanelProps {
 
 export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
   project,
+  exportScaleFactor,
   previewText,
   previewWritingMode,
   previewUsePalt,
@@ -61,8 +63,16 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
           throw new Error(validation.errors.join(' / '));
         }
         const isPixel = Boolean(cleaned.pixelFontSettings?.isPixelFontProject);
+        const resolvedScaleFactor =
+          typeof exportScaleFactor === 'number' &&
+          Number.isFinite(exportScaleFactor) &&
+          exportScaleFactor > 0
+            ? exportScaleFactor
+            : isPixel
+              ? 1.0
+              : 1.35;
         const { blobUrl } = compileFont(cleaned, {
-          scaleFactor: isPixel ? 1.0 : 1.35,
+          scaleFactor: resolvedScaleFactor,
           balanceSideBearings: !isPixel,
           mergeOverlaps: !isPixel,
           normalizeWinding: true,
@@ -114,7 +124,7 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
       clearTimeout(timer);
       cleanupFont();
     };
-  }, [project]);
+  }, [project, exportScaleFactor]);
 
   const featureSettings = previewUsePalt
     ? '"vert" 1, "vrt2" 1, "liga" 1, "dlig" 1, "rlig" 1, "palt" 1, "pkna" 1, "vpal" 1'
@@ -183,7 +193,7 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
 
           {/* Live Writing Render Display Area */}
           <div
-            className={`lg:col-span-8 p-5 rounded-xl border min-h-[260px] flex items-center justify-center overflow-auto transition-colors shadow-inner ${themeClasses.cardBg} ${themeClasses.border}`}
+            className={`lg:col-span-8 p-5 rounded-xl border min-h-[260px] flex items-center justify-center overflow-auto transition-colors ${themeClasses.cardBg} ${themeClasses.border}`}
           >
             {compileError ? (
               <ModalAlert tone="error" title={compileError} theme={theme} />

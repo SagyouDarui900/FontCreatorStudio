@@ -1,8 +1,9 @@
 import React from 'react';
 import { Lock } from 'lucide-react';
-import { GlyphData } from '../../types';
+import { GlyphData, PixelFontProjectSettings } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
 import { groupContoursForRendering, getSafeGlyphViewBox } from '../../utils/path';
+import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
 import { CanvasMetricsMetadataInput, resolveCanvasMetrics } from '../../utils/font/constants';
 import { GridFittingTab, MobilePreviewDisplay, RenderingMode, StemInfo } from './types';
 
@@ -14,6 +15,7 @@ interface GridFittingPreviewStageProps {
   selectedPpem: number;
   upm: number;
   metadata?: CanvasMetricsMetadataInput;
+  pixelFontSettings?: PixelFontProjectSettings;
   currentGlyph: GlyphData;
   fittedGlyph: GlyphData;
   enablePreview: boolean;
@@ -35,6 +37,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
   selectedPpem,
   upm,
   metadata,
+  pixelFontSettings,
   currentGlyph,
   fittedGlyph,
   enablePreview,
@@ -47,7 +50,20 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
   onChangeMobilePreviewDisplay,
   canvasRef,
 }) => {
-  const activeContours = enablePreview ? fittedGlyph.contours : currentGlyph.contours;
+  const isPixelOnly = isPixelOnlyGlyph(currentGlyph);
+  const rawActiveContours = enablePreview ? fittedGlyph.contours : currentGlyph.contours;
+  const activeContours =
+    rawActiveContours && rawActiveContours.length > 0
+      ? rawActiveContours
+      : resolveGlyphContoursForTools(
+          currentGlyph,
+          {
+            unitsPerEm: upm,
+            ascender: typeof metadata?.ascender === 'number' ? metadata.ascender : undefined,
+            descender: typeof metadata?.descender === 'number' ? metadata.descender : undefined,
+          },
+          pixelFontSettings
+        );
   const viewBox = getSafeGlyphViewBox(activeContours, upm);
   const [vbX, vbY, vbW, vbH] = viewBox.split(' ').map(Number);
   const resolvedMetrics = resolveCanvasMetrics(metadata, upm);
@@ -64,6 +80,11 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
           <span className="truncate">
             「{currentGlyph.char}」 (U+{selectedUnicode.toString(16).toUpperCase()}) — {selectedPpem}px
           </span>
+          {isPixelOnly && (
+            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/15 text-sky-600 dark:text-sky-300 border border-sky-500/30 shrink-0">
+              ドット文字
+            </span>
+          )}
           {currentGlyph.locked && (
             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-500 border border-amber-500/30 shrink-0">
               <Lock className="w-2.5 h-2.5" />
@@ -202,7 +223,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
             <span className={`text-xs font-bold flex items-center space-x-1 ${themeClasses.textMuted}`}>
               <span>{selectedPpem}px ラスタライズ結果</span>
             </span>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${themeClasses.accentBadge}`}>
+            <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold ${themeClasses.accentBadge}`}>
               {renderingMode}
             </span>
           </div>
@@ -213,7 +234,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
               ref={canvasRef}
               width={280}
               height={280}
-              className={`max-w-[200px] sm:max-w-[280px] max-h-[200px] sm:max-h-[280px] rounded-lg border shadow-inner ${themeClasses.border}`}
+              className={`max-w-[200px] sm:max-w-[280px] max-h-[200px] sm:max-h-[280px] rounded-lg border ${themeClasses.border}`}
             />
           </div>
 

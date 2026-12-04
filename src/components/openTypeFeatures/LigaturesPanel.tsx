@@ -1,8 +1,8 @@
 import React from 'react';
-import { ArrowRight, Check, Layers, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, Layers, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { OpenTypeFeatureLigature } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
-import { safeFromCodePoint } from './openTypePresets';
+import { parseUnicodeCodePoint, safeFromCodePoint } from './openTypePresets';
 
 interface LigaturesPanelProps {
   ligatures: OpenTypeFeatureLigature[];
@@ -12,10 +12,12 @@ interface LigaturesPanelProps {
   newLigType: 'liga' | 'dlig' | 'rlig';
   newLigInputs: string;
   newLigTargetUnicode: string;
+  suggestedPuaUnicode?: string;
   onChangeNewLigName: (value: string) => void;
   onChangeNewLigType: (value: 'liga' | 'dlig' | 'rlig') => void;
   onChangeNewLigInputs: (value: string) => void;
   onChangeNewLigTargetUnicode: (value: string) => void;
+  onApplySuggestedPua?: () => void;
   onAddCustomLigature: () => void;
   onToggleLigature: (id: string) => void;
   onRemoveLigature: (id: string) => void;
@@ -29,14 +31,27 @@ export const LigaturesPanel: React.FC<LigaturesPanelProps> = ({
   newLigType,
   newLigInputs,
   newLigTargetUnicode,
+  suggestedPuaUnicode,
   onChangeNewLigName,
   onChangeNewLigType,
   onChangeNewLigInputs,
   onChangeNewLigTargetUnicode,
+  onApplySuggestedPua,
   onAddCustomLigature,
   onToggleLigature,
   onRemoveLigature,
 }) => {
+  const parsedDraftTarget = parseUnicodeCodePoint(newLigTargetUnicode);
+  const draftTargetMissing = Boolean(
+    existingUnicodes && parsedDraftTarget !== null && !existingUnicodes.has(parsedDraftTarget)
+  );
+  const draftMissingInputs = existingUnicodes
+    ? Array.from(newLigInputs.trim()).filter((ch) => {
+        const cp = ch.codePointAt(0);
+        return cp !== undefined && !existingUnicodes.has(cp);
+      })
+    : [];
+
   return (
     <div className="space-y-4">
       {/* Ligature Overview & Add Form Card */}
@@ -95,16 +110,29 @@ export const LigaturesPanel: React.FC<LigaturesPanelProps> = ({
               className={`px-3 py-2 rounded-xl border text-xs font-mono outline-hidden ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
             />
 
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center space-x-1.5">
               <input
                 type="text"
                 placeholder="合字Unicode (例: U+FB01)"
                 value={newLigTargetUnicode}
                 onChange={(e) => onChangeNewLigTargetUnicode(e.target.value)}
-                className={`flex-1 px-3 py-2 rounded-xl border text-xs font-mono outline-hidden ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                className={`flex-1 min-w-0 px-3 py-2 rounded-xl border text-xs font-mono outline-hidden ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
               />
 
+              {onApplySuggestedPua && suggestedPuaUnicode && (
+                <button
+                  type="button"
+                  onClick={onApplySuggestedPua}
+                  title={`未使用の私用領域コード ${suggestedPuaUnicode} を入力`}
+                  className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold flex items-center space-x-1 shrink-0 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span className="hidden sm:inline">空きPUA</span>
+                </button>
+              )}
+
               <button
+                type="button"
                 onClick={onAddCustomLigature}
                 className={`px-3.5 py-2 rounded-xl font-bold text-xs flex items-center space-x-1 shrink-0 transition-colors cursor-pointer ${themeClasses.accentBtn}`}
               >
@@ -113,6 +141,21 @@ export const LigaturesPanel: React.FC<LigaturesPanelProps> = ({
               </button>
             </div>
           </div>
+          {(draftTargetMissing || draftMissingInputs.length > 0) && (
+            <div className="flex items-center gap-2 text-[11px] px-2.5 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {draftTargetMissing && parsedDraftTarget !== null
+                  ? `変換先 U+${parsedDraftTarget.toString(16).toUpperCase()} は未作字です`
+                  : ''}
+                {draftTargetMissing && draftMissingInputs.length > 0 ? ' / ' : ''}
+                {draftMissingInputs.length > 0
+                  ? `入力文字「${draftMissingInputs.join('・')}」が未作字です`
+                  : ''}
+                （追加は可能ですが、作字するまで出力フォントでは置換されません）
+              </span>
+            </div>
+          )}
         </div>
       </div>
 

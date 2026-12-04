@@ -12,6 +12,14 @@ export interface FontQualityModalProps {
   theme: ThemeMode;
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   commitHistory?: (targetUnicode?: number) => void;
+  commitBatchHistory?: (targetUnicodes: number[]) => void;
+  commitAtomicBatch?: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
+  onMetricsChanged?: (reason?: 'palt' | 'kerning' | 'advanceWidth') => void;
+  onCompareGlyph?: (unicode: number, compareWithUnicode: number) => void;
 }
 
 export type TabFilter = 'all' | QualityIssueType;

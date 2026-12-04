@@ -38,6 +38,7 @@ interface BookSpreadViewProps {
   showGrid: boolean;
   isVertical: boolean;
   zoom: number;
+  useVert?: boolean;
   /** M20: changes when the layout, work or text switches; resets the page position. */
   pageResetKey?: string;
 }
@@ -55,8 +56,10 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
   showGrid,
   isVertical,
   zoom,
+  useVert = false,
   pageResetKey,
 }) => {
+  const vertFeatureSettings = useVert ? '"vert" 1, "vrt2" 1' : '"vert" 0, "vrt2" 0';
   // Mobile page mode: 'p1' (Page 1) | 'p2' (Page 2) | 'both' (Both pages stacked)
   const [mobilePageView, setMobilePageView] = useState<'p1' | 'p2' | 'both'>('p1');
   const [spreadIdx, setSpreadIdx] = useState(0);
@@ -87,7 +90,7 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
 
   // Background and paper colors (static colors, no heavy transitions)
   const paperBg = isLight ? 'bg-[#fcfaf2]' : 'bg-[#18231a]';
-  const paperBorder = isLight ? 'border-amber-200/80 shadow-md' : 'border-emerald-950/80 shadow-md';
+  const paperBorder = isLight ? 'border-amber-200/80' : 'border-emerald-950/80';
   const textColor = isLight ? 'text-[#2b241d]' : 'text-[#e8efe9]';
   const subtleColor = isLight ? 'text-stone-400' : 'text-stone-500';
   const gridBorder = isLight ? 'border-amber-900/15' : 'border-emerald-500/20';
@@ -114,7 +117,7 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
             style={{
               gap: `${lineGapPx}px`,
               fontFamily,
-              fontFeatureSettings: '"vert" 0, "vrt2" 0',
+              fontFeatureSettings: vertFeatureSettings,
               contain: 'content',
             }}
           >
@@ -172,7 +175,7 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
                     );
                   }
                   const g = group.glyphs[0];
-                  const vertStyle = getVerticalGlyphStyle(g.char, true);
+                  const vertStyle = useVert ? undefined : getVerticalGlyphStyle(g.char, true);
                   const boxHeightPx = (g.baseAdvanceEm ?? 1.0) * emPx;
                   const alignClass = getMojikumiBoxAlignClass(g.kind, g.baseAdvanceEm, true);
                   return (
@@ -225,7 +228,7 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
           style={{
             gap: `${lineGapPx}px`,
             fontFamily,
-            fontFeatureSettings: '"vert" 0, "vrt2" 0',
+            fontFeatureSettings: vertFeatureSettings,
             contain: 'content',
           }}
         >
@@ -378,8 +381,8 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
               className={`px-2.5 py-1.5 min-h-[38px] md:min-h-0 rounded-md text-xs font-bold ${
                 mobilePageView === 'p1'
                   ? isLight
-                    ? 'bg-amber-200/90 text-amber-950 font-bold shadow-xs'
-                    : 'bg-emerald-800 text-white font-bold shadow-xs'
+                    ? 'bg-amber-200/90 text-amber-950 font-bold'
+                    : 'bg-emerald-800 text-white font-bold'
                   : 'text-stone-500 hover:text-stone-800'
               }`}
             >
@@ -391,8 +394,8 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
               className={`px-2.5 py-1.5 min-h-[38px] md:min-h-0 rounded-md text-xs font-bold ${
                 mobilePageView === 'p2'
                   ? isLight
-                    ? 'bg-amber-200/90 text-amber-950 font-bold shadow-xs'
-                    : 'bg-emerald-800 text-white font-bold shadow-xs'
+                    ? 'bg-amber-200/90 text-amber-950 font-bold'
+                    : 'bg-emerald-800 text-white font-bold'
                   : 'text-stone-500 hover:text-stone-800'
               }`}
             >
@@ -404,8 +407,8 @@ export const BookSpreadView: React.FC<BookSpreadViewProps> = ({
               className={`px-2 py-1.5 min-h-[38px] md:min-h-0 rounded-md text-[11px] ${
                 mobilePageView === 'both'
                   ? isLight
-                    ? 'bg-amber-200/90 text-amber-950 font-bold shadow-xs'
-                    : 'bg-emerald-800 text-white font-bold shadow-xs'
+                    ? 'bg-amber-200/90 text-amber-950 font-bold'
+                    : 'bg-emerald-800 text-white font-bold'
                   : 'text-stone-500 hover:text-stone-800'
               }`}
             >

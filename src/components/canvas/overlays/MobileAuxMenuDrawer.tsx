@@ -98,7 +98,6 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
     onOpenGlyphCompareModal,
     overlaySettings,
     contours,
-    handleClearAllContours,
     activeChar,
     selectedUnicode,
     onGenerateDakutenTarget,
@@ -122,7 +121,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
     return createPortal(
       <div className="sm:hidden fixed inset-0 z-50 flex flex-col justify-end">
         <div
-          className="fixed inset-0 bg-black/75 anim-fade"
+          className="fixed inset-0 bg-black/75"
           onClick={onClose}
         />
         <div
@@ -132,7 +131,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
           aria-label="キャンバス操作・補助メニュー"
           data-allow-native-scroll="true"
           onClick={(e) => e.stopPropagation()}
-          className={`relative z-10 w-full max-h-[85dvh] flex flex-col overflow-hidden rounded-t-2xl shadow-2xl border-t anim-slide-up ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+          className={`relative z-10 w-full max-h-[85dvh] flex flex-col overflow-hidden rounded-t-2xl border-t ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
         >
           {/* Drawer Handle & Pinned Header */}
           <div className="flex flex-col items-center px-4 pt-3 pb-2.5 border-b border-stone-200 dark:border-[#25382c] shrink-0">
@@ -222,6 +221,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                 <span>幅基準</span>
               </button>
               <button
+                aria-pressed={isOutlineMode}
                 onClick={() => {
                   const next = !isOutlineMode;
                   setOutlineOnly(next);
@@ -240,6 +240,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
               </button>
               {onToggleZenMode && (
                 <button
+                  aria-pressed={Boolean(isZenMode)}
                   onClick={onToggleZenMode}
                   className={`py-2 px-1.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
                     isZenMode
@@ -262,6 +263,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
             {/* パームリジェクション */}
             <div className="flex items-center gap-2">
               <button
+                aria-pressed={palmRejectionMode !== 'off'}
                 onClick={() => {
                   const nextMode =
                     palmRejectionMode === 'auto'
@@ -395,6 +397,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
               {/* Glyph Compare */}
               {onOpenGlyphCompareModal && (
                 <button
+                  aria-pressed={Boolean(overlaySettings?.enabled)}
                   onClick={onOpenGlyphCompareModal}
                   className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
                     overlaySettings?.enabled
@@ -407,21 +410,6 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                   <ArrowRightLeft className="w-4 h-4" />
                   <span className="max-sm:hidden">グリフ重ね合わせ比較</span>
                   <span className="hidden max-sm:inline">重ね合わせ比較</span>
-                </button>
-              )}
-
-              {/* Clear Contours */}
-              {contours.length > 0 && (
-                <button
-                  disabled={isGlyphLocked}
-                  onClick={handleClearAllContours}
-                  className={`p-2.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border-rose-300 dark:border-rose-800 ${
-                    isGlyphLocked ? 'opacity-45 cursor-not-allowed' : ''
-                  }`}
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
-                  <span className="max-sm:hidden">全パス消去 (Ctrl+Z可)</span>
-                  <span className="hidden max-sm:inline">全パス消去</span>
                 </button>
               )}
 

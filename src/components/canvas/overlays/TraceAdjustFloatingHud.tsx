@@ -35,24 +35,24 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
   return (
     <div
       data-allow-native-scroll="true"
-      className={`absolute ${isMobileFocusMode ? 'max-sm:top-12 sm:top-8' : 'top-7 sm:top-8'} left-1/2 -translate-x-1/2 z-30 px-2.5 sm:px-3.5 py-1.5 rounded-xl border flex items-center gap-2 max-sm:flex-wrap max-sm:justify-center text-xs font-medium pointer-events-auto max-w-[96vw] overflow-x-auto overscroll-contain touch-pan-x no-scrollbar ${
+      className={`absolute ${isMobileFocusMode ? 'max-sm:top-12 sm:top-8' : 'top-7 sm:top-8'} left-1/2 -translate-x-1/2 z-30 px-2 sm:px-2.5 py-1 rounded-xl border flex items-center gap-1.5 sm:flex-nowrap max-sm:flex-wrap max-sm:justify-center text-xs font-medium pointer-events-auto max-w-[96vw] overflow-x-auto overscroll-contain touch-pan-x no-scrollbar ${
         isLight
-          ? 'bg-white/95 border-stone-200/90 text-stone-800 '
-          : 'bg-[#141e17]/95 border-emerald-800/60 text-emerald-100 '
+          ? 'bg-white/95 border-stone-200/90 text-stone-800'
+          : 'bg-[#141e17]/95 border-emerald-800/60 text-emerald-100'
       }`}
       onPointerDown={(e) => e.stopPropagation()}
     >
       {/* Status & Icon */}
-      <div className={`flex items-center space-x-1.5 font-bold shrink-0 ${isLight ? 'text-emerald-800' : 'text-emerald-400'}`}>
+      <div className={`flex items-center space-x-1 font-bold shrink-0 ${isLight ? 'text-emerald-800' : 'text-emerald-400'}`}>
         <Move className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-        <span className="text-xs">下絵位置・サイズ調整</span>
+        <span className="text-[11px] whitespace-nowrap">下絵調整</span>
       </div>
 
       <div className={`h-3.5 w-[1px] shrink-0 ${isLight ? 'bg-stone-200' : 'bg-[#25362b]'}`} />
 
       {/* Scale Step Buttons & Slider */}
       <div className="flex items-center space-x-1 shrink-0">
-        <span className={`text-[10.5px] ${isLight ? 'text-stone-500' : 'text-stone-400'}`}>サイズ:</span>
+        <span className={`text-[10px] hidden sm:inline ${isLight ? 'text-stone-500' : 'text-stone-400'}`}>倍率:</span>
         <button
           type="button"
           onClick={() => {
@@ -115,10 +115,11 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
       <div className="flex items-center space-x-1 shrink-0">
         <button
           type="button"
+          aria-pressed={Math.abs((traceSettings.scale ?? 1) - 0.78) < 0.02}
           onClick={() => onChangeTraceSettings?.((prev) => ({ ...prev, scale: 0.78 }))}
           className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
             Math.abs((traceSettings.scale ?? 1) - 0.78) < 0.02
-              ? 'bg-amber-600 text-white '
+              ? 'bg-amber-600 text-white'
               : isLight
               ? 'bg-stone-100 hover:bg-stone-200 text-stone-700'
               : 'bg-[#1c2a20] hover:bg-[#25382b] text-amber-300'
@@ -129,10 +130,11 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
         </button>
         <button
           type="button"
+          aria-pressed={Math.abs((traceSettings.scale ?? 1) - 0.85) < 0.02}
           onClick={() => onChangeTraceSettings?.((prev) => ({ ...prev, scale: 0.85 }))}
           className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
             Math.abs((traceSettings.scale ?? 1) - 0.85) < 0.02
-              ? 'bg-emerald-600 text-white '
+              ? 'bg-emerald-600 text-white'
               : isLight
               ? 'bg-stone-100 hover:bg-stone-200 text-stone-700'
               : 'bg-[#1c2a20] hover:bg-[#25382b] text-emerald-300'
@@ -143,10 +145,11 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
         </button>
         <button
           type="button"
+          aria-pressed={Math.abs((traceSettings.scale ?? 1) - 1.0) < 0.02}
           onClick={() => onChangeTraceSettings?.((prev) => ({ ...prev, scale: 1.0 }))}
           className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
             Math.abs((traceSettings.scale ?? 1) - 1.0) < 0.02
-              ? 'bg-sky-600 text-white '
+              ? 'bg-sky-600 text-white'
               : isLight
               ? 'bg-stone-100 hover:bg-stone-200 text-stone-700'
               : 'bg-[#1c2a20] hover:bg-[#25382b] text-sky-300'
@@ -190,12 +193,12 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
       <div className={`h-3.5 w-[1px] shrink-0 ${isLight ? 'bg-stone-200' : 'bg-[#25362b]'}`} />
 
       {/* Position Offset Status & Reset position & Exit Done Button */}
-      <div className="flex items-center space-x-1.5 shrink-0 max-sm:basis-full max-sm:justify-center">
+      <div className="flex items-center space-x-1 shrink-0 max-sm:basis-full max-sm:justify-center">
         {/* Position Reset Button */}
         <button
           type="button"
           onClick={handleResetTracePosition}
-          className={`px-2 py-1 rounded text-[10.5px] font-bold flex items-center space-x-1 border ${
+          className={`px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center space-x-1 border whitespace-nowrap ${
             (traceSettings.offsetX !== 0 || traceSettings.offsetY !== 0)
               ? 'bg-amber-600 hover:bg-amber-500 text-white border-amber-600'
               : isLight
@@ -205,19 +208,19 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
           title="下絵の位置を中央 (X:0, Y:0) にリセット (Rキーまたは下絵ダブルクリックでも可)"
         >
           <RotateCcw className="w-2.5 h-2.5" />
-          <span>位置リセット</span>
+          <span>位置戻す</span>
         </button>
 
         {/* Reset All */}
         <button
           type="button"
           onClick={handleResetTraceAll}
-          className={`px-1.5 py-1 rounded text-[10px] flex items-center space-x-0.5 ${
+          className={`px-1.5 py-0.5 rounded text-[10px] flex items-center space-x-0.5 whitespace-nowrap ${
             isLight ? 'text-stone-500 hover:bg-stone-200' : 'text-stone-400 hover:bg-[#25382b]'
           }`}
           title="位置とサイズを推奨初期値にリセット"
         >
-          <span>全リセット</span>
+          <span>初期値</span>
         </button>
 
         <button
@@ -226,7 +229,7 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
             onSetToolMode?.('brush');
             showCanvasToast('下絵調整を完了しました');
           }}
-          className={`px-2.5 py-1 rounded font-bold text-[10.5px] flex items-center space-x-1 ${
+          className={`px-2 py-0.5 rounded font-bold text-[10px] flex items-center space-x-1 whitespace-nowrap ${
             isLight
               ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
               : 'bg-emerald-600 hover:bg-emerald-500 text-white'

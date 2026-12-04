@@ -91,14 +91,17 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
   }
 
   const lockBtnClass = isGlyphLocked ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer';
+  const twoOrMore = selectedContourIds.length >= 2;
+  const threeOrMore = selectedContourIds.length >= 3;
+  const needTwoDisabled = isGlyphLocked || !twoOrMore;
+  const needThreeDisabled = isGlyphLocked || !threeOrMore;
+  const twoOrMoreBtnClass = needTwoDisabled ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer';
+  const threeOrMoreBtnClass = needThreeDisabled ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer';
 
   return (
     <div className="flex items-center space-x-1 px-1.5 py-0.5 rounded bg-stone-100 dark:bg-[#18231c] border border-stone-200 dark:border-stone-700 shrink-0">
       <span className="text-[10px] font-bold text-emerald-800 dark:text-emerald-300 pr-0.5 tabular-nums">
         選択中{selectedContourIds.length > 1 ? ` (${selectedContourIds.length}個)` : ''}:
-      </span>
-      <span className="text-[9px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/70 px-1 py-0.5 rounded border border-amber-300 dark:border-amber-700 flex items-center gap-0.5">
-        <span>描画開始で選択解除</span>
       </span>
       <button
         type="button"
@@ -113,7 +116,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
         title="選択を解除 (Esc)"
       >
         <X className="w-2.5 h-2.5" />
-        <span>解除(Esc)</span>
+        <span>解除</span>
       </button>
 
       {/* 1-Click Register to Custom Parts */}
@@ -122,11 +125,11 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
           type="button"
           disabled={isGlyphLocked}
           onClick={onRegisterSelectedAsCustomPart}
-          className={`px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-stone-950 text-[10px] font-bold flex items-center space-x-1 mr-1 shadow-xs ${lockBtnClass}`}
+          className={`px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-stone-950 text-[10px] font-bold flex items-center space-x-1 mr-1 ${lockBtnClass}`}
           title="選択した輪郭を「マイ部首パーツ」として1クリック登録（他の文字で再利用可能）"
         >
           <Star className="w-2.5 h-2.5 fill-stone-950 text-stone-950" />
-          <span>部首パーツに登録</span>
+          <span>部首登録</span>
         </button>
       )}
 
@@ -143,93 +146,93 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
           }
         >
           <Layers className="w-2.5 h-2.5" />
-          <span>{selectedContourIds.length === 1 ? '重なり白抜き解消' : '合体・白抜き解消'}</span>
+          <span>{selectedContourIds.length === 1 ? '白抜き解消' : '合体'}</span>
         </button>
       )}
 
-      {selectedContourIds.length >= 2 && (
-        <>
-          <button
-            type="button"
-            disabled={isGlyphLocked}
-            onClick={handleSubtractSelectedContours}
-            className={`px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold flex items-center space-x-1 mr-1 ${lockBtnClass}`}
-            title="前面のパスで背面のパスを型抜き（差分）"
-          >
-            <span>型抜き</span>
-          </button>
-          <button
-            type="button"
-            disabled={isGlyphLocked}
-            onClick={handleIntersectSelectedContours}
-            className={`px-2 py-0.5 rounded bg-violet-600 hover:bg-violet-500 text-white text-[10px] font-bold flex items-center space-x-1 mr-1 ${lockBtnClass}`}
-            title="重なった部分のみを抽出（交差）"
-          >
-            <span>交差</span>
-          </button>
-        </>
-      )}
+      <button
+        type="button"
+        disabled={needTwoDisabled}
+        onClick={handleSubtractSelectedContours}
+        className={`px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold flex items-center space-x-1 mr-1 ${twoOrMoreBtnClass}`}
+        title={
+          twoOrMore
+            ? '前面のパスで背面のパスを型抜き（差分）'
+            : '型抜きには2つ以上のパスを選択してください'
+        }
+      >
+        <span>型抜き</span>
+      </button>
+      <button
+        type="button"
+        disabled={needTwoDisabled}
+        onClick={handleIntersectSelectedContours}
+        className={`px-2 py-0.5 rounded bg-violet-600 hover:bg-violet-500 text-white text-[10px] font-bold flex items-center space-x-1 mr-1 ${twoOrMoreBtnClass}`}
+        title={
+          twoOrMore
+            ? '重なった部分のみを抽出（交差）'
+            : '交差には2つ以上のパスを選択してください'
+        }
+      >
+        <span>交差</span>
+      </button>
 
       {selectedContourIds.length >= 1 && handleAlignSelected && (
         <div className="flex items-center space-x-0.5 border-l border-stone-300 dark:border-stone-600 pl-1 mr-1">
-          {selectedContourIds.length >= 2 && (
-            <>
-              <button
-                type="button"
-                disabled={isGlyphLocked}
-                onClick={() => handleAlignSelected('left')}
-                className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
-                title="左揃え"
-              >
-                <AlignLeft className="w-3 h-3" />
-              </button>
-              <button
-                type="button"
-                disabled={isGlyphLocked}
-                onClick={() => handleAlignSelected('centerH')}
-                className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
-                title="水平中央揃え"
-              >
-                <AlignCenter className="w-3 h-3" />
-              </button>
-              <button
-                type="button"
-                disabled={isGlyphLocked}
-                onClick={() => handleAlignSelected('right')}
-                className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
-                title="右揃え"
-              >
-                <AlignRight className="w-3 h-3" />
-              </button>
-              <button
-                type="button"
-                disabled={isGlyphLocked}
-                onClick={() => handleAlignSelected('top')}
-                className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
-                title="上揃え"
-              >
-                <AlignStartVertical className="w-3 h-3" />
-              </button>
-              <button
-                type="button"
-                disabled={isGlyphLocked}
-                onClick={() => handleAlignSelected('centerV')}
-                className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
-                title="垂直中央揃え"
-              >
-                <AlignCenterVertical className="w-3 h-3" />
-              </button>
-              <button
-                type="button"
-                disabled={isGlyphLocked}
-                onClick={() => handleAlignSelected('bottom')}
-                className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${lockBtnClass}`}
-                title="下揃え"
-              >
-                <AlignEndVertical className="w-3 h-3" />
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            disabled={needTwoDisabled}
+            onClick={() => handleAlignSelected('left')}
+            className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${twoOrMoreBtnClass}`}
+            title={twoOrMore ? '左揃え' : '2つ以上のパスを選択すると整列できます'}
+          >
+            <AlignLeft className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            disabled={needTwoDisabled}
+            onClick={() => handleAlignSelected('centerH')}
+            className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${twoOrMoreBtnClass}`}
+            title={twoOrMore ? '水平中央揃え' : '2つ以上のパスを選択すると整列できます'}
+          >
+            <AlignCenter className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            disabled={needTwoDisabled}
+            onClick={() => handleAlignSelected('right')}
+            className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${twoOrMoreBtnClass}`}
+            title={twoOrMore ? '右揃え' : '2つ以上のパスを選択すると整列できます'}
+          >
+            <AlignRight className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            disabled={needTwoDisabled}
+            onClick={() => handleAlignSelected('top')}
+            className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${twoOrMoreBtnClass}`}
+            title={twoOrMore ? '上揃え' : '2つ以上のパスを選択すると整列できます'}
+          >
+            <AlignStartVertical className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            disabled={needTwoDisabled}
+            onClick={() => handleAlignSelected('centerV')}
+            className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${twoOrMoreBtnClass}`}
+            title={twoOrMore ? '垂直中央揃え' : '2つ以上のパスを選択すると整列できます'}
+          >
+            <AlignCenterVertical className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            disabled={needTwoDisabled}
+            onClick={() => handleAlignSelected('bottom')}
+            className={`min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 ${twoOrMoreBtnClass}`}
+            title={twoOrMore ? '下揃え' : '2つ以上のパスを選択すると整列できます'}
+          >
+            <AlignEndVertical className="w-3 h-3" />
+          </button>
           <button
             type="button"
             disabled={isGlyphLocked}
@@ -239,23 +242,31 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
           >
             全角中央
           </button>
-          {selectedContourIds.length >= 3 && handleDistributeSelected && (
+          {handleDistributeSelected && (
             <>
               <button
                 type="button"
-                disabled={isGlyphLocked}
+                disabled={needThreeDisabled}
                 onClick={() => handleDistributeSelected('horizontal')}
-                className={`px-1 py-0.5 rounded text-[9px] font-bold bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-300 ${lockBtnClass}`}
-                title="水平等間隔に分布"
+                className={`px-1 py-0.5 rounded text-[9px] font-bold bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-300 ${threeOrMoreBtnClass}`}
+                title={
+                  threeOrMore
+                    ? '水平等間隔に分布'
+                    : '3つ以上のパスを選択すると等間隔に分布できます'
+                }
               >
                 等間隔H
               </button>
               <button
                 type="button"
-                disabled={isGlyphLocked}
+                disabled={needThreeDisabled}
                 onClick={() => handleDistributeSelected('vertical')}
-                className={`px-1 py-0.5 rounded text-[9px] font-bold bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-300 ${lockBtnClass}`}
-                title="垂直等間隔に分布"
+                className={`px-1 py-0.5 rounded text-[9px] font-bold bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-300 ${threeOrMoreBtnClass}`}
+                title={
+                  threeOrMore
+                    ? '垂直等間隔に分布'
+                    : '3つ以上のパスを選択すると等間隔に分布できます'
+                }
               >
                 等間隔V
               </button>
@@ -300,7 +311,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
         title={`選択した線を太さ ${penStrokeWidth}px の輪郭に変換`}
       >
         <PenTool className="w-2.5 h-2.5" />
-        <span>線輪郭化({penStrokeWidth}px)</span>
+        <span>輪郭化</span>
       </button>
       <button
         type="button"
@@ -376,19 +387,6 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
         title="削除 (Delete)"
       >
         <Trash2 className="w-3 h-3" />
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          setSelectedContourIds([]);
-          setSelectedContourId(null);
-          setSelectedNodeId(null);
-          setSelectedHandleType(null);
-        }}
-        className="min-w-[30px] min-h-[30px] p-1.5 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer"
-        title="選択解除 (Esc)"
-      >
-        <X className="w-3 h-3" />
       </button>
     </div>
   );

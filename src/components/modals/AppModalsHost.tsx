@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   FontProject,
   GridSettings,
@@ -26,6 +26,9 @@ import {
   readMojikumiConfig,
   type MojikumiPersistedState,
 } from '../mojikumi/persistedState';
+import type { GlyphSynthesisPersistedState } from '../glyphSynthesis/types';
+import type { BatchNormalizePersistedState } from '../batch/types';
+import type { GridFittingPersistedState } from '../gridFitting/types';
 
 const TestPreviewModal = lazy(() =>
   import('../testpreview').then((module) => ({ default: module.TestPreviewModal }))
@@ -106,6 +109,11 @@ export interface AppModalsHostProps {
   commitHistory: (targetUnicode?: number) => void;
   commitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
   commitProjectHistory?: () => void;
+  commitAtomicBatch?: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
   /**
    * H1/M5: called by FontInfoModal when a UPM change scales the glyphs,
    * so App can scale the guidelines and grid size with the same ratio
@@ -175,6 +183,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
   commitHistory,
   commitBatchHistory,
   commitProjectHistory,
+  commitAtomicBatch,
   onUpmScaled,
   activeIvsKey,
   onSelectIvsVariant,
@@ -252,6 +261,27 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
   const [mojikumiPersisted, setMojikumiPersisted] = useState<MojikumiPersistedState>(() =>
     createDefaultMojikumiPersistedState(project)
   );
+  const [glyphSynthesisPersisted, setGlyphSynthesisPersisted] = useState<
+    Partial<GlyphSynthesisPersistedState>
+  >({});
+  const [batchNormalizePersisted, setBatchNormalizePersisted] = useState<
+    Partial<BatchNormalizePersistedState>
+  >({});
+  const [gridFittingPersisted, setGridFittingPersisted] = useState<
+    GridFittingPersistedState | undefined
+  >(undefined);
+  const [metricsStaleNotice, setMetricsStaleNotice] = useState<boolean>(false);
+  const [compareTargetOverride, setCompareTargetOverride] = useState<{
+    unicode?: number;
+    char?: string;
+  } | null>(null);
+
+  const handleMetricsChanged = useCallback((_reason?: string) => {
+    setMetricsStaleNotice(true);
+  }, []);
+  const handleClearMetricsStale = useCallback(() => {
+    setMetricsStaleNotice(false);
+  }, []);
 
   // [group d] A different project starts from defaults again, and Undo /
   // same-ID project reload syncs the effective mojikumi config (L8:
@@ -265,6 +295,11 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
       prevMojikumiConfigRef.current = readMojikumiConfig(project);
       setTestPreviewPersisted(createDefaultTestPreviewPersistedState());
       setMojikumiPersisted(createDefaultMojikumiPersistedState(project));
+      setGlyphSynthesisPersisted({});
+      setBatchNormalizePersisted({});
+      setGridFittingPersisted(undefined);
+      setMetricsStaleNotice(false);
+      setCompareTargetOverride(null);
       // Export settings also restart from the new project's defaults:
       // pixel projects export raw (1.0x, no centering, no overlap merge),
       // other projects use the standard defaults.
@@ -290,7 +325,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
         return (
           <div className="sm:hidden fixed inset-0 z-[60] flex flex-col justify-end">
             <div
-              className="fixed inset-0 bg-black/60 anim-fade"
+              className="fixed inset-0 bg-black/60"
               onClick={closeThis}
             />
             <div
@@ -299,7 +334,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
               aria-label="カラーテーマ設定"
               onPointerDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className={`relative z-10 w-full rounded-t-2xl p-4 border-t shadow-2xl max-h-[85dvh] flex flex-col anim-slide-up pb-[calc(1rem+env(safe-area-inset-bottom,0px))] ${themeClasses.modalBg} ${themeClasses.border}`}
+              className={`relative z-10 w-full rounded-t-2xl p-4 border-t max-h-[85dvh] flex flex-col pb-[calc(1rem+env(safe-area-inset-bottom,0px))] ${themeClasses.modalBg} ${themeClasses.border}`}
             >
               <div className={`flex items-center justify-between pb-2.5 border-b mb-3 shrink-0 ${themeClasses.border}`}>
                 <div className="flex items-center space-x-2">
@@ -449,6 +484,10 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             setProject={setProject}
             selectedUnicode={selectedUnicode}
             commitBatchHistory={commitBatchHistory}
+            commitAtomicBatch={commitAtomicBatch}
+            persistedState={batchNormalizePersisted}
+            onPersistedStateChange={setBatchNormalizePersisted}
+            onMetricsChanged={handleMetricsChanged}
             theme={theme}
             onShowToast={showToast}
           />
@@ -469,6 +508,18 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             theme={theme}
             onShowToast={showToast}
             commitHistory={commitHistory}
+            commitBatchHistory={commitBatchHistory}
+            commitAtomicBatch={commitAtomicBatch}
+            onMetricsChanged={handleMetricsChanged}
+            onCompareGlyph={(targetUnicode, compareWithUnicode) => {
+              const targetGlyph = project.glyphs?.[targetUnicode];
+              const targetChar = targetGlyph?.char || String.fromCodePoint(targetUnicode);
+              const compareGlyph = project.glyphs?.[compareWithUnicode];
+              const compareChar = compareGlyph?.char || String.fromCodePoint(compareWithUnicode);
+              onSelectGlyph(targetUnicode, targetChar);
+              setCompareTargetOverride({ unicode: compareWithUnicode, char: compareChar });
+              openModal('glyphCompare');
+            }}
           />
         );
 
@@ -481,7 +532,12 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             setProject={setProject}
             onUpdateProject={setProject}
             commitHistory={commitHistory}
+            commitBatchHistory={commitBatchHistory}
+            commitAtomicBatch={commitAtomicBatch}
             commitProjectHistory={commitProjectHistory}
+            persistedState={glyphSynthesisPersisted}
+            onPersistedStateChange={setGlyphSynthesisPersisted}
+            onMetricsChanged={handleMetricsChanged}
             theme={theme}
             onShowToast={showToast}
             showToast={showToast}
@@ -501,7 +557,12 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             showToast={showToast}
             commitHistory={commitHistory}
             commitBatchHistory={commitBatchHistory}
+            commitAtomicBatch={commitAtomicBatch}
             commitProjectHistory={commitProjectHistory}
+            onMetricsChanged={handleMetricsChanged}
+            metricsStaleNotice={metricsStaleNotice}
+            onOpenOpenTypeFeatures={() => openModal('openTypeFeatures')}
+            onOpenMojikumiStudio={() => openModal('mojikumi')}
           />
         );
 
@@ -517,7 +578,9 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onShowToast={showToast}
             onCommitHistory={commitHistory}
             onCommitBatchHistory={commitBatchHistory}
+            onCommitAtomicBatch={commitAtomicBatch}
             onCommitProjectHistory={commitProjectHistory}
+            onMetricsChanged={handleMetricsChanged}
             onSelectGlyphForEdit={(unicode) => {
               const g = project.glyphs?.[unicode];
               const char = g?.char || String.fromCodePoint(unicode);
@@ -531,7 +594,10 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
         return (
           <GlyphCompareModal
             isOpen
-            onClose={closeThis}
+            onClose={() => {
+              setCompareTargetOverride(null);
+              closeThis();
+            }}
             project={project}
             activeChar={selectedChar}
             activeUnicode={selectedUnicode}
@@ -539,6 +605,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onChangeOverlaySettings={setOverlaySettings}
             theme={theme}
             onShowToast={showToast}
+            initialReferenceChar={compareTargetOverride?.char}
+            initialReferenceUnicode={compareTargetOverride?.unicode}
           />
         );
 
@@ -677,6 +745,9 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onShowToast={showToast}
             commitProjectHistory={commitProjectHistory}
             exportScaleFactor={exportScaleFactor}
+            onOpenKerning={() => openModal('kerning')}
+            metricsStaleNotice={metricsStaleNotice}
+            onClearMetricsStale={handleClearMetricsStale}
           />
         );
 
@@ -692,6 +763,10 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onShowToast={showToast}
             commitHistory={commitHistory}
             commitBatchHistory={commitBatchHistory}
+            commitAtomicBatch={commitAtomicBatch}
+            persistedState={gridFittingPersisted}
+            onPersistedStateChange={setGridFittingPersisted}
+            onMetricsChanged={handleMetricsChanged}
           />
         );
 
@@ -721,6 +796,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             setProject={setProject}
             theme={theme}
             onShowToast={showToast}
+            exportScaleFactor={exportScaleFactor}
+            metricsStaleNotice={metricsStaleNotice}
             onOpenOpenTypeModal={() => openModal('openTypeFeatures')}
             onOpenTestPreview={() => openModal('test')}
             persistedState={mojikumiPersisted}
@@ -738,6 +815,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             theme={theme}
             onSelectGlyph={(u) => onSelectGlyph(u)}
             onShowToast={showToast}
+            onOpenQualityModal={() => openModal('quality')}
           />
         );
 
@@ -826,7 +904,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60" role="status" aria-label="読み込み中">
           <div className={`relative flex items-center gap-3 px-4 py-3 rounded-xl border ${themeClasses.modalBg} ${themeClasses.border}`}>
             <div
-              className="w-5 h-5 border-2 rounded-full animate-spin"
+              className="w-4 h-4 border-2 rounded-full shrink-0"
               style={{ borderColor: themeClasses.accentHex, borderTopColor: 'transparent' }}
             />
             <span className="text-xs font-medium">読み込み中...</span>

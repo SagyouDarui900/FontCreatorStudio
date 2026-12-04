@@ -56,6 +56,7 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
         {/* Grid Toggle & Settings Menu */}
         <div className="relative shrink-0 flex items-center" ref={gridMenuRef}>
           <button
+            aria-pressed={Boolean(gridSettings.showGrid)}
             onClick={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
               if (onSetGridAnchor) {
@@ -106,6 +107,7 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
 
         {/* Snap to Grid */}
         <button
+          aria-pressed={Boolean(gridSettings.snapToGrid)}
           onClick={() => setGridSettings((s) => ({ ...s, snapToGrid: !s.snapToGrid }))}
           className={`w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
             gridSettings.snapToGrid
@@ -119,6 +121,7 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
 
         {/* Metrics Lines Toggle */}
         <button
+          aria-pressed={Boolean(gridSettings.showMetrics)}
           onClick={() => setGridSettings((s) => ({ ...s, showMetrics: !s.showMetrics }))}
           className={`w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
             gridSettings.showMetrics
@@ -132,6 +135,7 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
 
         {/* Ruler Bars Toggle (Top/Left Rulers) */}
         <button
+          aria-pressed={gridSettings.showRulers !== false}
           onClick={() => setGridSettings((s) => ({ ...s, showRulers: !s.showRulers }))}
           className={`w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
             gridSettings.showRulers !== false
@@ -157,6 +161,7 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
 
         {/* Cursor Crosshair Reticle Toggle */}
         <button
+          aria-pressed={Boolean(gridSettings.showCursorCrosshair)}
           onClick={() =>
             setGridSettings((s) => {
               const next = !s.showCursorCrosshair;
@@ -175,6 +180,7 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
 
         {/* High Contrast Cursor Toggle (independent of the crosshair reticle) */}
         <button
+          aria-pressed={gridSettings.highContrastCursor !== false}
           onClick={() =>
             setGridSettings((s) => ({
               ...s,
@@ -216,6 +222,7 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
         {/* Trace Overlay Toggle & Modal Trigger */}
         {onOpenTraceModal && (
           <button
+            aria-pressed={Boolean(traceEnabled)}
             onClick={onOpenTraceModal}
             className={`w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
               traceEnabled

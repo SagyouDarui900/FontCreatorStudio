@@ -54,6 +54,11 @@ interface UseGlyphSynthesisStateParams {
   onUpdateProject?: (updater: (prev: FontProject) => FontProject) => void;
   commitHistory?: (targetUnicode?: number) => void;
   commitBatchHistory?: (targetUnicodes: number[]) => void;
+  commitAtomicBatch?: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
   commitProjectHistory?: () => void;
   persistedState?: Partial<GlyphSynthesisPersistedState>;
   onPersistedStateChange?: (next: GlyphSynthesisPersistedState) => void;
@@ -78,6 +83,7 @@ export function useGlyphSynthesisState({
   onUpdateProject,
   commitHistory,
   commitBatchHistory,
+  commitAtomicBatch,
   persistedState,
   onPersistedStateChange,
   onMetricsChanged,
@@ -536,8 +542,10 @@ export function useGlyphSynthesisState({
     smallWeightBoost,
   ]);
 
-  const dakutenTargetCount = useMemo(() => {
+  const { dakutenTargetCount, dakutenOverwriteCount, dakutenLockedCount } = useMemo(() => {
     let count = 0;
+    let overwriteCount = 0;
+    let lockedCount = 0;
     for (const item of availableDakutenSources) {
       if (!item.hasContours) continue;
       for (const targetChar of [item.daku, item.handaku]) {
@@ -545,24 +553,46 @@ export function useGlyphSynthesisState({
         const targetCode = targetChar.codePointAt(0);
         if (!targetCode) continue;
         const existing = project.glyphs[targetCode];
-        if (existing?.locked) continue;
+        if (existing?.locked) {
+          lockedCount++;
+          continue;
+        }
         const hasExisting = isGlyphCompleted(existing);
-        if (!hasExisting || dakuOverwrite) count++;
+        if (!hasExisting || dakuOverwrite) {
+          count++;
+          if (hasExisting && dakuOverwrite) overwriteCount++;
+        }
       }
     }
-    return count;
+    return {
+      dakutenTargetCount: count,
+      dakutenOverwriteCount: overwriteCount,
+      dakutenLockedCount: lockedCount,
+    };
   }, [availableDakutenSources, project.glyphs, dakuOverwrite]);
 
-  const smallKanaTargetCount = useMemo(() => {
+  const { smallKanaTargetCount, smallKanaOverwriteCount, smallKanaLockedCount } = useMemo(() => {
     let count = 0;
+    let overwriteCount = 0;
+    let lockedCount = 0;
     for (const item of availableSmallSources) {
       if (!item.hasContours) continue;
       const existing = project.glyphs[item.smallUnicode];
-      if (existing?.locked) continue;
+      if (existing?.locked) {
+        lockedCount++;
+        continue;
+      }
       const hasExisting = isGlyphCompleted(existing);
-      if (!hasExisting || smallOverwrite) count++;
+      if (!hasExisting || smallOverwrite) {
+        count++;
+        if (hasExisting && smallOverwrite) overwriteCount++;
+      }
     }
-    return count;
+    return {
+      smallKanaTargetCount: count,
+      smallKanaOverwriteCount: overwriteCount,
+      smallKanaLockedCount: lockedCount,
+    };
   }, [availableSmallSources, project.glyphs, smallOverwrite]);
 
   const resetDakutenOffsets = useCallback(() => {
@@ -636,7 +666,10 @@ export function useGlyphSynthesisState({
         .filter(([key, glyph]) => project.glyphs[Number(key)] !== glyph)
         .map(([key]) => Number(key));
 
-      if (commitBatchHistory) {
+      const hasUndo = Boolean(commitAtomicBatch || commitBatchHistory || commitHistory);
+      if (commitAtomicBatch) {
+        commitAtomicBatch(changedUnicodes, undefined, { label: 'glyph-synthesis-dakuten' });
+      } else if (commitBatchHistory) {
         commitBatchHistory(changedUnicodes);
       } else if (commitHistory) {
         for (const u of changedUnicodes) {
@@ -658,7 +691,7 @@ export function useGlyphSynthesisState({
 
       notify(
         `濁音・半濁音 ${generatedCount} 文字を一括自動合成しました！${
-          commitBatchHistory || commitHistory ? '' : '（履歴が利用できないため Undo できません）'
+          hasUndo ? '' : '（履歴が利用できないため Undo できません）'
         }`,
         'success'
       );
@@ -676,6 +709,7 @@ export function useGlyphSynthesisState({
     if (succeeded) onClose();
   }, [
     availableDakutenSources,
+    commitAtomicBatch,
     commitBatchHistory,
     commitHistory,
     dakuOffsetX,
@@ -747,7 +781,10 @@ export function useGlyphSynthesisState({
         .filter(([key, glyph]) => project.glyphs[Number(key)] !== glyph)
         .map(([key]) => Number(key));
 
-      if (commitBatchHistory) {
+      const hasUndo = Boolean(commitAtomicBatch || commitBatchHistory || commitHistory);
+      if (commitAtomicBatch) {
+        commitAtomicBatch(changedUnicodes, undefined, { label: 'glyph-synthesis-smallkana' });
+      } else if (commitBatchHistory) {
         commitBatchHistory(changedUnicodes);
       } else if (commitHistory) {
         for (const u of changedUnicodes) {
@@ -769,7 +806,7 @@ export function useGlyphSynthesisState({
 
       notify(
         `小書き文字 ${generatedCount} 文字を一括自動スケール生成しました！${
-          commitBatchHistory || commitHistory ? '' : '（履歴が利用できないため Undo できません）'
+          hasUndo ? '' : '（履歴が利用できないため Undo できません）'
         }`,
         'success'
       );
@@ -787,6 +824,7 @@ export function useGlyphSynthesisState({
     if (succeeded) onClose();
   }, [
     availableSmallSources,
+    commitAtomicBatch,
     commitBatchHistory,
     commitHistory,
     isExecuting,
@@ -835,6 +873,8 @@ export function useGlyphSynthesisState({
     dakutenPreviewSvgPath,
     dakutenPreviewMeta,
     dakutenTargetCount,
+    dakutenOverwriteCount,
+    dakutenLockedCount,
     resetDakutenOffsets,
     handleExecuteDakutenBatch,
     isExecuting,
@@ -858,6 +898,8 @@ export function useGlyphSynthesisState({
     smallKanaPreviewPaths,
     smallKanaPreviewMeta,
     smallKanaTargetCount,
+    smallKanaOverwriteCount,
+    smallKanaLockedCount,
     resetSmallKanaOffsets,
     handleExecuteSmallKanaBatch,
     unitsPerEm,

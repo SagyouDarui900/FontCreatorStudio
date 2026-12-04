@@ -29,6 +29,10 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
   onShowToast,
   commitHistory,
   commitBatchHistory,
+  commitAtomicBatch,
+  persistedState,
+  onPersistedStateChange,
+  onMetricsChanged,
 }) => {
   const themeClasses = getThemeClasses(theme ?? (isLight ? 'light' : 'dark'));
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -80,7 +84,12 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
     setSearchQuery,
     showAllGlyphs,
     setShowAllGlyphs,
+    statusFilter,
+    setStatusFilter,
     totalGlyphCount,
+    filteredTotalCount,
+    lockedCount,
+    pixelOnlyCount,
     activeTab,
     setActiveTab,
     canvasRef,
@@ -101,13 +110,17 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
     onShowToast,
     commitHistory,
     commitBatchHistory,
+    commitAtomicBatch,
+    persistedState,
+    onPersistedStateChange,
+    onMetricsChanged,
   });
 
   if (!isOpen) return null;
 
   return (
     <div
-      className={`fixed inset-0 z-[60] anim-fade ${
+      className={`fixed inset-0 z-[60] ${
         isFullscreen
           ? 'p-0 w-screen h-[100dvh] bg-black/85 flex flex-col'
           : 'flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 select-none'
@@ -119,8 +132,8 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
         aria-label="グリッド整列 & ヒンティング工房"
         className={`flex flex-col overflow-hidden ${themeClasses.modalBg} ${
           isFullscreen
-            ? 'w-screen h-[100dvh] rounded-none border-none shadow-none'
-            : `w-full h-[100dvh] sm:h-auto sm:max-w-6xl border-0 sm:border ${themeClasses.border} rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl sm:max-h-[92vh]`
+            ? 'w-screen h-[100dvh] rounded-none border-none'
+            : `w-full h-[100dvh] sm:h-auto sm:max-w-6xl border-0 sm:border ${themeClasses.border} rounded-none sm:rounded-2xl sm:max-h-[92vh]`
         }`}
       >
         {/* Header Bar */}
@@ -143,7 +156,7 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
           <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
             <button
               onClick={handleApplyToCurrentGlyph}
-              className={`hidden md:flex px-3.5 py-2 rounded-xl text-xs font-bold items-center space-x-1.5 transition-[transform,background-color] active:scale-[0.98] cursor-pointer ${themeClasses.accentBtn}`}
+              className={`hidden md:flex px-3.5 py-2 rounded-xl text-xs font-bold items-center space-x-1.5 transition-colors cursor-pointer ${themeClasses.accentBtn}`}
               title="選択中の1文字のみにヒンティングを適用します"
             >
               <Check className="w-4 h-4" />
@@ -152,7 +165,7 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
 
             <button
               onClick={handleBatchApplyHinting}
-              className={`hidden md:flex px-3.5 py-2 rounded-xl text-xs font-bold items-center space-x-1.5 transition-[transform,background-color] active:scale-[0.98] cursor-pointer ${themeClasses.accentBtn}`}
+              className={`hidden md:flex px-3.5 py-2 rounded-xl text-xs font-bold items-center space-x-1.5 transition-colors cursor-pointer ${themeClasses.accentBtn}`}
               title="すべての文字のステムを選択中のグリッド条件で一括整列します"
             >
               <Sparkles className="w-4 h-4 opacity-90" />
@@ -298,6 +311,11 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
             onApplyPreset={applyPreset}
             glyphList={glyphList}
             totalGlyphCount={totalGlyphCount}
+            filteredTotalCount={filteredTotalCount}
+            lockedCount={lockedCount}
+            pixelOnlyCount={pixelOnlyCount}
+            statusFilter={statusFilter}
+            onChangeStatusFilter={setStatusFilter}
             showAllGlyphs={showAllGlyphs}
             onToggleShowAllGlyphs={() => setShowAllGlyphs((prev) => !prev)}
             selectedUnicode={selectedUnicode}
@@ -315,6 +333,7 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
             selectedPpem={selectedPpem}
             upm={upm}
             metadata={project.metadata}
+            pixelFontSettings={project.pixelFontSettings}
             currentGlyph={currentGlyph}
             fittedGlyph={fittedGlyph}
             enablePreview={enablePreview}

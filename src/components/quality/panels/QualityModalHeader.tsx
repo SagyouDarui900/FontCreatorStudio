@@ -146,7 +146,7 @@ export const QualityModalHeader: React.FC<QualityModalHeaderProps> = ({
             className={`min-w-[40px] min-h-[40px] p-2 rounded-xl border text-xs font-semibold flex items-center justify-center transition-colors shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
             title="フォント全体を再検査 (R)"
           >
-            <RefreshCw className={`w-4 h-4 ${isScanning ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${isScanning ? 'opacity-60' : ''}`} />
           </button>
           <button
             onClick={onClose}
@@ -165,7 +165,7 @@ export const QualityModalHeader: React.FC<QualityModalHeaderProps> = ({
           className={`px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl border text-[11px] sm:text-xs font-semibold flex items-center space-x-1.5 transition-colors shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
           title="フォント全体を再検査 (R)"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${isScanning ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 ${isScanning ? 'opacity-60' : ''}`} />
           <span className="hidden sm:inline">再検査</span>
         </button>
 

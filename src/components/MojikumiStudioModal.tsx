@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  AlertTriangle,
   ArrowUpDown,
   BookOpen,
   Columns,
@@ -9,6 +10,7 @@ import {
   Grid,
   Play,
   Save,
+  Sparkles,
   X,
   ZoomIn,
   ZoomOut,
@@ -49,6 +51,9 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
   setProject,
   theme,
   onShowToast,
+  exportScaleFactor,
+  metricsStaleNotice = false,
+  onOpenOpenTypeModal,
   onOpenTestPreview,
   persistedState,
   onPersistedStateChange,
@@ -63,6 +68,7 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
     project,
     setProject,
     onShowToast,
+    exportScaleFactor,
     persistedState,
     onPersistedStateChange,
     commitProjectHistory,
@@ -77,13 +83,13 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
           onClose();
         }
       }}
-      className="fixed inset-0 z-[60] flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 anim-fade select-none"
+      className="fixed inset-0 z-[60] flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 select-none"
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="日本語組版・文字組みスタジオ"
-        className={`w-full h-[100dvh] sm:h-[min(92dvh,920px)] sm:max-w-[1540px] sm:max-h-[92vh] border-0 sm:border rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl flex flex-col overflow-hidden ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+        className={`w-full h-[100dvh] sm:h-[min(92dvh,920px)] sm:max-w-[1540px] sm:max-h-[92vh] border-0 sm:border rounded-none sm:rounded-2xl shadow-none flex flex-col overflow-hidden ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
       >
         {/* HEADER BAR 1: Brand & Top Quick Action Bar */}
         <header
@@ -107,6 +113,31 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
           </div>
 
           <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
+            {metricsStaleNotice && (
+              <span
+                className="hidden lg:inline-flex items-center gap-1 px-2 py-1 rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[11px] font-bold"
+                title="一括変更後のpalt再算出が推奨されます"
+              >
+                <AlertTriangle className="w-3 h-3" />
+                <span>palt再算出推奨</span>
+              </span>
+            )}
+
+            {onOpenOpenTypeModal && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenOpenTypeModal();
+                }}
+                className={`hidden md:flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors duration-150 cursor-pointer whitespace-nowrap ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                title="縦書き・合字・palt設定モーダルを開く"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>縦書き・合字設定</span>
+              </button>
+            )}
+
             {onOpenTestPreview && (
               <button
                 type="button"
@@ -130,7 +161,7 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
               type="button"
               onClick={state.handleSaveToProject}
               title="文字組み設定（プリセット・禁則・ぶら下がり・段落字下げ）を保存。Q数・H数・字詰め・行数・カスタムテキスト・レイアウト種別・縦横は保存されません"
-              className={`flex items-center space-x-1 sm:space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm transition-colors duration-150 cursor-pointer whitespace-nowrap ${themeClasses.accentBtn}`}
+              className={`flex items-center space-x-1 sm:space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-colors duration-150 cursor-pointer whitespace-nowrap ${themeClasses.accentBtn}`}
             >
               <Save className="w-3.5 h-3.5" />
               <span>設定を保存</span>
@@ -194,6 +225,21 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
             >
               <ArrowUpDown className="w-3.5 h-3.5" />
               <span>{state.isVertical ? '縦組み' : '横組み'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!state.isVertical}
+              aria-pressed={state.isVertical && state.useVert}
+              onClick={() => state.setUseVert((v) => !v)}
+              title="OpenTypeの vert/vrt2 置換字形を有効化してプレビュー（OFF時はCSS回転表示）"
+              className={`px-2 py-1 rounded-lg border text-xs font-bold transition-colors duration-150 disabled:opacity-45 cursor-pointer whitespace-nowrap ${
+                state.isVertical && state.useVert
+                  ? themeClasses.accentBadge
+                  : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
+              }`}
+            >
+              <span>vert適用 {state.isVertical && state.useVert ? 'ON' : 'OFF'}</span>
             </button>
 
             <div
@@ -360,6 +406,11 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
               state.setCurrentConfig((prev) => ({ ...prev, kinsokuAdjust }))
             }
             isManuscriptMode={state.layoutMode === 'manuscript'}
+            pendingWorkSwitch={state.pendingWorkSwitch}
+            onConfirmWorkSwitch={state.handleConfirmWorkSwitch}
+            onCancelWorkSwitch={state.handleCancelWorkSwitch}
+            onImportJson={state.handleImportJson}
+            onUpdateCustomRule={state.handleUpdateCustomRule}
           />
 
           <main
@@ -419,6 +470,7 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
                   lineCount={state.lineCount}
                   showGrid={state.showBodyGrid}
                   isVertical={state.isVertical}
+                  useVert={state.isVertical && state.useVert}
                   zoom={state.zoom}
                   pageResetKey={`${state.selectedWorkId}:${state.layoutMode}`}
                 />
@@ -436,6 +488,7 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
                   isVertical={state.isVertical}
                   lineFeedH={state.lineFeedH}
                   showGrid={state.showBodyGrid}
+                  useVert={state.isVertical && state.useVert}
                   pageResetKey={`${state.selectedWorkId}:${state.layoutMode}`}
                 />
               )}
@@ -454,6 +507,7 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
                   lineCount={state.lineCount}
                   isVertical={state.isVertical}
                   showGrid={state.showBodyGrid}
+                  useVert={state.isVertical && state.useVert}
                   zoom={state.zoom}
                   pageResetKey={`${state.selectedWorkId}:${state.layoutMode}`}
                 />
@@ -472,6 +526,7 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
                   zoom={state.zoom}
                   isVertical={state.isVertical}
                   showGrid={state.showBodyGrid}
+                  useVert={state.isVertical && state.useVert}
                   pageResetKey={`${state.selectedWorkId}:${state.layoutMode}`}
                 />
               )}
@@ -487,6 +542,7 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
                   lineCount={state.lineCount}
                   showGrid={state.showBodyGrid}
                   isVertical={state.isVertical}
+                  useVert={state.isVertical && state.useVert}
                   isLight={isLight}
                   fontFamily={state.effectiveFontFamily}
                   zoom={state.zoom}

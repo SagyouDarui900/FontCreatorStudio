@@ -48,6 +48,7 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
           <button
             type="button"
             onClick={() => setPenMode('bezier')}
+            aria-pressed={penMode === 'bezier'}
             className={`px-1.5 py-0.5 rounded font-bold cursor-pointer whitespace-nowrap ${
               penMode === 'bezier'
                 ? 'bg-emerald-600 text-white'
@@ -60,6 +61,7 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
           <button
             type="button"
             onClick={() => setPenMode('corner')}
+            aria-pressed={penMode === 'corner'}
             className={`px-1.5 py-0.5 rounded font-bold cursor-pointer whitespace-nowrap ${
               penMode === 'corner'
                 ? 'bg-emerald-600 text-white'
@@ -102,11 +104,11 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
             <button
               type="button"
               onClick={() => handleFinishPenContour?.(true)}
-              className="px-2 py-0.5 text-xs font-bold rounded bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer flex items-center gap-1 shadow-xs"
+              className="px-2 py-0.5 text-xs font-bold rounded bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer flex items-center gap-1"
               title="始点につないで閉じた塗り輪郭（フォント用アウトライン）として確定"
             >
               <CornerDownLeft className="w-3.5 h-3.5" />
-              <span>閉じて確定</span>
+              <span>閉じ確定</span>
             </button>
           )}
 
@@ -115,10 +117,10 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
             type="button"
             onClick={() => handleFinishPenContour?.(false)}
             disabled={activePenContour!.nodes.length < 2}
-            className="px-2 py-0.5 text-xs font-semibold rounded bg-sky-600 hover:bg-sky-500 text-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1 shadow-xs"
+            className="px-2 py-0.5 text-xs font-semibold rounded bg-sky-600 hover:bg-sky-500 text-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1"
             title={`現在の開いたパスを太さ ${penStrokeWidth}px の線として確定`}
           >
-            <span>線で確定({penStrokeWidth}px)</span>
+            <span>線確定</span>
           </button>
 
           {/* ⌫ 1点戻す */}

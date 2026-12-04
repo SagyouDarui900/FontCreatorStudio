@@ -21,6 +21,7 @@ interface NodeOptimizerPanelProps {
   setOptScope: (scope: OptimizationScope) => void;
   isOptimizing: boolean;
   onRunOptimization: () => void;
+  onCancelOptimization?: () => void;
   lastOptimizationResult: BatchNodeOptimizationResult | null;
   totalGlyphsChecked: number;
   excessiveNodesCount: number;
@@ -37,6 +38,7 @@ export const NodeOptimizerPanel: React.FC<NodeOptimizerPanelProps> = ({
   setOptScope,
   isOptimizing,
   onRunOptimization,
+  onCancelOptimization,
   lastOptimizationResult,
   totalGlyphsChecked,
   excessiveNodesCount,
@@ -228,33 +230,49 @@ export const NodeOptimizerPanel: React.FC<NodeOptimizerPanelProps> = ({
           </div>
 
           <div className="mt-3 space-y-2">
-            <button
-              onClick={onRunOptimization}
-              disabled={isOptimizing}
-              className={`w-full py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center space-x-2 transition-colors ${
-                isLight
-                  ? 'bg-emerald-600 text-white hover:bg-emerald-700 active:scale-98'
-                  : 'bg-emerald-500 text-black hover:bg-emerald-400 active:scale-98'
-              }`}
-            >
-              {isOptimizing ? (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>最適化処理中...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>
-                    {optScope === 'all'
-                      ? '全文字のノードを最適化'
-                      : optScope === 'excessive'
-                      ? '過剰ノード文字を最適化'
-                      : '表示中文字のノードを最適化'}
-                  </span>
-                </>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onRunOptimization}
+                disabled={isOptimizing}
+                className={`flex-1 py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center space-x-2 transition-colors cursor-pointer disabled:opacity-60 ${
+                  isLight
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'bg-emerald-500 text-black hover:bg-emerald-400'
+                }`}
+              >
+                {isOptimizing ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 opacity-70" />
+                    <span>最適化処理中...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>
+                      {optScope === 'all'
+                        ? '全文字のノードを最適化'
+                        : optScope === 'excessive'
+                        ? '過剰ノード文字を最適化'
+                        : '表示中文字のノードを最適化'}
+                    </span>
+                  </>
+                )}
+              </button>
+              {isOptimizing && onCancelOptimization && (
+                <button
+                  type="button"
+                  onClick={onCancelOptimization}
+                  className={`px-3 py-2.5 rounded-xl font-bold text-xs border transition-colors cursor-pointer shrink-0 ${
+                    isLight
+                      ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-100'
+                      : 'bg-[#16271c] border-[#253f2c] text-stone-200 hover:bg-[#1f3527]'
+                  }`}
+                >
+                  中止
+                </button>
               )}
-            </button>
+            </div>
 
             {lastOptimizationResult && (
               <div

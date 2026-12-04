@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { BURASAGARI_CHARS, FormattedLayoutResult } from '../../utils/mojikumiEngine';
+import { FormattedLayoutResult, isBurasagariChar } from '../../utils/mojikumiEngine';
 import { getVerticalGlyphStyle } from '../../utils/mojikumiVertical';
 import { MOJIKUMI_Q_TO_PX } from './mojikumiScale';
 
@@ -20,6 +20,7 @@ interface ManuscriptViewProps {
   isVertical: boolean;
   lineFeedH: number;
   showGrid: boolean;
+  useVert?: boolean;
   /** M20: changes when the layout, work or text switches; resets the sheet position. */
   pageResetKey?: string;
 }
@@ -149,7 +150,7 @@ function buildManuscriptSheets(
         // Hanging punctuation fits at the bottom margin of the 20th cell
         if (
           unit.text.length === 1 &&
-          BURASAGARI_CHARS.has(unit.text)
+          isBurasagariChar(unit.text)
         ) {
           currentCol[ROWS - 1].hangingChar = `${currentCol[ROWS - 1].hangingChar ?? ''}${unit.text}`;
           continue;
@@ -190,8 +191,10 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
   isVertical,
   lineFeedH,
   showGrid,
+  useVert = false,
   pageResetKey,
 }) => {
+  const vertFeatureSettings = useVert ? '"vert" 1, "vrt2" 1' : '"vert" 0, "vrt2" 0';
   const [sheetIdx, setSheetIdx] = useState(0);
 
   // M20: switching the layout, work or text returns to the first sheet.
@@ -239,7 +242,7 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
         </span>
       );
     }
-    const vertStyle = getVerticalGlyphStyle(cell.char, isVertical);
+    const vertStyle = useVert ? undefined : getVerticalGlyphStyle(cell.char, isVertical);
     return (
       <span
         className="leading-none select-text flex items-center justify-center"
@@ -255,9 +258,10 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
   };
 
   const renderCell = (cell: ManuscriptCell, key: number | string) => {
-    const hangingVertStyle = cell.hangingChar
-      ? getVerticalGlyphStyle(cell.hangingChar, isVertical)
-      : undefined;
+    const hangingVertStyle =
+      cell.hangingChar && !useVert
+        ? getVerticalGlyphStyle(cell.hangingChar, isVertical)
+        : undefined;
     return (
       <div
         key={key}
@@ -331,7 +335,7 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
     <div className="w-full flex flex-col items-center justify-start p-1 sm:p-5 select-none">
       {/* 400-Character Manuscript Paper Frame */}
       <div
-        className={`w-full max-w-4xl rounded-2xl border-2 p-3 sm:p-7 shadow-md flex flex-col items-center overflow-hidden ${paperBg} ${gridColor} ${textColor}`}
+        className={`w-full max-w-4xl rounded-2xl border-2 p-3 sm:p-7 flex flex-col items-center overflow-hidden ${paperBg} ${gridColor} ${textColor}`}
       >
         {/* Manuscript Paper Title Header */}
         <div
@@ -393,7 +397,7 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
             <div
               dir="ltr"
               className="w-max mx-auto relative flex items-center justify-center border-2 border-emerald-700/50 dark:border-emerald-500/50 bg-white/40 dark:bg-black/20 p-2 pb-4 rounded-lg"
-              style={{ fontFeatureSettings: '"vert" 0, "vrt2" 0' }}
+              style={{ fontFeatureSettings: vertFeatureSettings }}
             >
               <div className="flex flex-row-reverse items-start">
                 {/* First half: Lines 1 to 10 (col 0 is rightmost) */}
@@ -434,7 +438,7 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
           >
             <div
               className="w-max mx-auto relative flex flex-col items-center justify-center border-2 border-emerald-700/50 dark:border-emerald-500/50 bg-white/40 dark:bg-black/20 p-2 pr-4 rounded-lg"
-              style={{ fontFeatureSettings: '"vert" 0, "vrt2" 0' }}
+              style={{ fontFeatureSettings: vertFeatureSettings }}
             >
               <div className="flex flex-col items-center">
                 {/* First half: Rows 1 to 10 */}

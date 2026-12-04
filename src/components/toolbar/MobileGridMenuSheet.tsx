@@ -62,7 +62,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
   return createPortal(
  <div className="sm:hidden fixed inset-0 z-50 flex flex-col justify-end" ref={sheetRef}>
  <div
- className="fixed inset-0 bg-black/60 anim-fade"
+ className="fixed inset-0 bg-black/60"
  onClick={() => onClose()}
  />
  <div
@@ -71,7 +71,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  aria-modal="true"
  aria-label="方眼グリッド・ガイド設定"
  data-allow-native-scroll="true"
- className={`relative z-10 w-full rounded-t-2xl p-4 border-t shadow-2xl max-h-[85dvh] flex flex-col anim-slide-up pb-[calc(1rem+env(safe-area-inset-bottom,0px))] overflow-hidden ${themeClasses.cardBg}`}
+ className={`relative z-10 w-full rounded-t-2xl p-4 border-t max-h-[85dvh] flex flex-col pb-[calc(1rem+env(safe-area-inset-bottom,0px))] overflow-hidden ${themeClasses.cardBg}`}
  >
  {/* Header */}
  <div className="flex items-center justify-between pb-2.5 border-b border-stone-200 dark:border-stone-800 mb-2.5 shrink-0">
@@ -105,6 +105,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  <button
  key={preset.id}
  type="button"
+ aria-pressed={active}
  onClick={() =>
  setGridSettings((prev) => ({
  ...prev,
@@ -113,7 +114,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  }
  className={`p-2 rounded-xl border text-left transition-colors ${
  active
- ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+ ? 'bg-emerald-600 text-white border-emerald-600'
  : isLight
  ? 'bg-stone-50 border-stone-200 text-stone-700'
  : 'bg-stone-900 border-stone-800 text-stone-300'
@@ -133,10 +134,11 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  <div className="grid grid-cols-2 gap-2 mb-3 shrink-0">
  <button
  type="button"
+ aria-pressed={Boolean(gridSettings.showGrid)}
  onClick={() => setGridSettings((s) => ({ ...s, showGrid: !s.showGrid }))}
  className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-between ${
  gridSettings.showGrid
- ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+ ? 'bg-emerald-600 text-white border-emerald-600'
  : isLight
  ? 'bg-stone-50 border-stone-200 text-stone-600'
  : 'bg-stone-900 border-stone-800 text-stone-400'
@@ -149,10 +151,11 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  </button>
  <button
  type="button"
+ aria-pressed={Boolean(gridSettings.snapToGrid)}
  onClick={() => setGridSettings((s) => ({ ...s, snapToGrid: !s.snapToGrid }))}
  className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-between ${
  gridSettings.snapToGrid
- ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+ ? 'bg-emerald-600 text-white border-emerald-600'
  : isLight
  ? 'bg-stone-50 border-stone-200 text-stone-600'
  : 'bg-stone-900 border-stone-800 text-stone-400'
@@ -170,12 +173,13 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
      toggled grid and guide snap together. */}
  <button
  type="button"
+ aria-pressed={gridSettings.snapToGuides === true}
  onClick={() =>
  setGridSettings((s) => ({ ...s, snapToGuides: !s.snapToGuides }))
  }
  className={`w-full p-3 rounded-xl border text-xs font-bold flex items-center justify-between mb-3 shrink-0 ${
  gridSettings.snapToGuides === true
- ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+ ? 'bg-emerald-600 text-white border-emerald-600'
  : isLight
  ? 'bg-stone-50 border-stone-200 text-stone-600'
  : 'bg-stone-900 border-stone-800 text-stone-400'
@@ -276,6 +280,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  <button
  key={size}
  type="button"
+ aria-pressed={(gridSettings.gridSize || DEFAULT_GRID_SIZE) === size}
  onClick={() =>
  setGridSettings((prev) => ({
  ...prev,
@@ -284,7 +289,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  }
  className={`py-1.5 rounded-lg text-xs font-mono font-bold border ${
  (gridSettings.gridSize || DEFAULT_GRID_SIZE) === size
- ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+ ? 'bg-emerald-600 text-white border-emerald-600'
  : isLight
  ? 'bg-white border-stone-200 text-stone-700 hover:bg-stone-100'
  : 'bg-stone-800 border-stone-700 text-stone-300 hover:bg-stone-700'
@@ -334,6 +339,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  <button
  key={p.val}
  type="button"
+ aria-pressed={(gridSettings.gridOpacity ?? DEFAULT_GRID_OPACITY) === p.val}
  onClick={() =>
  setGridSettings((prev) => ({
  ...prev,
@@ -368,6 +374,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  <button
  key={vg.id}
  type="button"
+ aria-pressed={(gridSettings.verticalGuide || 'none') === vg.id}
  onClick={() =>
  setGridSettings((prev) => ({
  ...prev,
@@ -400,6 +407,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  <button
  key={g.id}
  type="button"
+ aria-pressed={(gridSettings.japaneseGuide || 'cross') === g.id}
  onClick={() =>
  setGridSettings((prev) => ({
  ...prev,
@@ -424,6 +432,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  <div className="grid grid-cols-3 gap-1.5 mb-3 shrink-0">
  <button
  type="button"
+ aria-pressed={Boolean(gridSettings.showMetrics)}
  onClick={() => setGridSettings((s) => ({ ...s, showMetrics: !s.showMetrics }))}
  className={`p-2.5 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 ${
  gridSettings.showMetrics
@@ -439,6 +448,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
 
  <button
  type="button"
+ aria-pressed={gridSettings.showRulers !== false}
  onClick={() => setGridSettings((s) => ({ ...s, showRulers: !s.showRulers }))}
  className={`p-2.5 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 ${
  gridSettings.showRulers !== false
@@ -454,6 +464,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
 
  <button
  type="button"
+ aria-pressed={Boolean(gridSettings.showCursorCrosshair)}
  onClick={() =>
  setGridSettings((s) => {
   const next = !s.showCursorCrosshair;
@@ -474,6 +485,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
 
  <button
  type="button"
+ aria-pressed={gridSettings.highContrastCursor !== false}
  onClick={() =>
  setGridSettings((s) => ({
   ...s,
@@ -499,6 +511,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  <div className="grid grid-cols-3 gap-1.5 mb-3 shrink-0">
  <button
  type="button"
+ aria-pressed={gridSettings.showBodyFrame !== false}
  onClick={() =>
  setGridSettings((s) => ({
  ...s,
@@ -518,6 +531,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  </button>
  <button
  type="button"
+ aria-pressed={gridSettings.showKanaFrame !== false}
  onClick={() =>
  setGridSettings((s) => ({
  ...s,
@@ -537,6 +551,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  </button>
  <button
  type="button"
+ aria-pressed={gridSettings.showMetrics !== false && gridSettings.showVerticalCenter !== false}
  disabled={gridSettings.showMetrics === false}
  onClick={() =>
  setGridSettings((s) => ({

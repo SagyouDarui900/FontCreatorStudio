@@ -20,8 +20,8 @@ export interface MojikumiStudioModalProps {
   setProject: React.Dispatch<React.SetStateAction<FontProject>>;
   theme: ThemeMode;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
-  // L19: モーダル内では未使用だが、AppModalsHost がこの prop を渡すため
-  // 削除しない。削除する場合は呼び出し側（担当外）も同時に直すこと。
+  exportScaleFactor?: number;
+  metricsStaleNotice?: boolean;
   onOpenOpenTypeModal?: () => void;
   onOpenTestPreview?: () => void;
   /** Commit project-level config history before saving the mojikumi config. */

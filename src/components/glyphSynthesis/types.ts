@@ -46,6 +46,11 @@ export interface GlyphSynthesisModalProps {
   onUpdateProject?: (updater: (prev: FontProject) => FontProject) => void;
   commitHistory?: (targetUnicode?: number) => void;
   commitBatchHistory?: (targetUnicodes: number[]) => void;
+  commitAtomicBatch?: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
   commitProjectHistory?: () => void;
   persistedState?: Partial<GlyphSynthesisPersistedState>;
   onPersistedStateChange?: (next: GlyphSynthesisPersistedState) => void;

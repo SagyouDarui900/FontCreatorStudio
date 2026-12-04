@@ -1,0 +1,183 @@
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CanvasStatusBar } from './CanvasStatusBar';
+import { PathContour } from '../../../types';
+
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+describe('CanvasStatusBar workspace controls & rightmost legend', () => {
+  let container: HTMLDivElement;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+  });
+
+  afterEach(() => {
+    container.remove();
+  });
+
+  const baseTraceSettings = {
+    enabled: false,
+    type: 'char' as const,
+    text: '',
+    fontFamily: 'sans-serif',
+    fontSize: 800,
+    opacity: 0.3,
+    scale: 1,
+    offsetX: 0,
+    offsetY: 0,
+  };
+
+  it('renders prev/next glyph nav, completedGlyphCount, snap/grid/outline aria-pressed toggles, and keeps 凡例 rightmost', () => {
+    const onSelectPrevGlyph = vi.fn();
+    const onSelectNextGlyph = vi.fn();
+    const onToggleOutline = vi.fn();
+    const onChangeGridSettings = vi.fn();
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(
+        <CanvasStatusBar
+          isLight={true}
+          toolMode="select"
+          isSpacePressed={false}
+          activeChar="あ"
+          selectedUnicode={0x3042}
+          onSelectPrevGlyph={onSelectPrevGlyph}
+          onSelectNextGlyph={onSelectNextGlyph}
+          setIsMobileAuxMenuOpen={vi.fn()}
+          resetView={vi.fn()}
+          handleZoomStep={vi.fn()}
+          zoom={1}
+          showCanvasToast={vi.fn()}
+          palmRejectionMode="auto"
+          handleSetPalmRejectionMode={vi.fn()}
+          traceSettings={baseTraceSettings}
+          handleResetTracePosition={vi.fn()}
+          contours={[]}
+          isOutlineMode={true}
+          setOutlineOnly={onToggleOutline}
+          showGuideAssist={false}
+          handleToggleGuideAssist={vi.fn()}
+          completedGlyphCount={42}
+          gridSettings={{
+            showGrid: true,
+            gridSize: 100,
+            gridOpacity: 0.5,
+            snapToGrid: true,
+            snapToGuides: false,
+            showMetrics: true,
+          }}
+          onChangeGridSettings={onChangeGridSettings}
+          onOpenGuidesSheet={vi.fn()}
+        />
+      );
+    });
+
+    expect(container.textContent).toContain('作成42字');
+
+    const prevBtn = container.querySelector('button[aria-label="前の文字へ移動"]') as HTMLButtonElement | null;
+    const nextBtn = container.querySelector('button[aria-label="次の文字へ移動"]') as HTMLButtonElement | null;
+    expect(prevBtn).not.toBeNull();
+    expect(nextBtn).not.toBeNull();
+
+    const snapBtn = container.querySelector('button[title="グリッドに吸着: ON"]') as HTMLButtonElement | null;
+    const outlineBtn = container.querySelector('button[title="輪郭表示: ON"]') as HTMLButtonElement | null;
+    expect(snapBtn?.getAttribute('aria-pressed')).toBe('true');
+    expect(outlineBtn?.getAttribute('aria-pressed')).toBe('true');
+
+    // Legend button must be the last button in both desktop and mobile containers
+    const desktopRow = container.querySelector('.hidden.sm\\:flex');
+    const mobileRow = container.querySelector('.flex.sm\\:hidden');
+    const desktopButtons = Array.from(desktopRow?.querySelectorAll('button') || []);
+    const mobileButtons = Array.from(mobileRow?.querySelectorAll('button') || []);
+    expect(desktopButtons[desktopButtons.length - 1]?.textContent).toContain('凡例');
+    expect(mobileButtons[mobileButtons.length - 1]?.textContent).toContain('凡例');
+
+    act(() => {
+      prevBtn!.click();
+      nextBtn!.click();
+      outlineBtn!.click();
+    });
+    expect(onSelectPrevGlyph).toHaveBeenCalledTimes(1);
+    expect(onSelectNextGlyph).toHaveBeenCalledTimes(1);
+    expect(onToggleOutline).toHaveBeenCalledWith(false);
+
+    act(() => {
+      root.unmount();
+    });
+  });
+
+  it('displays active Pen quick actions (node count, undo node, finish stroke/close, reset) inline', () => {
+    const handleUndoPenNode = vi.fn();
+    const handleFinishPenContour = vi.fn();
+    const handleResetPenContour = vi.fn();
+    const activePenContour: PathContour = {
+      id: 'active-pen',
+      closed: false,
+      nodes: [
+        { id: 'n1', x: 100, y: 100, type: 'corner' },
+        { id: 'n2', x: 200, y: 100, type: 'corner' },
+        { id: 'n3', x: 200, y: 200, type: 'corner' },
+      ],
+    };
+
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <CanvasStatusBar
+          isLight={true}
+          toolMode="pen"
+          isSpacePressed={false}
+          setIsMobileAuxMenuOpen={vi.fn()}
+          resetView={vi.fn()}
+          handleZoomStep={vi.fn()}
+          zoom={1}
+          showCanvasToast={vi.fn()}
+          palmRejectionMode="auto"
+          handleSetPalmRejectionMode={vi.fn()}
+          traceSettings={baseTraceSettings}
+          handleResetTracePosition={vi.fn()}
+          isOutlineMode={false}
+          setOutlineOnly={vi.fn()}
+          showGuideAssist={false}
+          handleToggleGuideAssist={vi.fn()}
+          activePenContour={activePenContour}
+          penStrokeWidth={36}
+          handleFinishPenContour={handleFinishPenContour}
+          handleUndoPenNode={handleUndoPenNode}
+          handleResetPenContour={handleResetPenContour}
+        />
+      );
+    });
+
+    expect(container.textContent).toContain('3点');
+    const undoBtn = container.querySelector('button[title*="直前の1点を削除"]') as HTMLButtonElement | null;
+    const strokeFinishBtn = container.querySelector('button[title*="線として確定"]') as HTMLButtonElement | null;
+    const closeFinishBtn = container.querySelector('button[title*="閉じた塗り輪郭として確定"]') as HTMLButtonElement | null;
+    const resetBtn = container.querySelector('button[title*="パスを破棄"]') as HTMLButtonElement | null;
+
+    expect(undoBtn).not.toBeNull();
+    expect(strokeFinishBtn).not.toBeNull();
+    expect(closeFinishBtn).not.toBeNull();
+    expect(resetBtn).not.toBeNull();
+
+    act(() => {
+      undoBtn!.click();
+      strokeFinishBtn!.click();
+      closeFinishBtn!.click();
+      resetBtn!.click();
+    });
+    expect(handleUndoPenNode).toHaveBeenCalledTimes(1);
+    expect(handleFinishPenContour).toHaveBeenCalledWith(false);
+    expect(handleFinishPenContour).toHaveBeenCalledWith(true);
+    expect(handleResetPenContour).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      root.unmount();
+    });
+  });
+});

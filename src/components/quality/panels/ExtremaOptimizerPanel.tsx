@@ -23,6 +23,7 @@ interface ExtremaOptimizerPanelProps {
   setExtScope: (scope: ExtremaScope) => void;
   isOptimizingExtrema: boolean;
   onRunExtremaOptimization: () => void;
+  onCancelExtremaOptimization?: () => void;
   lastExtremaResult: BatchExtremaOptimizationResult | null;
   totalGlyphsChecked: number;
   missingExtremaCount: number;
@@ -41,6 +42,7 @@ export const ExtremaOptimizerPanel: React.FC<ExtremaOptimizerPanelProps> = ({
   setExtScope,
   isOptimizingExtrema,
   onRunExtremaOptimization,
+  onCancelExtremaOptimization,
   lastExtremaResult,
   totalGlyphsChecked,
   missingExtremaCount,
@@ -251,33 +253,49 @@ export const ExtremaOptimizerPanel: React.FC<ExtremaOptimizerPanelProps> = ({
           </div>
 
           <div className="mt-3 space-y-2">
-            <button
-              onClick={onRunExtremaOptimization}
-              disabled={isOptimizingExtrema}
-              className={`w-full py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center space-x-2 transition-colors ${
-                isLight
-                  ? 'bg-cyan-700 text-white hover:bg-cyan-800 active:scale-98'
-                  : 'bg-cyan-500 text-black hover:bg-cyan-400 active:scale-98'
-              }`}
-            >
-              {isOptimizingExtrema ? (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>極点最適化処理中...</span>
-                </>
-              ) : (
-                <>
-                  <Compass className="w-3.5 h-3.5" />
-                  <span>
-                    {extScope === 'all'
-                      ? '全文字の極点を最適化'
-                      : extScope === 'missing'
-                      ? '極点不足文字を最適化'
-                      : '表示中文字の極点を最適化'}
-                  </span>
-                </>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onRunExtremaOptimization}
+                disabled={isOptimizingExtrema}
+                className={`flex-1 py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center space-x-2 transition-colors cursor-pointer disabled:opacity-60 ${
+                  isLight
+                    ? 'bg-cyan-700 text-white hover:bg-cyan-800'
+                    : 'bg-cyan-500 text-black hover:bg-cyan-400'
+                }`}
+              >
+                {isOptimizingExtrema ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 opacity-70" />
+                    <span>極点最適化処理中...</span>
+                  </>
+                ) : (
+                  <>
+                    <Compass className="w-3.5 h-3.5" />
+                    <span>
+                      {extScope === 'all'
+                        ? '全文字の極点を最適化'
+                        : extScope === 'missing'
+                        ? '極点不足文字を最適化'
+                        : '表示中文字の極点を最適化'}
+                    </span>
+                  </>
+                )}
+              </button>
+              {isOptimizingExtrema && onCancelExtremaOptimization && (
+                <button
+                  type="button"
+                  onClick={onCancelExtremaOptimization}
+                  className={`px-3 py-2.5 rounded-xl font-bold text-xs border transition-colors cursor-pointer shrink-0 ${
+                    isLight
+                      ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-100'
+                      : 'bg-[#142327] border-[#223f49] text-stone-200 hover:bg-[#1a2f35]'
+                  }`}
+                >
+                  中止
+                </button>
               )}
-            </button>
+            </div>
 
             {lastExtremaResult && (
               <div

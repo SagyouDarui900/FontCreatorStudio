@@ -23,6 +23,8 @@ export interface UseCanvasLocalPrefsProps {
   onChangeSmoothPreserveCorners?: (enabled: boolean) => void;
   propAutoUnionBrush?: boolean;
   onChangeAutoUnionBrush?: (enabled: boolean) => void;
+  propShowSubToolbar?: boolean;
+  onToggleSubToolbar?: () => void;
 }
 
 export function useCanvasLocalPrefs({
@@ -36,6 +38,8 @@ export function useCanvasLocalPrefs({
   onChangeSmoothPreserveCorners,
   propAutoUnionBrush,
   onChangeAutoUnionBrush,
+  propShowSubToolbar,
+  onToggleSubToolbar,
 }: UseCanvasLocalPrefsProps) {
   // Pen Mode: 'bezier' (smooth bezier curves) or 'corner' (sharp angular polyline)
   const [penMode, setPenMode] = useState<'bezier' | 'corner'>('bezier');
@@ -78,18 +82,32 @@ export function useCanvasLocalPrefs({
     });
   }, []);
 
-  // Sub-toolbar visibility (collapsible)
-  const [showSubToolbar, setShowSubToolbar] = useState<boolean>(() => {
+  // Sub-toolbar visibility (collapsible; 0px when hidden)
+  const [internalShowSubToolbar, setInternalShowSubToolbar] = useState<boolean>(() => {
     return getBooleanStorageItem(STORAGE_KEYS.SHOW_SUBTOOLBAR, true);
   });
+  const showSubToolbar = propShowSubToolbar !== undefined ? propShowSubToolbar : internalShowSubToolbar;
+
+  const setShowSubToolbar = useCallback(
+    (value: boolean | ((prev: boolean) => boolean)) => {
+      const next = typeof value === 'function' ? value(showSubToolbar) : value;
+      setBooleanStorageItem(STORAGE_KEYS.SHOW_SUBTOOLBAR, next);
+      setInternalShowSubToolbar(next);
+    },
+    [showSubToolbar]
+  );
 
   const handleToggleSubToolbar = useCallback(() => {
-    setShowSubToolbar((prev) => {
+    if (onToggleSubToolbar) {
+      onToggleSubToolbar();
+      return;
+    }
+    setInternalShowSubToolbar((prev) => {
       const next = !prev;
       setBooleanStorageItem(STORAGE_KEYS.SHOW_SUBTOOLBAR, next);
       return next;
     });
-  }, []);
+  }, [onToggleSubToolbar]);
 
   // Touch Precision Magnifier Loupe ON/OFF (パス打ち・ノード操作時の拡大鏡)
   const [showTouchLoupe, setShowTouchLoupeState] = useState<boolean>(() => {

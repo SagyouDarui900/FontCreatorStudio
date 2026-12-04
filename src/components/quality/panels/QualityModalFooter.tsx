@@ -5,6 +5,7 @@ import { ThemeClasses, getThemeClasses } from '../../../utils/theme';
 export interface QualityModalFooterProps {
   isLight: boolean;
   themeClasses?: ThemeClasses;
+  baselineY?: number;
   isFullscreen: boolean;
   setIsFullscreen: (fn: (prev: boolean) => boolean) => void;
   onClose: () => void;
@@ -13,6 +14,7 @@ export interface QualityModalFooterProps {
 export const QualityModalFooter: React.FC<QualityModalFooterProps> = ({
   isLight,
   themeClasses: passedThemeClasses,
+  baselineY = 800,
   isFullscreen,
   setIsFullscreen,
   onClose,
@@ -23,8 +25,8 @@ export const QualityModalFooter: React.FC<QualityModalFooterProps> = ({
       className={`flex flex-col sm:flex-row items-center justify-between px-3.5 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] sm:px-5 sm:py-3 border-t text-xs gap-2 sm:gap-3 shrink-0 ${themeClasses.headerBg}`}
     >
       <div className={`hidden sm:flex flex-wrap items-center gap-2 text-[11px] leading-relaxed ${themeClasses.textMuted}`}>
-        <span className="hidden md:inline">
-          ※ 赤破線はベースライン (Y=800)。「元に戻す (Ctrl+Z)」でいつでも取り消せます。
+        <span className="hidden md:inline tabular-nums">
+          ※ 赤破線はベースライン (Y={baselineY})。「元に戻す (Ctrl+Z)」でいつでも取り消せます。
         </span>
         <span className={`inline-flex items-center space-x-1 px-1.5 py-0.5 rounded border font-mono text-[10px] ${themeClasses.cardBg}`}>
           <kbd className="font-bold">D</kbd>: 診断切替

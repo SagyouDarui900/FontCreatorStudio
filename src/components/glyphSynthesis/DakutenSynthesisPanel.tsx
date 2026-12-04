@@ -35,6 +35,8 @@ interface DakutenSynthesisPanelProps {
   dakutenPreviewSvgPath: string;
   dakutenPreviewMeta?: DakutenPreviewMeta | null;
   unitsPerEm?: number;
+  overwriteCount?: number;
+  lockedCount?: number;
 }
 
 const SCOPE_OPTIONS: { id: KanaScope; label: string }[] = [
@@ -88,6 +90,8 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
   dakutenPreviewSvgPath,
   dakutenPreviewMeta,
   unitsPerEm = 1000,
+  overwriteCount = 0,
+  lockedCount = 0,
 }) => {
   const previewMapping = DAKUTEN_MAPPINGS[dakuPreviewChar];
   const isHandakuPreview = Boolean(
@@ -126,15 +130,29 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
             </div>
           </div>
 
-          <label className={`flex items-center justify-between text-xs cursor-pointer pt-2 border-t ${themeClasses.border}`}>
-            <span className={themeClasses.textMuted}>作成済みの濁音・半濁音を上書き</span>
-            <input
-              type="checkbox"
-              checked={dakuOverwrite}
-              onChange={(e) => onChangeDakuOverwrite(e.target.checked)}
-              className="w-4 h-4 rounded text-emerald-600 accent-emerald-600 focus:ring-emerald-500"
-            />
-          </label>
+          <div className={`pt-2 border-t space-y-1 ${themeClasses.border}`}>
+            <label className="flex items-center justify-between text-xs cursor-pointer">
+              <span className={themeClasses.textMuted}>作成済みの濁音・半濁音を上書き</span>
+              <input
+                type="checkbox"
+                checked={dakuOverwrite}
+                onChange={(e) => onChangeDakuOverwrite(e.target.checked)}
+                className="w-4 h-4 rounded text-emerald-600 accent-emerald-600 focus:ring-emerald-500"
+              />
+            </label>
+            {(overwriteCount > 0 || lockedCount > 0) && (
+              <div className={`flex flex-wrap items-center gap-2 text-[10.5px] font-mono tabular-nums ${themeClasses.textMuted}`}>
+                {overwriteCount > 0 && (
+                  <span className="text-amber-600 dark:text-amber-300 font-semibold">
+                    上書き対象: {overwriteCount}字
+                  </span>
+                )}
+                {lockedCount > 0 && (
+                  <span>ロック保護スキップ: {lockedCount}字</span>
+                )}
+              </div>
+            )}
+          </div>
           </div>
         </ModalSection>
 

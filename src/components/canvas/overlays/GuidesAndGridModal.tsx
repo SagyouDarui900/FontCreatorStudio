@@ -135,14 +135,14 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
 
   return createPortal(
     <div className="fixed inset-0 z-[60] flex flex-col justify-end sm:justify-center sm:items-center p-0 sm:p-4">
-      <div className="fixed inset-0 bg-black/75 anim-fade" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/75" onClick={onClose} />
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="ガイド枠・方眼グリッド設定"
         data-allow-native-scroll="true"
-        className={`relative z-10 w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl border-t sm:border shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden ${
+        className={`relative z-10 w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl border-t sm:border max-h-[85dvh] flex flex-col overflow-hidden ${
           isLight
             ? 'bg-white border-[#c8ded3] text-stone-800'
             : 'bg-[#151f19] border-[#25362b] text-emerald-100'
@@ -176,6 +176,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                   <button
                     key={preset.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() =>
                       onChangeGridSettings?.((prev) => ({
                         ...prev,
@@ -228,6 +229,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
             <div className="grid grid-cols-2 gap-2 mb-2.5">
               <button
                 type="button"
+                aria-pressed={Boolean(gridSettings.showGrid)}
                 onClick={() =>
                   onChangeGridSettings?.((prev) => ({
                     ...prev,
@@ -250,6 +252,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
 
               <button
                 type="button"
+                aria-pressed={Boolean(gridSettings.snapToGrid)}
                 onClick={() =>
                   onChangeGridSettings?.((prev) => ({
                     ...prev,
@@ -274,6 +277,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
             {/* L8: guide snap toggle (was missing from this modal). */}
             <button
               type="button"
+              aria-pressed={gridSettings.snapToGuides === true}
               onClick={() =>
                 onChangeGridSettings?.((prev) => ({
                   ...prev,
@@ -298,6 +302,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
             <div className="grid grid-cols-2 gap-2 mb-2.5">
               <button
                 type="button"
+                aria-pressed={gridSettings.showMetrics !== false}
                 onClick={() =>
                   onChangeGridSettings?.((prev) => ({
                     ...prev,
@@ -317,6 +322,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
               </button>
               <button
                 type="button"
+                aria-pressed={gridSettings.showRulers !== false}
                 onClick={() =>
                   onChangeGridSettings?.((prev) => ({
                     ...prev,
@@ -439,6 +445,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                   <button
                     key={preset.size}
                     type="button"
+                    aria-pressed={(gridSettings.gridSize || DEFAULT_GRID_SIZE) === preset.size}
                     onClick={() =>
                       onChangeGridSettings?.((prev) => ({
                         ...prev,
@@ -498,6 +505,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                   <button
                     key={p.val}
                     type="button"
+                    aria-pressed={(gridSettings.gridOpacity ?? DEFAULT_GRID_OPACITY) === p.val}
                     onClick={() =>
                       onChangeGridSettings?.((prev) => ({
                         ...prev,
@@ -527,6 +535,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
               {JAPANESE_GUIDE_OPTIONS.map((g) => (
                 <button
                   key={g.id}
+                  aria-pressed={(gridSettings.japaneseGuide || 'cross') === g.id}
                   onClick={() =>
                     onChangeGridSettings?.((prev) => ({
                       ...prev,
@@ -557,6 +566,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
               {VERTICAL_GUIDE_OPTIONS.map((vg) => (
                 <button
                   key={vg.id}
+                  aria-pressed={(gridSettings.verticalGuide || 'none') === vg.id}
                   onClick={() =>
                     onChangeGridSettings?.((prev) => ({
                       ...prev,
@@ -584,6 +594,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
             <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5">字面枠・中心軸表示</div>
             <div className="grid grid-cols-3 gap-1.5">
               <button
+                aria-pressed={gridSettings.showBodyFrame !== false}
                 onClick={() =>
                   onChangeGridSettings?.((prev) => ({
                     ...prev,
@@ -602,6 +613,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                 </span>
               </button>
               <button
+                aria-pressed={gridSettings.showKanaFrame !== false}
                 onClick={() =>
                   onChangeGridSettings?.((prev) => ({
                     ...prev,
@@ -620,6 +632,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                 </span>
               </button>
               <button
+                aria-pressed={!metricsOff && gridSettings.showVerticalCenter !== false}
                 onClick={() =>
                   onChangeGridSettings?.((prev) => ({
                     ...prev,
@@ -657,6 +670,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
+                aria-pressed={!isOutlineMode}
                 onClick={() => {
                   setOutlineOnly(false);
                   showCanvasToast('塗りつぶし表示モードに切り替えました');
@@ -672,6 +686,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
               </button>
               <button
                 type="button"
+                aria-pressed={isOutlineMode}
                 onClick={() => {
                   setOutlineOnly(true);
                   showCanvasToast('輪郭表示モード（ワイヤーフレーム）を有効にしました');
@@ -693,6 +708,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
             <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5">パス頂点（ノード）表示</div>
             <div className="grid grid-cols-3 gap-1.5">
               <button
+                aria-pressed={showNodes && nodeStyle === 'clean'}
                 onClick={() => {
                   setNodeStyle('clean');
                   setShowNodes(true);
@@ -706,6 +722,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                 形状優先
               </button>
               <button
+                aria-pressed={showNodes && nodeStyle === 'selected_only'}
                 onClick={() => {
                   setNodeStyle('selected_only');
                   setShowNodes(true);
@@ -719,6 +736,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                 選択のみ
               </button>
               <button
+                aria-pressed={!showNodes}
                 onClick={() => setShowNodes((prev) => !prev)}
                 className={`p-2 rounded-lg border text-center font-bold transition-colors ${
                   !showNodes
@@ -742,6 +760,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
               <div className="grid grid-cols-2 gap-1 shrink-0">
                 <button
                   type="button"
+                  aria-pressed={newGuideOrientation === 'h'}
                   onClick={() => setNewGuideOrientation('h')}
                   className={`py-1.5 px-2 rounded-lg border text-xs font-bold transition-colors ${
                     newGuideOrientation === 'h'
@@ -753,6 +772,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                 </button>
                 <button
                   type="button"
+                  aria-pressed={newGuideOrientation === 'v'}
                   onClick={() => setNewGuideOrientation('v')}
                   className={`py-1.5 px-2 rounded-lg border text-xs font-bold transition-colors ${
                     newGuideOrientation === 'v'
@@ -796,6 +816,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
               <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5">カスタムガイド線 ({customGuidelines.length}本)</div>
               <div className="grid grid-cols-2 gap-2">
                 <button
+                  aria-pressed={lockGuidelines}
                   onClick={() => {
                     const next = !lockGuidelines;
                     setLockGuidelines(next);

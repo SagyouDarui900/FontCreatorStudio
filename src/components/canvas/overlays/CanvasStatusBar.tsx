@@ -1,6 +1,8 @@
 import React from 'react';
 import {
   X,
+  ChevronLeft,
+  ChevronRight,
   SkipBack,
   SkipForward,
   Maximize2,
@@ -22,13 +24,17 @@ import {
   HelpCircle,
   Lock,
   SlidersHorizontal,
+  Magnet,
+  Grid,
+  Square,
+  CornerDownLeft,
 } from 'lucide-react';
 import {
   ToolMode,
   TraceSettings,
   GlyphOverlaySettings,
+  GridSettings,
   PathContour,
-  Point,
   RulerMeasurement,
 } from '../../../types';
 import { GuideAssistOverlay } from './GuideAssistOverlay';
@@ -79,6 +85,15 @@ export interface CanvasStatusBarProps {
   isZenMode?: boolean;
   showGuideAssist: boolean;
   handleToggleGuideAssist: (show?: boolean) => void;
+  completedGlyphCount?: number;
+  gridSettings?: GridSettings;
+  onChangeGridSettings?: React.Dispatch<React.SetStateAction<GridSettings>>;
+  onOpenGuidesSheet?: () => void;
+  activePenContour?: PathContour | null;
+  penStrokeWidth?: number;
+  handleFinishPenContour?: (closed: boolean) => void;
+  handleUndoPenNode?: () => void;
+  handleResetPenContour?: () => void;
 }
 
 const TOOL_LABELS: Partial<Record<ToolMode, string>> = {
@@ -119,6 +134,8 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
   onSetToolMode,
   isSpacePressed,
   activeChar = '',
+  onSelectPrevGlyph,
+  onSelectNextGlyph,
   onSelectPrevUncompletedGlyph,
   onSelectNextUncompletedGlyph,
   isGlyphLocked = false,
@@ -146,14 +163,27 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
   onChangeTraceSettings,
   handleResetTracePosition,
   contours,
+  isOutlineMode,
+  setOutlineOnly,
   onOpenGlyphCompareModal,
   overlaySettings,
   onToggleZenMode,
   isZenMode,
   showGuideAssist,
   handleToggleGuideAssist,
+  completedGlyphCount,
+  gridSettings,
+  onChangeGridSettings,
+  onOpenGuidesSheet,
+  activePenContour,
+  penStrokeWidth = 28,
+  handleFinishPenContour,
+  handleUndoPenNode,
+  handleResetPenContour,
 }) => {
   const isShapeTool = isShapeToolMode(toolMode);
+  const activePenNodeCount = activePenContour?.nodes.length ?? 0;
+  const hasActivePenNodes = toolMode === 'pen' && activePenNodeCount > 0;
 
   const selectedNodeCount =
     selectedNodeIds && selectedNodeIds.length > 0 ? selectedNodeIds.length : selectedNodeId ? 1 : 0;
@@ -165,6 +195,13 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
   const iconBtnClass = isLight
     ? 'hover:bg-emerald-100/70 text-stone-700'
     : 'hover:bg-emerald-900/50 text-emerald-200';
+
+  const hasLeftNav = Boolean(
+    onSelectPrevGlyph ||
+      onSelectNextGlyph ||
+      onSelectPrevUncompletedGlyph ||
+      onSelectNextUncompletedGlyph
+  );
 
   return (
     <div
@@ -187,26 +224,54 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
 
       {/* ==================== DESKTOP DOCKED STATUS BAR ==================== */}
       <div className="hidden sm:flex items-center justify-between w-full min-w-0 gap-2 overflow-visible">
-        {/* Left: Uncompleted Glyph Skip, Contour Count, Lock Badge */}
+        {/* Left: Glyph Navigation, Uncompleted Skip, Contour Count, Completed Count, Lock Badge */}
         <div className="flex items-center gap-1 shrink-0">
-          {(onSelectPrevUncompletedGlyph || onSelectNextUncompletedGlyph) && (
+          {hasLeftNav && (
             <div className="flex items-center gap-0.5">
-              <button
-                type="button"
-                onClick={onSelectPrevUncompletedGlyph}
-                className={`h-6 px-1.5 flex items-center justify-center rounded text-[10px] font-semibold transition-colors cursor-pointer ${iconBtnClass}`}
-                title="前の未作成グリフへ移動"
-              >
-                <SkipBack className="w-3 h-3" />
-              </button>
-              <button
-                type="button"
-                onClick={onSelectNextUncompletedGlyph}
-                className={`h-6 px-1.5 flex items-center justify-center rounded text-[10px] font-semibold transition-colors cursor-pointer ${iconBtnClass}`}
-                title="次の未作成グリフへ移動"
-              >
-                <SkipForward className="w-3 h-3" />
-              </button>
+              {onSelectPrevUncompletedGlyph && (
+                <button
+                  type="button"
+                  onClick={onSelectPrevUncompletedGlyph}
+                  className={`h-6 px-1.5 flex items-center justify-center rounded text-[10px] font-semibold transition-colors cursor-pointer ${iconBtnClass}`}
+                  title="前の未作成グリフへ移動"
+                  aria-label="前の未作成グリフへ移動"
+                >
+                  <SkipBack className="w-3 h-3" />
+                </button>
+              )}
+              {onSelectPrevGlyph && (
+                <button
+                  type="button"
+                  onClick={onSelectPrevGlyph}
+                  className={`h-6 px-1 flex items-center justify-center rounded text-[10px] font-semibold transition-colors cursor-pointer ${iconBtnClass}`}
+                  title="前の文字へ移動"
+                  aria-label="前の文字へ移動"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {onSelectNextGlyph && (
+                <button
+                  type="button"
+                  onClick={onSelectNextGlyph}
+                  className={`h-6 px-1 flex items-center justify-center rounded text-[10px] font-semibold transition-colors cursor-pointer ${iconBtnClass}`}
+                  title="次の文字へ移動"
+                  aria-label="次の文字へ移動"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {onSelectNextUncompletedGlyph && (
+                <button
+                  type="button"
+                  onClick={onSelectNextUncompletedGlyph}
+                  className={`h-6 px-1.5 flex items-center justify-center rounded text-[10px] font-semibold transition-colors cursor-pointer ${iconBtnClass}`}
+                  title="次の未作成グリフへ移動"
+                  aria-label="次の未作成グリフへ移動"
+                >
+                  <SkipForward className="w-3 h-3" />
+                </button>
+              )}
               <div className="h-3.5 w-[1px] bg-stone-300 dark:bg-emerald-800/80 mx-0.5" />
             </div>
           )}
@@ -214,6 +279,15 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
           <span className="font-mono text-[10px] tabular-nums opacity-80 shrink-0">
             {contours?.length ?? 0}パス
           </span>
+
+          {completedGlyphCount !== undefined && (
+            <span
+              className="hidden lg:inline font-mono text-[10px] tabular-nums opacity-75 shrink-0 px-1 py-0.5 rounded bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+              title="作成済み文字数"
+            >
+              作成{completedGlyphCount}字
+            </span>
+          )}
 
           {isGlyphLocked && (
             <span
@@ -227,7 +301,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
         </div>
 
         {/* Center: Active Tool, Cursor Coordinates, Contextual Actions & Hints */}
-        <div className="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <div className="flex-1 min-w-0 flex items-center gap-2 overflow-hidden">
           <div className="h-3.5 w-[1px] bg-stone-300 dark:bg-emerald-800/80 shrink-0" />
 
           <div className="flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
@@ -317,6 +391,56 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                 <span>削除</span>
               </button>
             </div>
+          ) : hasActivePenNodes ? (
+            <div className="flex items-center gap-1 shrink-0">
+              <span className="font-mono text-[10px] tabular-nums font-bold text-emerald-700 dark:text-emerald-300 px-1 py-0.5 rounded bg-emerald-500/15">
+                {activePenNodeCount}点
+              </span>
+              {handleUndoPenNode && (
+                <button
+                  type="button"
+                  onClick={handleUndoPenNode}
+                  className="h-5 px-1.5 rounded bg-stone-200 hover:bg-stone-300 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-[10px] font-bold flex items-center gap-0.5 cursor-pointer"
+                  title="直前の1点を削除 (Backspace / Delete)"
+                >
+                  <RotateCcw className="w-2.5 h-2.5" />
+                  <span>1点戻す</span>
+                </button>
+              )}
+              {handleFinishPenContour && (
+                <button
+                  type="button"
+                  disabled={activePenNodeCount < 2}
+                  onClick={() => handleFinishPenContour(false)}
+                  className="h-5 px-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-bold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  title={`現在の開いたパスを太さ ${penStrokeWidth}px の線として確定`}
+                >
+                  線確定
+                </button>
+              )}
+              {handleFinishPenContour && activePenNodeCount >= 3 && (
+                <button
+                  type="button"
+                  onClick={() => handleFinishPenContour(true)}
+                  className="h-5 px-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-[10px] font-bold flex items-center gap-0.5 cursor-pointer"
+                  title="始点につないで閉じた塗り輪郭として確定"
+                >
+                  <CornerDownLeft className="w-2.5 h-2.5" />
+                  <span>閉じ確定</span>
+                </button>
+              )}
+              {handleResetPenContour && (
+                <button
+                  type="button"
+                  onClick={handleResetPenContour}
+                  className="h-5 px-1.5 rounded hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-[10px] font-bold flex items-center gap-0.5 cursor-pointer"
+                  title="現在描いているパスを破棄 (Escape)"
+                >
+                  <X className="w-2.5 h-2.5" />
+                  <span>破棄</span>
+                </button>
+              )}
+            </div>
           ) : toolMode === 'trace_adjust' ? (
             <div className="flex items-center gap-1 text-[10px] font-bold text-blue-600 dark:text-blue-400 shrink-0">
               <Move className="w-3 h-3" />
@@ -336,11 +460,12 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
           )}
         </div>
 
-        {/* Right: Palm Rejection, Trace, Outline, Compare, Zen, Guide Legend, Zoom */}
+        {/* Right: Palm Rejection, Snap/Grid/Outline, Trace, Compare, Zen, Zoom, Guide Legend (rightmost) */}
         <div className="flex items-center gap-1 shrink-0 overflow-visible">
           {/* Palm Rejection */}
           <button
             type="button"
+            aria-pressed={palmRejectionMode !== 'off'}
             onClick={() => {
               const nextMode =
                 palmRejectionMode === 'auto'
@@ -427,6 +552,63 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
             </div>
           )}
 
+          {/* Snap Toggle */}
+          {gridSettings && onChangeGridSettings && (
+            <button
+              type="button"
+              aria-pressed={Boolean(gridSettings.snapToGrid)}
+              onClick={() => {
+                const next = !gridSettings.snapToGrid;
+                onChangeGridSettings((prev) => ({ ...prev, snapToGrid: next }));
+                showCanvasToast(next ? 'グリッド吸着: ON' : 'グリッド吸着: OFF');
+              }}
+              title={`グリッドに吸着: ${gridSettings.snapToGrid ? 'ON' : 'OFF'}`}
+              className={`h-6 w-6 flex items-center justify-center rounded transition-colors cursor-pointer ${
+                gridSettings.snapToGrid ? 'bg-emerald-600 text-white' : iconBtnClass
+              }`}
+            >
+              <Magnet className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          {/* Grid / Guides Sheet Trigger */}
+          {gridSettings && (onOpenGuidesSheet || onChangeGridSettings) && (
+            <button
+              type="button"
+              aria-pressed={Boolean(gridSettings.showGrid)}
+              onClick={() => {
+                if (onOpenGuidesSheet) {
+                  onOpenGuidesSheet();
+                } else if (onChangeGridSettings) {
+                  onChangeGridSettings((prev) => ({ ...prev, showGrid: !prev.showGrid }));
+                }
+              }}
+              title="グリッド・ガイド線設定"
+              className={`h-6 w-6 flex items-center justify-center rounded transition-colors cursor-pointer ${
+                gridSettings.showGrid ? 'text-emerald-700 dark:text-emerald-300 ' + iconBtnClass : iconBtnClass + ' opacity-60'
+              }`}
+            >
+              <Grid className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          {/* Outline Mode Quick Toggle */}
+          <button
+            type="button"
+            aria-pressed={isOutlineMode}
+            onClick={() => {
+              const next = !isOutlineMode;
+              setOutlineOnly(next);
+              showCanvasToast(next ? '輪郭モードを有効にしました' : '塗りつぶし表示モードに戻しました');
+            }}
+            title={`輪郭表示: ${isOutlineMode ? 'ON' : 'OFF'}`}
+            className={`h-6 w-6 flex items-center justify-center rounded transition-colors cursor-pointer ${
+              isOutlineMode ? 'bg-sky-600 text-white' : iconBtnClass
+            }`}
+          >
+            <Square className="w-3.5 h-3.5" />
+          </button>
+
           {/* Trace Opacity / Reset */}
           {traceSettings.enabled && onChangeTraceSettings && (
             <button
@@ -465,6 +647,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
           {onOpenGlyphCompareModal && (
             <button
               type="button"
+              aria-pressed={Boolean(overlaySettings?.enabled)}
               onClick={onOpenGlyphCompareModal}
               title={`グリフ重ね合わせ比較: ${overlaySettings?.enabled ? `ON (${overlaySettings.referenceChar})` : 'OFF'}`}
               className={`h-6 px-1.5 rounded transition-colors flex items-center justify-center gap-1 text-[10.5px] font-bold ${
@@ -484,6 +667,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
           {onToggleZenMode && (
             <button
               type="button"
+              aria-pressed={Boolean(isZenMode)}
               onClick={onToggleZenMode}
               title={`集中モード (Fキー): ${isZenMode ? 'ON' : 'OFF'}`}
               className={`h-6 w-6 flex items-center justify-center rounded transition-colors ${
@@ -497,23 +681,6 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
               {isZenMode ? <Minimize className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
             </button>
           )}
-
-          {/* Guide Legend Popover Button */}
-          <button
-            type="button"
-            onClick={() => handleToggleGuideAssist(!showGuideAssist)}
-            title="作図基準ガイド（凡例）を表示"
-            className={`h-6 px-1.5 rounded border text-[10.5px] font-bold flex items-center justify-center gap-1 transition-colors ${
-              showGuideAssist
-                ? 'bg-emerald-600 text-white border-emerald-600'
-                : isLight
-                ? 'bg-white hover:bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-[#17261c] hover:bg-emerald-900 border-emerald-800 text-emerald-300'
-            }`}
-          >
-            <HelpCircle className="w-3 h-3" />
-            <span className="hidden md:inline">凡例</span>
-          </button>
 
           <div className="h-3.5 w-[1px] bg-stone-300 dark:bg-emerald-800/80 mx-0.5" />
 
@@ -560,6 +727,24 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
               幅基準
             </button>
           </div>
+
+          {/* Guide Legend Popover Button (anchored rightmost) */}
+          <button
+            type="button"
+            aria-pressed={showGuideAssist}
+            onClick={() => handleToggleGuideAssist(!showGuideAssist)}
+            title="作図基準ガイド（凡例）を表示"
+            className={`h-6 px-1.5 rounded border text-[10.5px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+              showGuideAssist
+                ? 'bg-emerald-600 text-white border-emerald-600'
+                : isLight
+                ? 'bg-white hover:bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-[#17261c] hover:bg-emerald-900 border-emerald-800 text-emerald-300'
+            }`}
+          >
+            <HelpCircle className="w-3 h-3" />
+            <span className="hidden md:inline">凡例</span>
+          </button>
         </div>
       </div>
 
@@ -650,24 +835,52 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                 <span>削除</span>
               </button>
             </div>
+          ) : hasActivePenNodes ? (
+            <div className="flex items-center gap-1 shrink-0">
+              {handleUndoPenNode && (
+                <button
+                  type="button"
+                  onClick={handleUndoPenNode}
+                  className="h-8 px-2 rounded bg-stone-200 dark:bg-stone-800 text-stone-800 dark:text-stone-200 text-[10.5px] font-bold flex items-center gap-0.5"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>戻す</span>
+                </button>
+              )}
+              {handleFinishPenContour && (
+                <button
+                  type="button"
+                  disabled={activePenNodeCount < 2}
+                  onClick={() => handleFinishPenContour(false)}
+                  className="h-8 px-2 rounded bg-sky-600 text-white text-[10.5px] font-bold disabled:opacity-40"
+                >
+                  線確定
+                </button>
+              )}
+              {handleFinishPenContour && activePenNodeCount >= 3 && (
+                <button
+                  type="button"
+                  onClick={() => handleFinishPenContour(true)}
+                  className="h-8 px-2 rounded bg-emerald-700 text-white text-[10.5px] font-bold"
+                >
+                  閉じ確定
+                </button>
+              )}
+              {handleResetPenContour && (
+                <button
+                  type="button"
+                  onClick={handleResetPenContour}
+                  className="h-8 w-8 rounded bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 flex items-center justify-center"
+                  aria-label="パス破棄"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           ) : null}
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => handleToggleGuideAssist(!showGuideAssist)}
-            className={`h-8 px-2 rounded border text-[10.5px] font-bold flex items-center gap-1 ${
-              showGuideAssist
-                ? 'bg-emerald-600 text-white border-emerald-600'
-                : isLight
-                ? 'bg-white border-emerald-200 text-emerald-800'
-                : 'bg-[#17261c] border-emerald-800 text-emerald-300'
-            }`}
-          >
-            <HelpCircle className="w-3.5 h-3.5" />
-            <span>凡例</span>
-          </button>
           <button
             type="button"
             onClick={() => resetView('100%')}
@@ -690,6 +903,21 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
             className={`h-8 px-2 rounded text-[10.5px] font-bold ${iconBtnClass}`}
           >
             幅
+          </button>
+          <button
+            type="button"
+            aria-pressed={showGuideAssist}
+            onClick={() => handleToggleGuideAssist(!showGuideAssist)}
+            className={`h-8 px-2 rounded border text-[10.5px] font-bold flex items-center gap-1 ${
+              showGuideAssist
+                ? 'bg-emerald-600 text-white border-emerald-600'
+                : isLight
+                ? 'bg-white border-emerald-200 text-emerald-800'
+                : 'bg-[#17261c] border-emerald-800 text-emerald-300'
+            }`}
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+            <span>凡例</span>
           </button>
         </div>
       </div>

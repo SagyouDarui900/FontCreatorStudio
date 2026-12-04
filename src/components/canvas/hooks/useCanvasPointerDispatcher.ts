@@ -28,6 +28,7 @@ import {
   PEN_CLOSE_MIN_NODES,
 } from '../penMouseStore';
 import { setLiveViewport, setLiveRulerViewport } from '../viewportStore';
+import { applyClosingHandleSymmetry } from './usePenTool';
 
 /** Double-tap window for the touch Fit / 100% toggle. */
 export const DOUBLE_TAP_MAX_INTERVAL_MS = 300;
@@ -1963,49 +1964,14 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
           if (session.isClosingPath && currentContour.nodes.length < PEN_CLOSE_MIN_NODES) {
             showCanvasToast('パスを閉じるには3点以上が必要です', '2点のパスのまま続けられます');
           } else if (session.isClosingPath && currentContour.nodes.length >= PEN_CLOSE_MIN_NODES) {
-            const nodes = [...currentContour.nodes];
             const startNode =
               !session.isDraggingHandle && session.originalStartNode
                 ? { ...session.originalStartNode }
-                : { ...nodes[0] };
-            const lastIdx = nodes.length - 1;
-            const lastNode = nodes[lastIdx];
-
-            let updatedStartNode = { ...startNode };
-            if (
-              !session.isDraggingHandle &&
-              startNode.handleOut &&
-              !startNode.handleIn &&
-              (startNode.type === 'smooth' || startNode.type === 'symmetric')
-            ) {
-              const hdx = startNode.handleOut.x - startNode.x;
-              const hdy = startNode.handleOut.y - startNode.y;
-              updatedStartNode = {
-                ...startNode,
-                handleIn: {
-                  x: Number((startNode.x - hdx).toFixed(2)),
-                  y: Number((startNode.y - hdy).toFixed(2)),
-                },
-              };
-            }
-            nodes[0] = updatedStartNode;
-
-            if (
-              lastIdx > 0 &&
-              lastNode.handleIn &&
-              !lastNode.handleOut &&
-              (lastNode.type === 'smooth' || lastNode.type === 'symmetric')
-            ) {
-              const ldx = lastNode.x - lastNode.handleIn.x;
-              const ldy = lastNode.y - lastNode.handleIn.y;
-              nodes[lastIdx] = {
-                ...lastNode,
-                handleOut: {
-                  x: Number((lastNode.x + ldx).toFixed(2)),
-                  y: Number((lastNode.y + ldy).toFixed(2)),
-                },
-              };
-            }
+                : { ...currentContour.nodes[0] };
+            const nodes = applyClosingHandleSymmetry(
+              [startNode, ...currentContour.nodes.slice(1)],
+              session.isDraggingHandle
+            );
 
             const closedContour: PathContour = {
               ...currentContour,

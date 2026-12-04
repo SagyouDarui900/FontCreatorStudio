@@ -148,6 +148,7 @@ export const ViewControlsSubToolbar: React.FC<ViewControlsSubToolbarProps> = ({
         {/* Node Points Visibility Toggle */}
         <button
           type="button"
+          aria-pressed={showNodes}
           onClick={() => {
             const next = !showNodes;
             setShowNodes(next);
@@ -171,6 +172,7 @@ export const ViewControlsSubToolbar: React.FC<ViewControlsSubToolbarProps> = ({
         {/* Outline-Only (Wireframe) Mode Toggle */}
         <button
           type="button"
+          aria-pressed={isOutlineMode}
           onClick={() => {
             const next = !isOutlineMode;
             setOutlineOnly(next);

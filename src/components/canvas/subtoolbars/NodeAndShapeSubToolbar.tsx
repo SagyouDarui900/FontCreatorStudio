@@ -60,6 +60,7 @@ export const NodeAndShapeSubToolbar: React.FC<NodeAndShapeSubToolbarProps> = ({
             <button
               type="button"
               onClick={() => setNodeStyle('clean')}
+              aria-pressed={nodeStyle === 'clean'}
               className={`px-1.5 py-0.5 rounded font-medium cursor-pointer ${
                 nodeStyle === 'clean'
                   ? 'bg-white dark:bg-stone-700 text-emerald-700 dark:text-emerald-300 font-bold'
@@ -72,6 +73,7 @@ export const NodeAndShapeSubToolbar: React.FC<NodeAndShapeSubToolbarProps> = ({
             <button
               type="button"
               onClick={() => setNodeStyle('selected_only')}
+              aria-pressed={nodeStyle === 'selected_only'}
               className={`px-1.5 py-0.5 rounded font-medium cursor-pointer ${
                 nodeStyle === 'selected_only'
                   ? 'bg-white dark:bg-stone-700 text-emerald-700 dark:text-emerald-300 font-bold'
@@ -84,6 +86,7 @@ export const NodeAndShapeSubToolbar: React.FC<NodeAndShapeSubToolbarProps> = ({
             <button
               type="button"
               onClick={() => setNodeStyle('full')}
+              aria-pressed={nodeStyle === 'full'}
               className={`px-1.5 py-0.5 rounded font-medium cursor-pointer ${
                 nodeStyle === 'full'
                   ? 'bg-white dark:bg-stone-700 text-emerald-700 dark:text-emerald-300 font-bold'
@@ -206,6 +209,7 @@ export const NodeAndShapeSubToolbar: React.FC<NodeAndShapeSubToolbarProps> = ({
 
           <button
             type="button"
+            aria-pressed={isShiftLockRatio}
             onClick={() => {
               const next = !isShiftLockRatio;
               setIsShiftLockRatio(next);
@@ -240,6 +244,7 @@ export const NodeAndShapeSubToolbar: React.FC<NodeAndShapeSubToolbarProps> = ({
 
           <button
             type="button"
+            aria-pressed={isAltFromCenter}
             onClick={() => {
               const next = !isAltFromCenter;
               setIsAltFromCenter(next);

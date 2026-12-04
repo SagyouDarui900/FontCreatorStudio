@@ -16,6 +16,7 @@ export interface BatchNormalizePersistedState {
   weightDelta: number;
   normalizeWinding: boolean;
   protectSmallKanaOrNarrow: boolean;
+  proportionalProtect?: boolean;
   includePixelGlyphs: boolean;
 }
 

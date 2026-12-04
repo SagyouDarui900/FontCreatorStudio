@@ -582,7 +582,14 @@ export function useContourTransforms({
   const handleAlignSelected = useCallback(
     (direction: AlignDirection) => {
       if (blockIfLocked()) return;
-      if (selectedContourIds.length === 0) return;
+      if (selectedContourIds.length === 0) {
+        showCanvasToast('整列するパスを選択してください');
+        return;
+      }
+      if (!direction.startsWith('emBox') && selectedContourIds.length < 2) {
+        showCanvasToast('整列には2つ以上のパスを選択してください');
+        return;
+      }
       const liveContours = contoursRef?.current || contours;
       const updated = alignContours(liveContours, selectedContourIds, direction);
       commitContours(updated);

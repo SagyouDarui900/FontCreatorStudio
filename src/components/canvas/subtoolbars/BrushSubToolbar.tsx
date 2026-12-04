@@ -160,6 +160,7 @@ export const BrushSubToolbar: React.FC<BrushSubToolbarProps> = ({
         {/* Straight Mode Toggle */}
         <button
           type="button"
+          aria-pressed={brushStraightMode}
           onClick={() => {
             const next = !brushStraightMode;
             setBrushStraightMode(next);

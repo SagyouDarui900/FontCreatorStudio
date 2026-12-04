@@ -1,14 +1,16 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import {
   X,
-  Sliders,
   RotateCcw,
   Check,
   Maximize2,
   Minimize2,
 } from 'lucide-react';
 import { FontProject, GlyphData, GlyphOverlaySettings } from '../types';
-import { ThemeMode, getThemeClasses } from '../utils/theme';
+import { ThemeMode, getThemeClasses, isLightTheme } from '../utils/theme';
+import { isGlyphCompleted, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
+import { contoursToSvgPath, groupContoursForRendering } from '../utils/path';
+import { DEFAULT_UPM, resolveCanvasMetrics } from '../utils/font';
 import { useIsTopModal } from './modals/ModalStackFrame';
 import { ModalFooter } from './modals/ModalFooter';
 import { SliderRow } from './modals/SliderRow';
@@ -23,6 +25,12 @@ interface GlyphCompareModalProps {
   onChangeOverlaySettings: React.Dispatch<React.SetStateAction<GlyphOverlaySettings>>;
   theme: ThemeMode;
   onShowToast?: (text: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
+  /** Optional initial reference character when jumping from Quality/Diagnostics. */
+  initialReferenceChar?: string;
+  /** Optional initial reference unicode when jumping from Quality/Diagnostics. */
+  initialReferenceUnicode?: number;
+  /** Optional callback after confirming overlay changes. */
+  onConfirmClose?: () => void;
 }
 
 // Recommended paired characters for visual harmony & stroke balance check
@@ -86,12 +94,75 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
   onChangeOverlaySettings,
   theme,
   onShowToast,
+  initialReferenceChar,
+  initialReferenceUnicode,
+  onConfirmClose,
 }) => {
   const themeClasses = getThemeClasses(theme);
+  const isLight = isLightTheme(theme);
+  const upm =
+    project.metadata?.unitsPerEm && project.metadata.unitsPerEm > 0
+      ? project.metadata.unitsPerEm
+      : DEFAULT_UPM;
+  const emScale = upm / 1000;
+  const offsetRange = Math.max(100, Math.round(upm * 0.5));
+  const offsetStep = Math.max(1, Math.round(5 * emScale));
+  const resolvedMetrics = useMemo(
+    () => resolveCanvasMetrics(project.metadata, upm),
+    [project.metadata, upm]
+  );
 
   // Fullscreen mode state
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [glyphSearchQuery, setGlyphSearchQuery] = useState('');
+
+  // Snapshot overlaySettings upon opening so Cancel / X / Backdrop / Esc rolls back safely
+  const snapshotRef = useRef<GlyphOverlaySettings | null>(null);
+  const wasOpenRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (isOpen && !wasOpenRef.current) {
+      snapshotRef.current = { ...overlaySettings };
+      if (initialReferenceChar || initialReferenceUnicode !== undefined) {
+        const refChar =
+          initialReferenceChar ||
+          (initialReferenceUnicode ? String.fromCodePoint(initialReferenceUnicode) : '');
+        const refUni = initialReferenceUnicode ?? (refChar.codePointAt(0) ?? 0);
+        if (refChar) {
+          onChangeOverlaySettings((prev) => ({
+            ...prev,
+            enabled: true,
+            referenceChar: refChar,
+            referenceUnicode: refUni,
+          }));
+        }
+      }
+    }
+    wasOpenRef.current = isOpen;
+  }, [
+    isOpen,
+    overlaySettings,
+    initialReferenceChar,
+    initialReferenceUnicode,
+    onChangeOverlaySettings,
+  ]);
+
+  const handleCancel = useCallback(() => {
+    if (snapshotRef.current) {
+      onChangeOverlaySettings(snapshotRef.current);
+      snapshotRef.current = null;
+    }
+    onClose();
+  }, [onChangeOverlaySettings, onClose]);
+
+  const handleConfirm = useCallback(() => {
+    snapshotRef.current = null;
+    if (onConfirmClose) {
+      onConfirmClose();
+    } else {
+      onClose();
+    }
+  }, [onConfirmClose, onClose]);
 
   const isTopModal = useIsTopModal();
 
@@ -106,7 +177,7 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
         if (isFullscreen) {
           setIsFullscreen(false);
         } else {
-          onClose();
+          handleCancel();
         }
       } else if ((e.key === 'f' || e.key === 'F') && !isInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
@@ -115,7 +186,7 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isTopModal, isFullscreen, onClose]);
+  }, [isOpen, isTopModal, isFullscreen, handleCancel]);
 
   // Get recommendations for activeChar
   const recommendedChars = useMemo(() => {
@@ -123,11 +194,11 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
     return COMMON_COMPARE_PAIRS[activeChar] || ['日', '木', '口', 'あ', 'O'];
   }, [activeChar]);
 
-  // List of all drawn characters in project
+  // List of all drawn characters in project (includes both vector & pixel-only glyphs)
   const projectDrawnChars = useMemo(() => {
     const glyphList = Object.values(project.glyphs || {}) as GlyphData[];
     return glyphList
-      .filter((g) => g && g.contours && g.contours.length > 0)
+      .filter((g) => isGlyphCompleted(g))
       .map((g) => ({
         char: g.char || String.fromCodePoint(g.unicode),
         unicode: g.unicode,
@@ -146,6 +217,44 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
       : projectDrawnChars;
     return filtered.slice(0, 240);
   }, [projectDrawnChars, glyphSearchQuery]);
+
+  // Live preview contours for active + reference glyphs
+  const activePreviewData = useMemo(() => {
+    const targetUni = activeUnicode ?? activeChar?.codePointAt(0);
+    const glyph = targetUni !== undefined ? project.glyphs[targetUni] : undefined;
+    const contours = glyph
+      ? resolveGlyphContoursForTools(glyph, project.metadata, project.pixelFontSettings)
+      : [];
+    return {
+      glyph,
+      groups: groupContoursForRendering(contours),
+    };
+  }, [activeUnicode, activeChar, project.glyphs, project.metadata, project.pixelFontSettings]);
+
+  const refPreviewData = useMemo(() => {
+    let refGlyph: GlyphData | undefined;
+    if (overlaySettings.referenceUnicode != null) {
+      refGlyph = project.glyphs[overlaySettings.referenceUnicode];
+    }
+    if (!refGlyph && overlaySettings.referenceChar) {
+      const code = overlaySettings.referenceChar.codePointAt(0);
+      if (code !== undefined) refGlyph = project.glyphs[code];
+    }
+    const contours = refGlyph
+      ? resolveGlyphContoursForTools(refGlyph, project.metadata, project.pixelFontSettings)
+      : [];
+    return {
+      glyph: refGlyph,
+      groups: groupContoursForRendering(contours),
+      outlinePath: contours.length > 0 ? contoursToSvgPath(contours) : '',
+    };
+  }, [
+    overlaySettings.referenceUnicode,
+    overlaySettings.referenceChar,
+    project.glyphs,
+    project.metadata,
+    project.pixelFontSettings,
+  ]);
 
   const handleSelectRefChar = (char: string, unicode?: number) => {
     onChangeOverlaySettings((prev) => ({
@@ -170,23 +279,28 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
 
   if (!isOpen) return null;
 
+  const halfUpm = upm / 2;
+  const refTransform = `translate(${overlaySettings.offsetX ?? 0}, ${overlaySettings.offsetY ?? 0}) translate(${halfUpm}, ${halfUpm}) scale(${overlaySettings.scale ?? 1}) translate(${-halfUpm}, ${-halfUpm})`;
+  const previewColor = overlaySettings.color || (isLight ? '#0284c7' : '#38bdf8');
+  const previewMode = overlaySettings.renderMode || 'outline';
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="グリフ重ね合わせ比較"
-      className={`fixed inset-0 z-[60] anim-fade ${
+      className={`fixed inset-0 z-[60] ${
         isFullscreen
           ? 'p-0 w-screen h-[100dvh] bg-black/85 flex flex-col'
           : 'flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 select-none'
       }`}
-      onClick={onClose}
+      onClick={handleCancel}
     >
       <div
         className={`flex flex-col overflow-hidden ${themeClasses.modalBg} ${themeClasses.textPrimary} ${
           isFullscreen
-            ? 'w-screen h-[100dvh] rounded-none border-none shadow-none'
-            : `w-full h-[100dvh] sm:h-auto sm:max-w-3xl border-0 sm:border rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl sm:max-h-[92vh] ${themeClasses.border}`
+            ? 'w-screen h-[100dvh] rounded-none border-none'
+            : `w-full h-[100dvh] sm:h-auto sm:max-w-3xl border-0 sm:border rounded-none sm:rounded-2xl sm:max-h-[92vh] ${themeClasses.border}`
         }`}
         onClick={(e) => e.stopPropagation()}
       >
@@ -242,9 +356,9 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
               )}
             </button>
             <button
-              onClick={onClose}
+              onClick={handleCancel}
               className={`p-1.5 max-sm:min-w-[40px] max-sm:min-h-[40px] flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
-              title="閉じる (Esc)"
+              title="キャンセルして閉じる (Esc)"
             >
               <X className="w-5 h-5" />
             </button>
@@ -280,8 +394,118 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
                   }
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-stone-400/50 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:bg-emerald-600"></div>
+                <div className="w-11 h-6 bg-stone-400/50 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 peer-checked:bg-emerald-600"></div>
               </label>
+            </div>
+
+            {/* Live Overlay Preview Stage */}
+            <div className={`p-2.5 rounded-lg border ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+              <div className="flex items-center justify-between mb-1.5 text-[11px]">
+                <span className="font-bold">重ね合わせプレビュー</span>
+                <span className={`font-mono text-[10px] tabular-nums ${themeClasses.textMuted}`}>
+                  編集:「{activeChar || '-'}」 / 比較:「{overlaySettings.referenceChar || '-'}」
+                </span>
+              </div>
+              <div className={`h-40 sm:h-44 rounded-lg border flex items-center justify-center overflow-hidden ${themeClasses.cardBg} ${themeClasses.border}`}>
+                <svg viewBox={`0 0 ${upm} ${upm}`} className="w-full h-full max-w-[176px] max-h-[176px]">
+                  <line
+                    x1={0}
+                    y1={resolvedMetrics.baselineY}
+                    x2={upm}
+                    y2={resolvedMetrics.baselineY}
+                    stroke="#f87171"
+                    strokeWidth={2 * emScale}
+                    strokeDasharray={`${8 * emScale} ${8 * emScale}`}
+                    opacity={0.5}
+                  />
+                  <line
+                    x1={halfUpm}
+                    y1={0}
+                    x2={halfUpm}
+                    y2={upm}
+                    stroke={isLight ? '#d6d3d1' : '#334155'}
+                    strokeWidth={1.5 * emScale}
+                    strokeDasharray={`${6 * emScale} ${6 * emScale}`}
+                    opacity={0.6}
+                  />
+                  {/* Active glyph */}
+                  {activePreviewData.groups.map((g) => (
+                    <path
+                      key={`active-${g.id}`}
+                      d={g.d}
+                      fill={isLight ? '#1c1917' : '#e2e8f0'}
+                      fillRule={g.fillRule}
+                      opacity={0.85}
+                    />
+                  ))}
+                  {/* Reference overlay glyph */}
+                  {refPreviewData.groups.length > 0 && (
+                    <g opacity={overlaySettings.opacity ?? 0.45} transform={refTransform}>
+                      {overlaySettings.showMetrics && refPreviewData.glyph?.advanceWidth && (
+                        <>
+                          <line
+                            x1={refPreviewData.glyph.lsb || 0}
+                            y1={0}
+                            x2={refPreviewData.glyph.lsb || 0}
+                            y2={upm}
+                            stroke={previewColor}
+                            strokeWidth={2 * emScale}
+                            strokeDasharray={`${4 * emScale} ${4 * emScale}`}
+                          />
+                          <line
+                            x1={refPreviewData.glyph.advanceWidth}
+                            y1={0}
+                            x2={refPreviewData.glyph.advanceWidth}
+                            y2={upm}
+                            stroke={previewColor}
+                            strokeWidth={2 * emScale}
+                            strokeDasharray={`${4 * emScale} ${4 * emScale}`}
+                          />
+                        </>
+                      )}
+                      {previewMode === 'outline' && refPreviewData.outlinePath && (
+                        <path
+                          d={refPreviewData.outlinePath}
+                          fill="none"
+                          stroke={previewColor}
+                          strokeWidth={4 * emScale}
+                          strokeDasharray={`${6 * emScale} ${4 * emScale}`}
+                        />
+                      )}
+                      {previewMode === 'fill' &&
+                        refPreviewData.groups.map((g) => (
+                          <path
+                            key={`ref-fill-${g.id}`}
+                            d={g.d}
+                            fill={previewColor}
+                            fillRule={g.fillRule}
+                          />
+                        ))}
+                      {previewMode === 'difference' && (
+                        <>
+                          {refPreviewData.groups.map((g) => (
+                            <path
+                              key={`ref-diff-${g.id}`}
+                              d={g.d}
+                              fill={previewColor}
+                              fillRule={g.fillRule}
+                              opacity={0.35}
+                            />
+                          ))}
+                          {refPreviewData.outlinePath && (
+                            <path
+                              d={refPreviewData.outlinePath}
+                              fill="none"
+                              stroke={previewColor}
+                              strokeWidth={3 * emScale}
+                            />
+                          )}
+                        </>
+                      )}
+                    </g>
+                  )}
+                </svg>
+              </div>
             </div>
 
             {/* Quick Recommend Pairs */}
@@ -295,14 +519,14 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
               <div className="flex flex-wrap gap-1.5">
                 {recommendedChars.map((ch) => {
                   const isSelected = overlaySettings.referenceChar === ch;
-                  const isDrawn = project.glyphs[ch.codePointAt(0) ?? 0]?.contours?.length > 0;
+                  const isDrawn = isGlyphCompleted(project.glyphs[ch.codePointAt(0) ?? 0]);
                   return (
                     <button
                       key={ch}
                       onClick={() => handleSelectRefChar(ch)}
                       className={`w-9 h-9 rounded-xl border text-sm font-bold flex items-center justify-center transition-colors cursor-pointer ${
                         isSelected
-                          ? `${themeClasses.activeTool} border-transparent ring-2 ring-emerald-500/30`
+                          ? `${themeClasses.activeTool} border-transparent`
                           : isDrawn
                           ? `${themeClasses.accentBadge} ${themeClasses.activeToolHover}`
                           : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
@@ -427,7 +651,7 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
               </div>
             </div>
 
-          {/* Opacity & Fine Offset Sliders */}
+          {/* Opacity, Scale & Fine Offset Sliders */}
           <div className={`p-3 rounded-lg border space-y-2.5 ${themeClasses.subtoolbarBg}`}>
             <SliderRow
               label="不透明度 (Opacity)"
@@ -443,13 +667,28 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
               themeClasses={themeClasses}
             />
 
+            <SliderRow
+              label="拡大縮小 (Scale)"
+              value={Math.round((overlaySettings.scale ?? 1) * 100)}
+              min={50}
+              max={200}
+              step={5}
+              unit="%"
+              showNumberInput
+              onChange={(v) =>
+                onChangeOverlaySettings((prev) => ({ ...prev, scale: v / 100 }))
+              }
+              theme={theme}
+              themeClasses={themeClasses}
+            />
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <SliderRow
                 label="横位置オフセット (X)"
                 value={overlaySettings.offsetX ?? 0}
-                min={-250}
-                max={250}
-                step={5}
+                min={-offsetRange}
+                max={offsetRange}
+                step={offsetStep}
                 unit="px"
                 onChange={(v) =>
                   onChangeOverlaySettings((prev) => ({ ...prev, offsetX: v }))
@@ -460,9 +699,9 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
               <SliderRow
                 label="縦位置オフセット (Y)"
                 value={overlaySettings.offsetY ?? 0}
-                min={-250}
-                max={250}
-                step={5}
+                min={-offsetRange}
+                max={offsetRange}
+                step={offsetStep}
                 unit="px"
                 onChange={(v) =>
                   onChangeOverlaySettings((prev) => ({ ...prev, offsetY: v }))
@@ -504,8 +743,8 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
         {/* Footer */}
         <ModalFooter
           primaryLabel="完了 (キャンバスに反映)"
-          onPrimary={onClose}
-          onCancel={onClose}
+          onPrimary={handleConfirm}
+          onCancel={handleCancel}
           cancelLabel="キャンセル"
           leftInfo={
             <span className={`text-xs ${themeClasses.textMuted}`}>

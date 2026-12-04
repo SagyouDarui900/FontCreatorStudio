@@ -195,4 +195,78 @@ describe('gridFittingEngine', () => {
     // Unrelated nearby vertex at 265 stayed untouched
     expect(fitted.contours[1].nodes[0].x).toBe(265);
   });
+
+  it('does not misdetect hollow interior counter gap of "口" as a filled stem', () => {
+    // Outer square: 200..800, inner counter hole: 350..650 (width=300, strokes are 150 each)
+    //Wait: stroke width = 150 (in stem range 15..250). Inner hole between 350..650 is unfilled, and
+    // if inner hole were narrow (e.g. 120u: outer 200..620, inner 350..470), old wall-pairing would
+    // falsely treat 350..470 as a vertical stem!
+    const hollowBox: GlyphData = {
+      unicode: 0x53e3,
+      char: '口',
+      name: 'uni53E3',
+      advanceWidth: 1000,
+      lsb: 200,
+      contours: [
+        {
+          id: 'outer',
+          closed: true,
+          nodes: [
+            { id: 'o1', x: 200, y: 200, type: 'corner' },
+            { id: 'o2', x: 620, y: 200, type: 'corner' },
+            { id: 'o3', x: 620, y: 620, type: 'corner' },
+            { id: 'o4', x: 200, y: 620, type: 'corner' },
+          ],
+        },
+        {
+          id: 'inner-hole',
+          closed: true,
+          nodes: [
+            { id: 'i1', x: 350, y: 350, type: 'corner' },
+            { id: 'i2', x: 470, y: 350, type: 'corner' },
+            { id: 'i3', x: 470, y: 470, type: 'corner' },
+            { id: 'i4', x: 350, y: 470, type: 'corner' },
+          ],
+        },
+      ],
+    };
+
+    const stems = detectGlyphStems(hollowBox.contours, 16, 1000);
+    // Left vertical stroke (200..350 -> pos=275, width=150) & right vertical stroke (470..620 -> pos=545, width=150)
+    // Inner gap (350..470 -> pos=410, width=120) must NOT appear as a vertical stem!
+    const vStems = stems.filter((s) => s.type === 'v');
+    expect(vStems.some((s) => Math.abs(s.pos - 410) < 10)).toBe(false);
+    expect(vStems.some((s) => Math.abs(s.pos - 275) < 10)).toBe(true);
+    expect(vStems.some((s) => Math.abs(s.pos - 545) < 10)).toBe(true);
+  });
+
+  it('scales stem detection range for 2048 UPM and updates lsb after fitting', () => {
+    // At 2048 UPM, maxStemU = 2048 * 0.25 = 512 (which would be ignored by old 240u fixed limit)
+    const wideStem2048: GlyphData = {
+      unicode: 73,
+      char: 'I',
+      name: 'I',
+      advanceWidth: 2048,
+      lsb: 100,
+      contours: [
+        {
+          id: 'stem-2048',
+          closed: true,
+          nodes: [
+            { id: 'n1', x: 310, y: 300, type: 'corner' },
+            { id: 'n2', x: 670, y: 300, type: 'corner' }, // width = 360u (> 240u, <= 512u)
+            { id: 'n3', x: 670, y: 1600, type: 'corner' },
+            { id: 'n4', x: 310, y: 1600, type: 'corner' },
+          ],
+        },
+      ],
+    };
+
+    const stems = detectGlyphStems(wideStem2048.contours, 16, 2048);
+    expect(stems.some((s) => s.type === 'v' && Math.abs(s.width - 360) <= 2)).toBe(true);
+
+    const fitted = applyGridFittingToGlyph(wideStem2048, 16, 2048, DEFAULT_CONFIG);
+    const minX = Math.min(...fitted.contours[0].nodes.map((n) => n.x));
+    expect(fitted.lsb).toBe(Math.round(minX));
+  });
 });

@@ -25,7 +25,7 @@ import {
   DEFAULT_UPM,
   resolveBaselineY,
 } from '../utils/font';
-import { resolveGlyphContoursForTools } from '../utils/glyphCompletion';
+import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import { createLocalSnapshot } from '../utils/storageManager';
 import { useIsTopModal } from './modals/ModalStackFrame';
 import { ModalShell } from './modals/ModalShell';
@@ -171,6 +171,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   } | null>(null);
   const [previewUnicode, setPreviewUnicode] = useState<number>(selectedUnicode);
   const [masterSearchQuery, setMasterSearchQuery] = useState<string>('');
+  const [includePixelGlyphs, setIncludePixelGlyphs] = useState<boolean>(true);
   const abortZipRef = useRef<boolean>(false);
 
   // Fullscreen mode state
@@ -180,8 +181,9 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
 
   // Helper to resolve vector contours for any glyph (including pixelData-only glyphs)
   const resolveGlyphContours = useCallback(
-    (g?: GlyphData | null): PathContour[] => resolveGlyphContoursForTools(g, project),
-    [project]
+    (g?: GlyphData | null): PathContour[] =>
+      resolveGlyphContoursForTools(g, project.metadata, project.pixelFontSettings),
+    [project.metadata, project.pixelFontSettings]
   );
 
   const nonEmptyGlyphs = useMemo(
@@ -264,11 +266,13 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     targetIvsVariants,
     lockedTargetCount,
     openContourCount,
+    pixelTargetCount,
   } = useMemo(() => {
     const list: GlyphData[] = [];
     const ivsList: Array<[string, IvsGlyphVariant]> = [];
     let lockedCount = 0;
     let openCount = 0;
+    let pixelCount = 0;
     const all = Object.values(project.glyphs || {}) as GlyphData[];
 
     for (const g of all) {
@@ -276,6 +280,12 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       const resolved = resolveGlyphContours(g);
       if (resolved.length === 0) continue;
       if (!isUnicodeInWeightScope(g.unicode, scope, selectedUnicode)) continue;
+
+      const pixelOnly = isPixelOnlyGlyph(g);
+      if (pixelOnly) {
+        pixelCount++;
+        if (!includePixelGlyphs) continue;
+      }
 
       if (g.locked) {
         lockedCount++;
@@ -291,6 +301,12 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       if (resolved.length === 0) continue;
       if (!isUnicodeInWeightScope(variant.baseUnicode, scope, selectedUnicode)) continue;
 
+      const pixelOnly = isPixelOnlyGlyph(variant.glyph);
+      if (pixelOnly) {
+        pixelCount++;
+        if (!includePixelGlyphs) continue;
+      }
+
       if (variant.glyph.locked) {
         lockedCount++;
       } else {
@@ -304,8 +320,9 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       targetIvsVariants: ivsList,
       lockedTargetCount: lockedCount,
       openContourCount: openCount,
+      pixelTargetCount: pixelCount,
     };
-  }, [project.glyphs, project.ivsVariants, scope, selectedUnicode, resolveGlyphContours]);
+  }, [project.glyphs, project.ivsVariants, scope, selectedUnicode, resolveGlyphContours, includePixelGlyphs]);
 
   // Quick glyph switcher candidates
   const quickGlyphs = useMemo(() => {
@@ -705,7 +722,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
           return;
         }
         const p = exportPresets[i];
-        setZipProgress({ current: i + 1, total: exportPresets.length, label: p.name });
+        setZipProgress({ current: i, total: exportPresets.length, label: p.name });
         // Yield to UI thread so progress updates & cancel button stay responsive
         await new Promise((resolve) => setTimeout(resolve, 0));
         if (abortZipRef.current) {
@@ -803,6 +820,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
           const safeStyleName = sanitizeFontFilenamePart(p.name, 'Regular');
           zip.file(`${safeFamilyName}-${safeStyleName}.otf`, result.buffer);
         }
+        setZipProgress({ current: i + 1, total: exportPresets.length, label: p.name });
       }
 
       if (abortZipRef.current) return;
@@ -877,6 +895,8 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       },
       updatedAt: Date.now(),
     }));
+
+    onMetricsChanged?.('palt');
 
     onShowToast?.(
       `補間結果（${Math.round(interpFactor * 100)}%）を「${selectedGlyph?.char || String.fromCodePoint(selectedUnicode)}」に適用しました`,
@@ -1451,6 +1471,28 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
                     <span className="font-semibold">送り幅 (advanceWidth) も太さ変化に合わせて自動補正する</span>
                   </label>
 
+                  {pixelTargetCount > 0 && (
+                    <div className="space-y-1">
+                      <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={includePixelGlyphs}
+                          onChange={(e) => setIncludePixelGlyphs(e.target.checked)}
+                          className="rounded accent-emerald-600 w-4 h-4"
+                        />
+                        <span className="font-semibold">
+                          ピクセル文字もベクター変換して含める ({pixelTargetCount}字
+                          {!includePixelGlyphs ? '・保護スキップ中' : ''})
+                        </span>
+                      </label>
+                      {includePixelGlyphs && (
+                        <p className={`text-[10px] pl-6 leading-snug ${themeClasses.textMuted}`}>
+                          ※ 適用またはファミリー複製を行うとドット配列データは解除され、ベクター輪郭へ変換されます。
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 text-[11px]">
                     <label className="flex items-center gap-1.5 cursor-pointer select-none">
                       <input
@@ -1472,6 +1514,12 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
                     </label>
                   </div>
                 </div>
+
+                {project.pixelFontSettings?.isPixelFontProject && (
+                  <p className={`text-[10.5px] leading-relaxed ${themeClasses.textMuted}`}>
+                    ※ ピクセルフォントプロジェクトでは既定で「重なり輪郭結合」「左右余白バランス調整」をOFFにしています（ドットグリッドの座標・余白維持のため。必要に応じて手動でONにできます）。
+                  </p>
+                )}
 
                 <p className={`text-[11px] leading-relaxed ${themeClasses.textMuted}`}>
                   ※ 適用すると各文字の左余白（lsb）を輪郭の左端に合わせて再計算します。手動で調整した余白は上書きされます。
@@ -1523,43 +1571,116 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
                   };
                   const listA = ensureIncluded(masterAUnicode);
                   const listB = ensureIncluded(masterBUnicode);
+                  const mismatchedWithACount =
+                    glyphAContours.length > 0
+                      ? nonEmptyGlyphs.filter(
+                          (g) => resolveGlyphContours(g).length !== glyphAContours.length
+                        ).length
+                      : 0;
                   return (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                      {/* Master A */}
-                      <div className={`p-2.5 rounded-xl border space-y-1.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
-                        <label className="text-xs font-bold block text-sky-600 dark:text-sky-400">
-                          マスター A (始点 0%)
-                        </label>
-                        <select
-                          value={masterAUnicode}
-                          onChange={(e) => setMasterAUnicode(Number(e.target.value))}
-                          className={`w-full p-2 rounded-lg border text-xs font-bold outline-hidden ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
-                        >
-                          {listA.map((g) => (
-                            <option key={g.unicode} value={g.unicode}>
-                              {g.char || `U+${g.unicode.toString(16).toUpperCase()}`} ({resolveGlyphContours(g).length}輪郭)
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                    <div className="space-y-2.5">
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                        {/* Master A */}
+                        <div className={`p-2.5 rounded-xl border space-y-1.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                          <div className="flex items-center gap-2">
+                            <div className={`w-7 h-7 rounded border flex items-center justify-center shrink-0 ${themeClasses.cardBg} ${themeClasses.border}`}>
+                              {glyphAContours.length > 0 && (
+                                <svg viewBox={getSafeGlyphViewBox(glyphAContours, upm)} className="w-5 h-5">
+                                  {groupContoursForRendering(glyphAContours).map((grp) => (
+                                    <path key={grp.id} d={grp.d} fill="#0284c7" fillRule={grp.fillRule} />
+                                  ))}
+                                </svg>
+                              )}
+                            </div>
+                            <label className="text-xs font-bold block text-sky-600 dark:text-sky-400">
+                              マスター A (始点 0%)
+                            </label>
+                          </div>
+                          <select
+                            value={masterAUnicode}
+                            onChange={(e) => setMasterAUnicode(Number(e.target.value))}
+                            className={`w-full p-2 rounded-lg border text-xs font-bold outline-hidden ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                          >
+                            {listA.map((g) => (
+                              <option key={g.unicode} value={g.unicode}>
+                                {g.char || `U+${g.unicode.toString(16).toUpperCase()}`} ({resolveGlyphContours(g).length}輪郭)
+                              </option>
+                            ))}
+                          </select>
+                        </div>
 
-                      {/* Master B */}
-                      <div className={`p-2.5 rounded-xl border space-y-1.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
-                        <label className="text-xs font-bold block text-rose-600 dark:text-rose-400">
-                          マスター B (終点 100%)
-                        </label>
-                        <select
-                          value={masterBUnicode}
-                          onChange={(e) => setMasterBUnicode(Number(e.target.value))}
-                          className={`w-full p-2 rounded-lg border text-xs font-bold outline-hidden ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
-                        >
-                          {listB.map((g) => (
-                            <option key={g.unicode} value={g.unicode}>
-                              {g.char || `U+${g.unicode.toString(16).toUpperCase()}`} ({resolveGlyphContours(g).length}輪郭)
-                            </option>
-                          ))}
-                        </select>
+                        {/* Master B */}
+                        <div className={`p-2.5 rounded-xl border space-y-1.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                          <div className="flex items-center gap-2">
+                            <div className={`w-7 h-7 rounded border flex items-center justify-center shrink-0 ${themeClasses.cardBg} ${themeClasses.border}`}>
+                              {glyphBContours.length > 0 && (
+                                <svg viewBox={getSafeGlyphViewBox(glyphBContours, upm)} className="w-5 h-5">
+                                  {groupContoursForRendering(glyphBContours).map((grp) => (
+                                    <path key={grp.id} d={grp.d} fill="#e11d48" fillRule={grp.fillRule} />
+                                  ))}
+                                </svg>
+                              )}
+                            </div>
+                            <label className="text-xs font-bold block text-rose-600 dark:text-rose-400">
+                              マスター B (終点 100%)
+                            </label>
+                          </div>
+                          <select
+                            value={masterBUnicode}
+                            onChange={(e) => setMasterBUnicode(Number(e.target.value))}
+                            className={`w-full p-2 rounded-lg border text-xs font-bold outline-hidden ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                          >
+                            {listB.map((g) => (
+                              <option key={g.unicode} value={g.unicode}>
+                                {g.char || `U+${g.unicode.toString(16).toUpperCase()}`} ({resolveGlyphContours(g).length}輪郭)
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
+                      {filteredList.length > 0 && (
+                        <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                          {filteredList.slice(0, 12).map((g) => {
+                            const contours = resolveGlyphContours(g);
+                            const isA = g.unicode === masterAUnicode;
+                            const isB = g.unicode === masterBUnicode;
+                            return (
+                              <button
+                                key={`thumb-${g.unicode}`}
+                                type="button"
+                                onClick={() => {
+                                  if (isA) return;
+                                  setMasterBUnicode(g.unicode);
+                                }}
+                                title={`${g.char || `U+${g.unicode.toString(16).toUpperCase()}`} (${contours.length}輪郭) をマスター B に設定`}
+                                className={`w-8 h-8 rounded-lg border shrink-0 flex items-center justify-center cursor-pointer ${
+                                  isA
+                                    ? 'border-sky-500 bg-sky-500/15'
+                                    : isB
+                                      ? 'border-rose-500 bg-rose-500/15'
+                                      : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
+                                }`}
+                              >
+                                <svg viewBox={getSafeGlyphViewBox(contours, upm)} className="w-6 h-6 pointer-events-none">
+                                  {groupContoursForRendering(contours).map((grp) => (
+                                    <path
+                                      key={grp.id}
+                                      d={grp.d}
+                                      fill="currentColor"
+                                      fillRule={grp.fillRule}
+                                    />
+                                  ))}
+                                </svg>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {mismatchedWithACount > 0 && (
+                        <p className={`text-[10.5px] font-mono tabular-nums ${themeClasses.textMuted}`}>
+                          ※ マスター A ({glyphAContours.length}輪郭) と輪郭数が異なる候補が全{nonEmptyGlyphs.length}字中 {mismatchedWithACount}字あります（不一致同士ではフォールバック切替になります）。
+                        </p>
+                      )}
                     </div>
                   );
                 })()}
@@ -1681,6 +1802,11 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
                       />
                     ))}
                 </svg>
+                {masterCompatStatus.kind === 'mismatch' && (
+                  <div className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold pointer-events-none">
+                    フォールバック切替 ({Math.round(interpFactor * 100)}%)
+                  </div>
+                )}
               </div>
             </ModalSection>
           </div>

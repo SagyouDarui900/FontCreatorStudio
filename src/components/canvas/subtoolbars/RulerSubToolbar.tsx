@@ -75,7 +75,7 @@ export const RulerSubToolbar: React.FC<RulerSubToolbarProps> = ({
                 <button
                   type="button"
                   onClick={() => handleConvertRulerToGuideline('diagonal')}
-                  className="px-2 py-0.5 rounded text-[11px] font-bold bg-cyan-600 hover:bg-cyan-700 text-white flex items-center space-x-1 cursor-pointer shadow-xs"
+                  className="px-2 py-0.5 rounded text-[11px] font-bold bg-cyan-600 hover:bg-cyan-700 text-white flex items-center space-x-1 cursor-pointer"
                   title="定規の角度のまま斜めガイド線を作成"
                 >
                   <span>斜めガイド化</span>
@@ -85,7 +85,7 @@ export const RulerSubToolbar: React.FC<RulerSubToolbarProps> = ({
                 <button
                   type="button"
                   onClick={() => handleConvertRulerToGuideline('auto')}
-                  className="px-2 py-0.5 rounded text-[11px] font-bold bg-sky-600 hover:bg-sky-700 text-white flex items-center space-x-1 cursor-pointer shadow-xs"
+                  className="px-2 py-0.5 rounded text-[11px] font-bold bg-sky-600 hover:bg-sky-700 text-white flex items-center space-x-1 cursor-pointer"
                   title="水平または垂直ガイド線を作成"
                 >
                   <span>直交ガイド化</span>
@@ -94,7 +94,7 @@ export const RulerSubToolbar: React.FC<RulerSubToolbarProps> = ({
                 <button
                   type="button"
                   onClick={handleDrawRulerAsStroke}
-                  className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center space-x-1 cursor-pointer shadow-xs"
+                  className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center space-x-1 cursor-pointer"
                   title="計測ラインを直線ストロークとして作図 (Enter)"
                 >
                   <PenTool className="w-3 h-3" />
@@ -124,9 +124,10 @@ export const RulerSubToolbar: React.FC<RulerSubToolbarProps> = ({
           <button
             type="button"
             onClick={() => setIsGuideEraserActive((prev) => !prev)}
-            className={`px-2 py-0.5 rounded text-[11px] font-bold flex items-center space-x-1 cursor-pointer shadow-xs ${
+            aria-pressed={isGuideEraserActive}
+            className={`px-2 py-0.5 rounded text-[11px] font-bold flex items-center space-x-1 cursor-pointer ${
               isGuideEraserActive
-                ? 'bg-rose-600 text-white ring-2 ring-rose-400 animate-pulse'
+                ? 'bg-rose-600 text-white ring-2 ring-rose-400'
                 : 'bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 border border-stone-300 dark:border-stone-600'
             }`}
             title="ガイド線消去モード: ガイド線をクリックで削除（削除前に確認ダイアログが出ます）"

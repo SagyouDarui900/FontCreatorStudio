@@ -162,6 +162,8 @@ export function findContourIntersections(contours: PathContour[]): Point[] {
  * 輪郭群の幾何ハッシュ・シグネチャを計算（重複検知用）
  */
 
+import { isPixelOnlyGlyph } from '../glyphCompletion';
+
 export function batchResolveProjectIntersections(
   project: FontProject,
   targetUnicodes?: number[]
@@ -171,18 +173,30 @@ export function batchResolveProjectIntersections(
       updatedProject: project,
       processedGlyphsCount: 0,
       resolvedGlyphsCount: 0,
+      lockedSkippedCount: 0,
+      pixelSkippedCount: 0,
     };
   }
 
   const updatedGlyphs = { ...project.glyphs };
   let processedCount = 0;
   let resolvedCount = 0;
+  let lockedSkippedCount = 0;
+  let pixelSkippedCount = 0;
   const targetSet = targetUnicodes ? new Set(targetUnicodes) : null;
 
   Object.entries(project.glyphs).forEach(([key, glyph]) => {
     const unicode = Number(key);
     if (targetSet && !targetSet.has(unicode)) return;
-    if (!glyph || !glyph.contours || glyph.contours.length === 0) return;
+    if (!glyph) return;
+    if (glyph.locked) {
+      lockedSkippedCount++;
+      return;
+    }
+    if (!glyph.contours || glyph.contours.length === 0) {
+      if (isPixelOnlyGlyph(glyph)) pixelSkippedCount++;
+      return;
+    }
 
     processedCount++;
     const intersections = findContourIntersections(glyph.contours);
@@ -211,5 +225,7 @@ export function batchResolveProjectIntersections(
     },
     processedGlyphsCount: processedCount,
     resolvedGlyphsCount: resolvedCount,
+    lockedSkippedCount,
+    pixelSkippedCount,
   };
 }

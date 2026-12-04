@@ -21,6 +21,13 @@ interface UseQualityActionsProps {
   onClose: () => void;
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   commitHistory?: (targetUnicode?: number) => void;
+  commitBatchHistory?: (targetUnicodes: number[]) => void;
+  commitAtomicBatch?: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
+  onMetricsChanged?: (reason?: 'palt' | 'kerning' | 'advanceWidth') => void;
   state: QualityState;
   /** FontQualityModal の表示状態。未指定の場合は開いているものとして扱う。 */
   isOpen?: boolean;
@@ -33,6 +40,9 @@ export function useQualityActions({
   onClose,
   onShowToast,
   commitHistory,
+  commitBatchHistory,
+  commitAtomicBatch,
+  onMetricsChanged,
   state,
   isOpen = true,
 }: UseQualityActionsProps) {
@@ -72,14 +82,33 @@ export function useQualityActions({
     [onShowToast]
   );
 
-  // 非同期スキャンの世代管理。古いタイマーの完了を破棄し、
-  // モーダルを閉じた後やアンマウント後の setState を防ぐ。
+  // 最新 props / state 参照とタイマー世代管理
   const mountedRef = useRef(true);
   const isOpenRef = useRef(isOpen);
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const reportRef = useRef(report);
+  reportRef.current = report;
+  const filteredIssuesRef = useRef(filteredIssues);
+  filteredIssuesRef.current = filteredIssues;
+
   const scanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scanGenerationRef = useRef(0);
   const diagTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const diagGenerationRef = useRef(0);
+  const batchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const batchGenerationRef = useRef(0);
+
+  const clearPendingBatch = useCallback(() => {
+    batchGenerationRef.current++;
+    if (batchTimerRef.current) {
+      clearTimeout(batchTimerRef.current);
+      batchTimerRef.current = null;
+    }
+    setIsOptimizing(false);
+    setIsEqualizing(false);
+    setIsOptimizingExtrema(false);
+  }, [setIsOptimizing, setIsEqualizing, setIsOptimizingExtrema]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -93,16 +122,19 @@ export function useQualityActions({
         clearTimeout(diagTimerRef.current);
         diagTimerRef.current = null;
       }
+      if (batchTimerRef.current) {
+        clearTimeout(batchTimerRef.current);
+        batchTimerRef.current = null;
+      }
     };
   }, []);
 
   useEffect(() => {
     isOpenRef.current = isOpen;
     if (!isOpen) {
-      // モーダルを閉じたら待機中のスキャンを無効化する。
-      // 世代を進めることで、既に発火済みのタイマー完了も破棄される。
       scanGenerationRef.current++;
       diagGenerationRef.current++;
+      batchGenerationRef.current++;
       if (scanTimerRef.current) {
         clearTimeout(scanTimerRef.current);
         scanTimerRef.current = null;
@@ -111,10 +143,45 @@ export function useQualityActions({
         clearTimeout(diagTimerRef.current);
         diagTimerRef.current = null;
       }
+      if (batchTimerRef.current) {
+        clearTimeout(batchTimerRef.current);
+        batchTimerRef.current = null;
+      }
       setIsScanning(false);
       setIsDiagScanning(false);
+      setIsOptimizing(false);
+      setIsEqualizing(false);
+      setIsOptimizingExtrema(false);
     }
-  }, [isOpen, setIsScanning, setIsDiagScanning]);
+  }, [
+    isOpen,
+    setIsScanning,
+    setIsDiagScanning,
+    setIsOptimizing,
+    setIsEqualizing,
+    setIsOptimizingExtrema,
+  ]);
+
+  const commitBatchGlyphChanges = useCallback(
+    (beforeProject: FontProject, afterProject: FontProject, label: string) => {
+      const beforeGlyphs = beforeProject.glyphs || {};
+      const afterGlyphs = afterProject.glyphs || {};
+      const changedUnicodes = Object.keys(afterGlyphs)
+        .map(Number)
+        .filter((u) => Number.isFinite(u) && afterGlyphs[u] !== beforeGlyphs[u]);
+      if (changedUnicodes.length === 0) return;
+      if (commitAtomicBatch) {
+        commitAtomicBatch(changedUnicodes, undefined, { label });
+      } else if (commitBatchHistory) {
+        commitBatchHistory(changedUnicodes);
+      } else {
+        commitChangedGlyphHistory(beforeProject, afterProject, (unicode) =>
+          commitHistory?.(unicode)
+        );
+      }
+    },
+    [commitAtomicBatch, commitBatchHistory, commitHistory]
+  );
 
   // Run or refresh quality scan
   const runScan = useCallback(
@@ -126,7 +193,7 @@ export function useQualityActions({
       }
       const generation = ++scanGenerationRef.current;
       setIsScanning(true);
-      const proj = targetProject || project;
+      const proj = targetProject || projectRef.current;
       scanTimerRef.current = setTimeout(() => {
         scanTimerRef.current = null;
         if (!mountedRef.current || !isOpenRef.current) return;
@@ -136,7 +203,7 @@ export function useQualityActions({
         setIsScanning(false);
       }, 50);
     },
-    [project, setIsScanning, setReport]
+    [setIsScanning, setReport]
   );
 
   // Run project diagnostics
@@ -150,136 +217,174 @@ export function useQualityActions({
       const generation = ++diagGenerationRef.current;
       setIsDiagScanning(true);
       const targetScope = scope || diagScope;
-      const proj = targetProject || project;
+      const proj = targetProject || projectRef.current;
       diagTimerRef.current = setTimeout(() => {
         diagTimerRef.current = null;
         if (!mountedRef.current || !isOpenRef.current) return;
         if (generation !== diagGenerationRef.current) return;
-        const rep = runProjectDiagnostics(proj, { scope: targetScope, includeCompletedInItems: true });
+        const rep = runProjectDiagnostics(proj, {
+          scope: targetScope,
+          includeCompletedInItems: true,
+        });
         setDiagReport(rep);
         setIsDiagScanning(false);
       }, 40);
     },
-    [project, diagScope, setIsDiagScanning, setDiagReport]
+    [diagScope, setIsDiagScanning, setDiagReport]
   );
+
+  const buildSkipNote = (lockedCount?: number, pixelCount?: number): string => {
+    const parts: string[] = [];
+    if (lockedCount && lockedCount > 0) parts.push(`ロック保護 ${lockedCount}件除外`);
+    if (pixelCount && pixelCount > 0) parts.push(`ドット専用 ${pixelCount}件対象外`);
+    return parts.length > 0 ? `（${parts.join('・')}）` : '';
+  };
 
   // Single Fix
   const handleFixIssue = useCallback(
     (issue: QualityIssue) => {
-      const res = fixQualityIssue(project, issue);
+      const currentProject = projectRef.current;
+      const res = fixQualityIssue(currentProject, issue);
       if (res.success) {
-        // Commit the issue's glyph, not the selected glyph: the fix
-        // may target a different character.
-        if (commitHistory) commitHistory(issue.unicode);
-        setProject(res.updatedProject);
+        if (res.updatedProject !== currentProject) {
+          if (commitHistory) commitHistory(issue.unicode);
+          setProject(res.updatedProject);
+          onMetricsChanged?.('palt');
+          runScan(res.updatedProject);
+        }
         notify(res.message, 'success');
-        runScan(res.updatedProject);
       } else {
-        notify(res.message, 'error');
+        notify(res.message, res.lockedSkipped || res.pixelSkipped ? 'warning' : 'error');
       }
     },
-    [commitHistory, project, setProject, notify, runScan]
+    [commitHistory, setProject, onMetricsChanged, notify, runScan]
   );
 
   // Batch Fix by Type
   const handleBatchFix = useCallback(
     (type?: QualityIssueType) => {
-      if (!report) return;
-      const res = batchFixQualityIssues(project, report.issues, type);
+      const activeReport = reportRef.current;
+      if (!activeReport) return;
+      const currentProject = projectRef.current;
+      const res = batchFixQualityIssues(currentProject, activeReport.issues, type);
+      const skipNote = buildSkipNote(res.lockedSkippedCount, res.pixelSkippedCount);
       if (res.fixedCount > 0) {
-        commitChangedGlyphHistory(project, res.updatedProject, (unicode) =>
-          commitHistory?.(unicode)
-        );
+        commitBatchGlyphChanges(currentProject, res.updatedProject, `quality-batch-fix-${type || 'all'}`);
         setProject(res.updatedProject);
-        notify(`${res.fixedCount} 件の問題を一括修正しました`, 'success');
+        onMetricsChanged?.('palt');
+        notify(`${res.fixedCount} 件の問題を一括修正しました${skipNote}`, 'success');
         runScan(res.updatedProject);
       } else {
-        notify('自動修正可能な対象がありませんでした', 'info');
+        notify(`自動修正可能な対象がありませんでした${skipNote}`, res.lockedSkippedCount > 0 || res.pixelSkippedCount > 0 ? 'warning' : 'info');
       }
     },
-    [report, commitHistory, project, setProject, notify, runScan]
+    [commitBatchGlyphChanges, setProject, onMetricsChanged, notify, runScan]
   );
 
   // Node Optimization
   const handleRunNodeOptimization = useCallback(() => {
     if (isOptimizing) return;
+    if (batchTimerRef.current) {
+      clearTimeout(batchTimerRef.current);
+      batchTimerRef.current = null;
+    }
+    const generation = ++batchGenerationRef.current;
     setIsOptimizing(true);
 
-    setTimeout(() => {
+    batchTimerRef.current = setTimeout(() => {
+      batchTimerRef.current = null;
+      if (!mountedRef.current || !isOpenRef.current || generation !== batchGenerationRef.current) {
+        return;
+      }
       try {
+        const currentProject = projectRef.current;
+        const activeReport = reportRef.current;
+        const activeFiltered = filteredIssuesRef.current;
         let targetUnicodes: number[] | undefined = undefined;
         if (optScope === 'excessive') {
-          const excIssues = (report?.issues || []).filter((i) => i.type === 'excessive_nodes');
+          const excIssues = (activeReport?.issues || []).filter((i) => i.type === 'excessive_nodes');
           targetUnicodes = Array.from(new Set(excIssues.map((i) => i.unicode)));
           if (targetUnicodes.length === 0) {
             notify('過剰ノードとして指摘された文字はありません', 'info');
-            setIsOptimizing(false);
             return;
           }
         } else if (optScope === 'filtered') {
-          targetUnicodes = Array.from(new Set(filteredIssues.map((i) => i.unicode)));
+          targetUnicodes = Array.from(new Set(activeFiltered.map((i) => i.unicode)));
           if (targetUnicodes.length === 0) {
             notify('現在表示されている文字がありません', 'info');
-            setIsOptimizing(false);
             return;
           }
         }
 
-        const res = batchOptimizeProjectNodes(project, targetUnicodes, {
+        const res = batchOptimizeProjectNodes(currentProject, targetUnicodes, {
           level: optLevel,
           preserveSharpCorners: true,
           maxBboxDeviation: 1.5,
         });
 
         setLastOptimizationResult(res);
+        const skipNote = buildSkipNote(res.lockedSkippedCount, res.pixelSkippedCount);
 
         if (res.totalReducedNodes > 0) {
-          commitChangedGlyphHistory(project, res.updatedProject, (unicode) =>
-            commitHistory?.(unicode)
-          );
+          commitBatchGlyphChanges(currentProject, res.updatedProject, 'quality-node-optimize');
           setProject(res.updatedProject);
+          onMetricsChanged?.('palt');
           notify(
-            `${res.optimizedGlyphsCount} 文字の直線冗長ノード ${res.totalReducedNodes} 個を間引き、パスを滑らかに最適化しました（削減率: ${res.reductionPercentage}%）`,
+            `${res.optimizedGlyphsCount} 文字の直線冗長ノード ${res.totalReducedNodes} 個を間引き、パスを滑らかに最適化しました（削減率: ${res.reductionPercentage}%）${skipNote}`,
             'success'
           );
           runScan(res.updatedProject);
         } else {
-          notify('直線上の冗長ノードは見つかりませんでした（すでに最適化されています）', 'info');
+          notify(
+            `直線上の冗長ノードは見つかりませんでした（すでに最適化されています）${skipNote}`,
+            'info'
+          );
         }
       } catch (err) {
         console.error('Node optimization error:', err);
         notify('ノード最適化処理中にエラーが発生しました', 'error');
       } finally {
-        setIsOptimizing(false);
+        if (mountedRef.current && generation === batchGenerationRef.current) {
+          setIsOptimizing(false);
+        }
       }
     }, 50);
   }, [
     isOptimizing,
     setIsOptimizing,
-    commitHistory,
     optScope,
-    report?.issues,
-    notify,
-    filteredIssues,
-    project,
     optLevel,
     setLastOptimizationResult,
+    commitBatchGlyphChanges,
     setProject,
+    onMetricsChanged,
+    notify,
     runScan,
   ]);
 
   // Single glyph node optimization
   const handleOptimizeSingleGlyph = useCallback(
     (unicode: number, char: string) => {
-      const res = batchOptimizeProjectNodes(project, [unicode], {
+      const currentProject = projectRef.current;
+      const res = batchOptimizeProjectNodes(currentProject, [unicode], {
         level: optLevel,
         preserveSharpCorners: true,
         maxBboxDeviation: 1.5,
       });
 
+      if (res.lockedSkippedCount && res.lockedSkippedCount > 0) {
+        notify(`文字「${char}」はロック保護されているため変更できません`, 'warning');
+        return;
+      }
+      if (res.pixelSkippedCount && res.pixelSkippedCount > 0) {
+        notify(`文字「${char}」はドット専用グリフのため対象外です`, 'warning');
+        return;
+      }
+
       if (res.totalReducedNodes > 0) {
         if (commitHistory) commitHistory(unicode);
         setProject(res.updatedProject);
+        onMetricsChanged?.('palt');
         notify(
           `文字「${char}」の直線冗長ノード ${res.totalReducedNodes} 個を間引き、パスを滑らかに最適化しました`,
           'success'
@@ -289,90 +394,111 @@ export function useQualityActions({
         notify(`文字「${char}」には直線上の冗長ノードは見つかりませんでした`, 'info');
       }
     },
-    [commitHistory, project, optLevel, setProject, notify, runScan]
+    [commitHistory, optLevel, setProject, onMetricsChanged, notify, runScan]
   );
 
   // Stroke Equalization
   const handleRunStrokeEqualization = useCallback(() => {
     if (isEqualizing) return;
+    if (batchTimerRef.current) {
+      clearTimeout(batchTimerRef.current);
+      batchTimerRef.current = null;
+    }
+    const generation = ++batchGenerationRef.current;
     setIsEqualizing(true);
 
-    setTimeout(() => {
+    batchTimerRef.current = setTimeout(() => {
+      batchTimerRef.current = null;
+      if (!mountedRef.current || !isOpenRef.current || generation !== batchGenerationRef.current) {
+        return;
+      }
       try {
+        const currentProject = projectRef.current;
+        const activeReport = reportRef.current;
+        const activeFiltered = filteredIssuesRef.current;
         let targetUnicodes: number[] | undefined = undefined;
         if (eqScope === 'uneven') {
-          const unevenIssues = (report?.issues || []).filter((i) => i.type === 'uneven_stroke');
+          const unevenIssues = (activeReport?.issues || []).filter((i) => i.type === 'uneven_stroke');
           targetUnicodes = Array.from(new Set(unevenIssues.map((i) => i.unicode)));
           if (targetUnicodes.length === 0) {
             notify('線幅の不均一として指摘された文字はありません', 'info');
-            setIsEqualizing(false);
             return;
           }
         } else if (eqScope === 'filtered') {
-          targetUnicodes = Array.from(new Set(filteredIssues.map((i) => i.unicode)));
+          targetUnicodes = Array.from(new Set(activeFiltered.map((i) => i.unicode)));
           if (targetUnicodes.length === 0) {
             notify('現在表示されている文字がありません', 'info');
-            setIsEqualizing(false);
             return;
           }
         }
 
-        const res = batchEqualizeProjectStrokes(project, targetUnicodes, {
+        const res = batchEqualizeProjectStrokes(currentProject, targetUnicodes, {
           mode: eqMode,
           strength: eqStrength,
           preserveSharpCorners: true,
         });
 
         setLastEqualizationResult(res);
+        const skipNote = buildSkipNote(res.lockedSkippedCount, res.pixelSkippedCount);
 
         if (res.equalizedGlyphsCount > 0) {
-          commitChangedGlyphHistory(project, res.updatedProject, (unicode) =>
-            commitHistory?.(unicode)
-          );
+          commitBatchGlyphChanges(currentProject, res.updatedProject, 'quality-stroke-equalize');
           setProject(res.updatedProject);
+          onMetricsChanged?.('palt');
           notify(
-            `${res.equalizedGlyphsCount} 文字のストローク線幅を均一化しました (細線補強: ${res.totalThinFixed}箇所, 太線調整: ${res.totalThickFixed}箇所)`,
+            `${res.equalizedGlyphsCount} 文字のストローク線幅を均一化しました (細線補強: ${res.totalThinFixed}箇所, 太線調整: ${res.totalThickFixed}箇所)${skipNote}`,
             'success'
           );
           runScan(res.updatedProject);
         } else {
-          notify('線幅の調整対象は見つかりませんでした（すでに均一です）', 'info');
+          notify(`線幅の調整対象は見つかりませんでした（すでに均一です）${skipNote}`, 'info');
         }
       } catch (err) {
         console.error('Stroke equalization error:', err);
         notify('ストローク均一化処理中にエラーが発生しました', 'error');
       } finally {
-        setIsEqualizing(false);
+        if (mountedRef.current && generation === batchGenerationRef.current) {
+          setIsEqualizing(false);
+        }
       }
     }, 50);
   }, [
     isEqualizing,
     setIsEqualizing,
-    commitHistory,
     eqScope,
-    report?.issues,
-    notify,
-    filteredIssues,
-    project,
     eqMode,
     eqStrength,
     setLastEqualizationResult,
+    commitBatchGlyphChanges,
     setProject,
+    onMetricsChanged,
+    notify,
     runScan,
   ]);
 
   // Single glyph stroke equalization
   const handleEqualizeSingleGlyph = useCallback(
     (unicode: number, char: string) => {
-      const res = batchEqualizeProjectStrokes(project, [unicode], {
+      const currentProject = projectRef.current;
+      const res = batchEqualizeProjectStrokes(currentProject, [unicode], {
         mode: eqMode,
         strength: eqStrength,
         preserveSharpCorners: true,
       });
 
+      if (res.lockedSkippedCount && res.lockedSkippedCount > 0) {
+        notify(`文字「${char}」はロック保護されているため変更できません`, 'warning');
+        return;
+      }
+      if (res.pixelSkippedCount && res.pixelSkippedCount > 0) {
+        notify(`文字「${char}」はドット専用グリフのため対象外です`, 'warning');
+        return;
+      }
+
       if (res.equalizedGlyphsCount > 0) {
         if (commitHistory) commitHistory(unicode);
         setProject(res.updatedProject);
+        onMetricsChanged?.('palt');
         notify(
           `文字「${char}」のストローク線幅を均一化しました (補強: ${res.totalThinFixed}箇所, 調整: ${res.totalThickFixed}箇所)`,
           'success'
@@ -382,92 +508,116 @@ export function useQualityActions({
         notify(`文字「${char}」の線幅はすでにバランスが取れています`, 'info');
       }
     },
-    [commitHistory, project, eqMode, eqStrength, setProject, notify, runScan]
+    [commitHistory, eqMode, eqStrength, setProject, onMetricsChanged, notify, runScan]
   );
 
   // Extrema Optimization
   const handleRunExtremaOptimization = useCallback(() => {
     if (isOptimizingExtrema) return;
+    if (batchTimerRef.current) {
+      clearTimeout(batchTimerRef.current);
+      batchTimerRef.current = null;
+    }
+    const generation = ++batchGenerationRef.current;
     setIsOptimizingExtrema(true);
 
-    setTimeout(() => {
+    batchTimerRef.current = setTimeout(() => {
+      batchTimerRef.current = null;
+      if (!mountedRef.current || !isOpenRef.current || generation !== batchGenerationRef.current) {
+        return;
+      }
       try {
+        const currentProject = projectRef.current;
+        const activeReport = reportRef.current;
+        const activeFiltered = filteredIssuesRef.current;
         let targetUnicodes: number[] | undefined = undefined;
         if (extScope === 'missing') {
-          const missingIssues = (report?.issues || []).filter((i) => i.type === 'missing_extrema');
+          const missingIssues = (activeReport?.issues || []).filter((i) => i.type === 'missing_extrema');
           targetUnicodes = Array.from(new Set(missingIssues.map((i) => i.unicode)));
           if (targetUnicodes.length === 0) {
             notify('極点ノードの不足として指摘された文字はありません', 'info');
-            setIsOptimizingExtrema(false);
             return;
           }
         } else if (extScope === 'filtered') {
-          targetUnicodes = Array.from(new Set(filteredIssues.map((i) => i.unicode)));
+          targetUnicodes = Array.from(new Set(activeFiltered.map((i) => i.unicode)));
           if (targetUnicodes.length === 0) {
             notify('現在表示されている文字がありません', 'info');
-            setIsOptimizingExtrema(false);
             return;
           }
         }
 
         const minDist = extSensitivity === 'strict' ? 8 : extSensitivity === 'fine' ? 3 : 5;
-        const res = batchOptimizeProjectExtrema(project, targetUnicodes, {
+        const res = batchOptimizeProjectExtrema(currentProject, targetUnicodes, {
           alignHandlesToAxis: extAlignAxis,
           minDistanceThreshold: minDist,
           minParameterThreshold: 0.03,
         });
 
         setLastExtremaResult(res);
+        const skipNote = buildSkipNote(res.lockedSkippedCount, res.pixelSkippedCount);
 
         if (res.optimizedGlyphsCount > 0) {
-          commitChangedGlyphHistory(project, res.updatedProject, (unicode) =>
-            commitHistory?.(unicode)
-          );
+          commitBatchGlyphChanges(currentProject, res.updatedProject, 'quality-extrema-optimize');
           setProject(res.updatedProject);
+          onMetricsChanged?.('palt');
           notify(
-            `${res.optimizedGlyphsCount} 文字のベジェ曲線極点に合計 ${res.totalNodesAdded} 個のノードを追加・最適化しました`,
+            `${res.optimizedGlyphsCount} 文字のベジェ曲線極点に合計 ${res.totalNodesAdded} 個のノードを追加・最適化しました${skipNote}`,
             'success'
           );
           runScan(res.updatedProject);
         } else {
-          notify('極点ノードの追加対象は見つかりませんでした（すでに最適化されています）', 'info');
+          notify(
+            `極点ノードの追加対象は見つかりませんでした（すでに最適化されています）${skipNote}`,
+            'info'
+          );
         }
       } catch (err) {
         console.error('Extrema optimization error:', err);
         notify('極点最適化処理中にエラーが発生しました', 'error');
       } finally {
-        setIsOptimizingExtrema(false);
+        if (mountedRef.current && generation === batchGenerationRef.current) {
+          setIsOptimizingExtrema(false);
+        }
       }
     }, 50);
   }, [
     isOptimizingExtrema,
     setIsOptimizingExtrema,
-    commitHistory,
     extScope,
-    report?.issues,
-    notify,
-    filteredIssues,
     extSensitivity,
-    project,
     extAlignAxis,
     setLastExtremaResult,
+    commitBatchGlyphChanges,
     setProject,
+    onMetricsChanged,
+    notify,
     runScan,
   ]);
 
   // Single glyph extrema optimization
   const handleOptimizeSingleGlyphExtrema = useCallback(
     (unicode: number, char: string) => {
+      const currentProject = projectRef.current;
       const minDist = extSensitivity === 'strict' ? 8 : extSensitivity === 'fine' ? 3 : 5;
-      const res = batchOptimizeProjectExtrema(project, [unicode], {
+      const res = batchOptimizeProjectExtrema(currentProject, [unicode], {
         alignHandlesToAxis: extAlignAxis,
         minDistanceThreshold: minDist,
         minParameterThreshold: 0.03,
       });
 
+      if (res.lockedSkippedCount && res.lockedSkippedCount > 0) {
+        notify(`文字「${char}」はロック保護されているため変更できません`, 'warning');
+        return;
+      }
+      if (res.pixelSkippedCount && res.pixelSkippedCount > 0) {
+        notify(`文字「${char}」はドット専用グリフのため対象外です`, 'warning');
+        return;
+      }
+
       if (res.optimizedGlyphsCount > 0) {
         if (commitHistory) commitHistory(unicode);
         setProject(res.updatedProject);
+        onMetricsChanged?.('palt');
         notify(
           `文字「${char}」のベジェ曲線極点にノードを ${res.totalNodesAdded} 箇所追加・最適化しました`,
           'success'
@@ -477,7 +627,7 @@ export function useQualityActions({
         notify(`文字「${char}」の極点ノードはすでに最適化されています`, 'info');
       }
     },
-    [commitHistory, extSensitivity, project, extAlignAxis, setProject, notify, runScan]
+    [commitHistory, extSensitivity, extAlignAxis, setProject, onMetricsChanged, notify, runScan]
   );
 
   // Jump to character in Canvas
@@ -495,6 +645,7 @@ export function useQualityActions({
     notify,
     runScan,
     runDiagnostics,
+    handleCancelBatchAction: clearPendingBatch,
     handleFixIssue,
     handleBatchFix,
     handleRunNodeOptimization,

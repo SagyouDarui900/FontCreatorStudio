@@ -185,13 +185,21 @@ describe('CanvasSubToolbar ResizeObserver scheduling', () => {
 
     // Should be deduplicated to a single rAF and NOT mutate scroll buttons synchronously
     expect(rafQueue).toHaveLength(1);
-    expect(container.querySelector('button[title="ツールバーを右へスクロール"]')).toBeNull();
+    const rightBtnBefore = container.querySelector(
+      'button[title="ツールバーを右へスクロール"]'
+    ) as HTMLButtonElement | null;
+    expect(rightBtnBefore).not.toBeNull();
+    expect(rightBtnBefore?.disabled).toBe(true);
 
     // Flushing rAF applies the updated scroll button state
     act(() => {
       flushRaf();
     });
-    expect(container.querySelector('button[title="ツールバーを右へスクロール"]')).not.toBeNull();
+    const rightBtnAfter = container.querySelector(
+      'button[title="ツールバーを右へスクロール"]'
+    ) as HTMLButtonElement | null;
+    expect(rightBtnAfter).not.toBeNull();
+    expect(rightBtnAfter?.disabled).toBe(false);
 
     // Queue another resize and unmount before rAF runs
     act(() => {
@@ -204,6 +212,221 @@ describe('CanvasSubToolbar ResizeObserver scheduling', () => {
     });
     expect(cancelRafSpy).toHaveBeenCalledTimes(1);
     expect(disconnectSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('collapses to 0px when showSubToolbar is false and shows fixed tool badge + single-row scroll track when visible', () => {
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <CanvasSubToolbar
+          isMobileFocusMode={false}
+          showSubToolbar={false}
+          handleToggleSubToolbar={vi.fn()}
+          themeClasses={getThemeClasses('light')}
+          isLight={true}
+          activeChar="あ"
+          selectedUnicode={0x3042}
+          showCanvasToast={vi.fn()}
+          showNodes={true}
+          setShowNodes={vi.fn()}
+          isOutlineMode={false}
+          setOutlineOnly={vi.fn()}
+          gridSettings={{
+            showGrid: true,
+            gridSize: 100,
+            gridOpacity: 0.5,
+            snapToGrid: false,
+            snapToGuides: false,
+            showMetrics: true,
+          }}
+          toolMode="pen"
+          setShowMobileBrushSheet={vi.fn()}
+          brushStyle="brush"
+          brushWidth={48}
+          pressureSensitivity="normal"
+          isStylusActive={false}
+          liveStylusPressure={null}
+          autoResolveBrushOverlap={false}
+          setAutoResolveBrushOverlap={vi.fn()}
+          autoUnionBrush={false}
+          setAutoUnionBrush={vi.fn()}
+          brushStraightMode={false}
+          setBrushStraightMode={vi.fn()}
+          autoSmoothBrush={true}
+          setAutoSmoothBrush={vi.fn()}
+          smoothStrength="standard"
+          setSmoothStrength={vi.fn()}
+          handleStraightenWobblySelected={vi.fn()}
+          penMode="bezier"
+          penStrokeWidth={40}
+          handleSetPenStrokeWidth={vi.fn()}
+          penCapStyle="round"
+          handleSetPenCapStyle={vi.fn()}
+          eraserMode="stroke"
+          setEraserMode={vi.fn()}
+          eraserSize={40}
+          setEraserSize={vi.fn()}
+          isShapeTool={false}
+          rulerMeasurement={null}
+          handleDrawRulerAsStroke={vi.fn()}
+          handleConvertRulerToGuideline={vi.fn()}
+          setRulerMeasurement={vi.fn()}
+          customGuidelines={[]}
+          setCustomGuidelines={vi.fn()}
+          lockGuidelines={false}
+          setLockGuidelines={vi.fn()}
+          contours={[]}
+          handleClearAll={vi.fn()}
+          selectedContourIds={[]}
+          selectedContourId={null}
+          setSelectedContourIds={vi.fn()}
+          setSelectedContourId={vi.fn()}
+          selectedNodeId={null}
+          setSelectedNodeId={vi.fn()}
+          setSelectedHandleType={vi.fn()}
+          handleRotateSelected={vi.fn()}
+          handleFlipHSelected={vi.fn()}
+          handleFlipVSelected={vi.fn()}
+          handleMergeSelectedContours={vi.fn()}
+          handleDuplicateSelected={vi.fn()}
+          handleDeleteSelected={vi.fn()}
+          handleSmoothStrokeSelected={vi.fn()}
+          handleSimplifySelected={vi.fn()}
+          handleExpandStrokeSelected={vi.fn()}
+          handleSubtractSelectedContours={vi.fn()}
+          handleIntersectSelectedContours={vi.fn()}
+          handleSlantSelected={vi.fn()}
+          handleReverseWindingSelected={vi.fn()}
+          handleConvertToSmoothSelected={vi.fn()}
+          handleConvertToCornersSelected={vi.fn()}
+          handleToggleNodeType={vi.fn()}
+          handleDeleteSelectedNode={vi.fn()}
+          handleClearAllGuidelines={vi.fn()}
+          isGuideEraserActive={false}
+          setIsGuideEraserActive={vi.fn()}
+          nodeStyle="clean"
+          setNodeStyle={vi.fn()}
+          smoothPreserveCorners={true}
+          setSmoothPreserveCorners={vi.fn()}
+          isShiftLockRatio={false}
+          setIsShiftLockRatio={vi.fn()}
+          isAltFromCenter={false}
+          setIsAltFromCenter={vi.fn()}
+        />
+      );
+    });
+
+    expect(container.innerHTML).toBe('');
+
+    act(() => {
+      root.render(
+        <CanvasSubToolbar
+          isMobileFocusMode={false}
+          showSubToolbar={true}
+          handleToggleSubToolbar={vi.fn()}
+          themeClasses={getThemeClasses('light')}
+          isLight={true}
+          activeChar="あ"
+          selectedUnicode={0x3042}
+          showCanvasToast={vi.fn()}
+          showNodes={true}
+          setShowNodes={vi.fn()}
+          isOutlineMode={false}
+          setOutlineOnly={vi.fn()}
+          gridSettings={{
+            showGrid: true,
+            gridSize: 100,
+            gridOpacity: 0.5,
+            snapToGrid: false,
+            snapToGuides: false,
+            showMetrics: true,
+          }}
+          toolMode="pen"
+          setShowMobileBrushSheet={vi.fn()}
+          brushStyle="brush"
+          brushWidth={48}
+          pressureSensitivity="normal"
+          isStylusActive={false}
+          liveStylusPressure={null}
+          autoResolveBrushOverlap={false}
+          setAutoResolveBrushOverlap={vi.fn()}
+          autoUnionBrush={false}
+          setAutoUnionBrush={vi.fn()}
+          brushStraightMode={false}
+          setBrushStraightMode={vi.fn()}
+          autoSmoothBrush={true}
+          setAutoSmoothBrush={vi.fn()}
+          smoothStrength="standard"
+          setSmoothStrength={vi.fn()}
+          handleStraightenWobblySelected={vi.fn()}
+          penMode="bezier"
+          penStrokeWidth={40}
+          handleSetPenStrokeWidth={vi.fn()}
+          penCapStyle="round"
+          handleSetPenCapStyle={vi.fn()}
+          eraserMode="stroke"
+          setEraserMode={vi.fn()}
+          eraserSize={40}
+          setEraserSize={vi.fn()}
+          isShapeTool={false}
+          rulerMeasurement={null}
+          handleDrawRulerAsStroke={vi.fn()}
+          handleConvertRulerToGuideline={vi.fn()}
+          setRulerMeasurement={vi.fn()}
+          customGuidelines={[]}
+          setCustomGuidelines={vi.fn()}
+          lockGuidelines={false}
+          setLockGuidelines={vi.fn()}
+          contours={[]}
+          handleClearAll={vi.fn()}
+          selectedContourIds={[]}
+          selectedContourId={null}
+          setSelectedContourIds={vi.fn()}
+          setSelectedContourId={vi.fn()}
+          selectedNodeId={null}
+          setSelectedNodeId={vi.fn()}
+          setSelectedHandleType={vi.fn()}
+          handleRotateSelected={vi.fn()}
+          handleFlipHSelected={vi.fn()}
+          handleFlipVSelected={vi.fn()}
+          handleMergeSelectedContours={vi.fn()}
+          handleDuplicateSelected={vi.fn()}
+          handleDeleteSelected={vi.fn()}
+          handleSmoothStrokeSelected={vi.fn()}
+          handleSimplifySelected={vi.fn()}
+          handleExpandStrokeSelected={vi.fn()}
+          handleSubtractSelectedContours={vi.fn()}
+          handleIntersectSelectedContours={vi.fn()}
+          handleSlantSelected={vi.fn()}
+          handleReverseWindingSelected={vi.fn()}
+          handleConvertToSmoothSelected={vi.fn()}
+          handleConvertToCornersSelected={vi.fn()}
+          handleToggleNodeType={vi.fn()}
+          handleDeleteSelectedNode={vi.fn()}
+          handleClearAllGuidelines={vi.fn()}
+          isGuideEraserActive={false}
+          setIsGuideEraserActive={vi.fn()}
+          nodeStyle="clean"
+          setNodeStyle={vi.fn()}
+          smoothPreserveCorners={true}
+          setSmoothPreserveCorners={vi.fn()}
+          isShiftLockRatio={false}
+          setIsShiftLockRatio={vi.fn()}
+          isAltFromCenter={false}
+          setIsAltFromCenter={vi.fn()}
+        />
+      );
+    });
+
+    const track = container.querySelector('.overflow-x-auto') as HTMLElement | null;
+    expect(track).not.toBeNull();
+    expect(track?.className).not.toContain('xl:flex-wrap');
+    expect(container.textContent).toContain('ペン');
+    expect(container.textContent).toContain('曲線');
+
+    act(() => {
+      root.unmount();
+    });
   });
 
   it('toggles touch loupe ON/OFF from PenSubToolbar and respects enabled flag in CanvasTouchLoupe', () => {

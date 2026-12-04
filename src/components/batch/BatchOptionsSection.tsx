@@ -41,6 +41,8 @@ export interface BatchOptionsSectionProps {
   setNormalizeWinding: (w: boolean) => void;
   protectSmallKanaOrNarrow?: boolean;
   setProtectSmallKanaOrNarrow?: (p: boolean) => void;
+  proportionalProtect?: boolean;
+  setProportionalProtect?: (p: boolean) => void;
   includePixelGlyphs?: boolean;
   setIncludePixelGlyphs?: (i: boolean) => void;
   pixelGlyphCount?: number;
@@ -77,6 +79,8 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
   setNormalizeWinding,
   protectSmallKanaOrNarrow = true,
   setProtectSmallKanaOrNarrow,
+  proportionalProtect = false,
+  setProportionalProtect,
   includePixelGlyphs = true,
   setIncludePixelGlyphs,
   pixelGlyphCount = 0,
@@ -148,9 +152,12 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
           {setIncludePixelGlyphs && pixelGlyphCount > 0 && (
             <label className={`mt-2 p-2 rounded-xl border flex items-center justify-between gap-2 text-xs cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
               <div className="min-w-0">
-                <span className="font-semibold block">ピクセル文字もベクター変換して対象に含める ({pixelGlyphCount}字)</span>
+                <span className="font-semibold block">
+                  ピクセル文字もベクター変換して対象に含める ({pixelGlyphCount}字
+                  {!includePixelGlyphs ? '・現在は保護スキップ中' : ''})
+                </span>
                 <span className={`text-[10px] block ${themeClasses.textMuted}`}>
-                  ※ ドットグリフをアウトライン化し、元のドットデータ編集は解除されます
+                  ※ ONにするとドットグリフをアウトライン化し、元のドットデータ編集は解除されます
                 </span>
               </div>
               <input
@@ -242,15 +249,32 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
           {setProtectSmallKanaOrNarrow && (
             <label className={`p-2 rounded-xl border flex items-center justify-between gap-2 text-xs cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
               <div className="min-w-0">
-                <span className="font-semibold block">小書き・約物の自動拡大を防止</span>
-                <span className={`text-[10px] block ${themeClasses.textMuted}`}>
-                  「っ・ゃ・。・、・,.」等の小さな文字が全角サイズへ拡大されるのを防ぎます
+                <span className="font-semibold block">小書き・細幅文字・約物の自動拡大を防止</span>
+                <span className={`text-[10px] block jp-wrap ${themeClasses.textMuted}`}>
+                  「っ・ゃ・い・l・1・。・、」等の小さな文字・細幅文字が全角サイズへ拡大されるのを防ぎます
                 </span>
               </div>
               <input
                 type="checkbox"
                 checked={protectSmallKanaOrNarrow}
                 onChange={(e) => setProtectSmallKanaOrNarrow(e.target.checked)}
+                className="rounded accent-emerald-600 w-4 h-4 shrink-0"
+              />
+            </label>
+          )}
+
+          {setProportionalProtect && (
+            <label className={`p-2 rounded-xl border flex items-center justify-between gap-2 text-xs cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+              <div className="min-w-0">
+                <span className="font-semibold block">プロポーショナル保護モード（高さ基準維持）</span>
+                <span className={`text-[10px] block jp-wrap ${themeClasses.textMuted}`}>
+                  縦高さを基準に自然な横幅比を保ち、極端に小さい文字・記号の拡大を抑えます
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={proportionalProtect}
+                onChange={(e) => setProportionalProtect(e.target.checked)}
                 className="rounded accent-emerald-600 w-4 h-4 shrink-0"
               />
             </label>

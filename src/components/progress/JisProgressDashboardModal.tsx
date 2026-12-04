@@ -11,8 +11,11 @@ import {
   Hash,
   Maximize2,
   Minimize2,
+  Copy,
+  AlertTriangle,
+  ShieldCheck,
 } from 'lucide-react';
-import { FontProject } from '../../types';
+import { FontProject, GlyphData } from '../../types';
 import {
   calculateJisProgress,
   JOUYOU_KANJI_2136,
@@ -22,6 +25,15 @@ import { JIS_LEVEL_1_KANJI } from '../../data/jisLevel1';
 import { JIS_LEVEL_2_KANJI } from '../../data/jisLevel2';
 import { getThemeClasses, ThemeMode } from '../../utils/theme';
 import { useIsTopModal } from '../modals/ModalStackFrame';
+import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
+import { copyTextToClipboard } from '../../utils/clipboard';
+import { isGlyphCompleted, resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
+import {
+  analyzeGlyphComplexity,
+  classifyGlyphComplexity,
+  getCharacterCategoryType,
+} from '../../utils/projectDiagnostics';
+import { DEFAULT_UPM } from '../../utils/font/constants';
 
 export interface JisProgressDashboardModalProps {
   isOpen: boolean;
@@ -30,10 +42,11 @@ export interface JisProgressDashboardModalProps {
   theme: ThemeMode;
   onSelectGlyph: (unicode: number) => void;
   onShowToast: (message: string, type: 'info' | 'success' | 'warning' | 'error') => void;
+  onOpenQualityModal?: () => void;
 }
 
 type StandardTab = 'jouyou' | 'jis1' | 'jis2';
-type StatusFilter = 'all' | 'missing' | 'completed';
+type StatusFilter = 'all' | 'missing' | 'completed' | 'needsReview';
 type SortOrder = 'standard' | 'kuten' | 'unicode';
 
 export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps> = ({
@@ -43,6 +56,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
   theme,
   onSelectGlyph,
   onShowToast,
+  onOpenQualityModal,
 }) => {
   const themeClasses = getThemeClasses(theme);
 
@@ -83,27 +97,53 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
     return calculateJisProgress(project?.glyphs || {});
   }, [project?.glyphs]);
 
-  // Set of completed characters in current project
-  const completedCharSet = useMemo(() => {
-    const set = new Set<string>();
+  const unitsPerEm = project?.metadata?.unitsPerEm || DEFAULT_UPM;
+
+  // Shared completion + low-complexity review classification per character
+  const { completedCharSet, needsReviewCharSet, glyphByChar } = useMemo(() => {
+    const completed = new Set<string>();
+    const needsReview = new Set<string>();
+    const byChar = new Map<string, GlyphData>();
     const glyphs = project?.glyphs || {};
+
     Object.values(glyphs).forEach((g) => {
       if (!g) return;
-      const hasVector = Array.isArray(g.contours) && g.contours.length > 0;
-      const hasPixel = !!(g.pixelData && Array.isArray(g.pixelData.data) && g.pixelData.data.some((d) => d === 1));
-      if (hasVector || hasPixel) {
-        if (g.char) set.add(g.char);
-        else if (g.unicode) {
-          try {
-            set.add(String.fromCodePoint(g.unicode));
-          } catch {
-            // ignore
-          }
+      let ch = g.char;
+      if (!ch && typeof g.unicode === 'number') {
+        try {
+          ch = String.fromCodePoint(g.unicode);
+        } catch {
+          ch = '';
+        }
+      }
+      if (!ch) return;
+      byChar.set(ch, g);
+
+      if (!isGlyphCompleted(g)) return;
+      completed.add(ch);
+
+      const resolvedContours = resolveGlyphContoursForTools(
+        g,
+        project?.metadata,
+        project?.pixelFontSettings
+      );
+      if (resolvedContours.length > 0) {
+        const unicode = g.unicode || ch.codePointAt(0) || 0;
+        const metrics = analyzeGlyphComplexity(resolvedContours, unicode, ch, unitsPerEm);
+        const catType = getCharacterCategoryType(unicode, ch);
+        const level = classifyGlyphComplexity(catType, metrics);
+        if (!metrics.isAllClosed || metrics.nodeCount <= 2 || level === 'critically_low') {
+          needsReview.add(ch);
         }
       }
     });
-    return set;
-  }, [project?.glyphs]);
+
+    return {
+      completedCharSet: completed,
+      needsReviewCharSet: needsReview,
+      glyphByChar: byChar,
+    };
+  }, [project?.glyphs, project?.metadata, project?.pixelFontSettings, unitsPerEm]);
 
   // Base list depending on active tab
   const rawList = useMemo(() => {
@@ -117,6 +157,28 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
     }
   }, [activeTab]);
 
+  const tabStatusCounts = useMemo(() => {
+    let missing = 0;
+    let completed = 0;
+    let needsReview = 0;
+    rawList.forEach((ch) => {
+      if (completedCharSet.has(ch)) {
+        completed++;
+        if (needsReviewCharSet.has(ch)) {
+          needsReview++;
+        }
+      } else {
+        missing++;
+      }
+    });
+    return {
+      total: rawList.length,
+      missing,
+      completed,
+      needsReview,
+    };
+  }, [rawList, completedCharSet, needsReviewCharSet]);
+
   // Filtered and sorted list
   const filteredList = useMemo(() => {
     let list = [...rawList];
@@ -126,12 +188,22 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
       list = list.filter((ch) => !completedCharSet.has(ch));
     } else if (statusFilter === 'completed') {
       list = list.filter((ch) => completedCharSet.has(ch));
+    } else if (statusFilter === 'needsReview') {
+      list = list.filter((ch) => needsReviewCharSet.has(ch));
     }
 
-    // Search query
+    // Search query (character, JIS Ku-Ten, Unicode hex)
     if (searchQuery.trim()) {
-      const q = searchQuery.trim();
-      list = list.filter((ch) => ch.includes(q));
+      const q = searchQuery.trim().toLowerCase();
+      const hexQuery = q.startsWith('u+') ? q.slice(2) : q;
+      list = list.filter((ch) => {
+        if (ch.toLowerCase().includes(q)) return true;
+        const cp = ch.codePointAt(0);
+        if (cp !== undefined && cp.toString(16).toLowerCase().includes(hexQuery)) return true;
+        const kuten = getJisKuTenCode(ch);
+        if (kuten && kuten.kuTenStr.toLowerCase().includes(q)) return true;
+        return false;
+      });
     }
 
     // Sort order
@@ -149,7 +221,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
     }
 
     return list;
-  }, [rawList, statusFilter, searchQuery, sortOrder, completedCharSet, activeTab]);
+  }, [rawList, statusFilter, searchQuery, sortOrder, completedCharSet, needsReviewCharSet]);
 
   const totalPages = Math.max(1, Math.ceil(filteredList.length / pageSize));
   const validPage = Math.min(currentPage, totalPages);
@@ -180,6 +252,25 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
     }
   }, [rawList, completedCharSet, handleJumpToChar, onShowToast]);
 
+  const handleCopyMissingChars = useCallback(() => {
+    const missingChars = rawList.filter((ch) => !completedCharSet.has(ch));
+    if (missingChars.length === 0) {
+      onShowToast('この規格の未作成文字はありません', 'info');
+      return;
+    }
+    copyTextToClipboard(missingChars.join(''))
+      .then((ok) => {
+        if (ok) {
+          onShowToast(`未作成の ${missingChars.length} 字をコピーしました`, 'success');
+        } else {
+          onShowToast('クリップボードへのコピーに失敗しました', 'error');
+        }
+      })
+      .catch(() => {
+        onShowToast('クリップボードへのコピーに失敗しました', 'error');
+      });
+  }, [rawList, completedCharSet, onShowToast]);
+
   if (!isOpen) return null;
 
   return (
@@ -187,7 +278,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
       role="dialog"
       aria-modal="true"
       aria-label="JIS規格・常用漢字 制作進捗ダッシュボード"
-      className={`fixed inset-0 z-[60] anim-fade ${
+      className={`fixed inset-0 z-[60] ${
         isFullscreen
           ? 'p-0 w-screen h-[100dvh] bg-black/85 flex flex-col'
           : 'flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 select-none'
@@ -196,8 +287,8 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
       <div
         className={`flex flex-col overflow-hidden ${themeClasses.modalBg} ${
           isFullscreen
-            ? 'w-screen h-[100dvh] rounded-none border-none shadow-none'
-            : `w-full h-[100dvh] sm:h-auto sm:max-w-6xl border-0 sm:border ${themeClasses.border} rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl sm:max-h-[92vh]`
+            ? 'w-screen h-[100dvh] rounded-none border-none'
+            : `w-full h-[100dvh] sm:h-auto sm:max-w-6xl border-0 sm:border ${themeClasses.border} rounded-none sm:rounded-2xl sm:max-h-[92vh]`
         }`}
       >
         {/* Header */}
@@ -218,6 +309,20 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
             </div>
           </div>
           <div className="flex items-center space-x-1.5 shrink-0">
+            {onOpenQualityModal && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenQualityModal();
+                }}
+                className={`hidden sm:flex p-1.5 px-2.5 rounded-lg border text-xs font-semibold items-center space-x-1.5 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                title="品質チェック・プロジェクト診断を開く"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                <span>品質・診断</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setIsFullscreen(!isFullscreen)}
@@ -371,7 +476,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
                   : `${themeClasses.textMuted} hover:bg-black/5 dark:hover:bg-white/10`
               }`}
             >
-              全文字 ({rawList.length})
+              全文字 ({tabStatusCounts.total})
             </button>
             <button
               onClick={() => {
@@ -385,7 +490,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
               }`}
             >
               <CircleDashed className="w-3.5 h-3.5" />
-              未作成のみ ({rawList.filter((ch) => !completedCharSet.has(ch)).length})
+              未作成のみ ({tabStatusCounts.missing})
             </button>
             <button
               onClick={() => {
@@ -399,7 +504,21 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
               }`}
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              完成済み ({rawList.filter((ch) => completedCharSet.has(ch)).length})
+              完成済み ({tabStatusCounts.completed})
+            </button>
+            <button
+              onClick={() => {
+                setStatusFilter('needsReview');
+                setCurrentPage(1);
+              }}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 ${
+                statusFilter === 'needsReview'
+                  ? 'bg-amber-600 text-white'
+                  : 'text-amber-600 dark:text-amber-400 hover:bg-amber-500/10'
+              }`}
+            >
+              <AlertTriangle className="w-3.5 h-3.5" />
+              要確認 ({tabStatusCounts.needsReview})
             </button>
           </div>
 
@@ -435,8 +554,18 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
             </div>
 
             <button
+              type="button"
+              onClick={handleCopyMissingChars}
+              className={`px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+              title="現在の規格タブで未作成の文字一覧をクリップボードへコピー"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>未作成コピー</span>
+            </button>
+
+            <button
               onClick={handleJumpToFirstMissing}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 shadow-xs transition-colors cursor-pointer ${themeClasses.accentBtn}`}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer ${themeClasses.accentBtn}`}
               title="未作成の先頭文字をエディタで開いて制作を開始"
             >
               <span>次の未作成文字へジャンプ</span>
@@ -448,13 +577,13 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
               <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${themeClasses.textMuted}`} />
               <input
                 type="text"
-                placeholder="文字を検索..."
+                placeholder="文字・区点・U+..."
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
                   setCurrentPage(1);
                 }}
-                className={`w-28 sm:w-36 border rounded-lg pl-7 pr-2 py-1 text-xs focus:outline-hidden ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                className={`w-32 sm:w-40 border rounded-lg pl-7 pr-2 py-1 text-xs focus:outline-hidden ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
               />
             </div>
           </div>
@@ -470,6 +599,16 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
             <div className="grid grid-cols-5 sm:grid-cols-10 md:grid-cols-12 lg:grid-cols-15 xl:grid-cols-[repeat(18,minmax(0,1fr))] 2xl:grid-cols-[repeat(20,minmax(0,1fr))] gap-1.5">
               {pagedList.map((ch) => {
                 const isCompleted = completedCharSet.has(ch);
+                const needsReview = needsReviewCharSet.has(ch);
+                const glyph = glyphByChar.get(ch);
+                const previewContours =
+                  isCompleted && glyph
+                    ? resolveGlyphContoursForTools(
+                        glyph,
+                        project.metadata,
+                        project.pixelFontSettings
+                      )
+                    : [];
                 const kuten = getJisKuTenCode(ch);
                 const unicode = ch.codePointAt(0);
 
@@ -478,22 +617,39 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
                     key={ch}
                     onClick={() => handleJumpToChar(ch)}
                     className={`p-1.5 sm:py-1.5 sm:px-1 rounded-lg border flex flex-col items-center justify-center transition-colors cursor-pointer group relative ${
-                      isCompleted
+                      needsReview
+                        ? `${themeClasses.cardBg} border-amber-400 text-amber-800 dark:text-amber-300 hover:opacity-90`
+                        : isCompleted
                         ? `${themeClasses.accentBadge} hover:opacity-90`
                         : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
                     }`}
                     title={`「${ch}」U+${unicode?.toString(16).toUpperCase()}${
                       kuten ? ` (JIS区点 ${kuten.kuTenStr})` : ''
-                    } - ${isCompleted ? '作成済み' : '未作成'}`}
+                    } - ${needsReview ? '要確認（低複雑度/未閉合）' : isCompleted ? '作成済み' : '未作成'}`}
                   >
-                    <span className="text-lg font-medium leading-tight mb-0.5">
-                      {ch}
-                    </span>
-                    <span className="text-[9px] font-mono tabular-nums leading-none opacity-60">
+                    {previewContours.length > 0 ? (
+                      <div className="w-6 h-6 flex items-center justify-center mb-0.5">
+                        <GlyphPreviewSvg
+                          contours={previewContours}
+                          unitsPerEm={unitsPerEm}
+                          className="w-full h-full"
+                        />
+                      </div>
+                    ) : (
+                      <span className="text-lg font-medium leading-tight mb-0.5">
+                        {ch}
+                      </span>
+                    )}
+                    <span className="text-[9px] font-mono tabular-nums leading-none opacity-65 truncate max-w-full">
+                      {previewContours.length > 0 ? `${ch} ` : ''}
                       {kuten ? kuten.kuTenStr : unicode ? unicode.toString(16).toUpperCase() : ''}
                     </span>
                     {isCompleted && (
-                      <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-xs bg-emerald-500" />
+                      <span
+                        className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-xs ${
+                          needsReview ? 'bg-amber-500' : 'bg-emerald-500'
+                        }`}
+                      />
                     )}
                   </button>
                 );

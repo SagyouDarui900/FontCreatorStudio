@@ -20,6 +20,57 @@ interface UsePenToolOptions {
   isGlyphLocked?: boolean;
 }
 
+/**
+ * Mirrors start handleOut -> handleIn and end handleIn -> handleOut for smooth/symmetric nodes
+ * when closing a pen path so closing via button/shortcut matches clicking the start point.
+ */
+export function applyClosingHandleSymmetry(
+  nodes: BezierNode[],
+  skipStartMirror: boolean = false
+): BezierNode[] {
+  if (nodes.length < 3) return nodes;
+  const nextNodes = nodes.map((node) => ({ ...node }));
+  const startNode = nextNodes[0];
+  const lastIdx = nextNodes.length - 1;
+  const lastNode = nextNodes[lastIdx];
+
+  if (
+    !skipStartMirror &&
+    startNode.handleOut &&
+    !startNode.handleIn &&
+    (startNode.type === 'smooth' || startNode.type === 'symmetric')
+  ) {
+    const hdx = startNode.handleOut.x - startNode.x;
+    const hdy = startNode.handleOut.y - startNode.y;
+    nextNodes[0] = {
+      ...startNode,
+      handleIn: {
+        x: Number((startNode.x - hdx).toFixed(2)),
+        y: Number((startNode.y - hdy).toFixed(2)),
+      },
+    };
+  }
+
+  if (
+    lastIdx > 0 &&
+    lastNode.handleIn &&
+    !lastNode.handleOut &&
+    (lastNode.type === 'smooth' || lastNode.type === 'symmetric')
+  ) {
+    const ldx = lastNode.x - lastNode.handleIn.x;
+    const ldy = lastNode.y - lastNode.handleIn.y;
+    nextNodes[lastIdx] = {
+      ...lastNode,
+      handleOut: {
+        x: Number((lastNode.x + ldx).toFixed(2)),
+        y: Number((lastNode.y + ldy).toFixed(2)),
+      },
+    };
+  }
+
+  return nextNodes;
+}
+
 export function usePenTool({
   toolMode,
   contours,
@@ -173,9 +224,15 @@ export function usePenTool({
         }
       }
 
+      const finalizedNodes =
+        closed && activePenContour.nodes.length >= 3
+          ? applyClosingHandleSymmetry(activePenContour.nodes, false)
+          : activePenContour.nodes;
+
       const finalized: PathContour = {
         ...activePenContour,
         closed,
+        nodes: finalizedNodes,
       };
 
       if (closed && autoResolveBrushOverlap) {

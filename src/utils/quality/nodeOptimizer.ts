@@ -8,6 +8,7 @@ import {
   NodeOptimizationOptions,
 } from '../path/stroke_modules/nodeOptimization';
 import { BatchNodeOptimizationResult } from './types';
+import { computeLsbFromContours, isPixelOnlyGlyph } from '../glyphCompletion';
 
 export function safePreservingNodeOptimization(
   contours: PathContour[],
@@ -44,12 +45,22 @@ export function batchOptimizeProjectNodes(
   let totalOptimized = 0;
   let optimizedGlyphsCount = 0;
   let processedGlyphsCount = 0;
+  let lockedSkippedCount = 0;
+  let pixelSkippedCount = 0;
 
   const details: BatchNodeOptimizationResult['details'] = [];
 
   for (const unicode of unicodes) {
     const glyph = glyphs[unicode];
-    if (!glyph || !glyph.contours || glyph.contours.length === 0) continue;
+    if (!glyph) continue;
+    if (glyph.locked) {
+      lockedSkippedCount++;
+      continue;
+    }
+    if (!glyph.contours || glyph.contours.length === 0) {
+      if (isPixelOnlyGlyph(glyph)) pixelSkippedCount++;
+      continue;
+    }
 
     processedGlyphsCount++;
 
@@ -68,6 +79,7 @@ export function batchOptimizeProjectNodes(
       updatedGlyphs[unicode] = {
         ...glyph,
         contours: res.contours,
+        lsb: computeLsbFromContours(res.contours, glyph.lsb ?? 0),
         modified: true,
       };
       details.push({
@@ -92,6 +104,8 @@ export function batchOptimizeProjectNodes(
     },
     processedGlyphsCount,
     optimizedGlyphsCount,
+    lockedSkippedCount,
+    pixelSkippedCount,
     totalOriginalNodes: totalOriginal,
     totalOptimizedNodes: totalOptimized,
     totalReducedNodes: totalReduced,

@@ -277,7 +277,7 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
             }`}
             title={`左右にドラッグしてサイドバー幅を調整 (${sidebarWidth}px) / ダブルクリックで初期値にリセット`}
             onDoubleClick={() => {
-              const defaultWidth = typeof window !== 'undefined' && window.innerWidth >= 1280 ? 304 : 264;
+              const defaultWidth = 264;
               setSidebarWidth(defaultWidth);
               setStorageItem(STORAGE_KEYS.SIDEBAR_WIDTH, String(defaultWidth));
             }}
@@ -339,7 +339,7 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
                 }}
                 title="幅: 狭め (244px) - キャンバス重視"
                 className={`px-1 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
-                  sidebarWidth <= 270
+                  sidebarWidth <= 254
                     ? themeClasses.activeTool
                     : `${themeClasses.textMuted} hover:bg-black/5 dark:hover:bg-white/10`
                 }`}
@@ -349,12 +349,12 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
               <button
                 type="button"
                 onClick={() => {
-                  setSidebarWidth(304);
-                  setStorageItem(STORAGE_KEYS.SIDEBAR_WIDTH, '304');
+                  setSidebarWidth(264);
+                  setStorageItem(STORAGE_KEYS.SIDEBAR_WIDTH, '264');
                 }}
-                title="幅: 標準 (304px)"
+                title="幅: 標準 (264px)"
                 className={`px-1 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
-                  sidebarWidth > 270 && sidebarWidth < 360
+                  sidebarWidth > 254 && sidebarWidth < 340
                     ? themeClasses.activeTool
                     : `${themeClasses.textMuted} hover:bg-black/5 dark:hover:bg-white/10`
                 }`}
@@ -369,7 +369,7 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
                 }}
                 title="幅: 広め (420px) - 一覧性重視"
                 className={`px-1 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
-                  sidebarWidth >= 360
+                  sidebarWidth >= 340
                     ? themeClasses.activeTool
                     : `${themeClasses.textMuted} hover:bg-black/5 dark:hover:bg-white/10`
                 }`}

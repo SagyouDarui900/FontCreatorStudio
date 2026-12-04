@@ -12,6 +12,7 @@ import {
 import { FontQualityModalProps, TabFilter } from './types';
 import { useQualityState } from './hooks/useQualityState';
 import { useQualityActions } from './hooks/useQualityActions';
+import { resolveBaselineY } from '../../utils/font/constants';
 import { getThemeClasses } from '../../utils/theme';
 import { useIsTopModal } from '../modals/ModalStackFrame';
 
@@ -25,9 +26,17 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
     theme,
     onShowToast,
     commitHistory,
+    commitBatchHistory,
+    commitAtomicBatch,
+    onMetricsChanged,
+    onCompareGlyph,
   } = props;
 
   const themeClasses = getThemeClasses(theme);
+  const resolvedBaselineY = resolveBaselineY(
+    project.metadata?.ascender,
+    project.metadata?.unitsPerEm
+  );
   const state = useQualityState(project, theme);
   const actions = useQualityActions({
     project,
@@ -36,6 +45,9 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
     onClose,
     onShowToast,
     commitHistory,
+    commitBatchHistory,
+    commitAtomicBatch,
+    onMetricsChanged,
     state,
     isOpen,
   });
@@ -108,6 +120,7 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
     notify,
     runScan,
     runDiagnostics,
+    handleCancelBatchAction,
     handleFixIssue,
     handleBatchFix,
     handleRunNodeOptimization,
@@ -272,14 +285,14 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
       className={`fixed inset-0 z-[60] ${
         isFullscreen
           ? 'p-0 w-screen h-[100dvh] bg-black/85 flex flex-col'
-          : 'flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 anim-fade select-none'
+          : 'flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 select-none'
       }`}
     >
       <div
         className={`flex flex-col overflow-hidden ${themeClasses.modalBg} ${
           isFullscreen
-            ? 'w-screen h-[100dvh] rounded-none border-none shadow-none'
-            : `w-full h-[100dvh] sm:h-auto sm:max-w-4xl rounded-none sm:rounded-2xl border-0 sm:border ${themeClasses.border} shadow-none sm:shadow-2xl sm:max-h-[92vh]`
+            ? 'w-screen h-[100dvh] rounded-none border-none'
+            : `w-full h-[100dvh] sm:h-auto sm:max-w-4xl rounded-none sm:rounded-2xl border-0 sm:border ${themeClasses.border} sm:max-h-[92vh]`
         }`}
       >
         {/* Header Bar */}
@@ -310,6 +323,7 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
           setEqStrength={setEqStrength}
           isEqualizing={isEqualizing}
           onRunEqualization={handleRunStrokeEqualization}
+          onCancelEqualization={handleCancelBatchAction}
           lastEqualizationResult={lastEqualizationResult}
           totalGlyphsChecked={report?.totalGlyphsChecked || 0}
           unevenStrokeCount={report?.categoryCounts.uneven_stroke || 0}
@@ -327,6 +341,7 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
           setOptScope={setOptScope}
           isOptimizing={isOptimizing}
           onRunOptimization={handleRunNodeOptimization}
+          onCancelOptimization={handleCancelBatchAction}
           lastOptimizationResult={lastOptimizationResult}
           totalGlyphsChecked={report?.totalGlyphsChecked || 0}
           excessiveNodesCount={report?.categoryCounts.excessive_nodes || 0}
@@ -346,6 +361,7 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
           setExtScope={setExtScope}
           isOptimizingExtrema={isOptimizingExtrema}
           onRunExtremaOptimization={handleRunExtremaOptimization}
+          onCancelExtremaOptimization={handleCancelBatchAction}
           lastExtremaResult={lastExtremaResult}
           totalGlyphsChecked={report?.totalGlyphsChecked || 0}
           missingExtremaCount={report?.categoryCounts.missing_extrema || 0}
@@ -375,6 +391,8 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
             onCloseModal={onClose}
             onShowToast={onShowToast}
             commitHistory={commitHistory}
+            commitBatchHistory={commitBatchHistory}
+            commitAtomicBatch={commitAtomicBatch}
           />
         ) : (
           <QualityIssuesView
@@ -403,6 +421,14 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
             onFixIssue={handleFixIssue}
             onGoToGlyph={handleGoToGlyph}
             onOpenHeatmap={(u) => setHeatmapModalUnicode(u)}
+            onCompareGlyph={
+              onCompareGlyph
+                ? (u, cmpU) => {
+                    onClose();
+                    onCompareGlyph(u, cmpU);
+                  }
+                : undefined
+            }
             notify={notify}
           />
         )}
@@ -411,6 +437,7 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
         <QualityModalFooter
           isLight={isLight}
           themeClasses={themeClasses}
+          baselineY={resolvedBaselineY}
           isFullscreen={isFullscreen}
           setIsFullscreen={setIsFullscreen}
           onClose={onClose}

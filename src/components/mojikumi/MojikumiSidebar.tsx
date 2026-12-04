@@ -1,17 +1,32 @@
-import React from 'react';
-import { Bookmark, Check, Sparkles } from 'lucide-react';
+import React, { useRef } from 'react';
+import { AlertTriangle, Bookmark, Check, Sparkles, Upload } from 'lucide-react';
 import {
   BurasagariMode,
   KinsokuAdjustMode,
   KinsokuSetId,
   MojikumiConfig,
   MojikumiPresetId,
+  MojikumiRuleItem,
+  MojikumiTable,
   ParagraphIndentPresetId,
 } from '../../types';
 import { MOJIKUMI_PRESETS, TypesettingDimensions } from '../../utils/mojikumiEngine';
 import { ThemeClasses } from '../../utils/theme';
 import { AOZORA_TEXTS, AozoraWork } from './aozoraTexts';
 import { MojikumiMobileTab, MojikumiSidebarTab } from './types';
+
+const EDITABLE_MOJIKUMI_RULES: { key: keyof MojikumiTable; label: string }[] = [
+  { key: 'kuten_to_nonYakumono', label: '句点の後 (。あ)' },
+  { key: 'touten_to_nonYakumono', label: '読点の後 (、あ)' },
+  { key: 'nonYakumono_to_startBracket', label: '始め括弧の前 (あ「)' },
+  { key: 'endBracket_to_nonYakumono', label: '終わり括弧の後 (」あ)' },
+  { key: 'middleDot_around', label: '中点の前後 (・)' },
+  { key: 'halfLatin_around_nonYakumono', label: '和欧文間 (あA / Aあ)' },
+  { key: 'halfDigit_around_nonYakumono', label: '和数字間 (あ1 / 1あ)' },
+  { key: 'kuten_to_lineEnd', label: '行末の句点 (。)' },
+  { key: 'touten_to_lineEnd', label: '行末の読点 (、)' },
+  { key: 'endBracket_to_lineEnd', label: '行末の終わり括弧 (」)' },
+];
 
 interface MojikumiSidebarProps {
   isLight: boolean;
@@ -44,6 +59,15 @@ interface MojikumiSidebarProps {
   // M17: while the text is edited, no work card is highlighted.
   isCustomText?: boolean;
   isManuscriptMode?: boolean;
+  pendingWorkSwitch?: AozoraWork | null;
+  onConfirmWorkSwitch?: () => void;
+  onCancelWorkSwitch?: () => void;
+  onImportJson?: (file: File) => void;
+  onUpdateCustomRule?: (
+    ruleKey: keyof MojikumiTable,
+    field: keyof MojikumiRuleItem,
+    value: number
+  ) => void;
 }
 
 const SIDEBAR_TABS: { id: MojikumiSidebarTab; label: string }[] = [
@@ -106,7 +130,13 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
   onChangeKinsokuAdjust,
   isCustomText = false,
   isManuscriptMode = false,
+  pendingWorkSwitch = null,
+  onConfirmWorkSwitch,
+  onCancelWorkSwitch,
+  onImportJson,
+  onUpdateCustomRule,
 }) => {
+  const importFileInputRef = useRef<HTMLInputElement | null>(null);
   return (
     <aside
       className={`${
@@ -127,8 +157,8 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
               className={`py-1.5 min-h-[44px] sm:min-h-0 px-1 rounded-md text-[11px] text-center transition-colors duration-150 truncate ${
                 isSel
                   ? isLight
-                    ? 'bg-white text-emerald-900 shadow-xs border border-stone-200 font-bold'
-                    : 'bg-emerald-800 text-white font-bold shadow-xs'
+                    ? 'bg-white text-emerald-900 border border-stone-200 font-bold'
+                    : 'bg-emerald-800 text-white font-bold'
                   : isLight
                   ? 'text-stone-500 hover:text-stone-900'
                   : `${themeClasses.textMuted} hover:text-stone-100`
@@ -153,6 +183,33 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
                 <span>青空文庫 著作権満了名作</span>
                 <Bookmark className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               </label>
+
+              {pendingWorkSwitch && (
+                <div className="p-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200 space-y-2">
+                  <div className="flex items-start gap-1.5 text-[11px] font-semibold">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>
+                      編集中のカスタムテキストは破棄されます。『{pendingWorkSwitch.title}』に切り替えますか？
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={onCancelWorkSwitch}
+                      className={`px-2.5 py-1 rounded border text-[11px] font-bold cursor-pointer ${themeClasses.cardBg} ${themeClasses.border}`}
+                    >
+                      キャンセル
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onConfirmWorkSwitch}
+                      className="px-2.5 py-1 rounded bg-amber-600 text-white text-[11px] font-bold hover:bg-amber-700 cursor-pointer"
+                    >
+                      切り替えを実行
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-1.5 md:max-h-[240px] md:overflow-y-auto custom-scrollbar md:pr-1">
                 {AOZORA_TEXTS.map((work) => {
@@ -419,9 +476,35 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
         {/* TAB 3: 文字組みアキ量プリセット */}
         {sidebarTab === 'mojikumi' && (
           <div className="space-y-4">
-            <label className="font-bold text-stone-700 dark:text-stone-300">
-              JIS &amp; DTP準拠アキ量プリセット
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="font-bold text-stone-700 dark:text-stone-300">
+                JIS &amp; DTP準拠アキ量プリセット
+              </label>
+              {onImportJson && (
+                <>
+                  <input
+                    ref={importFileInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) onImportJson(file);
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => importFileInputRef.current?.click()}
+                    className={`px-2 py-1 rounded-md border text-[11px] font-bold flex items-center gap-1 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                    title="書き出した文字組み設定JSONを読み込む"
+                  >
+                    <Upload className="w-3 h-3" />
+                    <span>JSON読込</span>
+                  </button>
+                </>
+              )}
+            </div>
             <div className="grid grid-cols-1 gap-1.5">
               {(Object.keys(MOJIKUMI_PRESETS) as MojikumiPresetId[]).map((pid) => {
                 const p = MOJIKUMI_PRESETS[pid];
@@ -452,6 +535,58 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
                 );
               })}
             </div>
+
+            {onUpdateCustomRule && (
+              <div className={`pt-3 border-t space-y-2 ${themeClasses.border}`}>
+                <div className="flex items-center justify-between">
+                  <span className={`font-bold text-xs ${themeClasses.textPrimary}`}>
+                    カスタムアキ量詳細 (%)
+                  </span>
+                  <span className={`text-[10px] ${themeClasses.textMuted}`}>
+                    変更すると自動でカスタムに切替
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {EDITABLE_MOJIKUMI_RULES.map(({ key, label }) => {
+                    const rule = currentConfig.table[key] || {
+                      min: 0,
+                      optimal: 0,
+                      max: 0,
+                      priority: 0,
+                    };
+                    return (
+                      <div
+                        key={key}
+                        className={`p-2 rounded-lg border space-y-1.5 ${themeClasses.cardBg} ${themeClasses.border}`}
+                      >
+                        <div className="text-[11px] font-bold truncate">{label}</div>
+                        <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+                          {(['min', 'optimal', 'max'] as const).map((field) => (
+                            <label key={field} className="flex flex-col gap-0.5">
+                              <span className={themeClasses.textMuted}>
+                                {field === 'min' ? '最小%' : field === 'optimal' ? '最適%' : '最大%'}
+                              </span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                step={2.5}
+                                value={rule[field]}
+                                onChange={(e) => {
+                                  const v = Number(e.target.value);
+                                  if (Number.isFinite(v)) onUpdateCustomRule(key, field, v);
+                                }}
+                                className={`w-full px-1.5 py-1 rounded border font-mono tabular-nums text-[11px] ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -582,7 +717,7 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
         <button
           type="button"
           onClick={() => onChangeMobileTab('preview')}
-          className="w-full min-h-[42px] py-2.5 rounded-lg bg-emerald-700 text-white font-bold text-xs flex items-center justify-center space-x-1 shadow-sm transition-colors duration-150 cursor-pointer"
+          className="w-full min-h-[42px] py-2.5 rounded-lg bg-emerald-700 text-white font-bold text-xs flex items-center justify-center space-x-1 transition-colors duration-150 cursor-pointer"
         >
           <span>プレビューに戻る</span>
         </button>

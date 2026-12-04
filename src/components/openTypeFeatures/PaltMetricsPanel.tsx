@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Sparkles } from 'lucide-react';
+import { AlertTriangle, Check, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { FontProject, ProportionalMetricsConfig } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
 import { SliderRow } from '../modals/SliderRow';
@@ -27,6 +27,8 @@ interface PaltMetricsPanelProps {
   onTogglePaltGlobal: () => void;
   onTogglePaltItem: (unicode: number) => void;
   onToggleVpalItem?: (unicode: number) => void;
+  metricsStaleNotice?: boolean;
+  onOpenKerning?: () => void;
 }
 
 export const PaltMetricsPanel: React.FC<PaltMetricsPanelProps> = ({
@@ -40,6 +42,8 @@ export const PaltMetricsPanel: React.FC<PaltMetricsPanelProps> = ({
   onTogglePaltGlobal,
   onTogglePaltItem,
   onToggleVpalItem,
+  metricsStaleNotice = false,
+  onOpenKerning,
 }) => {
   const [metricsView, setMetricsView] = useState<'palt' | 'vpal'>('palt');
   const safePercent =
@@ -121,6 +125,7 @@ export const PaltMetricsPanel: React.FC<PaltMetricsPanelProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={onTogglePaltGlobal}
               className={`flex-1 sm:flex-none justify-center px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                 paltConfig?.enabled
@@ -130,8 +135,35 @@ export const PaltMetricsPanel: React.FC<PaltMetricsPanelProps> = ({
             >
               {paltConfig?.enabled ? 'palt/vpal 機能 ON' : 'palt/vpal 機能 OFF'}
             </button>
+
+            {onOpenKerning && (
+              <button
+                type="button"
+                onClick={onOpenKerning}
+                className={`px-3 py-2 sm:py-1.5 rounded-xl border text-xs font-bold flex items-center space-x-1.5 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>カーニング調整へ</span>
+              </button>
+            )}
           </div>
         </div>
+
+        {metricsStaleNotice && (
+          <div className="p-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>輪郭・メトリクス変更後の再算出が推奨されます（現在の一覧は変更前の可能性があります）。</span>
+            </div>
+            <button
+              type="button"
+              onClick={onAutoDerivePalt}
+              className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-bold hover:bg-amber-700 cursor-pointer shrink-0"
+            >
+              今すぐpalt再算出
+            </button>
+          </div>
+        )}
 
         {/* Optical Padding slider */}
         <div className={`pt-3 border-t ${themeClasses.border}`}>

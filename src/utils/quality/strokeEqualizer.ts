@@ -7,6 +7,7 @@ import {
   BatchStrokeEqualizationDetail,
   BatchStrokeEqualizationResult,
 } from './types';
+import { computeLsbFromContours, isPixelOnlyGlyph } from '../glyphCompletion';
 
 export function batchEqualizeProjectStrokes(
   project: FontProject,
@@ -18,6 +19,8 @@ export function batchEqualizeProjectStrokes(
       updatedProject: project,
       processedGlyphsCount: 0,
       equalizedGlyphsCount: 0,
+      lockedSkippedCount: 0,
+      pixelSkippedCount: 0,
       totalThinFixed: 0,
       totalThickFixed: 0,
       details: [],
@@ -27,6 +30,8 @@ export function batchEqualizeProjectStrokes(
   const updatedGlyphs = { ...project.glyphs };
   let processedCount = 0;
   let equalizedCount = 0;
+  let lockedSkippedCount = 0;
+  let pixelSkippedCount = 0;
   let totalThin = 0;
   let totalThick = 0;
   const details: BatchStrokeEqualizationDetail[] = [];
@@ -36,7 +41,15 @@ export function batchEqualizeProjectStrokes(
   Object.entries(project.glyphs).forEach(([key, glyph]) => {
     const unicode = Number(key);
     if (targetSet && !targetSet.has(unicode)) return;
-    if (!glyph || !glyph.contours || glyph.contours.length === 0) return;
+    if (!glyph) return;
+    if (glyph.locked) {
+      lockedSkippedCount++;
+      return;
+    }
+    if (!glyph.contours || glyph.contours.length === 0) {
+      if (isPixelOnlyGlyph(glyph)) pixelSkippedCount++;
+      return;
+    }
 
     processedCount++;
     const res = equalizeContoursStrokeWidth(glyph.contours, options);
@@ -48,6 +61,7 @@ export function batchEqualizeProjectStrokes(
       updatedGlyphs[unicode] = {
         ...glyph,
         contours: res.contours,
+        lsb: computeLsbFromContours(res.contours, glyph.lsb ?? 0),
         modified: true,
       };
 
@@ -72,6 +86,8 @@ export function batchEqualizeProjectStrokes(
     },
     processedGlyphsCount: processedCount,
     equalizedGlyphsCount: equalizedCount,
+    lockedSkippedCount,
+    pixelSkippedCount,
     totalThinFixed: totalThin,
     totalThickFixed: totalThick,
     details,

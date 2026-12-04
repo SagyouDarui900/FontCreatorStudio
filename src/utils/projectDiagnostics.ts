@@ -1,58 +1,14 @@
 import { FontProject, GlyphData, PathContour, CharCategory } from '../types';
 import { getContoursBoundingBox } from './pathUtils';
 import { UNICODE_CATEGORIES, getCategoryCharList } from '../data/unicodeTables';
-import { pixelGridToContours, normalizePixelGrid } from './pixelFontUtils';
-import { DEFAULT_UPM, DEFAULT_ASCENDER, DEFAULT_DESCENDER } from './font/constants';
+import { resolveGlyphContoursForTools } from './glyphCompletion';
+import { DEFAULT_UPM } from './font/constants';
 
-/** pixelData のみを持つグリフに塗りつぶしピクセルがあるか判定する。 */
-function hasFilledPixelData(glyph: GlyphData | undefined): boolean {
-  return (
-    !!glyph?.pixelData &&
-    Array.isArray(glyph.pixelData.data) &&
-    glyph.pixelData.data.some((d) => d !== 0)
-  );
-}
-
-/**
- * グリフの診断対象輪郭を返す。contours が空で pixelData がある場合は
- * コンパイラ (compilerCore.ts) と同じフォールバックで pixelGridToContours
- * により輪郭へ変換するため、pixelData のみのグリフは作成済みとして扱う。
- */
 function resolveGlyphContoursForDiagnostics(
   glyph: GlyphData | undefined,
   project: FontProject
 ): PathContour[] {
-  const contours = glyph?.contours || [];
-  if (contours.length > 0) return contours;
-  if (!hasFilledPixelData(glyph) || !glyph?.pixelData) return [];
-  const pixelData = glyph.pixelData;
-  if (!pixelData.width || !pixelData.height) return [];
-  const pGrid = normalizePixelGrid(pixelData.data);
-  if (!pGrid.some((val) => val === 1)) return [];
-  const upm =
-    typeof project.metadata?.unitsPerEm === 'number' &&
-    Number.isFinite(project.metadata.unitsPerEm) &&
-    project.metadata.unitsPerEm > 0
-      ? project.metadata.unitsPerEm
-      : DEFAULT_UPM;
-  const advWidth = Math.round(
-    Number.isFinite(glyph.advanceWidth) && (glyph.advanceWidth ?? 0) > 0
-      ? (glyph.advanceWidth ?? 1000)
-      : glyph.unicode > 255
-        ? upm
-        : Math.round(upm / 2)
-  );
-  return pixelGridToContours(
-    pGrid,
-    pixelData.width,
-    pixelData.height,
-    project.metadata?.unitsPerEm || DEFAULT_UPM,
-    project.metadata?.ascender || DEFAULT_ASCENDER,
-    project.metadata?.descender || DEFAULT_DESCENDER,
-    advWidth,
-    pixelData.shape || project.pixelFontSettings?.dotShape || 'square',
-    project.pixelFontSettings?.mergeContours !== false
-  );
+  return resolveGlyphContoursForTools(glyph, project.metadata, project.pixelFontSettings);
 }
 
 export type DiagnosticStatus =
@@ -220,7 +176,8 @@ export function getExpectedComplexityLevel(
 export function analyzeGlyphComplexity(
   contours: PathContour[] | undefined,
   unicode: number,
-  char: string
+  char: string,
+  unitsPerEm: number = DEFAULT_UPM
 ): GlyphComplexityMetrics {
   const categoryType = getCharacterCategoryType(unicode, char);
   const expectedComplexity = getExpectedComplexityLevel(unicode, char, categoryType);
@@ -263,8 +220,13 @@ export function analyzeGlyphComplexity(
   // 2. 輪郭（画数・ループ）寄与 (最大 35点)
   const contourScore = Math.min(35, contours.length * 6);
 
-  // 3. 幾何占有率・サイズ寄与 (最大 20点: em-box 1000x1000 における標準字面)
-  const sizeScore = Math.min(20, Math.round(((bboxWidth + bboxHeight) / 1600) * 20));
+  // 3. 幾何占有率・サイズ寄与 (最大 20点: em-box における標準字面)
+  const normalizedUpm =
+    typeof unitsPerEm === 'number' && Number.isFinite(unitsPerEm) && unitsPerEm > 0
+      ? unitsPerEm
+      : DEFAULT_UPM;
+  const emSpan = 1600 * (normalizedUpm / DEFAULT_UPM);
+  const sizeScore = Math.min(20, Math.round(((bboxWidth + bboxHeight) / emSpan) * 20));
 
   let rawScore = Math.round(nodeScore + contourScore + sizeScore);
   const complexityScore = Math.max(0, Math.min(100, rawScore));
@@ -410,7 +372,7 @@ export function runProjectDiagnostics(
     const char = charInfo.char || (unicode ? String.fromCodePoint(unicode) : '');
     const glyphName = glyphData?.name || charInfo.name || `uni${unicode.toString(16).toUpperCase()}`;
     const categoryType = getCharacterCategoryType(unicode, char);
-    const metrics = analyzeGlyphComplexity(contours, unicode, char);
+    const metrics = analyzeGlyphComplexity(contours, unicode, char, project.metadata?.unitsPerEm);
 
     let status: DiagnosticStatus = 'complete';
     let statusLabel = '完成';
@@ -521,7 +483,7 @@ export function runProjectDiagnostics(
     list.forEach((item) => {
       const g = project.glyphs?.[item.code];
       const contours = resolveGlyphContoursForDiagnostics(g, project);
-      const m = analyzeGlyphComplexity(contours, item.code, item.char);
+      const m = analyzeGlyphComplexity(contours, item.code, item.char, project.metadata?.unitsPerEm);
 
       if (item.code === 0x0020 || item.code === 0x3000) {
         catCompleted++;

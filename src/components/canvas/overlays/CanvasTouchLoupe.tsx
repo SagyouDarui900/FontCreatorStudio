@@ -80,7 +80,7 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
           height: 120,
           pointerEvents: 'none',
         }}
-        className={`z-50 rounded-full border-2 border-emerald-500 shadow-md overflow-hidden flex flex-col items-center justify-center select-none ${
+        className={`z-50 rounded-full border-2 border-emerald-500 overflow-hidden flex flex-col items-center justify-center select-none ${
           isLight ? 'bg-white' : 'bg-stone-900'
         }`}
       >
@@ -315,7 +315,7 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
           />
         </svg>
         <div
-          className={`absolute bottom-1 text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-full border shadow-xs tabular-nums ${
+          className={`absolute bottom-1 text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-full border tabular-nums ${
             isLight
               ? 'bg-white/90 text-emerald-700 border-emerald-400/50'
               : 'bg-black/85 text-emerald-400 border-emerald-500/30'

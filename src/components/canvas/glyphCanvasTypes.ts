@@ -83,6 +83,8 @@ export interface GlyphCanvasProps {
   showMetricsDrawer?: boolean;
   onToggleRadicals?: () => void;
   showRadicals?: boolean;
+  showSubToolbar?: boolean;
+  onToggleSubToolbar?: () => void;
   onToggleZenMode?: () => void;
   isZenMode?: boolean;
   onUndo?: () => void;
