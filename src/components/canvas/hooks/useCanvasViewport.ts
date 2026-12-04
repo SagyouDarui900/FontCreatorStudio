@@ -2,15 +2,22 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Point } from '../../../types';
 import { clampPanToViewport, MIN_CANVAS_ZOOM, MAX_CANVAS_ZOOM } from './viewportMath';
 import { setLiveViewport, clearLiveViewport, getLiveViewport } from '../viewportStore';
+import {
+  isGpuGestureActive,
+  invalidateGpuTransforms,
+  clearSvgOverscan,
+  setSvgGesturingAttr,
+} from './gpuSvgTransform';
 
 interface UseCanvasViewportOptions {
   upm: number;
   showRulers?: boolean;
+  canvasGroupRef?: React.RefObject<SVGGElement | null>;
 }
 
 const RULER_BAR_SIZE = 28;
 
-export function useCanvasViewport({ upm, showRulers = true }: UseCanvasViewportOptions) {
+export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: UseCanvasViewportOptions) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const containerRectRef = useRef<DOMRect | null>(null);
   const containerDimensionsRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
@@ -33,10 +40,20 @@ export function useCanvasViewport({ upm, showRulers = true }: UseCanvasViewportO
   }, []);
 
   const zoomRef = useRef<number>(zoom);
-  zoomRef.current = zoom;
+  // During a GPU gesture (wheel / pinch) the refs hold the in-progress target
+  // zoom/pan while React state still holds the pre-gesture values; the gesture
+  // commits them via setZoom/setPan when it ends. A re-render in between
+  // (toast, hover, status bar, ...) must not reset the refs to the stale
+  // React state, or the gesture's accumulated zoom is lost at commit time and
+  // the canvas snaps back to the pre-gesture zoom.
+  if (!isGpuGestureActive()) {
+    zoomRef.current = zoom;
+  }
 
   const panRef = useRef<Point>(pan);
-  panRef.current = pan;
+  if (!isGpuGestureActive()) {
+    panRef.current = pan;
+  }
 
   const showRulersRef = useRef<boolean>(showRulers);
   showRulersRef.current = showRulers;
@@ -94,9 +111,32 @@ export function useCanvasViewport({ upm, showRulers = true }: UseCanvasViewportO
     [upm, getContainerRectFast]
   );
 
+  // Commits any in-flight GPU gesture transform to the <g> before a
+  // React-driven viewport change (zoom button, fit/100%). During a gesture
+  // the <g> holds the pre-gesture base while the delta lives in the svg CSS
+  // transform; changing zoom/pan via React state without committing first
+  // would leave the stale delta composed on top of the new <g> (doubled zoom
+  // until the gesture's commit timer fires). The gesture state is invalidated
+  // so a later apply/commit from the gesture hook re-begins from the new
+  // viewport instead of resurrecting the stale base.
+  const commitPendingGpuTransform = useCallback(() => {
+    const g = canvasGroupRef?.current;
+    if (!g) return;
+    if (!isGpuGestureActive()) return;
+    const svgEl = g.ownerSVGElement;
+    if (svgEl) {
+      svgEl.style.transform = '';
+      clearSvgOverscan(svgEl);
+      setSvgGesturingAttr(svgEl, false);
+    }
+    g.setAttribute('transform', `translate(${panRef.current.x}, ${panRef.current.y}) scale(${zoomRef.current})`);
+    invalidateGpuTransforms();
+  }, [canvasGroupRef]);
+
   // Auto-center canvas on initial mount, resize, or drawer toggle with optimal zoom
   const resetView = useCallback(
     (mode: 'fit' | 'width' | '100%' = 'fit', explicitW?: number, explicitH?: number) => {
+      commitPendingGpuTransform();
       let cWidth = explicitW && explicitW > 0 ? explicitW : 0;
       let cHeight = explicitH && explicitH > 0 ? explicitH : 0;
 
@@ -174,12 +214,13 @@ export function useCanvasViewport({ upm, showRulers = true }: UseCanvasViewportO
       setZoomState((prev) => (prev === clampedZoom ? prev : clampedZoom));
       setPanState((prev) => (prev.x === nextPan.x && prev.y === nextPan.y ? prev : nextPan));
     },
-    [upm]
+    [upm, commitPendingGpuTransform]
   );
 
   // Smooth centered zoom step helper
   const handleZoomStep = useCallback(
     (factor: number) => {
+      commitPendingGpuTransform();
       const rect = getContainerRectFast();
       if (!rect) return;
       hasUserAdjustedRef.current = true;
@@ -202,7 +243,7 @@ export function useCanvasViewport({ upm, showRulers = true }: UseCanvasViewportO
       setZoomState(nextZoom);
       setPanState(nextPan);
     },
-    [clampPan, getContainerRectFast]
+    [clampPan, getContainerRectFast, commitPendingGpuTransform]
   );
 
   // Screen to Canvas Coordinates Converter (uses cached rect during active gestures)

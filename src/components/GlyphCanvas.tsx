@@ -244,6 +244,10 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   }, [setShowMobileGuidesSheet]);
 
   // Zoom & Pan Viewport State
+  // canvasGroupRef is defined before the viewport hook so zoom buttons and
+  // fit/100% can commit any in-flight GPU gesture transform to the <g> first.
+  const canvasGroupRef = useRef<SVGGElement | null>(null);
+
   const {
     containerRef,
     getContainerRectFast,
@@ -261,9 +265,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     resetView,
     handleZoomStep,
     screenToCanvas,
-  } = useCanvasViewport({ upm, showRulers: gridSettings.showRulers !== false });
-
-  const canvasGroupRef = useRef<SVGGElement | null>(null);
+  } = useCanvasViewport({ upm, showRulers: gridSettings.showRulers !== false, canvasGroupRef });
 
   const [isStylusActive, setIsStylusActive] = useState<boolean>(false);
   const [liveStylusPressure, setLiveStylusPressure] = useState<number | null>(null);

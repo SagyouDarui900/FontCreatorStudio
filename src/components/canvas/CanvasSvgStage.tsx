@@ -345,7 +345,14 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
     >
       <g
         ref={canvasGroupRef}
-        transform={`translate(${(panRef?.current ?? pan).x}, ${(panRef?.current ?? pan).y}) scale(${zoomRef?.current ?? zoom})`}
+        // Render from React state, not from the viewport refs. During a GPU
+        // gesture (wheel / pinch) the refs hold the in-progress target while
+        // the DOM <g> holds the pre-gesture base and the delta lives in the
+        // svg CSS transform; rendering from the refs would overwrite the <g>
+        // with the target on any re-render mid-gesture and double-apply the
+        // zoom. React state only changes at commit time, so a re-render
+        // mid-gesture writes the same base value the <g> already has.
+        transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}
       >
         {/* 1. Base Canvas Background & Grid */}
         <CanvasBackgroundLayer

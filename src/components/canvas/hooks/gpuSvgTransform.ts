@@ -7,12 +7,45 @@ export interface GpuSvgTransformState {
   overscanY: number;
   vw: number;
   vh: number;
+  generation: number;
 }
 
 const OVERSCAN_RATIO = 0.65;
 const NO_OVERSCAN_CLIP_PAD = 2;
 const MAX_REL_SCALE = 1.75;
 const MIN_REL_SCALE = 0.62;
+
+// Number of GPU gesture transforms currently in flight (wheel and/or pinch).
+// The viewport refs are mutated imperatively during a gesture and only synced
+// back to React state at commit time, so a React re-render mid-gesture must
+// not reset them to the (stale) React state. useCanvasViewport reads this
+// flag to skip its render-time ref sync while a gesture is active. The count
+// is balanced: begin increments only when a new gesture state is created,
+// commit decrements only when a gesture state existed.
+let activeGpuGestureCount = 0;
+
+// Generation counter for in-flight GPU transforms. A React-driven viewport
+// change (zoom button, fit/100%) commits any pending GPU transform to the
+// <g> and then invalidates the gesture state, so a later apply/commit from
+// the gesture hook must not resurrect the stale base.
+let gpuTransformGeneration = 0;
+
+export function isGpuGestureActive(): boolean {
+  return activeGpuGestureCount > 0;
+}
+
+/** Ends all in-flight GPU gestures (called after a React-driven viewport change commits the pending transform to the <g>). */
+export function invalidateGpuTransforms(): void {
+  gpuTransformGeneration++;
+  activeGpuGestureCount = 0;
+}
+
+/** Ends one in-flight GPU gesture (used by the window pointerup fallback, which clears the DOM transform without going through commit). */
+export function endGpuGesture(): void {
+  if (activeGpuGestureCount > 0) {
+    activeGpuGestureCount--;
+  }
+}
 
 export function setSvgGesturingAttr(svgEl: SVGSVGElement | null | undefined, active: boolean): void {
   if (!svgEl) return;
@@ -66,6 +99,25 @@ function applySvgOverscan(
   );
 }
 
+/** Creates a gesture state without a <g> element (pinch start when the canvas is not mounted). Counts as an in-flight gesture, like begin does. */
+export function createGpuSvgTransformState(
+  baseZoom: number,
+  basePan: Point,
+  vw: number,
+  vh: number
+): GpuSvgTransformState {
+  activeGpuGestureCount++;
+  return {
+    baseZoom,
+    basePan: { x: basePan.x, y: basePan.y },
+    overscanX: 0,
+    overscanY: 0,
+    vw,
+    vh,
+    generation: gpuTransformGeneration,
+  };
+}
+
 export function beginGpuSvgGestureTransform(
   g: SVGGElement,
   baseZoom: number,
@@ -82,6 +134,9 @@ export function beginGpuSvgGestureTransform(
     clearSvgOverscan(svgEl);
     setSvgGesturingAttr(svgEl, true);
   }
+  if (stateRef.current === null) {
+    activeGpuGestureCount++;
+  }
   g.setAttribute('transform', `translate(${basePan.x}, ${basePan.y}) scale(${baseZoom})`);
   stateRef.current = {
     baseZoom,
@@ -90,6 +145,7 @@ export function beginGpuSvgGestureTransform(
     overscanY: 0,
     vw,
     vh,
+    generation: gpuTransformGeneration,
   };
 }
 
@@ -111,6 +167,13 @@ export function applyGpuSvgGestureTransform({
   const svgEl = g.ownerSVGElement;
   setSvgGesturingAttr(svgEl, true);
 
+  // A React-driven viewport change (zoom button, fit/100%) commits the
+  // pending transform and invalidates this state. Drop it so the next frame
+  // re-begins from the current target instead of the stale base.
+  if (stateRef.current && stateRef.current.generation !== gpuTransformGeneration) {
+    stateRef.current = null;
+  }
+
   let base = stateRef.current;
   if (!base) {
     base = {
@@ -120,8 +183,13 @@ export function applyGpuSvgGestureTransform({
       overscanY: 0,
       vw,
       vh,
+      generation: gpuTransformGeneration,
     };
     stateRef.current = base;
+    activeGpuGestureCount++;
+    if (svgEl && svgEl.style.transform) {
+      svgEl.style.transform = '';
+    }
     g.setAttribute('transform', `translate(${targetPan.x}, ${targetPan.y}) scale(${targetZoom})`);
     return;
   }
@@ -129,7 +197,21 @@ export function applyGpuSvgGestureTransform({
   const effectiveVw = vw > 0 ? vw : base.vw;
   const effectiveVh = vh > 0 ? vh : base.vh;
   if (!svgEl || effectiveVw <= 0 || effectiveVh <= 0 || base.baseZoom <= 0) {
+    // Direct <g> fallback: no CSS delta is applied, so a stale CSS transform
+    // from an earlier frame must not stay composed on top of it. The state
+    // base is moved to the target as well, so a later frame does not compute
+    // a delta from the stale base while <g> already shows the target.
+    if (svgEl && svgEl.style.transform) {
+      svgEl.style.transform = '';
+    }
     g.setAttribute('transform', `translate(${targetPan.x}, ${targetPan.y}) scale(${targetZoom})`);
+    stateRef.current = {
+      ...base,
+      baseZoom: targetZoom,
+      basePan: { x: targetPan.x, y: targetPan.y },
+      vw: effectiveVw,
+      vh: effectiveVh,
+    };
     return;
   }
 
@@ -209,6 +291,9 @@ export function applyGpuSvgGestureTransform({
     overscanY: nextOy,
     vw: effectiveVw,
     vh: effectiveVh,
+    // A rebase continues the same gesture; the generation is preserved so
+    // the next frame does not treat this state as invalidated.
+    generation: base.generation,
   };
 }
 
@@ -218,6 +303,12 @@ export function commitGpuSvgGestureTransform(
   finalPan: Point,
   stateRef: { current: GpuSvgTransformState | null }
 ): void {
+  // A state invalidated by a React-driven viewport change was already
+  // accounted for (invalidateGpuTransforms reset the count); only a current
+  // generation decrements it.
+  if (stateRef.current !== null && stateRef.current.generation === gpuTransformGeneration) {
+    activeGpuGestureCount = Math.max(0, activeGpuGestureCount - 1);
+  }
   if (g) {
     const svgEl = g.ownerSVGElement;
     if (svgEl) {

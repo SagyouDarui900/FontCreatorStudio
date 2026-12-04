@@ -11,6 +11,7 @@ import {
   beginGpuSvgGestureTransform,
   applyGpuSvgGestureTransform,
   commitGpuSvgGestureTransform,
+  endGpuGesture,
 } from './gpuSvgTransform';
 
 export interface UseCanvasNativeGesturesProps {
@@ -127,6 +128,13 @@ export function useCanvasNativeGestures({
         wheelRafId = null;
       }
       if (isTwoFingerGestureRef.current) {
+        // The pinch owns the viewport now; discard the wheel's GPU state.
+        // Only end the count when the wheel actually had a state (its rAF
+        // may have been cancelled before begin ran); the pinch's own count
+        // must stay untouched.
+        if (wheelGpuStateRef.current) {
+          endGpuGesture();
+        }
         wheelGpuStateRef.current = null;
         wheelPendingBase = null;
         return;
@@ -265,6 +273,15 @@ export function useCanvasNativeGestures({
         return;
       }
 
+      // A two-finger touch pinch owns the viewport gesture. The same physical
+      // pinch also delivers ctrl+wheel events on Windows touchscreen laptops,
+      // so the wheel path must not process them: it would mutate the same
+      // zoom/pan refs and drive the same SVG transform with a different base,
+      // fighting the pinch path frame by frame.
+      if (isTwoFingerGestureRef.current && touchPointersRef.current.size >= 2) {
+        return;
+      }
+
       // Capture pre-gesture viewport before mutating refs for GPU CSS delta transform
       if (!wheelGpuStateRef.current && !wheelPendingBase) {
         wheelPendingBase = {
@@ -353,6 +370,10 @@ export function useCanvasNativeGestures({
               }
               g.setAttribute('transform', `translate(${panRef.current.x}, ${panRef.current.y}) scale(${zoomRef.current})`);
             }
+            // This is the fallback for a pinch that ended outside the canvas
+            // (the dispatcher's own pointerup did not run). The pinch's GPU
+            // gesture state is ended here so the viewport refs sync again.
+            endGpuGesture();
             setLiveViewport(zoomRef.current, panRef.current);
             setZoom(zoomRef.current);
             setPan(panRef.current);

@@ -33,6 +33,7 @@ import {
   GpuSvgTransformState,
   setSvgGesturingAttr,
   beginGpuSvgGestureTransform,
+  createGpuSvgTransformState,
   applyGpuSvgGestureTransform,
   commitGpuSvgGestureTransform,
 } from './gpuSvgTransform';
@@ -423,7 +424,9 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       const curPan = panRef.current as { x: number; y: number };
       commitGpuSvgGestureTransform(g, zoomRef.current, curPan, pinchBaseRef);
     } else {
-      pinchBaseRef.current = null;
+      // No <g> to commit to, but the gesture state still has to end so the
+      // in-flight count (and the viewport ref sync guard) is released.
+      commitGpuSvgGestureTransform(null, zoomRef.current, panRef.current as { x: number; y: number }, pinchBaseRef);
     }
   }, [canvasGroupRef, panRef, zoomRef]);
 
@@ -784,14 +787,12 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         const vh = rect?.height || svgEl?.clientHeight || 0;
         beginGpuSvgGestureTransform(g, zoomRef.current, basePan, vw, vh, pinchBaseRef);
       } else {
-        pinchBaseRef.current = {
-          baseZoom: zoomRef.current,
-          basePan: { x: basePan.x, y: basePan.y },
-          overscanX: 0,
-          overscanY: 0,
-          vw: twoFingerCachedContainerRectRef.current?.width || 0,
-          vh: twoFingerCachedContainerRectRef.current?.height || 0,
-        };
+        pinchBaseRef.current = createGpuSvgTransformState(
+          zoomRef.current,
+          basePan,
+          twoFingerCachedContainerRectRef.current?.width || 0,
+          twoFingerCachedContainerRectRef.current?.height || 0
+        );
       }
       return;
     }
