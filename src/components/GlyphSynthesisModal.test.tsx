@@ -183,6 +183,39 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
     vi.restoreAllMocks();
   });
 
+  it('shows which standalone dakuten marks are available', () => {
+    const project = makeTestProject();
+    project.glyphs[0x309b] = {
+      unicode: 0x309b,
+      char: '゛',
+      name: 'uni309B',
+      advanceWidth: 1000,
+      lsb: 50,
+      contours: [makeSquareContour('standalone-daku')],
+    };
+    project.glyphs[0x309c] = makePixelOnlyGlyph('゜', 0x309c);
+
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <GlyphSynthesisModal
+          isOpen={true}
+          onClose={vi.fn()}
+          project={project}
+          theme="light"
+        />
+      );
+    });
+
+    expect(container.textContent).toContain('登録済みの独立記号');
+    expect(container.textContent).toContain('「゛」U+309B');
+    expect(container.textContent).toContain('「゜」U+309C');
+
+    act(() => {
+      root.unmount();
+    });
+  });
+
   it('filters sources by scope, allows switching to handakuten preview, preserves undrawn char selection, and commits history on batch execute', () => {
     let project = makeTestProject();
     const setProject = vi.fn((updater: React.SetStateAction<FontProject>) => {
