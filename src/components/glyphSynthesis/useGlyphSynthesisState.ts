@@ -870,6 +870,10 @@ export function useGlyphSynthesisState({
     dakuPreviewKind,
     setDakuPreviewKind,
     availableDakutenSources,
+    standaloneAccentState: {
+      hasDaku: isGlyphCompleted(project.glyphs[0x309b]),
+      hasHandaku: isGlyphCompleted(project.glyphs[0x309c]),
+    },
     dakutenPreviewSvgPath,
     dakutenPreviewMeta,
     dakutenTargetCount,
