@@ -202,4 +202,97 @@ describe('useUndoRedo round 2 (review M11, H5 project history)', () => {
       h.unmount();
     }
   });
+
+  it('supports atomic Undo/Redo across IVS registration, metadata edit, and deletion', () => {
+    const h = mount();
+    const ivsKey = '8FBB_E0101';
+    try {
+      // 1. Register new IVS variant
+      act(() => {
+        h.ctx.commitAtomicBatch([], [ivsKey], { label: 'IVS登録' });
+        h.ctx.setProject((prev) => ({
+          ...prev,
+          ivsVariants: {
+            ...(prev.ivsVariants || {}),
+            [ivsKey]: {
+              id: ivsKey,
+              baseUnicode: 0x8fbb,
+              selectorCode: 0xe0101,
+              collection: 'Adobe-Japan1',
+              note: '1点しんにょう',
+              glyph: {
+                unicode: 0x8fbb,
+                char: '辻',
+                name: 'uni8FBB.uE0101',
+                advanceWidth: 1000,
+                lsb: 50,
+                contours: makeContours(120),
+              },
+              updatedAt: Date.now(),
+            },
+          },
+          updatedAt: Date.now(),
+        }));
+      });
+      expect(h.ctx.project.ivsVariants?.[ivsKey]?.note).toBe('1点しんにょう');
+
+      // Undo registration removes the variant completely
+      act(() => {
+        h.ctx.handleUndo();
+      });
+      expect(h.ctx.project.ivsVariants?.[ivsKey]).toBeUndefined();
+
+      // Redo registration restores the variant with metadata
+      act(() => {
+        h.ctx.handleRedo();
+      });
+      expect(h.ctx.project.ivsVariants?.[ivsKey]?.collection).toBe('Adobe-Japan1');
+      expect(h.ctx.project.ivsVariants?.[ivsKey]?.note).toBe('1点しんにょう');
+
+      // 2. Edit metadata & delete
+      act(() => {
+        h.ctx.commitAtomicBatch([], [ivsKey], { label: 'IVSメタ編集' });
+        h.ctx.setProject((prev) => ({
+          ...prev,
+          ivsVariants: {
+            ...prev.ivsVariants,
+            [ivsKey]: {
+              ...prev.ivsVariants![ivsKey],
+              collection: 'Moji_Joho',
+              note: '2点しんにょう',
+              updatedAt: Date.now(),
+            },
+          },
+          updatedAt: Date.now(),
+        }));
+      });
+      expect(h.ctx.project.ivsVariants?.[ivsKey]?.note).toBe('2点しんにょう');
+
+      act(() => {
+        h.ctx.commitAtomicBatch([], [ivsKey], { label: 'IVS削除' });
+        h.ctx.setProject((prev) => {
+          const next = { ...(prev.ivsVariants || {}) };
+          delete next[ivsKey];
+          return { ...prev, ivsVariants: next, updatedAt: Date.now() };
+        });
+      });
+      expect(h.ctx.project.ivsVariants?.[ivsKey]).toBeUndefined();
+
+      // Undo deletion -> restores Moji_Joho / 2点しんにょう
+      act(() => {
+        h.ctx.handleUndo();
+      });
+      expect(h.ctx.project.ivsVariants?.[ivsKey]?.collection).toBe('Moji_Joho');
+      expect(h.ctx.project.ivsVariants?.[ivsKey]?.note).toBe('2点しんにょう');
+
+      // Undo metadata edit -> restores Adobe-Japan1 / 1点しんにょう
+      act(() => {
+        h.ctx.handleUndo();
+      });
+      expect(h.ctx.project.ivsVariants?.[ivsKey]?.collection).toBe('Adobe-Japan1');
+      expect(h.ctx.project.ivsVariants?.[ivsKey]?.note).toBe('1点しんにょう');
+    } finally {
+      h.unmount();
+    }
+  });
 });

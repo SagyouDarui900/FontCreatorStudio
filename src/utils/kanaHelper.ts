@@ -1,7 +1,7 @@
 import { GlyphData, PixelFontProjectSettings } from '../types';
 import { KANA_PAIRS } from '../data/unicodeTables';
-import { createSmallKanaContours, getContoursBoundingBox, SmallKanaOptions } from './pathUtils';
-import { isGlyphCompleted, resolveSourceContours } from './glyphCompletion';
+import { createSmallKanaContours, SmallKanaOptions } from './pathUtils';
+import { computeLsbFromContours, isGlyphCompleted, resolveSourceContours } from './glyphCompletion';
 
 export interface BatchSmallKanaOptions extends SmallKanaOptions {
   overwriteExisting?: boolean;
@@ -77,7 +77,6 @@ export function batchGenerateSmallKana(
 
     if (!isGlyphCompleted(existing) || overwrite) {
       const smallContours = createSmallKanaContours(sourceContours, options);
-      const bbox = getContoursBoundingBox(smallContours);
 
       updatedGlyphs[targetUnicode] = {
         ...withoutAuxData(existing),
@@ -85,7 +84,7 @@ export function batchGenerateSmallKana(
         char: pair.smallChar,
         name: `uni${targetUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
         advanceWidth: sourceGlyph.advanceWidth || existing?.advanceWidth || upm,
-        lsb: Math.max(0, Math.round(bbox.minX)),
+        lsb: computeLsbFromContours(smallContours, 0),
         contours: smallContours,
         modified: true,
       };

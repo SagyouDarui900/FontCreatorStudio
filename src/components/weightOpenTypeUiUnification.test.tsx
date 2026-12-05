@@ -351,4 +351,58 @@ describe('UI unification: OpenType rule-card grids (M-14)', () => {
     expect(Number(ranges[1].max)).toBeGreaterThanOrEqual(2458);
     unmount();
   });
+
+  it('VertFeaturesPanel edits and resets per-rule xOffset, yOffset, and vertAdvanceHeight', () => {
+    const onUpdateVertSubParams = vi.fn();
+    const { container, unmount } = renderModal(
+      <VertFeaturesPanel
+        verticalWriting={{
+          enabled: true,
+          defaultVertAdvance: 1000,
+          vertOriginY: 880,
+          substitutions: [
+            {
+              id: 'vert-1',
+              sourceUnicode: 0x3002,
+              vertUnicode: 0xfe12,
+              enabled: true,
+              xOffset: 120,
+              yOffset: -80,
+              vertAdvanceHeight: 700,
+            },
+          ],
+        }}
+        existingUnicodes={new Set([0x3002])}
+        themeClasses={themeClasses}
+        onAutoDetectVerticalGlyphs={vi.fn()}
+        onToggleVerticalWriting={vi.fn()}
+        onCommitHistory={vi.fn()}
+        onUpdateVerticalMetricField={vi.fn()}
+        onToggleVertSub={vi.fn()}
+        onUpdateVertSubParams={onUpdateVertSubParams}
+      />
+    );
+
+    expect(container.textContent).toContain('補正済');
+    const toggleBtn = container.querySelector('button[title="位置補正 (X/Y) と縦送り幅を設定"]') as HTMLButtonElement;
+    expect(toggleBtn).not.toBeNull();
+    act(() => {
+      toggleBtn.click();
+    });
+
+    const resetBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('規定値に戻す')
+    ) as HTMLButtonElement;
+    expect(resetBtn).toBeDefined();
+    act(() => {
+      resetBtn.click();
+    });
+
+    expect(onUpdateVertSubParams).toHaveBeenCalledWith('vert-1', {
+      xOffset: undefined,
+      yOffset: undefined,
+      vertAdvanceHeight: undefined,
+    });
+    unmount();
+  });
 });

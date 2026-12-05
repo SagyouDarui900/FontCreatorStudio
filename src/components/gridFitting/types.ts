@@ -13,7 +13,7 @@ export interface GridFittingModalProps {
   /** Commit history for one glyph (target unicode) before applying. */
   commitHistory?: (targetUnicode?: number) => void;
   /** Commit history for multiple glyphs in a single batch before applying. */
-  commitBatchHistory?: (targetUnicodes: number[]) => void;
+  commitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
   /** Atomic batched history commit across multiple glyphs with shared batchId. */
   commitAtomicBatch?: (
     targetUnicodes: number[],
@@ -50,6 +50,7 @@ export type GridFittingTab = 'preview' | 'stems' | 'settings';
 export type MobilePreviewDisplay = 'raster' | 'vector' | 'both';
 export type GridFittingPresetType = 'retro' | 'web_ui' | 'soft';
 export type GridFittingStatusFilter = 'all' | 'modified' | 'unmodified' | 'pixelOnly';
+export type GridFittingScriptFilter = 'all' | 'hiragana' | 'katakana' | 'kanji' | 'latin';
 
 export interface GridFittingPersistedState {
   selectedPpem: number;
@@ -60,5 +61,6 @@ export interface GridFittingPersistedState {
   searchQuery: string;
   showAllGlyphs: boolean;
   statusFilter: GridFittingStatusFilter;
+  scriptFilter?: GridFittingScriptFilter;
   config: GridFittingConfig;
 }

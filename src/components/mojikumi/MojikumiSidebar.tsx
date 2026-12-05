@@ -216,10 +216,11 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
                   // M17: while the text is edited, no work is highlighted.
                   const isSelected = work.id === selectedWorkId && !isCustomText;
                   return (
-                    <div
+                    <button
                       key={work.id}
+                      type="button"
                       onClick={() => onSelectWork(work)}
-                      className={`p-2 rounded-lg border cursor-pointer transition-colors duration-150 ${
+                      className={`w-full text-left p-2 rounded-lg border cursor-pointer transition-colors duration-150 ${
                         isSelected
                           ? isLight
                             ? 'bg-emerald-50/80 border-emerald-500 text-emerald-950 font-medium ring-1 ring-emerald-500'
@@ -238,7 +239,7 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
                       <div className={`text-[10px] ${themeClasses.textMuted} pt-0.5 line-clamp-1`}>
                         {work.genreName} · {work.publishedYear} · {work.summary}
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>

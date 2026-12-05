@@ -1122,11 +1122,16 @@ export function simulateTypesetting(
           // 禁則処理: 追い込みを試み、だめなら追い出す
           let pushInSucceeded = false;
           const isEndProhibitedUnit = isSingleCharUnit && endProhibited.has(unit.chars[0]);
-          if (config.kinsoku !== 'none' && config.kinsokuAdjust === 'push_in' && isEndProhibitedUnit) {
-            const nextUnit = units[unitCursor + 1];
-            if (nextUnit) {
-              const nextAdv = computeUnitAdvance(nextUnit, unit, false, false, ctx);
-              pushInSucceeded = attemptPushIn(adv, nextAdv.totalEm);
+          const isStartProhibitedUnit = isSingleCharUnit && startProhibited.has(unit.chars[0]);
+          if (config.kinsoku !== 'none' && config.kinsokuAdjust === 'push_in') {
+            if (isEndProhibitedUnit) {
+              const nextUnit = units[unitCursor + 1];
+              if (nextUnit) {
+                const nextAdv = computeUnitAdvance(nextUnit, unit, false, false, ctx);
+                pushInSucceeded = attemptPushIn(adv, nextAdv.totalEm);
+              }
+            } else if (isStartProhibitedUnit) {
+              pushInSucceeded = attemptPushIn(adv, 0);
             }
           }
           if (!pushInSucceeded) {

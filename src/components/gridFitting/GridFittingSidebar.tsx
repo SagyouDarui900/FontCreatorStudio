@@ -1,10 +1,11 @@
 import React from 'react';
 import { Lock, Search } from 'lucide-react';
-import { GlyphData } from '../../types';
+import { GlyphData, IvsGlyphVariant } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
 import { isPixelOnlyGlyph } from '../../utils/glyphCompletion';
 import {
   GridFittingPresetType,
+  GridFittingScriptFilter,
   GridFittingStatusFilter,
   GridFittingTab,
   StemInfo,
@@ -23,10 +24,15 @@ interface GridFittingSidebarProps {
   pixelOnlyCount: number;
   statusFilter: GridFittingStatusFilter;
   onChangeStatusFilter: (filter: GridFittingStatusFilter) => void;
+  scriptFilter: GridFittingScriptFilter;
+  onChangeScriptFilter: (filter: GridFittingScriptFilter) => void;
   showAllGlyphs: boolean;
   onToggleShowAllGlyphs: () => void;
   selectedUnicode: number;
   onSelectUnicode: (unicode: number) => void;
+  ivsList?: Array<[string, IvsGlyphVariant]>;
+  selectedIvsKey?: string | null;
+  onSelectIvsKey?: (ivsKey: string) => void;
   detectedStems: StemInfo[];
   hoveredStemId: string | null;
   onHoverStem: (stemId: string | null) => void;
@@ -37,6 +43,14 @@ const STATUS_FILTER_OPTIONS: { id: GridFittingStatusFilter; label: string }[] = 
   { id: 'modified', label: '編集済' },
   { id: 'unmodified', label: '未加工' },
   { id: 'pixelOnly', label: 'ドット' },
+];
+
+const SCRIPT_FILTER_OPTIONS: { id: GridFittingScriptFilter; label: string }[] = [
+  { id: 'all', label: '全文字種' },
+  { id: 'hiragana', label: 'ひらがな' },
+  { id: 'katakana', label: 'カタカナ' },
+  { id: 'kanji', label: '漢字' },
+  { id: 'latin', label: '英数' },
 ];
 
 export const GridFittingSidebar: React.FC<GridFittingSidebarProps> = ({
@@ -52,10 +66,15 @@ export const GridFittingSidebar: React.FC<GridFittingSidebarProps> = ({
   pixelOnlyCount,
   statusFilter,
   onChangeStatusFilter,
+  scriptFilter,
+  onChangeScriptFilter,
   showAllGlyphs,
   onToggleShowAllGlyphs,
   selectedUnicode,
   onSelectUnicode,
+  ivsList = [],
+  selectedIvsKey = null,
+  onSelectIvsKey,
   detectedStems,
   hoveredStemId,
   onHoverStem,
@@ -124,6 +143,24 @@ export const GridFittingSidebar: React.FC<GridFittingSidebarProps> = ({
           )}
         </label>
 
+        {/* Script filter bar (scopes both preview list and batch apply) */}
+        <div className="grid grid-cols-5 gap-1">
+          {SCRIPT_FILTER_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onChangeScriptFilter(opt.id)}
+              className={`py-1 rounded-md text-[9.5px] font-bold border transition-colors cursor-pointer ${
+                scriptFilter === opt.id
+                  ? `${themeClasses.activeTool} border-transparent`
+                  : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
         {/* Status filter bar */}
         <div className="grid grid-cols-4 gap-1">
           {STATUS_FILTER_OPTIONS.map((opt) => (
@@ -150,39 +187,69 @@ export const GridFittingSidebar: React.FC<GridFittingSidebarProps> = ({
         )}
 
         <div className={`grid grid-cols-4 sm:grid-cols-6 md:grid-cols-5 gap-1.5 md:max-h-44 md:overflow-y-auto p-1.5 border rounded-xl ${themeClasses.subtoolbarBg}`}>
-          {glyphList.length === 0 ? (
+          {glyphList.length === 0 && ivsList.length === 0 ? (
             <div className={`col-span-full text-center py-3 text-[11px] ${themeClasses.textMuted}`}>
               該当する文字がありません
             </div>
           ) : (
-            glyphList.map((g) => {
-              const isPixel = isPixelOnlyGlyph(g);
-              return (
-                <button
-                  key={g.unicode}
-                  onClick={() => onSelectUnicode(g.unicode)}
-                  title={`${g.char} (U+${g.unicode.toString(16).toUpperCase()})${g.locked ? ' [ロック中]' : ''}${isPixel ? ' [ドット専用]' : ''}${g.modified ? ' [編集済]' : ''}`}
-                  className={`relative h-10 md:h-9 rounded-lg font-bold text-sm border flex items-center justify-center transition-colors cursor-pointer ${
-                    selectedUnicode === g.unicode
-                      ? `${themeClasses.activeTool} border-transparent`
-                      : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
-                  }`}
-                >
-                  <span>{g.char}</span>
-                  {g.locked && (
-                    <Lock className="w-2.5 h-2.5 absolute top-0.5 right-0.5 opacity-75" />
-                  )}
-                  {isPixel && (
-                    <span className="absolute bottom-0.5 left-0.5 px-0.5 text-[8px] leading-none font-mono rounded bg-sky-500/20 text-sky-600 dark:text-sky-300">
-                      px
-                    </span>
-                  )}
-                  {!isPixel && g.modified && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 absolute bottom-1 right-1" />
-                  )}
-                </button>
-              );
-            })
+            <>
+              {glyphList.map((g) => {
+                const isPixel = isPixelOnlyGlyph(g);
+                return (
+                  <button
+                    key={g.unicode}
+                    onClick={() => onSelectUnicode(g.unicode)}
+                    title={`${g.char} (U+${g.unicode.toString(16).toUpperCase()})${g.locked ? ' [ロック中]' : ''}${isPixel ? ' [ドット専用]' : ''}${g.modified ? ' [編集済]' : ''}`}
+                    className={`relative h-10 md:h-9 rounded-lg font-bold text-sm border flex items-center justify-center transition-colors cursor-pointer ${
+                      !selectedIvsKey && selectedUnicode === g.unicode
+                        ? `${themeClasses.activeTool} border-transparent`
+                        : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
+                    }`}
+                  >
+                    <span>{g.char}</span>
+                    {g.locked && (
+                      <Lock className="w-2.5 h-2.5 absolute top-0.5 right-0.5 opacity-75" />
+                    )}
+                    {isPixel && (
+                      <span className="absolute bottom-0.5 left-0.5 px-0.5 text-[8px] leading-none font-mono rounded bg-sky-500/20 text-sky-600 dark:text-sky-300">
+                        px
+                      </span>
+                    )}
+                    {!isPixel && g.modified && (
+                      <span className="w-1.5 h-1.5 rounded-xs bg-emerald-500 absolute bottom-1 right-1" />
+                    )}
+                  </button>
+                );
+              })}
+              {onSelectIvsKey &&
+                ivsList.map(([ivsKey, variant]) => {
+                  const g = variant.glyph;
+                  const isPixel = isPixelOnlyGlyph(g);
+                  return (
+                    <button
+                      key={`ivs-${ivsKey}`}
+                      onClick={() => onSelectIvsKey(ivsKey)}
+                      title={`${g.char} IVS (${ivsKey})${g.locked ? ' [ロック中]' : ''}${isPixel ? ' [ドット専用]' : ''}`}
+                      className={`relative h-10 md:h-9 rounded-lg font-bold text-sm border flex items-center justify-center transition-colors cursor-pointer ${
+                        selectedIvsKey === ivsKey
+                          ? `${themeClasses.activeTool} border-transparent`
+                          : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
+                      }`}
+                    >
+                      <span>{g.char}</span>
+                      <span className="absolute top-0.5 left-0.5 text-[7px] leading-none font-mono opacity-80">
+                        IVS
+                      </span>
+                      {g.locked && (
+                        <Lock className="w-2.5 h-2.5 absolute top-0.5 right-0.5 opacity-75" />
+                      )}
+                      {!isPixel && g.modified && (
+                        <span className="w-1.5 h-1.5 rounded-xs bg-emerald-500 absolute bottom-1 right-1" />
+                      )}
+                    </button>
+                  );
+                })}
+            </>
           )}
         </div>
       </div>
@@ -217,7 +284,7 @@ export const GridFittingSidebar: React.FC<GridFittingSidebarProps> = ({
               >
                 <div className="flex items-center space-x-2">
                   <span
-                    className={`w-2.5 h-2.5 rounded-full ${
+                    className={`w-2.5 h-2.5 rounded-xs ${
                       stem.type === 'v' ? 'bg-cyan-500' : 'bg-emerald-500'
                     }`}
                   />

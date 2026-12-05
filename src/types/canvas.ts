@@ -66,6 +66,7 @@ export interface GlyphOverlaySettings {
   enabled: boolean;
   referenceChar?: string;
   referenceUnicode?: number;
+  referenceIvsKey?: string;
   opacity: number; // 0.1 to 1.0
   color: string; // Hex color code
   renderMode: 'outline' | 'fill' | 'difference';

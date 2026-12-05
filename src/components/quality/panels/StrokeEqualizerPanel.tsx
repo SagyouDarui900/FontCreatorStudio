@@ -229,7 +229,7 @@ export const StrokeEqualizerPanel: React.FC<StrokeEqualizerPanelProps> = ({
             />
             <ul className="text-[11px] text-stone-600 dark:text-stone-300 space-y-1 leading-relaxed">
               <li className="flex items-center space-x-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                <span className="w-1.5 h-1.5 rounded-xs bg-emerald-500 shrink-0" />
                 <span>角・筆先の角度 &gt; 35° は鋭さを自動保護</span>
               </li>
               <li className="flex items-center space-x-1.5">

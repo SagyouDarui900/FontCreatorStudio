@@ -15,6 +15,7 @@ export type QualitySeverity = 'error' | 'warning' | 'info';
 export interface QualityIssue {
   id: string;
   unicode: number;
+  ivsKey?: string;
   char: string;
   glyphName: string;
   type: QualityIssueType;
@@ -80,6 +81,7 @@ export interface QualityCheckOptions {
   baselineY?: number;
   checkIntersections?: boolean;
   checkDuplicates?: boolean;
+  includeIvs?: boolean;
 }
 
 export interface NodeDensityInfo {

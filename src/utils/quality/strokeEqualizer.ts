@@ -12,9 +12,12 @@ import { computeLsbFromContours, isPixelOnlyGlyph } from '../glyphCompletion';
 export function batchEqualizeProjectStrokes(
   project: FontProject,
   targetUnicodes?: number[],
-  options?: StrokeEqualizationOptions
+  options?: StrokeEqualizationOptions,
+  targetIvsKeys?: string[]
 ): BatchStrokeEqualizationResult {
-  if (!project.glyphs) {
+  const glyphs = project.glyphs || {};
+  const ivsVariants = project.ivsVariants || {};
+  if (!project.glyphs && !project.ivsVariants) {
     return {
       updatedProject: project,
       processedGlyphsCount: 0,
@@ -27,7 +30,9 @@ export function batchEqualizeProjectStrokes(
     };
   }
 
-  const updatedGlyphs = { ...project.glyphs };
+  const updatedGlyphs = { ...glyphs };
+  const updatedIvs = { ...ivsVariants };
+  let hasIvsUpdates = false;
   let processedCount = 0;
   let equalizedCount = 0;
   let lockedSkippedCount = 0;
@@ -36,9 +41,14 @@ export function batchEqualizeProjectStrokes(
   let totalThick = 0;
   const details: BatchStrokeEqualizationDetail[] = [];
 
-  const targetSet = targetUnicodes ? new Set(targetUnicodes) : null;
+  const targetSet =
+    targetUnicodes !== undefined && (targetUnicodes.length > 0 || targetIvsKeys !== undefined)
+      ? new Set(targetUnicodes)
+      : targetUnicodes !== undefined
+      ? new Set(targetUnicodes)
+      : null;
 
-  Object.entries(project.glyphs).forEach(([key, glyph]) => {
+  Object.entries(glyphs).forEach(([key, glyph]) => {
     const unicode = Number(key);
     if (targetSet && !targetSet.has(unicode)) return;
     if (!glyph) return;
@@ -78,10 +88,64 @@ export function batchEqualizeProjectStrokes(
     }
   });
 
+  const ivsKeysToProcess =
+    targetIvsKeys !== undefined
+      ? targetIvsKeys
+      : targetUnicodes === undefined
+      ? Object.keys(ivsVariants)
+      : [];
+
+  for (const ivsKey of ivsKeysToProcess) {
+    const variant = ivsVariants[ivsKey];
+    if (!variant?.glyph) continue;
+    const vGlyph = variant.glyph;
+    if (vGlyph.locked) {
+      lockedSkippedCount++;
+      continue;
+    }
+    if (!vGlyph.contours || vGlyph.contours.length === 0) {
+      if (isPixelOnlyGlyph(vGlyph)) pixelSkippedCount++;
+      continue;
+    }
+
+    processedCount++;
+    const res = equalizeContoursStrokeWidth(vGlyph.contours, options);
+
+    if (res.adjusted) {
+      equalizedCount++;
+      hasIvsUpdates = true;
+      totalThin += res.thinFixedCount;
+      totalThick += res.thickFixedCount;
+      updatedIvs[ivsKey] = {
+        ...variant,
+        glyph: {
+          ...vGlyph,
+          contours: res.contours,
+          lsb: computeLsbFromContours(res.contours, vGlyph.lsb ?? 0),
+          modified: true,
+        },
+        updatedAt: Date.now(),
+      };
+
+      const baseChar = vGlyph.char || String.fromCodePoint(variant.baseUnicode);
+      details.push({
+        unicode: variant.baseUnicode,
+        char: `${baseChar} (IVS)`,
+        originalMin: res.originalAnalysis.minWidth,
+        originalMax: res.originalAnalysis.maxWidth,
+        newMin: res.newAnalysis.minWidth,
+        newMax: res.newAnalysis.maxWidth,
+        thinFixed: res.thinFixedCount,
+        thickFixed: res.thickFixedCount,
+      });
+    }
+  }
+
   return {
     updatedProject: {
       ...project,
       glyphs: updatedGlyphs,
+      ...(hasIvsUpdates ? { ivsVariants: updatedIvs } : {}),
       updatedAt: Date.now(),
     },
     processedGlyphsCount: processedCount,

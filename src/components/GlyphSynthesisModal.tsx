@@ -137,12 +137,14 @@ export const GlyphSynthesisModal: React.FC<GlyphSynthesisModalProps> = ({
           dakutenPreviewMeta={state.dakutenPreviewMeta}
           overwriteCount={state.dakutenOverwriteCount}
           lockedCount={state.dakutenLockedCount}
+          standaloneAccentState={state.standaloneAccentState}
         />
       ) : (
         <SmallKanaSynthesisPanel
           isLight={isLight}
           themeClasses={themeClasses}
           unitsPerEm={state.unitsPerEm}
+          ascender={project.metadata?.ascender}
           smallScope={state.smallScope}
           onChangeSmallScope={state.setSmallScope}
           smallOverwrite={state.smallOverwrite}

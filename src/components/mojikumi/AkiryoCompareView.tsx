@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { FormattedLayoutResult } from '../../utils/mojikumiEngine';
 import { getVerticalGlyphStyle, getMojikumiBoxAlignClass } from '../../utils/mojikumiVertical';
 import { groupTateChuYoko } from './BookSpreadView';
-import { MOJIKUMI_Q_TO_PX } from './mojikumiScale';
+import { MOJIKUMI_Q_TO_PX, isMissingDrawnChar } from './mojikumiScale';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface AkiryoCompareViewProps {
@@ -19,6 +19,7 @@ interface AkiryoCompareViewProps {
   fontFamily: string;
   zoom: number;
   useVert?: boolean;
+  missingHighlightSet?: Set<string>;
   /** M20: changes when the layout, work or text switches; resets the page position. */
   pageResetKey?: string;
 }
@@ -37,6 +38,7 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
   fontFamily,
   zoom,
   useVert = false,
+  missingHighlightSet,
   pageResetKey,
 }) => {
   const vertFeatureSettings = useVert ? '"vert" 1, "vrt2" 1' : '"vert" 0, "vrt2" 0';
@@ -124,7 +126,17 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
                           )}
                           <span className="inline-flex items-center justify-center whitespace-nowrap">
                             {group.glyphs.map((g, i) => (
-                              <span key={i}>{g.char}</span>
+                              <span
+                                key={i}
+                                data-missing-glyph={isMissingDrawnChar(g.char, missingHighlightSet) ? 'true' : undefined}
+                                className={
+                                  isMissingDrawnChar(g.char, missingHighlightSet)
+                                    ? 'text-sky-600/80 dark:text-sky-400/80 bg-sky-500/10 rounded-xs'
+                                    : undefined
+                                }
+                              >
+                                {g.char}
+                              </span>
                             ))}
                           </span>
                         </span>
@@ -146,10 +158,13 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
                       title={`「${g.char}」 前アキ:${Math.round(g.spacingBeforeEm * 100)}% 後アキ:${Math.round(g.spacingAfterEm * 100)}%`}
                     >
                       <span
+                        data-missing-glyph={isMissingDrawnChar(g.char, missingHighlightSet) ? 'true' : undefined}
                         className={`inline-flex ${alignClass} relative ${
                           g.isHanging
                             ? 'text-amber-600 dark:text-amber-400 font-bold bg-amber-500/15 rounded-xs'
-                            : ''
+                            : isMissingDrawnChar(g.char, missingHighlightSet)
+                              ? 'text-sky-600/80 dark:text-sky-400/80 bg-sky-500/10 rounded-xs'
+                              : ''
                         }`}
                         style={{
                           width: `${emPx}px`,
@@ -212,10 +227,13 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
                     title={`「${g.char}」 前アキ:${Math.round(g.spacingBeforeEm * 100)}% 後アキ:${Math.round(g.spacingAfterEm * 100)}%`}
                   >
                     <span
+                      data-missing-glyph={isMissingDrawnChar(g.char, missingHighlightSet) ? 'true' : undefined}
                       className={`inline-flex ${alignClass} relative text-center ${
                         g.isHanging
                           ? 'text-amber-600 dark:text-amber-400 font-bold bg-amber-500/15 rounded-xs'
-                          : ''
+                          : isMissingDrawnChar(g.char, missingHighlightSet)
+                            ? 'text-sky-600/80 dark:text-sky-400/80 bg-sky-500/10 rounded-xs'
+                            : ''
                       }`}
                       style={{
                         width: `${boxWidthPx}px`,
@@ -347,9 +365,17 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
       )}
 
       {/* L16: legend for the pale-red overflown lines. */}
-      <div className="flex items-center gap-1.5 px-1 pb-1 text-[11px] font-mono text-stone-500 shrink-0">
-        <span className="inline-block w-2.5 h-2.5 rounded-xs bg-rose-500/30 border border-rose-500/40" aria-hidden="true" />
-        <span>薄赤の行は行長を超えたはみ出し行</span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pb-1 text-[11px] font-mono text-stone-500 shrink-0">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block w-2.5 h-2.5 rounded-xs bg-rose-500/30 border border-rose-500/40" aria-hidden="true" />
+          <span>薄赤の行は行長を超えたはみ出し行</span>
+        </span>
+        {missingHighlightSet && (
+          <span className="inline-flex items-center gap-1.5 text-sky-600 dark:text-sky-400">
+            <span className="inline-block w-2.5 h-2.5 rounded-xs bg-sky-500/20 border border-sky-500/40" aria-hidden="true" />
+            <span>青文字は未作字（システムフォント代替）</span>
+          </span>
+        )}
       </div>
 
       {/* 3 Columns Grid */}

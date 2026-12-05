@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, Info, RotateCcw } from 'lucide-react';
 import { ModalSection } from '../modals/ModalSection';
+import { SliderRow } from '../modals/SliderRow';
 import {
   DAKUTEN_MAPPINGS,
   DakutenStyle,
@@ -37,6 +38,7 @@ interface DakutenSynthesisPanelProps {
   unitsPerEm?: number;
   overwriteCount?: number;
   lockedCount?: number;
+  standaloneAccentState?: { hasDaku: boolean; hasHandaku: boolean };
 }
 
 const SCOPE_OPTIONS: { id: KanaScope; label: string }[] = [
@@ -44,12 +46,6 @@ const SCOPE_OPTIONS: { id: KanaScope; label: string }[] = [
   { id: 'hiragana', label: 'ひらがな' },
   { id: 'katakana', label: 'カタカナ' },
 ];
-
-// Larger slider thumb below the lg breakpoint, so the thumb is easier to
-// grab on touch screens. The trailing ! is needed because the global
-// range-thumb rules in index.css have higher specificity.
-const MOBILE_THUMB_CLASSES =
-  'max-lg:[&::-webkit-slider-thumb]:h-6! max-lg:[&::-webkit-slider-thumb]:w-6! max-lg:[&::-webkit-slider-thumb]:-mt-2! max-lg:[&::-moz-range-thumb]:h-6! max-lg:[&::-moz-range-thumb]:w-6!';
 
 const DAKUTEN_STYLES: { id: DakutenStyle; name: string }[] = [
   { id: 'standard', name: '標準' },
@@ -92,6 +88,7 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
   unitsPerEm = 1000,
   overwriteCount = 0,
   lockedCount = 0,
+  standaloneAccentState,
 }) => {
   const previewMapping = DAKUTEN_MAPPINGS[dakuPreviewChar];
   const isHandakuPreview = Boolean(
@@ -208,59 +205,56 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
             </div>
           </div>
 
+          {(standaloneAccentState?.hasDaku || standaloneAccentState?.hasHandaku) && (
+            <div className={`px-2.5 py-1.5 rounded-lg border text-[10.5px] leading-snug ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textMuted}`}>
+              登録済みの独立記号（
+              {[
+                standaloneAccentState.hasDaku ? '「゛」U+309B' : null,
+                standaloneAccentState.hasHandaku ? '「゜」U+309C' : null,
+              ]
+                .filter(Boolean)
+                .join(' / ')}
+              ）が作成されているため、対応する記号は手描き字形を優先使用します（倍率・位置調整は有効）。
+            </div>
+          )}
+
           {/* Position Fine Tuning */}
           <div className={`grid grid-cols-1 lg:grid-cols-3 gap-3 pt-2 border-t text-xs ${themeClasses.border}`}>
-            <div>
-              <div className="flex justify-between text-[11px] mb-1">
-                <span className={themeClasses.textMuted}>左右位置 (X):</span>
-                <span className={`min-w-[64px] px-2 py-0.5 rounded-md border text-center font-mono tabular-nums text-[11px] font-bold ${themeClasses.accentBadge}`}>
-                  {dakuOffsetX > 0 ? `+${dakuOffsetX}` : dakuOffsetX}U
-                </span>
-              </div>
-              <input
-                type="range"
-                min="-150"
-                max="150"
-                step="5"
-                value={dakuOffsetX}
-                onChange={(e) => onChangeDakuOffsetX(Number(e.target.value))}
-                className={`w-full h-2 sm:h-1.5 touch-pan-x accent-emerald-600 bg-black/10 dark:bg-white/10 rounded-lg cursor-pointer ${MOBILE_THUMB_CLASSES}`}
-              />
-            </div>
+            <SliderRow
+              label="左右位置 (X)"
+              value={dakuOffsetX}
+              min={-150}
+              max={150}
+              step={5}
+              unit="U"
+              formatValue={(v) => (v > 0 ? `+${v}` : String(v))}
+              onChange={onChangeDakuOffsetX}
+              themeClasses={themeClasses}
+            />
 
-            <div>
-              <div className="flex justify-between text-[11px] mb-1">
-                <span className={themeClasses.textMuted}>上下位置 (Y):</span>
-                <span className={`min-w-[64px] px-2 py-0.5 rounded-md border text-center font-mono tabular-nums text-[11px] font-bold ${themeClasses.accentBadge}`}>
-                  {dakuOffsetY > 0 ? `+${dakuOffsetY}` : dakuOffsetY}U
-                </span>
-              </div>
-              <input
-                type="range"
-                min="-150"
-                max="150"
-                step="5"
-                value={dakuOffsetY}
-                onChange={(e) => onChangeDakuOffsetY(Number(e.target.value))}
-                className={`w-full h-2 sm:h-1.5 touch-pan-x accent-emerald-600 bg-black/10 dark:bg-white/10 rounded-lg cursor-pointer ${MOBILE_THUMB_CLASSES}`}
-              />
-            </div>
+            <SliderRow
+              label="上下位置 (Y)"
+              value={dakuOffsetY}
+              min={-150}
+              max={150}
+              step={5}
+              unit="U"
+              formatValue={(v) => (v > 0 ? `+${v}` : String(v))}
+              onChange={onChangeDakuOffsetY}
+              themeClasses={themeClasses}
+            />
 
-            <div>
-              <div className="flex justify-between text-[11px] mb-1">
-                <span className={themeClasses.textMuted}>濁点サイズ:</span>
-                <span className={`min-w-[64px] px-2 py-0.5 rounded-md border text-center font-mono tabular-nums text-[11px] font-bold ${themeClasses.accentBadge}`}>{Math.round(dakuScale * 100)}%</span>
-              </div>
-              <input
-                type="range"
-                min="0.6"
-                max="1.5"
-                step="0.05"
-                value={dakuScale}
-                onChange={(e) => onChangeDakuScale(Number(e.target.value))}
-                className={`w-full h-2 sm:h-1.5 touch-pan-x accent-emerald-600 bg-black/10 dark:bg-white/10 rounded-lg cursor-pointer ${MOBILE_THUMB_CLASSES}`}
-              />
-            </div>
+            <SliderRow
+              label="濁点サイズ"
+              value={dakuScale}
+              min={0.6}
+              max={1.5}
+              step={0.05}
+              unit="%"
+              formatValue={(v) => String(Math.round(v * 100))}
+              onChange={onChangeDakuScale}
+              themeClasses={themeClasses}
+            />
           </div>
 
           <div className="flex justify-end">

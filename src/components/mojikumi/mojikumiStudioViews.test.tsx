@@ -351,8 +351,8 @@ describe('MojikumiStudioModal (M16 / M17 / M18)', () => {
     const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
     setTextareaValue(textarea, 'これはカスタムの文章です。');
 
-    const gingaCard = Array.from(container.querySelectorAll('div')).find(
-      (d) => d.className.includes('cursor-pointer') && d.textContent?.includes('銀河鉄道の夜')
+    const gingaCard = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.className.includes('cursor-pointer') && b.textContent?.includes('銀河鉄道の夜')
     );
     expect(gingaCard).toBeDefined();
     act(() => {

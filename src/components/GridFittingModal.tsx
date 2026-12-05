@@ -86,6 +86,8 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
     setShowAllGlyphs,
     statusFilter,
     setStatusFilter,
+    scriptFilter,
+    setScriptFilter,
     totalGlyphCount,
     filteredTotalCount,
     lockedCount,
@@ -98,6 +100,9 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
     fittedGlyph,
     detectedStems,
     glyphList,
+    ivsList,
+    selectedIvsKey,
+    setSelectedIvsKey,
     handleApplyToCurrentGlyph,
     handleBatchApplyHinting,
     applyPreset,
@@ -105,7 +110,6 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
     project,
     setProject,
     isOpen,
-    onClose,
     isLight,
     onShowToast,
     commitHistory,
@@ -115,6 +119,16 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
     onPersistedStateChange,
     onMetricsChanged,
   });
+
+  const SCRIPT_SCOPE_LABELS: Record<typeof scriptFilter, string> = {
+    all: '全文字',
+    hiragana: 'ひらがな',
+    katakana: 'カタカナ',
+    kanji: '漢字',
+    latin: '英数',
+  };
+  const batchScopeLabel = SCRIPT_SCOPE_LABELS[scriptFilter];
+  const batchApplyLabel = `${batchScopeLabel}一括 ${selectedPpem}px 適用`;
 
   if (!isOpen) return null;
 
@@ -166,10 +180,10 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
             <button
               onClick={handleBatchApplyHinting}
               className={`hidden md:flex px-3.5 py-2 rounded-xl text-xs font-bold items-center space-x-1.5 transition-colors cursor-pointer ${themeClasses.accentBtn}`}
-              title="すべての文字のステムを選択中のグリッド条件で一括整列します"
+              title="対象範囲のステムを選択中のグリッド条件で一括整列します"
             >
               <Sparkles className="w-4 h-4 opacity-90" />
-              <span>全文字一括 {selectedPpem}px 適用</span>
+              <span>{batchApplyLabel}</span>
             </button>
 
             <button
@@ -316,10 +330,15 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
             pixelOnlyCount={pixelOnlyCount}
             statusFilter={statusFilter}
             onChangeStatusFilter={setStatusFilter}
+            scriptFilter={scriptFilter}
+            onChangeScriptFilter={setScriptFilter}
             showAllGlyphs={showAllGlyphs}
             onToggleShowAllGlyphs={() => setShowAllGlyphs((prev) => !prev)}
             selectedUnicode={selectedUnicode}
             onSelectUnicode={setSelectedUnicode}
+            ivsList={ivsList}
+            selectedIvsKey={selectedIvsKey}
+            onSelectIvsKey={setSelectedIvsKey}
             detectedStems={detectedStems}
             hoveredStemId={hoveredStemId}
             onHoverStem={setHoveredStemId}
@@ -330,6 +349,7 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
             isLight={isLight}
             activeTab={activeTab}
             selectedUnicode={selectedUnicode}
+            selectedIvsKey={selectedIvsKey}
             selectedPpem={selectedPpem}
             upm={upm}
             metadata={project.metadata}
@@ -353,6 +373,7 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
             config={config}
             setConfig={setConfig}
             currentGlyphChar={currentGlyph.char}
+            batchScopeLabel={batchScopeLabel}
             onApplyCurrent={handleApplyToCurrentGlyph}
             onBatchApply={handleBatchApplyHinting}
           />
@@ -360,7 +381,7 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
 
         {/* Footer */}
         <ModalFooter
-          primaryLabel={`全文字一括 ${selectedPpem}px 適用`}
+          primaryLabel={batchApplyLabel}
           primaryIcon={<Sparkles className="w-4 h-4 opacity-90" />}
           onPrimary={handleBatchApplyHinting}
           onCancel={onClose}

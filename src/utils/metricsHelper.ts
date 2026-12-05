@@ -1,4 +1,4 @@
-import { GlyphData, PathContour, PixelFontProjectSettings, Point } from '../types';
+import { GlyphData, IvsGlyphVariant, PathContour, PixelFontProjectSettings, Point, parseIvsVariantKey } from '../types';
 import { getContoursBoundingBox, sampleContourPoints } from './path/bounds';
 import { transformContours } from './path/transform';
 import { isGlyphCompleted, resolveSourceContours } from './glyphCompletion';
@@ -233,6 +233,128 @@ export interface SidebearingChangeDetail {
   newLsb: number;
   prevAdvance: number;
   newAdvance: number;
+  ivsKey?: string;
+}
+
+function adjustSingleGlyphSidebearing<T extends GlyphData>(
+  code: number,
+  glyph: T,
+  options: SidebearingBatchOptions,
+  upm: number
+): { nextGlyph?: T; locked?: boolean; detail?: SidebearingChangeDetail } {
+  if (!isCharInScope(code, options.scope)) return {};
+  if (!isGlyphCompleted(glyph)) return {};
+
+  const rawContours = glyph.contours || [];
+  const hadVectorContours = rawContours.some((c) => c.nodes && c.nodes.length > 0);
+  const contours = hadVectorContours
+    ? rawContours
+    : resolveSourceContours(
+        glyph,
+        upm,
+        options.pixelOptions?.ascender,
+        options.pixelOptions?.descender,
+        options.pixelOptions?.pixelFontSettings
+      );
+  if (!contours.some((c) => c.nodes && c.nodes.length > 0)) return {};
+
+  if (glyph.locked) {
+    return { locked: true };
+  }
+
+  const bbox = getContoursBoundingBox(contours);
+  const prevAdvance = glyph.advanceWidth && glyph.advanceWidth > 0 ? glyph.advanceWidth : upm;
+  const prevLsb = glyph.lsb ?? Math.round(bbox.minX);
+
+  let newAdvance = prevAdvance;
+  let newLsb = prevLsb;
+  let newContours = contours;
+
+  if (options.mode === 'smart-auto') {
+    const res = calculateOptimalSpacing(code, contours, 'smart', upm);
+    newAdvance = Math.max(1, res.advanceWidth);
+    newLsb = res.lsb;
+    newContours = res.contours;
+  } else if (options.mode === 'center') {
+    const targetCenter = newAdvance / 2;
+    const currentCenter = bbox.centerX;
+    const dx = Math.round(targetCenter - currentCenter);
+    if (dx !== 0) {
+      newContours = transformContours(contours, (p) => ({ x: p.x + dx, y: p.y }));
+      const newBbox = getContoursBoundingBox(newContours);
+      newLsb = Math.round(newBbox.minX);
+    } else {
+      newLsb = Math.round(bbox.minX);
+    }
+  } else if (options.mode === 'proportional') {
+    const defaultMargin = Math.round(60 * (upm / 1000));
+    const targetLsb = options.lsb ?? defaultMargin;
+    const targetRsb = options.rsb ?? defaultMargin;
+    const dx = Math.round(targetLsb - bbox.minX);
+    if (dx !== 0) {
+      newContours = transformContours(contours, (p) => ({ x: p.x + dx, y: p.y }));
+    }
+    newLsb = targetLsb;
+    newAdvance = Math.max(1, Math.round(targetLsb + bbox.width + targetRsb));
+  } else if (options.mode === 'uniform-advance') {
+    newAdvance = Math.max(1, Math.round(options.targetAdvance ?? upm));
+    const targetCenter = newAdvance / 2;
+    const dx = Math.round(targetCenter - bbox.centerX);
+    if (dx !== 0) {
+      newContours = transformContours(contours, (p) => ({ x: p.x + dx, y: p.y }));
+      const newBbox = getContoursBoundingBox(newContours);
+      newLsb = Math.round(newBbox.minX);
+    } else {
+      newLsb = Math.round(bbox.minX);
+    }
+  } else if (options.mode === 'offset-lsb') {
+    const delta = Math.round(options.offsetDelta ?? 0);
+    if (delta !== 0) {
+      newContours = transformContours(contours, (p) => ({ x: p.x + delta, y: p.y }));
+      const newBbox = getContoursBoundingBox(newContours);
+      newLsb = Math.round(newBbox.minX);
+    }
+  } else if (options.mode === 'offset-rsb') {
+    const delta = Math.round(options.offsetDelta ?? 0);
+    if (delta !== 0) {
+      newAdvance = Math.max(1, newAdvance + delta);
+    }
+  }
+
+  const contoursShifted = newContours !== contours;
+  const metricsChanged = newAdvance !== glyph.advanceWidth || newLsb !== glyph.lsb;
+  if (!contoursShifted && !metricsChanged) {
+    return {};
+  }
+
+  const nextGlyph: T =
+    !hadVectorContours && !contoursShifted
+      ? {
+          ...glyph,
+          advanceWidth: newAdvance,
+          lsb: newLsb,
+          modified: true,
+        }
+      : {
+          ...glyph,
+          advanceWidth: newAdvance,
+          lsb: newLsb,
+          contours: newContours,
+          ...(hadVectorContours ? {} : { pixelData: undefined }),
+          modified: true,
+        };
+
+  return {
+    nextGlyph,
+    detail: {
+      unicode: code,
+      char: glyph.char || String.fromCodePoint(code),
+      prevLsb: glyph.lsb ?? prevLsb,
+      newLsb,
+      prevAdvance: glyph.advanceWidth ?? prevAdvance,
+      newAdvance,
+    },
+  };
 }
 
 export function batchAdjustSidebearings(
@@ -253,131 +375,69 @@ export function batchAdjustSidebearings(
   for (const [codeStr, glyph] of Object.entries(glyphs)) {
     if (!glyph) continue;
     const code = Number(codeStr);
-    if (!isCharInScope(code, options.scope)) continue;
-
-    if (!isGlyphCompleted(glyph)) continue;
-
-    const rawContours = glyph.contours || [];
-    const hadVectorContours = rawContours.some((c) => c.nodes && c.nodes.length > 0);
-    const contours = hadVectorContours
-      ? rawContours
-      : resolveSourceContours(
-          glyph,
-          upm,
-          options.pixelOptions?.ascender,
-          options.pixelOptions?.descender,
-          options.pixelOptions?.pixelFontSettings
-        );
-    if (!contours.some((c) => c.nodes && c.nodes.length > 0)) continue;
-
-    if (glyph.locked) {
+    const res = adjustSingleGlyphSidebearing(code, glyph, options, upm);
+    if (res.locked) {
       lockedSkippedCount++;
       continue;
     }
-
-    const bbox = getContoursBoundingBox(contours);
-    const prevAdvance = glyph.advanceWidth && glyph.advanceWidth > 0 ? glyph.advanceWidth : upm;
-    const prevLsb = glyph.lsb ?? Math.round(bbox.minX);
-
-    let newAdvance = prevAdvance;
-    let newLsb = prevLsb;
-    let newContours = contours;
-
-    if (options.mode === 'smart-auto') {
-      // スマート自動計算 (和文は全角中央揃え、欧文はプロポーショナル光学マージン)
-      const res = calculateOptimalSpacing(code, contours, 'smart', upm);
-      newAdvance = Math.max(1, res.advanceWidth);
-      newLsb = res.lsb;
-      newContours = res.contours;
-    } else if (options.mode === 'center') {
-      // 左右余白均等センタリング（文字実幅を advanceWidth の中心に配置）
-      const targetCenter = newAdvance / 2;
-      const currentCenter = bbox.centerX;
-      const dx = Math.round(targetCenter - currentCenter);
-      if (dx !== 0) {
-        newContours = transformContours(contours, (p) => ({ x: p.x + dx, y: p.y }));
-        const newBbox = getContoursBoundingBox(newContours);
-        newLsb = Math.round(newBbox.minX);
-      } else {
-        newLsb = Math.round(bbox.minX);
-      }
-    } else if (options.mode === 'proportional') {
-      // プロポーショナル化：指定された左右余白（例: LSB=60, RSB=60）に合わせて文字を配置し、送り幅を再計算
-      const defaultMargin = Math.round(60 * (upm / 1000));
-      const targetLsb = options.lsb ?? defaultMargin;
-      const targetRsb = options.rsb ?? defaultMargin;
-      const dx = Math.round(targetLsb - bbox.minX);
-      if (dx !== 0) {
-        newContours = transformContours(contours, (p) => ({ x: p.x + dx, y: p.y }));
-      }
-      newLsb = targetLsb;
-      newAdvance = Math.max(1, Math.round(targetLsb + bbox.width + targetRsb));
-    } else if (options.mode === 'uniform-advance') {
-      // 送り幅の統一（全角upm、半角upm/2など）
-      newAdvance = Math.max(1, Math.round(options.targetAdvance ?? upm));
-      // 左右余白を均等に再配分
-      const targetCenter = newAdvance / 2;
-      const dx = Math.round(targetCenter - bbox.centerX);
-      if (dx !== 0) {
-        newContours = transformContours(contours, (p) => ({ x: p.x + dx, y: p.y }));
-        const newBbox = getContoursBoundingBox(newContours);
-        newLsb = Math.round(newBbox.minX);
-      } else {
-        newLsb = Math.round(bbox.minX);
-      }
-    } else if (options.mode === 'offset-lsb') {
-      // 左余白オフセット加減算
-      const delta = Math.round(options.offsetDelta ?? 0);
-      if (delta !== 0) {
-        newContours = transformContours(contours, (p) => ({ x: p.x + delta, y: p.y }));
-        const newBbox = getContoursBoundingBox(newContours);
-        newLsb = Math.round(newBbox.minX);
-      }
-    } else if (options.mode === 'offset-rsb') {
-      // 右余白オフセット加減算（送り幅を広げる/狭める）
-      const delta = Math.round(options.offsetDelta ?? 0);
-      if (delta !== 0) {
-        newAdvance = Math.max(1, newAdvance + delta);
-      }
+    if (res.nextGlyph && res.detail) {
+      updatedGlyphs[code] = res.nextGlyph;
+      changedDetails.push(res.detail);
+      modifiedCount++;
     }
-
-    const contoursShifted = newContours !== contours;
-    const metricsChanged = newAdvance !== glyph.advanceWidth || newLsb !== glyph.lsb;
-    if (!contoursShifted && !metricsChanged) {
-      continue;
-    }
-
-    // If a pixel-only glyph had its shape shifted horizontally, materialize contours and clear stale pixelData
-    const nextGlyph: GlyphData =
-      !hadVectorContours && !contoursShifted
-        ? {
-            ...glyph,
-            advanceWidth: newAdvance,
-            lsb: newLsb,
-            modified: true,
-          }
-        : {
-            ...glyph,
-            advanceWidth: newAdvance,
-            lsb: newLsb,
-            contours: newContours,
-            ...(hadVectorContours ? {} : { pixelData: undefined }),
-            modified: true,
-          };
-
-    updatedGlyphs[code] = nextGlyph;
-    changedDetails.push({
-      unicode: code,
-      char: glyph.char || String.fromCodePoint(code),
-      prevLsb: glyph.lsb ?? prevLsb,
-      newLsb,
-      prevAdvance: glyph.advanceWidth ?? prevAdvance,
-      newAdvance,
-    });
-    modifiedCount++;
   }
 
   return { updatedGlyphs, modifiedCount, lockedSkippedCount, changedDetails };
+}
+
+export function batchAdjustIvsSidebearings(
+  ivsVariants: Record<string, IvsGlyphVariant> | undefined,
+  options: SidebearingBatchOptions
+): {
+  updatedIvsVariants: Record<string, IvsGlyphVariant>;
+  changedIvsKeys: string[];
+  modifiedCount: number;
+  lockedSkippedCount: number;
+  changedDetails: SidebearingChangeDetail[];
+} {
+  if (!ivsVariants) {
+    return {
+      updatedIvsVariants: {},
+      changedIvsKeys: [],
+      modifiedCount: 0,
+      lockedSkippedCount: 0,
+      changedDetails: [],
+    };
+  }
+  const updatedIvsVariants: Record<string, IvsGlyphVariant> = { ...ivsVariants };
+  const upm = options.unitsPerEm && options.unitsPerEm > 0 ? options.unitsPerEm : 1000;
+  const changedIvsKeys: string[] = [];
+  let modifiedCount = 0;
+  let lockedSkippedCount = 0;
+  const changedDetails: SidebearingChangeDetail[] = [];
+
+  for (const [ivsKey, variant] of Object.entries(ivsVariants)) {
+    if (!variant?.glyph) continue;
+    const parsed = parseIvsVariantKey(ivsKey);
+    const baseCode = parsed?.baseUnicode ?? variant.baseUnicode ?? variant.glyph.unicode;
+    const res = adjustSingleGlyphSidebearing(baseCode, variant.glyph, options, upm);
+    if (res.locked) {
+      lockedSkippedCount++;
+      continue;
+    }
+    if (res.nextGlyph && res.detail) {
+      updatedIvsVariants[ivsKey] = {
+        ...variant,
+        glyph: res.nextGlyph,
+        updatedAt: Date.now(),
+      };
+      changedIvsKeys.push(ivsKey);
+      changedDetails.push({ ...res.detail, ivsKey, char: `${res.detail.char} (IVS)` });
+      modifiedCount++;
+    }
+  }
+
+  return { updatedIvsVariants, changedIvsKeys, modifiedCount, lockedSkippedCount, changedDetails };
 }
 
 function getScanlineExtremumX(

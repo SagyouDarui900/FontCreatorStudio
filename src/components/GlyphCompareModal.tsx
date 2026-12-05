@@ -21,6 +21,7 @@ interface GlyphCompareModalProps {
   project: FontProject;
   activeChar: string;
   activeUnicode?: number;
+  activeIvsKey?: string | null;
   overlaySettings: GlyphOverlaySettings;
   onChangeOverlaySettings: React.Dispatch<React.SetStateAction<GlyphOverlaySettings>>;
   theme: ThemeMode;
@@ -29,6 +30,8 @@ interface GlyphCompareModalProps {
   initialReferenceChar?: string;
   /** Optional initial reference unicode when jumping from Quality/Diagnostics. */
   initialReferenceUnicode?: number;
+  /** Optional initial reference IVS key when comparing against a variant. */
+  initialReferenceIvsKey?: string;
   /** Optional callback after confirming overlay changes. */
   onConfirmClose?: () => void;
 }
@@ -44,18 +47,44 @@ const COMMON_COMPARE_PAIRS: Record<string, string[]> = {
   '人': ['入', '八', '个', '大'],
   '土': ['士', '干', '工', '王', '生'],
   '山': ['出', '川', '岩', '岸'],
+  '水': ['氷', '永', '川', '泉'],
+  '川': ['州', '順', '山', '水'],
+  '心': ['必', '忘', '思', '志'],
+  '火': ['炎', '灯', '焼', '水'],
+  '田': ['由', '甲', '申', '男', '日'],
+  '中': ['串', '虫', '忠', '沖'],
+  '月': ['明', '有', '朝', '日'],
+  '女': ['安', '好', '妹', '母'],
+  '子': ['字', '学', '好', '孝'],
   '糸': ['紙', '結', '給', '納', '終'],
   '言': ['語', '話', '記', '詰', '計'],
   '手': ['打', '押', '持', '指', '毛'],
   'あ': ['お', 'め', 'ぬ', 'ぁ', 'む'],
   'い': ['り', 'こ', 'ぃ', '八'],
   'う': ['え', 'ら', 'ぅ', 'ラ'],
-  'え': ['う', 'え', 'ぇ', '元'],
+  'え': ['う', 'れ', 'ぇ', '元'],
   'お': ['あ', 'む', 'ぉ'],
   'か': ['が', 'わ', 'れ', '力'],
+  'き': ['ぎ', 'さ', 'ち', 'ま'],
   'さ': ['き', 'ち', 'ざ'],
+  'す': ['ず', 'ま', 'む', 'お'],
+  'せ': ['ぜ', 'サ', '廿'],
   'た': ['な', 'に', 'だ'],
+  'ち': ['ら', 'さ', 'き', 'ぢ'],
+  'つ': ['づ', 'っ', 'う', 'て'],
+  'と': ['ど', 'て', 'ヒ'],
+  'な': ['た', 'は', 'ま', 'ぬ'],
+  'に': ['こ', 'た', 'は', 'り'],
+  'ぬ': ['め', 'ね', 'わ', 'あ'],
+  'ね': ['れ', 'わ', 'ぬ', 'ほ'],
+  'の': ['め', 'ぬ', 'の', 'ゐ'],
   'は': ['ほ', 'ま', 'な', 'ば', 'ぱ'],
+  'A': ['H', 'V', 'M', 'N', 'W'],
+  'H': ['A', 'E', 'F', 'M', 'N'],
+  'M': ['N', 'W', 'H', 'A'],
+  'N': ['M', 'H', 'Z'],
+  'S': ['C', 'G', '8', '5'],
+  'W': ['M', 'V', 'A'],
   'O': ['Q', 'C', 'G', 'D', '0'],
   'Q': ['O', 'C', 'G', '0'],
   'B': ['P', 'R', 'D', '8'],
@@ -63,11 +92,16 @@ const COMMON_COMPARE_PAIRS: Record<string, string[]> = {
   'R': ['B', 'P', 'K'],
   'E': ['F', 'L', 'T', 'H'],
   'F': ['E', 'P', 'T'],
+  'a': ['e', 'o', 'd', 'q'],
+  'e': ['o', 'c', 'a', 's'],
+  'g': ['q', 'y', 'p', 'o'],
+  'o': ['e', 'c', 'a', '0'],
+  's': ['c', 'a', 'e', 'z'],
   'n': ['m', 'h', 'u', 'r'],
   'm': ['n', 'w', 'u'],
   'p': ['q', 'b', 'd'],
   'b': ['d', 'p', 'q', 'h'],
-  'd': ['b', 'p', 'q', 'cl'],
+  'd': ['b', 'p', 'q', 'o'],
 };
 
 const COLOR_OPTIONS = [
@@ -90,12 +124,14 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
   project,
   activeChar,
   activeUnicode,
+  activeIvsKey,
   overlaySettings,
   onChangeOverlaySettings,
   theme,
   onShowToast,
   initialReferenceChar,
   initialReferenceUnicode,
+  initialReferenceIvsKey,
   onConfirmClose,
 }) => {
   const themeClasses = getThemeClasses(theme);
@@ -118,22 +154,32 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
 
   // Snapshot overlaySettings upon opening so Cancel / X / Backdrop / Esc rolls back safely
   const snapshotRef = useRef<GlyphOverlaySettings | null>(null);
+  const overlaySettingsRef = useRef(overlaySettings);
+  overlaySettingsRef.current = overlaySettings;
   const wasOpenRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
-      snapshotRef.current = { ...overlaySettings };
-      if (initialReferenceChar || initialReferenceUnicode !== undefined) {
+      snapshotRef.current = { ...overlaySettingsRef.current };
+      if (initialReferenceChar || initialReferenceUnicode !== undefined || initialReferenceIvsKey) {
+        const ivsVariant = initialReferenceIvsKey
+          ? project.ivsVariants?.[initialReferenceIvsKey]
+          : undefined;
         const refChar =
+          ivsVariant?.glyph?.char ||
           initialReferenceChar ||
           (initialReferenceUnicode ? String.fromCodePoint(initialReferenceUnicode) : '');
-        const refUni = initialReferenceUnicode ?? (refChar.codePointAt(0) ?? 0);
+        const refUni =
+          ivsVariant?.baseUnicode ??
+          initialReferenceUnicode ??
+          (refChar.codePointAt(0) ?? 0);
         if (refChar) {
           onChangeOverlaySettings((prev) => ({
             ...prev,
             enabled: true,
             referenceChar: refChar,
             referenceUnicode: refUni,
+            referenceIvsKey: initialReferenceIvsKey,
           }));
         }
       }
@@ -141,9 +187,10 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
     wasOpenRef.current = isOpen;
   }, [
     isOpen,
-    overlaySettings,
     initialReferenceChar,
     initialReferenceUnicode,
+    initialReferenceIvsKey,
+    project.ivsVariants,
     onChangeOverlaySettings,
   ]);
 
@@ -194,17 +241,47 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
     return COMMON_COMPARE_PAIRS[activeChar] || ['日', '木', '口', 'あ', 'O'];
   }, [activeChar]);
 
-  // List of all drawn characters in project (includes both vector & pixel-only glyphs)
+  const resolvedActiveUni = activeUnicode ?? activeChar?.codePointAt(0);
+
+  // Sibling IVS variants for the active character
+  const activeCharIvsVariants = useMemo(() => {
+    if (resolvedActiveUni === undefined || !project.ivsVariants) return [];
+    return Object.values(project.ivsVariants)
+      .filter((v) => v && v.baseUnicode === resolvedActiveUni)
+      .sort((a, b) => a.selectorCode - b.selectorCode);
+  }, [project.ivsVariants, resolvedActiveUni]);
+
+  // List of all drawn characters in project (includes vector, pixel-only, and IVS glyphs)
   const projectDrawnChars = useMemo(() => {
     const glyphList = Object.values(project.glyphs || {}) as GlyphData[];
-    return glyphList
+    const baseEntries = glyphList
       .filter((g) => isGlyphCompleted(g))
       .map((g) => ({
+        key: `base-${g.unicode}`,
         char: g.char || String.fromCodePoint(g.unicode),
+        label: g.char || String.fromCodePoint(g.unicode),
         unicode: g.unicode,
+        ivsKey: undefined as string | undefined,
       }))
       .sort((a, b) => a.unicode - b.unicode);
-  }, [project.glyphs]);
+
+    const ivsEntries = Object.values(project.ivsVariants || {})
+      .filter((v) => v?.glyph && isGlyphCompleted(v.glyph))
+      .map((v) => {
+        const vsHex = v.selectorCode.toString(16).toUpperCase();
+        const ch = v.glyph.char || String.fromCodePoint(v.baseUnicode);
+        return {
+          key: `ivs-${v.id}`,
+          char: ch,
+          label: `${ch} (IVS:${vsHex})`,
+          unicode: v.baseUnicode,
+          ivsKey: v.id as string | undefined,
+        };
+      })
+      .sort((a, b) => a.unicode - b.unicode || a.label.localeCompare(b.label));
+
+    return [...baseEntries, ...ivsEntries];
+  }, [project.glyphs, project.ivsVariants]);
 
   const filteredDrawnChars = useMemo(() => {
     const query = glyphSearchQuery.trim().toLowerCase();
@@ -212,6 +289,7 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
       ? projectDrawnChars.filter(
           (g) =>
             g.char.toLowerCase().includes(query) ||
+            g.label.toLowerCase().includes(query) ||
             g.unicode.toString(16).toLowerCase().includes(query.replace(/^u\+/i, ''))
         )
       : projectDrawnChars;
@@ -220,8 +298,12 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
 
   // Live preview contours for active + reference glyphs
   const activePreviewData = useMemo(() => {
-    const targetUni = activeUnicode ?? activeChar?.codePointAt(0);
-    const glyph = targetUni !== undefined ? project.glyphs[targetUni] : undefined;
+    const glyph =
+      activeIvsKey && project.ivsVariants?.[activeIvsKey]
+        ? project.ivsVariants[activeIvsKey]?.glyph
+        : resolvedActiveUni !== undefined
+        ? project.glyphs[resolvedActiveUni]
+        : undefined;
     const contours = glyph
       ? resolveGlyphContoursForTools(glyph, project.metadata, project.pixelFontSettings)
       : [];
@@ -229,11 +311,14 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
       glyph,
       groups: groupContoursForRendering(contours),
     };
-  }, [activeUnicode, activeChar, project.glyphs, project.metadata, project.pixelFontSettings]);
+  }, [activeIvsKey, project.ivsVariants, resolvedActiveUni, project.glyphs, project.metadata, project.pixelFontSettings]);
 
   const refPreviewData = useMemo(() => {
     let refGlyph: GlyphData | undefined;
-    if (overlaySettings.referenceUnicode != null) {
+    if (overlaySettings.referenceIvsKey && project.ivsVariants?.[overlaySettings.referenceIvsKey]) {
+      refGlyph = project.ivsVariants[overlaySettings.referenceIvsKey]?.glyph;
+    }
+    if (!refGlyph && overlaySettings.referenceUnicode != null) {
       refGlyph = project.glyphs[overlaySettings.referenceUnicode];
     }
     if (!refGlyph && overlaySettings.referenceChar) {
@@ -249,21 +334,25 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
       outlinePath: contours.length > 0 ? contoursToSvgPath(contours) : '',
     };
   }, [
+    overlaySettings.referenceIvsKey,
     overlaySettings.referenceUnicode,
     overlaySettings.referenceChar,
+    project.ivsVariants,
     project.glyphs,
     project.metadata,
     project.pixelFontSettings,
   ]);
 
-  const handleSelectRefChar = (char: string, unicode?: number) => {
+  const handleSelectRefChar = (char: string, unicode?: number, ivsKey?: string) => {
     onChangeOverlaySettings((prev) => ({
       ...prev,
       enabled: true,
       referenceChar: char,
       referenceUnicode: unicode ?? (char.codePointAt(0) ?? 0),
+      referenceIvsKey: ivsKey,
     }));
-    onShowToast?.(`「${char}」を比較参照文字に設定しました`, 'info');
+    const label = ivsKey ? `${char} (IVS:${ivsKey.split('_')[1] || ivsKey})` : char;
+    onShowToast?.(`「${label}」を比較参照文字に設定しました`, 'info');
   };
 
   const handleResetTransform = () => {
@@ -403,7 +492,12 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
               <div className="flex items-center justify-between mb-1.5 text-[11px]">
                 <span className="font-bold">重ね合わせプレビュー</span>
                 <span className={`font-mono text-[10px] tabular-nums ${themeClasses.textMuted}`}>
-                  編集:「{activeChar || '-'}」 / 比較:「{overlaySettings.referenceChar || '-'}」
+                  編集:「{activeChar || '-'}{activeIvsKey ? ` (IVS:${activeIvsKey.split('_')[1] || ''})` : ''}」 / 比較:「
+                  {overlaySettings.referenceChar || '-'}
+                  {overlaySettings.referenceIvsKey
+                    ? ` (IVS:${overlaySettings.referenceIvsKey.split('_')[1] || ''})`
+                    : ''}
+                  」
                 </span>
               </div>
               <div className={`h-40 sm:h-44 rounded-lg border flex items-center justify-center overflow-hidden ${themeClasses.cardBg} ${themeClasses.border}`}>
@@ -518,7 +612,7 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {recommendedChars.map((ch) => {
-                  const isSelected = overlaySettings.referenceChar === ch;
+                  const isSelected = !overlaySettings.referenceIvsKey && overlaySettings.referenceChar === ch;
                   const isDrawn = isGlyphCompleted(project.glyphs[ch.codePointAt(0) ?? 0]);
                   return (
                     <button
@@ -539,11 +633,55 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
               </div>
             </div>
 
+            {/* Sibling IVS / Base Variants quick compare */}
+            {activeCharIvsVariants.length > 0 && resolvedActiveUni !== undefined && (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-bold">基底字 / IVS 異体字を比較</label>
+                  <span className={`text-[10px] ${themeClasses.textMuted}`}>
+                    {activeCharIvsVariants.length}件の異体字
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectRefChar(activeChar || String.fromCodePoint(resolvedActiveUni), resolvedActiveUni)}
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                      !overlaySettings.referenceIvsKey && overlaySettings.referenceUnicode === resolvedActiveUni
+                        ? `${themeClasses.activeTool} border-transparent`
+                        : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
+                    }`}
+                  >
+                    {activeChar} 基底字
+                  </button>
+                  {activeCharIvsVariants.map((variant) => {
+                    const vsHex = variant.selectorCode.toString(16).toUpperCase();
+                    const ch = variant.glyph?.char || String.fromCodePoint(variant.baseUnicode);
+                    const isSelected = overlaySettings.referenceIvsKey === variant.id;
+                    return (
+                      <button
+                        key={variant.id}
+                        type="button"
+                        onClick={() => handleSelectRefChar(ch, variant.baseUnicode, variant.id)}
+                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                          isSelected
+                            ? `${themeClasses.activeTool} border-transparent`
+                            : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
+                        }`}
+                      >
+                        {ch} IVS:{vsHex}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Project Drawn Glyphs Selector */}
             <div>
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <label className="text-xs font-bold opacity-90 tabular-nums">
-                  プロジェクト内の作成済み文字から選択 ({projectDrawnChars.length}文字)
+                  プロジェクト内の作成済み文字から選択 ({projectDrawnChars.length}件)
                 </label>
                 <input
                   type="search"
@@ -561,20 +699,22 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
                   <div className={`text-xs p-2 ${themeClasses.textMuted}`}>一致する作成済み文字がありません</div>
                 ) : (
                   filteredDrawnChars.map((g) => {
-                    const isSelected =
-                      overlaySettings.referenceChar === g.char ||
-                      overlaySettings.referenceUnicode === g.unicode;
+                    const isSelected = g.ivsKey
+                      ? overlaySettings.referenceIvsKey === g.ivsKey
+                      : !overlaySettings.referenceIvsKey &&
+                        (overlaySettings.referenceChar === g.char ||
+                          overlaySettings.referenceUnicode === g.unicode);
                     return (
                       <button
-                        key={g.unicode}
-                        onClick={() => handleSelectRefChar(g.char, g.unicode)}
+                        key={g.key}
+                        onClick={() => handleSelectRefChar(g.char, g.unicode, g.ivsKey)}
                         className={`px-2.5 py-1.5 sm:px-2 sm:py-0.5 rounded-md border text-xs font-bold transition-colors cursor-pointer ${
                           isSelected
                             ? `${themeClasses.activeTool} border-transparent`
                             : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
                         }`}
                       >
-                        {g.char}
+                        {g.label}
                       </button>
                     );
                   })
@@ -639,8 +779,10 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
                         }
                         title={c.name}
                         style={{ backgroundColor: c.hex }}
-                        className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer ${
-                          isSelected ? 'ring-2 ring-offset-2 ring-emerald-500' : 'hover:opacity-90'
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer transition-opacity ${
+                          isSelected
+                            ? 'border-2 border-stone-900 dark:border-white'
+                            : 'border border-black/15 hover:opacity-90'
                         }`}
                       >
                         {isSelected && <Check className="w-3.5 h-3.5 text-white" />}

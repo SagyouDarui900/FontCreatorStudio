@@ -401,4 +401,24 @@ describe('mojikumiEngine low-priority review fixes (L19, L22, L24-L29, L31, L33,
       expect(MOJIKUMI_PRESETS.custom.table[key]).toEqual(PRESET_BETA[key]);
     }
   });
+
+  it('pushes in line-start prohibited punctuation by shrinking prior collapsible spaces when push_in is active', () => {
+    // 5em line: 'あい「う」' optimal is 5.5em (0.5em before '「'), compressible down to 5.0em.
+    const text = 'あい「う」え';
+    const pushOut = simulateTypesetting(text, 5, {
+      ...baseConfig,
+      kinsokuAdjust: 'push_out',
+      burasagari: 'none',
+    });
+    const pushIn = simulateTypesetting(text, 5, {
+      ...baseConfig,
+      kinsokuAdjust: 'push_in',
+      burasagari: 'none',
+    });
+    // In push_out without burasagari, '」' wraps together with '「う' to preserve kinsoku.
+    expect(pushOut.lines[0].text).toBe('あい');
+    // In push_in, compressible spacing shrinks so 'あい「う」' fits on line 1.
+    expect(pushIn.lines[0].text).toBe('あい「う」');
+    expect(pushIn.lines[1].text).toBe('え');
+  });
 });

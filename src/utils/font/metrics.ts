@@ -1,5 +1,6 @@
 import { FontProject, PaltGlyphMetric, VpalGlyphMetric } from '../../types';
 import { getContoursBoundingBox } from '../path';
+import { resolveGlyphContoursForTools } from '../glyphCompletion';
 import { DEFAULT_UPM } from './constants';
 
 /**
@@ -112,9 +113,14 @@ export function deriveProjectPaltMetrics(
       // skip it instead of aborting the whole derivation.
       continue;
     }
-    if (!g.contours || g.contours.length === 0) continue;
+    const resolvedContours = resolveGlyphContoursForTools(
+      g,
+      project.metadata,
+      project.pixelFontSettings
+    );
+    if (resolvedContours.length === 0) continue;
 
-    const bbox = getContoursBoundingBox(g.contours);
+    const bbox = getContoursBoundingBox(resolvedContours);
     if (bbox.width <= 0) continue;
 
     const origAdv = g.advanceWidth || upm;
@@ -178,9 +184,14 @@ export function deriveProjectVpalMetrics(
       // See deriveProjectPaltMetrics: skip instead of throwing RangeError.
       continue;
     }
-    if (!g.contours || g.contours.length === 0) continue;
+    const resolvedContours = resolveGlyphContoursForTools(
+      g,
+      project.metadata,
+      project.pixelFontSettings
+    );
+    if (resolvedContours.length === 0) continue;
 
-    const bbox = getContoursBoundingBox(g.contours);
+    const bbox = getContoursBoundingBox(resolvedContours);
     if (bbox.height <= 0) continue;
 
     const configuredAdvance = project.openTypeFeatures?.verticalWriting?.defaultVertAdvance;

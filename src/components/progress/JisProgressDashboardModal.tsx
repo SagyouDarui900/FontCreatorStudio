@@ -20,9 +20,13 @@ import {
   calculateJisProgress,
   JOUYOU_KANJI_2136,
   getJisKuTenCode,
+  getJisStandardInfo,
+  JisStandardId,
 } from '../../data/jisKanjiSets';
 import { JIS_LEVEL_1_KANJI } from '../../data/jisLevel1';
 import { JIS_LEVEL_2_KANJI } from '../../data/jisLevel2';
+import { JIS_LEVEL_3_KANJI } from '../../data/jisLevel3';
+import { JIS_LEVEL_4_KANJI } from '../../data/jisLevel4';
 import { getThemeClasses, ThemeMode } from '../../utils/theme';
 import { useIsTopModal } from '../modals/ModalStackFrame';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
@@ -43,9 +47,10 @@ export interface JisProgressDashboardModalProps {
   onSelectGlyph: (unicode: number) => void;
   onShowToast: (message: string, type: 'info' | 'success' | 'warning' | 'error') => void;
   onOpenQualityModal?: () => void;
+  onOpenIvsManager?: () => void;
 }
 
-type StandardTab = 'jouyou' | 'jis1' | 'jis2';
+type StandardTab = JisStandardId;
 type StatusFilter = 'all' | 'missing' | 'completed' | 'needsReview';
 type SortOrder = 'standard' | 'kuten' | 'unicode';
 
@@ -57,6 +62,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
   onSelectGlyph,
   onShowToast,
   onOpenQualityModal,
+  onOpenIvsManager,
 }) => {
   const themeClasses = getThemeClasses(theme);
 
@@ -99,6 +105,15 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
 
   const unitsPerEm = project?.metadata?.unitsPerEm || DEFAULT_UPM;
 
+  const ivsSummary = useMemo(() => {
+    const entries = Object.values(project?.ivsVariants || {});
+    let drawn = 0;
+    for (const v of entries) {
+      if (isGlyphCompleted(v.glyph)) drawn++;
+    }
+    return { total: entries.length, drawn };
+  }, [project?.ivsVariants]);
+
   // Shared completion + low-complexity review classification per character
   const { completedCharSet, needsReviewCharSet, glyphByChar } = useMemo(() => {
     const completed = new Set<string>();
@@ -108,19 +123,22 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
 
     Object.values(glyphs).forEach((g) => {
       if (!g) return;
-      let ch = g.char;
-      if (!ch && typeof g.unicode === 'number') {
+      let cpChar = '';
+      if (typeof g.unicode === 'number' && g.unicode > 0) {
         try {
-          ch = String.fromCodePoint(g.unicode);
+          cpChar = String.fromCodePoint(g.unicode);
         } catch {
-          ch = '';
+          cpChar = '';
         }
       }
+      const ch = g.char || cpChar;
       if (!ch) return;
       byChar.set(ch, g);
+      if (cpChar && cpChar !== ch) byChar.set(cpChar, g);
 
       if (!isGlyphCompleted(g)) return;
       completed.add(ch);
+      if (cpChar && cpChar !== ch) completed.add(cpChar);
 
       const resolvedContours = resolveGlyphContoursForTools(
         g,
@@ -134,6 +152,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
         const level = classifyGlyphComplexity(catType, metrics);
         if (!metrics.isAllClosed || metrics.nodeCount <= 2 || level === 'critically_low') {
           needsReview.add(ch);
+          if (cpChar && cpChar !== ch) needsReview.add(cpChar);
         }
       }
     });
@@ -154,6 +173,10 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
         return JIS_LEVEL_1_KANJI;
       case 'jis2':
         return JIS_LEVEL_2_KANJI;
+      case 'jis3':
+        return JIS_LEVEL_3_KANJI;
+      case 'jis4':
+        return JIS_LEVEL_4_KANJI;
     }
   }, [activeTab]);
 
@@ -304,11 +327,24 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
                 JIS規格・常用漢字 制作進捗ダッシュボード
               </h2>
               <p className={`hidden sm:block text-[11px] truncate ${themeClasses.textMuted}`}>
-                常用漢字2,136字・JIS第1水準2,965字・第2水準3,390字の制作達成状況
+                常用2,136・JIS第1(2,965)・第2(3,390)・第3(1,259)・第4(2,436)水準 / IVS登録 {ivsSummary.total}件 (作図 {ivsSummary.drawn})
               </p>
             </div>
           </div>
           <div className="flex items-center space-x-1.5 shrink-0">
+            {onOpenIvsManager && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenIvsManager();
+                }}
+                className={`hidden sm:flex p-1.5 px-2.5 rounded-lg border text-xs font-semibold items-center gap-1.5 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                title="IVS 異体字セレクタ管理を開く"
+              >
+                <span>IVS {ivsSummary.drawn}/{ivsSummary.total}</span>
+              </button>
+            )}
             {onOpenQualityModal && (
               <button
                 type="button"
@@ -357,106 +393,92 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
 
         {/* Metric Cards Top Section */}
         <div
-          className={`p-2 sm:px-4 sm:py-2 border-b grid grid-cols-3 gap-1.5 sm:gap-2.5 shrink-0 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+          className={`p-2 sm:px-4 sm:py-2 border-b grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 sm:gap-2 shrink-0 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
         >
-          {/* 常用漢字 */}
-          <button
-            onClick={() => {
-              setActiveTab('jouyou');
-              setCurrentPage(1);
-            }}
-            className={`p-2 sm:px-3 sm:py-2 rounded-xl border text-left transition-colors cursor-pointer relative overflow-hidden ${
-              activeTab === 'jouyou'
-                ? `${themeClasses.cardBg} ${themeClasses.accentBorder} ring-2 ring-emerald-500/20`
-                : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
-            }`}
-          >
-            <div className="flex items-center justify-between gap-1 mb-1">
-              <span className={`text-[11px] sm:text-xs font-bold truncate ${themeClasses.textPrimary}`}>
-                <span className="sm:hidden">常用漢字</span>
-                <span className="hidden sm:inline">常用漢字 (2,136字)</span>
-              </span>
-              <span className="font-mono tabular-nums font-bold text-xs sm:text-sm text-emerald-600 dark:text-emerald-400 shrink-0">
-                {progress.jouyou.percent}%
-              </span>
-            </div>
-            <div className="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden sm:mb-1">
-              <div
-                className="h-full bg-emerald-500 rounded-full transition-[width] duration-300"
-                style={{ width: `${progress.jouyou.percent}%` }}
-              />
-            </div>
-            <div className={`hidden sm:flex items-center justify-between text-[11px] tabular-nums ${themeClasses.textMuted}`}>
-              <span>完了: <strong className={themeClasses.textPrimary}>{progress.jouyou.completed}</strong> 字</span>
-              <span>未作: {progress.jouyou.missingChars.length} 字</span>
-            </div>
-          </button>
-
-          {/* JIS第1水準 */}
-          <button
-            onClick={() => {
-              setActiveTab('jis1');
-              setCurrentPage(1);
-            }}
-            className={`p-2 sm:px-3 sm:py-2 rounded-xl border text-left transition-colors cursor-pointer relative overflow-hidden ${
-              activeTab === 'jis1'
-                ? `${themeClasses.cardBg} border-teal-500 ring-2 ring-teal-500/20`
-                : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
-            }`}
-          >
-            <div className="flex items-center justify-between gap-1 mb-1">
-              <span className={`text-[11px] sm:text-xs font-bold truncate ${themeClasses.textPrimary}`}>
-                <span className="sm:hidden">JIS第1</span>
-                <span className="hidden sm:inline">JIS第1水準 (2,965字)</span>
-              </span>
-              <span className="font-mono tabular-nums font-bold text-xs sm:text-sm text-teal-600 dark:text-teal-400 shrink-0">
-                {progress.jis1.percent}%
-              </span>
-            </div>
-            <div className="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden sm:mb-1">
-              <div
-                className="h-full bg-teal-500 rounded-full transition-[width] duration-300"
-                style={{ width: `${progress.jis1.percent}%` }}
-              />
-            </div>
-            <div className={`hidden sm:flex items-center justify-between text-[11px] tabular-nums ${themeClasses.textMuted}`}>
-              <span>完了: <strong className={themeClasses.textPrimary}>{progress.jis1.completed}</strong> 字</span>
-              <span>未作: {progress.jis1.missingChars.length} 字</span>
-            </div>
-          </button>
-
-          {/* JIS第2水準 */}
-          <button
-            onClick={() => {
-              setActiveTab('jis2');
-              setCurrentPage(1);
-            }}
-            className={`p-2 sm:px-3 sm:py-2 rounded-xl border text-left transition-colors cursor-pointer relative overflow-hidden ${
-              activeTab === 'jis2'
-                ? `${themeClasses.cardBg} border-cyan-500 ring-2 ring-cyan-500/20`
-                : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
-            }`}
-          >
-            <div className="flex items-center justify-between gap-1 mb-1">
-              <span className={`text-[11px] sm:text-xs font-bold truncate ${themeClasses.textPrimary}`}>
-                <span className="sm:hidden">JIS第2</span>
-                <span className="hidden sm:inline">JIS第2水準 (3,390字)</span>
-              </span>
-              <span className="font-mono tabular-nums font-bold text-xs sm:text-sm text-cyan-600 dark:text-cyan-400 shrink-0">
-                {progress.jis2.percent}%
-              </span>
-            </div>
-            <div className="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden sm:mb-1">
-              <div
-                className="h-full bg-cyan-500 rounded-full transition-[width] duration-300"
-                style={{ width: `${progress.jis2.percent}%` }}
-              />
-            </div>
-            <div className={`hidden sm:flex items-center justify-between text-[11px] tabular-nums ${themeClasses.textMuted}`}>
-              <span>完了: <strong className={themeClasses.textPrimary}>{progress.jis2.completed}</strong> 字</span>
-              <span>未作: {progress.jis2.missingChars.length} 字</span>
-            </div>
-          </button>
+          {[
+            {
+              id: 'jouyou' as StandardTab,
+              shortLabel: '常用漢字',
+              fullLabel: '常用漢字 (2,136字)',
+              item: progress.jouyou,
+              activeBorder: themeClasses.accentBorder,
+              textColor: 'text-emerald-600 dark:text-emerald-400',
+              barColor: 'bg-emerald-500',
+            },
+            {
+              id: 'jis1' as StandardTab,
+              shortLabel: 'JIS第1',
+              fullLabel: 'JIS第1水準 (2,965字)',
+              item: progress.jis1,
+              activeBorder: 'border-teal-500',
+              textColor: 'text-teal-600 dark:text-teal-400',
+              barColor: 'bg-teal-500',
+            },
+            {
+              id: 'jis2' as StandardTab,
+              shortLabel: 'JIS第2',
+              fullLabel: 'JIS第2水準 (3,390字)',
+              item: progress.jis2,
+              activeBorder: 'border-cyan-500',
+              textColor: 'text-cyan-600 dark:text-cyan-400',
+              barColor: 'bg-cyan-500',
+            },
+            {
+              id: 'jis3' as StandardTab,
+              shortLabel: 'JIS第3',
+              fullLabel: 'JIS第3水準 (1,259字)',
+              item: progress.jis3,
+              activeBorder: 'border-sky-500',
+              textColor: 'text-sky-600 dark:text-sky-400',
+              barColor: 'bg-sky-500',
+            },
+            {
+              id: 'jis4' as StandardTab,
+              shortLabel: 'JIS第4',
+              fullLabel: 'JIS第4水準 (2,436字)',
+              item: progress.jis4,
+              activeBorder: 'border-amber-500',
+              textColor: 'text-amber-600 dark:text-amber-400',
+              barColor: 'bg-amber-500',
+            },
+          ].map((card) => {
+            const isActive = activeTab === card.id;
+            return (
+              <button
+                key={card.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(card.id);
+                  setCurrentPage(1);
+                }}
+                className={`p-2 sm:px-3 sm:py-2 rounded-xl border text-left transition-colors cursor-pointer relative overflow-hidden ${
+                  isActive
+                    ? `${themeClasses.cardBg} border-2 ${card.activeBorder}`
+                    : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <span className={`text-[11px] sm:text-xs font-bold truncate ${themeClasses.textPrimary}`}>
+                    <span className="sm:hidden">{card.shortLabel}</span>
+                    <span className="hidden sm:inline">{card.fullLabel}</span>
+                  </span>
+                  <span className={`font-mono tabular-nums font-bold text-xs sm:text-sm shrink-0 ${card.textColor}`}>
+                    {card.item.percent}%
+                  </span>
+                </div>
+                <div className="w-full h-1.5 rounded-sm bg-black/10 dark:bg-white/10 overflow-hidden sm:mb-1">
+                  <div
+                    className={`h-full ${card.barColor} rounded-sm`}
+                    style={{ width: `${card.item.percent}%` }}
+                  />
+                </div>
+                <div className={`hidden sm:flex items-center justify-between text-[11px] tabular-nums ${themeClasses.textMuted}`}>
+                  <span>完了: <strong className={themeClasses.textPrimary}>{card.item.completed}</strong> 字</span>
+                  <span>未作: {card.item.missingChars.length} 字</span>
+                </div>
+              </button>
+            );
+          })}
         </div>
 
         {/* Filter and Action Bar */}
@@ -610,7 +632,9 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
                       )
                     : [];
                 const kuten = getJisKuTenCode(ch);
+                const stdInfo = getJisStandardInfo(ch);
                 const unicode = ch.codePointAt(0);
+                const hexStr = unicode !== undefined ? unicode.toString(16).toUpperCase().padStart(4, '0') : '';
 
                 return (
                   <button
@@ -623,8 +647,8 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
                         ? `${themeClasses.accentBadge} hover:opacity-90`
                         : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
                     }`}
-                    title={`「${ch}」U+${unicode?.toString(16).toUpperCase()}${
-                      kuten ? ` (JIS区点 ${kuten.kuTenStr})` : ''
+                    title={`「${ch}」U+${hexStr}${
+                      kuten ? ` (JIS区点 ${kuten.kuTenStr})` : stdInfo ? ` (${stdInfo.label})` : ''
                     } - ${needsReview ? '要確認（低複雑度/未閉合）' : isCompleted ? '作成済み' : '未作成'}`}
                   >
                     {previewContours.length > 0 ? (
@@ -642,7 +666,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
                     )}
                     <span className="text-[9px] font-mono tabular-nums leading-none opacity-65 truncate max-w-full">
                       {previewContours.length > 0 ? `${ch} ` : ''}
-                      {kuten ? kuten.kuTenStr : unicode ? unicode.toString(16).toUpperCase() : ''}
+                      {kuten ? kuten.kuTenStr : hexStr ? `U+${hexStr}` : ''}
                     </span>
                     {isCompleted && (
                       <span

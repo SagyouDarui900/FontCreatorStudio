@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { FormattedLayoutResult, isBurasagariChar } from '../../utils/mojikumiEngine';
 import { getVerticalGlyphStyle } from '../../utils/mojikumiVertical';
-import { MOJIKUMI_Q_TO_PX } from './mojikumiScale';
+import { MOJIKUMI_Q_TO_PX, isMissingDrawnChar } from './mojikumiScale';
 
 interface ManuscriptViewProps {
   layout: FormattedLayoutResult;
@@ -21,6 +21,7 @@ interface ManuscriptViewProps {
   lineFeedH: number;
   showGrid: boolean;
   useVert?: boolean;
+  missingHighlightSet?: Set<string>;
   /** M20: changes when the layout, work or text switches; resets the sheet position. */
   pageResetKey?: string;
 }
@@ -192,6 +193,7 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
   lineFeedH,
   showGrid,
   useVert = false,
+  missingHighlightSet,
   pageResetKey,
 }) => {
   const vertFeatureSettings = useVert ? '"vert" 1, "vrt2" 1' : '"vert" 0, "vrt2" 0';
@@ -237,15 +239,29 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
           }}
         >
           {Array.from(cell.char).map((ch, i) => (
-            <span key={i}>{ch}</span>
+            <span
+              key={i}
+              data-missing-glyph={isMissingDrawnChar(ch, missingHighlightSet) ? 'true' : undefined}
+              className={
+                isMissingDrawnChar(ch, missingHighlightSet)
+                  ? 'text-sky-600/80 dark:text-sky-400/80 bg-sky-500/10 rounded-xs'
+                  : undefined
+              }
+            >
+              {ch}
+            </span>
           ))}
         </span>
       );
     }
     const vertStyle = useVert ? undefined : getVerticalGlyphStyle(cell.char, isVertical);
+    const missing = isMissingDrawnChar(cell.char, missingHighlightSet);
     return (
       <span
-        className="leading-none select-text flex items-center justify-center"
+        data-missing-glyph={missing ? 'true' : undefined}
+        className={`leading-none select-text flex items-center justify-center ${
+          missing ? 'text-sky-600/80 dark:text-sky-400/80 bg-sky-500/10' : ''
+        }`}
         style={{
           width: '100%',
           height: '100%',
@@ -471,6 +487,7 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
           <div>
             文字サイズ: {fontSizeQ}Q · 行送り: {lineFeedH}H · 1マス均等全角配置
             {!showGrid && ' · マス目非表示'}
+            {missingHighlightSet && ' · 青色＝未作字（システム代替）'}
           </div>
         </div>
       </div>

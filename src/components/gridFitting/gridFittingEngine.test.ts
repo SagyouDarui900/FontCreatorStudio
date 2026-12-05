@@ -269,4 +269,76 @@ describe('gridFittingEngine', () => {
     const minX = Math.min(...fitted.contours[0].nodes.map((n) => n.x));
     expect(fitted.lsb).toBe(Math.round(minX));
   });
+
+  it('prevents adjacent thin stems from colliding or overlapping during stem expansion', () => {
+    // Two thin vertical stems at x=200..230 and x=260..290 (gap=30) at ppem=10 (px=100, minStem=100).
+    const glyph: GlyphData = {
+      unicode: 0x5ddd,
+      char: '川',
+      name: 'uni5DDD',
+      advanceWidth: 1000,
+      lsb: 200,
+      contours: [
+        {
+          id: 'left-stem',
+          closed: true,
+          nodes: [
+            { id: 'a1', x: 200, y: 100, type: 'corner' },
+            { id: 'a2', x: 230, y: 100, type: 'corner' },
+            { id: 'a3', x: 230, y: 800, type: 'corner' },
+            { id: 'a4', x: 200, y: 800, type: 'corner' },
+          ],
+        },
+        {
+          id: 'right-stem',
+          closed: true,
+          nodes: [
+            { id: 'b1', x: 260, y: 100, type: 'corner' },
+            { id: 'b2', x: 290, y: 100, type: 'corner' },
+            { id: 'b3', x: 290, y: 800, type: 'corner' },
+            { id: 'b4', x: 260, y: 800, type: 'corner' },
+          ],
+        },
+      ],
+    };
+
+    const fitted = applyGridFittingToGlyph(glyph, 10, 1000, {
+      ...DEFAULT_CONFIG,
+      snapVertical: false,
+      snapHorizontal: false,
+      snapMetrics: false,
+      minStemWidthPx: 1.0,
+      snapStrength: 1.0,
+    });
+
+    const leftMaxX = Math.max(...fitted.contours[0].nodes.map((n) => n.x));
+    const rightMinX = Math.min(...fitted.contours[1].nodes.map((n) => n.x));
+    expect(leftMaxX).toBeLessThan(rightMinX);
+  });
+
+  it('snaps advanceWidth to the ppem pixel grid when snapMetrics and snapVertical are active', () => {
+    const glyph: GlyphData = {
+      unicode: 0x3042,
+      char: 'あ',
+      name: 'uni3042',
+      advanceWidth: 970,
+      lsb: 100,
+      contours: [
+        {
+          id: 'c1',
+          closed: true,
+          nodes: [
+            { id: 'n1', x: 100, y: 100, type: 'corner' },
+            { id: 'n2', x: 500, y: 100, type: 'corner' },
+            { id: 'n3', x: 500, y: 700, type: 'corner' },
+            { id: 'n4', x: 100, y: 700, type: 'corner' },
+          ],
+        },
+      ],
+    };
+
+    const fitted = applyGridFittingToGlyph(glyph, 10, 1000, DEFAULT_CONFIG);
+    // ppem=10, upm=1000 -> pixel step 100 -> 970 rounds to 1000
+    expect(fitted.advanceWidth).toBe(1000);
+  });
 });

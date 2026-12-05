@@ -31,7 +31,10 @@ export interface BatchPreviewSectionProps {
   setScope: (scope: TargetScope) => void;
   targetGlyphsCount: number;
   targetGlyphs?: GlyphData[];
+  targetIvsEntries?: Array<[string, NonNullable<FontProject['ivsVariants']>[string]]>;
+  previewIvsKey?: string | null;
   onSelectPreviewGlyph?: (glyph: GlyphData) => void;
+  onSelectPreviewIvs?: (ivsKey: string) => void;
 }
 
 export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.memo(({
@@ -58,7 +61,10 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
   setScope,
   targetGlyphsCount,
   targetGlyphs = [],
+  targetIvsEntries = [],
+  previewIvsKey = null,
   onSelectPreviewGlyph,
+  onSelectPreviewIvs,
 }) => {
   const themeClasses = propThemeClasses || getThemeClasses(isLight ? 'light' : 'dark');
   const [viewMode, setViewMode] = useState<'overlay' | 'side' | 'norm'>('overlay');
@@ -125,6 +131,11 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
               拡大保護対象
             </span>
           )}
+          {previewIvsKey && (
+            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+              IVS異体字
+            </span>
+          )}
           <span className={`px-2 py-0.5 rounded-md font-mono text-xs font-bold border ${themeClasses.accentBadge}`}>
             「{previewGlyph?.char || 'あ'}」
           </span>
@@ -178,7 +189,7 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
         </div>
 
       {/* Quick Character Picker */}
-      {quickSampleGlyphs.length > 1 && (
+      {(quickSampleGlyphs.length > 1 || targetIvsEntries.length > 0) && (
         <div className="flex items-center justify-between text-[11px] gap-2">
           <span className={`text-[10px] font-medium shrink-0 ${themeClasses.textMuted}`}>
             確認文字を切替:
@@ -190,12 +201,28 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
                 type="button"
                 onClick={() => onSelectPreviewGlyph?.(g)}
                 className={`w-10 h-10 sm:w-8 sm:h-8 rounded-lg sm:rounded-md text-xs font-bold shrink-0 border transition-colors cursor-pointer flex items-center justify-center ${
-                  previewGlyph?.unicode === g.unicode
+                  !previewIvsKey && previewGlyph?.unicode === g.unicode
                     ? themeClasses.accentBtn
                     : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`
                 }`}
               >
                 {g.char}
+              </button>
+            ))}
+            {onSelectPreviewIvs && targetIvsEntries.slice(0, 4).map(([ivsKey, variant]) => (
+              <button
+                key={ivsKey}
+                type="button"
+                onClick={() => onSelectPreviewIvs(ivsKey)}
+                title={`IVS ${variant.glyph.char} (U+${variant.baseUnicode.toString(16).toUpperCase()}+U+${variant.selectorCode.toString(16).toUpperCase()})`}
+                className={`h-10 sm:h-8 px-2 rounded-lg sm:rounded-md text-[10px] font-bold shrink-0 border transition-colors cursor-pointer flex items-center justify-center gap-0.5 ${
+                  previewIvsKey === ivsKey
+                    ? themeClasses.accentBtn
+                    : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`
+                }`}
+              >
+                <span>{variant.glyph.char}</span>
+                <span className="text-[8px] font-mono opacity-75">IVS</span>
               </button>
             ))}
           </div>

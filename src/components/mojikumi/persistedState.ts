@@ -29,6 +29,7 @@ export interface MojikumiPersistedState {
   charsPerLine: number;
   lineCount: number;
   showBodyGrid: boolean;
+  highlightMissingGlyphs?: boolean;
   currentConfig: MojikumiConfig;
 }
 
@@ -58,6 +59,7 @@ export function createDefaultMojikumiPersistedState(project: FontProject): Mojik
     charsPerLine: 20,
     lineCount: 14,
     showBodyGrid: false,
+    highlightMissingGlyphs: false,
     currentConfig: readMojikumiConfig(project) || {
       preset: 'beta',
       table: PRESET_BETA,

@@ -22,9 +22,9 @@ interface QualityIssueCardProps {
   project: FontProject;
   isLight: boolean;
   onFixIssue: (issue: QualityIssue) => void;
-  onGoToGlyph: (unicode: number) => void;
+  onGoToGlyph: (unicode: number, ivsKey?: string) => void;
   onOpenHeatmap: (unicode: number) => void;
-  onCompareGlyph?: (unicode: number, compareWithUnicode: number) => void;
+  onCompareGlyph?: (unicode: number, compareWithUnicode: number, ivsKey?: string) => void;
 }
 
 export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
@@ -36,7 +36,9 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
   onOpenHeatmap,
   onCompareGlyph,
 }) => {
-  const glyphData = project.glyphs?.[issue.unicode];
+  const glyphData = issue.ivsKey
+    ? project.ivsVariants?.[issue.ivsKey]?.glyph
+    : project.glyphs?.[issue.unicode];
   const isLocked = Boolean(glyphData?.locked);
   const isPixelOnly = isPixelOnlyGlyph(glyphData);
   const contours = resolveGlyphContoursForTools(
@@ -191,6 +193,11 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
           <div className="text-[10px] text-stone-400 font-mono">
             U+{issue.unicode.toString(16).toUpperCase()}
           </div>
+          {issue.ivsKey && (
+            <div className="text-[9px] text-amber-600 dark:text-amber-400 font-mono truncate">
+              IVS:{issue.ivsKey.split('_')[1] || issue.ivsKey}
+            </div>
+          )}
         </div>
       </div>
 
@@ -254,6 +261,18 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
               }`}
             >
               ロック中
+            </span>
+          )}
+
+          {issue.ivsKey && (
+            <span
+              className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                isLight
+                  ? 'bg-amber-50 text-amber-800 border-amber-300'
+                  : 'bg-amber-950/60 text-amber-300 border-amber-800'
+              }`}
+            >
+              IVS異体字
             </span>
           )}
 
@@ -410,7 +429,7 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
           return (
             <button
               type="button"
-              onClick={() => onCompareGlyph(issue.unicode, duplicateWithUnicode)}
+              onClick={() => onCompareGlyph(issue.unicode, duplicateWithUnicode, issue.ivsKey)}
               title={`比較対象「${issue.details?.duplicateWithChar || ''}」をグリフ比較モーダルで重ね合わせ確認します`}
               className={`w-full sm:w-auto px-2.5 py-1.5 rounded-lg font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors border shrink-0 cursor-pointer ${
                 isLight
@@ -424,7 +443,7 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
         })()}
 
         {/* Density Heatmap Modal Button if excessive nodes */}
-        {issue.type === 'excessive_nodes' && (
+        {issue.type === 'excessive_nodes' && !issue.ivsKey && (
           <button
             type="button"
             onClick={() => onOpenHeatmap(issue.unicode)}
@@ -443,7 +462,7 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
         {/* Open in Canvas button */}
         <button
           type="button"
-          onClick={() => onGoToGlyph(issue.unicode)}
+          onClick={() => onGoToGlyph(issue.unicode, issue.ivsKey)}
           className={`w-full sm:w-auto px-3 py-1.5 rounded-lg font-semibold text-xs flex items-center justify-center space-x-1.5 transition-colors border shrink-0 cursor-pointer ${
             isLight
               ? 'bg-white border-stone-200 text-stone-700 hover:bg-stone-100'
@@ -451,7 +470,7 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
           }`}
         >
           <ExternalLink className="w-3.5 h-3.5" />
-          <span>キャンバスで開く</span>
+          <span>{issue.ivsKey ? 'IVSをキャンバスで開く' : 'キャンバスで開く'}</span>
         </button>
       </div>
     </div>

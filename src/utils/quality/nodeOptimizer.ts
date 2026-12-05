@@ -32,14 +32,27 @@ export function safePreservingNodeOptimization(
 export function batchOptimizeProjectNodes(
   project: FontProject,
   targetUnicodes?: number[],
-  options?: NodeOptimizationOptions
+  options?: NodeOptimizationOptions,
+  targetIvsKeys?: string[]
 ): BatchNodeOptimizationResult {
   const glyphs = project.glyphs || {};
+  const ivsVariants = project.ivsVariants || {};
   const updatedGlyphs = { ...glyphs };
+  const updatedIvs = { ...ivsVariants };
+  let hasIvsUpdates = false;
 
-  const unicodes = targetUnicodes && targetUnicodes.length > 0
-    ? targetUnicodes
+  const hasExplicitUnicodes =
+    targetUnicodes !== undefined && (targetUnicodes.length > 0 || targetIvsKeys !== undefined);
+  const unicodes = hasExplicitUnicodes
+    ? targetUnicodes!
     : Object.keys(glyphs).map((k) => Number(k)).filter((u) => !isNaN(u));
+
+  const ivsKeys =
+    targetIvsKeys !== undefined
+      ? targetIvsKeys
+      : targetUnicodes === undefined
+      ? Object.keys(ivsVariants)
+      : [];
 
   let totalOriginal = 0;
   let totalOptimized = 0;
@@ -92,6 +105,55 @@ export function batchOptimizeProjectNodes(
     }
   }
 
+  for (const ivsKey of ivsKeys) {
+    const variant = ivsVariants[ivsKey];
+    if (!variant?.glyph) continue;
+    const vGlyph = variant.glyph;
+    if (vGlyph.locked) {
+      lockedSkippedCount++;
+      continue;
+    }
+    if (!vGlyph.contours || vGlyph.contours.length === 0) {
+      if (isPixelOnlyGlyph(vGlyph)) pixelSkippedCount++;
+      continue;
+    }
+
+    processedGlyphsCount++;
+
+    const res = optimizeContoursRedundantNodes(vGlyph.contours, {
+      level: options?.level || 'normal',
+      preserveSharpCorners: true,
+      maxBboxDeviation: options?.maxBboxDeviation ?? 1.5,
+      ...options,
+    });
+
+    totalOriginal += res.originalNodeCount;
+    totalOptimized += res.optimizedNodeCount;
+
+    if (res.changed && res.reducedCount > 0) {
+      optimizedGlyphsCount++;
+      hasIvsUpdates = true;
+      updatedIvs[ivsKey] = {
+        ...variant,
+        glyph: {
+          ...vGlyph,
+          contours: res.contours,
+          lsb: computeLsbFromContours(res.contours, vGlyph.lsb ?? 0),
+          modified: true,
+        },
+        updatedAt: Date.now(),
+      };
+      const baseChar = vGlyph.char || String.fromCodePoint(variant.baseUnicode);
+      details.push({
+        unicode: variant.baseUnicode,
+        char: `${baseChar} (IVS)`,
+        originalNodes: res.originalNodeCount,
+        optimizedNodes: res.optimizedNodeCount,
+        reduced: res.reducedCount,
+      });
+    }
+  }
+
   const totalReduced = Math.max(0, totalOriginal - totalOptimized);
   const reductionPercentage =
     totalOriginal > 0 ? Math.round((totalReduced / totalOriginal) * 100) : 0;
@@ -100,6 +162,7 @@ export function batchOptimizeProjectNodes(
     updatedProject: {
       ...project,
       glyphs: updatedGlyphs,
+      ...(hasIvsUpdates ? { ivsVariants: updatedIvs } : {}),
       updatedAt: Date.now(),
     },
     processedGlyphsCount,

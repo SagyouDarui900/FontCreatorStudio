@@ -1,7 +1,6 @@
-import { FontProject, GlyphData, PathContour, Point } from '../../types';
+import { FontProject, GlyphData, PathContour, parseIvsVariantKey } from '../../types';
 import {
   getContoursBoundingBox,
-  sampleContourPoints,
   analyzeGlyphStrokeWidths,
   analyzeGlyphExtrema,
 } from '../pathUtils';
@@ -14,7 +13,7 @@ import {
 import { findContourIntersections } from './intersectionResolver';
 import { analyzeGlyphContourDensity } from './densityAnalyzer';
 import { resolveBaselineY, DEFAULT_UPM } from '../font/constants';
-import { resolveGlyphContoursForTools } from '../glyphCompletion';
+import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../glyphCompletion';
 
 export const DEFAULT_BASELINE_Y = 800;
 const DEFAULT_MAX_NODES_PER_CONTOUR = 90;
@@ -99,10 +98,55 @@ export function checkFontQuality(
   const maxNodesGlyph = options.maxNodesPerGlyph ?? DEFAULT_MAX_NODES_PER_GLYPH;
   const checkDuplicates = options.checkDuplicates ?? true;
   const checkIntersections = options.checkIntersections ?? true;
+  const includeIvs = options.includeIvs ?? true;
 
   const glyphs = (Object.values(project.glyphs || {}) as GlyphData[]).filter(
     (g) => g && typeof g.unicode === 'number'
   );
+
+  interface CheckTarget {
+    glyph: GlyphData;
+    unicode: number;
+    ivsKey?: string;
+    rawChar: string;
+    char: string;
+    glyphName: string;
+    idSuffix: string;
+  }
+
+  const checkTargets: CheckTarget[] = glyphs.map((g) => {
+    const rawChar = g.char || (g.unicode ? String.fromCodePoint(g.unicode) : '');
+    return {
+      glyph: g,
+      unicode: g.unicode,
+      rawChar,
+      char: rawChar,
+      glyphName: g.name || `uni${g.unicode.toString(16).toUpperCase()}`,
+      idSuffix: `${g.unicode}`,
+    };
+  });
+
+  if (includeIvs && project.ivsVariants) {
+    for (const [ivsKey, variant] of Object.entries(project.ivsVariants)) {
+      if (!variant?.glyph) continue;
+      const vGlyph = variant.glyph;
+      const parsed = parseIvsVariantKey(ivsKey);
+      const unicode = parsed?.baseUnicode ?? variant.baseUnicode ?? vGlyph.unicode;
+      if (typeof unicode !== 'number' || !Number.isFinite(unicode)) continue;
+      const rawChar = vGlyph.char || String.fromCodePoint(unicode);
+      const selCode = parsed?.selectorCode ?? variant.selectorCode;
+      const selHex = typeof selCode === 'number' ? selCode.toString(16).toUpperCase() : ivsKey;
+      checkTargets.push({
+        glyph: vGlyph,
+        unicode,
+        ivsKey,
+        rawChar,
+        char: `${rawChar} (IVS)`,
+        glyphName: vGlyph.name || `uni${unicode.toString(16).toUpperCase()}_${selHex}`,
+        idSuffix: `ivs-${ivsKey}`,
+      });
+    }
+  }
 
   const issues: QualityIssue[] = [];
 
@@ -174,94 +218,97 @@ export function checkFontQuality(
     });
   }
 
-  // ================= 各グリフの詳細検査 =================
-  glyphs.forEach((g) => {
-    const unicode = g.unicode;
-    const char = g.char || (unicode ? String.fromCodePoint(unicode) : '');
-    const glyphName = g.name || `uni${unicode.toString(16).toUpperCase()}`;
+  // ================= 各グリフ（基底 + IVS異体字）の詳細検査 =================
+  checkTargets.forEach((target) => {
+    const { glyph: g, unicode, ivsKey, rawChar, char, glyphName, idSuffix } = target;
+    const isPixelOnly = isPixelOnlyGlyph(g);
     const contours = resolveGlyphContours(g, project);
 
     // 空グリフは未制作状態（プロジェクト診断で管理）のため品質検査の幾何異常からは除外
-    // pixelData のみのグリフは resolveGlyphContours で輪郭へ変換済みのため、
-    // ここに到達した時点で contours が空の場合は塗りつぶしのない空グリフである。
     if (contours.length === 0) {
       return;
     }
 
-    // 孤立ノード (1頂点のみの輪郭)
-    const isolatedCount = contours.filter((c) => c.nodes && c.nodes.length === 1).length;
-    if (isolatedCount > 0) {
-      issues.push({
-        id: `iso-${unicode}`,
-        unicode,
-        char,
-        glyphName,
-        type: 'isolated_node',
-        severity: 'warning',
-        title: '孤立ノード（単一頂点）を検出',
-        description: `輪郭パスの中に頂点が1つだけの孤立要素が ${isolatedCount} 箇所あります。閉じた面として描画されず、フォント規格違反の原因となります。`,
-        recommendation: '「自動修正」をクリックして無効な孤立ノードを除去してください。',
-        canAutoFix: true,
-        autoFixType: 'remove_isolated',
-      });
-    }
-
-    // ================= 2. 過剰なノード数チェック (Excessive Nodes) =================
-    let totalNodes = 0;
-    let maxContourNodes = 0;
-
-    contours.forEach((c) => {
-      const count = c.nodes ? c.nodes.length : 0;
-      totalNodes += count;
-      if (count > maxContourNodes) {
-        maxContourNodes = count;
-      }
-    });
-
-    if (totalNodes > maxNodesGlyph || maxContourNodes > maxNodesContour) {
-      const isSevere = totalNodes > maxNodesGlyph * 1.8 || maxContourNodes > maxNodesContour * 1.8;
-      const densityAnalysis = analyzeGlyphContourDensity(contours, unicode, char);
-      issues.push({
-        id: `nodes-${unicode}`,
-        unicode,
-        char,
-        glyphName,
-        type: 'excessive_nodes',
-        severity: isSevere ? 'error' : 'warning',
-        title: isSevere ? 'ノード数が極度に過剰' : 'ノード数が過剰',
-        description: `総ノード数が ${totalNodes} 個（推奨: ${maxNodesGlyph}個以下）、単一輪郭の最大ノード数が ${maxContourNodes} 個（推奨: ${maxNodesContour}個以下）です。手書きストロークの微小な頂点密集によりフォント容量が肥大化し、表示レンダリングが遅くなる原因になります。`,
-        recommendation: '「ヒートマップ診断」で過密箇所を確認してクリック単純化するか、「自動修正」で形状を保護したまま最適化してください。',
-        details: {
-          nodeCount: totalNodes,
-          maxContourNodes,
-          densityAnalysis,
-        },
-        canAutoFix: true,
-        autoFixType: 'simplify_nodes',
-      });
-    }
-
-    // ================= 3. パスの交差チェック (Path Intersections) =================
-    if (checkIntersections && contours.length > 0) {
-      const intersectionPts = findContourIntersections(contours);
-      if (intersectionPts.length > 0) {
+    // ベクター専用幾何チェック（ピクセル専用グリフは矩形階段変換による誤検知を抑止）
+    if (!isPixelOnly) {
+      // 孤立ノード (1頂点のみの輪郭)
+      const isolatedCount = contours.filter((c) => c.nodes && c.nodes.length === 1).length;
+      if (isolatedCount > 0) {
         issues.push({
-          id: `intersect-${unicode}`,
+          id: `iso-${idSuffix}`,
           unicode,
+          ...(ivsKey ? { ivsKey } : {}),
           char,
           glyphName,
-          type: 'path_intersection',
+          type: 'isolated_node',
           severity: 'warning',
-          title: '一筆書き交差・ストローク重なり（白抜きリスク）',
-          description: `輪郭の線分同士が交差している箇所が ${intersectionPts.length} 箇所あります。一筆書きのループや画線の交差部分は、描画環境やフォント出力時に重なりが白抜け（中抜き）する原因となります。「白抜き解消」を実行すると、形状を維持したまま交差・重なりをブーリアン結合して白抜きを防止できます。`,
-          recommendation: '「自動修正」を実行すると、一筆書きの自己交差や重なり部分を自動結合して白抜きを防止します。',
+          title: '孤立ノード（単一頂点）を検出',
+          description: `輪郭パスの中に頂点が1つだけの孤立要素が ${isolatedCount} 箇所あります。閉じた面として描画されず、フォント規格違反の原因となります。`,
+          recommendation: '「自動修正」をクリックして無効な孤立ノードを除去してください。',
+          canAutoFix: true,
+          autoFixType: 'remove_isolated',
+        });
+      }
+
+      // ================= 2. 過剰なノード数チェック (Excessive Nodes) =================
+      let totalNodes = 0;
+      let maxContourNodes = 0;
+
+      contours.forEach((c) => {
+        const count = c.nodes ? c.nodes.length : 0;
+        totalNodes += count;
+        if (count > maxContourNodes) {
+          maxContourNodes = count;
+        }
+      });
+
+      if (totalNodes > maxNodesGlyph || maxContourNodes > maxNodesContour) {
+        const isSevere = totalNodes > maxNodesGlyph * 1.8 || maxContourNodes > maxNodesContour * 1.8;
+        const densityAnalysis = analyzeGlyphContourDensity(contours, unicode, char);
+        issues.push({
+          id: `nodes-${idSuffix}`,
+          unicode,
+          ...(ivsKey ? { ivsKey } : {}),
+          char,
+          glyphName,
+          type: 'excessive_nodes',
+          severity: isSevere ? 'error' : 'warning',
+          title: isSevere ? 'ノード数が極度に過剰' : 'ノード数が過剰',
+          description: `総ノード数が ${totalNodes} 個（推奨: ${maxNodesGlyph}個以下）、単一輪郭の最大ノード数が ${maxContourNodes} 個（推奨: ${maxNodesContour}個以下）です。手書きストロークの微小な頂点密集によりフォント容量が肥大化し、表示レンダリングが遅くなる原因になります。`,
+          recommendation: '「ヒートマップ診断」で過密箇所を確認してクリック単純化するか、「自動修正」で形状を保護したまま最適化してください。',
           details: {
-            intersectionCount: intersectionPts.length,
-            intersectionPoints: intersectionPts,
+            nodeCount: totalNodes,
+            maxContourNodes,
+            densityAnalysis,
           },
           canAutoFix: true,
-          autoFixType: 'merge_intersection',
+          autoFixType: 'simplify_nodes',
         });
+      }
+
+      // ================= 3. パスの交差チェック (Path Intersections) =================
+      if (checkIntersections && contours.length > 0) {
+        const intersectionPts = findContourIntersections(contours);
+        if (intersectionPts.length > 0) {
+          issues.push({
+            id: `intersect-${idSuffix}`,
+            unicode,
+            ...(ivsKey ? { ivsKey } : {}),
+            char,
+            glyphName,
+            type: 'path_intersection',
+            severity: 'warning',
+            title: '一筆書き交差・ストローク重なり（白抜きリスク）',
+            description: `輪郭の線分同士が交差している箇所が ${intersectionPts.length} 箇所あります。一筆書きのループや画線の交差部分は、描画環境やフォント出力時に重なりが白抜け（中抜き）する原因となります。「白抜き解消」を実行すると、形状を維持したまま交差・重なりをブーリアン結合して白抜きを防止できます。`,
+            recommendation: '「自動修正」を実行すると、一筆書きの自己交差や重なり部分を自動結合して白抜きを防止します。',
+            details: {
+              intersectionCount: intersectionPts.length,
+              intersectionPoints: intersectionPts,
+            },
+            canAutoFix: true,
+            autoFixType: 'merge_intersection',
+          });
+        }
       }
     }
 
@@ -269,7 +316,7 @@ export function checkFontQuality(
     const bbox = getContoursBoundingBox(contours);
     if (bbox.width > 0 && bbox.height > 0) {
       const isAscii = unicode >= 0x0020 && unicode <= 0x007e;
-      const isDescenderChar = LATIN_DESCENDERS.has(char);
+      const isDescenderChar = LATIN_DESCENDERS.has(rawChar);
       const isSmallKana = SMALL_KANA_CODES.has(unicode);
       const isExcludedFloat = EXCLUDED_BASELINE_FLOAT_CODES.has(unicode);
       const isFullwidth =
@@ -277,11 +324,11 @@ export function checkFontQuality(
         (unicode >= 0x3040 && unicode <= 0x30ff) ||
         (unicode >= 0x3400 && unicode <= 0x4dbf);
 
-      // 上端のはみ出し (仮想ボディ上限 Y=0 を大きく超える)
       if (bbox.minY < -px(40)) {
         issues.push({
-          id: `bound-top-${unicode}`,
+          id: `bound-top-${idSuffix}`,
           unicode,
+          ...(ivsKey ? { ivsKey } : {}),
           char,
           glyphName,
           type: 'baseline_deviation',
@@ -295,16 +342,16 @@ export function checkFontQuality(
             deviationPx: Math.round(-bbox.minY),
             deviationType: 'overflow_top',
           },
-          canAutoFix: true,
+          canAutoFix: !isPixelOnly,
           autoFixType: 'align_baseline',
         });
       }
 
-      // 下端のはみ出し (em-box 下限 Y=UPM を超える)
       if (bbox.maxY > px(1030)) {
         issues.push({
-          id: `bound-btm-${unicode}`,
+          id: `bound-btm-${idSuffix}`,
           unicode,
+          ...(ivsKey ? { ivsKey } : {}),
           char,
           glyphName,
           type: 'baseline_deviation',
@@ -318,18 +365,17 @@ export function checkFontQuality(
             deviationPx: Math.round(bbox.maxY - upm),
             deviationType: 'overflow_bottom',
           },
-          canAutoFix: true,
+          canAutoFix: !isPixelOnly,
           autoFixType: 'align_baseline',
         });
       }
 
-      // 和文漢字・かな（小書き・約物・記号除く）のベースライン浮遊または沈み
       if (isFullwidth && !isSmallKana && !isExcludedFloat && bbox.height > px(120)) {
-        // 和文の標準下端目安: 760 ~ 850 (UPM 1000 の場合)
         if (bbox.maxY < px(680)) {
           issues.push({
-            id: `base-float-${unicode}`,
+            id: `base-float-${idSuffix}`,
             unicode,
+            ...(ivsKey ? { ivsKey } : {}),
             char,
             glyphName,
             type: 'baseline_deviation',
@@ -343,13 +389,14 @@ export function checkFontQuality(
               deviationPx: Math.round(baselineY - bbox.maxY),
               deviationType: 'floating',
             },
-            canAutoFix: true,
+            canAutoFix: !isPixelOnly,
             autoFixType: 'align_baseline',
           });
         } else if (bbox.maxY > px(920)) {
           issues.push({
-            id: `base-drop-${unicode}`,
+            id: `base-drop-${idSuffix}`,
             unicode,
+            ...(ivsKey ? { ivsKey } : {}),
             char,
             glyphName,
             type: 'baseline_deviation',
@@ -363,20 +410,19 @@ export function checkFontQuality(
               deviationPx: Math.round(bbox.maxY - baselineY),
               deviationType: 'dropped',
             },
-            canAutoFix: true,
+            canAutoFix: !isPixelOnly,
             autoFixType: 'align_baseline',
           });
         }
       }
 
-      // 欧文アルファベットのベースライン検査
-      if (isAscii && char.match(/[a-zA-Z0-9]/)) {
+      if (isAscii && rawChar.match(/[a-zA-Z0-9]/)) {
         if (isDescenderChar) {
-          // ディセンダ付き文字 (g, p, yなど) は baselineY より下に来るのが正常
           if (bbox.maxY < px(760)) {
             issues.push({
-              id: `base-desc-float-${unicode}`,
+              id: `base-desc-float-${idSuffix}`,
               unicode,
+              ...(ivsKey ? { ivsKey } : {}),
               char,
               glyphName,
               type: 'baseline_deviation',
@@ -394,11 +440,11 @@ export function checkFontQuality(
             });
           }
         } else {
-          // ディセンダを持たない文字 (A-Z, b, d, f, h, k, l, etc.)
           if (bbox.maxY < px(680)) {
             issues.push({
-              id: `base-latin-float-${unicode}`,
+              id: `base-latin-float-${idSuffix}`,
               unicode,
+              ...(ivsKey ? { ivsKey } : {}),
               char,
               glyphName,
               type: 'baseline_deviation',
@@ -412,13 +458,14 @@ export function checkFontQuality(
                 deviationPx: Math.round(baselineY - bbox.maxY),
                 deviationType: 'floating',
               },
-              canAutoFix: true,
+              canAutoFix: !isPixelOnly,
               autoFixType: 'align_baseline',
             });
           } else if (bbox.maxY > px(870)) {
             issues.push({
-              id: `base-latin-drop-${unicode}`,
+              id: `base-latin-drop-${idSuffix}`,
               unicode,
+              ...(ivsKey ? { ivsKey } : {}),
               char,
               glyphName,
               type: 'baseline_deviation',
@@ -432,78 +479,82 @@ export function checkFontQuality(
                 deviationPx: Math.round(bbox.maxY - baselineY),
                 deviationType: 'dropped',
               },
-              canAutoFix: true,
+              canAutoFix: !isPixelOnly,
               autoFixType: 'align_baseline',
             });
           }
         }
       }
 
-      // ================= 5. 線幅の偏り・かすれ・潰れチェック (Uneven Stroke Widths) =================
-      const strokeAnalysis = analyzeGlyphStrokeWidths(contours);
-      if (strokeAnalysis.sampleCount >= 4) {
-        if (strokeAnalysis.isExcessivelyThin || strokeAnalysis.isExcessivelyThick || strokeAnalysis.hasInconsistency) {
-          let title = 'ストローク線幅の不均一';
-          let desc = `線幅の測定値: 最小 ${strokeAnalysis.minWidth}px / 最大 ${strokeAnalysis.maxWidth}px (中央値 ${strokeAnalysis.medianWidth}px)。`;
-          let severity: QualitySeverity = 'info';
+      if (!isPixelOnly) {
+        // ================= 5. 線幅の偏り・かすれ・潰れチェック (Uneven Stroke Widths) =================
+        const strokeAnalysis = analyzeGlyphStrokeWidths(contours);
+        if (strokeAnalysis.sampleCount >= 4) {
+          if (strokeAnalysis.isExcessivelyThin || strokeAnalysis.isExcessivelyThick || strokeAnalysis.hasInconsistency) {
+            let title = 'ストローク線幅の不均一';
+            let desc = `線幅の測定値: 最小 ${strokeAnalysis.minWidth}px / 最大 ${strokeAnalysis.maxWidth}px (中央値 ${strokeAnalysis.medianWidth}px)。`;
+            let severity: QualitySeverity = 'info';
 
-          if (strokeAnalysis.isExcessivelyThin) {
-            title = '線幅のかすれ（細線）を検出';
-            desc = `文字「${char}」の最小線幅が ${strokeAnalysis.minWidth}px です（中央値: ${strokeAnalysis.medianWidth}px）。印刷や画面表示時にかすれや線の欠落が発生します。`;
-            severity = 'warning';
-          } else if (strokeAnalysis.isExcessivelyThick) {
-            title = '線幅の太まり（線の潰れ）を検出';
-            desc = `文字「${char}」の最大線幅が ${strokeAnalysis.maxWidth}px です（中央値: ${strokeAnalysis.medianWidth}px）。交差部や画数の密集部が黒く潰れます。`;
-            severity = 'warning';
-          } else {
-            desc += '文字内での線の太さの差が大きく、線幅が不均一です。';
+            if (strokeAnalysis.isExcessivelyThin) {
+              title = '線幅のかすれ（細線）を検出';
+              desc = `文字「${char}」の最小線幅が ${strokeAnalysis.minWidth}px です（中央値: ${strokeAnalysis.medianWidth}px）。印刷や画面表示時にかすれや線の欠落が発生します。`;
+              severity = 'warning';
+            } else if (strokeAnalysis.isExcessivelyThick) {
+              title = '線幅の太まり（線の潰れ）を検出';
+              desc = `文字「${char}」の最大線幅が ${strokeAnalysis.maxWidth}px です（中央値: ${strokeAnalysis.medianWidth}px）。交差部や画数の密集部が黒く潰れます。`;
+              severity = 'warning';
+            } else {
+              desc += '文字内での線の太さの差が大きく、線幅が不均一です。';
+            }
+
+            issues.push({
+              id: `stroke-${idSuffix}`,
+              unicode,
+              ...(ivsKey ? { ivsKey } : {}),
+              char,
+              glyphName,
+              type: 'uneven_stroke',
+              severity,
+              title,
+              description: desc,
+              recommendation: '「ストローク均一化」を実行して、細い箇所の補強と太い箇所の線幅調整を行います。',
+              details: {
+                minStrokeWidth: strokeAnalysis.minWidth,
+                maxStrokeWidth: strokeAnalysis.maxWidth,
+                medianStrokeWidth: strokeAnalysis.medianWidth,
+                avgStrokeWidth: strokeAnalysis.avgWidth,
+                stdDevStrokeWidth: strokeAnalysis.stdDev,
+                thinPoints: strokeAnalysis.thinPoints,
+                thickPoints: strokeAnalysis.thickPoints,
+              },
+              canAutoFix: true,
+              autoFixType: 'equalize_strokes',
+            });
           }
+        }
 
+        // 6. ベジェ曲線の極点（Extrema）チェック
+        const extremaAnalysis = analyzeGlyphExtrema(contours, 6);
+        if (extremaAnalysis.missingExtremaCount > 0) {
           issues.push({
-            id: `stroke-${unicode}`,
+            id: `extrema-${idSuffix}`,
             unicode,
+            ...(ivsKey ? { ivsKey } : {}),
             char,
             glyphName,
-            type: 'uneven_stroke',
-            severity,
-            title,
-            description: desc,
-            recommendation: '「ストローク均一化」を実行して、細い箇所の補強と太い箇所の線幅調整を行います。',
+            type: 'missing_extrema',
+            severity: 'info',
+            title: 'ベジェ曲線の極点ノード不足',
+            description: `輪郭のベジェ曲線上に、水平または垂直の極点（曲線の最外端・方向転換点）となるノードが ${extremaAnalysis.missingExtremaCount} 箇所不足しています。極点にノードを配置することで、TrueType/OpenType規格に準拠し、フォント出力時のヒンティング精度やラスタライズ表示が数学的に最適化されます。`,
+            recommendation: '「極点最適化」を実行して、ベジェ曲線の形状を保ったまま極点へノードを自動配置・軸整列します。',
             details: {
-              minStrokeWidth: strokeAnalysis.minWidth,
-              maxStrokeWidth: strokeAnalysis.maxWidth,
-              medianStrokeWidth: strokeAnalysis.medianWidth,
-              avgStrokeWidth: strokeAnalysis.avgWidth,
-              stdDevStrokeWidth: strokeAnalysis.stdDev,
-              thinPoints: strokeAnalysis.thinPoints,
-              thickPoints: strokeAnalysis.thickPoints,
+              missingExtremaCount: extremaAnalysis.missingExtremaCount,
+              extremaPoints: extremaAnalysis.extremaPoints.map((p) => ({ x: p.x, y: p.y })),
             },
             canAutoFix: true,
-            autoFixType: 'equalize_strokes',
+            autoFixType: 'optimize_extrema',
           });
         }
-      }
-
-      // 6. ベジェ曲線の極点（Extrema）チェック
-      const extremaAnalysis = analyzeGlyphExtrema(contours, 6);
-      if (extremaAnalysis.missingExtremaCount > 0) {
-        issues.push({
-          id: `extrema-${unicode}`,
-          unicode,
-          char,
-          glyphName,
-          type: 'missing_extrema',
-          severity: 'info',
-          title: 'ベジェ曲線の極点ノード不足',
-          description: `輪郭のベジェ曲線上に、水平または垂直の極点（曲線の最外端・方向転換点）となるノードが ${extremaAnalysis.missingExtremaCount} 箇所不足しています。極点にノードを配置することで、TrueType/OpenType規格に準拠し、フォント出力時のヒンティング精度やラスタライズ表示が数学的に最適化されます。`,
-          recommendation: '「極点最適化」を実行して、ベジェ曲線の形状を保ったまま極点へノードを自動配置・軸整列します。',
-          details: {
-            missingExtremaCount: extremaAnalysis.missingExtremaCount,
-            extremaPoints: extremaAnalysis.extremaPoints.map((p) => ({ x: p.x, y: p.y })),
-          },
-          canAutoFix: true,
-          autoFixType: 'optimize_extrema',
-        });
       }
     }
   });
@@ -538,7 +589,7 @@ export function checkFontQuality(
   });
 
   // 品質スコア計算 (100点満点)
-  const totalGlyphsChecked = glyphs.length;
+  const totalGlyphsChecked = checkTargets.length;
   let score = 100;
   if (totalGlyphsChecked > 0) {
     const penalty = (errorCount * 12 + warningCount * 4 + infoCount * 1) / Math.max(1, totalGlyphsChecked * 0.4);

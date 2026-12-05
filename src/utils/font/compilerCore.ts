@@ -643,8 +643,14 @@ export function compileFont(
     { targetUnicode: 0xfe30, sourceUnicode: 0x2025, action: 'rotate90' }, // 二点リーダー ‥ -> ︰
   ];
 
-  // List of vertical substitution pairs: { srcUnicode, targetUnicode, srcIndex?, vertIndex? }
-  const vertSubstPairs: { srcUnicode: number; targetUnicode: number; srcIndex?: number; vertIndex?: number }[] = [];
+  // List of vertical substitution pairs: { srcUnicode, targetUnicode, action?, srcIndex?, vertIndex? }
+  const vertSubstPairs: {
+    srcUnicode: number;
+    targetUnicode: number;
+    action?: 'rotate90' | 'shiftTopRight';
+    srcIndex?: number;
+    vertIndex?: number;
+  }[] = [];
 
   // A derivation stays enabled unless the user explicitly turned that
   // exact source:vert pair off in the OpenType settings. The previous
@@ -666,7 +672,11 @@ export function compileFont(
       verticalWritingEnabled && !disabledVerticalSubstitutions.has(substitutionKey);
 
     if (project.glyphs[deriv.sourceUnicode] && substitutionEnabled) {
-      vertSubstPairs.push({ srcUnicode: deriv.sourceUnicode, targetUnicode: deriv.targetUnicode });
+      vertSubstPairs.push({
+        srcUnicode: deriv.sourceUnicode,
+        targetUnicode: deriv.targetUnicode,
+        action: deriv.action,
+      });
     }
 
     if (
@@ -1920,10 +1930,15 @@ export function compileFont(
     // unscaled padding the vertical position would sit one (scale-1)
     // share of the padding away from the intended margin.
     const scaledPadding = Math.round(padding * exportScaleFactor);
+    const processedVpalGlyphIndices = new Set<number>();
+    const vpalBySourceUnicode = new Map<number, VpalGlyphMetric>();
+
     for (const v of vpalItems) {
       if (!v.enabled) continue;
+      vpalBySourceUnicode.set(v.unicode, v);
       const glyphIndex = glyphIndexByUnicode.get(v.unicode);
       if (typeof glyphIndex !== 'number') continue;
+      processedVpalGlyphIndices.add(glyphIndex);
       const baseVertAdv =
         vertAdvanceOverrideByGlyphIndex.get(glyphIndex) ??
         vertAdvanceOverrideByUnicode.get(v.unicode) ??
@@ -1945,6 +1960,68 @@ export function compileFont(
       }
       if (yAdvance !== 0 || yPlacement !== 0) {
         vpalEntries.push({ glyphIndex, yPlacement, yAdvance });
+      }
+    }
+
+    const pushDerivedVerticalVpal = (
+      targetIdx: number,
+      sourceMetric: VpalGlyphMetric,
+      preserveSourceAdvance: boolean
+    ) => {
+      if (processedVpalGlyphIndices.has(targetIdx)) return;
+      processedVpalGlyphIndices.add(targetIdx);
+      const targetUnicode = glyphUnicodeByIndex.get(targetIdx);
+      const baseVertAdv =
+        vertAdvanceOverrideByGlyphIndex.get(targetIdx) ??
+        (targetUnicode !== undefined ? vertAdvanceOverrideByUnicode.get(targetUnicode) : undefined) ??
+        defaultVertAdvance;
+      const glyph = font.glyphs.get(targetIdx);
+      let bbox: { y1: number; y2: number } | null = null;
+      if (glyph.path && glyph.path.commands && glyph.path.commands.length > 0) {
+        try {
+          const b = glyph.getBoundingBox();
+          if (Number.isFinite(b.y1) && Number.isFinite(b.y2)) {
+            bbox = { y1: b.y1, y2: b.y2 };
+          }
+        } catch {
+          bbox = null;
+        }
+      }
+      const targetAdv = preserveSourceAdvance || !bbox
+        ? Math.max(100, Math.min(baseVertAdv, Math.round(sourceMetric.proportionalAdvance)))
+        : Math.max(
+            100,
+            Math.min(baseVertAdv, Math.round(Math.max(0, bbox.y2 - bbox.y1) + scaledPadding * 2))
+          );
+      const yAdvance = targetAdv - baseVertAdv;
+      const yPlacement = bbox ? Math.round(vertOriginY - Math.round(bbox.y2) - scaledPadding) : 0;
+      if (yAdvance !== 0 || yPlacement !== 0) {
+        vpalEntries.push({ glyphIndex: targetIdx, yPlacement, yAdvance });
+      }
+    };
+
+    for (const sub of featureConfig?.verticalWriting?.substitutions || []) {
+      if (!sub.enabled) continue;
+      const sourceMetric = vpalBySourceUnicode.get(sub.sourceUnicode);
+      if (!sourceMetric) continue;
+      const variantIdx = vertVariantGlyphIndexBySubId.get(sub.id);
+      if (typeof variantIdx === 'number') {
+        pushDerivedVerticalVpal(variantIdx, sourceMetric, true);
+      }
+      if (sub.sourceUnicode !== sub.vertUnicode) {
+        const targetIdx = glyphIndexByUnicode.get(sub.vertUnicode);
+        if (typeof targetIdx === 'number') {
+          pushDerivedVerticalVpal(targetIdx, sourceMetric, false);
+        }
+      }
+    }
+
+    for (const pair of vertSubstPairs) {
+      const sourceMetric = vpalBySourceUnicode.get(pair.srcUnicode);
+      if (!sourceMetric) continue;
+      const targetIdx = pair.vertIndex ?? glyphIndexByUnicode.get(pair.targetUnicode);
+      if (typeof targetIdx === 'number') {
+        pushDerivedVerticalVpal(targetIdx, sourceMetric, pair.action === 'shiftTopRight');
       }
     }
   }

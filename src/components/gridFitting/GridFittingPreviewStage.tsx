@@ -12,6 +12,7 @@ interface GridFittingPreviewStageProps {
   isLight: boolean;
   activeTab: GridFittingTab;
   selectedUnicode: number;
+  selectedIvsKey?: string | null;
   selectedPpem: number;
   upm: number;
   metadata?: CanvasMetricsMetadataInput;
@@ -34,6 +35,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
   isLight,
   activeTab,
   selectedUnicode,
+  selectedIvsKey = null,
   selectedPpem,
   upm,
   metadata,
@@ -80,6 +82,11 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
           <span className="truncate">
             「{currentGlyph.char}」 (U+{selectedUnicode.toString(16).toUpperCase()}) — {selectedPpem}px
           </span>
+          {selectedIvsKey && (
+            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 shrink-0">
+              IVS異体字
+            </span>
+          )}
           {isPixelOnly && (
             <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/15 text-sky-600 dark:text-sky-300 border border-sky-500/30 shrink-0">
               ドット文字
@@ -204,9 +211,9 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
 
           <div className="flex items-center justify-between text-[11px] text-stone-500">
             <span className="flex items-center space-x-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-cyan-500 inline-block" />
+              <span className="w-2.5 h-2.5 rounded-xs bg-cyan-500 inline-block" />
               <span>縦</span>
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block ml-2" />
+              <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block ml-2" />
               <span>横</span>
             </span>
             <span className="font-mono text-[10px]">UPM: {upm}</span>

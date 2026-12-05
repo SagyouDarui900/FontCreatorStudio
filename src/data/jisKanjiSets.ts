@@ -1,5 +1,7 @@
 import { JIS_LEVEL_1_KANJI } from "./jisLevel1";
 import { JIS_LEVEL_2_KANJI } from "./jisLevel2";
+import { JIS_LEVEL_3_KANJI } from "./jisLevel3";
+import { JIS_LEVEL_4_KANJI } from "./jisLevel4";
 import { GlyphData } from "../types";
 import { isGlyphCompleted } from "../utils/glyphCompletion";
 
@@ -229,11 +231,19 @@ export const JIS_1_KANJI_SET: Set<string> = new Set(JIS_LEVEL_1_KANJI);
 // JIS第2水準 (3,390字) Set
 export const JIS_2_KANJI_SET: Set<string> = new Set(JIS_LEVEL_2_KANJI);
 
+// JIS第3水準 (1,259字) Set
+export const JIS_3_KANJI_SET: Set<string> = new Set(JIS_LEVEL_3_KANJI);
+
+// JIS第4水準 (2,436字) Set
+export const JIS_4_KANJI_SET: Set<string> = new Set(JIS_LEVEL_4_KANJI);
+
 // 常用漢字 Set
 export const JOUYOU_KANJI_SET: Set<string> = new Set(JOUYOU_KANJI_2136);
 
+export type JisStandardId = "jouyou" | "jis1" | "jis2" | "jis3" | "jis4";
+
 export interface StandardProgressItem {
-  id: "jouyou" | "jis1" | "jis2";
+  id: JisStandardId;
   name: string;
   nameEn: string;
   total: number;
@@ -246,9 +256,40 @@ export interface FontProgressSummary {
   jouyou: StandardProgressItem;
   jis1: StandardProgressItem;
   jis2: StandardProgressItem;
+  jis3: StandardProgressItem;
+  jis4: StandardProgressItem;
   totalStandardChars: number;
   totalCompletedStandardChars: number;
   totalStandardPercent: number;
+}
+
+function summarizeStandardSet(
+  id: JisStandardId,
+  name: string,
+  nameEn: string,
+  chars: string[],
+  completedCharSet: Set<string>
+): StandardProgressItem {
+  let completed = 0;
+  const missingChars: string[] = [];
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    if (completedCharSet.has(ch)) {
+      completed++;
+    } else {
+      missingChars.push(ch);
+    }
+  }
+  const total = chars.length;
+  return {
+    id,
+    name,
+    nameEn,
+    total,
+    completed,
+    percent: total > 0 ? Math.round((completed / total) * 100) : 0,
+    missingChars,
+  };
 }
 
 /**
@@ -268,7 +309,8 @@ export function calculateJisProgress(
     if (isGlyphCompleted(g)) {
       if (g.char) {
         completedCharSet.add(g.char);
-      } else if (g.unicode) {
+      }
+      if (typeof g.unicode === "number" && g.unicode > 0) {
         try {
           completedCharSet.add(String.fromCodePoint(g.unicode));
         } catch {
@@ -278,75 +320,50 @@ export function calculateJisProgress(
     }
   });
 
-  // 1. 常用漢字 (2,136字)
-  let jouyouCompleted = 0;
-  const jouyouMissing: string[] = [];
-  JOUYOU_KANJI_2136.forEach((ch) => {
-    if (completedCharSet.has(ch)) {
-      jouyouCompleted++;
-    } else {
-      jouyouMissing.push(ch);
-    }
-  });
+  const jouyouItem = summarizeStandardSet(
+    "jouyou",
+    "常用漢字",
+    "Joyo Kanji (2,136)",
+    JOUYOU_KANJI_2136,
+    completedCharSet
+  );
+  const jis1Item = summarizeStandardSet(
+    "jis1",
+    "JIS第1水準",
+    "JIS Level 1 (2,965)",
+    JIS_LEVEL_1_KANJI,
+    completedCharSet
+  );
+  const jis2Item = summarizeStandardSet(
+    "jis2",
+    "JIS第2水準",
+    "JIS Level 2 (3,390)",
+    JIS_LEVEL_2_KANJI,
+    completedCharSet
+  );
+  const jis3Item = summarizeStandardSet(
+    "jis3",
+    "JIS第3水準",
+    "JIS Level 3 (1,259)",
+    JIS_LEVEL_3_KANJI,
+    completedCharSet
+  );
+  const jis4Item = summarizeStandardSet(
+    "jis4",
+    "JIS第4水準",
+    "JIS Level 4 (2,436)",
+    JIS_LEVEL_4_KANJI,
+    completedCharSet
+  );
 
-  // 2. JIS第1水準 (2,965字)
-  let jis1Completed = 0;
-  const jis1Missing: string[] = [];
-  JIS_LEVEL_1_KANJI.forEach((ch) => {
-    if (completedCharSet.has(ch)) {
-      jis1Completed++;
-    } else {
-      jis1Missing.push(ch);
-    }
-  });
-
-  // 3. JIS第2水準 (3,390字)
-  let jis2Completed = 0;
-  const jis2Missing: string[] = [];
-  JIS_LEVEL_2_KANJI.forEach((ch) => {
-    if (completedCharSet.has(ch)) {
-      jis2Completed++;
-    } else {
-      jis2Missing.push(ch);
-    }
-  });
-
-  const jouyouTotal = JOUYOU_KANJI_2136.length;
-  const jis1Total = JIS_LEVEL_1_KANJI.length;
-  const jis2Total = JIS_LEVEL_2_KANJI.length;
-
-  const jouyouItem: StandardProgressItem = {
-    id: "jouyou",
-    name: "常用漢字",
-    nameEn: "Joyo Kanji (2,136)",
-    total: jouyouTotal,
-    completed: jouyouCompleted,
-    percent: jouyouTotal > 0 ? Math.round((jouyouCompleted / jouyouTotal) * 100) : 0,
-    missingChars: jouyouMissing,
-  };
-
-  const jis1Item: StandardProgressItem = {
-    id: "jis1",
-    name: "JIS第1水準",
-    nameEn: "JIS Level 1 (2,965)",
-    total: jis1Total,
-    completed: jis1Completed,
-    percent: jis1Total > 0 ? Math.round((jis1Completed / jis1Total) * 100) : 0,
-    missingChars: jis1Missing,
-  };
-
-  const jis2Item: StandardProgressItem = {
-    id: "jis2",
-    name: "JIS第2水準",
-    nameEn: "JIS Level 2 (3,390)",
-    total: jis2Total,
-    completed: jis2Completed,
-    percent: jis2Total > 0 ? Math.round((jis2Completed / jis2Total) * 100) : 0,
-    missingChars: jis2Missing,
-  };
-
-  const totalStandardChars = jouyouTotal + jis1Total + jis2Total;
-  const totalCompletedStandardChars = jouyouCompleted + jis1Completed + jis2Completed;
+  const totalStandardChars =
+    jouyouItem.total + jis1Item.total + jis2Item.total + jis3Item.total + jis4Item.total;
+  const totalCompletedStandardChars =
+    jouyouItem.completed +
+    jis1Item.completed +
+    jis2Item.completed +
+    jis3Item.completed +
+    jis4Item.completed;
   const totalStandardPercent =
     totalStandardChars > 0 ? Math.round((totalCompletedStandardChars / totalStandardChars) * 100) : 0;
 
@@ -354,40 +371,111 @@ export function calculateJisProgress(
     jouyou: jouyouItem,
     jis1: jis1Item,
     jis2: jis2Item,
+    jis3: jis3Item,
+    jis4: jis4Item,
     totalStandardChars,
     totalCompletedStandardChars,
     totalStandardPercent,
   };
 }
 
-/**
- * JIS 区点コード（Ku-Ten）算出ユーティリティ
- * 例: 第1水準の先頭「亜」 -> 区: 16, 点: 01 (16-01)
- */
-export function getJisKuTenCode(char: string): { ku: number; ten: number; kuTenStr: string; level: 1 | 2 | null } | null {
-  const jis1Index = JIS_LEVEL_1_KANJI.indexOf(char);
-  if (jis1Index !== -1) {
-    const ku = 16 + Math.floor(jis1Index / 94);
-    const ten = 1 + (jis1Index % 94);
-    return {
+export interface JisKuTenInfo {
+  ku: number;
+  ten: number;
+  kuTenStr: string;
+  level: 1 | 2 | null;
+}
+
+export interface JisStandardInfo {
+  level: 1 | 2 | 3 | 4;
+  label: string;
+  indexInLevel: number;
+  kuTenStr?: string;
+}
+
+let cachedKuTenMap: Map<string, JisKuTenInfo> | null = null;
+let cachedStandardMap: Map<string, JisStandardInfo> | null = null;
+
+function getKuTenMap(): Map<string, JisKuTenInfo> {
+  if (cachedKuTenMap) return cachedKuTenMap;
+  const map = new Map<string, JisKuTenInfo>();
+  JIS_LEVEL_1_KANJI.forEach((ch, idx) => {
+    const ku = 16 + Math.floor(idx / 94);
+    const ten = 1 + (idx % 94);
+    map.set(ch, {
       ku,
       ten,
       kuTenStr: `${ku}-${ten.toString().padStart(2, "0")}`,
       level: 1,
-    };
-  }
-
-  const jis2Index = JIS_LEVEL_2_KANJI.indexOf(char);
-  if (jis2Index !== -1) {
-    const ku = 48 + Math.floor(jis2Index / 94);
-    const ten = 1 + (jis2Index % 94);
-    return {
+    });
+  });
+  JIS_LEVEL_2_KANJI.forEach((ch, idx) => {
+    const ku = 48 + Math.floor(idx / 94);
+    const ten = 1 + (idx % 94);
+    map.set(ch, {
       ku,
       ten,
       kuTenStr: `${ku}-${ten.toString().padStart(2, "0")}`,
       level: 2,
-    };
-  }
+    });
+  });
+  cachedKuTenMap = map;
+  return map;
+}
 
-  return null;
+function getStandardMap(): Map<string, JisStandardInfo> {
+  if (cachedStandardMap) return cachedStandardMap;
+  const map = new Map<string, JisStandardInfo>();
+  const kuTen = getKuTenMap();
+  JIS_LEVEL_1_KANJI.forEach((ch, idx) => {
+    map.set(ch, {
+      level: 1,
+      label: "JIS第1水準",
+      indexInLevel: idx,
+      kuTenStr: kuTen.get(ch)?.kuTenStr,
+    });
+  });
+  JIS_LEVEL_2_KANJI.forEach((ch, idx) => {
+    map.set(ch, {
+      level: 2,
+      label: "JIS第2水準",
+      indexInLevel: idx,
+      kuTenStr: kuTen.get(ch)?.kuTenStr,
+    });
+  });
+  JIS_LEVEL_3_KANJI.forEach((ch, idx) => {
+    if (!map.has(ch)) {
+      map.set(ch, {
+        level: 3,
+        label: "JIS第3水準",
+        indexInLevel: idx,
+      });
+    }
+  });
+  JIS_LEVEL_4_KANJI.forEach((ch, idx) => {
+    if (!map.has(ch)) {
+      map.set(ch, {
+        level: 4,
+        label: "JIS第4水準",
+        indexInLevel: idx,
+      });
+    }
+  });
+  cachedStandardMap = map;
+  return map;
+}
+
+/**
+ * JIS 区点コード（Ku-Ten）算出ユーティリティ
+ * 例: 第1水準の先頭「亜」 -> 区: 16, 点: 01 (16-01)
+ */
+export function getJisKuTenCode(char: string): JisKuTenInfo | null {
+  return getKuTenMap().get(char) ?? null;
+}
+
+/**
+ * JIS第1〜第4水準の収録情報（O(1)参照）
+ */
+export function getJisStandardInfo(char: string): JisStandardInfo | null {
+  return getStandardMap().get(char) ?? null;
 }

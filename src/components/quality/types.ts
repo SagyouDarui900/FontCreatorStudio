@@ -9,17 +9,18 @@ export interface FontQualityModalProps {
   project: FontProject;
   setProject: React.Dispatch<React.SetStateAction<FontProject>>;
   onSelectGlyph?: (unicode: number) => void;
+  onSelectIvsVariant?: (ivsKey: string | null) => void;
   theme: ThemeMode;
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   commitHistory?: (targetUnicode?: number) => void;
-  commitBatchHistory?: (targetUnicodes: number[]) => void;
+  commitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
   commitAtomicBatch?: (
     targetUnicodes: number[],
     targetIvsKeys?: string[],
     options?: { includeProject?: boolean; label?: string }
   ) => void;
   onMetricsChanged?: (reason?: 'palt' | 'kerning' | 'advanceWidth') => void;
-  onCompareGlyph?: (unicode: number, compareWithUnicode: number) => void;
+  onCompareGlyph?: (unicode: number, compareWithUnicode: number, ivsKey?: string) => void;
 }
 
 export type TabFilter = 'all' | QualityIssueType;

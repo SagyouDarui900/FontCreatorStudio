@@ -70,6 +70,7 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
     commitVerticalMetricHistory,
     updateVerticalMetricField,
     toggleVertSub,
+    updateVertSubParams,
     handleAutoDetectVerticalGlyphs,
     toggleLigature,
     handleAddCustomLigature,
@@ -220,6 +221,7 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
           onCommitHistory={commitVerticalMetricHistory}
           onUpdateVerticalMetricField={updateVerticalMetricField}
           onToggleVertSub={toggleVertSub}
+          onUpdateVertSubParams={updateVertSubParams}
         />
       )}
 
@@ -292,6 +294,8 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
           previewText={previewText}
           previewWritingMode={previewWritingMode}
           previewUsePalt={previewUsePalt}
+          metricsStaleNotice={metricsStaleNotice}
+          onJumpToPalt={() => setActiveTab('palt')}
           themeClasses={themeClasses}
           theme={resolvedTheme}
           onChangePreviewText={setPreviewText}

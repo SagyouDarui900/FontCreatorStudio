@@ -104,8 +104,9 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     persistedState?.includePixelGlyphs ?? false
   );
 
-  // Allow previewing specific glyph
+  // Allow previewing specific glyph or IVS variant
   const [previewUnicode, setPreviewUnicode] = useState<number>(selectedUnicode);
+  const [previewIvsKey, setPreviewIvsKey] = useState<string | null>(null);
 
   // Fullscreen mode state
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -156,6 +157,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     }
     if (!wasOpenRef.current || lastSelectedUnicodeRef.current !== selectedUnicode) {
       setPreviewUnicode(selectedUnicode);
+      setPreviewIvsKey(null);
       lastSelectedUnicodeRef.current = selectedUnicode;
     }
     if (!wasOpenRef.current || lastSyncedUpmRef.current !== upm) {
@@ -264,8 +266,19 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   const lockedTargetCount =
     targetGlyphs.length - unlockedTargetGlyphs.length + (targetIvsEntries.length - unlockedTargetIvs.length);
 
-  // Preview sample glyph
+  // Preview sample glyph (supports IVS variant preview when selected)
+  const previewIvsVariant = useMemo(
+    () => (previewIvsKey && project.ivsVariants?.[previewIvsKey]) || null,
+    [previewIvsKey, project.ivsVariants]
+  );
+
   const previewGlyph = useMemo(() => {
+    if (
+      previewIvsVariant?.glyph &&
+      resolveGlyphContoursForTools(previewIvsVariant.glyph, project.metadata, project.pixelFontSettings).length > 0
+    ) {
+      return previewIvsVariant.glyph;
+    }
     const explicit = project.glyphs[previewUnicode];
     if (
       explicit &&
@@ -278,7 +291,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     }
     const currentInTarget = targetGlyphs.find((g) => g.unicode === previewUnicode);
     return currentInTarget || targetGlyphs[0];
-  }, [targetGlyphs, project, previewUnicode, selectedUnicode]);
+  }, [previewIvsVariant, targetGlyphs, project, previewUnicode, selectedUnicode]);
 
   const resolvedPreviewOrigContours = useMemo(() => {
     return resolveGlyphContoursForTools(previewGlyph, project.metadata, project.pixelFontSettings);
@@ -310,10 +323,11 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       normalizeWinding,
       protectSmallKanaOrNarrow,
       proportionalProtect,
-      unicode: previewGlyph?.unicode,
+      unicode: previewIvsVariant?.baseUnicode ?? previewGlyph?.unicode,
     });
   }, [
     resolvedPreviewOrigContours,
+    previewIvsVariant?.baseUnicode,
     previewGlyph?.unicode,
     previewGlyph?.advanceWidth,
     halfUpm,
@@ -556,7 +570,13 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
                 setScope={setScope}
                 targetGlyphsCount={targetGlyphs.length + targetIvsEntries.length}
                 targetGlyphs={targetGlyphs}
-                onSelectPreviewGlyph={(g) => setPreviewUnicode(g.unicode)}
+                targetIvsEntries={targetIvsEntries}
+                previewIvsKey={previewIvsKey}
+                onSelectPreviewGlyph={(g) => {
+                  setPreviewIvsKey(null);
+                  setPreviewUnicode(g.unicode);
+                }}
+                onSelectPreviewIvs={(ivsKey) => setPreviewIvsKey(ivsKey)}
               />
             </div>
 
@@ -568,7 +588,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
                 unitsPerEm={upm}
                 scope={scope}
                 setScope={setScope}
-                targetGlyphsCount={targetGlyphs.length}
+                targetGlyphsCount={targetGlyphs.length + targetIvsEntries.length}
                 previewChar={previewGlyph?.char || 'あ'}
                 sizePreset={sizePreset}
                 setSizePreset={setSizePreset}

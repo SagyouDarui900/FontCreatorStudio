@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { FontProject, GlyphData, IvsGlyphVariant, PathContour, ToolMode } from '../types';
+import { FontProject, GlyphData, IvsGlyphVariant, PathContour, ToolMode, parseIvsVariantKey } from '../types';
 import { useUndoRedo } from '../hooks/useUndoRedo';
 import { useGlyphActions } from '../hooks/useGlyphActions';
 import {
@@ -215,11 +215,12 @@ export function ProjectProvider({
         return;
       }
       const variant = projectRef.current.ivsVariants?.[ivsKey];
-      if (!variant) {
+      const baseUnicode = variant?.baseUnicode ?? parseIvsVariantKey(ivsKey)?.baseUnicode;
+      if (!baseUnicode) {
         setActiveIvsKey(null);
         return;
       }
-      setSelectedUnicode(variant.baseUnicode);
+      setSelectedUnicode(baseUnicode);
       setActiveIvsKey(ivsKey);
     },
     [projectRef]

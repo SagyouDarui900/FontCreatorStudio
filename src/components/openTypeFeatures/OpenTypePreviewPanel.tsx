@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Info } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Info } from 'lucide-react';
 import { FontProject } from '../../types';
 import { compileFont, stripInvalidPixelData, validateFontProject } from '../../utils/font';
 import { ThemeClasses, type ThemeMode } from '../../utils/theme';
@@ -11,6 +11,8 @@ interface OpenTypePreviewPanelProps {
   previewText: string;
   previewWritingMode: 'vertical-rl' | 'horizontal-tb';
   previewUsePalt: boolean;
+  metricsStaleNotice?: boolean;
+  onJumpToPalt?: () => void;
   themeClasses: ThemeClasses;
   theme?: ThemeMode;
   onChangePreviewText: (text: string) => void;
@@ -18,12 +20,29 @@ interface OpenTypePreviewPanelProps {
   onTogglePreviewPalt: () => void;
 }
 
+const PREVIEW_SAMPLE_PRESETS: { label: string; text: string }[] = [
+  {
+    label: '標準縦組・合字',
+    text: '「こんにちは、世界！」ーフォントテスト。\noffice & flight & staff',
+  },
+  {
+    label: '約物・小書き',
+    text: '「……『本当っ？』——あぁっ、ちょっと待って！」（テスト）',
+  },
+  {
+    label: '欧文合字',
+    text: 'ffi ffl fi fl ff st\noffice difficult offline first cast',
+  },
+];
+
 export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
   project,
   exportScaleFactor,
   previewText,
   previewWritingMode,
   previewUsePalt,
+  metricsStaleNotice = false,
+  onJumpToPalt,
   themeClasses,
   theme = 'light',
   onChangePreviewText,
@@ -32,9 +51,27 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
 }) => {
   const [compiledFontFamily, setCompiledFontFamily] = useState<string | null>(null);
   const [compileError, setCompileError] = useState<string | null>(null);
+  const [compileWarnings, setCompileWarnings] = useState<string[]>([]);
   const activeFontFaceRef = useRef<FontFace | null>(null);
   const activeBlobUrlRef = useRef<string | null>(null);
   const versionRef = useRef(0);
+
+  const ivsSampleText = useMemo(() => {
+    const entries = Object.values(project.ivsVariants || {}).slice(0, 6);
+    if (entries.length === 0) return '';
+    return entries
+      .map((v) => {
+        try {
+          const base = String.fromCodePoint(v.baseUnicode);
+          const ivs = `${base}${String.fromCodePoint(v.selectorCode)}`;
+          return `${base}/${ivs}`;
+        } catch {
+          return '';
+        }
+      })
+      .filter(Boolean)
+      .join(' ');
+  }, [project.ivsVariants]);
 
   useEffect(() => {
     const version = ++versionRef.current;
@@ -71,7 +108,7 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
             : isPixel
               ? 1.0
               : 1.35;
-        const { blobUrl } = compileFont(cleaned, {
+        const { blobUrl, warnings } = compileFont(cleaned, {
           scaleFactor: resolvedScaleFactor,
           balanceSideBearings: !isPixel,
           mergeOverlaps: !isPixel,
@@ -94,6 +131,7 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
               activeFontFaceRef.current = loaded;
               activeBlobUrlRef.current = blobUrl;
               setCompiledFontFamily(faceName);
+              setCompileWarnings(warnings || []);
               setCompileError(null);
             })
             .catch(() => {
@@ -108,6 +146,7 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
           cleanupFont();
           activeBlobUrlRef.current = blobUrl;
           setCompiledFontFamily(null);
+          setCompileWarnings(warnings || []);
           setCompileError(null);
         }
       } catch (err) {
@@ -115,6 +154,7 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
           setCompileError(
             err instanceof Error ? err.message : 'プレビュー用フォントの生成に失敗しました。'
           );
+          setCompileWarnings([]);
         }
       }
     }, 120);
@@ -126,9 +166,28 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
     };
   }, [project, exportScaleFactor]);
 
-  const featureSettings = previewUsePalt
-    ? '"vert" 1, "vrt2" 1, "liga" 1, "dlig" 1, "rlig" 1, "palt" 1, "pkna" 1, "vpal" 1'
-    : '"vert" 1, "vrt2" 1, "liga" 1, "dlig" 1, "rlig" 1';
+  const otConfig = project.openTypeFeatures;
+  const otGlobalEnabled = otConfig?.enabled !== false;
+  const vertEnabled =
+    otGlobalEnabled &&
+    (otConfig?.verticalWriting?.enabled ?? true) &&
+    previewWritingMode === 'vertical-rl';
+  const hasLigType = (type: 'liga' | 'dlig' | 'rlig') =>
+    otGlobalEnabled &&
+    (otConfig?.ligatures ? otConfig.ligatures.some((l) => l.enabled && l.type === type) : true);
+  const paltEnabled =
+    otGlobalEnabled && previewUsePalt && (otConfig?.palt?.enabled ?? true);
+
+  const featureSettings = [
+    `"vert" ${vertEnabled ? 1 : 0}`,
+    `"vrt2" ${vertEnabled ? 1 : 0}`,
+    `"liga" ${hasLigType('liga') ? 1 : 0}`,
+    `"dlig" ${hasLigType('dlig') ? 1 : 0}`,
+    `"rlig" ${hasLigType('rlig') ? 1 : 0}`,
+    `"palt" ${paltEnabled ? 1 : 0}`,
+    `"pkna" ${paltEnabled ? 1 : 0}`,
+    `"vpal" ${paltEnabled ? 1 : 0}`,
+  ].join(', ');
 
   return (
     <div className="space-y-4">
@@ -147,17 +206,19 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
+              type="button"
               onClick={onTogglePreviewPalt}
               className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
-                previewUsePalt
+                paltEnabled
                   ? themeClasses.accentBtn
                   : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted}`
               }`}
             >
-              ツメ組 (palt/vpal): {previewUsePalt ? 'ON' : 'OFF'}
+              ツメ組 (palt/vpal): {paltEnabled ? 'ON' : otGlobalEnabled && otConfig?.palt?.enabled === false ? '設定OFF' : 'OFF'}
             </button>
 
             <button
+              type="button"
               onClick={onToggleWritingMode}
               className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.accentText} ${themeClasses.activeToolHover}`}
             >
@@ -168,13 +229,63 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
           </div>
         </div>
 
+        {!otGlobalEnabled && (
+          <ModalAlert
+            tone="warning"
+            title="OpenType 機能全体が「無効」になっています"
+            theme={theme}
+          >
+            右上の「有効 / 無効」ボタンを ON にすると、vert・合字・palt/vpal テーブルが出力・プレビューに適用されます。
+          </ModalAlert>
+        )}
+
+        {metricsStaleNotice && (
+          <div className="p-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>輪郭・メトリクス変更後のため、palt/vpal ツメ量の再算出をおすすめします。</span>
+            </div>
+            {onJumpToPalt && (
+              <button
+                type="button"
+                onClick={onJumpToPalt}
+                className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-bold hover:bg-amber-700 cursor-pointer shrink-0"
+              >
+                palt再算出タブへ
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
           {/* Input Control */}
           <div className="lg:col-span-4 flex flex-col justify-between gap-2.5">
-            <div className="space-y-1 flex-1 flex flex-col">
+            <div className="space-y-1.5 flex-1 flex flex-col">
               <label className={`text-xs font-bold ${themeClasses.textMuted}`}>
                 検証用テストテキスト入力:
               </label>
+              <div className="flex flex-wrap gap-1">
+                {PREVIEW_SAMPLE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => onChangePreviewText(preset.text)}
+                    className={`px-2 py-0.5 rounded-md border text-[10px] font-bold cursor-pointer transition-colors ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+                {ivsSampleText && (
+                  <button
+                    type="button"
+                    onClick={() => onChangePreviewText(ivsSampleText)}
+                    className={`px-2 py-0.5 rounded-md border text-[10px] font-bold cursor-pointer transition-colors ${themeClasses.accentBadge}`}
+                    title="登録済みIVS異体字の比較文面を挿入"
+                  >
+                    IVS異体字
+                  </button>
+                )}
+              </div>
               <textarea
                 rows={5}
                 value={previewText}
@@ -218,6 +329,23 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
             )}
           </div>
         </div>
+
+        {compileWarnings.length > 0 && (
+          <ModalAlert
+            tone="warning"
+            title={`コンパイル時の確認事項 (${compileWarnings.length}件)`}
+            theme={theme}
+          >
+            <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+              {compileWarnings.slice(0, 4).map((w, idx) => (
+                <li key={idx}>{w}</li>
+              ))}
+              {compileWarnings.length > 4 && (
+                <li>ほか {compileWarnings.length - 4} 件（書き出し画面で全件確認できます）</li>
+              )}
+            </ul>
+          </ModalAlert>
+        )}
       </div>
     </div>
   );

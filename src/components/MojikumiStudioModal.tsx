@@ -298,6 +298,25 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
               <span>マス目</span>
             </button>
 
+            <button
+              type="button"
+              disabled={state.fontSource !== 'custom'}
+              aria-pressed={state.fontSource === 'custom' && state.highlightMissingGlyphs}
+              onClick={() => state.setHighlightMissingGlyphs((v) => !v)}
+              className={`flex items-center space-x-1 px-2 py-1 rounded-lg border text-xs transition-colors duration-150 disabled:opacity-45 cursor-pointer whitespace-nowrap ${
+                state.fontSource === 'custom' && state.highlightMissingGlyphs
+                  ? `${themeClasses.accentBadge} font-bold`
+                  : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
+              }`}
+              title={
+                state.fontSource === 'custom'
+                  ? '制作中フォントで未作字（システムフォント代替）の文字を青色で識別表示'
+                  : '「制作中」フォント選択時のみ有効'
+              }
+            >
+              <span>未作字表示</span>
+            </button>
+
             {/* L17: zoom must stay usable at mobile widths too. */}
             <div className="flex items-center space-x-1 text-xs">
               <button
@@ -471,6 +490,11 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
                   showGrid={state.showBodyGrid}
                   isVertical={state.isVertical}
                   useVert={state.isVertical && state.useVert}
+                  missingHighlightSet={
+                    state.fontSource === 'custom' && state.highlightMissingGlyphs
+                      ? state.drawnCharsSet
+                      : undefined
+                  }
                   zoom={state.zoom}
                   pageResetKey={`${state.selectedWorkId}:${state.layoutMode}`}
                 />
@@ -489,6 +513,11 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
                   lineFeedH={state.lineFeedH}
                   showGrid={state.showBodyGrid}
                   useVert={state.isVertical && state.useVert}
+                  missingHighlightSet={
+                    state.fontSource === 'custom' && state.highlightMissingGlyphs
+                      ? state.drawnCharsSet
+                      : undefined
+                  }
                   pageResetKey={`${state.selectedWorkId}:${state.layoutMode}`}
                 />
               )}
@@ -508,6 +537,11 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
                   isVertical={state.isVertical}
                   showGrid={state.showBodyGrid}
                   useVert={state.isVertical && state.useVert}
+                  missingHighlightSet={
+                    state.fontSource === 'custom' && state.highlightMissingGlyphs
+                      ? state.drawnCharsSet
+                      : undefined
+                  }
                   zoom={state.zoom}
                   pageResetKey={`${state.selectedWorkId}:${state.layoutMode}`}
                 />
@@ -527,6 +561,11 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
                   isVertical={state.isVertical}
                   showGrid={state.showBodyGrid}
                   useVert={state.isVertical && state.useVert}
+                  missingHighlightSet={
+                    state.fontSource === 'custom' && state.highlightMissingGlyphs
+                      ? state.drawnCharsSet
+                      : undefined
+                  }
                   pageResetKey={`${state.selectedWorkId}:${state.layoutMode}`}
                 />
               )}
@@ -543,6 +582,11 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
                   showGrid={state.showBodyGrid}
                   isVertical={state.isVertical}
                   useVert={state.isVertical && state.useVert}
+                  missingHighlightSet={
+                    state.fontSource === 'custom' && state.highlightMissingGlyphs
+                      ? state.drawnCharsSet
+                      : undefined
+                  }
                   isLight={isLight}
                   fontFamily={state.effectiveFontFamily}
                   zoom={state.zoom}

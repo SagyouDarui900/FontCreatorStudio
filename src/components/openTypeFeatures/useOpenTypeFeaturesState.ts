@@ -194,6 +194,51 @@ export function useOpenTypeFeaturesState({
     [config, updateFeatures]
   );
 
+  const updateVertSubParams = useCallback(
+    (
+      id: string,
+      patch: { xOffset?: number; yOffset?: number; vertAdvanceHeight?: number }
+    ) => {
+      const subs = config.verticalWriting.substitutions.map((s) => {
+        if (s.id !== id) return s;
+        return {
+          ...s,
+          ...(patch.xOffset !== undefined || 'xOffset' in patch
+            ? {
+                xOffset:
+                  typeof patch.xOffset === 'number' && Number.isFinite(patch.xOffset)
+                    ? Math.round(patch.xOffset)
+                    : undefined,
+              }
+            : {}),
+          ...(patch.yOffset !== undefined || 'yOffset' in patch
+            ? {
+                yOffset:
+                  typeof patch.yOffset === 'number' && Number.isFinite(patch.yOffset)
+                    ? Math.round(patch.yOffset)
+                    : undefined,
+              }
+            : {}),
+          ...(patch.vertAdvanceHeight !== undefined || 'vertAdvanceHeight' in patch
+            ? {
+                vertAdvanceHeight:
+                  typeof patch.vertAdvanceHeight === 'number' &&
+                  Number.isFinite(patch.vertAdvanceHeight) &&
+                  patch.vertAdvanceHeight > 0
+                    ? Math.round(patch.vertAdvanceHeight)
+                    : undefined,
+              }
+            : {}),
+        };
+      });
+      updateFeatures({
+        ...config,
+        verticalWriting: { ...config.verticalWriting, substitutions: subs },
+      });
+    },
+    [config, updateFeatures]
+  );
+
   const handleAutoDetectVerticalGlyphs = useCallback(() => {
     let count = 0;
 
@@ -416,6 +461,7 @@ export function useOpenTypeFeaturesState({
     commitVerticalMetricHistory,
     updateVerticalMetricField,
     toggleVertSub,
+    updateVertSubParams,
     handleAutoDetectVerticalGlyphs,
     toggleLigature,
     handleAddCustomLigature,

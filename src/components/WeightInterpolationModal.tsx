@@ -53,6 +53,7 @@ interface WeightInterpolationModalProps {
   ) => void;
   onMetricsChanged?: (reason: string) => void;
   onSelectGlyphForEdit?: (unicode: number) => void;
+  activeIvsKey?: string | null;
 }
 
 export type WeightPresetKey =
@@ -140,6 +141,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   onCommitAtomicBatch,
   onMetricsChanged,
   onSelectGlyphForEdit,
+  activeIvsKey,
 }) => {
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
@@ -170,7 +172,10 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     projectName: string;
   } | null>(null);
   const [previewUnicode, setPreviewUnicode] = useState<number>(selectedUnicode);
+  const [useProportionalSampleWidth, setUseProportionalSampleWidth] = useState<boolean>(false);
   const [masterSearchQuery, setMasterSearchQuery] = useState<string>('');
+  const [showAllMasterThumbs, setShowAllMasterThumbs] = useState<boolean>(false);
+  const [thumbAssignTarget, setThumbAssignTarget] = useState<'A' | 'B'>('B');
   const [includePixelGlyphs, setIncludePixelGlyphs] = useState<boolean>(true);
   const abortZipRef = useRef<boolean>(false);
 
@@ -194,6 +199,9 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     [project.glyphs, resolveGlyphContours]
   );
 
+  const nonEmptyGlyphsRef = useRef<GlyphData[]>(nonEmptyGlyphs);
+  nonEmptyGlyphsRef.current = nonEmptyGlyphs;
+
   // Master interpolation settings
   const [masterAUnicode, setMasterAUnicode] = useState<number>(selectedUnicode);
   const [masterBUnicode, setMasterBUnicode] = useState<number>(() => {
@@ -204,6 +212,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
 
   const wasOpenRef = React.useRef<boolean>(false);
   const lastSelectedUnicodeRef = React.useRef<number>(selectedUnicode);
+  const isPixelProject = Boolean(project.pixelFontSettings?.isPixelFontProject);
 
   useEffect(() => {
     if (!isOpen) {
@@ -212,17 +221,20 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       setPendingNewProject(null);
       return;
     }
-    setZipMergeOverlaps(!project.pixelFontSettings?.isPixelFontProject);
-    setZipBalanceSideBearings(!project.pixelFontSettings?.isPixelFontProject);
-    if (!wasOpenRef.current || lastSelectedUnicodeRef.current !== selectedUnicode) {
+    const justOpened = !wasOpenRef.current;
+    if (justOpened) {
+      setZipMergeOverlaps(!isPixelProject);
+      setZipBalanceSideBearings(!isPixelProject);
+    }
+    if (justOpened || lastSelectedUnicodeRef.current !== selectedUnicode) {
       setPreviewUnicode(selectedUnicode);
       setMasterAUnicode(selectedUnicode);
-      const other = nonEmptyGlyphs.find((g) => g.unicode !== selectedUnicode);
+      const other = nonEmptyGlyphsRef.current.find((g) => g.unicode !== selectedUnicode);
       setMasterBUnicode(other ? other.unicode : selectedUnicode);
       lastSelectedUnicodeRef.current = selectedUnicode;
       wasOpenRef.current = true;
     }
-  }, [isOpen, selectedUnicode, nonEmptyGlyphs, project.pixelFontSettings?.isPixelFontProject]);
+  }, [isOpen, selectedUnicode, isPixelProject]);
 
   const isTopModal = useIsTopModal();
 
@@ -254,6 +266,11 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   const selectedGlyph = useMemo(() => {
     return project.glyphs[selectedUnicode] || null;
   }, [project.glyphs, selectedUnicode]);
+
+  const activeIvsVariant = useMemo(
+    () => (activeIvsKey && project.ivsVariants?.[activeIvsKey]) || null,
+    [activeIvsKey, project.ivsVariants]
+  );
 
   // Current active preview glyph
   const currentGlyph = useMemo(() => {
@@ -367,23 +384,29 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     const chars = Array.from(previewSampleText);
     return chars.map((ch) => {
       const u = ch.codePointAt(0);
-      if (!u) return { char: ch, unicode: undefined, groups: [], hasGlyph: false };
+      if (!u) return { char: ch, unicode: undefined, groups: [], hasGlyph: false, advanceWidth: upm };
       const g = project.glyphs[u];
       const baseContours = resolveGlyphContours(g);
       if (!g || baseContours.length === 0) {
-        return { char: ch, unicode: u, groups: [], hasGlyph: false };
+        return { char: ch, unicode: u, groups: [], hasGlyph: false, advanceWidth: upm };
       }
       const adjusted =
         weightDelta === 0 ? baseContours : adjustContoursWeight(baseContours, scaledWeightDelta);
+      const baseAdv = g.advanceWidth && g.advanceWidth > 0 ? g.advanceWidth : upm;
+      const effectiveAdv =
+        adjustAdvanceWidth && weightDelta !== 0
+          ? Math.max(1, Math.round(baseAdv + scaledWeightDelta * 2))
+          : baseAdv;
       return {
         char: ch,
         unicode: u,
         groups: groupContoursForRendering(adjusted),
         viewBox: getSafeGlyphViewBox(adjusted, upm),
         hasGlyph: true,
+        advanceWidth: effectiveAdv,
       };
     });
-  }, [previewSampleText, project.glyphs, weightDelta, scaledWeightDelta, resolveGlyphContours, upm]);
+  }, [previewSampleText, project.glyphs, weightDelta, scaledWeightDelta, adjustAdvanceWidth, resolveGlyphContours, upm]);
 
   // Master interpolation contours
   const glyphA = project.glyphs[masterAUnicode];
@@ -855,16 +878,69 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     }
   };
 
-  // Apply Master Interpolation Result to Active Glyph
+  // Apply Master Interpolation Result to Active Glyph (or active IVS variant)
   const handleApplyMasterInterp = () => {
     if (masterInterpContours.length === 0 || masterAUnicode === masterBUnicode) return;
+
+    if (activeIvsKey && activeIvsVariant) {
+      if (activeIvsVariant.glyph.locked) {
+        onShowToast?.('選択中のIVS異体字はロック保護されているため上書きできません', 'warning');
+        return;
+      }
+      if (onCommitAtomicBatch) {
+        onCommitAtomicBatch([], [activeIvsKey], { label: 'master-interp-ivs' });
+      } else {
+        onCommitBatchHistory?.([], [activeIvsKey]);
+      }
+
+      const interpBbox = getContoursBoundingBox(masterInterpContours);
+      const computedLsb =
+        Number.isFinite(interpBbox.minX) && interpBbox.width > 0 ? Math.round(interpBbox.minX) : Math.round(upm * 0.05);
+      const advA = glyphA?.advanceWidth && glyphA.advanceWidth > 0 ? glyphA.advanceWidth : upm;
+      const advB = glyphB?.advanceWidth && glyphB.advanceWidth > 0 ? glyphB.advanceWidth : upm;
+      const interpAdvance = Math.max(1, Math.round(advA * (1 - interpFactor) + advB * interpFactor));
+      const now = Date.now();
+
+      setProject((prev) => {
+        const existing = prev.ivsVariants?.[activeIvsKey];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          ivsVariants: {
+            ...prev.ivsVariants,
+            [activeIvsKey]: {
+              ...existing,
+              glyph: {
+                ...existing.glyph,
+                contours: masterInterpContours,
+                advanceWidth: interpAdvance,
+                lsb: computedLsb,
+                pixelData: undefined,
+                vectorContoursBackup: undefined,
+                modified: true,
+              },
+              updatedAt: now,
+            },
+          },
+          updatedAt: now,
+        };
+      });
+
+      onMetricsChanged?.('palt');
+      onShowToast?.(
+        `補間結果（${Math.round(interpFactor * 100)}%）を「${activeIvsVariant.glyph.char || String.fromCodePoint(activeIvsVariant.baseUnicode)}(IVS)」に適用しました`,
+        'success'
+      );
+      onClose();
+      return;
+    }
 
     if (project.glyphs[selectedUnicode]?.locked) {
       onShowToast?.('選択中の文字はロック保護されているため上書きできません', 'warning');
       return;
     }
 
-    onCommitHistory?.();
+    onCommitHistory?.(selectedUnicode);
 
     const interpBbox = getContoursBoundingBox(masterInterpContours);
     const computedLsb =
@@ -954,7 +1030,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
                 {zipProgress.current}/{zipProgress.total} ({Math.round((zipProgress.current / zipProgress.total) * 100)}%)
               </span>
             </div>
-            <div className="w-full h-1.5 rounded-full bg-black/15 dark:bg-white/15 overflow-hidden">
+            <div className="w-full h-1.5 rounded-sm bg-black/15 dark:bg-white/15 overflow-hidden">
               <div
                 className="h-full bg-emerald-600"
                 style={{ width: `${Math.round((zipProgress.current / zipProgress.total) * 100)}%` }}
@@ -1013,9 +1089,13 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     </div>
   );
 
+  const masterTargetLabel = activeIvsVariant
+    ? `${activeIvsVariant.glyph.char || String.fromCodePoint(activeIvsVariant.baseUnicode)}(IVS)`
+    : selectedGlyph?.char || String.fromCodePoint(selectedUnicode);
+
   const masterFooter = (
     <ModalFooter
-      primaryLabel={`補間結果を「${selectedGlyph?.char || String.fromCodePoint(selectedUnicode)}」に適用`}
+      primaryLabel={`補間結果を「${masterTargetLabel}」に適用`}
       primaryIcon={<CheckCircle2 className="w-4 h-4 shrink-0" />}
       onPrimary={handleApplyMasterInterp}
       primaryDisabled={masterInterpContours.length === 0 || masterAUnicode === masterBUnicode}
@@ -1047,7 +1127,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
               id: 'family',
               label: 'ウェイトファミリー展開 (自動太さ補正)',
               shortLabel: 'ファミリー展開',
-              count: targetGlyphs.length,
+              count: targetGlyphs.length + targetIvsVariants.length,
             },
             {
               id: 'master',
@@ -1243,9 +1323,22 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
             <ModalSection
               title="文章プレビュー (ライブレンダリング)"
               badge={
-                <span className={`ml-auto text-[10px] font-mono shrink-0 ${themeClasses.textMuted}`}>
-                  文字をクリックで直接編集
-                </span>
+                <div className="ml-auto flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setUseProportionalSampleWidth((v) => !v)}
+                    className={`px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${
+                      useProportionalSampleWidth
+                        ? themeClasses.accentBadge
+                        : `${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textMuted}`
+                    }`}
+                  >
+                    {useProportionalSampleWidth ? '実送り幅表示' : '36px固定幅'}
+                  </button>
+                  <span className={`text-[10px] font-mono ${themeClasses.textMuted}`}>
+                    クリックで編集
+                  </span>
+                </div>
               }
               theme={theme}
               themeClasses={themeClasses}
@@ -1263,53 +1356,63 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
                 <div
                   className={`p-2.5 rounded-xl border flex items-center gap-1 overflow-x-auto min-h-[58px] ${themeClasses.cardBg} ${themeClasses.border}`}
                 >
-                  {sampleTextGlyphPaths.map((item, idx) => (
-                    <button
-                      key={`${item.char}-${idx}`}
-                      type="button"
-                      disabled={!item.unicode}
-                      onClick={() => {
-                        if (!item.unicode) return;
-                        if (onSelectGlyphForEdit) {
-                          onSelectGlyphForEdit(item.unicode);
-                        } else if (item.hasGlyph) {
-                          setPreviewUnicode(item.unicode);
+                  {sampleTextGlyphPaths.map((item, idx) => {
+                    const renderWidthPx = useProportionalSampleWidth
+                      ? Math.max(12, Math.round((item.advanceWidth / upm) * 36))
+                      : 36;
+                    return (
+                      <button
+                        key={`${item.char}-${idx}`}
+                        type="button"
+                        disabled={!item.unicode}
+                        onClick={() => {
+                          if (!item.unicode) return;
+                          if (onSelectGlyphForEdit) {
+                            onSelectGlyphForEdit(item.unicode);
+                          } else if (item.hasGlyph) {
+                            setPreviewUnicode(item.unicode);
+                          }
+                        }}
+                        title={
+                          item.unicode
+                            ? onSelectGlyphForEdit
+                              ? `「${item.char}」をエディタで直接編集`
+                              : `「${item.char}」をプレビュー`
+                            : undefined
                         }
-                      }}
-                      title={
-                        item.unicode
-                          ? onSelectGlyphForEdit
-                            ? `「${item.char}」をエディタで直接編集`
-                            : `「${item.char}」をプレビュー`
-                          : undefined
-                      }
-                      className={`shrink-0 flex flex-col items-center rounded-lg p-0.5 transition-colors cursor-pointer ${themeClasses.activeToolHover} disabled:cursor-default`}
-                    >
-                      {item.hasGlyph ? (
-                        <svg viewBox={item.viewBox} className="w-9 h-9 pointer-events-none">
-                          {item.groups.map((group) => (
-                            <path
-                              key={group.id}
-                              d={group.d}
-                              fill="currentColor"
-                              fillRule={group.fillRule}
-                            />
-                          ))}
-                        </svg>
-                      ) : (
-                        <div className={`w-9 h-9 flex items-center justify-center font-bold text-sm border border-dashed rounded ${themeClasses.border} opacity-40`}>
-                          {item.char}
-                        </div>
-                      )}
-                      <span className={`text-[8px] font-mono opacity-50`}>{item.char}</span>
-                    </button>
-                  ))}
+                        className={`shrink-0 flex flex-col items-center rounded-lg p-0.5 transition-colors cursor-pointer ${themeClasses.activeToolHover} disabled:cursor-default`}
+                      >
+                        {item.hasGlyph ? (
+                          <svg
+                            viewBox={item.viewBox}
+                            width={renderWidthPx}
+                            height={36}
+                            className="pointer-events-none"
+                          >
+                            {item.groups.map((group) => (
+                              <path
+                                key={group.id}
+                                d={group.d}
+                                fill="currentColor"
+                                fillRule={group.fillRule}
+                              />
+                            ))}
+                          </svg>
+                        ) : (
+                          <div className={`w-9 h-9 flex items-center justify-center font-bold text-sm border border-dashed rounded ${themeClasses.border} opacity-40`}>
+                            {item.char}
+                          </div>
+                        )}
+                        <span className={`text-[8px] font-mono opacity-50`}>{item.char}</span>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {/* L-05: each glyph is rendered at a fixed 36px width, so the
-                    on-screen spacing differs from the real advance width. */}
                 <p className={`text-[10.5px] leading-snug jp-wrap ${themeClasses.textMuted}`}>
-                  ※ 各文字を幅 36px で並べているため、表示上の間隔は実際の送り幅と異なります。
+                  {useProportionalSampleWidth
+                    ? '※ 各文字の送り幅 (advanceWidth) に比例した幅で並べています。'
+                    : '※ 各文字を幅 36px で並べているため、表示上の間隔は実際の送り幅と異なります。'}
                 </p>
               </div>
             </ModalSection>
@@ -1638,44 +1741,90 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
                           </select>
                         </div>
                       </div>
-                      {filteredList.length > 0 && (
-                        <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-                          {filteredList.slice(0, 12).map((g) => {
-                            const contours = resolveGlyphContours(g);
-                            const isA = g.unicode === masterAUnicode;
-                            const isB = g.unicode === masterBUnicode;
-                            return (
-                              <button
-                                key={`thumb-${g.unicode}`}
-                                type="button"
-                                onClick={() => {
-                                  if (isA) return;
-                                  setMasterBUnicode(g.unicode);
-                                }}
-                                title={`${g.char || `U+${g.unicode.toString(16).toUpperCase()}`} (${contours.length}輪郭) をマスター B に設定`}
-                                className={`w-8 h-8 rounded-lg border shrink-0 flex items-center justify-center cursor-pointer ${
-                                  isA
-                                    ? 'border-sky-500 bg-sky-500/15'
-                                    : isB
-                                      ? 'border-rose-500 bg-rose-500/15'
-                                      : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
-                                }`}
-                              >
-                                <svg viewBox={getSafeGlyphViewBox(contours, upm)} className="w-6 h-6 pointer-events-none">
-                                  {groupContoursForRendering(contours).map((grp) => (
-                                    <path
-                                      key={grp.id}
-                                      d={grp.d}
-                                      fill="currentColor"
-                                      fillRule={grp.fillRule}
-                                    />
-                                  ))}
-                                </svg>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
+                      {filteredList.length > 0 && (() => {
+                        const visibleThumbs = showAllMasterThumbs ? filteredList : filteredList.slice(0, 12);
+                        return (
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-2 text-[10px]">
+                              <div className="flex items-center gap-1">
+                                <span className={themeClasses.textMuted}>サムネ設定先:</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setThumbAssignTarget('A')}
+                                  className={`px-1.5 py-0.5 rounded border font-bold cursor-pointer ${
+                                    thumbAssignTarget === 'A'
+                                      ? 'border-sky-500 bg-sky-500/15 text-sky-600 dark:text-sky-300'
+                                      : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted}`
+                                  }`}
+                                >
+                                  マスター A
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setThumbAssignTarget('B')}
+                                  className={`px-1.5 py-0.5 rounded border font-bold cursor-pointer ${
+                                    thumbAssignTarget === 'B'
+                                      ? 'border-rose-500 bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                                      : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted}`
+                                  }`}
+                                >
+                                  マスター B
+                                </button>
+                              </div>
+                              {filteredList.length > 12 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setShowAllMasterThumbs((v) => !v)}
+                                  className={`font-bold underline cursor-pointer ${themeClasses.accentText}`}
+                                >
+                                  {showAllMasterThumbs ? '12件に絞る' : `すべて表示 (${filteredList.length})`}
+                                </button>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                              {visibleThumbs.map((g) => {
+                                const contours = resolveGlyphContours(g);
+                                const isA = g.unicode === masterAUnicode;
+                                const isB = g.unicode === masterBUnicode;
+                                return (
+                                  <button
+                                    key={`thumb-${g.unicode}`}
+                                    type="button"
+                                    onClick={() => {
+                                      if (thumbAssignTarget === 'A') {
+                                        if (isB) return;
+                                        setMasterAUnicode(g.unicode);
+                                      } else {
+                                        if (isA) return;
+                                        setMasterBUnicode(g.unicode);
+                                      }
+                                    }}
+                                    title={`${g.char || `U+${g.unicode.toString(16).toUpperCase()}`} (${contours.length}輪郭) をマスター ${thumbAssignTarget} に設定`}
+                                    className={`w-8 h-8 rounded-lg border shrink-0 flex items-center justify-center cursor-pointer ${
+                                      isA
+                                        ? 'border-sky-500 bg-sky-500/15'
+                                        : isB
+                                          ? 'border-rose-500 bg-rose-500/15'
+                                          : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
+                                    }`}
+                                  >
+                                    <svg viewBox={getSafeGlyphViewBox(contours, upm)} className="w-6 h-6 pointer-events-none">
+                                      {groupContoursForRendering(contours).map((grp) => (
+                                        <path
+                                          key={grp.id}
+                                          d={grp.d}
+                                          fill="currentColor"
+                                          fillRule={grp.fillRule}
+                                        />
+                                      ))}
+                                    </svg>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })()}
                       {mismatchedWithACount > 0 && (
                         <p className={`text-[10.5px] font-mono tabular-nums ${themeClasses.textMuted}`}>
                           ※ マスター A ({glyphAContours.length}輪郭) と輪郭数が異なる候補が全{nonEmptyGlyphs.length}字中 {mismatchedWithACount}字あります（不一致同士ではフォールバック切替になります）。

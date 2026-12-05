@@ -23,6 +23,7 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
     project,
     setProject,
     onSelectGlyph,
+    onSelectIvsVariant,
     theme,
     onShowToast,
     commitHistory,
@@ -42,6 +43,7 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
     project,
     setProject,
     onSelectGlyph,
+    onSelectIvsVariant,
     onClose,
     onShowToast,
     commitHistory,
@@ -423,9 +425,9 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
             onOpenHeatmap={(u) => setHeatmapModalUnicode(u)}
             onCompareGlyph={
               onCompareGlyph
-                ? (u, cmpU) => {
+                ? (u, cmpU, ivsKey) => {
                     onClose();
-                    onCompareGlyph(u, cmpU);
+                    onCompareGlyph(u, cmpU, ivsKey);
                   }
                 : undefined
             }

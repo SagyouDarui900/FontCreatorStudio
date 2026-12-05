@@ -413,7 +413,7 @@ describe('Medium-severity fixes verification', () => {
     expect(insertedGlyph.advanceWidth).toBe(2048);
     expect(insertedGlyph.lsb).toBe(102);
 
-    // Verify IvsVariantManagerModal requires 2-step delete confirmation and scales default lsb by UPM
+    // Verify IvsVariantManagerModal requires 2-step delete confirmation, commits undo batch, edits metadata, and compares with base
     const ivsProject = makeProject('p-ivs', {}, 2048);
     ivsProject.ivsVariants = {
       '8FBB_E0101': {
@@ -436,6 +436,8 @@ describe('Medium-severity fixes verification', () => {
     const setIvsProject: React.Dispatch<React.SetStateAction<FontProject>> = (updater) => {
       latestIvsProject = typeof updater === 'function' ? updater(latestIvsProject) : updater;
     };
+    const commitAtomicBatch = vi.fn();
+    const onCompareWithBase = vi.fn();
 
     act(() => {
       root.render(
@@ -451,10 +453,48 @@ describe('Medium-severity fixes verification', () => {
             onSelectGlyph={vi.fn()}
             onShowToast={vi.fn()}
             theme="dark"
+            commitAtomicBatch={commitAtomicBatch}
+            onCompareWithBase={onCompareWithBase}
           />
         </ModalProvider>
       );
     });
+
+    // Click "基底比較"
+    const compareBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('基底比較')
+    );
+    expect(compareBtn).toBeDefined();
+    act(() => {
+      compareBtn!.click();
+    });
+    expect(onCompareWithBase).toHaveBeenCalledWith(0x8fbb, '8FBB_E0101');
+
+    // Edit attribute (collection / note)
+    const editMetaBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('属性編集')
+    );
+    expect(editMetaBtn).toBeDefined();
+    act(() => {
+      editMetaBtn!.click();
+    });
+    const noteInput = container.querySelector('input[aria-label="IVSメモ"]') as HTMLInputElement;
+    expect(noteInput).not.toBeNull();
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(noteInput, '2点しんにょう');
+      noteInput.dispatchEvent(new Event('input', { bubbles: true }));
+      noteInput.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const saveMetaBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.trim() === '保存'
+    );
+    expect(saveMetaBtn).toBeDefined();
+    act(() => {
+      saveMetaBtn!.click();
+    });
+    expect(commitAtomicBatch).toHaveBeenCalledWith([], ['8FBB_E0101'], { label: 'IVS異体字情報更新' });
+    expect(latestIvsProject.ivsVariants?.['8FBB_E0101']?.note).toBe('2点しんにょう');
 
     const firstDeleteBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.trim() === '削除'
@@ -475,6 +515,7 @@ describe('Medium-severity fixes verification', () => {
     act(() => {
       confirmBtn!.click();
     });
+    expect(commitAtomicBatch).toHaveBeenCalledWith([], ['8FBB_E0101'], { label: 'IVS異体字削除' });
     expect(latestIvsProject.ivsVariants?.['8FBB_E0101']).toBeUndefined();
 
     act(() => {

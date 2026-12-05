@@ -11,6 +11,7 @@ import { FontProject, GlyphData } from '../types';
 import {
   KERNING_PRESET_GROUPS,
   batchAdjustSidebearings,
+  batchAdjustIvsSidebearings,
   SidebearingBatchOptions,
   SidebearingChangeDetail,
   calculateAutoKernOffset,
@@ -396,6 +397,83 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       effectiveKerningByCodePair.has(codePairKey(pairGlyphs.leftCode, pairGlyphs.rightCode))
   );
 
+  const openTypeEnabled = project.openTypeFeatures?.enabled !== false;
+
+  const customKerningAmountByCodePair = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!openTypeEnabled) return map;
+    for (const cp of project.openTypeFeatures?.customKerningPairs || []) {
+      if (cp.enabled && Number.isFinite(cp.amount)) {
+        map.set(codePairKey(cp.firstUnicode, cp.secondUnicode), cp.amount);
+      }
+    }
+    return map;
+  }, [openTypeEnabled, project.openTypeFeatures?.customKerningPairs]);
+
+  const registeredPairEntries = useMemo(() => {
+    const seenCodePairs = new Set<string>();
+    const list: Array<{
+      pairKey: string;
+      baseVal?: number;
+      effectiveVal: number;
+      isCustomOnly: boolean;
+      isOverriddenByCustom: boolean;
+    }> = [];
+
+    for (const [pairKey, rawVal] of Object.entries(kerningPairs)) {
+      const { left, right } = parseKerningPairKey(pairKey);
+      if (left !== null && right !== null) {
+        const cpKey = codePairKey(left, right);
+        seenCodePairs.add(cpKey);
+        const customVal = customKerningAmountByCodePair.get(cpKey);
+        const isOverriddenByCustom = customVal !== undefined && customVal !== rawVal;
+        list.push({
+          pairKey,
+          baseVal: rawVal,
+          effectiveVal: customVal !== undefined ? customVal : rawVal,
+          isCustomOnly: false,
+          isOverriddenByCustom,
+        });
+      } else {
+        list.push({
+          pairKey,
+          baseVal: rawVal,
+          effectiveVal: rawVal,
+          isCustomOnly: false,
+          isOverriddenByCustom: false,
+        });
+      }
+    }
+
+    if (openTypeEnabled) {
+      for (const cp of project.openTypeFeatures?.customKerningPairs || []) {
+        if (!cp.enabled || !Number.isFinite(cp.amount)) continue;
+        const cpKey = codePairKey(cp.firstUnicode, cp.secondUnicode);
+        if (seenCodePairs.has(cpKey)) continue;
+        seenCodePairs.add(cpKey);
+        const lc = safeCharFromCode(cp.firstUnicode);
+        const rc = safeCharFromCode(cp.secondUnicode);
+        if (!lc || !rc) continue;
+        list.push({
+          pairKey: formatKerningPairKey(lc, rc),
+          effectiveVal: cp.amount,
+          isCustomOnly: true,
+          isOverriddenByCustom: false,
+        });
+      }
+    }
+    return list;
+  }, [kerningPairs, openTypeEnabled, project.openTypeFeatures?.customKerningPairs, customKerningAmountByCodePair]);
+
+  const selectedPairEntry = useMemo(() => {
+    if (!pairGlyphs.leftCode || !pairGlyphs.rightCode) return undefined;
+    const targetCp = codePairKey(pairGlyphs.leftCode, pairGlyphs.rightCode);
+    return registeredPairEntries.find((entry) => {
+      const { left, right } = parseKerningPairKey(entry.pairKey);
+      return left !== null && right !== null && codePairKey(left, right) === targetCp;
+    });
+  }, [pairGlyphs.leftCode, pairGlyphs.rightCode, registeredPairEntries]);
+
   const canAdjustSelectedPair = Boolean(
     pairGlyphs.leftCode &&
       pairGlyphs.rightCode &&
@@ -415,6 +493,11 @@ export const KerningModal: React.FC<KerningModalProps> = ({
   const [sbTargetAdvance, setSbTargetAdvance] = useState<number>(upm);
   const [sbOffsetDelta, setSbOffsetDelta] = useState<number>(0);
   const [sbPreviewChar, setSbPreviewChar] = useState<string>('あ');
+  const [includeIvsInSidebearings, setIncludeIvsInSidebearings] = useState<boolean>(true);
+  const ivsVariantCount = useMemo(
+    () => Object.keys(project.ivsVariants || {}).length,
+    [project.ivsVariants]
+  );
 
   // Preview Glyph for Sidebearings (supports vector + pixel-only glyphs)
   const sbPreviewGlyph = useMemo(() => {
@@ -486,11 +569,10 @@ export const KerningModal: React.FC<KerningModalProps> = ({
   }, [pairGlyphs, upm, currentPairValue]);
 
   const filteredRegisteredPairs = useMemo(() => {
-    const entries = Object.entries(kerningPairs);
     const q = pairSearchQuery.trim().toLowerCase();
-    if (!q) return entries;
+    if (!q) return registeredPairEntries;
     const normalizedHex = q.replace(/^u\+/i, '');
-    return entries.filter(([pairKey]) => {
+    return registeredPairEntries.filter(({ pairKey }) => {
       const display = formatPairKeyDisplay(pairKey).toLowerCase();
       const { left, right } = parseKerningPairKey(pairKey);
       const leftHex = left ? left.toString(16).toLowerCase() : '';
@@ -502,7 +584,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
         rightHex.includes(normalizedHex)
       );
     });
-  }, [kerningPairs, pairSearchQuery]);
+  }, [registeredPairEntries, pairSearchQuery]);
 
   if (!isOpen) return null;
 
@@ -627,13 +709,15 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     notify(`ペア「${leftChar} ${rightChar}」(${safeVal}) を追加しました`, 'success');
   };
 
-  // Remove kerning pair
-  const handleRemovePair = (key: string) => {
+  // Remove kerning pair (or disable custom-only OpenType pair)
+  const handleRemovePair = (key: string, isCustomOnly?: boolean) => {
     const { left, right } = parseKerningPairKey(key);
     commitKerningHistory();
     updateProject((prev) => {
       const next = { ...(prev.kerning || {}) };
-      delete next[key];
+      if (!isCustomOnly) {
+        delete next[key];
+      }
       // Disable the matching custom pair, if one exists, so the removed
       // pair stops affecting the effective value (M23).
       const nextCustomPairs =
@@ -658,7 +742,12 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       };
     });
     onMetricsChanged?.('kerning');
-    notify(`ペア「${formatPairKeyDisplay(key)}」のカーニング設定を解除しました`, 'info');
+    notify(
+      isCustomOnly
+        ? `カスタムペア「${formatPairKeyDisplay(key)}」を無効化しました`
+        : `ペア「${formatPairKeyDisplay(key)}」のカーニング設定を解除しました`,
+      'info'
+    );
   };
 
   // Apply preset group
@@ -824,22 +913,38 @@ export const KerningModal: React.FC<KerningModalProps> = ({
 
   // Execute Batch Sidebearings
   const handleExecuteSidebearingBatch = () => {
-    const { updatedGlyphs, modifiedCount, lockedSkippedCount, changedDetails } =
-      batchAdjustSidebearings(project.glyphs, {
-        scope: sbScope,
-        mode: sbMode,
-        lsb: sbLsb,
-        rsb: sbRsb,
-        targetAdvance: sbTargetAdvance,
-        offsetDelta: sbOffsetDelta,
-        unitsPerEm: upm,
-        pixelOptions,
-      });
+    const batchOpts: SidebearingBatchOptions = {
+      scope: sbScope,
+      mode: sbMode,
+      lsb: sbLsb,
+      rsb: sbRsb,
+      targetAdvance: sbTargetAdvance,
+      offsetDelta: sbOffsetDelta,
+      unitsPerEm: upm,
+      pixelOptions,
+    };
 
-    if (modifiedCount === 0) {
-      if (lockedSkippedCount > 0) {
+    const { updatedGlyphs, modifiedCount, lockedSkippedCount, changedDetails } =
+      batchAdjustSidebearings(project.glyphs, batchOpts);
+
+    const ivsRes =
+      includeIvsInSidebearings && ivsVariantCount > 0
+        ? batchAdjustIvsSidebearings(project.ivsVariants, batchOpts)
+        : {
+            updatedIvsVariants: project.ivsVariants || {},
+            changedIvsKeys: [] as string[],
+            modifiedCount: 0,
+            lockedSkippedCount: 0,
+            changedDetails: [] as SidebearingChangeDetail[],
+          };
+
+    const totalModified = modifiedCount + ivsRes.modifiedCount;
+    const totalLockedSkipped = lockedSkippedCount + ivsRes.lockedSkippedCount;
+
+    if (totalModified === 0) {
+      if (totalLockedSkipped > 0) {
         notify(
-          `対象範囲の ${lockedSkippedCount} 文字はロック保護されているため変更されませんでした`,
+          `対象範囲の ${totalLockedSkipped} 文字はロック保護されているため変更されませんでした`,
           'warning'
         );
       } else if ((sbMode === 'offset-lsb' || sbMode === 'offset-rsb') && sbOffsetDelta === 0) {
@@ -859,9 +964,17 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     }
 
     if (commitAtomicBatch) {
-      commitAtomicBatch(changedUnicodes, undefined, { label: 'sidebearing-batch' });
+      commitAtomicBatch(
+        changedUnicodes,
+        ivsRes.changedIvsKeys.length > 0 ? ivsRes.changedIvsKeys : undefined,
+        { label: 'sidebearing-batch' }
+      );
     } else if (commitBatchHistory) {
-      commitBatchHistory(changedUnicodes);
+      if (ivsRes.changedIvsKeys.length > 0) {
+        commitBatchHistory(changedUnicodes, ivsRes.changedIvsKeys);
+      } else {
+        commitBatchHistory(changedUnicodes);
+      }
     } else {
       for (const unicode of changedUnicodes) {
         commitHistory?.(unicode);
@@ -871,13 +984,15 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     updateProject((prev) => ({
       ...prev,
       glyphs: updatedGlyphs,
+      ...(ivsRes.modifiedCount > 0 ? { ivsVariants: ivsRes.updatedIvsVariants } : {}),
       updatedAt: Date.now(),
     }));
-    setSbLastSummary(changedDetails);
+    setSbLastSummary([...changedDetails, ...ivsRes.changedDetails]);
     onMetricsChanged?.('palt');
 
-    const lockedNote = lockedSkippedCount > 0 ? `（ロック保護 ${lockedSkippedCount}件除外）` : '';
-    notify(`${modifiedCount} 文字の余白・送り幅を一括調整しました！${lockedNote}`, 'success');
+    const ivsNote = ivsRes.modifiedCount > 0 ? `（うちIVS異体字 ${ivsRes.modifiedCount}件）` : '';
+    const lockedNote = totalLockedSkipped > 0 ? `（ロック保護 ${totalLockedSkipped}件除外）` : '';
+    notify(`${totalModified} 文字の余白・送り幅を一括調整しました！${ivsNote}${lockedNote}`, 'success');
   };
 
   const handleRightGlyphPointerDown = (e: React.PointerEvent<SVGGElement>) => {
@@ -1143,7 +1258,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
               <div
                 className={`flex items-center justify-between text-[11px] font-bold mb-2 ${themeClasses.textMuted}`}
               >
-                <span>登録済みペア一覧 ({Object.keys(kerningPairs).length} 件):</span>
+                <span>登録済みペア一覧 ({registeredPairEntries.length} 件):</span>
                 {Object.keys(kerningPairs).length > 0 &&
                   (isConfirmingClearAll ? (
                     <div className="flex items-center gap-1.5">
@@ -1202,7 +1317,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                     </button>
                   ))}
               </div>
-              {Object.keys(kerningPairs).length > 0 && (
+              {registeredPairEntries.length > 0 && (
                 <div className="relative mb-2">
                   <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${themeClasses.textMuted}`} />
                   <input
@@ -1216,7 +1331,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                 </div>
               )}
               <div className="flex-1 overflow-y-auto max-h-56 flex flex-col gap-1 pr-1">
-                {Object.entries(kerningPairs).length === 0 ? (
+                {registeredPairEntries.length === 0 ? (
                   <div className={`text-center p-6 text-xs ${themeClasses.textMuted}`}>
                     上のプリセットから一括登録するか、自由な文字ペアを追加してください
                   </div>
@@ -1225,41 +1340,60 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                     検索条件に一致するペアがありません
                   </div>
                 ) : (
-                  filteredRegisteredPairs.map(([pairKey, val]) => {
+                  filteredRegisteredPairs.map((entry) => {
+                    const { pairKey, effectiveVal, isCustomOnly, isOverriddenByCustom } = entry;
                     const isActive =
                       selectedPairKey === pairKey || matchedRegisteredKey === pairKey;
                     return (
                       <div
                         key={pairKey}
-                        onClick={() => setSelectedPairKey(pairKey)}
-                        className={`p-2 rounded border flex items-center justify-between text-xs cursor-pointer transition-colors ${
+                        className={`rounded border flex items-center justify-between text-xs transition-colors ${
                           isActive
                             ? `${themeClasses.activeTool} border-transparent`
                             : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
                         }`}
                       >
-                        <span className="font-mono text-sm tracking-widest">
-                          {formatPairKeyDisplay(pairKey)}
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-xs tabular-nums">
-                            {Number(val) > 0 ? `+${val}` : `${val}`}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPairKey(pairKey)}
+                          className="flex-1 min-w-0 p-2 flex items-center justify-between gap-2 text-left cursor-pointer"
+                        >
+                          <span className="font-mono text-sm tracking-widest truncate">
+                            {formatPairKeyDisplay(pairKey)}
                           </span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleRemovePair(pairKey);
-                            }}
-                            className={`p-1 rounded hover:text-red-600 transition-colors cursor-pointer ${
-                              isActive ? 'opacity-80 hover:opacity-100' : themeClasses.textMuted
-                            }`}
-                            title="ペアを削除"
-                            aria-label={`${formatPairKeyDisplay(pairKey)} を削除`}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                          <span className="flex items-center gap-1.5 shrink-0">
+                            {(isCustomOnly || isOverriddenByCustom) && (
+                              <span
+                                className={`px-1 py-0.5 rounded text-[9px] font-bold border ${
+                                  isActive
+                                    ? 'bg-white/20 border-white/30 text-white'
+                                    : themeClasses.accentBadge
+                                }`}
+                                title={
+                                  isCustomOnly
+                                    ? 'OpenType GPOS カスタムペアのみに登録'
+                                    : 'OpenType GPOS カスタム値が基本設定を上書きしています'
+                                }
+                              >
+                                {isCustomOnly ? 'GPOS' : 'GPOS上書き'}
+                              </span>
+                            )}
+                            <span className="font-mono font-bold text-xs tabular-nums">
+                              {effectiveVal > 0 ? `+${effectiveVal}` : `${effectiveVal}`}
+                            </span>
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemovePair(pairKey, isCustomOnly)}
+                          className={`p-2 hover:text-red-600 transition-colors cursor-pointer shrink-0 ${
+                            isActive ? 'opacity-80 hover:opacity-100' : themeClasses.textMuted
+                          }`}
+                          title={isCustomOnly ? 'GPOSカスタムペアを無効化' : 'ペアを削除'}
+                          aria-label={`${formatPairKeyDisplay(pairKey)} を削除`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     );
                   })
@@ -1277,12 +1411,16 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                 <div className="ml-auto flex items-center gap-2 shrink-0">
                   <span
                     className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
-                      isSelectedPairRegistered
+                      isSelectedPairRegistered || hasEffectivePairValue
                         ? themeClasses.accentBadge
                         : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted}`
                     }`}
                   >
-                    {isSelectedPairRegistered || hasEffectivePairValue ? '登録済み' : '未登録 (±0)'}
+                    {selectedPairEntry?.isCustomOnly
+                      ? 'GPOSカスタム登録'
+                      : isSelectedPairRegistered || hasEffectivePairValue
+                        ? '登録済み'
+                        : '未登録 (±0)'}
                   </span>
                   <span className={`font-mono text-sm font-bold ${themeClasses.accentText}`}>
                     「{pairGlyphs.leftChar || '?'}」と「{pairGlyphs.rightChar || '?'}」
@@ -1302,6 +1440,34 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                     「{pairGlyphs.leftChar || '?'}」「{pairGlyphs.rightChar || '?'}」の両方に輪郭またはピクセル作図がある場合のみ調整できます。
                   </ModalAlert>
                 )}
+
+                {selectedPairEntry &&
+                  (selectedPairEntry.isOverriddenByCustom || selectedPairEntry.isCustomOnly) &&
+                  canAdjustSelectedPair && (
+                    <div
+                      className={`px-3 py-2 rounded-lg border flex flex-wrap items-center justify-between gap-2 text-[11px] ${themeClasses.cardBg} ${themeClasses.border}`}
+                    >
+                      <span className={themeClasses.textMuted}>
+                        {selectedPairEntry.isOverriddenByCustom ? (
+                          <>
+                            基本設定 (<span className="font-mono">{selectedPairEntry.baseVal}</span>) を OpenType カスタム値 (
+                            <strong className="font-mono">{selectedPairEntry.effectiveVal}</strong>) が上書き中です。
+                          </>
+                        ) : (
+                          <>
+                            OpenType GPOS カスタムペア (<strong className="font-mono">{selectedPairEntry.effectiveVal}</strong>) として登録されています。
+                          </>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateKerningValue(selectedPairEntry.effectiveVal)}
+                        className={`px-2.5 py-1 rounded-md text-[10px] font-bold shrink-0 cursor-pointer ${themeClasses.accentBtn}`}
+                      >
+                        基本設定へ同期
+                      </button>
+                    </div>
+                  )}
 
                 {!isSelectedPairRegistered &&
                   !hasEffectivePairValue &&
@@ -1607,6 +1773,17 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                   </button>
                 ))}
               </div>
+              {ivsVariantCount > 0 && (
+                <label className="mt-2.5 pt-2 border-t flex items-center gap-2 text-[11px] cursor-pointer select-none border-stone-200/70 dark:border-[#243428]">
+                  <input
+                    type="checkbox"
+                    checked={includeIvsInSidebearings}
+                    onChange={(e) => setIncludeIvsInSidebearings(e.target.checked)}
+                    className="rounded accent-emerald-600 w-3.5 h-3.5"
+                  />
+                  <span>IVS 異体字 ({ivsVariantCount}件) も対象カテゴリに合わせて一括調整する</span>
+                </label>
+              )}
             </ModalSection>
 
             {/* Adjustment Mode Card */}
@@ -1886,7 +2063,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                 </div>
                 <div className="max-h-28 overflow-y-auto space-y-1 font-mono text-[10px] tabular-nums">
                   {sbLastSummary.slice(0, 8).map((item) => (
-                    <div key={item.unicode} className="flex items-center justify-between gap-2">
+                    <div key={item.ivsKey ?? String(item.unicode)} className="flex items-center justify-between gap-2">
                       <span className="font-sans font-bold">{item.char}</span>
                       <span className={themeClasses.textMuted}>
                         LSB {item.prevLsb}→{item.newLsb} / 幅 {item.prevAdvance}→{item.newAdvance}

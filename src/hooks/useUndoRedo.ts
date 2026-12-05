@@ -1,5 +1,13 @@
 import React, { useState, useCallback, useRef } from 'react';
-import { FontProject, GlyphData, PathContour, Point, PixelGlyphData } from '../types';
+import {
+  FontProject,
+  GlyphData,
+  IvsGlyphVariant,
+  PathContour,
+  Point,
+  PixelGlyphData,
+  parseIvsVariantKey,
+} from '../types';
 
 const EPSILON = 1e-4;
 
@@ -147,6 +155,68 @@ function snapshotProjectConfig(project: FontProject): ProjectConfigSnapshot {
 function projectConfigsEqual(a: ProjectConfigSnapshot, b: ProjectConfigSnapshot): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
+
+type IvsVariantMeta = Omit<IvsGlyphVariant, 'glyph'>;
+
+function snapshotIvsVariantMeta(variant: IvsGlyphVariant): IvsVariantMeta {
+  return {
+    id: variant.id,
+    baseUnicode: variant.baseUnicode,
+    selectorCode: variant.selectorCode,
+    ...(variant.collection !== undefined ? { collection: variant.collection } : {}),
+    ...(variant.note !== undefined ? { note: variant.note } : {}),
+    ...(variant.updatedAt !== undefined ? { updatedAt: variant.updatedAt } : {}),
+  };
+}
+
+function makeAbsentIvsPlaceholder(
+  ivsKey: string,
+  unitsPerEm: number,
+  fallbackUnicode: number
+): GlyphData {
+  const parsed = parseIvsVariantKey(ivsKey);
+  const baseUnicode = parsed?.baseUnicode ?? fallbackUnicode;
+  const baseHex = baseUnicode.toString(16).toUpperCase().padStart(4, '0');
+  const selHex = (parsed?.selectorCode ?? 0).toString(16).toUpperCase().padStart(4, '0');
+  let charStr = '';
+  try {
+    charStr = String.fromCodePoint(baseUnicode);
+  } catch {
+    charStr = '';
+  }
+  return {
+    unicode: baseUnicode,
+    char: charStr,
+    name: parsed ? `uni${baseHex}.u${selHex}` : ivsKey,
+    advanceWidth: unitsPerEm || 1000,
+    lsb: 50,
+    contours: [],
+  };
+}
+
+function buildRestoredIvsVariant(
+  ivsKey: string,
+  glyph: GlyphData,
+  meta?: IvsVariantMeta
+): IvsGlyphVariant | null {
+  if (meta) {
+    return {
+      ...meta,
+      glyph,
+      updatedAt: Date.now(),
+    };
+  }
+  const parsed = parseIvsVariantKey(ivsKey);
+  if (!parsed) return null;
+  return {
+    id: ivsKey,
+    baseUnicode: parsed.baseUnicode,
+    selectorCode: parsed.selectorCode,
+    glyph,
+    updatedAt: Date.now(),
+  };
+}
+
 const EMPTY_HISTORY_STACK: GlyphData[] = [];
 
 function estimateContourListBytes(contours?: PathContour[]): number {
@@ -265,6 +335,8 @@ export function useUndoRedo({
   // The marker lives in a WeakSet, not on the glyph, so it never leaks
   // into the project or a saved file.
   const absentGlyphEntriesRef = useRef(new WeakSet<object>());
+  const absentIvsEntriesRef = useRef(new WeakSet<object>());
+  const ivsVariantMetaMapRef = useRef(new WeakMap<object, IvsVariantMeta>());
 
   // Monotonic operation sequence shared by the glyph, IVS and project
   // histories. Every committed entry is stamped with the sequence number
@@ -780,22 +852,44 @@ export function useUndoRedo({
 
         for (const ivsKey of uniqueIvsKeys) {
           const variant = projectRef.current.ivsVariants?.[ivsKey];
-          if (!variant) continue;
           const touched = touchIvsHistoryOrder(ivsOrder, ivsKey, maxEntries);
           ivsOrder = touched.nextOrder;
           for (const ev of touched.evicted) evictedIvsSet.add(ev);
-          const existingGlyph = variant.glyph;
           const currentUndo = nextIvsUndoMap[ivsKey] || [];
           const last = currentUndo.length > 0 ? currentUndo[currentUndo.length - 1] : null;
-          if (!last || !areGlyphsEqual(last, existingGlyph)) {
-            const entry = cloneGlyph(existingGlyph);
-            opSeqRef.current.set(entry, nextSequence());
-            nextIvsUndoMap[ivsKey] = [...currentUndo.slice(-49), entry];
-            ivsUndoChanged = true;
-            // M4: clear Redo only when an entry was actually added.
-            if (nextIvsRedoMap[ivsKey] && nextIvsRedoMap[ivsKey].length > 0) {
-              delete nextIvsRedoMap[ivsKey];
-              ivsRedoChanged = true;
+          const lastIsAbsent = last ? absentIvsEntriesRef.current.has(last) : false;
+
+          if (!variant) {
+            if (!last || !lastIsAbsent) {
+              const entry = cloneGlyph(
+                makeAbsentIvsPlaceholder(
+                  ivsKey,
+                  projectRef.current.metadata?.unitsPerEm || 1000,
+                  selectedUnicode
+                )
+              );
+              absentIvsEntriesRef.current.add(entry);
+              opSeqRef.current.set(entry, nextSequence());
+              nextIvsUndoMap[ivsKey] = [...currentUndo.slice(-49), entry];
+              ivsUndoChanged = true;
+              if (nextIvsRedoMap[ivsKey] && nextIvsRedoMap[ivsKey].length > 0) {
+                delete nextIvsRedoMap[ivsKey];
+                ivsRedoChanged = true;
+              }
+            }
+          } else {
+            const existingGlyph = variant.glyph;
+            if (!last || lastIsAbsent || !areGlyphsEqual(last, existingGlyph)) {
+              const entry = cloneGlyph(existingGlyph);
+              ivsVariantMetaMapRef.current.set(entry, snapshotIvsVariantMeta(variant));
+              opSeqRef.current.set(entry, nextSequence());
+              nextIvsUndoMap[ivsKey] = [...currentUndo.slice(-49), entry];
+              ivsUndoChanged = true;
+              // M4: clear Redo only when an entry was actually added.
+              if (nextIvsRedoMap[ivsKey] && nextIvsRedoMap[ivsKey].length > 0) {
+                delete nextIvsRedoMap[ivsKey];
+                ivsRedoChanged = true;
+              }
             }
           }
         }
@@ -919,13 +1013,25 @@ export function useUndoRedo({
       const maxIvsEntries = Math.max(MAX_HISTORY_GLYPHS, uniqueIvsKeys.length);
       for (const ivsKey of uniqueIvsKeys) {
         const variant = projectRef.current.ivsVariants?.[ivsKey];
-        if (!variant) continue;
         const touched = touchIvsHistoryOrder(ivsOrder, ivsKey, maxIvsEntries);
         ivsOrder = touched.nextOrder;
         for (const ev of touched.evicted) evictedIvsSet.add(ev);
 
         const currentUndo = nextIvsUndoMap[ivsKey] || [];
-        const entry = cloneGlyph(variant.glyph);
+        const entry = variant
+          ? cloneGlyph(variant.glyph)
+          : cloneGlyph(
+              makeAbsentIvsPlaceholder(
+                ivsKey,
+                projectRef.current.metadata?.unitsPerEm || 1000,
+                selectedUnicode
+              )
+            );
+        if (!variant) {
+          absentIvsEntriesRef.current.add(entry);
+        } else {
+          ivsVariantMetaMapRef.current.set(entry, snapshotIvsVariantMeta(variant));
+        }
         opSeqRef.current.set(entry, seq);
         batchIdMapRef.current.set(entry, batchId);
         nextIvsUndoMap[ivsKey] = [...currentUndo.slice(-49), entry];
@@ -948,7 +1054,10 @@ export function useUndoRedo({
           evicted: Array.from(evictedSet),
           evictedIvsKeys: Array.from(evictedIvsSet),
           protectedUnicodes: [selectedUnicode, ...uniqueTargets.slice(-24)],
-          protectedIvsKeys: activeIvsKey ? [activeIvsKey] : [],
+          protectedIvsKeys: [
+            ...(activeIvsKey ? [activeIvsKey] : []),
+            ...uniqueIvsKeys.slice(-24),
+          ],
         });
         syncHistoryMaps(
           {
@@ -1165,11 +1274,25 @@ export function useUndoRedo({
       // selected. The redo snapshot then comes from the project, and
       // currentGlyphRef (the selected base glyph) is left alone.
       const isActiveIvs = activeIvsKey === ivsKey;
-      const currentSnapshot = isActiveIvs
-        ? currentGlyphRef.current
-        : projectRef.current.ivsVariants?.[ivsKey]?.glyph ?? currentGlyphRef.current;
+      const currentVariant = projectRef.current.ivsVariants?.[ivsKey];
+      const isAbsentEntry = absentIvsEntriesRef.current.has(previous);
+      const previousMeta = ivsVariantMetaMapRef.current.get(previous);
       const redoList = ivsRedoStacksRef.current[ivsKey] || [];
-      const redoEntry = cloneGlyph(currentSnapshot);
+      let redoEntry: GlyphData;
+      if (currentVariant) {
+        const currentSnapshot = isActiveIvs ? currentGlyphRef.current : currentVariant.glyph;
+        redoEntry = cloneGlyph(currentSnapshot);
+        ivsVariantMetaMapRef.current.set(redoEntry, snapshotIvsVariantMeta(currentVariant));
+      } else {
+        redoEntry = cloneGlyph(
+          makeAbsentIvsPlaceholder(
+            ivsKey,
+            projectRef.current.metadata?.unitsPerEm || 1000,
+            selectedUnicode
+          )
+        );
+        absentIvsEntriesRef.current.add(redoEntry);
+      }
       opSeqRef.current.set(redoEntry, seq);
       redoSeqRef.current.set(redoEntry, nextSequence());
       const nextRedoStack = [...redoList.slice(-49), redoEntry];
@@ -1202,23 +1325,58 @@ export function useUndoRedo({
         }
       );
 
+      if (isAbsentEntry) {
+        if (isActiveIvs) {
+          currentGlyphRef.current = makeAbsentIvsPlaceholder(
+            ivsKey,
+            projectRef.current.metadata?.unitsPerEm || 1000,
+            selectedUnicode
+          );
+        }
+        setProject((prevProj) => {
+          if (!prevProj.ivsVariants?.[ivsKey]) return prevProj;
+          const nextIvsVariants = { ...prevProj.ivsVariants };
+          delete nextIvsVariants[ivsKey];
+          return {
+            ...prevProj,
+            ivsVariants: nextIvsVariants,
+            updatedAt: Date.now(),
+          };
+        });
+        return;
+      }
+
       const restoredGlyph: GlyphData = {
         ...previous,
         // L7: keep the lock state the variant glyph has now (see undoGlyphStack).
-        locked: projectRef.current.ivsVariants?.[ivsKey]?.glyph?.locked,
+        locked: currentVariant?.glyph?.locked,
         modified: true,
       };
       if (isActiveIvs) currentGlyphRef.current = restoredGlyph;
 
       setProject((prevProj) => {
         const existingVariant = prevProj.ivsVariants?.[ivsKey];
-        if (!existingVariant) return prevProj;
+        if (!existingVariant) {
+          const recreated = buildRestoredIvsVariant(ivsKey, restoredGlyph, previousMeta);
+          if (!recreated) return prevProj;
+          return {
+            ...prevProj,
+            ivsVariants: {
+              ...(prevProj.ivsVariants || {}),
+              [ivsKey]: recreated,
+            },
+            updatedAt: Date.now(),
+          };
+        }
         return {
           ...prevProj,
           ivsVariants: {
             ...prevProj.ivsVariants,
             [ivsKey]: {
               ...existingVariant,
+              ...(previousMeta
+                ? { collection: previousMeta.collection, note: previousMeta.note }
+                : {}),
               glyph: restoredGlyph,
               updatedAt: Date.now(),
             },
@@ -1290,6 +1448,28 @@ export function useUndoRedo({
     }
     return best;
   }, [undoTopSeq]);
+
+  const newestIvsUndo = useCallback((): { kind: 'ivs'; key: string; seq: number } | null => {
+    let best: { kind: 'ivs'; key: string; seq: number } | null = null;
+    for (const [key, stack] of Object.entries(ivsUndoStacksRef.current)) {
+      const seq = undoTopSeq(stack);
+      if (seq >= 0 && (!best || seq > best.seq)) {
+        best = { kind: 'ivs', key, seq };
+      }
+    }
+    return best;
+  }, [undoTopSeq]);
+
+  const newestIvsRedo = useCallback((): { kind: 'ivs'; key: string; seq: number } | null => {
+    let best: { kind: 'ivs'; key: string; seq: number } | null = null;
+    for (const [key, stack] of Object.entries(ivsRedoStacksRef.current)) {
+      const seq = redoTopSeq(stack);
+      if (seq >= 0 && (!best || seq > best.seq)) {
+        best = { kind: 'ivs', key, seq };
+      }
+    }
+    return best;
+  }, [redoTopSeq]);
 
   const newestGlyphRedo = useCallback((): { kind: 'glyph'; unicode: number; seq: number } | { kind: 'ivs'; key: string; seq: number } | null => {
     let best: { kind: 'glyph'; unicode: number; seq: number } | { kind: 'ivs'; key: string; seq: number } | null = null;
@@ -1388,7 +1568,12 @@ export function useUndoRedo({
         }
       }
 
-      const ivsUpdates: Array<{ ivsKey: string; restored: GlyphData }> = [];
+      const ivsUpdates: Array<{
+        ivsKey: string;
+        deleteIvs: boolean;
+        restored?: GlyphData;
+        meta?: IvsVariantMeta;
+      }> = [];
       for (const ivsKey of matchedIvsKeys) {
         const stack = nextIvsUndoMap[ivsKey] || [];
         if (stack.length === 0) continue;
@@ -1401,23 +1586,48 @@ export function useUndoRedo({
         nextIvsUndoMap[ivsKey] = stack.slice(0, stack.length - 1);
 
         const isActiveIvs = activeIvsKey === ivsKey;
-        const currentSnapshot = isActiveIvs
-          ? currentGlyphRef.current
-          : projectRef.current.ivsVariants?.[ivsKey]?.glyph ?? currentGlyphRef.current;
-        const redoEntry = cloneGlyph(currentSnapshot);
+        const currentVariant = projectRef.current.ivsVariants?.[ivsKey];
+        const isAbsentEntry = absentIvsEntriesRef.current.has(previous);
+        const previousMeta = ivsVariantMetaMapRef.current.get(previous);
+        let redoEntry: GlyphData;
+        if (currentVariant) {
+          const currentSnapshot = isActiveIvs ? currentGlyphRef.current : currentVariant.glyph;
+          redoEntry = cloneGlyph(currentSnapshot);
+          ivsVariantMetaMapRef.current.set(redoEntry, snapshotIvsVariantMeta(currentVariant));
+        } else {
+          redoEntry = cloneGlyph(
+            makeAbsentIvsPlaceholder(
+              ivsKey,
+              projectRef.current.metadata?.unitsPerEm || 1000,
+              selectedUnicode
+            )
+          );
+          absentIvsEntriesRef.current.add(redoEntry);
+        }
         opSeqRef.current.set(redoEntry, seq);
         redoSeqRef.current.set(redoEntry, redoSeq);
         batchIdMapRef.current.set(redoEntry, batchId);
         const redoList = nextIvsRedoMap[ivsKey] || [];
         nextIvsRedoMap[ivsKey] = [...redoList.slice(-49), redoEntry];
 
-        const restoredGlyph: GlyphData = {
-          ...previous,
-          locked: projectRef.current.ivsVariants?.[ivsKey]?.glyph?.locked,
-          modified: true,
-        };
-        if (isActiveIvs) currentGlyphRef.current = restoredGlyph;
-        ivsUpdates.push({ ivsKey, restored: restoredGlyph });
+        if (isAbsentEntry) {
+          if (isActiveIvs) {
+            currentGlyphRef.current = makeAbsentIvsPlaceholder(
+              ivsKey,
+              projectRef.current.metadata?.unitsPerEm || 1000,
+              selectedUnicode
+            );
+          }
+          ivsUpdates.push({ ivsKey, deleteIvs: true });
+        } else {
+          const restoredGlyph: GlyphData = {
+            ...previous,
+            locked: currentVariant?.glyph?.locked,
+            modified: true,
+          };
+          if (isActiveIvs) currentGlyphRef.current = restoredGlyph;
+          ivsUpdates.push({ ivsKey, deleteIvs: false, restored: restoredGlyph, meta: previousMeta });
+        }
       }
 
       historyOrderRef.current = order;
@@ -1432,7 +1642,10 @@ export function useUndoRedo({
           evicted: Array.from(evictedSet),
           evictedIvsKeys: Array.from(evictedIvsSet),
           protectedUnicodes: [selectedUnicode, ...matchedUnicodes.slice(-24)],
-          protectedIvsKeys: activeIvsKey ? [activeIvsKey] : [],
+          protectedIvsKeys: [
+            ...(activeIvsKey ? [activeIvsKey] : []),
+            ...matchedIvsKeys.slice(-24),
+          ],
         });
         syncHistoryMaps(
           {
@@ -1485,13 +1698,27 @@ export function useUndoRedo({
           }
         }
         let nextIvsVariants = prevProj.ivsVariants;
-        if (ivsUpdates.length > 0 && prevProj.ivsVariants) {
-          nextIvsVariants = { ...prevProj.ivsVariants };
+        if (ivsUpdates.length > 0) {
+          nextIvsVariants = { ...(prevProj.ivsVariants || {}) };
           for (const upd of ivsUpdates) {
+            if (upd.deleteIvs) {
+              delete nextIvsVariants[upd.ivsKey];
+              continue;
+            }
+            if (!upd.restored) continue;
             const existingVariant = nextIvsVariants[upd.ivsKey];
-            if (!existingVariant) continue;
+            if (!existingVariant) {
+              const recreated = buildRestoredIvsVariant(
+                upd.ivsKey,
+                upd.restored,
+                upd.meta
+              );
+              if (recreated) nextIvsVariants[upd.ivsKey] = recreated;
+              continue;
+            }
             nextIvsVariants[upd.ivsKey] = {
               ...existingVariant,
+              ...(upd.meta ? { collection: upd.meta.collection, note: upd.meta.note } : {}),
               glyph: {
                 ...upd.restored,
                 locked: existingVariant.glyph?.locked,
@@ -1532,21 +1759,24 @@ export function useUndoRedo({
 
   const handleUndo = useCallback(() => {
     if (activeIvsKey) {
-      const ivsKey = activeIvsKey;
-      const ivsStack = ivsUndoStacksRef.current[ivsKey] || [];
+      const bestIvs = newestIvsUndo();
       const projectStack = projectUndoStackRef.current;
-      if (ivsStack.length === 0 && projectStack.length === 0) return;
-      const useIvs =
-        ivsStack.length > 0 &&
-        (projectStack.length === 0 || undoTopSeq(ivsStack) >= undoTopSeq(projectStack));
-      const topEntry = useIvs
-        ? ivsStack[ivsStack.length - 1]
-        : projectStack[projectStack.length - 1];
+      if (!bestIvs && projectStack.length === 0) return;
+      const useIvs = Boolean(
+        bestIvs && (projectStack.length === 0 || bestIvs.seq >= undoTopSeq(projectStack))
+      );
+      let topEntry: object | undefined;
+      if (useIvs && bestIvs) {
+        const stack = ivsUndoStacksRef.current[bestIvs.key];
+        topEntry = stack && stack.length > 0 ? stack[stack.length - 1] : undefined;
+      } else if (projectStack.length > 0) {
+        topEntry = projectStack[projectStack.length - 1];
+      }
       const batchId = topEntry ? batchIdMapRef.current.get(topEntry) : undefined;
       if (batchId) {
         undoAtomicBatch(batchId);
-      } else if (useIvs) {
-        undoIvsStack(ivsKey);
+      } else if (useIvs && bestIvs) {
+        undoIvsStack(bestIvs.key);
       } else {
         undoProjectStack();
       }
@@ -1580,7 +1810,7 @@ export function useUndoRedo({
     } else {
       undoProjectStack();
     }
-  }, [activeIvsKey, newestGlyphUndo, undoTopSeq, undoGlyphStack, undoIvsStack, undoProjectStack, undoAtomicBatch]);
+  }, [activeIvsKey, newestIvsUndo, newestGlyphUndo, undoTopSeq, undoGlyphStack, undoIvsStack, undoProjectStack, undoAtomicBatch]);
 
   const redoGlyphStack = useCallback(
     (unicode: number) => {
@@ -1684,11 +1914,25 @@ export function useUndoRedo({
       // M6/H4: see undoIvsStack for why the snapshot source depends on
       // whether this variant is the active one.
       const isActiveIvs = activeIvsKey === ivsKey;
-      const currentSnapshot = isActiveIvs
-        ? currentGlyphRef.current
-        : projectRef.current.ivsVariants?.[ivsKey]?.glyph ?? currentGlyphRef.current;
+      const currentVariant = projectRef.current.ivsVariants?.[ivsKey];
+      const isAbsentEntry = absentIvsEntriesRef.current.has(next);
+      const nextMeta = ivsVariantMetaMapRef.current.get(next);
       const undoList = ivsUndoStacksRef.current[ivsKey] || [];
-      const undoEntry = cloneGlyph(currentSnapshot);
+      let undoEntry: GlyphData;
+      if (currentVariant) {
+        const currentSnapshot = isActiveIvs ? currentGlyphRef.current : currentVariant.glyph;
+        undoEntry = cloneGlyph(currentSnapshot);
+        ivsVariantMetaMapRef.current.set(undoEntry, snapshotIvsVariantMeta(currentVariant));
+      } else {
+        undoEntry = cloneGlyph(
+          makeAbsentIvsPlaceholder(
+            ivsKey,
+            projectRef.current.metadata?.unitsPerEm || 1000,
+            selectedUnicode
+          )
+        );
+        absentIvsEntriesRef.current.add(undoEntry);
+      }
       opSeqRef.current.set(undoEntry, seq);
       const nextUndoStack = [...undoList.slice(-49), undoEntry];
 
@@ -1720,23 +1964,56 @@ export function useUndoRedo({
         }
       );
 
+      if (isAbsentEntry) {
+        if (isActiveIvs) {
+          currentGlyphRef.current = makeAbsentIvsPlaceholder(
+            ivsKey,
+            projectRef.current.metadata?.unitsPerEm || 1000,
+            selectedUnicode
+          );
+        }
+        setProject((prevProj) => {
+          if (!prevProj.ivsVariants?.[ivsKey]) return prevProj;
+          const nextIvsVariants = { ...prevProj.ivsVariants };
+          delete nextIvsVariants[ivsKey];
+          return {
+            ...prevProj,
+            ivsVariants: nextIvsVariants,
+            updatedAt: Date.now(),
+          };
+        });
+        return;
+      }
+
       const restoredGlyph: GlyphData = {
         ...next,
         // L7: keep the lock state the variant glyph has now (see undoGlyphStack).
-        locked: projectRef.current.ivsVariants?.[ivsKey]?.glyph?.locked,
+        locked: currentVariant?.glyph?.locked,
         modified: true,
       };
       if (isActiveIvs) currentGlyphRef.current = restoredGlyph;
 
       setProject((prevProj) => {
         const existingVariant = prevProj.ivsVariants?.[ivsKey];
-        if (!existingVariant) return prevProj;
+        if (!existingVariant) {
+          const recreated = buildRestoredIvsVariant(ivsKey, restoredGlyph, nextMeta);
+          if (!recreated) return prevProj;
+          return {
+            ...prevProj,
+            ivsVariants: {
+              ...(prevProj.ivsVariants || {}),
+              [ivsKey]: recreated,
+            },
+            updatedAt: Date.now(),
+          };
+        }
         return {
           ...prevProj,
           ivsVariants: {
             ...prevProj.ivsVariants,
             [ivsKey]: {
               ...existingVariant,
+              ...(nextMeta ? { collection: nextMeta.collection, note: nextMeta.note } : {}),
               glyph: restoredGlyph,
               updatedAt: Date.now(),
             },
@@ -1846,7 +2123,12 @@ export function useUndoRedo({
         glyphUpdates.push({ unicode, restored: restoredGlyph });
       }
 
-      const ivsUpdates: Array<{ ivsKey: string; restored: GlyphData }> = [];
+      const ivsUpdates: Array<{
+        ivsKey: string;
+        deleteIvs: boolean;
+        restored?: GlyphData;
+        meta?: IvsVariantMeta;
+      }> = [];
       for (const ivsKey of matchedIvsKeys) {
         const stack = nextIvsRedoMap[ivsKey] || [];
         if (stack.length === 0) continue;
@@ -1859,22 +2141,47 @@ export function useUndoRedo({
         nextIvsRedoMap[ivsKey] = stack.slice(0, stack.length - 1);
 
         const isActiveIvs = activeIvsKey === ivsKey;
-        const currentSnapshot = isActiveIvs
-          ? currentGlyphRef.current
-          : projectRef.current.ivsVariants?.[ivsKey]?.glyph ?? currentGlyphRef.current;
-        const undoEntry = cloneGlyph(currentSnapshot);
+        const currentVariant = projectRef.current.ivsVariants?.[ivsKey];
+        const isAbsentEntry = absentIvsEntriesRef.current.has(next);
+        const nextMeta = ivsVariantMetaMapRef.current.get(next);
+        let undoEntry: GlyphData;
+        if (currentVariant) {
+          const currentSnapshot = isActiveIvs ? currentGlyphRef.current : currentVariant.glyph;
+          undoEntry = cloneGlyph(currentSnapshot);
+          ivsVariantMetaMapRef.current.set(undoEntry, snapshotIvsVariantMeta(currentVariant));
+        } else {
+          undoEntry = cloneGlyph(
+            makeAbsentIvsPlaceholder(
+              ivsKey,
+              projectRef.current.metadata?.unitsPerEm || 1000,
+              selectedUnicode
+            )
+          );
+          absentIvsEntriesRef.current.add(undoEntry);
+        }
         opSeqRef.current.set(undoEntry, seq);
         batchIdMapRef.current.set(undoEntry, batchId);
         const undoList = nextIvsUndoMap[ivsKey] || [];
         nextIvsUndoMap[ivsKey] = [...undoList.slice(-49), undoEntry];
 
-        const restoredGlyph: GlyphData = {
-          ...next,
-          locked: projectRef.current.ivsVariants?.[ivsKey]?.glyph?.locked,
-          modified: true,
-        };
-        if (isActiveIvs) currentGlyphRef.current = restoredGlyph;
-        ivsUpdates.push({ ivsKey, restored: restoredGlyph });
+        if (isAbsentEntry) {
+          if (isActiveIvs) {
+            currentGlyphRef.current = makeAbsentIvsPlaceholder(
+              ivsKey,
+              projectRef.current.metadata?.unitsPerEm || 1000,
+              selectedUnicode
+            );
+          }
+          ivsUpdates.push({ ivsKey, deleteIvs: true });
+        } else {
+          const restoredGlyph: GlyphData = {
+            ...next,
+            locked: currentVariant?.glyph?.locked,
+            modified: true,
+          };
+          if (isActiveIvs) currentGlyphRef.current = restoredGlyph;
+          ivsUpdates.push({ ivsKey, deleteIvs: false, restored: restoredGlyph, meta: nextMeta });
+        }
       }
 
       historyOrderRef.current = order;
@@ -1889,7 +2196,10 @@ export function useUndoRedo({
           evicted: Array.from(evictedSet),
           evictedIvsKeys: Array.from(evictedIvsSet),
           protectedUnicodes: [selectedUnicode, ...matchedUnicodes.slice(-24)],
-          protectedIvsKeys: activeIvsKey ? [activeIvsKey] : [],
+          protectedIvsKeys: [
+            ...(activeIvsKey ? [activeIvsKey] : []),
+            ...matchedIvsKeys.slice(-24),
+          ],
         });
         syncHistoryMaps(
           {
@@ -1937,13 +2247,27 @@ export function useUndoRedo({
           }
         }
         let nextIvsVariants = prevProj.ivsVariants;
-        if (ivsUpdates.length > 0 && prevProj.ivsVariants) {
-          nextIvsVariants = { ...prevProj.ivsVariants };
+        if (ivsUpdates.length > 0) {
+          nextIvsVariants = { ...(prevProj.ivsVariants || {}) };
           for (const upd of ivsUpdates) {
+            if (upd.deleteIvs) {
+              delete nextIvsVariants[upd.ivsKey];
+              continue;
+            }
+            if (!upd.restored) continue;
             const existingVariant = nextIvsVariants[upd.ivsKey];
-            if (!existingVariant) continue;
+            if (!existingVariant) {
+              const recreated = buildRestoredIvsVariant(
+                upd.ivsKey,
+                upd.restored,
+                upd.meta
+              );
+              if (recreated) nextIvsVariants[upd.ivsKey] = recreated;
+              continue;
+            }
             nextIvsVariants[upd.ivsKey] = {
               ...existingVariant,
+              ...(upd.meta ? { collection: upd.meta.collection, note: upd.meta.note } : {}),
               glyph: {
                 ...upd.restored,
                 locked: existingVariant.glyph?.locked,
@@ -1989,21 +2313,24 @@ export function useUndoRedo({
   // and project operations is preserved across Undo/Redo cycles.
   const handleRedo = useCallback(() => {
     if (activeIvsKey) {
-      const ivsKey = activeIvsKey;
-      const ivsStack = ivsRedoStacksRef.current[ivsKey] || [];
+      const bestIvs = newestIvsRedo();
       const projectStack = projectRedoStackRef.current;
-      if (ivsStack.length === 0 && projectStack.length === 0) return;
-      const useIvs =
-        ivsStack.length > 0 &&
-        (projectStack.length === 0 || redoTopSeq(ivsStack) >= redoTopSeq(projectStack));
-      const topEntry = useIvs
-        ? ivsStack[ivsStack.length - 1]
-        : projectStack[projectStack.length - 1];
+      if (!bestIvs && projectStack.length === 0) return;
+      const useIvs = Boolean(
+        bestIvs && (projectStack.length === 0 || bestIvs.seq >= redoTopSeq(projectStack))
+      );
+      let topEntry: object | undefined;
+      if (useIvs && bestIvs) {
+        const stack = ivsRedoStacksRef.current[bestIvs.key];
+        topEntry = stack && stack.length > 0 ? stack[stack.length - 1] : undefined;
+      } else if (projectStack.length > 0) {
+        topEntry = projectStack[projectStack.length - 1];
+      }
       const batchId = topEntry ? batchIdMapRef.current.get(topEntry) : undefined;
       if (batchId) {
         redoAtomicBatch(batchId);
-      } else if (useIvs) {
-        redoIvsStack(ivsKey);
+      } else if (useIvs && bestIvs) {
+        redoIvsStack(bestIvs.key);
       } else {
         redoProjectStack();
       }
@@ -2037,7 +2364,7 @@ export function useUndoRedo({
     } else {
       redoProjectStack();
     }
-  }, [activeIvsKey, newestGlyphRedo, redoTopSeq, redoGlyphStack, redoIvsStack, redoProjectStack, redoAtomicBatch]);
+  }, [activeIvsKey, newestIvsRedo, newestGlyphRedo, redoTopSeq, redoGlyphStack, redoIvsStack, redoProjectStack, redoAtomicBatch]);
 
   const pushSnapshot = useCallback(
     (glyph: GlyphData, targetUnicode?: number) => {
@@ -2232,6 +2559,8 @@ export function useUndoRedo({
     ivsUndoStacksRef.current = {};
     ivsRedoStacksRef.current = {};
     absentGlyphEntriesRef.current = new WeakSet();
+    absentIvsEntriesRef.current = new WeakSet();
+    ivsVariantMetaMapRef.current = new WeakMap();
     historyOrderRef.current = [];
     ivsHistoryOrderRef.current = [];
     sequenceRef.current = 0;

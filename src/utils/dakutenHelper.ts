@@ -1,7 +1,7 @@
 import { PathContour, GlyphData, PixelFontProjectSettings } from '../types';
 import { generateId } from './path/id';
 import { getContoursBoundingBox, normalizeGlyphContoursWinding } from './path/bounds';
-import { isGlyphCompleted, resolveSourceContours } from './glyphCompletion';
+import { isGlyphCompleted, resolveSourceContours, computeLsbFromContours } from './glyphCompletion';
 
 export { resolveSourceContours };
 
@@ -531,13 +531,36 @@ export function synthesizeDakutenContours(
   // オフセットは親文字から決めた配置位置に対する調整として、配置の
   // 後に適用する。生成時に加えると配置の計算で打ち消されてしまうため、
   // ここではオフセット 0 で生成する。
+  const scaleContoursAroundCenter = (contours: PathContour[], s: number): PathContour[] => {
+    if (Math.abs(s - 1) <= 0.001 || contours.length === 0) return contours;
+    const bbox = getContoursBoundingBox(contours);
+    const cx = bbox.centerX;
+    const cy = bbox.centerY;
+    const round2 = (v: number): number => Math.round(v * 100) / 100;
+    return contours.map((c) => ({
+      ...c,
+      nodes: c.nodes.map((n) => ({
+        ...n,
+        x: round2(cx + (n.x - cx) * s),
+        y: round2(cy + (n.y - cy) * s),
+        handleIn: n.handleIn
+          ? { x: round2(cx + (n.handleIn.x - cx) * s), y: round2(cy + (n.handleIn.y - cy) * s) }
+          : null,
+        handleOut: n.handleOut
+          ? { x: round2(cx + (n.handleOut.x - cx) * s), y: round2(cy + (n.handleOut.y - cy) * s) }
+          : null,
+      })),
+    }));
+  };
+
+  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
   const standalone = options?.standaloneAccentContours;
   const accent =
     standalone && standalone.length > 0
-      ? normalizeGlyphContoursWinding(cloneContours(standalone))
+      ? scaleContoursAroundCenter(normalizeGlyphContoursWinding(cloneContours(standalone)), safeScale)
       : isHandakuten
-        ? createHandakutenContours(0, 0, options?.handakuStyle ?? 'standard', scale, unitsPerEm)
-        : createDakutenContours(0, 0, options?.dakuStyle ?? 'standard', scale, unitsPerEm);
+        ? createHandakutenContours(0, 0, options?.handakuStyle ?? 'standard', safeScale, unitsPerEm)
+        : createDakutenContours(0, 0, options?.dakuStyle ?? 'standard', safeScale, unitsPerEm);
 
   const placedAccent = placeAccentNearParentTopRight(accent, baseBbox, unitsPerEm);
   const emScale = unitsPerEm / 1000;
@@ -625,14 +648,13 @@ export function batchSynthesizeDakuten(
         ? standaloneHandakutenContours
         : standaloneDakutenContours,
     });
-    // 合成後の輪郭の bounding box から lsb を再計算する。小書きの
-    // batchGenerateSmallKana と同じ方式。
+    // 合成後の輪郭の bounding box から lsb を再計算する（負のオーバーハングも保持）。
     const combinedBbox = getContoursBoundingBox(combined);
-    const lsb = Math.max(0, Math.round(combinedBbox.minX));
+    const lsb = computeLsbFromContours(combined, 0);
     // advanceWidth は親文字の値を維持し、合成後の右端がそれを超える場合だけ
-    // 右端座標 + 最小余白（lsb に比例した最大 5% UPM）まで広げる。
+    // 右端座標 + 最小余白（最大 5% UPM）まで広げる。
     const baseAdvance = sourceGlyph.advanceWidth || existing?.advanceWidth || upm;
-    const rightMargin = Math.max(0, Math.min(lsb, Math.round(upm * 0.05)));
+    const rightMargin = Math.max(0, Math.min(Math.max(0, lsb), Math.round(upm * 0.05)));
     const minRequiredAdvance = Math.round(combinedBbox.maxX + rightMargin);
     const advanceWidth = Math.max(baseAdvance, minRequiredAdvance);
     updatedGlyphs[targetCode] = {

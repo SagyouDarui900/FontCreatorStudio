@@ -197,4 +197,32 @@ describe('deriveProjectPaltMetrics / deriveProjectVpalMetrics invalid Unicode (L
     expect(() => deriveProjectPaltMetrics(project)).not.toThrow();
     expect(() => deriveProjectVpalMetrics(project)).not.toThrow();
   });
+
+  it('derives palt and vpal metrics for pixel-only glyphs with empty contours', () => {
+    const data = new Array(16).fill(0);
+    // 2x2 center block inside a 4x4 grid (advanceWidth 1000)
+    data[1 * 4 + 1] = 1;
+    data[1 * 4 + 2] = 1;
+    data[2 * 4 + 1] = 1;
+    data[2 * 4 + 2] = 1;
+    const project = makeProject({
+      0x3042: {
+        char: 'あ',
+        name: 'uni3042',
+        unicode: 0x3042,
+        advanceWidth: 1000,
+        lsb: 0,
+        contours: [],
+        pixelData: { width: 4, height: 4, data },
+      },
+    });
+    const palt = deriveProjectPaltMetrics(project);
+    const vpal = deriveProjectVpalMetrics(project);
+    expect(palt).toHaveLength(1);
+    expect(palt[0].proportionalAdvance).toBeLessThan(1000);
+    expect(palt[0].proportionalAdvance).toBeGreaterThan(0);
+    expect(vpal).toHaveLength(1);
+    expect(vpal[0].proportionalAdvance).toBeLessThan(1000);
+    expect(vpal[0].proportionalAdvance).toBeGreaterThan(0);
+  });
 });

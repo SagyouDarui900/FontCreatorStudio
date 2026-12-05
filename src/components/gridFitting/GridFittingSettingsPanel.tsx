@@ -10,6 +10,7 @@ interface GridFittingSettingsPanelProps {
   config: GridFittingConfig;
   setConfig: React.Dispatch<React.SetStateAction<GridFittingConfig>>;
   currentGlyphChar: string;
+  batchScopeLabel?: string;
   onApplyCurrent: () => void;
   onBatchApply: () => void;
 }
@@ -27,6 +28,7 @@ export const GridFittingSettingsPanel: React.FC<GridFittingSettingsPanelProps> =
   config,
   setConfig,
   currentGlyphChar,
+  batchScopeLabel = '全文字',
   onApplyCurrent,
   onBatchApply,
 }) => {
@@ -145,7 +147,7 @@ export const GridFittingSettingsPanel: React.FC<GridFittingSettingsPanelProps> =
           className={`w-full py-2.5 rounded-xl font-bold text-xs transition-colors flex items-center justify-center space-x-2 cursor-pointer ${themeClasses.accentBtn}`}
         >
           <Sparkles className="w-4 h-4 opacity-90" />
-          <span>全文字一括ヒンティング適用</span>
+          <span>{batchScopeLabel}一括ヒンティング適用</span>
         </button>
       </div>
     </div>

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { FormattedLayoutResult } from '../../utils/mojikumiEngine';
 import { getVerticalGlyphStyle, getMojikumiBoxAlignClass } from '../../utils/mojikumiVertical';
 import { groupTateChuYoko } from './BookSpreadView';
-import { MOJIKUMI_Q_TO_PX } from './mojikumiScale';
+import { MOJIKUMI_Q_TO_PX, isMissingDrawnChar } from './mojikumiScale';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface PoetryTanzakuViewProps {
@@ -18,6 +18,7 @@ interface PoetryTanzakuViewProps {
   isVertical?: boolean;
   showGrid?: boolean;
   useVert?: boolean;
+  missingHighlightSet?: Set<string>;
   /** M20: changes when the layout, work or text switches; resets the slip position. */
   pageResetKey?: string;
 }
@@ -35,6 +36,7 @@ export const PoetryTanzakuView: React.FC<PoetryTanzakuViewProps> = ({
   isVertical = true,
   showGrid = false,
   useVert = false,
+  missingHighlightSet,
   pageResetKey,
 }) => {
   const vertFeatureSettings = useVert ? '"vert" 1, "vrt2" 1' : '"vert" 0, "vrt2" 0';
@@ -174,7 +176,17 @@ export const PoetryTanzakuView: React.FC<PoetryTanzakuViewProps> = ({
                               )}
                               <span className="inline-flex items-center justify-center whitespace-nowrap">
                                 {group.glyphs.map((g, i) => (
-                                  <span key={i}>{g.char}</span>
+                                  <span
+                                    key={i}
+                                    data-missing-glyph={isMissingDrawnChar(g.char, missingHighlightSet) ? 'true' : undefined}
+                                    className={
+                                      isMissingDrawnChar(g.char, missingHighlightSet)
+                                        ? 'text-sky-600/80 dark:text-sky-400/80 bg-sky-500/10 rounded-xs'
+                                        : undefined
+                                    }
+                                  >
+                                    {g.char}
+                                  </span>
                                 ))}
                               </span>
                             </span>
@@ -195,10 +207,13 @@ export const PoetryTanzakuView: React.FC<PoetryTanzakuViewProps> = ({
                           }}
                         >
                           <span
+                            data-missing-glyph={isMissingDrawnChar(g.char, missingHighlightSet) ? 'true' : undefined}
                             className={`inline-flex ${alignClass} relative ${
                               g.isHanging
                                 ? 'text-amber-600 dark:text-amber-400 font-bold bg-amber-500/15 rounded-xs'
-                                : ''
+                                : isMissingDrawnChar(g.char, missingHighlightSet)
+                                  ? 'text-sky-600/80 dark:text-sky-400/80 bg-sky-500/10 rounded-xs'
+                                  : ''
                             }`}
                             style={{
                               width: `${emPx}px`,
@@ -255,10 +270,13 @@ export const PoetryTanzakuView: React.FC<PoetryTanzakuViewProps> = ({
                           }}
                         >
                           <span
+                            data-missing-glyph={isMissingDrawnChar(g.char, missingHighlightSet) ? 'true' : undefined}
                             className={`inline-flex ${alignClass} relative text-center ${
                               g.isHanging
                                 ? 'text-amber-600 dark:text-amber-400 font-bold bg-amber-500/15 rounded-xs'
-                                : ''
+                                : isMissingDrawnChar(g.char, missingHighlightSet)
+                                  ? 'text-sky-600/80 dark:text-sky-400/80 bg-sky-500/10 rounded-xs'
+                                  : ''
                             }`}
                             style={{
                               width: `${boxWidthPx}px`,
@@ -301,6 +319,12 @@ export const PoetryTanzakuView: React.FC<PoetryTanzakuViewProps> = ({
               <span className="inline-block w-2.5 h-2.5 rounded-xs bg-rose-500/30 border border-rose-500/40" aria-hidden="true" />
               <span>薄赤の行は行長を超えたはみ出し行</span>
             </span>
+            {missingHighlightSet && (
+              <span className="inline-flex items-center gap-1 ml-2 text-sky-600 dark:text-sky-400">
+                <span className="inline-block w-2.5 h-2.5 rounded-xs bg-sky-500/20 border border-sky-500/40" aria-hidden="true" />
+                <span>青文字は未作字</span>
+              </span>
+            )}
           </div>
         </div>
       </div>

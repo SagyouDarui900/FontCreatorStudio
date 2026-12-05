@@ -1,9 +1,10 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { FontProject, GlyphData } from '../../types';
+import { FontProject, GlyphData, IvsGlyphVariant } from '../../types';
 import {
   GridFittingConfig,
   GridFittingPersistedState,
   GridFittingPresetType,
+  GridFittingScriptFilter,
   GridFittingStatusFilter,
   GridFittingTab,
   MobilePreviewDisplay,
@@ -15,7 +16,6 @@ import {
   renderRasterPreviewToCanvas,
 } from './gridFittingEngine';
 import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
-import { useIsTopModal } from '../modals/ModalStackFrame';
 
 export const TARGET_PPEM_SIZES = [9, 10, 12, 14, 16, 18, 20, 24, 32, 48] as const;
 
@@ -23,11 +23,10 @@ interface UseGridFittingStateOptions {
   project: FontProject;
   setProject: React.Dispatch<React.SetStateAction<FontProject>>;
   isOpen: boolean;
-  onClose: () => void;
   isLight: boolean;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   commitHistory?: (targetUnicode?: number) => void;
-  commitBatchHistory?: (targetUnicodes: number[]) => void;
+  commitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
   commitAtomicBatch?: (
     targetUnicodes: number[],
     targetIvsKeys?: string[],
@@ -47,11 +46,19 @@ const DEFAULT_GRID_CONFIG: GridFittingConfig = {
   adjustHandles: true,
 };
 
+export const matchesScriptFilter = (unicode: number, filter: GridFittingScriptFilter): boolean => {
+  if (filter === 'all') return true;
+  if (filter === 'hiragana') return unicode >= 0x3041 && unicode <= 0x309f;
+  if (filter === 'katakana') return unicode >= 0x30a0 && unicode <= 0x30ff;
+  if (filter === 'kanji') return (unicode >= 0x4e00 && unicode <= 0x9fff) || (unicode >= 0x3400 && unicode <= 0x4dbf);
+  if (filter === 'latin') return (unicode >= 0x0020 && unicode <= 0x007e) || (unicode >= 0x00a0 && unicode <= 0x024f);
+  return true;
+};
+
 export function useGridFittingState({
   project,
   setProject,
   isOpen,
-  onClose,
   isLight,
   onShowToast,
   commitHistory,
@@ -76,6 +83,9 @@ export function useGridFittingState({
   const [statusFilter, setStatusFilter] = useState<GridFittingStatusFilter>(
     persistedState?.statusFilter ?? 'all'
   );
+  const [scriptFilter, setScriptFilter] = useState<GridFittingScriptFilter>(
+    persistedState?.scriptFilter ?? 'all'
+  );
   const [activeTab, setActiveTab] = useState<GridFittingTab>('preview');
 
   const [config, setConfig] = useState<GridFittingConfig>(
@@ -94,6 +104,7 @@ export function useGridFittingState({
       searchQuery,
       showAllGlyphs,
       statusFilter,
+      scriptFilter,
       config,
     });
   }, [
@@ -106,6 +117,7 @@ export function useGridFittingState({
     searchQuery,
     showAllGlyphs,
     statusFilter,
+    scriptFilter,
     config,
   ]);
 
@@ -113,37 +125,33 @@ export function useGridFittingState({
     const unicodes = Object.keys(project.glyphs).map(Number);
     return unicodes.length > 0 ? unicodes[0] : 0x3042;
   });
+  const [selectedIvsKey, setSelectedIvsKey] = useState<string | null>(null);
 
-  // Sync selectedUnicode to an existing glyph when modal opens
+  // Sync selectedUnicode / selectedIvsKey to existing items when modal opens
   useEffect(() => {
     if (!isOpen) return;
+    if (selectedIvsKey && !project.ivsVariants?.[selectedIvsKey]) {
+      setSelectedIvsKey(null);
+    }
     const unicodes = Object.keys(project.glyphs).map(Number);
     if (unicodes.length > 0 && !project.glyphs[selectedUnicode]) {
       setSelectedUnicode(unicodes[0]);
     }
-  }, [isOpen, project.glyphs, selectedUnicode]);
-
-  const isTopModal = useIsTopModal();
-
-  // Close on Escape key
-  useEffect(() => {
-    if (!isOpen || !isTopModal) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isTopModal, onClose]);
+  }, [isOpen, project.glyphs, project.ivsVariants, selectedUnicode, selectedIvsKey]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const upm = project.metadata.unitsPerEm || 1000;
 
-  const currentGlyph: GlyphData = useMemo(
-    () =>
+  const selectedIvsVariant: IvsGlyphVariant | null = useMemo(
+    () => (selectedIvsKey && project.ivsVariants?.[selectedIvsKey]) || null,
+    [selectedIvsKey, project.ivsVariants]
+  );
+
+  const currentGlyph: GlyphData = useMemo(() => {
+    if (selectedIvsVariant?.glyph) {
+      return selectedIvsVariant.glyph;
+    }
+    return (
       project.glyphs[selectedUnicode] || {
         unicode: selectedUnicode,
         char: String.fromCodePoint(selectedUnicode),
@@ -151,9 +159,9 @@ export function useGridFittingState({
         advanceWidth: upm,
         lsb: 50,
         contours: [],
-      },
-    [project.glyphs, selectedUnicode, upm]
-  );
+      }
+    );
+  }, [selectedIvsVariant, project.glyphs, selectedUnicode, upm]);
 
   // Resolve contours for vector + pixel-only glyphs so preview & stem detection never blank out
   const currentDisplayContours = useMemo(
@@ -184,6 +192,10 @@ export function useGridFittingState({
   }, [currentDisplayContours, fittedGlyph.contours, selectedPpem, upm, enablePreview]);
 
   const allGlyphs = useMemo(() => Object.values(project.glyphs), [project.glyphs]);
+  const allIvsEntries = useMemo(
+    () => Object.entries(project.ivsVariants || {}) as Array<[string, IvsGlyphVariant]>,
+    [project.ivsVariants]
+  );
   const totalGlyphCount = allGlyphs.length;
 
   const { lockedCount, pixelOnlyCount } = useMemo(() => {
@@ -194,19 +206,48 @@ export function useGridFittingState({
       if (g.locked) locked++;
       if (isPixelOnlyGlyph(g)) pixel++;
     }
+    for (const [, variant] of allIvsEntries) {
+      if (!variant?.glyph) continue;
+      if (variant.glyph.locked) locked++;
+      if (isPixelOnlyGlyph(variant.glyph)) pixel++;
+    }
     return { lockedCount: locked, pixelOnlyCount: pixel };
-  }, [allGlyphs]);
+  }, [allGlyphs, allIvsEntries]);
 
   const statusFilteredGlyphs = useMemo(() => {
-    if (statusFilter === 'all') return allGlyphs;
     return allGlyphs.filter((g) => {
       if (!g) return false;
+      if (!matchesScriptFilter(g.unicode, scriptFilter)) return false;
+      if (statusFilter === 'all') return true;
       if (statusFilter === 'modified') return Boolean(g.modified);
       if (statusFilter === 'pixelOnly') return isPixelOnlyGlyph(g);
-      // 'unmodified'
       return !g.modified && Array.isArray(g.contours) && g.contours.length > 0;
     });
-  }, [allGlyphs, statusFilter]);
+  }, [allGlyphs, statusFilter, scriptFilter]);
+
+  const ivsList = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    const qHex = q.replace(/^u\+/i, '');
+    return allIvsEntries.filter(([key, variant]) => {
+      if (!variant?.glyph) return false;
+      if (!matchesScriptFilter(variant.baseUnicode, scriptFilter)) return false;
+      if (statusFilter === 'modified' && !variant.glyph.modified) return false;
+      if (statusFilter === 'pixelOnly' && !isPixelOnlyGlyph(variant.glyph)) return false;
+      if (
+        statusFilter === 'unmodified' &&
+        (variant.glyph.modified || !variant.glyph.contours || variant.glyph.contours.length === 0)
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        variant.glyph.char.toLowerCase().includes(q) ||
+        key.toLowerCase().includes(q) ||
+        `u+${variant.baseUnicode.toString(16)}`.includes(q) ||
+        variant.baseUnicode.toString(16).toLowerCase().includes(qHex)
+      );
+    });
+  }, [allIvsEntries, scriptFilter, statusFilter, searchQuery]);
 
   const glyphList = useMemo(() => {
     if (!searchQuery.trim()) {
@@ -253,6 +294,56 @@ export function useGridFittingState({
   ]);
 
   const handleApplyToCurrentGlyph = useCallback(() => {
+    if (selectedIvsKey && selectedIvsVariant) {
+      const ivsGlyph = selectedIvsVariant.glyph;
+      if (ivsGlyph.locked) {
+        onShowToast(
+          `「${ivsGlyph.char}」(IVS) は編集ロックされているため整列できません。ロックを解除してから実行してください`,
+          'warning'
+        );
+        return;
+      }
+      if (!ivsGlyph.contours || ivsGlyph.contours.length === 0) {
+        const hasPixel = isPixelOnlyGlyph(ivsGlyph);
+        onShowToast(
+          hasPixel
+            ? `「${ivsGlyph.char}」(IVS) はピクセルグリフのため、ベジェ輪郭のグリッド整列は不要です`
+            : `「${ivsGlyph.char}」(IVS) には整列する輪郭パスがありません`,
+          hasPixel ? 'info' : 'warning'
+        );
+        return;
+      }
+      const updated = applyGridFittingToGlyph(ivsGlyph, selectedPpem, upm, config, project.metadata);
+      if (commitAtomicBatch) {
+        commitAtomicBatch([], [selectedIvsKey], { label: 'grid-fitting-ivs' });
+      } else {
+        commitBatchHistory?.([], [selectedIvsKey]);
+      }
+      const now = Date.now();
+      setProject((prev) => {
+        const existing = prev.ivsVariants?.[selectedIvsKey];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          ivsVariants: {
+            ...prev.ivsVariants,
+            [selectedIvsKey]: {
+              ...existing,
+              glyph: updated,
+              updatedAt: now,
+            },
+          },
+          updatedAt: now,
+        };
+      });
+      onMetricsChanged?.('palt');
+      onShowToast(
+        `「${ivsGlyph.char}」(IVS) のステムを ${selectedPpem}px グリッドに最適化整列しました`,
+        'success'
+      );
+      return;
+    }
+
     if (currentGlyph.locked) {
       onShowToast(
         `「${currentGlyph.char}」は編集ロックされているため整列できません。ロックを解除してから実行してください`,
@@ -286,6 +377,8 @@ export function useGridFittingState({
       'success'
     );
   }, [
+    selectedIvsKey,
+    selectedIvsVariant,
     currentGlyph,
     selectedPpem,
     upm,
@@ -294,6 +387,8 @@ export function useGridFittingState({
     setProject,
     selectedUnicode,
     commitHistory,
+    commitBatchHistory,
+    commitAtomicBatch,
     onShowToast,
     onMetricsChanged,
   ]);
@@ -307,6 +402,7 @@ export function useGridFittingState({
 
     for (const uniStr of Object.keys(newGlyphs)) {
       const uni = Number(uniStr);
+      if (!matchesScriptFilter(uni, scriptFilter)) continue;
       const original = newGlyphs[uni];
       if (!original) continue;
       if (original.locked) {
@@ -319,6 +415,31 @@ export function useGridFittingState({
         updatedCount++;
       } else if (isPixelOnlyGlyph(original)) {
         skippedPixelCount++;
+      }
+    }
+
+    const updatedIvsKeys: string[] = [];
+    let nextIvsVariants = project.ivsVariants;
+    if (project.ivsVariants) {
+      nextIvsVariants = { ...project.ivsVariants };
+      const now = Date.now();
+      for (const [ivsKey, variant] of Object.entries(nextIvsVariants)) {
+        if (!variant?.glyph || !matchesScriptFilter(variant.baseUnicode, scriptFilter)) continue;
+        if (variant.glyph.locked) {
+          skippedLockedCount++;
+          continue;
+        }
+        if (variant.glyph.contours && variant.glyph.contours.length > 0) {
+          nextIvsVariants[ivsKey] = {
+            ...variant,
+            glyph: applyGridFittingToGlyph(variant.glyph, selectedPpem, upm, config, project.metadata),
+            updatedAt: now,
+          };
+          updatedIvsKeys.push(ivsKey);
+          updatedCount++;
+        } else if (isPixelOnlyGlyph(variant.glyph)) {
+          skippedPixelCount++;
+        }
       }
     }
 
@@ -335,9 +456,13 @@ export function useGridFittingState({
     }
 
     if (commitAtomicBatch) {
-      commitAtomicBatch(updatedUnicodes, undefined, { label: 'grid-fitting-batch' });
+      commitAtomicBatch(
+        updatedUnicodes,
+        updatedIvsKeys.length > 0 ? updatedIvsKeys : undefined,
+        { label: 'grid-fitting-batch' }
+      );
     } else if (commitBatchHistory) {
-      commitBatchHistory(updatedUnicodes);
+      commitBatchHistory(updatedUnicodes, updatedIvsKeys.length > 0 ? updatedIvsKeys : undefined);
     } else {
       for (const uni of updatedUnicodes) {
         commitHistory?.(uni);
@@ -347,6 +472,7 @@ export function useGridFittingState({
     setProject((prev) => ({
       ...prev,
       glyphs: newGlyphs,
+      ...(updatedIvsKeys.length > 0 && nextIvsVariants ? { ivsVariants: nextIvsVariants } : {}),
       updatedAt: Date.now(),
     }));
     onMetricsChanged?.('palt');
@@ -359,13 +485,16 @@ export function useGridFittingState({
       skippedNotes.push(`ドット ${skippedPixelCount} 文字は維持`);
     }
     const skippedNote = skippedNotes.length > 0 ? `（${skippedNotes.join(' / ')}）` : '';
+    const ivsNote = updatedIvsKeys.length > 0 ? `（うちIVS ${updatedIvsKeys.length}件）` : '';
     onShowToast(
-      `全 ${updatedCount} 文字のステムを ${selectedPpem}px グリッドに最適化整列しました${skippedNote}`,
+      `全 ${updatedCount} 文字${ivsNote}のステムを ${selectedPpem}px グリッドに最適化整列しました${skippedNote}`,
       'success'
     );
   }, [
     project.glyphs,
+    project.ivsVariants,
     project.metadata,
+    scriptFilter,
     selectedPpem,
     upm,
     config,
@@ -434,13 +563,20 @@ export function useGridFittingState({
     enablePreview,
     setEnablePreview,
     selectedUnicode,
-    setSelectedUnicode,
+    setSelectedUnicode: (u: number) => {
+      setSelectedIvsKey(null);
+      setSelectedUnicode(u);
+    },
+    selectedIvsKey,
+    setSelectedIvsKey,
     searchQuery,
     setSearchQuery,
     showAllGlyphs,
     setShowAllGlyphs,
     statusFilter,
     setStatusFilter,
+    scriptFilter,
+    setScriptFilter,
     totalGlyphCount,
     filteredTotalCount: statusFilteredGlyphs.length,
     lockedCount,
@@ -453,6 +589,7 @@ export function useGridFittingState({
     fittedGlyph,
     detectedStems,
     glyphList,
+    ivsList,
     handleApplyToCurrentGlyph,
     handleBatchApplyHinting,
     applyPreset,

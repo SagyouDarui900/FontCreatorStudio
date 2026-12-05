@@ -1,4 +1,4 @@
-import { FontProject, PathContour } from '../../types';
+import { FontProject, GlyphData, PathContour } from '../../types';
 import {
   getContoursBoundingBox,
   resolveContourOverlaps,
@@ -23,7 +23,12 @@ export function fixQualityIssue(
   lockedSkipped?: boolean;
   pixelSkipped?: boolean;
 } {
-  const glyph = project.glyphs?.[issue.unicode];
+  const isIvs = Boolean(issue.ivsKey);
+  const targetIvsVariant =
+    isIvs && issue.ivsKey ? project.ivsVariants?.[issue.ivsKey] : undefined;
+  const glyph: GlyphData | undefined = isIvs
+    ? targetIvsVariant?.glyph
+    : project.glyphs?.[issue.unicode];
   if (!glyph) {
     return { updatedProject: project, success: false, message: '対象グリフが存在しません' };
   }
@@ -49,7 +54,6 @@ export function fixQualityIssue(
     return { updatedProject: project, success: false, message: '対象グリフが存在しません' };
   }
 
-  const updatedGlyphs = { ...project.glyphs };
   let newContours: PathContour[] = [...glyph.contours];
 
   let successMessage = `文字「${issue.char}」の「${issue.title}」を安全に修正しました`;
@@ -166,17 +170,39 @@ export function fixQualityIssue(
       return { updatedProject: project, success: false, message: 'この問題の自動修正には対応していません' };
   }
 
-  updatedGlyphs[issue.unicode] = {
+  const updatedGlyph: GlyphData = {
     ...glyph,
     contours: newContours,
     lsb: computeLsbFromContours(newContours, glyph.lsb ?? 0),
     modified: true,
   };
 
+  if (isIvs && issue.ivsKey && project.ivsVariants && targetIvsVariant) {
+    return {
+      updatedProject: {
+        ...project,
+        ivsVariants: {
+          ...project.ivsVariants,
+          [issue.ivsKey]: {
+            ...targetIvsVariant,
+            glyph: updatedGlyph,
+            updatedAt: Date.now(),
+          },
+        },
+        updatedAt: Date.now(),
+      },
+      success: true,
+      message: successMessage,
+    };
+  }
+
   return {
     updatedProject: {
       ...project,
-      glyphs: updatedGlyphs,
+      glyphs: {
+        ...project.glyphs,
+        [issue.unicode]: updatedGlyph,
+      },
       updatedAt: Date.now(),
     },
     success: true,
@@ -211,11 +237,12 @@ export function batchFixQualityIssues(
 
   // 同一文字に対して同一種類の修正が重複適用されないよう整理
   const appliedFixes = new Set<string>();
-  const countedLockedUnicodes = new Set<number>();
-  const countedPixelUnicodes = new Set<number>();
+  const countedLockedIds = new Set<string>();
+  const countedPixelIds = new Set<string>();
 
   for (const iss of targetIssues) {
-    const fixKey = `${iss.unicode}:${iss.autoFixType || iss.type}`;
+    const targetId = iss.ivsKey ? `ivs:${iss.ivsKey}` : String(iss.unicode);
+    const fixKey = `${targetId}:${iss.autoFixType || iss.type}`;
     if (appliedFixes.has(fixKey)) continue;
     appliedFixes.add(fixKey);
 
@@ -223,11 +250,11 @@ export function batchFixQualityIssues(
     if (res.success) {
       currentProject = res.updatedProject;
       fixedCount++;
-    } else if (res.lockedSkipped && !countedLockedUnicodes.has(iss.unicode)) {
-      countedLockedUnicodes.add(iss.unicode);
+    } else if (res.lockedSkipped && !countedLockedIds.has(targetId)) {
+      countedLockedIds.add(targetId);
       lockedSkippedCount++;
-    } else if (res.pixelSkipped && !countedPixelUnicodes.has(iss.unicode)) {
-      countedPixelUnicodes.add(iss.unicode);
+    } else if (res.pixelSkipped && !countedPixelIds.has(targetId)) {
+      countedPixelIds.add(targetId);
       pixelSkippedCount++;
     }
   }

@@ -12,9 +12,12 @@ import { computeLsbFromContours, isPixelOnlyGlyph } from '../glyphCompletion';
 export function batchOptimizeProjectExtrema(
   project: FontProject,
   targetUnicodes?: number[],
-  options?: ExtremaOptimizationOptions
+  options?: ExtremaOptimizationOptions,
+  targetIvsKeys?: string[]
 ): BatchExtremaOptimizationResult {
-  if (!project.glyphs) {
+  const glyphs = project.glyphs || {};
+  const ivsVariants = project.ivsVariants || {};
+  if (!project.glyphs && !project.ivsVariants) {
     return {
       updatedProject: project,
       processedGlyphsCount: 0,
@@ -26,7 +29,9 @@ export function batchOptimizeProjectExtrema(
     };
   }
 
-  const updatedGlyphs = { ...project.glyphs };
+  const updatedGlyphs = { ...glyphs };
+  const updatedIvs = { ...ivsVariants };
+  let hasIvsUpdates = false;
   let processedCount = 0;
   let optimizedCount = 0;
   let lockedSkippedCount = 0;
@@ -34,9 +39,9 @@ export function batchOptimizeProjectExtrema(
   let totalAdded = 0;
   const details: BatchExtremaOptimizationDetail[] = [];
 
-  const targetSet = targetUnicodes ? new Set(targetUnicodes) : null;
+  const targetSet = targetUnicodes !== undefined ? new Set(targetUnicodes) : null;
 
-  Object.entries(project.glyphs).forEach(([key, glyph]) => {
+  Object.entries(glyphs).forEach(([key, glyph]) => {
     const unicode = Number(key);
     if (targetSet && !targetSet.has(unicode)) return;
     if (!glyph) return;
@@ -72,10 +77,60 @@ export function batchOptimizeProjectExtrema(
     }
   });
 
+  const ivsKeysToProcess =
+    targetIvsKeys !== undefined
+      ? targetIvsKeys
+      : targetUnicodes === undefined
+      ? Object.keys(ivsVariants)
+      : [];
+
+  for (const ivsKey of ivsKeysToProcess) {
+    const variant = ivsVariants[ivsKey];
+    if (!variant?.glyph) continue;
+    const vGlyph = variant.glyph;
+    if (vGlyph.locked) {
+      lockedSkippedCount++;
+      continue;
+    }
+    if (!vGlyph.contours || vGlyph.contours.length === 0) {
+      if (isPixelOnlyGlyph(vGlyph)) pixelSkippedCount++;
+      continue;
+    }
+
+    processedCount++;
+    const res = optimizeContoursExtrema(vGlyph.contours, options);
+
+    if (res.adjusted && res.addedNodesCount > 0) {
+      optimizedCount++;
+      hasIvsUpdates = true;
+      totalAdded += res.addedNodesCount;
+      updatedIvs[ivsKey] = {
+        ...variant,
+        glyph: {
+          ...vGlyph,
+          contours: res.contours,
+          lsb: computeLsbFromContours(res.contours, vGlyph.lsb ?? 0),
+          modified: true,
+        },
+        updatedAt: Date.now(),
+      };
+
+      const baseChar = vGlyph.char || String.fromCodePoint(variant.baseUnicode);
+      details.push({
+        unicode: variant.baseUnicode,
+        char: `${baseChar} (IVS)`,
+        missingBefore: res.originalAnalysis.missingExtremaCount,
+        missingAfter: res.newAnalysis.missingExtremaCount,
+        nodesAdded: res.addedNodesCount,
+      });
+    }
+  }
+
   return {
     updatedProject: {
       ...project,
       glyphs: updatedGlyphs,
+      ...(hasIvsUpdates ? { ivsVariants: updatedIvs } : {}),
       updatedAt: Date.now(),
     },
     processedGlyphsCount: processedCount,

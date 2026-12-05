@@ -274,6 +274,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
   const [compareTargetOverride, setCompareTargetOverride] = useState<{
     unicode?: number;
     char?: string;
+    ivsKey?: string;
   } | null>(null);
 
   const handleMetricsChanged = useCallback((_reason?: string) => {
@@ -505,18 +506,25 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
               const char = g?.char || String.fromCodePoint(unicode);
               onSelectGlyph(unicode, char);
             }}
+            onSelectIvsVariant={onSelectIvsVariant}
             theme={theme}
             onShowToast={showToast}
             commitHistory={commitHistory}
             commitBatchHistory={commitBatchHistory}
             commitAtomicBatch={commitAtomicBatch}
             onMetricsChanged={handleMetricsChanged}
-            onCompareGlyph={(targetUnicode, compareWithUnicode) => {
-              const targetGlyph = project.glyphs?.[targetUnicode];
+            onCompareGlyph={(targetUnicode, compareWithUnicode, ivsKey) => {
+              const targetGlyph = ivsKey
+                ? project.ivsVariants?.[ivsKey]?.glyph
+                : project.glyphs?.[targetUnicode];
               const targetChar = targetGlyph?.char || String.fromCodePoint(targetUnicode);
               const compareGlyph = project.glyphs?.[compareWithUnicode];
               const compareChar = compareGlyph?.char || String.fromCodePoint(compareWithUnicode);
-              onSelectGlyph(targetUnicode, targetChar);
+              if (ivsKey && onSelectIvsVariant) {
+                onSelectIvsVariant(ivsKey);
+              } else {
+                onSelectGlyph(targetUnicode, targetChar);
+              }
               setCompareTargetOverride({ unicode: compareWithUnicode, char: compareChar });
               openModal('glyphCompare');
             }}
@@ -574,6 +582,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             project={project}
             setProject={setProject}
             selectedUnicode={selectedUnicode}
+            activeIvsKey={activeIvsKey}
             theme={theme}
             onShowToast={showToast}
             onCommitHistory={commitHistory}
@@ -601,12 +610,14 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             project={project}
             activeChar={selectedChar}
             activeUnicode={selectedUnicode}
+            activeIvsKey={activeIvsKey}
             overlaySettings={overlaySettings}
             onChangeOverlaySettings={setOverlaySettings}
             theme={theme}
             onShowToast={showToast}
             initialReferenceChar={compareTargetOverride?.char}
             initialReferenceUnicode={compareTargetOverride?.unicode}
+            initialReferenceIvsKey={compareTargetOverride?.ivsKey}
           />
         );
 
@@ -816,6 +827,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onSelectGlyph={(u) => onSelectGlyph(u)}
             onShowToast={showToast}
             onOpenQualityModal={() => openModal('quality')}
+            onOpenIvsManager={() => openModal('ivsManager')}
           />
         );
 
@@ -834,6 +846,23 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onSelectGlyph={(u) => onSelectGlyph(u)}
             onShowToast={showToast}
             theme={theme}
+            commitAtomicBatch={commitAtomicBatch}
+            onCompareWithBase={(baseUnicode, ivsKey) => {
+              const baseGlyph = project.glyphs?.[baseUnicode];
+              let baseChar = baseGlyph?.char || '';
+              if (!baseChar) {
+                try {
+                  baseChar = String.fromCodePoint(baseUnicode);
+                } catch {
+                  baseChar = '';
+                }
+              }
+              if (onSelectIvsVariant) {
+                onSelectIvsVariant(ivsKey);
+              }
+              setCompareTargetOverride({ unicode: baseUnicode, char: baseChar });
+              openModal('glyphCompare');
+            }}
           />
         );
 

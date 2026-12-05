@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   calculateJisProgress,
   getJisKuTenCode,
+  getJisStandardInfo,
+  JIS_3_KANJI_SET,
+  JIS_4_KANJI_SET,
   JOUYOU_KANJI_2136,
 } from './jisKanjiSets';
 import { JIS_LEVEL_1_KANJI } from './jisLevel1';
@@ -63,5 +66,57 @@ describe('jisKanjiSets', () => {
     expect(progress.jis1.completed).toBe(1);
     expect(progress.jis2.completed).toBe(0);
     expect(progress.jouyou.missingChars.includes('亜')).toBe(false);
+  });
+
+  it('tracks JIS Level 3 & Level 4 including SIP surrogate-pair kanji', () => {
+    expect(JIS_3_KANJI_SET.size).toBe(1259);
+    expect(JIS_4_KANJI_SET.size).toBe(2436);
+
+    const glyphs: FontProject['glyphs'] = {
+      0x2000b: {
+        unicode: 0x2000b,
+        char: '𠀋',
+        name: 'u2000B',
+        advanceWidth: 1000,
+        lsb: 50,
+        contours: [
+          {
+            id: 'c-jis3',
+            closed: true,
+            nodes: [
+              { id: 'n1', x: 100, y: 100 },
+              { id: 'n2', x: 900, y: 100 },
+              { id: 'n3', x: 900, y: 900 },
+            ],
+          },
+        ],
+      },
+      0x20089: {
+        unicode: 0x20089,
+        char: '𠂉',
+        name: 'u20089',
+        advanceWidth: 1000,
+        lsb: 50,
+        contours: [
+          {
+            id: 'c-jis4',
+            closed: true,
+            nodes: [
+              { id: 'n1', x: 100, y: 100 },
+              { id: 'n2', x: 900, y: 100 },
+              { id: 'n3', x: 900, y: 900 },
+            ],
+          },
+        ],
+      },
+    };
+
+    const progress = calculateJisProgress(glyphs);
+    expect(progress.jis3.total).toBe(1259);
+    expect(progress.jis3.completed).toBe(1);
+    expect(progress.jis4.total).toBe(2436);
+    expect(progress.jis4.completed).toBe(1);
+    expect(getJisStandardInfo('𠀋')?.level).toBe(3);
+    expect(getJisStandardInfo('𠂉')?.level).toBe(4);
   });
 });

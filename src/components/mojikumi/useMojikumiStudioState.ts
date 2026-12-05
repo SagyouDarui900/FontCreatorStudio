@@ -11,6 +11,8 @@ import {
   ParagraphIndentPresetId,
 } from '../../types';
 import { compileFont, validateFontProject, stripInvalidPixelData } from '../../utils/font';
+import { resolveBaselineY } from '../../utils/font/constants';
+import { isGlyphCompleted } from '../../utils/glyphCompletion';
 import {
   MOJIKUMI_PRESETS,
   PRESET_BETA,
@@ -66,13 +68,48 @@ function parseKerningTokenToChar(token: string | undefined): string | null {
   return code === undefined ? null : String.fromCodePoint(code);
 }
 
-export function buildTypesettingAdvanceOptions(project: FontProject): TypesettingAdvanceOptions {
+export function buildTypesettingAdvanceOptions(
+  project: FontProject,
+  options?: { isVertical?: boolean }
+): TypesettingAdvanceOptions {
   const upm = project.metadata?.unitsPerEm || 1000;
   const advances: Record<string, number> = {};
   for (const glyph of Object.values(project.glyphs || {})) {
     if (!glyph?.char || !(glyph.advanceWidth > 0)) continue;
     advances[glyph.char] = glyph.advanceWidth / upm;
   }
+
+  if (options?.isVertical && project.openTypeFeatures?.enabled !== false) {
+    if (project.openTypeFeatures?.verticalWriting?.enabled !== false) {
+      for (const sub of project.openTypeFeatures?.verticalWriting?.substitutions || []) {
+        if (!sub.enabled) continue;
+        const srcChar = charFromCodePoint(sub.sourceUnicode);
+        if (!srcChar) continue;
+        if (
+          typeof sub.vertAdvanceHeight === 'number' &&
+          Number.isFinite(sub.vertAdvanceHeight) &&
+          sub.vertAdvanceHeight > 0
+        ) {
+          advances[srcChar] = sub.vertAdvanceHeight / upm;
+        } else if (
+          sub.vertUnicode !== sub.sourceUnicode &&
+          project.glyphs?.[sub.vertUnicode]?.advanceWidth > 0
+        ) {
+          advances[srcChar] = project.glyphs[sub.vertUnicode].advanceWidth / upm;
+        }
+      }
+    }
+
+    if (resolveMojikumiPaltEnabled(project)) {
+      for (const metric of project.openTypeFeatures?.palt?.vpalList || []) {
+        if (!metric.enabled || !(metric.proportionalAdvance > 0)) continue;
+        const ch = metric.char || charFromCodePoint(metric.unicode);
+        if (!ch) continue;
+        advances[ch] = metric.proportionalAdvance / upm;
+      }
+    }
+  }
+
   const kerningEm: Record<string, number> = {};
   for (const [key, value] of Object.entries(project.kerning || {})) {
     if (typeof value !== 'number' || !Number.isFinite(value)) continue;
@@ -308,6 +345,12 @@ export function useMojikumiStudioState({
     'showBodyGrid',
     persistedDefaults.showBodyGrid
   );
+  const [highlightMissingGlyphs, setHighlightMissingGlyphs] = usePersistedField(
+    persistedState,
+    onPersistedStateChange,
+    'highlightMissingGlyphs',
+    persistedDefaults.highlightMissingGlyphs ?? false
+  );
 
   const [currentConfig, setCurrentConfig] = usePersistedField(
     persistedState,
@@ -515,13 +558,17 @@ export function useMojikumiStudioState({
     return `'Hiragino Sans', 'Yu Gothic', 'Noto Sans JP', sans-serif`;
   }, [fontSource, compiledFontName]);
 
-  const drawnGlyphsCount = useMemo(() => {
-    return Object.values(project.glyphs || {}).filter(
-      (g) =>
-        (g.contours && g.contours.length > 0) ||
-        (g.pixelData?.data && g.pixelData.data.some((p: number) => p === 1))
-    ).length;
+  const drawnCharsSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const g of Object.values(project.glyphs || {})) {
+      if (g?.char && isGlyphCompleted(g)) {
+        set.add(g.char);
+      }
+    }
+    return set;
   }, [project.glyphs]);
+
+  const drawnGlyphsCount = drawnCharsSet.size;
 
   // M17: editing the text marks it as custom; editing it back to the
   // selected work's exact text clears the custom state again.
@@ -652,8 +699,11 @@ export function useMojikumiStudioState({
   // Only apply custom glyph metrics when previewing the custom project font;
   // system fonts ('mincho' / 'gothic') use standard metric defaults.
   const advanceOptions = useMemo(
-    () => (fontSource === 'custom' ? buildTypesettingAdvanceOptions(project) : undefined),
-    [fontSource, project]
+    () =>
+      fontSource === 'custom'
+        ? buildTypesettingAdvanceOptions(project, { isVertical })
+        : undefined,
+    [fontSource, project, isVertical]
   );
 
   const currentLayout = useMemo(() => {
@@ -719,11 +769,12 @@ export function useMojikumiStudioState({
     commitProjectHistory?.();
     setProject((prev) => {
       const { mojikumiSettings: _dropped, ...rest } = prev;
+      const upm = prev.metadata.unitsPerEm || 1000;
       const baseFeatures =
         prev.openTypeFeatures ??
         buildDefaultOpenTypeFeaturesConfig(
-          prev.metadata.unitsPerEm || 1000,
-          prev.metadata.ascender || 880
+          upm,
+          resolveBaselineY(prev.metadata.ascender, upm)
         );
       return {
         ...rest,
@@ -859,6 +910,7 @@ export function useMojikumiStudioState({
     setFontSource,
     effectiveFontFamily,
     compileError,
+    drawnCharsSet,
     drawnGlyphsCount,
     zoom,
     setZoom,
@@ -872,6 +924,8 @@ export function useMojikumiStudioState({
     setLineCount,
     showBodyGrid,
     setShowBodyGrid,
+    highlightMissingGlyphs,
+    setHighlightMissingGlyphs,
     currentConfig,
     setCurrentConfig,
     dimensions,

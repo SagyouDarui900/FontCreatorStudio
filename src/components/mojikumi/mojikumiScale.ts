@@ -4,3 +4,10 @@
 // in every view, so the same Q size renders at the same size in the book
 // spread, magazine, compare, poetry and manuscript views.
 export const MOJIKUMI_Q_TO_PX = 1.35;
+
+/** Returns true when a non-whitespace character has not been drawn in the custom font project. */
+export function isMissingDrawnChar(ch: string, drawnChars?: Set<string>): boolean {
+  if (!drawnChars || !ch || /^\s$/.test(ch)) return false;
+  return !drawnChars.has(ch);
+}
+

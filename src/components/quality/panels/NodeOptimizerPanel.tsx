@@ -211,7 +211,7 @@ export const NodeOptimizerPanel: React.FC<NodeOptimizerPanelProps> = ({
             </div>
             <ul className="text-[11px] text-stone-600 dark:text-stone-300 space-y-1 leading-relaxed">
               <li className="flex items-center space-x-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                <span className="w-1.5 h-1.5 rounded-xs bg-emerald-500 shrink-0" />
                 <span>トメ・ハネ・鋭角コーナーを 100% 保持</span>
               </li>
               <li className="flex items-center space-x-1.5">

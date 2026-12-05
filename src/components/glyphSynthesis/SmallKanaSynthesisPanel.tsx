@@ -1,8 +1,10 @@
 import React from 'react';
 import { AlertTriangle, Info, RotateCcw } from 'lucide-react';
 import { ModalSection } from '../modals/ModalSection';
+import { SliderRow } from '../modals/SliderRow';
 import { KANA_PAIRS } from '../../data/unicodeTables';
 import { SmallKanaOptions } from '../../utils/path';
+import { resolveBaselineY } from '../../utils/font/constants';
 import { ThemeClasses } from '../../utils/theme';
 import { KanaScope, SmallKanaPreviewMeta, SmallKanaSourceItem } from './types';
 
@@ -30,6 +32,7 @@ interface SmallKanaSynthesisPanelProps {
   smallKanaPreviewPaths: { basePath: string; smallPath: string };
   smallKanaPreviewMeta?: SmallKanaPreviewMeta | null;
   unitsPerEm?: number;
+  ascender?: number;
   overwriteCount?: number;
   lockedCount?: number;
 }
@@ -46,12 +49,6 @@ const PLACEMENT_OPTIONS: { id: NonNullable<SmallKanaOptions['placement']>; name:
   { id: 'bottom-center', name: '下中央' },
   { id: 'baseline', name: 'ベースライン' },
 ];
-
-// Larger slider thumb below the lg breakpoint, so the thumb is easier to
-// grab on touch screens. The trailing ! is needed because the global
-// range-thumb rules in index.css have higher specificity.
-const MOBILE_THUMB_CLASSES =
-  'max-lg:[&::-webkit-slider-thumb]:h-6! max-lg:[&::-webkit-slider-thumb]:w-6! max-lg:[&::-webkit-slider-thumb]:-mt-2! max-lg:[&::-moz-range-thumb]:h-6! max-lg:[&::-moz-range-thumb]:w-6!';
 
 export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = ({
   isLight,
@@ -77,9 +74,14 @@ export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = (
   smallKanaPreviewPaths,
   smallKanaPreviewMeta,
   unitsPerEm = 1000,
+  ascender,
   overwriteCount = 0,
   lockedCount = 0,
 }) => {
+  const baselineY =
+    ascender !== undefined ? resolveBaselineY(ascender, unitsPerEm) : 780 * (unitsPerEm / 1000);
+  const baselinePercent = Math.max(0, Math.min(100, (baselineY / unitsPerEm) * 100));
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4">
       {/* Left Controls */}
@@ -142,51 +144,31 @@ export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = (
         >
           <div className="flex flex-col gap-2.5">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
-            <div>
-              <div className="flex justify-between text-[11px] mb-1">
-                <span className={`${themeClasses.textMuted} font-bold`}>縮小倍率:</span>
-                <span className={`min-w-[64px] px-2 py-0.5 rounded-md border text-center font-mono tabular-nums text-[11px] font-bold ${themeClasses.accentBadge}`}>
-                  {Math.round(smallScale * 100)}%
-                </span>
-              </div>
-              <input
-                type="range"
-                min="0.60"
-                max="0.85"
-                step="0.02"
-                value={smallScale}
-                onChange={(e) => onChangeSmallScale(Number(e.target.value))}
-                className={`w-full h-2 sm:h-1.5 touch-pan-x accent-emerald-600 bg-black/10 dark:bg-white/10 rounded-lg cursor-pointer ${MOBILE_THUMB_CLASSES}`}
-              />
-              <div className={`flex justify-between text-[9px] mt-0.5 ${themeClasses.textMuted}`}>
-                <span>60% (小さめ)</span>
-                <span>72% (標準)</span>
-                <span>85% (大きめ)</span>
-              </div>
-            </div>
+            <SliderRow
+              label="縮小倍率"
+              value={smallScale}
+              min={0.6}
+              max={0.85}
+              step={0.02}
+              unit="%"
+              formatValue={(v) => String(Math.round(v * 100))}
+              onChange={onChangeSmallScale}
+              hint="60% (小さめ) 〜 72% (標準) 〜 85% (大きめ)"
+              themeClasses={themeClasses}
+            />
 
-            <div>
-              <div className="flex justify-between text-[11px] mb-1">
-                <span className={`${themeClasses.textMuted} font-bold`}>太さ補正:</span>
-                <span className={`min-w-[64px] px-2 py-0.5 rounded-md border text-center font-mono tabular-nums text-[11px] font-bold ${themeClasses.accentBadge}`}>
-                  +{smallWeightBoost}U
-                </span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="12"
-                step="1"
-                value={smallWeightBoost}
-                onChange={(e) => onChangeSmallWeightBoost(Number(e.target.value))}
-                className={`w-full h-2 sm:h-1.5 touch-pan-x accent-emerald-600 bg-black/10 dark:bg-white/10 rounded-lg cursor-pointer ${MOBILE_THUMB_CLASSES}`}
-              />
-              <div className={`flex justify-between text-[9px] mt-0.5 ${themeClasses.textMuted}`}>
-                <span>0U</span>
-                <span>+4U (標準)</span>
-                <span>+12U</span>
-              </div>
-            </div>
+            <SliderRow
+              label="太さ補正"
+              value={smallWeightBoost}
+              min={0}
+              max={12}
+              step={1}
+              unit="U"
+              formatValue={(v) => `+${v}`}
+              onChange={onChangeSmallWeightBoost}
+              hint="0U 〜 +4U (標準) 〜 +12U"
+              themeClasses={themeClasses}
+            />
           </div>
 
           {/* Placement Mode */}
@@ -214,41 +196,29 @@ export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = (
 
           {/* Position Fine Tuning */}
           <div className={`grid grid-cols-1 lg:grid-cols-2 gap-3 pt-2 border-t text-xs ${themeClasses.border}`}>
-            <div>
-              <div className="flex justify-between text-[11px] mb-1">
-                <span className={themeClasses.textMuted}>左右オフセット (X):</span>
-                <span className={`min-w-[64px] px-2 py-0.5 rounded-md border text-center font-mono tabular-nums text-[11px] font-bold ${themeClasses.accentBadge}`}>
-                  {smallOffsetX > 0 ? `+${smallOffsetX}` : smallOffsetX}U
-                </span>
-              </div>
-              <input
-                type="range"
-                min="-150"
-                max="150"
-                step="5"
-                value={smallOffsetX}
-                onChange={(e) => onChangeSmallOffsetX(Number(e.target.value))}
-                className={`w-full h-2 sm:h-1.5 touch-pan-x accent-emerald-600 bg-black/10 dark:bg-white/10 rounded-lg cursor-pointer ${MOBILE_THUMB_CLASSES}`}
-              />
-            </div>
+            <SliderRow
+              label="左右オフセット (X)"
+              value={smallOffsetX}
+              min={-150}
+              max={150}
+              step={5}
+              unit="U"
+              formatValue={(v) => (v > 0 ? `+${v}` : String(v))}
+              onChange={onChangeSmallOffsetX}
+              themeClasses={themeClasses}
+            />
 
-            <div>
-              <div className="flex justify-between text-[11px] mb-1">
-                <span className={themeClasses.textMuted}>上下オフセット (Y):</span>
-                <span className={`min-w-[64px] px-2 py-0.5 rounded-md border text-center font-mono tabular-nums text-[11px] font-bold ${themeClasses.accentBadge}`}>
-                  {smallOffsetY > 0 ? `+${smallOffsetY}` : smallOffsetY}U
-                </span>
-              </div>
-              <input
-                type="range"
-                min="-150"
-                max="150"
-                step="5"
-                value={smallOffsetY}
-                onChange={(e) => onChangeSmallOffsetY(Number(e.target.value))}
-                className={`w-full h-2 sm:h-1.5 touch-pan-x accent-emerald-600 bg-black/10 dark:bg-white/10 rounded-lg cursor-pointer ${MOBILE_THUMB_CLASSES}`}
-              />
-            </div>
+            <SliderRow
+              label="上下オフセット (Y)"
+              value={smallOffsetY}
+              min={-150}
+              max={150}
+              step={5}
+              unit="U"
+              formatValue={(v) => (v > 0 ? `+${v}` : String(v))}
+              onChange={onChangeSmallOffsetY}
+              themeClasses={themeClasses}
+            />
           </div>
 
           <div className="flex justify-end">
@@ -319,7 +289,10 @@ export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = (
             <div className="absolute inset-0 pointer-events-none opacity-20">
               <div className="absolute left-1/2 top-0 bottom-0 w-px border-r border-dashed border-current" />
               <div className="absolute top-1/2 left-0 right-0 h-px border-b border-dashed border-current" />
-              <div className="absolute top-[78%] left-0 right-0 h-px border-b border-emerald-500 opacity-60" />
+              <div
+                className="absolute left-0 right-0 h-px border-b border-emerald-500 opacity-60"
+                style={{ top: `${baselinePercent}%` }}
+              />
               <div className="absolute inset-4 border border-dashed border-current opacity-40" />
             </div>
 

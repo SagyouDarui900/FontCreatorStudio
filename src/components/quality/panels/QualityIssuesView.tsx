@@ -48,9 +48,9 @@ export interface QualityIssuesViewProps {
   setIsOptimizePanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
   onBatchFix: (category?: QualityIssueType) => void;
   onFixIssue: (issue: QualityIssue) => void;
-  onGoToGlyph: (unicode: number) => void;
+  onGoToGlyph: (unicode: number, ivsKey?: string) => void;
   onOpenHeatmap: (unicode: number) => void;
-  onCompareGlyph?: (unicode: number, compareWithUnicode: number) => void;
+  onCompareGlyph?: (unicode: number, compareWithUnicode: number, ivsKey?: string) => void;
   notify: (msg: string, type?: 'success' | 'warning' | 'error' | 'info') => void;
 }
 
@@ -209,7 +209,7 @@ export const QualityIssuesView: React.FC<QualityIssuesViewProps> = ({
                 <Flame className="w-3 h-3 text-amber-500" />
                 <span>ヒートマップ</span>
                 {excessiveNodesUnicodes.length > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full text-[9px] bg-amber-500 text-white font-mono font-bold">
+                  <span className="px-1.5 py-0.5 rounded-md text-[9px] bg-amber-500 text-white font-mono font-bold">
                     {excessiveNodesUnicodes.length}
                   </span>
                 )}
@@ -263,7 +263,7 @@ export const QualityIssuesView: React.FC<QualityIssuesViewProps> = ({
             >
               <span>エラー</span>
               {report && report.errorCount > 0 && (
-                <span className="px-1 rounded-full text-[9px] bg-rose-500 text-white font-mono">
+                <span className="px-1 rounded-sm text-[9px] bg-rose-500 text-white font-mono">
                   {report.errorCount}
                 </span>
               )}
@@ -281,7 +281,7 @@ export const QualityIssuesView: React.FC<QualityIssuesViewProps> = ({
             >
               <span>警告</span>
               {report && report.warningCount > 0 && (
-                <span className="px-1 rounded-full text-[9px] bg-amber-500 text-white font-mono">
+                <span className="px-1 rounded-sm text-[9px] bg-amber-500 text-white font-mono">
                   {report.warningCount}
                 </span>
               )}
@@ -299,7 +299,7 @@ export const QualityIssuesView: React.FC<QualityIssuesViewProps> = ({
             >
               <span>情報</span>
               {report && report.infoCount > 0 && (
-                <span className="px-1 rounded-full text-[9px] bg-sky-500 text-white font-mono">
+                <span className="px-1 rounded-sm text-[9px] bg-sky-500 text-white font-mono">
                   {report.infoCount}
                 </span>
               )}
@@ -333,7 +333,7 @@ export const QualityIssuesView: React.FC<QualityIssuesViewProps> = ({
                 <span>{tab.label}</span>
                 {tab.count > 0 && (
                   <span
-                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold ${
+                    className={`px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold ${
                       activeTab === tab.id
                         ? 'bg-white/20 text-white'
                         : isLight

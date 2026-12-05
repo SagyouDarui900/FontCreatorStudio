@@ -1209,7 +1209,7 @@ export function normalizeGlyph(
   }
 
   const finalBbox = getContoursBoundingBox(transformed);
-  const lsb = Math.max(0, Math.round(finalBbox.minX));
+  const lsb = finalBbox.width > 0 || finalBbox.height > 0 ? Math.round(finalBbox.minX) : 0;
 
   return {
     contours: transformed,

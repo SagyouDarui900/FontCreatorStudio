@@ -10,6 +10,8 @@ import {
   Pencil,
   Check,
   RefreshCw,
+  GitCompareArrows,
+  Search,
 } from 'lucide-react';
 import {
   IVS_PRESETS,
@@ -26,7 +28,8 @@ import {
 import { useIsTopModal, useDialogFocusTrap } from '../modals/ModalStackFrame';
 import { ModalTabs } from '../modals/ModalTabs';
 import { ModalFooter } from '../modals/ModalFooter';
-import { contoursToSvgPath } from '../gridFitting/gridFittingEngine';
+import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
+import { resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
 
 export interface IvsVariantManagerModalProps {
   isOpen: boolean;
@@ -41,7 +44,15 @@ export interface IvsVariantManagerModalProps {
   onSelectGlyph: (unicode: number) => void;
   onShowToast: (message: string, type: 'info' | 'success' | 'warning' | 'error') => void;
   theme: ThemeMode;
+  commitAtomicBatch?: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
+  onCompareWithBase?: (baseUnicode: number, ivsKey: string) => void;
 }
+
+const IVS_COLLECTION_OPTIONS = ['Adobe-Japan1', 'Moji_Joho', 'SVS', 'Custom'] as const;
 
 function hasGlyphArtwork(glyph?: GlyphData): boolean {
   if (!glyph) return false;
@@ -87,65 +98,35 @@ function parseBaseCharOrCode(input: string): number | null {
 
 function GlyphMiniPreview({
   glyph,
+  project,
   upm,
   label,
   cardClass,
   mutedClass,
 }: {
   glyph?: GlyphData;
+  project?: FontProject;
   upm: number;
   label: string;
   cardClass: string;
   mutedClass: string;
 }) {
-  const svgPath = useMemo(() => {
-    if (!glyph?.contours || glyph.contours.length === 0) return '';
-    return contoursToSvgPath(glyph.contours);
-  }, [glyph]);
-
-  const pixelCells = useMemo(() => {
-    if (svgPath || !glyph?.pixelData?.data || !glyph.pixelData.width || !glyph.pixelData.height) {
-      return null;
-    }
-    const { width, height, data } = glyph.pixelData;
-    const cellW = upm / width;
-    const cellH = upm / height;
-    const rects: { x: number; y: number; w: number; h: number }[] = [];
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        if (data[y * width + x]) {
-          rects.push({ x: x * cellW, y: y * cellH, w: cellW, h: cellH });
-        }
-      }
-    }
-    return rects;
-  }, [glyph, svgPath, upm]);
+  const resolvedContours = useMemo(
+    () => resolveGlyphContoursForTools(glyph, project?.metadata, project?.pixelFontSettings),
+    [glyph, project?.metadata, project?.pixelFontSettings]
+  );
 
   return (
     <div className="flex flex-col items-center gap-1">
       <div
         className={`w-14 h-14 rounded-lg border flex items-center justify-center overflow-hidden ${cardClass}`}
       >
-        {svgPath ? (
-          <svg
-            viewBox={`0 0 ${upm} ${upm}`}
+        {resolvedContours.length > 0 ? (
+          <GlyphPreviewSvg
+            contours={resolvedContours}
+            unitsPerEm={upm}
             className="w-12 h-12"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path d={svgPath} fillRule="nonzero" />
-          </svg>
-        ) : pixelCells && pixelCells.length > 0 ? (
-          <svg
-            viewBox={`0 0 ${upm} ${upm}`}
-            className="w-12 h-12"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            {pixelCells.map((r, i) => (
-              <rect key={i} x={r.x} y={r.y} width={r.w} height={r.h} />
-            ))}
-          </svg>
+          />
         ) : (
           <span className={`text-[10px] ${mutedClass}`}>未作図</span>
         )}
@@ -168,6 +149,8 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
   onSelectGlyph,
   onShowToast,
   theme,
+  commitAtomicBatch,
+  onCompareWithBase,
 }) => {
   const themeClasses = getThemeClasses(theme);
   const upm = project?.metadata?.unitsPerEm || 1000;
@@ -188,11 +171,39 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [customBaseInput, setCustomBaseInput] = useState<string>(selectedChar || '');
   const [customSelectorCode, setCustomSelectorCode] = useState<number>(0xe0101);
+  const [customCollection, setCustomCollection] = useState<string>('Adobe-Japan1');
   const [customNote, setCustomNote] = useState<string>('');
   const [copyFromBaseOnCreate, setCopyFromBaseOnCreate] = useState<boolean>(true);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [confirmOverwriteKey, setConfirmOverwriteKey] = useState<string | null>(null);
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
+  const [editingMetaKey, setEditingMetaKey] = useState<string | null>(null);
+  const [editCollection, setEditCollection] = useState<string>('Adobe-Japan1');
+  const [editNote, setEditNote] = useState<string>('');
+  const [registeredSearch, setRegisteredSearch] = useState<string>('');
+
+  const filteredRegisteredVariants = useMemo(() => {
+    const q = registeredSearch.trim().toLowerCase();
+    if (!q) return registeredVariants;
+    const hexQ = q.startsWith('u+') ? q.slice(2) : q;
+    return registeredVariants.filter((v) => {
+      let baseCh = '';
+      try {
+        baseCh = String.fromCodePoint(v.baseUnicode);
+      } catch {
+        baseCh = '';
+      }
+      const baseHex = v.baseUnicode.toString(16).toLowerCase();
+      const selHex = v.selectorCode.toString(16).toLowerCase();
+      return (
+        baseCh.toLowerCase().includes(q) ||
+        baseHex.includes(hexQ) ||
+        selHex.includes(hexQ) ||
+        (v.note || '').toLowerCase().includes(q) ||
+        (v.collection || '').toLowerCase().includes(q)
+      );
+    });
+  }, [registeredVariants, registeredSearch]);
 
   const modalRef = useRef<HTMLDivElement | null>(null);
   const isTopModal = useIsTopModal();
@@ -202,6 +213,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
       setCustomBaseInput(selectedChar || '');
       setConfirmOverwriteKey(null);
       setConfirmDeleteKey(null);
+      setEditingMetaKey(null);
     }
   }, [isOpen, selectedChar]);
 
@@ -297,6 +309,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
       updatedAt: Date.now(),
     };
 
+    commitAtomicBatch?.([], [key], { label: 'IVS異体字登録' });
     setProject((prev) => ({
       ...prev,
       ivsVariants: {
@@ -307,10 +320,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
     }));
 
     if (options?.openAfterRegister && onSelectIvsVariant) {
-      // Allow state update to flush on next microtask so ProjectContext finds the variant
-      setTimeout(() => {
-        onSelectIvsVariant(key);
-      }, 0);
+      onSelectIvsVariant(key);
       onClose();
       onShowToast(
         `IVS異体字「${baseChar || `U+${baseHex}`}」(+U+${selHex}) を登録してエディタを開きました`,
@@ -333,6 +343,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
       return;
     }
     registerVariant(baseUnicode, customSelectorCode, {
+      collection: customCollection,
       note: customNote.trim() || undefined,
       copyBase: copyFromBaseOnCreate,
     });
@@ -351,6 +362,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
       return;
     }
     setConfirmOverwriteKey(null);
+    commitAtomicBatch?.([], [variant.id], { label: 'IVS異体字へ基底複製' });
     const cloned = cloneGlyphData(baseGlyph, variant.glyph.name, upm);
     setProject((prev) => {
       const current = prev.ivsVariants?.[variant.id];
@@ -371,6 +383,31 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
     onShowToast('基底文字の輪郭を異体字へ複製しました', 'success');
   };
 
+  const handleSaveVariantMeta = (ivsKey: string) => {
+    if (!setProject) return;
+    const trimmedNote = editNote.trim();
+    commitAtomicBatch?.([], [ivsKey], { label: 'IVS異体字情報更新' });
+    setProject((prev) => {
+      const current = prev.ivsVariants?.[ivsKey];
+      if (!current) return prev;
+      return {
+        ...prev,
+        ivsVariants: {
+          ...prev.ivsVariants,
+          [ivsKey]: {
+            ...current,
+            collection: editCollection,
+            note: trimmedNote || undefined,
+            updatedAt: Date.now(),
+          },
+        },
+        updatedAt: Date.now(),
+      };
+    });
+    setEditingMetaKey(null);
+    onShowToast('IVS異体字のコレクション・メモを更新しました', 'success');
+  };
+
   const handleDeleteVariant = (ivsKey: string) => {
     if (!setProject) return;
     if (confirmDeleteKey !== ivsKey) {
@@ -378,6 +415,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
       return;
     }
     setConfirmDeleteKey(null);
+    commitAtomicBatch?.([], [ivsKey], { label: 'IVS異体字削除' });
     if (activeIvsKey === ivsKey && onSelectIvsVariant) {
       onSelectIvsVariant(null);
     }
@@ -416,7 +454,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-[60] anim-fade ${
+      className={`fixed inset-0 z-[60] ${
         isFullscreen
           ? 'p-0 w-screen h-[100dvh] bg-black/85 flex flex-col select-none'
           : 'flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 select-none'
@@ -429,8 +467,8 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
         aria-label="IVS 異体字セレクタ管理"
         className={`flex flex-col overflow-hidden ${themeClasses.modalBg} ${
           isFullscreen
-            ? 'w-screen h-[100dvh] rounded-none border-none shadow-none'
-            : `w-full h-[100dvh] sm:h-auto sm:max-w-5xl border-0 sm:border ${themeClasses.border} rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl sm:max-h-[92vh]`
+            ? 'w-screen h-[100dvh] rounded-none border-none'
+            : `w-full h-[100dvh] sm:h-auto sm:max-w-5xl border-0 sm:border ${themeClasses.border} rounded-none sm:rounded-2xl sm:max-h-[92vh]`
         }`}
       >
         {/* Header */}
@@ -541,13 +579,19 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
                         className={`w-full px-2.5 py-1.5 rounded-lg border text-xs ${themeClasses.toolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
                       />
                     </div>
-                    <div className="sm:col-span-4">
+                    <div className="sm:col-span-3">
                       <label className={`block text-[11px] font-semibold mb-1 ${themeClasses.textMuted}`}>
                         異体字セレクタ (Variation Selector)
                       </label>
                       <select
                         value={customSelectorCode}
-                        onChange={(e) => setCustomSelectorCode(Number(e.target.value))}
+                        onChange={(e) => {
+                          const code = Number(e.target.value);
+                          setCustomSelectorCode(code);
+                          setCustomCollection(
+                            code >= 0xe0100 && code <= 0xe01ef ? 'Adobe-Japan1' : 'SVS'
+                          );
+                        }}
                         className={`w-full px-2.5 py-1.5 rounded-lg border text-xs ${themeClasses.toolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
                       >
                         {VARIATION_SELECTOR_OPTIONS.map((opt) => (
@@ -557,7 +601,23 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
                         ))}
                       </select>
                     </div>
-                    <div className="sm:col-span-3">
+                    <div className="sm:col-span-2">
+                      <label className={`block text-[11px] font-semibold mb-1 ${themeClasses.textMuted}`}>
+                        コレクション
+                      </label>
+                      <select
+                        value={customCollection}
+                        onChange={(e) => setCustomCollection(e.target.value)}
+                        className={`w-full px-2.5 py-1.5 rounded-lg border text-xs ${themeClasses.toolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                      >
+                        {IVS_COLLECTION_OPTIONS.map((col) => (
+                          <option key={col} value={col}>
+                            {col}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="sm:col-span-2">
                       <label className={`block text-[11px] font-semibold mb-1 ${themeClasses.textMuted}`}>
                         メモ（字形差の特徴など）
                       </label>
@@ -592,6 +652,24 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
                 </form>
               )}
 
+              {registeredVariants.length > 3 && (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="relative flex-1 max-w-xs">
+                    <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${themeClasses.textMuted}`} />
+                    <input
+                      type="text"
+                      value={registeredSearch}
+                      onChange={(e) => setRegisteredSearch(e.target.value)}
+                      placeholder="登録済みIVSを検索（漢字・U+・メモ）"
+                      className={`w-full pl-8 pr-2.5 py-1.5 rounded-lg border text-xs ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                    />
+                  </div>
+                  <span className={`text-[11px] font-mono tabular-nums ${themeClasses.textMuted}`}>
+                    {filteredRegisteredVariants.length} / {registeredVariants.length} 件
+                  </span>
+                </div>
+              )}
+
               {registeredVariants.length === 0 ? (
                 <div className={`p-6 rounded-xl border text-center space-y-2 ${themeClasses.cardBg} ${themeClasses.border}`}>
                   <p className={`text-xs font-bold ${themeClasses.textPrimary}`}>
@@ -601,9 +679,13 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
                     上のフォームから任意の漢字＋セレクタを追加するか、「プリセット」タブから代表的な漢字異体字を登録してください。
                   </p>
                 </div>
+              ) : filteredRegisteredVariants.length === 0 ? (
+                <div className={`p-6 rounded-xl border text-center ${themeClasses.cardBg} ${themeClasses.border}`}>
+                  <p className={`text-xs ${themeClasses.textMuted}`}>検索条件に一致するIVS異体字がありません</p>
+                </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {registeredVariants.map((variant) => {
+                  {filteredRegisteredVariants.map((variant) => {
                     const baseHex = variant.baseUnicode.toString(16).toUpperCase().padStart(4, '0');
                     const selHex = variant.selectorCode.toString(16).toUpperCase().padStart(4, '0');
                     let baseChar = '';
@@ -615,13 +697,14 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
                     const variantDrawn = hasGlyphArtwork(variant.glyph);
                     const isConfirmingOverwrite = confirmOverwriteKey === variant.id;
                     const isConfirmingDelete = confirmDeleteKey === variant.id;
+                    const isEditingMeta = editingMetaKey === variant.id;
 
                     return (
                       <div
                         key={variant.id}
                         className={`p-3.5 rounded-xl border flex flex-col justify-between gap-3 ${themeClasses.cardBg} ${
                           isActive
-                            ? `${themeClasses.accentBorder} ring-1 ring-emerald-500/30`
+                            ? `border-2 ${themeClasses.accentBorder}`
                             : themeClasses.border
                         }`}
                       >
@@ -637,14 +720,62 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
                               <span className={`text-[10px] px-1.5 py-0.5 rounded border font-semibold ${themeClasses.accentBadge}`}>
                                 {formatVariationSelectorLabel(variant.selectorCode)}
                               </span>
+                              {variant.collection && (
+                                <span className={`text-[10px] px-1.5 py-0.5 rounded border font-mono ${themeClasses.toolbarBg} ${themeClasses.border} ${themeClasses.textMuted}`}>
+                                  {variant.collection}
+                                </span>
+                              )}
                               {isActive && (
                                 <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${themeClasses.accentBtn}`}>
                                   編集中
                                 </span>
                               )}
                             </div>
-                            {variant.note && (
-                              <p className={`text-xs mt-1 ${themeClasses.textPrimary}`}>{variant.note}</p>
+                            {isEditingMeta ? (
+                              <div className="mt-2 space-y-1.5">
+                                <div className="flex items-center gap-1.5">
+                                  <select
+                                    value={editCollection}
+                                    onChange={(e) => setEditCollection(e.target.value)}
+                                    aria-label="IVSコレクション"
+                                    className={`px-2 py-1 rounded border text-[11px] ${themeClasses.toolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                                  >
+                                    {IVS_COLLECTION_OPTIONS.map((col) => (
+                                      <option key={col} value={col}>
+                                        {col}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <input
+                                    type="text"
+                                    value={editNote}
+                                    onChange={(e) => setEditNote(e.target.value)}
+                                    placeholder="メモ（例: 2点しんにょう）"
+                                    aria-label="IVSメモ"
+                                    className={`flex-1 min-w-0 px-2 py-1 rounded border text-[11px] ${themeClasses.toolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                                  />
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSaveVariantMeta(variant.id)}
+                                    className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${themeClasses.accentBtn}`}
+                                  >
+                                    保存
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingMetaKey(null)}
+                                    className={`px-2 py-0.5 rounded border text-[11px] font-semibold cursor-pointer ${themeClasses.toolbarBg} ${themeClasses.border} ${themeClasses.textMuted}`}
+                                  >
+                                    キャンセル
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              variant.note && (
+                                <p className={`text-xs mt-1 ${themeClasses.textPrimary}`}>{variant.note}</p>
+                              )
                             )}
                             <p className={`text-[11px] font-mono mt-1 ${themeClasses.textMuted}`}>
                               {variant.glyph.contours.length > 0
@@ -659,6 +790,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
                           <div className="flex items-center gap-2 shrink-0">
                             <GlyphMiniPreview
                               glyph={baseGlyph}
+                              project={project}
                               upm={upm}
                               label="基底"
                               cardClass={`${themeClasses.toolbarBg} ${themeClasses.border}`}
@@ -666,6 +798,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
                             />
                             <GlyphMiniPreview
                               glyph={variant.glyph}
+                              project={project}
                               upm={upm}
                               label="異体字"
                               cardClass={`${themeClasses.toolbarBg} ${variantDrawn ? themeClasses.accentBorder : themeClasses.border}`}
@@ -689,6 +822,35 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
                               )}
                               <span>IVS文字コピー</span>
                             </button>
+                            {setProject && !isEditingMeta && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingMetaKey(variant.id);
+                                  setEditCollection(variant.collection || 'Adobe-Japan1');
+                                  setEditNote(variant.note || '');
+                                }}
+                                className={`px-2 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${themeClasses.toolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                                title="コレクション・メモを編集"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                <span>属性編集</span>
+                              </button>
+                            )}
+                            {onCompareWithBase && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onCompareWithBase(variant.baseUnicode, variant.id);
+                                  onClose();
+                                }}
+                                className={`px-2 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${themeClasses.toolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                                title="基底文字と重ね合わせて比較表示"
+                              >
+                                <GitCompareArrows className="w-3 h-3" />
+                                <span>基底比較</span>
+                              </button>
+                            )}
                             {setProject && (
                               <button
                                 type="button"
@@ -758,7 +920,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
                       key={`${item.baseUnicode}_${item.baseChar}`}
                       className={`p-3.5 rounded-xl border flex flex-col justify-between transition-colors ${themeClasses.cardBg} ${
                         isCurrent
-                          ? `${themeClasses.accentBorder} ring-1 ring-emerald-500/30`
+                          ? `border-2 ${themeClasses.accentBorder}`
                           : themeClasses.border
                       }`}
                     >

@@ -143,3 +143,57 @@ describe('buildPreviewProject for mojikumi text (M31)', () => {
     expect(subset.kerning).toEqual({ 'あ,い': -50, bogus: 10 });
   });
 });
+
+describe('buildTypesettingAdvanceOptions vertical writing & vpal support', () => {
+  it('applies vertical advance height and vpal proportional advance when isVertical is true', () => {
+    const project = makeProject();
+    project.glyphs[0x3002] = makeGlyph(0x3002, '。', 1000);
+    project.openTypeFeatures = {
+      enabled: true,
+      ligatures: [],
+      customKerningPairs: [],
+      verticalWriting: {
+        enabled: true,
+        defaultVertAdvance: 1000,
+        vertOriginY: 880,
+        substitutions: [
+          {
+            id: 'sub-kuten',
+            sourceUnicode: 0x3002,
+            vertUnicode: 0xfe12,
+            enabled: true,
+            vertAdvanceHeight: 650,
+          },
+        ],
+      },
+      palt: {
+        enabled: true,
+        autoDerivePalt: false,
+        autoDeriveVpal: false,
+        opticalSideBearingPercent: 5,
+        paltList: [],
+        vpalList: [
+          {
+            unicode: 0x3042,
+            char: 'あ',
+            proportionalAdvance: 820,
+            originalAdvance: 1000,
+            yPlacement: 0,
+            deltaAdvance: -180,
+            opticalMarginTop: 0,
+            opticalMarginBottom: 0,
+            enabled: true,
+          },
+        ],
+      },
+    };
+
+    const horizontal = buildTypesettingAdvanceOptions(project);
+    expect(horizontal.advances?.['。']).toBe(1);
+    expect(horizontal.advances?.['あ']).toBe(1);
+
+    const vertical = buildTypesettingAdvanceOptions(project, { isVertical: true });
+    expect(vertical.advances?.['。']).toBeCloseTo(0.65, 5);
+    expect(vertical.advances?.['あ']).toBeCloseTo(0.82, 5);
+  });
+});

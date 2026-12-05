@@ -81,7 +81,7 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
   setProtectSmallKanaOrNarrow,
   proportionalProtect = false,
   setProportionalProtect,
-  includePixelGlyphs = true,
+  includePixelGlyphs = false,
   setIncludePixelGlyphs,
   pixelGlyphCount = 0,
 }) => {
@@ -295,9 +295,15 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
             min={-20}
             max={20}
             step={2}
+            showNumberInput
             onChange={setWeightDelta}
             formatValue={(v) =>
               v > 0 ? `+${v}px (太く)` : v < 0 ? `${v}px (細く)` : '±0px (維持)'
+            }
+            hint={
+              unitsPerEm !== 1000 && weightDelta !== 0
+                ? `UPM ${unitsPerEm} 換算の実効変化量: 片側 ${weightDelta > 0 ? '+' : ''}${Math.round(weightDelta * (unitsPerEm / 1000))}u`
+                : undefined
             }
             themeClasses={themeClasses}
           />

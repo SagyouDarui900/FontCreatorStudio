@@ -277,6 +277,8 @@ export function applyGridFittingToGlyph(
 
   if (minStrokeUnits > 0 && strength > 0) {
     const stems = detectGlyphStems(newContours, ppem, upm);
+    const vStems = stems.filter((s) => s.type === 'v').sort((a, b) => a.pos - b.pos);
+    const hStems = stems.filter((s) => s.type === 'h').sort((a, b) => a.pos - b.pos);
     const preExpandCoords = new Map<BezierNode, { x: number; y: number }>();
     for (const c of newContours) {
       for (const node of c.nodes) {
@@ -284,55 +286,79 @@ export function applyGridFittingToGlyph(
       }
     }
 
-    for (const s of stems) {
-      if (s.width > 0 && s.width < minStrokeUnits) {
-        const expand = ((minStrokeUnits - s.width) / 2) * strength;
+    const minGap = Math.max(2, pixelSizeInUnits * 0.25);
+
+    const expandAxisStems = (axisStems: StemInfo[], axis: 'v' | 'h') => {
+      for (let i = 0; i < axisStems.length; i++) {
+        const s = axisStems[i];
+        if (s.width <= 0 || s.width >= minStrokeUnits) continue;
+
+        const desiredExpand = ((minStrokeUnits - s.width) / 2) * strength;
         const wallTol = Math.min(s.width * 0.4, Math.max(6, pixelSizeInUnits * 0.25));
         const lowWall = s.pos - s.width / 2;
         const highWall = s.pos + s.width / 2;
+
+        const prevStem = i > 0 ? axisStems[i - 1] : null;
+        const nextStem = i < axisStems.length - 1 ? axisStems[i + 1] : null;
+        const maxLowExpand = prevStem
+          ? Math.max(0, (lowWall - (prevStem.pos + prevStem.width / 2) - minGap) * 0.5)
+          : desiredExpand;
+        const maxHighExpand = nextStem
+          ? Math.max(0, (nextStem.pos - nextStem.width / 2 - highWall - minGap) * 0.5)
+          : desiredExpand;
+
+        const lowExpand = Math.min(desiredExpand, maxLowExpand);
+        const highExpand = Math.min(desiredExpand, maxHighExpand);
+        if (lowExpand <= 0 && highExpand <= 0) continue;
 
         for (const c of newContours) {
           for (const node of c.nodes) {
             const orig = preExpandCoords.get(node);
             if (!orig) continue;
-            if (s.type === 'v') {
-              let shiftX = 0;
-              if (Math.abs(orig.x - lowWall) <= wallTol) {
-                shiftX = -expand;
-              } else if (Math.abs(orig.x - highWall) <= wallTol) {
-                shiftX = expand;
-              }
-              if (shiftX !== 0) {
-                node.x = roundCoord(node.x + shiftX);
+            const coord = axis === 'v' ? orig.x : orig.y;
+            let shift = 0;
+            if (lowExpand > 0 && Math.abs(coord - lowWall) <= wallTol) {
+              shift = -lowExpand;
+            } else if (highExpand > 0 && Math.abs(coord - highWall) <= wallTol) {
+              shift = highExpand;
+            }
+            if (shift !== 0) {
+              if (axis === 'v') {
+                node.x = roundCoord(node.x + shift);
                 if (config.adjustHandles) {
-                  if (node.handleIn) node.handleIn.x = roundCoord(node.handleIn.x + shiftX);
-                  if (node.handleOut) node.handleOut.x = roundCoord(node.handleOut.x + shiftX);
+                  if (node.handleIn) node.handleIn.x = roundCoord(node.handleIn.x + shift);
+                  if (node.handleOut) node.handleOut.x = roundCoord(node.handleOut.x + shift);
                 }
-              }
-            } else if (s.type === 'h') {
-              let shiftY = 0;
-              if (Math.abs(orig.y - lowWall) <= wallTol) {
-                shiftY = -expand;
-              } else if (Math.abs(orig.y - highWall) <= wallTol) {
-                shiftY = expand;
-              }
-              if (shiftY !== 0) {
-                node.y = roundCoord(node.y + shiftY);
+              } else {
+                node.y = roundCoord(node.y + shift);
                 if (config.adjustHandles) {
-                  if (node.handleIn) node.handleIn.y = roundCoord(node.handleIn.y + shiftY);
-                  if (node.handleOut) node.handleOut.y = roundCoord(node.handleOut.y + shiftY);
+                  if (node.handleIn) node.handleIn.y = roundCoord(node.handleIn.y + shift);
+                  if (node.handleOut) node.handleOut.y = roundCoord(node.handleOut.y + shift);
                 }
               }
             }
           }
         }
       }
-    }
+    };
+
+    expandAxisStems(vStems, 'v');
+    expandAxisStems(hStems, 'h');
+  }
+
+  let nextAdvanceWidth = glyph.advanceWidth;
+  if (config.snapMetrics && config.snapVertical && glyph.advanceWidth > 0 && strength > 0) {
+    const roundedAdv = Math.round(glyph.advanceWidth / pixelSizeInUnits) * pixelSizeInUnits;
+    nextAdvanceWidth = Math.max(
+      Math.round(pixelSizeInUnits),
+      Math.round(glyph.advanceWidth + (roundedAdv - glyph.advanceWidth) * strength)
+    );
   }
 
   return {
     ...glyph,
     contours: newContours,
+    advanceWidth: nextAdvanceWidth,
     lsb: computeLsbFromContours(newContours, glyph.lsb ?? 0),
     modified: true,
   };

@@ -23,6 +23,23 @@ export const ProgressSummaryPill: React.FC<ProgressSummaryPillProps> = ({
     return calculateJisProgress(project?.glyphs || {});
   }, [project?.glyphs]);
 
+  const ivsCount = useMemo(
+    () => Object.keys(project?.ivsVariants || {}).length,
+    [project?.ivsVariants]
+  );
+
+  const summaryTitle = useMemo(() => {
+    const parts = [
+      `常用 ${progress.jouyou.completed}/${progress.jouyou.total} (${progress.jouyou.percent}%)`,
+      `JIS1 ${progress.jis1.completed}/${progress.jis1.total}`,
+      `JIS2 ${progress.jis2.completed}/${progress.jis2.total}`,
+      `JIS3 ${progress.jis3.completed}/${progress.jis3.total}`,
+      `JIS4 ${progress.jis4.completed}/${progress.jis4.total}`,
+    ];
+    if (ivsCount > 0) parts.push(`IVS ${ivsCount}件`);
+    return `JIS規格・常用漢字の制作進捗ダッシュボードを開く (${parts.join(' / ')})`;
+  }, [progress, ivsCount]);
+
   return (
     <button
       onClick={onOpenDashboard}
@@ -31,7 +48,7 @@ export const ProgressSummaryPill: React.FC<ProgressSummaryPillProps> = ({
           ? 'bg-emerald-50/80 hover:bg-emerald-100/70 border-emerald-200/90 hover:border-emerald-400 text-stone-800'
           : 'bg-[#15221a] hover:bg-[#1a2b20] border-emerald-800/60 hover:border-emerald-600 text-emerald-200'
       }`}
-      title="JIS規格・常用漢字の制作進捗ダッシュボードを開く"
+      title={summaryTitle}
     >
       <div className="flex items-center gap-1 shrink-0">
         <Award className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />

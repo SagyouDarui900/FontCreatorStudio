@@ -125,6 +125,24 @@ export function formatIvsVariantKey(baseUnicode: number, selectorCode: number): 
   return `${baseHex}_${selHex}`;
 }
 
+export function parseIvsVariantKey(ivsKey: string): { baseUnicode: number; selectorCode: number } | null {
+  const match = /^([0-9A-Fa-f]+)_([0-9A-Fa-f]+)$/.exec((ivsKey || '').trim());
+  if (!match) return null;
+  const baseUnicode = parseInt(match[1], 16);
+  const selectorCode = parseInt(match[2], 16);
+  if (
+    !Number.isInteger(baseUnicode) ||
+    baseUnicode <= 0 ||
+    baseUnicode > 0x10ffff ||
+    !Number.isInteger(selectorCode) ||
+    selectorCode <= 0 ||
+    selectorCode > 0x10ffff
+  ) {
+    return null;
+  }
+  return { baseUnicode, selectorCode };
+}
+
 export interface FontProject {
   id: string;
   name: string;

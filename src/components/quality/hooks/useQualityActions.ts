@@ -18,10 +18,11 @@ interface UseQualityActionsProps {
   project: FontProject;
   setProject: React.Dispatch<React.SetStateAction<FontProject>>;
   onSelectGlyph?: (unicode: number) => void;
+  onSelectIvsVariant?: (ivsKey: string | null) => void;
   onClose: () => void;
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   commitHistory?: (targetUnicode?: number) => void;
-  commitBatchHistory?: (targetUnicodes: number[]) => void;
+  commitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
   commitAtomicBatch?: (
     targetUnicodes: number[],
     targetIvsKeys?: string[],
@@ -37,6 +38,7 @@ export function useQualityActions({
   project,
   setProject,
   onSelectGlyph,
+  onSelectIvsVariant,
   onClose,
   onShowToast,
   commitHistory,
@@ -169,11 +171,19 @@ export function useQualityActions({
       const changedUnicodes = Object.keys(afterGlyphs)
         .map(Number)
         .filter((u) => Number.isFinite(u) && afterGlyphs[u] !== beforeGlyphs[u]);
-      if (changedUnicodes.length === 0) return;
+      const beforeIvs = beforeProject.ivsVariants || {};
+      const afterIvs = afterProject.ivsVariants || {};
+      const changedIvsKeys = Object.keys(afterIvs).filter((k) => afterIvs[k] !== beforeIvs[k]);
+      if (changedUnicodes.length === 0 && changedIvsKeys.length === 0) return;
+      const ivsArg = changedIvsKeys.length > 0 ? changedIvsKeys : undefined;
       if (commitAtomicBatch) {
-        commitAtomicBatch(changedUnicodes, undefined, { label });
+        commitAtomicBatch(changedUnicodes, ivsArg, { label });
       } else if (commitBatchHistory) {
-        commitBatchHistory(changedUnicodes);
+        if (ivsArg) {
+          commitBatchHistory(changedUnicodes, ivsArg);
+        } else {
+          commitBatchHistory(changedUnicodes);
+        }
       } else {
         commitChangedGlyphHistory(beforeProject, afterProject, (unicode) =>
           commitHistory?.(unicode)
@@ -247,7 +257,15 @@ export function useQualityActions({
       const res = fixQualityIssue(currentProject, issue);
       if (res.success) {
         if (res.updatedProject !== currentProject) {
-          if (commitHistory) commitHistory(issue.unicode);
+          if (issue.ivsKey) {
+            if (commitAtomicBatch) {
+              commitAtomicBatch([], [issue.ivsKey], { label: 'quality-fix-ivs' });
+            } else if (commitBatchHistory) {
+              commitBatchHistory([], [issue.ivsKey]);
+            }
+          } else if (commitHistory) {
+            commitHistory(issue.unicode);
+          }
           setProject(res.updatedProject);
           onMetricsChanged?.('palt');
           runScan(res.updatedProject);
@@ -257,7 +275,7 @@ export function useQualityActions({
         notify(res.message, res.lockedSkipped || res.pixelSkipped ? 'warning' : 'error');
       }
     },
-    [commitHistory, setProject, onMetricsChanged, notify, runScan]
+    [commitAtomicBatch, commitBatchHistory, commitHistory, setProject, onMetricsChanged, notify, runScan]
   );
 
   // Batch Fix by Type
@@ -301,26 +319,34 @@ export function useQualityActions({
         const activeReport = reportRef.current;
         const activeFiltered = filteredIssuesRef.current;
         let targetUnicodes: number[] | undefined = undefined;
+        let targetIvsKeys: string[] | undefined = undefined;
         if (optScope === 'excessive') {
           const excIssues = (activeReport?.issues || []).filter((i) => i.type === 'excessive_nodes');
-          targetUnicodes = Array.from(new Set(excIssues.map((i) => i.unicode)));
-          if (targetUnicodes.length === 0) {
+          targetUnicodes = Array.from(new Set(excIssues.filter((i) => !i.ivsKey).map((i) => i.unicode)));
+          targetIvsKeys = Array.from(new Set(excIssues.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
+          if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
             notify('過剰ノードとして指摘された文字はありません', 'info');
             return;
           }
         } else if (optScope === 'filtered') {
-          targetUnicodes = Array.from(new Set(activeFiltered.map((i) => i.unicode)));
-          if (targetUnicodes.length === 0) {
+          targetUnicodes = Array.from(new Set(activeFiltered.filter((i) => !i.ivsKey).map((i) => i.unicode)));
+          targetIvsKeys = Array.from(new Set(activeFiltered.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
+          if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
             notify('現在表示されている文字がありません', 'info');
             return;
           }
         }
 
-        const res = batchOptimizeProjectNodes(currentProject, targetUnicodes, {
-          level: optLevel,
-          preserveSharpCorners: true,
-          maxBboxDeviation: 1.5,
-        });
+        const res = batchOptimizeProjectNodes(
+          currentProject,
+          targetUnicodes,
+          {
+            level: optLevel,
+            preserveSharpCorners: true,
+            maxBboxDeviation: 1.5,
+          },
+          targetIvsKeys
+        );
 
         setLastOptimizationResult(res);
         const skipNote = buildSkipNote(res.lockedSkippedCount, res.pixelSkippedCount);
@@ -417,26 +443,34 @@ export function useQualityActions({
         const activeReport = reportRef.current;
         const activeFiltered = filteredIssuesRef.current;
         let targetUnicodes: number[] | undefined = undefined;
+        let targetIvsKeys: string[] | undefined = undefined;
         if (eqScope === 'uneven') {
           const unevenIssues = (activeReport?.issues || []).filter((i) => i.type === 'uneven_stroke');
-          targetUnicodes = Array.from(new Set(unevenIssues.map((i) => i.unicode)));
-          if (targetUnicodes.length === 0) {
+          targetUnicodes = Array.from(new Set(unevenIssues.filter((i) => !i.ivsKey).map((i) => i.unicode)));
+          targetIvsKeys = Array.from(new Set(unevenIssues.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
+          if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
             notify('線幅の不均一として指摘された文字はありません', 'info');
             return;
           }
         } else if (eqScope === 'filtered') {
-          targetUnicodes = Array.from(new Set(activeFiltered.map((i) => i.unicode)));
-          if (targetUnicodes.length === 0) {
+          targetUnicodes = Array.from(new Set(activeFiltered.filter((i) => !i.ivsKey).map((i) => i.unicode)));
+          targetIvsKeys = Array.from(new Set(activeFiltered.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
+          if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
             notify('現在表示されている文字がありません', 'info');
             return;
           }
         }
 
-        const res = batchEqualizeProjectStrokes(currentProject, targetUnicodes, {
-          mode: eqMode,
-          strength: eqStrength,
-          preserveSharpCorners: true,
-        });
+        const res = batchEqualizeProjectStrokes(
+          currentProject,
+          targetUnicodes,
+          {
+            mode: eqMode,
+            strength: eqStrength,
+            preserveSharpCorners: true,
+          },
+          targetIvsKeys
+        );
 
         setLastEqualizationResult(res);
         const skipNote = buildSkipNote(res.lockedSkippedCount, res.pixelSkippedCount);
@@ -531,27 +565,35 @@ export function useQualityActions({
         const activeReport = reportRef.current;
         const activeFiltered = filteredIssuesRef.current;
         let targetUnicodes: number[] | undefined = undefined;
+        let targetIvsKeys: string[] | undefined = undefined;
         if (extScope === 'missing') {
           const missingIssues = (activeReport?.issues || []).filter((i) => i.type === 'missing_extrema');
-          targetUnicodes = Array.from(new Set(missingIssues.map((i) => i.unicode)));
-          if (targetUnicodes.length === 0) {
+          targetUnicodes = Array.from(new Set(missingIssues.filter((i) => !i.ivsKey).map((i) => i.unicode)));
+          targetIvsKeys = Array.from(new Set(missingIssues.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
+          if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
             notify('極点ノードの不足として指摘された文字はありません', 'info');
             return;
           }
         } else if (extScope === 'filtered') {
-          targetUnicodes = Array.from(new Set(activeFiltered.map((i) => i.unicode)));
-          if (targetUnicodes.length === 0) {
+          targetUnicodes = Array.from(new Set(activeFiltered.filter((i) => !i.ivsKey).map((i) => i.unicode)));
+          targetIvsKeys = Array.from(new Set(activeFiltered.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
+          if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
             notify('現在表示されている文字がありません', 'info');
             return;
           }
         }
 
         const minDist = extSensitivity === 'strict' ? 8 : extSensitivity === 'fine' ? 3 : 5;
-        const res = batchOptimizeProjectExtrema(currentProject, targetUnicodes, {
-          alignHandlesToAxis: extAlignAxis,
-          minDistanceThreshold: minDist,
-          minParameterThreshold: 0.03,
-        });
+        const res = batchOptimizeProjectExtrema(
+          currentProject,
+          targetUnicodes,
+          {
+            alignHandlesToAxis: extAlignAxis,
+            minDistanceThreshold: minDist,
+            minParameterThreshold: 0.03,
+          },
+          targetIvsKeys
+        );
 
         setLastExtremaResult(res);
         const skipNote = buildSkipNote(res.lockedSkippedCount, res.pixelSkippedCount);
@@ -632,13 +674,18 @@ export function useQualityActions({
 
   // Jump to character in Canvas
   const handleGoToGlyph = useCallback(
-    (unicode: number) => {
+    (unicode: number, ivsKey?: string) => {
+      if (ivsKey && onSelectIvsVariant) {
+        onSelectIvsVariant(ivsKey);
+        onClose();
+        return;
+      }
       if (onSelectGlyph) {
         onSelectGlyph(unicode);
         onClose();
       }
     },
-    [onSelectGlyph, onClose]
+    [onSelectGlyph, onSelectIvsVariant, onClose]
   );
 
   return {
