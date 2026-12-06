@@ -118,4 +118,25 @@ describe('loadFontFromFile import report (review M19)', () => {
     expect(imported.report.kerningPairsSkipped).toBe(2);
     expect(imported.report.kerningTablesPresent).toBe(true);
   });
+
+  it('rejects WOFF2 files by magic header or extension with a clear message before calling opentype.parse', async () => {
+    const woff2Header = new Uint8Array([0x77, 0x4f, 0x46, 0x32, 0x00, 0x01, 0x00, 0x00]);
+    const fileWithHeader = {
+      name: 'Renamed.woff',
+      size: woff2Header.byteLength,
+      arrayBuffer: async () => woff2Header.buffer,
+    } as unknown as File;
+
+    await expect(loadFontFromFile(fileWithHeader)).rejects.toThrow(/WOFF2/);
+    expect(parseMock).not.toHaveBeenCalled();
+
+    const fileWithExt = {
+      name: 'Sample.woff2',
+      size: 16,
+      arrayBuffer: async () => new ArrayBuffer(16),
+    } as unknown as File;
+
+    await expect(loadFontFromFile(fileWithExt)).rejects.toThrow(/WOFF2/);
+    expect(parseMock).not.toHaveBeenCalled();
+  });
 });

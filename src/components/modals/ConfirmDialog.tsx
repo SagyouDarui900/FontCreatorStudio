@@ -32,12 +32,16 @@ import { getThemeClasses, type ThemeMode } from '../../utils/theme';
  */
 
 export interface ConfirmDialogProps {
+  /** ダイアログ見出し（省略時は見出しなし）。 */
+  title?: string;
   /** 従来の window.confirm に渡していた確認文と同じ文字列。 */
   message: string;
   /** OK ボタンの表示。未指定時は 'OK'。 */
   confirmLabel?: string;
   /** キャンセルボタンの表示。未指定時は 'キャンセル'。 */
   cancelLabel?: string;
+  /** 確定ボタンの強調トーン。destructive 操作には 'danger' を使用。 */
+  confirmTone?: 'primary' | 'danger';
   theme?: ThemeMode;
   onConfirm: () => void;
   onCancel: () => void;
@@ -53,9 +57,11 @@ function readThemeFromDocument(): ThemeMode {
 }
 
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
+  title,
   message,
   confirmLabel = 'OK',
   cancelLabel = 'キャンセル',
+  confirmTone = 'primary',
   theme = 'light',
   onConfirm,
   onCancel,
@@ -72,6 +78,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.repeat) return;
       if (e.key === 'Escape') {
         // キャプチャ段階で止め、背後のモーダルやドロワーの Escape 処理が
         // 同じキーで動かないようにする。
@@ -103,6 +110,11 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [onCancel]);
 
+  const confirmClass =
+    confirmTone === 'danger'
+      ? 'bg-rose-600 hover:bg-rose-700 text-white'
+      : themeClasses.accentBtn;
+
   return (
     <div
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4"
@@ -112,16 +124,21 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
-        aria-label="確認"
-        className={`w-full max-w-xs rounded-lg border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:pb-3 space-y-2 shadow-xl ${themeClasses.cardBg} ${themeClasses.border}`}
+        aria-label={title || '確認'}
+        className={`w-full max-w-xs rounded-xl border p-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:pb-3.5 space-y-2.5 shadow-xl ${themeClasses.modalBg} ${themeClasses.border}`}
         onClick={(e) => e.stopPropagation()}
       >
+        {title && (
+          <h3 className={`text-xs font-extrabold ${confirmTone === 'danger' ? 'text-rose-500' : themeClasses.accentText}`}>
+            {title}
+          </h3>
+        )}
         <p className={`text-[12px] leading-relaxed ${themeClasses.textPrimary}`}>{message}</p>
         <div className="flex gap-1.5 pt-1">
           <button
             type="button"
             onClick={onCancel}
-            className={`flex-1 min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded text-[11px] font-bold border cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+            className={`flex-1 min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
           >
             {cancelLabel}
           </button>
@@ -129,7 +146,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             ref={confirmButtonRef}
             type="button"
             onClick={onConfirm}
-            className="flex-1 min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded text-[11px] bg-emerald-800 text-white font-bold hover:bg-emerald-900 cursor-pointer"
+            className={`flex-1 min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${confirmClass}`}
           >
             {confirmLabel}
           </button>

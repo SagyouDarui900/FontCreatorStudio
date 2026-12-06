@@ -24,6 +24,16 @@ const MIN_REL_SCALE = 0.62;
 // commit decrements only when a gesture state existed.
 let activeGpuGestureCount = 0;
 
+// Number of direct-DOM <g> viewport pan gestures (e.g. plain mouse wheel scroll)
+// currently in flight. Keeps useCanvasViewport from clobbering panRef while
+// CanvasSvgStage renders <g> from panRef/zoomRef instead of stale React state.
+let activeDirectViewportCount = 0;
+
+// Number of queued Ctrl+Wheel zoom events waiting for their rAF to start
+// GPU CSS transform composition, closing the 0-16ms gap before activeGpuGestureCount++
+// where an unrelated React re-render could otherwise overwrite zoomRef/panRef.
+let pendingWheelZoomCount = 0;
+
 // Generation counter for in-flight GPU transforms. A React-driven viewport
 // change (zoom button, fit/100%) commits any pending GPU transform to the
 // <g> and then invalidates the gesture state, so a later apply/commit from
@@ -31,13 +41,47 @@ let activeGpuGestureCount = 0;
 let gpuTransformGeneration = 0;
 
 export function isGpuGestureActive(): boolean {
+  return activeGpuGestureCount > 0 || activeDirectViewportCount > 0 || pendingWheelZoomCount > 0;
+}
+
+export function isGpuCssTransformActive(): boolean {
   return activeGpuGestureCount > 0;
+}
+
+export function isDirectViewportGestureActive(): boolean {
+  return activeDirectViewportCount > 0;
+}
+
+export function getGpuTransformGeneration(): number {
+  return gpuTransformGeneration;
+}
+
+export function beginPendingWheelZoom(): void {
+  pendingWheelZoomCount++;
+}
+
+export function endPendingWheelZoom(): void {
+  if (pendingWheelZoomCount > 0) {
+    pendingWheelZoomCount--;
+  }
+}
+
+export function beginDirectViewportGesture(): void {
+  activeDirectViewportCount++;
+}
+
+export function endDirectViewportGesture(): void {
+  if (activeDirectViewportCount > 0) {
+    activeDirectViewportCount--;
+  }
 }
 
 /** Ends all in-flight GPU gestures (called after a React-driven viewport change commits the pending transform to the <g>). */
 export function invalidateGpuTransforms(): void {
   gpuTransformGeneration++;
   activeGpuGestureCount = 0;
+  activeDirectViewportCount = 0;
+  pendingWheelZoomCount = 0;
 }
 
 /** Ends one in-flight GPU gesture (used by the window pointerup fallback, which clears the DOM transform without going through commit). */
@@ -124,7 +168,8 @@ export function beginGpuSvgGestureTransform(
   basePan: Point,
   vw: number,
   vh: number,
-  stateRef: { current: GpuSvgTransformState | null }
+  stateRef: { current: GpuSvgTransformState | null },
+  enableGesturingAttr: boolean = true
 ): void {
   const svgEl = g.ownerSVGElement;
   if (svgEl) {
@@ -132,7 +177,9 @@ export function beginGpuSvgGestureTransform(
       svgEl.style.transform = '';
     }
     clearSvgOverscan(svgEl);
-    setSvgGesturingAttr(svgEl, true);
+    if (enableGesturingAttr) {
+      setSvgGesturingAttr(svgEl, true);
+    }
   }
   if (stateRef.current === null) {
     activeGpuGestureCount++;
@@ -156,6 +203,7 @@ export function applyGpuSvgGestureTransform({
   vw,
   vh,
   stateRef,
+  enableGesturingAttr = true,
 }: {
   g: SVGGElement;
   targetZoom: number;
@@ -163,9 +211,12 @@ export function applyGpuSvgGestureTransform({
   vw: number;
   vh: number;
   stateRef: { current: GpuSvgTransformState | null };
+  enableGesturingAttr?: boolean;
 }): void {
   const svgEl = g.ownerSVGElement;
-  setSvgGesturingAttr(svgEl, true);
+  if (enableGesturingAttr) {
+    setSvgGesturingAttr(svgEl, true);
+  }
 
   // A React-driven viewport change (zoom button, fit/100%) commits the
   // pending transform and invalidates this state. Drop it so the next frame

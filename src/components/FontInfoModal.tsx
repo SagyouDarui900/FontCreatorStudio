@@ -28,7 +28,11 @@ import { inferWeightClassFromStyleName } from '../utils/font';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
 import { exportProjectJsonFile } from '../utils/storageManager';
 import { BundledFontsModal } from './BundledFontsModal';
-import { LicensePresetSection, LICENSE_PRESETS } from './fontinfo/LicensePresetSection';
+import {
+  LicensePresetSection,
+  LICENSE_PRESETS,
+  detectSelectedLicensePresetId,
+} from './fontinfo/LicensePresetSection';
 import { MetricsSettingsSection } from './fontinfo/MetricsSettingsSection';
 import { OpenTypeMetricsSection } from './fontinfo/OpenTypeMetricsSection';
 import { JsonBackupSection } from './fontinfo/JsonBackupSection';
@@ -62,8 +66,8 @@ type ModalTab = 'info' | 'license' | 'opentype' | 'guide';
 /** The form's starting metadata: stored defaults with an inferred weight class. */
 function toFormMetadata(meta: FontMetadata): FontMetadata {
   return {
-    license: meta.license || 'SIL Open Font License 1.1',
-    licenseUrl: meta.licenseUrl || 'https://openfontlicense.org/',
+    license: meta.license !== undefined ? meta.license : 'SIL Open Font License 1.1',
+    licenseUrl: meta.licenseUrl !== undefined ? meta.licenseUrl : 'https://openfontlicense.org/',
     usWeightClass: meta.usWeightClass ?? inferWeightClassFromStyleName(meta.styleName),
     ...meta,
   };
@@ -149,6 +153,8 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isBundledFontsModalOpen, setIsBundledFontsModalOpen] = useState(false);
   const [scaleGlyphsOnResize, setScaleGlyphsOnResize] = useState<boolean>(true);
+  const familyNameInputRef = useRef<HTMLInputElement>(null);
+  const styleNameInputRef = useRef<HTMLInputElement>(null);
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
 
@@ -158,6 +164,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
   React.useEffect(() => {
     if (!isOpen || !isTopModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
       if (isBundledFontsModalOpen) return;
       if (isDiscardConfirmOpen) {
         // 確認ダイアログが開いている間はここでは閉じない。ダイアログ側の
@@ -195,12 +202,25 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
     if (!p) return;
 
     const currentYear = new Date().getFullYear();
-    const designerName = formData.designer || 'Author';
+    const designerName = (formData.designer || '').trim() || 'Author';
+
+    if (presetId === 'custom') {
+      const currentPreset = detectSelectedLicensePresetId(formData);
+      setFormData((prev) => ({
+        ...prev,
+        license: currentPreset === 'custom' ? (prev.license ?? '') : '',
+        licenseUrl: currentPreset === 'custom' ? (prev.licenseUrl ?? '') : '',
+        copyright:
+          prev.copyright || `Copyright (c) ${currentYear} by ${designerName}. All rights reserved.`,
+      }));
+      onShowToast?.('カスタムライセンスを選択しました。右側の欄に規約文を入力してください', 'info');
+      return;
+    }
 
     setFormData((prev) => ({
       ...prev,
-      license: p.license || prev.license,
-      licenseUrl: p.licenseUrl || prev.licenseUrl,
+      license: p.license,
+      licenseUrl: p.licenseUrl,
       copyright:
         prev.copyright || `Copyright (c) ${currentYear} by ${designerName}. All rights reserved.`,
     }));
@@ -280,21 +300,50 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedFamilyName = (formData.familyName || '').trim();
+    const trimmedStyleName = (formData.styleName || '').trim();
+
+    if (!trimmedFamilyName) {
+      setActiveTab('info');
+      requestAnimationFrame(() => familyNameInputRef.current?.focus());
+      onShowToast?.('フォント名 (Family Name) を入力してください', 'warning');
+      return;
+    }
+
+    if (!trimmedStyleName) {
+      setActiveTab('info');
+      requestAnimationFrame(() => styleNameInputRef.current?.focus());
+      onShowToast?.('スタイル名 (Subfamily) を入力してください', 'warning');
+      return;
+    }
+
     const oldUpm = clampUnitsPerEm(project.metadata.unitsPerEm);
     const newUpm = clampUnitsPerEm(formData.unitsPerEm);
     const asc = formData.ascender;
     const desc = formData.descender;
     if (typeof asc !== 'number' || !Number.isFinite(asc) || asc <= 0) {
+      setActiveTab('info');
       onShowToast?.('アセンダ (Ascender) は 1 以上の数値を指定してください', 'warning');
       return;
     }
     if (typeof desc !== 'number' || !Number.isFinite(desc) || desc >= 0) {
+      setActiveTab('info');
       onShowToast?.('ディセンダ (Descender) は負の数値（-1 以下）を指定してください', 'warning');
       return;
     }
 
     const sanitizedFormData: FontMetadata = {
       ...formData,
+      familyName: trimmedFamilyName,
+      styleName: trimmedStyleName,
+      designer: (formData.designer ?? '').trim(),
+      version: (formData.version ?? '').trim(),
+      designerUrl: formData.designerUrl !== undefined ? formData.designerUrl.trim() : undefined,
+      description: formData.description !== undefined ? formData.description.trim() : undefined,
+      copyright: (formData.copyright ?? '').trim(),
+      license: formData.license !== undefined ? formData.license.trim() : undefined,
+      licenseUrl: formData.licenseUrl !== undefined ? formData.licenseUrl.trim() : undefined,
+      vendorId: formData.vendorId !== undefined ? formData.vendorId.trim().toUpperCase().slice(0, 4) : undefined,
       unitsPerEm: newUpm,
       ascender: Math.round(asc),
       descender: Math.round(desc),
@@ -401,7 +450,12 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="フォント情報・ライセンス"
+      aria-label="フォント情報・設定"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isFullscreen && !isBundledFontsModalOpen && !isDiscardConfirmOpen) {
+          handleRequestClose();
+        }
+      }}
       className={`fixed inset-0 z-[60] ${
         isFullscreen
           ? 'p-0 w-screen h-[100dvh] bg-black/85 flex flex-col'
@@ -421,10 +475,10 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
         >
           <div className="flex items-center space-x-2 min-w-0 flex-1 pr-2">
             <h2 className="text-sm sm:text-base font-bold flex items-center gap-2 min-w-0">
-              <span className="truncate">フォント情報・ライセンス</span>
+              <span className="truncate">フォント情報・設定</span>
               {isFullscreen && (
-                <span className={`text-[11px] px-2 py-0.5 rounded-md font-medium shrink-0 ${themeClasses.accentBtn}`}>
-                  全画面
+                <span className={`text-xs font-medium shrink-0 ${themeClasses.textMuted}`}>
+                  — 全画面
                 </span>
               )}
             </h2>
@@ -457,7 +511,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
               type="button"
               onClick={handleRequestClose}
               aria-label="閉じる"
-              className={`p-1 max-sm:min-w-[40px] max-sm:min-h-[40px] max-sm:flex max-sm:items-center max-sm:justify-center rounded-lg border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
+              className={`p-1 min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
               title="閉じる (Esc)"
             >
               <X className="w-4 h-4" />
@@ -467,12 +521,16 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
 
         {/* Tab Navigation */}
         <div
+          role="tablist"
+          aria-label="フォント設定タブ"
           className={`flex border-b text-xs font-semibold overflow-x-auto no-scrollbar shrink-0 p-1.5 sm:p-2 gap-1 sm:gap-1.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
         >
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'info'}
             onClick={() => setActiveTab('info')}
-            className={`shrink-0 px-3 py-2 sm:py-2.5 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer select-none text-[11px] sm:text-xs ${
+            className={`shrink-0 px-3 py-2 min-h-[44px] sm:min-h-0 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer select-none text-[11px] sm:text-xs ${
               activeTab === 'info'
                 ? themeClasses.activeTool
                 : `${themeClasses.textMuted} ${themeClasses.activeToolHover}`
@@ -484,8 +542,10 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
 
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'license'}
             onClick={() => setActiveTab('license')}
-            className={`shrink-0 px-3 py-2 sm:py-2.5 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer select-none text-[11px] sm:text-xs ${
+            className={`shrink-0 px-3 py-2 min-h-[44px] sm:min-h-0 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer select-none text-[11px] sm:text-xs ${
               activeTab === 'license'
                 ? themeClasses.activeTool
                 : `${themeClasses.textMuted} ${themeClasses.activeToolHover}`
@@ -497,8 +557,10 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
 
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'opentype'}
             onClick={() => setActiveTab('opentype')}
-            className={`shrink-0 px-3 py-2 sm:py-2.5 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer select-none text-[11px] sm:text-xs ${
+            className={`shrink-0 px-3 py-2 min-h-[44px] sm:min-h-0 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer select-none text-[11px] sm:text-xs ${
               activeTab === 'opentype'
                 ? themeClasses.activeTool
                 : `${themeClasses.textMuted} ${themeClasses.activeToolHover}`
@@ -510,8 +572,10 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
 
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'guide'}
             onClick={() => setActiveTab('guide')}
-            className={`shrink-0 px-3 py-2 sm:py-2.5 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer select-none text-[11px] sm:text-xs ${
+            className={`shrink-0 px-3 py-2 min-h-[44px] sm:min-h-0 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer select-none text-[11px] sm:text-xs ${
               activeTab === 'guide'
                 ? themeClasses.activeTool
                 : `${themeClasses.textMuted} ${themeClasses.activeToolHover}`
@@ -523,7 +587,12 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
         </div>
 
         {/* Form */}
-        <form id="font-info-form" onSubmit={handleSubmit} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-3 text-xs no-scrollbar">
+        <form
+          id="font-info-form"
+          noValidate
+          onSubmit={handleSubmit}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-3 text-xs no-scrollbar"
+        >
           {/* TAB 1: BASIC INFO & METRICS */}
           {activeTab === 'info' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start anim-fade">
@@ -531,22 +600,24 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
               <div className="lg:col-span-6 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="flex flex-col space-y-1">
-                    <label className="font-bold text-[11px] sm:text-xs flex items-center justify-between">
+                    <label htmlFor="font-family-name" className="font-bold text-[11px] sm:text-xs flex items-center justify-between">
                       <span>フォント名 (Family Name)</span>
                       <span className={`text-[10px] font-normal ${themeClasses.accentText}`}>必須</span>
                     </label>
                     <input
+                      ref={familyNameInputRef}
+                      id="font-family-name"
                       type="text"
                       required
                       value={formData.familyName || ''}
                       onChange={(e) => setFormData({ ...formData, familyName: e.target.value })}
                       placeholder="例: MyCustomFont"
-                      className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.cardBg}`}
+                      className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-current/30 ${themeClasses.cardBg} ${themeClasses.border}`}
                     />
                   </div>
 
                   <div className="flex flex-col space-y-1">
-                    <label className="font-bold text-[11px] sm:text-xs flex items-center justify-between">
+                    <label htmlFor="font-style-name" className="font-bold text-[11px] sm:text-xs flex items-center justify-between">
                       <span>
                         スタイル名 (Subfamily){' '}
                         <span className={`text-[10px] font-normal ${themeClasses.accentText}`}>必須</span>
@@ -556,6 +627,8 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
                       </span>
                     </label>
                     <input
+                      ref={styleNameInputRef}
+                      id="font-style-name"
                       type="text"
                       required
                       value={formData.styleName || ''}
@@ -563,7 +636,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
                         setFormData({ ...formData, styleName: e.target.value });
                       }}
                       placeholder="Regular, Bold, Medium など"
-                      className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.cardBg}`}
+                      className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-current/30 ${themeClasses.cardBg} ${themeClasses.border}`}
                     />
                   </div>
                 </div>
@@ -582,7 +655,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
                             usWeightClass: preset.usWeightClass,
                           })
                         }
-                        className={`px-1.5 py-0.5 rounded border text-[10px] font-medium transition-colors cursor-pointer ${
+                        className={`px-2 py-1 min-h-[36px] sm:min-h-0 rounded border text-[10px] font-medium transition-colors cursor-pointer ${
                           isActive
                             ? themeClasses.activeTool
                             : `${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
@@ -596,56 +669,60 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="flex flex-col space-y-1">
-                    <label className="font-bold text-[11px] sm:text-xs">
+                    <label htmlFor="font-designer" className="font-bold text-[11px] sm:text-xs">
                       作者・制作者名 (Designer)
                     </label>
                     <input
+                      id="font-designer"
                       type="text"
                       value={formData.designer || ''}
                       onChange={(e) => setFormData({ ...formData, designer: e.target.value })}
                       placeholder="あなたのペンネーム / 組織名"
-                      className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.cardBg}`}
+                      className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-current/30 ${themeClasses.cardBg} ${themeClasses.border}`}
                     />
                   </div>
 
                   <div className="flex flex-col space-y-1">
-                    <label className="font-bold text-[11px] sm:text-xs">
+                    <label htmlFor="font-version" className="font-bold text-[11px] sm:text-xs">
                       バージョン (Version)
                     </label>
                     <input
+                      id="font-version"
                       type="text"
                       value={formData.version || ''}
                       onChange={(e) => setFormData({ ...formData, version: e.target.value })}
                       placeholder="1.000"
-                      className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.cardBg}`}
+                      className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-current/30 ${themeClasses.cardBg} ${themeClasses.border}`}
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="flex flex-col space-y-1">
-                    <label className="font-bold text-[11px] sm:text-xs">
+                    <label htmlFor="font-designer-url" className="font-bold text-[11px] sm:text-xs">
                       Webサイト / ポートフォリオ URL
                     </label>
                     <input
+                      id="font-designer-url"
                       type="text"
                       value={formData.designerUrl || ''}
                       onChange={(e) => setFormData({ ...formData, designerUrl: e.target.value })}
                       placeholder="https://..."
-                      className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.cardBg}`}
+                      className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-current/30 ${themeClasses.cardBg} ${themeClasses.border}`}
                     />
                   </div>
 
                   <div className="flex flex-col space-y-1">
-                    <label className="font-bold text-[11px] sm:text-xs">
+                    <label htmlFor="font-description" className="font-bold text-[11px] sm:text-xs">
                       フォント説明 (Description)
                     </label>
                     <input
+                      id="font-description"
                       type="text"
                       value={formData.description || ''}
                       onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                       placeholder="自作の日本語手書き風フォントです"
-                      className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.cardBg}`}
+                      className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-current/30 ${themeClasses.cardBg} ${themeClasses.border}`}
                     />
                   </div>
                 </div>
@@ -692,41 +769,44 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
               {/* Editable License Fields */}
               <div className="lg:col-span-5 space-y-3">
                 <div className="flex flex-col space-y-1">
-                  <label className="font-bold text-[11px] sm:text-xs">
+                  <label htmlFor="font-copyright" className="font-bold text-[11px] sm:text-xs">
                     著作権表記 (Copyright String - Name ID 0)
                   </label>
                   <input
+                    id="font-copyright"
                     type="text"
                     value={formData.copyright || ''}
                     onChange={(e) => setFormData({ ...formData, copyright: e.target.value })}
                     placeholder={`Copyright (c) ${new Date().getFullYear()} by ${formData.designer || 'Your Name'}. All rights reserved.`}
-                    className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500/40 break-all ${themeClasses.cardBg}`}
+                    className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-current/30 break-all ${themeClasses.cardBg} ${themeClasses.border}`}
                   />
                 </div>
 
                 <div className="flex flex-col space-y-1">
-                  <label className="font-bold text-[11px] sm:text-xs">
+                  <label htmlFor="font-license" className="font-bold text-[11px] sm:text-xs">
                     ライセンス規約文 (License Description - Name ID 13)
                   </label>
                   <textarea
+                    id="font-license"
                     rows={6}
                     value={formData.license || ''}
                     onChange={(e) => setFormData({ ...formData, license: e.target.value })}
                     placeholder="フォントの利用規約文・配布条件を入力..."
-                    className={`w-full border rounded-lg p-2.5 focus:outline-none focus:ring-1 focus:ring-emerald-500/40 font-mono text-[11px] sm:text-xs leading-relaxed break-all resize-y min-h-[120px] ${themeClasses.cardBg}`}
+                    className={`w-full border rounded-lg p-2.5 focus:outline-none focus:ring-1 focus:ring-current/30 font-mono text-[11px] sm:text-xs leading-relaxed break-all resize-y min-h-[120px] ${themeClasses.cardBg} ${themeClasses.border}`}
                   />
                 </div>
 
                 <div className="flex flex-col space-y-1">
-                  <label className="font-bold text-[11px] sm:text-xs">
+                  <label htmlFor="font-license-url" className="font-bold text-[11px] sm:text-xs">
                     ライセンス案内 URL (License Info URL - Name ID 14)
                   </label>
                   <input
+                    id="font-license-url"
                     type="text"
                     value={formData.licenseUrl || ''}
                     onChange={(e) => setFormData({ ...formData, licenseUrl: e.target.value })}
                     placeholder="https://..."
-                    className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500/40 break-all ${themeClasses.cardBg}`}
+                    className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-current/30 break-all ${themeClasses.cardBg} ${themeClasses.border}`}
                   />
                 </div>
               </div>

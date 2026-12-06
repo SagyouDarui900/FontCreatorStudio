@@ -235,6 +235,18 @@ export async function loadFontFromFile(
       `ファイルサイズが大きすぎます（上限 ${Math.round(MAX_IMPORT_FONT_BYTES / (1024 * 1024))}MB）。`
     );
   }
+  const headerBytes = new Uint8Array(arrayBuffer.slice(0, 4));
+  const isWoff2Magic =
+    headerBytes.length >= 4 &&
+    headerBytes[0] === 0x77 && // 'w'
+    headerBytes[1] === 0x4f && // 'O'
+    headerBytes[2] === 0x46 && // 'F'
+    headerBytes[3] === 0x32;   // '2'
+  if (isWoff2Magic || /\.woff2$/i.test(file.name)) {
+    throw new Error(
+      'WOFF2形式には直接対応していないため、TTF / OTF / WOFF形式に変換してから読み込んでください。'
+    );
+  }
   const font = opentype.parse(arrayBuffer);
 
   const upm = font.unitsPerEm || 1000;

@@ -1,7 +1,9 @@
 import React from 'react';
+import { ThemeClasses, getThemeClasses } from '../../utils/theme';
 
 interface BeginnerTutorialTabProps {
   isLight: boolean;
+  themeClasses?: ThemeClasses;
   onOpenGlossary: () => void;
   onOpenFaq?: () => void;
 }
@@ -62,13 +64,15 @@ const WORKFLOW_STEPS = [
 
 export const BeginnerTutorialTab: React.FC<BeginnerTutorialTabProps> = ({
   isLight,
+  themeClasses,
   onOpenGlossary,
   onOpenFaq,
 }) => {
-  const dividerClass = isLight ? 'border-stone-200' : 'border-[#25362b]';
-  const headingText = isLight ? 'text-stone-900' : 'text-stone-100';
-  const mutedText = isLight ? 'text-stone-600' : 'text-stone-300';
-  const subtleText = isLight ? 'text-stone-500' : 'text-stone-400';
+  const tc = themeClasses ?? getThemeClasses(isLight ? 'light' : 'dark');
+  const dividerClass = tc.border;
+  const headingText = tc.textPrimary;
+  const mutedText = tc.textMuted;
+  const subtleText = tc.textMuted;
 
   return (
     <div className="space-y-5">
@@ -112,11 +116,7 @@ export const BeginnerTutorialTab: React.FC<BeginnerTutorialTabProps> = ({
               <div className="flex items-baseline justify-between gap-2">
                 <h5 className={`text-xs font-bold ${headingText}`}>{method.title}</h5>
                 <kbd
-                  className={`px-1.5 py-0.5 rounded font-mono text-[10px] border ${
-                    isLight
-                      ? 'bg-stone-50 border-stone-300 text-stone-700'
-                      : 'bg-[#121c16] border-[#2c3d31] text-stone-300'
-                  }`}
+                  className={`px-1.5 py-0.5 rounded font-mono text-[10px] border ${tc.subtoolbarBg} ${tc.border} ${tc.textPrimary}`}
                 >
                   {method.shortcut}
                 </kbd>
@@ -139,7 +139,7 @@ export const BeginnerTutorialTab: React.FC<BeginnerTutorialTabProps> = ({
               <div className="space-y-0.5">
                 <h5 className={`text-xs font-bold ${headingText}`}>{item.title}</h5>
                 <p className={`text-xs leading-relaxed ${mutedText}`}>{item.body}</p>
-                <p className={`text-[11px] font-mono ${isLight ? 'text-emerald-800' : 'text-emerald-400'}`}>
+                <p className={`text-[11px] font-mono ${tc.accentText}`}>
                   {item.note}
                 </p>
               </div>
@@ -153,7 +153,7 @@ export const BeginnerTutorialTab: React.FC<BeginnerTutorialTabProps> = ({
         <button
           type="button"
           onClick={onOpenGlossary}
-          className="text-emerald-700 dark:text-emerald-400 underline underline-offset-4 hover:opacity-80 cursor-pointer font-medium"
+          className={`min-h-[44px] sm:min-h-0 inline-flex items-center underline underline-offset-4 hover:opacity-80 cursor-pointer font-medium ${tc.accentText}`}
         >
           用語辞典を見る
         </button>
@@ -161,7 +161,7 @@ export const BeginnerTutorialTab: React.FC<BeginnerTutorialTabProps> = ({
           <button
             type="button"
             onClick={onOpenFaq}
-            className="text-emerald-700 dark:text-emerald-400 underline underline-offset-4 hover:opacity-80 cursor-pointer font-medium"
+            className={`min-h-[44px] sm:min-h-0 inline-flex items-center underline underline-offset-4 hover:opacity-80 cursor-pointer font-medium ${tc.accentText}`}
           >
             よくある質問・インストール方法を見る
           </button>

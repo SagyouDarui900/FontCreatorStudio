@@ -818,6 +818,7 @@ export function exportProjectJsonFile(
 
     downloadAnchor.href = url;
     downloadAnchor.download = finalFilename;
+    downloadAnchor.rel = 'noopener noreferrer';
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
 
@@ -826,7 +827,7 @@ export function exportProjectJsonFile(
         document.body.removeChild(downloadAnchor);
         URL.revokeObjectURL(url);
       } catch (_) {}
-    }, 1000);
+    }, 60000);
 
     // Update backup timestamp
     const now = Date.now();
@@ -867,6 +868,7 @@ export function downloadSnapshotJsonFile(snapshot: ProjectBackupSnapshot): boole
 
     downloadAnchor.href = url;
     downloadAnchor.download = finalFilename;
+    downloadAnchor.rel = 'noopener noreferrer';
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
 
@@ -875,7 +877,7 @@ export function downloadSnapshotJsonFile(snapshot: ProjectBackupSnapshot): boole
         document.body.removeChild(downloadAnchor);
         URL.revokeObjectURL(url);
       } catch (_) {}
-    }, 1000);
+    }, 60000);
 
     setLastBackupTimestamp(Date.now());
     return true;
@@ -931,6 +933,7 @@ export function exportGlyphJsonFile(
 
     downloadAnchor.href = url;
     downloadAnchor.download = finalFilename;
+    downloadAnchor.rel = 'noopener noreferrer';
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
 
@@ -939,11 +942,47 @@ export function exportGlyphJsonFile(
         document.body.removeChild(downloadAnchor);
         URL.revokeObjectURL(url);
       } catch (_) {}
-    }, 1000);
+    }, 60000);
 
     return { success: true, filename: finalFilename, sizeBytes };
   } catch (err) {
     console.error('Failed to export single glyph JSON:', err);
     return { success: false, filename: '', sizeBytes: 0 };
+  }
+}
+
+/**
+ * Returns true if the project contains any drawn glyphs, IVS variants, or kerning pairs
+ * worth protecting before overwrite/reset.
+ */
+export function hasNonEmptyProjectData(project: FontProject | null | undefined): boolean {
+  if (!project) return false;
+  if (Object.keys(project.glyphs || {}).length > 0) return true;
+  if (Object.keys(project.ivsVariants || {}).length > 0) return true;
+  if (Object.keys(project.kerning || {}).length > 0) return true;
+  return false;
+}
+
+/**
+ * Query browser StorageManager quota/usage estimate (for IndexedDB + Cache Storage overview).
+ */
+export async function estimateBrowserStorageQuota(): Promise<{
+  usageBytes: number;
+  quotaBytes: number;
+} | null> {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.storage?.estimate) {
+      return null;
+    }
+    const est = await navigator.storage.estimate();
+    if (typeof est.usage === 'number' && typeof est.quota === 'number' && est.quota > 0) {
+      return {
+        usageBytes: est.usage,
+        quotaBytes: est.quota,
+      };
+    }
+    return null;
+  } catch {
+    return null;
   }
 }

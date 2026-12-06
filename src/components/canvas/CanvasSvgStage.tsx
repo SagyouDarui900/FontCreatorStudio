@@ -21,6 +21,7 @@ import {
 } from '../../utils/path';
 import { getCachedContourSvgPath } from './cursors';
 import { getLiveViewport } from './viewportStore';
+import { isDirectViewportGestureActive, isGpuCssTransformActive } from './hooks/gpuSvgTransform';
 import { CanvasBackgroundLayer } from './CanvasBackgroundLayer';
 import { JapaneseGuidesLayer } from './JapaneseGuidesLayer';
 import { AdjacentGlyphsLayer } from './AdjacentGlyphsLayer';
@@ -296,15 +297,13 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
     <>
       <svg
         ref={svgRef}
-        className="absolute inset-0 w-full h-full touch-none select-none block"
+        className="canvas-stage-svg absolute inset-0 w-full h-full touch-none select-none block"
         style={{
           touchAction: 'none',
           WebkitTouchCallout: 'none',
           WebkitUserSelect: 'none',
           userSelect: 'none',
           cursor: getCanvasCursor(),
-          willChange: 'transform',
-          transformOrigin: '0 0',
         }}
       onPointerDown={handlePointerDown}
       onPointerEnter={(e) => {
@@ -345,14 +344,17 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
     >
       <g
         ref={canvasGroupRef}
-        // Render from React state, not from the viewport refs. During a GPU
-        // gesture (wheel / pinch) the refs hold the in-progress target while
-        // the DOM <g> holds the pre-gesture base and the delta lives in the
-        // svg CSS transform; rendering from the refs would overwrite the <g>
-        // with the target on any re-render mid-gesture and double-apply the
-        // zoom. React state only changes at commit time, so a re-render
-        // mid-gesture writes the same base value the <g> already has.
-        transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}
+        // Render from React state while a GPU CSS transform carries the delta
+        // on <svg>, or from viewport refs when a direct-<g> pan (wheel / hand)
+        // is active ahead of React state so unrelated re-renders never snap back.
+        transform={
+          !isGpuCssTransformActive() &&
+          (isDirectViewportGestureActive() || isPanning) &&
+          panRef?.current &&
+          zoomRef?.current
+            ? `translate(${panRef.current.x}, ${panRef.current.y}) scale(${zoomRef.current})`
+            : `translate(${pan.x}, ${pan.y}) scale(${zoom})`
+        }
       >
         {/* 1. Base Canvas Background & Grid */}
         <CanvasBackgroundLayer

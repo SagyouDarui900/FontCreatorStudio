@@ -209,4 +209,98 @@ describe('useProjectFileIO backup-and-reset', () => {
     expect(h.currentProj.id).not.toBe('proj-io-test');
     h.unmount();
   });
+
+  it('queues pendingProjectLoad on JSON upload, backs up before applying, and aborts if JSON backup fails', async () => {
+    const project = makeProject();
+    const h = renderHook(project);
+
+    const loadedJson = JSON.stringify({
+      ...makeProject(),
+      id: 'proj-loaded',
+      name: 'LoadedFont',
+      metadata: {
+        ...makeProject().metadata,
+        familyName: 'LoadedFont',
+      },
+    });
+
+    class MockFileReader {
+      onload: ((ev: { target: { result: string } }) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      readAsText() {
+        this.onload?.({ target: { result: loadedJson } });
+      }
+    }
+    vi.stubGlobal('FileReader', MockFileReader as unknown as typeof FileReader);
+
+    const fakeEvent = {
+      target: {
+        files: [{ name: 'LoadedFont.fontproj.json' }],
+        value: 'fakepath',
+      },
+    } as unknown as React.ChangeEvent<HTMLInputElement>;
+
+    act(() => {
+      h.api.handleLoadProjectJson(fakeEvent);
+    });
+
+    // Does not overwrite immediately; exposes pending summary for confirmation dialog
+    expect(h.api.pendingProjectLoad).not.toBeNull();
+    expect(h.api.pendingProjectLoad?.loadedName).toBe('LoadedFont');
+    expect(h.setProject).not.toHaveBeenCalled();
+
+    // Backup-first aborts when JSON export fails
+    mockedExportProjectJsonFile.mockReturnValueOnce({ success: false, filename: '', sizeBytes: 0 });
+    let applied = true;
+    act(() => {
+      applied = h.api.applyPendingProjectLoad(true);
+    });
+    expect(applied).toBe(false);
+    expect(h.setProject).not.toHaveBeenCalled();
+    expect(h.api.pendingProjectLoad).not.toBeNull();
+
+    // Confirming load creates auto snapshot and replaces project
+    act(() => {
+      applied = h.api.applyPendingProjectLoad(false);
+    });
+    expect(applied).toBe(true);
+    expect(mockedCreateLocalSnapshot).toHaveBeenCalledWith(
+      project,
+      'auto',
+      expect.stringContaining('セーブ読込前の自動バックアップ')
+    );
+    expect(h.currentProj.id).toBe('proj-loaded');
+    expect(h.onProjectReplaced).toHaveBeenCalledTimes(1);
+    expect(h.api.pendingProjectLoad).toBeNull();
+
+    vi.unstubAllGlobals();
+    h.unmount();
+  });
+
+  it('resets newProjectName when opening New Project modal and auto-snapshots before non-backup reset', () => {
+    const project = makeProject();
+    const h = renderHook(project);
+
+    act(() => {
+      h.api.setNewProjectName('途中まで入力した名前');
+    });
+    expect(h.api.newProjectName).toBe('途中まで入力した名前');
+
+    act(() => {
+      h.api.setIsConfirmingNew(true);
+    });
+    expect(h.api.newProjectName).toBe('新規手書きフォント');
+
+    act(() => {
+      h.api.handleNewProjectWithCustomName('クリーンフォント');
+    });
+    expect(mockedCreateLocalSnapshot).toHaveBeenCalledWith(
+      project,
+      'auto',
+      expect.stringContaining('新規リセット前の自動バックアップ')
+    );
+    expect(h.currentProj.metadata.familyName).toBe('クリーンフォント');
+    h.unmount();
+  });
 });

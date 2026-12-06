@@ -169,7 +169,7 @@ const FAQ_ITEMS = [
   {
     question: '作業途中のデータを端末外にバックアップできますか。',
     answer:
-      'ヘッダーの「保存」メニューからプロジェクトファイル（.fontproj.json）をダウンロードできます。別端末や別ブラウザで作業を再開する場合は、同メニューから読み込んでください。',
+      'ヘッダーの「保存」ボタン、または機能メニューの「セーブ保存 (.json)」からプロジェクトファイル（.fontproj.json）をダウンロードできます。別端末や別ブラウザで作業を再開する場合は、機能メニューの「セーブ読込 (.json)」またはファイル読込から読み込んでください。',
   },
   {
     question: 'Apple Pencil で筆圧に応じて線の太さを変える設定はどこにありますか。',
@@ -215,6 +215,12 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
   const themeClasses = getThemeClasses(theme);
   const isTopModal = useIsTopModal();
 
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
+
   useDialogFocusTrap(modalRef, isOpen && isTopModal, () => {
     if (isFullscreen) {
       setIsFullscreen(false);
@@ -227,7 +233,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
   useEffect(() => {
     if (!isOpen || !isTopModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing) return;
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
       const activeTag = document.activeElement?.tagName.toLowerCase();
       const isInput =
         activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
@@ -257,13 +263,18 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
 
   if (!isOpen) return null;
 
-  const dividerClass = isLight ? 'border-stone-200' : 'border-[#25362b]';
-  const headingText = isLight ? 'text-stone-900' : 'text-stone-100';
-  const mutedText = isLight ? 'text-stone-600' : 'text-stone-300';
-  const subtleText = isLight ? 'text-stone-500' : 'text-stone-400';
+  const dividerClass = themeClasses.border;
+  const headingText = themeClasses.textPrimary;
+  const mutedText = themeClasses.textMuted;
+  const subtleText = themeClasses.textMuted;
 
   return (
     <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isFullscreen) {
+          onClose();
+        }
+      }}
       className={`fixed inset-0 z-[60] anim-fade ${
         isFullscreen
           ? 'p-0 w-screen h-[100dvh] bg-black/85 flex flex-col'
@@ -321,7 +332,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="閉じる"
-              className={`p-1.5 max-sm:min-w-[40px] max-sm:min-h-[40px] max-sm:flex max-sm:items-center max-sm:justify-center rounded-lg border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
+              className={`p-1.5 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
               title="閉じる (Esc)"
             >
               <X className="w-4 h-4" />
@@ -331,8 +342,9 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
 
         {/* Tab Navigation */}
         <nav
+          role="tablist"
           aria-label="ガイド項目"
-          className={`flex items-center px-4 sm:px-5 border-b shrink-0 gap-4 sm:gap-6 overflow-x-auto custom-scrollbar touch-scroll-x min-w-0 text-xs ${themeClasses.subtoolbarBg}`}
+          className={`flex items-center px-4 sm:px-5 border-b shrink-0 gap-4 sm:gap-6 overflow-x-auto custom-scrollbar touch-scroll-x min-w-0 text-xs ${themeClasses.subtoolbarBg} ${dividerClass}`}
         >
           {TABS.map((tab) => {
             const isActive = activeTab === tab.id;
@@ -340,11 +352,13 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={isActive}
                 onClick={() => setActiveTab(tab.id)}
-                className={`py-2.5 border-b-2 shrink-0 transition-colors whitespace-nowrap cursor-pointer ${
+                className={`py-2.5 min-h-[44px] sm:min-h-0 border-b-2 shrink-0 transition-colors whitespace-nowrap cursor-pointer ${
                   isActive
                     ? `${themeClasses.accentBorder} ${themeClasses.accentText} font-bold`
-                    : `border-transparent ${themeClasses.textMuted} hover:text-stone-900 dark:hover:text-stone-100 font-medium`
+                    : `border-transparent ${themeClasses.textMuted} hover:opacity-100 font-medium`
                 }`}
               >
                 {tab.label}
@@ -358,12 +372,13 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
           {activeTab === 'tutorial' && (
             <BeginnerTutorialTab
               isLight={isLight}
+              themeClasses={themeClasses}
               onOpenGlossary={() => setActiveTab('glossary')}
               onOpenFaq={() => setActiveTab('faq')}
             />
           )}
 
-          {activeTab === 'glossary' && <GlossaryTab isLight={isLight} />}
+          {activeTab === 'glossary' && <GlossaryTab isLight={isLight} themeClasses={themeClasses} />}
 
           {activeTab === 'features' && (
             <div className="space-y-4">
@@ -408,11 +423,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="操作名やキーで検索（例: 単純化, ズーム, Ctrl, Shift）"
-                    className={`w-full pl-9 pr-3 py-1.5 rounded-md border text-xs outline-none transition-colors ${
-                      isLight
-                        ? 'bg-white border-stone-300 text-stone-900 focus:border-emerald-600'
-                        : 'bg-[#121c16] border-[#2c3d31] text-stone-100 focus:border-emerald-500'
-                    }`}
+                    className={`w-full pl-9 pr-3 py-2 sm:py-1.5 rounded-md border text-xs outline-none transition-colors focus:ring-1 focus:ring-current/30 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
                   />
                 </div>
                 <span className={`text-xs font-mono tabular-nums shrink-0 ${subtleText}`}>
@@ -428,12 +439,10 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
                       key={cat.id}
                       type="button"
                       onClick={() => setSelectedCategory(cat.id)}
-                      className={`px-2.5 py-1 rounded-md font-medium shrink-0 whitespace-nowrap transition-colors cursor-pointer ${
+                      className={`px-2.5 py-1.5 min-h-[44px] sm:min-h-0 rounded-md font-medium shrink-0 whitespace-nowrap transition-colors cursor-pointer ${
                         isActive
                           ? themeClasses.activeTool
-                          : isLight
-                          ? 'bg-stone-100 hover:bg-stone-200 text-stone-700'
-                          : 'bg-[#1a261f] hover:bg-[#23332a] text-stone-300'
+                          : `${themeClasses.subtoolbarBg} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
                       }`}
                     >
                       {cat.label}
@@ -450,7 +459,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
                       key={`${item.category}-${idx}`}
                       className={`py-2 border-b ${dividerClass} flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs`}
                     >
-                      <span className={`jp-wrap leading-snug ${isLight ? 'text-stone-800' : 'text-stone-200'}`}>
+                      <span className={`jp-wrap leading-snug ${headingText}`}>
                         {item.description}
                       </span>
                       <div className="flex items-center flex-wrap gap-1 shrink-0">
@@ -462,11 +471,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
                           ) : (
                             <kbd
                               key={kIdx}
-                              className={`px-1.5 py-0.5 rounded font-mono font-semibold text-[11px] border ${
-                                isLight
-                                  ? 'bg-stone-50 border-stone-300 text-stone-800'
-                                  : 'bg-[#121c16] border-[#2c3d31] text-stone-200'
-                              }`}
+                              className={`px-1.5 py-0.5 rounded font-mono font-semibold text-[11px] border ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
                             >
                               {k}
                             </kbd>
@@ -503,7 +508,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
             </div>
           )}
 
-          {activeTab === 'feedback' && <FeedbackTab isLight={isLight} />}
+          {activeTab === 'feedback' && <FeedbackTab isLight={isLight} themeClasses={themeClasses} />}
         </div>
 
         {/* Footer */}

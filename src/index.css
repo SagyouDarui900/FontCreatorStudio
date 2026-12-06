@@ -230,16 +230,27 @@ label {
   background: rgba(140, 150, 140, 0.7);
 }
 .dark .custom-scrollbar,
-[data-theme="dark"] .custom-scrollbar {
+[data-theme="dark"] .custom-scrollbar,
+[data-theme="nord"] .custom-scrollbar {
   scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
 }
 .dark .custom-scrollbar::-webkit-scrollbar-thumb,
-[data-theme="dark"] .custom-scrollbar::-webkit-scrollbar-thumb {
+[data-theme="dark"] .custom-scrollbar::-webkit-scrollbar-thumb,
+[data-theme="nord"] .custom-scrollbar::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.28);
 }
 .dark .custom-scrollbar::-webkit-scrollbar-thumb:hover,
-[data-theme="dark"] .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+[data-theme="dark"] .custom-scrollbar::-webkit-scrollbar-thumb:hover,
+[data-theme="nord"] .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.5);
+}
+[data-theme="sepia"] ::-webkit-scrollbar-thumb,
+[data-theme="sepia"] .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(133, 77, 14, 0.35);
+}
+[data-theme="warm"] ::-webkit-scrollbar-thumb,
+[data-theme="warm"] .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(194, 65, 12, 0.32);
 }
 
 /* Dynamic theme-aware range sliders for superior accessibility across all themes */
@@ -358,6 +369,11 @@ h1, h2, h3, h4, h5, h6 {
 .glyph-canvas-container,
 #canvas-container {
   will-change: transform;
+}
+
+.canvas-stage-svg {
+  will-change: transform;
+  transform-origin: 0 0;
 }
 
 svg[data-gesturing="true"] {

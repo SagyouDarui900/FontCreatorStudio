@@ -85,12 +85,12 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
   themeClasses,
 }) => {
   const labelCls = `font-bold text-[11px] sm:text-xs ${themeClasses ? themeClasses.accentText : isLight ? 'text-emerald-950' : 'text-emerald-300'}`;
-  const inputCls = `w-full border rounded-lg px-3 py-2 sm:py-2 text-sm sm:text-xs font-mono transition-colors focus:outline-none focus:ring-1 ${
+  const inputCls = `w-full border rounded-lg px-3 py-2 text-sm sm:text-xs font-mono transition-colors focus:outline-none focus:ring-1 ${
     themeClasses
-      ? `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`
+      ? `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} focus:ring-current/30`
       : isLight
-      ? 'bg-white border-[#c8ded3] text-stone-800 focus:border-emerald-700 focus:ring-emerald-700'
-      : 'bg-[#101813] border-[#2d4034] text-emerald-100 focus:border-emerald-500 focus:ring-emerald-500'
+      ? 'bg-white border-stone-300 text-stone-800 focus:border-emerald-700 focus:ring-emerald-700/30'
+      : 'bg-[#101813] border-[#2d4034] text-emerald-100 focus:border-emerald-500 focus:ring-emerald-500/30'
   }`;
 
   // Display fallbacks use 0.8 x UPM, the same value the compiler
@@ -112,13 +112,17 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
     <div className="space-y-3 anim-fade">
       <div
         className={`p-2.5 sm:p-3 rounded-xl border space-y-1 ${
-          isLight ? 'bg-indigo-50/70 border-indigo-200 text-slate-800' : 'bg-indigo-950/40 border-indigo-800/60 text-slate-200'
+          themeClasses
+            ? `${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`
+            : isLight
+            ? 'bg-stone-50 border-stone-200 text-slate-800'
+            : 'bg-zinc-900/60 border-zinc-700 text-slate-200'
         }`}
       >
         <div className="flex items-center gap-2 font-bold text-xs">
           <span>OpenType OS/2・hhea・post 詳細メタデータ</span>
         </div>
-        <p className="text-[11px] opacity-85 leading-relaxed">
+        <p className={`text-[11px] leading-relaxed ${themeClasses ? themeClasses.textMuted : 'opacity-85'}`}>
           Windows DirectWrite, macOS CoreText, AviUtl2 等の描画エンジンでの互換性やウエイト（太さ）、タイポグラフィ行間を決定づけるテーブル数値です。
         </p>
       </div>
@@ -126,18 +130,19 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
         {/* Weight Class */}
         <div className="flex flex-col space-y-1">
-          <label className={labelCls}>
+          <label htmlFor="ot-weight-class" className={labelCls}>
             usWeightClass (ウェイト数値)
           </label>
           <select
+            id="ot-weight-class"
             value={formData.usWeightClass ?? 400}
             onChange={(e) => setFormData((prev) => ({ ...prev, usWeightClass: Number(e.target.value) }))}
-            className={`w-full border rounded-lg px-3 py-2 sm:py-2 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 ${
+            className={`w-full border rounded-lg px-3 py-2 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 ${
               themeClasses
-                ? `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`
+                ? `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} focus:ring-current/30`
                 : isLight
-                ? 'bg-white border-[#c8ded3] text-stone-800 focus:border-emerald-700 focus:ring-emerald-700'
-                : 'bg-[#101813] border-[#2d4034] text-emerald-100 focus:border-emerald-500 focus:ring-emerald-500'
+                ? 'bg-white border-stone-300 text-stone-800 focus:border-emerald-700 focus:ring-emerald-700/30'
+                : 'bg-[#101813] border-[#2d4034] text-emerald-100 focus:border-emerald-500 focus:ring-emerald-500/30'
             }`}
           >
             <option value={100}>100 - Thin (極細)</option>
@@ -154,10 +159,11 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
 
         {/* Vendor ID */}
         <div className="flex flex-col space-y-1">
-          <label className={labelCls}>
+          <label htmlFor="ot-vendor-id" className={labelCls}>
             achVendID (ベンダーID / 4文字)
           </label>
           <input
+            id="ot-vendor-id"
             type="text"
             maxLength={4}
             value={formData.vendorId || 'OTED'}

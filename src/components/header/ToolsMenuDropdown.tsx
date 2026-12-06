@@ -1,8 +1,7 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Sliders,
-  Smartphone,
   X,
   Download,
   SlidersHorizontal,
@@ -28,10 +27,11 @@ import {
   Minimize,
 } from 'lucide-react';
 import { ThemeMode, getThemePreset, getThemeClasses } from '../../utils/theme';
-import { useModalContext } from '../../contexts/ModalContext';
+import { useModalContext, useExternalModalPresence } from '../../contexts/ModalContext';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { PWAInstallButton } from '../PWAInstallButton';
 import { ToolMenuCard } from '../modals/ToolMenuCard';
+import { useDialogFocusTrap } from '../modals/ModalStackFrame';
 
 interface ToolsMenuDropdownProps {
   isOpen: boolean;
@@ -113,13 +113,40 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
   const { openModal } = useModalContext();
   const { isInstalled } = usePWAInstall();
   const themeClasses = getThemeClasses(theme);
-  const smallItemClass = `text-left p-2 rounded-xl border flex items-center space-x-2 h-full cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`;
+  const localPanelRef = useRef<HTMLDivElement | null>(null);
+
+  useExternalModalPresence(isOpen);
+  useDialogFocusTrap(localPanelRef, isOpen, onClose);
+
+  const setCombinedPanelRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      localPanelRef.current = node;
+      if (panelRef) {
+        panelRef.current = node;
+      }
+    },
+    [panelRef]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (panelRef) {
+        panelRef.current = null;
+      }
+    };
+  }, [panelRef]);
+
+  const smallItemClass = `text-left p-2 min-h-[44px] sm:min-h-0 rounded-xl border flex items-center space-x-2 h-full cursor-pointer transition-colors ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`;
 
   return (
     <div className="relative shrink-0" ref={menuRef}>
       <button
+        type="button"
         onClick={onToggleOpen}
-        className={`px-2 h-7 rounded-md text-xs font-bold flex items-center gap-1 border shrink-0 cursor-pointer ${
+        aria-expanded={isOpen}
+        aria-haspopup="dialog"
+        aria-label="機能メニュー"
+        className={`px-2 h-8 sm:h-7 rounded-md text-xs font-bold flex items-center gap-1 border shrink-0 cursor-pointer ${
           isOpen
             ? themeClasses.activeTool
             : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
@@ -145,14 +172,18 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
             onClick={onClose}
           />
           <div
-            ref={panelRef}
+            ref={setCombinedPanelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="機能メニュー"
+            tabIndex={-1}
             onPointerDown={(e) => e.stopPropagation()}
             onTouchStart={(e) => e.stopPropagation()}
             style={{
               maxHeight: 'calc(100dvh - 56px - env(safe-area-inset-top, 0px))',
               paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
             }}
-            className={`fixed right-1 sm:right-3 top-[calc(2.65rem+env(safe-area-inset-top,0px))] w-[calc(100vw-8px)] sm:w-[460px] md:w-[480px] overflow-y-auto overscroll-contain rounded-xl border p-3 sm:p-3.5 z-[51] flex flex-col gap-3 shadow-xl ${themeClasses.modalBg}`}
+            className={`fixed right-1 sm:right-3 top-[calc(2.65rem+env(safe-area-inset-top,0px))] w-[calc(100vw-8px)] sm:w-[460px] md:w-[480px] overflow-y-auto overscroll-contain custom-scrollbar rounded-xl border p-3 sm:p-3.5 z-[51] flex flex-col gap-3 shadow-xl ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
           >
             {/* Menu Header */}
             <div className={`flex items-center justify-between px-0.5 pb-2 border-b ${themeClasses.border}`}>
@@ -163,7 +194,9 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 <span className="text-xs font-bold tracking-tight">機能メニュー</span>
               </div>
               <button
+                type="button"
                 onClick={onClose}
+                aria-label="閉じる"
                 className={`min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 p-1.5 rounded-lg flex items-center justify-center cursor-pointer ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
                 title="閉じる"
               >
@@ -508,6 +541,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-0.5">
                 <button
+                  type="button"
                   onClick={() => {
                     onTriggerImportTtf();
                     onClose();
@@ -519,6 +553,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     onTriggerLoadProjectJson();
                     onClose();
@@ -530,6 +565,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     onSaveProjectJson();
                     onClose();
@@ -541,6 +577,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     onOpenFontInfoModal();
                     onClose();
@@ -553,6 +590,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
 
                 {onOpenStorageManagerModal && (
                   <button
+                    type="button"
                     onClick={() => {
                       onOpenStorageManagerModal();
                       onClose();
@@ -571,6 +609,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
 
                 {onOpenShortcutsModal && (
                   <button
+                    type="button"
                     onClick={() => {
                       onOpenShortcutsModal();
                       onClose();
@@ -584,6 +623,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
 
                 {/* Theme switcher option for mobile & accessibility */}
                 <button
+                  type="button"
                   onClick={() => {
                     onClose();
                     onOpenThemeMenu();
@@ -598,21 +638,20 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                     </div>
                   </div>
                 </button>
-                {/* PWA install entry (the header install button is hidden below 640px) */}
+                {/* PWA install entry (the header install button is hidden below xl) */}
                 {!isInstalled && (
-                  <div className={`${smallItemClass} sm:col-span-2`}>
-                    <Smartphone className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
-                    <div className="flex-1 min-w-0">
-                      <div className="text-xs font-medium truncate" title="アプリとしてインストール">アプリとしてインストール</div>
-                      <div className={`text-[11px] truncate ${themeClasses.textMuted}`} title="ホーム画面に追加してオフラインで使う">
-                        ホーム画面に追加してオフラインで使う
-                      </div>
-                    </div>
-                    <PWAInstallButton isLight={isLight} />
+                  <div className="sm:col-span-2">
+                    <PWAInstallButton
+                      isLight={isLight}
+                      theme={theme}
+                      variant="menuRow"
+                      onAfterTrigger={onClose}
+                    />
                   </div>
                 )}
                 {onToggleFullscreen && (
                   <button
+                    type="button"
                     onClick={() => {
                       onToggleFullscreen();
                       onClose();
@@ -635,11 +674,16 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
             {/* Reset / New Project */}
             <div className={`pt-1 border-t ${themeClasses.border}`}>
               <button
+                type="button"
                 onClick={() => {
                   onClose();
                   onStartNewProject();
                 }}
-                className="w-full text-left px-2.5 py-1.5 text-xs rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center space-x-2 font-medium cursor-pointer"
+                className={`w-full min-h-[44px] sm:min-h-0 text-left px-2.5 py-1.5 text-xs rounded-xl flex items-center space-x-2 font-medium cursor-pointer transition-colors ${
+                  isLight
+                    ? 'hover:bg-rose-50 text-rose-600'
+                    : 'hover:bg-rose-950/40 text-rose-400'
+                }`}
               >
                 <FilePlus className="w-3.5 h-3.5 shrink-0" />
                 <span>新規プロジェクト作成</span>

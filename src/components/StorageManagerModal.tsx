@@ -33,6 +33,8 @@ import {
  normalizeValidatedProject,
  formatRemovedDataNotice,
  preservePreRestoreSnapshot,
+ hasNonEmptyProjectData,
+ estimateBrowserStorageQuota,
 } from '../utils/storageManager';
 import {
  Download,
@@ -90,11 +92,13 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
 
  // Confirmation modals state
  const [confirmRestoreId, setConfirmRestoreId] = useState<string | null>(null);
+ const [confirmRestoreAutosave, setConfirmRestoreAutosave] = useState<IndexedDBAutoSaveEntry | null>(null);
  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
  const [confirmClearAll, setConfirmClearAll] = useState(false);
  const [confirmDeleteBreakdownItem, setConfirmDeleteBreakdownItem] = useState<{ key: string; label: string } | null>(null);
  const [confirmCleanCache, setConfirmCleanCache] = useState(false);
  const [isFullscreen, setIsFullscreen] = useState(false);
+ const [browserQuota, setBrowserQuota] = useState<{ usageBytes: number; quotaBytes: number } | null>(null);
 
  // Refresh storage data
  const refreshStorageData = useCallback(() => {
@@ -108,6 +112,10 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  setAutosaveEntries(history);
  }).catch(() => {
  setAutosaveEntries([]);
+ });
+
+ void estimateBrowserStorageQuota().then((est) => {
+ setBrowserQuota(est);
  });
  }, []);
 
@@ -124,6 +132,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  if (!isOpen || !isTopModal) return;
 
  const handleKeyDown = (e: KeyboardEvent) => {
+ if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
  const activeTag = document.activeElement?.tagName.toLowerCase();
  const isInput = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
 
@@ -131,6 +140,8 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  e.preventDefault();
  if (confirmRestoreId) {
  setConfirmRestoreId(null);
+ } else if (confirmRestoreAutosave) {
+ setConfirmRestoreAutosave(null);
  } else if (confirmDeleteId) {
  setConfirmDeleteId(null);
  } else if (confirmDeleteBreakdownItem) {
@@ -179,6 +190,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  refreshStorageData,
  onShowToast,
  confirmRestoreId,
+ confirmRestoreAutosave,
  confirmDeleteId,
  confirmDeleteBreakdownItem,
  confirmCleanCache,
@@ -216,9 +228,21 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  const handleRestoreSnapshot = (snap: ProjectBackupSnapshot) => {
  const { project: loaded, removed, warnings, removedGlyphLabels } = loadProjectFromSnapshotWithReport(snap.id);
  if (loaded) {
+ let autoBackedUp = false;
+ if (hasNonEmptyProjectData(project)) {
+ const res = createLocalSnapshot(
+ project,
+ 'auto',
+ `スナップショット復元前の自動バックアップ (${project.name || project.metadata?.familyName || '名称未設定'})`
+ );
+ autoBackedUp = res.success;
+ }
  setProject(loaded);
  onProjectReplaced?.();
- onShowToast(`スナップショット「${snap.formattedDate}」をキャンバスに復元しました`, 'success');
+ onShowToast(
+ `スナップショット「${snap.formattedDate}」をキャンバスに復元しました${autoBackedUp ? '（復元前の作業データは自動バックアップしました）' : ''}`,
+ 'success'
+ );
  const removedNotice = formatRemovedDataNotice(removed, warnings, removedGlyphLabels);
  if (removedNotice) {
  onShowToast(removedNotice, 'warning');
@@ -226,19 +250,33 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  setConfirmRestoreId(null);
  refreshStorageData();
  } else {
+ setConfirmRestoreId(null);
  onShowToast('スナップショットデータが無効なため、復元できませんでした', 'error');
  }
  };
 
  // Handle restoring project from IndexedDB autosave history entry
  const handleRestoreAutosaveEntry = (entry: IndexedDBAutoSaveEntry) => {
+ setConfirmRestoreAutosave(null);
  if (entry.project) {
  const { project: validated, removed, warnings, removedGlyphLabels } = normalizeValidatedProject(validateStoredFontProjectWithReport(entry.project));
  if (validated) {
+ let autoBackedUp = false;
+ if (hasNonEmptyProjectData(project)) {
+ const res = createLocalSnapshot(
+ project,
+ 'auto',
+ `自動保存復元前の自動バックアップ (${project.name || project.metadata?.familyName || '名称未設定'})`
+ );
+ autoBackedUp = res.success;
+ }
  if (removed) preservePreRestoreSnapshot(entry.project);
  setProject(validated);
  onProjectReplaced?.();
- onShowToast(`IndexedDB自動バックアップ「${formatDateTime(entry.timestamp)}」を復元しました`, 'success');
+ onShowToast(
+ `IndexedDB自動バックアップ「${formatDateTime(entry.timestamp)}」を復元しました${autoBackedUp ? '（復元前の作業データは自動バックアップしました）' : ''}`,
+ 'success'
+ );
  const removedNotice = formatRemovedDataNotice(removed, warnings, removedGlyphLabels);
  if (removedNotice) {
  onShowToast(removedNotice, 'warning');
@@ -249,6 +287,16 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  }
  } else {
  onShowToast('バックアップデータの復元に失敗しました', 'error');
+ }
+ };
+
+ const handleDownloadSnapshot = (snap: ProjectBackupSnapshot) => {
+ const ok = downloadSnapshotJsonFile(snap);
+ if (ok) {
+ onShowToast(`スナップショット「${snap.label || snap.formattedDate}」をJSON保存しました`, 'success');
+ refreshStorageData();
+ } else {
+ onShowToast('スナップショットのJSON保存に失敗しました', 'error');
  }
  };
 
@@ -338,11 +386,8 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
       >
         <div className="flex items-center space-x-2.5 min-w-0">
           <div className="min-w-0 flex flex-col lg:flex-row lg:items-baseline lg:gap-3">
-            <h2 className="text-sm sm:text-base font-bold flex items-center gap-2">
-              <span className="max-sm:truncate">保存・バックアップ管理</span>
-              <span className={`text-[11px] font-normal px-2 py-0.5 rounded-md border font-mono max-sm:shrink-0 ${themeClasses.accentBadge}`}>
-                容量と履歴
-              </span>
+            <h2 className="text-sm sm:text-base font-bold truncate">
+              保存・バックアップ管理
             </h2>
             <p className={`text-[11px] max-sm:hidden ${themeClasses.textMuted}`}>
               ブラウザ保存容量の確認、スナップショット履歴の復元、JSON入出力
@@ -376,7 +421,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="閉じる"
-            className={`p-1.5 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-lg border transition-colors cursor-pointer shrink-0 ${themeClasses.cardBg} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
+            className={`p-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-lg border transition-colors cursor-pointer shrink-0 ${themeClasses.cardBg} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
           >
             <X className="w-5 h-5" />
           </button>
@@ -400,23 +445,23 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  </span>
  </div>
 
- {/* Health status badge */}
+ {/* Health status indicator */}
  <div className="flex items-center space-x-1.5">
  {breakdown.status === 'safe' && (
- <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
- <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+ <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+ <CheckCircle2 className="w-3.5 h-3.5" />
  保存容量: 良好
  </span>
  )}
  {breakdown.status === 'warning' && (
- <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
- <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+ <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+ <AlertTriangle className="w-3.5 h-3.5" />
  保存容量: 要注意 (65%超過)
  </span>
  )}
  {breakdown.status === 'critical' && (
- <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300 dark:border-rose-800">
- <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+ <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 dark:text-rose-400">
+ <AlertTriangle className="w-3.5 h-3.5" />
  容量上限リスク (85%超過)
  </span>
  )}
@@ -424,9 +469,9 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  </div>
 
  {/* Meter progress bar */}
- <div className="w-full h-2 rounded-md bg-black/10 dark:bg-white/10 overflow-hidden relative">
+ <div className="w-full h-2 rounded-sm bg-black/10 dark:bg-white/10 overflow-hidden relative">
  <div
- className={`h-full transition-[width] duration-300 rounded-md ${
+ className={`h-full transition-[width] duration-300 rounded-sm ${
  breakdown.status === 'safe'
  ? 'bg-emerald-500'
  : breakdown.status === 'warning'
@@ -437,24 +482,32 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  />
  </div>
 
- {/* Breakdown Pills */}
- <div className={`flex flex-wrap gap-1.5 pt-1.5 text-[10px] tabular-nums ${themeClasses.textMuted}`}>
- <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border ${themeClasses.subtoolbarBg}`}>
+ {/* Breakdown metrics (unboxed tabular text) */}
+ <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 pt-1.5 text-[10.5px] tabular-nums ${themeClasses.textMuted}`}>
+ <span className="inline-flex items-center gap-1">
  <span className="w-2 h-2 rounded-xs bg-emerald-500" />
- 作業中フォント: <strong>{formatBytes(breakdown.projectBytes)}</strong>
+ 作業中: <strong className={themeClasses.textPrimary}>{formatBytes(breakdown.projectBytes)}</strong>
  </span>
- <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border ${themeClasses.subtoolbarBg}`}>
+ <span className="inline-flex items-center gap-1">
  <span className="w-2 h-2 rounded-xs bg-cyan-500" />
- スナップショット ({snapshots.length}件): <strong>{formatBytes(breakdown.snapshotsBytes)}</strong>
+ スナップショット ({snapshots.length}件): <strong className={themeClasses.textPrimary}>{formatBytes(breakdown.snapshotsBytes)}</strong>
  </span>
- <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border ${themeClasses.subtoolbarBg}`}>
+ <span className="inline-flex items-center gap-1">
  <span className="w-2 h-2 rounded-xs bg-indigo-400" />
- カスタム部首部品: <strong>{formatBytes(breakdown.customPartsBytes)}</strong>
+ 部首部品: <strong className={themeClasses.textPrimary}>{formatBytes(breakdown.customPartsBytes)}</strong>
  </span>
- <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border ${themeClasses.subtoolbarBg}`}>
+ <span className="inline-flex items-center gap-1">
  <span className="w-2 h-2 rounded-xs bg-stone-400" />
- 設定・その他: <strong>{formatBytes(breakdown.presetsBytes + breakdown.settingsBytes + breakdown.otherBytes)}</strong>
+ 設定・他: <strong className={themeClasses.textPrimary}>{formatBytes(breakdown.presetsBytes + breakdown.settingsBytes + breakdown.otherBytes)}</strong>
  </span>
+ {browserQuota && (
+ <span className="inline-flex items-center gap-1">
+ <span aria-hidden="true">·</span>
+ <span>
+ IndexedDB全体: <strong className={themeClasses.textPrimary}>{formatBytes(browserQuota.usageBytes)}</strong> / {formatBytes(browserQuota.quotaBytes)}
+ </span>
+ </span>
+ )}
  </div>
         </div>
 
@@ -487,7 +540,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
 
  <button
  onClick={handleExportJson}
- className={`w-full px-3 py-1.5 rounded-lg text-xs font-extrabold shadow-xs flex items-center justify-center space-x-1.5 transition-[transform,background-color] shrink-0 active:scale-95 cursor-pointer ${themeClasses.accentBtn}`}
+ className={`w-full min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-extrabold shadow-xs flex items-center justify-center space-x-1.5 transition-[transform,background-color] shrink-0 active:scale-95 cursor-pointer ${themeClasses.accentBtn}`}
  >
  <Download className="w-3.5 h-3.5" />
  <span>今すぐJSON保存 (.fontproj.json)</span>
@@ -497,37 +550,37 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
 
  {/* TABS NAVIGATION */}
  <div
- className={`flex items-center space-x-2 px-3 sm:px-5 pt-2 pb-0 border-b shrink-0 overflow-x-auto no-scrollbar whitespace-nowrap ${themeClasses.cardBg}`}
+ className={`flex items-center space-x-1 px-3 sm:px-5 border-b shrink-0 overflow-x-auto no-scrollbar whitespace-nowrap ${themeClasses.cardBg} ${themeClasses.border}`}
  >
  <button
  onClick={() => setActiveTab('snapshots')}
- className={`px-3 max-sm:px-2 py-1.5 text-xs font-bold rounded-t-lg border-t border-x -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
+ className={`px-3 max-sm:px-2 py-2.5 text-xs font-bold border-b-2 -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
  activeTab === 'snapshots'
- ? `${themeClasses.modalBg} ${themeClasses.textPrimary} border-b-transparent`
+ ? `${themeClasses.accentText} border-current`
  : `border-transparent ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
  }`}
  >
  <RotateCcw className="w-3.5 h-3.5" />
- <span>手動スナップショット ({snapshots.length})</span>
+ <span className="tabular-nums">手動スナップショット ({snapshots.length})</span>
  </button>
 
  <button
  onClick={() => setActiveTab('autosave')}
- className={`px-3 max-sm:px-2 py-1.5 text-xs font-bold rounded-t-lg border-t border-x -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
+ className={`px-3 max-sm:px-2 py-2.5 text-xs font-bold border-b-2 -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
  activeTab === 'autosave'
- ? `${themeClasses.modalBg} ${themeClasses.textPrimary} border-b-transparent`
+ ? `${themeClasses.accentText} border-current`
  : `border-transparent ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
  }`}
  >
- <Clock className={`w-3.5 h-3.5 ${themeClasses.accentText}`} />
- <span>IndexedDB クラッシュ復元 ({autosaveEntries.length})</span>
+ <Clock className="w-3.5 h-3.5" />
+ <span className="tabular-nums">IndexedDB クラッシュ復元 ({autosaveEntries.length})</span>
  </button>
 
  <button
  onClick={() => setActiveTab('breakdown')}
- className={`px-3 max-sm:px-2 py-1.5 text-xs font-bold rounded-t-lg border-t border-x -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
+ className={`px-3 max-sm:px-2 py-2.5 text-xs font-bold border-b-2 -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
  activeTab === 'breakdown'
- ? `${themeClasses.modalBg} ${themeClasses.textPrimary} border-b-transparent`
+ ? `${themeClasses.accentText} border-current`
  : `border-transparent ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
  }`}
  >
@@ -537,9 +590,9 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
 
  <button
  onClick={() => setActiveTab('guide')}
- className={`px-3 max-sm:px-2 py-1.5 text-xs font-bold rounded-t-lg border-t border-x -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
+ className={`px-3 max-sm:px-2 py-2.5 text-xs font-bold border-b-2 -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
  activeTab === 'guide'
- ? `${themeClasses.modalBg} ${themeClasses.textPrimary} border-b-transparent`
+ ? `${themeClasses.accentText} border-current`
  : `border-transparent ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
  }`}
  >
@@ -560,22 +613,23 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  value={snapshotLabel}
  onChange={(e) => setSnapshotLabel(e.target.value)}
  placeholder="スナップショット名 (例: ひらがな完成時点)"
- className={`flex-1 px-3 py-1.5 text-xs rounded-xl border focus:outline-none focus:ring-2 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+ className={`flex-1 min-h-[44px] sm:min-h-0 px-3 py-1.5 text-xs rounded-xl border focus:outline-none focus:ring-2 focus:ring-current/30 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
  autoFocus
  onKeyDown={(e) => {
+ if (e.nativeEvent.isComposing || e.keyCode === 229) return;
  if (e.key === 'Enter') handleCreateSnapshot();
  if (e.key === 'Escape') setIsCreatingSnapshot(false);
  }}
  />
  <button
  onClick={handleCreateSnapshot}
- className={`px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs cursor-pointer ${themeClasses.accentBtn}`}
+ className={`min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs cursor-pointer ${themeClasses.accentBtn}`}
  >
  作成
  </button>
  <button
  onClick={() => setIsCreatingSnapshot(false)}
- className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
+ className={`min-h-[44px] sm:min-h-0 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
  >
  取消
  </button>
@@ -583,7 +637,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  ) : (
  <button
  onClick={() => setIsCreatingSnapshot(true)}
- className={`px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs flex items-center space-x-1.5 transition-transform active:scale-95 cursor-pointer ${themeClasses.accentBtn}`}
+ className={`min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs flex items-center justify-center space-x-1.5 transition-transform active:scale-95 cursor-pointer ${themeClasses.accentBtn}`}
  >
  <Plus className="w-3.5 h-3.5" />
  <span>現在の状態をスナップショット保存</span>
@@ -593,7 +647,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  <div className="flex items-center space-x-2">
  <button
  onClick={() => setConfirmCleanCache(true)}
- className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-colors flex items-center space-x-1 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+ className={`min-h-[44px] sm:min-h-0 px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-colors flex items-center space-x-1 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
  title="作業画面の一時キャッシュをクリアして空き容量を確保（参照表示などの設定も削除されます）"
  >
  <RefreshCw className={`w-3.5 h-3.5 ${themeClasses.textMuted}`} />
@@ -603,7 +657,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  {snapshots.length > 0 && (
  <button
  onClick={() => setConfirmClearAll(true)}
- className="px-2.5 py-1.5 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 flex items-center space-x-1 transition-colors cursor-pointer"
+ className="min-h-[44px] sm:min-h-0 px-2.5 py-1.5 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 flex items-center space-x-1 transition-colors cursor-pointer"
  >
  <Trash2 className="w-3.5 h-3.5" />
  <span>全スナップショット削除</span>
@@ -644,15 +698,12 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  <FileJson className="w-4 h-4" />
  </div>
  <div className="min-w-0 flex-1">
- <div className="flex items-center space-x-1.5 flex-wrap">
+ <div className="flex items-baseline flex-wrap gap-x-2 gap-y-0.5">
  <span className={`text-xs font-extrabold truncate ${themeClasses.textPrimary}`}>
  {snap.label || snap.familyName || '手書きフォント'}
  </span>
- <span className={`text-[10.5px] px-1.5 py-0.5 rounded border font-mono tabular-nums ${themeClasses.subtoolbarBg} ${themeClasses.textMuted}`}>
- {snap.glyphCount} 文字
- </span>
- <span className={`text-[10.5px] px-1.5 py-0.5 rounded border font-mono tabular-nums ${themeClasses.accentBadge}`}>
- {formatBytes(snap.sizeBytes)}
+ <span className={`text-[10.5px] font-mono tabular-nums ${themeClasses.textMuted}`}>
+ {snap.glyphCount} 文字 · <strong className={themeClasses.accentText}>{formatBytes(snap.sizeBytes)}</strong>
  </span>
  </div>
  <div className={`flex items-center space-x-1.5 text-[11px] tabular-nums mt-0.5 ${themeClasses.textMuted}`}>
@@ -667,7 +718,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  <div className="flex items-center space-x-1.5 shrink-0 self-end sm:self-center">
  <button
  onClick={() => setConfirmRestoreId(snap.id)}
- className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border flex items-center space-x-1 transition-colors cursor-pointer ${themeClasses.accentBadge} ${themeClasses.activeToolHover}`}
+ className={`min-h-[44px] sm:min-h-0 px-2.5 py-1.5 rounded-lg text-xs font-bold border flex items-center space-x-1 transition-colors cursor-pointer ${themeClasses.accentBadge} ${themeClasses.activeToolHover}`}
  title="このスナップショットを作業キャンバスに復元"
  >
  <RotateCcw className="w-3.5 h-3.5" />
@@ -675,8 +726,9 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  </button>
 
  <button
- onClick={() => downloadSnapshotJsonFile(snap)}
- className={`p-1.5 rounded-lg text-xs border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
+ onClick={() => handleDownloadSnapshot(snap)}
+ aria-label="JSONファイルとしてダウンロード"
+ className={`min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center rounded-lg text-xs border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
  title="JSONファイルとしてダウンロード"
  >
  <Download className="w-3.5 h-3.5" />
@@ -684,7 +736,8 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
 
  <button
  onClick={() => setConfirmDeleteId(snap.id)}
- className="p-1.5 rounded-lg text-xs text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-transparent hover:border-rose-200 dark:hover:border-rose-900/40 transition-colors cursor-pointer"
+ aria-label="スナップショットを削除"
+ className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center rounded-lg text-xs text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-transparent hover:border-rose-200 dark:hover:border-rose-900/40 transition-colors cursor-pointer"
  title="スナップショットを削除"
  >
  <Trash2 className="w-3.5 h-3.5" />
@@ -701,7 +754,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  {activeTab === 'autosave' && (
  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-3">
  <ModalAlert tone="info" title="IndexedDB オートセーブ履歴:" theme={theme}>
-   編集データは IndexedDB に自動保存されます。直近の保存時点を選択して復元できます。
+   編集データは IndexedDB に自動保存されます。直近の保存時点を選択して復元できます（現在の作業内容は自動バックアップされます）。
  </ModalAlert>
 
  {autosaveEntries.length === 0 ? (
@@ -720,18 +773,19 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  {idx === 0 ? '最新' : `#${idx + 1}`}
  </div>
  <div className="min-w-0 flex-1">
- <div className="flex items-center space-x-1.5 flex-wrap">
+ <div className="flex items-baseline flex-wrap gap-x-2 gap-y-0.5">
  <span className={`text-xs font-extrabold truncate ${themeClasses.textPrimary}`}>
  {entry.projectName || '手書きフォント'}
  </span>
- <span className={`text-[10.5px] px-1.5 py-0.5 rounded border font-mono tabular-nums ${themeClasses.subtoolbarBg} ${themeClasses.textMuted}`}>
+ <span className={`text-[10.5px] font-mono tabular-nums ${themeClasses.textMuted}`}>
  {entry.glyphCount} 文字収録
- </span>
  {idx === 0 && (
- <span className={`text-[10.5px] px-1.5 py-0.5 rounded font-bold border ${themeClasses.accentBadge}`}>
- 直近保護
- </span>
+ <>
+ {' · '}
+ <strong className={themeClasses.accentText}>直近保護</strong>
+ </>
  )}
+ </span>
  </div>
  <div className={`flex items-center space-x-1.5 text-[11px] tabular-nums mt-0.5 ${themeClasses.textMuted}`}>
  <Clock className={`w-3 h-3 shrink-0 ${themeClasses.accentText}`} />
@@ -742,8 +796,8 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  </div>
 
  <button
- onClick={() => handleRestoreAutosaveEntry(entry)}
- className={`px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center space-x-1.5 transition-[transform,background-color] shadow-xs shrink-0 self-end sm:self-center active:scale-95 cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
+ onClick={() => setConfirmRestoreAutosave(entry)}
+ className={`min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center justify-center space-x-1.5 transition-[transform,background-color] shadow-xs shrink-0 self-end sm:self-center active:scale-95 cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
  >
  <RotateCcw className="w-3.5 h-3.5" />
  <span>この時点へ復元</span>
@@ -755,7 +809,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  </div>
  )}
 
- {/* TAB 2: DETAILED STORAGE BREAKDOWN */}
+ {/* TAB 3: DETAILED STORAGE BREAKDOWN */}
  {activeTab === 'breakdown' && (
  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-3">
  <div className={`text-xs ${themeClasses.textMuted}`}>
@@ -783,7 +837,8 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  {item.removable && (
  <button
  onClick={() => setConfirmDeleteBreakdownItem({ key: item.key, label: item.label })}
- className="p-1 rounded text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer"
+ aria-label={`「${item.label}」を削除`}
+ className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 p-1.5 flex items-center justify-center rounded text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer"
  title="手動削除"
  >
  <Trash2 className="w-3.5 h-3.5" />
@@ -849,118 +904,72 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  />
  </div>
 
- {/* CONFIRM RESTORE DIALOG */}
+ {/* CONFIRM RESTORE SNAPSHOT DIALOG */}
  {confirmRestoreId && (
- <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-[70] anim-fade">
- <div
- role="alertdialog"
- aria-modal="true"
- aria-label="スナップショットの復元"
- className={`w-full max-w-sm rounded-2xl p-5 border shadow-2xl space-y-3.5 ${themeClasses.modalBg} ${themeClasses.border}`}
- >
- <div className={`flex items-center space-x-2 ${themeClasses.accentText}`}>
- <RotateCcw className="w-5 h-5" />
- <h3 className="font-extrabold text-sm">スナップショットの復元</h3>
- </div>
- <p className={`text-xs ${themeClasses.textMuted} leading-relaxed`}>
- このスナップショットのデータを現在の作業キャンバスに上書き復元します。現在の作業中の未保存変更は置き換えられますが、復元しますか？
- </p>
- <div className="flex items-center justify-end space-x-2 pt-2">
- <button
- onClick={() => setConfirmRestoreId(null)}
- className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
- >
- キャンセル
- </button>
- <button
- onClick={() => {
+ <ConfirmDialog
+ title="スナップショットの復元"
+ message="このスナップショットのデータを作業キャンバスに復元します。現在の作業データは復元前に自動バックアップされます。よろしいですか？"
+ confirmLabel="復元を実行する"
+ confirmTone="primary"
+ theme={theme}
+ onConfirm={() => {
  const snap = snapshots.find((s) => s.id === confirmRestoreId);
  if (snap) handleRestoreSnapshot(snap);
+ else setConfirmRestoreId(null);
  }}
- className={`px-3.5 py-1.5 rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer ${themeClasses.accentBtn}`}
- >
- 復元を実行する
- </button>
- </div>
- </div>
- </div>
+ onCancel={() => setConfirmRestoreId(null)}
+ />
  )}
 
- {/* CONFIRM DELETE DIALOG */}
+ {/* CONFIRM RESTORE AUTOSAVE DIALOG */}
+ {confirmRestoreAutosave && (
+ <ConfirmDialog
+ title="自動保存データの復元"
+ message={`${formatDateTime(confirmRestoreAutosave.timestamp)} の自動保存データ（${confirmRestoreAutosave.glyphCount} 文字）を復元します。現在の作業データは復元前に自動バックアップされます。よろしいですか？`}
+ confirmLabel="復元を実行する"
+ confirmTone="primary"
+ theme={theme}
+ onConfirm={() => handleRestoreAutosaveEntry(confirmRestoreAutosave)}
+ onCancel={() => setConfirmRestoreAutosave(null)}
+ />
+ )}
+
+ {/* CONFIRM DELETE SNAPSHOT DIALOG */}
  {confirmDeleteId && (
- <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-[70] anim-fade">
- <div
- role="alertdialog"
- aria-modal="true"
- aria-label="スナップショットの削除"
- className={`w-full max-w-sm rounded-2xl p-5 border shadow-2xl space-y-3.5 ${themeClasses.modalBg} ${themeClasses.border}`}
- >
- <div className="flex items-center space-x-2 text-rose-600">
- <Trash2 className="w-5 h-5" />
- <h3 className="font-extrabold text-sm">スナップショットの削除</h3>
- </div>
- <p className={`text-xs ${themeClasses.textMuted} leading-relaxed`}>
- このスナップショットを削除します。削除されたデータは復元できません。よろしいですか？
- </p>
- <div className="flex items-center justify-end space-x-2 pt-2">
- <button
- onClick={() => setConfirmDeleteId(null)}
- className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
- >
- キャンセル
- </button>
- <button
- onClick={() => handleDeleteSnapshot(confirmDeleteId)}
- className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-colors cursor-pointer"
- >
- 削除する
- </button>
- </div>
- </div>
- </div>
+ <ConfirmDialog
+ title="スナップショットの削除"
+ message="このスナップショットを削除します。削除されたデータは復元できません。よろしいですか？"
+ confirmLabel="削除する"
+ confirmTone="danger"
+ theme={theme}
+ onConfirm={() => handleDeleteSnapshot(confirmDeleteId)}
+ onCancel={() => setConfirmDeleteId(null)}
+ />
  )}
 
  {/* CONFIRM STORAGE-BREAKDOWN DELETE DIALOG */}
  {confirmDeleteBreakdownItem && (
- <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-[70] anim-fade">
- <div
- role="alertdialog"
- aria-modal="true"
- aria-label="ストレージ項目の削除"
- className={`w-full max-w-sm rounded-2xl p-5 border shadow-2xl space-y-3.5 ${themeClasses.modalBg} ${themeClasses.border}`}
- >
- <div className="flex items-center space-x-2 text-rose-600">
- <Trash2 className="w-5 h-5" />
- <h3 className="font-extrabold text-sm">ストレージ項目の削除</h3>
- </div>
- <p className={`text-xs ${themeClasses.textMuted} leading-relaxed`}>
- {confirmDeleteBreakdownItem.key === SNAPSHOTS_INDEX_KEY
+ <ConfirmDialog
+ title="ストレージ項目の削除"
+ message={
+ confirmDeleteBreakdownItem.key === SNAPSHOTS_INDEX_KEY
  ? 'スナップショット目録を削除します。目録に登録された全てのスナップショットデータも一緒に削除されます。削除されたデータは復元できません。よろしいですか？'
  : confirmDeleteBreakdownItem.key.startsWith(SNAPSHOT_DATA_PREFIX)
  ? `「${confirmDeleteBreakdownItem.label}」を削除します。スナップショット目録からも該当項目を除きます。削除されたデータは復元できません。よろしいですか？`
- : `「${confirmDeleteBreakdownItem.label}」を削除します。削除されたデータは復元できません。よろしいですか？`}
- </p>
- <div className="flex items-center justify-end space-x-2 pt-2">
- <button
- onClick={() => setConfirmDeleteBreakdownItem(null)}
- className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
- >
- キャンセル
- </button>
- <button
- onClick={() => handleDeleteBreakdownItem(confirmDeleteBreakdownItem.key, confirmDeleteBreakdownItem.label)}
- className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-colors cursor-pointer"
- >
- 削除する
- </button>
- </div>
- </div>
- </div>
+ : `「${confirmDeleteBreakdownItem.label}」を削除します。削除されたデータは復元できません。よろしいですか？`
+ }
+ confirmLabel="削除する"
+ confirmTone="danger"
+ theme={theme}
+ onConfirm={() => handleDeleteBreakdownItem(confirmDeleteBreakdownItem.key, confirmDeleteBreakdownItem.label)}
+ onCancel={() => setConfirmDeleteBreakdownItem(null)}
+ />
  )}
 
  {/* CONFIRM CACHE CLEANUP DIALOG */}
  {confirmCleanCache && (
  <ConfirmDialog
+ title="キャッシュ整理"
  message={cleanCacheConfirmMessage}
  confirmLabel="整理する"
  theme={theme}
@@ -971,36 +980,15 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
 
  {/* CONFIRM CLEAR ALL DIALOG */}
  {confirmClearAll && (
- <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-[70] anim-fade">
- <div
- role="alertdialog"
- aria-modal="true"
- aria-label="全スナップショットの一括削除"
- className={`w-full max-w-sm rounded-2xl p-5 border shadow-2xl space-y-3.5 ${themeClasses.modalBg} ${themeClasses.border}`}
- >
- <div className="flex items-center space-x-2 text-rose-600">
- <Trash2 className="w-5 h-5" />
- <h3 className="font-extrabold text-sm">全スナップショットの一括削除</h3>
- </div>
- <p className={`text-xs ${themeClasses.textMuted} leading-relaxed`}>
- 保存されているすべてのスナップショット（{snapshots.length}件）を削除し、ブラウザの保存領域を開放します。よろしいですか？
- </p>
- <div className="flex items-center justify-end space-x-2 pt-2">
- <button
- onClick={() => setConfirmClearAll(false)}
- className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
- >
- キャンセル
- </button>
- <button
- onClick={handleClearAllSnapshots}
- className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-colors cursor-pointer"
- >
- 全削除して容量開放
- </button>
- </div>
- </div>
- </div>
+ <ConfirmDialog
+ title="全スナップショットの一括削除"
+ message={`保存されているすべてのスナップショット（${snapshots.length}件）を削除し、ブラウザの保存領域を開放します。よろしいですか？`}
+ confirmLabel="全削除して容量開放"
+ confirmTone="danger"
+ theme={theme}
+ onConfirm={handleClearAllSnapshots}
+ onCancel={() => setConfirmClearAll(false)}
+ />
  )}
  </div>
  );

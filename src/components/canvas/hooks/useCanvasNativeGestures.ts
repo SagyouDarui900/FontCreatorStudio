@@ -12,6 +12,11 @@ import {
   applyGpuSvgGestureTransform,
   commitGpuSvgGestureTransform,
   endGpuGesture,
+  getGpuTransformGeneration,
+  beginPendingWheelZoom,
+  endPendingWheelZoom,
+  beginDirectViewportGesture,
+  endDirectViewportGesture,
 } from './gpuSvgTransform';
 
 export interface UseCanvasNativeGesturesProps {
@@ -84,21 +89,66 @@ export function useCanvasNativeGestures({
     let wheelRafId: number | null = null;
     let wheelCommitTimer: ReturnType<typeof setTimeout> | null = null;
     let wheelPendingBase: { zoom: number; pan: Point; vw: number; vh: number } | null = null;
+    let isWheelPanActive = false;
+    let hasPendingWheelZoom = false;
+    let wheelGestureGeneration = getGpuTransformGeneration();
     const wheelGpuStateRef: { current: GpuSvgTransformState | null } = { current: null };
 
     const setSvgGesturing = (active: boolean) => {
       setSvgGesturingAttr(canvasGroupRef.current?.ownerSVGElement, active);
     };
 
+    const clearPendingWheelZoom = () => {
+      if (hasPendingWheelZoom) {
+        endPendingWheelZoom();
+        hasPendingWheelZoom = false;
+      }
+      wheelPendingBase = null;
+    };
+
+    const stopWheelPan = () => {
+      if (isWheelPanActive) {
+        endDirectViewportGesture();
+        isWheelPanActive = false;
+      }
+    };
+
+    const syncGenerationIfInvalidated = () => {
+      const currentGen = getGpuTransformGeneration();
+      if (wheelGestureGeneration !== currentGen) {
+        wheelGpuStateRef.current = null;
+        clearPendingWheelZoom();
+        stopWheelPan();
+        wheelGestureGeneration = currentGen;
+        return true;
+      }
+      return false;
+    };
+
     const applyDirectViewportTransform = () => {
+      if (wheelGestureGeneration !== getGpuTransformGeneration()) {
+        wheelGpuStateRef.current = null;
+        clearPendingWheelZoom();
+        stopWheelPan();
+        return;
+      }
       const g = canvasGroupRef.current;
       if (!g) {
+        clearPendingWheelZoom();
+        stopWheelPan();
         setLiveViewport(zoomRef.current, panRef.current);
         setZoom(zoomRef.current);
         setPan(panRef.current);
         return;
       }
       setLiveRulerViewport(zoomRef.current, panRef.current);
+      if (isWheelPanActive) {
+        // Plain mouse wheel / trackpad scroll updates <g transform> directly
+        // without expanding <svg> bounds/viewBox or toggling data-gesturing,
+        // eliminating GPU layer reallocation & reticle/antialiasing flicker.
+        g.setAttribute('transform', `translate(${panRef.current.x}, ${panRef.current.y}) scale(${zoomRef.current})`);
+        return;
+      }
       if (!wheelGpuStateRef.current) {
         const fallbackRect = getContainerRectFast();
         const base = wheelPendingBase ?? {
@@ -107,8 +157,10 @@ export function useCanvasNativeGestures({
           vw: fallbackRect?.width || 0,
           vh: fallbackRect?.height || 0,
         };
-        wheelPendingBase = null;
-        beginGpuSvgGestureTransform(g, base.zoom, base.pan, base.vw, base.vh, wheelGpuStateRef);
+        clearPendingWheelZoom();
+        beginGpuSvgGestureTransform(g, base.zoom, base.pan, base.vw, base.vh, wheelGpuStateRef, false);
+      } else {
+        clearPendingWheelZoom();
       }
       const rect = getContainerRectFast();
       applyGpuSvgGestureTransform({
@@ -118,6 +170,7 @@ export function useCanvasNativeGestures({
         vw: rect?.width || wheelGpuStateRef.current?.vw || 0,
         vh: rect?.height || wheelGpuStateRef.current?.vh || 0,
         stateRef: wheelGpuStateRef,
+        enableGesturingAttr: false,
       });
     };
 
@@ -135,18 +188,34 @@ export function useCanvasNativeGestures({
         if (wheelGpuStateRef.current) {
           endGpuGesture();
         }
+        clearPendingWheelZoom();
+        stopWheelPan();
         wheelGpuStateRef.current = null;
-        wheelPendingBase = null;
+        return;
+      }
+      if (wheelGestureGeneration !== getGpuTransformGeneration()) {
+        // React-driven viewport change (zoom button, fit/100%) already
+        // committed & invalidated this gesture; do not overwrite its target.
+        wheelGpuStateRef.current = null;
+        clearPendingWheelZoom();
+        stopWheelPan();
         return;
       }
       const g = canvasGroupRef.current;
-      if (g) {
-        commitGpuSvgGestureTransform(g, zoomRef.current, panRef.current, wheelGpuStateRef);
+      if (isWheelPanActive) {
+        stopWheelPan();
+        if (g) {
+          g.setAttribute('transform', `translate(${panRef.current.x}, ${panRef.current.y}) scale(${zoomRef.current})`);
+        }
       } else {
-        wheelGpuStateRef.current = null;
+        clearPendingWheelZoom();
+        if (g) {
+          commitGpuSvgGestureTransform(g, zoomRef.current, panRef.current, wheelGpuStateRef);
+        } else {
+          wheelGpuStateRef.current = null;
+        }
+        setSvgGesturing(false);
       }
-      wheelPendingBase = null;
-      setSvgGesturing(false);
       setLiveViewport(zoomRef.current, panRef.current);
       setZoom(zoomRef.current);
       setPan(panRef.current);
@@ -282,18 +351,38 @@ export function useCanvasNativeGestures({
         return;
       }
 
-      // Capture pre-gesture viewport before mutating refs for GPU CSS delta transform
-      if (!wheelGpuStateRef.current && !wheelPendingBase) {
-        wheelPendingBase = {
-          zoom: zoomRef.current,
-          pan: { x: panRef.current.x, y: panRef.current.y },
-          vw: rect.width,
-          vh: rect.height,
-        };
-      }
+      syncGenerationIfInvalidated();
 
       // 3. Ctrl / Cmd + Wheel (including Trackpad two-finger pinch): Smooth GPU-batched Zoom
       if (e.ctrlKey || e.metaKey) {
+        if (isWheelPanActive) {
+          if (wheelRafId !== null) {
+            cancelAnimationFrame(wheelRafId);
+            wheelRafId = null;
+          }
+          stopWheelPan();
+          const g = canvasGroupRef.current;
+          if (g) {
+            g.setAttribute('transform', `translate(${panRef.current.x}, ${panRef.current.y}) scale(${zoomRef.current})`);
+          }
+          setLiveViewport(zoomRef.current, panRef.current);
+          setPan(panRef.current);
+        }
+
+        // Capture pre-gesture viewport before mutating refs for GPU CSS delta transform
+        if (!wheelGpuStateRef.current && !wheelPendingBase) {
+          wheelPendingBase = {
+            zoom: zoomRef.current,
+            pan: { x: panRef.current.x, y: panRef.current.y },
+            vw: rect.width,
+            vh: rect.height,
+          };
+          if (!hasPendingWheelZoom) {
+            hasPendingWheelZoom = true;
+            beginPendingWheelZoom();
+          }
+        }
+
         const result = computeWheelZoomTransform({
           currentZoom: zoomRef.current,
           currentPan: panRef.current,
@@ -308,6 +397,31 @@ export function useCanvasNativeGestures({
         panRef.current = result.pan;
         scheduleWheelTransform();
         return;
+      }
+
+      // Transition cleanly from an active Ctrl+Wheel GPU zoom to plain wheel pan
+      if (wheelGpuStateRef.current || hasPendingWheelZoom) {
+        if (wheelRafId !== null) {
+          cancelAnimationFrame(wheelRafId);
+          wheelRafId = null;
+        }
+        clearPendingWheelZoom();
+        if (wheelGpuStateRef.current) {
+          if (wheelGpuStateRef.current.generation === getGpuTransformGeneration() && canvasGroupRef.current) {
+            commitGpuSvgGestureTransform(canvasGroupRef.current, zoomRef.current, panRef.current, wheelGpuStateRef);
+          } else {
+            wheelGpuStateRef.current = null;
+          }
+        }
+        setSvgGesturing(false);
+        setLiveViewport(zoomRef.current, panRef.current);
+        setZoom(zoomRef.current);
+        setPan(panRef.current);
+      }
+
+      if (!isWheelPanActive) {
+        isWheelPanActive = true;
+        beginDirectViewportGesture();
       }
 
       // 4. Shift + Wheel: Horizontal Scroll (Pan X)
@@ -402,9 +516,15 @@ export function useCanvasNativeGestures({
     return () => {
       if (wheelRafId !== null) cancelAnimationFrame(wheelRafId);
       if (wheelCommitTimer !== null) clearTimeout(wheelCommitTimer);
+      clearPendingWheelZoom();
+      stopWheelPan();
       if (wheelGpuStateRef.current && canvasGroupRef.current) {
         commitGpuSvgGestureTransform(canvasGroupRef.current, zoomRef.current, panRef.current, wheelGpuStateRef);
       } else {
+        if (wheelGpuStateRef.current && wheelGpuStateRef.current.generation === getGpuTransformGeneration()) {
+          endGpuGesture();
+        }
+        wheelGpuStateRef.current = null;
         clearSvgOverscan(canvasGroupRef.current?.ownerSVGElement);
         setSvgGesturing(false);
       }

@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { ExternalLink, Copy, Check } from 'lucide-react';
 import { copyTextToClipboard } from '../../utils/clipboard';
+import { ThemeClasses, getThemeClasses } from '../../utils/theme';
 
 interface FeedbackTabProps {
   isLight: boolean;
+  themeClasses?: ThemeClasses;
 }
 
 const GITHUB_REPO_URL = 'https://github.com/SagyouDarui900/FontCreatorStudio';
@@ -27,15 +29,16 @@ const ISSUE_TEMPLATE_TEXT = `【不具合報告】
 - プロジェクト JSON ファイルの添付可否: (有 / 無)
 - スクリーンショットやエラー表示の有無:`;
 
-export const FeedbackTab: React.FC<FeedbackTabProps> = ({ isLight }) => {
+export const FeedbackTab: React.FC<FeedbackTabProps> = ({ isLight, themeClasses }) => {
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedTemplate, setCopiedTemplate] = useState(false);
   const [copyFailed, setCopyFailed] = useState<'url' | 'template' | null>(null);
 
-  const dividerClass = isLight ? 'border-stone-200' : 'border-[#25362b]';
-  const headingText = isLight ? 'text-stone-900' : 'text-stone-100';
-  const mutedText = isLight ? 'text-stone-600' : 'text-stone-300';
-  const subtleText = isLight ? 'text-stone-500' : 'text-stone-400';
+  const tc = themeClasses ?? getThemeClasses(isLight ? 'light' : 'dark');
+  const dividerClass = tc.border;
+  const headingText = tc.textPrimary;
+  const mutedText = tc.textMuted;
+  const subtleText = tc.textMuted;
 
   const handleCopyTemplate = async () => {
     const ok = await copyTextToClipboard(ISSUE_TEMPLATE_TEXT);
@@ -75,20 +78,18 @@ export const FeedbackTab: React.FC<FeedbackTabProps> = ({ isLight }) => {
         <div className={`pt-4 border-t ${dividerClass} flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
           <div className="space-y-0.5 min-w-0">
             <div className={`text-xs font-bold ${headingText}`}>GitHub リポジトリ</div>
-            <p className="text-xs font-mono text-emerald-700 dark:text-emerald-400 break-all select-all">
+            <p className={`text-xs font-mono break-all select-all ${tc.accentText}`}>
               {GITHUB_REPO_URL}
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleCopyRepoUrl}
-              className={`py-1.5 px-3 rounded-md text-xs font-medium flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap ${
+              className={`py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 px-3 rounded-md text-xs font-medium flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap ${
                 copiedUrl
-                  ? 'bg-emerald-50 text-emerald-900 border-emerald-400 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-700'
-                  : isLight
-                  ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-50'
-                  : 'bg-[#17231c] border-[#2c3d31] text-stone-200 hover:bg-[#1f2f25]'
+                  ? tc.activeTool
+                  : `${tc.cardBg} ${tc.border} ${tc.textPrimary} ${tc.activeToolHover}`
               }`}
             >
               {copiedUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
@@ -98,11 +99,7 @@ export const FeedbackTab: React.FC<FeedbackTabProps> = ({ isLight }) => {
               href={GITHUB_REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className={`py-1.5 px-3 rounded-md text-xs font-medium flex items-center gap-1.5 border transition-colors whitespace-nowrap ${
-                isLight
-                  ? 'bg-stone-900 text-white border-stone-900 hover:bg-stone-800'
-                  : 'bg-[#1f2f25] text-stone-100 border-[#33473a] hover:bg-[#283c30]'
-              }`}
+              className={`py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 px-3 rounded-md text-xs font-medium flex items-center gap-1.5 border transition-colors whitespace-nowrap ${tc.subtoolbarBg} ${tc.border} ${tc.textPrimary} ${tc.activeToolHover}`}
             >
               <span>リポジトリを開く</span>
               <ExternalLink className="w-3.5 h-3.5" />
@@ -125,7 +122,7 @@ export const FeedbackTab: React.FC<FeedbackTabProps> = ({ isLight }) => {
             href={GITHUB_NEW_ISSUE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="py-2 px-4 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white transition-colors whitespace-nowrap"
+            className={`py-2 px-4 min-h-[44px] sm:min-h-0 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${tc.accentBtn}`}
           >
             <span>GitHub Issue を作成</span>
             <ExternalLink className="w-3.5 h-3.5" />
@@ -133,12 +130,10 @@ export const FeedbackTab: React.FC<FeedbackTabProps> = ({ isLight }) => {
           <button
             type="button"
             onClick={handleCopyTemplate}
-            className={`py-2 px-3 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap ${
+            className={`py-2 px-3 min-h-[44px] sm:min-h-0 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap ${
               copiedTemplate
-                ? 'bg-emerald-50 text-emerald-900 border-emerald-400 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-700'
-                : isLight
-                ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-50'
-                : 'bg-[#17231c] border-[#2c3d31] text-stone-200 hover:bg-[#1f2f25]'
+                ? tc.activeTool
+                : `${tc.cardBg} ${tc.border} ${tc.textPrimary} ${tc.activeToolHover}`
             }`}
           >
             {copiedTemplate ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
@@ -159,7 +154,7 @@ export const FeedbackTab: React.FC<FeedbackTabProps> = ({ isLight }) => {
       {/* Environment Specifications */}
       <section className={`pt-6 border-t ${dividerClass} space-y-3`}>
         <h4 className={`text-xs font-bold ${headingText}`}>アプリケーション仕様</h4>
-        <dl className={`divide-y ${isLight ? 'divide-stone-200' : 'divide-[#25362b]'} text-xs`}>
+        <dl className={`divide-y ${dividerClass} text-xs`}>
           <div className="py-2 flex items-center justify-between gap-4">
             <dt className={subtleText}>ローカル保存方式</dt>
             <dd className={`font-mono ${headingText}`}>IndexedDB / localStorage</dd>

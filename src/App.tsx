@@ -740,6 +740,7 @@ function AppMain({
         setProject={setProject}
         onProjectReplaced={handleProjectReplaced}
         commitHistory={commitHistory}
+        commitAtomicBatch={commitAtomicBatch}
         commitProjectHistory={commitProjectHistory}
         canUndo={canUndo}
         canRedo={canRedo}
@@ -1092,7 +1093,7 @@ function AppMain({
       <Toast toasts={toasts} onDismiss={dismissToast} theme={theme} />
 
       {/* Offline Connectivity Status Indicator */}
-      <OfflineIndicator />
+      <OfflineIndicator theme={theme} />
 
       {/* Service Worker update notice: a new version is ready, reload to use it */}
       {needRefresh && (

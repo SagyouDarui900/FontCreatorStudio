@@ -415,6 +415,7 @@ describe('useCanvasNativeGestures trackpad pinch zoom-out GPU compositing', () =
 
     expect(svgEl.hasAttribute('viewBox')).toBe(false);
     expect(svgEl.style.transform).toBe('');
+    expect(svgEl.getAttribute('data-gesturing')).toBeNull();
     expect(gEl.getAttribute('transform')).not.toBe('translate(0, 0) scale(1)');
     expect(getLiveViewport()?.zoom).toBeLessThan(1);
     expect(setZoom).toHaveBeenCalledTimes(1);
@@ -431,4 +432,327 @@ describe('useCanvasNativeGestures trackpad pinch zoom-out GPU compositing', () =
     host.remove();
   });
 });
+
+describe('useCanvasNativeGestures mouse wheel pan stability (no overscan or data-gesturing blink)', () => {
+  it('updates <g> directly on plain wheel scroll without svg overscan, viewBox, style.transform, or data-gesturing', async () => {
+    vi.useFakeTimers();
+    clearLiveViewport();
+    setLiveViewport(1, { x: 0, y: 0 });
+    const { isGpuGestureActive } = await import('./gpuSvgTransform');
+    const { useLiveRulerViewport } = await import('../viewportStore');
+
+    const origRaf = window.requestAnimationFrame;
+    const origCancelRaf = window.cancelAnimationFrame;
+    let rafQueue: Array<{ id: number; cb: FrameRequestCallback }> = [];
+    let nextRafId = 1;
+    window.requestAnimationFrame = (cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafQueue.push({ id, cb });
+      return id;
+    };
+    window.cancelAnimationFrame = vi.fn((id: number) => {
+      rafQueue = rafQueue.filter((item) => item.id !== id);
+    });
+    const flushRaf = () => {
+      const items = rafQueue;
+      rafQueue = [];
+      items.forEach((item) => item.cb(0));
+    };
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const setZoom = vi.fn();
+    const setPan = vi.fn();
+    let zoomSubscriberRenders = 0;
+    let lastRulerPan = { x: 0, y: 0 };
+    const containerRef: React.RefObject<HTMLDivElement | null> = { current: null };
+    const canvasGroupRef: React.RefObject<SVGGElement | null> = { current: null };
+
+    function ZoomWatcher() {
+      zoomSubscriberRenders++;
+      useLiveViewportZoom();
+      return null;
+    }
+
+    function RulerWatcher() {
+      lastRulerPan = useLiveRulerViewport().pan;
+      return null;
+    }
+
+    function Harness() {
+      const zoomRef = React.useRef(1);
+      const panRef = React.useRef({ x: 0, y: 0 });
+
+      useCanvasNativeGestures({
+        containerRef,
+        canvasGroupRef,
+        getContainerRectFast: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+        upm: 1000,
+        isAnyModalOpenRef: { current: false },
+        toolModeRef: { current: 'select' as ToolMode },
+        brushWidthRef: { current: 28 },
+        eraserSizeRef: { current: 20 },
+        onChangeBrushWidthRef: { current: undefined },
+        onChangeTraceSettingsRef: { current: undefined },
+        setEraserSize: vi.fn(),
+        setZoom,
+        setPan,
+        zoomRef,
+        panRef,
+        clampPan: (p) => p,
+        showCanvasToast: vi.fn(),
+        setTouchLoupeState: vi.fn(),
+        isErasingRef: { current: false },
+        resetEraserVisuals: vi.fn(),
+        touchPointersRef: { current: new Map() },
+        pointerTypesRef: { current: new Map() },
+        isTwoFingerGestureRef: { current: false },
+        twoFingerCooldownUntilRef: { current: 0 },
+        isPenDrawingRef: { current: false },
+        lastPenActiveTimeRef: { current: 0 },
+      });
+
+      return (
+        <div
+          ref={(el) => {
+            containerRef.current = el;
+          }}
+        >
+          <ZoomWatcher />
+          <RulerWatcher />
+          <svg data-testid="wheel-pan-svg">
+            <g ref={canvasGroupRef} transform="translate(0, 0) scale(1)" />
+          </svg>
+        </div>
+      );
+    }
+
+    act(() => {
+      root.render(<Harness />);
+    });
+
+    const target = containerRef.current as HTMLDivElement;
+    const svgEl = host.querySelector('svg[data-testid="wheel-pan-svg"]') as SVGSVGElement;
+    const gEl = svgEl.querySelector('g') as SVGGElement;
+    const rendersBeforeScroll = zoomSubscriberRenders;
+
+    // Simulate notched mouse wheel vertical scroll ticks (no ctrlKey)
+    for (let i = 1; i <= 3; i++) {
+      act(() => {
+        target.dispatchEvent(
+          new WheelEvent('wheel', {
+            deltaY: 120,
+            ctrlKey: false,
+            clientX: 400,
+            clientY: 300,
+            cancelable: true,
+            bubbles: true,
+          })
+        );
+        flushRaf();
+      });
+
+      expect(isGpuGestureActive()).toBe(true);
+      expect(gEl.getAttribute('transform')).toBe(`translate(0, ${-120 * i}) scale(1)`);
+      expect(lastRulerPan).toEqual({ x: 0, y: -120 * i });
+      expect(svgEl.hasAttribute('viewBox')).toBe(false);
+      expect(svgEl.style.transform).toBe('');
+      expect(svgEl.style.left).toBe('');
+      expect(svgEl.style.width).toBe('');
+      expect(svgEl.getAttribute('data-gesturing')).toBeNull();
+      expect(zoomSubscriberRenders).toBe(rendersBeforeScroll);
+      expect(setPan).not.toHaveBeenCalled();
+    }
+
+    // Shift+Wheel horizontal scroll
+    act(() => {
+      target.dispatchEvent(
+        new WheelEvent('wheel', {
+          deltaY: 80,
+          shiftKey: true,
+          cancelable: true,
+          bubbles: true,
+        })
+      );
+      flushRaf();
+    });
+    expect(gEl.getAttribute('transform')).toBe('translate(-80, -360) scale(1)');
+    expect(svgEl.hasAttribute('viewBox')).toBe(false);
+    expect(svgEl.getAttribute('data-gesturing')).toBeNull();
+
+    // Advance past 100ms idle commit timeout
+    act(() => {
+      vi.advanceTimersByTime(110);
+    });
+
+    expect(isGpuGestureActive()).toBe(false);
+    expect(setPan).toHaveBeenCalledWith({ x: -80, y: -360 });
+    expect(getLiveViewport()?.pan).toEqual({ x: -80, y: -360 });
+    expect(zoomSubscriberRenders).toBe(rendersBeforeScroll);
+
+    window.requestAnimationFrame = origRaf;
+    window.cancelAnimationFrame = origCancelRaf;
+    vi.useRealTimers();
+    act(() => {
+      root.unmount();
+    });
+    clearLiveViewport();
+    host.remove();
+  });
+
+  it('transitions cleanly between Ctrl+Wheel GPU zoom and plain wheel pan without leaking gesture counts', async () => {
+    vi.useFakeTimers();
+    clearLiveViewport();
+    setLiveViewport(1, { x: 0, y: 0 });
+    const { isGpuGestureActive } = await import('./gpuSvgTransform');
+
+    const origRaf = window.requestAnimationFrame;
+    const origCancelRaf = window.cancelAnimationFrame;
+    let rafQueue: Array<{ id: number; cb: FrameRequestCallback }> = [];
+    let nextRafId = 1;
+    window.requestAnimationFrame = (cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafQueue.push({ id, cb });
+      return id;
+    };
+    window.cancelAnimationFrame = vi.fn((id: number) => {
+      rafQueue = rafQueue.filter((item) => item.id !== id);
+    });
+    const flushRaf = () => {
+      const items = rafQueue;
+      rafQueue = [];
+      items.forEach((item) => item.cb(0));
+    };
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const setZoom = vi.fn();
+    const setPan = vi.fn();
+    const containerRef: React.RefObject<HTMLDivElement | null> = { current: null };
+    const canvasGroupRef: React.RefObject<SVGGElement | null> = { current: null };
+
+    function Harness() {
+      const zoomRef = React.useRef(1);
+      const panRef = React.useRef({ x: 0, y: 0 });
+
+      useCanvasNativeGestures({
+        containerRef,
+        canvasGroupRef,
+        getContainerRectFast: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+        upm: 1000,
+        isAnyModalOpenRef: { current: false },
+        toolModeRef: { current: 'select' as ToolMode },
+        brushWidthRef: { current: 28 },
+        eraserSizeRef: { current: 20 },
+        onChangeBrushWidthRef: { current: undefined },
+        onChangeTraceSettingsRef: { current: undefined },
+        setEraserSize: vi.fn(),
+        setZoom,
+        setPan,
+        zoomRef,
+        panRef,
+        clampPan: (p) => p,
+        showCanvasToast: vi.fn(),
+        setTouchLoupeState: vi.fn(),
+        isErasingRef: { current: false },
+        resetEraserVisuals: vi.fn(),
+        touchPointersRef: { current: new Map() },
+        pointerTypesRef: { current: new Map() },
+        isTwoFingerGestureRef: { current: false },
+        twoFingerCooldownUntilRef: { current: 0 },
+        isPenDrawingRef: { current: false },
+        lastPenActiveTimeRef: { current: 0 },
+      });
+
+      return (
+        <div
+          ref={(el) => {
+            containerRef.current = el;
+          }}
+        >
+          <svg data-testid="transition-svg">
+            <g ref={canvasGroupRef} transform="translate(0, 0) scale(1)" />
+          </svg>
+        </div>
+      );
+    }
+
+    act(() => {
+      root.render(<Harness />);
+    });
+
+    const target = containerRef.current as HTMLDivElement;
+    const svgEl = host.querySelector('svg[data-testid="transition-svg"]') as SVGSVGElement;
+
+    // 1. Start Ctrl+Wheel zoom out (triggers overscan)
+    act(() => {
+      target.dispatchEvent(
+        new WheelEvent('wheel', {
+          deltaY: 60,
+          ctrlKey: true,
+          clientX: 400,
+          clientY: 300,
+          cancelable: true,
+          bubbles: true,
+        })
+      );
+      flushRaf();
+    });
+    expect(svgEl.getAttribute('data-gesturing')).toBeNull();
+    expect(svgEl.style.transform).toContain('scale(');
+
+    // 2. Immediately switch to plain wheel pan (within 100ms before commit)
+    act(() => {
+      target.dispatchEvent(
+        new WheelEvent('wheel', {
+          deltaY: 50,
+          ctrlKey: false,
+          cancelable: true,
+          bubbles: true,
+        })
+      );
+      flushRaf();
+    });
+    expect(svgEl.style.transform).toBe('');
+    expect(svgEl.hasAttribute('viewBox')).toBe(false);
+    expect(isGpuGestureActive()).toBe(true);
+
+    // 3. Switch back to Ctrl+Wheel zoom in without committing pan first
+    act(() => {
+      target.dispatchEvent(
+        new WheelEvent('wheel', {
+          deltaY: -60,
+          ctrlKey: true,
+          clientX: 400,
+          clientY: 300,
+          cancelable: true,
+          bubbles: true,
+        })
+      );
+      flushRaf();
+    });
+    expect(svgEl.style.transform).toContain('scale(');
+    expect(isGpuGestureActive()).toBe(true);
+
+    // 4. Let idle timer settle
+    act(() => {
+      vi.advanceTimersByTime(110);
+    });
+    expect(svgEl.style.transform).toBe('');
+    expect(svgEl.hasAttribute('viewBox')).toBe(false);
+    expect(isGpuGestureActive()).toBe(false);
+
+    window.requestAnimationFrame = origRaf;
+    window.cancelAnimationFrame = origCancelRaf;
+    vi.useRealTimers();
+    act(() => {
+      root.unmount();
+    });
+    clearLiveViewport();
+    host.remove();
+  });
+});
+
 

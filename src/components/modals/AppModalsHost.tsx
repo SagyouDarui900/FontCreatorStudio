@@ -10,9 +10,10 @@ import {
   PressureCurveConfig,
   ThemeClasses,
 } from '../../types';
-import { ThemeMode, THEME_PRESETS } from '../../utils/theme';
+import { ThemeMode } from '../../utils/theme';
 import { ModalId, useModalContext } from '../../contexts/ModalContext';
-import { Palette, Check, X } from 'lucide-react';
+import { Palette, X } from 'lucide-react';
+import { ThemePresetList } from '../header/ThemePresetList';
 import { ModalStackFrame } from './ModalStackFrame';
 // [group d] Lifted Test Preview / Mojikumi Studio editing state (3-A1).
 // Imported from the small persistedState files (no compileFont dependency)
@@ -335,77 +336,35 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
               aria-label="カラーテーマ設定"
               onPointerDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className={`relative z-10 w-full rounded-t-2xl p-4 border-t max-h-[85dvh] flex flex-col pb-[calc(1rem+env(safe-area-inset-bottom,0px))] ${themeClasses.modalBg} ${themeClasses.border}`}
+              className={`relative z-10 w-full rounded-t-2xl p-4 border-t max-h-[85dvh] flex flex-col pb-[calc(1rem+env(safe-area-inset-bottom,0px))] ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
             >
+              <div className={`w-10 h-1 mx-auto mb-2.5 bg-current opacity-20`} />
               <div className={`flex items-center justify-between pb-2.5 border-b mb-3 shrink-0 ${themeClasses.border}`}>
                 <div className="flex items-center space-x-2">
-                  <Palette className="w-5 h-5 text-amber-500" />
-                  <span className="font-extrabold text-sm">カラーテーマ設定</span>
+                  <Palette className={`w-5 h-5 ${themeClasses.accentText}`} />
+                  <span className="font-extrabold text-sm">カラーテーマ・目の保護設定</span>
                 </div>
                 <button
                   type="button"
                   onClick={closeThis}
                   aria-label="閉じる"
-                  className={`p-1.5 rounded-lg cursor-pointer transition-colors ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
+                  className={`min-w-[44px] min-h-[44px] p-1.5 flex items-center justify-center rounded-lg cursor-pointer transition-colors ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
                   title="閉じる"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="space-y-2 overflow-y-auto pr-0.5 flex-1 min-h-0">
-                {THEME_PRESETS.map((p) => {
-                  const isActive = theme === p.id;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        changeTheme(p.id);
-                        showToast(`テーマを「${p.name}」に変更しました`, 'info');
-                        closeThis();
-                      }}
-                      className={`w-full text-left p-2.5 rounded-xl border flex items-start space-x-3 transition-colors cursor-pointer ${
-                        isActive
-                          ? `${themeClasses.activeTool} border-transparent`
-                          : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
-                      }`}
-                    >
-                      <div
-                        className="w-8 h-8 rounded-lg border shrink-0 flex items-center justify-center relative overflow-hidden mt-0.5"
-                        style={{
-                          backgroundColor: p.previewBg,
-                          borderColor: p.previewBorder,
-                        }}
-                      >
-                        <div
-                          className="w-4 h-4 rounded-sm border"
-                          style={{
-                            backgroundColor: p.previewCard,
-                            borderColor: p.previewAccent,
-                          }}
-                        />
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold truncate">{p.name}</span>
-                          <span className={`text-[11px] px-1.5 py-0.5 rounded border font-semibold ${p.badgeClass}`}>
-                            {p.badge}
-                          </span>
-                        </div>
-                        <p className={`text-xs leading-snug mt-0.5 ${isActive ? 'opacity-85' : themeClasses.textMuted}`}>
-                          {p.description}
-                        </p>
-                      </div>
-
-                      {isActive && (
-                        <Check className="w-4 h-4 shrink-0 mt-1" />
-                      )}
-                    </button>
-                  );
-                })}
+              <div className="overflow-y-auto overscroll-contain pr-0.5 flex-1 min-h-0 custom-scrollbar">
+                <ThemePresetList
+                  theme={theme}
+                  themeClasses={themeClasses}
+                  onSelectPreset={(presetId, presetName) => {
+                    changeTheme(presetId);
+                    showToast(`テーマを「${presetName}」に変更しました`, 'info');
+                    closeThis();
+                  }}
+                />
               </div>
             </div>
           </div>

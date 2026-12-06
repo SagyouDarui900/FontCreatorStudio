@@ -8,15 +8,22 @@ import {
   normalizeValidatedProject,
   formatRemovedDataNotice,
   preservePreRestoreSnapshot,
+  hasNonEmptyProjectData,
 } from '../../utils/storageManager';
 import type { FontImportReport } from '../../utils/font/io';
 import type { PendingFontImportSummary } from './ImportFontConfirmModal';
+import type { PendingProjectLoadSummary } from './LoadProjectConfirmModal';
 
 interface UseProjectFileIOProps {
   project: FontProject;
   setProject: React.Dispatch<React.SetStateAction<FontProject>>;
   onProjectReplaced?: () => void;
   commitHistory?: (targetUnicode?: number) => void;
+  commitAtomicBatch?: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
   commitProjectHistory?: () => void;
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   onOpenExportModal?: () => void;
@@ -50,13 +57,14 @@ export function useProjectFileIO({
   setProject,
   onProjectReplaced,
   commitHistory,
+  commitAtomicBatch,
   commitProjectHistory,
   onShowToast,
   onOpenExportModal,
 }: UseProjectFileIOProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const projectInputRef = useRef<HTMLInputElement>(null);
-  const [isConfirmingNew, setIsConfirmingNew] = useState(false);
+  const [isConfirmingNew, setIsConfirmingNewState] = useState(false);
   const [newProjectName, setNewProjectName] = useState<string>('新規手書きフォント');
   const [pendingFontImportData, setPendingFontImportData] = useState<{
     summary: PendingFontImportSummary;
@@ -65,6 +73,13 @@ export function useProjectFileIO({
     ivsVariants?: Record<string, IvsGlyphVariant>;
     report?: FontImportReport;
   } | null>(null);
+  const [pendingProjectLoadData, setPendingProjectLoadData] = useState<{
+    summary: PendingProjectLoadSummary;
+    project: FontProject;
+    rawJson: unknown;
+    removed: boolean;
+    removedNotice: string | null;
+  } | null>(null);
 
   const notify = (text: string, type: 'success' | 'info' | 'warning' | 'error' = 'info') => {
     if (onShowToast) {
@@ -72,15 +87,38 @@ export function useProjectFileIO({
     }
   };
 
-  const handleNewProjectWithCustomName = (customName?: string) => {
+  const setIsConfirmingNew = (open: boolean) => {
+    if (open) {
+      setNewProjectName('新規手書きフォント');
+    }
+    setIsConfirmingNewState(open);
+  };
+
+  const handleNewProjectWithCustomName = (
+    customName?: string,
+    options?: { skipAutoSnapshot?: boolean }
+  ) => {
+    let autoSavedSnapshot = false;
+    if (!options?.skipAutoSnapshot && hasNonEmptyProjectData(project)) {
+      const snapRes = createLocalSnapshot(
+        project,
+        'auto',
+        `新規リセット前の自動バックアップ (${project.name || project.metadata.familyName || '名称未設定'})`
+      );
+      autoSavedSnapshot = snapRes.success;
+    }
+
     const newProj = createDefaultProject();
     const finalName = customName && customName.trim() ? customName.trim() : '新規手書きフォント';
     newProj.name = finalName;
     newProj.metadata.familyName = finalName;
     setProject(newProj);
     onProjectReplaced?.();
-    setIsConfirmingNew(false);
+    setIsConfirmingNewState(false);
     notify(`新しいフォント『${finalName}』を作成・キャンバスをリセットしました`, 'success');
+    if (autoSavedSnapshot) {
+      notify('リセット前のデータを自動バックアップしました（保存管理から復元できます）', 'info');
+    }
   };
 
   /**
@@ -126,8 +164,53 @@ export function useProjectFileIO({
       );
       return false;
     }
-    handleNewProjectWithCustomName(customName);
+    handleNewProjectWithCustomName(customName, { skipAutoSnapshot: true });
     return true;
+  };
+
+  const applyPendingProjectLoad = (backupJsonFirst: boolean): boolean => {
+    if (!pendingProjectLoadData) return false;
+
+    if (backupJsonFirst && hasNonEmptyProjectData(project)) {
+      if (!handleSaveProjectJson()) {
+        return false;
+      }
+    }
+
+    let currentBackedUp = false;
+    if (hasNonEmptyProjectData(project)) {
+      const snapRes = createLocalSnapshot(
+        project,
+        'auto',
+        `セーブ読込前の自動バックアップ (${project.name || project.metadata.familyName || '名称未設定'})`
+      );
+      currentBackedUp = snapRes.success;
+    }
+
+    // Data dropped by validation would otherwise be lost when auto-save
+    // overwrites storage with the sanitized project: preserve raw file data too.
+    const preserved = pendingProjectLoadData.removed
+      ? preservePreRestoreSnapshot(pendingProjectLoadData.rawJson)
+      : false;
+
+    setProject(pendingProjectLoadData.project);
+    onProjectReplaced?.();
+    notify(
+      `プロジェクトセーブデータ「${pendingProjectLoadData.summary.loadedName}」を読み込みました`,
+      'success'
+    );
+    if (pendingProjectLoadData.removedNotice) {
+      notify(pendingProjectLoadData.removedNotice, 'warning');
+    }
+    if (currentBackedUp || preserved) {
+      notify('読み込み前のデータはスナップショットに保護しました（保存管理から復元できます）', 'info');
+    }
+    setPendingProjectLoadData(null);
+    return true;
+  };
+
+  const cancelPendingProjectLoad = () => {
+    setPendingProjectLoadData(null);
   };
 
   const handleLoadProjectJson = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -137,22 +220,30 @@ export function useProjectFileIO({
     reader.onload = (event) => {
       try {
         const json = JSON.parse(event.target?.result as string);
-        const { project: validated, removed, warnings, removedGlyphLabels } = normalizeValidatedProject(validateStoredFontProjectWithReport(json));
+        const { project: validated, removed, warnings, removedGlyphLabels } = normalizeValidatedProject(
+          validateStoredFontProjectWithReport(json)
+        );
         if (validated) {
-          // Data dropped by validation would otherwise be lost when
-          // auto-save overwrites storage with the sanitized project:
-          // keep the raw file content as a snapshot first.
-          const preserved = removed ? preservePreRestoreSnapshot(json) : false;
-          setProject(validated);
-          onProjectReplaced?.();
-          notify('プロジェクトセーブデータを読み込みました', 'success');
           const removedNotice = formatRemovedDataNotice(removed, warnings, removedGlyphLabels);
-          if (removedNotice) {
-            notify(removedNotice, 'warning');
-          }
-          if (preserved) {
-            notify('読み込み前のデータはスナップショットに残しました（ストレージ管理から確認できます）', 'info');
-          }
+          setPendingProjectLoadData({
+            project: validated,
+            rawJson: json,
+            removed: Boolean(removed),
+            removedNotice,
+            summary: {
+              fileName: file.name,
+              loadedName: validated.metadata?.familyName || validated.name || file.name,
+              loadedGlyphCount: Object.keys(validated.glyphs || {}).length,
+              loadedIvsCount: Object.keys(validated.ivsVariants || {}).length,
+              loadedKerningCount: Object.keys(validated.kerning || {}).length,
+              loadedUpm: validated.metadata?.unitsPerEm || 1000,
+              currentName: project.metadata?.familyName || project.name || '現在のプロジェクト',
+              currentGlyphCount: Object.keys(project.glyphs || {}).length,
+              currentIvsCount: Object.keys(project.ivsVariants || {}).length,
+              hasExistingData: hasNonEmptyProjectData(project),
+              removedNotice,
+            },
+          });
         } else {
           notify('無効なセーブデータファイルです。データが破損しているため読み込みませんでした', 'error');
         }
@@ -181,15 +272,30 @@ export function useProjectFileIO({
   ) => {
     const droppedNotice = formatFontImportDroppedNotice(report);
     const ivsCount = ivsVariants ? Object.keys(ivsVariants).length : 0;
+
+    if (hasNonEmptyProjectData(project)) {
+      createLocalSnapshot(
+        project,
+        'auto',
+        `フォント読込前の自動バックアップ (${project.name || project.metadata.familyName || '名称未設定'})`
+      );
+    }
+
     if (mode === 'overwrite') {
-      const importedCount = Object.keys(glyphs).length;
-      // Register history before replacing, so Ctrl+Z restores the
-      // overwritten glyphs (per glyph) and the previous metadata
-      // (project-level config history).
-      commitProjectHistory?.();
-      for (const key of Object.keys(glyphs)) {
-        commitHistory?.(Number(key));
+      const targetUnicodes = Object.keys(glyphs).map(Number);
+      const targetIvsKeys = ivsVariants ? Object.keys(ivsVariants) : [];
+      if (commitAtomicBatch) {
+        commitAtomicBatch(targetUnicodes, targetIvsKeys, {
+          includeProject: true,
+          label: `フォント読込 (${metadata.familyName || fileName})`,
+        });
+      } else {
+        commitProjectHistory?.();
+        for (const u of targetUnicodes) {
+          commitHistory?.(u);
+        }
       }
+
       setProject((prev) => ({
         ...prev,
         metadata: {
@@ -211,7 +317,7 @@ export function useProjectFileIO({
         updatedAt: Date.now(),
       }));
       notify(
-        `フォント「${metadata.familyName || fileName}」から ${importedCount} 文字${ivsCount > 0 ? `（+IVS異体字 ${ivsCount}件）` : ''}をインポートしました`,
+        `フォント「${metadata.familyName || fileName}」から ${targetUnicodes.length} 文字${ivsCount > 0 ? `（+IVS異体字 ${ivsCount}件）` : ''}をインポートしました`,
         'success'
       );
       if (droppedNotice) notify(droppedNotice, 'warning');
@@ -221,17 +327,35 @@ export function useProjectFileIO({
     let addedCount = 0;
     let addedIvsCount = 0;
     const addedUnicodes: number[] = [];
+    const addedIvsKeys: string[] = [];
     for (const [k] of Object.entries(glyphs)) {
       const u = Number(k);
       if (!project.glyphs[u]) {
         addedUnicodes.push(u);
       }
     }
-    // New glyphs get a pre-import (empty) snapshot so Ctrl+Z removes
-    // the imported outlines again.
-    for (const u of addedUnicodes) {
-      commitHistory?.(u);
+    if (ivsVariants) {
+      for (const [k] of Object.entries(ivsVariants)) {
+        if (!project.ivsVariants?.[k]) {
+          addedIvsKeys.push(k);
+        }
+      }
     }
+
+    // New glyphs and IVS get a single atomic pre-import snapshot so Ctrl+Z removes all imported outlines together.
+    if (commitAtomicBatch) {
+      if (addedUnicodes.length > 0 || addedIvsKeys.length > 0) {
+        commitAtomicBatch(addedUnicodes, addedIvsKeys, {
+          includeProject: false,
+          label: `フォント未作成文字追加 (${metadata.familyName || fileName})`,
+        });
+      }
+    } else {
+      for (const u of addedUnicodes) {
+        commitHistory?.(u);
+      }
+    }
+
     setProject((prev) => {
       const nextGlyphs: Record<number, GlyphData> = { ...prev.glyphs };
       for (const [k, glyph] of Object.entries(glyphs)) {
@@ -288,8 +412,8 @@ export function useProjectFileIO({
       const { loadFontFromFile } = await import('../../utils/font/io');
       const { metadata, glyphs, ivsVariants, report } = await loadFontFromFile(file);
       const importedKeys = Object.keys(glyphs);
-      const existingKeys = Object.keys(project.glyphs || {});
-      if (existingKeys.length === 0) {
+      const ivsCount = ivsVariants ? Object.keys(ivsVariants).length : 0;
+      if (!hasNonEmptyProjectData(project)) {
         commitFontImport(metadata, glyphs, 'overwrite', file.name, report, ivsVariants);
       } else {
         let overwriteCount = 0;
@@ -301,6 +425,14 @@ export function useProjectFileIO({
             newOnlyCount++;
           }
         }
+        let addableIvsCount = 0;
+        if (ivsVariants) {
+          for (const k of Object.keys(ivsVariants)) {
+            if (!project.ivsVariants?.[k]) {
+              addableIvsCount++;
+            }
+          }
+        }
         setPendingFontImportData({
           summary: {
             fileName: file.name,
@@ -308,6 +440,8 @@ export function useProjectFileIO({
             totalImportedCount: importedKeys.length,
             overwriteCount,
             newOnlyCount,
+            ivsCount,
+            addableIvsCount,
             droppedNoUnicodeCount: report.noUnicodeGlyphs,
             droppedDuplicateUnicodeCount: report.duplicateUnicodes,
             droppedKerningCount: report.kerningPairsSkipped,
@@ -322,7 +456,8 @@ export function useProjectFileIO({
     } catch (err) {
       console.error(err);
       const msg =
-        err instanceof Error && err.message.includes('サイズ')
+        err instanceof Error &&
+        (err.message.includes('サイズ') || err.message.includes('WOFF2'))
           ? err.message
           : 'フォントファイルの読み込みに失敗しました。TTF / OTF / WOFF形式であることを確認してください。';
       notify(msg, 'error');
@@ -345,6 +480,9 @@ export function useProjectFileIO({
     pendingFontImport: pendingFontImportData?.summary ?? null,
     applyPendingFontImport,
     cancelPendingFontImport,
+    pendingProjectLoad: pendingProjectLoadData?.summary ?? null,
+    applyPendingProjectLoad,
+    cancelPendingProjectLoad,
     handleNewProjectWithCustomName,
     handleBackupAndResetProject,
     handleSaveProjectJson,
@@ -354,3 +492,4 @@ export function useProjectFileIO({
     notify,
   };
 }
+

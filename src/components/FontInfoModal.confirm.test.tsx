@@ -4,6 +4,10 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { FontInfoModal } from './FontInfoModal';
+import {
+  LICENSE_PRESETS,
+  detectSelectedLicensePresetId,
+} from './fontinfo/LicensePresetSection';
 import { FontProject } from '../types';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -232,5 +236,93 @@ describe('FontInfoModal EM & OpenType metrics inputs', () => {
       });
       container.remove();
     }
+  });
+
+  it('validates empty familyName across tabs by switching back to info tab and focusing input', async () => {
+    const onClose = vi.fn();
+    const setProject = vi.fn();
+    const onShowToast = vi.fn();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const project = makeProject();
+
+    act(() => {
+      root.render(
+        <FontInfoModal
+          isOpen={true}
+          onClose={onClose}
+          project={project}
+          setProject={setProject}
+          theme="light"
+          onShowToast={onShowToast}
+        />
+      );
+    });
+
+    try {
+      const nameInput = document.querySelector(
+        'input[placeholder="例: MyCustomFont"]'
+      ) as HTMLInputElement;
+      act(() => {
+        setInputValue(nameInput, '   ');
+      });
+
+      const licenseTab = Array.from(document.querySelectorAll('[role="tab"]')).find((el) =>
+        el.textContent?.includes('ライセンス')
+      ) as HTMLElement;
+      expect(licenseTab).toBeDefined();
+      act(() => {
+        licenseTab.click();
+      });
+
+      expect(
+        document.querySelector('input[placeholder="例: MyCustomFont"]')
+      ).toBeNull();
+
+      const saveBtn = findButton('設定を保存')!;
+      act(() => {
+        saveBtn.click();
+      });
+      await flush();
+
+      expect(onShowToast).toHaveBeenCalledWith(
+        expect.stringContaining('フォント名'),
+        'warning'
+      );
+      expect(setProject).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+
+      const restoredInput = document.querySelector(
+        'input[placeholder="例: MyCustomFont"]'
+      ) as HTMLInputElement | null;
+      expect(restoredInput).not.toBeNull();
+      expect(document.activeElement).toBe(restoredInput);
+    } finally {
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it('detects commercial_free and custom license presets accurately', () => {
+    const base = makeProject().metadata;
+    const commercial = LICENSE_PRESETS.find((p) => p.id === 'commercial_free')!;
+    expect(
+      detectSelectedLicensePresetId({
+        ...base,
+        license: commercial.license,
+        licenseUrl: commercial.licenseUrl,
+      })
+    ).toBe('commercial_free');
+
+    expect(
+      detectSelectedLicensePresetId({
+        ...base,
+        license: 'My Own Proprietary EULA 2026',
+        licenseUrl: 'https://example.com/eula',
+      })
+    ).toBe('custom');
   });
 });

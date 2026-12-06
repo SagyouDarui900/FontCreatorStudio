@@ -51,7 +51,7 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
   }
 
   const panRef = useRef<Point>(pan);
-  if (!isGpuGestureActive()) {
+  if (!isGpuGestureActive() && !isPanning) {
     panRef.current = pan;
   }
 
@@ -320,7 +320,7 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
   // without overwriting early user zoom/pan adjustments.
   useEffect(() => {
     const shouldAutoFitOnMount = () => {
-      if (hasUserAdjustedRef.current) return false;
+      if (hasUserAdjustedRef.current || isGpuGestureActive()) return false;
       const lastFit = lastAutoFitViewportRef.current;
       if (
         lastFit &&
@@ -365,9 +365,9 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
           containerDimensionsRef.current = { width, height };
           // Re-fit when container gets its first layout OR changes size before
           // the user manually pans/zooms (e.g. sidebar drawer opening on mount).
-          if (prev.width === 0 || prev.height === 0 || (!hasUserAdjustedRef.current && sizeChanged)) {
+          if (!isGpuGestureActive() && (prev.width === 0 || prev.height === 0 || (!hasUserAdjustedRef.current && sizeChanged))) {
             resetView('fit', width, height);
-          } else {
+          } else if (!isGpuGestureActive()) {
             const clamped = clampPan(panRef.current, zoomRef.current);
             if (clamped.x !== panRef.current.x || clamped.y !== panRef.current.y) {
               panRef.current = clamped;

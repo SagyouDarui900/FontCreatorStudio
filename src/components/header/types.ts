@@ -8,6 +8,12 @@ export interface HeaderProps {
   onProjectReplaced?: () => void;
   /** Commit history for one glyph (used when a font import overwrites glyphs). */
   commitHistory?: (targetUnicode?: number) => void;
+  /** Commit an atomic multi-glyph/project undo step (preferred for batch font imports). */
+  commitAtomicBatch?: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
   /** Commit project-level config history (used when a font import overwrites metadata). */
   commitProjectHistory?: () => void;
   canUndo: boolean;

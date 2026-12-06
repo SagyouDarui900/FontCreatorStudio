@@ -22,6 +22,7 @@ import {
   useProjectFileIO,
   NewProjectModal,
   ImportFontConfirmModal,
+  LoadProjectConfirmModal,
   ThemeMenuDropdown,
   ToolsMenuDropdown,
 } from './header/index';
@@ -33,6 +34,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   setProject,
   onProjectReplaced,
   commitHistory,
+  commitAtomicBatch,
   commitProjectHistory,
   canUndo,
   canRedo,
@@ -87,7 +89,11 @@ export const Header: React.FC<HeaderProps> = React.memo(({
 
   const { openModal } = useModalContext();
 
-  const { isFullscreen, toggleFullscreen } = useFullscreen(onToggleZenMode, isZenMode);
+  const { isFullscreen, toggleFullscreen } = useFullscreen(
+    onToggleZenMode,
+    isZenMode,
+    (msg) => onShowToast?.(msg, 'info')
+  );
 
   const {
     fileInputRef,
@@ -99,6 +105,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     pendingFontImport,
     applyPendingFontImport,
     cancelPendingFontImport,
+    pendingProjectLoad,
+    applyPendingProjectLoad,
+    cancelPendingProjectLoad,
     handleNewProjectWithCustomName,
     handleBackupAndResetProject,
     handleSaveProjectJson,
@@ -111,6 +120,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     setProject,
     onProjectReplaced,
     commitHistory,
+    commitAtomicBatch,
     commitProjectHistory,
     onShowToast,
     onOpenExportModal,
@@ -142,6 +152,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         const active = document.activeElement;
@@ -167,6 +178,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   const glyphCount = Object.keys(project.glyphs).length;
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
+  const isDesktopViewport = typeof window === 'undefined' || window.innerWidth >= 640;
+  const isConcentratedMode = isFullscreen || (isDesktopViewport && Boolean(isZenMode));
 
   return (
     <header
@@ -421,15 +434,21 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           onOpenFontInfoModal={onOpenFontInfoModal}
           onOpenStorageManagerModal={onOpenStorageManagerModal}
           onOpenShortcutsModal={onOpenShortcutsModal}
-          onOpenThemeMenu={() => setShowThemeMenu(true)}
+          onOpenThemeMenu={() => {
+            if (typeof window !== 'undefined' && window.innerWidth < 640) {
+              openModal('mobileTheme');
+            } else {
+              setShowThemeMenu(true);
+            }
+          }}
           onStartNewProject={() => setIsConfirmingNew(true)}
-          isFullscreen={isFullscreen}
+          isFullscreen={isConcentratedMode}
           onToggleFullscreen={toggleFullscreen}
         />
 
         {/* In-App PWA Install Button (hidden below xl; available in the tools menu) */}
         <div className="hidden xl:flex items-center">
-          <PWAInstallButton isLight={isLight} />
+          <PWAInstallButton isLight={isLight} theme={theme} />
         </div>
 
         {/* Theme Preset Selector Dropdown Trigger */}
@@ -443,6 +462,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             setShowThemeMenu((prev) => !prev);
           }}
           onClose={() => setShowThemeMenu(false)}
+          onOpenMobileTheme={() => openModal('mobileTheme')}
           onChangeTheme={onChangeTheme}
           onToggleTheme={onToggleTheme}
           notify={notify}
@@ -506,6 +526,15 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         onConfirmOverwrite={() => applyPendingFontImport('overwrite')}
         onConfirmAddOnly={() => applyPendingFontImport('addOnly')}
         onCancel={cancelPendingFontImport}
+      />
+
+      {/* In-app Project JSON Load Confirmation Modal */}
+      <LoadProjectConfirmModal
+        pendingLoad={pendingProjectLoad}
+        isLight={isLight}
+        theme={theme}
+        onConfirmLoad={applyPendingProjectLoad}
+        onCancel={cancelPendingProjectLoad}
       />
     </header>
   );

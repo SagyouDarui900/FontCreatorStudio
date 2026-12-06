@@ -135,4 +135,50 @@ describe('ShortcutsHelpModal & RadicalShortcutsHelpModal', () => {
     });
     container.remove();
   });
+
+  it('resyncs activeTab to initialTab when reopened', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(
+        <ShortcutsHelpModal
+          isOpen={true}
+          onClose={vi.fn()}
+          theme="light"
+          initialTab="tutorial"
+        />
+      );
+    });
+    expect(container.textContent).toContain('作字と書き出しの基本手順');
+
+    act(() => {
+      root.render(
+        <ShortcutsHelpModal
+          isOpen={false}
+          onClose={vi.fn()}
+          theme="light"
+          initialTab="tutorial"
+        />
+      );
+    });
+
+    act(() => {
+      root.render(
+        <ShortcutsHelpModal
+          isOpen={true}
+          onClose={vi.fn()}
+          theme="light"
+          initialTab="shortcuts"
+        />
+      );
+    });
+    expect(container.textContent).toContain('サイドバー収納の集中モード切替');
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });

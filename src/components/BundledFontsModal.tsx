@@ -39,11 +39,12 @@ export const BundledFontsModal: React.FC<BundledFontsModalProps> = ({
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         onClose();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
@@ -70,6 +71,12 @@ export const BundledFontsModal: React.FC<BundledFontsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="内蔵フォントライセンス情報"
+      tabIndex={-1}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
       className="fixed inset-0 z-[70] flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 anim-fade"
     >
       <div
@@ -81,9 +88,9 @@ export const BundledFontsModal: React.FC<BundledFontsModalProps> = ({
         >
           <div className="flex items-center space-x-2 min-w-0">
             <div className="min-w-0">
-              <h2 className="text-xs sm:text-sm font-bold flex flex-wrap items-center gap-1.5">
+              <h2 className="text-xs sm:text-sm font-bold flex flex-wrap items-baseline gap-2">
                 <span>内蔵フォントライセンス情報</span>
-                <span className={`px-1.5 py-0.5 rounded-md border text-[9.5px] font-mono font-normal ${themeClasses.accentBadge}`}>
+                <span className={`text-[10.5px] font-mono font-normal ${themeClasses.textMuted}`}>
                   SIL OFL 1.1
                 </span>
               </h2>
@@ -96,7 +103,7 @@ export const BundledFontsModal: React.FC<BundledFontsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="閉じる"
-            className={`p-1.5 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-lg transition-colors cursor-pointer shrink-0 ml-2 ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
+            className={`p-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-lg transition-colors cursor-pointer shrink-0 ml-2 ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
           >
             <X className="w-4 h-4" />
           </button>
@@ -126,8 +133,9 @@ export const BundledFontsModal: React.FC<BundledFontsModalProps> = ({
             ].map((tab) => (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => setFilterCategory(tab.id)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
+                className={`px-2.5 py-1.5 min-h-[44px] sm:min-h-0 rounded-md text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
                   filterCategory === tab.id
                     ? themeClasses.activeTool
                     : `${themeClasses.textMuted} ${themeClasses.activeToolHover}`
@@ -146,7 +154,7 @@ export const BundledFontsModal: React.FC<BundledFontsModalProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="フォント名・製作者で絞り込み..."
-              className={`w-full pl-8 pr-2.5 py-1.5 sm:py-1 rounded-lg border text-xs outline-none ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+              className={`w-full pl-8 pr-2.5 py-2 sm:py-1 rounded-lg border text-xs outline-none ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
             />
           </div>
         </div>
@@ -161,14 +169,14 @@ export const BundledFontsModal: React.FC<BundledFontsModalProps> = ({
               {/* Card Header */}
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 mb-2">
                 <div>
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex items-baseline gap-2 flex-wrap">
                     <h3
                       className={`text-sm sm:text-base font-bold ${themeClasses.textPrimary}`}
                       style={{ fontFamily: font.fontFamily }}
                     >
                       {font.nameJa}
                     </h3>
-                    <span className={`text-[10px] px-2 py-0.5 rounded-md font-semibold border ${themeClasses.accentBadge}`}>
+                    <span className={`text-[10.5px] font-medium ${themeClasses.textMuted}`}>
                       {font.category}
                     </span>
                   </div>
@@ -182,13 +190,13 @@ export const BundledFontsModal: React.FC<BundledFontsModalProps> = ({
                     href={font.licenseUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                    className={`inline-flex items-center gap-1 text-[11px] font-semibold hover:underline ${themeClasses.accentText}`}
                   >
                     <span>{font.license}</span>
                     <ExternalLink className="w-3 h-3" />
                   </a>
-                  <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                  <span className={`text-[10px] font-bold flex items-center gap-1 ${themeClasses.accentText}`}>
+                    <CheckCircle2 className="w-3 h-3 shrink-0" />
                     商用利用・改変フリー
                   </span>
                 </div>
@@ -227,11 +235,7 @@ export const BundledFontsModal: React.FC<BundledFontsModalProps> = ({
                   {font.description}
                 </div>
                 <div
-                  className={`mt-2 p-2 rounded-lg text-[11px] leading-relaxed border break-words ${
-                    isLight
-                      ? 'bg-amber-50/50 border-amber-200/70 text-amber-900'
-                      : 'bg-amber-950/20 border-amber-900/40 text-amber-300'
-                  }`}
+                  className={`mt-2 p-2 rounded-lg text-[11px] leading-relaxed border break-words ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
                 >
                   <span className="font-bold">ライセンス詳細:</span> {font.licenseNotes}
                 </div>
@@ -256,7 +260,7 @@ export const BundledFontsModal: React.FC<BundledFontsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className={`w-full sm:w-auto px-4 py-2 sm:py-1.5 max-sm:min-h-[40px] rounded-lg text-xs font-bold transition-colors cursor-pointer ${themeClasses.accentBtn}`}
+            className={`w-full sm:w-auto px-4 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 rounded-lg text-xs font-bold transition-colors cursor-pointer ${themeClasses.accentBtn}`}
           >
             閉じる
           </button>
