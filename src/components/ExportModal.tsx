@@ -18,6 +18,7 @@ import {
   shareOrDownloadFont,
   buildExportFontFilename,
   validateFontProject,
+  auditPreExportOutlines,
   stripInvalidPixelData,
   inferWeightClassFromStyleName,
   formatFontCompileError,
@@ -42,11 +43,8 @@ interface ExportModalProps {
   // Export settings controlled by the caller (AppModalsHost) so the values
   // survive closing and reopening the modal. When omitted, the modal keeps
   // its own internal state as before.
-  // The format is always 'otf': opentype.js writes CFF outlines with sfnt
-  // version OTTO and has no TrueType (glyf) writer, so a TTF choice would
-  // only relabel the same CFF binary.
-  format?: 'otf';
-  onFormatChange?: (format: 'otf') => void;
+  format?: 'otf' | 'ttf';
+  onFormatChange?: (format: 'otf' | 'ttf') => void;
   sizePreset?: 'raw' | 'standard_jp' | 'custom';
   onSizePresetChange?: (preset: 'raw' | 'standard_jp' | 'custom') => void;
   customScale?: number;
@@ -84,9 +82,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   balanceSideBearings: controlledBalanceSideBearings,
   onBalanceSideBearingsChange,
 }) => {
-  const [internalFormat, setInternalFormat] = useState<'otf'>('otf');
+  const [internalFormat, setInternalFormat] = useState<'otf' | 'ttf'>('otf');
   const format = controlledFormat ?? internalFormat;
-  const setFormat = (next: 'otf') => {
+  const setFormat = (next: 'otf' | 'ttf') => {
     if (onFormatChange) onFormatChange(next);
     else setInternalFormat(next);
   };
@@ -195,15 +193,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         ? 1.0
         : customScale;
 
-  // compileOptions does not use `format`: the binary is always CFF-flavored
-  // OpenType (OTTO), so there is no per-format recompile.
   const compileOptions: CompileFontOptions = useMemo(
     () => ({
       scaleFactor: effectiveScale,
       mergeOverlaps: isPixelProject ? false : mergeOverlaps,
       balanceSideBearings: isPixelProject ? false : balanceSideBearings,
+      format,
     }),
-    [effectiveScale, mergeOverlaps, balanceSideBearings, isPixelProject]
+    [effectiveScale, mergeOverlaps, balanceSideBearings, isPixelProject, format]
   );
 
   const cleanupPreviewFont = useCallback(() => {
@@ -226,6 +223,37 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       cleanupPreviewFont();
     };
   }, [cleanupPreviewFont]);
+
+  // Validate once per project change: typing preview text or moving the
+  // size slider re-renders the modal, but must not re-run the full-glyph
+  // validation on every render.
+  const baseValidation: FontValidationResult = useMemo(
+    () => validateFontProject(exportProject),
+    [exportProject]
+  );
+  const outlineAudit = useMemo(
+    () => auditPreExportOutlines(exportProject, format),
+    [exportProject, format]
+  );
+  const validation: FontValidationResult = useMemo(() => {
+    const mergedErrors = Array.from(
+      new Set([...baseValidation.errors, ...outlineAudit.blockingErrors])
+    );
+    const mergedWarnings = [
+      ...baseValidation.warnings,
+      ...(excludedPixelGlyphs.length > 0
+        ? [
+            `破損したピクセルデータを除外しました（${excludedPixelGlyphs.join('、')}）。この文字は空グリフとして書き出されます。`,
+          ]
+        : []),
+    ];
+    return {
+      ...baseValidation,
+      valid: mergedErrors.length === 0,
+      errors: mergedErrors,
+      warnings: mergedWarnings,
+    };
+  }, [baseValidation, outlineAudit.blockingErrors, excludedPixelGlyphs]);
 
   // Compile in-memory preview font for the interactive canvas simulator.
   // Debounced by 250ms (same as useTestPreviewState) so continuous edits
@@ -253,10 +281,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       const generatePreviewFont = async () => {
         let createdUrl: string | null = null;
         try {
-          const validationResult = validateFontProject(exportProject);
-          if (!validationResult.valid) {
+          if (!validation.valid) {
             throw new Error(
-              `フォントの検証に失敗しました: ${validationResult.errors.join(' / ')}`
+              `フォントの検証に失敗しました: ${validation.errors.join(' / ')}`
             );
           }
           const { blobUrl, warnings: previewWarnings } = compileFont(exportProject, compileOptions);
@@ -307,35 +334,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         previewTimerRef.current = null;
       }
     };
-  }, [isOpen, exportProject, compileOptions, cleanupPreviewFont]);
+  }, [isOpen, exportProject, compileOptions, cleanupPreviewFont, validation]);
 
-  // Validate once per project change: typing preview text or moving the
-  // size slider re-renders the modal, but must not re-run the full-glyph
-  // validation on every render. The result is identical to calling
-  // validateFontProject directly; only the timing changes.
-  const baseValidation: FontValidationResult = useMemo(
-    () => validateFontProject(exportProject),
-    [exportProject]
-  );
-  const validation: FontValidationResult = useMemo(
-    () =>
-      excludedPixelGlyphs.length > 0
-        ? {
-            ...baseValidation,
-            warnings: [
-              ...baseValidation.warnings,
-              `破損したピクセルデータを除外しました（${excludedPixelGlyphs.join('、')}）。この文字は空グリフとして書き出されます。`,
-            ],
-          }
-        : baseValidation,
-    [baseValidation, excludedPixelGlyphs]
-  );
-
-  // Validation warnings and compile warnings are shown together in
-  // the same place: both describe the font that will be written.
+  // Validation warnings, pre-export outline audit warnings, and compile warnings are shown together.
   const allWarnings: string[] = useMemo(
-    () => Array.from(new Set([...validation.warnings, ...compileWarnings])),
-    [validation, compileWarnings]
+    () => Array.from(new Set([...validation.warnings, ...outlineAudit.warnings, ...compileWarnings])),
+    [validation.warnings, outlineAudit.warnings, compileWarnings]
   );
 
   if (!isOpen) return null;
@@ -406,7 +410,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const cssSnippet = `@font-face {
   font-family: '${escapedFontFamily}';
-  src: url('${fileName}') format('opentype');
+  src: url('${fileName}') format('${format === 'ttf' ? 'truetype' : 'opentype'}');
   font-weight: ${cssFontWeight};
   font-style: ${cssFontStyle};
   font-display: swap;
@@ -449,9 +453,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       subtitle={
         <>
           <span className="sm:hidden">
-            収録文字: {glyphCount}文字 / 倍率: {Math.round(effectiveScale * 100)}%・OTF
+            収録文字: {glyphCount}文字 / 倍率: {Math.round(effectiveScale * 100)}%・{format.toUpperCase()}
           </span>
-          <span className="hidden sm:inline">OpenType (CFF) 規格準拠のフォントファイルを生成します</span>
+          <span className="hidden sm:inline">
+            {format === 'ttf'
+              ? 'TrueType (glyf/ttf) 規格準拠のフォントファイルを生成します'
+              : 'OpenType (CFF) 規格準拠のフォントファイルを生成します'}
+          </span>
         </>
       }
       theme={theme}

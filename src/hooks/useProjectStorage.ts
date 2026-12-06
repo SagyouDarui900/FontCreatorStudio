@@ -44,6 +44,53 @@ export function selectNewerStoredProject(
 const MAX_INDEXEDDB_AUTO_SAVE_RETRIES = 3;
 const INDEXEDDB_AUTO_SAVE_RETRY_DELAY_MS = 5000;
 const AUTO_SAVE_ERROR_TOAST_THROTTLE_MS = 120000;
+export const LOCAL_STORAGE_SAFE_JSON_BYTES = 3_800_000;
+
+function estimateContourArrayStorageBytes(contours?: { nodes: unknown[] }[]): number {
+  if (!contours || contours.length === 0) return 0;
+  let bytes = 16;
+  for (let i = 0; i < contours.length; i++) {
+    bytes += 64 + (contours[i]?.nodes?.length ?? 0) * 105;
+  }
+  return bytes;
+}
+
+/**
+ * Fast O(total nodes + pixels) estimate of serialized UTF-16 JSON size for a FontProject
+ * without allocating a giant JSON string on the main thread.
+ */
+export function estimateProjectStorageBytes(project: FontProject): number {
+  let bytes = 2048;
+  if (project.kerning) {
+    bytes += Object.keys(project.kerning).length * 32;
+  }
+  const glyphs = project.glyphs;
+  for (const key in glyphs) {
+    if (!Object.prototype.hasOwnProperty.call(glyphs, key)) continue;
+    const g = glyphs[key as unknown as number];
+    if (!g) continue;
+    bytes += 180;
+    bytes += estimateContourArrayStorageBytes(g.contours);
+    bytes += estimateContourArrayStorageBytes(g.vectorContoursBackup);
+    if (g.pixelData?.data) {
+      bytes += 128 + g.pixelData.data.length * 2.2;
+    }
+  }
+  if (project.ivsVariants) {
+    for (const ivsKey in project.ivsVariants) {
+      if (!Object.prototype.hasOwnProperty.call(project.ivsVariants, ivsKey)) continue;
+      const variant = project.ivsVariants[ivsKey];
+      if (!variant?.glyph) continue;
+      bytes += 220;
+      bytes += estimateContourArrayStorageBytes(variant.glyph.contours);
+      bytes += estimateContourArrayStorageBytes(variant.glyph.vectorContoursBackup);
+      if (variant.glyph.pixelData?.data) {
+        bytes += 128 + variant.glyph.pixelData.data.length * 2.2;
+      }
+    }
+  }
+  return Math.ceil(bytes);
+}
 
 interface UseProjectStorageOptions {
   onShowToast: (message: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
@@ -107,6 +154,29 @@ export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
     indexedDbSaved: boolean;
   } | null>(null);
   const lastUnloadSavedProjectRef = useRef<FontProject | null>(null);
+  const lastLocalStorageQuotaBypassRef = useRef<{
+    projectId: string;
+    estimatedBytes: number;
+  } | null>(null);
+
+  const shouldSkipLocalStorageMirror = useCallback((targetProject: FontProject) => {
+    const estimatedBytes = estimateProjectStorageBytes(targetProject);
+    if (estimatedBytes > LOCAL_STORAGE_SAFE_JSON_BYTES) {
+      return { skip: true as const, reason: 'oversized' as const, estimatedBytes };
+    }
+    const prevBypass = lastLocalStorageQuotaBypassRef.current;
+    if (
+      prevBypass &&
+      prevBypass.projectId === targetProject.id &&
+      estimatedBytes >= prevBypass.estimatedBytes * 0.9
+    ) {
+      return { skip: true as const, reason: 'quota' as const, estimatedBytes };
+    }
+    if (prevBypass && (prevBypass.projectId !== targetProject.id || estimatedBytes < prevBypass.estimatedBytes * 0.9)) {
+      lastLocalStorageQuotaBypassRef.current = null;
+    }
+    return { skip: false as const, reason: null, estimatedBytes };
+  }, []);
 
   const saveProjectToIndexedDbWhenIdle = useCallback((nextProject: FontProject): Promise<boolean> => {
     if (!isHydratedRef.current) return Promise.resolve(false);
@@ -443,17 +513,47 @@ export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
       void (async () => {
         if (!isHydratedRef.current || restoreFailedRef.current) return;
 
+        const targetProject = projectRef.current;
+
         // 1. Write to IndexedDB (Primary Source of Truth, no 5MB quota constraint).
         // Wait for the result before reporting anything about the save (1-6).
-        const indexedDbSaved = await saveProjectToIndexedDbWhenIdle(projectRef.current);
+        const indexedDbSaved = await saveProjectToIndexedDbWhenIdle(targetProject);
 
-        // 2. Best-effort mirror to LocalStorage (may fail gracefully on quota exceeded)
+        // 2. Best-effort mirror to LocalStorage (skip synchronous JSON.stringify when oversized)
+        const mirrorCheck = shouldSkipLocalStorageMirror(targetProject);
+        if (mirrorCheck.skip) {
+          if (indexedDbSaved) {
+            setLastAutoSaveTimestamp(Date.now());
+          }
+          if (Date.now() - lastQuotaWarningRef.current > AUTO_SAVE_ERROR_TOAST_THROTTLE_MS) {
+            lastQuotaWarningRef.current = Date.now();
+            if (indexedDbSaved) {
+              onShowToastRef.current(
+                'プロジェクトが大容量のためIndexedDBに完全保存されています（LocalStorage上限回避中）。',
+                'info'
+              );
+            } else {
+              onShowToastRef.current(
+                'プロジェクトが大容量のためLocalStorage上限を超過しました。IndexedDBへの保存が確認できていません。編集内容は保持されています。',
+                'error'
+              );
+            }
+          }
+          return;
+        }
+
         try {
-          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(projectRef.current));
+          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(targetProject));
           setLastAutoSaveTimestamp(Date.now());
         } catch (e: unknown) {
           const isQuota = isQuotaExceededError(e);
-          if (isQuota && Date.now() - lastQuotaWarningRef.current > 120000) {
+          if (isQuota) {
+            lastLocalStorageQuotaBypassRef.current = {
+              projectId: targetProject.id,
+              estimatedBytes: mirrorCheck.estimatedBytes,
+            };
+          }
+          if (isQuota && Date.now() - lastQuotaWarningRef.current > AUTO_SAVE_ERROR_TOAST_THROTTLE_MS) {
             lastQuotaWarningRef.current = Date.now();
             if (indexedDbSaved) {
               onShowToastRef.current(
@@ -482,7 +582,7 @@ export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
         clearTimeout(autoSaveTimerRef.current);
       }
     };
-  }, [isStorageLoading, project, saveProjectToIndexedDbWhenIdle]);
+  }, [isStorageLoading, project, saveProjectToIndexedDbWhenIdle, shouldSkipLocalStorageMirror]);
 
   // Persist the recovery copy before leaving (guarded against saving pre-hydration)
   useEffect(() => {
@@ -503,16 +603,24 @@ export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
         return;
       }
       lastUnloadSavedProjectRef.current = currentProject;
-      try {
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(currentProject));
-        setLastAutoSaveTimestamp(Date.now());
-      } catch (error) {
-        console.warn('Final localStorage project save failed:', error);
+      const mirrorCheck = shouldSkipLocalStorageMirror(currentProject);
+      if (!mirrorCheck.skip) {
+        try {
+          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(currentProject));
+          setLastAutoSaveTimestamp(Date.now());
+        } catch (error) {
+          if (isQuotaExceededError(error)) {
+            lastLocalStorageQuotaBypassRef.current = {
+              projectId: currentProject.id,
+              estimatedBytes: mirrorCheck.estimatedBytes,
+            };
+          }
+          console.warn('Final localStorage project save failed:', error);
+        }
       }
       // Best-effort IndexedDB save of the latest edits before the page closes.
       // IndexedDB writes are asynchronous and may not complete before unload;
-      // the synchronous LocalStorage write above is the copy that is
-      // guaranteed to be attempted here.
+      // the synchronous LocalStorage write above is attempted only when within quota.
       void saveProjectToIndexedDbWhenIdleRef.current(currentProject);
     };
 
@@ -529,22 +637,34 @@ export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
         // (8-12). beforeunload/pagehide cannot display a failure, so this is the
         // place where a last-moment save failure is reported.
         void (async () => {
+          const mirrorCheck = shouldSkipLocalStorageMirror(snapshot);
           let localSaved = false;
-          try {
-            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(snapshot));
-            setLastAutoSaveTimestamp(Date.now());
-            localSaved = true;
-          } catch (error) {
-            console.warn('Visibility-change project save failed:', error);
+          if (!mirrorCheck.skip) {
+            try {
+              localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(snapshot));
+              setLastAutoSaveTimestamp(Date.now());
+              localSaved = true;
+            } catch (error) {
+              if (isQuotaExceededError(error)) {
+                lastLocalStorageQuotaBypassRef.current = {
+                  projectId: snapshot.id,
+                  estimatedBytes: mirrorCheck.estimatedBytes,
+                };
+              }
+              console.warn('Visibility-change project save failed:', error);
+            }
           }
           const indexedDbSaved = await saveProjectToIndexedDbWhenIdle(snapshot);
+          if (mirrorCheck.skip && indexedDbSaved) {
+            setLastAutoSaveTimestamp(Date.now());
+          }
           lastHiddenSaveRef.current = {
             project: snapshot,
             updatedAt: snapshot.updatedAt,
-            localSaved,
+            localSaved: localSaved || mirrorCheck.skip,
             indexedDbSaved,
           };
-          if (!localSaved) {
+          if (!localSaved && !mirrorCheck.skip) {
             if (indexedDbSaved) {
               onShowToastRef.current(
                 '終了直前のLocalStorageへの保存に失敗しましたが、IndexedDBに保存しました。',
@@ -556,6 +676,11 @@ export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
                 'error'
               );
             }
+          } else if (mirrorCheck.skip && !indexedDbSaved) {
+            onShowToastRef.current(
+              '終了直前の保存に失敗しました。IndexedDBへの保存が確認できていません。編集内容は保持されています。',
+              'error'
+            );
           }
         })();
       }
@@ -569,7 +694,7 @@ export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
       window.removeEventListener('pagehide', persistBeforeLeave);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [saveProjectToIndexedDbWhenIdle]);
+  }, [saveProjectToIndexedDbWhenIdle, shouldSkipLocalStorageMirror]);
 
   return {
     project,

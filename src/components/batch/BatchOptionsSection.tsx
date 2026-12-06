@@ -2,6 +2,7 @@ import React from 'react';
 import {
   AlignHorizontal,
   AlignVertical,
+  BatchScaleMode,
   SizePreset,
   TargetScope,
   isSizePreset,
@@ -18,6 +19,8 @@ export interface BatchOptionsSectionProps {
   setScope?: (scope: TargetScope) => void;
   targetGlyphsCount?: number;
   previewChar?: string;
+  scaleMode?: BatchScaleMode;
+  setScaleMode?: (mode: BatchScaleMode) => void;
   sizePreset: SizePreset;
   setSizePreset: (preset: SizePreset) => void;
   handlePresetChange: (preset: SizePreset) => void;
@@ -25,6 +28,20 @@ export interface BatchOptionsSectionProps {
   setTargetWidth: (w: number) => void;
   targetHeight: number;
   setTargetHeight: (h: number) => void;
+  scalePercentX?: number;
+  setScalePercentX?: (v: number) => void;
+  scalePercentY?: number;
+  setScalePercentY?: (v: number) => void;
+  lockScaleAspect?: boolean;
+  setLockScaleAspect?: (v: boolean) => void;
+  offsetX?: number;
+  setOffsetX?: (v: number) => void;
+  offsetY?: number;
+  setOffsetY?: (v: number) => void;
+  rotateDeg?: number;
+  setRotateDeg?: (v: number) => void;
+  slantDeg?: number;
+  setSlantDeg?: (v: number) => void;
   weightDelta: number;
   setWeightDelta: (d: number) => void;
   alignH: AlignHorizontal;
@@ -56,6 +73,8 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
   setScope,
   targetGlyphsCount = 0,
   previewChar = 'あ',
+  scaleMode = 'fitBox',
+  setScaleMode,
   sizePreset,
   setSizePreset,
   handlePresetChange,
@@ -63,6 +82,20 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
   setTargetWidth,
   targetHeight,
   setTargetHeight,
+  scalePercentX = 100,
+  setScalePercentX,
+  scalePercentY = 100,
+  setScalePercentY,
+  lockScaleAspect = true,
+  setLockScaleAspect,
+  offsetX = 0,
+  setOffsetX,
+  offsetY = 0,
+  setOffsetY,
+  rotateDeg = 0,
+  setRotateDeg,
+  slantDeg = 0,
+  setSlantDeg,
   weightDelta,
   setWeightDelta,
   alignH,
@@ -86,6 +119,20 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
   pixelGlyphCount = 0,
 }) => {
   const themeClasses = propThemeClasses || getThemeClasses(isLight ? 'light' : 'dark');
+  const maxOffsetAbs = Math.max(250, Math.round(unitsPerEm * 0.5));
+  const offsetStep = Math.max(1, Math.round(unitsPerEm / 200));
+  const handleScalePercentXChange = (nextX: number) => {
+    setScalePercentX?.(nextX);
+    if (lockScaleAspect) {
+      setScalePercentY?.(nextX);
+    }
+  };
+  const handleScalePercentYChange = (nextY: number) => {
+    setScalePercentY?.(nextY);
+    if (lockScaleAspect) {
+      setScalePercentX?.(nextY);
+    }
+  };
   const [advanceInput, setAdvanceInput] = React.useState<string>(() => String(advanceWidth));
 
   React.useEffect(() => {
@@ -171,9 +218,9 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
         </ModalSection>
       )}
 
-      {/* 2. Size & Bounding Frame Presets */}
+      {/* 2. Size & Bounding Frame Presets or Relative Scaling */}
       <ModalSection
-        title="字面枠サイズ設定"
+        title="字面枠サイズ・拡大縮小設定"
         step={2}
         themeClasses={themeClasses}
         badge={
@@ -183,101 +230,202 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
         }
       >
         <div className="space-y-2.5">
-          {/* Preset Pills */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-            {PRESET_ITEMS.map((p) => {
-              const isSelected = sizePreset === p.id;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => {
-                    if (isSizePreset(p.id)) {
-                      handlePresetChange(p.id);
-                    }
-                  }}
-                  className={`p-1.5 rounded-xl border text-center flex flex-col items-center justify-center transition-colors cursor-pointer last:max-sm:col-span-2 ${
-                    isSelected
-                      ? themeClasses.activeTool
-                      : `${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
-                  }`}
-                >
-                  <div className="text-xs font-bold truncate w-full">{p.label}</div>
-                  <div className="text-[10px] font-mono tabular-nums opacity-80">{p.size}</div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Width & Height Sliders */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div className={`p-2 rounded-xl border ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
-              <SliderRow
-                label="目標幅 (Width)"
-                value={targetWidth}
-                min={minBoxSize}
-                max={maxBoxSize}
-                step={sizeStep}
-                unit="px"
-                showNumberInput
-                onChange={(v) => {
-                  setTargetWidth(v);
-                  setSizePreset('custom');
-                }}
-                themeClasses={themeClasses}
-              />
+          {setScaleMode && (
+            <div className={`grid grid-cols-2 gap-1.5 p-1 rounded-xl border ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+              <button
+                type="button"
+                onClick={() => setScaleMode('fitBox')}
+                className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  scaleMode === 'fitBox'
+                    ? themeClasses.activeTool
+                    : `${themeClasses.textMuted} hover:opacity-85`
+                }`}
+              >
+                字面枠に揃える (px指定)
+              </button>
+              <button
+                type="button"
+                onClick={() => setScaleMode('scalePercentage')}
+                className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  scaleMode === 'scalePercentage'
+                    ? themeClasses.activeTool
+                    : `${themeClasses.textMuted} hover:opacity-85`
+                }`}
+              >
+                元の形から相対変倍 (%)
+              </button>
             </div>
-
-            <div className={`p-2 rounded-xl border ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
-              <SliderRow
-                label="目標高さ (Height)"
-                value={targetHeight}
-                min={minBoxSize}
-                max={maxBoxSize}
-                step={sizeStep}
-                unit="px"
-                showNumberInput
-                onChange={(v) => {
-                  setTargetHeight(v);
-                  setSizePreset('custom');
-                }}
-                themeClasses={themeClasses}
-              />
-            </div>
-          </div>
-
-          {setProtectSmallKanaOrNarrow && (
-            <label className={`p-2 rounded-xl border flex items-center justify-between gap-2 text-xs cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
-              <div className="min-w-0">
-                <span className="font-semibold block">小書き・細幅文字・約物の自動拡大を防止</span>
-                <span className={`text-[10px] block jp-wrap ${themeClasses.textMuted}`}>
-                  「っ・ゃ・い・l・1・。・、」等の小さな文字・細幅文字が全角サイズへ拡大されるのを防ぎます
-                </span>
-              </div>
-              <input
-                type="checkbox"
-                checked={protectSmallKanaOrNarrow}
-                onChange={(e) => setProtectSmallKanaOrNarrow(e.target.checked)}
-                className="rounded accent-emerald-600 w-4 h-4 shrink-0"
-              />
-            </label>
           )}
 
-          {setProportionalProtect && (
-            <label className={`p-2 rounded-xl border flex items-center justify-between gap-2 text-xs cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
-              <div className="min-w-0">
-                <span className="font-semibold block">プロポーショナル保護モード（高さ基準維持）</span>
-                <span className={`text-[10px] block jp-wrap ${themeClasses.textMuted}`}>
-                  縦高さを基準に自然な横幅比を保ち、極端に小さい文字・記号の拡大を抑えます
-                </span>
+          {scaleMode === 'scalePercentage' ? (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1">
+                  {[80, 90, 100, 110, 120].map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => {
+                        setScalePercentX?.(pct);
+                        setScalePercentY?.(pct);
+                      }}
+                      className={`px-2 py-1 rounded-lg border text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+                        scalePercentX === pct && scalePercentY === pct
+                          ? themeClasses.activeTool
+                          : `${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
+                      }`}
+                    >
+                      {pct}%
+                    </button>
+                  ))}
+                </div>
+                {setLockScaleAspect && (
+                  <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={lockScaleAspect}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setLockScaleAspect(checked);
+                        if (checked) {
+                          setScalePercentY?.(scalePercentX);
+                        }
+                      }}
+                      className="rounded accent-emerald-600 w-4 h-4"
+                    />
+                    <span>縦横比を固定</span>
+                  </label>
+                )}
               </div>
-              <input
-                type="checkbox"
-                checked={proportionalProtect}
-                onChange={(e) => setProportionalProtect(e.target.checked)}
-                className="rounded accent-emerald-600 w-4 h-4 shrink-0"
-              />
-            </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className={`p-2 rounded-xl border ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                  <SliderRow
+                    label="横倍率 (Scale X)"
+                    value={scalePercentX}
+                    min={25}
+                    max={200}
+                    step={1}
+                    unit="%"
+                    showNumberInput
+                    onChange={handleScalePercentXChange}
+                    themeClasses={themeClasses}
+                  />
+                </div>
+                <div className={`p-2 rounded-xl border ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                  <SliderRow
+                    label="縦倍率 (Scale Y)"
+                    value={scalePercentY}
+                    min={25}
+                    max={200}
+                    step={1}
+                    unit="%"
+                    showNumberInput
+                    onChange={handleScalePercentYChange}
+                    themeClasses={themeClasses}
+                  />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Preset Pills */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                {PRESET_ITEMS.map((p) => {
+                  const isSelected = sizePreset === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        if (isSizePreset(p.id)) {
+                          handlePresetChange(p.id);
+                        }
+                      }}
+                      className={`p-1.5 rounded-xl border text-center flex flex-col items-center justify-center transition-colors cursor-pointer last:max-sm:col-span-2 ${
+                        isSelected
+                          ? themeClasses.activeTool
+                          : `${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
+                      }`}
+                    >
+                      <div className="text-xs font-bold truncate w-full">{p.label}</div>
+                      <div className="text-[10px] font-mono tabular-nums opacity-80">{p.size}</div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Width & Height Sliders */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className={`p-2 rounded-xl border ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                  <SliderRow
+                    label="目標幅 (Width)"
+                    value={targetWidth}
+                    min={minBoxSize}
+                    max={maxBoxSize}
+                    step={sizeStep}
+                    unit="px"
+                    showNumberInput
+                    onChange={(v) => {
+                      setTargetWidth(v);
+                      setSizePreset('custom');
+                    }}
+                    themeClasses={themeClasses}
+                  />
+                </div>
+
+                <div className={`p-2 rounded-xl border ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                  <SliderRow
+                    label="目標高さ (Height)"
+                    value={targetHeight}
+                    min={minBoxSize}
+                    max={maxBoxSize}
+                    step={sizeStep}
+                    unit="px"
+                    showNumberInput
+                    onChange={(v) => {
+                      setTargetHeight(v);
+                      setSizePreset('custom');
+                    }}
+                    themeClasses={themeClasses}
+                  />
+                </div>
+              </div>
+
+              {setProtectSmallKanaOrNarrow && (
+                <label className={`p-2 rounded-xl border flex items-center justify-between gap-2 text-xs cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                  <div className="min-w-0">
+                    <span className="font-semibold block">小書き・細幅文字・約物の自動拡大を防止</span>
+                    <span className={`text-[10px] block jp-wrap ${themeClasses.textMuted}`}>
+                      「っ・ゃ・い・l・1・。・、」等の小さな文字・細幅文字が全角サイズへ拡大されるのを防ぎます
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={protectSmallKanaOrNarrow}
+                    onChange={(e) => setProtectSmallKanaOrNarrow(e.target.checked)}
+                    className="rounded accent-emerald-600 w-4 h-4 shrink-0"
+                  />
+                </label>
+              )}
+
+              {setProportionalProtect && (
+                <label className={`p-2 rounded-xl border flex items-center justify-between gap-2 text-xs cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                  <div className="min-w-0">
+                    <span className="font-semibold block">プロポーショナル保護モード（高さ基準維持）</span>
+                    <span className={`text-[10px] block jp-wrap ${themeClasses.textMuted}`}>
+                      縦高さを基準に自然な横幅比を保ち、極端に小さい文字・記号の拡大を抑えます
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={proportionalProtect}
+                    onChange={(e) => setProportionalProtect(e.target.checked)}
+                    className="rounded accent-emerald-600 w-4 h-4 shrink-0"
+                  />
+                </label>
+              )}
+            </>
           )}
         </div>
       </ModalSection>
@@ -321,9 +469,9 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
         </div>
       </ModalSection>
 
-      {/* 4. Alignment & Advance Width */}
+      {/* 4. Alignment, Geometric Transforms & Advance Width */}
       <ModalSection
-        title="位置揃え & 送り幅 (Advance Width)"
+        title="位置揃え・一括移動/回転/斜体・送り幅"
         step={4}
         themeClasses={themeClasses}
       >
@@ -402,6 +550,83 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
               </div>
             </div>
           </div>
+
+          {/* Geometric Offset / Rotate / Slant */}
+          {(setOffsetX || setOffsetY || setRotateDeg || setSlantDeg) && (
+            <div className={`p-2.5 rounded-xl border space-y-2 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold">一括移動・回転・斜体 (幾何変形)</span>
+                {(offsetX !== 0 || offsetY !== 0 || rotateDeg !== 0 || slantDeg !== 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOffsetX?.(0);
+                      setOffsetY?.(0);
+                      setRotateDeg?.(0);
+                      setSlantDeg?.(0);
+                    }}
+                    className={`text-[10px] font-semibold hover:underline cursor-pointer ${themeClasses.accentText}`}
+                  >
+                    変形をリセット
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {setOffsetX && (
+                  <SliderRow
+                    label="水平移動 (X: -左/+右)"
+                    value={offsetX}
+                    min={-maxOffsetAbs}
+                    max={maxOffsetAbs}
+                    step={offsetStep}
+                    unit="px"
+                    showNumberInput
+                    onChange={setOffsetX}
+                    themeClasses={themeClasses}
+                  />
+                )}
+                {setOffsetY && (
+                  <SliderRow
+                    label="垂直移動 (Y: -上/+下)"
+                    value={offsetY}
+                    min={-maxOffsetAbs}
+                    max={maxOffsetAbs}
+                    step={offsetStep}
+                    unit="px"
+                    showNumberInput
+                    onChange={setOffsetY}
+                    themeClasses={themeClasses}
+                  />
+                )}
+                {setRotateDeg && (
+                  <SliderRow
+                    label="回転角度"
+                    value={rotateDeg}
+                    min={-180}
+                    max={180}
+                    step={1}
+                    unit="°"
+                    showNumberInput
+                    onChange={setRotateDeg}
+                    themeClasses={themeClasses}
+                  />
+                )}
+                {setSlantDeg && (
+                  <SliderRow
+                    label="斜体傾斜 (Slant)"
+                    value={slantDeg}
+                    min={-30}
+                    max={30}
+                    step={1}
+                    unit="°"
+                    showNumberInput
+                    onChange={setSlantDeg}
+                    themeClasses={themeClasses}
+                  />
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Advance Width Checkbox & Input */}
           <div className={`p-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>

@@ -130,11 +130,22 @@ export function buildKernTableBytes(pairs: KernPair[], onWarning?: KernWarningHa
  * the GPOS / vmtx / vhea injection: opentype.js 2.0.0 never writes any
  * of those tables, so they have to be added after serialization.
  */
+export interface InjectSfntTablesOptions {
+  sfntVersion?: number;
+  removeTags?: string[];
+}
+
 export function injectSfntTables(
   buffer: ArrayBuffer,
-  replacements: SfntTableEntry[]
+  replacements: SfntTableEntry[],
+  options?: InjectSfntTablesOptions
 ): ArrayBuffer {
-  if (replacements.length === 0) {
+  const removeTags = new Set(options?.removeTags || []);
+  if (
+    replacements.length === 0 &&
+    removeTags.size === 0 &&
+    options?.sfntVersion === undefined
+  ) {
     return buffer;
   }
   const replaceTags = new Set(replacements.map((t) => t.tag));
@@ -145,7 +156,7 @@ export function injectSfntTables(
     throw new Error('Invalid SFNT buffer: shorter than header');
   }
 
-  const sfntVersion = srcView.getUint32(0, false);
+  const sfntVersion = options?.sfntVersion ?? srcView.getUint32(0, false);
   const numTables = srcView.getUint16(4, false);
   if (srcBytes.length < SFNT_HEADER_SIZE + numTables * TABLE_RECORD_SIZE) {
     throw new Error('Invalid SFNT buffer: truncated table directory');
@@ -165,7 +176,7 @@ export function injectSfntTables(
     if (offset + length > srcBytes.length) {
       throw new Error(`Invalid SFNT table "${tag}": exceeds buffer length`);
     }
-    if (replaceTags.has(tag)) continue;
+    if (replaceTags.has(tag) || removeTags.has(tag)) continue;
 
     const copy = new Uint8Array(length);
     copy.set(srcBytes.subarray(offset, offset + length));
@@ -180,7 +191,18 @@ export function injectSfntTables(
   }
 
   for (const replacement of replacements) {
-    tables.push({ tag: replacement.tag, data: replacement.data });
+    if (removeTags.has(replacement.tag)) continue;
+    let data = replacement.data;
+    if (replacement.tag === 'head' && data.length >= HEAD_CHECKSUM_ADJUSTMENT_OFFSET + 4) {
+      const copy = new Uint8Array(data.length);
+      copy.set(data);
+      copy[HEAD_CHECKSUM_ADJUSTMENT_OFFSET] = 0;
+      copy[HEAD_CHECKSUM_ADJUSTMENT_OFFSET + 1] = 0;
+      copy[HEAD_CHECKSUM_ADJUSTMENT_OFFSET + 2] = 0;
+      copy[HEAD_CHECKSUM_ADJUSTMENT_OFFSET + 3] = 0;
+      data = copy;
+    }
+    tables.push({ tag: replacement.tag, data });
   }
   tables.sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
 

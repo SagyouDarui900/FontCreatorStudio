@@ -1081,6 +1081,12 @@ export interface GlyphNormalizeConfig {
   targetHeight?: number; // e.g. 800 for kana, 860 for kanji, 700 for latin cap
   mode: 'fitBox' | 'scalePercentage' | 'centerOnly';
   scaleFactor?: number; // 0.5 to 2.0
+  scaleFactorX?: number; // explicit X scale factor
+  scaleFactorY?: number; // explicit Y scale factor
+  offsetX?: number; // explicit horizontal offset (in project UPM coords)
+  offsetY?: number; // explicit vertical offset (+ downward in canvas coords)
+  rotateDeg?: number; // rotation around glyph center in degrees
+  slantDeg?: number; // oblique slant angle in degrees
   alignHorizontal: 'center' | 'keep' | 'left';
   alignVertical: 'center' | 'baseline' | 'keep';
   targetCenterX?: number; // default 500
@@ -1156,44 +1162,87 @@ export function normalizeGlyph(
     scaleX = scale;
     scaleY = scale;
   } else if (config.mode === 'scalePercentage') {
-    const s = config.scaleFactor || 1.0;
-    scaleX = s;
-    scaleY = s;
+    const rawX = config.scaleFactorX ?? config.scaleFactor ?? 1.0;
+    const rawY = config.scaleFactorY ?? config.scaleFactor ?? 1.0;
+    scaleX = Number.isFinite(rawX) && rawX > 0 ? Math.max(0.05, Math.min(5.0, rawX)) : 1.0;
+    scaleY = Number.isFinite(rawY) && rawY > 0 ? Math.max(0.05, Math.min(5.0, rawY)) : 1.0;
   }
 
-  // Calculate new bounding box after scaling
-  const newHeight = bbox.height * scaleY;
+  const rotateDeg = Number.isFinite(config.rotateDeg) ? config.rotateDeg! : 0;
+  const slantDeg = Number.isFinite(config.slantDeg) ? config.slantDeg! : 0;
+  const offsetX = Number.isFinite(config.offsetX) ? config.offsetX! : 0;
+  const offsetY = Number.isFinite(config.offsetY) ? config.offsetY! : 0;
+  const hasLinearExtra = Math.abs(rotateDeg) > 1e-4 || Math.abs(slantDeg) > 1e-4;
 
-  // Compute offset
   const targetCX = config.targetCenterX ?? 500;
   const targetCY = config.targetCenterY ?? 500;
   const baselineY = config.targetBaselineY ?? 800;
-
-  let finalCX = bbox.centerX;
-  let finalCY = bbox.centerY;
-
-  if (config.alignHorizontal === 'center') {
-    finalCX = targetCX;
-  }
-
   const preservePunctY = Boolean(
     isProtected && config.unicode !== undefined && PUNCTUATION_KEEP_Y_UNICODES.has(config.unicode)
   );
 
-  if (config.alignVertical === 'center' && !preservePunctY) {
-    finalCY = targetCY;
-  } else if (config.alignVertical === 'baseline') {
-    // align bottom to baseline
-    finalCY = baselineY - newHeight / 2;
+  let transformed: PathContour[];
+
+  if (!hasLinearExtra) {
+    const newHeight = bbox.height * scaleY;
+    let finalCX = bbox.centerX;
+    let finalCY = bbox.centerY;
+
+    if (config.alignHorizontal === 'center') {
+      finalCX = targetCX;
+    }
+
+    if (config.alignVertical === 'center' && !preservePunctY) {
+      finalCY = targetCY;
+    } else if (config.alignVertical === 'baseline') {
+      finalCY = baselineY - newHeight / 2;
+    }
+
+    const dx = finalCX - bbox.centerX * scaleX + offsetX;
+    const dy = finalCY - bbox.centerY * scaleY + offsetY;
+
+    transformed = transformContours(contours, (p) => ({
+      x: Math.round(p.x * scaleX + dx),
+      y: Math.round(p.y * scaleY + dy),
+    }));
+  } else {
+    const cx = bbox.centerX;
+    const cy = bbox.centerY;
+    const tanSlant = Math.tan((slantDeg * Math.PI) / 180);
+    const radRot = (rotateDeg * Math.PI) / 180;
+    const cosRot = Math.cos(radRot);
+    const sinRot = Math.sin(radRot);
+
+    const linearTransformed = transformContours(contours, (p) => {
+      const sx = (p.x - cx) * scaleX;
+      const sy = (p.y - cy) * scaleY;
+      const shearedX = sx + sy * tanSlant;
+      const rx = shearedX * cosRot - sy * sinRot;
+      const ry = shearedX * sinRot + sy * cosRot;
+      return { x: cx + rx, y: cy + ry };
+    });
+
+    const postBbox = getContoursBoundingBox(linearTransformed);
+    let finalCX = postBbox.centerX;
+    let finalCY = postBbox.centerY;
+
+    if (config.alignHorizontal === 'center') {
+      finalCX = targetCX;
+    }
+    if (config.alignVertical === 'center' && !preservePunctY) {
+      finalCY = targetCY;
+    } else if (config.alignVertical === 'baseline') {
+      finalCY = baselineY - postBbox.height / 2;
+    }
+
+    const dx = finalCX - postBbox.centerX + offsetX;
+    const dy = finalCY - postBbox.centerY + offsetY;
+
+    transformed = transformContours(linearTransformed, (p) => ({
+      x: Math.round(p.x + dx),
+      y: Math.round(p.y + dy),
+    }));
   }
-
-  const dx = finalCX - bbox.centerX * scaleX;
-  const dy = finalCY - bbox.centerY * scaleY;
-
-  let transformed = transformContours(contours, (p) => ({
-    x: Math.round(p.x * scaleX + dx),
-    y: Math.round(p.y * scaleY + dy),
-  }));
 
   // Stroke weight adjustment (bolding or slimming)
   if (config.weightDelta && config.weightDelta !== 0) {

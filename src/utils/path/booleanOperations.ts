@@ -138,14 +138,22 @@ export function findContourIntersections(contours: PathContour[]): Point[] {
     segCountByContour[cIdx] = count;
   });
 
+  allSegments.sort((a, b) => a.minX - b.minX);
   const segCount = allSegments.length;
-  const maxSegsToCheck = 300;
-  const step = segCount > maxSegsToCheck ? Math.ceil(segCount / maxSegsToCheck) : 1;
 
-  for (let i = 0; i < segCount; i += step) {
+  for (let i = 0; i < segCount; i++) {
     const s1 = allSegments[i];
-    for (let j = i + step; j < segCount; j += step) {
+    const xLimit = s1.maxX + 0.01;
+    for (let j = i + 1; j < segCount; j++) {
       const s2 = allSegments[j];
+
+      // Prune by X: no subsequent segment can overlap in X
+      if (s2.minX > xLimit) break;
+
+      // Fast Y AABB bounding box overlap rejection
+      if (s1.maxY < s2.minY - 0.01 || s1.minY > s2.maxY + 0.01) {
+        continue;
+      }
 
       // 同一輪郭で隣接するセグメントは端点を共有するため除外（閉じた輪郭の先頭・末尾を含む）
       if (s1.contourIdx === s2.contourIdx) {
@@ -154,16 +162,6 @@ export function findContourIntersections(contours: PathContour[]): Point[] {
         if (diff <= 1 || (isClosedByContour[s1.contourIdx] && count > 2 && diff >= count - 1)) {
           continue;
         }
-      }
-
-      // Fast AABB bounding box overlap rejection
-      if (
-        s1.maxX < s2.minX ||
-        s1.minX > s2.maxX ||
-        s1.maxY < s2.minY ||
-        s1.minY > s2.maxY
-      ) {
-        continue;
       }
 
       const pt = getLineSegmentIntersection(s1.p1, s1.p2, s2.p1, s2.p2);

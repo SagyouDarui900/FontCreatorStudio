@@ -33,6 +33,7 @@ import {
   spliceCmapWithFormat14,
   type CmapFormat14Mapping,
 } from './cmapTable';
+import { convertOtfBufferToTtf } from './ttfWriter';
 import type { PaltGlyphMetric, VpalGlyphMetric } from '../../types';
 
 /**
@@ -99,6 +100,12 @@ export interface CompileFontOptions {
    * Default: false
    */
   skipBlobUrl?: boolean;
+  /**
+   * Target font binary format.
+   * - 'otf': OpenType with CFF outlines (default)
+   * - 'ttf': TrueType with quadratic glyf/loca outlines
+   */
+  format?: 'otf' | 'ttf';
 }
 
 /**
@@ -2131,10 +2138,21 @@ export function compileFont(
     }
   }
 
-  // Self-Validation: Verify binary OpenType (CFF outlines, sfnt version
-  // OTTO) can be parsed cleanly by OpenType parser. opentype.js has no
-  // TrueType (glyf) writer, so the compiled binary is always CFF-flavored
-  // OpenType regardless of the requested filename extension.
+  const targetFormat: 'otf' | 'ttf' = options?.format === 'ttf' ? 'ttf' : 'otf';
+  if (targetFormat === 'ttf') {
+    try {
+      const ttfResult = convertOtfBufferToTtf(buffer, glyphsList);
+      buffer = ttfResult.buffer;
+      if (ttfResult.warnings.length > 0) {
+        compileWarnings.push(...ttfResult.warnings);
+      }
+    } catch (ttfErr: unknown) {
+      throw new Error(formatFontCompileError(ttfErr));
+    }
+  }
+
+  // Self-Validation: Verify the compiled binary (OTF/CFF or TTF/glyf)
+  // can be parsed cleanly by the OpenType parser.
   try {
     opentype.parse(buffer);
   } catch (parseErr: unknown) {
@@ -2145,7 +2163,8 @@ export function compileFont(
 
   let blobUrl = '';
   if (!options?.skipBlobUrl) {
-    const blob = new Blob([buffer], { type: 'font/otf' });
+    const mimeType = targetFormat === 'ttf' ? 'font/ttf' : 'font/otf';
+    const blob = new Blob([buffer], { type: mimeType });
     blobUrl = URL.createObjectURL(blob);
   }
 

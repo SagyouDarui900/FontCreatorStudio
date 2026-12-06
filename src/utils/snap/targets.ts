@@ -193,32 +193,35 @@ export function getHorizontalSnapTargets(
     }
   }
 
-  // 8. Bounding boxes & nodes of other contours
+  // 8. Bounding boxes & nodes of other contours (deduplicated by exact quantized position)
+  const seenContourPositions = new Map<number, number>();
+  for (let i = 0; i < targets.length; i++) {
+    const q = Math.round(targets[i].position * 100);
+    const prev = seenContourPositions.get(q);
+    if (prev === undefined || targets[i].priority > prev) {
+      seenContourPositions.set(q, targets[i].priority);
+    }
+  }
+  const pushContourTarget = (position: number, name: string, priority: number) => {
+    const q = Math.round(position * 100);
+    const prev = seenContourPositions.get(q);
+    if (prev !== undefined && prev >= priority) return;
+    seenContourPositions.set(q, priority);
+    targets.push({
+      position,
+      name,
+      type: 'contour',
+      color: '#d946ef',
+      priority,
+    });
+  };
   for (let i = 0; i < otherContours.length; i++) {
     const contour = otherContours[i];
     const bbox = getCachedBBox(contour, bboxCache);
     if (bbox.width > 0 || bbox.height > 0) {
-      targets.push({
-        position: bbox.minY,
-        name: `他パーツ上端 (Y: ${Math.round(bbox.minY)})`,
-        type: 'contour',
-        color: '#d946ef',
-        priority: 4,
-      });
-      targets.push({
-        position: bbox.centerY,
-        name: `他パーツ中央 (Y: ${Math.round(bbox.centerY)})`,
-        type: 'contour',
-        color: '#d946ef',
-        priority: 3,
-      });
-      targets.push({
-        position: bbox.maxY,
-        name: `他パーツ下端 (Y: ${Math.round(bbox.maxY)})`,
-        type: 'contour',
-        color: '#d946ef',
-        priority: 4,
-      });
+      pushContourTarget(bbox.minY, `他パーツ上端 (Y: ${Math.round(bbox.minY)})`, 4);
+      pushContourTarget(bbox.centerY, `他パーツ中央 (Y: ${Math.round(bbox.centerY)})`, 3);
+      pushContourTarget(bbox.maxY, `他パーツ下端 (Y: ${Math.round(bbox.maxY)})`, 4);
     }
   }
 
@@ -375,32 +378,35 @@ export function getVerticalSnapTargets(
     }
   }
 
-  // 6. Bounding boxes of other contours
+  // 6. Bounding boxes of other contours (deduplicated by exact quantized position)
+  const seenContourPositions = new Map<number, number>();
+  for (let i = 0; i < targets.length; i++) {
+    const q = Math.round(targets[i].position * 100);
+    const prev = seenContourPositions.get(q);
+    if (prev === undefined || targets[i].priority > prev) {
+      seenContourPositions.set(q, targets[i].priority);
+    }
+  }
+  const pushContourTarget = (position: number, name: string, priority: number) => {
+    const q = Math.round(position * 100);
+    const prev = seenContourPositions.get(q);
+    if (prev !== undefined && prev >= priority) return;
+    seenContourPositions.set(q, priority);
+    targets.push({
+      position,
+      name,
+      type: 'contour',
+      color: '#d946ef',
+      priority,
+    });
+  };
   for (let i = 0; i < otherContours.length; i++) {
     const contour = otherContours[i];
     const bbox = getCachedBBox(contour, bboxCache);
     if (bbox.width > 0 || bbox.height > 0) {
-      targets.push({
-        position: bbox.minX,
-        name: `他パーツ左端 (X: ${Math.round(bbox.minX)})`,
-        type: 'contour',
-        color: '#d946ef',
-        priority: 4,
-      });
-      targets.push({
-        position: bbox.centerX,
-        name: `他パーツ中央 (X: ${Math.round(bbox.centerX)})`,
-        type: 'contour',
-        color: '#d946ef',
-        priority: 3,
-      });
-      targets.push({
-        position: bbox.maxX,
-        name: `他パーツ右端 (X: ${Math.round(bbox.maxX)})`,
-        type: 'contour',
-        color: '#d946ef',
-        priority: 4,
-      });
+      pushContourTarget(bbox.minX, `他パーツ左端 (X: ${Math.round(bbox.minX)})`, 4);
+      pushContourTarget(bbox.centerX, `他パーツ中央 (X: ${Math.round(bbox.centerX)})`, 3);
+      pushContourTarget(bbox.maxX, `他パーツ右端 (X: ${Math.round(bbox.maxX)})`, 4);
     }
   }
 

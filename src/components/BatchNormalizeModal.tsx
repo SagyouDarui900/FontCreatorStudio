@@ -15,6 +15,7 @@ import {
   AlignHorizontal,
   AlignVertical,
   BatchNormalizePersistedState,
+  BatchScaleMode,
   SizePreset,
   TargetScope,
   BatchPreviewSection,
@@ -84,9 +85,17 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
 
   const initialPreset = getPresetDimensions('standard', upm);
   const [scope, setScope] = useState<TargetScope>(persistedState?.scope ?? 'all');
+  const [scaleMode, setScaleMode] = useState<BatchScaleMode>(persistedState?.scaleMode ?? 'fitBox');
   const [sizePreset, setSizePreset] = useState<SizePreset>(persistedState?.sizePreset ?? 'standard');
   const [targetWidth, setTargetWidth] = useState<number>(persistedState?.targetWidth ?? initialPreset.width);
   const [targetHeight, setTargetHeight] = useState<number>(persistedState?.targetHeight ?? initialPreset.height);
+  const [scalePercentX, setScalePercentX] = useState<number>(persistedState?.scalePercentX ?? 100);
+  const [scalePercentY, setScalePercentY] = useState<number>(persistedState?.scalePercentY ?? 100);
+  const [lockScaleAspect, setLockScaleAspect] = useState<boolean>(persistedState?.lockScaleAspect ?? true);
+  const [offsetX, setOffsetX] = useState<number>(persistedState?.offsetX ?? 0);
+  const [offsetY, setOffsetY] = useState<number>(persistedState?.offsetY ?? 0);
+  const [rotateDeg, setRotateDeg] = useState<number>(persistedState?.rotateDeg ?? 0);
+  const [slantDeg, setSlantDeg] = useState<number>(persistedState?.slantDeg ?? 0);
   const [alignH, setAlignH] = useState<AlignHorizontal>(persistedState?.alignH ?? 'center');
   const [alignV, setAlignV] = useState<AlignVertical>(persistedState?.alignV ?? 'center');
   const [unifyAdvance, setUnifyAdvance] = useState<boolean>(persistedState?.unifyAdvance ?? true);
@@ -118,9 +127,17 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   useEffect(() => {
     onPersistedStateChange?.({
       scope,
+      scaleMode,
       sizePreset,
       targetWidth,
       targetHeight,
+      scalePercentX,
+      scalePercentY,
+      lockScaleAspect,
+      offsetX,
+      offsetY,
+      rotateDeg,
+      slantDeg,
       alignH,
       alignV,
       unifyAdvance,
@@ -135,9 +152,17 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   }, [
     onPersistedStateChange,
     scope,
+    scaleMode,
     sizePreset,
     targetWidth,
     targetHeight,
+    scalePercentX,
+    scalePercentY,
+    lockScaleAspect,
+    offsetX,
+    offsetY,
+    rotateDeg,
+    slantDeg,
     alignH,
     alignV,
     unifyAdvance,
@@ -300,6 +325,12 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   const safeTargetWidth = Number.isFinite(targetWidth) && targetWidth > 0 ? targetWidth : Math.round(upm * 0.82);
   const safeTargetHeight = Number.isFinite(targetHeight) && targetHeight > 0 ? targetHeight : Math.round(upm * 0.82);
   const safeAdvanceWidth = Number.isFinite(advanceWidth) && advanceWidth > 0 ? Math.round(advanceWidth) : upm;
+  const safeScaleX = Number.isFinite(scalePercentX) && scalePercentX > 0 ? scalePercentX / 100 : 1.0;
+  const safeScaleY = Number.isFinite(scalePercentY) && scalePercentY > 0 ? scalePercentY / 100 : 1.0;
+  const safeOffsetX = Number.isFinite(offsetX) ? offsetX : 0;
+  const safeOffsetY = Number.isFinite(offsetY) ? offsetY : 0;
+  const safeRotateDeg = Number.isFinite(rotateDeg) ? rotateDeg : 0;
+  const safeSlantDeg = Number.isFinite(slantDeg) ? slantDeg : 0;
   const scaledWeightDelta = weightDelta * (upm / 1000);
 
   // Normalized preview contours
@@ -308,9 +339,15 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       return { contours: [] as PathContour[], lsb: 0, advanceWidth: previewGlyph?.advanceWidth };
     }
     return normalizeGlyph(resolvedPreviewOrigContours, {
-      mode: 'fitBox',
+      mode: scaleMode,
       targetWidth: safeTargetWidth,
       targetHeight: safeTargetHeight,
+      scaleFactorX: safeScaleX,
+      scaleFactorY: safeScaleY,
+      offsetX: safeOffsetX,
+      offsetY: safeOffsetY,
+      rotateDeg: safeRotateDeg,
+      slantDeg: safeSlantDeg,
       alignHorizontal: alignH,
       alignVertical: alignV,
       targetCenterX: halfUpm,
@@ -332,8 +369,15 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     previewGlyph?.advanceWidth,
     halfUpm,
     baselineY,
+    scaleMode,
     safeTargetWidth,
     safeTargetHeight,
+    safeScaleX,
+    safeScaleY,
+    safeOffsetX,
+    safeOffsetY,
+    safeRotateDeg,
+    safeSlantDeg,
     alignH,
     alignV,
     unifyAdvance,
@@ -358,9 +402,15 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     }
 
     const buildConfig = (unicode?: number) => ({
-      mode: 'fitBox' as const,
+      mode: scaleMode,
       targetWidth: safeTargetWidth,
       targetHeight: safeTargetHeight,
+      scaleFactorX: safeScaleX,
+      scaleFactorY: safeScaleY,
+      offsetX: safeOffsetX,
+      offsetY: safeOffsetY,
+      rotateDeg: safeRotateDeg,
+      slantDeg: safeSlantDeg,
       alignHorizontal: alignH,
       alignVertical: alignV,
       targetCenterX: halfUpm,
@@ -564,6 +614,9 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
                 normAdvanceWidth={normPreviewAdv ?? previewGlyph?.advanceWidth}
                 origLsb={previewGlyph?.lsb}
                 normLsb={normPreviewLsb}
+                scaleMode={scaleMode}
+                scalePercentX={scalePercentX}
+                scalePercentY={scalePercentY}
                 targetWidth={safeTargetWidth}
                 targetHeight={safeTargetHeight}
                 scope={scope}
@@ -590,6 +643,8 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
                 setScope={setScope}
                 targetGlyphsCount={targetGlyphs.length + targetIvsEntries.length}
                 previewChar={previewGlyph?.char || 'あ'}
+                scaleMode={scaleMode}
+                setScaleMode={setScaleMode}
                 sizePreset={sizePreset}
                 setSizePreset={setSizePreset}
                 handlePresetChange={handlePresetChange}
@@ -597,6 +652,20 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
                 setTargetWidth={setTargetWidth}
                 targetHeight={targetHeight}
                 setTargetHeight={setTargetHeight}
+                scalePercentX={scalePercentX}
+                setScalePercentX={setScalePercentX}
+                scalePercentY={scalePercentY}
+                setScalePercentY={setScalePercentY}
+                lockScaleAspect={lockScaleAspect}
+                setLockScaleAspect={setLockScaleAspect}
+                offsetX={offsetX}
+                setOffsetX={setOffsetX}
+                offsetY={offsetY}
+                setOffsetY={setOffsetY}
+                rotateDeg={rotateDeg}
+                setRotateDeg={setRotateDeg}
+                slantDeg={slantDeg}
+                setSlantDeg={setSlantDeg}
                 weightDelta={weightDelta}
                 setWeightDelta={setWeightDelta}
                 alignH={alignH}

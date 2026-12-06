@@ -4,4 +4,5 @@ export * from './metrics';
 export * from './validation';
 export * from './projectDefaults';
 export * from './compilerCore';
+export * from './ttfWriter';
 export * from './io';

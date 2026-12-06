@@ -136,24 +136,59 @@ export interface ProjectConfigSnapshot {
   pixelFontSettings?: FontProject['pixelFontSettings'];
 }
 
+function cloneConfigSection<T>(value: T): T {
+  if (typeof globalThis.structuredClone === 'function') {
+    try {
+      return globalThis.structuredClone(value);
+    } catch {
+      // fallback below
+    }
+  }
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function deepEqualConfigValues(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== typeof b || a === null || b === null) return false;
+  if (typeof a !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!deepEqualConfigValues(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  const objA = a as Record<string, unknown>;
+  const objB = b as Record<string, unknown>;
+  const keysA = Object.keys(objA);
+  const keysB = Object.keys(objB);
+  if (keysA.length !== keysB.length) return false;
+  for (let i = 0; i < keysA.length; i++) {
+    const key = keysA[i];
+    if (!Object.prototype.hasOwnProperty.call(objB, key)) return false;
+    if (!deepEqualConfigValues(objA[key], objB[key])) return false;
+  }
+  return true;
+}
+
 function snapshotProjectConfig(project: FontProject): ProjectConfigSnapshot {
   return {
-    metadata: JSON.parse(JSON.stringify(project.metadata)),
+    metadata: cloneConfigSection(project.metadata),
     kerning: project.kerning ? { ...project.kerning } : undefined,
     openTypeFeatures: project.openTypeFeatures
-      ? JSON.parse(JSON.stringify(project.openTypeFeatures))
+      ? cloneConfigSection(project.openTypeFeatures)
       : undefined,
     mojikumiSettings: project.mojikumiSettings
-      ? JSON.parse(JSON.stringify(project.mojikumiSettings))
+      ? cloneConfigSection(project.mojikumiSettings)
       : undefined,
     pixelFontSettings: project.pixelFontSettings
-      ? JSON.parse(JSON.stringify(project.pixelFontSettings))
+      ? cloneConfigSection(project.pixelFontSettings)
       : undefined,
   };
 }
 
 function projectConfigsEqual(a: ProjectConfigSnapshot, b: ProjectConfigSnapshot): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return deepEqualConfigValues(a, b);
 }
 
 type IvsVariantMeta = Omit<IvsGlyphVariant, 'glyph'>;
@@ -228,22 +263,31 @@ function estimateContourListBytes(contours?: PathContour[]): number {
   return bytes;
 }
 
+const glyphHistoryBytesCache = new WeakMap<GlyphData, number>();
+const stackHistoryBytesCache = new WeakMap<GlyphData[], number>();
+
 export function estimateGlyphHistoryBytes(glyph: GlyphData): number {
+  const cached = glyphHistoryBytesCache.get(glyph);
+  if (cached !== undefined) return cached;
   let bytes = 256;
   bytes += estimateContourListBytes(glyph.contours);
   bytes += estimateContourListBytes(glyph.vectorContoursBackup);
   if (glyph.pixelData?.data) {
     bytes += 128 + glyph.pixelData.data.length * 8;
   }
+  glyphHistoryBytesCache.set(glyph, bytes);
   return bytes;
 }
 
 function estimateStackBytes(stack?: GlyphData[]): number {
   if (!stack || stack.length === 0) return 0;
+  const cached = stackHistoryBytesCache.get(stack);
+  if (cached !== undefined) return cached;
   let total = 0;
   for (let i = 0; i < stack.length; i++) {
     total += estimateGlyphHistoryBytes(stack[i]);
   }
+  stackHistoryBytesCache.set(stack, total);
   return total;
 }
 

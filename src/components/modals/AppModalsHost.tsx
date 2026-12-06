@@ -227,7 +227,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
 
   // Export modal settings kept here so they survive closing and reopening
   // the modal (ExportModal unmounts when activeModal changes).
-  const [exportFormat, setExportFormat] = useState<'otf'>('otf');
+  const [exportFormat, setExportFormat] = useState<'otf' | 'ttf'>('otf');
   const [exportSizePreset, setExportSizePreset] = useState<'raw' | 'standard_jp' | 'custom'>('raw');
   const [exportCustomScale, setExportCustomScale] = useState<number>(1.0);
   const [exportPreviewText, setExportPreviewText] = useState<string>('あいう 色は匂へど 漢字 123 ABC');

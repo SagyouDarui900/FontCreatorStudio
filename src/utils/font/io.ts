@@ -60,7 +60,7 @@ export function sanitizeFontFilenamePart(value: string | undefined, fallback: st
  */
 export function buildExportFontFilename(
   metadata: Partial<FontMetadata> | undefined,
-  format: 'otf' = 'otf'
+  format: 'otf' | 'ttf' = 'otf'
 ): string {
   const safeFamily = sanitizeFontFilenamePart(metadata?.familyName, 'CustomFont');
   const safeStyle = sanitizeFontFilenamePart(metadata?.styleName, 'Regular');
@@ -82,22 +82,18 @@ function assertValidFontProject(project: FontProject): void {
 }
 
 /**
- * Share or download the generated font file (.otf).
- * The format is always OTF: opentype.js writes CFF outlines with sfnt
- * version OTTO and has no TrueType (glyf) writer, so a .ttf filename
- * would mislabel the binary. The `format` parameter is kept as 'otf'
- * so call sites keep a single format argument.
+ * Share or download the generated font file (.otf or .ttf).
  * Supports iPadOS/iOS native Share Sheet (ファイルに保存 / AirDrop) and direct download fallback.
  */
 export async function shareOrDownloadFont(
   project: FontProject,
-  format: 'otf' = 'otf',
+  format: 'otf' | 'ttf' = 'otf',
   options?: CompileFontOptions
 ): Promise<{ method: 'share' | 'download' | 'cancelled'; filename: string; warnings: string[] }> {
   assertValidFontProject(project);
-  const { buffer, warnings } = compileFont(project, { ...options, skipBlobUrl: true });
+  const { buffer, warnings } = compileFont(project, { ...options, format, skipBlobUrl: true });
   const filename = buildExportFontFilename(project.metadata, format);
-  const mimeType = 'font/otf';
+  const mimeType = format === 'ttf' ? 'font/ttf' : 'font/otf';
   const blob = new Blob([buffer], { type: mimeType });
 
   // Check for iPad / iPhone / Safari touch device (isIOSDevice covers
@@ -143,20 +139,20 @@ export async function shareOrDownloadFont(
 }
 
 /**
- * Download the generated font file (.otf, CFF outlines).
+ * Download the generated font file (.otf CFF or .ttf TrueType).
  * Returns the non-fatal compile warnings (e.g. kern pairs dropped
  * from the kern table, empty IVS variants excluded) so the caller can
  * show them instead of silently discarding them.
  */
 export function downloadFont(
   project: FontProject,
-  format: 'otf' = 'otf',
+  format: 'otf' | 'ttf' = 'otf',
   options?: CompileFontOptions
 ): { warnings: string[] } {
   try {
     assertValidFontProject(project);
-    const { buffer, warnings } = compileFont(project, { ...options, skipBlobUrl: true });
-    const mimeType = 'font/otf';
+    const { buffer, warnings } = compileFont(project, { ...options, format, skipBlobUrl: true });
+    const mimeType = format === 'ttf' ? 'font/ttf' : 'font/otf';
     const blob = new Blob([buffer], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

@@ -72,6 +72,10 @@ export function findContourIntersections(contours: PathContour[]): Point[] {
   interface Segment {
     p1: Point;
     p2: Point;
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
     contourIdx: number;
     segIdx: number;
   }
@@ -101,6 +105,10 @@ export function findContourIntersections(contours: PathContour[]): Point[] {
       allSegments.push({
         p1,
         p2,
+        minX: p1.x < p2.x ? p1.x : p2.x,
+        maxX: p1.x > p2.x ? p1.x : p2.x,
+        minY: p1.y < p2.y ? p1.y : p2.y,
+        maxY: p1.y > p2.y ? p1.y : p2.y,
         contourIdx: cIdx,
         segIdx: count++,
       });
@@ -114,6 +122,10 @@ export function findContourIntersections(contours: PathContour[]): Point[] {
         allSegments.push({
           p1,
           p2,
+          minX: p1.x < p2.x ? p1.x : p2.x,
+          maxX: p1.x > p2.x ? p1.x : p2.x,
+          minY: p1.y < p2.y ? p1.y : p2.y,
+          maxY: p1.y > p2.y ? p1.y : p2.y,
           contourIdx: cIdx,
           segIdx: count++,
         });
@@ -122,15 +134,18 @@ export function findContourIntersections(contours: PathContour[]): Point[] {
     segCountByContour[cIdx] = count;
   });
 
+  // 1D Sweep-line sorted by minX: zero missed intersections even on dense contours (>400 segs)
+  allSegments.sort((a, b) => a.minX - b.minX);
   const segCount = allSegments.length;
-  // セグメント数が多すぎる場合は間引いて高負荷を回避
-  const maxSegsToCheck = 400;
-  const step = segCount > maxSegsToCheck ? Math.ceil(segCount / maxSegsToCheck) : 1;
 
-  for (let i = 0; i < segCount; i += step) {
+  for (let i = 0; i < segCount; i++) {
     const s1 = allSegments[i];
-    for (let j = i + step; j < segCount; j += step) {
+    const xLimit = s1.maxX + 0.01;
+    for (let j = i + 1; j < segCount; j++) {
       const s2 = allSegments[j];
+
+      if (s2.minX > xLimit) break;
+      if (s1.maxY < s2.minY - 0.01 || s1.minY > s2.maxY + 0.01) continue;
 
       // 同一輪郭で隣接するセグメントは端点を共有するため除外（閉じた輪郭の先頭・末尾を含む）
       if (s1.contourIdx === s2.contourIdx) {

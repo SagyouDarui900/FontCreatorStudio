@@ -301,26 +301,34 @@ export function useGlyphGridFilter({
     return getCategoryCharList(activeCategory);
   }, [activeCategory, activeCategoryId, project.glyphs]);
 
-  // Stable key representing which glyphs are completed (vector contours or pixel grid data)
-  const completedGlyphKeys = useMemo(() => {
-    const completedCodes: number[] = [];
-    for (const [codeStr, item] of Object.entries(project.glyphs)) {
-      const g = item as GlyphData | undefined;
+  // Stable Set representing which glyphs are completed (vector contours or pixel grid data)
+  const prevCompletedSetRef = useRef<Set<number>>(new Set());
+  const completedSet = useMemo(() => {
+    const nextSet = new Set<number>();
+    const glyphs = project.glyphs;
+    for (const codeStr in glyphs) {
+      if (!Object.prototype.hasOwnProperty.call(glyphs, codeStr)) continue;
+      const g = glyphs[codeStr as unknown as number] as GlyphData | undefined;
       if (isGlyphCompleted(g)) {
-        completedCodes.push(Number(codeStr));
+        nextSet.add(Number(codeStr));
       }
     }
-    return completedCodes.sort((a, b) => a - b).join(',');
-  }, [project.glyphs]);
-
-  const completedSet = useMemo(() => {
-    const set = new Set<number>();
-    if (!completedGlyphKeys) return set;
-    for (const codeStr of completedGlyphKeys.split(',')) {
-      if (codeStr) set.add(Number(codeStr));
+    const prevSet = prevCompletedSetRef.current;
+    if (prevSet.size === nextSet.size) {
+      let identical = true;
+      for (const code of nextSet) {
+        if (!prevSet.has(code)) {
+          identical = false;
+          break;
+        }
+      }
+      if (identical) {
+        return prevSet;
+      }
     }
-    return set;
-  }, [completedGlyphKeys]);
+    prevCompletedSetRef.current = nextSet;
+    return nextSet;
+  }, [project.glyphs]);
 
   // Category completion statistics
   const categoryStats = useMemo(() => {

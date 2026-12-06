@@ -7,10 +7,8 @@ import { SliderRow } from '../modals/SliderRow';
 export interface ExportFormatSectionProps {
   isLight: boolean;
   themeClasses?: ThemeClasses;
-  // The output is always OTF (CFF outlines). The format props stay so the
-  // section keeps the same interface as before; only 'otf' is offered.
-  format: 'otf';
-  setFormat: (format: 'otf') => void;
+  format: 'otf' | 'ttf';
+  setFormat: (format: 'otf' | 'ttf') => void;
   sizePreset: 'raw' | 'standard_jp' | 'custom';
   setSizePreset: (preset: 'raw' | 'standard_jp' | 'custom') => void;
   customScale: number;
@@ -43,33 +41,50 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
 
   return (
     <div className="space-y-3">
-      {/* Format Selection: OTF only. opentype.js writes CFF outlines with
-          sfnt version OTTO and has no TrueType (glyf) writer, so offering
-          TTF would only relabel the same CFF binary. */}
       <ModalSection
         title="ファイル形式"
         themeClasses={themeClasses}
         badge={
           <span className={`text-[11px] font-normal ${themeClasses.textMuted}`}>
-            CFF アウトラインの OpenType 形式で出力します
+            {format === 'ttf'
+              ? '2次ベジェ (glyf) の TrueType 形式で出力します'
+              : 'CFF アウトラインの OpenType 形式で出力します'}
           </span>
         }
       >
-        <button
-          type="button"
-          onClick={() => setFormat('otf')}
-          className={`p-2.5 rounded-xl border text-left min-h-[48px] w-full cursor-pointer ${
-            format === 'otf' ? selectedOption : unselectedOption
-          }`}
-        >
-          <div className="flex items-center justify-between gap-1">
-            <span className="font-bold text-xs sm:text-sm whitespace-nowrap">.OTF (OpenType)</span>
-            {format === 'otf' && <Check className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />}
-          </div>
-          <p className="mt-0.5 text-[10.5px] sm:text-[11px] opacity-75 leading-snug jp-wrap">
-            Illustrator・InDesign等のDTPデザイン向け
-          </p>
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setFormat('otf')}
+            className={`p-2.5 rounded-xl border text-left min-h-[48px] w-full cursor-pointer ${
+              format === 'otf' ? selectedOption : unselectedOption
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="font-bold text-xs sm:text-sm whitespace-nowrap">.OTF (OpenType)</span>
+              {format === 'otf' && <Check className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />}
+            </div>
+            <p className="mt-0.5 text-[10.5px] sm:text-[11px] opacity-75 leading-snug jp-wrap">
+              Illustrator・InDesign等のDTP向け
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFormat('ttf')}
+            className={`p-2.5 rounded-xl border text-left min-h-[48px] w-full cursor-pointer ${
+              format === 'ttf' ? selectedOption : unselectedOption
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="font-bold text-xs sm:text-sm whitespace-nowrap">.TTF (TrueType)</span>
+              {format === 'ttf' && <Check className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />}
+            </div>
+            <p className="mt-0.5 text-[10.5px] sm:text-[11px] opacity-75 leading-snug jp-wrap">
+              Windows・Office・汎用アプリ向け
+            </p>
+          </button>
+        </div>
       </ModalSection>
 
       {/* Size & Em-box Optimization */}

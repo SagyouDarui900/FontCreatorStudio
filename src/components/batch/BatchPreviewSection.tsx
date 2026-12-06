@@ -3,7 +3,7 @@ import { FontProject, GlyphData, PathContour } from '../../types';
 import { getSafeGlyphViewBox } from '../../utils/path';
 import { resolveBaselineY } from '../../utils/font/constants';
 import { getThemeClasses, ThemeClasses } from '../../utils/theme';
-import { AlignVertical, TargetScope } from './types';
+import { AlignVertical, BatchScaleMode, TargetScope } from './types';
 import { Eye, Layers, Columns2 } from 'lucide-react';
 import { ModalSection } from '../modals/ModalSection';
 
@@ -25,6 +25,9 @@ export interface BatchPreviewSectionProps {
   normAdvanceWidth?: number;
   origLsb?: number;
   normLsb?: number;
+  scaleMode?: BatchScaleMode;
+  scalePercentX?: number;
+  scalePercentY?: number;
   targetWidth: number;
   targetHeight: number;
   scope: TargetScope;
@@ -55,6 +58,9 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
   normAdvanceWidth,
   origLsb,
   normLsb,
+  scaleMode = 'fitBox',
+  scalePercentX = 100,
+  scalePercentY = 100,
   targetWidth,
   targetHeight,
   scope,
@@ -256,7 +262,9 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
             <span className={`text-[10px] font-bold mb-1 ${themeClasses.accentText}`}>【調整後】</span>
             <div className={`relative w-full aspect-square max-w-[200px] border rounded-xl overflow-hidden flex items-center justify-center ${isLight ? 'bg-emerald-50/30' : 'bg-emerald-950/20'} ${themeClasses.border}`}>
               <svg viewBox={getSafeGlyphViewBox(afterViewBoxContours, upm)} className="absolute inset-0 w-full h-full pointer-events-none p-1.5">
-                <rect x={(upm - targetWidth) / 2} y={targetFrameY} width={targetWidth} height={targetHeight} fill="none" stroke="#10b981" strokeWidth={upm * 0.004} strokeDasharray="6 6" />
+                {scaleMode === 'fitBox' && (
+                  <rect x={(upm - targetWidth) / 2} y={targetFrameY} width={targetWidth} height={targetHeight} fill="none" stroke="#10b981" strokeWidth={upm * 0.004} strokeDasharray="6 6" />
+                )}
                 {normLsb !== undefined && (
                   <line x1={normLsb} y1="0" x2={normLsb} y2={upm} stroke="#06b6d4" strokeWidth={upm * 0.004} strokeDasharray="4 4" opacity={0.75} />
                 )}
@@ -288,17 +296,19 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
             <line x1={half} y1="0" x2={half} y2={upm} stroke="#38bdf8" strokeWidth={upm * 0.003} strokeDasharray="6 6" opacity={0.4} />
             <line x1="0" y1={half} x2={upm} y2={half} stroke="#38bdf8" strokeWidth={upm * 0.003} strokeDasharray="6 6" opacity={0.4} />
 
-            {/* Target frame box (Dashed Emerald) */}
-            <rect
-              x={(upm - targetWidth) / 2}
-              y={targetFrameY}
-              width={targetWidth}
-              height={targetHeight}
-              fill="none"
-              stroke="#10b981"
-              strokeWidth={upm * 0.004}
-              strokeDasharray="6 6"
-            />
+            {/* Target frame box (Dashed Emerald in fitBox mode) */}
+            {scaleMode === 'fitBox' && (
+              <rect
+                x={(upm - targetWidth) / 2}
+                y={targetFrameY}
+                width={targetWidth}
+                height={targetHeight}
+                fill="none"
+                stroke="#10b981"
+                strokeWidth={upm * 0.004}
+                strokeDasharray="6 6"
+              />
+            )}
 
             {/* Original Shape (Ghost Pink/Slate, only in overlay mode) */}
             {viewMode === 'overlay' && origSvg && (
@@ -322,7 +332,9 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
               ■ 調整後
             </span>
             <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium border border-emerald-500/20">
-              □ 目標枠 ({targetWidth}px)
+              {scaleMode === 'scalePercentage'
+                ? `変倍 ${scalePercentX}%×${scalePercentY}%`
+                : `□ 目標枠 (${targetWidth}px)`}
             </span>
           </div>
         </div>
@@ -337,7 +349,11 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
           </span>
         </div>
         <div className="flex flex-col border-x border-current/10">
-          <span className={`text-[10px] ${themeClasses.textMuted}`}>変換後 (目標 {targetWidth}×{targetHeight})</span>
+          <span className={`text-[10px] ${themeClasses.textMuted}`}>
+            {scaleMode === 'scalePercentage'
+              ? `変換後 (${scalePercentX}%×${scalePercentY}%)`
+              : `変換後 (目標 ${targetWidth}×${targetHeight})`}
+          </span>
           <span className={`font-mono text-xs font-bold ${themeClasses.accentText}`}>
             {Math.round(normBbox.width)}×{Math.round(normBbox.height)}
           </span>

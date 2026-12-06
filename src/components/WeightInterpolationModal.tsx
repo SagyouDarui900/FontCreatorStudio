@@ -165,6 +165,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   const [zipProgress, setZipProgress] = useState<{ current: number; total: number; label: string } | null>(null);
   const [zipMergeOverlaps, setZipMergeOverlaps] = useState<boolean>(() => !project.pixelFontSettings?.isPixelFontProject);
   const [zipBalanceSideBearings, setZipBalanceSideBearings] = useState<boolean>(() => !project.pixelFontSettings?.isPixelFontProject);
+  const [zipExportFormat, setZipExportFormat] = useState<'otf' | 'ttf'>('otf');
   const [adjustAdvanceWidth, setAdjustAdvanceWidth] = useState<boolean>(false);
   const [pendingNewProject, setPendingNewProject] = useState<{
     styleName: string;
@@ -833,6 +834,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
           balanceSideBearings: zipBalanceSideBearings,
           normalizeWinding: true,
           skipBlobUrl: true,
+          format: zipExportFormat,
         });
 
         for (const w of result?.warnings || []) {
@@ -841,7 +843,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
 
         if (result?.buffer) {
           const safeStyleName = sanitizeFontFilenamePart(p.name, 'Regular');
-          zip.file(`${safeFamilyName}-${safeStyleName}.otf`, result.buffer);
+          zip.file(`${safeFamilyName}-${safeStyleName}.${zipExportFormat}`, result.buffer);
         }
         setZipProgress({ current: i + 1, total: exportPresets.length, label: p.name });
       }
@@ -1615,6 +1617,33 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
                       />
                       <span className={themeClasses.textMuted}>ZIP出力時に左右余白をバランス調整</span>
                     </label>
+                  </div>
+                  <div className="flex items-center gap-2 pt-1 text-[11px]">
+                    <span className={`font-semibold shrink-0 ${themeClasses.textMuted}`}>ZIP出力形式:</span>
+                    <div className="inline-flex rounded-lg border overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setZipExportFormat('otf')}
+                        className={`px-2.5 py-0.5 font-mono font-bold cursor-pointer ${
+                          zipExportFormat === 'otf'
+                            ? themeClasses.accentBadge
+                            : `${themeClasses.cardBg} ${themeClasses.textMuted}`
+                        }`}
+                      >
+                        .OTF
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setZipExportFormat('ttf')}
+                        className={`px-2.5 py-0.5 font-mono font-bold border-l cursor-pointer ${themeClasses.border} ${
+                          zipExportFormat === 'ttf'
+                            ? themeClasses.accentBadge
+                            : `${themeClasses.cardBg} ${themeClasses.textMuted}`
+                        }`}
+                      >
+                        .TTF
+                      </button>
+                    </div>
                   </div>
                 </div>
 

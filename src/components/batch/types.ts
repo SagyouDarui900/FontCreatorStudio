@@ -2,12 +2,21 @@ export type AlignHorizontal = 'center' | 'keep';
 export type AlignVertical = 'center' | 'baseline' | 'keep';
 export type SizePreset = 'standard' | 'large' | 'kana' | 'compact' | 'custom';
 export type TargetScope = 'all' | 'hiragana' | 'katakana' | 'kanji' | 'latin' | 'current';
+export type BatchScaleMode = 'fitBox' | 'scalePercentage';
 
 export interface BatchNormalizePersistedState {
   scope: TargetScope;
+  scaleMode?: BatchScaleMode;
   sizePreset: SizePreset;
   targetWidth: number;
   targetHeight: number;
+  scalePercentX?: number;
+  scalePercentY?: number;
+  lockScaleAspect?: boolean;
+  offsetX?: number;
+  offsetY?: number;
+  rotateDeg?: number;
+  slantDeg?: number;
   alignH: AlignHorizontal;
   alignV: AlignVertical;
   unifyAdvance: boolean;
