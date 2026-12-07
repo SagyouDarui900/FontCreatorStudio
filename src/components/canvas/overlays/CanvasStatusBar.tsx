@@ -676,7 +676,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
               type="button"
               aria-pressed={Boolean(isZenMode)}
               onClick={onToggleZenMode}
-              title={`集中モード (Fキー): ${isZenMode ? 'ON' : 'OFF'}`}
+              title={`全面表示 (Fキー): ${isZenMode ? 'ON' : 'OFF'}`}
               className={`h-6 w-6 flex items-center justify-center rounded transition-colors ${
                 isZenMode
                   ? isLight

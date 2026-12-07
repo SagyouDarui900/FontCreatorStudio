@@ -263,7 +263,7 @@ describe('useFullscreen desktop sync and mobile/iframe fallback', () => {
     });
 
     expect(onToggleZenMode).toHaveBeenCalledTimes(1);
-    expect(onFallbackNotify).toHaveBeenCalledWith(expect.stringContaining('集中モードに切り替え'));
+    expect(onFallbackNotify).toHaveBeenCalledWith(expect.stringContaining('全面表示に切り替え'));
 
     act(() => {
       root.unmount();

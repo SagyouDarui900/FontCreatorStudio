@@ -221,7 +221,7 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
               ) : (
                 <>
                   <ChevronUp className="w-3.5 h-3.5" />
-                  <span>文字集中表示</span>
+                  <span>プレビュー拡大</span>
                 </>
               )}
             </button>

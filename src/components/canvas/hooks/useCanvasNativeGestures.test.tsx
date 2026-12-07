@@ -295,11 +295,12 @@ describe('useCanvasNativeGestures Alt+wheel size changes (M19/M20)', () => {
   });
 });
 
-describe('useCanvasNativeGestures trackpad pinch zoom-out GPU compositing', () => {
-  it('uses GPU CSS transform with overscan during ctrl+wheel zoom-out and commits after idle', () => {
+describe('useCanvasNativeGestures Ctrl+Wheel zoom flicker-free direct <g transform> updates', () => {
+  it('updates <g> directly on ctrl+wheel zoom without svg overscan, viewBox, style.transform, or flickering', async () => {
     vi.useFakeTimers();
     clearLiveViewport();
     setLiveViewport(1, { x: 0, y: 0 });
+    const { isGpuGestureActive } = await import('./gpuSvgTransform');
 
     const origRaf = window.requestAnimationFrame;
     const origCancelRaf = window.cancelAnimationFrame;
@@ -324,13 +325,10 @@ describe('useCanvasNativeGestures trackpad pinch zoom-out GPU compositing', () =
     const root = createRoot(host);
     const setZoom = vi.fn();
     const setPan = vi.fn();
-    let zoomSubscriberRenders = 0;
     const containerRef: React.RefObject<HTMLDivElement | null> = { current: null };
     const canvasGroupRef: React.RefObject<SVGGElement | null> = { current: null };
 
     function Harness() {
-      zoomSubscriberRenders++;
-      useLiveViewportZoom();
       const zoomRef = React.useRef(1);
       const panRef = React.useRef({ x: 0, y: 0 });
 
@@ -369,7 +367,7 @@ describe('useCanvasNativeGestures trackpad pinch zoom-out GPU compositing', () =
             containerRef.current = el;
           }}
         >
-          <svg data-testid="wheel-svg">
+          <svg data-testid="wheel-zoom-svg">
             <g ref={canvasGroupRef} transform="translate(0, 0) scale(1)" />
           </svg>
         </div>
@@ -381,46 +379,38 @@ describe('useCanvasNativeGestures trackpad pinch zoom-out GPU compositing', () =
     });
 
     const target = containerRef.current as HTMLDivElement;
-    const svgEl = host.querySelector('svg[data-testid="wheel-svg"]') as SVGSVGElement;
+    const svgEl = host.querySelector('svg[data-testid="wheel-zoom-svg"]') as SVGSVGElement;
     const gEl = svgEl.querySelector('g') as SVGGElement;
-    const rendersBeforeZoom = zoomSubscriberRenders;
 
-    // Simulate trackpad two-finger pinch OUT (ctrlKey + positive deltaY) across multiple frames
-    for (let i = 0; i < 4; i++) {
-      act(() => {
-        target.dispatchEvent(
-          new WheelEvent('wheel', {
-            deltaY: 40,
-            ctrlKey: true,
-            clientX: 400,
-            clientY: 300,
-            cancelable: true,
-            bubbles: true,
-          })
-        );
-        flushRaf();
-      });
-      expect(gEl.getAttribute('transform')).toBe('translate(0, 0) scale(1)');
-      expect(zoomSubscriberRenders).toBe(rendersBeforeZoom);
-      expect(setZoom).not.toHaveBeenCalled();
-    }
+    // Simulate Ctrl+Wheel zoom events
+    act(() => {
+      target.dispatchEvent(
+        new WheelEvent('wheel', {
+          deltaY: 40,
+          ctrlKey: true,
+          clientX: 400,
+          clientY: 300,
+          cancelable: true,
+          bubbles: true,
+        })
+      );
+      flushRaf();
+    });
 
-    expect(svgEl.hasAttribute('viewBox')).toBe(true);
-    expect(svgEl.style.transform).toContain('scale(');
+    expect(isGpuGestureActive()).toBe(true);
+    expect(svgEl.hasAttribute('viewBox')).toBe(false);
+    expect(svgEl.style.transform).toBe('');
+    expect(svgEl.getAttribute('data-gesturing')).toBeNull();
+    expect(gEl.getAttribute('transform')).not.toBe('translate(0, 0) scale(1)');
 
     // Advance past 100ms idle commit timeout
     act(() => {
       vi.advanceTimersByTime(110);
     });
 
-    expect(svgEl.hasAttribute('viewBox')).toBe(false);
-    expect(svgEl.style.transform).toBe('');
-    expect(svgEl.getAttribute('data-gesturing')).toBeNull();
-    expect(gEl.getAttribute('transform')).not.toBe('translate(0, 0) scale(1)');
-    expect(getLiveViewport()?.zoom).toBeLessThan(1);
+    expect(isGpuGestureActive()).toBe(false);
     expect(setZoom).toHaveBeenCalledTimes(1);
     expect(setPan).toHaveBeenCalledTimes(1);
-    expect(zoomSubscriberRenders).toBe(rendersBeforeZoom + 1);
 
     window.requestAnimationFrame = origRaf;
     window.cancelAnimationFrame = origCancelRaf;
@@ -686,7 +676,9 @@ describe('useCanvasNativeGestures mouse wheel pan stability (no overscan or data
     const target = containerRef.current as HTMLDivElement;
     const svgEl = host.querySelector('svg[data-testid="transition-svg"]') as SVGSVGElement;
 
-    // 1. Start Ctrl+Wheel zoom out (triggers overscan)
+    const gEl = svgEl.querySelector('g') as SVGGElement;
+
+    // 1. Start Ctrl+Wheel zoom out (direct <g transform> update, flicker-free)
     act(() => {
       target.dispatchEvent(
         new WheelEvent('wheel', {
@@ -701,9 +693,10 @@ describe('useCanvasNativeGestures mouse wheel pan stability (no overscan or data
       flushRaf();
     });
     expect(svgEl.getAttribute('data-gesturing')).toBeNull();
-    expect(svgEl.style.transform).toContain('scale(');
+    expect(svgEl.style.transform).toBe('');
+    expect(svgEl.hasAttribute('viewBox')).toBe(false);
 
-    // 2. Immediately switch to plain wheel pan (within 100ms before commit)
+    // 2. Immediately switch to plain wheel pan
     act(() => {
       target.dispatchEvent(
         new WheelEvent('wheel', {
@@ -733,7 +726,8 @@ describe('useCanvasNativeGestures mouse wheel pan stability (no overscan or data
       );
       flushRaf();
     });
-    expect(svgEl.style.transform).toContain('scale(');
+    expect(svgEl.style.transform).toBe('');
+    expect(svgEl.hasAttribute('viewBox')).toBe(false);
     expect(isGpuGestureActive()).toBe(true);
 
     // 4. Let idle timer settle

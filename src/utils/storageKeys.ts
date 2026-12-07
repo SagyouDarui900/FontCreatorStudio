@@ -89,6 +89,9 @@ export const STORAGE_KEYS = {
   GRID_SETTINGS: {
     primary: 'fcs_grid_settings',
   },
+  USER_PREFERENCES: {
+    primary: 'fcs_user_preferences_v1',
+  },
 } as const;
 
 export function getStorageItem(keyDef: StorageKeyDefinition, defaultValue: string | null = null): string | null {

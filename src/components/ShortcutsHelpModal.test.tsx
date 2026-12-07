@@ -99,7 +99,7 @@ describe('ShortcutsHelpModal & RadicalShortcutsHelpModal', () => {
       );
     });
 
-    expect(container.textContent).toContain('サイドバー収納の集中モード切替');
+    expect(container.textContent).toContain('サイドバー収納の全面表示切替');
     expect(container.textContent).toContain('このモーダルを開いているときは F でモーダルの全画面を切り替える');
     expect(container.textContent).toContain('輪郭線表示と塗りつぶし表示を切り替え');
     expect(container.textContent).toContain('Alt + W');
@@ -174,7 +174,7 @@ describe('ShortcutsHelpModal & RadicalShortcutsHelpModal', () => {
         />
       );
     });
-    expect(container.textContent).toContain('サイドバー収納の集中モード切替');
+    expect(container.textContent).toContain('サイドバー収納の全面表示切替');
 
     act(() => {
       root.unmount();

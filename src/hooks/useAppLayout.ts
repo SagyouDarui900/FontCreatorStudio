@@ -45,7 +45,7 @@ export function useAppLayout({
       setShowMetricsDrawer(false);
       setShowRadicals(false);
       if (showToast) {
-        showToast('全面作図・集中モード（サイドバー収納）', 'info');
+        showToast('全面表示（サイドバー収納）', 'info');
       }
     } else {
       const prev = preZenLayoutRef.current;

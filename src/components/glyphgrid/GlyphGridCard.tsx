@@ -7,6 +7,7 @@ import { groupContoursForRendering, getSafeGlyphViewBox } from '../../utils/path
 import { DAKUTEN_MAPPINGS } from '../../utils/dakutenHelper';
 import { KANA_PAIRS } from '../../data/unicodeTables';
 import { GridDensity, ContextMenuItem } from './types';
+import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 
 interface GlyphGridCardProps {
   item: ContextMenuItem;
@@ -70,6 +71,8 @@ export const GlyphGridCard = memo(
         ? 'text-2xl'
         : 'text-lg';
 
+    const { preferences } = useUserPreferences();
+
     const longPressTimerRef = useRef<number | null>(null);
     const longPressTriggeredRef = useRef(false);
     const longPressOpenedAtRef = useRef(0);
@@ -108,9 +111,9 @@ export const GlyphGridCard = memo(
             currentTarget: cardEl,
           } as unknown as React.MouseEvent;
           onContextMenu(syntheticEvent, item);
-        }, 480);
+        }, preferences.longPressDelayMs ?? 480);
       },
-      [clearLongPress, item, onContextMenu]
+      [clearLongPress, item, onContextMenu, preferences.longPressDelayMs]
     );
 
     const handleTouchMove = useCallback(

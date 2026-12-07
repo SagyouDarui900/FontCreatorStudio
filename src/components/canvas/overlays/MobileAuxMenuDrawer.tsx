@@ -264,7 +264,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                   }`}
                 >
                   {isZenMode ? <Minimize className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
-                  <span>{isZenMode ? '集中解除' : '集中モード'}</span>
+                  <span>{isZenMode ? 'パネル表示' : '全面表示'}</span>
                 </button>
               )}
             </div>

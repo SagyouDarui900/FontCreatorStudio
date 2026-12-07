@@ -9,7 +9,9 @@ import {
   BrushStyle,
   PressureCurveConfig,
   ThemeClasses,
+  ToolbarPosition,
 } from '../../types';
+import type { INPUT_PROFILE_CONFIGS } from '../../utils/userPreferences';
 import { ThemeMode } from '../../utils/theme';
 import { ModalId, useModalContext } from '../../contexts/ModalContext';
 import { Palette, X } from 'lucide-react';
@@ -94,6 +96,9 @@ const IvsVariantManagerModal = lazy(() =>
 const RadicalStudioModal = lazy(() =>
   import('../RadicalStudioModal').then((module) => ({ default: module.RadicalStudioModal }))
 );
+const PreferencesModal = lazy(() =>
+  import('../PreferencesModal').then((module) => ({ default: module.PreferencesModal }))
+);
 
 export interface AppModalsHostProps {
   project: FontProject;
@@ -167,6 +172,11 @@ export interface AppModalsHostProps {
   // its new-project button. AppModalsHost does not define a handler itself;
   // the caller (App) must supply the existing new-project handler.
   onRequestNewProject?: () => void;
+  toolbarPosition?: ToolbarPosition;
+  onChangeToolbarPosition?: (pos: ToolbarPosition) => void;
+  showSubToolbar?: boolean;
+  onToggleSubToolbar?: () => void;
+  onApplyInputDeviceProfile?: (config: (typeof INPUT_PROFILE_CONFIGS)[number]) => void;
 }
 
 export const AppModalsHost: React.FC<AppModalsHostProps> = ({
@@ -222,6 +232,11 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
   gridSettings,
   onChangeGridSettings,
   onRequestNewProject,
+  toolbarPosition,
+  onChangeToolbarPosition,
+  showSubToolbar,
+  onToggleSubToolbar,
+  onApplyInputDeviceProfile,
 }) => {
   const { modalStack, openModal, closeModal, closeModalById, closeAllModals } = useModalContext();
 
@@ -879,6 +894,22 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
                 ? { onChangeGridSettings }
                 : undefined
             }
+          />
+        );
+
+      case 'preferences':
+        return (
+          <PreferencesModal
+            isOpen
+            onClose={closeThis}
+            theme={theme}
+            onShowToast={showToast}
+            toolbarPosition={toolbarPosition}
+            onChangeToolbarPosition={onChangeToolbarPosition}
+            showSubToolbar={showSubToolbar}
+            onToggleSubToolbar={onToggleSubToolbar}
+            onApplyInputDeviceProfile={onApplyInputDeviceProfile}
+            onOpenShortcutsModal={() => openModal('shortcuts')}
           />
         );
     }

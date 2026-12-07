@@ -20,6 +20,7 @@ import {
   getThemeClasses,
 } from '../utils/theme';
 import { useBrushDrawing } from '../hooks/useBrushDrawing';
+import { useUserPreferences } from '../contexts/UserPreferencesContext';
 
 /** Long-press hold time for the canvas touch context menu (same as the glyph grid card). */
 export const CANVAS_LONG_PRESS_MS = 480;
@@ -247,6 +248,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
       showMobileBrushSheet ||
       showMobileGuidesSheet
   );
+
+  const { preferences } = useUserPreferences();
 
   const lastNonTraceAdjustToolRef = useRef<ToolMode>(toolMode === 'trace_adjust' ? 'brush' : toolMode);
   if (toolMode !== 'trace_adjust') {
@@ -1215,9 +1218,9 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           clientY,
         } as unknown as React.MouseEvent;
         handleCanvasContextMenu(syntheticEvent);
-      }, CANVAS_LONG_PRESS_MS);
+      }, preferences.longPressDelayMs ?? CANVAS_LONG_PRESS_MS);
     },
-    [clearCanvasLongPress, toolMode, palmRejectionMode, handleCanvasContextMenu, isTwoFingerGestureRef, nodeDragSessionRef, isPenDrawingRef, lastPenActiveTimeRef]
+    [clearCanvasLongPress, toolMode, palmRejectionMode, handleCanvasContextMenu, isTwoFingerGestureRef, nodeDragSessionRef, isPenDrawingRef, lastPenActiveTimeRef, preferences.longPressDelayMs]
   );
 
   const handleCanvasTouchMove = useCallback(

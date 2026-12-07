@@ -262,7 +262,7 @@ describe('MobileAuxMenuDrawer & mobile native scroll behavior', () => {
       const buttons = Array.from(dialog?.querySelectorAll('button') || []);
 
       const compareBtn = buttons.find((b) => b.textContent?.includes('重ね合わせ比較'));
-      const zenBtn = buttons.find((b) => b.textContent?.includes('集中モード'));
+      const zenBtn = buttons.find((b) => b.textContent?.includes('全面表示'));
       const clearBtn = buttons.find((b) => b.textContent?.includes('この文字を全クリア'));
 
       expect(compareBtn).toBeTruthy();

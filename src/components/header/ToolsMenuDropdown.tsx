@@ -25,9 +25,11 @@ import {
   Award,
   Maximize,
   Minimize,
+  Settings,
 } from 'lucide-react';
 import { ThemeMode, getThemePreset, getThemeClasses } from '../../utils/theme';
 import { useModalContext, useExternalModalPresence } from '../../contexts/ModalContext';
+import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { PWAInstallButton } from '../PWAInstallButton';
 import { ToolMenuCard } from '../modals/ToolMenuCard';
@@ -111,6 +113,8 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
   onToggleFullscreen,
 }) => {
   const { openModal } = useModalContext();
+  const { preferences } = useUserPreferences();
+  const isSimpleUi = preferences.uiComplexity === 'simple';
   const { isInstalled } = usePWAInstall();
   const themeClasses = getThemeClasses(theme);
   const localPanelRef = useRef<HTMLDivElement | null>(null);
@@ -293,7 +297,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-0.5">
                 {/* Pixel Font */}
-                {onOpenPixelStudio && (
+                {!isSimpleUi && onOpenPixelStudio && (
                   <ToolMenuCard
                     icon={<Grid className="w-4 h-4" />}
                     title="ピクセルフォント"
@@ -349,18 +353,20 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 />
 
                 {/* SVG Vectorizer Import */}
-                <ToolMenuCard
-                  icon={<FileCode className="w-4 h-4" />}
-                  title="SVGインポート"
-                  description="ベクター画像（SVG）のパス取り込み"
-                  onClick={() => {
-                    onOpenSvgModal();
-                    onClose();
-                  }}
-                  span={2}
-                  theme={theme}
-                  themeClasses={themeClasses}
-                />
+                {!isSimpleUi && (
+                  <ToolMenuCard
+                    icon={<FileCode className="w-4 h-4" />}
+                    title="SVGインポート"
+                    description="ベクター画像（SVG）のパス取り込み"
+                    onClick={() => {
+                      onOpenSvgModal();
+                      onClose();
+                    }}
+                    span={2}
+                    theme={theme}
+                    themeClasses={themeClasses}
+                  />
+                )}
               </div>
             </div>
 
@@ -400,7 +406,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 />
 
                 {/* Weight Interpolation */}
-                {onOpenWeightInterpolationModal && (
+                {!isSimpleUi && onOpenWeightInterpolationModal && (
                   <ToolMenuCard
                     icon={<Sliders className="w-4 h-4" />}
                     title="ウェイト補間"
@@ -460,7 +466,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 )}
 
                 {/* OpenType Features */}
-                {onOpenOpenTypeFeaturesModal && (
+                {!isSimpleUi && onOpenOpenTypeFeaturesModal && (
                   <ToolMenuCard
                     icon={<FileCode className="w-4 h-4" />}
                     title="縦書き・合字"
@@ -475,7 +481,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 )}
 
                 {/* Mojikumi Studio */}
-                {onOpenMojikumiStudio && (
+                {!isSimpleUi && onOpenMojikumiStudio && (
                   <ToolMenuCard
                     icon={<Type className="w-4 h-4" />}
                     title="文字組み・組版"
@@ -490,7 +496,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 )}
 
                 {/* Grid Fitting */}
-                {onOpenGridFittingModal && (
+                {!isSimpleUi && onOpenGridFittingModal && (
                   <ToolMenuCard
                     icon={<Grid className="w-4 h-4" />}
                     title="グリッド整列"
@@ -519,18 +525,20 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 />
 
                 {/* IVS Variant Manager */}
-                <ToolMenuCard
-                  icon={<Layers className="w-4 h-4" />}
-                  title="IVS 異体字管理"
-                  description="辻・葛・辺などの異体字セレクタ"
-                  onClick={() => {
-                    openModal('ivsManager');
-                    onClose();
-                  }}
-                  accent="purple"
-                  theme={theme}
-                  themeClasses={themeClasses}
-                />
+                {!isSimpleUi && (
+                  <ToolMenuCard
+                    icon={<Layers className="w-4 h-4" />}
+                    title="IVS 異体字管理"
+                    description="辻・葛・辺などの異体字セレクタ"
+                    onClick={() => {
+                      openModal('ivsManager');
+                      onClose();
+                    }}
+                    accent="purple"
+                    theme={theme}
+                    themeClasses={themeClasses}
+                  />
+                )}
               </div>
             </div>
 
@@ -621,6 +629,23 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   </button>
                 )}
 
+                <button
+                  type="button"
+                  onClick={() => {
+                    openModal('preferences');
+                    onClose();
+                  }}
+                  className={`${smallItemClass} sm:col-span-2`}
+                >
+                  <Settings className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs font-medium truncate" title="環境設定・カスタマイズ">環境設定・カスタマイズ</div>
+                    <div className={`text-[11px] truncate ${themeClasses.textMuted}`}>
+                      UI配置・キー割当・アンカーサイズ・マイセット
+                    </div>
+                  </div>
+                </button>
+
                 {/* Theme switcher option for mobile & accessibility */}
                 <button
                   type="button"
@@ -663,8 +688,8 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                     ) : (
                       <Maximize className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
                     )}
-                    <span className="text-xs font-medium truncate" title={isFullscreen ? '全画面モードを解除 (Esc)' : '全画面モードで集中制作'}>
-                      {isFullscreen ? '全画面モードを解除 (Esc)' : '全画面モードで集中制作'}
+                    <span className="text-xs font-medium truncate" title={isFullscreen ? '全画面表示を解除 (Esc)' : '全画面表示に切り替え'}>
+                      {isFullscreen ? '全画面表示を解除 (Esc)' : '全画面表示に切り替え'}
                     </span>
                   </button>
                 )}
