@@ -8,6 +8,7 @@ import {
   rotateSingleContour,
   slantSingleContour,
   adjustContoursWeight,
+  normalizeGlyph,
 } from './transform';
 import { interpolateContours } from './stroke_modules/straightAndExpand';
 import {
@@ -272,3 +273,77 @@ describe('interpolateContours clone isolation', () => {
     expect(masterA[0].nodes[0].x).toBe(100);
   });
 });
+
+describe('normalizeGlyph expanded batch geometric transforms', () => {
+  it('applies anisotropic relative scaling (scalePercentage), offsets, and baseline alignment', () => {
+    const box = [rectContour(300, 300, 700, 700)]; // 400x400 centered at (500, 500)
+    const scaled = normalizeGlyph(box, {
+      mode: 'scalePercentage',
+      scaleFactorX: 1.25,
+      scaleFactorY: 0.75,
+      offsetX: 25,
+      offsetY: -10,
+      alignHorizontal: 'center',
+      alignVertical: 'baseline',
+      targetCenterX: 500,
+      targetBaselineY: 800,
+      normalizeWinding: false,
+    });
+
+    const bbox = getContoursBoundingBox(scaled.contours);
+    expect(bbox.width).toBe(500);
+    expect(bbox.height).toBe(300);
+    // Centered at 500 + offsetX 25 => centerX = 525
+    expect(bbox.centerX).toBe(525);
+    // Baseline 800 + offsetY (-10) => maxY = 790
+    expect(bbox.maxY).toBe(790);
+  });
+
+  it('rotates and slants contours while transforming smooth Bezier handles consistently', () => {
+    const curved: PathContour = {
+      id: 'curved-c',
+      closed: true,
+      nodes: [
+        { id: 'n0', x: 500, y: 300, handleIn: { x: 400, y: 300 }, handleOut: { x: 600, y: 300 }, type: 'smooth' },
+        { id: 'n1', x: 700, y: 500, handleIn: { x: 700, y: 400 }, handleOut: { x: 700, y: 600 }, type: 'smooth' },
+        { id: 'n2', x: 500, y: 700, handleIn: { x: 600, y: 700 }, handleOut: { x: 400, y: 700 }, type: 'smooth' },
+        { id: 'n3', x: 300, y: 500, handleIn: { x: 300, y: 600 }, handleOut: { x: 300, y: 400 }, type: 'smooth' },
+      ],
+    };
+
+    const rotated = normalizeGlyph([curved], {
+      mode: 'scalePercentage',
+      scaleFactorX: 1,
+      scaleFactorY: 1,
+      rotateDeg: 90,
+      alignHorizontal: 'center',
+      alignVertical: 'center',
+      targetCenterX: 500,
+      targetCenterY: 500,
+      normalizeWinding: false,
+    });
+    const rotTop = rotated.contours[0].nodes[0];
+    // Original top node (500, 300) rotated +90 deg around (500, 500) moves to (700, 500),
+    // and its horizontal handles become vertical (parallel to y-axis)
+    expect(rotTop.x).toBe(700);
+    expect(rotTop.y).toBe(500);
+    expect(rotTop.handleOut!.x).toBe(700);
+    expect(rotTop.handleOut!.y).toBeGreaterThan(550);
+
+    const rect = [rectContour(400, 300, 600, 700)];
+    const slanted = normalizeGlyph(rect, {
+      mode: 'scalePercentage',
+      scaleFactorX: 1,
+      scaleFactorY: 1,
+      slantDeg: 15,
+      alignHorizontal: 'keep',
+      alignVertical: 'keep',
+      normalizeWinding: false,
+    });
+    const slantedNodes = slanted.contours[0].nodes;
+    // With +15 deg positive shear (x + y * tan(15)), top edge (y=300 < cy=500) shifts negative relative to bottom (y=700)
+    expect(slantedNodes[0].x).toBeLessThan(slantedNodes[3].x);
+    expect(slantedNodes[3].x - slantedNodes[0].x).toBeGreaterThan(80);
+  });
+});
+

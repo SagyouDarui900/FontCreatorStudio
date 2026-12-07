@@ -14,6 +14,7 @@ export interface TraceAdjustFloatingHudProps {
   handleResetTracePosition: () => void;
   handleResetTraceAll: () => void;
   onSetToolMode?: (mode: ToolMode) => void;
+  returnToolMode?: ToolMode;
   showCanvasToast: (msg: string, sub?: string) => void;
   isLight: boolean;
   isMobileFocusMode?: boolean;
@@ -26,6 +27,7 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
   handleResetTracePosition,
   handleResetTraceAll,
   onSetToolMode,
+  returnToolMode = 'brush',
   showCanvasToast,
   isLight,
   isMobileFocusMode = false,
@@ -226,7 +228,7 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
         <button
           type="button"
           onClick={() => {
-            onSetToolMode?.('brush');
+            onSetToolMode?.(returnToolMode);
             showCanvasToast('下絵調整を完了しました');
           }}
           className={`px-2 py-0.5 rounded font-bold text-[10px] flex items-center space-x-1 whitespace-nowrap ${

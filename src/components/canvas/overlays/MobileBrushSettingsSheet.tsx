@@ -2,12 +2,15 @@ import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Ruler, Sliders, ChevronRight } from 'lucide-react';
 import { BrushStyle } from '../../../types';
+import { getThemeClasses, ThemeMode } from '../../../utils/theme';
 import { PEN_PRESETS } from '../../../utils/path';
 import { useDialogFocusTrap } from '../../modals/ModalStackFrame';
+import { useCloseOnDesktopViewport } from './useCloseOnDesktopViewport';
 
 export interface MobileBrushSettingsSheetProps {
   isOpen: boolean;
   onClose: () => void;
+  theme?: ThemeMode;
   isLight: boolean;
   brushWidth: number;
   onChangeBrushWidth?: (w: number) => void;
@@ -27,6 +30,7 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
   ({
     isOpen,
     onClose,
+    theme,
     isLight,
     brushWidth,
     onChangeBrushWidth,
@@ -43,8 +47,11 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
   }) => {
     const dialogRef = useRef<HTMLDivElement>(null);
     useDialogFocusTrap(dialogRef, isOpen, onClose);
+    useCloseOnDesktopViewport(isOpen, onClose);
 
     if (!isOpen || typeof document === 'undefined') return null;
+
+    const themeClasses = getThemeClasses(theme || (isLight ? 'light' : 'dark'));
 
     return createPortal(
       <div className="sm:hidden fixed inset-0 z-50 flex flex-col justify-end">
@@ -55,9 +62,7 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
           aria-modal="true"
           aria-label="手書きペンの種類と太さ"
           data-allow-native-scroll="true"
-          className={`relative z-10 w-full rounded-t-2xl border-t shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden anim-slide-up ${
-            isLight ? 'bg-white border-[#c8ded3] text-stone-800' : 'bg-[#151f19] border-[#25362b] text-emerald-100'
-          }`}
+          className={`relative z-10 w-full rounded-t-2xl border-t shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden anim-slide-up ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
         >
           <div className="flex items-center justify-between px-4 pt-4 pb-3 border-b border-stone-200 dark:border-stone-800 shrink-0">
             <div className="font-bold text-sm text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
@@ -93,6 +98,7 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
               {[8, 16, 28, 48, 80, 120].map((w) => (
                 <button
                   key={w}
+                  type="button"
                   onClick={() => onChangeBrushWidth?.(w)}
                   className={`px-2 py-0.5 rounded text-[11px] font-bold border transition-colors ${
                     brushWidth === w
@@ -129,6 +135,7 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
               ].map((item) => (
                 <button
                   key={item.id}
+                  type="button"
                   onClick={() => onChangePressureSensitivity?.(item.id as 'high' | 'normal' | 'low' | 'off')}
                   className={`py-1.5 px-1 rounded-lg text-xs font-bold border transition-colors text-center ${
                     pressureSensitivity === item.id
@@ -173,6 +180,7 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
               ].map((preset) => (
                 <button
                   key={preset.val}
+                  type="button"
                   onClick={() => onChangeSmoothingIntensity?.(preset.val)}
                   className={`py-1 rounded text-[10px] font-bold border transition-colors text-center ${
                     smoothingIntensity === preset.val
@@ -201,6 +209,8 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
               </span>
             </div>
             <button
+              type="button"
+              aria-pressed={brushStraightMode}
               onClick={() => {
                 const next = !brushStraightMode;
                 setBrushStraightMode(next);
@@ -230,6 +240,7 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
                 return (
                   <button
                     key={preset.id}
+                    type="button"
                     onClick={() => {
                       // Do not overwrite the width with the preset default:
                       // onChangeBrushStyle restores the width saved for the

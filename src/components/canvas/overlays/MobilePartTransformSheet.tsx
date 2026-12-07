@@ -28,11 +28,14 @@ import {
   BookmarkPlus,
 } from 'lucide-react';
 import type { AlignDirection, DistributeDirection } from '../../../utils/geometry/alignment';
+import { getThemeClasses, ThemeMode } from '../../../utils/theme';
 import { useDialogFocusTrap } from '../../modals/ModalStackFrame';
+import { useCloseOnDesktopViewport } from './useCloseOnDesktopViewport';
 
 export interface MobilePartTransformSheetProps {
   isOpen: boolean;
   onClose: () => void;
+  theme?: ThemeMode;
   isLight: boolean;
   selectedContourIds: string[];
   handleMergeSelectedContours: () => void;
@@ -61,6 +64,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
   ({
     isOpen,
     onClose,
+    theme,
     isLight,
     selectedContourIds,
     handleMergeSelectedContours,
@@ -86,9 +90,11 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
   }) => {
     const dialogRef = useRef<HTMLDivElement>(null);
     useDialogFocusTrap(dialogRef, isOpen, onClose);
+    useCloseOnDesktopViewport(isOpen, onClose);
 
     if (!isOpen || typeof document === 'undefined') return null;
     const disabledCls = isGlyphLocked ? 'opacity-45 cursor-not-allowed' : '';
+    const themeClasses = getThemeClasses(theme || (isLight ? 'light' : 'dark'));
 
     return createPortal(
       <div className="sm:hidden fixed inset-0 z-50 flex flex-col justify-end">
@@ -99,9 +105,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
           aria-modal="true"
           aria-label="選択輪郭パーツの変形・調整"
           data-allow-native-scroll="true"
-          className={`relative z-10 w-full rounded-t-2xl border-t shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden anim-slide-up ${
-            isLight ? 'bg-white border-[#c8ded3] text-stone-800' : 'bg-[#151f19] border-[#25362b] text-emerald-100'
-          }`}
+          className={`relative z-10 w-full rounded-t-2xl border-t shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden anim-slide-up ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
         >
           <div className="flex items-center justify-between px-4 pt-4 pb-3 border-b border-stone-200 dark:border-stone-800 shrink-0">
             <div className="font-bold text-sm text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
@@ -130,6 +134,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                   {selectedContourIds.length === 1 ? '一筆書き重なり白抜きの解消' : 'パスの結合・論理演算'}
                 </div>
                 <button
+                  type="button"
                   disabled={isGlyphLocked}
                   onClick={() => {
                     handleMergeSelectedContours();
@@ -148,6 +153,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                   <div className="grid grid-cols-2 gap-1.5">
                     {handleSubtractSelectedContours && (
                       <button
+                        type="button"
                         disabled={isGlyphLocked}
                         onClick={() => {
                           handleSubtractSelectedContours();
@@ -161,6 +167,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                     )}
                     {handleIntersectSelectedContours && (
                       <button
+                        type="button"
                         disabled={isGlyphLocked}
                         onClick={() => {
                           handleIntersectSelectedContours();
@@ -182,6 +189,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
               <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5">反転・回転</div>
               <div className="grid grid-cols-5 gap-1.5">
                 <button
+                  type="button"
                   disabled={isGlyphLocked}
                   onClick={handleFlipHSelected}
                   className={`p-2 rounded-lg border flex flex-col items-center gap-1 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -190,6 +198,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                   <span>左右反転</span>
                 </button>
                 <button
+                  type="button"
                   disabled={isGlyphLocked}
                   onClick={handleFlipVSelected}
                   className={`p-2 rounded-lg border flex flex-col items-center gap-1 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -198,6 +207,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                   <span>上下反転</span>
                 </button>
                 <button
+                  type="button"
                   disabled={isGlyphLocked}
                   onClick={() => handleRotateSelected(90)}
                   className={`p-2 rounded-lg border flex flex-col items-center gap-1 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -206,6 +216,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                   <span>+90°回転</span>
                 </button>
                 <button
+                  type="button"
                   disabled={isGlyphLocked}
                   onClick={() => handleRotateSelected(-90)}
                   className={`p-2 rounded-lg border flex flex-col items-center gap-1 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -214,6 +225,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                   <span>-90°回転</span>
                 </button>
                 <button
+                  type="button"
                   disabled={isGlyphLocked}
                   onClick={() => handleSlantSelected(10)}
                   className={`p-2 rounded-lg border flex flex-col items-center gap-1 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -233,6 +245,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                   {selectedContourIds.length >= 2 && (
                     <>
                       <button
+                        type="button"
                         disabled={isGlyphLocked}
                         onClick={() => handleAlignSelected('left')}
                         className={`p-2 rounded-lg border flex flex-col items-center gap-1 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -241,6 +254,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                         <span>左揃え</span>
                       </button>
                       <button
+                        type="button"
                         disabled={isGlyphLocked}
                         onClick={() => handleAlignSelected('centerH')}
                         className={`p-2 rounded-lg border flex flex-col items-center gap-1 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -249,6 +263,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                         <span>水平中央</span>
                       </button>
                       <button
+                        type="button"
                         disabled={isGlyphLocked}
                         onClick={() => handleAlignSelected('right')}
                         className={`p-2 rounded-lg border flex flex-col items-center gap-1 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -257,6 +272,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                         <span>右揃え</span>
                       </button>
                       <button
+                        type="button"
                         disabled={isGlyphLocked}
                         onClick={() => handleAlignSelected('top')}
                         className={`p-2 rounded-lg border flex flex-col items-center gap-1 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -265,6 +281,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                         <span>上揃え</span>
                       </button>
                       <button
+                        type="button"
                         disabled={isGlyphLocked}
                         onClick={() => handleAlignSelected('centerV')}
                         className={`p-2 rounded-lg border flex flex-col items-center gap-1 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -273,6 +290,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                         <span>垂直中央</span>
                       </button>
                       <button
+                        type="button"
                         disabled={isGlyphLocked}
                         onClick={() => handleAlignSelected('bottom')}
                         className={`p-2 rounded-lg border flex flex-col items-center gap-1 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -283,6 +301,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                     </>
                   )}
                   <button
+                    type="button"
                     disabled={isGlyphLocked}
                     onClick={() => handleAlignSelected('emBoxCenterH')}
                     className={`p-2 rounded-lg border flex flex-col items-center gap-1 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-bold ${disabledCls}`}
@@ -299,6 +318,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                 <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5">等間隔</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
+                    type="button"
                     disabled={isGlyphLocked}
                     onClick={() => handleDistributeSelected('horizontal')}
                     className={`p-2 rounded-lg border flex items-center justify-center gap-1 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -306,6 +326,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                     <span>水平等間隔</span>
                   </button>
                   <button
+                    type="button"
                     disabled={isGlyphLocked}
                     onClick={() => handleDistributeSelected('vertical')}
                     className={`p-2 rounded-lg border flex items-center justify-center gap-1 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -321,6 +342,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
               <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5">サイズ伸縮・複製</div>
               <div className="grid grid-cols-3 gap-1.5">
                 <button
+                  type="button"
                   disabled={isGlyphLocked}
                   onClick={() => handleScaleSelected(1.1)}
                   className={`p-2 rounded-lg border flex items-center justify-center gap-1 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -329,6 +351,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                   <span>拡大 +10%</span>
                 </button>
                 <button
+                  type="button"
                   disabled={isGlyphLocked}
                   onClick={() => handleScaleSelected(0.9)}
                   className={`p-2 rounded-lg border flex items-center justify-center gap-1 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -337,6 +360,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                   <span>縮小 -10%</span>
                 </button>
                 <button
+                  type="button"
                   disabled={isGlyphLocked}
                   onClick={handleDuplicateSelected}
                   className={`p-2 rounded-lg border flex items-center justify-center gap-1 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-800 font-bold ${disabledCls}`}
@@ -352,6 +376,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
               <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5">ストローク最適化・パス変換</div>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
+                  type="button"
                   disabled={isGlyphLocked}
                   onClick={() => handleSmoothStrokeSelected('standard', true)}
                   className={`p-2 rounded-lg border flex items-center justify-center gap-1.5 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -360,6 +385,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                   <span>筆跡スムーズ化</span>
                 </button>
                 <button
+                  type="button"
                   disabled={isGlyphLocked}
                   onClick={() => handleSimplifySelected(6)}
                   className={`p-2 rounded-lg border flex items-center justify-center gap-1.5 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -369,6 +395,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                 </button>
                 {handleConvertToCornersSelected && (
                   <button
+                    type="button"
                     disabled={isGlyphLocked}
                     onClick={handleConvertToCornersSelected}
                     className={`p-2 rounded-lg border flex items-center justify-center gap-1.5 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -379,6 +406,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                 )}
                 {handleConvertToSmoothSelected && (
                   <button
+                    type="button"
                     disabled={isGlyphLocked}
                     onClick={handleConvertToSmoothSelected}
                     className={`p-2 rounded-lg border flex items-center justify-center gap-1.5 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -389,6 +417,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                 )}
                 {handleExpandStrokeSelected && (
                   <button
+                    type="button"
                     disabled={isGlyphLocked}
                     onClick={handleExpandStrokeSelected}
                     className={`p-2 rounded-lg border flex items-center justify-center gap-1.5 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -399,6 +428,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
                 )}
                 {handleReverseWindingSelected && (
                   <button
+                    type="button"
                     disabled={isGlyphLocked}
                     onClick={handleReverseWindingSelected}
                     className={`p-2 rounded-lg border flex items-center justify-center gap-1.5 bg-stone-50 dark:bg-stone-900/60 hover:bg-emerald-50 dark:hover:bg-[#1f2f24] font-medium ${disabledCls}`}
@@ -427,6 +457,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
             {/* Delete button */}
             <div className="pt-2 border-t border-stone-200 dark:border-stone-800">
               <button
+                type="button"
                 disabled={isGlyphLocked}
                 onClick={() => {
                   handleDeleteSelected();

@@ -14,6 +14,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { CustomGuideline, GridSettings, JapaneseGuidePattern, VerticalGuidePattern } from '../../../types';
+import { getThemeClasses, ThemeMode } from '../../../utils/theme';
+import { requestConfirm } from '../../modals/ConfirmDialog';
 import { useDialogFocusTrap } from '../../modals/ModalStackFrame';
 import { GRID_PURPOSE_PRESETS } from '../../toolbar/toolbarConstants';
 
@@ -37,6 +39,7 @@ export const VERTICAL_GUIDE_OPTIONS: { id: VerticalGuidePattern; label: string; 
 interface GuidesAndGridModalProps {
   isOpen: boolean;
   onClose: () => void;
+  theme?: ThemeMode;
   isLight: boolean;
   gridSettings: GridSettings;
   onChangeGridSettings?: React.Dispatch<React.SetStateAction<GridSettings>>;
@@ -51,7 +54,7 @@ interface GuidesAndGridModalProps {
   setCustomGuidelines: React.Dispatch<React.SetStateAction<CustomGuideline[]>> | ((val: CustomGuideline[]) => void);
   // M14: shared clear-all handler (asks for confirmation; guidelines
   // have no Undo). Returns true when the clear actually happened.
-  handleClearAllGuidelines?: () => boolean;
+  handleClearAllGuidelines?: () => boolean | Promise<boolean>;
   lockGuidelines: boolean;
   setLockGuidelines: (val: boolean) => void;
   showCanvasToast: (msg: string) => void;
@@ -60,6 +63,7 @@ interface GuidesAndGridModalProps {
 export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(({
   isOpen,
   onClose,
+  theme,
   isLight,
   gridSettings,
   onChangeGridSettings,
@@ -79,6 +83,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocusTrap(dialogRef, isOpen, onClose);
+  const themeClasses = getThemeClasses(theme || (isLight ? 'light' : 'dark'));
 
   // M4: draft grid-size input, committed on blur/Enter like
   // DesktopGridMenuPopover (typing "25" must not clamp "2" to 5 mid-typing).
@@ -142,11 +147,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
         aria-modal="true"
         aria-label="ガイド枠・方眼グリッド設定"
         data-allow-native-scroll="true"
-        className={`relative z-10 w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl border-t sm:border max-h-[85dvh] flex flex-col overflow-hidden ${
-          isLight
-            ? 'bg-white border-[#c8ded3] text-stone-800'
-            : 'bg-[#151f19] border-[#25362b] text-emerald-100'
-        }`}
+        className={`relative z-10 w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl border-t sm:border max-h-[85dvh] flex flex-col overflow-hidden ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
       >
         <div className="flex items-center justify-between px-4 sm:px-5 pt-4 sm:pt-5 pb-3 border-b border-stone-200 dark:border-stone-800 shrink-0">
           <div className="font-bold text-sm text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
@@ -535,6 +536,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
               {JAPANESE_GUIDE_OPTIONS.map((g) => (
                 <button
                   key={g.id}
+                  type="button"
                   aria-pressed={(gridSettings.japaneseGuide || 'cross') === g.id}
                   onClick={() =>
                     onChangeGridSettings?.((prev) => ({
@@ -566,6 +568,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
               {VERTICAL_GUIDE_OPTIONS.map((vg) => (
                 <button
                   key={vg.id}
+                  type="button"
                   aria-pressed={(gridSettings.verticalGuide || 'none') === vg.id}
                   onClick={() =>
                     onChangeGridSettings?.((prev) => ({
@@ -594,6 +597,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
             <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5">字面枠・中心軸表示</div>
             <div className="grid grid-cols-3 gap-1.5">
               <button
+                type="button"
                 aria-pressed={gridSettings.showBodyFrame !== false}
                 onClick={() =>
                   onChangeGridSettings?.((prev) => ({
@@ -613,6 +617,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                 </span>
               </button>
               <button
+                type="button"
                 aria-pressed={gridSettings.showKanaFrame !== false}
                 onClick={() =>
                   onChangeGridSettings?.((prev) => ({
@@ -632,6 +637,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                 </span>
               </button>
               <button
+                type="button"
                 aria-pressed={!metricsOff && gridSettings.showVerticalCenter !== false}
                 onClick={() =>
                   onChangeGridSettings?.((prev) => ({
@@ -708,6 +714,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
             <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5">パス頂点（ノード）表示</div>
             <div className="grid grid-cols-3 gap-1.5">
               <button
+                type="button"
                 aria-pressed={showNodes && nodeStyle === 'clean'}
                 onClick={() => {
                   setNodeStyle('clean');
@@ -722,6 +729,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                 形状優先
               </button>
               <button
+                type="button"
                 aria-pressed={showNodes && nodeStyle === 'selected_only'}
                 onClick={() => {
                   setNodeStyle('selected_only');
@@ -736,6 +744,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                 選択のみ
               </button>
               <button
+                type="button"
                 aria-pressed={!showNodes}
                 onClick={() => setShowNodes((prev) => !prev)}
                 className={`p-2 rounded-lg border text-center font-bold transition-colors ${
@@ -816,6 +825,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
               <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5">カスタムガイド線 ({customGuidelines.length}本)</div>
               <div className="grid grid-cols-2 gap-2">
                 <button
+                  type="button"
                   aria-pressed={lockGuidelines}
                   onClick={() => {
                     const next = !lockGuidelines;
@@ -832,15 +842,16 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                   <span className="text-[10px]">{lockGuidelines ? '固定' : '解除'}</span>
                 </button>
                 <button
-                  onClick={() => {
+                  type="button"
+                  onClick={async () => {
                     // M14: route through the shared handler so clearing
                     // asks for confirmation (guidelines have no Undo).
                     // Only close the modal when the clear happened.
                     let cleared: boolean;
                     if (handleClearAllGuidelines) {
-                      cleared = handleClearAllGuidelines();
+                      cleared = await handleClearAllGuidelines();
                     } else {
-                      cleared = window.confirm(
+                      cleared = await requestConfirm(
                         'カスタムガイド線をすべて消去しますか？この操作は取り消せません。'
                       );
                       if (cleared) {

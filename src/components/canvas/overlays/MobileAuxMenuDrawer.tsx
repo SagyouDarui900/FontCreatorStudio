@@ -26,6 +26,7 @@ import { ThemeMode, getThemeClasses } from '../../../utils/theme';
 import { DAKUTEN_MAPPINGS } from '../../../utils/dakutenHelper';
 import { KANA_PAIRS } from '../../../data/unicodeTables';
 import { useDialogFocusTrap } from '../../modals/ModalStackFrame';
+import { useCloseOnDesktopViewport } from './useCloseOnDesktopViewport';
 
 export interface MobileAuxMenuDrawerProps {
   isOpen: boolean;
@@ -98,6 +99,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
     onOpenGlyphCompareModal,
     overlaySettings,
     contours,
+    handleClearAllContours,
     activeChar,
     selectedUnicode,
     onGenerateDakutenTarget,
@@ -108,6 +110,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
   }) => {
     const dialogRef = useRef<HTMLDivElement>(null);
     useDialogFocusTrap(dialogRef, isOpen, onClose);
+    useCloseOnDesktopViewport(isOpen, onClose);
 
     if (!isOpen || typeof document === 'undefined') return null;
 
@@ -165,6 +168,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
             </div>
             <div className="grid grid-cols-4 gap-1.5">
               <button
+                type="button"
                 onClick={() => handleZoomStep(1.25)}
                 className={`py-2 px-1.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors ${
                   isLight
@@ -176,6 +180,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                 <span>拡大 (+)</span>
               </button>
               <button
+                type="button"
                 onClick={() => handleZoomStep(1 / 1.25)}
                 className={`py-2 px-1.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors ${
                   isLight
@@ -187,6 +192,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                 <span>縮小 (-)</span>
               </button>
               <button
+                type="button"
                 onClick={() => resetView('100%')}
                 className={`py-2 px-1.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors ${
                   isLight
@@ -198,6 +204,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                 <span>等倍</span>
               </button>
               <button
+                type="button"
                 onClick={() => resetView('fit')}
                 className={`py-2 px-1.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors ${
                   isLight
@@ -211,6 +218,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
             </div>
             <div className="grid grid-cols-3 gap-1.5">
               <button
+                type="button"
                 onClick={() => resetView('width')}
                 className={`py-2 px-1.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
                   isLight
@@ -221,6 +229,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                 <span>幅基準</span>
               </button>
               <button
+                type="button"
                 aria-pressed={isOutlineMode}
                 onClick={() => {
                   const next = !isOutlineMode;
@@ -240,8 +249,12 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
               </button>
               {onToggleZenMode && (
                 <button
+                  type="button"
                   aria-pressed={Boolean(isZenMode)}
-                  onClick={onToggleZenMode}
+                  onClick={() => {
+                    onClose();
+                    onToggleZenMode();
+                  }}
                   className={`py-2 px-1.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
                     isZenMode
                       ? 'bg-amber-400 text-stone-950 border-amber-500 font-bold'
@@ -263,6 +276,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
             {/* パームリジェクション */}
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 aria-pressed={palmRejectionMode !== 'off'}
                 onClick={() => {
                   const nextMode =
@@ -335,6 +349,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
               {toolMode === 'node' && selectedNodeCount > 0 && (
                 <>
                   <button
+                    type="button"
                     disabled={isGlyphLocked}
                     onClick={() =>
                       handleToggleNodeType(
@@ -349,6 +364,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                     <span>{selectedNodeCount > 1 ? `角⇄曲線 (${selectedNodeCount}点)` : '角 ⇄ スムーズ曲線'}</span>
                   </button>
                   <button
+                    type="button"
                     disabled={isGlyphLocked}
                     onClick={handleDeleteSelectedNode}
                     className={`p-2.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 bg-rose-50 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300 dark:border-rose-700 ${
@@ -364,6 +380,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
               {/* Trace adjust */}
               {traceSettings.enabled && onChangeTraceSettings && (
                 <button
+                  type="button"
                   onClick={() =>
                     onChangeTraceSettings((s) => ({
                       ...s,
@@ -386,6 +403,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
               {/* Reset Trace Pos */}
               {traceSettings.enabled && (traceSettings.offsetX !== 0 || traceSettings.offsetY !== 0) && onChangeTraceSettings && (
                 <button
+                  type="button"
                   onClick={handleResetTracePosition}
                   className="p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 bg-amber-500 text-stone-950 border-amber-600"
                 >
@@ -397,8 +415,12 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
               {/* Glyph Compare */}
               {onOpenGlyphCompareModal && (
                 <button
+                  type="button"
                   aria-pressed={Boolean(overlaySettings?.enabled)}
-                  onClick={onOpenGlyphCompareModal}
+                  onClick={() => {
+                    onClose();
+                    onOpenGlyphCompareModal();
+                  }}
                   className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
                     overlaySettings?.enabled
                       ? 'bg-sky-500 text-white border-sky-600'
@@ -412,6 +434,22 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                   <span className="hidden max-sm:inline">重ね合わせ比較</span>
                 </button>
               )}
+
+              {/* Clear All Contours */}
+              <button
+                type="button"
+                disabled={!hasContours || isGlyphLocked}
+                onClick={() => {
+                  onClose();
+                  handleClearAllContours();
+                }}
+                className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 bg-rose-50 text-rose-800 dark:bg-rose-950/70 dark:text-rose-200 border-rose-300 dark:border-rose-800 ${
+                  !hasContours || isGlyphLocked ? 'opacity-45 cursor-not-allowed' : ''
+                }`}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>この文字を全クリア</span>
+              </button>
 
               {/* Prev / Next Uncompleted Glyph Navigation */}
               {onSelectPrevUncompletedGlyph && (
@@ -529,6 +567,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
           {/* Close button */}
           <div className="pt-2">
             <button
+              type="button"
               onClick={onClose}
               className={`w-full py-3 rounded-xl text-xs font-bold transition-colors ${
                 isLight ? 'bg-stone-200 hover:bg-stone-300 text-stone-800' : 'bg-[#1f3526] hover:bg-[#284532] text-emerald-200'

@@ -4,6 +4,7 @@ import { createLineContour, generateId } from '../../../utils/path';
 import { convertContourToQuadratic, convertContourToCubic } from '../../../utils/bezierConversion';
 import { loadCustomParts, saveCustomParts } from '../../../utils/customPartsStorage';
 import { makeUniquePartName } from '../../../utils/customParts';
+import { requestConfirm } from '../../modals/ConfirmDialog';
 
 export interface UseCanvasContourActionsOptions {
   contours: PathContour[];
@@ -107,7 +108,7 @@ export function useCanvasContourActions(options: UseCanvasContourActionsOptions)
   ]);
 
   // Clear / Reset all contours of current character
-  const handleClearAllContours = useCallback(() => {
+  const handleClearAllContours = useCallback(async () => {
     if (isGlyphLocked) {
       showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
       return;
@@ -121,9 +122,9 @@ export function useCanvasContourActions(options: UseCanvasContourActionsOptions)
     // change in the pixel font editor. Undo still restores the contours.
     const label = activeChar ? `「${activeChar}」の` : '文字の';
     if (
-      !window.confirm(
+      !(await requestConfirm(
         `${label}全パーツを消去しますか？消去した内容は Ctrl+Z で取り消せます。`
-      )
+      ))
     ) {
       return;
     }

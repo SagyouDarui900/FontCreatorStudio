@@ -13,6 +13,7 @@ import {
   Point,
   BrushStyle,
   SnapGuideLine,
+  ToolMode,
 } from '../types';
 import {
   isLightTheme,
@@ -238,6 +239,19 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     () => Object.values(project?.glyphs || {}).filter((g) => isGlyphCompleted(g)).length,
     [project?.glyphs]
   );
+
+  const effectiveIsAnyModalOpen = Boolean(
+    isAnyModalOpen ||
+      isMobileAuxMenuOpen ||
+      showMobilePartSheet ||
+      showMobileBrushSheet ||
+      showMobileGuidesSheet
+  );
+
+  const lastNonTraceAdjustToolRef = useRef<ToolMode>(toolMode === 'trace_adjust' ? 'brush' : toolMode);
+  if (toolMode !== 'trace_adjust') {
+    lastNonTraceAdjustToolRef.current = toolMode;
+  }
 
   const handleOpenGuidesSheet = useCallback(() => {
     setShowMobileGuidesSheet(true);
@@ -784,8 +798,10 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   });
   const handleClearAll = handleClearAllContours;
 
-  const isAnyModalOpenRef = useRef(isAnyModalOpen);
-  useEffect(() => { isAnyModalOpenRef.current = isAnyModalOpen; }, [isAnyModalOpen]);
+  const isAnyModalOpenRef = useRef(effectiveIsAnyModalOpen);
+  useEffect(() => {
+    isAnyModalOpenRef.current = effectiveIsAnyModalOpen;
+  }, [effectiveIsAnyModalOpen]);
   const toolModeRef = useRef(toolMode);
   useEffect(() => { toolModeRef.current = toolMode; }, [toolMode]);
   const brushWidthRef = useRef(brushWidth);
@@ -1408,7 +1424,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
 
   // Canvas keyboard shortcuts & spacebar pan navigation
   useCanvasShortcuts({
-    isAnyModalOpen,
+    isAnyModalOpen: effectiveIsAnyModalOpen || contextMenuState !== null,
     toolMode,
     activePenContour,
     selectedContourIds,
@@ -1486,7 +1502,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   const stageContours = dragPreviewContours ?? contours;
 
   return (
-    <div className={`w-full h-full flex flex-col min-h-0 relative overflow-hidden select-none ${themeClasses.canvasOuterBg} ${isAnyModalOpen ? 'pointer-events-none' : ''}`}>
+    <div className={`w-full h-full flex flex-col min-h-0 relative overflow-hidden select-none ${themeClasses.canvasOuterBg} ${effectiveIsAnyModalOpen ? 'pointer-events-none' : ''}`}>
       {/* Universal Docked Sub-Toolbar */}
       <CanvasSubToolbar
         isMobileFocusMode={isMobileFocusMode}
@@ -1608,7 +1624,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           ref={containerRef}
           className={`relative w-full h-full overflow-hidden select-none touch-none transition-colors ${
             isLight ? 'bg-[#f0f4f1]' : 'bg-[#0c120e]'
-          } ${isAnyModalOpen ? 'pointer-events-none' : ''}`}
+          } ${effectiveIsAnyModalOpen ? 'pointer-events-none' : ''}`}
           style={{
             touchAction: 'none',
             WebkitTouchCallout: 'none',
@@ -1645,7 +1661,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           handlePointerCancel={handlePointerCancel}
           handlePointerLeave={handlePointerLeave}
           handleLostPointerCapture={handleLostPointerCapture}
-          isAnyModalOpen={isAnyModalOpen}
+          isAnyModalOpen={effectiveIsAnyModalOpen}
           screenToCanvas={screenToCanvas}
           toolMode={toolMode}
           generalCrosshairRef={generalCrosshairRef}
@@ -1743,6 +1759,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           handleResetTracePosition={handleResetTracePosition}
           handleResetTraceAll={handleResetTraceAll}
           onSetToolMode={onSetToolMode}
+          returnToolMode={lastNonTraceAdjustToolRef.current}
           showCanvasToast={showCanvasToast}
           touchLoupeState={touchLoupeState}
           contours={stageContours}
@@ -1877,6 +1894,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
 
       {/* External Docked CAD Status Bar (never overlaps SVG stage) */}
       <CanvasStatusBar
+        theme={theme}
         isLight={isLight}
         toolMode={toolMode}
         onSetToolMode={onSetToolMode}

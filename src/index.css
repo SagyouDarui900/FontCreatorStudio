@@ -406,6 +406,12 @@ svg[data-gesturing="true"] .eraser-sweep-reticle {
   display: none !important;
 }
 
+.bezier-node-scale {
+  transform: scale(var(--bezier-node-scale, 1));
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
 /* ==========================================================================
    MOBILE PERFORMANCE OPTIMIZATIONS
    Disable expensive backdrop-filter blur on mobile viewports while preserving

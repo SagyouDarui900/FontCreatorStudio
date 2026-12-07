@@ -1,18 +1,16 @@
-import React, { useRef, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { PathContour, BezierNode, Point, ToolMode } from '../../types';
 import { contoursToSvgPath } from '../../utils/path';
 import { getHoverCanvasPos, subscribeHoverCanvasPos } from './hoverStore';
-import { useLiveViewportZoom } from './viewportStore';
+import { getLiveViewport, INITIAL_LIVE_ZOOM, subscribeLiveZoom } from './viewportStore';
 
 const NOOP_UNSUB = () => () => {};
 const NULL_POS = (): Point | null => null;
 
 /**
- * Quantized 1/zoom, rounded in log space to 2% steps. Node and handle sizes
- * are derived from this value instead of the raw zoom so that a memoized
- * node subtree can skip re-rendering while the zoom drifts within one step
- * (at most ~1% size error, under 0.15 screen px for the largest 14px hit
- * area). Handles keep a constant screen size during pinch zoom.
+ * Quantized 1/zoom, rounded in log space to 2% steps. Applied once on the
+ * parent `.bezier-controls` group as `--bezier-node-scale` so handles keep
+ * a constant screen size across zoom changes without re-rendering nodes.
  */
 const ZOOM_QUANT_STEP = Math.log(1.02);
 
@@ -34,8 +32,6 @@ type HandleToggleNodeType = (contourId: string, nodeId: string) => void;
 interface NodeControlsProps {
   node: BezierNode;
   contour: PathContour;
-  /** Quantized 1/zoom; all sizes are `k * invZoom` so they stay constant on screen. */
-  invZoom: number;
   isSelected: boolean;
   isContourActive: boolean;
   isEraserNodeMode: boolean;
@@ -51,17 +47,15 @@ interface NodeControlsProps {
 }
 
 /**
- * One node's controls (anchor dot, handle lines/dots, eraser ring). Memoized
- * so a layer re-render caused by a zoom tick or a hover move only reconciles
- * the nodes whose props actually changed. All props are scalars or stable
- * references; callbacks are read through refs so their identity never breaks
- * the memo. The rendered output is purely derived from props.
+ * One node's controls (anchor dot, handle lines/dots, eraser ring).
+ * Screen-pixel sizing is handled by `.bezier-node-scale` (`scale(var(--bezier-node-scale))`)
+ * around each local `(0, 0)` origin, so zoom changes never bust React.memo or
+ * touch per-node SVG attributes.
  */
 const NodeControls: React.FC<NodeControlsProps> = React.memo(
   ({
     node,
     contour,
-    invZoom,
     isSelected,
     isContourActive,
     isEraserNodeMode,
@@ -75,110 +69,112 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
     dragRef,
     toggleRef,
   }) => {
-    const z = invZoom;
-
     if (isEraserNodeMode) {
-      const eraseDotRadius = isInsideEraser ? 6.5 * z : 3.8 * z;
+      const eraseDotRadius = isInsideEraser ? 4.5 : 2.5;
       return (
-        <g>
-          {/* Targeted deletion ring when inside eraser sweep area */}
-          {isInsideEraser && (
-            <>
-              <circle
-                cx={node.x}
-                cy={node.y}
-                r={11 * z}
-                fill="rgba(244, 63, 94, 0.25)"
-                stroke="#f43f5e"
-                strokeWidth={2 * z}
-                strokeDasharray={`${4 * z} ${2 * z}`}
-              />
-              {/* High-contrast deletion indicator */}
-              <line
-                x1={node.x - 4 * z}
-                y1={node.y - 4 * z}
-                x2={node.x + 4 * z}
-                y2={node.y + 4 * z}
-                stroke="#ffffff"
-                strokeWidth={2 * z}
-                strokeLinecap="round"
-              />
-              <line
-                x1={node.x + 4 * z}
-                y1={node.y - 4 * z}
-                x2={node.x - 4 * z}
-                y2={node.y + 4 * z}
-                stroke="#ffffff"
-                strokeWidth={2 * z}
-                strokeLinecap="round"
-              />
-              <line
-                x1={node.x - 4 * z}
-                y1={node.y - 4 * z}
-                x2={node.x + 4 * z}
-                y2={node.y + 4 * z}
-                stroke="#e11d48"
-                strokeWidth={1.2 * z}
-                strokeLinecap="round"
-              />
-              <line
-                x1={node.x + 4 * z}
-                y1={node.y - 4 * z}
-                x2={node.x - 4 * z}
-                y2={node.y + 4 * z}
-                stroke="#e11d48"
-                strokeWidth={1.2 * z}
-                strokeLinecap="round"
-              />
-            </>
-          )}
-          {/* Anchor point dot */}
-          <circle
-            cx={node.x}
-            cy={node.y}
-            r={eraseDotRadius}
-            fill={isInsideEraser ? '#e11d48' : '#0284c7'}
-            stroke="#ffffff"
-            strokeWidth={1.5 * z}
-            className="pointer-events-none"
-          />
+        <g transform={`translate(${node.x}, ${node.y})`}>
+          <g className="bezier-node-scale">
+            {/* Targeted deletion ring when inside eraser sweep area */}
+            {isInsideEraser && (
+              <>
+                <circle
+                  cx={0}
+                  cy={0}
+                  r={8.5}
+                  fill="rgba(244, 63, 94, 0.25)"
+                  stroke="#f43f5e"
+                  strokeWidth={1.5}
+                  strokeDasharray="3 1.8"
+                />
+                {/* High-contrast deletion indicator */}
+                <line
+                  x1={-2.8}
+                  y1={-2.8}
+                  x2={2.8}
+                  y2={2.8}
+                  stroke="#ffffff"
+                  strokeWidth={1.6}
+                  strokeLinecap="round"
+                />
+                <line
+                  x1={2.8}
+                  y1={-2.8}
+                  x2={-2.8}
+                  y2={2.8}
+                  stroke="#ffffff"
+                  strokeWidth={1.6}
+                  strokeLinecap="round"
+                />
+                <line
+                  x1={-2.8}
+                  y1={-2.8}
+                  x2={2.8}
+                  y2={2.8}
+                  stroke="#e11d48"
+                  strokeWidth={1.0}
+                  strokeLinecap="round"
+                />
+                <line
+                  x1={2.8}
+                  y1={-2.8}
+                  x2={-2.8}
+                  y2={2.8}
+                  stroke="#e11d48"
+                  strokeWidth={1.0}
+                  strokeLinecap="round"
+                />
+              </>
+            )}
+            {/* Anchor point dot */}
+            <circle
+              cx={0}
+              cy={0}
+              r={eraseDotRadius}
+              fill={isInsideEraser ? '#e11d48' : '#0284c7'}
+              stroke="#ffffff"
+              strokeWidth={1.1}
+              className="pointer-events-none"
+            />
+          </g>
         </g>
       );
     }
 
     if (!isContourActive) {
       // Unselected contour: render crisp, tiny unobtrusive dot with generous invisible hit area
-      const dotRadius = nodeStyle === 'full' ? 3.5 * z : 2.5 * z;
+      const dotRadius = nodeStyle === 'full' ? 2.2 : 1.6;
       return (
-        <g>
-          {/* Invisible expanded hit area for touch/mouse ease */}
-          <circle
-            cx={node.x}
-            cy={node.y}
-            r={10 * z}
-            fill="transparent"
-            className={isNodeInteractive ? 'cursor-pointer' : 'pointer-events-none'}
-            pointerEvents={isNodeInteractive ? 'all' : 'none'}
-            onPointerDown={(e) => {
-              if (!isNodeInteractive || (e.pointerType === 'mouse' && e.button !== 0)) return;
-              dragRef.current(e, contour, node, 'node');
-            }}
-            onDoubleClick={(e) => {
-              if (!isNodeInteractive) return;
-              e.stopPropagation();
-              toggleRef.current(contour.id, node.id);
-            }}
-          />
-          {/* Visual small anchor dot with subtle white border */}
-          <circle
-            cx={node.x}
-            cy={node.y}
-            r={dotRadius}
-            fill="#0ea5e9"
-            stroke="#ffffff"
-            strokeWidth={1 * z}
-            className="pointer-events-none opacity-60"
-          />
+        <g transform={`translate(${node.x}, ${node.y})`}>
+          <g className="bezier-node-scale">
+            {/* Invisible expanded hit area for touch/mouse ease */}
+            <circle
+              cx={0}
+              cy={0}
+              r={10}
+              fill="transparent"
+              className={isNodeInteractive ? 'cursor-pointer' : 'pointer-events-none'}
+              pointerEvents={isNodeInteractive ? 'all' : 'none'}
+              onPointerDown={(e) => {
+                if (!isNodeInteractive || (e.pointerType === 'mouse' && e.button !== 0)) return;
+                dragRef.current(e, contour, node, 'node');
+              }}
+              onDoubleClick={(e) => {
+                if (!isNodeInteractive) return;
+                e.stopPropagation();
+                toggleRef.current(contour.id, node.id);
+              }}
+            />
+            {/* Visual small anchor dot with subtle white border */}
+            <circle
+              cx={0}
+              cy={0}
+              r={dotRadius}
+              fill="#0ea5e9"
+              stroke="#ffffff"
+              strokeWidth={0.8}
+              className="pointer-events-none opacity-65"
+            />
+          </g>
         </g>
       );
     }
@@ -187,37 +183,43 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
     const isClean = nodeStyle === 'clean';
     const isSmooth = node.type === 'smooth' || node.type === 'symmetric';
 
-    // Node point visual dimensions (Clean vs Full)
+    // Compact screen-pixel dimensions (Clean vs Full)
     const anchorRadius = isSelected
       ? isClean
-        ? 4.5 * z
-        : 5.5 * z
+        ? 3.2
+        : 3.8
       : isClean
-      ? 3.5 * z
-      : 4.5 * z;
+      ? 2.3
+      : 3.0;
 
-    const handleDotRadius = isClean ? 3.2 * z : 4.5 * z;
+    const ringRadius = anchorRadius + (isClean ? 2.0 : 2.2);
+    const handleDotRadius = isClean ? 2.1 : 2.8;
+    const anchorStrokeWidth = isClean ? 1.0 : 1.2;
 
     return (
       <g>
         {/* Anchor Node: Invisible generous hit box rendered underneath handle hit boxes so short handles remain grabbable */}
-        <circle
-          cx={node.x}
-          cy={node.y}
-          r={14 * z}
-          fill="transparent"
-          className={isNodeInteractive ? 'cursor-pointer' : 'pointer-events-none'}
-          pointerEvents={isNodeInteractive ? 'all' : 'none'}
-          onPointerDown={(e) => {
-            if (!isNodeInteractive || (e.pointerType === 'mouse' && e.button !== 0)) return;
-            dragRef.current(e, contour, node, 'node');
-          }}
-          onDoubleClick={(e) => {
-            if (!isNodeInteractive) return;
-            e.stopPropagation();
-            toggleRef.current(contour.id, node.id);
-          }}
-        />
+        <g transform={`translate(${node.x}, ${node.y})`}>
+          <g className="bezier-node-scale">
+            <circle
+              cx={0}
+              cy={0}
+              r={14}
+              fill="transparent"
+              className={isNodeInteractive ? 'cursor-pointer' : 'pointer-events-none'}
+              pointerEvents={isNodeInteractive ? 'all' : 'none'}
+              onPointerDown={(e) => {
+                if (!isNodeInteractive || (e.pointerType === 'mouse' && e.button !== 0)) return;
+                dragRef.current(e, contour, node, 'node');
+              }}
+              onDoubleClick={(e) => {
+                if (!isNodeInteractive) return;
+                e.stopPropagation();
+                toggleRef.current(contour.id, node.id);
+              }}
+            />
+          </g>
+        </g>
 
         {/* Control Handle Lines (handles shown if showHandles, or in node tool, or node is selected) */}
         {showHandles && (
@@ -230,33 +232,38 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                   x2={node.handleIn.x}
                   y2={node.handleIn.y}
                   stroke={isSelected ? '#0284c7' : '#38bdf8'}
-                  strokeWidth={1.2 * z}
+                  strokeWidth={1.0}
+                  vectorEffect="non-scaling-stroke"
                   strokeOpacity={isSelected ? 0.9 : 0.6}
                   strokeDasharray={isClean ? '3 2' : undefined}
                 />
-                {/* HandleIn Touch target */}
-                <circle
-                  cx={node.handleIn.x}
-                  cy={node.handleIn.y}
-                  r={12 * z}
-                  fill="transparent"
-                  className={isHandleInteractive ? (isGlyphLocked ? 'cursor-default' : 'cursor-move') : 'pointer-events-none'}
-                  pointerEvents={isHandleInteractive ? 'all' : 'none'}
-                  onPointerDown={(e) => {
-                    if (!isHandleInteractive || (e.pointerType === 'mouse' && e.button !== 0)) return;
-                    dragRef.current(e, contour, node, 'handleIn');
-                  }}
-                />
-                {/* HandleIn Circle dot */}
-                <circle
-                  cx={node.handleIn.x}
-                  cy={node.handleIn.y}
-                  r={handleDotRadius}
-                  fill="#38bdf8"
-                  stroke="#ffffff"
-                  strokeWidth={1.2 * z}
-                  className="pointer-events-none"
-                />
+                <g transform={`translate(${node.handleIn.x}, ${node.handleIn.y})`}>
+                  <g className="bezier-node-scale">
+                    {/* HandleIn Touch target */}
+                    <circle
+                      cx={0}
+                      cy={0}
+                      r={12}
+                      fill="transparent"
+                      className={isHandleInteractive ? (isGlyphLocked ? 'cursor-default' : 'cursor-move') : 'pointer-events-none'}
+                      pointerEvents={isHandleInteractive ? 'all' : 'none'}
+                      onPointerDown={(e) => {
+                        if (!isHandleInteractive || (e.pointerType === 'mouse' && e.button !== 0)) return;
+                        dragRef.current(e, contour, node, 'handleIn');
+                      }}
+                    />
+                    {/* HandleIn Circle dot */}
+                    <circle
+                      cx={0}
+                      cy={0}
+                      r={handleDotRadius}
+                      fill="#38bdf8"
+                      stroke="#ffffff"
+                      strokeWidth={1.0}
+                      className="pointer-events-none"
+                    />
+                  </g>
+                </g>
               </g>
             )}
             {node.handleOut && (
@@ -267,139 +274,95 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                   x2={node.handleOut.x}
                   y2={node.handleOut.y}
                   stroke={isSelected ? '#0284c7' : '#38bdf8'}
-                  strokeWidth={1.2 * z}
+                  strokeWidth={1.0}
+                  vectorEffect="non-scaling-stroke"
                   strokeOpacity={isSelected ? 0.9 : 0.6}
                   strokeDasharray={isClean ? '3 2' : undefined}
                 />
-                {/* HandleOut Touch target */}
-                <circle
-                  cx={node.handleOut.x}
-                  cy={node.handleOut.y}
-                  r={12 * z}
-                  fill="transparent"
-                  className={isHandleInteractive ? (isGlyphLocked ? 'cursor-default' : 'cursor-move') : 'pointer-events-none'}
-                  pointerEvents={isHandleInteractive ? 'all' : 'none'}
-                  onPointerDown={(e) => {
-                    if (!isHandleInteractive || (e.pointerType === 'mouse' && e.button !== 0)) return;
-                    dragRef.current(e, contour, node, 'handleOut');
-                  }}
-                />
-                {/* HandleOut Circle dot */}
-                <circle
-                  cx={node.handleOut.x}
-                  cy={node.handleOut.y}
-                  r={handleDotRadius}
-                  fill="#38bdf8"
-                  stroke="#ffffff"
-                  strokeWidth={1.2 * z}
-                  className="pointer-events-none"
-                />
+                <g transform={`translate(${node.handleOut.x}, ${node.handleOut.y})`}>
+                  <g className="bezier-node-scale">
+                    {/* HandleOut Touch target */}
+                    <circle
+                      cx={0}
+                      cy={0}
+                      r={12}
+                      fill="transparent"
+                      className={isHandleInteractive ? (isGlyphLocked ? 'cursor-default' : 'cursor-move') : 'pointer-events-none'}
+                      pointerEvents={isHandleInteractive ? 'all' : 'none'}
+                      onPointerDown={(e) => {
+                        if (!isHandleInteractive || (e.pointerType === 'mouse' && e.button !== 0)) return;
+                        dragRef.current(e, contour, node, 'handleOut');
+                      }}
+                    />
+                    {/* HandleOut Circle dot */}
+                    <circle
+                      cx={0}
+                      cy={0}
+                      r={handleDotRadius}
+                      fill="#38bdf8"
+                      stroke="#ffffff"
+                      strokeWidth={1.0}
+                      className="pointer-events-none"
+                    />
+                  </g>
+                </g>
               </g>
             )}
           </>
         )}
 
-        {/* Anchor Node Point Visual: Sleek rounded dot with clear selection ring & geometric differentiation */}
-        {isClean ? (
-          <g className="pointer-events-none">
+        {/* Anchor Node Point Visual: Sleek dot with clear selection ring & geometric differentiation */}
+        <g transform={`translate(${node.x}, ${node.y})`} className="pointer-events-none">
+          <g className="bezier-node-scale">
             {/* Outer high-contrast highlight ring for selected node (retains shape) */}
             {isSelected &&
               (isSmooth ? (
                 <circle
-                  cx={node.x}
-                  cy={node.y}
-                  r={anchorRadius + 3 * z}
+                  cx={0}
+                  cy={0}
+                  r={ringRadius}
                   fill="none"
                   stroke="#ef4444"
-                  strokeWidth={1.8 * z}
-                  strokeDasharray={`${3 * z} ${2 * z}`}
+                  strokeWidth={isClean ? 1.3 : 1.4}
+                  strokeDasharray="2.5 1.8"
                 />
               ) : (
                 <rect
-                  x={node.x - anchorRadius - 2.5 * z}
-                  y={node.y - anchorRadius - 2.5 * z}
-                  width={(anchorRadius + 2.5 * z) * 2}
-                  height={(anchorRadius + 2.5 * z) * 2}
-                  rx={1.5 * z}
+                  x={-ringRadius}
+                  y={-ringRadius}
+                  width={ringRadius * 2}
+                  height={ringRadius * 2}
+                  rx={1.2}
                   fill="none"
                   stroke="#ef4444"
-                  strokeWidth={1.8 * z}
-                  strokeDasharray={`${3 * z} ${2 * z}`}
+                  strokeWidth={isClean ? 1.3 : 1.4}
+                  strokeDasharray="2.5 1.8"
                 />
               ))}
-            {/* Clean Anchor Dot (Smooth = Circle, Corner = Square) */}
+            {/* Anchor Dot (Smooth = Circle, Corner = Square) */}
             {isSmooth ? (
               <circle
-                cx={node.x}
-                cy={node.y}
+                cx={0}
+                cy={0}
                 r={anchorRadius}
-                fill={isSelected ? '#ef4444' : '#0284c7'}
-                stroke="#ffffff"
-                strokeWidth={1.4 * z}
+                fill={isSelected ? '#ef4444' : isClean ? '#0284c7' : '#38bdf8'}
+                stroke={isClean ? '#ffffff' : isLight ? '#0f172a' : '#ffffff'}
+                strokeWidth={anchorStrokeWidth}
               />
             ) : (
               <rect
-                x={node.x - anchorRadius}
-                y={node.y - anchorRadius}
+                x={-anchorRadius}
+                y={-anchorRadius}
                 width={anchorRadius * 2}
                 height={anchorRadius * 2}
-                rx={0.8 * z}
+                rx={0.6}
                 fill={isSelected ? '#ef4444' : '#d97706'}
-                stroke="#ffffff"
-                strokeWidth={1.4 * z}
+                stroke={isClean ? '#ffffff' : isLight ? '#0f172a' : '#ffffff'}
+                strokeWidth={anchorStrokeWidth}
               />
             )}
           </g>
-        ) : (
-          <g className="pointer-events-none">
-            {/* Classic/Full representation with strict geometric shape distinction (Smooth = Circle, Corner = Square) */}
-            {isSelected &&
-              (isSmooth ? (
-                <circle
-                  cx={node.x}
-                  cy={node.y}
-                  r={7.5 * z}
-                  fill="none"
-                  stroke="#ef4444"
-                  strokeWidth={1.8 * z}
-                  strokeDasharray={`${3 * z} ${2 * z}`}
-                />
-              ) : (
-                <rect
-                  x={node.x - 7.5 * z}
-                  y={node.y - 7.5 * z}
-                  width={15 * z}
-                  height={15 * z}
-                  rx={1.5 * z}
-                  fill="none"
-                  stroke="#ef4444"
-                  strokeWidth={1.8 * z}
-                  strokeDasharray={`${3 * z} ${2 * z}`}
-                />
-              ))}
-            {isSmooth ? (
-              <circle
-                cx={node.x}
-                cy={node.y}
-                r={5 * z}
-                fill={isSelected ? '#ef4444' : '#38bdf8'}
-                stroke={isLight ? '#0f172a' : '#ffffff'}
-                strokeWidth={1.5 * z}
-              />
-            ) : (
-              <rect
-                x={node.x - 5 * z}
-                y={node.y - 5 * z}
-                width={10 * z}
-                height={10 * z}
-                rx={1 * z}
-                fill={isSelected ? '#ef4444' : '#d97706'}
-                stroke={isLight ? '#0f172a' : '#ffffff'}
-                strokeWidth={1.5 * z}
-              />
-            )}
-          </g>
-        )}
+        </g>
       </g>
     );
   }
@@ -446,10 +409,40 @@ const BezierNodeControlsInner: React.FC<
     isEraserNodeActive ? subscribeHoverCanvasPos : NOOP_UNSUB,
     isEraserNodeActive ? getHoverCanvasPos : NULL_POS
   );
-  // M6: keep node handles a constant screen size during pinch zoom.
-  const zoom = useLiveViewportZoom();
-  const safeZoom = zoom && zoom > 0 && Number.isFinite(zoom) ? zoom : 1;
-  const invZoom = quantizeInverseZoom(safeZoom);
+
+  // M6 + O(1) zoom scaling: update `--bezier-node-scale` directly on the
+  // parent `<g>` when live zoom commits, keeping anchors constant screen size
+  // with zero React re-renders and zero per-node SVG DOM mutations.
+  const currentZoom = getLiveViewport()?.zoom ?? INITIAL_LIVE_ZOOM;
+  const currentInvZoom = quantizeInverseZoom(
+    currentZoom && currentZoom > 0 && Number.isFinite(currentZoom) ? currentZoom : 1
+  );
+  const controlsGroupRef = useRef<SVGGElement | null>(null);
+  const lastInvZoomRef = useRef<number>(currentInvZoom);
+  lastInvZoomRef.current = currentInvZoom;
+
+  useEffect(() => {
+    const syncNodeScale = () => {
+      const z = getLiveViewport()?.zoom ?? INITIAL_LIVE_ZOOM;
+      const nextInv = quantizeInverseZoom(z && z > 0 && Number.isFinite(z) ? z : 1);
+      if (nextInv !== lastInvZoomRef.current) {
+        lastInvZoomRef.current = nextInv;
+        controlsGroupRef.current?.style.setProperty('--bezier-node-scale', String(nextInv));
+      }
+    };
+    syncNodeScale();
+    return subscribeLiveZoom(syncNodeScale);
+  }, []);
+
+  const selectedContourIdSet = useMemo(
+    () => (selectedContourIds && selectedContourIds.length > 0 ? new Set(selectedContourIds) : null),
+    [selectedContourIds]
+  );
+  const selectedNodeIdSet = useMemo(
+    () => (selectedNodeIds ? new Set(selectedNodeIds) : null),
+    [selectedNodeIds]
+  );
+
   // Callbacks are passed to memoized node children through refs so their
   // identity never breaks the memo; handlers read the latest callback.
   const dragRef = useRef(startNodeOrHandleDrag);
@@ -458,7 +451,11 @@ const BezierNodeControlsInner: React.FC<
   toggleRef.current = handleToggleNodeType;
 
   return (
-    <g className="bezier-controls select-none">
+    <g
+      ref={controlsGroupRef}
+      className="bezier-controls select-none"
+      style={{ '--bezier-node-scale': String(currentInvZoom) } as React.CSSProperties}
+    >
         {/* When in Anchor Point Eraser Mode, render high-contrast path trajectory guide lines connecting all nodes */}
         {toolMode === 'eraser' && eraserMode === 'node' && (
           <g className="eraser-path-trajectory-guides pointer-events-none">
@@ -481,10 +478,9 @@ const BezierNodeControlsInner: React.FC<
         )}
 
         {contours.map((contour) => {
-          const isContourActive =
-            selectedContourIds && selectedContourIds.length > 0
-              ? selectedContourIds.includes(contour.id)
-              : contour.id === selectedContourId;
+          const isContourActive = selectedContourIdSet
+            ? selectedContourIdSet.has(contour.id)
+            : contour.id === selectedContourId;
           const isEraserNodeMode = toolMode === 'eraser' && eraserMode === 'node';
 
           // When in selected_only style, skip unselected contours entirely (unless in eraser node mode where all nodes must be visible for deletion)
@@ -501,7 +497,7 @@ const BezierNodeControlsInner: React.FC<
           return (
             <g key={contour.id}>
               {contour.nodes.map((node) => {
-                const isSelected = selectedNodeIds ? selectedNodeIds.includes(node.id) : selectedNodeId === node.id;
+                const isSelected = selectedNodeIdSet ? selectedNodeIdSet.has(node.id) : selectedNodeId === node.id;
 
                 // In Anchor Eraser Mode: Check if node falls inside the eraser sweep circle
                 const isInsideEraser =
@@ -514,7 +510,6 @@ const BezierNodeControlsInner: React.FC<
                     key={node.id}
                     node={node}
                     contour={contour}
-                    invZoom={invZoom}
                     isSelected={isSelected}
                     isContourActive={isContourActive}
                     isEraserNodeMode={isEraserNodeMode}

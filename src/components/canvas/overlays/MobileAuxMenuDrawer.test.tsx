@@ -192,4 +192,110 @@ describe('MobileAuxMenuDrawer & mobile native scroll behavior', () => {
     });
     host.remove();
   });
+
+  it('closes drawer when opening GlyphCompareModal, toggling ZenMode, clicking clear-all contours, or widening viewport past 640px', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    const onClose = vi.fn();
+    const onOpenGlyphCompareModal = vi.fn();
+    const onToggleZenMode = vi.fn();
+    const handleClearAllContours = vi.fn();
+
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 390 });
+
+    const sampleContour = {
+      id: 'c1',
+      closed: true,
+      nodes: [
+        { id: 'n1', x: 100, y: 100, type: 'corner' as const },
+        { id: 'n2', x: 200, y: 100, type: 'corner' as const },
+        { id: 'n3', x: 200, y: 200, type: 'corner' as const },
+      ],
+    };
+
+    try {
+      act(() => {
+        root.render(
+          <MobileAuxMenuDrawer
+            isOpen={true}
+            onClose={onClose}
+            theme="dark"
+            isLight={false}
+            zoom={1}
+            handleZoomStep={vi.fn()}
+            resetView={vi.fn()}
+            isOutlineMode={false}
+            setOutlineOnly={vi.fn()}
+            showCanvasToast={vi.fn()}
+            onToggleZenMode={onToggleZenMode}
+            isZenMode={false}
+            palmRejectionMode="auto"
+            handleSetPalmRejectionMode={vi.fn()}
+            toolMode="brush"
+            selectedNodeId={null}
+            selectedContourId={null}
+            handleToggleNodeType={vi.fn()}
+            handleDeleteSelectedNode={vi.fn()}
+            traceSettings={{
+              enabled: false,
+              type: 'char',
+              text: '',
+              fontFamily: 'sans-serif',
+              fontSize: 800,
+              opacity: 0.3,
+              scale: 1,
+              offsetX: 0,
+              offsetY: 0,
+            } satisfies TraceSettings}
+            handleResetTracePosition={vi.fn()}
+            onOpenGlyphCompareModal={onOpenGlyphCompareModal}
+            contours={[sampleContour]}
+            handleClearAllContours={handleClearAllContours}
+          />
+        );
+      });
+
+      const dialog = document.body.querySelector('[role="dialog"][aria-label="キャンバス操作・補助メニュー"]');
+      const buttons = Array.from(dialog?.querySelectorAll('button') || []);
+
+      const compareBtn = buttons.find((b) => b.textContent?.includes('重ね合わせ比較'));
+      const zenBtn = buttons.find((b) => b.textContent?.includes('集中モード'));
+      const clearBtn = buttons.find((b) => b.textContent?.includes('この文字を全クリア'));
+
+      expect(compareBtn).toBeTruthy();
+      expect(zenBtn).toBeTruthy();
+      expect(clearBtn).toBeTruthy();
+
+      act(() => {
+        compareBtn!.click();
+        zenBtn!.click();
+        clearBtn!.click();
+      });
+
+      expect(onOpenGlyphCompareModal).toHaveBeenCalledTimes(1);
+      expect(onToggleZenMode).toHaveBeenCalledTimes(1);
+      expect(handleClearAllContours).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(3);
+
+      // Widening viewport past sm breakpoint (640px) auto-closes sm:hidden portal
+      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 800 });
+      act(() => {
+        window.dispatchEvent(new Event('resize'));
+      });
+      expect(onClose).toHaveBeenCalledTimes(4);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        writable: true,
+        value: originalInnerWidth,
+      });
+      act(() => {
+        root.unmount();
+      });
+      host.remove();
+    }
+  });
 });

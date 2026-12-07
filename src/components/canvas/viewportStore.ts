@@ -124,6 +124,10 @@ function subscribeZoom(listener: () => void): () => void {
   };
 }
 
+export function subscribeLiveZoom(listener: () => void): () => void {
+  return subscribeZoom(listener);
+}
+
 export function useLiveViewport(): LiveViewportState {
   const storeValue = useSyncExternalStore(subscribeViewport, getLiveViewport);
   return storeValue ?? { zoom: INITIAL_LIVE_ZOOM, pan: { ...INITIAL_LIVE_PAN } };

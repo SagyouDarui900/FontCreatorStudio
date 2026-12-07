@@ -42,6 +42,7 @@ export interface CanvasFloatingOverlaysProps {
   handleResetTracePosition: () => void;
   handleResetTraceAll: () => void;
   onSetToolMode?: (mode: ToolMode) => void;
+  returnToolMode?: ToolMode;
   showCanvasToast: (msg: string, sub?: string) => void;
   touchLoupeState: { visible: boolean; screenX: number; screenY: number; canvasPos: Point | null };
   contours: PathContour[];
@@ -117,7 +118,7 @@ export interface CanvasFloatingOverlaysProps {
   setCustomGuidelines: React.Dispatch<React.SetStateAction<CustomGuideline[]>>;
   // M14: shared clear-all handler (asks for confirmation; guidelines
   // have no Undo). Returns true when the clear actually happened.
-  handleClearAllGuidelines?: () => boolean;
+  handleClearAllGuidelines?: () => boolean | Promise<boolean>;
   lockGuidelines: boolean;
   setLockGuidelines: (val: boolean) => void;
   activeChar?: string;
@@ -160,6 +161,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
   handleResetTracePosition,
   handleResetTraceAll,
   onSetToolMode,
+  returnToolMode,
   showCanvasToast,
   touchLoupeState,
   contours,
@@ -267,6 +269,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         <div className="sm:hidden absolute top-2 right-2 z-30 flex items-center space-x-1 bg-stone-900/90 px-1.5 py-1 rounded-md border border-white/20 text-white">
           {onUndo && (
             <button
+              type="button"
               onClick={onUndo}
               disabled={!canUndo}
               className="p-1 rounded hover:bg-white/20 disabled:opacity-30"
@@ -277,6 +280,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
           )}
           {onRedo && (
             <button
+              type="button"
               onClick={onRedo}
               disabled={!canRedo}
               className="p-1 rounded hover:bg-white/20 disabled:opacity-30"
@@ -287,6 +291,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
           )}
           <div className="w-[1px] h-3 bg-white/30 mx-0.5" />
           <button
+            type="button"
             onClick={() => setIsMobileFocusMode(false)}
             className="flex items-center space-x-1 px-1.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-[10px] font-bold text-white"
           >
@@ -305,6 +310,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
           handleResetTracePosition={handleResetTracePosition}
           handleResetTraceAll={handleResetTraceAll}
           onSetToolMode={onSetToolMode}
+          returnToolMode={returnToolMode}
           showCanvasToast={showCanvasToast}
           isLight={isLight}
           isMobileFocusMode={isMobileFocusMode}
@@ -391,6 +397,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
       <MobilePartTransformSheet
         isOpen={showMobilePartSheet}
         onClose={() => setShowMobilePartSheet(false)}
+        theme={theme}
         isLight={isLight}
         selectedContourIds={selectedContourIds}
         handleMergeSelectedContours={handleMergeSelectedContours}
@@ -419,6 +426,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
       <MobileBrushSettingsSheet
         isOpen={showMobileBrushSheet}
         onClose={() => setShowMobileBrushSheet(false)}
+        theme={theme}
         isLight={isLight}
         brushWidth={brushWidth}
         onChangeBrushWidth={onChangeBrushWidth}
@@ -438,6 +446,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
       <GuidesAndGridModal
         isOpen={showMobileGuidesSheet}
         onClose={() => setShowMobileGuidesSheet(false)}
+        theme={theme}
         isLight={isLight}
         gridSettings={gridSettings}
         onChangeGridSettings={onChangeGridSettings}

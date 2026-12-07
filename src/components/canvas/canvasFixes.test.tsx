@@ -586,7 +586,7 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
     container.remove();
   });
 
-  it('clear-all contours asks for confirmation and clears only when confirmed', () => {
+  it('clear-all contours asks for confirmation via ConfirmDialog and clears only when confirmed', async () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -606,7 +606,6 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
       contoursRef.current = c;
     });
     const onCommitHistory = vi.fn();
-    const confirmSpy = vi.spyOn(window, 'confirm');
     let api!: ReturnType<typeof useCanvasContourActions>;
 
     function Harness() {
@@ -637,29 +636,46 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
       return null;
     }
 
+    const findConfirmButton = (label: string) =>
+      Array.from(document.querySelectorAll('button')).find(
+        (b) => b.textContent === label
+      ) as HTMLButtonElement | undefined;
+    const flush = async () => {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    };
+
     act(() => {
       root.render(<Harness />);
     });
 
-    confirmSpy.mockReturnValue(false);
+    let clearPromise!: Promise<void>;
     act(() => {
-      api.handleClearAllContours();
+      clearPromise = api.handleClearAllContours();
     });
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    await flush();
+    expect(document.body.textContent).toContain('「あ」の全パーツを消去しますか？');
+    act(() => {
+      findConfirmButton('キャンセル')!.click();
+    });
+    await clearPromise;
     expect(onChangeContours).not.toHaveBeenCalled();
     expect(onCommitHistory).not.toHaveBeenCalled();
     expect(contoursRef.current.length).toBe(1);
 
-    confirmSpy.mockReturnValue(true);
     act(() => {
-      api.handleClearAllContours();
+      clearPromise = api.handleClearAllContours();
     });
-    expect(confirmSpy).toHaveBeenCalledTimes(2);
+    await flush();
+    act(() => {
+      findConfirmButton('OK')!.click();
+    });
+    await clearPromise;
     expect(onCommitHistory).toHaveBeenCalledTimes(1);
     expect(onChangeContours).toHaveBeenCalledWith([], { skipHistory: true });
     expect(contoursRef.current).toEqual([]);
 
-    confirmSpy.mockRestore();
     act(() => {
       root.unmount();
     });

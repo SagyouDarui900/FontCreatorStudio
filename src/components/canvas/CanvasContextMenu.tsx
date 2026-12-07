@@ -105,6 +105,27 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
+        return;
+      }
+      if (!menuRef.current) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+        const items = Array.from(
+          menuRef.current.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+        );
+        if (items.length === 0) return;
+        e.preventDefault();
+        const activeIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+        let nextIdx = 0;
+        if (e.key === 'ArrowDown') {
+          nextIdx = activeIdx >= 0 ? (activeIdx + 1) % items.length : 0;
+        } else if (e.key === 'ArrowUp') {
+          nextIdx = activeIdx >= 0 ? (activeIdx - 1 + items.length) % items.length : items.length - 1;
+        } else if (e.key === 'Home') {
+          nextIdx = 0;
+        } else if (e.key === 'End') {
+          nextIdx = items.length - 1;
+        }
+        items[nextIdx]?.focus();
       }
     };
 
@@ -160,13 +181,23 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
 
   if (!isOpen || typeof document === 'undefined') return null;
 
+  const hasFollowupActions = Boolean(
+    (onSelectAllNodes && contourCount > 0) ||
+      (hasClipboard && onPasteSelected) ||
+      onSelectPrevGlyph ||
+      onSelectNextGlyph
+  );
+
   return createPortal(
     <div
       ref={menuRef}
+      role="menu"
+      aria-label="キャンバス操作"
+      tabIndex={-1}
       data-allow-native-scroll="true"
       style={{ left: pos.left, top: pos.top }}
       onContextMenu={(e) => e.preventDefault()}
-      className={`fixed z-[55] w-56 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain touch-pan-y rounded-md border shadow-2xl p-1 flex flex-col gap-0.5 text-xs anim-pop select-none ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary} ${
+      className={`fixed z-[55] w-56 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain touch-pan-y rounded-md border shadow-2xl p-1 flex flex-col gap-0.5 text-xs anim-pop select-none focus:outline-none ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary} ${
         isLight ? 'shadow-stone-400/30' : 'shadow-black/60'
       }`}
     >
@@ -197,6 +228,8 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
           </div>
           {onToggleNodeType && (
             <button
+              type="button"
+              role="menuitem"
               disabled={isGlyphLocked}
               onClick={() => {
                 if (isGlyphLocked) return;
@@ -215,6 +248,8 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
           )}
           {onAddNode && selectedContourCount === 1 && (
             <button
+              type="button"
+              role="menuitem"
               disabled={isGlyphLocked}
               onClick={() => {
                 if (isGlyphLocked) return;
@@ -233,6 +268,8 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
           )}
           {onDeleteSelectedNode && (
             <button
+              type="button"
+              role="menuitem"
               disabled={isGlyphLocked}
               onClick={() => {
                 if (isGlyphLocked) return;
@@ -249,7 +286,9 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
               <span>選択頂点を削除</span>
             </button>
           )}
-          <div className={`my-1 border-t ${themeClasses.border}`} />
+          {(hasSelection || hasFollowupActions) && (
+            <div className={`my-1 border-t ${themeClasses.border}`} />
+          )}
         </>
       )}
 
@@ -257,6 +296,8 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
         <>
           {onRegisterRadical && (
             <button
+              type="button"
+              role="menuitem"
               disabled={isGlyphLocked}
               onClick={() => {
                 if (isGlyphLocked) return;
@@ -276,6 +317,8 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
 
           {onCopySelected && (
             <button
+              type="button"
+              role="menuitem"
               onClick={() => {
                 onCopySelected();
                 onClose();
@@ -289,6 +332,8 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
 
           {onConvertToQuadratic && (
             <button
+              type="button"
+              role="menuitem"
               disabled={isGlyphLocked}
               onClick={() => {
                 if (isGlyphLocked) return;
@@ -308,6 +353,8 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
 
           {onConvertToCubic && (
             <button
+              type="button"
+              role="menuitem"
               disabled={isGlyphLocked}
               onClick={() => {
                 if (isGlyphLocked) return;
@@ -327,6 +374,8 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
 
           {onDuplicate && (
             <button
+              type="button"
+              role="menuitem"
               disabled={isGlyphLocked}
               onClick={() => {
                 if (isGlyphLocked) return;
@@ -346,6 +395,8 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
 
           {onFlipH && (
             <button
+              type="button"
+              role="menuitem"
               disabled={isGlyphLocked}
               onClick={() => {
                 if (isGlyphLocked) return;
@@ -365,6 +416,8 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
 
           {onFlipV && (
             <button
+              type="button"
+              role="menuitem"
               disabled={isGlyphLocked}
               onClick={() => {
                 if (isGlyphLocked) return;
@@ -384,6 +437,8 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
 
           {onRotate && (
             <button
+              type="button"
+              role="menuitem"
               disabled={isGlyphLocked}
               onClick={() => {
                 if (isGlyphLocked) return;
@@ -403,6 +458,8 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
 
           {onReverseWinding && (
             <button
+              type="button"
+              role="menuitem"
               disabled={isGlyphLocked}
               onClick={() => {
                 if (isGlyphLocked) return;
@@ -422,6 +479,8 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
 
           {onDelete && (
             <button
+              type="button"
+              role="menuitem"
               disabled={isGlyphLocked}
               onClick={() => {
                 if (isGlyphLocked) return;
@@ -439,12 +498,16 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
             </button>
           )}
 
-          <div className={`my-1 border-t ${themeClasses.border}`} />
+          {hasFollowupActions && (
+            <div className={`my-1 border-t ${themeClasses.border}`} />
+          )}
         </>
       ) : null}
 
       {onSelectAllNodes && contourCount > 0 && (
         <button
+              type="button"
+              role="menuitem"
           onClick={() => {
             onSelectAllNodes();
             onClose();
@@ -458,6 +521,8 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
 
       {hasClipboard && onPasteSelected && (
         <button
+              type="button"
+              role="menuitem"
           disabled={isGlyphLocked}
           onClick={() => {
             if (isGlyphLocked) return;
@@ -476,40 +541,48 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
       )}
 
       {/* Glyph Navigation Items */}
-      <div className={`px-2 py-0.5 text-[10px] font-bold uppercase mt-0.5 ${themeClasses.textMuted}`}>
-        文字送り
-      </div>
-
-      {onSelectPrevGlyph && (
-        <button
-          onClick={() => {
-            onSelectPrevGlyph();
-            onClose();
-          }}
-          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left ${themeClasses.activeToolHover} cursor-pointer transition-colors`}
-        >
-          <div className="flex items-center gap-2">
-            <ArrowLeft className="w-3.5 h-3.5 text-stone-500" />
-            <span>前のグリフへ</span>
+      {(onSelectPrevGlyph || onSelectNextGlyph) && (
+        <>
+          <div className={`px-2 py-0.5 text-[10px] font-bold uppercase mt-0.5 ${themeClasses.textMuted}`}>
+            文字送り
           </div>
-          <span className="font-mono text-[10px] opacity-60">Alt+←</span>
-        </button>
-      )}
 
-      {onSelectNextGlyph && (
-        <button
-          onClick={() => {
-            onSelectNextGlyph();
-            onClose();
-          }}
-          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left ${themeClasses.activeToolHover} cursor-pointer transition-colors`}
-        >
-          <div className="flex items-center gap-2">
-            <ArrowRight className="w-3.5 h-3.5 text-stone-500" />
-            <span>次のグリフへ</span>
-          </div>
-          <span className="font-mono text-[10px] opacity-60">Alt+→</span>
-        </button>
+          {onSelectPrevGlyph && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onSelectPrevGlyph();
+                onClose();
+              }}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left ${themeClasses.activeToolHover} cursor-pointer transition-colors`}
+            >
+              <div className="flex items-center gap-2">
+                <ArrowLeft className="w-3.5 h-3.5 text-stone-500" />
+                <span>前のグリフへ</span>
+              </div>
+              <span className="font-mono text-[10px] opacity-60">Alt+←</span>
+            </button>
+          )}
+
+          {onSelectNextGlyph && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onSelectNextGlyph();
+                onClose();
+              }}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left ${themeClasses.activeToolHover} cursor-pointer transition-colors`}
+            >
+              <div className="flex items-center gap-2">
+                <ArrowRight className="w-3.5 h-3.5 text-stone-500" />
+                <span>次のグリフへ</span>
+              </div>
+              <span className="font-mono text-[10px] opacity-60">Alt+→</span>
+            </button>
+          )}
+        </>
       )}
     </div>,
     document.body

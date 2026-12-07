@@ -180,14 +180,14 @@ export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React
             {!isNearStart && !isNearLastToFlatten && !penMeta.isDraggingHandle && (
               <g transform={`translate(${targetPoint.x}, ${targetPoint.y})`}>
                 <circle
-                  r={8 / zoom}
+                  r={6 / zoom}
                   fill="#0ea5e9"
                   fillOpacity={0.2}
                   stroke="#ffffff"
-                  strokeWidth={1.5 / zoom}
+                  strokeWidth={1.2 / zoom}
                   strokeDasharray="3 2"
                 />
-                <circle r={3.5 / zoom} fill="#0284c7" stroke="#ffffff" strokeWidth={1.2 / zoom} />
+                <circle r={2.5 / zoom} fill="#0284c7" stroke="#ffffff" strokeWidth={1.0 / zoom} />
                 {penMeta.isShiftLocked && (
                   <g transform={`translate(${14 / zoom}, ${-12 / zoom})`}>
                     <rect
@@ -294,16 +294,16 @@ export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React
                     x2={node.handleIn.x}
                     y2={node.handleIn.y}
                     stroke="#0284c7"
-                    strokeWidth={1.6 / zoom}
+                    strokeWidth={1.2 / zoom}
                     strokeDasharray="3 2"
                   />
                   <circle
                     cx={node.handleIn.x}
                     cy={node.handleIn.y}
-                    r={4.2 / zoom}
+                    r={3.0 / zoom}
                     fill="#ffffff"
                     stroke="#0284c7"
-                    strokeWidth={1.6 / zoom}
+                    strokeWidth={1.2 / zoom}
                   />
                 </g>
               )}
@@ -315,16 +315,16 @@ export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React
                     x2={node.handleOut.x}
                     y2={node.handleOut.y}
                     stroke="#f59e0b"
-                    strokeWidth={1.6 / zoom}
+                    strokeWidth={1.2 / zoom}
                     strokeDasharray="3 2"
                   />
                   <circle
                     cx={node.handleOut.x}
                     cy={node.handleOut.y}
-                    r={4.2 / zoom}
+                    r={3.0 / zoom}
                     fill="#ffffff"
                     stroke="#f59e0b"
-                    strokeWidth={1.6 / zoom}
+                    strokeWidth={1.2 / zoom}
                   />
                 </g>
               )}
@@ -342,21 +342,21 @@ export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React
               <circle
                 cx={node.x}
                 cy={node.y}
-                r={isFirst ? 8.5 / zoom : 7 / zoom}
+                r={isFirst ? 5.6 / zoom : 4.5 / zoom}
                 fill="#ffffff"
               />
               {/* Inner colored node */}
               <circle
                 cx={node.x}
                 cy={node.y}
-                r={isFirst ? 6.5 / zoom : 5 / zoom}
+                r={isFirst ? 4.2 / zoom : 3.2 / zoom}
                 fill={isFirst ? selectionColor : isLast ? '#f59e0b' : '#0284c7'}
               />
               {/* First node indicator letter (hidden while close badge is displayed to prevent overlap) */}
               {isFirst && !isNearStart && (
                 <text
                   x={node.x}
-                  y={node.y - 11 / zoom}
+                  y={node.y - 9 / zoom}
                   fill={selectionColor}
                   fontSize={9.5 / zoom}
                   fontWeight="bold"

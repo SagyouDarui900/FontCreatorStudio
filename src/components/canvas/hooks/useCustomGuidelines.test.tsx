@@ -309,56 +309,99 @@ describe('useCustomGuidelines (Round 3)', () => {
     }
   });
 
-  it('M14: clear-all asks for confirmation and reports whether it cleared', () => {
+  it('M14: clear-all asks for confirmation via ConfirmDialog and reports whether it cleared', async () => {
     const { store, cleanup } = renderGuidelines();
+    const findConfirmButton = (label: string) =>
+      Array.from(document.querySelectorAll('button')).find(
+        (b) => b.textContent === label
+      ) as HTMLButtonElement | undefined;
+    const flush = async () => {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    };
+
     try {
       act(() => {
         store.current.setCustomGuidelines([hGuide, diagonalGuide]);
       });
-      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
-      let cleared: boolean;
-      act(() => {
-        cleared = store.current.handleClearAllGuidelines();
-      });
-      expect(cleared!).toBe(false);
-      expect(store.current.customGuidelines).toHaveLength(2);
-      expect(confirmSpy).toHaveBeenCalledTimes(1);
 
-      confirmSpy.mockReturnValue(true);
+      let clearedPromise!: Promise<boolean>;
       act(() => {
-        cleared = store.current.handleClearAllGuidelines();
+        clearedPromise = store.current.handleClearAllGuidelines();
       });
-      expect(cleared!).toBe(true);
+      await flush();
+      expect(document.body.textContent).toContain('カスタムガイド線を 2 本すべて消去しますか？');
+      act(() => {
+        findConfirmButton('キャンセル')!.click();
+      });
+      const cancelledResult = await clearedPromise;
+      expect(cancelledResult).toBe(false);
+      expect(store.current.customGuidelines).toHaveLength(2);
+
+      act(() => {
+        clearedPromise = store.current.handleClearAllGuidelines();
+      });
+      await flush();
+      act(() => {
+        findConfirmButton('OK')!.click();
+      });
+      const confirmedResult = await clearedPromise;
+      await flush();
+      expect(confirmedResult).toBe(true);
       expect(store.current.customGuidelines).toHaveLength(0);
 
       // Empty list: no confirm, no clear.
-      confirmSpy.mockClear();
-      act(() => {
-        cleared = store.current.handleClearAllGuidelines();
+      let emptyResult!: boolean;
+      await act(async () => {
+        emptyResult = await store.current.handleClearAllGuidelines();
       });
-      expect(cleared!).toBe(false);
-      expect(confirmSpy).not.toHaveBeenCalled();
+      expect(emptyResult).toBe(false);
+      expect(findConfirmButton('OK')).toBeUndefined();
     } finally {
       cleanup();
     }
   });
 
-  it('H9: deleting a single guideline asks for confirmation', () => {
+  it('H9: deleting a single guideline asks for confirmation via ConfirmDialog', async () => {
     const { store, cleanup } = renderGuidelines();
+    const findConfirmButton = (label: string) =>
+      Array.from(document.querySelectorAll('button')).find(
+        (b) => b.textContent === label
+      ) as HTMLButtonElement | undefined;
+    const flush = async () => {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    };
+
     try {
       act(() => {
         store.current.setCustomGuidelines([hGuide]);
       });
-      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+
+      let delPromise!: Promise<void>;
       act(() => {
-        store.current.handleDeleteGuideline('h1');
+        delPromise = store.current.handleDeleteGuideline('h1');
       });
+      await flush();
+      expect(document.body.textContent).toContain('ガイド線を削除しますか？この操作は取り消せません。');
+      act(() => {
+        findConfirmButton('キャンセル')!.click();
+      });
+      await delPromise;
+      await flush();
       expect(store.current.customGuidelines).toHaveLength(1);
 
-      confirmSpy.mockReturnValue(true);
       act(() => {
-        store.current.handleDeleteGuideline('h1');
+        delPromise = store.current.handleDeleteGuideline('h1');
       });
+      await flush();
+      act(() => {
+        findConfirmButton('OK')!.click();
+      });
+      await delPromise;
+      await flush();
       expect(store.current.customGuidelines).toHaveLength(0);
     } finally {
       cleanup();

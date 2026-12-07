@@ -14,7 +14,8 @@ import {
   INITIAL_LIVE_ZOOM,
   INITIAL_LIVE_PAN,
 } from './viewportStore';
-import { quantizeInverseZoom } from './BezierNodeControlsLayer';
+import { BezierNodeControlsLayer, quantizeInverseZoom } from './BezierNodeControlsLayer';
+import type { PathContour } from '../../types';
 
 function renderZoomCounters(container: HTMLDivElement) {
   const root = createRoot(container);
@@ -303,6 +304,93 @@ describe('viewportStore ruler-only channel', () => {
       setLiveViewport(1.5, { x: 70, y: 80 });
     });
     expect(seenRulerViewport).toEqual({ zoom: 1.5, pan: { x: 70, y: 80 } });
+
+    act(() => {
+      root.unmount();
+    });
+    clearLiveViewport();
+    container.remove();
+  });
+
+  it('updates BezierNodeControlsLayer --bezier-node-scale in O(1) without replacing node DOM elements and renders compact anchor dots', () => {
+    clearLiveViewport();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const contour: PathContour = {
+      id: 'c1',
+      closed: true,
+      nodes: [
+        {
+          id: 'n1',
+          x: 100,
+          y: 100,
+          type: 'smooth',
+          handleIn: { x: 80, y: 100 },
+          handleOut: { x: 120, y: 100 },
+        },
+        { id: 'n2', x: 200, y: 100, type: 'corner', handleIn: null, handleOut: null },
+      ],
+    };
+    const svgMap = new Map([['c1', 'M 100 100 L 200 100 Z']]);
+    const noopDrag = () => {};
+    const noopToggle = () => {};
+
+    act(() => {
+      setLiveViewport(1, { x: 0, y: 0 });
+      root.render(
+        <svg>
+          <BezierNodeControlsLayer
+            showNodes
+            contours={[contour]}
+            contourSvgMap={svgMap}
+            toolMode="node"
+            eraserMode="stroke"
+            eraserSize={20}
+            selectedContourId="c1"
+            selectedContourIds={['c1']}
+            selectedNodeId="n1"
+            selectedNodeIds={['n1']}
+            nodeStyle="clean"
+            isLight
+            startNodeOrHandleDrag={noopDrag}
+            handleToggleNodeType={noopToggle}
+          />
+        </svg>
+      );
+    });
+
+    const controlsGroup = container.querySelector('.bezier-controls') as SVGGElement | null;
+    expect(controlsGroup).not.toBeNull();
+    expect(controlsGroup?.style.getPropertyValue('--bezier-node-scale')).toBe('1');
+
+    // Capture a node circle reference before zooming
+    const anchorCircles = Array.from(container.querySelectorAll('circle')).filter(
+      (el) => el.getAttribute('fill') === '#ef4444'
+    );
+    expect(anchorCircles.length).toBe(1);
+    const selectedAnchorBefore = anchorCircles[0];
+    expect(Number(selectedAnchorBefore.getAttribute('r'))).toBeLessThanOrEqual(3.5);
+
+    // Hit targets remain generous (>= 12px radius)
+    const hitCircles = Array.from(container.querySelectorAll('circle')).filter(
+      (el) => el.getAttribute('fill') === 'transparent'
+    );
+    expect(hitCircles.some((el) => Number(el.getAttribute('r')) === 14)).toBe(true);
+    expect(hitCircles.some((el) => Number(el.getAttribute('r')) === 12)).toBe(true);
+
+    // Zoom changes update CSS scale variable directly without recreating node elements
+    act(() => {
+      setLiveViewport(2.5, { x: 40, y: 50 });
+    });
+    const expectedScale = String(quantizeInverseZoom(2.5));
+    expect(controlsGroup?.style.getPropertyValue('--bezier-node-scale')).toBe(expectedScale);
+
+    const anchorCirclesAfter = Array.from(container.querySelectorAll('circle')).filter(
+      (el) => el.getAttribute('fill') === '#ef4444'
+    );
+    expect(anchorCirclesAfter[0]).toBe(selectedAnchorBefore);
 
     act(() => {
       root.unmount();

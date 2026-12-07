@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { CustomGuideline, GridSettings, Point, SnapMetrics, ToolMode } from '../../../types';
 import { MAX_CUSTOM_GUIDELINES } from '../../../utils/customGuidelinesStore';
+import { requestConfirm } from '../../modals/ConfirmDialog';
 
 interface UseCustomGuidelinesOptions {
   upm: number;
@@ -84,8 +85,8 @@ export function useCustomGuidelines({
   // H9: deleting a guideline cannot be undone (guidelines are outside
   // glyph history), so confirm first.
   const handleDeleteGuideline = useCallback(
-    (guideId: string) => {
-      if (!window.confirm('ガイド線を削除しますか？この操作は取り消せません。')) {
+    async (guideId: string) => {
+      if (!(await requestConfirm('ガイド線を削除しますか？この操作は取り消せません。'))) {
         return;
       }
       setCustomGuidelines((prev) => prev.filter((g) => g.id !== guideId));
@@ -97,12 +98,12 @@ export function useCustomGuidelines({
   // M14: clearing all guidelines cannot be undone either. Returns true
   // when the guidelines were actually cleared, so callers that also close
   // a modal (GuidesAndGridModal) can skip closing on cancel.
-  const handleClearAllGuidelines = useCallback(() => {
+  const handleClearAllGuidelines = useCallback(async () => {
     if (customGuidelines.length === 0) return false;
     if (
-      !window.confirm(
+      !(await requestConfirm(
         `カスタムガイド線を ${customGuidelines.length} 本すべて消去しますか？この操作は取り消せません。`
-      )
+      ))
     ) {
       return false;
     }

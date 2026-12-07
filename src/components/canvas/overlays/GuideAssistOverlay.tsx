@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { HelpCircle, X, RotateCcw, Move } from 'lucide-react';
 import { ToolMode, TraceSettings } from '../../../types';
 import { isKanaChar } from '../../../utils/gridGuideHelpers';
+import { getThemeClasses, ThemeMode } from '../../../utils/theme';
 
 export interface GuideAssistOverlayProps {
   showGuideAssist: boolean;
   handleToggleGuideAssist: (show: boolean) => void;
+  theme?: ThemeMode;
   isLight: boolean;
   activeChar: string;
   traceSettings: TraceSettings;
@@ -18,6 +20,7 @@ export interface GuideAssistOverlayProps {
 export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(({
   showGuideAssist,
   handleToggleGuideAssist,
+  theme,
   isLight,
   activeChar,
   traceSettings,
@@ -26,17 +29,52 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
   onChangeTraceSettings,
   showCanvasToast,
 }) => {
+  const overlayRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showGuideAssist) return;
+
+    const handlePointerDownOutside = (e: PointerEvent | MouseEvent | TouchEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (overlayRef.current?.contains(target)) return;
+      if (target?.closest('[data-guide-assist-toggle="true"]')) return;
+      handleToggleGuideAssist(false);
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        handleToggleGuideAssist(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDownOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDownOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showGuideAssist, handleToggleGuideAssist]);
+
   if (!showGuideAssist) return null;
+
+  const themeClasses = theme ? getThemeClasses(theme) : null;
 
   return (
     <div
+      ref={overlayRef}
+      role="region"
+      aria-label="作図基準ガイド（凡例）"
       className="absolute bottom-full mb-1.5 right-0 sm:right-2 z-50 pointer-events-auto select-none anim-pop"
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
       <div
         className={`w-[calc(100vw-16px)] sm:w-[340px] max-h-[65dvh] overflow-y-auto overscroll-contain touch-pan-y rounded-lg border p-3 shadow-xl text-left ${
-          isLight
+          themeClasses
+            ? `${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`
+            : isLight
             ? 'bg-white border-[#c8ded3] text-stone-800'
             : 'bg-[#101712] border-emerald-800/70 text-emerald-100'
         }`}
@@ -55,7 +93,9 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
             </span>
           </div>
           <button
+            type="button"
             onClick={() => handleToggleGuideAssist(false)}
+            aria-label="ガイドカードを閉じる"
             className="p-1 rounded hover:bg-stone-100 dark:hover:bg-emerald-950 text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 transition-colors"
             title="ガイドカードを閉じる"
           >
@@ -155,6 +195,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
           <div className="flex items-center gap-1.5">
             {(traceSettings.offsetX !== 0 || traceSettings.offsetY !== 0) && (
               <button
+                type="button"
                 onClick={handleResetTracePosition}
                 className="px-2 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px] flex items-center space-x-1 transition-colors"
                 title="下絵の位置を中央(0, 0)にリセット"
@@ -164,6 +205,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
               </button>
             )}
             <button
+              type="button"
               onClick={() => {
                 onSetToolMode?.('trace_adjust');
                 onChangeTraceSettings?.((prev: TraceSettings) => ({ ...prev, enabled: true }));

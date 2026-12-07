@@ -40,8 +40,10 @@ import {
 import { GuideAssistOverlay } from './GuideAssistOverlay';
 import { useHoverCanvasPos } from '../hoverStore';
 import { isShapeToolMode } from '../hooks/useShapeCreation';
+import { getThemeClasses, ThemeMode } from '../../../utils/theme';
 
 export interface CanvasStatusBarProps {
+  theme?: ThemeMode;
   isLight: boolean;
   toolMode: ToolMode;
   onSetToolMode?: (mode: ToolMode) => void;
@@ -129,6 +131,7 @@ const TOOL_LABELS: Partial<Record<ToolMode, string>> = {
 };
 
 export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
+  theme,
   isLight,
   toolMode,
   onSetToolMode,
@@ -188,7 +191,10 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
   const selectedNodeCount =
     selectedNodeIds && selectedNodeIds.length > 0 ? selectedNodeIds.length : selectedNodeId ? 1 : 0;
 
-  const barSurface = isLight
+  const themeClasses = theme ? getThemeClasses(theme) : null;
+  const barSurface = themeClasses
+    ? `${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`
+    : isLight
     ? 'bg-[#f4f8f5] border-[#c8ded3] text-stone-700'
     : 'bg-[#0f1712] border-[#223328] text-emerald-100';
 
@@ -212,6 +218,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
         <GuideAssistOverlay
           showGuideAssist={showGuideAssist}
           handleToggleGuideAssist={handleToggleGuideAssist}
+          theme={theme}
           isLight={isLight}
           activeChar={activeChar}
           traceSettings={traceSettings}
@@ -731,6 +738,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
           {/* Guide Legend Popover Button (anchored rightmost) */}
           <button
             type="button"
+            data-guide-assist-toggle="true"
             aria-pressed={showGuideAssist}
             onClick={() => handleToggleGuideAssist(!showGuideAssist)}
             title="作図基準ガイド（凡例）を表示"
@@ -837,10 +845,14 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
             </div>
           ) : hasActivePenNodes ? (
             <div className="flex items-center gap-1 shrink-0">
+              <span className="font-mono text-[10px] tabular-nums font-bold text-emerald-700 dark:text-emerald-300 px-1.5 py-0.5 rounded bg-emerald-500/15">
+                {activePenNodeCount}点
+              </span>
               {handleUndoPenNode && (
                 <button
                   type="button"
                   onClick={handleUndoPenNode}
+                  title="直前の1点を削除 (Backspace / Delete)"
                   className="h-8 px-2 rounded bg-stone-200 dark:bg-stone-800 text-stone-800 dark:text-stone-200 text-[10.5px] font-bold flex items-center gap-0.5"
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -852,6 +864,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                   type="button"
                   disabled={activePenNodeCount < 2}
                   onClick={() => handleFinishPenContour(false)}
+                  title={`現在の開いたパスを太さ ${penStrokeWidth}px の線として確定`}
                   className="h-8 px-2 rounded bg-sky-600 text-white text-[10.5px] font-bold disabled:opacity-40"
                 >
                   線確定
@@ -861,6 +874,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => handleFinishPenContour(true)}
+                  title="始点につないで閉じた塗り輪郭として確定"
                   className="h-8 px-2 rounded bg-emerald-700 text-white text-[10.5px] font-bold"
                 >
                   閉じ確定
@@ -870,6 +884,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                 <button
                   type="button"
                   onClick={handleResetPenContour}
+                  title="現在描いているパスを破棄 (Escape)"
                   className="h-8 w-8 rounded bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 flex items-center justify-center"
                   aria-label="パス破棄"
                 >
@@ -906,8 +921,10 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
           </button>
           <button
             type="button"
+            data-guide-assist-toggle="true"
             aria-pressed={showGuideAssist}
             onClick={() => handleToggleGuideAssist(!showGuideAssist)}
+            title="作図基準ガイド（凡例）を表示"
             className={`h-8 px-2 rounded border text-[10.5px] font-bold flex items-center gap-1 ${
               showGuideAssist
                 ? 'bg-emerald-600 text-white border-emerald-600'
@@ -927,12 +944,14 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
 
 const StatusHoverCoordinates: React.FC = React.memo(() => {
   const hoverCanvasPos = useHoverCanvasPos();
+  const displayX = hoverCanvasPos ? Math.round(hoverCanvasPos.x) : null;
+  const displayY = hoverCanvasPos ? Math.round(hoverCanvasPos.y) : null;
   return (
     <div className="font-mono text-[10.5px] tabular-nums shrink-0 min-w-[96px]">
       {hoverCanvasPos ? (
         <span>
-          X:<strong className="text-emerald-700 dark:text-emerald-300 ml-0.5">{hoverCanvasPos.x}</strong>{' '}
-          Y:<strong className="text-emerald-700 dark:text-emerald-300 ml-0.5">{hoverCanvasPos.y}</strong>
+          X:<strong className="text-emerald-700 dark:text-emerald-300 ml-0.5">{displayX}</strong>{' '}
+          Y:<strong className="text-emerald-700 dark:text-emerald-300 ml-0.5">{displayY}</strong>
         </span>
       ) : (
         <span className="opacity-45">X: --- Y: ---</span>

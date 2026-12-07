@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CanvasStatusBar } from './CanvasStatusBar';
 import { PathContour } from '../../../types';
+import { setHoverCanvasPos } from '../hoverStore';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -177,6 +178,61 @@ describe('CanvasStatusBar workspace controls & rightmost legend', () => {
     expect(handleResetPenContour).toHaveBeenCalledTimes(1);
 
     act(() => {
+      root.unmount();
+    });
+  });
+
+  it('rounds hover coordinates cleanly and dismisses GuideAssistOverlay on Escape or outside pointerdown', () => {
+    const handleToggleGuideAssist = vi.fn();
+    const root = createRoot(container);
+
+    act(() => {
+      setHoverCanvasPos({ x: 412.74, y: 299.21 });
+      root.render(
+        <CanvasStatusBar
+          isLight={true}
+          toolMode="brush"
+          isSpacePressed={false}
+          activeChar="あ"
+          setIsMobileAuxMenuOpen={vi.fn()}
+          resetView={vi.fn()}
+          handleZoomStep={vi.fn()}
+          zoom={1}
+          showCanvasToast={vi.fn()}
+          palmRejectionMode="auto"
+          handleSetPalmRejectionMode={vi.fn()}
+          traceSettings={baseTraceSettings}
+          handleResetTracePosition={vi.fn()}
+          isOutlineMode={false}
+          setOutlineOnly={vi.fn()}
+          showGuideAssist={true}
+          handleToggleGuideAssist={handleToggleGuideAssist}
+        />
+      );
+    });
+
+    expect(container.textContent).toContain('413');
+    expect(container.textContent).toContain('299');
+    expect(container.textContent).not.toContain('412.74');
+
+    // Escape closes the guide legend popover
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(handleToggleGuideAssist).toHaveBeenCalledWith(false);
+
+    // Clicking outside closes it, while clicking the toggle button itself is ignored by outside handler
+    handleToggleGuideAssist.mockClear();
+    const outsideDiv = document.createElement('div');
+    document.body.appendChild(outsideDiv);
+    act(() => {
+      outsideDiv.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    expect(handleToggleGuideAssist).toHaveBeenCalledWith(false);
+    outsideDiv.remove();
+
+    act(() => {
+      setHoverCanvasPos(null);
       root.unmount();
     });
   });
