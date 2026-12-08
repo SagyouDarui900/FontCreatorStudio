@@ -1,0 +1,107 @@
+// @vitest-environment jsdom
+// Regression tests for groupContoursWithHoles parent selection (direction 3,
+// counter-fill investigation 2026-12-08): a contour whose boundary crosses
+// the boundary of a larger containing contour must not become the parent
+// of a hole it encloses. Otherwise a newly drawn stroke outline that
+// encloses a counter steals the counter from the outer contour, the outer
+// contour is rendered alone with nonzero, and the counter looks filled.
+import { describe, it, expect } from 'vitest';
+import { groupContoursWithHoles, groupContoursForRendering } from './bounds';
+import { createRectContour } from './shapes';
+import type { PathContour } from '../../types';
+
+function rect(id: string, x1: number, y1: number, x2: number, y2: number): PathContour {
+  const c = createRectContour(x1, y1, x2, y2);
+  c.id = id;
+  return c;
+}
+
+function groupOf(groups: PathContour[][], id: string): PathContour[] | undefined {
+  return groups.find((g) => g.some((c) => c.id === id));
+}
+
+describe('groupContoursWithHoles crossing-parent exclusion', () => {
+  it('a stroke outline crossing the counter and the outer wall does not steal the counter', () => {
+    const outer = rect('outer', 100, 100, 600, 600);
+    const hole = rect('hole', 200, 200, 400, 400);
+    // Thick horizontal stroke outline: encloses the counter, is smaller
+    // than the outer contour, and crosses both outer walls.
+    const stroke = rect('stroke', 50, 150, 650, 450);
+
+    const groups = groupContoursWithHoles([outer, hole, stroke]);
+    expect(groups.length).toBe(2);
+    expect(groupOf(groups, 'outer')?.map((c) => c.id).sort()).toEqual(['hole', 'outer']);
+    expect(groupOf(groups, 'stroke')?.map((c) => c.id)).toEqual(['stroke']);
+
+    // Rendering outcome: the outer+hole group stays evenodd (hole empty),
+    // the stroke is its own nonzero group.
+    const rendered = groupContoursForRendering([outer, hole, stroke]);
+    expect(rendered.length).toBe(2);
+    expect(rendered.find((g) => g.id.includes('outer'))?.fillRule).toBe('evenodd');
+    expect(rendered.find((g) => g.id === 'stroke')?.fillRule).toBe('nonzero');
+  });
+
+  it('a loop around the counter that sticks out of the outer contour does not steal the counter', () => {
+    const outer = rect('outer', 100, 100, 600, 600);
+    const hole = rect('hole', 200, 200, 400, 400);
+    // Closed loop around the counter, sticking out of the right wall.
+    const loop = rect('loop', 150, 150, 650, 450);
+
+    const groups = groupContoursWithHoles([outer, hole, loop]);
+    expect(groups.length).toBe(2);
+    expect(groupOf(groups, 'outer')?.map((c) => c.id).sort()).toEqual(['hole', 'outer']);
+    expect(groupOf(groups, 'loop')?.map((c) => c.id)).toEqual(['loop']);
+  });
+
+  it('a 回-like outer/hole/island nesting stays one group', () => {
+    const outer = rect('outer', 100, 100, 600, 600);
+    const hole = rect('hole', 200, 200, 400, 400);
+    const island = rect('island', 250, 250, 350, 350);
+
+    const groups = groupContoursWithHoles([outer, hole, island]);
+    expect(groups.length).toBe(1);
+    expect(groups[0].map((c) => c.id).sort()).toEqual(['hole', 'island', 'outer']);
+
+    const rendered = groupContoursForRendering([outer, hole, island]);
+    expect(rendered.length).toBe(1);
+    expect(rendered[0].fillRule).toBe('evenodd');
+  });
+
+  it('an independent overlapping stroke crossing the outer contour does not break the hole grouping', () => {
+    const outer = rect('outer', 100, 100, 600, 600);
+    const hole = rect('hole', 200, 200, 400, 400);
+    // Overlaps the outer contour and crosses its boundary, but does not
+    // contain the hole, so it must not disqualify the outer as parent.
+    const stroke = rect('stroke', 450, 150, 850, 550);
+
+    const groups = groupContoursWithHoles([outer, hole, stroke]);
+    expect(groups.length).toBe(2);
+    expect(groupOf(groups, 'outer')?.map((c) => c.id).sort()).toEqual(['hole', 'outer']);
+    expect(groupOf(groups, 'stroke')?.map((c) => c.id)).toEqual(['stroke']);
+  });
+
+  it('mere boundary contact (collinear overlap) does not break the hole grouping', () => {
+    const outer = rect('outer', 100, 100, 600, 600);
+    const hole = rect('hole', 200, 200, 400, 400);
+    // Touches the outer contour: its left edge lies on the outer right
+    // edge (collinear overlap), but the boundaries do not cross.
+    const touching = rect('touching', 600, 300, 700, 400);
+
+    const groups = groupContoursWithHoles([outer, hole, touching]);
+    expect(groups.length).toBe(2);
+    expect(groupOf(groups, 'outer')?.map((c) => c.id).sort()).toEqual(['hole', 'outer']);
+    expect(groupOf(groups, 'touching')?.map((c) => c.id)).toEqual(['touching']);
+  });
+
+  it('mere boundary contact (shared corner point) does not break the hole grouping', () => {
+    const outer = rect('outer', 100, 100, 600, 600);
+    const hole = rect('hole', 200, 200, 400, 400);
+    // Touches the outer contour at exactly one corner point.
+    const touching = rect('touching', 600, 600, 700, 700);
+
+    const groups = groupContoursWithHoles([outer, hole, touching]);
+    expect(groups.length).toBe(2);
+    expect(groupOf(groups, 'outer')?.map((c) => c.id).sort()).toEqual(['hole', 'outer']);
+    expect(groupOf(groups, 'touching')?.map((c) => c.id)).toEqual(['touching']);
+  });
+});

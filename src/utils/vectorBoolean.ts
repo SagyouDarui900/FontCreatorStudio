@@ -632,13 +632,100 @@ export function subtractEraserStrokeVector(
 }
 
 /**
+ * Options for booleanUnionContoursOrNull / tryBooleanUnionContours.
+ *
+ * `solidIds`: ids of contours that are solid ink and must never be
+ * treated as holes, and must never count as containers when the
+ * containment depth of other contours is computed. The brush finalize
+ * step passes the id of the newly drawn stroke here: a stroke is ink
+ * even when it lies fully inside the solid frame of a glyph (depth 1
+ * by plain parity, which would otherwise subtract it), and a counter
+ * fully covered by the stroke must not gain a depth of 2 (which would
+ * otherwise fill it). Callers that do not pass options keep the
+ * previous depth-parity behaviour exactly.
+ */
+export interface BooleanUnionOptions {
+  solidIds?: Set<string>;
+}
+
+/** True when two Paper.js items overlap (cross, or one contains the other). */
+function paperItemsOverlap(a: paper.PathItem, b: paper.PathItem): boolean {
+  const ab = a.bounds;
+  const bb = b.bounds;
+  if (ab.right < bb.left || ab.left > bb.right || ab.bottom < bb.top || ab.top > bb.bottom) {
+    return false;
+  }
+  const crossings = a.getCrossings(b);
+  if (crossings && crossings.length > 0) return true;
+  return a.contains(bb.center) || b.contains(ab.center);
+}
+
+/** True when `outer` fully contains `inner` (no boundary crossings). */
+function paperItemContainsItem(outer: paper.PathItem, inner: paper.PathItem): boolean {
+  const ob = outer.bounds;
+  const ib = inner.bounds;
+  if (
+    ib.left < ob.left - 2 ||
+    ib.right > ob.right + 2 ||
+    ib.top < ob.top - 2 ||
+    ib.bottom > ob.bottom + 2
+  ) {
+    return false;
+  }
+  const crossings = outer.getCrossings(inner);
+  if (crossings && crossings.length > 0) return false;
+  return outer.contains(ib.center);
+}
+
+/** True when a Paper.js item carries no filled area (empty result of a subtraction). */
+function isPaperItemEmpty(item: paper.PathItem): boolean {
+  // PathItem itself has no `area` in the Paper.js typings; both Path
+  // and CompoundPath carry it at runtime.
+  return Math.abs((item as paper.Path).area) < 1e-9;
+}
+
+/**
+ * Subtract solid ink from a hole contour, returning the part of the hole
+ * that stays empty. Returns the input `holeItem` itself when no solid
+ * overlaps it, a fresh item when part of it was cut away, or null when
+ * the hole is fully covered by solid ink. The input item is removed
+ * exactly when a fresh item is returned or null is returned; the caller
+ * owns the returned item (or the input, when it is returned as-is).
+ */
+function subtractSolidsFromHole(
+  holeItem: paper.PathItem,
+  solidItems: paper.PathItem[]
+): paper.PathItem | null {
+  let current: paper.PathItem = holeItem;
+  for (const solid of solidItems) {
+    if (!paperItemsOverlap(current, solid)) continue;
+    if (paperItemContainsItem(solid, current)) {
+      // The whole remaining hole is covered by this solid.
+      current.remove();
+      return null;
+    }
+    const next = current.subtract(solid);
+    current.remove();
+    current = next;
+    if (isPaperItemEmpty(current)) {
+      current.remove();
+      return null;
+    }
+  }
+  return current;
+}
+
+/**
  * High-precision vector Boolean Union (Join/Combine paths):
  * Merges overlapping closed contours using exact Bézier curve intersection.
  * Non-overlapping contours are left 100% bit-exact and untouched!
  * Returns null when the operation fails, so the caller can tell failure
  * apart from a successful result.
  */
-function booleanUnionContoursOrNull(contours: PathContour[]): PathContour[] | null {
+function booleanUnionContoursOrNull(
+  contours: PathContour[],
+  options?: BooleanUnionOptions
+): PathContour[] | null {
   if (!contours || contours.length === 0) return [];
 
   const scope = getPaperScope();
@@ -691,6 +778,7 @@ function booleanUnionContoursOrNull(contours: PathContour[]): PathContour[] | nu
     // Convert to Paper paths
     const paperPaths: paper.Path[] = closedContours.map((c) => contourToPaperPath(scope, c));
     const n = paperPaths.length;
+    const solidIds = options?.solidIds;
 
     // Determine containment depth for each path: the number of other
     // paths that strictly enclose it. A path is a hole exactly when
@@ -718,6 +806,11 @@ function booleanUnionContoursOrNull(contours: PathContour[]): PathContour[] | nu
       for (let j = 0; j < n; j++) {
         if (i === j) continue;
         const pj = paperPaths[j];
+        // A caller-marked solid (e.g. a newly drawn brush stroke) never
+        // counts as a container: it is ink, not a hole boundary. Without
+        // this, a counter fully covered by the stroke would gain a depth
+        // of 2 and be united (filled) instead of subtracted.
+        if (solidIds !== undefined && solidIds.has(closedContours[j].id)) continue;
         const areaJ = Math.abs(pj.area);
         // Candidate parent must have strictly larger area
         if (areaJ <= areaI * 1.05) continue;
@@ -762,6 +855,12 @@ function booleanUnionContoursOrNull(contours: PathContour[]): PathContour[] | nu
     // subtracted from its own cluster's accumulator, so it cannot
     // cut ink belonging to an overlapping stroke of another cluster.
     // Clusters are united with each other only at the end.
+    // When the caller marks some contours as solid ink (solidIds), two
+    // extra rules apply inside each cluster: a solid contour is always
+    // united, never subtracted, whatever its depth is; and a hole is
+    // subtracted only after the solid ink of the cluster has been cut
+    // out of it, so a stroke drawn over a counter fills only the part
+    // it covers and the rest of the counter stays empty.
     const cleanPaperPath = (p: paper.Path): paper.PathItem => {
       const crossings = p.getCrossings(p);
       if (!crossings || crossings.length === 0) {
@@ -796,16 +895,37 @@ function booleanUnionContoursOrNull(contours: PathContour[]): PathContour[] | nu
         return Math.abs(paperPaths[b].area) - Math.abs(paperPaths[a].area);
       });
 
+      // Clean all member paths upfront so the hole-reduction below can
+      // use the same cleaned solid paths the accumulator loop uses.
+      const cleanedItems = new Map<number, paper.PathItem>();
+      for (const idx of members) {
+        cleanedItems.set(idx, cleanPaperPath(paperPaths[idx]));
+      }
+      const solidItems = members
+        .filter((idx) => solidIds !== undefined && solidIds.has(closedContours[idx].id))
+        .map((idx) => cleanedItems.get(idx)!);
+
       let acc: paper.PathItem | null = null;
       for (const idx of members) {
-        const cleaned = cleanPaperPath(paperPaths[idx]);
+        const cleaned = cleanedItems.get(idx)!;
         if (!acc) {
           // Depth-0 root of the cluster: the solid to start from.
           acc = cleaned;
-        } else if (clusterDepth(idx) % 2 === 1) {
-          const next: paper.PathItem = acc.subtract(cleaned);
+        } else if (solidIds !== undefined && solidIds.has(closedContours[idx].id)) {
+          // Caller-marked solid ink: always unite, never subtract.
+          const next: paper.PathItem = acc.unite(cleaned);
           acc.remove();
           cleaned.remove();
+          acc = next;
+        } else if (clusterDepth(idx) % 2 === 1) {
+          // Hole: subtract only the part not covered by solid ink of
+          // this cluster, so a stroke over a counter fills only the
+          // part it covers. A fully covered hole is skipped entirely.
+          const remainder = subtractSolidsFromHole(cleaned, solidItems);
+          if (remainder === null) continue;
+          const next: paper.PathItem = acc.subtract(remainder);
+          acc.remove();
+          remainder.remove();
           acc = next;
         } else {
           const next: paper.PathItem = acc.unite(cleaned);
@@ -862,12 +982,18 @@ export interface BooleanOperationResult {
  * Use tryBooleanUnionContours when the caller needs to know whether
  * the operation succeeded.
  */
-export function booleanUnionContours(contours: PathContour[]): PathContour[] {
-  return booleanUnionContoursOrNull(contours) ?? contours;
+export function booleanUnionContours(
+  contours: PathContour[],
+  options?: BooleanUnionOptions
+): PathContour[] {
+  return booleanUnionContoursOrNull(contours, options) ?? contours;
 }
 
-export function tryBooleanUnionContours(contours: PathContour[]): BooleanOperationResult {
-  const result = booleanUnionContoursOrNull(contours);
+export function tryBooleanUnionContours(
+  contours: PathContour[],
+  options?: BooleanUnionOptions
+): BooleanOperationResult {
+  const result = booleanUnionContoursOrNull(contours, options);
   if (result === null) return { ok: false, contours };
   // Paper.js bail-outs return the input contours themselves (or the same
   // contour objects regrouped). Detect that so callers can fall back to

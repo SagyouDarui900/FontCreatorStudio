@@ -711,9 +711,16 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
       // nothing commits exactly as before. forceProcessSingle is
       // false, matching the pen tool's open-stroke self-merge, so a
       // lone stroke is not re-processed.
+      // The new stroke is marked as solid ink: it must never be
+      // classified as a hole of the glyph it lies in (a stroke fully
+      // inside the solid frame), and it must not turn a counter it
+      // covers into solid (a counter keeps only the part the stroke
+      // does not cover). See booleanUnionContoursOrNull.
       const nextContours =
         getStrokeConfig().autoUnionBrush && currentContours.length > 0
-          ? unionContours([...currentContours, finalizedContour], 1.2, false)
+          ? unionContours([...currentContours, finalizedContour], 1.2, false, {
+              solidIds: new Set([finalizedContour.id]),
+            })
           : [...currentContours, finalizedContour];
       onCommitHistory?.();
       contoursRef.current = nextContours;

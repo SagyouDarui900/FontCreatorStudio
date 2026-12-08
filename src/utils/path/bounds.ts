@@ -291,6 +291,51 @@ function distSegmentToSegment(p1: Point, p2: Point, q1: Point, q2: Point): numbe
 }
 
 /**
+ * Test whether the boundaries of two sampled polygons cross each other
+ * (proper segment intersection). Mere contact does not count: shared
+ * endpoints and collinear overlapping edges return false, so nested
+ * contours that touch at a boundary point keep their relationship.
+ * The polygons are treated as closed loops.
+ */
+function doPolygonsCross(polyA: Point[], polyB: Point[]): boolean {
+  if (!polyA || polyA.length < 2 || !polyB || polyB.length < 2) return false;
+
+  // Bounding-box early-out so disjoint contours cost almost nothing.
+  let aMinX = Infinity;
+  let aMaxX = -Infinity;
+  let aMinY = Infinity;
+  let aMaxY = -Infinity;
+  for (const p of polyA) {
+    if (p.x < aMinX) aMinX = p.x;
+    if (p.x > aMaxX) aMaxX = p.x;
+    if (p.y < aMinY) aMinY = p.y;
+    if (p.y > aMaxY) aMaxY = p.y;
+  }
+  let bMinX = Infinity;
+  let bMaxX = -Infinity;
+  let bMinY = Infinity;
+  let bMaxY = -Infinity;
+  for (const p of polyB) {
+    if (p.x < bMinX) bMinX = p.x;
+    if (p.x > bMaxX) bMaxX = p.x;
+    if (p.y < bMinY) bMinY = p.y;
+    if (p.y > bMaxY) bMaxY = p.y;
+  }
+  if (aMaxX < bMinX || bMaxX < aMinX || aMaxY < bMinY || bMaxY < aMinY) return false;
+
+  for (let a = 0; a < polyA.length; a++) {
+    const a1 = polyA[a];
+    const a2 = polyA[(a + 1) % polyA.length];
+    for (let b = 0; b < polyB.length; b++) {
+      if (doSegmentsIntersect(a1, a2, polyB[b], polyB[(b + 1) % polyB.length])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
  * Point in polygon test using ray-casting
  */
 export function isPointInPolygon(pt: Point, poly: Point[]): boolean {
@@ -575,14 +620,13 @@ export function groupContoursWithHoles(contours: PathContour[]): PathContour[][]
     const childArea = absAreas[i];
     const childBbox = bboxes[i];
     const childSampled = sampledPolys[i];
-    let smallestParentIdx = -1;
-    let smallestParentArea = Infinity;
 
+    // Every contour that contains this child, smallest area first.
+    const candidates: number[] = [];
     for (let j = 0; j < n; j++) {
       if (i === j) continue;
-      const candidateArea = absAreas[j];
       // A parent contour must have strictly larger area than its child
-      if (candidateArea <= childArea || candidateArea >= smallestParentArea) continue;
+      if (absAreas[j] <= childArea) continue;
 
       if (
         isPrecomputedContourContained(
@@ -590,17 +634,44 @@ export function groupContoursWithHoles(contours: PathContour[]): PathContour[][]
           childArea,
           childSampled,
           bboxes[j],
-          candidateArea,
+          absAreas[j],
           hitPolys[j]
         )
       ) {
-        smallestParentArea = candidateArea;
-        smallestParentIdx = j;
+        candidates.push(j);
       }
     }
+    candidates.sort((a, b) => absAreas[a] - absAreas[b]);
 
-    if (smallestParentIdx !== -1) {
-      parentMap.set(i, smallestParentIdx);
+    // Pick the smallest containing contour whose boundary does not cross
+    // the boundary of a larger containing contour. A newly drawn outline
+    // that encloses a counter but crosses the outer contour (e.g. a thick
+    // stroke across the counter, or a loop around it sticking out of the
+    // glyph) must not steal the counter from the outer contour: the
+    // crossing outline becomes its own root group instead, so the outer
+    // contour keeps the hole and the counter stays empty on screen.
+    // Only a larger *containing* candidate disqualifies: an independent
+    // overlapping stroke that crosses the outer contour but does not
+    // contain the hole (e.g. stroke 2 of あ crossing stroke 1) must not
+    // break the hole grouping. Crossing is symmetric, so disqualifying on
+    // any crossing candidate would also remove the outer contour itself
+    // and leave the hole parentless. Mere contact (shared endpoints,
+    // collinear overlap) is not a crossing, so nested structures that
+    // touch at a boundary point (e.g. 回) keep working.
+    for (const candidate of candidates) {
+      const candidateArea = absAreas[candidate];
+      let crossesLargerCandidate = false;
+      for (const other of candidates) {
+        if (other === candidate || absAreas[other] <= candidateArea) continue;
+        if (doPolygonsCross(hitPolys[candidate], hitPolys[other])) {
+          crossesLargerCandidate = true;
+          break;
+        }
+      }
+      if (!crossesLargerCandidate) {
+        parentMap.set(i, candidate);
+        break;
+      }
     }
   }
 

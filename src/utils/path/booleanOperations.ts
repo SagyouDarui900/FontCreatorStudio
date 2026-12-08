@@ -7,12 +7,15 @@ import {
   tryBooleanUnionContours,
   booleanSubtractContours,
   booleanIntersectContours,
+  type BooleanUnionOptions,
 } from "../vectorBoolean";
 import { generateId } from "./id";
 import { contoursToSvgPath } from "./svg";
 import {
   getContoursBoundingBox,
+  isContourContained,
   isPointInContour,
+  isPointInPolygon,
   normalizeGlyphContoursWinding,
   sampleContourPoints,
 } from "./bounds";
@@ -429,10 +432,53 @@ export function doContoursIntersectOrTouch(c1: PathContour, c2: PathContour): bo
  * eliminating internal overlapping boundaries and resolving self-intersections with high resolution.
  * Non-intersecting contours are guaranteed to remain 100% untouched with 0% distortion.
  */
+/**
+ * Direction 5: structural holes of a cluster that the unresolved
+ * intersection does not touch. A contour qualifies when it is a hole
+ * (contained by an odd number of other closed contours of the
+ * cluster), crosses no other contour of the cluster, and contains no
+ * other contour (an island inside it would be lost if the hole were
+ * excluded from the raster input). Such holes are kept out of the
+ * raster fallback and re-added bit-exact afterwards.
+ */
+function findIsolatedHoles(cluster: PathContour[]): PathContour[] {
+  const closed = cluster.filter((c) => c.closed && (c.nodes?.length ?? 0) >= 3);
+  const result: PathContour[] = [];
+  for (const c of closed) {
+    let depth = 0;
+    for (const d of closed) {
+      if (d === c) continue;
+      if (isContourContained(c, d)) depth += 1;
+    }
+    if (depth % 2 === 0) continue;
+    let touchesOther = false;
+    for (const d of cluster) {
+      if (d === c) continue;
+      if (hasContourIntersections([c, d])) {
+        touchesOther = true;
+        break;
+      }
+    }
+    if (touchesOther) continue;
+    let containsOther = false;
+    for (const d of cluster) {
+      if (d === c) continue;
+      if (isContourContained(d, c)) {
+        containsOther = true;
+        break;
+      }
+    }
+    if (containsOther) continue;
+    result.push(c);
+  }
+  return result;
+}
+
 export function unionContours(
   contoursToUnion: PathContour[],
   smoothing: number = 1.2,
-  forceProcessSingle: boolean = false
+  forceProcessSingle: boolean = false,
+  options?: BooleanUnionOptions
 ): PathContour[] {
   if (!contoursToUnion || contoursToUnion.length === 0) return [];
 
@@ -503,7 +549,7 @@ export function unionContours(
     const hasClusterIntersections = hasContourIntersections(cluster);
 
     try {
-      const unionRes = tryBooleanUnionContours(cluster);
+      const unionRes = tryBooleanUnionContours(cluster, options);
       if (unionRes.ok && unionRes.contours.length > 0) {
         if (!unionRes.unchanged) {
           resultContours.push(...unionRes.contours);
@@ -517,8 +563,16 @@ export function unionContours(
           resultContours.push(...cluster);
           continue;
         }
+        // Diagnostic (direction 4): the raster fallback below runs from
+        // here. Paper.js could not resolve this cluster.
+        console.warn(
+          '[unionContours] Paper.js returned the cluster unchanged; falling back to raster union',
+          { clusterSize: cluster.length, closedCount, hasClusterIntersections }
+        );
       }
-    } catch {
+    } catch (err) {
+      // Diagnostic (direction 4): the raster fallback below runs from here.
+      console.warn('[unionContours] Paper.js union failed; falling back to raster union', err);
       // Fallback to raster algorithm below
     }
 
@@ -561,7 +615,25 @@ export function unionContours(
     // 外輪郭群は正の向き（Clockwise / +1）、内包される穴（「あ」「日」「口」など）は負の向き（Counter-Clockwise / -1）
     // これによりNon-Zero塗りつぶし時、重なり合う外側ストロークは加算融合（+1 + 1 = 2）され、
     // 内側の穴は(+1 + -1 = 0)として完全に白抜き保持される
-    const alignedCluster = normalizeGlyphContoursWinding(cluster);
+    // Direction 5: structural holes of this cluster that the unresolved
+    // intersection does not touch. They are excluded from the raster
+    // input below and re-added bit-exact afterwards, so an untouched
+    // counter is not rebuilt by the 0.1 rounding / RDP / Catmull-Rom
+    // pass. A hole qualifies only when it crosses no other contour of
+    // the cluster and contains no other contour (an island inside it
+    // would be lost if the hole were excluded from the raster input).
+    const preservedHoles = findIsolatedHoles(cluster);
+    const rasterCluster =
+      preservedHoles.length > 0
+        ? cluster.filter((c) => !preservedHoles.includes(c))
+        : cluster;
+    if (rasterCluster.length === 0) {
+      // Everything in the cluster is an untouched hole: nothing to
+      // rasterize, keep the cluster as-is.
+      resultContours.push(...cluster);
+      continue;
+    }
+    const alignedCluster = normalizeGlyphContoursWinding(rasterCluster);
 
     ctx.fillStyle = '#000000';
     const clusterSvg = contoursToSvgPath(alignedCluster);
@@ -676,15 +748,25 @@ export function unionContours(
       }))
     );
 
-    // 微小ゴミノイズ（面積 < 25 font units）を除去
-    const validLoops = transformedLoops.filter((loop) => {
+    // 微小ゴミノイズ（面積 < 25 font units）を除去。ただし他のループに
+    // 包含されるループ（カウンタなどの穴）は、面積が小さくても残す。
+    // 穴を消すとカウンタが塗りつぶされる。包含の判定にはループの
+    // 重心を代表点として使う。
+    const validLoops = transformedLoops.filter((loop, loopIdx) => {
       if (loop.length < 3) return false;
       let a = 0;
       for (let i = 0; i < loop.length; i++) {
         const j = (i + 1) % loop.length;
         a += loop[i].x * loop[j].y - loop[j].x * loop[i].y;
       }
-      return Math.abs(a / 2) >= 25;
+      if (Math.abs(a / 2) >= 25) return true;
+      const cx = loop.reduce((s, p) => s + p.x, 0) / loop.length;
+      const cy = loop.reduce((s, p) => s + p.y, 0) / loop.length;
+      for (let k = 0; k < transformedLoops.length; k++) {
+        if (k === loopIdx) continue;
+        if (isPointInPolygon({ x: cx, y: cy }, transformedLoops[k])) return true;
+      }
+      return false;
     });
 
     const simplified = validLoops
@@ -758,7 +840,13 @@ export function unionContours(
       };
     });
 
-    resultContours.push(...normalizeGlyphContoursWinding(mergedClusterContours));
+    // Direction 5: re-add the untouched structural holes bit-exact.
+    // They were excluded from the raster input above, so they are not
+    // rebuilt by the pixel tracing pass.
+    resultContours.push(
+      ...normalizeGlyphContoursWinding(mergedClusterContours),
+      ...preservedHoles
+    );
   }
 
   return resultContours;
