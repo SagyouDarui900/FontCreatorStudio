@@ -60,6 +60,20 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
 
   const hs = Math.max(8, 10 / zoom); // handle size in canvas coordinates
   const rotStemDist = 32 / zoom;
+
+  // Bound how far resize handle hitboxes reach inside the frame so narrow
+  // strokes or zoomed-out views never let 'w'/'e' hijack the contour interior
+  // or the center move handle.
+  const cornerHitInX = Math.min(hs * 0.45, Math.max(2 / zoom, bw * 0.2));
+  const cornerHitInY = Math.min(hs * 0.45, Math.max(2 / zoom, bh * 0.2));
+  const edgeHitInX = Math.min(hs * 0.4, Math.max(2 / zoom, bw * 0.16));
+  const edgeHitInY = Math.min(hs * 0.4, Math.max(2 / zoom, bh * 0.16));
+  const edgeSpanX = Math.max(hs * 0.8, Math.min(hs * 2, bw - hs * 1.1));
+  const edgeSpanY = Math.max(hs * 0.8, Math.min(hs * 2, bh - hs * 1.1));
+  const showHorizontalEdgeHandles = bw >= hs * 2.4;
+  const showVerticalEdgeHandles = bh >= hs * 2.4 && bw >= hs * 1.8;
+  const centerHitRadius = Math.max(4 / zoom, Math.min(12 / zoom, Math.min(bw, bh) * 0.28));
+
   const onHandlePointerDown = (e: React.PointerEvent, handle: TransformHandle) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     handleTransformPointerDown(e, handle);
@@ -97,19 +111,6 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
         }}
       />
 
-      {/* Center Anchor Crosshair */}
-      <g
-        className={isGlyphLocked ? 'cursor-default' : 'cursor-move group'}
-        onPointerDown={(e) => {
-          if (isGlyphLocked) return;
-          onHandlePointerDown(e, 'move');
-        }}
-      >
-        <circle cx={cx} cy={cy} r={4 / zoom} fill={selectionColor} stroke="#ffffff" strokeWidth={1 / zoom} />
-        <line x1={cx - 5 / zoom} y1={cy} x2={cx + 5 / zoom} y2={cy} stroke={selectionColor} strokeWidth={1 / zoom} />
-        <line x1={cx} y1={cy - 5 / zoom} x2={cx} y2={cy + 5 / zoom} stroke={selectionColor} strokeWidth={1 / zoom} />
-      </g>
-
       {!isGlyphLocked && (
         <>
           {/* Rotation Connector Stem Line */}
@@ -126,6 +127,7 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
 
           {/* Rotation Grip Handle (Top-Center) */}
           <g
+            data-transform-handle="rotate"
             className="cursor-grab active:cursor-grabbing"
             onPointerDown={(e) => onHandlePointerDown(e, 'rotate')}
           >
@@ -158,8 +160,8 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
 
       {/* 8 Resize Handles (Corner & Edge) */}
       {/* NW (Top-Left) */}
-      <g onPointerDown={(e) => onHandlePointerDown(e, 'nw')} className="cursor-nwse-resize">
-        <rect x={bx - hs} y={by - hs} width={hs * 2} height={hs * 2} fill="transparent" />
+      <g data-transform-handle="nw" onPointerDown={(e) => onHandlePointerDown(e, 'nw')} className="cursor-nwse-resize">
+        <rect x={bx - hs} y={by - hs} width={hs + cornerHitInX} height={hs + cornerHitInY} fill="transparent" />
         <rect
           x={bx - hs / 2}
           y={by - hs / 2}
@@ -173,23 +175,25 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
       </g>
 
       {/* N (Top-Center) */}
-      <g onPointerDown={(e) => onHandlePointerDown(e, 'n')} className="cursor-ns-resize">
-        <rect x={bx + bw / 2 - hs} y={by - hs} width={hs * 2} height={hs * 2} fill="transparent" />
-        <rect
-          x={bx + bw / 2 - hs / 2}
-          y={by - hs / 2}
-          width={hs}
-          height={hs}
-          fill="#ffffff"
-          stroke={selectionColor}
-          strokeWidth={1.8 / zoom}
-          rx={1.5 / zoom}
-        />
-      </g>
+      {showHorizontalEdgeHandles && (
+        <g data-transform-handle="n" onPointerDown={(e) => onHandlePointerDown(e, 'n')} className="cursor-ns-resize">
+          <rect x={bx + bw / 2 - edgeSpanX / 2} y={by - hs} width={edgeSpanX} height={hs + edgeHitInY} fill="transparent" />
+          <rect
+            x={bx + bw / 2 - hs / 2}
+            y={by - hs / 2}
+            width={hs}
+            height={hs}
+            fill="#ffffff"
+            stroke={selectionColor}
+            strokeWidth={1.8 / zoom}
+            rx={1.5 / zoom}
+          />
+        </g>
+      )}
 
       {/* NE (Top-Right) */}
-      <g onPointerDown={(e) => onHandlePointerDown(e, 'ne')} className="cursor-nesw-resize">
-        <rect x={bx + bw - hs} y={by - hs} width={hs * 2} height={hs * 2} fill="transparent" />
+      <g data-transform-handle="ne" onPointerDown={(e) => onHandlePointerDown(e, 'ne')} className="cursor-nesw-resize">
+        <rect x={bx + bw - cornerHitInX} y={by - hs} width={hs + cornerHitInX} height={hs + cornerHitInY} fill="transparent" />
         <rect
           x={bx + bw - hs / 2}
           y={by - hs / 2}
@@ -203,23 +207,25 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
       </g>
 
       {/* E (Middle-Right) */}
-      <g onPointerDown={(e) => onHandlePointerDown(e, 'e')} className="cursor-ew-resize">
-        <rect x={bx + bw - hs} y={by + bh / 2 - hs} width={hs * 2} height={hs * 2} fill="transparent" />
-        <rect
-          x={bx + bw - hs / 2}
-          y={by + bh / 2 - hs / 2}
-          width={hs}
-          height={hs}
-          fill="#ffffff"
-          stroke={selectionColor}
-          strokeWidth={1.8 / zoom}
-          rx={1.5 / zoom}
-        />
-      </g>
+      {showVerticalEdgeHandles && (
+        <g data-transform-handle="e" onPointerDown={(e) => onHandlePointerDown(e, 'e')} className="cursor-ew-resize">
+          <rect x={bx + bw - edgeHitInX} y={by + bh / 2 - edgeSpanY / 2} width={hs + edgeHitInX} height={edgeSpanY} fill="transparent" />
+          <rect
+            x={bx + bw - hs / 2}
+            y={by + bh / 2 - hs / 2}
+            width={hs}
+            height={hs}
+            fill="#ffffff"
+            stroke={selectionColor}
+            strokeWidth={1.8 / zoom}
+            rx={1.5 / zoom}
+          />
+        </g>
+      )}
 
       {/* SE (Bottom-Right) */}
-      <g onPointerDown={(e) => onHandlePointerDown(e, 'se')} className="cursor-nwse-resize">
-        <rect x={bx + bw - hs} y={by + bh - hs} width={hs * 2} height={hs * 2} fill="transparent" />
+      <g data-transform-handle="se" onPointerDown={(e) => onHandlePointerDown(e, 'se')} className="cursor-nwse-resize">
+        <rect x={bx + bw - cornerHitInX} y={by + bh - cornerHitInY} width={hs + cornerHitInX} height={hs + cornerHitInY} fill="transparent" />
         <rect
           x={bx + bw - hs / 2}
           y={by + bh - hs / 2}
@@ -233,23 +239,25 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
       </g>
 
       {/* S (Bottom-Center) */}
-      <g onPointerDown={(e) => onHandlePointerDown(e, 's')} className="cursor-ns-resize">
-        <rect x={bx + bw / 2 - hs} y={by + bh - hs} width={hs * 2} height={hs * 2} fill="transparent" />
-        <rect
-          x={bx + bw / 2 - hs / 2}
-          y={by + bh - hs / 2}
-          width={hs}
-          height={hs}
-          fill="#ffffff"
-          stroke={selectionColor}
-          strokeWidth={1.8 / zoom}
-          rx={1.5 / zoom}
-        />
-      </g>
+      {showHorizontalEdgeHandles && (
+        <g data-transform-handle="s" onPointerDown={(e) => onHandlePointerDown(e, 's')} className="cursor-ns-resize">
+          <rect x={bx + bw / 2 - edgeSpanX / 2} y={by + bh - edgeHitInY} width={edgeSpanX} height={hs + edgeHitInY} fill="transparent" />
+          <rect
+            x={bx + bw / 2 - hs / 2}
+            y={by + bh - hs / 2}
+            width={hs}
+            height={hs}
+            fill="#ffffff"
+            stroke={selectionColor}
+            strokeWidth={1.8 / zoom}
+            rx={1.5 / zoom}
+          />
+        </g>
+      )}
 
       {/* SW (Bottom-Left) */}
-      <g onPointerDown={(e) => onHandlePointerDown(e, 'sw')} className="cursor-nesw-resize">
-        <rect x={bx - hs} y={by + bh - hs} width={hs * 2} height={hs * 2} fill="transparent" />
+      <g data-transform-handle="sw" onPointerDown={(e) => onHandlePointerDown(e, 'sw')} className="cursor-nesw-resize">
+        <rect x={bx - hs} y={by + bh - cornerHitInY} width={hs + cornerHitInX} height={hs + cornerHitInY} fill="transparent" />
         <rect
           x={bx - hs / 2}
           y={by + bh - hs / 2}
@@ -263,21 +271,40 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
       </g>
 
       {/* W (Middle-Left) */}
-      <g onPointerDown={(e) => onHandlePointerDown(e, 'w')} className="cursor-ew-resize">
-        <rect x={bx - hs} y={by + bh / 2 - hs} width={hs * 2} height={hs * 2} fill="transparent" />
-        <rect
-          x={bx - hs / 2}
-          y={by + bh / 2 - hs / 2}
-          width={hs}
-          height={hs}
-          fill="#ffffff"
-          stroke={selectionColor}
-          strokeWidth={1.8 / zoom}
-          rx={1.5 / zoom}
-        />
-      </g>
+      {showVerticalEdgeHandles && (
+        <g data-transform-handle="w" onPointerDown={(e) => onHandlePointerDown(e, 'w')} className="cursor-ew-resize">
+          <rect x={bx - hs} y={by + bh / 2 - edgeSpanY / 2} width={hs + edgeHitInX} height={edgeSpanY} fill="transparent" />
+          <rect
+            x={bx - hs / 2}
+            y={by + bh / 2 - hs / 2}
+            width={hs}
+            height={hs}
+            fill="#ffffff"
+            stroke={selectionColor}
+            strokeWidth={1.8 / zoom}
+            rx={1.5 / zoom}
+          />
+        </g>
+      )}
         </>
       )}
+
+      {/* Center Anchor Crosshair (rendered after resize handles so center drag-to-move keeps priority) */}
+      <g
+        data-transform-handle="move"
+        className={isGlyphLocked ? 'cursor-default' : 'cursor-move group'}
+        onPointerDown={(e) => {
+          if (isGlyphLocked) return;
+          onHandlePointerDown(e, 'move');
+        }}
+      >
+        {!isGlyphLocked && (
+          <circle cx={cx} cy={cy} r={centerHitRadius} fill="transparent" />
+        )}
+        <circle cx={cx} cy={cy} r={4 / zoom} fill={selectionColor} stroke="#ffffff" strokeWidth={1 / zoom} />
+        <line x1={cx - 5 / zoom} y1={cy} x2={cx + 5 / zoom} y2={cy} stroke={selectionColor} strokeWidth={1 / zoom} />
+        <line x1={cx} y1={cy - 5 / zoom} x2={cx} y2={cy + 5 / zoom} stroke={selectionColor} strokeWidth={1 / zoom} />
+      </g>
 
       {/* HUD Dimension Tooltip (Width x Height, Rotation Angle) */}
       <g transform={`translate(${bx}, ${by + bh + 16 / zoom})`} className="pointer-events-none">

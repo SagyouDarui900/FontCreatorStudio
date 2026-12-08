@@ -733,18 +733,24 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     showCanvasToast,
   });
 
+  const registerChildPointerDownRef = useRef<((e: React.PointerEvent) => boolean) | null>(null);
+
   const handleTransformPointerDown = useCallback(
     (
       e: React.PointerEvent,
       handle: import('./canvas/hooks/useTransformSession').TransformHandleType,
       overrideTargetIds?: string[]
-    ) => {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
+    ): boolean => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return false;
+      if (registerChildPointerDownRef.current && !registerChildPointerDownRef.current(e)) {
+        return false;
+      }
       const targets = overrideTargetIds || selectedContourIds;
       if (!isGlyphLocked && targets.length > 0) {
         isTransformSessionActiveRef.current = true;
       }
       rawHandleTransformPointerDown(e, handle, overrideTargetIds);
+      return true;
     },
     [rawHandleTransformPointerDown, isGlyphLocked, selectedContourIds]
   );
@@ -1046,6 +1052,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     handlePointerMove,
     handlePointerUp,
     handlePointerCancel,
+    registerChildPointerDown,
     clearHoverPos,
     isPenDrawingRef,
     lastPenActiveTimeRef,
@@ -1169,6 +1176,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     onCloseContextMenu: handleCloseContextMenu,
     handledNativePointerEventsRef,
   });
+  registerChildPointerDownRef.current = registerChildPointerDown;
 
   // Canvas long-press context menu (touch equivalent of right-click).
   // Mirrors the glyph grid card (GlyphGridCard): 480ms hold, cancelled

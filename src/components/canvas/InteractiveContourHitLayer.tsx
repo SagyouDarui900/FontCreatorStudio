@@ -20,7 +20,7 @@ export interface InteractiveContourHitLayerProps {
   handleInsertNodeOnContour?: (e: React.PointerEvent, contour: PathContour) => boolean;
   onCommitHistory?: () => void;
   showCanvasToast: (msg: string, sub?: string) => void;
-  handleTransformPointerDown: (e: React.PointerEvent, action: 'move', contourIds: string[]) => void;
+  handleTransformPointerDown: (e: React.PointerEvent, action: 'move', contourIds: string[]) => boolean | void;
   onSetToolMode?: (mode: ToolMode) => void;
   isGlyphLocked?: boolean;
 }
@@ -131,24 +131,29 @@ export const InteractiveContourHitLayer: React.FC<InteractiveContourHitLayerProp
                   return;
                 }
                 if (toolMode === 'select') {
-                  e.stopPropagation();
                   if (e.shiftKey) {
+                    e.stopPropagation();
                     const nextIds = selectedContourIds.includes(contour.id)
                       ? selectedContourIds.filter((id) => id !== contour.id)
                       : [...selectedContourIds, contour.id];
                     setSelectedContourIds(nextIds);
                     setSelectedContourId(nextIds[0] ?? null);
-                  } else {
-                    const nextIds =
-                      selectedContourIds.includes(contour.id) && selectedContourIds.length > 1
-                        ? selectedContourIds
-                        : [contour.id];
-                    setSelectedContourIds(nextIds);
-                    setSelectedContourId(contour.id);
-                    if (!isGlyphLocked) {
-                      handleTransformPointerDown(e, 'move', nextIds);
-                    }
+                    setSelectedNodeId(null);
+                    setSelectedHandleType(null);
+                    return;
                   }
+                  const nextIds =
+                    selectedContourIds.includes(contour.id) && selectedContourIds.length > 1
+                      ? selectedContourIds
+                      : [contour.id];
+                  if (isGlyphLocked) {
+                    e.stopPropagation();
+                  } else {
+                    const started = handleTransformPointerDown(e, 'move', nextIds);
+                    if (started === false) return;
+                  }
+                  setSelectedContourIds(nextIds);
+                  setSelectedContourId(contour.id);
                   setSelectedNodeId(null);
                   setSelectedHandleType(null);
                 }

@@ -30,6 +30,9 @@ export interface TransformSessionData {
   initialContours: PathContour[];
   targetIds: string[];
   allInitialNodes?: Point[];
+  pointerId?: number;
+  pointerType?: string;
+  hasActivated?: boolean;
 }
 
 export interface UseTransformSessionOptions {
@@ -123,6 +126,9 @@ export function useTransformSession({
         initialContours: targetContours,
         targetIds: [...targetIds],
         allInitialNodes,
+        pointerId: typeof e.pointerId === 'number' ? e.pointerId : undefined,
+        pointerType: e.pointerType,
+        hasActivated: false,
       };
       transformSessionRef.current = nextSession;
       setTransformSession(nextSession);
@@ -141,11 +147,61 @@ export function useTransformSession({
         return false;
       }
 
+      if (
+        activeSession.pointerId != null &&
+        typeof e.pointerId === 'number' &&
+        activeSession.pointerId !== e.pointerId
+      ) {
+        return false;
+      }
+
+      // If pointerup happened outside the canvas/iframe, a subsequent mouse
+      // hover with buttons === 0 must end the stale transform instead of
+      // continuing to stretch or move on hover.
+      if (
+        e.pointerType === 'mouse' &&
+        typeof e.buttons === 'number' &&
+        (e.buttons & 1) === 0
+      ) {
+        if (transformRafRef.current != null) {
+          cancelAnimationFrame(transformRafRef.current);
+          transformRafRef.current = null;
+        }
+        if (pendingTransformContoursRef.current) {
+          if (!hasCommittedTransformHistoryRef.current) {
+            onCommitHistory?.();
+            hasCommittedTransformHistoryRef.current = true;
+          }
+          if (contoursRef) {
+            contoursRef.current = pendingTransformContoursRef.current;
+          }
+          onChangeContours(pendingTransformContoursRef.current, { skipHistory: true });
+          pendingTransformContoursRef.current = null;
+        }
+        hasCommittedTransformHistoryRef.current = false;
+        transformSessionRef.current = null;
+        setTransformSession(null);
+        setRotateDisplayAngle(null);
+        setActiveSnapGuides([]);
+        return false;
+      }
+
       const currentContours = contoursRef?.current || contours;
       const { handle, startPoint, initialBBox, initialContours, allInitialNodes: precomputedNodes } =
         activeSession;
       const rawDx = pos.x - startPoint.x;
       const rawDy = pos.y - startPoint.y;
+
+      // Require a small screen-space drag threshold (3px) before mutating or
+      // snapping so clicks, touch jitter, or immediate pinch transitions never
+      // jump onto a nearby snap guide.
+      if (!activeSession.hasActivated) {
+        const dragThreshold = 3 / Math.max(0.1, zoom);
+        if (Math.hypot(rawDx, rawDy) < dragThreshold) {
+          return true;
+        }
+        activeSession.hasActivated = true;
+      }
 
       if (handle === 'move') {
         let finalDx = rawDx;
@@ -275,15 +331,33 @@ export function useTransformSession({
       const { minX, minY, maxX, maxY, width, height } = initialBBox;
       const safeW = Math.max(1, width);
       const safeH = Math.max(1, height);
+      const minW = Math.min(8, safeW);
+      const minH = Math.min(8, safeH);
 
-      let snapX = pos.x;
-      let snapY = pos.y;
+      // Compute the target edge relative to the initial bounding-box edge so
+      // clicking anywhere inside a padded handle hitbox never introduces an
+      // instant offset stretch on the first drag frame.
+      const edgeTargetX =
+        handle === 'e' || handle === 'ne' || handle === 'se'
+          ? maxX + rawDx
+          : handle === 'w' || handle === 'nw' || handle === 'sw'
+          ? minX + rawDx
+          : pos.x;
+      const edgeTargetY =
+        handle === 's' || handle === 'se' || handle === 'sw'
+          ? maxY + rawDy
+          : handle === 'n' || handle === 'ne' || handle === 'nw'
+          ? minY + rawDy
+          : pos.y;
+
+      let snapX = edgeTargetX;
+      let snapY = edgeTargetY;
 
       if (!e.altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
         const otherContours = currentContours.filter((c) => !activeTargetIds.includes(c.id));
         const snapThreshold = getSnapThreshold(zoom, preferencesRef.current.snapThresholdPx);
         const snapResult = snapSinglePoint(
-          pos,
+          { x: edgeTargetX, y: edgeTargetY },
           otherContours,
           snapMetrics,
           customGuidelines,
@@ -307,10 +381,10 @@ export function useTransformSession({
       const computeAspectScale = (newW: number, newH: number): number => {
         const minScale =
           width < 1e-3
-            ? 8 / safeH
+            ? minH / safeH
             : height < 1e-3
-            ? 8 / safeW
-            : 8 / Math.min(safeW, safeH);
+            ? minW / safeW
+            : Math.min(minW / safeW, minH / safeH);
         const clampedMin = Math.min(1, minScale);
         if (width < 1e-3) return Math.max(clampedMin, newH / safeH);
         if (height < 1e-3) return Math.max(clampedMin, newW / safeW);
@@ -324,8 +398,8 @@ export function useTransformSession({
         case 'se': {
           anchorX = minX;
           anchorY = minY;
-          const newW = Math.max(8, snapX - minX);
-          const newH = Math.max(8, snapY - minY);
+          const newW = Math.max(minW, snapX - minX);
+          const newH = Math.max(minH, snapY - minY);
           if (isPreserveAspect) {
             const s = computeAspectScale(newW, newH);
             scaleX = s;
@@ -339,8 +413,8 @@ export function useTransformSession({
         case 'nw': {
           anchorX = maxX;
           anchorY = maxY;
-          const newW = Math.max(8, maxX - snapX);
-          const newH = Math.max(8, maxY - snapY);
+          const newW = Math.max(minW, maxX - snapX);
+          const newH = Math.max(minH, maxY - snapY);
           if (isPreserveAspect) {
             const s = computeAspectScale(newW, newH);
             scaleX = s;
@@ -354,8 +428,8 @@ export function useTransformSession({
         case 'ne': {
           anchorX = minX;
           anchorY = maxY;
-          const newW = Math.max(8, snapX - minX);
-          const newH = Math.max(8, maxY - snapY);
+          const newW = Math.max(minW, snapX - minX);
+          const newH = Math.max(minH, maxY - snapY);
           if (isPreserveAspect) {
             const s = computeAspectScale(newW, newH);
             scaleX = s;
@@ -369,8 +443,8 @@ export function useTransformSession({
         case 'sw': {
           anchorX = maxX;
           anchorY = minY;
-          const newW = Math.max(8, maxX - snapX);
-          const newH = Math.max(8, snapY - minY);
+          const newW = Math.max(minW, maxX - snapX);
+          const newH = Math.max(minH, snapY - minY);
           if (isPreserveAspect) {
             const s = computeAspectScale(newW, newH);
             scaleX = s;
@@ -384,7 +458,7 @@ export function useTransformSession({
         case 'e': {
           anchorX = minX;
           anchorY = minY;
-          const newW = Math.max(8, snapX - minX);
+          const newW = Math.max(minW, snapX - minX);
           scaleX = newW / safeW;
           scaleY = 1;
           break;
@@ -392,7 +466,7 @@ export function useTransformSession({
         case 'w': {
           anchorX = maxX;
           anchorY = minY;
-          const newW = Math.max(8, maxX - snapX);
+          const newW = Math.max(minW, maxX - snapX);
           scaleX = newW / safeW;
           scaleY = 1;
           break;
@@ -400,7 +474,7 @@ export function useTransformSession({
         case 's': {
           anchorX = minX;
           anchorY = minY;
-          const newH = Math.max(8, snapY - minY);
+          const newH = Math.max(minH, snapY - minY);
           scaleX = 1;
           scaleY = newH / safeH;
           break;
@@ -408,7 +482,7 @@ export function useTransformSession({
         case 'n': {
           anchorX = minX;
           anchorY = maxY;
-          const newH = Math.max(8, maxY - snapY);
+          const newH = Math.max(minH, maxY - snapY);
           scaleX = 1;
           scaleY = newH / safeH;
           break;

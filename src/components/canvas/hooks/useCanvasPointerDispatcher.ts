@@ -594,6 +594,73 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     finishDraggingGuideline,
   });
 
+  // Coordinate child SVG targets (bounding-box handles / contour hit paths)
+  // that call stopPropagation() so touch gestures, palm rejection, and
+  // context-menu dismissal stay consistent with the stage pointerdown handler.
+  const registerChildPointerDown = useCallback((e: React.PointerEvent): boolean => {
+    if (isContextMenuOpen) {
+      onCloseContextMenu?.();
+      return false;
+    }
+
+    if (e.pointerType === 'mouse' && e.button !== 0) {
+      return false;
+    }
+
+    if (e.pointerType === 'touch' && twoFingerCooldownUntilRef.current > Date.now()) {
+      e.stopPropagation();
+      return false;
+    }
+    if (e.pointerType === 'touch' && isPenDrawingRef.current) {
+      e.stopPropagation();
+      return false;
+    }
+
+    pointerTypesRef.current.set(e.pointerId, e.pointerType);
+    if (e.pointerType === 'touch') {
+      touchPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const currentTouchCount = touchPointersRef.current.size;
+      if (currentTouchCount === 1) {
+        touchStartTimeRef.current = Date.now();
+        maxTouchCountRef.current = 1;
+        hasMovedSignificantRef.current = false;
+      } else {
+        maxTouchCountRef.current = Math.max(maxTouchCountRef.current, currentTouchCount);
+      }
+
+      const msSincePenActive = Date.now() - lastPenActiveTimeRef.current;
+      const isPenRecentlyActive = msSincePenActive < 1500;
+      const isPenPostLiftCooldown = msSincePenActive < 200;
+      const isPalmRejectionActive =
+        palmRejectionMode === 'strict_pen_only' ||
+        (palmRejectionMode === 'auto' && (isPenDrawingRef.current || isPenRecentlyActive));
+
+      if ((isPalmRejectionActive || isPenPostLiftCooldown) && !isPenDrawingRef.current) {
+        if (currentTouchCount === 1) {
+          palmRejectedPointerIdsRef.current.add(e.pointerId);
+          e.stopPropagation();
+          return false;
+        }
+      }
+
+      const fingerTouches = Array.from(touchPointersRef.current.entries())
+        .filter(([id]) => pointerTypesRef.current.get(id) === 'touch');
+      if (fingerTouches.length >= 2 && !isPenDrawingRef.current) {
+        // Let this second touch bubble to <svg onPointerDown> so the stage
+        // cleanly transitions into two-finger pinch/pan/tap-undo.
+        return false;
+      }
+    } else if (e.pointerType === 'pen') {
+      lastPenActiveTimeRef.current = Date.now();
+      if (!isStylusActiveRef.current) {
+        isStylusActiveRef.current = true;
+        setIsStylusActive(true);
+      }
+    }
+
+    return true;
+  }, [isContextMenuOpen, onCloseContextMenu, palmRejectionMode, setIsStylusActive]);
+
   const handlePointerDown = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
     // C3: pointerdown fires before mousedown, so a left click meant to close
     // the context menu would otherwise start drawing or selecting first.
@@ -1550,8 +1617,12 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       return;
     }
 
-    // Active bounding box transform (delegated to hook)
-    if (dispatchTransformMove(pos, e)) {
+    // Active bounding box transform (delegated to hook). If a mouse pointer
+    // moves with button 1 released (e.g. pointerup happened outside iframe),
+    // finalize/clear the transform session before dispatch so hover never stretches.
+    if (e.pointerType === 'mouse' && typeof e.buttons === 'number' && (e.buttons & 1) === 0) {
+      dispatchTransformUp();
+    } else if (dispatchTransformMove(pos, e)) {
       return;
     }
 
@@ -2366,6 +2437,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     handlePointerMove,
     handlePointerUp,
     handlePointerCancel,
+    registerChildPointerDown,
     clearHoverPos,
     isPenDrawingRef,
     lastPenActiveTimeRef,
