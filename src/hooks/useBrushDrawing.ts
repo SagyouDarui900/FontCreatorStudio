@@ -12,6 +12,7 @@ import {
   GridSettings,
 } from '../types';
 import { getSnapThreshold } from '../utils/snap';
+import { useUserPreferences } from '../contexts/UserPreferencesContext';
 import {
   strokePointsToOutline,
   contoursToSvgPath,
@@ -155,6 +156,12 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     isStylusActive,
     onPressureUpdate,
   } = options;
+
+  // snapThresholdPx is read through a ref so the pointer callbacks always
+  // see the current value without re-creating them on every change.
+  const { preferences } = useUserPreferences();
+  const preferencesRef = useRef(preferences);
+  preferencesRef.current = preferences;
 
   const brushStrokePointsRef = useRef<StrokePoint[]>([]);
   const freehandPointsRef = useRef<StrokePoint[]>([]);
@@ -485,7 +492,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         // disables it. Diagonal guides stay out of scope here: a
         // straight segment snaps per axis only.
         if (!e.altKey && gridSettings?.snapToGuides === true && customGuidelines && customGuidelines.length > 0) {
-          const threshold = getSnapThreshold(zoom);
+          const threshold = getSnapThreshold(zoom, preferencesRef.current.snapThresholdPx);
           let bestH: { position: number; diff: number } | null = null;
           let bestV: { position: number; diff: number } | null = null;
           for (const guide of customGuidelines) {

@@ -5,6 +5,11 @@ import {
   beginGpuSvgGestureTransform,
   applyGpuSvgGestureTransform,
   commitGpuSvgGestureTransform,
+  endGpuGesture,
+  invalidateGpuTransforms,
+  isGpuGestureActive,
+  clearSvgOverscan,
+  setSvgGesturingAttr,
 } from './gpuSvgTransform';
 
 function createSvgRig() {
@@ -135,6 +140,63 @@ describe('gpuSvgTransform', () => {
 
     commitGpuSvgGestureTransform(g, 0.45, { x: 0, y: 0 }, stateRef);
     expect(svg.hasAttribute('viewBox')).toBe(false);
+    cleanup();
+  });
+
+  it('re-counts a pinch begun after the window pointerup fallback ended the previous one', () => {
+    const { g, cleanup } = createSvgRig();
+    const stateRef: { current: GpuSvgTransformState | null } = { current: null };
+
+    beginGpuSvgGestureTransform(g, 1, { x: 0, y: 0 }, 800, 600, stateRef);
+    expect(isGpuGestureActive()).toBe(true);
+
+    // The window pointerup fallback ends the count but cannot clear the
+    // dispatcher's pinch state, so the state stays non-null here.
+    endGpuGesture();
+    expect(isGpuGestureActive()).toBe(false);
+    expect(stateRef.current).not.toBeNull();
+
+    // The next pinch must count again, or the gesture runs with the
+    // guard down and a re-render resets the viewport refs.
+    beginGpuSvgGestureTransform(g, 1.25, { x: -100, y: -75 }, 800, 600, stateRef);
+    expect(isGpuGestureActive()).toBe(true);
+
+    commitGpuSvgGestureTransform(g, 1.25, { x: -100, y: -75 }, stateRef);
+    expect(isGpuGestureActive()).toBe(false);
+    expect(stateRef.current).toBeNull();
+    cleanup();
+  });
+
+  it('drops a queued pinch frame after a React-driven viewport change invalidated the gesture', () => {
+    const { svg, g, cleanup } = createSvgRig();
+    const stateRef: { current: GpuSvgTransformState | null } = { current: null };
+
+    beginGpuSvgGestureTransform(g, 1, { x: 0, y: 0 }, 800, 600, stateRef);
+    // Simulate resetView / fit committing the pending transform to the
+    // DOM (as commitPendingGpuTransform does), then invalidating the
+    // gesture state.
+    svg.style.transform = '';
+    clearSvgOverscan(svg);
+    setSvgGesturingAttr(svg, false);
+    g.setAttribute('transform', 'translate(50, 50) scale(2)');
+    invalidateGpuTransforms();
+    expect(isGpuGestureActive()).toBe(false);
+
+    applyGpuSvgGestureTransform({
+      g,
+      targetZoom: 1.25,
+      targetPan: { x: -100, y: -75 },
+      vw: 800,
+      vh: 600,
+      stateRef,
+    });
+
+    // The stale pre-reset target must not be written back to <g>, re-based,
+    // or counted as a live gesture.
+    expect(g.getAttribute('transform')).toBe('translate(50, 50) scale(2)');
+    expect(stateRef.current).toBeNull();
+    expect(isGpuGestureActive()).toBe(false);
+    expect(svg.getAttribute('data-gesturing')).toBeNull();
     cleanup();
   });
 });

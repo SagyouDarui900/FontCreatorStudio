@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { GridSettings, PathContour, Point, RulerMeasurement, ToolMode } from '../../../types';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 
 export interface UseCanvasShortcutsProps {
   isAnyModalOpen: boolean;
@@ -58,6 +59,13 @@ export interface UseCanvasShortcutsProps {
 export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
   const propsRef = useRef<UseCanvasShortcutsProps>(props);
   propsRef.current = props;
+
+  // Arrow-key nudge steps come from the user preferences. Kept in a ref
+  // like propsRef so the window keydown listener (registered once) always
+  // reads the latest values without re-registering.
+  const { preferences } = useUserPreferences();
+  const prefsRef = useRef(preferences);
+  prefsRef.current = preferences;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -178,7 +186,11 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
             showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
             return;
           }
-          const step = e.shiftKey ? 10 : (e.altKey ? 0.1 : 1);
+          const step = e.shiftKey
+            ? prefsRef.current.nudgeShiftStep
+            : e.altKey
+              ? prefsRef.current.nudgeAltStep
+              : prefsRef.current.nudgeStep;
           let dx = 0;
           let dy = 0;
           if (e.key === 'ArrowLeft') dx = -step;

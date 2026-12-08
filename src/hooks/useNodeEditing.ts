@@ -12,6 +12,7 @@ import { generateId } from '../utils/path/id';
 import { toggleNodeType, insertNodeOnContourAtPoint, splitCubicBezier } from '../utils/path/stroke';
 import { snapSinglePoint, getSnapThreshold } from '../utils/snap';
 import { getLiveViewport } from '../components/canvas/viewportStore';
+import { useUserPreferences } from '../contexts/UserPreferencesContext';
 
 export interface NodeDragSession {
   contourId: string;
@@ -146,6 +147,12 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
     isGlyphLocked = false,
     showTouchLoupe = true,
   } = options;
+
+  // snapThresholdPx is read through a ref so the pointer callbacks always
+  // see the current value without re-creating them on every change.
+  const { preferences } = useUserPreferences();
+  const preferencesRef = useRef(preferences);
+  preferencesRef.current = preferences;
 
   // Selection & Node Editing State
   const [selectedContourIds, setSelectedContourIds] = useState<string[]>([]);
@@ -536,7 +543,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
         const activeContour = currentContours.find((c) => c.id === activeContourId);
         const currentContourNodes = activeContour ? activeContour.nodes : undefined;
         const liveZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
-        const snapThreshold = getSnapThreshold(liveZoom);
+        const snapThreshold = getSnapThreshold(liveZoom, preferencesRef.current.snapThresholdPx);
         const snapResult = snapSinglePoint(
           pos,
           otherContours,

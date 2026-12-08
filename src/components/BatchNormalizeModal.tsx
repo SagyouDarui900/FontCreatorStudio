@@ -14,6 +14,7 @@ import { resolveBaselineY } from '../utils/font/constants';
 import {
   AlignHorizontal,
   AlignVertical,
+  AppliedNormalizeAmounts,
   BatchNormalizePersistedState,
   BatchScaleMode,
   SizePreset,
@@ -112,6 +113,12 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   const [includePixelGlyphs, setIncludePixelGlyphs] = useState<boolean>(
     persistedState?.includePixelGlyphs ?? false
   );
+  // Amounts already applied via this modal, keyed by `u:<unicode>` /
+  // `ivs:<ivsKey>`. Kept in the persisted state so a second apply with
+  // the same settings stays a no-op after the modal is reopened.
+  const [appliedNormalizeByKey, setAppliedNormalizeByKey] = useState<
+    Record<string, AppliedNormalizeAmounts>
+  >(persistedState?.appliedNormalizeByKey ?? {});
 
   // Allow previewing specific glyph or IVS variant
   const [previewUnicode, setPreviewUnicode] = useState<number>(selectedUnicode);
@@ -148,6 +155,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       protectSmallKanaOrNarrow,
       proportionalProtect,
       includePixelGlyphs,
+      appliedNormalizeByKey,
     });
   }, [
     onPersistedStateChange,
@@ -173,6 +181,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     protectSmallKanaOrNarrow,
     proportionalProtect,
     includePixelGlyphs,
+    appliedNormalizeByKey,
   ]);
 
   useEffect(() => {
@@ -333,11 +342,15 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   const safeSlantDeg = Number.isFinite(slantDeg) ? slantDeg : 0;
   const scaledWeightDelta = weightDelta * (upm / 1000);
 
-  // Normalized preview contours
+  // Normalized preview contours (from the preview glyph's current
+  // contours, with the amounts already applied to it taken into account
+  // so the preview shows what an apply would actually do now)
   const { contours: normalizedPreviewContours, lsb: normPreviewLsb, advanceWidth: normPreviewAdv } = useMemo(() => {
     if (resolvedPreviewOrigContours.length === 0) {
       return { contours: [] as PathContour[], lsb: 0, advanceWidth: previewGlyph?.advanceWidth };
     }
+    const previewKey = previewIvsKey ? `ivs:${previewIvsKey}` : `u:${previewUnicode}`;
+    const previewApplied = appliedNormalizeByKey[previewKey];
     return normalizeGlyph(resolvedPreviewOrigContours, {
       mode: scaleMode,
       targetWidth: safeTargetWidth,
@@ -348,6 +361,10 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       offsetY: safeOffsetY,
       rotateDeg: safeRotateDeg,
       slantDeg: safeSlantDeg,
+      appliedRotateDeg: previewApplied?.rotateDeg,
+      appliedSlantDeg: previewApplied?.slantDeg,
+      appliedScaleFactorX: previewApplied?.scaleFactorX,
+      appliedScaleFactorY: previewApplied?.scaleFactorY,
       alignHorizontal: alignH,
       alignVertical: alignV,
       targetCenterX: halfUpm,
@@ -367,6 +384,9 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     previewIvsVariant?.baseUnicode,
     previewGlyph?.unicode,
     previewGlyph?.advanceWidth,
+    previewIvsKey,
+    previewUnicode,
+    appliedNormalizeByKey,
     halfUpm,
     baselineY,
     scaleMode,
@@ -401,7 +421,12 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       return;
     }
 
-    const buildConfig = (unicode?: number) => ({
+    // key identifies the glyph the config applies to (`u:<unicode>` for
+    // base glyphs, `ivs:<ivsKey>` for IVS variants) so the amounts
+    // already applied to it are passed as absolute targets.
+    const buildConfig = (unicode?: number, key?: string) => {
+      const applied = key ? appliedNormalizeByKey[key] : undefined;
+      return {
       mode: scaleMode,
       targetWidth: safeTargetWidth,
       targetHeight: safeTargetHeight,
@@ -411,6 +436,10 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       offsetY: safeOffsetY,
       rotateDeg: safeRotateDeg,
       slantDeg: safeSlantDeg,
+      appliedRotateDeg: applied?.rotateDeg,
+      appliedSlantDeg: applied?.slantDeg,
+      appliedScaleFactorX: applied?.scaleFactorX,
+      appliedScaleFactorY: applied?.scaleFactorY,
       alignHorizontal: alignH,
       alignVertical: alignV,
       targetCenterX: halfUpm,
@@ -424,7 +453,8 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       protectSmallKanaOrNarrow,
       proportionalProtect,
       unicode,
-    });
+    };
+    };
 
     const normalizedByUnicode = new Map<
       number,
@@ -438,7 +468,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
         project.pixelFontSettings
       );
       if (sourceContours.length === 0) continue;
-      const normResult = normalizeGlyph(sourceContours, buildConfig(g.unicode));
+      const normResult = normalizeGlyph(sourceContours, buildConfig(g.unicode, `u:${g.unicode}`));
       normalizedByUnicode.set(g.unicode, {
         contours: normResult.contours,
         advanceWidth: normResult.advanceWidth,
@@ -459,7 +489,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
         project.pixelFontSettings
       );
       if (sourceContours.length === 0) continue;
-      const normResult = normalizeGlyph(sourceContours, buildConfig(variant.baseUnicode));
+      const normResult = normalizeGlyph(sourceContours, buildConfig(variant.baseUnicode, `ivs:${ivsKey}`));
       normalizedByIvsKey.set(ivsKey, {
         contours: normResult.contours,
         advanceWidth: normResult.advanceWidth,
@@ -526,6 +556,23 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
         ...(nextIvsVariants !== prev.ivsVariants ? { ivsVariants: nextIvsVariants } : {}),
         updatedAt: Date.now(),
       };
+    });
+
+    // Record what was just applied per glyph, so a second apply with the
+    // same settings is a no-op for rotation / slant / percentage scaling
+    // (normalizeGlyph treats the settings as absolute targets against
+    // these amounts). fitBox sizing and alignment are absolute already.
+    setAppliedNormalizeByKey((prev) => {
+      const next = { ...prev };
+      const applied: AppliedNormalizeAmounts = {
+        rotateDeg: safeRotateDeg,
+        slantDeg: safeSlantDeg,
+        scaleFactorX: safeScaleX,
+        scaleFactorY: safeScaleY,
+      };
+      for (const unicode of targetUnicodes) next[`u:${unicode}`] = applied;
+      for (const ivsKey of targetIvsKeys) next[`ivs:${ivsKey}`] = applied;
+      return next;
     });
 
     onMetricsChanged?.('palt');

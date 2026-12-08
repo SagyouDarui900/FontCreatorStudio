@@ -1087,6 +1087,20 @@ export interface GlyphNormalizeConfig {
   offsetY?: number; // explicit vertical offset (+ downward in canvas coords)
   rotateDeg?: number; // rotation around glyph center in degrees
   slantDeg?: number; // oblique slant angle in degrees
+  /**
+   * Amounts of rotation / slant / percentage scaling already applied to
+   * the input contours (for example by an earlier normalizeGlyph call
+   * with the same settings). When given, rotateDeg / slantDeg /
+   * scaleFactor are treated as absolute targets and only the remaining
+   * delta is applied, so applying the same settings twice does not
+   * accumulate. Omitted values mean nothing was applied yet, which
+   * keeps the previous relative behaviour. The caller records the
+   * applied amounts; normalizeGlyph itself keeps no state.
+   */
+  appliedRotateDeg?: number;
+  appliedSlantDeg?: number;
+  appliedScaleFactorX?: number;
+  appliedScaleFactorY?: number;
   alignHorizontal: 'center' | 'keep' | 'left';
   alignVertical: 'center' | 'baseline' | 'keep';
   targetCenterX?: number; // default 500
@@ -1164,12 +1178,29 @@ export function normalizeGlyph(
   } else if (config.mode === 'scalePercentage') {
     const rawX = config.scaleFactorX ?? config.scaleFactor ?? 1.0;
     const rawY = config.scaleFactorY ?? config.scaleFactor ?? 1.0;
-    scaleX = Number.isFinite(rawX) && rawX > 0 ? Math.max(0.05, Math.min(5.0, rawX)) : 1.0;
-    scaleY = Number.isFinite(rawY) && rawY > 0 ? Math.max(0.05, Math.min(5.0, rawY)) : 1.0;
+    // Absolute target: divide out what was already applied so a second
+    // call with the same settings is a no-op for scaling.
+    const appliedX =
+      Number.isFinite(config.appliedScaleFactorX) && (config.appliedScaleFactorX as number) > 0
+        ? (config.appliedScaleFactorX as number)
+        : 1.0;
+    const appliedY =
+      Number.isFinite(config.appliedScaleFactorY) && (config.appliedScaleFactorY as number) > 0
+        ? (config.appliedScaleFactorY as number)
+        : 1.0;
+    const targetX = Number.isFinite(rawX) && rawX > 0 ? rawX : 1.0;
+    const targetY = Number.isFinite(rawY) && rawY > 0 ? rawY : 1.0;
+    scaleX = Math.max(0.05, Math.min(5.0, targetX / appliedX));
+    scaleY = Math.max(0.05, Math.min(5.0, targetY / appliedY));
   }
 
-  const rotateDeg = Number.isFinite(config.rotateDeg) ? config.rotateDeg! : 0;
-  const slantDeg = Number.isFinite(config.slantDeg) ? config.slantDeg! : 0;
+  const targetRotateDeg = Number.isFinite(config.rotateDeg) ? config.rotateDeg! : 0;
+  const targetSlantDeg = Number.isFinite(config.slantDeg) ? config.slantDeg! : 0;
+  // Absolute targets: only the delta from what was already applied.
+  const appliedRotateDeg = Number.isFinite(config.appliedRotateDeg) ? config.appliedRotateDeg! : 0;
+  const appliedSlantDeg = Number.isFinite(config.appliedSlantDeg) ? config.appliedSlantDeg! : 0;
+  const rotateDeg = targetRotateDeg - appliedRotateDeg;
+  const slantDeg = targetSlantDeg - appliedSlantDeg;
   const offsetX = Number.isFinite(config.offsetX) ? config.offsetX! : 0;
   const offsetY = Number.isFinite(config.offsetY) ? config.offsetY! : 0;
   const hasLinearExtra = Math.abs(rotateDeg) > 1e-4 || Math.abs(slantDeg) > 1e-4;
@@ -1258,7 +1289,10 @@ export function normalizeGlyph(
   }
 
   const finalBbox = getContoursBoundingBox(transformed);
-  const lsb = finalBbox.width > 0 || finalBbox.height > 0 ? Math.round(finalBbox.minX) : 0;
+  // lsb never goes below 0: a glyph overflowing to the left of the
+  // origin keeps lsb 0, as before (the Math.max(0, ...) guard was
+  // dropped at some point; restore it).
+  const lsb = finalBbox.width > 0 || finalBbox.height > 0 ? Math.max(0, Math.round(finalBbox.minX)) : 0;
 
   return {
     contours: transformed,

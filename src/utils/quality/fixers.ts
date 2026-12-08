@@ -13,6 +13,48 @@ import { safePreservingNodeOptimization } from './nodeOptimizer';
 import { resolveBaselineY } from '../font/constants';
 import { computeLsbFromContours, isPixelOnlyGlyph } from '../glyphCompletion';
 
+const CONTOUR_EPSILON = 1e-4;
+
+function arePointsGeometricallyEqual(
+  p1?: { x: number; y: number } | null,
+  p2?: { x: number; y: number } | null
+): boolean {
+  if (!p1 && !p2) return true;
+  if (!p1 || !p2) return false;
+  return (
+    Math.abs(p1.x - p2.x) <= CONTOUR_EPSILON && Math.abs(p1.y - p2.y) <= CONTOUR_EPSILON
+  );
+}
+
+/**
+ * Geometry-only contour comparison (node positions, types and handles;
+ * contour / node ids are ignored because some fixers regenerate them).
+ * Used to tell a no-change fix from a real one: when the geometry is
+ * identical, fixQualityIssue returns the original project instead of a
+ * new glyph object, so callers do not count it as fixed or push history
+ * for it.
+ */
+function areContoursGeometricallyEqual(a: PathContour[], b: PathContour[]): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const ca = a[i];
+    const cb = b[i];
+    if (ca.closed !== cb.closed || ca.nodes.length !== cb.nodes.length) return false;
+    for (let j = 0; j < ca.nodes.length; j++) {
+      const na = ca.nodes[j];
+      const nb = cb.nodes[j];
+      if (Math.abs(na.x - nb.x) > CONTOUR_EPSILON || Math.abs(na.y - nb.y) > CONTOUR_EPSILON) {
+        return false;
+      }
+      if ((na.type || 'corner') !== (nb.type || 'corner')) return false;
+      if (!arePointsGeometricallyEqual(na.handleIn, nb.handleIn)) return false;
+      if (!arePointsGeometricallyEqual(na.handleOut, nb.handleOut)) return false;
+    }
+  }
+  return true;
+}
+
 export function fixQualityIssue(
   project: FontProject,
   issue: QualityIssue
@@ -170,6 +212,20 @@ export function fixQualityIssue(
       return { updatedProject: project, success: false, message: 'この問題の自動修正には対応していません' };
   }
 
+  // No geometric change (e.g. no isolated nodes to remove, nothing to
+  // simplify): return the original project so callers do not count this
+  // as a fix, write a new glyph object, or push history for it. This
+  // also keeps the stored lsb, which recomputing from the bbox could
+  // shift by rounding. Mirrors the align_baseline early return above,
+  // which already returns the original project for a negligible delta.
+  if (areContoursGeometricallyEqual(glyph.contours, newContours)) {
+    return {
+      updatedProject: project,
+      success: true,
+      message: `文字「${issue.char}」はすでに修正済みのため変更はありませんでした`,
+    };
+  }
+
   const updatedGlyph: GlyphData = {
     ...glyph,
     contours: newContours,
@@ -248,8 +304,12 @@ export function batchFixQualityIssues(
 
     const res = fixQualityIssue(currentProject, iss);
     if (res.success) {
-      currentProject = res.updatedProject;
-      fixedCount++;
+      // A no-change fix returns the original project (see
+      // fixQualityIssue); it must not be counted as fixed.
+      if (res.updatedProject !== currentProject) {
+        currentProject = res.updatedProject;
+        fixedCount++;
+      }
     } else if (res.lockedSkipped && !countedLockedIds.has(targetId)) {
       countedLockedIds.add(targetId);
       lockedSkippedCount++;

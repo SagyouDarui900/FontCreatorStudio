@@ -13,10 +13,14 @@ function getNearestCenterAlignedGrid(pos: number, step: number, centerOrigin: nu
  * high zoom (14 screen px at zoom 2, 21 at zoom 3). The radius is now
  * `Math.round(12 / zoom)` as-is, so it stays close to 12 screen px; the
  * floor of 1 only keeps the threshold from reaching 0 at extreme zoom.
+ * `snapThresholdPx` is the on-screen radius in pixels (preferences
+ * `snapThresholdPx`, default 12); callers that pass it use the user's
+ * setting, callers that omit it keep the previous behavior.
  */
-export function getSnapThreshold(zoom: number): number {
+export function getSnapThreshold(zoom: number, snapThresholdPx = 12): number {
   const z = zoom && zoom > 0 ? zoom : 1;
-  return Math.max(1, Math.round(12 / z));
+  const base = Number.isFinite(snapThresholdPx) && snapThresholdPx > 0 ? snapThresholdPx : 12;
+  return Math.max(1, Math.round(base / z));
 }
 
 /** L6: guide snapping is OFF unless explicitly enabled. An absent

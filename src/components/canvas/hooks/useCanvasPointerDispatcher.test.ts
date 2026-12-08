@@ -52,8 +52,8 @@ describe('isDoubleTap', () => {
   });
 });
 
-describe('two-finger pinch GPU compositing & zero re-render fast path', () => {
-  it('uses GPU CSS transform without triggering liveViewport/hover updates during pinch, then commits cleanly on release', () => {
+describe('two-finger pinch GPU compositing & live-zoom fast path', () => {
+  it('uses GPU CSS transform, updates live zoom during pinch without committing React state, then commits cleanly on release', () => {
     clearLiveViewport();
     setLiveViewport(1, { x: 0, y: 0 });
     setHoverCanvasPos(null);
@@ -257,8 +257,11 @@ describe('two-finger pinch GPU compositing & zero re-render fast path', () => {
       flushRaf();
     });
 
-    // Zero React liveViewport re-renders and zero hover churn during active pinch frames!
-    expect(zoomSubscriberRenders).toBe(rendersBeforePinch);
+    // Live-zoom layers track the pinch while it runs (the store's 0.2%
+    // threshold lets the 25% zoom change through), but React state is
+    // still untouched and hover does not churn.
+    expect(zoomSubscriberRenders).toBe(rendersBeforePinch + 1);
+    expect(getLiveViewport()?.zoom).toBeCloseTo(1.25, 3);
     expect(setZoom).not.toHaveBeenCalled();
     expect(setPan).not.toHaveBeenCalled();
     expect(getHoverCanvasPos()).toBeNull();
@@ -280,6 +283,8 @@ describe('two-finger pinch GPU compositing & zero re-render fast path', () => {
     expect(getLiveViewport()?.zoom).toBeCloseTo(1.25, 3);
     expect(setZoom).toHaveBeenCalledTimes(1);
     expect(setPan).toHaveBeenCalledTimes(1);
+    // The release commits the same live zoom already notified during the
+    // frames, so no further zoom-subscriber render happens.
     expect(zoomSubscriberRenders).toBe(rendersBeforePinch + 1);
 
     window.requestAnimationFrame = origRaf;
@@ -482,15 +487,19 @@ describe('two-finger pinch GPU compositing & zero re-render fast path', () => {
     });
 
     // Zoom OUT smoothly across multiple frames: 0.95x -> 0.85x -> 0.72x
+    let frameIndex = 0;
     for (const halfSpan of [95, 85, 72]) {
       act(() => {
         api.handlePointerMove(makeTouchEvent(1, 200 - halfSpan, 300));
         api.handlePointerMove(makeTouchEvent(2, 200 + halfSpan, 300));
         flushRaf();
       });
-      // Must NOT mutate SVG <g> or re-render zoom layers during any zoom-out frame
+      frameIndex++;
+      // Must NOT mutate SVG <g> during any zoom-out frame. Live-zoom
+      // layers do re-render once per frame (each zoom step exceeds the
+      // store's 0.2% notification threshold), but React state is untouched.
       expect(gEl.getAttribute('transform')).toBe('translate(0, 0) scale(1)');
-      expect(zoomSubscriberRenders).toBe(rendersBeforePinch);
+      expect(zoomSubscriberRenders).toBe(rendersBeforePinch + frameIndex);
       expect(setZoom).not.toHaveBeenCalled();
     }
 
@@ -510,7 +519,9 @@ describe('two-finger pinch GPU compositing & zero re-render fast path', () => {
     expect(gEl.getAttribute('transform')).toContain('scale(0.72)');
     expect(setZoom).toHaveBeenCalledTimes(1);
     expect(setPan).toHaveBeenCalledTimes(1);
-    expect(zoomSubscriberRenders).toBe(rendersBeforePinch + 1);
+    // The release commits the same live zoom already notified during the
+    // frames, so no further zoom-subscriber render happens.
+    expect(zoomSubscriberRenders).toBe(rendersBeforePinch + frameIndex);
 
     window.requestAnimationFrame = origRaf;
     window.cancelAnimationFrame = origCancelRaf;

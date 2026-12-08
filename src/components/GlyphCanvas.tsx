@@ -24,8 +24,11 @@ import { useUserPreferences } from '../contexts/UserPreferencesContext';
 
 /** Long-press hold time for the canvas touch context menu (same as the glyph grid card). */
 export const CANVAS_LONG_PRESS_MS = 480;
-/** Finger movement that cancels a pending canvas long-press (same as the glyph grid card). */
-export const CANVAS_LONG_PRESS_CANCEL_PX = 10;
+/** Finger movement that cancels a pending canvas long-press. 4 screen px,
+ * the same threshold at which a drag becomes a marquee selection, so a
+ * drag that starts a marquee can no longer leave the long-press timer
+ * running to open the context menu over it. */
+export const CANVAS_LONG_PRESS_CANCEL_PX = 4;
 
 /** Pure check: has the finger moved far enough to cancel a pending long-press? */
 export function isLongPressMoveCancelled(
@@ -1238,6 +1241,21 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     },
     [clearCanvasLongPress]
   );
+
+  // A marquee selection starts once its box exceeds 4 screen px. Stop a
+  // pending long-press as soon as that happens, so the timer cannot fire
+  // afterwards and open the context menu over (and discard) the marquee.
+  // This covers drags whose touchmove did not go through
+  // handleCanvasTouchMove above.
+  useEffect(() => {
+    if (!marqueeSelection) return;
+    const boxW = Math.abs(marqueeSelection.current.x - marqueeSelection.start.x);
+    const boxH = Math.abs(marqueeSelection.current.y - marqueeSelection.start.y);
+    const marqueeThreshold = 4 / (zoom || 1);
+    if (boxW > marqueeThreshold || boxH > marqueeThreshold) {
+      clearCanvasLongPress();
+    }
+  }, [marqueeSelection, zoom, clearCanvasLongPress]);
 
   const handleCopySelectedContextMenu = useMemo(
     () =>

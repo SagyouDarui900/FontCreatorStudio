@@ -9,6 +9,7 @@ import {
 } from '../../../types';
 import { getContoursBoundingBox } from '../../../utils/path';
 import { snapContourMovement, snapSinglePoint, getSnapThreshold } from '../../../utils/snap';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 
 export type TransformHandleType =
   | 'move'
@@ -71,6 +72,12 @@ export function useTransformSession({
   const pendingTransformContoursRef = useRef<PathContour[] | null>(null);
   const transformRafRef = useRef<number | null>(null);
   const hasCommittedTransformHistoryRef = useRef<boolean>(false);
+
+  // snapThresholdPx is read through a ref so the pointer callbacks always
+  // see the current value without re-creating them on every change.
+  const { preferences } = useUserPreferences();
+  const preferencesRef = useRef(preferences);
+  preferencesRef.current = preferences;
 
   useEffect(() => {
     return () => {
@@ -146,7 +153,7 @@ export function useTransformSession({
 
         if (!e.altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
           const otherContours = currentContours.filter((c) => !activeTargetIds.includes(c.id));
-          const snapThreshold = getSnapThreshold(zoom);
+          const snapThreshold = getSnapThreshold(zoom, preferencesRef.current.snapThresholdPx);
           const allInitialNodes = precomputedNodes || initialContours.flatMap((c) => c.nodes);
           const snapResult = snapContourMovement(
             initialBBox,
@@ -274,7 +281,7 @@ export function useTransformSession({
 
       if (!e.altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
         const otherContours = currentContours.filter((c) => !activeTargetIds.includes(c.id));
-        const snapThreshold = getSnapThreshold(zoom);
+        const snapThreshold = getSnapThreshold(zoom, preferencesRef.current.snapThresholdPx);
         const snapResult = snapSinglePoint(
           pos,
           otherContours,

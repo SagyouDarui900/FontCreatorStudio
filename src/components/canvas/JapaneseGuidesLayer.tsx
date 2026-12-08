@@ -4,6 +4,7 @@ import { gridGuideOpacityScale } from '../../utils/gridGuideHelpers';
 import { ThemeMode } from '../../utils/theme';
 import { JapaneseGuidePattern, VerticalGuidePattern } from '../../types';
 import { useLiveViewportZoom } from './viewportStore';
+import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 
 interface JapaneseGuidesLayerProps {
   guideType?: JapaneseGuidePattern;
@@ -178,11 +179,18 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
         ? `${a * invZ} ${b * invZ} ${c * invZ} ${d * invZ}`
         : `${a * invZ} ${b * invZ}`;
 
-    // Body Frame (85% Kanji Frame) & Kana Frame (78% Kana Frame) proportional to upm
-    const bodyInset = upm * 0.075;
-    const bodySize = upm * 0.85;
-    const kanaInset = upm * 0.11;
-    const kanaSize = upm * 0.78;
+    // Body Frame (Kanji Frame) & Kana Frame proportional to upm.
+    // Ratios come from the preferences (defaults 0.85 / 0.78); each frame
+    // stays centered, so the inset is half of the remaining space.
+    // Rounded to 0.01 units: (1 - ratio) / 2 in binary floating point
+    // leaves artifacts like 75.00000000000001, which would show up in
+    // the SVG attributes and label transforms.
+    const { preferences } = useUserPreferences();
+    const roundFrame = (v: number) => Math.round(v * 100) / 100;
+    const bodyInset = roundFrame((upm * (1 - preferences.kanjiFrameRatio)) / 2);
+    const bodySize = roundFrame(upm * preferences.kanjiFrameRatio);
+    const kanaInset = roundFrame((upm * (1 - preferences.kanaFrameRatio)) / 2);
+    const kanaSize = roundFrame(upm * preferences.kanaFrameRatio);
     const cornerLen = upm * 0.035;
 
     return (

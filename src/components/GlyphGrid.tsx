@@ -45,6 +45,7 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
   isOverlay,
   isPinned = false,
   onTogglePin,
+  dockSide = 'left',
 }) => {
   const effectiveIsOverlay = isOverlay !== undefined ? isOverlay : false;
   const isLight = isLightTheme(theme);
@@ -259,12 +260,13 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
         tabIndex={0}
         style={{
           width: effectiveIsOverlay ? undefined : `${sidebarWidth}px`,
+          order: dockSide === 'right' ? 3 : undefined,
         }}
         className={`${
           effectiveIsOverlay
             ? 'fixed top-[calc(2.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-0 left-0 z-40 w-full sm:w-80 md:w-[340px] shadow-2xl anim-slide-left outline-none'
             : 'relative z-10 shadow-none shrink-0 h-full outline-none'
-        } border-r flex flex-col select-none ${themeClasses.sidebarBg} ${themeClasses.border}`}
+        } ${!effectiveIsOverlay && dockSide === 'right' ? 'border-l' : 'border-r'} flex flex-col select-none ${themeClasses.sidebarBg} ${themeClasses.border}`}
       >
         {/* Left Sidebar Drag Resizer Handle */}
         {!effectiveIsOverlay && (
@@ -272,7 +274,7 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
             id="sidebar-resizer-handle"
             onPointerDown={handleResizeStart}
             style={{ touchAction: 'none' }}
-            className={`absolute top-0 -right-2 w-4 h-full cursor-col-resize z-30 flex items-center justify-center group select-none transition-colors ${
+            className={`absolute top-0 ${dockSide === 'right' ? '-left-2' : '-right-2'} w-4 h-full cursor-col-resize z-30 flex items-center justify-center group select-none transition-colors ${
               isResizing ? 'bg-emerald-500/15' : 'hover:bg-emerald-500/10'
             }`}
             title={`左右にドラッグしてサイドバー幅を調整 (${sidebarWidth}px) / ダブルクリックで初期値にリセット`}

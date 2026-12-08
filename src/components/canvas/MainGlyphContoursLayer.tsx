@@ -3,6 +3,7 @@ import { ThemeMode } from '../../utils/theme';
 import { PathContour } from '../../types';
 import { contoursToSvgPath, groupContoursForRendering, RenderGroup } from '../../utils/path';
 import { getCachedContourSvgPath } from './cursors';
+import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 
 export interface MainGlyphContoursLayerProps {
   contours?: PathContour[];
@@ -66,8 +67,11 @@ export const MainGlyphContoursLayer: React.FC<MainGlyphContoursLayerProps> = Rea
         ? '#0284c7'
         : '#38bdf8';
 
-    // Outline stroke width is fixed at a crisp 1.5px on screen using non-scaling-stroke so zoom does not distort thickness
-    const outlineStrokeWidth = 1.5;
+    // Outline stroke width comes from the preferences (default 1.5px).
+    // non-scaling-stroke keeps it crisp on screen so zoom does not
+    // distort thickness.
+    const { preferences } = useUserPreferences();
+    const outlineStrokeWidth = preferences.outlineStrokeWidth;
 
     // When Outline Mode (輪郭のみモード) is active, remove fills entirely and stroke every contour outline
     if (outlineOnly) {

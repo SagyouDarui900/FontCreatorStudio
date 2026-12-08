@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Point, ToolMode, TraceSettings } from '../../../types';
 import { computeWheelZoomTransform } from './viewportMath';
 import { clampTraceScale } from '../traceOptions';
 import { clampBrushWidth } from '../../../utils/presetData';
-import { setLiveViewport, setLiveRulerViewport } from '../viewportStore';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
+import { setLiveViewport } from '../viewportStore';
 import {
   GpuSvgTransformState,
   setSvgGesturingAttr,
@@ -17,6 +18,9 @@ import {
   endPendingWheelZoom,
   beginDirectViewportGesture,
   endDirectViewportGesture,
+  registerViewportRafCanceller,
+  unregisterViewportRafCanceller,
+  cancelViewportRaf,
 } from './gpuSvgTransform';
 
 export interface UseCanvasNativeGesturesProps {
@@ -82,6 +86,14 @@ export function useCanvasNativeGestures({
   onWindowPointerCancelRef,
   handledNativePointerEventsRef,
 }: UseCanvasNativeGesturesProps) {
+  // Wheel preferences (wheelBehavior / invertZoomDirection /
+  // zoomSensitivity) are read through a ref so the native wheel listener
+  // registered in the effect below always sees the current values without
+  // re-registering the listener on every preferences change.
+  const { preferences } = useUserPreferences();
+  const wheelPrefsRef = useRef(preferences);
+  wheelPrefsRef.current = preferences;
+
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -113,6 +125,24 @@ export function useCanvasNativeGestures({
       }
     };
 
+    // Cancels the wheel rAF and its commit timer and drops the pending
+    // wheel update. Registered so a pinch starting in the dispatcher (or
+    // a React-driven viewport change via commitPendingGpuTransform) can
+    // stop the wheel path instead of fighting it frame by frame.
+    const cancelWheelRaf = () => {
+      if (wheelRafId !== null) {
+        cancelAnimationFrame(wheelRafId);
+        wheelRafId = null;
+      }
+      if (wheelCommitTimer !== null) {
+        clearTimeout(wheelCommitTimer);
+        wheelCommitTimer = null;
+      }
+      clearPendingWheelZoom();
+      stopWheelPan();
+    };
+    registerViewportRafCanceller('wheel', cancelWheelRaf);
+
     const syncGenerationIfInvalidated = () => {
       const currentGen = getGpuTransformGeneration();
       if (wheelGestureGeneration !== currentGen) {
@@ -138,7 +168,7 @@ export function useCanvasNativeGestures({
         setPan(panRef.current);
         return;
       }
-      setLiveRulerViewport(zoomRef.current, panRef.current);
+      setLiveViewport(zoomRef.current, panRef.current);
       g.setAttribute('transform', `translate(${panRef.current.x}, ${panRef.current.y}) scale(${zoomRef.current})`);
     };
 
@@ -298,17 +328,33 @@ export function useCanvasNativeGestures({
 
       syncGenerationIfInvalidated();
 
+      // A wheel starting now owns the viewport: stop a lingering pinch /
+      // hand-pan rAF so it cannot rewrite <g> from its old target on the
+      // next frame. (A genuine two-finger pinch already returned above.)
+      cancelViewportRaf('dispatcher');
+
       if (!isWheelPanActive) {
         isWheelPanActive = true;
         beginDirectViewportGesture();
       }
 
-      // 3. Ctrl / Cmd + Wheel: Direct <g transform> Zoom (flicker-free)
-      if (e.ctrlKey || e.metaKey) {
+      // wheelBehavior 'zoom' (CAD-style) swaps the plain-wheel and
+      // Ctrl+wheel roles: plain wheel zooms and Ctrl+wheel pans. Shift
+      // stays horizontal pan in both modes (handled below).
+      const wantsZoom =
+        wheelPrefsRef.current.wheelBehavior === 'zoom'
+          ? !(e.ctrlKey || e.metaKey) && !e.shiftKey
+          : e.ctrlKey || e.metaKey;
+
+      // 3. Wheel Zoom (flicker-free direct <g transform>)
+      if (wantsZoom) {
+        const prefs = wheelPrefsRef.current;
+        const zoomDeltaY =
+          (prefs.invertZoomDirection ? -deltaY : deltaY) * (prefs.zoomSensitivity ?? 1);
         const result = computeWheelZoomTransform({
           currentZoom: zoomRef.current,
           currentPan: panRef.current,
-          deltaY,
+          deltaY: zoomDeltaY,
           mouseX,
           mouseY,
           upm,
@@ -411,6 +457,7 @@ export function useCanvasNativeGestures({
     window.addEventListener('pointercancel', handleWindowPointerUpOrCancel);
 
     return () => {
+      unregisterViewportRafCanceller('wheel', cancelWheelRaf);
       if (wheelRafId !== null) cancelAnimationFrame(wheelRafId);
       if (wheelCommitTimer !== null) clearTimeout(wheelCommitTimer);
       clearPendingWheelZoom();

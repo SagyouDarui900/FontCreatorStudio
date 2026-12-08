@@ -40,6 +40,35 @@ let pendingWheelZoomCount = 0;
 // the gesture hook must not resurrect the stale base.
 let gpuTransformGeneration = 0;
 
+// Cancel callbacks for the in-flight viewport rAFs owned by different hooks
+// (wheel in useCanvasNativeGestures, pinch/hand-pan in
+// useCanvasPointerDispatcher). The hooks run in separate effects and cannot
+// call each other, so a React-driven viewport change (commitPendingGpuTransform)
+// or the start of the other gesture cancels the pending rAFs through this
+// registry instead of letting a stale frame rewrite <g> from an old target.
+type ViewportRafCanceller = () => void;
+const viewportRafCancellers = new Map<string, ViewportRafCanceller>();
+
+export function registerViewportRafCanceller(key: string, cancel: ViewportRafCanceller): void {
+  viewportRafCancellers.set(key, cancel);
+}
+
+export function unregisterViewportRafCanceller(key: string, cancel: ViewportRafCanceller): void {
+  if (viewportRafCancellers.get(key) === cancel) {
+    viewportRafCancellers.delete(key);
+  }
+}
+
+/** Cancels one registered viewport rAF (and its pending update, if any). */
+export function cancelViewportRaf(key: string): void {
+  viewportRafCancellers.get(key)?.();
+}
+
+/** Cancels every registered viewport rAF (and their pending updates). */
+export function cancelAllViewportRafs(): void {
+  viewportRafCancellers.forEach((cancel) => cancel());
+}
+
 export function isGpuGestureActive(): boolean {
   return activeGpuGestureCount > 0 || activeDirectViewportCount > 0 || pendingWheelZoomCount > 0;
 }
@@ -181,7 +210,15 @@ export function beginGpuSvgGestureTransform(
       setSvgGesturingAttr(svgEl, true);
     }
   }
-  if (stateRef.current === null) {
+  // A state left over from a gesture whose count was already ended
+  // (e.g. the window pointerup fallback ending a pinch that finished
+  // outside the canvas, or invalidateGpuTransforms() resetting the count
+  // after a React-driven viewport change) must count again on the next
+  // begin, or isGpuGestureActive() stays false for the whole next gesture
+  // and a re-render resets the viewport refs to the pre-gesture values.
+  // A live gesture always has a count > 0, so count === 0 with a
+  // non-null state can only mean the stale state above.
+  if (stateRef.current === null || activeGpuGestureCount === 0) {
     activeGpuGestureCount++;
   }
   g.setAttribute('transform', `translate(${basePan.x}, ${basePan.y}) scale(${baseZoom})`);
@@ -214,15 +251,21 @@ export function applyGpuSvgGestureTransform({
   enableGesturingAttr?: boolean;
 }): void {
   const svgEl = g.ownerSVGElement;
-  if (enableGesturingAttr) {
-    setSvgGesturingAttr(svgEl, true);
-  }
 
   // A React-driven viewport change (zoom button, fit/100%) commits the
-  // pending transform and invalidates this state. Drop it so the next frame
-  // re-begins from the current target instead of the stale base.
+  // pending transform and invalidates this state. Drop the queued target
+  // instead of re-basing from it: the committed viewport is already the
+  // current one, and re-basing would rewrite <g> with the pre-reset
+  // target and resurrect the old gesture on the next frame. Checked
+  // before marking the svg as gesturing, so a dropped frame leaves no
+  // stale data-gesturing attribute behind.
   if (stateRef.current && stateRef.current.generation !== gpuTransformGeneration) {
     stateRef.current = null;
+    return;
+  }
+
+  if (enableGesturingAttr) {
+    setSvgGesturingAttr(svgEl, true);
   }
 
   let base = stateRef.current;

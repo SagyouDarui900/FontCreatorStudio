@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fixQualityIssue } from './fixers';
+import { fixQualityIssue, batchFixQualityIssues } from './fixers';
 import { FontProject, GlyphData, PathContour } from '../../types';
 import { QualityIssue } from './types';
 
@@ -141,5 +141,49 @@ describe('Q-M2 align_baseline with UPM scaling', () => {
     // delta would be 160 (top to 60), but that pushes maxY to 1960 > 1940,
     // so it is clamped to 140: minY 40, maxY 1940.
     expect(bboxYs(res.updatedProject.glyphs[0x6f22].contours)).toEqual({ minY: 40, maxY: 1940 });
+  });
+});
+
+describe('Q-M2 fixQualityIssue no-change fix (finding 14)', () => {
+  it('returns the original project when remove_isolated has nothing to remove', () => {
+    const project = makeProject({
+      0x6f22: {
+        unicode: 0x6f22, char: '漢', name: 'uni6F22', advanceWidth: 1000, lsb: 50,
+        contours: [rectContour('c1', 100, 100, 900, 650)],
+      },
+    });
+    const issue = makeIssue({
+      type: 'isolated_node',
+      autoFixType: 'remove_isolated',
+      details: undefined,
+    });
+    const res = fixQualityIssue(project, issue);
+    expect(res.success).toBe(true);
+    // Same object: no new glyph, no recomputed lsb, nothing to push
+    // history for.
+    expect(res.updatedProject).toBe(project);
+    expect(res.updatedProject.glyphs[0x6f22].lsb).toBe(50);
+  });
+
+  it('does not count a no-change fix in batchFixQualityIssues', () => {
+    const project = makeProject({
+      0x6f22: {
+        unicode: 0x6f22, char: '漢', name: 'uni6F22', advanceWidth: 1000, lsb: 50,
+        contours: [rectContour('c1', 100, 100, 900, 650)],
+      },
+    });
+    const noChangeIssue = makeIssue({
+      id: 'isolated-1',
+      type: 'isolated_node',
+      autoFixType: 'remove_isolated',
+      details: undefined,
+    });
+    const realIssue = makeIssue({
+      id: 'baseline-1',
+      details: { targetBaselineY: 800, deviationType: 'floating' },
+    });
+    const res = batchFixQualityIssues(project, [noChangeIssue, realIssue]);
+    expect(res.fixedCount).toBe(1);
+    expect(bboxYs(res.updatedProject.glyphs[0x6f22].contours)).toEqual({ minY: 250, maxY: 800 });
   });
 });

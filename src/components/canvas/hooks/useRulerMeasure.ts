@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { Point, PathContour, GridSettings, SnapGuideLine, CustomGuideline, SnapMetrics, RulerMeasurement } from '../../../types';
 import { snapSinglePoint, getSnapThreshold } from '../../../utils/snap';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 import {
   RULER_MIN_MEASUREMENT,
   classifyRulerDirection,
@@ -33,6 +34,12 @@ export function useRulerMeasure({
 }: UseRulerMeasureOptions) {
   const [rulerMeasurement, setRulerMeasurement] = useState<RulerMeasurement | null>(null);
   const rulerMeasurementRef = useRef<RulerMeasurement | null>(null);
+
+  // snapThresholdPx is read through a ref so the pointer callbacks always
+  // see the current value without re-creating them on every change.
+  const { preferences } = useUserPreferences();
+  const preferencesRef = useRef(preferences);
+  preferencesRef.current = preferences;
   useEffect(() => {
     rulerMeasurementRef.current = rulerMeasurement;
   }, [rulerMeasurement]);
@@ -65,7 +72,7 @@ export function useRulerMeasure({
           liveContours,
           snapMetrics,
           customGuidelines,
-          getSnapThreshold(zoom),
+          getSnapThreshold(zoom, preferencesRef.current.snapThresholdPx),
           gridSettings
         );
         startPos = snapRes.point;
@@ -99,7 +106,7 @@ export function useRulerMeasure({
           liveContours,
           snapMetrics,
           customGuidelines,
-          getSnapThreshold(zoom),
+          getSnapThreshold(zoom, preferencesRef.current.snapThresholdPx),
           gridSettings
         );
         endX = snapRes.point.x;

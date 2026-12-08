@@ -3,6 +3,8 @@ import { PathContour, BezierNode, Point, ToolMode } from '../../types';
 import { contoursToSvgPath } from '../../utils/path';
 import { getHoverCanvasPos, subscribeHoverCanvasPos } from './hoverStore';
 import { getLiveViewport, INITIAL_LIVE_ZOOM, subscribeLiveZoom } from './viewportStore';
+import { useUserPreferences } from '../../contexts/UserPreferencesContext';
+import { getAnchorColorPalette, type AnchorPalette } from '../../utils/userPreferences';
 
 const NOOP_UNSUB = () => () => {};
 const NULL_POS = (): Point | null => null;
@@ -40,10 +42,10 @@ interface NodeControlsProps {
   isHandleInteractive: boolean;
   nodeStyle: 'clean' | 'full' | 'selected_only';
   showHandles: boolean;
-  isLight: boolean;
   isGlyphLocked: boolean;
   dragRef: React.MutableRefObject<StartNodeOrHandleDrag>;
   toggleRef: React.MutableRefObject<HandleToggleNodeType>;
+  palette: AnchorPalette;
 }
 
 /**
@@ -64,10 +66,10 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
     isHandleInteractive,
     nodeStyle,
     showHandles,
-    isLight,
     isGlyphLocked,
     dragRef,
     toggleRef,
+    palette,
   }) => {
     if (isEraserNodeMode) {
       const eraseDotRadius = isInsideEraser ? 4.5 : 2.5;
@@ -130,7 +132,7 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
               cx={0}
               cy={0}
               r={eraseDotRadius}
-              fill={isInsideEraser ? '#e11d48' : '#0284c7'}
+              fill={isInsideEraser ? '#e11d48' : palette.cleanFill}
               stroke="#ffffff"
               strokeWidth={1.1}
               className="pointer-events-none"
@@ -169,7 +171,7 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
               cx={0}
               cy={0}
               r={dotRadius}
-              fill="#0ea5e9"
+              fill={palette.unselectedDotFill}
               stroke="#ffffff"
               strokeWidth={0.8}
               className="pointer-events-none opacity-65"
@@ -231,7 +233,7 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                   y1={node.y}
                   x2={node.handleIn.x}
                   y2={node.handleIn.y}
-                  stroke={isSelected ? '#0284c7' : '#38bdf8'}
+                  stroke={isSelected ? palette.handleLineSelected : palette.handleLine}
                   strokeWidth={1.0}
                   vectorEffect="non-scaling-stroke"
                   strokeOpacity={isSelected ? 0.9 : 0.6}
@@ -257,7 +259,7 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                       cx={0}
                       cy={0}
                       r={handleDotRadius}
-                      fill="#38bdf8"
+                      fill={palette.handleFill}
                       stroke="#ffffff"
                       strokeWidth={1.0}
                       className="pointer-events-none"
@@ -273,7 +275,7 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                   y1={node.y}
                   x2={node.handleOut.x}
                   y2={node.handleOut.y}
-                  stroke={isSelected ? '#0284c7' : '#38bdf8'}
+                  stroke={isSelected ? palette.handleLineSelected : palette.handleLine}
                   strokeWidth={1.0}
                   vectorEffect="non-scaling-stroke"
                   strokeOpacity={isSelected ? 0.9 : 0.6}
@@ -299,7 +301,7 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                       cx={0}
                       cy={0}
                       r={handleDotRadius}
-                      fill="#38bdf8"
+                      fill={palette.handleFill}
                       stroke="#ffffff"
                       strokeWidth={1.0}
                       className="pointer-events-none"
@@ -322,7 +324,7 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                   cy={0}
                   r={ringRadius}
                   fill="none"
-                  stroke="#ef4444"
+                  stroke={palette.selectedRing}
                   strokeWidth={isClean ? 1.3 : 1.4}
                   strokeDasharray="2.5 1.8"
                 />
@@ -334,7 +336,7 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                   height={ringRadius * 2}
                   rx={1.2}
                   fill="none"
-                  stroke="#ef4444"
+                  stroke={palette.selectedRing}
                   strokeWidth={isClean ? 1.3 : 1.4}
                   strokeDasharray="2.5 1.8"
                 />
@@ -345,8 +347,8 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                 cx={0}
                 cy={0}
                 r={anchorRadius}
-                fill={isSelected ? '#ef4444' : isClean ? '#0284c7' : '#38bdf8'}
-                stroke={isClean ? '#ffffff' : isLight ? '#0f172a' : '#ffffff'}
+                fill={isSelected ? palette.selectedFill : isClean ? palette.cleanFill : palette.smoothFill}
+                stroke={palette.stroke}
                 strokeWidth={anchorStrokeWidth}
               />
             ) : (
@@ -356,8 +358,8 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                 width={anchorRadius * 2}
                 height={anchorRadius * 2}
                 rx={0.6}
-                fill={isSelected ? '#ef4444' : '#d97706'}
-                stroke={isClean ? '#ffffff' : isLight ? '#0f172a' : '#ffffff'}
+                fill={isSelected ? palette.selectedFill : palette.cornerFill}
+                stroke={palette.stroke}
                 strokeWidth={anchorStrokeWidth}
               />
             )}
@@ -410,29 +412,42 @@ const BezierNodeControlsInner: React.FC<
     isEraserNodeActive ? getHoverCanvasPos : NULL_POS
   );
 
+  const { preferences } = useUserPreferences();
+  // Anchor palette from the preferences color theme. Memoized so the
+  // memoized NodeControls children keep their props stable; the default
+  // theme reproduces the previous fixed colors exactly.
+  const anchorPalette = useMemo(
+    () => getAnchorColorPalette(preferences.anchorColorTheme, nodeStyle === 'clean', isLight),
+    [preferences.anchorColorTheme, nodeStyle, isLight]
+  );
+
   // M6 + O(1) zoom scaling: update `--bezier-node-scale` directly on the
   // parent `<g>` when live zoom commits, keeping anchors constant screen size
   // with zero React re-renders and zero per-node SVG DOM mutations.
+  // The preference anchorScale multiplies the zoom compensation so the
+  // user-chosen anchor size applies at every zoom level.
   const currentZoom = getLiveViewport()?.zoom ?? INITIAL_LIVE_ZOOM;
   const currentInvZoom = quantizeInverseZoom(
     currentZoom && currentZoom > 0 && Number.isFinite(currentZoom) ? currentZoom : 1
   );
+  const currentNodeScale = currentInvZoom * preferences.anchorScale;
   const controlsGroupRef = useRef<SVGGElement | null>(null);
-  const lastInvZoomRef = useRef<number>(currentInvZoom);
-  lastInvZoomRef.current = currentInvZoom;
+  const lastInvZoomRef = useRef<number>(currentNodeScale);
+  lastInvZoomRef.current = currentNodeScale;
 
   useEffect(() => {
     const syncNodeScale = () => {
       const z = getLiveViewport()?.zoom ?? INITIAL_LIVE_ZOOM;
       const nextInv = quantizeInverseZoom(z && z > 0 && Number.isFinite(z) ? z : 1);
-      if (nextInv !== lastInvZoomRef.current) {
-        lastInvZoomRef.current = nextInv;
-        controlsGroupRef.current?.style.setProperty('--bezier-node-scale', String(nextInv));
+      const nextNodeScale = nextInv * preferences.anchorScale;
+      if (nextNodeScale !== lastInvZoomRef.current) {
+        lastInvZoomRef.current = nextNodeScale;
+        controlsGroupRef.current?.style.setProperty('--bezier-node-scale', String(nextNodeScale));
       }
     };
     syncNodeScale();
     return subscribeLiveZoom(syncNodeScale);
-  }, []);
+  }, [preferences.anchorScale]);
 
   const selectedContourIdSet = useMemo(
     () => (selectedContourIds && selectedContourIds.length > 0 ? new Set(selectedContourIds) : null),
@@ -454,7 +469,7 @@ const BezierNodeControlsInner: React.FC<
     <g
       ref={controlsGroupRef}
       className="bezier-controls select-none"
-      style={{ '--bezier-node-scale': String(currentInvZoom) } as React.CSSProperties}
+      style={{ '--bezier-node-scale': String(currentNodeScale) } as React.CSSProperties}
     >
         {/* When in Anchor Point Eraser Mode, render high-contrast path trajectory guide lines connecting all nodes */}
         {toolMode === 'eraser' && eraserMode === 'node' && (
@@ -518,10 +533,10 @@ const BezierNodeControlsInner: React.FC<
                     isHandleInteractive={isHandleInteractive}
                     nodeStyle={nodeStyle}
                     showHandles
-                    isLight={isLight}
                     isGlyphLocked={isGlyphLocked}
                     dragRef={dragRef}
                     toggleRef={toggleRef}
+                    palette={anchorPalette}
                   />
                 );
               })}

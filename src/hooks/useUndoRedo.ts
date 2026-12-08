@@ -120,6 +120,13 @@ interface UseUndoRedoOptions {
   setSelectedChar?: (char: string) => void;
   setProject: React.Dispatch<React.SetStateAction<FontProject>>;
   maxHistoryBytes?: number;
+  /**
+   * Optional toast sink for history warnings (e.g. a batch Undo that
+   * could only restore part of its targets because some entries were
+   * evicted). When omitted, the warning is still returned from
+   * handleUndo / handleRedo so the caller can display it.
+   */
+  onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
 }
 
 export const MAX_HISTORY_GLYPHS = 150;
@@ -337,6 +344,19 @@ function touchIvsHistoryOrder(
   };
 }
 
+/** Targets actually snapshotted by one commitAtomicBatch call, keyed by batchId. */
+export interface BatchUndoPartialResult {
+  missingUnicodes: number[];
+  missingIvsKeys: string[];
+  missingProject: boolean;
+}
+
+interface BatchTargets {
+  unicodes: number[];
+  ivsKeys: string[];
+  includeProject: boolean;
+}
+
 export function useUndoRedo({
   projectRef,
   currentGlyphRef,
@@ -345,6 +365,7 @@ export function useUndoRedo({
   activeIvsKey = null,
   setProject,
   maxHistoryBytes = MAX_HISTORY_BYTES,
+  onShowToast,
 }: UseUndoRedoOptions) {
   // Store undo & redo histories isolated per glyph Unicode to prevent cross-glyph warping and contamination
   const [undoStacks, setUndoStacks] = useState<Record<number, GlyphData[]>>({});
@@ -397,6 +418,64 @@ export function useUndoRedo({
   const opSeqRef = useRef(new WeakMap<object, number>());
   const redoSeqRef = useRef(new WeakMap<object, number>());
   const batchIdMapRef = useRef(new WeakMap<object, string>());
+  // Batch targets recorded at commit time (see commitAtomicBatch). Undo /
+  // Redo compare the recorded targets against the entries they actually
+  // find, so a target whose entry was evicted is detected and reported
+  // instead of silently leaving that glyph un-restored.
+  const batchTargetsRef = useRef(new Map<string, BatchTargets>());
+  // Toast sink kept in a ref so the Undo/Redo callbacks stay stable even
+  // when the caller's toast function identity changes.
+  const onShowToastRef = useRef(onShowToast);
+  onShowToastRef.current = onShowToast;
+
+  const notifyBatchPartial = useCallback(
+    (
+      operation: 'Undo' | 'Redo',
+      missing: BatchUndoPartialResult
+    ): BatchUndoPartialResult => {
+      const parts: string[] = [];
+      for (const unicode of missing.missingUnicodes) {
+        const glyph = projectRef.current.glyphs[unicode];
+        parts.push(glyph?.char || String.fromCodePoint(unicode));
+      }
+      for (const ivsKey of missing.missingIvsKeys) {
+        parts.push(`IVS:${ivsKey}`);
+      }
+      if (missing.missingProject) parts.push('プロジェクト設定');
+      const label = parts.length > 0 ? `（${parts.join('、')}）` : '';
+      onShowToastRef.current?.(
+        `一括操作の${operation === 'Undo' ? '取り消し' : 'やり直し'}で、一部の対象の履歴が上限で削除されていたため戻せませんでした${label}。残りの対象は${operation === 'Undo' ? '取り消し' : 'やり直し'}ました。`,
+        'warning'
+      );
+      return missing;
+    },
+    [projectRef]
+  );
+
+  // Compare the targets recorded for a batch against the entries an
+  // Undo / Redo actually found. Returns the missing targets, or null
+  // when nothing is missing (or the batch was committed before targets
+  // were recorded). The caller still undoes / redoes the matched
+  // targets; the result only reports the gap.
+  const missingBatchTargets = useCallback(
+    (
+      batchId: string,
+      matchedUnicodes: number[],
+      matchedIvsKeys: string[],
+      projMatches: boolean
+    ): BatchUndoPartialResult | null => {
+      const recorded = batchTargetsRef.current.get(batchId);
+      if (!recorded) return null;
+      const missingUnicodes = recorded.unicodes.filter((u) => !matchedUnicodes.includes(u));
+      const missingIvsKeys = recorded.ivsKeys.filter((k) => !matchedIvsKeys.includes(k));
+      const missingProject = recorded.includeProject && !projMatches;
+      if (missingUnicodes.length === 0 && missingIvsKeys.length === 0 && !missingProject) {
+        return null;
+      }
+      return { missingUnicodes, missingIvsKeys, missingProject };
+    },
+    []
+  );
 
   const nextSequence = useCallback((): number => {
     sequenceRef.current += 1;
@@ -999,6 +1078,14 @@ export function useUndoRedo({
    * Atomically snapshot multiple glyphs, IVS variants, and/or project config
    * under a single shared batchId so one Ctrl+Z / Redo reverts or restores
    * the entire batch operation together.
+   *
+   * Like commitHistory / commitBatchHistory, a target whose current state
+   * is already the top undo entry is not snapshotted again and its Redo
+   * stack is left alone, so a no-change batch does not consume Undo steps
+   * or discard a usable Redo. For IVS variants the stored collection /
+   * note metadata is compared as well, so a metadata-only change still
+   * gets an entry. The targets actually snapshotted are recorded by
+   * batchId so a later Undo / Redo can detect targets evicted since.
    */
   const commitAtomicBatch = useCallback(
     (
@@ -1026,6 +1113,8 @@ export function useUndoRedo({
       let ivsRedoChanged = false;
       const evictedSet = new Set<number>();
       const evictedIvsSet = new Set<string>();
+      const addedUnicodes: number[] = [];
+      const addedIvsKeys: string[] = [];
 
       const maxBaseEntries = Math.max(MAX_HISTORY_GLYPHS, uniqueTargets.length);
       for (const unicode of uniqueTargets) {
@@ -1042,12 +1131,24 @@ export function useUndoRedo({
         for (const ev of touched.evicted) evictedSet.add(ev);
 
         const currentUndo = nextUndoMap[unicode] || [];
+        const last = currentUndo.length > 0 ? currentUndo[currentUndo.length - 1] : null;
+        // Same no-change rule as commitHistory / commitBatchHistory: a
+        // missing glyph is recorded only when the top entry does not
+        // already say "did not exist"; an existing glyph only when it
+        // differs from the top entry. Unchanged targets get no entry
+        // and keep their Redo stack.
+        const lastIsAbsent = last ? absentGlyphEntriesRef.current.has(last) : false;
+        const shouldAdd = !glyphExists
+          ? !last || !lastIsAbsent
+          : !last || !areGlyphsEqual(last, existingGlyph);
+        if (!shouldAdd) continue;
         const entry = cloneGlyph(existingGlyph);
         if (!glyphExists) absentGlyphEntriesRef.current.add(entry);
         opSeqRef.current.set(entry, seq);
         batchIdMapRef.current.set(entry, batchId);
         nextUndoMap[unicode] = [...currentUndo.slice(-49), entry];
         undoChanged = true;
+        addedUnicodes.push(unicode);
         if (nextRedoMap[unicode] && nextRedoMap[unicode].length > 0) {
           delete nextRedoMap[unicode];
           redoChanged = true;
@@ -1062,6 +1163,27 @@ export function useUndoRedo({
         for (const ev of touched.evicted) evictedIvsSet.add(ev);
 
         const currentUndo = nextIvsUndoMap[ivsKey] || [];
+        const last = currentUndo.length > 0 ? currentUndo[currentUndo.length - 1] : null;
+        const lastIsAbsent = last ? absentIvsEntriesRef.current.has(last) : false;
+        let shouldAdd: boolean;
+        if (!variant) {
+          shouldAdd = !last || !lastIsAbsent;
+        } else if (!last || lastIsAbsent) {
+          shouldAdd = true;
+        } else {
+          // Glyph shape unchanged: still snapshot when the stored
+          // collection / note metadata differs, so a metadata-only
+          // change (e.g. IVS異体字情報更新) stays undoable. When no
+          // stored metadata exists for the top entry, snapshot to be
+          // safe instead of assuming nothing changed.
+          const lastMeta = ivsVariantMetaMapRef.current.get(last);
+          const currentMeta = snapshotIvsVariantMeta(variant);
+          shouldAdd =
+            !areGlyphsEqual(last, variant.glyph) ||
+            !lastMeta ||
+            !deepEqualConfigValues(lastMeta, currentMeta);
+        }
+        if (!shouldAdd) continue;
         const entry = variant
           ? cloneGlyph(variant.glyph)
           : cloneGlyph(
@@ -1080,11 +1202,34 @@ export function useUndoRedo({
         batchIdMapRef.current.set(entry, batchId);
         nextIvsUndoMap[ivsKey] = [...currentUndo.slice(-49), entry];
         ivsUndoChanged = true;
+        addedIvsKeys.push(ivsKey);
         if (nextIvsRedoMap[ivsKey] && nextIvsRedoMap[ivsKey].length > 0) {
           delete nextIvsRedoMap[ivsKey];
           ivsRedoChanged = true;
         }
       }
+
+      // Project config: same no-change rule as commitProjectHistory.
+      let projectAdded = false;
+      let projectSnapshot: ProjectConfigSnapshot | null = null;
+      if (includeProject) {
+        projectSnapshot = snapshotProjectConfig(projectRef.current);
+        const lastProject =
+          projectUndoStackRef.current.length > 0
+            ? projectUndoStackRef.current[projectUndoStackRef.current.length - 1]
+            : null;
+        projectAdded = !lastProject || !projectConfigsEqual(lastProject, projectSnapshot);
+      }
+
+      // Nothing actually changed: leave history, Redo stacks and the
+      // LRU order untouched instead of recording a no-op batch.
+      if (addedUnicodes.length === 0 && addedIvsKeys.length === 0 && !projectAdded) return;
+
+      batchTargetsRef.current.set(batchId, {
+        unicodes: addedUnicodes,
+        ivsKeys: addedIvsKeys,
+        includeProject: projectAdded,
+      });
 
       historyOrderRef.current = order;
       ivsHistoryOrderRef.current = ivsOrder;
@@ -1119,8 +1264,8 @@ export function useUndoRedo({
         );
       }
 
-      if (includeProject) {
-        const snapshot = snapshotProjectConfig(projectRef.current);
+      if (includeProject && projectAdded && projectSnapshot) {
+        const snapshot = projectSnapshot;
         opSeqRef.current.set(snapshot, seq);
         batchIdMapRef.current.set(snapshot, batchId);
         const nextProjectUndo = [
@@ -1551,7 +1696,12 @@ export function useUndoRedo({
         projStack.length > 0 &&
         batchIdMapRef.current.get(projStack[projStack.length - 1]) === batchId;
 
-      if (matchedUnicodes.length === 0 && matchedIvsKeys.length === 0 && !projMatches) return;
+      if (matchedUnicodes.length === 0 && matchedIvsKeys.length === 0 && !projMatches) return null;
+
+      // Some recorded targets may have been evicted since the batch was
+      // committed; the matched targets are still undone below, and the
+      // gap is reported at the end.
+      const partial = missingBatchTargets(batchId, matchedUnicodes, matchedIvsKeys, projMatches);
 
       const redoSeq = nextSequence();
       let order = historyOrderRef.current;
@@ -1787,6 +1937,8 @@ export function useUndoRedo({
           updatedAt: Date.now(),
         };
       });
+      if (partial) return notifyBatchPartial('Undo', partial);
+      return null;
     },
     [
       activeIvsKey,
@@ -1798,14 +1950,20 @@ export function useUndoRedo({
       opSeqOf,
       syncHistoryMaps,
       nextSequence,
+      missingBatchTargets,
+      notifyBatchPartial,
     ]
   );
 
-  const handleUndo = useCallback(() => {
+  // Returns the batch targets a batch Undo could not restore (if any);
+  // null when the Undo was complete or was not a batch Undo. Callers
+  // ignore the return value unless they need to surface the gap
+  // themselves; when onShowToast was given, the warning is also shown.
+  const handleUndo = useCallback((): BatchUndoPartialResult | null => {
     if (activeIvsKey) {
       const bestIvs = newestIvsUndo();
       const projectStack = projectUndoStackRef.current;
-      if (!bestIvs && projectStack.length === 0) return;
+      if (!bestIvs && projectStack.length === 0) return null;
       const useIvs = Boolean(
         bestIvs && (projectStack.length === 0 || bestIvs.seq >= undoTopSeq(projectStack))
       );
@@ -1818,18 +1976,18 @@ export function useUndoRedo({
       }
       const batchId = topEntry ? batchIdMapRef.current.get(topEntry) : undefined;
       if (batchId) {
-        undoAtomicBatch(batchId);
+        return undoAtomicBatch(batchId);
       } else if (useIvs && bestIvs) {
         undoIvsStack(bestIvs.key);
       } else {
         undoProjectStack();
       }
-      return;
+      return null;
     }
 
     const bestGlyph = newestGlyphUndo();
     const projectStack = projectUndoStackRef.current;
-    if (!bestGlyph && projectStack.length === 0) return;
+    if (!bestGlyph && projectStack.length === 0) return null;
     const useGlyph = Boolean(
       bestGlyph && (projectStack.length === 0 || bestGlyph.seq >= undoTopSeq(projectStack))
     );
@@ -1845,8 +2003,7 @@ export function useUndoRedo({
     }
     const batchId = topEntry ? batchIdMapRef.current.get(topEntry) : undefined;
     if (batchId) {
-      undoAtomicBatch(batchId);
-      return;
+      return undoAtomicBatch(batchId);
     }
     if (useGlyph && bestGlyph) {
       if (bestGlyph.kind === 'glyph') undoGlyphStack(bestGlyph.unicode);
@@ -1854,6 +2011,7 @@ export function useUndoRedo({
     } else {
       undoProjectStack();
     }
+    return null;
   }, [activeIvsKey, newestIvsUndo, newestGlyphUndo, undoTopSeq, undoGlyphStack, undoIvsStack, undoProjectStack, undoAtomicBatch]);
 
   const redoGlyphStack = useCallback(
@@ -2116,7 +2274,11 @@ export function useUndoRedo({
         projStack.length > 0 &&
         batchIdMapRef.current.get(projStack[projStack.length - 1]) === batchId;
 
-      if (matchedUnicodes.length === 0 && matchedIvsKeys.length === 0 && !projMatches) return;
+      if (matchedUnicodes.length === 0 && matchedIvsKeys.length === 0 && !projMatches) return null;
+
+      // Same eviction gap as undoAtomicBatch: report targets whose
+      // redo entry was evicted since the batch was undone.
+      const partial = missingBatchTargets(batchId, matchedUnicodes, matchedIvsKeys, projMatches);
 
       let order = historyOrderRef.current;
       let ivsOrder = ivsHistoryOrderRef.current;
@@ -2336,6 +2498,8 @@ export function useUndoRedo({
           updatedAt: Date.now(),
         };
       });
+      if (partial) return notifyBatchPartial('Redo', partial);
+      return null;
     },
     [
       activeIvsKey,
@@ -2346,6 +2510,8 @@ export function useUndoRedo({
       applyEvictionAndBudget,
       opSeqOf,
       syncHistoryMaps,
+      missingBatchTargets,
+      notifyBatchPartial,
     ]
   );
 
@@ -2355,11 +2521,12 @@ export function useUndoRedo({
   // stack. An entry moved back to an undo stack by a Redo keeps its
   // original operation sequence number, so the relative order of glyph
   // and project operations is preserved across Undo/Redo cycles.
-  const handleRedo = useCallback(() => {
+  // Same return contract as handleUndo (see above).
+  const handleRedo = useCallback((): BatchUndoPartialResult | null => {
     if (activeIvsKey) {
       const bestIvs = newestIvsRedo();
       const projectStack = projectRedoStackRef.current;
-      if (!bestIvs && projectStack.length === 0) return;
+      if (!bestIvs && projectStack.length === 0) return null;
       const useIvs = Boolean(
         bestIvs && (projectStack.length === 0 || bestIvs.seq >= redoTopSeq(projectStack))
       );
@@ -2372,18 +2539,18 @@ export function useUndoRedo({
       }
       const batchId = topEntry ? batchIdMapRef.current.get(topEntry) : undefined;
       if (batchId) {
-        redoAtomicBatch(batchId);
+        return redoAtomicBatch(batchId);
       } else if (useIvs && bestIvs) {
         redoIvsStack(bestIvs.key);
       } else {
         redoProjectStack();
       }
-      return;
+      return null;
     }
 
     const bestGlyph = newestGlyphRedo();
     const projectStack = projectRedoStackRef.current;
-    if (!bestGlyph && projectStack.length === 0) return;
+    if (!bestGlyph && projectStack.length === 0) return null;
     const useGlyph = Boolean(
       bestGlyph && (projectStack.length === 0 || bestGlyph.seq >= redoTopSeq(projectStack))
     );
@@ -2399,8 +2566,7 @@ export function useUndoRedo({
     }
     const batchId = topEntry ? batchIdMapRef.current.get(topEntry) : undefined;
     if (batchId) {
-      redoAtomicBatch(batchId);
-      return;
+      return redoAtomicBatch(batchId);
     }
     if (useGlyph && bestGlyph) {
       if (bestGlyph.kind === 'glyph') redoGlyphStack(bestGlyph.unicode);
@@ -2408,6 +2574,7 @@ export function useUndoRedo({
     } else {
       redoProjectStack();
     }
+    return null;
   }, [activeIvsKey, newestIvsRedo, newestGlyphRedo, redoTopSeq, redoGlyphStack, redoIvsStack, redoProjectStack, redoAtomicBatch]);
 
   const pushSnapshot = useCallback(
@@ -2611,6 +2778,7 @@ export function useUndoRedo({
     opSeqRef.current = new WeakMap();
     redoSeqRef.current = new WeakMap();
     batchIdMapRef.current = new WeakMap();
+    batchTargetsRef.current.clear();
     projectUndoStackRef.current = [];
     projectRedoStackRef.current = [];
     setUndoStacks({});

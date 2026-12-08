@@ -36,6 +36,8 @@ import { AppMobileNav } from './components/navigation';
 import { KANA_PAIRS } from './data/unicodeTables';
 import { ModalProvider, useModalContext } from './contexts/ModalContext';
 import { ProjectProvider, useProjectContext } from './contexts/ProjectContext';
+import { UserPreferencesProvider, useUserPreferences } from './contexts/UserPreferencesContext';
+import type { INPUT_PROFILE_CONFIGS } from './utils/userPreferences';
 import {
   STORAGE_KEYS,
   getStorageItem,
@@ -238,6 +240,19 @@ function AppMain({
   useEffect(() => {
     setToolModeRef.current = setToolMode;
   }, [setToolMode, setToolModeRef]);
+
+  const { preferences } = useUserPreferences();
+
+  // 入力プロファイル切替: プロファイルの筆圧感度と手ブレ補正を App の
+  // ブラシ設定 state に反映する。既存の変更ハンドラ経由のため、現在の
+  // ブラシスタイルの sticky 設定にも同じ値が保存される。
+  const handleApplyInputDeviceProfile = useCallback(
+    (config: (typeof INPUT_PROFILE_CONFIGS)[number]) => {
+      handleChangePressureSensitivity(config.pressureSensitivity);
+      handleChangeSmoothingIntensity(config.smoothingIntensity);
+    },
+    [handleChangePressureSensitivity, handleChangeSmoothingIntensity]
+  );
 
   const [projectReplaceSeq, setProjectReplaceSeq] = useState(0);
   const projectReplaceSeqRef = useRef(projectReplaceSeq);
@@ -816,6 +831,7 @@ function AppMain({
             isOverlay={isGridOverlay}
             isPinned={isGridPinned}
             onTogglePin={() => setIsGridPinned((prev) => !prev)}
+            dockSide={preferences.swapSidebars ? 'right' : 'left'}
           />
         )}
 
@@ -983,7 +999,9 @@ function AppMain({
             className={`${
               isMetricsOverlay
                 ? 'fixed top-[calc(2.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-0 right-0 z-40 w-full sm:w-80 sm:max-w-[85vw] border-l flex flex-col min-h-0'
-                : 'w-64 border-l flex flex-col shrink-0 min-h-0'
+                : `w-64 ${
+                    preferences.swapSidebars ? 'border-r order-first' : 'border-l'
+                  } flex flex-col shrink-0 min-h-0`
             } ${themeClasses.sidebarBg} ${themeClasses.border}`}
           >
             <MetricsPanel
@@ -1080,6 +1098,7 @@ function AppMain({
         onChangeBrushWidth={handleChangeBrushWidth}
         onChangePressureSensitivity={handleChangePressureSensitivity}
         onChangeSmoothingIntensity={handleChangeSmoothingIntensity}
+        onApplyInputDeviceProfile={handleApplyInputDeviceProfile}
         onChangeAutoSmoothBrush={handleChangeAutoSmoothBrush}
         onChangeSmoothStrength={handleChangeSmoothStrength}
         onChangeSmoothPreserveCorners={handleChangeSmoothPreserveCorners}
@@ -1267,7 +1286,9 @@ function AppContent() {
 export default function App() {
   return (
     <ModalProvider>
-      <AppContent />
+      <UserPreferencesProvider>
+        <AppContent />
+      </UserPreferencesProvider>
     </ModalProvider>
   );
 }

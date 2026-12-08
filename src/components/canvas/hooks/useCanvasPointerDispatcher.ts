@@ -27,7 +27,8 @@ import {
   getPenReEditThreshold,
   PEN_CLOSE_MIN_NODES,
 } from '../penMouseStore';
-import { setLiveViewport, setLiveRulerViewport } from '../viewportStore';
+import { setLiveViewport } from '../viewportStore';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 import { applyClosingHandleSymmetry } from './usePenTool';
 import {
   GpuSvgTransformState,
@@ -36,6 +37,10 @@ import {
   createGpuSvgTransformState,
   applyGpuSvgGestureTransform,
   commitGpuSvgGestureTransform,
+  getGpuTransformGeneration,
+  registerViewportRafCanceller,
+  unregisterViewportRafCanceller,
+  cancelViewportRaf,
 } from './gpuSvgTransform';
 
 /** Double-tap window for the touch Fit / 100% toggle. */
@@ -317,6 +322,22 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   const fallbackHandledPointerEventsRef = useRef<WeakSet<Event>>(new WeakSet());
   const resolvedHandledPointerEventsRef = handledNativePointerEventsRef ?? fallbackHandledPointerEventsRef;
 
+  // Gesture preferences (enableTwoFingerUndo / enableThreeFingerRedo) are
+  // read through a ref so the pointer callbacks always see the current
+  // values without re-creating them on every preferences change.
+  const { preferences } = useUserPreferences();
+  const gesturePrefsRef = useRef(preferences);
+  gesturePrefsRef.current = preferences;
+
+  // setZoom / setPan are mirrored the same way: the tool-change effect
+  // below must call them without listing them as dependencies, or it
+  // would re-run (and reset the pen drag session) on every render where
+  // the caller passes fresh callbacks.
+  const setZoomRef = useRef(setZoom);
+  setZoomRef.current = setZoom;
+  const setPanRef = useRef(setPan);
+  setPanRef.current = setPan;
+
   // Active pointer isolation to prevent concurrent pointer collisions
   const activeDrawingPointerIdRef = useRef<number | null>(null);
   const activePanPointerIdRef = useRef<number | null>(null);
@@ -408,6 +429,26 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   const pinchRafIdRef = useRef<number | null>(null);
   const pendingPinchUpdateRef = useRef<{ zoom: number; pan: Point } | null>(null);
   const pinchBaseRef = useRef<GpuSvgTransformState | null>(null);
+  // Generation captured when a pinch / hand-pan update was queued. If a
+  // React-driven viewport change invalidated the generation before the
+  // rAF fires, the queued target is stale and must be dropped.
+  const pendingViewportGenerationRef = useRef<number>(getGpuTransformGeneration());
+
+  // Cancels the pinch / hand-pan rAF and drops its pending update.
+  // Registered so the wheel path (or a React-driven viewport change via
+  // commitPendingGpuTransform) can stop this rAF instead of letting a
+  // stale frame rewrite <g> from its old target.
+  useEffect(() => {
+    const cancelDispatcherRaf = () => {
+      if (pinchRafIdRef.current !== null) {
+        cancelAnimationFrame(pinchRafIdRef.current);
+        pinchRafIdRef.current = null;
+      }
+      pendingPinchUpdateRef.current = null;
+    };
+    registerViewportRafCanceller('dispatcher', cancelDispatcherRaf);
+    return () => unregisterViewportRafCanceller('dispatcher', cancelDispatcherRaf);
+  }, []);
 
   const setSvgGesturing = useCallback((active: boolean) => {
     setSvgGesturingAttr(canvasGroupRef?.current?.ownerSVGElement, active);
@@ -465,7 +506,17 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     penSnapGuidesActiveRef.current = false;
     resetPenInteractionMeta();
     cancelMarqueeRaf();
+    // Commit the pinch to React state as well as the DOM: without
+    // setZoom/setPan the tool change itself re-renders and CanvasSvgStage
+    // redraws <g> from the pre-pinch React state, losing the pinch.
+    // Only when a pinch was actually in flight, so a plain tool change
+    // does not mark the viewport as user-adjusted.
+    const hadPinch = pinchBaseRef.current !== null;
     commitDirectPinchToDom();
+    if (hadPinch) {
+      setZoomRef.current(zoomRef.current);
+      setPanRef.current(panRef.current as { x: number; y: number });
+    }
     setSvgGesturing(false);
     twoFingerCachedContainerRectRef.current = null;
     activeDrawingPointerIdRef.current = null;
@@ -667,6 +718,10 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     if (fingerTouches.length >= 2 && !isPenDrawingRef.current) {
       palmRejectedPointerIdsRef.current.clear();
       isTwoFingerGestureRef.current = true;
+      // A pinch starting now owns the viewport: stop the wheel rAF and
+      // its commit timer so it cannot rewrite <g> from its old base
+      // while the pinch composes its CSS delta on top.
+      cancelViewportRaf('wheel');
       activeTwoFingerIdsRef.current = [fingerTouches[0][0], fingerTouches[1][0]];
       activeDrawingPointerIdRef.current = null;
 
@@ -892,7 +947,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
           contours,
           snapMetrics,
           customGuidelines,
-          getSnapThreshold(zoomRef.current),
+          getSnapThreshold(zoomRef.current, gesturePrefsRef.current.snapThresholdPx),
           gridSettings,
           currentContour ? currentContour.nodes : undefined
         );
@@ -1284,13 +1339,26 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
               // When the transformed view stays inside the cached SVG texture bounds and resolution range,
               // use pure GPU CSS translate3d + scale on the vector SVG to avoid per-frame SVG re-rasterization.
               pendingPinchUpdateRef.current = transformed;
+              pendingViewportGenerationRef.current = getGpuTransformGeneration();
               if (pinchRafIdRef.current === null) {
                 pinchRafIdRef.current = requestAnimationFrame(() => {
                   pinchRafIdRef.current = null;
                   const pending = pendingPinchUpdateRef.current;
                   if (!pending) return;
                   pendingPinchUpdateRef.current = null;
-                  setLiveRulerViewport(pending.zoom, pending.pan);
+                  // A React-driven viewport change since this frame was
+                  // queued already committed the new viewport; drop the
+                  // stale target instead of resurrecting it from the
+                  // pre-reset base.
+                  if (
+                    pendingViewportGenerationRef.current !== getGpuTransformGeneration() ||
+                    (pinchBaseRef.current !== null &&
+                      pinchBaseRef.current.generation !== getGpuTransformGeneration())
+                  ) {
+                    pinchBaseRef.current = null;
+                    return;
+                  }
+                  setLiveViewport(pending.zoom, pending.pan);
                   const g = canvasGroupRef?.current;
                   if (g) {
                     const svgEl = g.ownerSVGElement;
@@ -1343,12 +1411,19 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       (panRef.current as { x: number; y: number }) = newPan;
       if (canvasGroupRef?.current) {
         pendingPinchUpdateRef.current = { zoom: zoomRef.current, pan: newPan };
+        pendingViewportGenerationRef.current = getGpuTransformGeneration();
         if (pinchRafIdRef.current === null) {
           pinchRafIdRef.current = requestAnimationFrame(() => {
             pinchRafIdRef.current = null;
             const pending = pendingPinchUpdateRef.current;
             if (!pending) return;
             pendingPinchUpdateRef.current = null;
+            // A React-driven viewport change since this frame was queued
+            // already committed the new viewport; drop the stale pan
+            // instead of rewriting <g> (and the live viewport) with it.
+            if (pendingViewportGenerationRef.current !== getGpuTransformGeneration()) {
+              return;
+            }
             setLiveViewport(pending.zoom, pending.pan);
             const g = canvasGroupRef.current;
             if (g) {
@@ -1600,7 +1675,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
           contours,
           snapMetrics,
           customGuidelines,
-          getSnapThreshold(zoomRef.current),
+          getSnapThreshold(zoomRef.current, gesturePrefsRef.current.snapThresholdPx),
           gridSettings,
           currentContour ? currentContour.nodes : undefined
         );
@@ -1771,8 +1846,17 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         shapeStartPoint !== null ||
         nodeDragSessionRef.current !== null;
       if (duration < 380 && didNotMove && !wasPinch && !hasUncommittedDrawing) {
-        if (touchCount === 2 && onUndo) {
+        if (touchCount === 2 && gesturePrefsRef.current.enableTwoFingerUndo && onUndo) {
+          const hadPinch = pinchBaseRef.current !== null;
           commitDirectPinchToDom();
+          // A wheel move made just before the pinch changed the refs
+          // without committing them to React state; commit them here so
+          // the re-render triggered by the undo does not snap the
+          // viewport back to the pre-wheel values.
+          if (hadPinch) {
+            setZoom(zoomRef.current);
+            setPan(panRef.current);
+          }
           setSvgGesturing(false);
           onUndo();
           isTwoFingerGestureRef.current = false;
@@ -1780,8 +1864,13 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
           activeTwoFingerIdsRef.current = null;
           twoFingerCachedContainerRectRef.current = null;
           return;
-        } else if (touchCount === 3 && onRedo) {
+        } else if (touchCount === 3 && gesturePrefsRef.current.enableThreeFingerRedo && onRedo) {
+          const hadPinch = pinchBaseRef.current !== null;
           commitDirectPinchToDom();
+          if (hadPinch) {
+            setZoom(zoomRef.current);
+            setPan(panRef.current);
+          }
           setSvgGesturing(false);
           onRedo();
           isTwoFingerGestureRef.current = false;

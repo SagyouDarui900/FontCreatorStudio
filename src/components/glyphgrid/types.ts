@@ -36,4 +36,6 @@ export interface GlyphGridProps {
   isOverlay?: boolean;
   isPinned?: boolean;
   onTogglePin?: () => void;
+  // swapSidebars が true の場合に右側へドッキングする。既定は左。
+  dockSide?: 'left' | 'right';
 }

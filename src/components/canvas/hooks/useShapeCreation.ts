@@ -2,6 +2,7 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Point, PathContour, ToolMode, GridSettings, SnapGuideLine, CustomGuideline, SnapMetrics } from '../../../types';
 import { createShapeContoursFromPoints, isShapeToolMode } from '../../../utils/path';
 import { snapSinglePoint, getSnapThreshold } from '../../../utils/snap';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 
 export { isShapeToolMode };
 
@@ -37,6 +38,12 @@ export function useShapeCreation({
   setSelectedContourId,
 }: UseShapeCreationOptions) {
   const isShapeTool = isShapeToolMode(toolMode);
+
+  // snapThresholdPx is read through a ref so the pointer callbacks always
+  // see the current value without re-creating them on every change.
+  const { preferences } = useUserPreferences();
+  const preferencesRef = useRef(preferences);
+  preferencesRef.current = preferences;
 
   const [shapeStartPoint, setShapeStartPoint] = useState<Point | null>(null);
   const [shapeCurrentPoint, setShapeCurrentPoint] = useState<Point | null>(null);
@@ -114,7 +121,7 @@ export function useShapeCreation({
         currentContours,
         snapMetrics,
         customGuidelines,
-        getSnapThreshold(zoom),
+        getSnapThreshold(zoom, preferencesRef.current.snapThresholdPx),
         gridSettings
       );
       startPos = snapResult.point;
@@ -148,7 +155,7 @@ export function useShapeCreation({
           currentContours,
           snapMetrics,
           customGuidelines,
-          getSnapThreshold(zoom),
+          getSnapThreshold(zoom, preferencesRef.current.snapThresholdPx),
           gridSettings
         );
         snapPos = snapResult.point;

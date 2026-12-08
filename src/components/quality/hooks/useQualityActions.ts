@@ -8,11 +8,95 @@ import {
   batchOptimizeProjectNodes,
   batchEqualizeProjectStrokes,
   batchOptimizeProjectExtrema,
+  findContourIntersections,
   QualityIssue,
   QualityIssueType,
 } from '../../../utils/quality';
+import { requestConfirm } from '../../modals/ConfirmDialog';
 import { runProjectDiagnostics, DiagnosticScope } from '../../../utils/projectDiagnostics';
 import { QualityState } from './useQualityState';
+
+interface IntersectionFixTarget {
+  char: string;
+  unicode: number;
+  ivsKey?: string;
+  intersectionCount: number;
+  contourCount: number;
+  nodeCount: number;
+}
+
+interface IntersectionFixSummary {
+  targets: IntersectionFixTarget[];
+  totalIntersections: number;
+  totalContours: number;
+  totalNodes: number;
+}
+
+/**
+ * Pre-apply quantities for merge_intersection fixes, computed from the
+ * current project without changing any shape: how many intersections,
+ * contours and nodes the fix will touch. Locked glyphs and glyphs
+ * without contours are left out because fixQualityIssue skips them.
+ * Duplicated (target, fix type) pairs are counted once, matching
+ * batchFixQualityIssues.
+ */
+function collectIntersectionFixTargets(
+  project: FontProject,
+  issues: QualityIssue[]
+): IntersectionFixSummary {
+  const targets: IntersectionFixTarget[] = [];
+  const seen = new Set<string>();
+  for (const issue of issues) {
+    if (!issue.canAutoFix || issue.autoFixType !== 'merge_intersection') continue;
+    const targetId = issue.ivsKey ? `ivs:${issue.ivsKey}` : String(issue.unicode);
+    const fixKey = `${targetId}:${issue.autoFixType}`;
+    if (seen.has(fixKey)) continue;
+    seen.add(fixKey);
+    const glyph = issue.ivsKey
+      ? project.ivsVariants?.[issue.ivsKey]?.glyph
+      : project.glyphs?.[issue.unicode];
+    if (!glyph || glyph.locked || !glyph.contours || glyph.contours.length === 0) continue;
+    const intersectionCount =
+      issue.details?.intersectionCount ?? findContourIntersections(glyph.contours).length;
+    if (intersectionCount <= 0) continue;
+    targets.push({
+      char: issue.char,
+      unicode: issue.unicode,
+      ...(issue.ivsKey ? { ivsKey: issue.ivsKey } : {}),
+      intersectionCount,
+      contourCount: glyph.contours.length,
+      nodeCount: glyph.contours.reduce((sum, c) => sum + (c.nodes?.length ?? 0), 0),
+    });
+  }
+  return {
+    targets,
+    totalIntersections: targets.reduce((sum, t) => sum + t.intersectionCount, 0),
+    totalContours: targets.reduce((sum, t) => sum + t.contourCount, 0),
+    totalNodes: targets.reduce((sum, t) => sum + t.nodeCount, 0),
+  };
+}
+
+/**
+ * Confirmation text for an intersection fix. It states how many
+ * intersections will be fixed and that the boolean union may fall back
+ * to rasterization, which rounds coordinates to 0.1 units and
+ * regenerates nodes (losing the original Bézier handles and node ids).
+ * No post-apply shape diff is computed; only pre-apply counts are shown.
+ */
+function buildIntersectionFixMessage(
+  summary: IntersectionFixSummary,
+  scope: 'single' | 'batch'
+): string {
+  const target =
+    scope === 'single'
+      ? `文字「${summary.targets[0].char}」の交差 ${summary.totalIntersections} 箇所（対象輪郭 ${summary.totalContours} 個、ノード ${summary.totalNodes} 個）`
+      : `交差のある ${summary.targets.length} 文字、交差合計 ${summary.totalIntersections} 箇所（対象輪郭合計 ${summary.totalContours} 個、ノード合計 ${summary.totalNodes} 個）`;
+  return (
+    `${target}を${scope === 'single' ? '修正' : '一括修正'}します。` +
+    '修正はブーリアン結合です。結合にはラスター化が使われる場合があり、その場合は座標が 0.1 単位に丸められ、ノードが再生成されるため、元のベジェハンドルとノード ID は失われます。' +
+    '元に戻す場合は Undo を使ってください。実行しますか？'
+  );
+}
 
 interface UseQualityActionsProps {
   project: FontProject;
@@ -252,8 +336,23 @@ export function useQualityActions({
 
   // Single Fix
   const handleFixIssue = useCallback(
-    (issue: QualityIssue) => {
+    async (issue: QualityIssue) => {
       const currentProject = projectRef.current;
+      // Intersection fixes run a boolean union that may fall back to
+      // rasterization (irreversible: coordinates rounded, nodes
+      // regenerated). Show what will change and confirm first.
+      if (issue.autoFixType === 'merge_intersection') {
+        const summary = collectIntersectionFixTargets(currentProject, [issue]);
+        if (summary.targets.length > 0) {
+          const ok = await requestConfirm(buildIntersectionFixMessage(summary, 'single'), {
+            confirmLabel: '修正する',
+          });
+          if (!ok) {
+            notify('交差の修正をキャンセルしました', 'info');
+            return;
+          }
+        }
+      }
       const res = fixQualityIssue(currentProject, issue);
       if (res.success) {
         if (res.updatedProject !== currentProject) {
@@ -280,10 +379,25 @@ export function useQualityActions({
 
   // Batch Fix by Type
   const handleBatchFix = useCallback(
-    (type?: QualityIssueType) => {
+    async (type?: QualityIssueType) => {
       const activeReport = reportRef.current;
       if (!activeReport) return;
       const currentProject = projectRef.current;
+      // A batch fix includes intersection fixes when it covers all
+      // types or the path_intersection category. Confirm the
+      // intersection part before applying anything.
+      if (!type || type === 'path_intersection') {
+        const summary = collectIntersectionFixTargets(currentProject, activeReport.issues);
+        if (summary.targets.length > 0) {
+          const ok = await requestConfirm(buildIntersectionFixMessage(summary, 'batch'), {
+            confirmLabel: '一括修正する',
+          });
+          if (!ok) {
+            notify('交差の一括修正をキャンセルしました', 'info');
+            return;
+          }
+        }
+      }
       const res = batchFixQualityIssues(currentProject, activeReport.issues, type);
       const skipNote = buildSkipNote(res.lockedSkippedCount, res.pixelSkippedCount);
       if (res.fixedCount > 0) {

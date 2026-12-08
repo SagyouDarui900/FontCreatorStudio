@@ -192,6 +192,7 @@ export function ProjectProvider({
     activeIvsKey: effectiveActiveIvsKey,
     setSelectedUnicode,
     setProject,
+    onShowToast: showToast,
   });
 
   const prevProjectIdRef = useRef(project.id);

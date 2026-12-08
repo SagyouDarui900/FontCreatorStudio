@@ -304,6 +304,19 @@ describe('L13: snap threshold follows zoom without a floor of 7', () => {
     expect(getSnapThreshold(100)).toBe(1);
     expect(getSnapThreshold(0.5)).toBe(24);
   });
+
+  it('uses the given snapThresholdPx as the on-screen radius', () => {
+    expect(getSnapThreshold(1, 20)).toBe(20);
+    expect(getSnapThreshold(2, 20)).toBe(10);
+    expect(getSnapThreshold(2, 4)).toBe(2);
+    expect(getSnapThreshold(100, 24)).toBe(1);
+  });
+
+  it('falls back to 12 for a non-positive or non-finite threshold', () => {
+    expect(getSnapThreshold(1, 0)).toBe(12);
+    expect(getSnapThreshold(1, -5)).toBe(12);
+    expect(getSnapThreshold(1, Number.NaN)).toBe(12);
+  });
 });
 
 describe('L14: snap markers use the snapped coordinates', () => {

@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { useCanvasNativeGestures } from './useCanvasNativeGestures';
+import { UserPreferencesProvider } from '../../../contexts/UserPreferencesContext';
 import { ToolMode } from '../../../types';
 import { clearLiveViewport, getLiveViewport, setLiveViewport, useLiveViewportZoom } from '../viewportStore';
 
@@ -750,3 +751,134 @@ describe('useCanvasNativeGestures mouse wheel pan stability (no overscan or data
 });
 
 
+describe('useCanvasNativeGestures wheel preferences (wheelBehavior / invertZoomDirection / zoomSensitivity)', () => {
+  const renderWheelHarness = (prefs: Record<string, unknown>) => {
+    localStorage.setItem('fcs_user_preferences_v1', JSON.stringify(prefs));
+    clearLiveViewport();
+    setLiveViewport(1, { x: 0, y: 0 });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const setZoom = vi.fn();
+    const setPan = vi.fn();
+    const containerRef: React.RefObject<HTMLDivElement | null> = { current: null };
+    const canvasGroupRef: React.RefObject<SVGGElement | null> = { current: null };
+    const zoomRef = { current: 1 };
+    const panRef = { current: { x: 0, y: 0 } };
+
+    function Harness() {
+      return React.createElement(
+        UserPreferencesProvider,
+        null,
+        React.createElement(WheelInner)
+      );
+      function WheelInner() {
+        useCanvasNativeGestures({
+          containerRef,
+          canvasGroupRef,
+          getContainerRectFast: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+          upm: 1000,
+          isAnyModalOpenRef: { current: false },
+          toolModeRef: { current: 'select' as ToolMode },
+          brushWidthRef: { current: 28 },
+          eraserSizeRef: { current: 20 },
+          onChangeBrushWidthRef: { current: undefined },
+          onChangeTraceSettingsRef: { current: undefined },
+          setEraserSize: vi.fn(),
+          setZoom,
+          setPan,
+          zoomRef: zoomRef as React.MutableRefObject<number>,
+          panRef: panRef as React.MutableRefObject<{ x: number; y: number }>,
+          clampPan: (p: { x: number; y: number }) => p,
+          showCanvasToast: vi.fn(),
+          setTouchLoupeState: vi.fn(),
+          isErasingRef: { current: false },
+          resetEraserVisuals: vi.fn(),
+          touchPointersRef: { current: new Map() },
+          pointerTypesRef: { current: new Map() },
+          isTwoFingerGestureRef: { current: false },
+          twoFingerCooldownUntilRef: { current: 0 },
+          isPenDrawingRef: { current: false },
+          lastPenActiveTimeRef: { current: 0 },
+        });
+        return React.createElement(
+          'div',
+          {
+            ref: (el: HTMLDivElement | null) => {
+              containerRef.current = el;
+            },
+          },
+          React.createElement(
+            'svg',
+            { 'data-testid': 'wheel-prefs-svg' },
+            React.createElement('g', { ref: canvasGroupRef, transform: 'translate(0, 0) scale(1)' })
+          )
+        );
+      }
+    }
+
+    act(() => {
+      root.render(React.createElement(Harness));
+    });
+    return {
+      host,
+      root,
+      target: containerRef.current as HTMLDivElement,
+      zoomRef,
+      panRef,
+      cleanup: () => {
+        act(() => {
+          root.unmount();
+        });
+        clearLiveViewport();
+        localStorage.removeItem('fcs_user_preferences_v1');
+        host.remove();
+      },
+    };
+  };
+
+  const dispatchWheel = (target: HTMLDivElement, deltaY: number, ctrlKey = false) => {
+    act(() => {
+      target.dispatchEvent(
+        new WheelEvent('wheel', {
+          deltaY,
+          ctrlKey,
+          clientX: 400,
+          clientY: 300,
+          cancelable: true,
+          bubbles: true,
+        })
+      );
+    });
+  };
+
+  it('zooms on plain wheel and pans on Ctrl+wheel when wheelBehavior is zoom', () => {
+    const h = renderWheelHarness({ wheelBehavior: 'zoom', invertZoomDirection: false, zoomSensitivity: 1 });
+    dispatchWheel(h.target, -100);
+    expect(h.zoomRef.current).toBeGreaterThan(1);
+    const zoomAfterPlain = h.zoomRef.current;
+    const panYAfterPlain = h.panRef.current.y;
+    dispatchWheel(h.target, -100, true);
+    expect(h.zoomRef.current).toBe(zoomAfterPlain);
+    expect(h.panRef.current.y).not.toBe(panYAfterPlain);
+    h.cleanup();
+  });
+
+  it('reverses the zoom direction when invertZoomDirection is on', () => {
+    const h = renderWheelHarness({ wheelBehavior: 'zoom', invertZoomDirection: true, zoomSensitivity: 1 });
+    dispatchWheel(h.target, -100);
+    expect(h.zoomRef.current).toBeLessThan(1);
+    h.cleanup();
+  });
+
+  it('scales the zoom step with zoomSensitivity', () => {
+    const low = renderWheelHarness({ wheelBehavior: 'zoom', invertZoomDirection: false, zoomSensitivity: 0.5 });
+    dispatchWheel(low.target, -100);
+    const lowZoom = low.zoomRef.current;
+    low.cleanup();
+    const high = renderWheelHarness({ wheelBehavior: 'zoom', invertZoomDirection: false, zoomSensitivity: 2 });
+    dispatchWheel(high.target, -100);
+    expect(high.zoomRef.current).toBeGreaterThan(lowZoom);
+    high.cleanup();
+  });
+});

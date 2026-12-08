@@ -4,6 +4,7 @@ import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTable
 import { isGlyphCompleted } from '../../utils/glyphCompletion';
 import { STORAGE_KEYS, getStorageItem, setStorageItem } from '../../utils/storageKeys';
 import { GridDensity } from './types';
+import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 
 export interface UseGlyphGridFilterProps {
   project: FontProject;
@@ -136,7 +137,11 @@ export function useGlyphGridFilter({
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'pending'>('all');
   const [customCharInput, setCustomCharInput] = useState<string>('');
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [gridDensity, setGridDensity] = useState<GridDensity>('medium');
+  const { preferences } = useUserPreferences();
+  // Initial grid density comes from the preferences (default 'medium').
+  // The toolbar can still change it for the session; the preference only
+  // decides the starting value.
+  const [gridDensity, setGridDensity] = useState<GridDensity>(() => preferences.defaultGridDensity);
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState<boolean>(false);
   const categoryDropdownRef = useRef<HTMLDivElement>(null);
 

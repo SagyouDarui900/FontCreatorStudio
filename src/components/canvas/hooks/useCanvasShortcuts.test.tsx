@@ -270,3 +270,69 @@ describe('useCanvasShortcuts (Round 3, L14)', () => {
     }
   });
 });
+
+describe('useCanvasShortcuts: arrow-key nudge steps from preferences', () => {
+  const pressArrow = (key: string, modifiers: { shiftKey?: boolean; altKey?: boolean } = {}) => {
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers })
+      );
+    });
+  };
+
+  it('uses the default steps 1 / 10 / 0.1 without a preferences provider', () => {
+    const onNudgeSelection = vi.fn();
+    const { cleanup } = renderShortcuts(
+      baseProps({ selectedContourIds: ['c1'], onNudgeSelection })
+    );
+    try {
+      pressArrow('ArrowRight');
+      expect(onNudgeSelection).toHaveBeenCalledWith(1, 0);
+      pressArrow('ArrowRight', { shiftKey: true });
+      expect(onNudgeSelection).toHaveBeenCalledWith(10, 0);
+      pressArrow('ArrowDown', { altKey: true });
+      expect(onNudgeSelection).toHaveBeenCalledWith(0, 0.1);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('uses the configured nudgeStep / nudgeShiftStep / nudgeAltStep', async () => {
+    const { UserPreferencesProvider } = await import(
+      '../../../contexts/UserPreferencesContext'
+    );
+    window.localStorage.setItem(
+      'fcs_user_preferences_v1',
+      JSON.stringify({ nudgeStep: 5, nudgeShiftStep: 25, nudgeAltStep: 0.5 })
+    );
+    const onNudgeSelection = vi.fn();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    function Harness() {
+      useCanvasShortcuts(baseProps({ selectedContourIds: ['c1'], onNudgeSelection }));
+      return null;
+    }
+    act(() => {
+      root.render(
+        <UserPreferencesProvider>
+          <Harness />
+        </UserPreferencesProvider>
+      );
+    });
+    try {
+      pressArrow('ArrowRight');
+      expect(onNudgeSelection).toHaveBeenCalledWith(5, 0);
+      pressArrow('ArrowUp', { shiftKey: true });
+      expect(onNudgeSelection).toHaveBeenCalledWith(0, -25);
+      pressArrow('ArrowLeft', { altKey: true });
+      expect(onNudgeSelection).toHaveBeenCalledWith(-0.5, 0);
+    } finally {
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
+      window.localStorage.removeItem('fcs_user_preferences_v1');
+    }
+  });
+});

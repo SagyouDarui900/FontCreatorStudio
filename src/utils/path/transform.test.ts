@@ -347,3 +347,116 @@ describe('normalizeGlyph expanded batch geometric transforms', () => {
   });
 });
 
+
+describe('normalizeGlyph absolute rotation / slant / percentage scaling (finding 11)', () => {
+  it('does not accumulate percentage scaling when the applied factor is recorded', () => {
+    const box = [rectContour(300, 300, 700, 700)]; // 400x400 centered at (500, 500)
+    const once = normalizeGlyph(box, {
+      mode: 'scalePercentage',
+      scaleFactorX: 1.25,
+      scaleFactorY: 0.75,
+      offsetX: 25,
+      offsetY: -10,
+      alignHorizontal: 'center',
+      alignVertical: 'baseline',
+      targetCenterX: 500,
+      targetBaselineY: 800,
+      normalizeWinding: false,
+    });
+    const onceBbox = getContoursBoundingBox(once.contours);
+    expect(onceBbox.width).toBe(500);
+    expect(onceBbox.height).toBe(300);
+
+    // Same settings again, with the already-applied factors recorded:
+    // scaling must not accumulate (no 1.25x twice = 625 wide).
+    const twice = normalizeGlyph(once.contours, {
+      mode: 'scalePercentage',
+      scaleFactorX: 1.25,
+      scaleFactorY: 0.75,
+      appliedScaleFactorX: 1.25,
+      appliedScaleFactorY: 0.75,
+      offsetX: 25,
+      offsetY: -10,
+      alignHorizontal: 'center',
+      alignVertical: 'baseline',
+      targetCenterX: 500,
+      targetBaselineY: 800,
+      normalizeWinding: false,
+    });
+    const twiceBbox = getContoursBoundingBox(twice.contours);
+    expect(twiceBbox.width).toBe(500);
+    expect(twiceBbox.height).toBe(300);
+    expect(twiceBbox.centerX).toBe(525);
+    expect(twiceBbox.maxY).toBe(790);
+  });
+
+  it('does not accumulate rotation or slant when the applied angles are recorded', () => {
+    const curved: PathContour = {
+      id: 'curved-c',
+      closed: true,
+      nodes: [
+        { id: 'n0', x: 500, y: 300, handleIn: { x: 400, y: 300 }, handleOut: { x: 600, y: 300 }, type: 'smooth' },
+        { id: 'n1', x: 700, y: 500, handleIn: { x: 700, y: 400 }, handleOut: { x: 700, y: 600 }, type: 'smooth' },
+        { id: 'n2', x: 500, y: 700, handleIn: { x: 600, y: 700 }, handleOut: { x: 400, y: 700 }, type: 'smooth' },
+        { id: 'n3', x: 300, y: 500, handleIn: { x: 300, y: 600 }, handleOut: { x: 300, y: 400 }, type: 'smooth' },
+      ],
+    };
+    const rotatedOnce = normalizeGlyph([curved], {
+      mode: 'scalePercentage',
+      scaleFactorX: 1,
+      scaleFactorY: 1,
+      rotateDeg: 90,
+      alignHorizontal: 'center',
+      alignVertical: 'center',
+      targetCenterX: 500,
+      targetCenterY: 500,
+      normalizeWinding: false,
+    });
+    const rotatedTwice = normalizeGlyph(rotatedOnce.contours, {
+      mode: 'scalePercentage',
+      scaleFactorX: 1,
+      scaleFactorY: 1,
+      rotateDeg: 90,
+      appliedRotateDeg: 90,
+      alignHorizontal: 'center',
+      alignVertical: 'center',
+      targetCenterX: 500,
+      targetCenterY: 500,
+      normalizeWinding: false,
+    });
+    expect(rotatedTwice.contours[0].nodes[0]).toEqual(rotatedOnce.contours[0].nodes[0]);
+
+    const rect = [rectContour(400, 300, 600, 700)];
+    const slantedOnce = normalizeGlyph(rect, {
+      mode: 'scalePercentage',
+      scaleFactorX: 1,
+      scaleFactorY: 1,
+      slantDeg: 15,
+      alignHorizontal: 'keep',
+      alignVertical: 'keep',
+      normalizeWinding: false,
+    });
+    const slantedTwice = normalizeGlyph(slantedOnce.contours, {
+      mode: 'scalePercentage',
+      scaleFactorX: 1,
+      scaleFactorY: 1,
+      slantDeg: 15,
+      appliedSlantDeg: 15,
+      alignHorizontal: 'keep',
+      alignVertical: 'keep',
+      normalizeWinding: false,
+    });
+    expect(slantedTwice.contours[0].nodes).toEqual(slantedOnce.contours[0].nodes);
+  });
+
+  it('clamps a negative lsb to 0', () => {
+    const overflowing = [rectContour(-100, 100, 100, 300)];
+    const res = normalizeGlyph(overflowing, {
+      mode: 'centerOnly',
+      alignHorizontal: 'keep',
+      alignVertical: 'keep',
+      normalizeWinding: false,
+    });
+    expect(res.lsb).toBe(0);
+  });
+});

@@ -7,6 +7,7 @@ import {
   invalidateGpuTransforms,
   clearSvgOverscan,
   setSvgGesturingAttr,
+  cancelAllViewportRafs,
 } from './gpuSvgTransform';
 
 interface UseCanvasViewportOptions {
@@ -123,6 +124,10 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
     const g = canvasGroupRef?.current;
     if (!g) return;
     if (!isGpuGestureActive()) return;
+    // Stop the wheel / pinch / hand-pan rAFs first and drop their queued
+    // updates: without this a stale frame fires after the commit and
+    // rewrites <g> (and the live viewport) from the pre-reset target.
+    cancelAllViewportRafs();
     const svgEl = g.ownerSVGElement;
     if (svgEl) {
       svgEl.style.transform = '';
