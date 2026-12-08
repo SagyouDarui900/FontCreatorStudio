@@ -45,12 +45,51 @@ export function getContoursBoundingBox(contours: PathContour[]): {
   centerX: number;
   centerY: number;
 } {
+  return scanContoursBounds(contours).bbox;
+}
+
+/**
+ * One traversal that returns both the bounding box and the total node
+ * count. Callers that need both (e.g. the detailed status bar, which
+ * re-computes on every drag frame) use this instead of walking all
+ * nodes twice — once for the count and once for the box.
+ */
+export function getContoursBoundingBoxAndNodeCount(contours: PathContour[]): {
+  bbox: {
+    minX: number;
+    minY: number;
+    maxX: number;
+    maxY: number;
+    width: number;
+    height: number;
+    centerX: number;
+    centerY: number;
+  };
+  totalNodes: number;
+} {
+  return scanContoursBounds(contours);
+}
+
+function scanContoursBounds(contours: PathContour[]): {
+  bbox: {
+    minX: number;
+    minY: number;
+    maxX: number;
+    maxY: number;
+    width: number;
+    height: number;
+    centerX: number;
+    centerY: number;
+  };
+  totalNodes: number;
+} {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
 
   let hasPoints = false;
+  let totalNodes = 0;
 
   const expandPoint = (x: number, y: number) => {
     // Ignore non-finite coordinates so one invalid node cannot poison
@@ -67,6 +106,7 @@ export function getContoursBoundingBox(contours: PathContour[]): {
     const nodes = contour.nodes;
     const len = nodes.length;
     if (len === 0) continue;
+    totalNodes += len;
 
     for (let i = 0; i < len; i++) {
       const p0 = nodes[i];
@@ -93,20 +133,26 @@ export function getContoursBoundingBox(contours: PathContour[]): {
   }
 
   if (!hasPoints) {
-    return { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0, centerX: 0, centerY: 0 };
+    return {
+      bbox: { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0, centerX: 0, centerY: 0 },
+      totalNodes,
+    };
   }
 
   const width = Math.max(0, maxX - minX);
   const height = Math.max(0, maxY - minY);
   return {
-    minX,
-    minY,
-    maxX,
-    maxY,
-    width,
-    height,
-    centerX: minX + width / 2,
-    centerY: minY + height / 2,
+    bbox: {
+      minX,
+      minY,
+      maxX,
+      maxY,
+      width,
+      height,
+      centerX: minX + width / 2,
+      centerY: minY + height / 2,
+    },
+    totalNodes,
   };
 }
 

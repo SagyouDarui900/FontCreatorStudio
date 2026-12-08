@@ -38,6 +38,14 @@ export interface SliderRowProps {
   onChange: (value: number) => void;
   /** Called once when a drag, keyboard step, or numeric input interaction begins. */
   onInteractionStart?: () => void;
+  /**
+   * Called once when a drag, keyboard step, or numeric input interaction
+   * ends (pointer up, key up, blur, Enter). Use it to commit a value
+   * that is expensive to apply on every input event (e.g. a setting
+   * that re-sanitizes and re-saves preferences); keep onChange for the
+   * live draft display. When omitted, onChange is the only signal.
+   */
+  onCommit?: (value: number) => void;
   showNumberInput?: boolean;
   disabled?: boolean;
   /** スライダーの下に出す補足文。 */
@@ -65,6 +73,7 @@ export const SliderRow: React.FC<SliderRowProps> = ({
   unit,
   onChange,
   onInteractionStart,
+  onCommit,
   showNumberInput = false,
   disabled = false,
   hint,
@@ -85,6 +94,10 @@ export const SliderRow: React.FC<SliderRowProps> = ({
     onChange(
       allowNumberInputOutOfRange ? parsed : Math.min(max, Math.max(min, parsed))
     );
+  };
+
+  const commit = (val: number) => {
+    onCommit?.(val);
   };
 
   return (
@@ -124,6 +137,9 @@ export const SliderRow: React.FC<SliderRowProps> = ({
               onInteractionStart?.();
             }
           }}
+          onKeyUp={() => commit(value)}
+          onPointerUp={() => commit(value)}
+          onBlur={() => commit(value)}
           onChange={(e) => onChange(Number(e.target.value))}
           className="w-full accent-emerald-600"
           aria-label={label}
@@ -138,6 +154,10 @@ export const SliderRow: React.FC<SliderRowProps> = ({
             disabled={disabled}
             onFocus={() => onInteractionStart?.()}
             onChange={(e) => handleNumberChange(e.target.value)}
+            onBlur={() => commit(value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commit(value);
+            }}
             className={`w-16 shrink-0 px-2 py-1 rounded-lg border text-xs font-mono tabular-nums text-center ${themeClasses.cardBg}`}
             aria-label={`${label}（数値入力）`}
           />

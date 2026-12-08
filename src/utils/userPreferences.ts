@@ -159,6 +159,11 @@ export const SHORTCUT_ACTION_META: ShortcutActionMeta[] = [
   { id: 'open_help', label: '操作ガイド・ショートカット表示', category: 'nav', defaultCombo: '?' },
 ];
 
+/** actionId -> meta, built once at module load so resolving a combo is a Map lookup, not a linear find per keydown. */
+export const SHORTCUT_ACTION_META_BY_ID: ReadonlyMap<ShortcutActionId, ShortcutActionMeta> = new Map(
+  SHORTCUT_ACTION_META.map((m) => [m.id, m])
+);
+
 export const SHORTCUT_PRESET_MAPS: Record<Exclude<ShortcutPresetId, 'custom'>, CustomShortcutMap> = {
   default: {},
   illustrator: {
@@ -396,7 +401,7 @@ export function resolveShortcutCombo(
   prefs: Pick<UserPreferences, 'shortcutPreset' | 'customShortcuts'>,
   actionId: ShortcutActionId
 ): string {
-  const meta = SHORTCUT_ACTION_META.find((m) => m.id === actionId);
+  const meta = SHORTCUT_ACTION_META_BY_ID.get(actionId);
   const base = meta?.defaultCombo ?? '';
   if (prefs.shortcutPreset === 'custom') {
     const customVal = prefs.customShortcuts?.[actionId];
@@ -409,14 +414,51 @@ export function resolveShortcutCombo(
   return presetVal ? normalizeShortcutCombo(presetVal) : base;
 }
 
+const shortcutComboMapCache = new WeakMap<
+  Pick<UserPreferences, 'shortcutPreset' | 'customShortcuts'>,
+  ReadonlyMap<ShortcutActionId, string>
+>();
+
+/**
+ * All actionId -> resolved combo pairs for one preferences object,
+ * cached by the preferences object identity so a keydown handler can
+ * look combos up without re-resolving (and re-normalizing) every
+ * action on every key press. A new preferences object (settings
+ * change) builds a fresh map once and reuses it until the next change.
+ */
+export function getShortcutComboMap(
+  prefs: Pick<UserPreferences, 'shortcutPreset' | 'customShortcuts'>
+): ReadonlyMap<ShortcutActionId, string> {
+  let map = shortcutComboMapCache.get(prefs);
+  if (!map) {
+    map = new Map(SHORTCUT_ACTION_META.map((m) => [m.id, resolveShortcutCombo(prefs, m.id)]));
+    shortcutComboMapCache.set(prefs, map);
+  }
+  return map;
+}
+
 export function matchesShortcutAction(
   e: KeyboardEvent,
   prefs: Pick<UserPreferences, 'shortcutPreset' | 'customShortcuts'>,
   actionId: ShortcutActionId
 ): boolean {
-  const targetCombo = resolveShortcutCombo(prefs, actionId);
+  return matchesShortcutCombo(e, keyboardEventToCombo(e), resolveShortcutCombo(prefs, actionId));
+}
+
+/**
+ * Test one key event against a pre-resolved target combo, with the
+ * same JIS / US keyboard alias handling as matchesShortcutAction.
+ * Keydown handlers resolve the event combo once and look the target
+ * combos up in getShortcutComboMap, then call this per action instead
+ * of matchesShortcutAction, so one keydown costs one
+ * keyboardEventToCombo call and no per-action meta find.
+ */
+export function matchesShortcutCombo(
+  e: KeyboardEvent,
+  eventCombo: string,
+  targetCombo: string
+): boolean {
   if (!targetCombo) return false;
-  const eventCombo = keyboardEventToCombo(e);
   if (!eventCombo) return false;
   if (eventCombo === targetCombo) return true;
 

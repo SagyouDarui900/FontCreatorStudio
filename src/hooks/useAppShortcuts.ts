@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { GlyphData, PathContour, ToolMode, UserPreferences } from '../types';
+import { GlyphData, PathContour, ShortcutActionId, ToolMode, UserPreferences } from '../types';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
-import { matchesShortcutAction } from '../utils/userPreferences';
+import { getShortcutComboMap, keyboardEventToCombo, matchesShortcutCombo } from '../utils/userPreferences';
 
 export interface UseAppShortcutsOptions {
   isAnyModalOpen: boolean;
@@ -27,7 +27,7 @@ export interface UseAppShortcutsOptions {
   preferencesOverride?: Pick<UserPreferences, 'shortcutPreset' | 'customShortcuts'>;
 }
 
-const TOOL_SHORTCUT_ACTIONS: readonly { actionId: Parameters<typeof matchesShortcutAction>[2]; mode: ToolMode }[] = [
+const TOOL_SHORTCUT_ACTIONS: readonly { actionId: ShortcutActionId; mode: ToolMode }[] = [
   { actionId: 'tool_select', mode: 'select' },
   { actionId: 'tool_node', mode: 'node' },
   { actionId: 'tool_pen', mode: 'pen' },
@@ -85,37 +85,44 @@ export function useAppShortcuts(options: UseAppShortcutsOptions) {
 
       const prefs = prefsRef.current;
 
-      if (matchesShortcutAction(e, prefs, 'undo')) {
+      // One keydown costs one event-combo computation and one combo-map
+      // lookup per action (see useCanvasShortcuts for the same pattern).
+      const eventCombo = keyboardEventToCombo(e);
+      const combos = getShortcutComboMap(prefs);
+      const matches = (actionId: ShortcutActionId) =>
+        matchesShortcutCombo(e, eventCombo, combos.get(actionId) ?? '');
+
+      if (matches('undo')) {
         e.preventDefault();
         handleUndo();
         return;
       }
 
-      if (matchesShortcutAction(e, prefs, 'redo')) {
+      if (matches('redo')) {
         e.preventDefault();
         handleRedo();
         return;
       }
 
-      if (matchesShortcutAction(e, prefs, 'save_glyph')) {
+      if (matches('save_glyph')) {
         e.preventDefault();
         handleQuickSaveCurrentGlyph();
         return;
       }
 
-      if (matchesShortcutAction(e, prefs, 'auto_space')) {
+      if (matches('auto_space')) {
         e.preventDefault();
         handleAutoSpaceCurrentGlyph?.();
         return;
       }
 
-      if (matchesShortcutAction(e, prefs, 'simplify_path')) {
+      if (matches('simplify_path')) {
         e.preventDefault();
         handleSimplifyCurrentGlyph?.();
         return;
       }
 
-      if (matchesShortcutAction(e, prefs, 'copy_glyph')) {
+      if (matches('copy_glyph')) {
         const hasPixelData = currentGlyph.pixelData?.data?.some((d) => d !== 0);
         if ((currentGlyph.contours && currentGlyph.contours.length > 0) || hasPixelData) {
           e.preventDefault();
@@ -124,7 +131,7 @@ export function useAppShortcuts(options: UseAppShortcutsOptions) {
         return;
       }
 
-      if (matchesShortcutAction(e, prefs, 'paste_glyph')) {
+      if (matches('paste_glyph')) {
         const hasAnyClipboard = hasClipboard ?? (clipboardContours && clipboardContours.length > 0);
         if (hasAnyClipboard) {
           e.preventDefault();
@@ -133,25 +140,25 @@ export function useAppShortcuts(options: UseAppShortcutsOptions) {
         return;
       }
 
-      if (matchesShortcutAction(e, prefs, 'prev_glyph')) {
+      if (matches('prev_glyph')) {
         e.preventDefault();
         handleSelectPrevGlyph();
         return;
       }
 
-      if (matchesShortcutAction(e, prefs, 'next_glyph')) {
+      if (matches('next_glyph')) {
         e.preventDefault();
         handleSelectNextGlyph();
         return;
       }
 
-      if (!e.repeat && matchesShortcutAction(e, prefs, 'toggle_full_canvas')) {
+      if (!e.repeat && matches('toggle_full_canvas')) {
         e.preventDefault();
         toggleZenMode();
         return;
       }
 
-      if (!e.repeat && matchesShortcutAction(e, prefs, 'open_help')) {
+      if (!e.repeat && matches('open_help')) {
         e.preventDefault();
         onOpenShortcutsHelp?.();
         return;
@@ -159,7 +166,7 @@ export function useAppShortcuts(options: UseAppShortcutsOptions) {
 
       if (!e.repeat) {
         for (const item of TOOL_SHORTCUT_ACTIONS) {
-          if (matchesShortcutAction(e, prefs, item.actionId)) {
+          if (matches(item.actionId)) {
             setToolMode(item.mode);
             return;
           }

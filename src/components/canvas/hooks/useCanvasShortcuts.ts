@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { GridSettings, PathContour, Point, RulerMeasurement, ToolMode } from '../../../types';
+import { GridSettings, PathContour, Point, RulerMeasurement, ShortcutActionId, ToolMode } from '../../../types';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
-import { matchesShortcutAction, resolveShortcutCombo } from '../../../utils/userPreferences';
+import { getShortcutComboMap, keyboardEventToCombo, matchesShortcutCombo } from '../../../utils/userPreferences';
 
 export interface UseCanvasShortcutsProps {
   isAnyModalOpen: boolean;
@@ -126,23 +126,31 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
 
       const prefs = prefsRef.current;
       const zoomFactor = prefs.zoomStepFactor || 1.25;
-      const isDefaultConfirm = resolveShortcutCombo(prefs, 'confirm_action') === 'enter';
+      // One keydown costs one event-combo computation and one combo-map
+      // lookup per action: previously every matchesShortcutAction call
+      // re-ran keyboardEventToCombo and a linear meta find (up to 25
+      // calls here, plus 14 in useAppShortcuts for the same event).
+      const eventCombo = keyboardEventToCombo(e);
+      const combos = getShortcutComboMap(prefs);
+      const matches = (actionId: ShortcutActionId) =>
+        matchesShortcutCombo(e, eventCombo, combos.get(actionId) ?? '');
+      const isDefaultConfirm = combos.get('confirm_action') === 'enter';
 
       // In-progress Pen Drawing Shortcuts
       if (toolMode === 'pen' && activePenContour) {
-        if (matchesShortcutAction(e, prefs, 'undo')) {
+        if (matches('undo')) {
           e.preventDefault();
           e.stopImmediatePropagation();
           handleUndoPenNode();
           return;
         }
-        if (matchesShortcutAction(e, prefs, 'redo')) {
+        if (matches('redo')) {
           e.preventDefault();
           e.stopImmediatePropagation();
           return;
         }
 
-        if (matchesShortcutAction(e, prefs, 'delete_selected')) {
+        if (matches('delete_selected')) {
           e.preventDefault();
           e.stopPropagation();
           e.stopImmediatePropagation();
@@ -150,7 +158,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           return;
         }
 
-        if (matchesShortcutAction(e, prefs, 'cancel_action')) {
+        if (matches('cancel_action')) {
           e.preventDefault();
           e.stopPropagation();
           e.stopImmediatePropagation();
@@ -159,7 +167,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
         }
 
         if (
-          matchesShortcutAction(e, prefs, 'confirm_action') ||
+          matches('confirm_action') ||
           (isDefaultConfirm && e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey)
         ) {
           e.preventDefault();
@@ -222,7 +230,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
 
       // Toggle Grid
       if (
-        matchesShortcutAction(e, prefs, 'toggle_grid') &&
+        matches('toggle_grid') &&
         !e.repeat &&
         !(toolMode === 'pen' && activePenContour)
       ) {
@@ -239,9 +247,9 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
       }
 
       // Spacebar (or custom pan_hold) panning key trigger
-      const isDefaultPanHold = resolveShortcutCombo(prefs, 'pan_hold') === 'space';
+      const isDefaultPanHold = combos.get('pan_hold') === 'space';
       if (
-        matchesShortcutAction(e, prefs, 'pan_hold') ||
+        matches('pan_hold') ||
         (isDefaultPanHold && (e.code === 'Space' || e.key === ' ') && !e.ctrlKey && !e.metaKey && !e.altKey)
       ) {
         e.preventDefault();
@@ -253,34 +261,34 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
       }
 
       // View & Zoom Navigation shortcuts
-      if (!e.repeat && matchesShortcutAction(e, prefs, 'zoom_fit')) {
+      if (!e.repeat && matches('zoom_fit')) {
         e.preventDefault();
         e.stopImmediatePropagation();
         resetView('fit');
         showCanvasToast('画面にフィット (Fit to Screen)');
         return;
       }
-      if (!e.repeat && matchesShortcutAction(e, prefs, 'zoom_100')) {
+      if (!e.repeat && matches('zoom_100')) {
         e.preventDefault();
         e.stopImmediatePropagation();
         resetView('100%');
         showCanvasToast('等倍表示 (100%)');
         return;
       }
-      if (!e.repeat && matchesShortcutAction(e, prefs, 'zoom_width')) {
+      if (!e.repeat && matches('zoom_width')) {
         e.preventDefault();
         e.stopImmediatePropagation();
         resetView('width');
         showCanvasToast('幅いっぱいに拡大 (Fit Width)');
         return;
       }
-      if (matchesShortcutAction(e, prefs, 'zoom_in')) {
+      if (matches('zoom_in')) {
         e.preventDefault();
         e.stopImmediatePropagation();
         handleZoomStep(zoomFactor);
         return;
       }
-      if (matchesShortcutAction(e, prefs, 'zoom_out')) {
+      if (matches('zoom_out')) {
         e.preventDefault();
         e.stopImmediatePropagation();
         handleZoomStep(1 / zoomFactor);
@@ -289,8 +297,8 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
 
       // Brush size shrink/grow (brush tool only)
       if (toolMode === 'brush') {
-        const isShrink = matchesShortcutAction(e, prefs, 'brush_shrink');
-        const isGrow = !isShrink && matchesShortcutAction(e, prefs, 'brush_grow');
+        const isShrink = matches('brush_shrink');
+        const isGrow = !isShrink && matches('brush_grow');
         if (isShrink || isGrow) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -306,8 +314,8 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
 
       // Eraser size shrink/grow (eraser tool only)
       if (toolMode === 'eraser') {
-        const isShrink = matchesShortcutAction(e, prefs, 'eraser_shrink');
-        const isGrow = !isShrink && matchesShortcutAction(e, prefs, 'eraser_grow');
+        const isShrink = matches('eraser_shrink');
+        const isGrow = !isShrink && matches('eraser_grow');
         if (isShrink || isGrow) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -332,7 +340,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
       }
 
       // Tool Operation Shortcuts
-      if (matchesShortcutAction(e, prefs, 'cancel_action')) {
+      if (matches('cancel_action')) {
         if (toolMode === 'pen' && activePenContour) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -356,7 +364,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           setSelectedContourIds([]);
           setSelectedNodeId(null);
         }
-      } else if (matchesShortcutAction(e, prefs, 'delete_selected')) {
+      } else if (matches('delete_selected')) {
         if (toolMode === 'ruler' && rulerMeasurement) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -378,7 +386,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           e.stopImmediatePropagation();
           handleDeleteSelected();
         }
-      } else if (!e.repeat && matchesShortcutAction(e, prefs, 'toggle_crosshair')) {
+      } else if (!e.repeat && matches('toggle_crosshair')) {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (onChangeGridSettings) {
@@ -392,10 +400,10 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
             next ? '高視認性照準リング＆十字線ガイドを表示' : 'OS標準の軽量カーソルのみ表示'
           );
         }
-      } else if (!e.repeat && matchesShortcutAction(e, prefs, 'toggle_nodes')) {
+      } else if (!e.repeat && matches('toggle_nodes')) {
         e.stopImmediatePropagation();
         setShowNodes((prev) => !prev);
-      } else if (!e.repeat && matchesShortcutAction(e, prefs, 'toggle_outline')) {
+      } else if (!e.repeat && matches('toggle_outline')) {
         e.preventDefault();
         e.stopImmediatePropagation();
         setOutlineOnly((prev) => {
@@ -407,7 +415,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           );
           return next;
         });
-      } else if (!e.repeat && matchesShortcutAction(e, prefs, 'toggle_node_type')) {
+      } else if (!e.repeat && matches('toggle_node_type')) {
         if (toolMode === 'pen' && activePenContour) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -425,7 +433,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           }
           handleToggleNodeType?.();
         }
-      } else if (!e.repeat && matchesShortcutAction(e, prefs, 'smooth_stroke')) {
+      } else if (!e.repeat && matches('smooth_stroke')) {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (isGlyphLocked) {
@@ -435,7 +443,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
         handleSmoothStrokeSelected();
       } else if (
         !e.repeat &&
-        (matchesShortcutAction(e, prefs, 'confirm_action') ||
+        (matches('confirm_action') ||
           (isDefaultConfirm && e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey))
       ) {
         if (toolMode === 'ruler' && rulerMeasurement) {
@@ -476,7 +484,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      const panCombo = resolveShortcutCombo(prefsRef.current, 'pan_hold');
+      const panCombo = getShortcutComboMap(prefsRef.current).get('pan_hold');
       const parts = panCombo ? panCombo.split('+') : [];
       const panKey = parts[parts.length - 1];
       if (

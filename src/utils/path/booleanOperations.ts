@@ -443,12 +443,30 @@ export function doContoursIntersectOrTouch(c1: PathContour, c2: PathContour): bo
  */
 function findIsolatedHoles(cluster: PathContour[]): PathContour[] {
   const closed = cluster.filter((c) => c.closed && (c.nodes?.length ?? 0) >= 3);
+  // The depth loop below and the containsOther loop check the same
+  // contour pair in opposite directions ((c, d) vs (d, c)); cache the
+  // results within this call so each pair is evaluated once.
+  // isContourContained is a pure function of its two contours.
+  const containmentCache = new Map<PathContour, Map<PathContour, boolean>>();
+  const isContained = (inner: PathContour, outer: PathContour): boolean => {
+    let byOuter = containmentCache.get(inner);
+    if (!byOuter) {
+      byOuter = new Map<PathContour, boolean>();
+      containmentCache.set(inner, byOuter);
+    }
+    let cached = byOuter.get(outer);
+    if (cached === undefined) {
+      cached = isContourContained(inner, outer);
+      byOuter.set(outer, cached);
+    }
+    return cached;
+  };
   const result: PathContour[] = [];
   for (const c of closed) {
     let depth = 0;
     for (const d of closed) {
       if (d === c) continue;
-      if (isContourContained(c, d)) depth += 1;
+      if (isContained(c, d)) depth += 1;
     }
     if (depth % 2 === 0) continue;
     let touchesOther = false;
@@ -463,7 +481,7 @@ function findIsolatedHoles(cluster: PathContour[]): PathContour[] {
     let containsOther = false;
     for (const d of cluster) {
       if (d === c) continue;
-      if (isContourContained(d, c)) {
+      if (isContained(d, c)) {
         containsOther = true;
         break;
       }

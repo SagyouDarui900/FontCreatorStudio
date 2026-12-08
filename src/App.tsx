@@ -103,6 +103,26 @@ function loadPersistedGridSettings(): GridSettings {
   return DEFAULT_GRID_SETTINGS;
 }
 
+/**
+ * Shallow equality for flat persisted settings records (GridSettings,
+ * GlyphOverlaySettings). 'fcs_local_prefs_changed' handlers re-read the
+ * record from storage on every event; returning the previous object when
+ * nothing changed keeps React from re-rendering the whole app for an
+ * unrelated settings change.
+ */
+function shallowEqualSettingsRecord(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>
+): boolean {
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length) return false;
+  for (const key of aKeys) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
 function computeAccentContrast(hexColor: string): string {
   const cleaned = hexColor.trim().replace(/^#/, '');
   const full = cleaned.length === 3
@@ -434,7 +454,15 @@ function AppMain({
       if (detail?.keys && !detail.keys.includes(STORAGE_KEYS.GRID_SETTINGS.primary)) {
         return;
       }
-      setGridSettings(loadPersistedGridSettings());
+      setGridSettings((prev) => {
+        const next = loadPersistedGridSettings();
+        return shallowEqualSettingsRecord(
+          prev as unknown as Record<string, unknown>,
+          next as unknown as Record<string, unknown>
+        )
+          ? prev
+          : next;
+      });
     };
     window.addEventListener('fcs_local_prefs_changed', handleGridSync);
     return () => window.removeEventListener('fcs_local_prefs_changed', handleGridSync);
@@ -568,7 +596,15 @@ function AppMain({
       if (detail?.keys && !detail.keys.includes(STORAGE_KEYS.GLYPH_OVERLAY.primary)) {
         return;
       }
-      setOverlaySettings(loadPersistedOverlaySettings());
+      setOverlaySettings((prev) => {
+        const next = loadPersistedOverlaySettings();
+        return shallowEqualSettingsRecord(
+          prev as unknown as Record<string, unknown>,
+          next as unknown as Record<string, unknown>
+        )
+          ? prev
+          : next;
+      });
     };
     window.addEventListener('fcs_local_prefs_changed', handleOverlaySync);
     return () => window.removeEventListener('fcs_local_prefs_changed', handleOverlaySync);

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Download,
   Upload,
@@ -180,6 +180,64 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
     readStoredWidth(STORAGE_KEYS.RADICALS_WIDTH, 260, 760, DEFAULT_RADICALS_WIDTH)
   );
 
+  // Cause 8: the custom accent color picker and the UI font-size slider
+  // fire input events continuously while dragged. Committing each event
+  // through updatePreferences would sanitize (~50 fields), save to
+  // localStorage, and re-render every useUserPreferences subscriber per
+  // event — plus restyle documentElement per font-size event. Keep the
+  // in-progress value in local draft state and commit once, when the
+  // interaction ends (picker close / slider release).
+  const [accentColorDraft, setAccentColorDraft] = useState<string>(preferences.customAccentColor);
+  const accentColorDraftRef = useRef<string>(accentColorDraft);
+  const [fontSizeDraft, setFontSizeDraft] = useState<number>(preferences.uiFontSizePx);
+  const accentInputRef = useRef<HTMLInputElement | null>(null);
+
+  const commitAccentColor = useCallback(
+    (value: string) => {
+      accentColorDraftRef.current = value;
+      setAccentColorDraft(value);
+      if (value !== preferences.customAccentColor) {
+        updatePreferences({ customAccentColor: value });
+      }
+    },
+    [preferences.customAccentColor, updatePreferences]
+  );
+  const commitAccentColorRef = useRef(commitAccentColor);
+  commitAccentColorRef.current = commitAccentColor;
+
+  const commitFontSize = useCallback(
+    (value: number) => {
+      setFontSizeDraft(value);
+      if (value !== preferences.uiFontSizePx) {
+        updatePreferences({ uiFontSizePx: value });
+      }
+    },
+    [preferences.uiFontSizePx, updatePreferences]
+  );
+
+  // Keep the drafts in sync with the committed values when the modal
+  // opens or the committed value changes elsewhere (e.g. reset). While
+  // dragging, only the draft changes, so this never resets an
+  // in-progress value.
+  useEffect(() => {
+    setAccentColorDraft(preferences.customAccentColor);
+    setFontSizeDraft(preferences.uiFontSizePx);
+  }, [isOpen, preferences.customAccentColor, preferences.uiFontSizePx]);
+
+  // The native 'change' event of a color input fires when the picker
+  // closes; React's onChange fires on every input event while picking,
+  // so it only updates the draft. Listen for the native close event to
+  // commit (onBlur covers dismissal paths that do not fire 'change').
+  useEffect(() => {
+    const el = accentInputRef.current;
+    if (!el) return;
+    const onNativeChange = (e: Event) => {
+      commitAccentColorRef.current((e.target as HTMLInputElement).value);
+    };
+    el.addEventListener('change', onNativeChange);
+    return () => el.removeEventListener('change', onNativeChange);
+  }, [isOpen, activeTab]);
+
   // Workflow: Custom char set draft state
   const [newSetName, setNewSetName] = useState('');
   const [newSetChars, setNewSetChars] = useState('');
@@ -196,7 +254,15 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   }, [isOpen]);
 
   useEffect(() => {
-    const syncWidths = () => {
+    const syncWidths = (ev?: Event) => {
+      const detail = (ev as CustomEvent<{ keys?: string[] }> | undefined)?.detail;
+      if (
+        detail?.keys &&
+        !detail.keys.includes(STORAGE_KEYS.SIDEBAR_WIDTH.primary) &&
+        !detail.keys.includes(STORAGE_KEYS.RADICALS_WIDTH.primary)
+      ) {
+        return;
+      }
       setSidebarWidthDraft(readStoredWidth(STORAGE_KEYS.SIDEBAR_WIDTH, 220, 800, DEFAULT_SIDEBAR_WIDTH));
       setRadicalsWidthDraft(readStoredWidth(STORAGE_KEYS.RADICALS_WIDTH, 260, 760, DEFAULT_RADICALS_WIDTH));
     };
@@ -623,18 +689,23 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                     <input
                       type="color"
                       aria-label="カスタムアクセント色"
-                      value={preferences.customAccentColor}
+                      ref={accentInputRef}
+                      value={accentColorDraft}
                       disabled={!preferences.useCustomAccentColor}
-                      onChange={(e) => updatePreferences({ customAccentColor: e.target.value })}
+                      onChange={(e) => {
+                        accentColorDraftRef.current = e.target.value;
+                        setAccentColorDraft(e.target.value);
+                      }}
+                      onBlur={() => commitAccentColor(accentColorDraftRef.current)}
                       className="w-9 h-8 rounded border cursor-pointer disabled:opacity-40"
                     />
                     <span className={`font-mono text-[11px] ${themeClasses.textMuted}`}>
-                      {preferences.customAccentColor}
+                      {accentColorDraft}
                     </span>
-                    {preferences.useCustomAccentColor && preferences.customAccentColor !== '#059669' && (
+                    {preferences.useCustomAccentColor && accentColorDraft !== '#059669' && (
                       <button
                         type="button"
-                        onClick={() => updatePreferences({ customAccentColor: '#059669' })}
+                        onClick={() => commitAccentColor('#059669')}
                         className={`px-2 py-1 rounded border text-[10px] font-bold cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
                       >
                         標準色
@@ -663,12 +734,13 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
               <SliderRow
                 label="UI 基本文字サイズ"
-                value={preferences.uiFontSizePx}
+                value={fontSizeDraft}
                 unit="px"
                 min={12}
                 max={20}
                 step={1}
-                onChange={(val) => updatePreferences({ uiFontSizePx: val })}
+                onChange={(val) => setFontSizeDraft(val)}
+                onCommit={(val) => commitFontSize(val)}
                 themeClasses={themeClasses}
                 hint="標準は 16px です。小さめにすると情報量が増え、大きめにすると見やすくなります。"
               />

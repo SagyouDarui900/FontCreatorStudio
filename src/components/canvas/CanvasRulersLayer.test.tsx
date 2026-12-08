@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import { CanvasRulersLayer, buildRulerTickPaths } from './CanvasRulersLayer';
 import { clearLiveViewport, setLiveViewport } from './viewportStore';
+import { setHoverCanvasPos } from './hoverStore';
 
 describe('buildRulerTickPaths', () => {
   it('builds horizontal major/minor tick lines at the same positions as the old per-tick lines', () => {
@@ -89,6 +90,51 @@ describe('CanvasRulersLayer tick paths', () => {
     expect(topTexts).toContain(0);
     expect(topTexts).toContain(200);
     expect(topTexts).not.toContain(50);
+
+    act(() => {
+      root.unmount();
+    });
+    clearLiveViewport();
+    container.remove();
+  });
+});
+
+describe('CanvasRulersLayer hover subscription (cause 6)', () => {
+  it('keeps the hover markers tracking the latest pan/zoom without re-subscribing', () => {
+    clearLiveViewport();
+    setLiveViewport(0.5, { x: 40, y: 40 });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <svg>
+          <CanvasRulersLayer showRulers={true} isLight={true} unitsPerEm={1000} width={800} height={600} />
+        </svg>
+      );
+    });
+
+    const hoverXLine = () =>
+      container.querySelector('g[clip-path="url(#topRulerClip)"] line') as SVGLineElement | null;
+
+    // Move the viewport (pan/zoom change) after mount: the hover effect
+    // no longer re-runs on pan/zoom, so the single subscription from
+    // mount must read the new viewport through viewRef.
+    act(() => {
+      setLiveViewport(1, { x: 100, y: 100 });
+    });
+    act(() => {
+      setHoverCanvasPos({ x: 50, y: 50 });
+    });
+
+    // sx = pan.x + pos.x * zoom = 100 + 50 * 1 = 150.
+    expect(hoverXLine()?.getAttribute('x1')).toBe('150');
+    expect(hoverXLine()?.style.display).toBe('');
+
+    act(() => {
+      setHoverCanvasPos(null);
+    });
+    expect(hoverXLine()?.style.display).toBe('none');
 
     act(() => {
       root.unmount();

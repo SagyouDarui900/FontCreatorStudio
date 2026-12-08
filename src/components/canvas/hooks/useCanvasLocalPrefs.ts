@@ -302,6 +302,21 @@ export function useCanvasLocalPrefs({
     const syncFromStorage = (ev?: Event) => {
       const isResetAll =
         ev instanceof CustomEvent && Boolean((ev.detail as { resetAll?: boolean } | undefined)?.resetAll);
+      const detail = (ev as CustomEvent<{ keys?: string[] }> | undefined)?.detail;
+      const relevantKeys: string[] = [
+        STORAGE_KEYS.PALM_REJECTION_MODE.primary,
+        STORAGE_KEYS.SHOW_TOUCH_LOUPE.primary,
+        STORAGE_KEYS.PEN_MODE.primary,
+        STORAGE_KEYS.SHOW_NODES.primary,
+        STORAGE_KEYS.NODE_STYLE.primary,
+      ];
+      if (
+        !isResetAll &&
+        detail?.keys &&
+        !detail.keys.some((key) => relevantKeys.includes(key))
+      ) {
+        return;
+      }
       const savedPalm = getStorageItem(STORAGE_KEYS.PALM_REJECTION_MODE);
       if (savedPalm === 'auto' || savedPalm === 'strict_pen_only' || savedPalm === 'off') {
         setPalmRejectionMode(savedPalm);

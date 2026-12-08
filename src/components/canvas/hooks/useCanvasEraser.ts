@@ -64,6 +64,10 @@ export function useCanvasEraser({
     const syncEraser = (ev?: Event) => {
       const isResetAll =
         ev instanceof CustomEvent && Boolean((ev.detail as { resetAll?: boolean } | undefined)?.resetAll);
+      const detail = (ev as CustomEvent<{ keys?: string[] }> | undefined)?.detail;
+      if (!isResetAll && detail?.keys && !detail.keys.includes(STORAGE_KEYS.ERASER_SIZE.primary)) {
+        return;
+      }
       const saved = getStorageItem(STORAGE_KEYS.ERASER_SIZE);
       if (saved !== null) {
         const parsed = Number(saved);

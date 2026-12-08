@@ -12,7 +12,11 @@ import {
   buildPreferencesExportBundle,
   clearPortableLocalSettings,
   findShortcutConflict,
+  getShortcutComboMap,
+  keyboardEventToCombo,
   matchesShortcutAction,
+  matchesShortcutCombo,
+  resolveShortcutCombo,
   parsePreferencesImportBundle,
   resolveActiveInputProfileConfig,
   sanitizeUserPreferences,
@@ -144,6 +148,41 @@ describe('Phase 2 customization schema, export/reset, shortcuts, and UI persiste
     expect(matchesShortcutAction(evUndo, prefs, 'undo')).toBe(true);
     expect(findShortcutConflict(prefs, 'ctrl+u', 'redo')?.id).toBe('undo');
     expect(findShortcutConflict(prefs, 'ctrl+u', 'undo')).toBeNull();
+  });
+
+  it('resolves all shortcut combos once per preferences object and matches aliases through the precomputed map (cause 11)', () => {
+    const prefs = sanitizeUserPreferences({
+      shortcutPreset: 'custom',
+      customShortcuts: {
+        tool_brush: 'k',
+        undo: 'ctrl+u',
+      },
+    });
+
+    // Same preferences object -> same cached map; a new object rebuilds.
+    const mapA = getShortcutComboMap(prefs);
+    expect(getShortcutComboMap(prefs)).toBe(mapA);
+    expect(mapA.get('tool_brush')).toBe('k');
+    expect(mapA.get('undo')).toBe('ctrl+u');
+    expect(mapA.get('redo')).toBe(resolveShortcutCombo(prefs, 'redo'));
+    const otherPrefs = sanitizeUserPreferences({ shortcutPreset: 'default' });
+    expect(getShortcutComboMap(otherPrefs)).not.toBe(mapA);
+    expect(getShortcutComboMap(otherPrefs).get('undo')).toBe('ctrl+z');
+
+    // matchesShortcutCombo with a once-computed event combo agrees with
+    // matchesShortcutAction, including the JIS / US alias handling.
+    const defaultPrefs = sanitizeUserPreferences({ shortcutPreset: 'default' });
+    const defaultMap = getShortcutComboMap(defaultPrefs);
+    const check = (ev: KeyboardEvent, actionId: 'zoom_in' | 'delete_selected' | 'redo') => {
+      const eventCombo = keyboardEventToCombo(ev);
+      const viaMap = matchesShortcutCombo(ev, eventCombo, defaultMap.get(actionId) ?? '');
+      expect(viaMap).toBe(matchesShortcutAction(ev, defaultPrefs, actionId));
+      return viaMap;
+    };
+    expect(check(new KeyboardEvent('keydown', { key: '+', shiftKey: true }), 'zoom_in')).toBe(true);
+    expect(check(new KeyboardEvent('keydown', { key: 'Backspace' }), 'delete_selected')).toBe(true);
+    expect(check(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true }), 'redo')).toBe(true);
+    expect(check(new KeyboardEvent('keydown', { key: 'q' }), 'zoom_in')).toBe(false);
   });
 
   it('exports/imports portable local keys + custom guidelines and supports two-tier reset (M8/L13)', () => {
@@ -356,6 +395,160 @@ describe('Phase 2 customization schema, export/reset, shortcuts, and UI persiste
     expect(getStorageItem(STORAGE_KEYS.SHOW_NODES)).toBe('true');
     expect(getStorageItem(STORAGE_KEYS.NODE_STYLE)).toBe('selected_only');
     expect(getStorageItem(STORAGE_KEYS.ERASER_SIZE)).toBe('72');
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
+
+  it('fcs_local_prefs_changed handlers ignore events for unrelated keys (cause 10)', () => {
+    localStorage.setItem(STORAGE_KEYS.PALM_REJECTION_MODE.primary, 'auto');
+    localStorage.setItem(STORAGE_KEYS.ERASER_SIZE.primary, '54');
+
+    let localPrefs!: ReturnType<typeof useCanvasLocalPrefs>;
+    let eraserState!: ReturnType<typeof useCanvasEraser>;
+
+    function Harness() {
+      localPrefs = useCanvasLocalPrefs({});
+      eraserState = useCanvasEraser({
+        toolMode: 'eraser',
+        contours: [],
+        contoursRef: { current: [] },
+        onChangeContours: vi.fn(),
+        showCanvasToast: vi.fn(),
+        setSelectedContourIds: vi.fn(),
+        setSelectedContourId: vi.fn(),
+        setSelectedNodeId: vi.fn(),
+      });
+      return null;
+    }
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => {
+      root.render(
+        <UserPreferencesProvider>
+          <Harness />
+        </UserPreferencesProvider>
+      );
+    });
+
+    expect(localPrefs.palmRejectionMode).toBe('auto');
+    expect(eraserState.eraserSize).toBe(54);
+
+    // Stored values change, but the event names unrelated keys:
+    // neither handler may re-read storage.
+    localStorage.setItem(STORAGE_KEYS.PALM_REJECTION_MODE.primary, 'off');
+    localStorage.setItem(STORAGE_KEYS.ERASER_SIZE.primary, '72');
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('fcs_local_prefs_changed', { detail: { keys: ['some_other_key'] } })
+      );
+    });
+    expect(localPrefs.palmRejectionMode).toBe('auto');
+    expect(eraserState.eraserSize).toBe(54);
+
+    // The same values with the matching keys sync both handlers.
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('fcs_local_prefs_changed', {
+          detail: {
+            keys: [STORAGE_KEYS.PALM_REJECTION_MODE.primary, STORAGE_KEYS.ERASER_SIZE.primary],
+          },
+        })
+      );
+    });
+    expect(localPrefs.palmRejectionMode).toBe('off');
+    expect(eraserState.eraserSize).toBe(72);
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
+
+  it('PreferencesModal commits the accent color and font size once, when the interaction ends (cause 8)', () => {
+    localStorage.setItem(
+      STORAGE_KEYS.USER_PREFERENCES.primary,
+      JSON.stringify(
+        sanitizeUserPreferences({
+          useCustomAccentColor: true,
+          customAccentColor: '#059669',
+          uiFontSizePx: 16,
+        })
+      )
+    );
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => {
+      root.render(
+        <UserPreferencesProvider>
+          <ModalProvider>
+            <PreferencesModal
+              isOpen={true}
+              onClose={vi.fn()}
+              theme="light"
+              onChangeTheme={vi.fn()}
+              toolbarPosition="top"
+              onChangeToolbarPosition={vi.fn()}
+            />
+          </ModalProvider>
+        </UserPreferencesProvider>
+      );
+    });
+
+    const readPrefs = () =>
+      JSON.parse(localStorage.getItem(STORAGE_KEYS.USER_PREFERENCES.primary) ?? '{}') as {
+        customAccentColor?: string;
+        uiFontSizePx?: number;
+      };
+    const setInputValue = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    // Font-size slider: repeated drags only move the draft.
+    const slider = document.body.querySelector(
+      'input[aria-label="UI 基本文字サイズ"]'
+    ) as HTMLInputElement;
+    expect(slider).not.toBeNull();
+    act(() => {
+      setInputValue(slider, '18');
+    });
+    act(() => {
+      setInputValue(slider, '19');
+    });
+    expect(slider.value).toBe('19');
+    expect(readPrefs().uiFontSizePx).toBe(16);
+    // Releasing the slider commits once.
+    act(() => {
+      slider.dispatchEvent(new Event('pointerup', { bubbles: true }));
+    });
+    expect(readPrefs().uiFontSizePx).toBe(19);
+
+    // Accent color picker: repeated picks only move the draft.
+    const colorInput = document.body.querySelector(
+      'input[aria-label="カスタムアクセント色"]'
+    ) as HTMLInputElement;
+    expect(colorInput).not.toBeNull();
+    act(() => {
+      setInputValue(colorInput, '#ff0000');
+    });
+    act(() => {
+      setInputValue(colorInput, '#00ff00');
+    });
+    expect(colorInput.value).toBe('#00ff00');
+    expect(readPrefs().customAccentColor).toBe('#059669');
+    // Closing the picker (native change event) commits once.
+    act(() => {
+      colorInput.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(readPrefs().customAccentColor).toBe('#00ff00');
 
     act(() => {
       root.unmount();

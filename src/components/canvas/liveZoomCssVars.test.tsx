@@ -10,7 +10,9 @@ import {
   useLiveZoomCssVars,
   LIVE_INV_ZOOM_CSS_VAR,
   LIVE_ZOOM_CSS_VAR,
+  INITIAL_LIVE_ZOOM,
 } from './viewportStore';
+import { ActivePenPreviewLayer } from './ActivePenPreviewLayer';
 import { CanvasBackgroundLayer } from './CanvasBackgroundLayer';
 import { JapaneseGuidesLayer } from './JapaneseGuidesLayer';
 import { MetricsGuidesLayer } from './MetricsGuidesLayer';
@@ -304,5 +306,63 @@ describe('live-zoom CSS variables (perf: zoom gesture re-renders)', () => {
     expect(t.getControlRenders()).toBeGreaterThan(controlBefore);
     expect(t.getLayerUpdates()).toBe(0);
     t.cleanup();
+  });
+});
+
+describe('ActivePenPreviewLayer live zoom without a zoom prop (cause 5)', () => {
+  const penContour: PathContour = {
+    id: 'pen1',
+    closed: false,
+    nodes: [
+      { id: 'n1', x: 100, y: 100, type: 'corner', handleIn: null, handleOut: null },
+      { id: 'n2', x: 300, y: 100, type: 'corner', handleIn: null, handleOut: null },
+    ],
+  };
+
+  it('sizes the preview strokes from the live zoom and falls back to INITIAL_LIVE_ZOOM before the first sync', () => {
+    clearLiveViewport();
+    setLiveViewport(4, { x: 0, y: 0 });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <svg>
+          <ActivePenPreviewLayer
+            activePenContour={penContour}
+            penSvgPath="M 100 100 L 300 100"
+            penStrokeWidth={28}
+            penCapStyle="round"
+            selectionColor="#0284c7"
+          />
+        </svg>
+      );
+    });
+
+    // Outer white stroke is 4 / zoom; at live zoom 4 it is 1.
+    const whiteStroke = Array.from(container.querySelectorAll('path')).find(
+      (p) => p.getAttribute('stroke') === '#ffffff'
+    );
+    expect(whiteStroke).toBeDefined();
+    expect(Number(whiteStroke!.getAttribute('stroke-width'))).toBeCloseTo(1, 6);
+
+    // With the store cleared, the layer falls back to INITIAL_LIVE_ZOOM
+    // instead of needing a zoom prop from the parent.
+    act(() => {
+      clearLiveViewport();
+    });
+    const fallbackStroke = Array.from(container.querySelectorAll('path')).find(
+      (p) => p.getAttribute('stroke') === '#ffffff'
+    );
+    expect(Number(fallbackStroke!.getAttribute('stroke-width'))).toBeCloseTo(
+      4 / INITIAL_LIVE_ZOOM,
+      6
+    );
+
+    act(() => {
+      root.unmount();
+    });
+    clearLiveViewport();
+    container.remove();
   });
 });

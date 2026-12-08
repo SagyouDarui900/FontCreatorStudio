@@ -398,7 +398,6 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
           isLight={isLight}
           advanceWidth={advanceWidth}
           unitsPerEm={upm}
-          zoom={zoom}
         />
 
         {/* 3.5 Glyph Overlay Comparison Layer */}
@@ -613,7 +612,6 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
             penSvgPath={penSvgPath}
             penStrokeWidth={penStrokeWidth}
             penCapStyle={penCapStyle}
-            zoom={zoom}
             selectionColor={selectionColor}
           />
         )}

@@ -6,7 +6,7 @@
 // encloses a counter steals the counter from the outer contour, the outer
 // contour is rendered alone with nonzero, and the counter looks filled.
 import { describe, it, expect } from 'vitest';
-import { groupContoursWithHoles, groupContoursForRendering } from './bounds';
+import { groupContoursWithHoles, groupContoursForRendering, getContoursBoundingBox, getContoursBoundingBoxAndNodeCount } from './bounds';
 import { createRectContour } from './shapes';
 import type { PathContour } from '../../types';
 
@@ -103,5 +103,37 @@ describe('groupContoursWithHoles crossing-parent exclusion', () => {
     expect(groups.length).toBe(2);
     expect(groupOf(groups, 'outer')?.map((c) => c.id).sort()).toEqual(['hole', 'outer']);
     expect(groupOf(groups, 'touching')?.map((c) => c.id)).toEqual(['touching']);
+  });
+});
+
+describe('getContoursBoundingBoxAndNodeCount (cause 7 single scan)', () => {
+  it('returns the same bounding box as getContoursBoundingBox plus the total node count', () => {
+    const outer = rect('outer', 100, 100, 600, 600);
+    const hole = rect('hole', 200, 200, 400, 400);
+    const contours = [outer, hole];
+    const expectedNodes = outer.nodes.length + hole.nodes.length;
+
+    const { bbox, totalNodes } = getContoursBoundingBoxAndNodeCount(contours);
+    expect(totalNodes).toBe(expectedNodes);
+    expect(bbox).toEqual(getContoursBoundingBox(contours));
+  });
+
+  it('counts nodes and bounds of a curve contour with handles', () => {
+    const curve: PathContour = {
+      id: 'curve',
+      closed: true,
+      nodes: [
+        { id: 'n1', x: 0, y: 0, type: 'smooth', handleIn: null, handleOut: { x: 100, y: 0 } },
+        { id: 'n2', x: 200, y: 0, type: 'smooth', handleIn: { x: 100, y: 200 }, handleOut: null },
+        { id: 'n3', x: 100, y: 300, type: 'corner', handleIn: null, handleOut: null },
+      ],
+    };
+    const { bbox, totalNodes } = getContoursBoundingBoxAndNodeCount([curve]);
+    expect(totalNodes).toBe(3);
+    expect(bbox.minX).toBe(0);
+    expect(bbox.maxX).toBe(200);
+    expect(bbox.minY).toBe(0);
+    // The cubic bulge extends past the 300 anchor line.
+    expect(bbox.maxY).toBeGreaterThanOrEqual(300);
   });
 });

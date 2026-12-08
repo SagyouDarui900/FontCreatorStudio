@@ -1,7 +1,7 @@
 import React from 'react';
 import { PathContour } from '../../types';
 import { useHoverCanvasPos } from './hoverStore';
-import { useLiveViewportZoom, getLiveViewport } from './viewportStore';
+import { useLiveViewportZoom } from './viewportStore';
 import {
   usePenMousePos,
   usePenInteractionMeta,
@@ -14,7 +14,6 @@ export interface ActivePenPreviewLayerProps {
   penSvgPath: string;
   penStrokeWidth: number;
   penCapStyle: 'round' | 'square' | 'butt';
-  zoom: number;
   selectionColor: string;
 }
 
@@ -24,19 +23,18 @@ export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React
     penSvgPath,
     penStrokeWidth,
     penCapStyle,
-    zoom: zoomProp,
     selectionColor,
   }) => {
     const hoverCanvasPos = useHoverCanvasPos();
     // The close / re-edit thresholds and the on-screen sizes must use the
-    // live zoom, not the React-state zoom prop: during a wheel zoom or a
+    // live zoom, not a React-state zoom prop: during a wheel zoom or a
     // pinch the state zoom is still the pre-gesture value until the
     // gesture commits, while the dispatcher's pointerdown check uses the
     // live zoomRef. Subscribing here re-renders only this layer when the
     // live zoom moves (throttled to 0.2% by the store). Before the store
-    // is first synced, fall back to the React-state zoom prop.
-    const liveZoom = useLiveViewportZoom();
-    const zoom = getLiveViewport() !== null ? liveZoom : zoomProp;
+    // is first synced, useLiveViewportZoom falls back to
+    // INITIAL_LIVE_ZOOM, so no zoom prop is needed.
+    const zoom = useLiveViewportZoom();
     // H12: the pen position comes from the pen-only external store, which
     // the dispatcher writes on every pen pointermove (no hover threshold
     // or rAF batching), so the rubber-band tracks the pointer immediately.

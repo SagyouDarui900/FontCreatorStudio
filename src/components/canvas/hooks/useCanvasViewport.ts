@@ -33,6 +33,10 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
   const [zoom, setZoomState] = useState<number>(0.55);
   const [pan, setPanState] = useState<Point>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState<boolean>(false);
+  // Ref mirror of isPanning for the resize effects below, which are
+  // registered once and must see the current hand-pan state.
+  const isPanningRef = useRef<boolean>(isPanning);
+  isPanningRef.current = isPanning;
   const panStartRef = useRef<Point>({ x: 0, y: 0 });
   const hasUserAdjustedRef = useRef<boolean>(false);
   const lastAutoFitViewportRef = useRef<{ zoom: number; pan: Point } | null>(null);
@@ -335,7 +339,15 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
             if (clamped.x !== panRef.current.x || clamped.y !== panRef.current.y) {
               panRef.current = clamped;
               setLiveViewport(zoomRef.current, clamped);
-              setPanState(clamped);
+              // During a wheel / hand-pan gesture the refs hold the
+              // in-progress target and the gesture's own commit applies
+              // them to React state, so do not call setPanState here:
+              // it would re-render the whole canvas mid-gesture. When
+              // no gesture is active, the state update is needed, or
+              // the next render would reset panRef from stale state.
+              if (!isGpuGestureActive() && !isPanningRef.current) {
+                setPanState(clamped);
+              }
             }
           }
         } else {
@@ -460,7 +472,13 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
             if (clamped.x !== panRef.current.x || clamped.y !== panRef.current.y) {
               panRef.current = clamped;
               setLiveViewport(zoomRef.current, clamped);
-              setPanState(clamped);
+              // Same gesture deferral as the window-resize path above:
+              // the clamp is already visible through panRef / the live
+              // viewport, and the gesture commit applies it to React
+              // state when it ends.
+              if (!isGpuGestureActive() && !isPanningRef.current) {
+                setPanState(clamped);
+              }
             }
           }
         }

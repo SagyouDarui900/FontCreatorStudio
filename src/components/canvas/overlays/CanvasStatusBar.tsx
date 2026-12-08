@@ -42,7 +42,7 @@ import { useHoverCanvasPos } from '../hoverStore';
 import { isShapeToolMode } from '../hooks/useShapeCreation';
 import { getThemeClasses, ThemeClasses, ThemeMode } from '../../../utils/theme';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
-import { getContoursBoundingBox } from '../../../utils/path';
+import { getContoursBoundingBoxAndNodeCount } from '../../../utils/path';
 
 export interface CanvasStatusBarProps {
   theme?: ThemeMode;
@@ -202,15 +202,20 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
   const activePenNodeCount = activePenContour?.nodes.length ?? 0;
   const hasActivePenNodes = toolMode === 'pen' && activePenNodeCount > 0;
 
-  const totalNodes = React.useMemo(() => {
-    if (!isDetailedUi || !contours) return 0;
-    return contours.reduce((sum, c) => sum + (c.nodes ? c.nodes.length : 0), 0);
+  // Detailed metrics in one node scan: totalNodes and the bounding box
+  // used to come from two separate full traversals (contours.reduce +
+  // getContoursBoundingBox), both re-run on every drag frame because the
+  // contours array is new each frame. The combined scan halves that work.
+  const detailedMetrics = React.useMemo(() => {
+    if (!isDetailedUi || !contours || contours.length === 0) {
+      return { totalNodes: 0, detailedBBox: null };
+    }
+    const { bbox, totalNodes } = getContoursBoundingBoxAndNodeCount(contours);
+    return { totalNodes, detailedBBox: bbox };
   }, [isDetailedUi, contours]);
 
-  const detailedBBox = React.useMemo(() => {
-    if (!isDetailedUi || !contours || contours.length === 0) return null;
-    return getContoursBoundingBox(contours);
-  }, [isDetailedUi, contours]);
+  const totalNodes = detailedMetrics.totalNodes;
+  const detailedBBox = detailedMetrics.detailedBBox;
 
   const selectedNodeCount =
     selectedNodeIds && selectedNodeIds.length > 0 ? selectedNodeIds.length : selectedNodeId ? 1 : 0;

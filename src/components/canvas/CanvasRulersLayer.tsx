@@ -72,6 +72,10 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
     const viewRef = useRef({ showRulers, pan, safeZoom, width, height });
     viewRef.current = { showRulers, pan, safeZoom, width, height };
 
+    // The hover markers read the current viewport from viewRef, so this
+    // effect subscribes once: re-running it on every pan/zoom frame
+    // (the previous dep list) tore down and re-registered the hover
+    // subscription on every frame of a wheel/pinch gesture.
     useEffect(() => {
       const updateHoverMarkers = () => {
         const { showRulers: shown, pan: p, safeZoom: z, width: w, height: h } = viewRef.current;
@@ -112,7 +116,8 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
 
       updateHoverMarkers();
       return subscribeHoverCanvasPos(updateHoverMarkers);
-    }, [showRulers, pan.x, pan.y, safeZoom, width, height]);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const step = useMemo(() => {
       return STEP_CANDIDATES.find((c) => c * safeZoom >= 56) ?? 1000;
