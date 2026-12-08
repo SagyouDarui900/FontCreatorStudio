@@ -19,7 +19,8 @@ import { MetricsGuidesLayer } from './MetricsGuidesLayer';
 import { RulerMeasurementLayer } from './RulerMeasurementLayer';
 import { InteractiveContourHitLayer } from './InteractiveContourHitLayer';
 import { TraceReferenceLayer } from './TraceReferenceLayer';
-import type { PathContour } from '../../types';
+import { CursorReticleOverlay } from './overlays/CursorReticleOverlay';
+import type { GridSettings, PathContour } from '../../types';
 
 const LIVE_INV_ZOOM = 'var(--fcs-live-inv-zoom, 1)';
 const LIVE_ZOOM = 'var(--fcs-live-zoom, 1)';
@@ -366,3 +367,93 @@ describe('ActivePenPreviewLayer live zoom without a zoom prop (cause 5)', () => 
     container.remove();
   });
 });
+
+  it('CursorReticleOverlay uses live-zoom calc styles and .fcs-live-scale groups and does not re-render on zoom change (B-new-1)', () => {
+    clearLiveViewport();
+    setLiveViewport(1, { x: 0, y: 0 });
+    const drawingReticleRef = React.createRef<SVGGElement>();
+    const eraserReticleRef = React.createRef<SVGGElement>();
+    const gridSettings = { showCursorCrosshair: true } as GridSettings;
+    const t = renderLayerWithProfiler(
+      <CursorReticleOverlay
+        gridSettings={gridSettings}
+        toolMode="select"
+        selectionColor="#059669"
+        drawingReticleRef={drawingReticleRef}
+        eraserReticleRef={eraserReticleRef}
+        brushWidth={24}
+        eraserMode="stroke"
+        eraserSize={36}
+      />
+    );
+    // No zoom-divided attributes remain: stroke widths are calc() on the
+    // live-zoom variable and centered shapes sit in scale groups.
+    const crosshair = t.container.querySelector('#live-general-crosshair');
+    expect(crosshair).not.toBeNull();
+    const lines = Array.from(crosshair!.querySelectorAll('line'));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line.getAttribute('stroke-width')).toBeNull();
+      expect(line.style.strokeWidth).toContain(LIVE_INV_ZOOM);
+    }
+    const dashed = lines.find((l) => (l.style.strokeDasharray || '').length > 0);
+    expect(dashed).toBeDefined();
+    expect(dashed!.style.strokeDasharray).toContain(LIVE_INV_ZOOM);
+    const scaleGroups = Array.from(crosshair!.querySelectorAll('g.fcs-live-scale'));
+    expect(scaleGroups.length).toBe(1);
+    const ring = scaleGroups[0].querySelector('circle');
+    expect(ring).not.toBeNull();
+    expect(ring!.getAttribute('r')).toBe('12');
+
+    const controlBefore = t.getControlRenders();
+    act(() => {
+      setLiveViewport(2, { x: 0, y: 0 });
+    });
+    expect(t.getControlRenders()).toBeGreaterThan(controlBefore);
+    expect(t.getLayerUpdates()).toBe(0);
+    t.cleanup();
+  });
+
+  it('CursorReticleOverlay brush reticle keeps tick length and badge offset on the live-zoom variable (B-new-1)', () => {
+    clearLiveViewport();
+    setLiveViewport(1, { x: 0, y: 0 });
+    const drawingReticleRef = React.createRef<SVGGElement>();
+    const eraserReticleRef = React.createRef<SVGGElement>();
+    const gridSettings = { showCursorCrosshair: true } as GridSettings;
+    const t = renderLayerWithProfiler(
+      <CursorReticleOverlay
+        gridSettings={gridSettings}
+        toolMode="brush"
+        selectionColor="#059669"
+        drawingReticleRef={drawingReticleRef}
+        eraserReticleRef={eraserReticleRef}
+        brushWidth={24}
+        eraserMode="stroke"
+        eraserSize={36}
+      />
+    );
+    const reticle = t.container.querySelector('#live-drawing-reticle');
+    expect(reticle).not.toBeNull();
+    // Brush circle radius stays in font units (brush size); only the
+    // stroke width is a live-zoom calc.
+    const ring = reticle!.querySelector('circle');
+    expect(ring!.getAttribute('r')).toBe('12');
+    expect(ring!.style.strokeWidth).toContain(LIVE_INV_ZOOM);
+    // Ticks are 10-unit lines in .fcs-live-scale groups (10 screen px).
+    const tickGroups = Array.from(reticle!.querySelectorAll('g.fcs-live-scale'));
+    expect(tickGroups.length).toBeGreaterThanOrEqual(4);
+    const badge = reticle!.querySelector('text');
+    expect(badge).not.toBeNull();
+    expect(badge!.textContent).toBe('24px');
+    const badgeOffset = badge!.closest('g[style]') as SVGGElement | null;
+    expect(badgeOffset).not.toBeNull();
+    expect(badgeOffset!.style.transform).toContain(LIVE_INV_ZOOM);
+
+    const controlBefore = t.getControlRenders();
+    act(() => {
+      setLiveViewport(0.5, { x: 0, y: 0 });
+    });
+    expect(t.getControlRenders()).toBeGreaterThan(controlBefore);
+    expect(t.getLayerUpdates()).toBe(0);
+    t.cleanup();
+  });

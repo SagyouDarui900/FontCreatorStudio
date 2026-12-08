@@ -380,6 +380,34 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     setHoverCanvasPos(null);
   }, []);
 
+  // B-new-5: pen rubber-band position, written to the pen-only store
+  // at most once per frame. Pointermove used to notify
+  // ActivePenPreviewLayer synchronously per move, re-rendering the
+  // preview for every move event even when several arrive in one
+  // frame. Batching delays rubber-band tracking by at most one frame.
+  const pendingPenMousePosRef = useRef<Point | null>(null);
+  const penMouseRafIdRef = useRef<number | null>(null);
+  const schedulePenMousePos = useCallback((pos: Point | null) => {
+    pendingPenMousePosRef.current = pos;
+    if (penMouseRafIdRef.current === null) {
+      penMouseRafIdRef.current = requestAnimationFrame(() => {
+        penMouseRafIdRef.current = null;
+        setPenMousePos(pendingPenMousePosRef.current);
+      });
+    }
+  }, []);
+
+  // Drop a pending batched write (e.g. the pen path was just closed and
+  // the position is cleared): a stale rAF must not restore the old
+  // position after the clear.
+  const cancelScheduledPenMousePos = useCallback(() => {
+    if (penMouseRafIdRef.current !== null) {
+      cancelAnimationFrame(penMouseRafIdRef.current);
+      penMouseRafIdRef.current = null;
+    }
+    pendingPenMousePosRef.current = null;
+  }, []);
+
   // L12: throttled hover update (0.5 canvas units threshold + rAF).
   // Kept as a helper so handlePointerMove can update hover before the
   // pan / pinch / trace early returns below; previously hover froze
@@ -549,6 +577,11 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         cancelAnimationFrame(hoverRafIdRef.current);
         hoverRafIdRef.current = null;
       }
+      if (penMouseRafIdRef.current !== null) {
+        cancelAnimationFrame(penMouseRafIdRef.current);
+        penMouseRafIdRef.current = null;
+      }
+      pendingPenMousePosRef.current = null;
       setSvgGesturing(false);
     };
   }, [setSvgGesturing, commitDirectPinchToDom, cancelMarqueeRaf]);
@@ -1643,15 +1676,17 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       return;
     }
 
-    // Pen tool handle drag & rubber-band. H12: write the pen position to
-    // the pen-only external store immediately (no hover threshold or rAF
-    // batching) so the rubber-band tracks the pointer without lag.
+    // Pen tool handle drag & rubber-band. B-new-5: the pen position is
+    // written to the pen-only external store through schedulePenMousePos
+    // (rAF-batched, at most once per frame) so the rubber-band tracks
+    // the pointer with at most one frame of lag instead of re-rendering
+    // the preview on every move event.
     if (toolMode === 'pen') {
       const currentContour = activePenContourRef.current;
       const session = penDragHandleSessionRef.current;
 
       if (session && currentContour) {
-        setPenMousePos(pos);
+        schedulePenMousePos(pos);
         if (showTouchLoupe && e.pointerType === 'touch') {
           setTouchLoupeState({
             visible: true,
@@ -1799,7 +1834,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         }
       }
 
-      setPenMousePos(resolvedPos);
+      schedulePenMousePos(resolvedPos);
       setPenInteractionMeta({
         isDraggingHandle: false,
         isClosingPath: false,
@@ -2163,6 +2198,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
             penSnapGuidesActiveRef.current = false;
             setActiveSnapGuides([]);
             penDragHandleSessionRef.current = null;
+            cancelScheduledPenMousePos();
             setPenMousePos(null);
             showCanvasToast('ペンパスを閉じました（塗り輪郭）', `${closedContour.nodes.length} 頂点`);
             return;
@@ -2296,6 +2332,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     setActiveSnapGuides,
     penMode,
     cancelMarqueeRaf,
+    cancelScheduledPenMousePos,
   ]);
 
   const handlePointerCancel = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
@@ -2430,6 +2467,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     cancelTransformSession,
     setTransformSession,
     cancelMarqueeRaf,
+    schedulePenMousePos,
   ]);
 
   return {

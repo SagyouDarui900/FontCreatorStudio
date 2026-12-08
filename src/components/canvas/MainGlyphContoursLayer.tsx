@@ -1,8 +1,7 @@
 import React, { useMemo } from 'react';
 import { ThemeMode } from '../../utils/theme';
 import { PathContour } from '../../types';
-import { contoursToSvgPath, groupContoursForRendering, RenderGroup } from '../../utils/path';
-import { getCachedContourSvgPath } from './cursors';
+import { contoursToSvgPath, getContourSvgPath, groupContoursForRendering, RenderGroup } from '../../utils/path';
 import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 
 export interface MainGlyphContoursLayerProps {
@@ -71,7 +70,7 @@ export const MainGlyphContoursLayer: React.FC<MainGlyphContoursLayerProps> = Rea
         <g id="main-glyph-contours-layer">
           {contours && contours.length > 0 ? (
             contours.map((contour: PathContour, idx: number) => {
-              const d = getCachedContourSvgPath(contour);
+              const d = getContourSvgPath(contour);
               if (!d) return null;
               return (
                 <path

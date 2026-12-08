@@ -7,6 +7,7 @@
 // contour is rendered alone with nonzero, and the counter looks filled.
 import { describe, it, expect } from 'vitest';
 import { groupContoursWithHoles, groupContoursForRendering, getContoursBoundingBox, getContoursBoundingBoxAndNodeCount } from './bounds';
+import { contoursToSvgPath, getContourSvgPath } from './svg';
 import { createRectContour } from './shapes';
 import type { PathContour } from '../../types';
 
@@ -135,5 +136,50 @@ describe('getContoursBoundingBoxAndNodeCount (cause 7 single scan)', () => {
     expect(bbox.minY).toBe(0);
     // The cubic bulge extends past the 300 anchor line.
     expect(bbox.maxY).toBeGreaterThanOrEqual(300);
+  });
+});
+
+describe('per-contour caches across drag frames (B-new-2)', () => {
+  it('getContourSvgPath returns the same string for the same object and formats a replaced object', () => {
+    const c = rect('c', 100, 100, 600, 600);
+    expect(getContourSvgPath(c)).toBe(contoursToSvgPath([c]));
+    expect(getContourSvgPath(c)).toBe(getContourSvgPath(c));
+    const moved = rect('c', 120, 100, 620, 600);
+    expect(getContourSvgPath(moved)).not.toBe(getContourSvgPath(c));
+    expect(getContourSvgPath(moved)).toBe(contoursToSvgPath([moved]));
+  });
+
+  it('fresh arrays sharing contour objects regroup identically with identical path strings', () => {
+    const outer = rect('outer', 100, 100, 600, 600);
+    const hole = rect('hole', 200, 200, 400, 400);
+    const stroke = rect('stroke', 700, 100, 900, 300);
+    const contours = [outer, hole, stroke];
+    const first = groupContoursForRendering(contours);
+    // A drag frame hands out a new array with the same contour objects.
+    const second = groupContoursForRendering([...contours]);
+    expect(second.map((g) => g.id).sort()).toEqual(first.map((g) => g.id).sort());
+    for (const g of first) {
+      expect(second.find((x) => x.id === g.id)?.d).toBe(g.d);
+      expect(second.find((x) => x.id === g.id)?.fillRule).toBe(g.fillRule);
+    }
+  });
+
+  it('replacing one contour (a drag frame) updates its group and path, others keep theirs', () => {
+    const outer = rect('outer', 100, 100, 600, 600);
+    const hole = rect('hole', 200, 200, 400, 400);
+    const stroke = rect('stroke', 700, 100, 900, 300);
+    const before = groupContoursForRendering([outer, hole, stroke]);
+    expect(before.length).toBe(2);
+    const strokeBefore = before.find((g) => g.id === 'stroke')!;
+    // Drag the hole outside the outer contour: it becomes its own group.
+    // Only the hole object is replaced; outer and stroke keep identity,
+    // so their cached pair results must not leak the old grouping.
+    const movedHole = rect('hole', 700, 400, 900, 600);
+    const after = groupContoursForRendering([outer, movedHole, stroke]);
+    expect(after.length).toBe(3);
+    expect(after.find((g) => g.id === 'hole')?.fillRule).toBe('nonzero');
+    expect(after.find((g) => g.id === 'hole')?.d).toBe(contoursToSvgPath([movedHole]));
+    expect(after.find((g) => g.id === 'stroke')?.d).toBe(strokeBefore.d);
+    expect(after.find((g) => g.id === 'outer')?.d).toBe(contoursToSvgPath([outer]));
   });
 });

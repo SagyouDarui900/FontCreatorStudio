@@ -1,5 +1,6 @@
 import { PathContour, SnapGuideLine, GridSettings } from '../../types';
 import { getContoursBoundingBox } from '../pathUtils';
+import { getContourPrecompute } from '../path/bounds';
 import { MetricsTargets, CustomGuideTarget } from './types';
 
 export type ContourBBox = ReturnType<typeof getContoursBoundingBox>;
@@ -7,12 +8,14 @@ export type ContourBBox = ReturnType<typeof getContoursBoundingBox>;
 /**
  * Precomputed bounding boxes for `otherContours`, shared by the horizontal
  * and vertical target builders within one snap call so each contour's box
- * is computed once instead of twice (L20g).
+ * is computed once instead of twice (L20g). The boxes come from the
+ * object-keyed contour precompute cache, so unchanged contours cost a
+ * WeakMap lookup instead of a full node walk with cubic extrema.
  */
 export function buildContourBBoxCache(otherContours: PathContour[]): Map<PathContour, ContourBBox> {
   const cache = new Map<PathContour, ContourBBox>();
   for (const contour of otherContours) {
-    cache.set(contour, getContoursBoundingBox([contour]));
+    cache.set(contour, getContourPrecompute(contour).bbox);
   }
   return cache;
 }
@@ -23,6 +26,73 @@ function getCachedBBox(
 ): ContourBBox {
   const cached = bboxCache?.get(contour);
   return cached ?? getContoursBoundingBox([contour]);
+}
+
+export type SnapTarget = {
+  position: number;
+  name: string;
+  type: SnapGuideLine['targetType'];
+  color: string;
+  priority: number;
+};
+
+/**
+ * Same-contour node alignment targets (section 5 of the horizontal /
+ * vertical target builders), extracted so a snap-target cache can
+ * rebuild just this part per call: the node positions are the only
+ * part of the target list that moves during a node drag, while the
+ * metric / guide / other-contour targets stay identical for the whole
+ * session. The builders below call these helpers, so the output is
+ * unchanged.
+ */
+export function getSameContourNodeHTargets(
+  currentContourNodes?: { id?: string; x: number; y: number }[],
+  excludeNodeId?: string
+): SnapTarget[] {
+  const targets: SnapTarget[] = [];
+  if (currentContourNodes && currentContourNodes.length > 0) {
+    const seenPositions = new Set<number>();
+    for (const node of currentContourNodes) {
+      if (node.id && node.id === excludeNodeId) continue;
+      const roundedY = Math.round(node.y);
+      if (!seenPositions.has(roundedY)) {
+        seenPositions.add(roundedY);
+        targets.push({
+          position: node.y,
+          name: `同パス頂点 (Y: ${roundedY})`,
+          type: 'node',
+          color: '#06b6d4',
+          priority: 8,
+        });
+      }
+    }
+  }
+  return targets;
+}
+
+export function getSameContourNodeVTargets(
+  currentContourNodes?: { id?: string; x: number; y: number }[],
+  excludeNodeId?: string
+): SnapTarget[] {
+  const targets: SnapTarget[] = [];
+  if (currentContourNodes && currentContourNodes.length > 0) {
+    const seenPositions = new Set<number>();
+    for (const node of currentContourNodes) {
+      if (node.id && node.id === excludeNodeId) continue;
+      const roundedX = Math.round(node.x);
+      if (!seenPositions.has(roundedX)) {
+        seenPositions.add(roundedX);
+        targets.push({
+          position: node.x,
+          name: `同パス頂点 (X: ${roundedX})`,
+          type: 'node',
+          color: '#06b6d4',
+          priority: 8,
+        });
+      }
+    }
+  }
+  return targets;
 }
 
 /**
@@ -136,23 +206,7 @@ export function getHorizontalSnapTargets(
   }
 
   // 5. Same-contour node alignment (水平整列)
-  if (currentContourNodes && currentContourNodes.length > 0) {
-    const seenPositions = new Set<number>();
-    for (const node of currentContourNodes) {
-      if (node.id && node.id === excludeNodeId) continue;
-      const roundedY = Math.round(node.y);
-      if (!seenPositions.has(roundedY)) {
-        seenPositions.add(roundedY);
-        targets.push({
-          position: node.y,
-          name: `同パス頂点 (Y: ${roundedY})`,
-          type: 'node',
-          color: '#06b6d4',
-          priority: 8,
-        });
-      }
-    }
-  }
+  targets.push(...getSameContourNodeHTargets(currentContourNodes, excludeNodeId));
 
   // 6. Japanese Guide Frames (田字格、九宮格、漢字枠、仮名枠)
   if (gridSettings?.japaneseGuide === 'jiugong') {
@@ -305,23 +359,7 @@ export function getVerticalSnapTargets(
   }
 
   // 5. Same-contour node alignment (垂直整列)
-  if (currentContourNodes && currentContourNodes.length > 0) {
-    const seenPositions = new Set<number>();
-    for (const node of currentContourNodes) {
-      if (node.id && node.id === excludeNodeId) continue;
-      const roundedX = Math.round(node.x);
-      if (!seenPositions.has(roundedX)) {
-        seenPositions.add(roundedX);
-        targets.push({
-          position: node.x,
-          name: `同パス頂点 (X: ${roundedX})`,
-          type: 'node',
-          color: '#06b6d4',
-          priority: 8,
-        });
-      }
-    }
-  }
+  targets.push(...getSameContourNodeVTargets(currentContourNodes, excludeNodeId));
 
   // 6. Japanese Guide Frames (九宮格、十六宮格、縦分割ガイド、漢字枠、仮名枠)
   if (gridSettings?.japaneseGuide === 'jiugong' || gridSettings?.verticalGuide === 'thirds') {

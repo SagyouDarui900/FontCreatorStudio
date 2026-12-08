@@ -8,7 +8,13 @@ import {
   SnapMetrics,
 } from '../../../types';
 import { getContoursBoundingBox } from '../../../utils/path';
-import { snapContourMovement, snapSinglePoint, getSnapThreshold } from '../../../utils/snap';
+import {
+  snapContourMovement,
+  snapSinglePoint,
+  getSnapThreshold,
+  createSnapTargetCache,
+  type SnapTargetCache,
+} from '../../../utils/snap';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 
 export type TransformHandleType =
@@ -75,6 +81,15 @@ export function useTransformSession({
   const pendingTransformContoursRef = useRef<PathContour[] | null>(null);
   const transformRafRef = useRef<number | null>(null);
   const hasCommittedTransformHistoryRef = useRef<boolean>(false);
+
+  // Session-scoped snap target cache (B-new-3): during a transform
+  // drag the other contours, metrics, guides and settings do not
+  // change, so the snap target list is built once per session and
+  // reused on every pointermove instead of rebuilt per call.
+  const snapTargetCacheRef = useRef<SnapTargetCache | null>(null);
+  if (snapTargetCacheRef.current === null) {
+    snapTargetCacheRef.current = createSnapTargetCache();
+  }
 
   // snapThresholdPx is read through a ref so the pointer callbacks always
   // see the current value without re-creating them on every change.
@@ -220,7 +235,8 @@ export function useTransformSession({
             customGuidelines,
             snapThreshold,
             allInitialNodes,
-            gridSettings
+            gridSettings,
+            snapTargetCacheRef.current!
           );
           finalDx = snapResult.dx;
           finalDy = snapResult.dy;
@@ -362,7 +378,10 @@ export function useTransformSession({
           snapMetrics,
           customGuidelines,
           snapThreshold,
-          gridSettings
+          gridSettings,
+          undefined,
+          undefined,
+          snapTargetCacheRef.current!
         );
         snapX = snapResult.point.x;
         snapY = snapResult.point.y;

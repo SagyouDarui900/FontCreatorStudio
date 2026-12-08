@@ -432,3 +432,89 @@ describe('EraserSubToolbar straight cut toggle', () => {
     }
   });
 });
+
+describe('useCanvasEraser stroke mode rAF batching (B-new-4)', () => {
+  it('pointermoves do not erase synchronously; pointerup flushes the pending erase', () => {
+    const { store, cleanup } = renderEraser();
+    try {
+      // Pin the eraser size: earlier tests in this file set it to 8,
+      // and the sweep below needs the default 36 (radius 18).
+      act(() => {
+        store.current.setEraserSize(36);
+      });
+      // Default mode is stroke. Start outside the rect so pointerdown
+      // itself erases nothing.
+      act(() => {
+        store.current.handleEraserPointerDown({ x: 400, y: 400 }, fakePointerEvent({ clientX: 400, clientY: 400 }));
+      });
+      expect((store as any).contours.length).toBe(1);
+      // Move onto the rect: with rAF batching nothing is applied yet.
+      act(() => {
+        store.current.handleEraserPointerMove({ x: 150, y: 150 }, fakePointerEvent({ clientX: 150, clientY: 150 }));
+      });
+      expect((store as any).contours.length).toBe(1);
+      expect((store as any).selectedContourId).toBe('c1');
+      // Pointerup flushes the pending erase synchronously.
+      act(() => {
+        store.current.handleEraserPointerUp(fakePointerEvent({ clientX: 150, clientY: 150 }));
+      });
+      expect((store as any).contours.length).toBe(0);
+      expect((store as any).selectedContourIds).toEqual([]);
+      expect((store as any).selectedContourId).toBeNull();
+      expect((store as any).selectedNodeId).toBeNull();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('several moves within one frame coalesce into a single swept erase on pointerup', () => {
+    const { store, cleanup } = renderEraser();
+    try {
+      // Pin the eraser size: earlier tests in this file set it to 8,
+      // and the sweep below needs the default 36 (radius 18) to reach
+      // the rect from 10 units away at its end point.
+      act(() => {
+        store.current.setEraserSize(36);
+      });
+      act(() => {
+        store.current.handleEraserPointerDown({ x: 400, y: 400 }, fakePointerEvent({ clientX: 400, clientY: 400 }));
+      });
+      // Sweep across the rect without any frame boundary in between.
+      for (const pos of [
+        { x: 90, y: 150 },
+        { x: 150, y: 150 },
+        { x: 210, y: 150 },
+      ]) {
+        act(() => {
+          store.current.handleEraserPointerMove(pos, fakePointerEvent({ clientX: pos.x, clientY: pos.y }));
+        });
+      }
+      expect((store as any).contours.length).toBe(1);
+      act(() => {
+        store.current.handleEraserPointerUp(fakePointerEvent({ clientX: 210, clientY: 150 }));
+      });
+      expect((store as any).contours.length).toBe(0);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('a stroke that misses everything leaves the contours untouched after pointerup', () => {
+    const { store, cleanup } = renderEraser();
+    try {
+      act(() => {
+        store.current.handleEraserPointerDown({ x: 400, y: 400 }, fakePointerEvent({ clientX: 400, clientY: 400 }));
+      });
+      act(() => {
+        store.current.handleEraserPointerMove({ x: 400, y: 500 }, fakePointerEvent({ clientX: 400, clientY: 500 }));
+      });
+      act(() => {
+        store.current.handleEraserPointerUp(fakePointerEvent({ clientX: 400, clientY: 500 }));
+      });
+      expect((store as any).contours.length).toBe(1);
+      expect((store as any).selectedContourIds).toEqual(['c1']);
+    } finally {
+      cleanup();
+    }
+  });
+});

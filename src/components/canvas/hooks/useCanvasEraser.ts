@@ -108,6 +108,79 @@ export function useCanvasEraser({
   const activeEraserPathRef = useRef<SVGPathElement | null>(null);
   const activeEraserGuideRef = useRef<SVGPathElement | null>(null);
   const activeEraserSvgDRef = useRef<string>('');
+
+  // B-new-4: pending stroke/node-mode erase, applied at most once per
+  // frame. Pointermove used to run eraseContoursAtPoint (full
+  // re-sampling of every contour plus the B-new-2 regroup) and
+  // onChangeContours synchronously per move, so several moves in one
+  // frame caused several re-renders. Moves now only record the latest
+  // position; the rAF below applies one swept erase from the last
+  // applied position to the latest position. The cut mode is
+  // unaffected: it only records points during the move and cuts once
+  // on pointerup.
+  const pendingEraseRef = useRef<{ pos: Point; prevPos: Point } | null>(null);
+  const eraseRafRef = useRef<number | null>(null);
+
+  const applyPendingErase = useCallback(() => {
+    const pending = pendingEraseRef.current;
+    pendingEraseRef.current = null;
+    if (!pending || !isErasingRef.current) return;
+    const eraseRadius = Math.max(2, eraserSize / 2);
+    const currentContours = contoursRef.current || [];
+    const updatedContours = eraseContoursAtPoint(
+      currentContours,
+      pending.pos,
+      eraseRadius,
+      eraserMode,
+      pending.prevPos
+    );
+    lastErasePosRef.current = pending.pos;
+    if (updatedContours !== currentContours) {
+      if (!erasedAnyInSessionRef.current) {
+        onCommitHistory?.();
+        erasedAnyInSessionRef.current = true;
+      }
+      contoursRef.current = updatedContours;
+      onChangeContours(updatedContours, { skipHistory: true });
+      setSelectedContourIds((prev) => prev.filter((id) => updatedContours.some((c) => c.id === id)));
+      setSelectedContourId((prev) => (prev && updatedContours.some((c) => c.id === prev) ? prev : null));
+      setSelectedNodeId((prev) => {
+        if (!prev) return null;
+        return updatedContours.some((c) => c.nodes.some((n) => n.id === prev)) ? prev : null;
+      });
+    }
+  }, [
+    contoursRef,
+    eraserMode,
+    eraserSize,
+    onChangeContours,
+    onCommitHistory,
+    setSelectedContourId,
+    setSelectedContourIds,
+    setSelectedNodeId,
+  ]);
+
+  // Apply any pending erase synchronously: pointerup / cancel / reset
+  // must not drop the last move's erase, and cancel's undo decision
+  // must see it.
+  const flushPendingErase = useCallback(() => {
+    if (eraseRafRef.current !== null) {
+      cancelAnimationFrame(eraseRafRef.current);
+      eraseRafRef.current = null;
+    }
+    applyPendingErase();
+  }, [applyPendingErase]);
+
+  useEffect(() => {
+    return () => {
+      if (eraseRafRef.current !== null) {
+        cancelAnimationFrame(eraseRafRef.current);
+        eraseRafRef.current = null;
+      }
+      pendingEraseRef.current = null;
+    };
+  }, []);
+
   const preSessionSelectionRef = useRef<{
     contourIds: string[];
     contourId: string | null;
@@ -115,6 +188,9 @@ export function useCanvasEraser({
   } | null>(null);
 
   const resetEraserVisuals = useCallback(() => {
+    // Apply the last move's erase before tearing the session down, so
+    // a tool switch mid-stroke does not drop it.
+    flushPendingErase();
     isErasingRef.current = false;
     lastErasePosRef.current = null;
     eraserStartPosRef.current = null;
@@ -130,7 +206,7 @@ export function useCanvasEraser({
     eraserStrokePointsRef.current = [];
     erasedAnyInSessionRef.current = false;
     preSessionSelectionRef.current = null;
-  }, []);
+  }, [flushPendingErase]);
 
   const handleEraserPointerDown = useCallback(
     (pos: Point, e: React.PointerEvent<SVGSVGElement>) => {
@@ -203,7 +279,6 @@ export function useCanvasEraser({
     (pos: Point, e?: React.PointerEvent<SVGSVGElement>) => {
       if (!isErasingRef.current) return false;
 
-      const eraseRadius = Math.max(2, eraserSize / 2);
       const prevPos = lastErasePosRef.current || pos;
 
       if (eraserMode === 'cut') {
@@ -255,28 +330,28 @@ export function useCanvasEraser({
           }
         }
       } else {
-        lastErasePosRef.current = pos;
+        // Stroke / node mode: record the move and apply at most one
+        // swept erase per frame (see pendingEraseRef). lastErasePosRef
+        // stays at the last applied position, so the swept capsule
+        // covers the whole coalesced segment when several moves
+        // arrive within one frame.
         eraserStrokePointsRef.current.push(pos);
-        const currentContours = contoursRef.current || [];
-        const updatedContours = eraseContoursAtPoint(currentContours, pos, eraseRadius, eraserMode, prevPos);
-        if (updatedContours !== currentContours) {
-          if (!erasedAnyInSessionRef.current) {
-            onCommitHistory?.();
-            erasedAnyInSessionRef.current = true;
-          }
-          contoursRef.current = updatedContours;
-          onChangeContours(updatedContours, { skipHistory: true });
-          setSelectedContourIds((prev) => prev.filter((id) => updatedContours.some((c) => c.id === id)));
-          setSelectedContourId((prev) => (prev && updatedContours.some((c) => c.id === prev) ? prev : null));
-          setSelectedNodeId((prev) => {
-            if (!prev) return null;
-            return updatedContours.some((c) => c.nodes.some((n) => n.id === prev)) ? prev : null;
+        if (pendingEraseRef.current === null) {
+          pendingEraseRef.current = { pos, prevPos };
+        } else {
+          pendingEraseRef.current.pos = pos;
+        }
+        if (eraseRafRef.current === null) {
+          eraseRafRef.current = requestAnimationFrame(() => {
+            eraseRafRef.current = null;
+            applyPendingErase();
           });
         }
       }
       return true;
     },
     [
+      applyPendingErase,
       contoursRef,
       eraserMode,
       eraserSize,
@@ -292,6 +367,11 @@ export function useCanvasEraser({
   const handleEraserPointerUp = useCallback(
     (e?: React.PointerEvent<SVGSVGElement>) => {
       if (!isErasingRef.current) return false;
+
+      // Apply the last move's erase before finishing the session, so
+      // the final segment is not lost when pointerup arrives within
+      // the same frame as the last move.
+      flushPendingErase();
 
       try {
         if (e && (e.currentTarget as Element).hasPointerCapture?.(e.pointerId)) {
@@ -381,6 +461,7 @@ export function useCanvasEraser({
       eraserMode,
       eraserSize,
       eraserStraightMode,
+      flushPendingErase,
       onChangeContours,
       onCommitHistory,
       setSelectedContourId,
@@ -400,6 +481,10 @@ export function useCanvasEraser({
         }
       } catch {}
 
+      // Flush before reading hadCommitted: the last move's erase may
+      // still be pending, and the undo below must revert it too.
+      flushPendingErase();
+
       const hadCommitted = erasedAnyInSessionRef.current;
       const prevSelection = preSessionSelectionRef.current;
       resetEraserVisuals();
@@ -414,7 +499,7 @@ export function useCanvasEraser({
       }
       return true;
     },
-    [onUndo, resetEraserVisuals, setSelectedContourId, setSelectedContourIds, setSelectedNodeId]
+    [flushPendingErase, onUndo, resetEraserVisuals, setSelectedContourId, setSelectedContourIds, setSelectedNodeId]
   );
 
   return {

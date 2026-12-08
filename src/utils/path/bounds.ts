@@ -3,7 +3,7 @@ import {
   PathContour,
   Point,
 } from "../../types";
-import { contoursToSvgPath } from "./svg";
+import { contoursToSvgPath, getContourSvgPath } from "./svg";
 
 function evalCubicAt(p0: number, p1: number, p2: number, p3: number, t: number): number {
   const mt = 1 - t;
@@ -403,6 +403,32 @@ export function isPointInPolygon(pt: Point, poly: Point[]): boolean {
 }
 
 /**
+ * Per-contour hit-test data for `isPointNearContour`: the bounding box
+ * (with cubic extrema) and the dense 16-samples-per-segment polyline.
+ * Both are pure functions of the contour object (see the note on
+ * `CONTOUR_PRECOMPUTE_CACHE` below), so they are computed once per
+ * contour object and reused across eraser sweeps and hit tests instead
+ * of being re-sampled on every pointermove.
+ */
+interface ContourHitData {
+  bbox: ReturnType<typeof getContoursBoundingBox>;
+  samples: Point[];
+}
+
+const CONTOUR_HIT_CACHE = new WeakMap<PathContour, ContourHitData>();
+
+function getContourHitData(contour: PathContour): ContourHitData {
+  const cached = CONTOUR_HIT_CACHE.get(contour);
+  if (cached !== undefined) return cached;
+  const data: ContourHitData = {
+    bbox: getContoursBoundingBox([contour]),
+    samples: sampleContourPoints(contour, 16),
+  };
+  CONTOUR_HIT_CACHE.set(contour, data);
+  return data;
+}
+
+/**
  * Test whether a canvas point is within a given distance of a contour (nodes or outline/segment).
  * Supports swept trajectory when prevPoint is provided.
  */
@@ -423,7 +449,10 @@ export function isPointNearContour(
   const capMinY = Math.min(p1.y, p2.y) - threshold;
   const capMaxY = Math.max(p1.y, p2.y) + threshold;
 
-  const bbox = getContoursBoundingBox([contour]);
+  // The bbox and the dense polyline are cached per contour object, so
+  // an eraser sweep over unchanged contours does not re-sample every
+  // contour on every pointermove.
+  const { bbox, samples } = getContourHitData(contour);
   if (
     bbox.maxX < capMinX ||
     bbox.minX > capMaxX ||
@@ -434,7 +463,6 @@ export function isPointNearContour(
   }
 
   // 1. Sample dense polyline representation along the contour with high curve fidelity
-  const samples = sampleContourPoints(contour, 16);
   if (samples.length < 2) return false;
 
   // 1.5. Direct distance check from eraser points to any sample point on the contour
@@ -589,44 +617,139 @@ export function isPrecomputedContourContained(
 }
 
 /**
+ * Per-contour precomputation shared by hole grouping, winding
+ * normalisation, containment checks and snap bbox lookups.
+ *
+ * Cached by contour object identity. This is safe because state
+ * contours are never mutated in place: every edit replaces the
+ * contour object (and its node/handle objects) with a new one, so
+ * the bbox, area and sampled polygons of an unchanged object never
+ * change. The places that do write coordinates in place (grid
+ * fitting, stroke modules) work on fresh clones, never on state
+ * contours. A drag therefore pays the sampling cost once per contour
+ * object — for the dragged contour, on the frame it changes — instead
+ * of once per contour per frame.
+ */
+export interface ContourPrecompute {
+  bbox: ReturnType<typeof getContoursBoundingBox>;
+  absArea: number;
+  signedArea: number;
+  sampledPoly: Point[];
+  hitPoly: Point[];
+}
+
+const CONTOUR_PRECOMPUTE_CACHE = new WeakMap<PathContour, ContourPrecompute>();
+
+export function getContourPrecompute(contour: PathContour): ContourPrecompute {
+  const cached = CONTOUR_PRECOMPUTE_CACHE.get(contour);
+  if (cached !== undefined) return cached;
+  const sampledPoly =
+    contour.nodes && contour.nodes.length > 0 ? sampleContourPoints(contour, 8) : [];
+  // getContourPolygon(c, 8) returns sampleContourPoints(c, 8) for curved
+  // contours, i.e. exactly the array computed above: reuse it instead of
+  // sampling the same curves a second time. Straight contours keep their
+  // node-only polygon (cheaper for doPolygonsCross).
+  const hasCurves = contour.nodes
+    ? contour.nodes.some((nd) => nd.handleIn != null || nd.handleOut != null)
+    : false;
+  const hitPoly: Point[] =
+    hasCurves && contour.nodes.length >= 3
+      ? sampledPoly
+      : contour.nodes && contour.nodes.length >= 3
+        ? contour.nodes
+        : [];
+  const signedArea = getContourSignedArea(contour);
+  const precomputed: ContourPrecompute = {
+    bbox: getContoursBoundingBox([contour]),
+    absArea: Math.abs(signedArea),
+    signedArea,
+    sampledPoly,
+    hitPoly,
+  };
+  CONTOUR_PRECOMPUTE_CACHE.set(contour, precomputed);
+  return precomputed;
+}
+
+/**
+ * Pairwise containment / crossing results, cached by contour object
+ * pair. Containment and crossing are pure functions of the two
+ * contour objects (via their precomputed data), so a pair decided once
+ * stays decided until either contour is replaced by an edit — exactly
+ * the drag case, where only the dragged contour is a new object and
+ * every pair not involving it is reused.
+ */
+const CONTAINMENT_CACHE = new WeakMap<PathContour, WeakMap<PathContour, boolean>>();
+const CROSSING_CACHE = new WeakMap<PathContour, WeakMap<PathContour, boolean>>();
+
+function getPairCached(
+  cache: WeakMap<PathContour, WeakMap<PathContour, boolean>>,
+  a: PathContour,
+  b: PathContour
+): boolean | undefined {
+  return cache.get(a)?.get(b);
+}
+
+function setPairCached(
+  cache: WeakMap<PathContour, WeakMap<PathContour, boolean>>,
+  a: PathContour,
+  b: PathContour,
+  value: boolean
+): void {
+  let inner = cache.get(a);
+  if (inner === undefined) {
+    inner = new WeakMap<PathContour, boolean>();
+    cache.set(a, inner);
+  }
+  inner.set(b, value);
+}
+
+function getCachedContainment(
+  inner: PathContour,
+  outer: PathContour,
+  innerPre: ContourPrecompute,
+  outerPre: ContourPrecompute
+): boolean {
+  const cached = getPairCached(CONTAINMENT_CACHE, inner, outer);
+  if (cached !== undefined) return cached;
+  const result = isPrecomputedContourContained(
+    innerPre.bbox,
+    innerPre.absArea,
+    innerPre.sampledPoly,
+    outerPre.bbox,
+    outerPre.absArea,
+    outerPre.hitPoly
+  );
+  setPairCached(CONTAINMENT_CACHE, inner, outer, result);
+  return result;
+}
+
+function getCachedCrossing(
+  a: PathContour,
+  b: PathContour,
+  aPre: ContourPrecompute,
+  bPre: ContourPrecompute
+): boolean {
+  const cached = getPairCached(CROSSING_CACHE, a, b);
+  if (cached !== undefined) return cached;
+  // Crossing is symmetric: store under both orders so a later lookup
+  // from either side hits.
+  const result = doPolygonsCross(aPre.hitPoly, bPre.hitPoly);
+  setPairCached(CROSSING_CACHE, a, b, result);
+  setPairCached(CROSSING_CACHE, b, a, result);
+  return result;
+}
+
+/**
  * Check if inner contour is entirely enclosed by outer contour
  */
 export function isContourContained(inner: PathContour, outer: PathContour): boolean {
   if (!inner?.nodes?.length || !outer?.nodes || outer.nodes.length < 3) return false;
-  const innerBbox = getContoursBoundingBox([inner]);
-  const outerBbox = getContoursBoundingBox([outer]);
-  if (
-    innerBbox.minX < outerBbox.minX - 2 ||
-    innerBbox.maxX > outerBbox.maxX + 2 ||
-    innerBbox.minY < outerBbox.minY - 2 ||
-    innerBbox.maxY > outerBbox.maxY + 2
-  ) {
-    return false;
-  }
-
-  const innerArea = Math.abs(getContourSignedArea(inner));
-  const outerArea = Math.abs(getContourSignedArea(outer));
-  if (innerArea >= outerArea * 0.95) return false;
-
-  // Dense polyline check: for a TRUE hole, sampled points along inner must be strictly inside outer
-  const sampled = sampleContourPoints(inner, 8);
-  if (!sampled || sampled.length === 0) return false;
-  const outerPoly = getContourPolygon(outer, 8);
-  if (outerPoly.length < 3) return false;
-
-  const centerPt = { x: innerBbox.centerX, y: innerBbox.centerY };
-  if (!isPointInPolygon(centerPt, outerPoly)) return false;
-
-  let insideCount = 0;
-  for (const pt of sampled) {
-    if (isPointInPolygon(pt, outerPoly)) {
-      insideCount++;
-    }
-  }
-
-  // For a true enclosed counter-hole (e.g. eye of 日, 口, O, loop of あ), virtually all sampled points (>= 92%)
-  // and center must be inside outer: crossing strokes that exit or span across will be correctly rejected!
-  return insideCount >= sampled.length * 0.92;
+  return getCachedContainment(
+    inner,
+    outer,
+    getContourPrecompute(inner),
+    getContourPrecompute(outer)
+  );
 }
 
 /**
@@ -648,61 +771,32 @@ export function groupContoursWithHoles(contours: PathContour[]): PathContour[][]
   if (cached !== undefined) return cached;
 
   const n = contours.length;
-  const bboxes = new Array<ReturnType<typeof getContoursBoundingBox>>(n);
-  const absAreas = new Float64Array(n);
-  const sampledPolys = new Array<Point[]>(n);
-  const hitPolys = new Array<Point[]>(n);
-
-  for (let i = 0; i < n; i++) {
-    const c = contours[i];
-    bboxes[i] = getContoursBoundingBox([c]);
-    absAreas[i] = Math.abs(getContourSignedArea(c));
-    sampledPolys[i] = c.nodes && c.nodes.length > 0 ? sampleContourPoints(c, 8) : [];
-    // getContourPolygon(c, 8) returns sampleContourPoints(c, 8) for curved
-    // contours, i.e. exactly the array computed above: reuse it instead of
-    // sampling the same curves a second time. Straight contours keep their
-    // node-only polygon (cheaper for doPolygonsCross).
-    const hasCurves = c.nodes
-      ? c.nodes.some((nd) => nd.handleIn != null || nd.handleOut != null)
-      : false;
-    hitPolys[i] =
-      hasCurves && c.nodes.length >= 3
-        ? sampledPolys[i]
-        : c.nodes && c.nodes.length >= 3
-          ? c.nodes
-          : [];
-  }
+  // Per-contour bbox / area / sampled polygons come from the
+  // object-keyed cache, so a drag frame that reuses the contour
+  // objects pays no sampling cost at all — only the dragged contour
+  // (a new object) is precomputed. Pairwise containment and crossing
+  // results are likewise cached per contour pair below.
+  const precomputed = contours.map((c) => getContourPrecompute(c));
 
   // Identify which contours are holes contained inside another contour
   // Map child contour index -> parent contour index
   const parentMap = new Map<number, number>();
 
   for (let i = 0; i < n; i++) {
-    const childArea = absAreas[i];
-    const childBbox = bboxes[i];
-    const childSampled = sampledPolys[i];
+    const childPre = precomputed[i];
 
     // Every contour that contains this child, smallest area first.
     const candidates: number[] = [];
     for (let j = 0; j < n; j++) {
       if (i === j) continue;
       // A parent contour must have strictly larger area than its child
-      if (absAreas[j] <= childArea) continue;
+      if (precomputed[j].absArea <= childPre.absArea) continue;
 
-      if (
-        isPrecomputedContourContained(
-          childBbox,
-          childArea,
-          childSampled,
-          bboxes[j],
-          absAreas[j],
-          hitPolys[j]
-        )
-      ) {
+      if (getCachedContainment(contours[i], contours[j], childPre, precomputed[j])) {
         candidates.push(j);
       }
     }
-    candidates.sort((a, b) => absAreas[a] - absAreas[b]);
+    candidates.sort((a, b) => precomputed[a].absArea - precomputed[b].absArea);
 
     // Pick the smallest containing contour whose boundary does not cross
     // the boundary of a larger containing contour. A newly drawn outline
@@ -720,11 +814,18 @@ export function groupContoursWithHoles(contours: PathContour[]): PathContour[][]
     // collinear overlap) is not a crossing, so nested structures that
     // touch at a boundary point (e.g. 回) keep working.
     for (const candidate of candidates) {
-      const candidateArea = absAreas[candidate];
+      const candidateArea = precomputed[candidate].absArea;
       let crossesLargerCandidate = false;
       for (const other of candidates) {
-        if (other === candidate || absAreas[other] <= candidateArea) continue;
-        if (doPolygonsCross(hitPolys[candidate], hitPolys[other])) {
+        if (other === candidate || precomputed[other].absArea <= candidateArea) continue;
+        if (
+          getCachedCrossing(
+            contours[candidate],
+            contours[other],
+            precomputed[candidate],
+            precomputed[other]
+          )
+        ) {
           crossesLargerCandidate = true;
           break;
         }
@@ -796,9 +897,15 @@ export function groupContoursForRendering(contours: PathContour[]): RenderGroup[
 
   const groups = groupContoursWithHoles(contours);
 
+  // Each group's `d` is the join of the per-contour cached path
+  // strings, so a drag frame reuses every unchanged contour's
+  // formatting and only formats the dragged contour.
   const result: RenderGroup[] = groups.map((group, idx) => ({
     id: group.map((c) => c.id).join('-') || `group-${idx}`,
-    d: contoursToSvgPath(group),
+    d: group
+      .map((c) => getContourSvgPath(c))
+      .filter((fragment) => fragment.length > 0)
+      .join(' '),
     fillRule: group.length > 1 ? 'evenodd' : 'nonzero',
   }));
 
@@ -819,56 +926,30 @@ export function normalizeGlyphContoursWinding(contours: PathContour[]): PathCont
   if (!contours || contours.length === 0) return [];
 
   const n = contours.length;
-  // Precompute bounding boxes, signed areas, and sampled polygons once for O(1) containment checks
-  const bboxes = new Array(n);
-  const areas = new Float64Array(n);
-  const sampledPolys = new Array<Point[] | null>(n);
-  const hitPolys = new Array<Point[] | null>(n);
-  for (let i = 0; i < n; i++) {
-    const c = contours[i];
-    if (c.closed && c.nodes && c.nodes.length >= 3) {
-      bboxes[i] = getContoursBoundingBox([c]);
-      areas[i] = getContourSignedArea(c);
-      sampledPolys[i] = sampleContourPoints(c, 8);
-      hitPolys[i] = getContourPolygon(c, 8);
-    } else {
-      sampledPolys[i] = null;
-      hitPolys[i] = null;
-    }
-  }
+  // Bounding boxes, signed areas and sampled polygons come from the
+  // object-keyed cache (see getContourPrecompute), so repeated calls
+  // with the same contour objects do no sampling at all; pairwise
+  // containment results are likewise cached per contour pair.
+  const precomputed = contours.map((c) => getContourPrecompute(c));
 
   return contours.map((c, i) => {
     if (!c.closed || !c.nodes || c.nodes.length < 3) return c;
-    const area = areas[i];
-    const bboxI = bboxes[i];
-    const sampledI = sampledPolys[i];
-    if (!bboxI || !sampledI) return c;
+    const preI = precomputed[i];
 
     let enclosingCount = 0;
-    const absAreaI = Math.abs(area);
     for (let j = 0; j < n; j++) {
       if (i === j) continue;
-      const bboxJ = bboxes[j];
-      const hitPolyJ = hitPolys[j];
-      if (!bboxJ || !hitPolyJ) continue;
+      const cj = contours[j];
+      if (!cj.closed || !cj.nodes || cj.nodes.length < 3) continue;
 
-      if (
-        isPrecomputedContourContained(
-          bboxI,
-          absAreaI,
-          sampledI,
-          bboxJ,
-          Math.abs(areas[j]),
-          hitPolyJ
-        )
-      ) {
+      if (getCachedContainment(c, cj, preI, precomputed[j])) {
         enclosingCount++;
       }
     }
 
     const isHole = enclosingCount % 2 === 1;
     const targetClockwise = !isHole;
-    const isCurrentlyClockwise = area > 0;
+    const isCurrentlyClockwise = preI.signedArea > 0;
 
     if (isCurrentlyClockwise !== targetClockwise) {
       return reverseContour(c);

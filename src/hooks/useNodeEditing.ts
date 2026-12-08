@@ -10,7 +10,7 @@ import {
 } from '../types';
 import { generateId } from '../utils/path/id';
 import { toggleNodeType, insertNodeOnContourAtPoint, splitCubicBezier } from '../utils/path/stroke';
-import { snapSinglePoint, getSnapThreshold } from '../utils/snap';
+import { snapSinglePoint, getSnapThreshold, createSnapTargetCache, type SnapTargetCache } from '../utils/snap';
 import { getLiveViewport } from '../components/canvas/viewportStore';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
 
@@ -206,6 +206,14 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
   const pendingContoursRef = useRef<PathContour[] | null>(null);
   const nodeDragSessionRef = useRef<NodeDragSession | null>(null);
   const hasCommittedDragHistoryRef = useRef<boolean>(false);
+  // Session-scoped snap target cache (B-new-3): during a node drag the
+  // other contours, metrics, guides and settings do not change, so the
+  // snap target list is built once per session and reused on every
+  // pointermove instead of rebuilt per call.
+  const snapTargetCacheRef = useRef<SnapTargetCache | null>(null);
+  if (snapTargetCacheRef.current === null) {
+    snapTargetCacheRef.current = createSnapTargetCache();
+  }
   // B9: coalesce rapid consecutive arrow-key nudges into one history entry.
   const lastNudgeTimeRef = useRef<number>(0);
   const lastNudgeTargetKeyRef = useRef<string>('');
@@ -552,7 +560,8 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
           snapThreshold,
           gridSettings,
           currentContourNodes,
-          activeNodeId
+          activeNodeId,
+          snapTargetCacheRef.current!
         );
         snapPos = snapResult.point;
         if (setActiveSnapGuides) {

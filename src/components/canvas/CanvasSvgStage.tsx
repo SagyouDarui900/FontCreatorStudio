@@ -16,10 +16,10 @@ import {
 import { ThemeMode } from '../../utils/theme';
 import {
   contoursToSvgPath,
+  getContourSvgPath,
   getContoursBoundingBox,
   isPointNearContour,
 } from '../../utils/path';
-import { getCachedContourSvgPath } from './cursors';
 import {
   getLiveViewport,
   useLiveZoomCssVars,
@@ -238,10 +238,16 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   activeSnapGuides,
   isGlyphLocked = false,
 }) => {
+  // Per-contour path strings, cached by contour object identity (see
+  // getContourSvgPath in utils/path/svg.ts): a drag frame hands out a
+  // new contours array, but unchanged contours keep their identity, so
+  // this map rebuilds without any per-coordinate formatting. The old
+  // content-keyed lookup rebuilt its key from every coordinate
+  // (toFixed per node) on every frame.
   const contourSvgMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const c of contours) {
-      map.set(c.id, getCachedContourSvgPath(c));
+      map.set(c.id, getContourSvgPath(c));
     }
     return map;
   }, [contours]);

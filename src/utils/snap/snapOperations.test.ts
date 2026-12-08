@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { snapSinglePoint, snapContourMovement, getSnapThreshold } from './snapOperations';
+import { snapSinglePoint, snapContourMovement, getSnapThreshold, createSnapTargetCache } from './snapOperations';
+import { createRectContour } from '../path/shapes';
 import { GridSettings } from '../../types';
 
 const baseGridSettings: GridSettings = {
@@ -360,5 +361,84 @@ describe('L15: movement snap uses all contour nodes', () => {
       bbox, 0, 690, [], metricsBase, [], 8, nodes, snapSettings()
     );
     expect(res.dy).toBe(695);
+  });
+});
+
+describe('B-new-3: session snap target cache', () => {
+  it('reuses the built target lists while inputs are unchanged', () => {
+    const cache = createSnapTargetCache();
+    const other = [createRectContour(100, 300, 200, 400)];
+    const settings = snapSettings();
+    const guides: never[] = [];
+    const first = cache.getBaseTargets(other, metricsBase, guides, settings);
+    // Same contour objects (fresh array) and same references: cache hit.
+    const second = cache.getBaseTargets([...other], metricsBase, guides, settings);
+    expect(second.hTargets).toBe(first.hTargets);
+    expect(second.vTargets).toBe(first.vTargets);
+    expect(second.hNodeInsertIndex).toBe(first.hNodeInsertIndex);
+    // A replaced other contour invalidates the cache.
+    const replaced = [createRectContour(100, 300, 200, 400)];
+    const third = cache.getBaseTargets(replaced, metricsBase, guides, settings);
+    expect(third.hTargets).not.toBe(first.hTargets);
+    // A different settings object invalidates the cache.
+    const fourth = cache.getBaseTargets(other, metricsBase, guides, snapSettings());
+    expect(fourth.hTargets).not.toBe(first.hTargets);
+  });
+
+  it('snapContourMovement with the cache matches the uncached result', () => {
+    const cache = createSnapTargetCache();
+    const other = [
+      createRectContour(100, 300, 200, 400),
+      createRectContour(500, 100, 700, 200),
+    ];
+    const settings = snapSettings();
+    const bbox = { minX: 400, minY: 400, maxX: 500, maxY: 500, centerX: 450, centerY: 450 };
+    for (const [dx, dy] of [[-150, -95], [50, 120], [0, -200], [130, 30]] as const) {
+      const cached = snapContourMovement(bbox, dx, dy, [...other], metricsBase, [], 10, undefined, settings, cache);
+      const plain = snapContourMovement(bbox, dx, dy, [...other], metricsBase, [], 10, undefined, settings);
+      expect(cached).toEqual(plain);
+    }
+  });
+
+  it('snapSinglePoint with the cache matches the uncached result, including node targets', () => {
+    const cache = createSnapTargetCache();
+    const other = [createRectContour(100, 300, 200, 400)];
+    const settings = snapSettings();
+    const nodes = [
+      { id: 'n1', x: 150, y: 300 },
+      { id: 'n2', x: 150, y: 500 },
+      { id: 'n3', x: 150, y: 700 },
+    ];
+    for (const pos of [
+      { x: 152, y: 303 },
+      { x: 148, y: 497 },
+      { x: 151, y: 702 },
+      { x: 350, y: 350 },
+      { x: 500, y: 798 },
+    ]) {
+      const cached = snapSinglePoint(pos, [...other], metricsBase, [], 8, settings, nodes, 'n2', cache);
+      const plain = snapSinglePoint(pos, [...other], metricsBase, [], 8, settings, nodes, 'n2');
+      expect(cached).toEqual(plain);
+    }
+  });
+
+  it('snapSinglePoint with the cache follows a replaced other contour', () => {
+    const cache = createSnapTargetCache();
+    const settings = snapSettings();
+    const first = snapSinglePoint(
+      { x: 152, y: 303 },
+      [createRectContour(100, 300, 200, 400)],
+      metricsBase, [], 8, settings, [], undefined, cache
+    );
+    expect(first.point).toEqual({ x: 150, y: 300 });
+    // The other contour moves away: the same point must no longer snap
+    // to its horizontal edge (the vertical center line still applies),
+    // even though the cache was warm.
+    const moved = snapSinglePoint(
+      { x: 152, y: 303 },
+      [createRectContour(100, 500, 200, 600)],
+      metricsBase, [], 8, settings, [], undefined, cache
+    );
+    expect(moved.point).toEqual({ x: 150, y: 303 });
   });
 });

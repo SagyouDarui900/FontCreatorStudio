@@ -1,7 +1,122 @@
 import { PathContour, Point, SnapGuideLine, GridSettings } from '../../types';
 import { MetricsTargets, CustomGuideTarget, SnapMovementResult, SnapPointResult } from './types';
 import { projectPointOntoLine } from './math';
-import { buildContourBBoxCache, getHorizontalSnapTargets, getVerticalSnapTargets } from './targets';
+import {
+  buildContourBBoxCache,
+  getHorizontalSnapTargets,
+  getVerticalSnapTargets,
+  getSameContourNodeHTargets,
+  getSameContourNodeVTargets,
+} from './targets';
+
+/**
+ * Session-scoped cache for the snap target lists.
+ *
+ * During a drag the other contours do not change (the drag replaces
+ * only the dragged contour, which is excluded from `otherContours`),
+ * and metrics / custom guides / grid settings do not change either —
+ * so the target list built on the first snap call is identical on
+ * every later call of the same session. Rebuilding it per pointermove
+ * re-ran a bbox pass over every other contour, rebuilt ~100 target
+ * objects with formatted names, and re-ran the source × target double
+ * loop setup. The cache holds the built lists in a session ref (see
+ * useTransformSession / useNodeEditing) and reuses them while the
+ * other-contour object identities and the metrics / guides / settings
+ * references are unchanged.
+ *
+ * The lists are built without same-contour node targets (section 5):
+ * those are the only part that moves during a node drag, so
+ * `snapSinglePoint` rebuilds just that part per call and splices it
+ * in at `hNodeInsertIndex` / `vNodeInsertIndex` — the position where
+ * section 5 sits in the built list (after the metric/frame targets,
+ * before the guide/contour targets), so target order — and therefore
+ * tie-breaking — is unchanged. One difference remains: the cached
+ * contour targets were deduped without the node targets present, so
+ * a contour target at the same quantized position as a node target
+ * stays in the list instead of being suppressed. That cannot change
+ * the snap result: for the same source point the node target (priority
+ * 8) always beats the contour target (priority 3-4) by 1.2 score at a
+ * position difference of at most 0.01, and the active guides come
+ * from the best target only.
+ */
+export interface SnapTargetCache {
+  getBaseTargets(
+    otherContours: PathContour[],
+    metrics: MetricsTargets,
+    customGuides: CustomGuideTarget[],
+    gridSettings?: GridSettings
+  ): {
+    hTargets: SnapTarget[];
+    vTargets: SnapTarget[];
+    hNodeInsertIndex: number;
+    vNodeInsertIndex: number;
+  };
+}
+
+export function createSnapTargetCache(): SnapTargetCache {
+  let cached: {
+    otherContours: PathContour[];
+    metrics: MetricsTargets;
+    customGuides: CustomGuideTarget[];
+    gridSettings?: GridSettings;
+    hTargets: SnapTarget[];
+    vTargets: SnapTarget[];
+    hNodeInsertIndex: number;
+    vNodeInsertIndex: number;
+  } | null = null;
+
+  return {
+    getBaseTargets(otherContours, metrics, customGuides, gridSettings) {
+      if (
+        cached !== null &&
+        cached.metrics === metrics &&
+        cached.customGuides === customGuides &&
+        cached.gridSettings === gridSettings &&
+        cached.otherContours.length === otherContours.length &&
+        cached.otherContours.every((c, i) => c === otherContours[i])
+      ) {
+        return cached;
+      }
+      const bboxCache = buildContourBBoxCache(otherContours);
+      const hTargets = getHorizontalSnapTargets(
+        metrics,
+        otherContours,
+        customGuides,
+        gridSettings,
+        undefined,
+        undefined,
+        bboxCache
+      );
+      const vTargets = getVerticalSnapTargets(
+        metrics,
+        otherContours,
+        customGuides,
+        gridSettings,
+        undefined,
+        undefined,
+        bboxCache
+      );
+      // Node targets (section 5) slot in after the metric/frame
+      // targets (sections 1-4). Probe with one dummy node to find
+      // that slot once per cache build; the probe has no other
+      // contours, so it costs no bbox work.
+      const hProbe = getHorizontalSnapTargets(metrics, [], [], gridSettings, [{ x: 0, y: 0 }]);
+      const vProbe = getVerticalSnapTargets(metrics, [], [], gridSettings, [{ x: 0, y: 0 }]);
+      const entry = {
+        otherContours: [...otherContours],
+        metrics,
+        customGuides,
+        gridSettings,
+        hTargets,
+        vTargets,
+        hNodeInsertIndex: Math.max(0, hProbe.findIndex((t) => t.type === 'node')),
+        vNodeInsertIndex: Math.max(0, vProbe.findIndex((t) => t.type === 'node')),
+      };
+      cached = entry;
+      return entry;
+    },
+  };
+}
 
 function getNearestCenterAlignedGrid(pos: number, step: number, centerOrigin: number): number {
   return Math.round((pos - centerOrigin) / step) * step + centerOrigin;
@@ -116,7 +231,8 @@ export function snapContourMovement(
   customGuides: CustomGuideTarget[] = [],
   threshold: number,
   activeContourNodes?: { x: number; y: number }[],
-  gridSettings?: GridSettings
+  gridSettings?: GridSettings,
+  snapTargetCache?: SnapTargetCache
 ): SnapMovementResult {
   const allowGuideSnap = isGuideSnapEnabled(gridSettings);
   const allowGridSnap = isGridSnapEnabled(gridSettings);
@@ -126,13 +242,23 @@ export function snapContourMovement(
     return { dx: rawDx, dy: rawDy, activeGuides: [] };
   }
 
-  const bboxCache = buildContourBBoxCache(otherContours);
-  const hTargets = allowGuideSnap
-    ? getHorizontalSnapTargets(metrics, otherContours, customGuides, gridSettings, undefined, undefined, bboxCache)
-    : [];
-  const vTargets = allowGuideSnap
-    ? getVerticalSnapTargets(metrics, otherContours, customGuides, gridSettings, undefined, undefined, bboxCache)
-    : [];
+  let hTargets: SnapTarget[];
+  let vTargets: SnapTarget[];
+  if (snapTargetCache && allowGuideSnap) {
+    // Session cache: the target list is identical for the whole drag
+    // (other contours, metrics, guides and settings do not change).
+    const base = snapTargetCache.getBaseTargets(otherContours, metrics, customGuides, gridSettings);
+    hTargets = base.hTargets;
+    vTargets = base.vTargets;
+  } else {
+    const bboxCache = buildContourBBoxCache(otherContours);
+    hTargets = allowGuideSnap
+      ? getHorizontalSnapTargets(metrics, otherContours, customGuides, gridSettings, undefined, undefined, bboxCache)
+      : [];
+    vTargets = allowGuideSnap
+      ? getVerticalSnapTargets(metrics, otherContours, customGuides, gridSettings, undefined, undefined, bboxCache)
+      : [];
+  }
 
   // Current tentative positions with raw delta
   const curMinX = initialBBox.minX + rawDx;
@@ -400,7 +526,8 @@ export function snapSinglePoint(
   threshold: number,
   gridSettings?: GridSettings,
   currentContourNodes?: { id?: string; x: number; y: number }[],
-  excludeNodeId?: string
+  excludeNodeId?: string,
+  snapTargetCache?: SnapTargetCache
 ): SnapPointResult {
   const allowGuideSnap = isGuideSnapEnabled(gridSettings);
   const allowGridSnap = isGridSnapEnabled(gridSettings);
@@ -410,13 +537,40 @@ export function snapSinglePoint(
     return { point: { x: Math.round(rawPos.x), y: Math.round(rawPos.y) }, activeGuides: [] };
   }
 
-  const bboxCache = buildContourBBoxCache(otherContours);
-  const hTargets = allowGuideSnap
-    ? getHorizontalSnapTargets(metrics, otherContours, customGuides, gridSettings, currentContourNodes, excludeNodeId, bboxCache)
-    : [];
-  const vTargets = allowGuideSnap
-    ? getVerticalSnapTargets(metrics, otherContours, customGuides, gridSettings, currentContourNodes, excludeNodeId, bboxCache)
-    : [];
+  let hTargets: SnapTarget[];
+  let vTargets: SnapTarget[];
+  if (snapTargetCache && allowGuideSnap) {
+    // Session cache for the metric / guide / other-contour targets;
+    // only the same-contour node targets (which move with the drag)
+    // are rebuilt per call and spliced in at their section position.
+    const base = snapTargetCache.getBaseTargets(otherContours, metrics, customGuides, gridSettings);
+    const hNodes = getSameContourNodeHTargets(currentContourNodes, excludeNodeId);
+    const vNodes = getSameContourNodeVTargets(currentContourNodes, excludeNodeId);
+    hTargets =
+      hNodes.length > 0
+        ? [
+            ...base.hTargets.slice(0, base.hNodeInsertIndex),
+            ...hNodes,
+            ...base.hTargets.slice(base.hNodeInsertIndex),
+          ]
+        : base.hTargets;
+    vTargets =
+      vNodes.length > 0
+        ? [
+            ...base.vTargets.slice(0, base.vNodeInsertIndex),
+            ...vNodes,
+            ...base.vTargets.slice(base.vNodeInsertIndex),
+          ]
+        : base.vTargets;
+  } else {
+    const bboxCache = buildContourBBoxCache(otherContours);
+    hTargets = allowGuideSnap
+      ? getHorizontalSnapTargets(metrics, otherContours, customGuides, gridSettings, currentContourNodes, excludeNodeId, bboxCache)
+      : [];
+    vTargets = allowGuideSnap
+      ? getVerticalSnapTargets(metrics, otherContours, customGuides, gridSettings, currentContourNodes, excludeNodeId, bboxCache)
+      : [];
+  }
 
   // Y axis snap — M10: pick by score (distance minus priority bonus),
   // not by distance alone, so the priority design in targets.ts applies.

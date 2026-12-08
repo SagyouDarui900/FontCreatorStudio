@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
-// Synthetic benchmark (measurement only) for groupContoursWithHoles.
-// Measures cold-cache recompute time per call. The WeakMap cache in
-// bounds.ts is keyed on the array identity, so each timed call gets a
-// fresh array copy ([...contours]) to force a real recompute.
+// Synthetic benchmark (measurement only) for groupContoursWithHoles and
+// groupContoursForRendering.
+// Each timed call gets a fresh array copy ([...contours]) with the same
+// contour objects — exactly what a node/transform drag hands out per
+// frame. The array-keyed caches therefore miss every call, while the
+// per-contour object-keyed caches (B-new-2: precompute, pair results,
+// SVG path strings) stay warm across calls, so this measures the
+// drag-frame cost, not a cold recompute.
 //
 // Baseline (2026-12-08, this VM, medians) before the optimisation in
 // bounds.ts (evalCubicAt hoist + ccw hoist + hit-polygon sampling dedup):
@@ -17,7 +21,7 @@
 // Kept small so the normal test run stays fast; the pathological
 // concentric cases are only 10 contours with few runs.
 import { describe, it } from 'vitest';
-import { groupContoursWithHoles } from './bounds';
+import { groupContoursWithHoles, groupContoursForRendering } from './bounds';
 import { createRectContour, createEllipseContour } from './shapes';
 import type { PathContour } from '../../types';
 
@@ -159,5 +163,40 @@ describe('groupContoursWithHoles benchmark', () => {
 
   it('concentric ellipses (worst case, 10 only)', { timeout: 60000 }, () => {
     bench('concentric-10', concentricEllipses(10), 5);
+  });
+});
+
+// Full render path (grouping + SVG path formatting), the work
+// MainGlyphContoursLayer does on every drag frame: each timed call gets
+// a fresh array copy ([...contours]) with the same contour objects,
+// exactly like a node/transform drag handing out a new array per frame
+// while unchanged contours keep their identity.
+function benchRender(name: string, contours: PathContour[], iterations: number): void {
+  groupContoursForRendering([...contours]);
+  const times: number[] = [];
+  for (let k = 0; k < iterations; k++) {
+    const input = [...contours];
+    const t0 = performance.now();
+    groupContoursForRendering(input);
+    times.push(performance.now() - t0);
+  }
+  times.sort((a, b) => a - b);
+  const mean = times.reduce((s, t) => s + t, 0) / times.length;
+  const median = times[Math.floor(times.length / 2)];
+  console.log(
+    `${name}: n=${contours.length} mean=${mean.toFixed(3)}ms median=${median.toFixed(3)}ms max=${times[times.length - 1].toFixed(3)}ms (${iterations} runs)`
+  );
+}
+
+describe('groupContoursForRendering benchmark (drag frame)', () => {
+  it('mixed blobs (24-node bezier)', () => {
+    benchRender('render-blobs-30', mixedBlobs(30), 15);
+    benchRender('render-blobs-60', mixedBlobs(60), 15);
+    benchRender('render-blobs-100', mixedBlobs(100), 10);
+  });
+
+  it('mixed ellipses (bezier)', () => {
+    benchRender('render-ellipses-30', mixedEllipses(30), 20);
+    benchRender('render-ellipses-100', mixedEllipses(100), 20);
   });
 });

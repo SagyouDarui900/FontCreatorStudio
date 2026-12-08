@@ -21,6 +21,17 @@ import type { PathContour } from '../../../types';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
+// B-new-5 batches pen preview position writes into one requestAnimationFrame
+// per frame, so a test asserting the preview position must let the scheduled
+// frame run first. The rAF scheduled by the pointermove runs before this one
+// (FIFO), so awaiting one frame flushes the pending preview write.
+const flushPenPreviewFrame = () =>
+  act(async () => {
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
+  });
+
 describe('isDoubleTap', () => {
   const first: TapPoint = { time: 1000, x: 200, y: 300 };
 
@@ -1098,7 +1109,7 @@ describe('two-finger pinch GPU compositing & live-zoom fast path', () => {
     container.remove();
   });
 
-  it('previews grid snap during pen pointermove, toggles handle-drag meta, flattens handleOut on last-node click, and supports drag-to-close curves', () => {
+  it('previews grid snap during pen pointermove, toggles handle-drag meta, flattens handleOut on last-node click, and supports drag-to-close curves', async () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -1261,6 +1272,8 @@ describe('two-finger pinch GPU compositing & live-zoom fast path', () => {
     act(() => {
       api.handlePointerMove(makeMouse(104, 97));
     });
+    // B-new-5: the preview write is batched into the next animation frame.
+    await flushPenPreviewFrame();
     expect(getPenMousePos()).toEqual({ x: 100, y: 100 });
     expect(setActiveSnapGuides).toHaveBeenCalled();
 
@@ -1328,7 +1341,7 @@ describe('two-finger pinch GPU compositing & live-zoom fast path', () => {
     container.remove();
   });
 
-  it('M15: pen preview snaps to the in-progress path vertices (same-path alignment)', () => {
+  it('M15: pen preview snaps to the in-progress path vertices (same-path alignment)', async () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -1495,6 +1508,8 @@ describe('two-finger pinch GPU compositing & live-zoom fast path', () => {
     act(() => {
       api.handlePointerMove(makeMouse(200, 103));
     });
+    // B-new-5: the preview write is batched into the next animation frame.
+    await flushPenPreviewFrame();
     expect(getPenMousePos()).toEqual({ x: 200, y: 103 });
 
     // Place two nodes on y=100.
@@ -1513,6 +1528,8 @@ describe('two-finger pinch GPU compositing & live-zoom fast path', () => {
     act(() => {
       api.handlePointerMove(makeMouse(200, 103));
     });
+    // B-new-5: the preview write is batched into the next animation frame.
+    await flushPenPreviewFrame();
     expect(getPenMousePos()).toEqual({ x: 200, y: 100 });
 
     act(() => {
