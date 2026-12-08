@@ -53,8 +53,12 @@
       (function() {
         try {
           var t = localStorage.getItem('fcs_theme_mode') || localStorage.getItem('font_editor_theme_mode') || 'light';
-          var valid = ['light', 'dark', 'sepia', 'warm', 'nord', 'monochrome'];
+          var valid = ['light', 'dark', 'sepia', 'warm', 'nord', 'monochrome', 'system'];
           if (valid.indexOf(t) === -1) t = 'light';
+          if (t === 'system') {
+            var isSysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            t = isSysDark ? 'dark' : 'light';
+          }
           document.documentElement.setAttribute('data-theme', t);
           if (t === 'dark' || t === 'nord') {
             document.documentElement.classList.add('dark');
@@ -76,10 +80,10 @@
         } catch (e) {}
       })();
     </script>
-    <script type="module" crossorigin src="./assets/index-D3YhmNKz.js"></script>
+    <script type="module" crossorigin src="./assets/index-JqRmIp22.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/vendor-react-BaP0JKTu.js">
     <link rel="modulepreload" crossorigin href="./assets/vendor-paper-IsAtwPBh.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-BIZK1ARv.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-ClffCXr5.css">
   <link rel="manifest" href="./manifest.webmanifest"></head>
   <body class="antialiased overflow-hidden select-none bg-stone-100 dark:bg-stone-950 text-stone-900 dark:text-stone-100">
     <div id="root" class="h-full w-full"></div>
