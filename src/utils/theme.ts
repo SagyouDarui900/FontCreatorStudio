@@ -143,10 +143,10 @@ export function resolveThemeMode(mode: ThemeMode, systemDark?: boolean): Resolve
   return THEME_PRESETS.some((p) => p.id === mode) ? mode : 'light';
 }
 
-export function getThemePreset(mode: ThemeMode): ThemePreset {
+export function getThemePreset(mode: ThemeMode, systemDark?: boolean): ThemePreset {
   if (mode === 'system') {
     const sys = THEME_PRESETS.find((p) => p.id === 'system')!;
-    const resolved = resolveThemeMode('system');
+    const resolved = resolveThemeMode('system', systemDark);
     const resolvedPreset = THEME_PRESETS.find((p) => p.id === resolved) || THEME_PRESETS[0];
     return {
       ...sys,

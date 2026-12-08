@@ -2,7 +2,7 @@ import React from 'react';
 import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
 import { gridGuideOpacityScale, isKanaChar } from '../../utils/gridGuideHelpers';
 import { resolveCanvasMetrics } from '../../utils/font/constants';
-import { useLiveViewportZoom } from './viewportStore';
+import { liveDashCalc, liveInvZoomCalc, LIVE_INV_ZOOM_CSS_VAR } from './viewportStore';
 
 interface MetricsGuidesLayerProps {
   showMetrics: boolean;
@@ -36,11 +36,11 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
     capHeight,
     xHeight,
   }) => {
-    const liveZoom = useLiveViewportZoom();
+    // Live-zoom sizing is done with the --fcs-live-inv-zoom CSS variable
+    // (written directly to the <svg> by useLiveZoomCssVars) instead of
+    // subscribing through useLiveViewportZoom, so this layer tracks
+    // wheel/pinch gestures without re-rendering.
     if (!showMetrics) return null;
-
-    const z = liveZoom && liveZoom > 0 ? liveZoom : 1;
-    const invZ = 1 / z;
     const { upm, baselineY, ascenderY, capHeightY, xHeightY, descenderY } =
       resolveCanvasMetrics({ unitsPerEm, ascender, descender, capHeight, xHeight }, unitsPerEm);
     const isKana = isKanaChar(activeChar);
@@ -68,11 +68,19 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
     const clampedAdv = Math.max(0, Math.min(upm, advanceWidth));
     const sideLabelsTight = advanceWidth <= lsb + 140;
 
-    // Screen-constant dash helper so dash segments never crawl or stretch on zoom
-    const dash = (a: number, b: number, c?: number, d?: number) =>
+    // Screen-constant dash helper so dash segments never crawl or stretch on zoom.
+    const dashStyle = (a: number, b: number, c?: number, d?: number): React.CSSProperties =>
       c !== undefined && d !== undefined
-        ? `${a * invZ} ${b * invZ} ${c * invZ} ${d * invZ}`
-        : `${a * invZ} ${b * invZ}`;
+        ? { strokeDasharray: liveDashCalc(a, b, c, d) }
+        : { strokeDasharray: liveDashCalc(a, b) };
+
+    // Screen-constant label text: the offset from the anchor and the font
+    // size are calc() expressions on the live-zoom variable. A pure
+    // translate() needs no transform-origin, unlike scale().
+    const labelStyle = (dx: number, dy: number): React.CSSProperties => ({
+      transform: `translate(${liveInvZoomCalc(dx)}, ${liveInvZoomCalc(dy)})`,
+      fontSize: liveInvZoomCalc(9.5),
+    });
 
     return (
       <g className="metrics-guides-layer select-none font-mono pointer-events-none">
@@ -108,11 +116,11 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
             stroke={latinLineColor}
             strokeWidth={1}
             vectorEffect="non-scaling-stroke"
-            strokeDasharray={dash(8, 4)}
+            style={dashStyle(8, 4)}
           />
           {!isJapanese && (
-            <g transform={`translate(${maxLineX}, ${ascenderY}) scale(${invZ})`}>
-              <text x={8} y={3} fontSize={9.5} fill={labelColor} opacity={0.8}>
+            <g transform={`translate(${maxLineX}, ${ascenderY})`}>
+              <text x={0} y={0} fill={labelColor} style={labelStyle(8, 3)} opacity={0.8}>
                 Ascender
               </text>
             </g>
@@ -129,11 +137,11 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
             stroke={latinLineColor}
             strokeWidth={1}
             vectorEffect="non-scaling-stroke"
-            strokeDasharray={dash(4, 3)}
+            style={dashStyle(4, 3)}
           />
           {!isJapanese && (
-            <g transform={`translate(${maxLineX}, ${capHeightY}) scale(${invZ})`}>
-              <text x={8} y={3} fontSize={9.5} fill={labelColor} opacity={0.8}>
+            <g transform={`translate(${maxLineX}, ${capHeightY})`}>
+              <text x={0} y={0} fill={labelColor} style={labelStyle(8, 3)} opacity={0.8}>
                 Cap Height
               </text>
             </g>
@@ -150,11 +158,11 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
             stroke={latinLineColor}
             strokeWidth={1}
             vectorEffect="non-scaling-stroke"
-            strokeDasharray={dash(2, 3)}
+            style={dashStyle(2, 3)}
           />
           {!isJapanese && (
-            <g transform={`translate(${maxLineX}, ${xHeightY}) scale(${invZ})`}>
-              <text x={8} y={3} fontSize={9.5} fill={labelColor} opacity={0.8}>
+            <g transform={`translate(${maxLineX}, ${xHeightY})`}>
+              <text x={0} y={0} fill={labelColor} style={labelStyle(8, 3)} opacity={0.8}>
                 x-Height
               </text>
             </g>
@@ -171,12 +179,24 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
             stroke={baselineColor}
             strokeWidth={isJapanese ? 1.1 : 1.4}
             vectorEffect="non-scaling-stroke"
-            strokeDasharray={isJapanese ? dash(8, 4) : undefined}
+            style={isJapanese ? dashStyle(8, 4) : undefined}
           />
-          <g transform={`translate(0, ${baselineY}) scale(${invZ})`}>
-            <polygon points="-7,-3.5 0,0 -7,3.5" fill={baselineColor} opacity={0.85} />
+          <g transform={`translate(0, ${baselineY})`}>
+            {/* Arrowhead: scales about its tip (the bounding-box right
+                edge center) so it stays 7 screen px and glued to the
+                baseline at any zoom. */}
+            <polygon
+              points="-7,-3.5 0,0 -7,3.5"
+              fill={baselineColor}
+              opacity={0.85}
+              style={{
+                transform: `scale(var(${LIVE_INV_ZOOM_CSS_VAR}, 1))`,
+                transformBox: 'fill-box',
+                transformOrigin: '100% 50%',
+              }}
+            />
             {!isJapanese && (
-              <text x={-11} y={3} textAnchor="end" fontSize={9.5} fill={labelColor} opacity={0.85}>
+              <text x={0} y={0} textAnchor="end" fill={labelColor} style={labelStyle(-11, 3)} opacity={0.85}>
                 Baseline
               </text>
             )}
@@ -193,11 +213,11 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
             stroke={latinLineColor}
             strokeWidth={1}
             vectorEffect="non-scaling-stroke"
-            strokeDasharray={dash(6, 3, 2, 3)}
+            style={dashStyle(6, 3, 2, 3)}
           />
           {!isJapanese && (
-            <g transform={`translate(${maxLineX}, ${descenderY}) scale(${invZ})`}>
-              <text x={8} y={3} fontSize={9.5} fill={labelColor} opacity={0.8}>
+            <g transform={`translate(${maxLineX}, ${descenderY})`}>
+              <text x={0} y={0} fill={labelColor} style={labelStyle(8, 3)} opacity={0.8}>
                 Descender
               </text>
             </g>
@@ -215,10 +235,10 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
               stroke="#6366f1"
               strokeWidth={1.1}
               vectorEffect="non-scaling-stroke"
-              strokeDasharray={dash(6, 4)}
+              style={dashStyle(6, 4)}
             />
-            <g transform={`translate(${centerX}, ${verticalBottomY}) scale(${invZ})`}>
-              <text x={0} y={14} textAnchor="middle" fontSize={9.5} fill={labelColor} opacity={0.78}>
+            <g transform={`translate(${centerX}, ${verticalBottomY})`}>
+              <text x={0} y={0} textAnchor="middle" fill={labelColor} style={labelStyle(0, 14)} opacity={0.78}>
                 Center ({centerX})
               </text>
             </g>
@@ -235,14 +255,14 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
             stroke={sidebearingColor}
             strokeWidth={1.1}
             vectorEffect="non-scaling-stroke"
-            strokeDasharray={dash(4, 3)}
+            style={dashStyle(4, 3)}
           />
-          <g transform={`translate(${lsb}, ${verticalTopY}) scale(${invZ})`}>
+          <g transform={`translate(${lsb}, ${verticalTopY})`}>
             <text
-              x={sideLabelsTight ? -5 : 4}
+              x={0}
               textAnchor={sideLabelsTight ? 'end' : 'start'}
-              y={-6}
-              fontSize={9.5}
+              y={0}
+              style={labelStyle(sideLabelsTight ? -5 : 4, -6)}
               fontWeight={600}
               fill={labelColor}
               stroke={labelBacking}
@@ -266,14 +286,14 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
             stroke={sidebearingColor}
             strokeWidth={1.1}
             vectorEffect="non-scaling-stroke"
-            strokeDasharray={dash(4, 3)}
+            style={dashStyle(4, 3)}
           />
-          <g transform={`translate(${advanceWidth}, ${verticalTopY}) scale(${invZ})`}>
+          <g transform={`translate(${advanceWidth}, ${verticalTopY})`}>
             <text
-              x={sideLabelsTight ? 5 : -4}
+              x={0}
               textAnchor={sideLabelsTight ? 'start' : 'end'}
-              y={-6}
-              fontSize={9.5}
+              y={0}
+              style={labelStyle(sideLabelsTight ? 5 : -4, -6)}
               fontWeight={600}
               fill={labelColor}
               stroke={labelBacking}

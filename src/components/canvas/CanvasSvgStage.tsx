@@ -20,7 +20,12 @@ import {
   isPointNearContour,
 } from '../../utils/path';
 import { getCachedContourSvgPath } from './cursors';
-import { getLiveViewport } from './viewportStore';
+import {
+  getLiveViewport,
+  useLiveZoomCssVars,
+  LIVE_INV_ZOOM_CSS_VAR,
+  LIVE_ZOOM_CSS_VAR,
+} from './viewportStore';
 import { isDirectViewportGestureActive, isGpuCssTransformActive } from './hooks/gpuSvgTransform';
 import { CanvasBackgroundLayer } from './CanvasBackgroundLayer';
 import { JapaneseGuidesLayer } from './JapaneseGuidesLayer';
@@ -261,6 +266,10 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   // Viewport size for the rulers, which live outside the panning/zooming
   // <g> below so they stay fixed at the top and left edges of the screen.
   const svgRef = useRef<SVGSVGElement | null>(null);
+  // Keep the live-zoom CSS variables in sync on the <svg> so layers that
+  // size themselves in constant screen pixels (grid fade, guide labels,
+  // hit strokes) track wheel/pinch gestures without re-rendering.
+  useLiveZoomCssVars(svgRef);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
     const el = svgRef.current;
@@ -304,7 +313,12 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
           WebkitUserSelect: 'none',
           userSelect: 'none',
           cursor: getCanvasCursor(),
-        }}
+          // First-paint values for the live-zoom CSS variables; the
+          // useLiveZoomCssVars effect keeps them in sync with the store
+          // during gestures (see viewportStore.ts).
+          [LIVE_INV_ZOOM_CSS_VAR]: String(1 / (zoom > 0 && Number.isFinite(zoom) ? zoom : 1)),
+          [LIVE_ZOOM_CSS_VAR]: String(zoom > 0 && Number.isFinite(zoom) ? zoom : 1),
+        } as React.CSSProperties}
       onPointerDown={handlePointerDown}
       onPointerEnter={(e) => {
         if (!gridSettings.showCursorCrosshair || isSpacePressed || isPanning) return;

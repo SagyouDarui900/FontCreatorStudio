@@ -1,7 +1,7 @@
 import React from 'react';
 import { Point } from '../../types';
 import { RULER_MIN_MEASUREMENT, classifyRulerDirection } from '../../utils/gridGuideHelpers';
-import { useLiveViewportZoom } from './viewportStore';
+import { liveInvZoomCalc } from './viewportStore';
 
 interface RulerMeasurementLayerProps {
   rulerMeasurement: { start: Point; end: Point; active?: boolean } | null;
@@ -10,7 +10,10 @@ interface RulerMeasurementLayerProps {
 export const RulerMeasurementLayer: React.FC<RulerMeasurementLayerProps> = React.memo(
   ({ rulerMeasurement }) => {
     // M6: keep the measurement label a constant screen size during pinch zoom.
-    const zoom = useLiveViewportZoom();
+    // Live-zoom sizing is done with the --fcs-live-inv-zoom CSS variable
+    // (written directly to the <svg> by useLiveZoomCssVars) instead of
+    // subscribing through useLiveViewportZoom, so this layer tracks
+    // wheel/pinch gestures without re-rendering.
     if (!rulerMeasurement) return null;
 
     const { start, end } = rulerMeasurement;
@@ -29,9 +32,9 @@ export const RulerMeasurementLayer: React.FC<RulerMeasurementLayerProps> = React
     // Offset compact readout label perpendicular to the ruler line so it stays clear of measured strokes
     const nx = -dy / dist;
     const ny = dx / dist;
-    const labelOffset = 18 / zoom;
-    const labelX = midX + nx * labelOffset;
-    const labelY = midY + ny * labelOffset;
+    // Perpendicular screen offset of the readout label from the line.
+    const labelOffsetX = nx * 18;
+    const labelOffsetY = ny * 18;
 
     return (
       <g className="ruler-measurement-layer select-none pointer-events-none">
@@ -45,17 +48,21 @@ export const RulerMeasurementLayer: React.FC<RulerMeasurementLayerProps> = React
               x2={end.x}
               y2={start.y}
               stroke="#0ea5e9"
-              strokeWidth={1 / zoom}
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
               strokeDasharray="4 4"
               strokeOpacity={0.6}
             />
             <text
               x={(start.x + end.x) / 2}
-              y={start.y - 4 / zoom}
+              y={start.y}
               fill="#0284c7"
-              fontSize={9.5 / zoom}
               fontFamily="monospace"
               textAnchor="middle"
+              style={{
+                transform: `translate(0px, ${liveInvZoomCalc(-4)})`,
+                fontSize: liveInvZoomCalc(9.5),
+              }}
             >
               ΔX: {Math.round(Math.abs(dx))} unit
             </text>
@@ -69,17 +76,21 @@ export const RulerMeasurementLayer: React.FC<RulerMeasurementLayerProps> = React
               x2={end.x}
               y2={end.y}
               stroke="#0ea5e9"
-              strokeWidth={1 / zoom}
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
               strokeDasharray="4 4"
               strokeOpacity={0.6}
             />
             <text
-              x={end.x + (dx >= 0 ? 6 : -6) / zoom}
+              x={end.x}
               y={(start.y + end.y) / 2}
               fill="#0284c7"
-              fontSize={9.5 / zoom}
               fontFamily="monospace"
               textAnchor={dx >= 0 ? 'start' : 'end'}
+              style={{
+                transform: `translate(${liveInvZoomCalc(dx >= 0 ? 6 : -6)}, 0px)`,
+                fontSize: liveInvZoomCalc(9.5),
+              }}
             >
               ΔY: {Math.round(Math.abs(dy))} unit
             </text>
@@ -93,52 +104,47 @@ export const RulerMeasurementLayer: React.FC<RulerMeasurementLayerProps> = React
           x2={end.x}
           y2={end.y}
           stroke="#0284c7"
-          strokeWidth={2 / zoom}
+          strokeWidth={2}
+          vectorEffect="non-scaling-stroke"
         />
 
         {/* Start Point Marker */}
-        <circle
-          cx={start.x}
-          cy={start.y}
-          r={4 / zoom}
-          fill="#0284c7"
-          stroke="#ffffff"
-          strokeWidth={1.5 / zoom}
-        />
+        <g transform={`translate(${start.x}, ${start.y})`}>
+          <g className="fcs-live-scale">
+            <circle cx={0} cy={0} r={4} fill="#0284c7" stroke="#ffffff" strokeWidth={1.5} />
+          </g>
+        </g>
 
         {/* End Point Marker */}
-        <circle
-          cx={end.x}
-          cy={end.y}
-          r={4 / zoom}
-          fill="#0369a1"
-          stroke="#ffffff"
-          strokeWidth={1.5 / zoom}
-        />
+        <g transform={`translate(${end.x}, ${end.y})`}>
+          <g className="fcs-live-scale">
+            <circle cx={0} cy={0} r={4} fill="#0369a1" stroke="#ffffff" strokeWidth={1.5} />
+          </g>
+        </g>
 
         {/* Lightweight Non-Interactive Measurement Readout */}
-        <g transform={`translate(${labelX}, ${labelY})`}>
-          <rect
-            x={-48 / zoom}
-            y={-9 / zoom}
-            width={96 / zoom}
-            height={18 / zoom}
-            rx={4 / zoom}
-            fill="#0f172a"
-            fillOpacity={0.85}
-          />
-          <text
-            x={0}
-            y={0.5 / zoom}
-            fill="#e0f2fe"
-            fontSize={9.5 / zoom}
-            fontWeight="bold"
-            fontFamily="monospace"
-            textAnchor="middle"
-            dominantBaseline="middle"
+        <g transform={`translate(${midX}, ${midY})`}>
+          <g
+            style={{
+              transform: `translate(${liveInvZoomCalc(labelOffsetX)}, ${liveInvZoomCalc(labelOffsetY)})`,
+            }}
           >
-            {Math.round(dist)} unit {positiveAngle}°{isOrthogonal ? '・直' : ''}
-          </text>
+            <g className="fcs-live-scale">
+              <rect x={-48} y={-9} width={96} height={18} rx={4} fill="#0f172a" fillOpacity={0.85} />
+              <text
+                x={0}
+                y={0.5}
+                fill="#e0f2fe"
+                fontSize={9.5}
+                fontWeight="bold"
+                fontFamily="monospace"
+                textAnchor="middle"
+                dominantBaseline="middle"
+              >
+                {Math.round(dist)} unit {positiveAngle}°{isOrthogonal ? '・直' : ''}
+              </text>
+            </g>
+          </g>
         </g>
       </g>
     );

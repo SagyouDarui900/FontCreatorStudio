@@ -452,6 +452,20 @@ svg[data-gesturing="true"] .eraser-sweep-reticle {
   transform-origin: center;
 }
 
+/* Live-zoom constant-size groups: like `.bezier-node-scale`, but driven by
+   the shared `--fcs-live-inv-zoom` variable (see `useLiveZoomCssVars` in
+   viewportStore.ts) instead of the node layer's own variable. Content
+   inside scales to a constant screen size during wheel/pinch gestures
+   with zero React re-renders. Only use for content whose bounding-box
+   center is the anchor point (circles, markers, centered badges); offset
+   content must be positioned with `translate(calc(var(...)))` instead,
+   because scaling is about the bounding-box center. */
+.fcs-live-scale {
+  transform: scale(var(--fcs-live-inv-zoom, 1));
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
 /* ==========================================================================
    MOBILE PERFORMANCE OPTIMIZATIONS
    Disable expensive backdrop-filter blur on mobile viewports while preserving

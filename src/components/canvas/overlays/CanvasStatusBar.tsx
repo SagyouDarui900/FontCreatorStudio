@@ -40,12 +40,16 @@ import {
 import { GuideAssistOverlay } from './GuideAssistOverlay';
 import { useHoverCanvasPos } from '../hoverStore';
 import { isShapeToolMode } from '../hooks/useShapeCreation';
-import { getThemeClasses, ThemeMode } from '../../../utils/theme';
+import { getThemeClasses, ThemeClasses, ThemeMode } from '../../../utils/theme';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 import { getContoursBoundingBox } from '../../../utils/path';
 
 export interface CanvasStatusBarProps {
   theme?: ThemeMode;
+  // Resolved theme classes from the parent (useTheme). When provided,
+  // getThemeClasses() is not called here, so a system theme does not run
+  // matchMedia on every render (this bar re-renders during node drags).
+  themeClasses?: ThemeClasses;
   isLight: boolean;
   toolMode: ToolMode;
   onSetToolMode?: (mode: ToolMode) => void;
@@ -136,6 +140,7 @@ const TOOL_LABELS: Partial<Record<ToolMode, string>> = {
 
 export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
   theme,
+  themeClasses: propThemeClasses,
   isLight,
   toolMode,
   onSetToolMode,
@@ -210,7 +215,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
   const selectedNodeCount =
     selectedNodeIds && selectedNodeIds.length > 0 ? selectedNodeIds.length : selectedNodeId ? 1 : 0;
 
-  const themeClasses = theme ? getThemeClasses(theme) : null;
+  const themeClasses = propThemeClasses ?? (theme ? getThemeClasses(theme) : null);
   const barSurface = themeClasses
     ? `${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`
     : isLight

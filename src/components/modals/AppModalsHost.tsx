@@ -1012,6 +1012,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             isOpen
             onClose={closeThis}
             theme={theme}
+            isLight={isLight}
+            themeClasses={themeClasses}
             onChangeTheme={changeTheme}
             onShowToast={showToast}
             toolbarPosition={toolbarPosition}

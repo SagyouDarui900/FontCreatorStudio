@@ -11,7 +11,7 @@ import {
   PressureCurveConfig,
   UserPenPreset,
 } from '../../types';
-import { ThemeMode } from '../../utils/theme';
+import { ResolvedThemeMode, ThemeClasses, ThemeMode } from '../../utils/theme';
 
 export interface GlyphCanvasProps {
   contours: PathContour[];
@@ -70,6 +70,19 @@ export interface GlyphCanvasProps {
   /** Discard the history entry a cancelled transform drag committed. */
   onDiscardLastHistory?: (initialContours: PathContour[]) => void;
   theme: ThemeMode;
+  /**
+   * Resolved theme (never 'system') from useTheme, threaded through
+   * AppMain. Together with isLight / themeClasses below it replaces the
+   * per-render isLightTheme(theme) / getThemeClasses(theme) calls, which
+   * ran window.matchMedia on every render while the theme was 'system'.
+   * The raw theme is still needed: getInkColors distinguishes the
+   * sepia / warm / nord / monochrome presets from it.
+   */
+  resolvedTheme: ResolvedThemeMode;
+  /** Light/dark flag derived from resolvedTheme by useTheme. */
+  isLight: boolean;
+  /** Class set derived from resolvedTheme by useTheme (cached per mode). */
+  themeClasses: ThemeClasses;
   onCopyFromChar?: (char: string) => void;
   onGenerateDakutenTarget?: (char: string, isHandaku?: boolean) => void;
   onDuplicateAsSmallKana?: (sourceUnicode: number) => void;

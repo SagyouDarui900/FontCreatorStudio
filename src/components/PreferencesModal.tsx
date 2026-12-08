@@ -31,7 +31,7 @@ import {
   UiComplexityMode,
   UiFontFamily,
 } from '../types';
-import { THEME_PRESETS, ThemeMode, getThemeClasses, isLightTheme } from '../utils/theme';
+import { THEME_PRESETS, ThemeClasses, ThemeMode, getThemeClasses, isLightTheme } from '../utils/theme';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
 import {
   DEFAULT_TOOL_ORDER,
@@ -67,6 +67,14 @@ export interface PreferencesModalProps {
   isOpen: boolean;
   onClose: () => void;
   theme: ThemeMode;
+  /**
+   * Resolved values from useTheme, passed through AppModalsHost. When
+   * provided, the modal does not resolve the raw theme itself, which
+   * would run window.matchMedia on every render while the theme is
+   * 'system'. The fallbacks keep direct callers working.
+   */
+  isLight?: boolean;
+  themeClasses?: ThemeClasses;
   onChangeTheme?: (mode: ThemeMode) => void;
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   initialTab?: PreferencesTabId;
@@ -136,6 +144,8 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   isOpen,
   onClose,
   theme,
+  isLight: propIsLight,
+  themeClasses: propThemeClasses,
   onChangeTheme,
   onShowToast,
   initialTab = 'layout',
@@ -196,8 +206,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
   if (!isOpen) return null;
 
-  const isLight = isLightTheme(theme);
-  const themeClasses = getThemeClasses(theme);
+  // ?? short-circuits: with the resolved props supplied, neither helper
+  // runs, so no window.matchMedia call happens on re-renders.
+  const isLight = propIsLight ?? isLightTheme(theme);
+  const themeClasses = propThemeClasses ?? getThemeClasses(theme);
   const anchorPalette = getAnchorColorPalette(preferences.anchorColorTheme, true, isLight);
 
   const sectionCardClass = `rounded-xl border p-3.5 space-y-3 ${themeClasses.cardBg} ${themeClasses.border}`;

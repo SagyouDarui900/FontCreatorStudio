@@ -1186,10 +1186,15 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
     });
 
     // H13: pre-faead31 opacities (minor 0.36, major 0.72) at the shared
-    // default gridOpacity of 30.
+    // default gridOpacity of 30. The minor opacity is now a CSS calc on
+    // the live zoom variable (see liveZoomCssVars.test.tsx) instead of an
+    // opacity attribute, so it tracks wheel/pinch gestures without a
+    // re-render; the major opacity is still a plain attribute.
     expect(DEFAULT_GRID_SIZE).toBe(50);
     expect(DEFAULT_GRID_OPACITY).toBe(30);
-    expect(gridPaths[0].getAttribute('opacity')).toBe('0.108');
+    expect(gridPaths[0].getAttribute('opacity')).toBeNull();
+    expect((gridPaths[0] as SVGPathElement).style.opacity).toContain('0.108');
+    expect((gridPaths[0] as SVGPathElement).style.opacity).toContain('var(--fcs-live-zoom, 1)');
     expect(gridPaths[1].getAttribute('opacity')).toBe('0.216');
 
     const minorD = gridPaths[0].getAttribute('d') || '';
@@ -1199,10 +1204,12 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
     expect(minorD).toContain('M372 0V1000');
     expect(minorD).toContain('M628 0V1000');
 
-    // When gridSize=10 and zoom drops to 0.2 (2px screen cells), minor grid fades out cleanly while major stays
-    act(() => {
-      setLiveViewport(0.2, { x: 0, y: 0 });
-    });
+    // When gridSize=10 and zoom drops to 0.2 (2px screen cells), the minor
+    // grid fades out cleanly while major stays. The minor path stays
+    // mounted now (no render gate); the fade calc evaluates to 0 at this
+    // zoom: (10 * 0.2 - 2.5) / 3.5 < 0, clamped to 0. The style itself does
+    // not depend on the current zoom value (the calc reads the live-zoom
+    // CSS variable), so no setLiveViewport call is needed here.
     act(() => {
       root.render(
         <svg>
@@ -1212,8 +1219,12 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
     });
 
     const lowZoomGridPaths = Array.from(container.querySelectorAll('path[data-grid-tier]'));
-    expect(lowZoomGridPaths.length).toBe(1);
-    expect(lowZoomGridPaths[0].getAttribute('data-grid-tier')).toBe('major');
+    expect(lowZoomGridPaths.length).toBe(2);
+    const lowZoomMinor = lowZoomGridPaths[0];
+    expect(lowZoomMinor.getAttribute('data-grid-tier')).toBe('minor');
+    expect((lowZoomMinor as SVGPathElement).style.opacity).toContain('var(--fcs-live-zoom, 1) * 10');
+    expect(Math.max(0, Math.min(1, (10 * 0.2 - 2.5) / 3.5))).toBe(0);
+    expect(lowZoomGridPaths[1].getAttribute('data-grid-tier')).toBe('major');
 
     act(() => {
       root.unmount();
@@ -1266,13 +1277,25 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
       );
       return textEl?.parentElement?.getAttribute('transform') || '';
     };
+    const findLabelStyle = (labelText: string) => {
+      const textEl = Array.from(container.querySelectorAll('text')).find((t) =>
+        (t.textContent || '').includes(labelText)
+      );
+      return (textEl as HTMLElement | undefined)?.style.cssText || '';
+    };
 
-    expect(findLabelTransform('Ascender')).toBe('translate(1000, 0) scale(2)');
-    expect(findLabelTransform('Baseline')).toBe('translate(0, 800) scale(2)');
-    expect(findLabelTransform('Center (500)')).toBe('translate(500, 1000) scale(2)');
-    expect(findLabelTransform('漢字枠 (85%)')).toBe('translate(75, 75) scale(2)');
-    expect(findLabelTransform('かな枠 (78%)')).toBe('translate(890, 110) scale(2)');
-    expect(findLabelTransform('X:500')).toBe('translate(500, 1000) scale(2)');
+    // Label anchors are fixed canvas translates; the live-zoom scale now
+    // lives in each label text's style (a calc on --fcs-live-inv-zoom)
+    // instead of a scale() on the parent group, so the layers track
+    // wheel/pinch gestures without re-rendering.
+    expect(findLabelTransform('Ascender')).toBe('translate(1000, 0)');
+    expect(findLabelTransform('Baseline')).toBe('translate(0, 800)');
+    expect(findLabelTransform('Center (500)')).toBe('translate(500, 1000)');
+    expect(findLabelTransform('漢字枠 (85%)')).toBe('translate(75, 75)');
+    expect(findLabelTransform('かな枠 (78%)')).toBe('translate(890, 110)');
+    expect(findLabelTransform('X:500')).toBe('translate(500, 1000)');
+    expect(findLabelStyle('Ascender')).toContain('var(--fcs-live-inv-zoom, 1)');
+    expect(findLabelStyle('漢字枠 (85%)')).toContain('var(--fcs-live-inv-zoom, 1)');
 
     act(() => {
       setLiveViewport(0.5, { x: 0, y: 0 });
@@ -1292,12 +1315,14 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
     });
     expect(zoomRenderCount).toBe(rendersBeforePan + 1);
 
-    expect(findLabelTransform('Ascender')).toBe('translate(1000, 0) scale(0.5)');
-    expect(findLabelTransform('Baseline')).toBe('translate(0, 800) scale(0.5)');
-    expect(findLabelTransform('Center (500)')).toBe('translate(500, 1000) scale(0.5)');
-    expect(findLabelTransform('漢字枠 (85%)')).toBe('translate(75, 75) scale(0.5)');
-    expect(findLabelTransform('かな枠 (78%)')).toBe('translate(890, 110) scale(0.5)');
-    expect(findLabelTransform('X:500')).toBe('translate(500, 1000) scale(0.5)');
+    // The anchors stay fixed translates and the text styles carry the zoom.
+    expect(findLabelTransform('Ascender')).toBe('translate(1000, 0)');
+    expect(findLabelTransform('Baseline')).toBe('translate(0, 800)');
+    expect(findLabelTransform('Center (500)')).toBe('translate(500, 1000)');
+    expect(findLabelTransform('漢字枠 (85%)')).toBe('translate(75, 75)');
+    expect(findLabelTransform('かな枠 (78%)')).toBe('translate(890, 110)');
+    expect(findLabelTransform('X:500')).toBe('translate(500, 1000)');
+    expect(findLabelStyle('Ascender')).toContain('var(--fcs-live-inv-zoom, 1)');
 
     // Japanese character hides Latin text clutter and suppressCenterLine deduplicates Center (500)
     act(() => {
@@ -1613,7 +1638,12 @@ describe('Selection, Transform, Node & ContextMenu remediation tests', () => {
     const hitPath = paths[1];
     expect(visualPath.getAttribute('pointer-events')).toBe('none');
     expect(hitPath.getAttribute('stroke')).toBe('transparent');
-    expect(Number(hitPath.getAttribute('stroke-width'))).toBeGreaterThanOrEqual(18);
+    // The hit stroke is max(20px, 22 / zoom) as a CSS calc on the live-zoom
+    // variable now, not a stroke-width attribute, so it tracks gestures
+    // without re-rendering. At zoom 1 it is 22px, never below 20px.
+    expect(hitPath.getAttribute('stroke-width')).toBeNull();
+    expect(hitPath.style.strokeWidth).toContain('max(20px,');
+    expect(hitPath.style.strokeWidth).toContain('var(--fcs-live-inv-zoom, 1)');
 
     // Right-click pointerdown must be ignored
     act(() => {

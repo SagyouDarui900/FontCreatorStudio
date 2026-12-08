@@ -1,7 +1,7 @@
 import React from 'react';
 import { PathContour, Point, ToolMode } from '../../types';
 import { contoursToSvgPath, insertNodeOnContourAtPoint } from '../../utils/path';
-import { useLiveViewportZoom } from './viewportStore';
+import { getLiveViewport, liveInvZoomCalc } from './viewportStore';
 
 export interface InteractiveContourHitLayerProps {
   contours: PathContour[];
@@ -47,10 +47,12 @@ export const InteractiveContourHitLayer: React.FC<InteractiveContourHitLayerProp
   isGlyphLocked = false,
 }) => {
   // Keep the hit stroke width a constant screen size during pinch/wheel
-  // zoom, like the other layers. Reading zoom from the store also means a
-  // zoom commit no longer re-renders this layer via a changed prop.
-  const liveZoom = useLiveViewportZoom();
-  const zoom = liveZoom && liveZoom > 0 ? liveZoom : 1;
+  // zoom with the --fcs-live-inv-zoom CSS variable (written directly to
+  // the <svg> by useLiveZoomCssVars) instead of subscribing through
+  // useLiveViewportZoom. This layer maps over every contour on each render,
+  // so removing the per-frame re-render during zoom is the largest single
+  // saving in the gesture path. The node-insert threshold below reads the
+  // zoom from the store at event time instead.
   return (
     <>
       {contours.map((contour) => {
@@ -63,7 +65,7 @@ export const InteractiveContourHitLayer: React.FC<InteractiveContourHitLayerProp
                 d={pathD}
                 fill="none"
                 stroke={selectionColor}
-                strokeWidth={Math.max(2, 2.5 / zoom)}
+                style={{ strokeWidth: `max(2px, ${liveInvZoomCalc(2.5)})` }}
                 strokeDasharray="6 4"
                 pointerEvents="none"
               />
@@ -72,7 +74,7 @@ export const InteractiveContourHitLayer: React.FC<InteractiveContourHitLayerProp
               d={pathD}
               fill="transparent"
               stroke="transparent"
-              strokeWidth={Math.max(20, 22 / zoom)}
+              style={{ strokeWidth: `max(20px, ${liveInvZoomCalc(22)})` }}
               className={toolMode === 'select' || toolMode === 'node' ? 'cursor-pointer' : 'pointer-events-none'}
               pointerEvents={toolMode === 'select' ? 'stroke fill' : toolMode === 'node' ? 'stroke' : 'none'}
               onPointerDown={(e) => {
@@ -92,7 +94,12 @@ export const InteractiveContourHitLayer: React.FC<InteractiveContourHitLayerProp
                   const clickPos = screenToCanvas(e.clientX, e.clientY);
                   const liveContours = contoursRef?.current || contours;
                   const liveContour = liveContours.find((c) => c.id === contour.id) || contour;
-                  const insertResult = insertNodeOnContourAtPoint(liveContour, clickPos, 16 / zoom);
+                  const eventZoom = getLiveViewport()?.zoom ?? 1;
+                  const insertResult = insertNodeOnContourAtPoint(
+                    liveContour,
+                    clickPos,
+                    16 / (eventZoom > 0 ? eventZoom : 1)
+                  );
                   if (insertResult) {
                     const newContours = liveContours.map((c) => (c.id === contour.id ? insertResult.updatedContour : c));
                     onCommitHistory?.();

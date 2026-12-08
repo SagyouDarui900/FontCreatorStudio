@@ -15,10 +15,6 @@ import {
   SnapGuideLine,
   ToolMode,
 } from '../types';
-import {
-  isLightTheme,
-  getThemeClasses,
-} from '../utils/theme';
 import { useBrushDrawing } from '../hooks/useBrushDrawing';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
 
@@ -124,6 +120,13 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   onCommitHistory,
   onDiscardLastHistory,
   theme,
+  // isLight / themeClasses are resolved values from useTheme, threaded
+  // through AppMain (see glyphCanvasTypes.ts): deriving them here from
+  // the raw theme ran window.matchMedia on every render while the theme
+  // was 'system'. resolvedTheme is not destructured here; the memo
+  // comparator below reads it from props.
+  isLight,
+  themeClasses,
   onSelectPrevGlyph,
   onSelectNextGlyph,
   onSelectPrevUncompletedGlyph,
@@ -171,8 +174,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
 
   const contoursRef = useRef<PathContour[]>(contours);
 
-  const isLight = isLightTheme(theme);
-  const themeClasses = getThemeClasses(theme);
+  // isLight / themeClasses come from props (resolvedTheme via AppMain);
+  // see the prop comment in glyphCanvasTypes.ts.
   const selectionColor = themeClasses.selectionStroke || '#10b981';
 
   const { preferences } = useUserPreferences();
@@ -1928,6 +1931,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
       {/* External Docked CAD Status Bar (never overlaps SVG stage) */}
       <CanvasStatusBar
         theme={theme}
+        themeClasses={themeClasses}
         isLight={isLight}
         toolMode={toolMode}
         onSetToolMode={onSetToolMode}
@@ -1997,6 +2001,12 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   if (prev.pressureSensitivity !== next.pressureSensitivity) return false;
   if (prev.smoothingIntensity !== next.smoothingIntensity) return false;
   if (prev.theme !== next.theme) return false;
+  // The raw theme stays 'system' when the OS flips light/dark, so the
+  // resolved values must be compared too, or an OS theme change would
+  // not re-render the canvas.
+  if (prev.resolvedTheme !== next.resolvedTheme) return false;
+  if (prev.isLight !== next.isLight) return false;
+  if (prev.themeClasses !== next.themeClasses) return false;
   if (prev.activeChar !== next.activeChar) return false;
   if (prev.showGridDrawer !== next.showGridDrawer) return false;
   if (prev.showMetricsDrawer !== next.showMetricsDrawer) return false;

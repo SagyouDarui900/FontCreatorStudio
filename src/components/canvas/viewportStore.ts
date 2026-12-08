@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
+import type { RefObject } from 'react';
 import type { Point } from '../../types';
 
 export interface LiveViewportState {
@@ -126,6 +127,62 @@ function subscribeZoom(listener: () => void): () => void {
 
 export function subscribeLiveZoom(listener: () => void): () => void {
   return subscribeZoom(listener);
+}
+
+/**
+ * Live zoom as CSS variables, written directly to the DOM.
+ *
+ * Layers that only need a constant screen size (stroke widths, dash
+ * lengths, label sizes and offsets, handle radii) read these variables
+ * with `calc()` instead of subscribing through `useLiveViewportZoom`, so
+ * wheel/pinch gestures track the live zoom with zero React re-renders.
+ * This mirrors the `--bezier-node-scale` mechanism in
+ * BezierNodeControlsLayer. The variable is updated from the non-React
+ * zoom subscription, so it follows gestures; the 0.2% notification
+ * threshold already throttles the writes, and a stale value is off by
+ * less than 0.2% (the same tolerance the store documents for the
+ * subscribers). The fallback `1` in the `calc()` expressions means
+ * "zoom 1" when the variable has not been written yet (first paint).
+ */
+export const LIVE_INV_ZOOM_CSS_VAR = '--fcs-live-inv-zoom';
+export const LIVE_ZOOM_CSS_VAR = '--fcs-live-zoom';
+
+/** `calc(var(--fcs-live-inv-zoom, 1) * Npx)`: N screen px at any zoom. */
+export function liveInvZoomCalc(px: number): string {
+  return `calc(var(${LIVE_INV_ZOOM_CSS_VAR}, 1) * ${px}px)`;
+}
+
+/** Dash lengths that stay constant on screen, e.g. `liveDashCalc(6, 4)`. */
+export function liveDashCalc(...lengths: number[]): string {
+  return lengths.map((n) => liveInvZoomCalc(n)).join(' ');
+}
+
+/**
+ * Keeps the live-zoom CSS variables in sync on the given element.
+ * The element is normally the canvas `<svg>` in CanvasSvgStage, so the
+ * variables inherit to every layer inside it. The initial value is also
+ * set inline from the render (see CanvasSvgStage) so the first paint
+ * already has the right value; this effect only keeps it live afterwards.
+ */
+export function useLiveZoomCssVars(targetRef: RefObject<SVGSVGElement | null>): void {
+  useEffect(() => {
+    const sync = () => {
+      const el = targetRef.current;
+      if (!el) return;
+      const z = getLiveViewport()?.zoom ?? INITIAL_LIVE_ZOOM;
+      const safeZ = z > 0 && Number.isFinite(z) ? z : 1;
+      const inv = String(1 / safeZ);
+      const fwd = String(safeZ);
+      if (el.style.getPropertyValue(LIVE_INV_ZOOM_CSS_VAR) !== inv) {
+        el.style.setProperty(LIVE_INV_ZOOM_CSS_VAR, inv);
+      }
+      if (el.style.getPropertyValue(LIVE_ZOOM_CSS_VAR) !== fwd) {
+        el.style.setProperty(LIVE_ZOOM_CSS_VAR, fwd);
+      }
+    };
+    sync();
+    return subscribeLiveZoom(sync);
+  }, [targetRef]);
 }
 
 export function useLiveViewport(): LiveViewportState {

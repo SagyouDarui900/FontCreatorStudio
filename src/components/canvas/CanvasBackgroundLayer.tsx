@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { ThemeMode } from '../../utils/theme';
 import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
 import { gridGuideOpacityScale } from '../../utils/gridGuideHelpers';
-import { useLiveViewportZoom } from './viewportStore';
+import { LIVE_ZOOM_CSS_VAR } from './viewportStore';
 import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 
 interface CanvasBackgroundLayerProps {
@@ -17,13 +17,22 @@ interface CanvasBackgroundLayerProps {
 export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React.memo(
   ({ isLight, theme = 'light', showGrid, gridSize, gridOpacity = DEFAULT_GRID_OPACITY, unitsPerEm = 1000 }) => {
     const { preferences } = useUserPreferences();
-    // L4/M6: use the live pinch zoom so the minor-line fade tracks the
-    // gesture instead of snapping when the pointer is released.
-    const liveZoom = useLiveViewportZoom();
-    const z = liveZoom && liveZoom > 0 ? liveZoom : 1;
     const size = Math.max(5, gridSize || DEFAULT_GRID_SIZE);
     const upm = unitsPerEm || 1000;
     const opacityFactor = gridGuideOpacityScale(gridOpacity);
+    // Fade minor subdivisions cleanly only when cells become < 6 screen px
+    // wide to prevent moiré. The fade is a CSS calc on the live-zoom
+    // variable (written directly to the <svg> by useLiveZoomCssVars), so
+    // this layer tracks wheel/pinch gestures without re-rendering: it used
+    // to subscribe through useLiveViewportZoom for this one opacity value.
+    // fade = clamp((size * zoom - 2.5) / 3.5, 0, 1); the division is
+    // written as a multiplication by 1/3.5 because calc() division needs
+    // newer browsers than multiplication does. The old `minorZoomFade >
+    // 0.02` render gate is gone: the path now stays mounted and the calc
+    // fades it to 0 instead, which is visually identical.
+    const minorZoomFadeStyle = {
+      opacity: `calc(${opacityFactor * 0.36} * clamp(0, (var(${LIVE_ZOOM_CSS_VAR}, 1) * ${size} - 2.5) * 0.2857142857, 1))`,
+    } as React.CSSProperties;
 
     // Direct crisp vector grid lines centered on upm / 2 (no SVG <pattern> tile clipping or zoom jitter)
     const { minorPath, majorPath } = useMemo(() => {
@@ -49,10 +58,6 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
         majorPath: majorSegs.join(''),
       };
     }, [showGrid, size, upm]);
-
-    // Fade minor subdivisions cleanly only when cells become < 6 screen px wide to prevent moiré
-    const cellScreenPx = size * z;
-    const minorZoomFade = cellScreenPx >= 6 ? 1 : Math.max(0, (cellScreenPx - 2.5) / 3.5);
 
     const customGridColor = preferences.canvasGridColor?.trim();
     const customBgColor = preferences.canvasBgColor?.trim();
@@ -157,7 +162,7 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
         {/* Crisp Grid Overlay (minor + major hierarchy, constant 1px screen stroke) */}
         {showGrid && (
           <g>
-            {minorPath && minorZoomFade > 0.02 && (
+            {minorPath && (
               <path
                 data-grid-tier="minor"
                 d={minorPath}
@@ -165,7 +170,7 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
                 stroke={minorStroke}
                 strokeWidth={1}
                 vectorEffect="non-scaling-stroke"
-                opacity={opacityFactor * 0.36 * minorZoomFade}
+                style={minorZoomFadeStyle}
               />
             )}
             {majorPath && (

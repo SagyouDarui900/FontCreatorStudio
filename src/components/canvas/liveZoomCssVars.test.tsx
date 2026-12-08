@@ -1,0 +1,308 @@
+// @vitest-environment jsdom
+import React, { Profiler } from 'react';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  clearLiveViewport,
+  setLiveViewport,
+  useLiveViewportZoom,
+  useLiveZoomCssVars,
+  LIVE_INV_ZOOM_CSS_VAR,
+  LIVE_ZOOM_CSS_VAR,
+} from './viewportStore';
+import { CanvasBackgroundLayer } from './CanvasBackgroundLayer';
+import { JapaneseGuidesLayer } from './JapaneseGuidesLayer';
+import { MetricsGuidesLayer } from './MetricsGuidesLayer';
+import { RulerMeasurementLayer } from './RulerMeasurementLayer';
+import { InteractiveContourHitLayer } from './InteractiveContourHitLayer';
+import { TraceReferenceLayer } from './TraceReferenceLayer';
+import type { PathContour } from '../../types';
+
+const LIVE_INV_ZOOM = 'var(--fcs-live-inv-zoom, 1)';
+const LIVE_ZOOM = 'var(--fcs-live-zoom, 1)';
+
+// A control subscriber outside the Profiler proves the zoom notification
+// actually fired; the Profiler around the layer proves the layer itself
+// did not re-render for it.
+function renderLayerWithProfiler(children: React.ReactNode) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  let layerUpdates = 0;
+  let controlRenders = 0;
+  const Control = () => {
+    controlRenders++;
+    useLiveViewportZoom();
+    return null;
+  };
+  act(() => {
+    root.render(
+      <svg>
+        <Control />
+        <Profiler
+          id="layer"
+          onRender={(_id, phase) => {
+            if (phase === 'update') layerUpdates++;
+          }}
+        >
+          {children}
+        </Profiler>
+      </svg>
+    );
+  });
+  return {
+    container,
+    root,
+    getLayerUpdates: () => layerUpdates,
+    getControlRenders: () => controlRenders,
+    cleanup: () => {
+      act(() => {
+        root.unmount();
+      });
+      clearLiveViewport();
+      container.remove();
+    },
+  };
+}
+
+describe('live-zoom CSS variables (perf: zoom gesture re-renders)', () => {
+  it('useLiveZoomCssVars writes --fcs-live-zoom/--fcs-live-inv-zoom to the svg and updates them on zoom change', () => {
+    clearLiveViewport();
+    setLiveViewport(1, { x: 0, y: 0 });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const svgRef = React.createRef<SVGSVGElement>();
+    const Probe = () => {
+      useLiveZoomCssVars(svgRef);
+      return null;
+    };
+    act(() => {
+      root.render(
+        <svg ref={svgRef}>
+          <Probe />
+        </svg>
+      );
+    });
+    const svg = svgRef.current as unknown as SVGSVGElement;
+    expect(svg.style.getPropertyValue(LIVE_ZOOM_CSS_VAR)).toBe('1');
+    expect(svg.style.getPropertyValue(LIVE_INV_ZOOM_CSS_VAR)).toBe('1');
+    act(() => {
+      setLiveViewport(2, { x: 0, y: 0 });
+    });
+    expect(svg.style.getPropertyValue(LIVE_ZOOM_CSS_VAR)).toBe('2');
+    expect(svg.style.getPropertyValue(LIVE_INV_ZOOM_CSS_VAR)).toBe('0.5');
+    act(() => {
+      setLiveViewport(0.25, { x: 0, y: 0 });
+    });
+    expect(svg.style.getPropertyValue(LIVE_ZOOM_CSS_VAR)).toBe('0.25');
+    expect(svg.style.getPropertyValue(LIVE_INV_ZOOM_CSS_VAR)).toBe('4');
+    act(() => {
+      root.unmount();
+    });
+    clearLiveViewport();
+    container.remove();
+  });
+
+  it('CanvasBackgroundLayer fades minor lines with a --fcs-live-zoom calc and does not re-render on zoom change', () => {
+    clearLiveViewport();
+    setLiveViewport(1, { x: 0, y: 0 });
+    const t = renderLayerWithProfiler(
+      <CanvasBackgroundLayer isLight={true} showGrid={true} gridSize={10} unitsPerEm={1000} />
+    );
+    const minor = t.container.querySelector('path[data-grid-tier="minor"]') as SVGPathElement;
+    expect(minor).not.toBeNull();
+    // The fade is a CSS calc on the live zoom, not a React-computed opacity.
+    expect(minor.style.opacity).toContain(LIVE_ZOOM);
+    expect(minor.style.opacity).toContain('clamp(0,');
+    expect(minor.getAttribute('opacity')).toBeNull();
+    // At gridSize 10 the fade reaches 0 when zoom <= 0.25 (2.5px cells):
+    // (10 * 0.25 - 2.5) = 0, so the calc evaluates to 0.108 * 0 = 0.
+    const fadeAt = (zoom: number) =>
+      Math.max(0, Math.min(1, (10 * zoom - 2.5) / 3.5));
+    expect(fadeAt(1)).toBe(1);
+    expect(fadeAt(0.25)).toBe(0);
+
+    const controlBefore = t.getControlRenders();
+    act(() => {
+      setLiveViewport(2, { x: 0, y: 0 });
+    });
+    expect(t.getControlRenders()).toBeGreaterThan(controlBefore);
+    expect(t.getLayerUpdates()).toBe(0);
+    t.cleanup();
+  });
+
+  it('JapaneseGuidesLayer labels and center dots use the live-zoom variable and do not re-render on zoom change', () => {
+    clearLiveViewport();
+    setLiveViewport(0.5, { x: 0, y: 0 });
+    const t = renderLayerWithProfiler(
+      <JapaneseGuidesLayer
+        guideType="cross"
+        verticalGuide="center"
+        showBodyFrame={true}
+        showKanaFrame={true}
+        isLight={true}
+        unitsPerEm={1000}
+      />
+    );
+    // Center dots are centered scale groups, not zoom-divided radii.
+    const scaleGroups = Array.from(t.container.querySelectorAll('g.fcs-live-scale'));
+    expect(scaleGroups.length).toBeGreaterThanOrEqual(1);
+    // Labels keep their screen offset/size through calc() on the variable.
+    const texts = Array.from(t.container.querySelectorAll('text'));
+    const centerLabel = texts.find((el) => (el.textContent || '').includes('X:500'));
+    expect(centerLabel).toBeDefined();
+    expect(centerLabel!.style.transform).toContain(LIVE_INV_ZOOM);
+    expect(centerLabel!.style.fontSize).toContain(LIVE_INV_ZOOM);
+    // The label anchor group keeps the fixed canvas translate only.
+    expect(centerLabel!.parentElement?.getAttribute('transform')).toBe('translate(500, 1000)');
+
+    const controlBefore = t.getControlRenders();
+    act(() => {
+      setLiveViewport(2, { x: 0, y: 0 });
+    });
+    expect(t.getControlRenders()).toBeGreaterThan(controlBefore);
+    expect(t.getLayerUpdates()).toBe(0);
+    t.cleanup();
+  });
+
+  it('MetricsGuidesLayer labels and baseline arrow use the live-zoom variable and do not re-render on zoom change', () => {
+    clearLiveViewport();
+    setLiveViewport(0.5, { x: 0, y: 0 });
+    const t = renderLayerWithProfiler(
+      <MetricsGuidesLayer showMetrics={true} lsb={50} advanceWidth={1000} unitsPerEm={1000} />
+    );
+    const texts = Array.from(t.container.querySelectorAll('text'));
+    const ascender = texts.find((el) => (el.textContent || '').includes('Ascender'));
+    expect(ascender).toBeDefined();
+    expect(ascender!.style.transform).toContain(LIVE_INV_ZOOM);
+    expect(ascender!.style.fontSize).toContain(LIVE_INV_ZOOM);
+    expect(ascender!.parentElement?.getAttribute('transform')).toBe('translate(1000, 0)');
+    const arrow = t.container.querySelector('polygon') as SVGPolygonElement;
+    expect(arrow).not.toBeNull();
+    expect(arrow.style.transform).toContain(`scale(${LIVE_INV_ZOOM})`);
+
+    const controlBefore = t.getControlRenders();
+    act(() => {
+      setLiveViewport(2, { x: 0, y: 0 });
+    });
+    expect(t.getControlRenders()).toBeGreaterThan(controlBefore);
+    expect(t.getLayerUpdates()).toBe(0);
+    t.cleanup();
+  });
+
+  it('RulerMeasurementLayer keeps screen-constant strokes/labels with the live-zoom variable and does not re-render on zoom change', () => {
+    clearLiveViewport();
+    setLiveViewport(1, { x: 0, y: 0 });
+    const t = renderLayerWithProfiler(
+      <RulerMeasurementLayer rulerMeasurement={{ start: { x: 0, y: 0 }, end: { x: 100, y: 0 } }} />
+    );
+    const texts = Array.from(t.container.querySelectorAll('text'));
+    const readout = texts.find((el) => (el.textContent || '').includes('100 unit 0°'));
+    expect(readout).toBeDefined();
+    // The readout text keeps the fixed 9.5 font size as an attribute; the
+    // .fcs-live-scale group around it does the zoom compensation.
+    expect(readout!.getAttribute('font-size')).toBe('9.5');
+    // The readout badge scales about its own center via .fcs-live-scale.
+    expect(readout!.closest('g.fcs-live-scale')).not.toBeNull();
+    const deltaX = texts.find((el) => (el.textContent || '').includes('ΔX'));
+    expect(deltaX).toBeDefined();
+    expect(deltaX!.style.transform).toContain(LIVE_INV_ZOOM);
+    expect(deltaX!.style.fontSize).toContain(LIVE_INV_ZOOM);
+
+    const controlBefore = t.getControlRenders();
+    act(() => {
+      setLiveViewport(2, { x: 0, y: 0 });
+    });
+    expect(t.getControlRenders()).toBeGreaterThan(controlBefore);
+    expect(t.getLayerUpdates()).toBe(0);
+    t.cleanup();
+  });
+
+  it('InteractiveContourHitLayer keeps the wide hit stroke in a CSS max() and does not re-render on zoom change', () => {
+    clearLiveViewport();
+    setLiveViewport(1, { x: 0, y: 0 });
+    const contour: PathContour = {
+      id: 'c1',
+      closed: true,
+      nodes: [
+        { id: 'n1', x: 100, y: 100, type: 'corner', handleIn: null, handleOut: null },
+        { id: 'n2', x: 300, y: 100, type: 'corner', handleIn: null, handleOut: null },
+        { id: 'n3', x: 300, y: 300, type: 'corner', handleIn: null, handleOut: null },
+      ],
+    };
+    const svgMap = new Map([['c1', 'M 100 100 L 300 100 L 300 300 Z']]);
+    const t = renderLayerWithProfiler(
+      <InteractiveContourHitLayer
+        contours={[contour]}
+        selectedContourIds={['c1']}
+        contourSvgMap={svgMap}
+        selectionColor="#10b981"
+        toolMode="node"
+        screenToCanvas={(x, y) => ({ x, y })}
+        onChangeContours={vi.fn()}
+        setSelectedContourId={vi.fn()}
+        setSelectedContourIds={vi.fn()}
+        setSelectedNodeId={vi.fn()}
+        setSelectedHandleType={vi.fn()}
+        nodeDragSessionRef={{ current: null }}
+        showCanvasToast={vi.fn()}
+        handleTransformPointerDown={vi.fn()}
+      />
+    );
+    const paths = Array.from(t.container.querySelectorAll('path'));
+    expect(paths.length).toBe(2);
+    const hitPath = paths[1];
+    expect(hitPath.getAttribute('stroke')).toBe('transparent');
+    // max(20px, 22 / zoom) as CSS; at zoom 1 this is 22px, never below 20px.
+    expect(hitPath.style.strokeWidth).toContain('max(20px,');
+    expect(hitPath.style.strokeWidth).toContain(LIVE_INV_ZOOM);
+    expect(hitPath.getAttribute('stroke-width')).toBeNull();
+
+    const controlBefore = t.getControlRenders();
+    act(() => {
+      setLiveViewport(2, { x: 0, y: 0 });
+    });
+    expect(t.getControlRenders()).toBeGreaterThan(controlBefore);
+    expect(t.getLayerUpdates()).toBe(0);
+    t.cleanup();
+  });
+
+  it('TraceReferenceLayer handles use .fcs-live-scale groups and do not re-render on zoom change', () => {
+    clearLiveViewport();
+    setLiveViewport(1, { x: 0, y: 0 });
+    const t = renderLayerWithProfiler(
+      <TraceReferenceLayer
+        traceSettings={{
+          enabled: true,
+          type: 'char',
+          text: 'あ',
+          fontFamily: 'sans-serif',
+          fontSize: 800,
+          opacity: 1,
+          scale: 1,
+          offsetX: 0,
+          offsetY: 0,
+        }}
+        isLight={true}
+        activeChar="あ"
+        toolMode="trace_adjust"
+        unitsPerEm={1000}
+      />
+    );
+    const handles = Array.from(t.container.querySelectorAll('g[data-trace-handle]'));
+    expect(handles.length).toBe(4);
+    handles.forEach((handle) => {
+      expect(handle.querySelector('g.fcs-live-scale rect')).not.toBeNull();
+    });
+
+    const controlBefore = t.getControlRenders();
+    act(() => {
+      setLiveViewport(2, { x: 0, y: 0 });
+    });
+    expect(t.getControlRenders()).toBeGreaterThan(controlBefore);
+    expect(t.getLayerUpdates()).toBe(0);
+    t.cleanup();
+  });
+});

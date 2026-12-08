@@ -25,7 +25,7 @@ import { MetricsPanel } from './components/MetricsPanel';
 import { RadicalsDrawer } from './components/RadicalsDrawer';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { Toast, ToastMessage, ToastAction } from './components/Toast';
-import { ThemeMode, isLightTheme, getThemeClasses, THEME_PRESETS, getThemePreset } from './utils/theme';
+import { ResolvedThemeMode, ThemeMode, isLightTheme, getThemeClasses, THEME_PRESETS, getThemePreset } from './utils/theme';
 import { useToolState } from './hooks/useToolState';
 import { useTheme } from './hooks/useTheme';
 import { useProjectStorage } from './hooks/useProjectStorage';
@@ -153,6 +153,7 @@ function loadPersistedToolbarPosition(): ToolbarPosition {
 
 interface AppMainProps {
   theme: ThemeMode;
+  resolvedTheme: ResolvedThemeMode;
   themeClasses: ThemeClasses;
   isLight: boolean;
   changeTheme: (mode: ThemeMode) => void;
@@ -164,6 +165,7 @@ interface AppMainProps {
 
 function AppMain({
   theme,
+  resolvedTheme,
   themeClasses,
   isLight,
   changeTheme,
@@ -1006,6 +1008,9 @@ function AppMain({
               onChangeCustomGuidelines={setCustomGuidelines}
               overlaySettings={overlaySettings}
               theme={theme}
+              resolvedTheme={resolvedTheme}
+              isLight={isLight}
+              themeClasses={themeClasses}
               project={project}
               onSelectPrevGlyph={handleSelectPrevGlyph}
               onSelectNextGlyph={handleSelectNextGlyph}
@@ -1309,7 +1314,7 @@ function AppContent() {
   }, []);
 
   // Theme Mode
-  const { theme, changeTheme, isLight, themeClasses } = useTheme({
+  const { theme, resolvedTheme, changeTheme, isLight, themeClasses } = useTheme({
     onSaveError: () => showToast('テーマ設定の保存に失敗しました', 'error'),
   });
 
@@ -1352,6 +1357,7 @@ function AppContent() {
     >
       <AppMain
         theme={theme}
+        resolvedTheme={resolvedTheme}
         themeClasses={themeClasses}
         isLight={isLight}
         changeTheme={changeTheme}

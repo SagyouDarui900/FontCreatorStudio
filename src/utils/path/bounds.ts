@@ -5,21 +5,21 @@ import {
 } from "../../types";
 import { contoursToSvgPath } from "./svg";
 
+function evalCubicAt(p0: number, p1: number, p2: number, p3: number, t: number): number {
+  const mt = 1 - t;
+  return mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3;
+}
+
 function getCubicExtremaValues(p0: number, p1: number, p2: number, p3: number): number[] {
   const results: number[] = [];
   const a = -p0 + 3 * p1 - 3 * p2 + p3;
   const b = 2 * (p0 - 2 * p1 + p2);
   const c = p1 - p0;
 
-  const evalCubic = (t: number) => {
-    const mt = 1 - t;
-    return mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3;
-  };
-
   if (Math.abs(a) < 1e-9) {
     if (Math.abs(b) > 1e-9) {
       const t = -c / b;
-      if (t > 0 && t < 1) results.push(evalCubic(t));
+      if (t > 0 && t < 1) results.push(evalCubicAt(p0, p1, p2, p3, t));
     }
     return results;
   }
@@ -30,8 +30,8 @@ function getCubicExtremaValues(p0: number, p1: number, p2: number, p3: number): 
   const sqrtDisc = Math.sqrt(discriminant);
   const t1 = (-b + sqrtDisc) / (2 * a);
   const t2 = (-b - sqrtDisc) / (2 * a);
-  if (t1 > 0 && t1 < 1) results.push(evalCubic(t1));
-  if (t2 > 0 && t2 < 1 && Math.abs(t2 - t1) > 1e-9) results.push(evalCubic(t2));
+  if (t1 > 0 && t1 < 1) results.push(evalCubicAt(p0, p1, p2, p3, t1));
+  if (t2 > 0 && t2 < 1 && Math.abs(t2 - t1) > 1e-9) results.push(evalCubicAt(p0, p1, p2, p3, t2));
   return results;
 }
 
@@ -266,11 +266,14 @@ export function distToSegment(pt: Point, p1: Point, p2: Point): number {
   return Math.hypot(pt.x - projX, pt.y - projY);
 }
 
+function ccw(a: Point, b: Point, c: Point): boolean {
+  return (c.y - a.y) * (b.x - a.x) > (b.y - a.y) * (c.x - a.x);
+}
+
 /**
  * Check if two line segments (p1-p2 and q1-q2) intersect
  */
 function doSegmentsIntersect(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
-  const ccw = (a: Point, b: Point, c: Point) => (c.y - a.y) * (b.x - a.x) > (b.y - a.y) * (c.x - a.x);
   return (
     ccw(p1, q1, q2) !== ccw(p2, q1, q2) &&
     ccw(p1, p2, q1) !== ccw(p1, p2, q2)
@@ -609,7 +612,19 @@ export function groupContoursWithHoles(contours: PathContour[]): PathContour[][]
     bboxes[i] = getContoursBoundingBox([c]);
     absAreas[i] = Math.abs(getContourSignedArea(c));
     sampledPolys[i] = c.nodes && c.nodes.length > 0 ? sampleContourPoints(c, 8) : [];
-    hitPolys[i] = getContourPolygon(c, 8);
+    // getContourPolygon(c, 8) returns sampleContourPoints(c, 8) for curved
+    // contours, i.e. exactly the array computed above: reuse it instead of
+    // sampling the same curves a second time. Straight contours keep their
+    // node-only polygon (cheaper for doPolygonsCross).
+    const hasCurves = c.nodes
+      ? c.nodes.some((nd) => nd.handleIn != null || nd.handleOut != null)
+      : false;
+    hitPolys[i] =
+      hasCurves && c.nodes.length >= 3
+        ? sampledPolys[i]
+        : c.nodes && c.nodes.length >= 3
+          ? c.nodes
+          : [];
   }
 
   // Identify which contours are holes contained inside another contour

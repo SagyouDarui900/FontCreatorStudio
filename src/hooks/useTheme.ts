@@ -87,11 +87,15 @@ export function useTheme(options?: UseThemeOptions) {
   const resolvedMode = resolveThemeMode(theme, systemDark);
   const isLight = isLightTheme(resolvedMode);
   const themeClasses = getThemeClasses(resolvedMode);
-  const currentPreset = getThemePreset(theme);
+  // Pass the already-known systemDark value instead of the raw theme, so
+  // resolving the 'system' preset does not call window.matchMedia again
+  // on every render. The returned preset keeps id 'system': only its
+  // base / previewBg come from the resolved mode.
+  const currentPreset = getThemePreset(theme, systemDark);
 
   const toggleTheme = useCallback(() => {
-    setTheme((prev) => (isLightTheme(resolveThemeMode(prev)) ? 'dark' : 'light'));
-  }, []);
+    setTheme((prev) => (isLightTheme(resolveThemeMode(prev, systemDark)) ? 'dark' : 'light'));
+  }, [systemDark]);
 
   return {
     theme,

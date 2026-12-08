@@ -3,7 +3,7 @@ import { TraceSettings, ToolMode } from '../../types';
 import { computeTraceCharMetrics } from './traceCharMetrics';
 import { TRACE_DEFAULT_OPACITY } from './traceOptions';
 import { resolveBaselineY } from '../../utils/font/constants';
-import { useLiveViewportZoom } from './viewportStore';
+import { liveInvZoomCalc } from './viewportStore';
 
 // Corner handles only. All four corners scale from the center by the
 // pointer distance ratio, so no edge (n/s/e/w) handle exists.
@@ -40,9 +40,11 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
     onDoubleClickReset,
     onTraceImageError,
   }) => {
-    // L4: use the live pinch zoom so the adjust-handle sizes track the gesture.
-    const liveZoom = useLiveViewportZoom();
-    const z = liveZoom && liveZoom > 0 ? liveZoom : 1;
+    // Live-zoom sizing is done with the --fcs-live-inv-zoom CSS variable
+    // (written directly to the <svg> by useLiveZoomCssVars) instead of
+    // subscribing through useLiveViewportZoom, so this layer tracks
+    // wheel/pinch gestures without re-rendering. It only renders while a
+    // trace image or character underdrawing is enabled.
     const upm = unitsPerEm || 1000;
     const half = upm / 2;
     const baselineY = resolveBaselineY(ascender, upm);
@@ -270,7 +272,7 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                         y={half}
                         textAnchor="middle"
                         dominantBaseline="central"
-                        fontSize={28 / z}
+                        style={{ fontSize: liveInvZoomCalc(28) }}
                         fill="#e11d48"
                         fontFamily="sans-serif"
                         className="pointer-events-none select-none"
@@ -324,24 +326,26 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
           {isAdjustMode && (
             <g className="trace-adjust-handles pointer-events-auto select-none">
               {/* Center Cross Indicator */}
-              <line
-                x1={half - 15 / z}
-                y1={half}
-                x2={half + 15 / z}
-                y2={half}
-                stroke={handleStroke}
-                strokeWidth={1.5}
-                vectorEffect="non-scaling-stroke"
-              />
-              <line
-                x1={half}
-                y1={half - 15 / z}
-                x2={half}
-                y2={half + 15 / z}
-                stroke={handleStroke}
-                strokeWidth={1.5}
-                vectorEffect="non-scaling-stroke"
-              />
+              <g className="fcs-live-scale">
+                <line
+                  x1={half - 15}
+                  y1={half}
+                  x2={half + 15}
+                  y2={half}
+                  stroke={handleStroke}
+                  strokeWidth={1.5}
+                  vectorEffect="non-scaling-stroke"
+                />
+                <line
+                  x1={half}
+                  y1={half - 15}
+                  x2={half}
+                  y2={half + 15}
+                  stroke={handleStroke}
+                  strokeWidth={1.5}
+                  vectorEffect="non-scaling-stroke"
+                />
+              </g>
 
               {/* Corner Resize Handles rotated to match frame */}
               <g transform={rotateTransform}>
@@ -352,18 +356,20 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                   className={nwSeCursor}
                   onPointerDown={(e) => onPointerDownResize?.(e, 'nw')}
                 >
-                  <rect
-                    x={-9 / z}
-                    y={-9 / z}
-                    width={18 / z}
-                    height={18 / z}
-                    fill={isLight ? '#ffffff' : '#0f172a'}
-                    stroke={handleStroke}
-                    strokeWidth={2.5}
-                    vectorEffect="non-scaling-stroke"
-                    rx={3 / z}
-                    className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
-                  />
+                  <g className="fcs-live-scale">
+                    <rect
+                      x={-9}
+                      y={-9}
+                      width={18}
+                      height={18}
+                      fill={isLight ? '#ffffff' : '#0f172a'}
+                      stroke={handleStroke}
+                      strokeWidth={2.5}
+                      vectorEffect="non-scaling-stroke"
+                      rx={3}
+                      className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
+                    />
+                  </g>
                 </g>
 
                 {/* Top-Right (NE) */}
@@ -373,18 +379,20 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                   className={neSwCursor}
                   onPointerDown={(e) => onPointerDownResize?.(e, 'ne')}
                 >
-                  <rect
-                    x={-9 / z}
-                    y={-9 / z}
-                    width={18 / z}
-                    height={18 / z}
-                    fill={isLight ? '#ffffff' : '#0f172a'}
-                    stroke={handleStroke}
-                    strokeWidth={2.5}
-                    vectorEffect="non-scaling-stroke"
-                    rx={3 / z}
-                    className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
-                  />
+                  <g className="fcs-live-scale">
+                    <rect
+                      x={-9}
+                      y={-9}
+                      width={18}
+                      height={18}
+                      fill={isLight ? '#ffffff' : '#0f172a'}
+                      stroke={handleStroke}
+                      strokeWidth={2.5}
+                      vectorEffect="non-scaling-stroke"
+                      rx={3}
+                      className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
+                    />
+                  </g>
                 </g>
 
                 {/* Bottom-Right (SE) */}
@@ -394,18 +402,20 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                   className={nwSeCursor}
                   onPointerDown={(e) => onPointerDownResize?.(e, 'se')}
                 >
-                  <rect
-                    x={-9 / z}
-                    y={-9 / z}
-                    width={18 / z}
-                    height={18 / z}
-                    fill={isLight ? '#ffffff' : '#0f172a'}
-                    stroke={handleStroke}
-                    strokeWidth={2.5}
-                    vectorEffect="non-scaling-stroke"
-                    rx={3 / z}
-                    className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
-                  />
+                  <g className="fcs-live-scale">
+                    <rect
+                      x={-9}
+                      y={-9}
+                      width={18}
+                      height={18}
+                      fill={isLight ? '#ffffff' : '#0f172a'}
+                      stroke={handleStroke}
+                      strokeWidth={2.5}
+                      vectorEffect="non-scaling-stroke"
+                      rx={3}
+                      className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
+                    />
+                  </g>
                 </g>
 
                 {/* Bottom-Left (SW) */}
@@ -415,72 +425,74 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                   className={neSwCursor}
                   onPointerDown={(e) => onPointerDownResize?.(e, 'sw')}
                 >
-                  <rect
-                    x={-9 / z}
-                    y={-9 / z}
-                    width={18 / z}
-                    height={18 / z}
-                    fill={isLight ? '#ffffff' : '#0f172a'}
-                    stroke={handleStroke}
-                    strokeWidth={2.5}
-                    vectorEffect="non-scaling-stroke"
-                    rx={3 / z}
-                    className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
-                  />
+                  <g className="fcs-live-scale">
+                    <rect
+                      x={-9}
+                      y={-9}
+                      width={18}
+                      height={18}
+                      fill={isLight ? '#ffffff' : '#0f172a'}
+                      stroke={handleStroke}
+                      strokeWidth={2.5}
+                      vectorEffect="non-scaling-stroke"
+                      rx={3}
+                      className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
+                    />
+                  </g>
                 </g>
               </g>
 
               {/* Scale % Tag at upright Top-Center of rotated Bounding Box */}
-              <g
-                transform={`translate(${half}, ${visualTopY - 14 / z})`}
-                className="pointer-events-none"
-              >
-                <rect
-                  x={-42 / z}
-                  y={-14 / z}
-                  width={84 / z}
-                  height={20 / z}
-                  rx={10 / z}
-                  fill={isLight ? '#0284c7' : '#0369a1'}
-                  stroke="#ffffff"
-                  strokeWidth={1.5}
-                  vectorEffect="non-scaling-stroke"
-                />
+              <g transform={`translate(${half}, ${visualTopY})`} className="pointer-events-none">
+                <g style={{ transform: `translate(0px, ${liveInvZoomCalc(-14)})` }}>
+                <g className="fcs-live-scale">
+                  <rect
+                    x={-42}
+                    y={-14}
+                    width={84}
+                    height={20}
+                    rx={10}
+                    fill={isLight ? '#0284c7' : '#0369a1'}
+                    stroke="#ffffff"
+                    strokeWidth={1.5}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                </g>
                 <text
                   x={0}
                   y={0}
                   textAnchor="middle"
                   dominantBaseline="central"
                   fill="#ffffff"
-                  fontSize={11 / z}
+                  style={{ fontSize: liveInvZoomCalc(11) }}
                   fontWeight="bold"
                   fontFamily="sans-serif"
                 >
                   {Math.round(scale * 100)}%
                 </text>
+                </g>
               </g>
             </g>
           )}
 
           {/* Trace font load status for character underdrawings */}
           {traceSettings.type === 'char' && traceFontStatus !== 'ready' && (
-            <g
-              transform={`translate(${half}, ${visualBottomY + 18 / z})`}
-              className="pointer-events-none"
-            >
+            <g transform={`translate(${half}, ${visualBottomY})`} className="pointer-events-none">
+              <g style={{ transform: `translate(0px, ${liveInvZoomCalc(18)})` }}>
               <text
                 x={0}
                 y={0}
                 textAnchor="middle"
                 dominantBaseline="central"
                 fill={traceFontStatus === 'error' ? '#e11d48' : isLight ? '#b45309' : '#fbbf24'}
-                fontSize={12 / z}
+                style={{ fontSize: liveInvZoomCalc(12) }}
                 fontFamily="sans-serif"
               >
                 {traceFontStatus === 'error'
                   ? '下絵フォント読込失敗（代替フォントで表示）'
                   : '下絵フォント読込中…'}
               </text>
+              </g>
             </g>
           )}
         </g>

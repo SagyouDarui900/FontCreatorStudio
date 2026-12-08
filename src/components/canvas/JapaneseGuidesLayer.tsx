@@ -3,7 +3,7 @@ import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../utils/gridDefault
 import { gridGuideOpacityScale } from '../../utils/gridGuideHelpers';
 import { ThemeMode } from '../../utils/theme';
 import { JapaneseGuidePattern, VerticalGuidePattern } from '../../types';
-import { useLiveViewportZoom } from './viewportStore';
+import { liveDashCalc, liveInvZoomCalc } from './viewportStore';
 import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 
 interface JapaneseGuidesLayerProps {
@@ -29,11 +29,14 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
     gridOpacity = DEFAULT_GRID_OPACITY,
     unitsPerEm = 1000,
   }) => {
-    const liveZoom = useLiveViewportZoom();
-
+    // Live-zoom sizing is done with the --fcs-live-inv-zoom CSS variable
+    // (written directly to the <svg> by useLiveZoomCssVars) instead of
+    // subscribing through useLiveViewportZoom, so this layer tracks
+    // wheel/pinch gestures without re-rendering. Dash lengths go through
+    // a calc() style, label offsets through a translate() style plus a
+    // calc() font size, and the center dots through a .fcs-live-scale
+    // group (their content is centered on the anchor point).
     const upm = unitsPerEm || 1000;
-    const z = liveZoom && liveZoom > 0 ? liveZoom : 1;
-    const invZ = 1 / z;
     const half = upm / 2;
     const third1 = Number((upm / 3).toFixed(1));
     const third2 = Number(((upm * 2) / 3).toFixed(1));
@@ -174,10 +177,19 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
           : paths.verticalEighths
         : null;
 
-    const dash = (a: number, b: number, c?: number, d?: number) =>
+    const dashStyle = (a: number, b: number, c?: number, d?: number): React.CSSProperties =>
       c !== undefined && d !== undefined
-        ? `${a * invZ} ${b * invZ} ${c * invZ} ${d * invZ}`
-        : `${a * invZ} ${b * invZ}`;
+        ? { strokeDasharray: liveDashCalc(a, b, c, d) }
+        : { strokeDasharray: liveDashCalc(a, b) };
+
+    // Screen-constant label text: the offset from the anchor and the font
+    // size are calc() expressions on the live-zoom variable, so the label
+    // keeps its screen position and size during gestures. A pure
+    // translate() needs no transform-origin, unlike scale().
+    const labelStyle = (dx: number, dy: number): React.CSSProperties => ({
+      transform: `translate(${liveInvZoomCalc(dx)}, ${liveInvZoomCalc(dy)})`,
+      fontSize: liveInvZoomCalc(9.5),
+    });
 
     // Body Frame (Kanji Frame) & Kana Frame proportional to upm.
     // Ratios come from the preferences (defaults 0.85 / 0.78); each frame
@@ -205,28 +217,28 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
               <path
                 d={verticalGuidePath}
                 stroke={verticalGuideColor}
-                strokeDasharray={dash(5, 3)}
+                style={dashStyle(5, 3)}
                 strokeWidth={1.1}
                 vectorEffect="non-scaling-stroke"
                 opacity={0.55}
               />
             )}
             {verticalGuide === 'center' && (
-              <g transform={`translate(${half}, ${upm}) scale(${invZ})`}>
-                <text x={0} y={13} fill={labelColor} textAnchor="middle" fontSize={9.5} opacity={0.75}>
+              <g transform={`translate(${half}, ${upm})`}>
+                <text x={0} y={0} fill={labelColor} textAnchor="middle" style={labelStyle(0, 13)} opacity={0.75}>
                   X:{half}
                 </text>
               </g>
             )}
             {verticalGuide === 'thirds' && (
               <>
-                <g transform={`translate(${third1}, ${upm}) scale(${invZ})`}>
-                  <text x={0} y={13} fill={labelColor} textAnchor="middle" fontSize={9.5} opacity={0.75}>
+                <g transform={`translate(${third1}, ${upm})`}>
+                  <text x={0} y={0} fill={labelColor} textAnchor="middle" style={labelStyle(0, 13)} opacity={0.75}>
                     X:{third1}
                   </text>
                 </g>
-                <g transform={`translate(${third2}, ${upm}) scale(${invZ})`}>
-                  <text x={0} y={13} fill={labelColor} textAnchor="middle" fontSize={9.5} opacity={0.75}>
+                <g transform={`translate(${third2}, ${upm})`}>
+                  <text x={0} y={0} fill={labelColor} textAnchor="middle" style={labelStyle(0, 13)} opacity={0.75}>
                     X:{third2}
                   </text>
                 </g>
@@ -241,7 +253,7 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
             <path
               d={paths.cross}
               stroke={primaryColor}
-              strokeDasharray={dash(6, 4)}
+              style={dashStyle(6, 4)}
               strokeWidth={1.1}
               vectorEffect="non-scaling-stroke"
             />
@@ -254,7 +266,11 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
                 opacity={0.75}
               />
             )}
-            <circle cx={half} cy={half} r={2.4 * invZ} fill={primaryColor} />
+            <g transform={`translate(${half}, ${half})`}>
+              <g className="fcs-live-scale">
+                <circle cx={0} cy={0} r={2.4} fill={primaryColor} />
+              </g>
+            </g>
           </g>
         )}
 
@@ -263,14 +279,14 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
             <path
               d={paths.jiugong}
               stroke={primaryColor}
-              strokeDasharray={dash(5, 3)}
+              style={dashStyle(5, 3)}
               strokeWidth={1}
               vectorEffect="non-scaling-stroke"
             />
             <path
               d={paths.mi}
               stroke={secondaryColor}
-              strokeDasharray={dash(4, 4)}
+              style={dashStyle(4, 4)}
               strokeWidth={0.9}
               vectorEffect="non-scaling-stroke"
               opacity={0.45}
@@ -283,7 +299,7 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
             <path
               d={paths.sixteen}
               stroke={primaryColor}
-              strokeDasharray={dash(5, 3)}
+              style={dashStyle(5, 3)}
               strokeWidth={1}
               vectorEffect="non-scaling-stroke"
             />
@@ -297,7 +313,7 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
             <path
               d={paths.mi}
               stroke={secondaryColor}
-              strokeDasharray={dash(4, 4)}
+              style={dashStyle(4, 4)}
               strokeWidth={0.8}
               vectorEffect="non-scaling-stroke"
               opacity={0.4}
@@ -310,18 +326,22 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
             <path
               d={paths.mi}
               stroke={primaryColor}
-              strokeDasharray={dash(5, 3)}
+              style={dashStyle(5, 3)}
               strokeWidth={1.1}
               vectorEffect="non-scaling-stroke"
             />
             <path
               d={paths.cross}
               stroke={secondaryColor}
-              strokeDasharray={dash(4, 4)}
+              style={dashStyle(4, 4)}
               strokeWidth={1}
               vectorEffect="non-scaling-stroke"
             />
-            <circle cx={half} cy={half} r={2.4 * invZ} fill={primaryColor} />
+            <g transform={`translate(${half}, ${half})`}>
+              <g className="fcs-live-scale">
+                <circle cx={0} cy={0} r={2.4} fill={primaryColor} />
+              </g>
+            </g>
           </g>
         )}
 
@@ -337,7 +357,7 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
               stroke={kanjiFrameColor}
               strokeWidth={1.1}
               vectorEffect="non-scaling-stroke"
-              strokeDasharray={dash(10, 4, 2, 4)}
+              style={dashStyle(10, 4, 2, 4)}
             />
             <path
               d={`M ${bodyInset} ${bodyInset + cornerLen} V ${bodyInset} H ${bodyInset + cornerLen} M ${bodyInset + bodySize - cornerLen} ${bodyInset} H ${bodyInset + bodySize} V ${bodyInset + cornerLen} M ${bodyInset} ${bodyInset + bodySize - cornerLen} V ${bodyInset + bodySize} H ${bodyInset + cornerLen} M ${bodyInset + bodySize - cornerLen} ${bodyInset + bodySize} H ${bodyInset + bodySize} V ${bodyInset + bodySize - cornerLen}`}
@@ -346,16 +366,16 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
               strokeWidth={1.5}
               vectorEffect="non-scaling-stroke"
             />
-            <g transform={`translate(${bodyInset}, ${bodyInset}) scale(${invZ})`}>
+            <g transform={`translate(${bodyInset}, ${bodyInset})`}>
               <text
-                x={4}
-                y={-4}
+                x={0}
+                y={0}
                 fill={labelColor}
                 stroke={labelBacking}
                 strokeWidth={3.5}
                 strokeLinejoin="miter"
                 paintOrder="stroke"
-                fontSize={9.5}
+                style={labelStyle(4, -4)}
                 fontWeight={600}
                 opacity={0.92}
               >
@@ -377,18 +397,18 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
               stroke={kanaFrameColor}
               strokeWidth={1.1}
               vectorEffect="non-scaling-stroke"
-              strokeDasharray={dash(3, 3)}
+              style={dashStyle(3, 3)}
             />
-            <g transform={`translate(${kanaInset + kanaSize}, ${kanaInset}) scale(${invZ})`}>
+            <g transform={`translate(${kanaInset + kanaSize}, ${kanaInset})`}>
               <text
-                x={-4}
-                y={-4}
+                x={0}
+                y={0}
                 fill={labelColor}
                 stroke={labelBacking}
                 strokeWidth={3.5}
                 strokeLinejoin="miter"
                 paintOrder="stroke"
-                fontSize={9.5}
+                style={labelStyle(-4, -4)}
                 fontWeight={600}
                 textAnchor="end"
                 opacity={0.92}
