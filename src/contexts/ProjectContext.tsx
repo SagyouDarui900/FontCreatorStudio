@@ -166,9 +166,12 @@ export function ProjectProvider({
   }, [activeIvsVariant, project.glyphs, project.metadata?.unitsPerEm, selectedUnicode, selectedChar]);
 
   const currentGlyphRef = useRef<GlyphData>(currentGlyph);
-  useEffect(() => {
-    currentGlyphRef.current = currentGlyph;
-  }, [currentGlyph]);
+  // Keep the ref in sync during render, not in an effect: a setProject
+  // followed by a history read in the same tick used to see the
+  // pre-change glyph from this ref. This mirrors the onShowToastRef
+  // assignment in useUndoRedo: a plain idempotent assignment that runs
+  // on every render.
+  currentGlyphRef.current = currentGlyph;
 
   const {
     undoStack,

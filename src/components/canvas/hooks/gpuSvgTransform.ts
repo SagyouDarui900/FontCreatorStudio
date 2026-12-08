@@ -24,15 +24,11 @@ const MIN_REL_SCALE = 0.62;
 // commit decrements only when a gesture state existed.
 let activeGpuGestureCount = 0;
 
-// Number of direct-DOM <g> viewport pan gestures (e.g. plain mouse wheel scroll)
-// currently in flight. Keeps useCanvasViewport from clobbering panRef while
-// CanvasSvgStage renders <g> from panRef/zoomRef instead of stale React state.
+// Number of direct-DOM <g> viewport gestures (e.g. plain mouse wheel scroll,
+// hand pan) currently in flight. Keeps useCanvasViewport from clobbering
+// panRef while CanvasSvgStage renders <g> from panRef/zoomRef instead of
+// stale React state.
 let activeDirectViewportCount = 0;
-
-// Number of queued Ctrl+Wheel zoom events waiting for their rAF to start
-// GPU CSS transform composition, closing the 0-16ms gap before activeGpuGestureCount++
-// where an unrelated React re-render could otherwise overwrite zoomRef/panRef.
-let pendingWheelZoomCount = 0;
 
 // Generation counter for in-flight GPU transforms. A React-driven viewport
 // change (zoom button, fit/100%) commits any pending GPU transform to the
@@ -70,7 +66,7 @@ export function cancelAllViewportRafs(): void {
 }
 
 export function isGpuGestureActive(): boolean {
-  return activeGpuGestureCount > 0 || activeDirectViewportCount > 0 || pendingWheelZoomCount > 0;
+  return activeGpuGestureCount > 0 || activeDirectViewportCount > 0;
 }
 
 export function isGpuCssTransformActive(): boolean {
@@ -83,16 +79,6 @@ export function isDirectViewportGestureActive(): boolean {
 
 export function getGpuTransformGeneration(): number {
   return gpuTransformGeneration;
-}
-
-export function beginPendingWheelZoom(): void {
-  pendingWheelZoomCount++;
-}
-
-export function endPendingWheelZoom(): void {
-  if (pendingWheelZoomCount > 0) {
-    pendingWheelZoomCount--;
-  }
 }
 
 export function beginDirectViewportGesture(): void {
@@ -110,7 +96,26 @@ export function invalidateGpuTransforms(): void {
   gpuTransformGeneration++;
   activeGpuGestureCount = 0;
   activeDirectViewportCount = 0;
-  pendingWheelZoomCount = 0;
+}
+
+/**
+ * Ends only the in-flight GPU CSS gesture (pinch). A React-driven viewport
+ * change that only has to settle a direct <g> gesture (wheel / hand pan)
+ * must not bump the generation or clear the pinch count, or a concurrently
+ * running pinch loses its state (finding 29).
+ */
+export function invalidateGpuCssGesture(): void {
+  gpuTransformGeneration++;
+  activeGpuGestureCount = 0;
+}
+
+/**
+ * Ends only the in-flight direct <g> gestures (wheel / hand pan). Does not
+ * bump the generation: a concurrently running pinch keeps its state and
+ * its count (finding 29).
+ */
+export function invalidateDirectViewportGesture(): void {
+  activeDirectViewportCount = 0;
 }
 
 /** Ends one in-flight GPU gesture (used by the window pointerup fallback, which clears the DOM transform without going through commit). */
@@ -197,8 +202,7 @@ export function beginGpuSvgGestureTransform(
   basePan: Point,
   vw: number,
   vh: number,
-  stateRef: { current: GpuSvgTransformState | null },
-  enableGesturingAttr: boolean = true
+  stateRef: { current: GpuSvgTransformState | null }
 ): void {
   const svgEl = g.ownerSVGElement;
   if (svgEl) {
@@ -206,9 +210,7 @@ export function beginGpuSvgGestureTransform(
       svgEl.style.transform = '';
     }
     clearSvgOverscan(svgEl);
-    if (enableGesturingAttr) {
-      setSvgGesturingAttr(svgEl, true);
-    }
+    setSvgGesturingAttr(svgEl, true);
   }
   // A state left over from a gesture whose count was already ended
   // (e.g. the window pointerup fallback ending a pinch that finished
@@ -240,7 +242,6 @@ export function applyGpuSvgGestureTransform({
   vw,
   vh,
   stateRef,
-  enableGesturingAttr = true,
 }: {
   g: SVGGElement;
   targetZoom: number;
@@ -248,7 +249,6 @@ export function applyGpuSvgGestureTransform({
   vw: number;
   vh: number;
   stateRef: { current: GpuSvgTransformState | null };
-  enableGesturingAttr?: boolean;
 }): void {
   const svgEl = g.ownerSVGElement;
 
@@ -264,9 +264,7 @@ export function applyGpuSvgGestureTransform({
     return;
   }
 
-  if (enableGesturingAttr) {
-    setSvgGesturingAttr(svgEl, true);
-  }
+  setSvgGesturingAttr(svgEl, true);
 
   let base = stateRef.current;
   if (!base) {

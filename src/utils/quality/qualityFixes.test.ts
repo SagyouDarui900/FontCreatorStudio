@@ -152,4 +152,74 @@ describe('batch optimizers set GlyphData.modified only when changed (Q-L2)', () 
     expect(res.updatedProject.glyphs[0x3042].modified).toBe(true);
     expect(res.updatedProject.glyphs[0x3044].modified).toBeFalsy();
   });
+
+  it('batchOptimizeProjectNodes treats an explicitly empty target list as no base glyphs', () => {
+    // Finding 22: an empty targetUnicodes array used to fall back to
+    // processing every glyph, unlike extremaOptimizer / strokeEqualizer.
+    const project = makeProject([
+      makeGlyph(0x3042, 'あ', [denseTopEdgeContour()]),
+      makeGlyph(0x3044, 'い', [denseTopEdgeContour()]),
+    ]);
+    const res = batchOptimizeProjectNodes(project, []);
+    expect(res.processedGlyphsCount).toBe(0);
+    expect(res.optimizedGlyphsCount).toBe(0);
+    expect(res.totalReducedNodes).toBe(0);
+    expect(res.updatedProject.glyphs[0x3042].modified).toBeFalsy();
+    expect(res.updatedProject.glyphs[0x3044].modified).toBeFalsy();
+  });
+
+  it('batchResolveProjectIntersections resolves IVS variants as well', () => {
+    // Finding 23: the batch intersection resolver used to take only
+    // targetUnicodes and never processed IVS variants.
+    const overlappingBase = makeGlyph(0x3042, 'あ', [
+      rectContour('r1', 100, 100, 400, 400),
+      rectContour('r2', 300, 300, 600, 600),
+    ]);
+    const overlappingIvs = makeGlyph(0x3042, 'あ', [
+      rectContour('r1', 100, 100, 400, 400),
+      rectContour('r2', 300, 300, 600, 600),
+    ]);
+    const project = {
+      ...makeProject([overlappingBase]),
+      ivsVariants: {
+        '3042_E0100': {
+          id: '3042_E0100',
+          baseUnicode: 0x3042,
+          selectorCode: 0xe0100,
+          glyph: overlappingIvs,
+        },
+      },
+    } as unknown as FontProject;
+    const res = batchResolveProjectIntersections(project);
+    expect(res.resolvedGlyphsCount).toBe(2);
+    expect(res.updatedProject.glyphs[0x3042].modified).toBe(true);
+    expect(res.updatedProject.ivsVariants?.['3042_E0100'].glyph.modified).toBe(true);
+  });
+
+  it('batchResolveProjectIntersections honors an explicit IVS-only target', () => {
+    const overlappingBase = makeGlyph(0x3042, 'あ', [
+      rectContour('r1', 100, 100, 400, 400),
+      rectContour('r2', 300, 300, 600, 600),
+    ]);
+    const overlappingIvs = makeGlyph(0x3042, 'あ', [
+      rectContour('r1', 100, 100, 400, 400),
+      rectContour('r2', 300, 300, 600, 600),
+    ]);
+    const project = {
+      ...makeProject([overlappingBase]),
+      ivsVariants: {
+        '3042_E0100': {
+          id: '3042_E0100',
+          baseUnicode: 0x3042,
+          selectorCode: 0xe0100,
+          glyph: overlappingIvs,
+        },
+      },
+    } as unknown as FontProject;
+    // Empty base target list + explicit IVS key: only the variant is resolved.
+    const res = batchResolveProjectIntersections(project, [], ['3042_E0100']);
+    expect(res.resolvedGlyphsCount).toBe(1);
+    expect(res.updatedProject.glyphs[0x3042].modified).toBeFalsy();
+    expect(res.updatedProject.ivsVariants?.['3042_E0100'].glyph.modified).toBe(true);
+  });
 });

@@ -223,4 +223,64 @@ describe('Q-L3 duplicate detection with full signature', () => {
     const dups = checkFontQuality(project).issues.filter((i) => i.type === 'duplicate_shape');
     expect(dups).toEqual([]);
   });
+
+  it('flags an IVS variant that is still an exact copy of its base glyph', () => {
+    // Finding 23: the duplicate check used to look at base glyphs only.
+    const contours = [rectContour('c1', 100, 100, 900, 800)];
+    const base = makeGlyph(0x3042, 'あ', contours);
+    const project = makeProject({ 0x3042: base }) as FontProject & {
+      ivsVariants: NonNullable<FontProject['ivsVariants']>;
+    };
+    project.ivsVariants = {
+      '3042_E0100': {
+        id: '3042_E0100',
+        baseUnicode: 0x3042,
+        selectorCode: 0xe0100,
+        glyph: makeGlyph(0x3042, 'あ', [rectContour('c1', 100, 100, 900, 800)]),
+      },
+    };
+    const dups = checkFontQuality(project).issues.filter((i) => i.type === 'duplicate_shape');
+    expect(dups.length).toBe(1);
+    expect(dups[0].details?.duplicateWithChar).toContain('(IVS)');
+    // The duplicate is a warning only: nothing may be auto-fixed away.
+    expect(dups[0].canAutoFix).toBe(false);
+  });
+
+  it('does not flag the IVS copy when includeIvs is off', () => {
+    const base = makeGlyph(0x3042, 'あ', [rectContour('c1', 100, 100, 900, 800)]);
+    const project = makeProject({ 0x3042: base }) as FontProject & {
+      ivsVariants: NonNullable<FontProject['ivsVariants']>;
+    };
+    project.ivsVariants = {
+      '3042_E0100': {
+        id: '3042_E0100',
+        baseUnicode: 0x3042,
+        selectorCode: 0xe0100,
+        glyph: makeGlyph(0x3042, 'あ', [rectContour('c1', 100, 100, 900, 800)]),
+      },
+    };
+    const dups = checkFontQuality(project, { includeIvs: false }).issues.filter(
+      (i) => i.type === 'duplicate_shape'
+    );
+    expect(dups).toEqual([]);
+  });
+
+  it('keeps identical IVS variants of one base glyph as separate pairs', () => {
+    // Same base unicode, different selector codes: the pair key must
+    // distinguish them instead of collapsing them into one pair.
+    const contours = [rectContour('c1', 100, 100, 900, 800)];
+    const base = makeGlyph(0x3042, 'あ', contours);
+    const project = makeProject({ 0x3042: base }) as FontProject & {
+      ivsVariants: NonNullable<FontProject['ivsVariants']>;
+    };
+    const variantGlyph = () => makeGlyph(0x3042, 'あ', [rectContour('c1', 100, 100, 900, 800)]);
+    project.ivsVariants = {
+      '3042_E0100': { id: '3042_E0100', baseUnicode: 0x3042, selectorCode: 0xe0100, glyph: variantGlyph() },
+      '3042_E0101': { id: '3042_E0101', baseUnicode: 0x3042, selectorCode: 0xe0101, glyph: variantGlyph() },
+    };
+    const dups = checkFontQuality(project).issues.filter((i) => i.type === 'duplicate_shape');
+    // base-v1, base-v2, v1-v2.
+    expect(dups.length).toBe(3);
+    expect(new Set(dups.map((d) => d.id)).size).toBe(3);
+  });
 });

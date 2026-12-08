@@ -117,8 +117,25 @@ export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
   const [autoSaveError, setAutoSaveError] = useState<string | null>(null);
 
   // Initialize with a clean default project while IndexedDB is read
-  const [project, setProject] = useState<FontProject>(() => createDefaultProject());
+  const [project, setProjectState] = useState<FontProject>(() => createDefaultProject());
   const projectRef = useRef<FontProject>(project);
+
+  // Keep projectRef in sync at the setProject call site, not only in
+  // the effect below: two setProject calls in one tick used to leave
+  // projectRef pointing at the pre-first-change project, so the second
+  // history commit snapshotted the wrong "before" state. The updater
+  // form is resolved against projectRef.current, which is always the
+  // latest project because every set goes through here. The wrapper
+  // keeps the same signature (and a stable identity) as the raw
+  // setter, so callers are unaffected.
+  const setProject = useCallback((update: React.SetStateAction<FontProject>) => {
+    const next =
+      typeof update === 'function'
+        ? (update as (prev: FontProject) => FontProject)(projectRef.current)
+        : update;
+    projectRef.current = next;
+    setProjectState(next);
+  }, []);
 
   useEffect(() => {
     projectRef.current = project;

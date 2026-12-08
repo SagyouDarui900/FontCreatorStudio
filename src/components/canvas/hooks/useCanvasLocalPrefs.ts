@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import {
   STORAGE_KEYS,
   getBooleanStorageItem,
@@ -241,6 +241,38 @@ export function useCanvasLocalPrefs({
   const handleSetPalmRejectionMode = useCallback((mode: 'auto' | 'strict_pen_only' | 'off') => {
     setPalmRejectionMode(mode);
     setStorageItem(STORAGE_KEYS.PALM_REJECTION_MODE, mode);
+  }, []);
+
+  // Palm rejection and the touch loupe are otherwise read from storage
+  // only once, in the useState initializers above, so a profile switch
+  // in the preferences modal (which writes the stored values directly)
+  // would not reach the running canvas until reload. Re-read both keys
+  // when storage changes. The 'storage' event only fires in other
+  // documents, so the modal also dispatches the same-document
+  // 'fcs_local_prefs_changed' event after writing (see
+  // PreferencesModal.handleSelectInputProfile).
+  useEffect(() => {
+    const syncFromStorage = () => {
+      const savedPalm = getStorageItem(STORAGE_KEYS.PALM_REJECTION_MODE);
+      if (savedPalm === 'auto' || savedPalm === 'strict_pen_only' || savedPalm === 'off') {
+        setPalmRejectionMode(savedPalm);
+      }
+      setShowTouchLoupeState(getBooleanStorageItem(STORAGE_KEYS.SHOW_TOUCH_LOUPE, true));
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (
+        e.key === STORAGE_KEYS.PALM_REJECTION_MODE.primary ||
+        e.key === STORAGE_KEYS.SHOW_TOUCH_LOUPE.primary
+      ) {
+        syncFromStorage();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('fcs_local_prefs_changed', syncFromStorage);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('fcs_local_prefs_changed', syncFromStorage);
+    };
   }, []);
 
   // Mobile UI View Modes & Bottom Action Sheets

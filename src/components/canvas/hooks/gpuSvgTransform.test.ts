@@ -7,7 +7,14 @@ import {
   commitGpuSvgGestureTransform,
   endGpuGesture,
   invalidateGpuTransforms,
+  invalidateGpuCssGesture,
+  invalidateDirectViewportGesture,
   isGpuGestureActive,
+  isGpuCssTransformActive,
+  isDirectViewportGestureActive,
+  beginDirectViewportGesture,
+  endDirectViewportGesture,
+  getGpuTransformGeneration,
   clearSvgOverscan,
   setSvgGesturingAttr,
 } from './gpuSvgTransform';
@@ -197,6 +204,60 @@ describe('gpuSvgTransform', () => {
     expect(stateRef.current).toBeNull();
     expect(isGpuGestureActive()).toBe(false);
     expect(svg.getAttribute('data-gesturing')).toBeNull();
+    cleanup();
+  });
+
+  it('invalidateGpuCssGesture ends only the pinch, leaving a direct gesture counted', () => {
+    const { g, cleanup } = createSvgRig();
+    const stateRef: { current: GpuSvgTransformState | null } = { current: null };
+
+    beginGpuSvgGestureTransform(g, 1, { x: 0, y: 0 }, 800, 600, stateRef);
+    beginDirectViewportGesture();
+    expect(isGpuCssTransformActive()).toBe(true);
+    expect(isDirectViewportGestureActive()).toBe(true);
+    const generationBefore = getGpuTransformGeneration();
+
+    invalidateGpuCssGesture();
+
+    expect(getGpuTransformGeneration()).toBe(generationBefore + 1);
+    expect(isGpuCssTransformActive()).toBe(false);
+    expect(isDirectViewportGestureActive()).toBe(true);
+    expect(isGpuGestureActive()).toBe(true);
+    // The pinch commit after a targeted invalidation must not underflow
+    // the (already ended) CSS count.
+    commitGpuSvgGestureTransform(g, 1, { x: 0, y: 0 }, stateRef);
+    expect(isGpuCssTransformActive()).toBe(false);
+    endDirectViewportGesture();
+    expect(isGpuGestureActive()).toBe(false);
+    cleanup();
+  });
+
+  it('invalidateDirectViewportGesture ends only the wheel, leaving the pinch counted and its generation intact', () => {
+    const { g, cleanup } = createSvgRig();
+    const stateRef: { current: GpuSvgTransformState | null } = { current: null };
+
+    beginGpuSvgGestureTransform(g, 1, { x: 0, y: 0 }, 800, 600, stateRef);
+    beginDirectViewportGesture();
+    const generationBefore = getGpuTransformGeneration();
+
+    invalidateDirectViewportGesture();
+
+    expect(getGpuTransformGeneration()).toBe(generationBefore);
+    expect(isDirectViewportGestureActive()).toBe(false);
+    expect(isGpuCssTransformActive()).toBe(true);
+    expect(isGpuGestureActive()).toBe(true);
+    // The pinch is still live, so its queued frame must still apply.
+    applyGpuSvgGestureTransform({
+      g,
+      targetZoom: 1.25,
+      targetPan: { x: -100, y: -75 },
+      vw: 800,
+      vh: 600,
+      stateRef,
+    });
+    expect(stateRef.current).not.toBeNull();
+    commitGpuSvgGestureTransform(g, 1.25, { x: -100, y: -75 }, stateRef);
+    expect(isGpuGestureActive()).toBe(false);
     cleanup();
   });
 });

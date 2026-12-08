@@ -477,6 +477,49 @@ export function useUndoRedo({
     []
   );
 
+  // Show which targets a batch Undo / Redo restored when the batch
+  // reaches across the base-glyph / IVS boundary (finding 18). A batch
+  // committed for a base glyph and its IVS variants is undone as one
+  // unit, so editing an IVS variant can silently change the base glyph
+  // (and editing the base can silently change an IVS variant). The
+  // recorded targets (see commitAtomicBatch) name the targets that are
+  // not on screen; base glyphs on the same side as the edited glyph
+  // need no mention. When the batch was partial, notifyBatchPartial
+  // already warned about the missing targets, so this stays silent to
+  // avoid a second toast for the same Undo / Redo.
+  const notifyBatchTargets = useCallback(
+    (operation: 'Undo' | 'Redo', batchId: string): void => {
+      const recorded = batchTargetsRef.current.get(batchId);
+      if (!recorded) return;
+      const parts: string[] = [];
+      if (activeIvsKey) {
+        // Editing an IVS variant: the base glyphs in the batch are not
+        // on screen, nor are the other variants.
+        for (const unicode of recorded.unicodes) {
+          const glyph = projectRef.current.glyphs[unicode];
+          parts.push(`${glyph?.char || String.fromCodePoint(unicode)}（基底グリフ）`);
+        }
+        for (const ivsKey of recorded.ivsKeys) {
+          if (ivsKey !== activeIvsKey) parts.push(`IVS:${ivsKey}`);
+        }
+      } else {
+        // Editing a base glyph: the IVS variants in the batch are not
+        // on screen.
+        for (const ivsKey of recorded.ivsKeys) {
+          parts.push(`IVS:${ivsKey}`);
+        }
+      }
+      if (recorded.includeProject) parts.push('プロジェクト設定');
+      if (parts.length === 0) return;
+      const verb = operation === 'Undo' ? '取り消し' : 'やり直し';
+      onShowToastRef.current?.(
+        `一括操作の${verb}で、画面に表示されていない対象（${parts.join('、')}）も${verb}しました。`,
+        'info'
+      );
+    },
+    [activeIvsKey, projectRef]
+  );
+
   const nextSequence = useCallback((): number => {
     sequenceRef.current += 1;
     return sequenceRef.current;
@@ -1725,7 +1768,12 @@ export function useUndoRedo({
         const seq = opSeqOf(previous);
         nextUndoMap[unicode] = stack.slice(0, stack.length - 1);
 
-        const isSelected = unicode === selectedUnicode;
+        // While an IVS variant is being edited, currentGlyphRef holds
+        // that variant's glyph, not the base glyph's: the base loop
+        // must read the base glyph from the project and must not
+        // overwrite the ref, or the IVS loop below would snapshot the
+        // base glyph as the variant's Redo entry.
+        const isSelected = unicode === selectedUnicode && !activeIvsKey;
         const currentGlyph = isSelected
           ? currentGlyphRef.current
           : projectRef.current.glyphs[unicode];
@@ -1976,7 +2024,9 @@ export function useUndoRedo({
       }
       const batchId = topEntry ? batchIdMapRef.current.get(topEntry) : undefined;
       if (batchId) {
-        return undoAtomicBatch(batchId);
+        const partial = undoAtomicBatch(batchId);
+        if (!partial) notifyBatchTargets('Undo', batchId);
+        return partial;
       } else if (useIvs && bestIvs) {
         undoIvsStack(bestIvs.key);
       } else {
@@ -2003,7 +2053,9 @@ export function useUndoRedo({
     }
     const batchId = topEntry ? batchIdMapRef.current.get(topEntry) : undefined;
     if (batchId) {
-      return undoAtomicBatch(batchId);
+      const partial = undoAtomicBatch(batchId);
+      if (!partial) notifyBatchTargets('Undo', batchId);
+      return partial;
     }
     if (useGlyph && bestGlyph) {
       if (bestGlyph.kind === 'glyph') undoGlyphStack(bestGlyph.unicode);
@@ -2012,7 +2064,7 @@ export function useUndoRedo({
       undoProjectStack();
     }
     return null;
-  }, [activeIvsKey, newestIvsUndo, newestGlyphUndo, undoTopSeq, undoGlyphStack, undoIvsStack, undoProjectStack, undoAtomicBatch]);
+  }, [activeIvsKey, newestIvsUndo, newestGlyphUndo, undoTopSeq, undoGlyphStack, undoIvsStack, undoProjectStack, undoAtomicBatch, notifyBatchTargets]);
 
   const redoGlyphStack = useCallback(
     (unicode: number) => {
@@ -2301,7 +2353,11 @@ export function useUndoRedo({
         const seq = opSeqOf(next);
         nextRedoMap[unicode] = stack.slice(0, stack.length - 1);
 
-        const isSelected = unicode === selectedUnicode;
+        // Same rule as undoAtomicBatch: while an IVS variant is being
+        // edited, currentGlyphRef holds that variant's glyph, so the
+        // base loop must not read it as the base glyph's current state
+        // or overwrite it (the IVS loop below owns the ref then).
+        const isSelected = unicode === selectedUnicode && !activeIvsKey;
         const currentGlyph =
           (isSelected ? currentGlyphRef.current : projectRef.current.glyphs[unicode]) || {
             unicode,
@@ -2539,7 +2595,9 @@ export function useUndoRedo({
       }
       const batchId = topEntry ? batchIdMapRef.current.get(topEntry) : undefined;
       if (batchId) {
-        return redoAtomicBatch(batchId);
+        const partial = redoAtomicBatch(batchId);
+        if (!partial) notifyBatchTargets('Redo', batchId);
+        return partial;
       } else if (useIvs && bestIvs) {
         redoIvsStack(bestIvs.key);
       } else {
@@ -2566,7 +2624,9 @@ export function useUndoRedo({
     }
     const batchId = topEntry ? batchIdMapRef.current.get(topEntry) : undefined;
     if (batchId) {
-      return redoAtomicBatch(batchId);
+      const partial = redoAtomicBatch(batchId);
+      if (!partial) notifyBatchTargets('Redo', batchId);
+      return partial;
     }
     if (useGlyph && bestGlyph) {
       if (bestGlyph.kind === 'glyph') redoGlyphStack(bestGlyph.unicode);
@@ -2575,7 +2635,7 @@ export function useUndoRedo({
       redoProjectStack();
     }
     return null;
-  }, [activeIvsKey, newestIvsRedo, newestGlyphRedo, redoTopSeq, redoGlyphStack, redoIvsStack, redoProjectStack, redoAtomicBatch]);
+  }, [activeIvsKey, newestIvsRedo, newestGlyphRedo, redoTopSeq, redoGlyphStack, redoIvsStack, redoProjectStack, redoAtomicBatch, notifyBatchTargets]);
 
   const pushSnapshot = useCallback(
     (glyph: GlyphData, targetUnicode?: number) => {

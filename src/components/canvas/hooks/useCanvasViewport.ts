@@ -4,7 +4,10 @@ import { clampPanToViewport, MIN_CANVAS_ZOOM, MAX_CANVAS_ZOOM } from './viewport
 import { setLiveViewport, clearLiveViewport, getLiveViewport } from '../viewportStore';
 import {
   isGpuGestureActive,
-  invalidateGpuTransforms,
+  isGpuCssTransformActive,
+  isDirectViewportGestureActive,
+  invalidateGpuCssGesture,
+  invalidateDirectViewportGesture,
   clearSvgOverscan,
   setSvgGesturingAttr,
   cancelAllViewportRafs,
@@ -117,13 +120,16 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
   // the <g> holds the pre-gesture base while the delta lives in the svg CSS
   // transform; changing zoom/pan via React state without committing first
   // would leave the stale delta composed on top of the new <g> (doubled zoom
-  // until the gesture's commit timer fires). The gesture state is invalidated
-  // so a later apply/commit from the gesture hook re-begins from the new
-  // viewport instead of resurrecting the stale base.
+  // until the gesture's commit timer fires). Each in-flight gesture kind is
+  // invalidated on its own (finding 29): ending a wheel must not bump the
+  // generation or clear the pinch count of a concurrently running pinch,
+  // and vice versa.
   const commitPendingGpuTransform = useCallback(() => {
     const g = canvasGroupRef?.current;
     if (!g) return;
-    if (!isGpuGestureActive()) return;
+    const cssActive = isGpuCssTransformActive();
+    const directActive = isDirectViewportGestureActive();
+    if (!cssActive && !directActive) return;
     // Stop the wheel / pinch / hand-pan rAFs first and drop their queued
     // updates: without this a stale frame fires after the commit and
     // rewrites <g> (and the live viewport) from the pre-reset target.
@@ -135,7 +141,8 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
       setSvgGesturingAttr(svgEl, false);
     }
     g.setAttribute('transform', `translate(${panRef.current.x}, ${panRef.current.y}) scale(${zoomRef.current})`);
-    invalidateGpuTransforms();
+    if (cssActive) invalidateGpuCssGesture();
+    if (directActive) invalidateDirectViewportGesture();
   }, [canvasGroupRef]);
 
   // Auto-center canvas on initial mount, resize, or drawer toggle with optimal zoom
@@ -279,12 +286,24 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
   // the container has no size yet (initial layout); the initial mount
   // effect below handles the first fit.
   useEffect(() => {
+    // Retry timer for a window resize that arrived during a pinch (finding
+    // 16). Kept in the effect closure; cleared on unmount below.
+    let windowResizeRetryTimer: ReturnType<typeof setTimeout> | null = null;
     const handleInvalidateContainerRect = () => {
       containerRectRef.current = null;
     };
     const handleWindowResize = () => {
       containerRectRef.current = null;
       if (containerRef.current) {
+        // A pinch holds the viewport in its GPU CSS state; fitting or
+        // clamping now would fight the gesture's base, so defer until
+        // it ends and re-clamp then (finding 16). A plain wheel gesture
+        // writes panRef directly, so the clamp below is safe while one
+        // is in flight and needs no deferral (finding 29).
+        if (isGpuCssTransformActive()) {
+          scheduleWindowResizeRetry();
+          return;
+        }
         const rect = containerRef.current.getBoundingClientRect();
         containerRectRef.current = rect;
         if (rect.width > 0 && rect.height > 0) {
@@ -304,11 +323,33 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
         }
       }
     };
+    // Re-runs the resize handling once the pinch ends. Bounded (25 x
+    // 120ms): if the gesture outlasts the window, the resize is dropped
+    // rather than retried forever.
+    function scheduleWindowResizeRetry() {
+      if (windowResizeRetryTimer !== null) return;
+      let attempts = 0;
+      const tick = () => {
+        windowResizeRetryTimer = null;
+        if (isGpuCssTransformActive()) {
+          attempts++;
+          if (attempts < 25) {
+            windowResizeRetryTimer = setTimeout(tick, 120);
+          }
+          return;
+        }
+        handleWindowResize();
+      };
+      windowResizeRetryTimer = setTimeout(tick, 120);
+    }
     window.addEventListener('resize', handleWindowResize);
     window.addEventListener('scroll', handleInvalidateContainerRect, { capture: true, passive: true });
     return () => {
       window.removeEventListener('resize', handleWindowResize);
       window.removeEventListener('scroll', handleInvalidateContainerRect, { capture: true });
+      if (windowResizeRetryTimer !== null) {
+        clearTimeout(windowResizeRetryTimer);
+      }
     };
   }, [resetView, clampPan]);
 
@@ -350,10 +391,28 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
     const t2 = setTimeout(() => {
       if (shouldAutoFitOnMount()) resetView('fit');
     }, 240);
+    // If a gesture was in flight for all three attempts above, the fit
+    // never ran and would never be retried. Keep polling while a gesture
+    // is active so the mount fit still happens once it ends (finding 29).
+    // Bounded (100 x 100ms); stops at once when the fit is no longer
+    // wanted for another reason (user adjusted, fit already applied).
+    let mountFitRetries = 0;
+    const mountFitRetryId = window.setInterval(() => {
+      if (shouldAutoFitOnMount()) {
+        resetView('fit');
+        window.clearInterval(mountFitRetryId);
+        return;
+      }
+      mountFitRetries++;
+      if (mountFitRetries >= 100 || !isGpuGestureActive()) {
+        window.clearInterval(mountFitRetryId);
+      }
+    }, 100);
     return () => {
       cancelAnimationFrame(rafId);
       clearTimeout(t1);
       clearTimeout(t2);
+      window.clearInterval(mountFitRetryId);
     };
   }, [resetView]);
 
@@ -370,9 +429,13 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
           containerDimensionsRef.current = { width, height };
           // Re-fit when container gets its first layout OR changes size before
           // the user manually pans/zooms (e.g. sidebar drawer opening on mount).
-          if (!isGpuGestureActive() && (prev.width === 0 || prev.height === 0 || (!hasUserAdjustedRef.current && sizeChanged))) {
+          // Only a GPU CSS gesture (pinch) blocks this: a plain wheel gesture
+          // writes panRef directly, so fitting / clamping during one is safe
+          // and a resize that arrived mid-wheel must not wait for the next
+          // size change to be clamped (finding 29).
+          if (!isGpuCssTransformActive() && (prev.width === 0 || prev.height === 0 || (!hasUserAdjustedRef.current && sizeChanged))) {
             resetView('fit', width, height);
-          } else if (!isGpuGestureActive()) {
+          } else if (!isGpuCssTransformActive()) {
             const clamped = clampPan(panRef.current, zoomRef.current);
             if (clamped.x !== panRef.current.x || clamped.y !== panRef.current.y) {
               panRef.current = clamped;

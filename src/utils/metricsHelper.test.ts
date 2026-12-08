@@ -181,4 +181,49 @@ describe('batchAdjustSidebearings edge cases', () => {
     expect(res.updatedGlyphs[0x3042].advanceWidth).toBe(2048);
     expect(res.updatedGlyphs[0x3042].lsb).toBe(624);
   });
+
+  it('keeps pixelData of pixel-only glyphs and changes only advanceWidth / lsb', () => {
+    // Finding 19: shifting the pixel-derived contours used to store them
+    // as vector contours and drop pixelData, so the dots were lost.
+    // A single filled cell at grid (0,0): with UPM 1000 the derived
+    // contour starts at x=80 (8% margin), one cell wide (105 units).
+    const data = new Array(64).fill(0);
+    data[0] = 1;
+    const pixelData = { width: 8, height: 8, data };
+    const glyphs: Record<number, GlyphData> = {
+      0x3042: {
+        ...makeGlyph(0x3042, 'あ', [], 1000, 80),
+        pixelData,
+      },
+    };
+
+    const shifted = batchAdjustSidebearings(glyphs, {
+      scope: 'all',
+      mode: 'offset-lsb',
+      offsetDelta: -50,
+      unitsPerEm: 1000,
+    });
+    expect(shifted.modifiedCount).toBe(1);
+    const updated = shifted.updatedGlyphs[0x3042];
+    expect(updated.pixelData).toBe(pixelData);
+    expect(updated.contours).toHaveLength(0);
+    expect(updated.lsb).toBe(30);
+    expect(updated.advanceWidth).toBe(1000);
+
+    // proportional: advanceWidth follows the requested bearings, the
+    // dot data still stays untouched.
+    const prop = batchAdjustSidebearings(glyphs, {
+      scope: 'all',
+      mode: 'proportional',
+      lsb: 60,
+      rsb: 60,
+      unitsPerEm: 1000,
+    });
+    expect(prop.modifiedCount).toBe(1);
+    const propUpdated = prop.updatedGlyphs[0x3042];
+    expect(propUpdated.pixelData).toBe(pixelData);
+    expect(propUpdated.contours).toHaveLength(0);
+    expect(propUpdated.advanceWidth).toBe(225);
+    expect(propUpdated.lsb).toBe(60);
+  });
 });

@@ -6,16 +6,10 @@ import { clampBrushWidth } from '../../../utils/presetData';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 import { setLiveViewport } from '../viewportStore';
 import {
-  GpuSvgTransformState,
   setSvgGesturingAttr,
   clearSvgOverscan,
-  beginGpuSvgGestureTransform,
-  applyGpuSvgGestureTransform,
-  commitGpuSvgGestureTransform,
   endGpuGesture,
   getGpuTransformGeneration,
-  beginPendingWheelZoom,
-  endPendingWheelZoom,
   beginDirectViewportGesture,
   endDirectViewportGesture,
   registerViewportRafCanceller,
@@ -100,22 +94,11 @@ export function useCanvasNativeGestures({
 
     let wheelRafId: number | null = null;
     let wheelCommitTimer: ReturnType<typeof setTimeout> | null = null;
-    let wheelPendingBase: { zoom: number; pan: Point; vw: number; vh: number } | null = null;
     let isWheelPanActive = false;
-    let hasPendingWheelZoom = false;
     let wheelGestureGeneration = getGpuTransformGeneration();
-    const wheelGpuStateRef: { current: GpuSvgTransformState | null } = { current: null };
 
     const setSvgGesturing = (active: boolean) => {
       setSvgGesturingAttr(canvasGroupRef.current?.ownerSVGElement, active);
-    };
-
-    const clearPendingWheelZoom = () => {
-      if (hasPendingWheelZoom) {
-        endPendingWheelZoom();
-        hasPendingWheelZoom = false;
-      }
-      wheelPendingBase = null;
     };
 
     const stopWheelPan = () => {
@@ -138,7 +121,6 @@ export function useCanvasNativeGestures({
         clearTimeout(wheelCommitTimer);
         wheelCommitTimer = null;
       }
-      clearPendingWheelZoom();
       stopWheelPan();
     };
     registerViewportRafCanceller('wheel', cancelWheelRaf);
@@ -146,8 +128,6 @@ export function useCanvasNativeGestures({
     const syncGenerationIfInvalidated = () => {
       const currentGen = getGpuTransformGeneration();
       if (wheelGestureGeneration !== currentGen) {
-        wheelGpuStateRef.current = null;
-        clearPendingWheelZoom();
         stopWheelPan();
         wheelGestureGeneration = currentGen;
         return true;
@@ -460,18 +440,9 @@ export function useCanvasNativeGestures({
       unregisterViewportRafCanceller('wheel', cancelWheelRaf);
       if (wheelRafId !== null) cancelAnimationFrame(wheelRafId);
       if (wheelCommitTimer !== null) clearTimeout(wheelCommitTimer);
-      clearPendingWheelZoom();
       stopWheelPan();
-      if (wheelGpuStateRef.current && canvasGroupRef.current) {
-        commitGpuSvgGestureTransform(canvasGroupRef.current, zoomRef.current, panRef.current, wheelGpuStateRef);
-      } else {
-        if (wheelGpuStateRef.current && wheelGpuStateRef.current.generation === getGpuTransformGeneration()) {
-          endGpuGesture();
-        }
-        wheelGpuStateRef.current = null;
-        clearSvgOverscan(canvasGroupRef.current?.ownerSVGElement);
-        setSvgGesturing(false);
-      }
+      clearSvgOverscan(canvasGroupRef.current?.ownerSVGElement);
+      setSvgGesturing(false);
       el.removeEventListener('gesturestart', preventAll);
       el.removeEventListener('gesturechange', preventAll);
       el.removeEventListener('gestureend', preventAll);

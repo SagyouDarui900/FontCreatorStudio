@@ -191,11 +191,13 @@ export function usePenTool({
           const expanded = expandStrokeContours([rawContour], targetWidth, penCapStyle);
           if (expanded && expanded.length > 0) {
             let resultContours = expanded;
+            let didSelfMerge = false;
             if (autoResolveBrushOverlap && hasContourIntersections(expanded)) {
               try {
                 const selfMerged = unionContours(expanded, 1.2, false);
                 if (selfMerged && selfMerged.length > 0) {
                   resultContours = selfMerged;
+                  didSelfMerge = true;
                 }
               } catch (e) {
                 console.warn('Stroke self-merge fallback:', e);
@@ -215,7 +217,7 @@ export function usePenTool({
             setSelectedNodeId(null);
             showCanvasToast(
               `太さ ${targetWidth}px の線として確定しました`,
-              `${resultContours.length} 個の輪郭 (端点: ${penCapStyle === 'round' ? '丸' : penCapStyle === 'butt' ? '平' : '角'})`
+              `${resultContours.length} 個の輪郭 (端点: ${penCapStyle === 'round' ? '丸' : penCapStyle === 'butt' ? '平' : '角'})${didSelfMerge ? '・交差を自動結合しました' : ''}`
             );
             return;
           }
@@ -253,7 +255,7 @@ export function usePenTool({
             showCanvasToast(
               selfMerged.length > 1
                 ? '交差を自動結合し、輪郭を確定しました'
-                : '閉じた輪郭として確定しました',
+                : '自動結合を実行し、閉じた輪郭として確定しました',
               `${selfMerged.length} 個の輪郭`
             );
             return;

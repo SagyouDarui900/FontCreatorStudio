@@ -406,6 +406,12 @@ svg[data-gesturing="true"] .eraser-sweep-reticle {
   display: none !important;
 }
 
+/* Bezier node/handle sizing: the scale variable is set on the parent
+   `.bezier-controls` group and updated by BezierNodeControlsLayer from
+   the live-zoom subscription. The node/handle circles scale with it via
+   this class, and the handle lines read the same variable for their
+   stroke width and dash lengths, so line and circles stay in proportion
+   during wheel/pinch gestures and settle together on commit. */
 .bezier-node-scale {
   transform: scale(var(--bezier-node-scale, 1));
   transform-box: fill-box;

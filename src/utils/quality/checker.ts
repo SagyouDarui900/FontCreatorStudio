@@ -151,11 +151,16 @@ export function checkFontQuality(
   const issues: QualityIssue[] = [];
 
   // ================= 1. 字形の重複チェック (Duplicate Glyph Shapes) =================
+  // Base glyphs and IVS variants are checked together (checkTargets
+  // already includes IVS when includeIvs is on), so a variant that is
+  // still an exact copy of its base glyph is reported as a duplicate.
+  // The issue is a warning only (canAutoFix: false): nothing is deleted
+  // or changed automatically.
   if (checkDuplicates) {
-    const signatureMap = new Map<string, GlyphData[]>();
+    const signatureMap = new Map<string, CheckTarget[]>();
 
-    glyphs.forEach((g) => {
-      const contours = resolveGlyphContours(g, project);
+    checkTargets.forEach((target) => {
+      const contours = resolveGlyphContours(target.glyph, project);
       if (contours.length === 0) return;
       // 孤立した空グリフは除外
       const hasRealNodes = contours.some((c) => c.nodes && c.nodes.length > 1);
@@ -167,7 +172,7 @@ export function checkFontQuality(
       if (!signatureMap.has(sig)) {
         signatureMap.set(sig, []);
       }
-      signatureMap.get(sig)!.push(g);
+      signatureMap.get(sig)!.push(target);
     });
 
     const seenDupPairs = new Set<string>();
@@ -175,10 +180,15 @@ export function checkFontQuality(
     signatureMap.forEach((group) => {
       if (group.length > 1) {
         for (let i = 0; i < group.length; i++) {
-          const g1 = group[i];
+          const t1 = group[i];
+          const g1 = t1.glyph;
           for (let j = i + 1; j < group.length; j++) {
-            const g2 = group[j];
-            const pairKey = [g1.unicode, g2.unicode].sort().join('-');
+            const t2 = group[j];
+            const g2 = t2.glyph;
+            // idSuffix is the per-target identity (`<unicode>` for base
+            // glyphs, `ivs-<ivsKey>` for variants): two variants of the
+            // same base glyph must not collapse into one pair.
+            const pairKey = [t1.idSuffix, t2.idSuffix].sort().join('-');
             if (seenDupPairs.has(pairKey)) continue;
             seenDupPairs.add(pairKey);
 
@@ -196,18 +206,19 @@ export function checkFontQuality(
 
             if (dx <= 4 && dy <= 4 && c1.length === c2.length && n1 === n2) {
               issues.push({
-                id: `dup-${g1.unicode}-${g2.unicode}`,
+                id: `dup-${t1.idSuffix}-${t2.idSuffix}`,
                 unicode: g1.unicode,
-                char: g1.char || String.fromCodePoint(g1.unicode),
-                glyphName: g1.name || `uni${g1.unicode.toString(16).toUpperCase()}`,
+                ...(t1.ivsKey ? { ivsKey: t1.ivsKey } : {}),
+                char: t1.char,
+                glyphName: t1.glyphName,
                 type: 'duplicate_shape',
                 severity: 'warning',
                 title: '字形の重複を検出',
-                description: `文字「${g1.char}」(U+${g1.unicode.toString(16).toUpperCase()}) と文字「${g2.char}」(U+${g2.unicode.toString(16).toUpperCase()}) の輪郭形状が一致しています。重複登録や未編集のグリフでないか確認してください。`,
-                recommendation: `別の文字からコピーされたままの場合は、文字「${g1.char}」または「${g2.char}」のグリフ固有の形状に編集してください。`,
+                description: `文字「${t1.char}」(U+${g1.unicode.toString(16).toUpperCase()}) と文字「${t2.char}」(U+${g2.unicode.toString(16).toUpperCase()}) の輪郭形状が一致しています。重複登録や未編集のグリフでないか確認してください。`,
+                recommendation: `別の文字からコピーされたままの場合は、文字「${t1.char}」または「${t2.char}」のグリフ固有の形状に編集してください。`,
                 details: {
                   duplicateWithUnicode: g2.unicode,
-                  duplicateWithChar: g2.char,
+                  duplicateWithChar: t2.char,
                 },
                 canAutoFix: false,
               });

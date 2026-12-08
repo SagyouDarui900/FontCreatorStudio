@@ -41,8 +41,10 @@ export function batchOptimizeProjectNodes(
   const updatedIvs = { ...ivsVariants };
   let hasIvsUpdates = false;
 
-  const hasExplicitUnicodes =
-    targetUnicodes !== undefined && (targetUnicodes.length > 0 || targetIvsKeys !== undefined);
+  // An explicitly passed empty target list means "no base glyphs",
+  // the same as extremaOptimizer / strokeEqualizer: it must not fall
+  // back to processing every glyph in the project.
+  const hasExplicitUnicodes = targetUnicodes !== undefined;
   const unicodes = hasExplicitUnicodes
     ? targetUnicodes!
     : Object.keys(glyphs).map((k) => Number(k)).filter((u) => !isNaN(u));

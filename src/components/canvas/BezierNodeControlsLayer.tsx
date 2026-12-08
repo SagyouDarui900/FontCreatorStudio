@@ -234,10 +234,21 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                   x2={node.handleIn.x}
                   y2={node.handleIn.y}
                   stroke={isSelected ? palette.handleLineSelected : palette.handleLine}
-                  strokeWidth={1.0}
-                  vectorEffect="non-scaling-stroke"
+                  // The width and dash lengths follow the same
+                  // --bezier-node-scale variable as the node circles, so
+                  // line and circles stay in proportion during wheel/pinch
+                  // gestures (the variable is refreshed on live-zoom
+                  // commit) and settle at 1 screen px afterwards. Without
+                  // vector-effect the width is in canvas units and is
+                  // scaled by the viewport zoom exactly like the circles'
+                  // counter-scale, so the variable must be applied here.
+                  style={{
+                    strokeWidth: 'calc(var(--bezier-node-scale, 1) * 1px)',
+                    strokeDasharray: isClean
+                      ? 'calc(var(--bezier-node-scale, 1) * 3px) calc(var(--bezier-node-scale, 1) * 2px)'
+                      : undefined,
+                  }}
                   strokeOpacity={isSelected ? 0.9 : 0.6}
-                  strokeDasharray={isClean ? '3 2' : undefined}
                 />
                 <g transform={`translate(${node.handleIn.x}, ${node.handleIn.y})`}>
                   <g className="bezier-node-scale">
@@ -276,10 +287,15 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                   x2={node.handleOut.x}
                   y2={node.handleOut.y}
                   stroke={isSelected ? palette.handleLineSelected : palette.handleLine}
-                  strokeWidth={1.0}
-                  vectorEffect="non-scaling-stroke"
+                  // Same --bezier-node-scale sizing as the handleIn line
+                  // above: width and dashes track the node circles.
+                  style={{
+                    strokeWidth: 'calc(var(--bezier-node-scale, 1) * 1px)',
+                    strokeDasharray: isClean
+                      ? 'calc(var(--bezier-node-scale, 1) * 3px) calc(var(--bezier-node-scale, 1) * 2px)'
+                      : undefined,
+                  }}
                   strokeOpacity={isSelected ? 0.9 : 0.6}
-                  strokeDasharray={isClean ? '3 2' : undefined}
                 />
                 <g transform={`translate(${node.handleOut.x}, ${node.handleOut.y})`}>
                   <g className="bezier-node-scale">
@@ -432,17 +448,28 @@ const BezierNodeControlsInner: React.FC<
   );
   const currentNodeScale = currentInvZoom * preferences.anchorScale;
   const controlsGroupRef = useRef<SVGGElement | null>(null);
-  const lastInvZoomRef = useRef<number>(currentNodeScale);
-  lastInvZoomRef.current = currentNodeScale;
+  // Last value written to the DOM by syncNodeScale. This ref is only
+  // updated inside syncNodeScale, never during render: a render discarded
+  // by React concurrency must not leave a value here that would make a
+  // later sync skip a DOM update. The inline style from the last
+  // committed render can also change the variable, so syncNodeScale
+  // reconciles this ref with the value actually on the element before
+  // deciding whether a write is needed.
+  const lastAppliedNodeScaleRef = useRef<number | null>(null);
 
   useEffect(() => {
     const syncNodeScale = () => {
+      const el = controlsGroupRef.current;
+      if (!el) return;
       const z = getLiveViewport()?.zoom ?? INITIAL_LIVE_ZOOM;
       const nextInv = quantizeInverseZoom(z && z > 0 && Number.isFinite(z) ? z : 1);
       const nextNodeScale = nextInv * preferences.anchorScale;
-      if (nextNodeScale !== lastInvZoomRef.current) {
-        lastInvZoomRef.current = nextNodeScale;
-        controlsGroupRef.current?.style.setProperty('--bezier-node-scale', String(nextNodeScale));
+      const domRaw = el.style.getPropertyValue('--bezier-node-scale');
+      const domValue = domRaw === '' ? NaN : Number(domRaw);
+      if (Number.isFinite(domValue)) lastAppliedNodeScaleRef.current = domValue;
+      if (nextNodeScale !== lastAppliedNodeScaleRef.current) {
+        lastAppliedNodeScaleRef.current = nextNodeScale;
+        el.style.setProperty('--bezier-node-scale', String(nextNodeScale));
       }
     };
     syncNodeScale();

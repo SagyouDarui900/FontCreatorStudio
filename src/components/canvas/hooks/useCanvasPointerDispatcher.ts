@@ -434,6 +434,12 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   // rAF fires, the queued target is stale and must be dropped.
   const pendingViewportGenerationRef = useRef<number>(getGpuTransformGeneration());
 
+  // Last pan value the hand-pan move handler wrote to panRef. A wheel
+  // event can move panRef mid-pan (finding 17); the next pointermove
+  // absorbs that delta into panStartRef instead of overwriting it, so
+  // the wheel's pan survives the following move.
+  const lastHandPanPanRef = useRef<Point | null>(null);
+
   // Cancels the pinch / hand-pan rAF and drops its pending update.
   // Registered so the wheel path (or a React-driven viewport change via
   // commitPendingGpuTransform) can stop this rAF instead of letting a
@@ -640,6 +646,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       setIsPanning(true);
       const curPan = panRef.current as { x: number; y: number };
       panStartRef.current = { x: e.clientX - curPan.x, y: e.clientY - curPan.y };
+      lastHandPanPanRef.current = { x: curPan.x, y: curPan.y };
       return;
     }
 
@@ -1403,12 +1410,27 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       if (activePanPointerIdRef.current !== null && e.pointerId !== activePanPointerIdRef.current) {
         return;
       }
+      // A wheel event may have moved panRef since this pan last wrote it.
+      // Fold that delta into the anchor so the wheel's pan is kept
+      // instead of being overwritten by the next move (finding 17).
+      const lastWrittenPan = lastHandPanPanRef.current;
+      if (lastWrittenPan) {
+        const externalDx = (panRef.current as { x: number; y: number }).x - lastWrittenPan.x;
+        const externalDy = (panRef.current as { x: number; y: number }).y - lastWrittenPan.y;
+        if (externalDx !== 0 || externalDy !== 0) {
+          panStartRef.current = {
+            x: panStartRef.current.x - externalDx,
+            y: panStartRef.current.y - externalDy,
+          };
+        }
+      }
       const rawPan = {
         x: e.clientX - panStartRef.current.x,
         y: e.clientY - panStartRef.current.y,
       };
       const newPan = clampPan ? clampPan(rawPan, zoomRef.current) : rawPan;
       (panRef.current as { x: number; y: number }) = newPan;
+      lastHandPanPanRef.current = { x: newPan.x, y: newPan.y };
       if (canvasGroupRef?.current) {
         pendingPinchUpdateRef.current = { zoom: zoomRef.current, pan: newPan };
         pendingViewportGenerationRef.current = getGpuTransformGeneration();
@@ -1941,6 +1963,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       (panRef.current as { x: number; y: number }) = finalPan;
       setPan(finalPan);
     }
+    lastHandPanPanRef.current = null;
     activePanPointerIdRef.current = null;
     isPanningRef.current = false;
     setIsPanning(false);
@@ -2261,6 +2284,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       isPanningRef.current = false;
       setIsPanning(false);
     }
+    lastHandPanPanRef.current = null;
 
     // Discard in-progress interactions without committing partial work or triggering tap undo/redo
     penDragHandleSessionRef.current = null;

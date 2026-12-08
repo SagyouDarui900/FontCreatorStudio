@@ -56,10 +56,20 @@ function makeProject(): FontProject {
       [GLYPH_A]: makeGlyph(GLYPH_A, 'あ', 100),
       [GLYPH_B]: makeGlyph(GLYPH_B, 'い', 100),
     },
+    ivsVariants: {
+      '3042_E0100': {
+        id: '3042_E0100',
+        baseUnicode: GLYPH_A,
+        selectorCode: 0xe0100,
+        glyph: makeGlyph(GLYPH_A, 'あ', 100),
+      },
+    },
     createdAt: 1,
     updatedAt: 1,
   } as unknown as FontProject;
 }
+
+const IVS_KEY_A = '3042_E0100';
 
 type HookApi = ReturnType<typeof useUndoRedo>;
 
@@ -68,6 +78,7 @@ interface Harness {
   project: FontProject;
   setProject: React.Dispatch<React.SetStateAction<FontProject>>;
   select: (unicode: number) => void;
+  selectIvs: (ivsKey: string | null) => void;
 }
 
 let harness: Harness | null = null;
@@ -77,7 +88,9 @@ function Probe({ onToast }: { onToast: (text: string, type?: string) => void }) 
   const projectRef = React.useRef(project);
   projectRef.current = project;
   const [selectedUnicode, setSelectedUnicode] = React.useState(GLYPH_A);
+  const [activeIvsKey, setActiveIvsKey] = React.useState<string | null>(null);
   const currentGlyph =
+    (activeIvsKey ? project.ivsVariants?.[activeIvsKey]?.glyph : undefined) ??
     project.glyphs[selectedUnicode] ?? makeGlyph(selectedUnicode, '?', 100);
   const currentGlyphRef = React.useRef(currentGlyph);
   currentGlyphRef.current = currentGlyph;
@@ -86,10 +99,11 @@ function Probe({ onToast }: { onToast: (text: string, type?: string) => void }) 
     currentGlyphRef,
     selectedUnicode,
     selectedChar: currentGlyph.char,
+    activeIvsKey,
     setProject,
     onShowToast: onToast as (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void,
   });
-  harness = { api, project, setProject, select: setSelectedUnicode };
+  harness = { api, project, setProject, select: setSelectedUnicode, selectIvs: setActiveIvsKey };
   return null;
 }
 
@@ -104,6 +118,26 @@ function setGlyphX(unicode: number, x: number) {
       updatedAt: Date.now(),
     }));
   });
+}
+
+function setIvsGlyphX(ivsKey: string, x: number) {
+  act(() => {
+    harness!.setProject((prev) => ({
+      ...prev,
+      ivsVariants: {
+        ...prev.ivsVariants,
+        [ivsKey]: {
+          ...prev.ivsVariants![ivsKey],
+          glyph: { ...prev.ivsVariants![ivsKey].glyph, contours: makeContours(x) },
+        },
+      },
+      updatedAt: Date.now(),
+    }));
+  });
+}
+
+function ivsGlyphX(ivsKey: string): number {
+  return harness!.project.ivsVariants![ivsKey].glyph.contours[0].nodes[0].x;
 }
 
 describe('useUndoRedo commitAtomicBatch no-change rule (finding 6)', () => {
@@ -287,5 +321,88 @@ describe('useUndoRedo batch Undo with an evicted target (finding 15)', () => {
     expect(onToast).not.toHaveBeenCalled();
     expect(harness!.project.glyphs[GLYPH_A].contours[0].nodes[0].x).toBe(100);
     expect(harness!.project.glyphs[GLYPH_B].contours[0].nodes[0].x).toBe(100);
+  });
+});
+
+describe('useUndoRedo batch Undo shows cross-boundary targets (finding 18)', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const onToast = vi.fn();
+
+  beforeEach(() => {
+    onToast.mockClear();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    harness = null;
+    act(() => {
+      root.render(<Probe onToast={onToast} />);
+    });
+    if (!harness) throw new Error('Probe did not render');
+  });
+
+  afterEach(() => {
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+    harness = null;
+  });
+
+  it('names the base glyph when undoing a batch from an IVS variant, and again on Redo', () => {
+    act(() => {
+      harness!.api.commitAtomicBatch([GLYPH_A], [IVS_KEY_A], { label: 'batch' });
+    });
+    setGlyphX(GLYPH_A, 200);
+    setIvsGlyphX(IVS_KEY_A, 200);
+    act(() => {
+      harness!.selectIvs(IVS_KEY_A);
+    });
+    act(() => {
+      harness!.api.handleUndo();
+    });
+    expect(harness!.project.glyphs[GLYPH_A].contours[0].nodes[0].x).toBe(100);
+    expect(ivsGlyphX(IVS_KEY_A)).toBe(100);
+    expect(onToast).toHaveBeenCalledTimes(1);
+    expect(onToast).toHaveBeenCalledWith(expect.stringContaining('あ（基底グリフ）'), 'info');
+    expect(onToast).toHaveBeenCalledWith(expect.stringContaining('取り消し'), 'info');
+
+    act(() => {
+      harness!.api.handleRedo();
+    });
+    expect(harness!.project.glyphs[GLYPH_A].contours[0].nodes[0].x).toBe(200);
+    expect(ivsGlyphX(IVS_KEY_A)).toBe(200);
+    expect(onToast).toHaveBeenCalledTimes(2);
+    expect(onToast).toHaveBeenCalledWith(expect.stringContaining('やり直し'), 'info');
+  });
+
+  it('shows no toast when the batch contains only the IVS variant on screen', () => {
+    act(() => {
+      harness!.api.commitAtomicBatch([], [IVS_KEY_A], { label: 'batch' });
+    });
+    setIvsGlyphX(IVS_KEY_A, 200);
+    act(() => {
+      harness!.selectIvs(IVS_KEY_A);
+    });
+    act(() => {
+      harness!.api.handleUndo();
+    });
+    expect(ivsGlyphX(IVS_KEY_A)).toBe(100);
+    expect(onToast).not.toHaveBeenCalled();
+  });
+
+  it('names the IVS variant when undoing a batch from the base glyph', () => {
+    act(() => {
+      harness!.api.commitAtomicBatch([GLYPH_A], [IVS_KEY_A], { label: 'batch' });
+    });
+    setGlyphX(GLYPH_A, 200);
+    setIvsGlyphX(IVS_KEY_A, 200);
+    act(() => {
+      harness!.api.handleUndo();
+    });
+    expect(harness!.project.glyphs[GLYPH_A].contours[0].nodes[0].x).toBe(100);
+    expect(ivsGlyphX(IVS_KEY_A)).toBe(100);
+    expect(onToast).toHaveBeenCalledTimes(1);
+    expect(onToast).toHaveBeenCalledWith(expect.stringContaining(`IVS:${IVS_KEY_A}`), 'info');
   });
 });

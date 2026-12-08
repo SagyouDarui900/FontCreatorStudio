@@ -5,8 +5,7 @@ import {
   type BrushStrokeConfig,
 } from './useBrushDrawing';
 import { contoursToSvgPath } from '../utils/path';
-import { getContourBoundingBox } from '../utils/path/bounds';
-import { getDecimatedPointsForLivePreview } from '../utils/brush/brushOutlinePreview';
+import { getBrushContourPoints } from '../utils/brush/brushOutlinePreview';
 import type { StrokePoint, UserPenPreset } from '../types';
 
 function makeCurvedStroke(n: number, wobble = 30): StrokePoint[] {
@@ -95,20 +94,17 @@ describe('brush preview matches finalize (live preview uses the same outline)', 
     expect(buildLiveBrushPreviewSvgPath(pts, cfg)).toBe(finalizeSvgPath(pts, cfg));
   });
 
-  it('long stroke: decimated preview stays close to the full-point finalize', () => {
+  it('long stroke: preview is byte-identical to the decimated finalize', () => {
     const pts = makeCurvedStroke(300);
     const cfg = cfgFor('brush');
     const preview = buildLiveBrushPreviewSvgPath(pts, cfg);
     expect(preview.length).toBeGreaterThan(0);
 
-    const decimated = getDecimatedPointsForLivePreview(pts);
+    // The commit builds from the same decimated point list as the
+    // preview, so the committed contour is the shape the preview showed.
+    const decimated = getBrushContourPoints(pts);
     expect(decimated.length).toBeLessThanOrEqual(160);
-    const previewBox = getContourBoundingBox(buildBrushContour(decimated, cfg));
-    const finalizeBox = getContourBoundingBox(buildBrushContour(pts, cfg));
-    expect(Math.abs(previewBox.width - finalizeBox.width)).toBeLessThan(5);
-    expect(Math.abs(previewBox.height - finalizeBox.height)).toBeLessThan(5);
-    expect(Math.abs(previewBox.centerX - finalizeBox.centerX)).toBeLessThan(5);
-    expect(Math.abs(previewBox.centerY - finalizeBox.centerY)).toBeLessThan(5);
+    expect(preview).toBe(contoursToSvgPath([buildBrushContour(decimated, cfg)]));
   });
 
   it('empty input produces an empty preview path', () => {

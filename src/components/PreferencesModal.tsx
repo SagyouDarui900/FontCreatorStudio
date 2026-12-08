@@ -122,6 +122,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
     });
     setStorageItem(STORAGE_KEYS.PALM_REJECTION_MODE, config.palmRejectionMode);
     setBooleanStorageItem(STORAGE_KEYS.SHOW_TOUCH_LOUPE, config.showTouchLoupe);
+    // A 'storage' event does not fire in this document, so notify the
+    // running canvas directly: useCanvasLocalPrefs re-reads both keys
+    // on this event and applies them without a reload.
+    window.dispatchEvent(new CustomEvent('fcs_local_prefs_changed'));
     onApplyInputDeviceProfile?.(config);
     onShowToast?.(`操作プロファイルを「${config.label}」に切り替えました`, 'success');
   };

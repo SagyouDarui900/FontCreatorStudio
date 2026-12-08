@@ -28,6 +28,7 @@ import {
   trimTerminalJitter,
   classifyBrushTap,
   calculateEffectiveSmoothing,
+  getBrushContourPoints,
   getDecimatedPointsForLivePreview,
 } from '../utils/brush';
 
@@ -82,16 +83,15 @@ export function buildBrushContour(pts: StrokePoint[], cfg: BrushStrokeConfig): P
  * approximation. Previously the preview used a generic-width outline
  * that ignored the per-style width formulas, taper, tipSharpness,
  * pressureWidthFactor, jitter, feather and edgeRoughness, so the shape
- * visibly changed when the pen was lifted. The only remaining difference
- * is decimation: strokes over 96 points are decimated to at most 160
- * points to bound the per-frame cost, while finalize uses every point.
- * The per-frame cost of the shared path is about 3-6ms for a long
- * stroke (measured on this VM), inside one animation frame.
+ * visibly changed when the pen was lifted. The preview and the commit
+ * now build from the same point list (see getBrushContourPoints), so
+ * the committed contour is the shape the preview showed. The per-frame
+ * cost of the shared path is about 3-6ms for a long stroke (measured
+ * on this VM), inside one animation frame.
  */
 export function buildLiveBrushPreviewSvgPath(pts: StrokePoint[], cfg: BrushStrokeConfig): string {
   if (!pts || pts.length === 0) return '';
-  const previewPts = pts.length > 96 ? getDecimatedPointsForLivePreview(pts) : pts;
-  return contoursToSvgPath([buildBrushContour(previewPts, cfg)]);
+  return contoursToSvgPath([buildBrushContour(getBrushContourPoints(pts), cfg)]);
 }
 
 export interface UseBrushDrawingOptions {
@@ -700,7 +700,10 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     const commitPts = classification === 'tapDot' ? [pts[0]] : pts;
 
     if (commitPts.length > 0) {
-      const finalizedContour = getProcessedBrushContour(commitPts, true);
+      // Build the committed contour from the same (decimated) point list
+      // as the live preview, so the committed shape is the shape the
+      // preview showed. Strokes of 96 points or fewer are unaffected.
+      const finalizedContour = getProcessedBrushContour(getBrushContourPoints(commitPts), true);
       const currentContours = contoursRef.current || [];
       // M11: autoUnionBrush merges a committed stroke with the
       // contours it overlaps. unionContours leaves non-overlapping

@@ -181,7 +181,8 @@ import { isPixelOnlyGlyph } from '../glyphCompletion';
 
 export function batchResolveProjectIntersections(
   project: FontProject,
-  targetUnicodes?: number[]
+  targetUnicodes?: number[],
+  targetIvsKeys?: string[]
 ): BatchResolveIntersectionsResult {
   if (!project.glyphs) {
     return {
@@ -193,12 +194,24 @@ export function batchResolveProjectIntersections(
     };
   }
 
+  const ivsVariants = project.ivsVariants || {};
   const updatedGlyphs = { ...project.glyphs };
+  const updatedIvs = { ...ivsVariants };
+  let hasIvsUpdates = false;
   let processedCount = 0;
   let resolvedCount = 0;
   let lockedSkippedCount = 0;
   let pixelSkippedCount = 0;
   const targetSet = targetUnicodes ? new Set(targetUnicodes) : null;
+  // Same target rule as the other batch optimizers: an explicitly passed
+  // targetIvsKeys wins; otherwise IVS variants are included only when
+  // no base-glyph target list was given at all.
+  const ivsKeysToProcess =
+    targetIvsKeys !== undefined
+      ? targetIvsKeys
+      : targetUnicodes === undefined
+      ? Object.keys(ivsVariants)
+      : [];
 
   Object.entries(project.glyphs).forEach(([key, glyph]) => {
     const unicode = Number(key);
@@ -232,10 +245,48 @@ export function batchResolveProjectIntersections(
     }
   });
 
+  for (const ivsKey of ivsKeysToProcess) {
+    const variant = ivsVariants[ivsKey];
+    if (!variant?.glyph) continue;
+    const vGlyph = variant.glyph;
+    if (vGlyph.locked) {
+      lockedSkippedCount++;
+      continue;
+    }
+    if (!vGlyph.contours || vGlyph.contours.length === 0) {
+      if (isPixelOnlyGlyph(vGlyph)) pixelSkippedCount++;
+      continue;
+    }
+
+    processedCount++;
+    const intersections = findContourIntersections(vGlyph.contours);
+    if (intersections.length > 0) {
+      const resolved = resolveContourOverlaps(vGlyph.contours);
+      const changed =
+        resolved &&
+        resolved.length > 0 &&
+        JSON.stringify(resolved) !== JSON.stringify(vGlyph.contours);
+      if (changed) {
+        resolvedCount++;
+        hasIvsUpdates = true;
+        updatedIvs[ivsKey] = {
+          ...variant,
+          glyph: {
+            ...vGlyph,
+            contours: resolved,
+            modified: true,
+          },
+          updatedAt: Date.now(),
+        };
+      }
+    }
+  }
+
   return {
     updatedProject: {
       ...project,
       glyphs: updatedGlyphs,
+      ...(hasIvsUpdates ? { ivsVariants: updatedIvs } : {}),
       updatedAt: Date.now(),
     },
     processedGlyphsCount: processedCount,

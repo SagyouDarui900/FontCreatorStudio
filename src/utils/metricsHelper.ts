@@ -323,26 +323,31 @@ function adjustSingleGlyphSidebearing<T extends GlyphData>(
 
   const contoursShifted = newContours !== contours;
   const metricsChanged = newAdvance !== glyph.advanceWidth || newLsb !== glyph.lsb;
-  if (!contoursShifted && !metricsChanged) {
+  // A pixel-only glyph has no vector contours of its own: the contours
+  // above were derived from pixelData on demand. Moving them into the
+  // glyph and dropping pixelData would vectorize the glyph and lose the
+  // dot data, so for such glyphs only advanceWidth / lsb change and the
+  // pixel data is kept. Whether anything changed is therefore decided
+  // by the metrics alone for them.
+  const changed = hadVectorContours ? contoursShifted || metricsChanged : metricsChanged;
+  if (!changed) {
     return {};
   }
 
-  const nextGlyph: T =
-    !hadVectorContours && !contoursShifted
-      ? {
-          ...glyph,
-          advanceWidth: newAdvance,
-          lsb: newLsb,
-          modified: true,
-        }
-      : {
-          ...glyph,
-          advanceWidth: newAdvance,
-          lsb: newLsb,
-          contours: newContours,
-          ...(hadVectorContours ? {} : { pixelData: undefined }),
-          modified: true,
-        };
+  const nextGlyph: T = hadVectorContours
+    ? {
+        ...glyph,
+        advanceWidth: newAdvance,
+        lsb: newLsb,
+        contours: newContours,
+        modified: true,
+      }
+    : {
+        ...glyph,
+        advanceWidth: newAdvance,
+        lsb: newLsb,
+        modified: true,
+      };
 
   return {
     nextGlyph,
