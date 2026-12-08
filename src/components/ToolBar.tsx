@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { PanelTop, PanelLeft, PanelRight, Sliders } from 'lucide-react';
+import { PanelTop, PanelBottom, PanelLeft, PanelRight, Sliders } from 'lucide-react';
 import {
   ToolMode,
   GridSettings,
@@ -11,12 +11,15 @@ import {
 } from '../types';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
 import { PEN_PRESETS } from '../utils/path';
+import { useUserPreferences } from '../contexts/UserPreferencesContext';
 import {
   PEN_ICONS,
   SHAPE_TOOLS,
   VERTICAL_GUIDES,
   JAPANESE_GUIDES,
   isCustomPenPreset,
+  getToolbarButtonSizeClasses,
+  getToolbarIconSizeClasses,
 } from './toolbar/toolbarConstants';
 import { PrimaryToolButtons } from './toolbar/PrimaryToolButtons';
 import { ViewToolButtons } from './toolbar/ViewToolButtons';
@@ -88,8 +91,11 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
   showSubToolbar = true,
   onToggleSubToolbar,
 }) => {
+  const { preferences } = useUserPreferences();
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
+  const buttonSizeClass = getToolbarButtonSizeClasses(preferences.toolbarButtonSize);
+  const iconSizeClass = getToolbarIconSizeClasses(preferences.toolbarButtonSize);
   const [showShapeMenu, setShowShapeMenu] = useState(false);
   const [showBrushMenu, setShowBrushMenu] = useState(false);
   const [showGridMenu, setShowGridMenu] = useState(false);
@@ -100,8 +106,10 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
     typeof window !== 'undefined' ? window.innerWidth >= 640 : true
   );
 
-  const effectivePosition: ToolbarPosition = isSmScreen ? position : 'top';
-  const orientation = effectivePosition === 'top' ? 'horizontal' : 'vertical';
+  const effectivePosition: ToolbarPosition =
+    isSmScreen || preferences.allowMobileToolbarDock ? position : 'top';
+  const orientation =
+    effectivePosition === 'top' || effectivePosition === 'bottom' ? 'horizontal' : 'vertical';
 
   const [brushAnchor, setBrushAnchor] = useState<{ top: number; left?: number; right?: number }>({ top: 100 });
   const [shapeAnchor, setShapeAnchor] = useState<{ top: number; left?: number; right?: number }>({ top: 140 });
@@ -187,6 +195,11 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
           top: Math.max(40, Math.min(rect.bottom + 4, Math.max(40, vh - 260))),
           left: Math.max(8, Math.min(vw - 330, rect.left)),
         };
+      } else if (effectivePosition === 'bottom') {
+        return {
+          top: Math.max(40, Math.min(rect.top - 320, Math.max(40, vh - 320))),
+          left: Math.max(8, Math.min(vw - 330, rect.left)),
+        };
       } else if (effectivePosition === 'left') {
         return {
           top: safeVerticalTop,
@@ -232,6 +245,11 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
           top: `${Math.max(40, Math.min(rect.bottom + 4, Math.max(40, vh - 200)))}px`,
           left: `${Math.max(8, Math.min(vw - 270, rect.left - 100))}px`,
         });
+      } else if (effectivePosition === 'bottom') {
+        setPositionMenuAnchorStyle({
+          top: `${Math.max(12, Math.min(rect.top - 220, Math.max(12, vh - 240)))}px`,
+          left: `${Math.max(8, Math.min(vw - 270, rect.left - 100))}px`,
+        });
       } else if (effectivePosition === 'left') {
         setPositionMenuAnchorStyle({
           top: `${Math.max(12, Math.min(rect.top - 40, Math.max(12, vh - 200)))}px`,
@@ -251,7 +269,8 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
   const handleCyclePosition = useCallback(() => {
     if (!onPositionChange) return;
     const next: Record<ToolbarPosition, ToolbarPosition> = {
-      top: 'left',
+      top: 'bottom',
+      bottom: 'left',
       left: 'right',
       right: 'top',
     };
@@ -297,14 +316,23 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
     return (userPresets || []).filter((p) => isCustomPenPreset(p));
   }, [userPresets]);
 
+  const verticalWidthClass =
+    preferences.toolbarButtonSize === 'compact'
+      ? 'w-10 sm:w-9'
+      : preferences.toolbarButtonSize === 'large'
+      ? 'w-14 sm:w-12'
+      : 'w-12 sm:w-11';
+
   return (
     <div
       className={`${
         orientation === 'vertical'
           ? `flex flex-col items-center justify-start gap-1 sm:gap-1.5 px-1 py-2 ${
               effectivePosition === 'left' ? 'border-r' : 'border-l'
-            } shrink-0 z-20 select-none h-full w-12 sm:w-11 overflow-y-auto overflow-x-hidden no-scrollbar`
-          : 'flex flex-row items-center justify-center max-sm:justify-start gap-1 sm:gap-1.5 px-2 py-1 border-b shrink-0 z-20 select-none w-full h-auto overflow-x-auto no-scrollbar'
+            } shrink-0 z-20 select-none h-full ${verticalWidthClass} overflow-y-auto overflow-x-hidden no-scrollbar`
+          : `flex flex-row items-center justify-center max-sm:justify-start gap-1 sm:gap-1.5 px-2 py-1 ${
+              effectivePosition === 'bottom' ? 'border-t' : 'border-b'
+            } shrink-0 z-20 select-none w-full h-auto overflow-x-auto no-scrollbar`
       } ${themeClasses.toolbarBg}`}
     >
       {/* Primary Drawing and Editing Tools */}
@@ -366,26 +394,26 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
           type="button"
           onClick={onToggleSubToolbar}
           aria-pressed={showSubToolbar}
-          className={`w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
+          className={`${buttonSizeClass} rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
             showSubToolbar ? themeClasses.activeTool : themeClasses.activeToolHover
           }`}
           title={showSubToolbar ? 'ツール詳細（サブツールバー）を隠す' : 'ツール詳細（サブツールバー）を表示'}
           aria-label={showSubToolbar ? 'ツール詳細を隠す' : 'ツール詳細を表示'}
         >
-          <Sliders className="w-4 h-4 sm:w-4 sm:h-4 shrink-0" />
+          <Sliders className={iconSizeClass} />
         </button>
       )}
 
-      {/* Toolbar Dock Position Switcher (Desktop only) */}
+      {/* Toolbar Dock Position Switcher */}
       {onPositionChange && (
         <div
-          className={`hidden sm:flex ${
+          className={`${preferences.allowMobileToolbarDock ? 'flex' : 'hidden sm:flex'} ${
             orientation === 'vertical' ? 'flex-col mt-auto pt-1' : 'flex-row items-center'
           } shrink-0`}
         >
           {/* Divider before position button */}
           <div
-            className={`hidden sm:block ${
+            className={`${preferences.allowMobileToolbarDock ? 'block' : 'hidden sm:block'} ${
               orientation === 'vertical' ? 'w-6 h-[1px] mx-auto my-1' : 'w-[1px] h-5 my-auto mx-1'
             } ${isLight ? 'bg-stone-300' : 'bg-[#2a3c30]'}`}
           />
@@ -401,23 +429,30 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
               e.preventDefault();
               handleCyclePosition();
             }}
-            className={`group w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
+            className={`group ${buttonSizeClass} rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
               showPositionMenu ? themeClasses.activeTool : themeClasses.activeToolHover
             }`}
             title={`ツールバー配置を変更 (現在: ${
-              effectivePosition === 'top' ? '上部' : effectivePosition === 'left' ? '左側' : '右側'
+              effectivePosition === 'top'
+                ? '上部'
+                : effectivePosition === 'bottom'
+                ? '下部'
+                : effectivePosition === 'left'
+                ? '左側'
+                : '右側'
             }) [右クリックで順次切替]`}
             aria-label="ツールバーの配置位置を変更"
           >
-            {effectivePosition === 'top' && <PanelTop className="w-4 h-4 sm:w-4 sm:h-4 shrink-0" />}
-            {effectivePosition === 'left' && <PanelLeft className="w-4 h-4 sm:w-4 sm:h-4 shrink-0" />}
-            {effectivePosition === 'right' && <PanelRight className="w-4 h-4 sm:w-4 sm:h-4 shrink-0" />}
+            {effectivePosition === 'top' && <PanelTop className={iconSizeClass} />}
+            {effectivePosition === 'bottom' && <PanelBottom className={iconSizeClass} />}
+            {effectivePosition === 'left' && <PanelLeft className={iconSizeClass} />}
+            {effectivePosition === 'right' && <PanelRight className={iconSizeClass} />}
           </button>
         </div>
       )}
 
       {/* Toolbar Position Selector Popover */}
-      {showPositionMenu && isSmScreen && onPositionChange && (
+      {showPositionMenu && (isSmScreen || preferences.allowMobileToolbarDock) && onPositionChange && (
         <ToolbarPositionMenu
           isOpen={showPositionMenu}
           onClose={() => setShowPositionMenu(false)}

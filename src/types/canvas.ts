@@ -1,4 +1,4 @@
-export type ToolbarPosition = 'top' | 'left' | 'right';
+export type ToolbarPosition = 'top' | 'bottom' | 'left' | 'right';
 
 export type ToolMode =
   | 'select'

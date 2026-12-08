@@ -41,6 +41,8 @@ import { GuideAssistOverlay } from './GuideAssistOverlay';
 import { useHoverCanvasPos } from '../hoverStore';
 import { isShapeToolMode } from '../hooks/useShapeCreation';
 import { getThemeClasses, ThemeMode } from '../../../utils/theme';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
+import { getContoursBoundingBox } from '../../../utils/path';
 
 export interface CanvasStatusBarProps {
   theme?: ThemeMode;
@@ -96,6 +98,8 @@ export interface CanvasStatusBarProps {
   handleFinishPenContour?: (closed: boolean) => void;
   handleUndoPenNode?: () => void;
   handleResetPenContour?: () => void;
+  advanceWidth?: number;
+  lsb?: number;
 }
 
 const TOOL_LABELS: Partial<Record<ToolMode, string>> = {
@@ -183,10 +187,25 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
   handleFinishPenContour,
   handleUndoPenNode,
   handleResetPenContour,
+  advanceWidth,
+  lsb,
 }) => {
+  const { preferences } = useUserPreferences();
+  const isDetailedUi = preferences.uiComplexity === 'detailed';
+  const zoomStepFactor = preferences.zoomStepFactor || 1.25;
   const isShapeTool = isShapeToolMode(toolMode);
   const activePenNodeCount = activePenContour?.nodes.length ?? 0;
   const hasActivePenNodes = toolMode === 'pen' && activePenNodeCount > 0;
+
+  const totalNodes = React.useMemo(() => {
+    if (!isDetailedUi || !contours) return 0;
+    return contours.reduce((sum, c) => sum + (c.nodes ? c.nodes.length : 0), 0);
+  }, [isDetailedUi, contours]);
+
+  const detailedBBox = React.useMemo(() => {
+    if (!isDetailedUi || !contours || contours.length === 0) return null;
+    return getContoursBoundingBox(contours);
+  }, [isDetailedUi, contours]);
 
   const selectedNodeCount =
     selectedNodeIds && selectedNodeIds.length > 0 ? selectedNodeIds.length : selectedNodeId ? 1 : 0;
@@ -284,8 +303,26 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
           )}
 
           <span className="font-mono text-[10px] tabular-nums opacity-80 shrink-0">
-            {contours?.length ?? 0}パス
+            {isDetailedUi ? `${contours?.length ?? 0}パス / ${totalNodes}頂点` : `${contours?.length ?? 0}パス`}
           </span>
+
+          {isDetailedUi && (advanceWidth !== undefined || lsb !== undefined || detailedBBox) && (
+            <span
+              className="hidden md:inline-flex items-center gap-1.5 font-mono text-[10px] tabular-nums px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/25 shrink-0"
+              title="詳細メトリクス (送り幅 / LSB / RSB / バウンディングボックス)"
+            >
+              {advanceWidth !== undefined && <span>幅:{advanceWidth}</span>}
+              {lsb !== undefined && <span>LSB:{detailedBBox ? Math.round(detailedBBox.minX) : lsb}</span>}
+              {advanceWidth !== undefined && detailedBBox && (
+                <span>RSB:{Math.round(advanceWidth - detailedBBox.maxX)}</span>
+              )}
+              {detailedBBox && (
+                <span>
+                  {Math.round(detailedBBox.width)}×{Math.round(detailedBBox.height)}
+                </span>
+              )}
+            </span>
+          )}
 
           {completedGlyphCount !== undefined && (
             <span
@@ -695,7 +732,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
           <div className="flex items-center gap-0.5">
             <button
               type="button"
-              onClick={() => handleZoomStep(1 / 1.25)}
+              onClick={() => handleZoomStep(1 / zoomStepFactor)}
               title="縮小 [-]"
               className={`h-6 w-6 flex items-center justify-center rounded transition-colors ${iconBtnClass}`}
             >
@@ -711,7 +748,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
             </button>
             <button
               type="button"
-              onClick={() => handleZoomStep(1.25)}
+              onClick={() => handleZoomStep(zoomStepFactor)}
               title="拡大 [+]"
               className={`h-6 w-6 flex items-center justify-center rounded transition-colors ${iconBtnClass}`}
             >

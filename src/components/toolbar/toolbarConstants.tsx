@@ -111,6 +111,37 @@ export const SHAPE_TOOLS: { id: ToolMode; label: string; icon: React.FC<{ classN
   { id: 'crescent', label: '三日月 (Crescent)', icon: Moon },
 ];
 
+export const SHAPE_TOOL_GROUPS: Array<{ title: string; ids: ToolMode[] }> = [
+  {
+    title: '基本・角丸・カプセル',
+    ids: ['rect', 'square', 'ellipse', 'circle', 'rounded_rect', 'pill'],
+  },
+  {
+    title: '多角形・直線・幾何学',
+    ids: ['triangle', 'triangle_down', 'right_triangle', 'semicircle', 'ring', 'parallelogram', 'diamond', 'polygon', 'line'],
+  },
+  {
+    title: '記号・星型・三日月',
+    ids: ['star', 'sparkle', 'starburst', 'heart', 'crescent'],
+  },
+];
+
+export function getToolbarButtonSizeClasses(size: 'compact' | 'standard' | 'large'): string {
+  if (size === 'compact') {
+    return 'w-7 h-7 sm:w-7 sm:h-7 min-w-[28px] min-h-[28px]';
+  }
+  if (size === 'large') {
+    return 'w-11 h-11 sm:w-10 sm:h-10 min-w-[44px] sm:min-w-[40px] min-h-[44px] sm:min-h-[40px]';
+  }
+  return 'w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px]';
+}
+
+export function getToolbarIconSizeClasses(size: 'compact' | 'standard' | 'large'): string {
+  if (size === 'compact') return 'w-3.5 h-3.5 shrink-0';
+  if (size === 'large') return 'w-5 h-5 shrink-0';
+  return 'w-4 h-4 sm:w-4 sm:h-4 shrink-0';
+}
+
 export const PRESSURE_MODES: { id: 'high' | 'normal' | 'low' | 'off'; label: string; desc: string }[] = [
   { id: 'high', label: '高感度', desc: '軽快な強弱' },
   { id: 'normal', label: '標準', desc: '自然な筆圧' },

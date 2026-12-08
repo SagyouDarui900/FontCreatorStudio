@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { PanelTop, PanelLeft, PanelRight, Check, X } from 'lucide-react';
+import { PanelTop, PanelBottom, PanelLeft, PanelRight, Check, X } from 'lucide-react';
 import { ToolbarPosition } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
 
@@ -25,6 +25,12 @@ const POSITIONS: Array<{
     label: '上部に配置 (横型)',
     description: '標準の水平ツールバー',
     icon: PanelTop,
+  },
+  {
+    id: 'bottom',
+    label: '下部に配置 (横型)',
+    description: 'タブレット・片手操作向けの下部配置',
+    icon: PanelBottom,
   },
   {
     id: 'left',

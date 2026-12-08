@@ -37,7 +37,7 @@ import { KANA_PAIRS } from './data/unicodeTables';
 import { ModalProvider, useModalContext } from './contexts/ModalContext';
 import { ProjectProvider, useProjectContext } from './contexts/ProjectContext';
 import { UserPreferencesProvider, useUserPreferences } from './contexts/UserPreferencesContext';
-import type { INPUT_PROFILE_CONFIGS } from './utils/userPreferences';
+import { INPUT_PROFILE_CONFIGS, UI_FONT_FAMILY_STACKS } from './utils/userPreferences';
 import {
   STORAGE_KEYS,
   getStorageItem,
@@ -101,6 +101,54 @@ function loadPersistedGridSettings(): GridSettings {
     // ignore corrupt storage
   }
   return DEFAULT_GRID_SETTINGS;
+}
+
+function computeAccentContrast(hexColor: string): string {
+  const cleaned = hexColor.trim().replace(/^#/, '');
+  const full = cleaned.length === 3
+    ? cleaned.split('').map((c) => c + c).join('')
+    : cleaned;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return '#ffffff';
+  const r = Number.parseInt(full.slice(0, 2), 16);
+  const g = Number.parseInt(full.slice(2, 4), 16);
+  const b = Number.parseInt(full.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.62 ? '#111827' : '#ffffff';
+}
+
+const DEFAULT_OVERLAY_SETTINGS: GlyphOverlaySettings = {
+  enabled: false,
+  referenceChar: '日',
+  referenceUnicode: 0x65e5,
+  opacity: 0.45,
+  color: '#0284c7',
+  renderMode: 'outline',
+  offsetX: 0,
+  offsetY: 0,
+  scale: 1.0,
+  showMetrics: true,
+};
+
+function loadPersistedOverlaySettings(): GlyphOverlaySettings {
+  try {
+    const saved = getStorageItem(STORAGE_KEYS.GLYPH_OVERLAY);
+    if (saved) return JSON.parse(saved);
+  } catch {
+    // ignore corrupt storage
+  }
+  return DEFAULT_OVERLAY_SETTINGS;
+}
+
+function loadPersistedToolbarPosition(): ToolbarPosition {
+  try {
+    const saved = getStorageItem(STORAGE_KEYS.TOOLBAR_POSITION);
+    if (saved === 'top' || saved === 'bottom' || saved === 'left' || saved === 'right') {
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'top';
 }
 
 interface AppMainProps {
@@ -247,7 +295,7 @@ function AppMain({
   // ブラシ設定 state に反映する。既存の変更ハンドラ経由のため、現在の
   // ブラシスタイルの sticky 設定にも同じ値が保存される。
   const handleApplyInputDeviceProfile = useCallback(
-    (config: (typeof INPUT_PROFILE_CONFIGS)[number]) => {
+    (config: Pick<(typeof INPUT_PROFILE_CONFIGS)[number], 'pressureSensitivity' | 'smoothingIntensity'>) => {
       handleChangePressureSensitivity(config.pressureSensitivity);
       handleChangeSmoothingIntensity(config.smoothingIntensity);
     },
@@ -378,6 +426,18 @@ function AppMain({
     }
   }, [gridSettings]);
 
+  useEffect(() => {
+    const handleGridSync = (ev?: Event) => {
+      const detail = (ev as CustomEvent<{ keys?: string[] }> | undefined)?.detail;
+      if (detail?.keys && !detail.keys.includes(STORAGE_KEYS.GRID_SETTINGS.primary)) {
+        return;
+      }
+      setGridSettings(loadPersistedGridSettings());
+    };
+    window.addEventListener('fcs_local_prefs_changed', handleGridSync);
+    return () => window.removeEventListener('fcs_local_prefs_changed', handleGridSync);
+  }, []);
+
   // H1: custom guidelines are owned here, per project, and persisted to
   // localStorage under a per-project key (see customGuidelinesStore).
   // They are NOT part of the FontProject: JSON backup / IndexedDB
@@ -492,30 +552,25 @@ function AppMain({
   } = useModalContext();
 
   // Glyph Overlay Comparison Settings
-  const [overlaySettings, setOverlaySettings] = useState<GlyphOverlaySettings>(() => {
-    try {
-      const saved = getStorageItem(STORAGE_KEYS.GLYPH_OVERLAY);
-      if (saved) return JSON.parse(saved);
-    } catch (e) {}
-    return {
-      enabled: false,
-      referenceChar: '日',
-      referenceUnicode: 0x65e5,
-      opacity: 0.45,
-      color: '#0284c7',
-      renderMode: 'outline',
-      offsetX: 0,
-      offsetY: 0,
-      scale: 1.0,
-      showMetrics: true,
-    };
-  });
+  const [overlaySettings, setOverlaySettings] = useState<GlyphOverlaySettings>(loadPersistedOverlaySettings);
 
   useEffect(() => {
     try {
       setStorageItem(STORAGE_KEYS.GLYPH_OVERLAY, JSON.stringify(overlaySettings));
     } catch (e) {}
   }, [overlaySettings]);
+
+  useEffect(() => {
+    const handleOverlaySync = (ev?: Event) => {
+      const detail = (ev as CustomEvent<{ keys?: string[] }> | undefined)?.detail;
+      if (detail?.keys && !detail.keys.includes(STORAGE_KEYS.GLYPH_OVERLAY.primary)) {
+        return;
+      }
+      setOverlaySettings(loadPersistedOverlaySettings());
+    };
+    window.addEventListener('fcs_local_prefs_changed', handleOverlaySync);
+    return () => window.removeEventListener('fcs_local_prefs_changed', handleOverlaySync);
+  }, []);
 
   // Warn once per glyph when a pixel-data glyph is opened on the normal
   // canvas: edits there are overwritten the next time the pixel studio
@@ -596,14 +651,8 @@ function AppMain({
     []
   );
 
-  // Toolbar Dock Position (top / left / right)
-  const [toolbarPosition, setToolbarPosition] = useState<ToolbarPosition>(() => {
-    try {
-      const saved = getStorageItem(STORAGE_KEYS.TOOLBAR_POSITION);
-      if (saved === 'top' || saved === 'left' || saved === 'right') return saved;
-    } catch (e) {}
-    return 'top';
-  });
+  // Toolbar Dock Position (top / bottom / left / right)
+  const [toolbarPosition, setToolbarPosition] = useState<ToolbarPosition>(loadPersistedToolbarPosition);
 
   useEffect(() => {
     try {
@@ -611,7 +660,8 @@ function AppMain({
     } catch (e) {}
   }, [toolbarPosition]);
 
-  const effectiveToolbarPosition: ToolbarPosition = viewportWidth >= 640 ? toolbarPosition : 'top';
+  const effectiveToolbarPosition: ToolbarPosition =
+    viewportWidth >= 640 || preferences.allowMobileToolbarDock ? toolbarPosition : 'top';
 
   const [showSubToolbar, setShowSubToolbar] = useState<boolean>(() =>
     getBooleanStorageItem(STORAGE_KEYS.SHOW_SUBTOOLBAR, true)
@@ -622,6 +672,24 @@ function AppMain({
       setBooleanStorageItem(STORAGE_KEYS.SHOW_SUBTOOLBAR, next);
       return next;
     });
+  }, []);
+
+  useEffect(() => {
+    const handleToolbarSync = (ev?: Event) => {
+      const detail = (ev as CustomEvent<{ keys?: string[] }> | undefined)?.detail;
+      if (!detail?.keys || detail.keys.includes(STORAGE_KEYS.TOOLBAR_POSITION.primary)) {
+        setToolbarPosition(loadPersistedToolbarPosition());
+      }
+      if (!detail?.keys || detail.keys.includes(STORAGE_KEYS.SHOW_SUBTOOLBAR.primary)) {
+        setShowSubToolbar(getBooleanStorageItem(STORAGE_KEYS.SHOW_SUBTOOLBAR, true));
+      }
+    };
+    window.addEventListener('fcs_local_prefs_changed', handleToolbarSync);
+    window.addEventListener('storage', handleToolbarSync);
+    return () => {
+      window.removeEventListener('fcs_local_prefs_changed', handleToolbarSync);
+      window.removeEventListener('storage', handleToolbarSync);
+    };
   }, []);
 
   const openPenPresetsModal = useCallback(() => setIsPenPresetsModalOpen(true), [setIsPenPresetsModalOpen]);
@@ -840,6 +908,8 @@ function AppMain({
           className={`flex-1 min-h-0 w-full flex ${
             effectiveToolbarPosition === 'top'
               ? 'flex-col'
+              : effectiveToolbarPosition === 'bottom'
+              ? 'flex-col-reverse'
               : effectiveToolbarPosition === 'left'
               ? 'flex-row'
               : 'flex-row-reverse'
@@ -1142,6 +1212,44 @@ function AppMain({
 }
 
 function AppContent() {
+  const { preferences } = useUserPreferences();
+
+  // Apply UI font, base size, and optional custom accent color to documentElement
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty(
+      '--fcs-ui-font',
+      UI_FONT_FAMILY_STACKS[preferences.uiFontFamily] || UI_FONT_FAMILY_STACKS.noto_sans
+    );
+    root.style.fontSize = `${preferences.uiFontSizePx || 16}px`;
+    if (preferences.useCustomAccentColor && preferences.customAccentColor) {
+      root.setAttribute('data-custom-accent', 'true');
+      root.style.setProperty('--fcs-custom-accent', preferences.customAccentColor);
+      root.style.setProperty(
+        '--fcs-custom-accent-contrast',
+        computeAccentContrast(preferences.customAccentColor)
+      );
+    } else {
+      root.removeAttribute('data-custom-accent');
+      root.style.removeProperty('--fcs-custom-accent');
+      root.style.removeProperty('--fcs-custom-accent-contrast');
+    }
+  }, [
+    preferences.uiFontFamily,
+    preferences.uiFontSizePx,
+    preferences.useCustomAccentColor,
+    preferences.customAccentColor,
+  ]);
+
+  const toastPrefsRef = useRef({
+    durationMs: preferences.toastDurationMs,
+    maxCount: preferences.toastMaxCount,
+  });
+  toastPrefsRef.current = {
+    durationMs: preferences.toastDurationMs,
+    maxCount: preferences.toastMaxCount,
+  };
+
   // Toasts System
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -1159,6 +1267,8 @@ function AppContent() {
 
   const showToast = useCallback((text: string, type: 'success' | 'info' | 'warning' | 'error' = 'info', action?: ToastAction) => {
     const id = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const maxCount = Math.max(1, Math.min(6, Math.round(toastPrefsRef.current.maxCount || 3)));
+    const durationMs = Math.max(1000, Math.min(10000, Math.round(toastPrefsRef.current.durationMs || 3200)));
 
     const existingId = toastTextToIdRef.current.get(text);
     if (existingId) {
@@ -1175,7 +1285,8 @@ function AppContent() {
       if (exists) {
         return prev.map((t) => (t.text === text ? { id, text, type, action } : t));
       }
-      return [...prev.slice(-2), { id, text, type, action }];
+      const trimmed = maxCount <= 1 ? [] : prev.slice(-(maxCount - 1));
+      return [...trimmed, { id, text, type, action }];
     });
 
     const timerId = setTimeout(() => {
@@ -1184,7 +1295,7 @@ function AppContent() {
         toastTextToIdRef.current.delete(text);
       }
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3200);
+    }, durationMs);
     toastTimersRef.current.set(id, timerId);
   }, []);
 
@@ -1205,6 +1316,8 @@ function AppContent() {
   // Project Storage Manager
   const { project, setProject, projectRef, saveProjectToIndexedDbWhenIdle, isStorageLoading, restoreFailed, restoreError, retryRestore, discardCorruptDataAndStartFresh, autoSaveFailed, autoSaveError, retryAutoSave } = useProjectStorage({
     onShowToast: showToast,
+    autoSaveEnabled: preferences.autoSaveEnabled,
+    autoSaveIntervalMs: preferences.autoSaveIntervalMs,
   });
 
   const setToolModeRef = useRef<(mode: ToolMode) => void>(() => {});
@@ -1285,10 +1398,10 @@ function AppContent() {
 
 export default function App() {
   return (
-    <ModalProvider>
-      <UserPreferencesProvider>
+    <UserPreferencesProvider>
+      <ModalProvider>
         <AppContent />
-      </UserPreferencesProvider>
-    </ModalProvider>
+      </ModalProvider>
+    </UserPreferencesProvider>
   );
 }

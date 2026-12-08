@@ -1,0 +1,451 @@
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  CUSTOM_GUIDELINES_STORAGE_PREFIX,
+  DEFAULT_TOOL_ORDER,
+  DEFAULT_USER_PREFERENCES,
+  PORTABLE_LOCAL_KEY_LIST,
+  SHORTCUT_ACTION_META,
+  applyPortableLocalSettings,
+  buildPreferencesExportBundle,
+  clearPortableLocalSettings,
+  findShortcutConflict,
+  matchesShortcutAction,
+  parsePreferencesImportBundle,
+  resolveActiveInputProfileConfig,
+  sanitizeUserPreferences,
+} from './userPreferences';
+import { STORAGE_KEYS, getStorageItem } from './storageKeys';
+import { UserPreferencesProvider, useUserPreferences } from '../contexts/UserPreferencesContext';
+import { useAppShortcuts } from '../hooks/useAppShortcuts';
+import { useCanvasLocalPrefs } from '../components/canvas/hooks/useCanvasLocalPrefs';
+import { useCanvasEraser } from '../components/canvas/hooks/useCanvasEraser';
+import { buildExportFontFilename } from './font/io';
+import { PreferencesModal } from '../components/PreferencesModal';
+import { ModalProvider } from '../contexts/ModalContext';
+
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+describe('Phase 2 customization schema, export/reset, shortcuts, and UI persistence', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('sanitizes all new preferences and coerces legacy pen mode values cleanly', () => {
+    const sanitized = sanitizeUserPreferences({
+      uiFontFamily: 'noto_serif',
+      uiFontSizePx: 24, // clamped to 20
+      allowMobileToolbarDock: true,
+      toolbarButtonSize: 'large',
+      startupGridDrawer: 'open',
+      startupMetricsDrawer: true,
+      startupRadicalsDrawer: true,
+      startupZoomMode: 'width',
+      defaultPenMode: 'poly',
+      defaultNodeStyle: 'selected_only',
+      defaultShowNodes: false,
+      toolOrder: ['brush', 'eraser'], // incomplete -> filled with remaining tools
+      hiddenShapes: ['star', 'heart'],
+      canvasGridColor: '#ff00aa',
+      canvasBgColor: 'invalid-color',
+      zoomStepFactor: 1.5,
+      minZoom: 0.25,
+      maxZoom: 16,
+      fitPaddingCompact: 32,
+      fitPaddingWide: 64,
+      defaultBrushWidth: 52,
+      defaultEraserSize: 48,
+      eraserSizeStep: 6,
+      touchLoupeSize: 160,
+      exportFilenamePattern: '{family}-{style}-v{version}',
+      toastDurationMs: 5000,
+      toastMaxCount: 5,
+      autoSaveEnabled: false,
+      autoSaveIntervalMs: 5000,
+      maxHistoryGlyphs: 220,
+      maxHistoryBytesMb: 64,
+      maxProjectHistoryEntries: 80,
+      inputProfile: 'custom',
+      customInputProfile: {
+        pressureSensitivity: 'low',
+        smoothingIntensity: 85,
+        palmRejectionMode: 'strict_pen_only',
+        showTouchLoupe: false,
+        wheelBehavior: 'zoom',
+        enableTwoFingerUndo: false,
+        enableThreeFingerRedo: true,
+      },
+    });
+
+    expect(sanitized.uiFontFamily).toBe('noto_serif');
+    expect(sanitized.uiFontSizePx).toBe(20);
+    expect(sanitized.allowMobileToolbarDock).toBe(true);
+    expect(sanitized.toolbarButtonSize).toBe('large');
+    expect(sanitized.startupGridDrawer).toBe('open');
+    expect(sanitized.startupMetricsDrawer).toBe(true);
+    expect(sanitized.startupRadicalsDrawer).toBe(true);
+    expect(sanitized.startupZoomMode).toBe('width');
+    expect(sanitized.defaultPenMode).toBe('corner');
+    expect(sanitized.defaultNodeStyle).toBe('selected_only');
+    expect(sanitized.defaultShowNodes).toBe(false);
+    expect(sanitized.toolOrder.slice(0, 2)).toEqual(['brush', 'eraser']);
+    expect(sanitized.toolOrder).toHaveLength(DEFAULT_TOOL_ORDER.length);
+    expect(sanitized.hiddenShapes).toEqual(['star', 'heart']);
+    expect(sanitized.canvasGridColor).toBe('#ff00aa');
+    expect(sanitized.canvasBgColor).toBe('');
+    expect(sanitized.zoomStepFactor).toBe(1.5);
+    expect(sanitized.minZoom).toBe(0.25);
+    expect(sanitized.maxZoom).toBe(16);
+    expect(sanitized.defaultBrushWidth).toBe(52);
+    expect(sanitized.defaultEraserSize).toBe(48);
+    expect(sanitized.eraserSizeStep).toBe(6);
+    expect(sanitized.touchLoupeSize).toBe(160);
+    expect(sanitized.exportFilenamePattern).toBe('{family}-{style}-v{version}');
+    expect(sanitized.autoSaveEnabled).toBe(false);
+    expect(sanitized.maxHistoryGlyphs).toBe(220);
+    expect(sanitized.maxHistoryBytesMb).toBe(64);
+    expect(sanitized.maxProjectHistoryEntries).toBe(80);
+    expect(resolveActiveInputProfileConfig(sanitized)).toEqual({
+      pressureSensitivity: 'low',
+      smoothingIntensity: 85,
+      palmRejectionMode: 'strict_pen_only',
+      showTouchLoupe: false,
+      wheelBehavior: 'zoom',
+      enableTwoFingerUndo: false,
+      enableThreeFingerRedo: true,
+    });
+  });
+
+  it('includes editing actions in SHORTCUT_ACTION_META and detects conflicts across remapped shortcuts (H1/H2)', () => {
+    const ids = new Set(SHORTCUT_ACTION_META.map((m) => m.id));
+    expect(ids.has('undo')).toBe(true);
+    expect(ids.has('redo')).toBe(true);
+    expect(ids.has('save_glyph')).toBe(true);
+    expect(ids.has('copy_glyph')).toBe(true);
+    expect(ids.has('paste_glyph')).toBe(true);
+
+    const prefs = sanitizeUserPreferences({
+      shortcutPreset: 'custom',
+      customShortcuts: {
+        tool_brush: 'k',
+        undo: 'ctrl+u',
+      },
+    });
+    const evBrush = new KeyboardEvent('keydown', { key: 'k' });
+    const evUndo = new KeyboardEvent('keydown', { key: 'u', ctrlKey: true });
+    expect(matchesShortcutAction(evBrush, prefs, 'tool_brush')).toBe(true);
+    expect(matchesShortcutAction(evUndo, prefs, 'undo')).toBe(true);
+    expect(findShortcutConflict(prefs, 'ctrl+u', 'redo')?.id).toBe('undo');
+    expect(findShortcutConflict(prefs, 'ctrl+u', 'undo')).toBeNull();
+  });
+
+  it('exports/imports portable local keys + custom guidelines and supports two-tier reset (M8/L13)', () => {
+    localStorage.setItem(STORAGE_KEYS.THEME_MODE.primary, 'nord');
+    localStorage.setItem(STORAGE_KEYS.PEN_MODE.primary, 'corner');
+    localStorage.setItem(STORAGE_KEYS.ERASER_SIZE.primary, '64');
+    localStorage.setItem(`${CUSTOM_GUIDELINES_STORAGE_PREFIX}proj_1`, '[{"id":"g1"}]');
+
+    const bundle = buildPreferencesExportBundle(DEFAULT_USER_PREFERENCES);
+    expect(PORTABLE_LOCAL_KEY_LIST.length).toBeGreaterThanOrEqual(27);
+    expect(bundle.localSettings?.[STORAGE_KEYS.THEME_MODE.primary]).toBe('nord');
+    expect(bundle.localSettings?.[STORAGE_KEYS.PEN_MODE.primary]).toBe('corner');
+    expect(bundle.localSettings?.[STORAGE_KEYS.ERASER_SIZE.primary]).toBe('64');
+    expect(bundle.localSettings?.[`${CUSTOM_GUIDELINES_STORAGE_PREFIX}proj_1`]).toBe('[{"id":"g1"}]');
+
+    localStorage.clear();
+    const parsed = parsePreferencesImportBundle(JSON.stringify(bundle));
+    applyPortableLocalSettings(parsed.localSettings);
+    expect(localStorage.getItem(STORAGE_KEYS.THEME_MODE.primary)).toBe('nord');
+    expect(localStorage.getItem(`${CUSTOM_GUIDELINES_STORAGE_PREFIX}proj_1`)).toBe('[{"id":"g1"}]');
+
+    clearPortableLocalSettings();
+    expect(localStorage.getItem(STORAGE_KEYS.THEME_MODE.primary)).toBeNull();
+    expect(localStorage.getItem(`${CUSTOM_GUIDELINES_STORAGE_PREFIX}proj_1`)).toBeNull();
+  });
+
+  it('two-tier reset in UserPreferencesContext distinguishes resetPreferences vs resetAllSettings (M8)', () => {
+    localStorage.setItem(STORAGE_KEYS.THEME_MODE.primary, 'sepia');
+    localStorage.setItem(STORAGE_KEYS.GRID_SETTINGS.primary, '{"gridSize":50}');
+
+    let ctxValue!: ReturnType<typeof useUserPreferences>;
+    function Harness() {
+      ctxValue = useUserPreferences();
+      return null;
+    }
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => {
+      root.render(
+        <UserPreferencesProvider>
+          <Harness />
+        </UserPreferencesProvider>
+      );
+    });
+
+    act(() => {
+      ctxValue.updatePreferences({ uiComplexity: 'detailed' });
+    });
+    expect(ctxValue.preferences.uiComplexity).toBe('detailed');
+
+    // Tier 1: keeps theme & grid settings
+    act(() => {
+      ctxValue.resetPreferences();
+    });
+    expect(ctxValue.preferences.uiComplexity).toBe('standard');
+    expect(getStorageItem(STORAGE_KEYS.THEME_MODE)).toBe('sepia');
+    expect(getStorageItem(STORAGE_KEYS.GRID_SETTINGS)).toBe('{"gridSize":50}');
+
+    // Tier 2: clears theme & grid settings too
+    act(() => {
+      ctxValue.resetAllSettings();
+    });
+    expect(getStorageItem(STORAGE_KEYS.THEME_MODE)).toBeNull();
+    expect(getStorageItem(STORAGE_KEYS.GRID_SETTINGS)).toBeNull();
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
+
+  it('useAppShortcuts honors custom remapped tool, undo, redo, save, copy, and paste shortcuts (H1/H2)', () => {
+    const customPrefs = sanitizeUserPreferences({
+      shortcutPreset: 'custom',
+      customShortcuts: {
+        tool_brush: 'k',
+        undo: 'ctrl+u',
+        redo: 'ctrl+y',
+        save_glyph: 'alt+s',
+        copy_glyph: 'ctrl+shift+c',
+        paste_glyph: 'ctrl+shift+v',
+      },
+    });
+    localStorage.setItem(STORAGE_KEYS.USER_PREFERENCES.primary, JSON.stringify(customPrefs));
+
+    const handleUndo = vi.fn();
+    const handleRedo = vi.fn();
+    const handleQuickSaveCurrentGlyph = vi.fn();
+    const handleCopyGlyph = vi.fn();
+    const handlePasteGlyph = vi.fn();
+    const setToolMode = vi.fn();
+
+    function Harness() {
+      useAppShortcuts({
+        isAnyModalOpen: false,
+        handleUndo,
+        handleRedo,
+        handleQuickSaveCurrentGlyph,
+        handleCopyGlyph,
+        handlePasteGlyph,
+        selectedUnicode: 0x3042,
+        currentGlyph: {
+          unicode: 0x3042,
+          char: 'あ',
+          name: 'uni3042',
+          contours: [{ id: 'c0', closed: true, nodes: [] }],
+          advanceWidth: 1000,
+          lsb: 0,
+        },
+        clipboardContours: [{ id: 'c1', closed: true, nodes: [] }],
+        hasClipboard: true,
+        handleSelectPrevGlyph: vi.fn(),
+        handleSelectNextGlyph: vi.fn(),
+        toggleZenMode: vi.fn(),
+        setToolMode,
+      });
+      return null;
+    }
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => {
+      root.render(
+        <UserPreferencesProvider>
+          <Harness />
+        </UserPreferencesProvider>
+      );
+    });
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'u', ctrlKey: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', altKey: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, shiftKey: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, shiftKey: true, bubbles: true }));
+    });
+
+    expect(setToolMode).toHaveBeenCalledWith('brush');
+    expect(handleUndo).toHaveBeenCalledTimes(1);
+    expect(handleRedo).toHaveBeenCalledTimes(1);
+    expect(handleQuickSaveCurrentGlyph).toHaveBeenCalledTimes(1);
+    expect(handleCopyGlyph).toHaveBeenCalledWith(0x3042);
+    expect(handlePasteGlyph).toHaveBeenCalledWith(0x3042);
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
+
+  it('useCanvasLocalPrefs and useCanvasEraser initialize from UserPreferences and persist changes to localStorage (M4/L6)', () => {
+    localStorage.setItem(
+      STORAGE_KEYS.USER_PREFERENCES.primary,
+      JSON.stringify(
+        sanitizeUserPreferences({
+          defaultPenMode: 'corner',
+          defaultShowNodes: false,
+          defaultNodeStyle: 'full',
+          defaultEraserSize: 54,
+        })
+      )
+    );
+
+    let localPrefs!: ReturnType<typeof useCanvasLocalPrefs>;
+    let eraserState!: ReturnType<typeof useCanvasEraser>;
+
+    function Harness() {
+      localPrefs = useCanvasLocalPrefs({});
+      eraserState = useCanvasEraser({
+        toolMode: 'eraser',
+        contours: [],
+        contoursRef: { current: [] },
+        onChangeContours: vi.fn(),
+        showCanvasToast: vi.fn(),
+        setSelectedContourIds: vi.fn(),
+        setSelectedContourId: vi.fn(),
+        setSelectedNodeId: vi.fn(),
+      });
+      return null;
+    }
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => {
+      root.render(
+        <UserPreferencesProvider>
+          <Harness />
+        </UserPreferencesProvider>
+      );
+    });
+
+    expect(localPrefs.penMode).toBe('corner');
+    expect(localPrefs.showNodes).toBe(false);
+    expect(localPrefs.nodeStyle).toBe('full');
+    expect(eraserState.eraserSize).toBe(54);
+
+    act(() => {
+      localPrefs.setPenMode('bezier');
+      localPrefs.setShowNodes(true);
+      localPrefs.setNodeStyle('selected_only');
+      eraserState.setEraserSize(72);
+    });
+
+    expect(getStorageItem(STORAGE_KEYS.PEN_MODE)).toBe('bezier');
+    expect(getStorageItem(STORAGE_KEYS.SHOW_NODES)).toBe('true');
+    expect(getStorageItem(STORAGE_KEYS.NODE_STYLE)).toBe('selected_only');
+    expect(getStorageItem(STORAGE_KEYS.ERASER_SIZE)).toBe('72');
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
+
+  it('buildExportFontFilename expands {family}, {style}, and {version} placeholders safely (M7)', () => {
+    expect(
+      buildExportFontFilename(
+        { familyName: 'KazeMincho', styleName: 'Bold', version: '2.100' },
+        'ttf',
+        '{family}-{style}-v{version}'
+      )
+    ).toBe('KazeMincho-Bold-v2_100.ttf');
+    expect(
+      buildExportFontFilename(
+        { familyName: 'KazeSans', styleName: 'Light', version: '2026' },
+        'otf',
+        '{family}_v{version}_{style}'
+      )
+    ).toBe('KazeSans_v2026_Light.otf');
+  });
+
+  it('PreferencesModal renders all 5 tabs and Phase 2 customization controls cleanly', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    act(() => {
+      root.render(
+        <UserPreferencesProvider>
+          <ModalProvider>
+            <PreferencesModal
+              isOpen={true}
+              onClose={vi.fn()}
+              theme="light"
+              onChangeTheme={vi.fn()}
+              toolbarPosition="top"
+              onChangeToolbarPosition={vi.fn()}
+            />
+          </ModalProvider>
+        </UserPreferencesProvider>
+      );
+    });
+
+    const tabs = Array.from(document.body.querySelectorAll('[role="tab"]'));
+    expect(tabs.map((t) => t.textContent)).toEqual([
+      '画面・配置',
+      '操作・キー',
+      'キャンバス表示',
+      'マイセット・定型',
+      '保存・復元',
+    ]);
+
+    // Check layout tab controls (theme system, bottom dock, sidebar widths, tool order)
+    expect(document.body.textContent).toContain('システム連動');
+    expect(document.body.textContent).toContain('文字一覧サイドバー幅');
+    expect(document.body.textContent).toContain('ツールバー項目の並び替え・表示 / 非表示');
+
+    // Switch to Tab 2 (input) and verify custom profile card
+    act(() => {
+      (tabs[1] as HTMLElement).click();
+    });
+    expect(document.body.textContent).toContain('カスタム（自由設定）');
+
+    // Switch to Tab 3 (canvas) and verify pen/node defaults & custom canvas colors
+    act(() => {
+      (tabs[2] as HTMLElement).click();
+    });
+    expect(document.body.textContent).toContain('ペン・ノード表示の初期設定');
+    expect(document.body.textContent).toContain('キャンバス配色の個別上書き');
+
+    // Switch to Tab 4 (workflow) and verify filename template
+    act(() => {
+      (tabs[3] as HTMLElement).click();
+    });
+    expect(document.body.textContent).toContain('フォント書き出しファイル名の命名規則');
+
+    // Switch to Tab 5 (backup) and verify two-tier reset & auto-save/history controls
+    act(() => {
+      (tabs[4] as HTMLElement).click();
+    });
+    expect(document.body.textContent).toContain('環境設定のみ初期値に戻す');
+    expect(document.body.textContent).toContain('すべてのローカル設定を初期化');
+    expect(document.body.textContent).toContain('プロジェクトの自動保存を有効にする');
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
+});

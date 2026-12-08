@@ -1,10 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
-import { ThemeMode, isLightTheme, getThemeClasses, getThemePreset } from '../utils/theme';
+import {
+  ThemeMode,
+  isLightTheme,
+  getThemeClasses,
+  getThemePreset,
+  getSystemPrefersDark,
+  resolveThemeMode,
+} from '../utils/theme';
 import { STORAGE_KEYS, getStorageItem } from '../utils/storageKeys';
 
 export const THEME_STORAGE_KEY = STORAGE_KEYS.THEME_MODE.primary;
 
-const VALID_THEMES: ThemeMode[] = ['light', 'dark', 'sepia', 'warm', 'nord', 'monochrome'];
+const VALID_THEMES: ThemeMode[] = ['light', 'dark', 'sepia', 'warm', 'nord', 'monochrome', 'system'];
 
 export interface UseThemeOptions {
   // Called when saving the theme setting fails, so the caller can notify
@@ -18,6 +25,36 @@ export function useTheme(options?: UseThemeOptions) {
     const saved = getStorageItem(STORAGE_KEYS.THEME_MODE);
     return saved && VALID_THEMES.includes(saved as ThemeMode) ? (saved as ThemeMode) : 'light';
   });
+  const [systemDark, setSystemDark] = useState<boolean>(() => getSystemPrefersDark());
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (ev: MediaQueryListEvent) => {
+      setSystemDark(ev.matches);
+    };
+    setSystemDark(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    const handleSync = (ev?: Event) => {
+      const detail = (ev as CustomEvent<{ keys?: string[] }> | undefined)?.detail;
+      if (detail?.keys && !detail.keys.includes(STORAGE_KEYS.THEME_MODE.primary)) {
+        return;
+      }
+      const saved = getStorageItem(STORAGE_KEYS.THEME_MODE);
+      const next: ThemeMode = saved && VALID_THEMES.includes(saved as ThemeMode) ? (saved as ThemeMode) : 'light';
+      setTheme((prev) => (prev === next ? prev : next));
+    };
+    window.addEventListener('fcs_local_prefs_changed', handleSync);
+    window.addEventListener('storage', handleSync);
+    return () => {
+      window.removeEventListener('fcs_local_prefs_changed', handleSync);
+      window.removeEventListener('storage', handleSync);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -26,10 +63,11 @@ export function useTheme(options?: UseThemeOptions) {
       console.warn('Failed to save theme:', e);
       onSaveError?.();
     }
-    const preset = getThemePreset(theme);
+    const resolvedMode = resolveThemeMode(theme, systemDark);
+    const preset = getThemePreset(resolvedMode);
     // Disable all CSS transitions during theme switch for instantaneous crisp swap
     document.documentElement.setAttribute('data-theme-switching', 'true');
-    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-theme', resolvedMode);
     document.documentElement.classList.toggle('dark', preset.base === 'dark');
 
     const themeColorMeta = document.querySelector('meta[name="theme-color"]');
@@ -44,18 +82,20 @@ export function useTheme(options?: UseThemeOptions) {
       });
     });
     return () => cancelAnimationFrame(rafId);
-  }, [theme, onSaveError]);
+  }, [theme, systemDark, onSaveError]);
 
-  const isLight = isLightTheme(theme);
-  const themeClasses = getThemeClasses(theme);
+  const resolvedMode = resolveThemeMode(theme, systemDark);
+  const isLight = isLightTheme(resolvedMode);
+  const themeClasses = getThemeClasses(resolvedMode);
   const currentPreset = getThemePreset(theme);
 
   const toggleTheme = useCallback(() => {
-    setTheme((prev) => (isLightTheme(prev) ? 'dark' : 'light'));
+    setTheme((prev) => (isLightTheme(resolveThemeMode(prev)) ? 'dark' : 'light'));
   }, []);
 
   return {
     theme,
+    resolvedTheme: resolvedMode,
     setTheme,
     changeTheme: setTheme,
     toggleTheme,

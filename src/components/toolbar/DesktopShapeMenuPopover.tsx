@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { ToolMode } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
-import { SHAPE_TOOLS } from './toolbarConstants';
+import { SHAPE_TOOLS, SHAPE_TOOL_GROUPS } from './toolbarConstants';
+import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 
 export interface DesktopShapeMenuPopoverProps {
   isOpen: boolean;
@@ -32,7 +33,13 @@ export const DesktopShapeMenuPopover: React.FC<DesktopShapeMenuPopoverProps> = R
   isLight,
   popoverRef,
 }) => {
+  const { preferences } = useUserPreferences();
   if (!isOpen || typeof document === 'undefined') return null;
+
+  const hiddenSet = new Set(preferences.hiddenShapes || []);
+  const visibleShapes = SHAPE_TOOLS.filter((s) => !hiddenSet.has(s.id));
+  const activeShapes = visibleShapes.length > 0 ? visibleShapes : SHAPE_TOOLS;
+  const activeShapeIds = new Set(activeShapes.map((s) => s.id));
 
   const handleSelectShape = (shapeId: ToolMode) => {
     setLastSelectedShape(shapeId);
@@ -56,7 +63,7 @@ export const DesktopShapeMenuPopover: React.FC<DesktopShapeMenuPopoverProps> = R
       <div className={`px-1 py-0.5 text-[11px] font-bold border-b mb-2 flex items-center justify-between ${themeClasses.border}`}>
         <span className={isLight ? 'text-emerald-800' : 'text-emerald-400'}>図形を選択</span>
         <div className="flex items-center space-x-2">
-          <span className="text-[10px] font-normal opacity-60">全20種類</span>
+          <span className="text-[10px] font-normal opacity-60">全{activeShapes.length}種類</span>
           <button
             type="button"
             onClick={(e) => {
@@ -72,92 +79,43 @@ export const DesktopShapeMenuPopover: React.FC<DesktopShapeMenuPopoverProps> = R
         </div>
       </div>
 
-      {/* Basic & Curved Geometrics */}
-      <div className="text-[10px] font-bold text-stone-400 dark:text-emerald-500/80 px-1 mb-1">
-        基本・角丸・カプセル (6種類)
-      </div>
-      <div className="grid grid-cols-2 gap-1 mb-2">
-        {SHAPE_TOOLS.slice(0, 6).map((shape) => {
-          const SIcon = shape.icon;
-          const isSelected = toolMode === shape.id;
-          return (
-            <button
-              key={shape.id}
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleSelectShape(shape.id);
-              }}
-              className={`flex items-center space-x-1.5 p-1.5 rounded-lg text-xs font-medium cursor-pointer ${
-                isSelected
-                  ? `${themeClasses.activeTool} font-bold`
-                  : themeClasses.activeToolHover
-              }`}
-            >
-              <SIcon className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{shape.label.split(' ')[0]}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Polygons & Lines */}
-      <div className="text-[10px] font-bold text-stone-400 dark:text-emerald-500/80 px-1 mb-1">
-        多角形・直線・幾何学 (9種類)
-      </div>
-      <div className="grid grid-cols-2 gap-1 mb-2">
-        {SHAPE_TOOLS.slice(6, 15).map((shape) => {
-          const SIcon = shape.icon;
-          const isSelected = toolMode === shape.id;
-          return (
-            <button
-              key={shape.id}
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleSelectShape(shape.id);
-              }}
-              className={`flex items-center space-x-1.5 p-1.5 rounded-lg text-xs font-medium cursor-pointer ${
-                isSelected
-                  ? `${themeClasses.activeTool} font-bold`
-                  : themeClasses.activeToolHover
-              }`}
-            >
-              <SIcon className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{shape.label.split(' ')[0]}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Ornaments & Stars */}
-      <div className="text-[10px] font-bold text-stone-400 dark:text-emerald-500/80 px-1 mb-1">
-        記号・星型・三日月 (5種類)
-      </div>
-      <div className="grid grid-cols-2 gap-1">
-        {SHAPE_TOOLS.slice(15).map((shape) => {
-          const SIcon = shape.icon;
-          const isSelected = toolMode === shape.id;
-          return (
-            <button
-              key={shape.id}
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleSelectShape(shape.id);
-              }}
-              className={`flex items-center space-x-1.5 p-1.5 rounded-lg text-xs font-medium cursor-pointer ${
-                isSelected
-                  ? `${themeClasses.activeTool} font-bold`
-                  : themeClasses.activeToolHover
-              }`}
-            >
-              <SIcon className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{shape.label.split(' ')[0]}</span>
-            </button>
-          );
-        })}
-      </div>
+      {SHAPE_TOOL_GROUPS.map((group, groupIndex) => {
+        const items = SHAPE_TOOLS.filter(
+          (shape) => group.ids.includes(shape.id) && activeShapeIds.has(shape.id)
+        );
+        if (items.length === 0) return null;
+        return (
+          <div key={group.title} className={groupIndex < SHAPE_TOOL_GROUPS.length - 1 ? 'mb-2' : ''}>
+            <div className="text-[10px] font-bold text-stone-400 dark:text-emerald-500/80 px-1 mb-1">
+              {group.title} ({items.length}種類)
+            </div>
+            <div className="grid grid-cols-2 gap-1">
+              {items.map((shape) => {
+                const SIcon = shape.icon;
+                const isSelected = toolMode === shape.id;
+                return (
+                  <button
+                    key={shape.id}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSelectShape(shape.id);
+                    }}
+                    className={`flex items-center space-x-1.5 p-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                      isSelected
+                        ? `${themeClasses.activeTool} font-bold`
+                        : themeClasses.activeToolHover
+                    }`}
+                  >
+                    <SIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{shape.label.split(' ')[0]}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
     </div>,
     document.body
   );

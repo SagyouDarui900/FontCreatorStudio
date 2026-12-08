@@ -3,17 +3,51 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--fcs-ui-font, 'Noto Sans JP', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
   --font-mono: 'JetBrains Mono', monospace;
   --breakpoint-xs: 480px;
 }
 
 :root {
+  --fcs-ui-font: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --slider-track-color: rgba(16, 185, 129, 0.35);
   --slider-track-border: rgba(16, 185, 129, 0.5);
   --slider-thumb-color: #059669;
   --slider-thumb-hover: #10b981;
   --slider-thumb-active: #047857;
+}
+
+html[data-custom-accent="true"] {
+  --slider-thumb-color: var(--fcs-custom-accent, #059669);
+  --slider-thumb-hover: var(--fcs-custom-accent, #059669);
+  --slider-thumb-active: var(--fcs-custom-accent, #059669);
+  --slider-track-color: color-mix(in srgb, var(--fcs-custom-accent, #059669) 35%, transparent);
+  --slider-track-border: color-mix(in srgb, var(--fcs-custom-accent, #059669) 55%, transparent);
+}
+
+html[data-custom-accent="true"] .fcs-accent-btn,
+html[data-custom-accent="true"] .fcs-active-tool {
+  background-color: var(--fcs-custom-accent, #059669) !important;
+  color: var(--fcs-custom-accent-contrast, #ffffff) !important;
+  border-color: var(--fcs-custom-accent, #059669) !important;
+}
+
+html[data-custom-accent="true"] .fcs-accent-btn:hover {
+  filter: brightness(0.92);
+}
+
+html[data-custom-accent="true"] .fcs-accent-text {
+  color: var(--fcs-custom-accent, #059669) !important;
+}
+
+html[data-custom-accent="true"] .fcs-accent-border {
+  border-color: var(--fcs-custom-accent, #059669) !important;
+}
+
+html[data-custom-accent="true"] .fcs-accent-badge {
+  background-color: color-mix(in srgb, var(--fcs-custom-accent, #059669) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--fcs-custom-accent, #059669) 40%, transparent) !important;
+  color: var(--fcs-custom-accent, #059669) !important;
 }
 
 html, body, #root {
@@ -96,7 +130,7 @@ button {
 }
 
 body {
-  font-family: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--fcs-ui-font, 'Noto Sans JP', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior: none;

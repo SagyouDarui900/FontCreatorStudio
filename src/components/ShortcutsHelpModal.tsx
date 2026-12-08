@@ -6,6 +6,9 @@ import { GlossaryTab } from './help/GlossaryTab';
 import { FeedbackTab } from './help/FeedbackTab';
 import { useIsTopModal, useDialogFocusTrap } from './modals/ModalStackFrame';
 import { ModalFooter } from './modals/ModalFooter';
+import { useUserPreferences } from '../contexts/UserPreferencesContext';
+import { ShortcutActionId } from '../types';
+import { formatShortcutComboTokens, resolveShortcutCombo } from '../utils/userPreferences';
 
 interface ShortcutsHelpModalProps {
   isOpen: boolean;
@@ -20,9 +23,10 @@ interface ShortcutItem {
   keys: string[];
   description: string;
   category: ShortcutCategoryId;
+  actionId?: ShortcutActionId;
 }
 
-const SHORTCUTS: ShortcutItem[] = [
+const BASE_SHORTCUTS: ShortcutItem[] = [
   // マウス・ホイール
   { keys: ['ホイール'], description: 'キャンバスを上下にスクロール', category: 'mouse' },
   { keys: ['Shift', '+', 'ホイール'], description: 'キャンバスを左右にスクロール', category: 'mouse' },
@@ -36,54 +40,54 @@ const SHORTCUTS: ShortcutItem[] = [
   { keys: ['Shift', '+', 'ドラッグ'], description: '筆描画時に直前位置から水平・垂直・45 度の直線を描画', category: 'mouse' },
 
   // ツール切替
-  { keys: ['B'], description: '筆ツールに切り替え', category: 'tools' },
-  { keys: ['P'], description: 'ペンツール（ベジェ曲線）に切り替え', category: 'tools' },
-  { keys: ['V'], description: '選択ツール（輪郭移動・ノード編集）に切り替え', category: 'tools' },
-  { keys: ['A'], description: 'パス・頂点編集ツールに切り替え', category: 'tools' },
-  { keys: ['E'], description: '消しゴムツールに切り替え', category: 'tools' },
-  { keys: ['R'], description: '長方形ツールに切り替え（下絵調整中は位置リセット）', category: 'tools' },
-  { keys: ['O'], description: '楕円ツールに切り替え', category: 'tools' },
-  { keys: ['M'], description: '定規（距離計測）ツールに切り替え', category: 'tools' },
+  { keys: ['B'], actionId: 'tool_brush', description: '筆ツールに切り替え', category: 'tools' },
+  { keys: ['P'], actionId: 'tool_pen', description: 'ペンツール（ベジェ曲線）に切り替え', category: 'tools' },
+  { keys: ['V'], actionId: 'tool_select', description: '選択ツール（輪郭移動・ノード編集）に切り替え', category: 'tools' },
+  { keys: ['A'], actionId: 'tool_node', description: 'パス・頂点編集ツールに切り替え', category: 'tools' },
+  { keys: ['E'], actionId: 'tool_eraser', description: '消しゴムツールに切り替え', category: 'tools' },
+  { keys: ['R'], actionId: 'tool_rect', description: '長方形ツールに切り替え（下絵調整中は位置リセット）', category: 'tools' },
+  { keys: ['O'], actionId: 'tool_ellipse', description: '楕円ツールに切り替え', category: 'tools' },
+  { keys: ['M'], actionId: 'tool_ruler', description: '定規（距離計測）ツールに切り替え', category: 'tools' },
 
   // 描画・パス編集
-  { keys: ['Ctrl / ⌘', '+', 'C'], description: '現在の文字の輪郭をコピー', category: 'drawing' },
-  { keys: ['Ctrl / ⌘', '+', 'V'], description: 'コピーした輪郭を貼り付け', category: 'drawing' },
-  { keys: ['↑', '↓', '←', '→'], description: '選択要素を 1 単位移動（Shift で 10 単位、Alt で 0.1 単位）', category: 'drawing' },
-  { keys: ['C'], description: 'ペン描画中はパスを閉じて確定 / ノード選択中はスムーズとコーナーを切り替え', category: 'drawing' },
-  { keys: ['Alt', '+', 'S'], description: 'パスの単純化を実行（ノード数を削減）', category: 'drawing' },
-  { keys: ['Shift', '+', 'Alt', '+', 'S'], description: '左右余白（サイドベアリング）と送り幅を自動設定', category: 'drawing' },
-  { keys: ['Shift', '+', 'S'], description: '選択ストロークを平滑化', category: 'drawing' },
-  { keys: ['['], description: 'ブラシサイズを縮小（-4px、筆ツール時）', category: 'drawing' },
-  { keys: [']'], description: 'ブラシサイズを拡大（+4px、筆ツール時）', category: 'drawing' },
-  { keys: ['Shift', '+', '['], description: '消しゴムサイズを縮小（消しゴムツール時）', category: 'drawing' },
-  { keys: ['Shift', '+', ']'], description: '消しゴムサイズを拡大（消しゴムツール時）', category: 'drawing' },
-  { keys: ['Enter'], description: 'ペン描画中は開いたパスとして確定 / 定規計測中は計測線をストローク化 / 通常時は次の文字へ移動', category: 'drawing' },
+  { keys: ['Ctrl / ⌘', '+', 'C'], actionId: 'copy_glyph', description: '現在の文字の輪郭をコピー', category: 'drawing' },
+  { keys: ['Ctrl / ⌘', '+', 'V'], actionId: 'paste_glyph', description: 'コピーした輪郭を貼り付け', category: 'drawing' },
+  { keys: ['↑', '↓', '←', '→'], description: '選択要素を移動（設定タブで移動幅を変更可）', category: 'drawing' },
+  { keys: ['C'], actionId: 'toggle_node_type', description: 'ペン描画中はパスを閉じて確定 / ノード選択中はスムーズとコーナーを切り替え', category: 'drawing' },
+  { keys: ['Alt', '+', 'S'], actionId: 'simplify_path', description: 'パスの単純化を実行（ノード数を削減）', category: 'drawing' },
+  { keys: ['Shift', '+', 'Alt', '+', 'S'], actionId: 'auto_space', description: '左右余白（サイドベアリング）と送り幅を自動設定', category: 'drawing' },
+  { keys: ['Shift', '+', 'S'], actionId: 'smooth_stroke', description: '選択ストロークを平滑化', category: 'drawing' },
+  { keys: ['['], actionId: 'brush_shrink', description: 'ブラシサイズを縮小（筆ツール時）', category: 'drawing' },
+  { keys: [']'], actionId: 'brush_grow', description: 'ブラシサイズを拡大（筆ツール時）', category: 'drawing' },
+  { keys: ['Shift', '+', '['], actionId: 'eraser_shrink', description: '消しゴムサイズを縮小（消しゴムツール時）', category: 'drawing' },
+  { keys: ['Shift', '+', ']'], actionId: 'eraser_grow', description: '消しゴムサイズを拡大（消しゴムツール時）', category: 'drawing' },
+  { keys: ['Enter'], actionId: 'confirm_action', description: 'ペン描画中は開いたパスとして確定 / 定規計測中は計測線をストローク化 / 通常時は次の文字へ移動', category: 'drawing' },
   { keys: ['Shift', '+', 'Enter'], description: 'ペン描画中はパスを閉じて確定（3点以上） / 通常時は前の文字に移動', category: 'nav' },
-  { keys: ['Backspace', '/', 'Delete'], description: 'ペン描画中は直前の 1 点を削除 / 通常時は選択要素を削除', category: 'drawing' },
+  { keys: ['Backspace', '/', 'Delete'], actionId: 'delete_selected', description: 'ペン描画中は直前の 1 点を削除 / 通常時は選択要素を削除', category: 'drawing' },
 
   // 表示・ズーム
-  { keys: ['0'], description: 'キャンバス全体を画面にフィット', category: 'view' },
-  { keys: ['1'], description: '等倍表示（100%）', category: 'view' },
-  { keys: ['W'], description: 'キャンバス幅に合わせて拡大', category: 'view' },
-  { keys: ['+'], description: 'ズームイン', category: 'view' },
-  { keys: ['-'], description: 'ズームアウト', category: 'view' },
-  { keys: ['F'], description: 'サイドバー収納の全面表示切替（このモーダルを開いているときは F でモーダルの全画面を切り替える）', category: 'view' },
-  { keys: ['Shift', '+', 'O', 'または', 'Alt + O', 'または', 'Alt + W'], description: '輪郭線表示と塗りつぶし表示を切り替え', category: 'view' },
-  { keys: ['N'], description: 'ノードとハンドルの表示を切り替え', category: 'view' },
-  { keys: ['G'], description: '方眼グリッドの表示を切り替え', category: 'view' },
-  { keys: ['H'], description: '照準ポインター・十字線の表示を切り替え', category: 'view' },
+  { keys: ['0'], actionId: 'zoom_fit', description: 'キャンバス全体を画面にフィット', category: 'view' },
+  { keys: ['1'], actionId: 'zoom_100', description: '等倍表示（100%）', category: 'view' },
+  { keys: ['W'], actionId: 'zoom_width', description: 'キャンバス幅に合わせて拡大', category: 'view' },
+  { keys: ['+'], actionId: 'zoom_in', description: 'ズームイン', category: 'view' },
+  { keys: ['-'], actionId: 'zoom_out', description: 'ズームアウト', category: 'view' },
+  { keys: ['F'], actionId: 'toggle_full_canvas', description: 'サイドバー収納の全面表示切替（このモーダルを開いているときは F でモーダルの全画面を切り替える）', category: 'view' },
+  { keys: ['Shift', '+', 'O', 'または', 'Alt + O', 'または', 'Alt + W'], actionId: 'toggle_outline', description: '輪郭線表示と塗りつぶし表示を切り替え', category: 'view' },
+  { keys: ['N'], actionId: 'toggle_nodes', description: 'ノードとハンドルの表示を切り替え', category: 'view' },
+  { keys: ['G'], actionId: 'toggle_grid', description: '方眼グリッドの表示を切り替え', category: 'view' },
+  { keys: ['H'], actionId: 'toggle_crosshair', description: '照準ポインター・十字線の表示を切り替え', category: 'view' },
 
   // 文字移動
-  { keys: ['Alt', '+', '→'], description: '次の文字に移動（輪郭・頂点の選択中は0.1単位のナッジ）', category: 'nav' },
-  { keys: ['Alt', '+', '←'], description: '前の文字に移動（輪郭・頂点の選択中は0.1単位のナッジ）', category: 'nav' },
+  { keys: ['Alt', '+', '→'], actionId: 'next_glyph', description: '次の文字に移動（輪郭・頂点の選択中は微調整ナッジ）', category: 'nav' },
+  { keys: ['Alt', '+', '←'], actionId: 'prev_glyph', description: '前の文字に移動（輪郭・頂点の選択中は微調整ナッジ）', category: 'nav' },
 
   // 履歴・保存
-  { keys: ['Ctrl / ⌘', '+', 'Z'], description: '元に戻す（ペン描画中は直前の 1 点を取り消し）', category: 'edit' },
-  { keys: ['Ctrl / ⌘', '+', 'Shift', '+', 'Z'], description: 'やり直す', category: 'edit' },
-  { keys: ['Ctrl / ⌘', '+', 'Y'], description: 'やり直す', category: 'edit' },
-  { keys: ['Ctrl / ⌘', '+', 'S'], description: '現在の作業をブラウザに保存（ファイルのダウンロードはしない）', category: 'edit' },
-  { keys: ['Esc'], description: 'ペン描画の中止 / 選択解除 / モーダルを閉じる', category: 'edit' },
-  { keys: ['?'], description: 'この説明書・ショートカットモーダルを開く', category: 'edit' },
+  { keys: ['Ctrl / ⌘', '+', 'Z'], actionId: 'undo', description: '元に戻す（ペン描画中は直前の 1 点を取り消し）', category: 'edit' },
+  { keys: ['Ctrl / ⌘', '+', 'Shift', '+', 'Z'], actionId: 'redo', description: 'やり直す', category: 'edit' },
+  { keys: ['Ctrl / ⌘', '+', 'Y'], description: 'やり直す（代替キー）', category: 'edit' },
+  { keys: ['Ctrl / ⌘', '+', 'S'], actionId: 'save_glyph', description: '現在の作業をブラウザに保存（ファイルのダウンロードはしない）', category: 'edit' },
+  { keys: ['Esc'], actionId: 'cancel_action', description: 'ペン描画の中止 / 選択解除 / モーダルを閉じる', category: 'edit' },
+  { keys: ['?'], actionId: 'open_help', description: 'この説明書・ショートカットモーダルを開く', category: 'edit' },
 
   // 各モーダル内ショートカット
   { keys: ['R'], description: '品質診断: 再スキャンを実行 / ストレージ管理: 一覧を再読込', category: 'modal' },
@@ -210,6 +214,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const modalRef = useRef<HTMLDivElement | null>(null);
+  const { preferences } = useUserPreferences();
 
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
@@ -246,8 +251,46 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isTopModal]);
 
+  const resolvedShortcuts = useMemo<ShortcutItem[]>(() => {
+    return BASE_SHORTCUTS.map((item) => {
+      if (!item.actionId) {
+        if (item.description === '選択要素を移動（設定タブで移動幅を変更可）') {
+          return {
+            ...item,
+            description: `選択要素を ${preferences.nudgeStep} 単位移動（Shift で ${preferences.nudgeShiftStep} 単位、Alt で ${preferences.nudgeAltStep} 単位）`,
+          };
+        }
+        if (item.description === 'キャンバスをパン移動' && item.keys[0] === 'Space') {
+          const panCombo = resolveShortcutCombo(preferences, 'pan_hold');
+          if (panCombo && panCombo !== 'space') {
+            return {
+              ...item,
+              keys: [...formatShortcutComboTokens(panCombo), '+', '左ドラッグ'],
+            };
+          }
+        }
+        return item;
+      }
+
+      const combo = resolveShortcutCombo(preferences, item.actionId);
+      if (!combo) return item;
+
+      if (item.actionId === 'toggle_outline' && combo === 'shift+o') {
+        return item; // Preserve 'Shift + O または Alt + O または Alt + W'
+      }
+      if (item.actionId === 'delete_selected' && combo === 'delete') {
+        return item; // Preserve 'Backspace / Delete'
+      }
+
+      return {
+        ...item,
+        keys: formatShortcutComboTokens(combo),
+      };
+    });
+  }, [preferences]);
+
   const filteredShortcuts = useMemo(() => {
-    return SHORTCUTS.filter((item) => {
+    return resolvedShortcuts.filter((item) => {
       if (selectedCategory !== 'all' && item.category !== selectedCategory) {
         return false;
       }
@@ -259,7 +302,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
       }
       return true;
     });
-  }, [selectedCategory, searchQuery]);
+  }, [resolvedShortcuts, selectedCategory, searchQuery]);
 
   if (!isOpen) return null;
 

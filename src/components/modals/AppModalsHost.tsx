@@ -10,13 +10,14 @@ import {
   PressureCurveConfig,
   ThemeClasses,
   ToolbarPosition,
+  CustomInputProfileConfig,
 } from '../../types';
-import type { INPUT_PROFILE_CONFIGS } from '../../utils/userPreferences';
 import { ThemeMode } from '../../utils/theme';
 import { ModalId, useModalContext } from '../../contexts/ModalContext';
 import { Palette, X } from 'lucide-react';
 import { ThemePresetList } from '../header/ThemePresetList';
 import { ModalStackFrame } from './ModalStackFrame';
+import { STORAGE_KEYS, getStorageItem, setStorageItem } from '../../utils/storageKeys';
 // [group d] Lifted Test Preview / Mojikumi Studio editing state (3-A1).
 // Imported from the small persistedState files (no compileFont dependency)
 // so this host does not pull opentype.js into the startup bundle.
@@ -176,7 +177,7 @@ export interface AppModalsHostProps {
   onChangeToolbarPosition?: (pos: ToolbarPosition) => void;
   showSubToolbar?: boolean;
   onToggleSubToolbar?: () => void;
-  onApplyInputDeviceProfile?: (config: (typeof INPUT_PROFILE_CONFIGS)[number]) => void;
+  onApplyInputDeviceProfile?: (config: CustomInputProfileConfig) => void;
 }
 
 export const AppModalsHost: React.FC<AppModalsHostProps> = ({
@@ -240,23 +241,131 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
 }) => {
   const { modalStack, openModal, closeModal, closeModalById, closeAllModals } = useModalContext();
 
-  // Export modal settings kept here so they survive closing and reopening
-  // the modal (ExportModal unmounts when activeModal changes).
-  const [exportFormat, setExportFormat] = useState<'otf' | 'ttf'>('otf');
-  const [exportSizePreset, setExportSizePreset] = useState<'raw' | 'standard_jp' | 'custom'>('raw');
-  const [exportCustomScale, setExportCustomScale] = useState<number>(1.0);
-  const [exportPreviewText, setExportPreviewText] = useState<string>('あいう 色は匂へど 漢字 123 ABC');
-  const [exportPreviewFontSize, setExportPreviewFontSize] = useState<number>(28);
-  // 2-A2: overlap merging and side-bearing balancing live here too, using
-  // the same pattern as the five settings above. The initial values follow
-  // the project at mount time (off for pixel projects, on otherwise);
-  // after that the user's choice persists across reopening the modal.
-  const [exportMergeOverlaps, setExportMergeOverlaps] = useState<boolean>(
-    () => !project.pixelFontSettings?.isPixelFontProject
+  // Export modal settings kept here AND persisted to localStorage (M7)
+  // so they survive closing/reopening the modal and browser restarts.
+  const [initialExportSettings] = useState<{
+    format?: 'otf' | 'ttf';
+    sizePreset?: 'raw' | 'standard_jp' | 'custom';
+    customScale?: number;
+    previewText?: string;
+    previewFontSize?: number;
+    mergeOverlaps?: boolean;
+    balanceSideBearings?: boolean;
+  }>(() => {
+    try {
+      const raw = getStorageItem(STORAGE_KEYS.EXPORT_SETTINGS);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return {};
+      return parsed;
+    } catch {
+      return {};
+    }
+  });
+  const [exportFormat, setExportFormat] = useState<'otf' | 'ttf'>(() =>
+    initialExportSettings.format === 'ttf' ? 'ttf' : 'otf'
   );
-  const [exportBalanceSideBearings, setExportBalanceSideBearings] = useState<boolean>(
-    () => !project.pixelFontSettings?.isPixelFontProject
+  const [exportSizePreset, setExportSizePreset] = useState<'raw' | 'standard_jp' | 'custom'>(() =>
+    initialExportSettings.sizePreset === 'standard_jp' || initialExportSettings.sizePreset === 'custom'
+      ? initialExportSettings.sizePreset
+      : 'raw'
   );
+  const [exportCustomScale, setExportCustomScale] = useState<number>(() =>
+    typeof initialExportSettings.customScale === 'number' &&
+    Number.isFinite(initialExportSettings.customScale)
+      ? Math.max(0.5, Math.min(3.0, initialExportSettings.customScale))
+      : 1.0
+  );
+  const [exportPreviewText, setExportPreviewText] = useState<string>(() =>
+    typeof initialExportSettings.previewText === 'string'
+      ? initialExportSettings.previewText
+      : 'あいう 色は匂へど 漢字 123 ABC'
+  );
+  const [exportPreviewFontSize, setExportPreviewFontSize] = useState<number>(() =>
+    typeof initialExportSettings.previewFontSize === 'number' &&
+    Number.isFinite(initialExportSettings.previewFontSize)
+      ? Math.max(10, Math.min(96, initialExportSettings.previewFontSize))
+      : 28
+  );
+  const [exportMergeOverlaps, setExportMergeOverlaps] = useState<boolean>(() =>
+    typeof initialExportSettings.mergeOverlaps === 'boolean'
+      ? initialExportSettings.mergeOverlaps
+      : !project.pixelFontSettings?.isPixelFontProject
+  );
+  const [exportBalanceSideBearings, setExportBalanceSideBearings] = useState<boolean>(() =>
+    typeof initialExportSettings.balanceSideBearings === 'boolean'
+      ? initialExportSettings.balanceSideBearings
+      : !project.pixelFontSettings?.isPixelFontProject
+  );
+
+  useEffect(() => {
+    try {
+      setStorageItem(
+        STORAGE_KEYS.EXPORT_SETTINGS,
+        JSON.stringify({
+          format: exportFormat,
+          sizePreset: exportSizePreset,
+          customScale: exportCustomScale,
+          previewText: exportPreviewText,
+          previewFontSize: exportPreviewFontSize,
+          mergeOverlaps: exportMergeOverlaps,
+          balanceSideBearings: exportBalanceSideBearings,
+        })
+      );
+    } catch {
+      // ignore quota errors
+    }
+  }, [
+    exportFormat,
+    exportSizePreset,
+    exportCustomScale,
+    exportPreviewText,
+    exportPreviewFontSize,
+    exportMergeOverlaps,
+    exportBalanceSideBearings,
+  ]);
+
+  useEffect(() => {
+    const syncExportSettings = (ev?: Event) => {
+      const isResetAll =
+        ev instanceof CustomEvent && Boolean((ev.detail as { resetAll?: boolean } | undefined)?.resetAll);
+      try {
+        const raw = getStorageItem(STORAGE_KEYS.EXPORT_SETTINGS);
+        if (!raw) {
+          if (isResetAll) {
+            const isPixel = Boolean(project.pixelFontSettings?.isPixelFontProject);
+            setExportFormat('otf');
+            setExportSizePreset('raw');
+            setExportCustomScale(1.0);
+            setExportPreviewText('あいう 色は匂へど 漢字 123 ABC');
+            setExportPreviewFontSize(28);
+            setExportMergeOverlaps(!isPixel);
+            setExportBalanceSideBearings(!isPixel);
+          }
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return;
+        if (parsed.format === 'ttf' || parsed.format === 'otf') setExportFormat(parsed.format);
+        if (parsed.sizePreset === 'raw' || parsed.sizePreset === 'standard_jp' || parsed.sizePreset === 'custom') {
+          setExportSizePreset(parsed.sizePreset);
+        }
+        if (typeof parsed.customScale === 'number' && Number.isFinite(parsed.customScale)) {
+          setExportCustomScale(Math.max(0.5, Math.min(3.0, parsed.customScale)));
+        }
+        if (typeof parsed.previewText === 'string') setExportPreviewText(parsed.previewText);
+        if (typeof parsed.previewFontSize === 'number' && Number.isFinite(parsed.previewFontSize)) {
+          setExportPreviewFontSize(Math.max(10, Math.min(96, parsed.previewFontSize)));
+        }
+        if (typeof parsed.mergeOverlaps === 'boolean') setExportMergeOverlaps(parsed.mergeOverlaps);
+        if (typeof parsed.balanceSideBearings === 'boolean') setExportBalanceSideBearings(parsed.balanceSideBearings);
+      } catch {
+        // ignore invalid json
+      }
+    };
+    window.addEventListener('fcs_local_prefs_changed', syncExportSettings);
+    return () => window.removeEventListener('fcs_local_prefs_changed', syncExportSettings);
+  }, [project.pixelFontSettings?.isPixelFontProject]);
   // The effective export scale (same logic as ExportModal): the
   // OpenType panel displays palt/vpal values scaled by it, so the
   // shown tightening matches the written GPOS values.
@@ -903,6 +1012,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             isOpen
             onClose={closeThis}
             theme={theme}
+            onChangeTheme={changeTheme}
             onShowToast={showToast}
             toolbarPosition={toolbarPosition}
             onChangeToolbarPosition={onChangeToolbarPosition}

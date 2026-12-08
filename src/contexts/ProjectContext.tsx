@@ -13,6 +13,7 @@ import {
   exportGlyphJsonFile,
   LOCAL_STORAGE_PROJECT_KEY,
 } from '../utils/storageManager';
+import { useUserPreferences } from './UserPreferencesContext';
 
 const LOCAL_STORAGE_KEY = LOCAL_STORAGE_PROJECT_KEY;
 
@@ -110,6 +111,7 @@ export function ProjectProvider({
   setToolMode = NOOP_SET_TOOL_MODE,
   children,
 }: ProjectProviderProps) {
+  const { preferences } = useUserPreferences();
   const [selectedUnicode, setSelectedUnicode] = useState<number>(12354); // 'あ' (U+3042)
   const [activeIvsKey, setActiveIvsKey] = useState<string | null>(null);
 
@@ -195,6 +197,9 @@ export function ProjectProvider({
     activeIvsKey: effectiveActiveIvsKey,
     setSelectedUnicode,
     setProject,
+    maxHistoryGlyphs: preferences.maxHistoryGlyphs,
+    maxHistoryBytes: preferences.maxHistoryBytesMb * 1024 * 1024,
+    maxProjectHistoryEntries: preferences.maxProjectHistoryEntries,
     onShowToast: showToast,
   });
 

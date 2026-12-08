@@ -15,6 +15,7 @@ export interface MainGlyphContoursLayerProps {
 
 export const MainGlyphContoursLayer: React.FC<MainGlyphContoursLayerProps> = React.memo(
   ({ contours, mainSvgPath, isLight, theme = 'light', outlineOnly = false }) => {
+    const { preferences } = useUserPreferences();
     const renderGroups = useMemo(() => {
       if (contours !== undefined) {
         if (!contours || contours.length === 0) return [];
@@ -28,8 +29,12 @@ export const MainGlyphContoursLayer: React.FC<MainGlyphContoursLayerProps> = Rea
 
     if (renderGroups.length === 0 && (!contours || contours.length === 0)) return null;
 
+    const customGlyphFill = preferences.canvasGlyphFillColor?.trim();
+    const customGlyphStroke = preferences.canvasGlyphStrokeColor?.trim();
+
     const fillColor =
-      theme === 'sepia'
+      customGlyphFill ||
+      (theme === 'sepia'
         ? '#2d2217'
         : theme === 'warm'
         ? '#292019'
@@ -39,23 +44,11 @@ export const MainGlyphContoursLayer: React.FC<MainGlyphContoursLayerProps> = Rea
         ? '#000000'
         : isLight
         ? '#1f2937'
-        : '#ecfdf5';
-
-    const strokeColor =
-      theme === 'sepia'
-        ? '#8c673b'
-        : theme === 'warm'
-        ? '#ea580c'
-        : theme === 'nord'
-        ? '#88c0d0'
-        : theme === 'monochrome'
-        ? '#000000'
-        : isLight
-        ? '#065f46'
-        : '#34d399';
+        : '#ecfdf5');
 
     const outlineStrokeColor =
-      theme === 'sepia'
+      customGlyphStroke ||
+      (theme === 'sepia'
         ? (isLight ? '#78350f' : '#fbbf24')
         : theme === 'warm'
         ? (isLight ? '#c2410c' : '#fb923c')
@@ -65,12 +58,11 @@ export const MainGlyphContoursLayer: React.FC<MainGlyphContoursLayerProps> = Rea
         ? (isLight ? '#0f172a' : '#f8fafc')
         : isLight
         ? '#0284c7'
-        : '#38bdf8';
+        : '#38bdf8');
 
     // Outline stroke width comes from the preferences (default 1.5px).
     // non-scaling-stroke keeps it crisp on screen so zoom does not
     // distort thickness.
-    const { preferences } = useUserPreferences();
     const outlineStrokeWidth = preferences.outlineStrokeWidth;
 
     // When Outline Mode (輪郭のみモード) is active, remove fills entirely and stroke every contour outline

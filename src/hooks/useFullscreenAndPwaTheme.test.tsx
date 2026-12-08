@@ -206,7 +206,7 @@ describe('PWA install singleton, iOS/iframe fallback & ThemeMenuDropdown', () =>
     expect(radiogroup).not.toBeNull();
 
     const radios = dialog?.querySelectorAll('[role="radio"]') || [];
-    expect(radios.length).toBe(6);
+    expect(radios.length).toBe(7);
 
     act(() => {
       root.unmount();

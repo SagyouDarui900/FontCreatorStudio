@@ -1,4 +1,5 @@
-export type ThemeMode = 'light' | 'dark' | 'sepia' | 'warm' | 'nord' | 'monochrome';
+export type ThemeMode = 'light' | 'dark' | 'sepia' | 'warm' | 'nord' | 'monochrome' | 'system';
+export type ResolvedThemeMode = Exclude<ThemeMode, 'system'>;
 
 export interface ThemePreset {
   id: ThemeMode;
@@ -109,27 +110,69 @@ export const THEME_PRESETS: ThemePreset[] = [
     previewCard: '#ffffff',
     previewAccent: '#18181b',
   },
+  {
+    id: 'system',
+    name: 'システム連動 (自動)',
+    badge: 'OS連動',
+    badgeClass: 'bg-sky-100 text-sky-900 border-sky-300 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-800',
+    description: 'OS・ブラウザのダーク/ライト設定に合わせて自動で切り替わります',
+    base: 'light',
+    previewBg: '#f7faf8',
+    previewBorder: '#94a3b8',
+    previewCard: '#16221a',
+    previewAccent: '#059669',
+  },
 ];
 
+export function getSystemPrefersDark(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  try {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  } catch {
+    return false;
+  }
+}
+
+export function resolveThemeMode(mode: ThemeMode, systemDark?: boolean): ResolvedThemeMode {
+  if (mode === 'system') {
+    const prefersDark = systemDark ?? getSystemPrefersDark();
+    return prefersDark ? 'dark' : 'light';
+  }
+  return THEME_PRESETS.some((p) => p.id === mode) ? mode : 'light';
+}
+
 export function getThemePreset(mode: ThemeMode): ThemePreset {
+  if (mode === 'system') {
+    const sys = THEME_PRESETS.find((p) => p.id === 'system')!;
+    const resolved = resolveThemeMode('system');
+    const resolvedPreset = THEME_PRESETS.find((p) => p.id === resolved) || THEME_PRESETS[0];
+    return {
+      ...sys,
+      base: resolvedPreset.base,
+      previewBg: resolvedPreset.previewBg,
+    };
+  }
   return THEME_PRESETS.find((p) => p.id === mode) || THEME_PRESETS[0];
 }
 
 export function isLightTheme(mode: ThemeMode): boolean {
-  const preset = getThemePreset(mode);
+  const resolved = resolveThemeMode(mode);
+  const preset = THEME_PRESETS.find((p) => p.id === resolved) || THEME_PRESETS[0];
   return preset.base === 'light';
 }
 
 /**
  * Per-mode cache of the objects returned by getThemeClasses(). The class
- * strings are constants, so returning the same object for the same mode
- * keeps memoized children (e.g. CharacterCell) from re-rendering on every
+ * strings are constants, so returning the same object for the same resolved
+ * mode keeps memoized children (e.g. CharacterCell) from re-rendering on every
  * parent render. Callers must treat the returned object as read-only.
  */
-const themeClassesCache = new Map<ThemeMode, ThemeClasses>();
+const themeClassesCache = new Map<ResolvedThemeMode, ThemeClasses>();
 
 export function getThemeClasses(mode: ThemeMode = 'light'): ThemeClasses {
-  const resolved: ThemeMode = THEME_PRESETS.some((p) => p.id === mode) ? mode : 'light';
+  const resolved = resolveThemeMode(mode);
   const cached = themeClassesCache.get(resolved);
   if (cached) return cached;
   const classes = buildThemeClasses(resolved);
@@ -137,7 +180,7 @@ export function getThemeClasses(mode: ThemeMode = 'light'): ThemeClasses {
   return classes;
 }
 
-function buildThemeClasses(mode: ThemeMode = 'light'): ThemeClasses {
+function buildThemeClasses(mode: ResolvedThemeMode = 'light'): ThemeClasses {
   switch (mode) {
     case 'sepia':
       return {
@@ -151,12 +194,12 @@ function buildThemeClasses(mode: ThemeMode = 'light'): ThemeClasses {
         border: 'border-[#d9caaf]',
         textPrimary: 'text-[#3d2b1f]',
         textMuted: 'text-[#735641]',
-        accentBtn: 'bg-[#854d0e] hover:bg-[#713f12] text-amber-50',
-        activeTool: 'bg-[#854d0e] text-amber-50 shadow-sm font-bold ring-2 ring-[#854d0e]/40',
+        accentBtn: 'fcs-accent-btn bg-[#854d0e] hover:bg-[#713f12] text-amber-50',
+        activeTool: 'fcs-active-tool bg-[#854d0e] text-amber-50 shadow-sm font-bold ring-2 ring-[#854d0e]/40',
         activeToolHover: 'hover:bg-[#f3e7d3] text-[#3d2b1f]',
-        accentText: 'text-[#854d0e]',
-        accentBorder: 'border-[#854d0e]',
-        accentBadge: 'bg-amber-100 text-amber-900 border-amber-300',
+        accentText: 'fcs-accent-text text-[#854d0e]',
+        accentBorder: 'fcs-accent-border border-[#854d0e]',
+        accentBadge: 'fcs-accent-badge bg-amber-100 text-amber-900 border-amber-300',
         canvasOuterBg: 'bg-[#e8ddcb]',
         canvasBgHex: '#e8ddcb',
         accentHex: '#854d0e',
@@ -174,12 +217,12 @@ function buildThemeClasses(mode: ThemeMode = 'light'): ThemeClasses {
         border: 'border-[#ebcfb2]',
         textPrimary: 'text-[#431407]',
         textMuted: 'text-[#7c2d12]',
-        accentBtn: 'bg-[#ea580c] hover:bg-[#c2410c] text-orange-50',
-        activeTool: 'bg-[#ea580c] text-orange-50 shadow-sm font-bold ring-2 ring-[#ea580c]/40',
+        accentBtn: 'fcs-accent-btn bg-[#ea580c] hover:bg-[#c2410c] text-orange-50',
+        activeTool: 'fcs-active-tool bg-[#ea580c] text-orange-50 shadow-sm font-bold ring-2 ring-[#ea580c]/40',
         activeToolHover: 'hover:bg-[#fce7d0] text-[#431407]',
-        accentText: 'text-[#ea580c]',
-        accentBorder: 'border-[#ea580c]',
-        accentBadge: 'bg-orange-100 text-orange-900 border-orange-300',
+        accentText: 'fcs-accent-text text-[#ea580c]',
+        accentBorder: 'fcs-accent-border border-[#ea580c]',
+        accentBadge: 'fcs-accent-badge bg-orange-100 text-orange-900 border-orange-300',
         canvasOuterBg: 'bg-[#f3e3ce]',
         canvasBgHex: '#f3e3ce',
         accentHex: '#ea580c',
@@ -197,12 +240,12 @@ function buildThemeClasses(mode: ThemeMode = 'light'): ThemeClasses {
         border: 'border-[#434c5e]',
         textPrimary: 'text-[#eceff4]',
         textMuted: 'text-[#d8dee9]/80',
-        accentBtn: 'bg-[#5e81ac] hover:bg-[#81a1c1] text-white',
-        activeTool: 'bg-[#88c0d0] text-[#2e3440] shadow-sm font-bold ring-2 ring-[#88c0d0]/40',
+        accentBtn: 'fcs-accent-btn bg-[#5e81ac] hover:bg-[#81a1c1] text-white',
+        activeTool: 'fcs-active-tool bg-[#88c0d0] text-[#2e3440] shadow-sm font-bold ring-2 ring-[#88c0d0]/40',
         activeToolHover: 'hover:bg-[#3b4252] text-[#88c0d0]',
-        accentText: 'text-[#88c0d0]',
-        accentBorder: 'border-[#88c0d0]',
-        accentBadge: 'bg-[#3b4252] text-[#88c0d0] border-[#5e81ac]',
+        accentText: 'fcs-accent-text text-[#88c0d0]',
+        accentBorder: 'fcs-accent-border border-[#88c0d0]',
+        accentBadge: 'fcs-accent-badge bg-[#3b4252] text-[#88c0d0] border-[#5e81ac]',
         canvasOuterBg: 'bg-[#1d212a]',
         canvasBgHex: '#1d212a',
         accentHex: '#88c0d0',
@@ -220,12 +263,12 @@ function buildThemeClasses(mode: ThemeMode = 'light'): ThemeClasses {
         border: 'border-[#a1a1aa]',
         textPrimary: 'text-[#09090b]',
         textMuted: 'text-[#3f3f46]',
-        accentBtn: 'bg-[#18181b] hover:bg-black text-white',
-        activeTool: 'bg-stone-900 text-white shadow-sm font-bold ring-2 ring-stone-900/30',
+        accentBtn: 'fcs-accent-btn bg-[#18181b] hover:bg-black text-white',
+        activeTool: 'fcs-active-tool bg-stone-900 text-white shadow-sm font-bold ring-2 ring-stone-900/30',
         activeToolHover: 'hover:bg-stone-200 text-stone-900',
-        accentText: 'text-stone-900',
-        accentBorder: 'border-stone-900',
-        accentBadge: 'bg-stone-200 text-stone-900 border-stone-400',
+        accentText: 'fcs-accent-text text-stone-900',
+        accentBorder: 'fcs-accent-border border-stone-900',
+        accentBadge: 'fcs-accent-badge bg-stone-200 text-stone-900 border-stone-400',
         canvasOuterBg: 'bg-[#e4e4e7]',
         canvasBgHex: '#e4e4e7',
         accentHex: '#18181b',
@@ -243,12 +286,12 @@ function buildThemeClasses(mode: ThemeMode = 'light'): ThemeClasses {
         border: 'border-[#222e25]',
         textPrimary: 'text-emerald-100',
         textMuted: 'text-emerald-400/70',
-        accentBtn: 'bg-emerald-600 hover:bg-emerald-500 text-white',
-        activeTool: 'bg-emerald-500 text-stone-950 shadow-sm font-bold ring-2 ring-emerald-400/30',
+        accentBtn: 'fcs-accent-btn bg-emerald-600 hover:bg-emerald-500 text-white',
+        activeTool: 'fcs-active-tool bg-emerald-500 text-stone-950 shadow-sm font-bold ring-2 ring-emerald-400/30',
         activeToolHover: 'hover:bg-[#1d2720] text-emerald-200',
-        accentText: 'text-emerald-400',
-        accentBorder: 'border-emerald-500',
-        accentBadge: 'bg-emerald-950 text-emerald-200 border-emerald-800',
+        accentText: 'fcs-accent-text text-emerald-400',
+        accentBorder: 'fcs-accent-border border-emerald-500',
+        accentBadge: 'fcs-accent-badge bg-emerald-950 text-emerald-200 border-emerald-800',
         canvasOuterBg: 'bg-[#0a110d]',
         canvasBgHex: '#0a110d',
         accentHex: '#10b981',
@@ -267,12 +310,12 @@ function buildThemeClasses(mode: ThemeMode = 'light'): ThemeClasses {
         border: 'border-stone-200',
         textPrimary: 'text-stone-900',
         textMuted: 'text-stone-500',
-        accentBtn: 'bg-emerald-600 hover:bg-emerald-700 text-white',
-        activeTool: 'bg-emerald-700 text-white shadow-sm font-bold ring-2 ring-emerald-600/30',
+        accentBtn: 'fcs-accent-btn bg-emerald-600 hover:bg-emerald-700 text-white',
+        activeTool: 'fcs-active-tool bg-emerald-700 text-white shadow-sm font-bold ring-2 ring-emerald-600/30',
         activeToolHover: 'hover:bg-stone-200/80 text-stone-950',
-        accentText: 'text-emerald-700',
-        accentBorder: 'border-emerald-500',
-        accentBadge: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+        accentText: 'fcs-accent-text text-emerald-700',
+        accentBorder: 'fcs-accent-border border-emerald-500',
+        accentBadge: 'fcs-accent-badge bg-emerald-100 text-emerald-800 border-emerald-300',
         canvasOuterBg: 'bg-[#eef5f1]',
         canvasBgHex: '#eef5f1',
         accentHex: '#059669',

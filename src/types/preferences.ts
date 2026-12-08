@@ -8,6 +8,26 @@ export type WheelBehaviorMode = 'pan' | 'zoom';
 
 export type AnchorColorTheme = 'default' | 'high_contrast' | 'monochrome' | 'warm';
 
+export type UiFontFamily = 'noto_sans' | 'noto_serif' | 'zen_maru' | 'kaisei' | 'system' | 'mono';
+
+export type StartupGridDrawerMode = 'auto' | 'open' | 'closed';
+
+export type StartupZoomMode = 'fit' | '100%' | 'width';
+
+export type ToolbarButtonSize = 'compact' | 'standard' | 'large';
+
+export type PrimaryToolId = 'select' | 'node' | 'pen' | 'brush' | 'eraser' | 'shape' | 'ruler' | 'hand';
+
+export interface CustomInputProfileConfig {
+  pressureSensitivity: 'high' | 'normal' | 'low' | 'off';
+  smoothingIntensity: number;
+  palmRejectionMode: 'auto' | 'strict_pen_only' | 'off';
+  showTouchLoupe: boolean;
+  wheelBehavior: WheelBehaviorMode;
+  enableTwoFingerUndo: boolean;
+  enableThreeFingerRedo: boolean;
+}
+
 export type ShortcutActionId =
   | 'tool_select'
   | 'tool_node'
@@ -25,10 +45,28 @@ export type ShortcutActionId =
   | 'zoom_fit'
   | 'zoom_100'
   | 'zoom_width'
+  | 'zoom_in'
+  | 'zoom_out'
+  | 'pan_hold'
   | 'prev_glyph'
   | 'next_glyph'
   | 'simplify_path'
-  | 'auto_space';
+  | 'auto_space'
+  | 'smooth_stroke'
+  | 'toggle_node_type'
+  | 'brush_shrink'
+  | 'brush_grow'
+  | 'eraser_shrink'
+  | 'eraser_grow'
+  | 'delete_selected'
+  | 'confirm_action'
+  | 'cancel_action'
+  | 'undo'
+  | 'redo'
+  | 'save_glyph'
+  | 'copy_glyph'
+  | 'paste_glyph'
+  | 'open_help';
 
 export type CustomShortcutMap = Partial<Record<ShortcutActionId, string>>;
 
@@ -74,9 +112,20 @@ export interface UserPreferences {
   uiComplexity: UiComplexityMode;
   swapSidebars: boolean;
   defaultGridDensity: 'large' | 'medium' | 'compact';
+  useCustomAccentColor: boolean;
+  customAccentColor: string;
+  uiFontFamily: UiFontFamily;
+  uiFontSizePx: number;
+  allowMobileToolbarDock: boolean;
+  toolbarButtonSize: ToolbarButtonSize;
+  startupGridDrawer: StartupGridDrawerMode;
+  startupMetricsDrawer: boolean;
+  startupRadicalsDrawer: boolean;
+  startupZoomMode: StartupZoomMode;
 
   // 2. Input & Shortcuts
   inputProfile: InputDeviceProfile;
+  customInputProfile: CustomInputProfileConfig;
   shortcutPreset: ShortcutPresetId;
   customShortcuts: CustomShortcutMap;
   wheelBehavior: WheelBehaviorMode;
@@ -96,11 +145,37 @@ export interface UserPreferences {
   kanjiFrameRatio: number; // 0.70 - 0.95 (default 0.85)
   kanaFrameRatio: number; // 0.65 - 0.90 (default 0.78)
   outlineStrokeWidth: number; // 1.0 - 3.0 (default 1.5)
+  defaultPenMode: 'bezier' | 'corner';
+  defaultShowNodes: boolean;
+  defaultNodeStyle: 'clean' | 'full' | 'selected_only';
+  canvasGridColor: string;
+  canvasBgColor: string;
+  canvasGlyphFillColor: string;
+  canvasGlyphStrokeColor: string;
+  zoomStepFactor: number; // 1.05 - 2.0 (default 1.25)
+  minZoom: number; // 0.05 - 0.5 (default 0.1)
+  maxZoom: number; // 4.0 - 64.0 (default 32.0)
+  fitPaddingCompact: number; // 4 - 80 (default 20)
+  fitPaddingWide: number; // 8 - 120 (default 44)
+  defaultBrushWidth: number | null; // 4 - 150 or null (preset default)
+  defaultEraserSize: number; // 8 - 160 (default 36)
+  eraserSizeStep: number; // 1 - 20 (default 4)
+  touchLoupeSize: number; // 80 - 200 (default 120)
 
-  // 4. Workflow Customization
+  // 4. Workflow, Export & System Customization
   customCharSets: CustomCharSet[];
   batchPresets: BatchUserPreset[];
-  hiddenTools: string[]; // IDs of hidden toolbar tools
+  hiddenTools: string[]; // IDs of hidden toolbar tools (includes 'grid')
+  toolOrder: PrimaryToolId[];
+  hiddenShapes: string[]; // ShapeType IDs hidden from shape menu
+  exportFilenamePattern: string;
+  toastDurationMs: number; // 1000 - 10000 (default 3200)
+  toastMaxCount: number; // 1 - 6 (default 3)
+  autoSaveEnabled: boolean; // default true
+  autoSaveIntervalMs: number; // 500 - 30000 (default 2000)
+  maxHistoryGlyphs: number; // 20 - 500 (default 150)
+  maxHistoryBytesMb: number; // 8 - 128 (default 32)
+  maxProjectHistoryEntries: number; // 10 - 200 (default 50)
 }
 
 export interface ExportedPreferencesBundle {

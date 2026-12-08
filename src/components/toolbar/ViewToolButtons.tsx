@@ -1,5 +1,5 @@
 import React from 'react';
-import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
+import { DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
 import {
   Grid,
   Magnet,
@@ -11,6 +11,11 @@ import {
 } from 'lucide-react';
 import { GridSettings } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
+import { useUserPreferences } from '../../contexts/UserPreferencesContext';
+import {
+  getToolbarButtonSizeClasses,
+  getToolbarIconSizeClasses,
+} from './toolbarConstants';
 
 export interface ViewToolButtonsProps {
   gridSettings: GridSettings;
@@ -45,6 +50,12 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
   traceEnabled,
   themeClasses,
 }) => {
+  const { preferences } = useUserPreferences();
+  const hiddenTools = preferences.hiddenTools || [];
+  const showGridButton = !hiddenTools.includes('grid');
+  const buttonSizeClass = getToolbarButtonSizeClasses(preferences.toolbarButtonSize);
+  const iconSizeClass = getToolbarIconSizeClasses(preferences.toolbarButtonSize);
+
   return (
     <>
       {/* Desktop-only View / Guide Toggles */}
@@ -54,90 +65,92 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
         } items-center gap-1 shrink-0`}
       >
         {/* Grid Toggle & Settings Menu */}
-        <div className="relative shrink-0 flex items-center" ref={gridMenuRef}>
-          <button
-            aria-pressed={Boolean(gridSettings.showGrid)}
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              if (onSetGridAnchor) {
-                onSetGridAnchor(rect);
-              } else {
-                setGridAnchorTop(Math.max(40, rect.bottom + 4));
-              }
-              setGridSettings((s) => ({ ...s, showGrid: !s.showGrid }));
-            }}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              const rect = e.currentTarget.getBoundingClientRect();
-              if (onSetGridAnchor) {
-                onSetGridAnchor(rect);
-              } else {
-                setGridAnchorTop(Math.max(40, rect.bottom + 4));
-              }
-              setShowGridMenu((prev) => !prev);
-            }}
-            className={`group w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
-              gridSettings.showGrid || showGridMenu
-                ? themeClasses.activeTool
-                : themeClasses.activeToolHover
-            }`}
-            title={`方眼グリッド表示 (クリックで切替 / 右クリックまたは▼で設定開閉: 現在${gridSettings.gridSize || DEFAULT_GRID_SIZE} unit)`}
-          >
-            <Grid className="w-4 h-4 sm:w-4 sm:h-4 shrink-0" />
-            <span
+        {showGridButton && (
+          <div className="relative shrink-0 flex items-center" ref={gridMenuRef}>
+            <button
+              aria-pressed={Boolean(gridSettings.showGrid)}
               onClick={(e) => {
-                e.stopPropagation();
                 const rect = e.currentTarget.getBoundingClientRect();
                 if (onSetGridAnchor) {
                   onSetGridAnchor(rect);
                 } else {
-                  setGridAnchorTop(Math.max(50, Math.min(window.innerHeight - 380, rect.top - 80)));
+                  setGridAnchorTop(Math.max(40, rect.bottom + 4));
                 }
-                setShowBrushMenu(false);
-                setShowShapeMenu(false);
+                setGridSettings((s) => ({ ...s, showGrid: !s.showGrid }));
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                const rect = e.currentTarget.getBoundingClientRect();
+                if (onSetGridAnchor) {
+                  onSetGridAnchor(rect);
+                } else {
+                  setGridAnchorTop(Math.max(40, rect.bottom + 4));
+                }
                 setShowGridMenu((prev) => !prev);
               }}
-              className="absolute bottom-0.5 right-0.5 text-[7px] font-mono opacity-70 leading-none cursor-pointer hover:opacity-100"
-              title="グリッド設定を開く"
+              className={`group ${buttonSizeClass} rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
+                gridSettings.showGrid || showGridMenu
+                  ? themeClasses.activeTool
+                  : themeClasses.activeToolHover
+              }`}
+              title={`方眼グリッド表示 (クリックで切替 / 右クリックまたは▼で設定開閉: 現在${gridSettings.gridSize || DEFAULT_GRID_SIZE} unit)`}
             >
-              ▾
-            </span>
-          </button>
-        </div>
+              <Grid className={iconSizeClass} />
+              <span
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  if (onSetGridAnchor) {
+                    onSetGridAnchor(rect);
+                  } else {
+                    setGridAnchorTop(Math.max(50, Math.min(window.innerHeight - 380, rect.top - 80)));
+                  }
+                  setShowBrushMenu(false);
+                  setShowShapeMenu(false);
+                  setShowGridMenu((prev) => !prev);
+                }}
+                className="absolute bottom-0.5 right-0.5 text-[7px] font-mono opacity-70 leading-none cursor-pointer hover:opacity-100"
+                title="グリッド設定を開く"
+              >
+                ▾
+              </span>
+            </button>
+          </div>
+        )}
 
         {/* Snap to Grid */}
         <button
           aria-pressed={Boolean(gridSettings.snapToGrid)}
           onClick={() => setGridSettings((s) => ({ ...s, snapToGrid: !s.snapToGrid }))}
-          className={`w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
+          className={`${buttonSizeClass} rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
             gridSettings.snapToGrid
               ? themeClasses.activeTool
               : themeClasses.activeToolHover
           }`}
           title="グリッドにスナップ（幾何学・デザインフォント作図用）"
         >
-          <Magnet className="w-4 h-4 sm:w-4 sm:h-4 shrink-0" />
+          <Magnet className={iconSizeClass} />
         </button>
 
         {/* Metrics Lines Toggle */}
         <button
           aria-pressed={Boolean(gridSettings.showMetrics)}
           onClick={() => setGridSettings((s) => ({ ...s, showMetrics: !s.showMetrics }))}
-          className={`w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
+          className={`${buttonSizeClass} rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
             gridSettings.showMetrics
               ? themeClasses.activeTool
               : themeClasses.activeToolHover
           }`}
           title="メトリクスガイド線（ベースライン等）"
         >
-          <Eye className="w-4 h-4 sm:w-4 sm:h-4 shrink-0" />
+          <Eye className={iconSizeClass} />
         </button>
 
         {/* Ruler Bars Toggle (Top/Left Rulers) */}
         <button
           aria-pressed={gridSettings.showRulers !== false}
           onClick={() => setGridSettings((s) => ({ ...s, showRulers: !s.showRulers }))}
-          className={`w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
+          className={`${buttonSizeClass} rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
             gridSettings.showRulers !== false
               ? themeClasses.activeTool
               : themeClasses.activeToolHover
@@ -151,7 +164,7 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
-            className="w-4 h-4 sm:w-4 sm:h-4 shrink-0"
+            className={iconSizeClass}
             aria-hidden="true"
           >
             <path d="M4 20V4h16" />
@@ -168,14 +181,14 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
               return { ...s, showCursorCrosshair: next };
             })
           }
-          className={`w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
+          className={`${buttonSizeClass} rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
             gridSettings.showCursorCrosshair
               ? themeClasses.activeTool
               : themeClasses.activeToolHover
           }`}
           title="十字ポインター・照準ガイド線 (クリックで表示/非表示)"
         >
-          <Crosshair className="w-4 h-4 sm:w-4 sm:h-4 shrink-0" />
+          <Crosshair className={iconSizeClass} />
         </button>
 
         {/* High Contrast Cursor Toggle (independent of the crosshair reticle) */}
@@ -187,14 +200,14 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
               highContrastCursor: s.highContrastCursor === false,
             }))
           }
-          className={`w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
+          className={`${buttonSizeClass} rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
             gridSettings.highContrastCursor !== false
               ? themeClasses.activeTool
               : themeClasses.activeToolHover
           }`}
           title="高コントラストカーソル (照準ポインターとは独立して切り替え)"
         >
-          <Contrast className="w-4 h-4 sm:w-4 sm:h-4 shrink-0" />
+          <Contrast className={iconSizeClass} />
         </button>
       </div>
 
@@ -210,12 +223,12 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
         {onQuickSaveGlyph && (
           <button
             onClick={onQuickSaveGlyph}
-            className={`w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
+            className={`${buttonSizeClass} rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
               themeClasses.activeToolHover
             }`}
             title="現在の文字をJSONファイルとしてダウンロード（ブラウザへの保存はしない）"
           >
-            <Save className="w-4 h-4 sm:w-4 sm:h-4 shrink-0" />
+            <Save className={iconSizeClass} />
           </button>
         )}
 
@@ -224,14 +237,14 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
           <button
             aria-pressed={Boolean(traceEnabled)}
             onClick={onOpenTraceModal}
-            className={`w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] sm:min-w-[32px] min-h-[36px] sm:min-h-[32px] rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
+            className={`${buttonSizeClass} rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
               traceEnabled
                 ? themeClasses.activeTool
                 : themeClasses.activeToolHover
             }`}
             title={`下絵・看板写真トレース設定 (現在${traceEnabled ? '表示中' : '非表示'})`}
           >
-            <Layers className="w-4 h-4 sm:w-4 sm:h-4 shrink-0" />
+            <Layers className={iconSizeClass} />
           </button>
         )}
       </div>

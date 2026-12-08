@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { GridSettings, PathContour, Point, RulerMeasurement, ToolMode } from '../../../types';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
+import { matchesShortcutAction, resolveShortcutCombo } from '../../../utils/userPreferences';
 
 export interface UseCanvasShortcutsProps {
   isAnyModalOpen: boolean;
@@ -33,9 +34,8 @@ export interface UseCanvasShortcutsProps {
   brushWidth: number;
   onChangeBrushWidth?: (w: number) => void;
   // Preferred brush-size adjuster (handleAdjustBrushSize from useToolState).
-  // When provided, '[' / ']' call it instead of onChangeBrushWidth so the
-  // change is saved to the sticky brush config. useAppShortcuts does not
-  // handle '[' / ']' to avoid double adjustment.
+  // When provided, brush grow/shrink call it instead of onChangeBrushWidth so the
+  // change is saved to the sticky brush config.
   onAdjustBrushSize?: (delta: number) => void;
   setRulerMeasurement: (val: RulerMeasurement | null) => void;
   setSelectedContourIds: (ids: string[]) => void;
@@ -60,9 +60,9 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
   const propsRef = useRef<UseCanvasShortcutsProps>(props);
   propsRef.current = props;
 
-  // Arrow-key nudge steps come from the user preferences. Kept in a ref
-  // like propsRef so the window keydown listener (registered once) always
-  // reads the latest values without re-registering.
+  // Arrow-key nudge steps, custom shortcuts, zoom step factor, and eraser step
+  // come from user preferences. Kept in a ref like propsRef so the window keydown
+  // listener (registered once) always reads the latest values without re-registering.
   const { preferences } = useUserPreferences();
   const prefsRef = useRef(preferences);
   prefsRef.current = preferences;
@@ -124,48 +124,47 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           (activeEl as HTMLElement).isContentEditable);
       if (isInputActive || isAnyModalOpen) return;
 
+      const prefs = prefsRef.current;
+      const zoomFactor = prefs.zoomStepFactor || 1.25;
+      const isDefaultConfirm = resolveShortcutCombo(prefs, 'confirm_action') === 'enter';
+
       // In-progress Pen Drawing Shortcuts
       if (toolMode === 'pen' && activePenContour) {
-        // Ctrl+Z / Cmd+Z: undo last placed node (prevents triggering full glyph history undo)
-        // Block Redo (Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y) while drawing a pen path so glyph redo
-        // cannot replace contours beneath an uncommitted pen contour.
-        // stopImmediatePropagation() is required here: stopPropagation() does not
-        // stop the separate window keydown listener in useAppShortcuts, which
-        // would otherwise run the full glyph history undo/redo as well.
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        if (matchesShortcutAction(e, prefs, 'undo')) {
           e.preventDefault();
           e.stopImmediatePropagation();
-          if (!e.shiftKey) {
-            handleUndoPenNode();
-          }
+          handleUndoPenNode();
           return;
         }
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        if (matchesShortcutAction(e, prefs, 'redo')) {
           e.preventDefault();
           e.stopImmediatePropagation();
           return;
         }
 
-        // Backspace / Delete: undo last placed node
-        if (e.key === 'Backspace' || e.key === 'Delete') {
+        if (matchesShortcutAction(e, prefs, 'delete_selected')) {
           e.preventDefault();
           e.stopPropagation();
+          e.stopImmediatePropagation();
           handleUndoPenNode();
           return;
         }
 
-        // Escape: cancel and discard in-progress pen path
-        if (e.key === 'Escape') {
+        if (matchesShortcutAction(e, prefs, 'cancel_action')) {
           e.preventDefault();
           e.stopPropagation();
+          e.stopImmediatePropagation();
           handleResetPenContour();
           return;
         }
 
-        // Enter: finish and commit open path (Shift+Enter closes and fills if >= 3 nodes)
-        if (e.key === 'Enter') {
+        if (
+          matchesShortcutAction(e, prefs, 'confirm_action') ||
+          (isDefaultConfirm && e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey)
+        ) {
           e.preventDefault();
           e.stopPropagation();
+          e.stopImmediatePropagation();
           if (e.shiftKey && activePenContour.nodes.length >= 3) {
             handleFinishPenContour(true);
           } else {
@@ -187,10 +186,10 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
             return;
           }
           const step = e.shiftKey
-            ? prefsRef.current.nudgeShiftStep
+            ? prefs.nudgeShiftStep
             : e.altKey
-              ? prefsRef.current.nudgeAltStep
-              : prefsRef.current.nudgeStep;
+              ? prefs.nudgeAltStep
+              : prefs.nudgeStep;
           let dx = 0;
           let dy = 0;
           if (e.key === 'ArrowLeft') dx = -step;
@@ -203,17 +202,32 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
         }
       }
 
-      // Toggle Grid with 'G' key
+      // Trace Reset shortcut in trace_adjust mode
+      // stopImmediatePropagation() keeps the app-level tool switch (R -> rect)
+      // in useAppShortcuts from running as well.
       if (
-        e.key.toLowerCase() === 'g' &&
+        toolMode === 'trace_adjust' &&
+        (e.key === 'r' || e.key === 'R') &&
         !e.shiftKey &&
         !e.ctrlKey &&
         !e.metaKey &&
         !e.altKey &&
+        !e.repeat
+      ) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        handleResetTracePosition();
+        return;
+      }
+
+      // Toggle Grid
+      if (
+        matchesShortcutAction(e, prefs, 'toggle_grid') &&
         !e.repeat &&
         !(toolMode === 'pen' && activePenContour)
       ) {
         e.preventDefault();
+        e.stopImmediatePropagation();
         if (onChangeGridSettings) {
           onChangeGridSettings((prev) => {
             const next = !prev.showGrid;
@@ -224,12 +238,14 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
         return;
       }
 
-      // Spacebar panning key trigger
-      // B5: preventDefault stops a focused button from also being activated
-      // by Space while panning starts. Input focus already returns early
-      // above, so typing in inputs is unaffected.
-      if ((e.code === 'Space' || e.key === ' ') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // Spacebar (or custom pan_hold) panning key trigger
+      const isDefaultPanHold = resolveShortcutCombo(prefs, 'pan_hold') === 'space';
+      if (
+        matchesShortcutAction(e, prefs, 'pan_hold') ||
+        (isDefaultPanHold && (e.code === 'Space' || e.key === ' ') && !e.ctrlKey && !e.metaKey && !e.altKey)
+      ) {
         e.preventDefault();
+        e.stopImmediatePropagation();
         if (!e.repeat) {
           setIsSpacePressed(true);
         }
@@ -237,114 +253,134 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
       }
 
       // View & Zoom Navigation shortcuts
-      // Ctrl/Meta/Alt + 0/1 is left to the browser (zoom reset, tab switch, etc.).
-      if (e.key === '0' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+      if (!e.repeat && matchesShortcutAction(e, prefs, 'zoom_fit')) {
         e.preventDefault();
+        e.stopImmediatePropagation();
         resetView('fit');
         showCanvasToast('画面にフィット (Fit to Screen)');
         return;
       }
-      if (e.key === '1' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+      if (!e.repeat && matchesShortcutAction(e, prefs, 'zoom_100')) {
         e.preventDefault();
+        e.stopImmediatePropagation();
         resetView('100%');
         showCanvasToast('等倍表示 (100%)');
         return;
       }
-      if ((e.key === 'w' || e.key === 'W') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+      if (!e.repeat && matchesShortcutAction(e, prefs, 'zoom_width')) {
         e.preventDefault();
+        e.stopImmediatePropagation();
         resetView('width');
         showCanvasToast('幅いっぱいに拡大 (Fit Width)');
         return;
       }
-      if ((e.key === '+' || (!e.shiftKey && e.key === '=')) && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        e.preventDefault();
-        handleZoomStep(1.25);
-        return;
-      }
-      if (
-        (e.key === '-' || e.key === '_' || (e.shiftKey && e.code === 'Minus')) &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.altKey
-      ) {
-        e.preventDefault();
-        handleZoomStep(1 / 1.25);
-        return;
-      }
-
-      // Trace Reset shortcut in trace_adjust mode
-      // stopImmediatePropagation() keeps the app-level tool switch (R -> rect)
-      // in useAppShortcuts from running as well.
-      if (toolMode === 'trace_adjust' && (e.key === 'r' || e.key === 'R') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+      if (matchesShortcutAction(e, prefs, 'zoom_in')) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        handleResetTracePosition();
+        handleZoomStep(zoomFactor);
+        return;
+      }
+      if (matchesShortcutAction(e, prefs, 'zoom_out')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        handleZoomStep(1 / zoomFactor);
         return;
       }
 
-      // Brush size with '[' / ']' (brush tool only; glyph navigation is Alt+Arrow)
-      if (
-        toolMode === 'brush' &&
-        (e.key === '[' || e.key === ']') &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.altKey &&
-        !e.shiftKey
-      ) {
-        e.preventDefault();
-        const delta = e.key === ']' ? 4 : -4;
-        if (onAdjustBrushSize) {
-          onAdjustBrushSize(delta);
-        } else if (onChangeBrushWidth) {
-          onChangeBrushWidth(Math.max(4, Math.min(150, brushWidth + delta)));
+      // Brush size shrink/grow (brush tool only)
+      if (toolMode === 'brush') {
+        const isShrink = matchesShortcutAction(e, prefs, 'brush_shrink');
+        const isGrow = !isShrink && matchesShortcutAction(e, prefs, 'brush_grow');
+        if (isShrink || isGrow) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          const delta = isGrow ? 4 : -4;
+          if (onAdjustBrushSize) {
+            onAdjustBrushSize(delta);
+          } else if (onChangeBrushWidth) {
+            onChangeBrushWidth(Math.max(4, Math.min(150, brushWidth + delta)));
+          }
+          return;
         }
-        return;
+      }
+
+      // Eraser size shrink/grow (eraser tool only)
+      if (toolMode === 'eraser') {
+        const isShrink = matchesShortcutAction(e, prefs, 'eraser_shrink');
+        const isGrow = !isShrink && matchesShortcutAction(e, prefs, 'eraser_grow');
+        if (isShrink || isGrow) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          const baseStep = prefs.eraserSizeStep || 4;
+          setEraserSize((prev) => {
+            const delta =
+              baseStep === 4
+                ? isGrow
+                  ? prev >= 60
+                    ? 10
+                    : 4
+                  : prev > 60
+                  ? -10
+                  : -4
+                : isGrow
+                ? baseStep
+                : -baseStep;
+            return Math.max(8, Math.min(160, prev + delta));
+          });
+          return;
+        }
       }
 
       // Tool Operation Shortcuts
-      if (e.key === 'Escape') {
+      if (matchesShortcutAction(e, prefs, 'cancel_action')) {
         if (toolMode === 'pen' && activePenContour) {
           e.preventDefault();
+          e.stopImmediatePropagation();
           handleResetPenContour();
         } else if (isShapeDragging && handleCancelShapeCreation) {
           e.preventDefault();
+          e.stopImmediatePropagation();
           handleCancelShapeCreation();
         } else if (marqueeSelection) {
-          // L14: cancel the marquee selection drag in progress.
           e.preventDefault();
+          e.stopImmediatePropagation();
           setMarqueeSelection?.(null);
         } else if (handleCancelNodeDrag?.()) {
-          // L14: cancel the node/handle drag in progress (the contour
-          // is restored to its pre-drag state).
           e.preventDefault();
+          e.stopImmediatePropagation();
         } else if (isTransformActive) {
-          // L14: cancel the transform drag in progress (the contours
-          // are restored to their pre-drag state).
           e.preventDefault();
+          e.stopImmediatePropagation();
           cancelTransformSession?.();
         } else if (selectedContourIds.length > 0) {
           setSelectedContourIds([]);
           setSelectedNodeId(null);
         }
-      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      } else if (matchesShortcutAction(e, prefs, 'delete_selected')) {
         if (toolMode === 'ruler' && rulerMeasurement) {
           e.preventDefault();
+          e.stopImmediatePropagation();
           setRulerMeasurement(null);
         } else if (isGlyphLocked) {
           e.preventDefault();
+          e.stopImmediatePropagation();
           showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
         } else if (toolMode === 'pen' && activePenContour) {
           e.preventDefault();
+          e.stopImmediatePropagation();
           handleUndoPenNode();
         } else if (selectedNodeId || (selectedNodeIds && selectedNodeIds.length > 0)) {
           e.preventDefault();
+          e.stopImmediatePropagation();
           handleDeleteSelectedNode();
         } else if (selectedContourIds.length > 0) {
           e.preventDefault();
+          e.stopImmediatePropagation();
           handleDeleteSelected();
         }
-      } else if (e.key.toLowerCase() === 'h' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+      } else if (!e.repeat && matchesShortcutAction(e, prefs, 'toggle_crosshair')) {
         e.preventDefault();
+        e.stopImmediatePropagation();
         if (onChangeGridSettings) {
           const next = !gridSettings.showCursorCrosshair;
           onChangeGridSettings((prev) => ({
@@ -356,34 +392,11 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
             next ? '高視認性照準リング＆十字線ガイドを表示' : 'OS標準の軽量カーソルのみ表示'
           );
         }
-      } else if (
-        e.shiftKey &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.altKey &&
-        (e.key === '{' || e.key === '}' || e.key === '[' || e.key === ']' || e.key === '「' || e.key === '」')
-      ) {
-        if (toolMode === 'eraser') {
-          e.preventDefault();
-          const isGrow = e.key === '}' || e.key === ']' || e.key === '」';
-          setEraserSize((prev) => {
-            const delta = isGrow ? (prev >= 60 ? 10 : 4) : (prev > 60 ? -10 : -4);
-            const next = Math.max(8, Math.min(160, prev + delta));
-            return next;
-          });
-        }
-      } else if (e.key.toLowerCase() === 'n' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+      } else if (!e.repeat && matchesShortcutAction(e, prefs, 'toggle_nodes')) {
+        e.stopImmediatePropagation();
         setShowNodes((prev) => !prev);
-      } else if (
-        (((e.key === 'o' || e.key === 'O') && (e.shiftKey || e.altKey)) ||
-          ((e.key === 'w' || e.key === 'W') && e.altKey)) &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.repeat
-      ) {
+      } else if (!e.repeat && matchesShortcutAction(e, prefs, 'toggle_outline')) {
         e.preventDefault();
-        // Stop the app-level tool switch (O -> ellipse) in useAppShortcuts so
-        // that Shift+O / Alt+O only toggles the outline-only display.
         e.stopImmediatePropagation();
         setOutlineOnly((prev) => {
           const next = !prev;
@@ -394,9 +407,10 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           );
           return next;
         });
-      } else if (e.key.toLowerCase() === 'c' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+      } else if (!e.repeat && matchesShortcutAction(e, prefs, 'toggle_node_type')) {
         if (toolMode === 'pen' && activePenContour) {
           e.preventDefault();
+          e.stopImmediatePropagation();
           if (isGlyphLocked) {
             showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
             return;
@@ -404,22 +418,29 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           handleFinishPenContour(true);
         } else if (selectedNodeId || (selectedNodeIds && selectedNodeIds.length > 0)) {
           e.preventDefault();
+          e.stopImmediatePropagation();
           if (isGlyphLocked) {
             showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
             return;
           }
           handleToggleNodeType?.();
         }
-      } else if (e.shiftKey && e.key.toLowerCase() === 's' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+      } else if (!e.repeat && matchesShortcutAction(e, prefs, 'smooth_stroke')) {
         e.preventDefault();
+        e.stopImmediatePropagation();
         if (isGlyphLocked) {
           showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
           return;
         }
         handleSmoothStrokeSelected();
-      } else if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+      } else if (
+        !e.repeat &&
+        (matchesShortcutAction(e, prefs, 'confirm_action') ||
+          (isDefaultConfirm && e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey))
+      ) {
         if (toolMode === 'ruler' && rulerMeasurement) {
           e.preventDefault();
+          e.stopImmediatePropagation();
           if (isGlyphLocked) {
             showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
             return;
@@ -429,6 +450,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
         }
         if (toolMode === 'pen' && activePenContour) {
           e.preventDefault();
+          e.stopImmediatePropagation();
           if (isGlyphLocked) {
             showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
             return;
@@ -444,6 +466,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           return;
         }
         e.preventDefault();
+        e.stopImmediatePropagation();
         if (e.shiftKey) {
           onSelectPrevGlyph?.();
         } else {
@@ -453,7 +476,14 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space' || e.key === ' ') {
+      const panCombo = resolveShortcutCombo(prefsRef.current, 'pan_hold');
+      const parts = panCombo ? panCombo.split('+') : [];
+      const panKey = parts[parts.length - 1];
+      if (
+        e.code === 'Space' ||
+        e.key === ' ' ||
+        (panKey && e.key.toLowerCase() === panKey)
+      ) {
         propsRef.current.setIsSpacePressed(false);
       }
     };

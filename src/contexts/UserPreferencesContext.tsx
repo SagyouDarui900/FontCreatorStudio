@@ -1,6 +1,9 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { BatchUserPreset, CustomCharSet, UserPreferences } from '../types';
 import {
+  clearPortableLocalSettings,
+  DEFAULT_CUSTOM_INPUT_PROFILE,
+  DEFAULT_TOOL_ORDER,
   DEFAULT_USER_PREFERENCES,
   loadUserPreferences,
   saveUserPreferences,
@@ -16,6 +19,7 @@ export interface UserPreferencesContextType {
       | ((prev: UserPreferences) => UserPreferences)
   ) => void;
   resetPreferences: () => void;
+  resetAllSettings: () => void;
   addCustomCharSet: (name: string, chars: string) => CustomCharSet;
   updateCustomCharSet: (id: string, name: string, chars: string) => void;
   deleteCustomCharSet: (id: string) => void;
@@ -28,6 +32,7 @@ const fallbackContextValue: UserPreferencesContextType = {
   preferences: DEFAULT_USER_PREFERENCES,
   updatePreferences: noopUpdate,
   resetPreferences: noopUpdate,
+  resetAllSettings: noopUpdate,
   addCustomCharSet: (name, chars) => ({ id: 'temp', name, chars }),
   updateCustomCharSet: noopUpdate,
   deleteCustomCharSet: noopUpdate,
@@ -58,9 +63,27 @@ export function UserPreferencesProvider({ children }: { children: React.ReactNod
   );
 
   const resetPreferences = useCallback(() => {
-    const next = { ...DEFAULT_USER_PREFERENCES };
+    const next: UserPreferences = {
+      ...DEFAULT_USER_PREFERENCES,
+      customInputProfile: { ...DEFAULT_CUSTOM_INPUT_PROFILE },
+      toolOrder: [...DEFAULT_TOOL_ORDER],
+    };
     saveUserPreferences(next);
     setPreferences(next);
+  }, []);
+
+  const resetAllSettings = useCallback(() => {
+    clearPortableLocalSettings();
+    const next: UserPreferences = {
+      ...DEFAULT_USER_PREFERENCES,
+      customInputProfile: { ...DEFAULT_CUSTOM_INPUT_PROFILE },
+      toolOrder: [...DEFAULT_TOOL_ORDER],
+    };
+    saveUserPreferences(next);
+    setPreferences(next);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('fcs_local_prefs_changed', { detail: { resetAll: true } }));
+    }
   }, []);
 
   const addCustomCharSet = useCallback(
@@ -134,6 +157,7 @@ export function UserPreferencesProvider({ children }: { children: React.ReactNod
       preferences,
       updatePreferences,
       resetPreferences,
+      resetAllSettings,
       addCustomCharSet,
       updateCustomCharSet,
       deleteCustomCharSet,
@@ -144,6 +168,7 @@ export function UserPreferencesProvider({ children }: { children: React.ReactNod
       preferences,
       updatePreferences,
       resetPreferences,
+      resetAllSettings,
       addCustomCharSet,
       updateCustomCharSet,
       deleteCustomCharSet,

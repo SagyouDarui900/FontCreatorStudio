@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react';
 import { useViewportWidth, getResponsiveOverlayFlags } from '../utils/viewportLayout';
+import { useUserPreferences } from './UserPreferencesContext';
 
 export type ModalId =
   | 'mobileTheme'
@@ -100,16 +101,20 @@ export interface ModalContextType {
 const ModalContext = createContext<ModalContextType | null>(null);
 
 export function ModalProvider({ children }: { children: React.ReactNode }) {
+  const { preferences } = useUserPreferences();
+
   // Ordered stack of open modals (last entry is the topmost active modal)
   const [modalStack, setModalStack] = useState<ModalId[]>([]);
   const activeModal = modalStack.length > 0 ? modalStack[modalStack.length - 1] : null;
 
   // Independent drawers / side panels
-  const [showRadicals, setShowRadicals] = useState(false);
+  const [showRadicals, setShowRadicals] = useState(() => Boolean(preferences.startupRadicalsDrawer));
   const [showGridDrawer, setShowGridDrawer] = useState(() => {
+    if (preferences.startupGridDrawer === 'open') return true;
+    if (preferences.startupGridDrawer === 'closed') return false;
     return typeof window !== 'undefined' ? window.innerWidth >= 1280 : false;
   });
-  const [showMetricsDrawer, setShowMetricsDrawer] = useState(false);
+  const [showMetricsDrawer, setShowMetricsDrawer] = useState(() => Boolean(preferences.startupMetricsDrawer));
   const [externalModalCount, setExternalModalCount] = useState(0);
 
   const registerExternalModal = useCallback(() => {

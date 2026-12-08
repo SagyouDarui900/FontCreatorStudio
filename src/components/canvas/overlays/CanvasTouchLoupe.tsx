@@ -2,6 +2,7 @@ import React from 'react';
 import { PathContour, Point } from '../../../types';
 import { ThemeMode, isLightTheme } from '../../../utils/theme';
 import { MainGlyphContoursLayer } from '../MainGlyphContoursLayer';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 
 export interface TouchLoupeState {
   visible: boolean;
@@ -34,7 +35,11 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
     activePenContour = null,
     penSvgPath = '',
   }) => {
+    const { preferences } = useUserPreferences();
     if (!enabled || !touchLoupeState.visible || !touchLoupeState.canvasPos) return null;
+
+    const loupeSize = Math.max(80, Math.min(200, Math.round(preferences.touchLoupeSize ?? 120)));
+    const halfLoupe = loupeSize / 2;
 
     const isLight = isLightTheme(theme);
     const vvWidth = typeof window !== 'undefined' ? (window.visualViewport?.width ?? window.innerWidth) : 375;
@@ -42,8 +47,14 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
     const vvOffsetLeft = typeof window !== 'undefined' ? (window.visualViewport?.offsetLeft ?? 0) : 0;
     const vvOffsetTop = typeof window !== 'undefined' ? (window.visualViewport?.offsetTop ?? 0) : 0;
 
-    const leftPos = Math.max(vvOffsetLeft + 12, Math.min(vvOffsetLeft + vvWidth - 132, touchLoupeState.screenX - 60));
-    const topPos = Math.max(vvOffsetTop + 48, Math.min(vvOffsetTop + vvHeight - 132, touchLoupeState.screenY - 145));
+    const leftPos = Math.max(
+      vvOffsetLeft + 12,
+      Math.min(vvOffsetLeft + vvWidth - (loupeSize + 12), touchLoupeState.screenX - halfLoupe)
+    );
+    const topPos = Math.max(
+      vvOffsetTop + 48,
+      Math.min(vvOffsetTop + vvHeight - (loupeSize + 12), touchLoupeState.screenY - (loupeSize + 25))
+    );
 
     const cx = touchLoupeState.canvasPos.x;
     const cy = touchLoupeState.canvasPos.y;
@@ -76,8 +87,8 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
           position: 'fixed',
           left: leftPos,
           top: topPos,
-          width: 120,
-          height: 120,
+          width: loupeSize,
+          height: loupeSize,
           pointerEvents: 'none',
         }}
         className={`z-50 rounded-full border-2 border-emerald-500 overflow-hidden flex flex-col items-center justify-center select-none ${
@@ -85,8 +96,8 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
         }`}
       >
         <svg
-          width="120"
-          height="120"
+          width={loupeSize}
+          height={loupeSize}
           viewBox={`${minX} ${minY} 60 60`}
           className={`w-full h-full ${isLight ? 'bg-[#fafdfb]' : 'bg-stone-950'}`}
         >

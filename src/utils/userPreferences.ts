@@ -2,23 +2,61 @@ import {
   AnchorColorTheme,
   BatchUserPreset,
   CustomCharSet,
+  CustomInputProfileConfig,
   CustomShortcutMap,
   ExportedPreferencesBundle,
   InputDeviceProfile,
+  PrimaryToolId,
   ShortcutActionId,
   ShortcutPresetId,
+  StartupGridDrawerMode,
+  StartupZoomMode,
+  ToolbarButtonSize,
   UiComplexityMode,
+  UiFontFamily,
   UserPreferences,
   WheelBehaviorMode,
 } from '../types';
 import { getStorageItem, setStorageItem, STORAGE_KEYS } from './storageKeys';
 
+export const DEFAULT_TOOL_ORDER: PrimaryToolId[] = [
+  'select',
+  'node',
+  'pen',
+  'brush',
+  'eraser',
+  'shape',
+  'ruler',
+  'hand',
+];
+
+export const DEFAULT_CUSTOM_INPUT_PROFILE: CustomInputProfileConfig = {
+  pressureSensitivity: 'high',
+  smoothingIntensity: 50,
+  palmRejectionMode: 'auto',
+  showTouchLoupe: true,
+  wheelBehavior: 'pan',
+  enableTwoFingerUndo: true,
+  enableThreeFingerRedo: true,
+};
+
 export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   uiComplexity: 'standard',
   swapSidebars: false,
   defaultGridDensity: 'medium',
+  useCustomAccentColor: false,
+  customAccentColor: '#059669',
+  uiFontFamily: 'noto_sans',
+  uiFontSizePx: 16,
+  allowMobileToolbarDock: false,
+  toolbarButtonSize: 'standard',
+  startupGridDrawer: 'auto',
+  startupMetricsDrawer: false,
+  startupRadicalsDrawer: false,
+  startupZoomMode: 'fit',
 
   inputProfile: 'pentab',
+  customInputProfile: { ...DEFAULT_CUSTOM_INPUT_PROFILE },
   shortcutPreset: 'default',
   customShortcuts: {},
   wheelBehavior: 'pan',
@@ -37,16 +75,42 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   kanjiFrameRatio: 0.85,
   kanaFrameRatio: 0.78,
   outlineStrokeWidth: 1.5,
+  defaultPenMode: 'bezier',
+  defaultShowNodes: true,
+  defaultNodeStyle: 'clean',
+  canvasGridColor: '',
+  canvasBgColor: '',
+  canvasGlyphFillColor: '',
+  canvasGlyphStrokeColor: '',
+  zoomStepFactor: 1.25,
+  minZoom: 0.1,
+  maxZoom: 32.0,
+  fitPaddingCompact: 20,
+  fitPaddingWide: 44,
+  defaultBrushWidth: null,
+  defaultEraserSize: 36,
+  eraserSizeStep: 4,
+  touchLoupeSize: 120,
 
   customCharSets: [],
   batchPresets: [],
   hiddenTools: [],
+  toolOrder: [...DEFAULT_TOOL_ORDER],
+  hiddenShapes: [],
+  exportFilenamePattern: '{family}-{style}',
+  toastDurationMs: 3200,
+  toastMaxCount: 3,
+  autoSaveEnabled: true,
+  autoSaveIntervalMs: 2000,
+  maxHistoryGlyphs: 150,
+  maxHistoryBytesMb: 32,
+  maxProjectHistoryEntries: 50,
 };
 
 export interface ShortcutActionMeta {
   id: ShortcutActionId;
   label: string;
-  category: 'tools' | 'view' | 'drawing' | 'nav';
+  category: 'tools' | 'view' | 'drawing' | 'nav' | 'edit';
   defaultCombo: string;
 }
 
@@ -59,18 +123,40 @@ export const SHORTCUT_ACTION_META: ShortcutActionMeta[] = [
   { id: 'tool_rect', label: '長方形ツール', category: 'tools', defaultCombo: 'r' },
   { id: 'tool_ellipse', label: '楕円ツール', category: 'tools', defaultCombo: 'o' },
   { id: 'tool_ruler', label: '定規ツール', category: 'tools', defaultCombo: 'm' },
+
+  { id: 'undo', label: '元に戻す', category: 'edit', defaultCombo: 'ctrl+z' },
+  { id: 'redo', label: 'やり直す', category: 'edit', defaultCombo: 'ctrl+shift+z' },
+  { id: 'save_glyph', label: '作業をブラウザ保存', category: 'edit', defaultCombo: 'ctrl+s' },
+  { id: 'copy_glyph', label: '輪郭をコピー', category: 'edit', defaultCombo: 'ctrl+c' },
+  { id: 'paste_glyph', label: '輪郭を貼り付け', category: 'edit', defaultCombo: 'ctrl+v' },
+  { id: 'cancel_action', label: '操作中止 / 選択解除', category: 'edit', defaultCombo: 'escape' },
+
+  { id: 'simplify_path', label: 'パスの単純化', category: 'drawing', defaultCombo: 'alt+s' },
+  { id: 'auto_space', label: '左右余白・送り幅を自動設定', category: 'drawing', defaultCombo: 'shift+alt+s' },
+  { id: 'smooth_stroke', label: '選択ストロークを平滑化', category: 'drawing', defaultCombo: 'shift+s' },
+  { id: 'toggle_node_type', label: '角・スムーズ切替 / パス閉じ確定', category: 'drawing', defaultCombo: 'c' },
+  { id: 'brush_shrink', label: 'ブラシサイズ縮小', category: 'drawing', defaultCombo: '[' },
+  { id: 'brush_grow', label: 'ブラシサイズ拡大', category: 'drawing', defaultCombo: ']' },
+  { id: 'eraser_shrink', label: '消しゴムサイズ縮小', category: 'drawing', defaultCombo: 'shift+[' },
+  { id: 'eraser_grow', label: '消しゴムサイズ拡大', category: 'drawing', defaultCombo: 'shift+]' },
+  { id: 'delete_selected', label: '選択要素 / ペン直前点の削除', category: 'drawing', defaultCombo: 'delete' },
+  { id: 'confirm_action', label: 'ペン・定規確定 / 次の文字へ', category: 'drawing', defaultCombo: 'enter' },
+
   { id: 'toggle_outline', label: '輪郭表示 / 塗りつぶし切替', category: 'view', defaultCombo: 'shift+o' },
   { id: 'toggle_nodes', label: 'ノード・ハンドル表示切替', category: 'view', defaultCombo: 'n' },
   { id: 'toggle_grid', label: '方眼グリッド表示切替', category: 'view', defaultCombo: 'g' },
   { id: 'toggle_crosshair', label: '照準・十字線表示切替', category: 'view', defaultCombo: 'h' },
   { id: 'toggle_full_canvas', label: '全面表示切替（パネル収納）', category: 'view', defaultCombo: 'f' },
+  { id: 'pan_hold', label: '一時パン移動（長押し）', category: 'view', defaultCombo: 'space' },
   { id: 'zoom_fit', label: '画面にフィット', category: 'view', defaultCombo: '0' },
   { id: 'zoom_100', label: '等倍表示 (100%)', category: 'view', defaultCombo: '1' },
   { id: 'zoom_width', label: '幅いっぱいに拡大', category: 'view', defaultCombo: 'w' },
+  { id: 'zoom_in', label: 'ズームイン', category: 'view', defaultCombo: '=' },
+  { id: 'zoom_out', label: 'ズームアウト', category: 'view', defaultCombo: '-' },
+
   { id: 'prev_glyph', label: '前の文字へ移動', category: 'nav', defaultCombo: 'alt+arrowleft' },
   { id: 'next_glyph', label: '次の文字へ移動', category: 'nav', defaultCombo: 'alt+arrowright' },
-  { id: 'simplify_path', label: 'パスの単純化', category: 'drawing', defaultCombo: 'alt+s' },
-  { id: 'auto_space', label: '左右余白・送り幅を自動設定', category: 'drawing', defaultCombo: 'shift+alt+s' },
+  { id: 'open_help', label: '操作ガイド・ショートカット表示', category: 'nav', defaultCombo: '?' },
 ];
 
 export const SHORTCUT_PRESET_MAPS: Record<Exclude<ShortcutPresetId, 'custom'>, CustomShortcutMap> = {
@@ -149,6 +235,27 @@ export const INPUT_PROFILE_CONFIGS: InputProfileConfig[] = [
   },
 ];
 
+export function resolveActiveInputProfileConfig(
+  prefs: Pick<UserPreferences, 'inputProfile' | 'customInputProfile'>
+): CustomInputProfileConfig {
+  if (prefs.inputProfile === 'custom') {
+    return prefs.customInputProfile;
+  }
+  const preset = INPUT_PROFILE_CONFIGS.find((p) => p.id === prefs.inputProfile);
+  if (preset) {
+    return {
+      pressureSensitivity: preset.pressureSensitivity,
+      smoothingIntensity: preset.smoothingIntensity,
+      palmRejectionMode: preset.palmRejectionMode,
+      showTouchLoupe: preset.showTouchLoupe,
+      wheelBehavior: preset.wheelBehavior,
+      enableTwoFingerUndo: preset.enableTwoFingerUndo,
+      enableThreeFingerRedo: preset.enableThreeFingerRedo,
+    };
+  }
+  return { ...DEFAULT_CUSTOM_INPUT_PROFILE };
+}
+
 export interface AnchorPalette {
   smoothFill: string;
   cleanFill: string;
@@ -224,6 +331,15 @@ export function getAnchorColorPalette(
   }
 }
 
+export const UI_FONT_FAMILY_STACKS: Record<UiFontFamily, string> = {
+  noto_sans: "'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+  noto_serif: "'Noto Serif JP', 'Yu Mincho', 'Hiragino Mincho ProN', serif",
+  zen_maru: "'Zen Maru Gothic', 'Hiragino Maru Gothic ProN', 'Noto Sans JP', sans-serif",
+  kaisei: "'Kaisei Tokumin', 'Noto Serif JP', serif",
+  system: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', sans-serif",
+  mono: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+};
+
 export function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
   const num = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(num)) return fallback;
@@ -233,10 +349,23 @@ export function clampNumber(value: unknown, min: number, max: number, fallback: 
 export function normalizeShortcutCombo(raw: string): string {
   const cleaned = raw.trim().toLowerCase();
   if (!cleaned) return '';
-  const parts = cleaned.split('+').map((p) => p.trim()).filter(Boolean);
-  if (parts.length === 0) return '';
-  const key = parts[parts.length - 1];
-  const mods = new Set(parts.slice(0, -1));
+  if (cleaned === '+') return '+';
+  let key = '';
+  let modSlice: string[] = [];
+  if (cleaned.endsWith('++')) {
+    key = '+';
+    modSlice = cleaned
+      .slice(0, -2)
+      .split('+')
+      .map((p) => p.trim())
+      .filter(Boolean);
+  } else {
+    const parts = cleaned.split('+').map((p) => p.trim()).filter(Boolean);
+    if (parts.length === 0) return '';
+    key = parts[parts.length - 1];
+    modSlice = parts.slice(0, -1);
+  }
+  const mods = new Set(modSlice);
   const ordered: string[] = [];
   if (mods.has('ctrl') || mods.has('cmd') || mods.has('meta') || mods.has('mod')) {
     ordered.push('ctrl');
@@ -252,9 +381,12 @@ export function keyboardEventToCombo(e: KeyboardEvent): string {
   if (['control', 'shift', 'alt', 'meta'].includes(rawKey)) {
     return '';
   }
+  // Shifted punctuation characters whose glyph already encodes Shift (?, +)
+  // are kept cleanly without duplicating shift+ unless another modifier is held.
+  const isIntrinsicShiftPunct = (rawKey === '?' || rawKey === '+') && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
   const parts: string[] = [];
   if (e.ctrlKey || e.metaKey) parts.push('ctrl');
-  if (e.shiftKey) parts.push('shift');
+  if (e.shiftKey && !isIntrinsicShiftPunct) parts.push('shift');
   if (e.altKey) parts.push('alt');
   parts.push(rawKey);
   return parts.join('+');
@@ -287,6 +419,65 @@ export function matchesShortcutAction(
   const eventCombo = keyboardEventToCombo(e);
   if (!eventCombo) return false;
   if (eventCombo === targetCombo) return true;
+
+  const noCtrlOrAlt = !e.ctrlKey && !e.metaKey && !e.altKey;
+  // Support JIS / US keyboard variations on built-in punctuation defaults:
+  // '=' (default zoom_in) accepts '+' as well
+  if (targetCombo === '=' && noCtrlOrAlt && e.key === '+') {
+    return true;
+  }
+  // '-' (default zoom_out) accepts '_' and Shift+Minus on JIS layouts
+  if (targetCombo === '-' && noCtrlOrAlt && (e.key === '_' || (e.shiftKey && e.code === 'Minus'))) {
+    return true;
+  }
+  // 'shift+[' / 'shift+]' (default eraser shrink/grow) accepts '{', '}', '「', '」', or BracketLeft/BracketRight
+  if (
+    targetCombo === 'shift+[' &&
+    e.shiftKey &&
+    noCtrlOrAlt &&
+    (e.key === '{' || e.key === '「' || e.code === 'BracketLeft')
+  ) {
+    return true;
+  }
+  if (
+    targetCombo === 'shift+]' &&
+    e.shiftKey &&
+    noCtrlOrAlt &&
+    (e.key === '}' || e.key === '」' || e.code === 'BracketRight')
+  ) {
+    return true;
+  }
+  // '[' / ']' (brush shrink/grow) on JIS where '[' / ']' can differ by code
+  if (targetCombo === '[' && !e.shiftKey && noCtrlOrAlt && e.key === '「') {
+    return true;
+  }
+  if (targetCombo === ']' && !e.shiftKey && noCtrlOrAlt && e.key === '」') {
+    return true;
+  }
+  // '?' even if reported as 'shift+/' or 'shift+?'
+  if (targetCombo === '?' && noCtrlOrAlt && e.key === '?') {
+    return true;
+  }
+  // Default Backspace alias for Delete when delete_selected is at its default 'delete'
+  if (targetCombo === 'delete' && noCtrlOrAlt && !e.shiftKey && e.key === 'Backspace') {
+    return true;
+  }
+  // Default Ctrl+Y alias for Redo when redo is at its default 'ctrl+shift+z'
+  if (targetCombo === 'ctrl+shift+z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'y') {
+    return true;
+  }
+  // Default Alt+O / Alt+W aliases for toggle_outline when at its default 'shift+o'
+  if (
+    targetCombo === 'shift+o' &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    e.altKey &&
+    !e.shiftKey &&
+    (e.key.toLowerCase() === 'o' || e.key.toLowerCase() === 'w' || e.code === 'KeyO' || e.code === 'KeyW')
+  ) {
+    return true;
+  }
+
   // Support Alt+S matching Option+S on macOS where e.key may become 'ß' while e.code is 'KeyS'
   if (e.altKey && !e.ctrlKey && !e.metaKey && /^Key[A-Z]$/.test(e.code)) {
     const codeLetter = e.code.slice(3).toLowerCase();
@@ -316,7 +507,15 @@ export function findShortcutConflict(
 
 export function formatShortcutComboTokens(combo: string): string[] {
   if (!combo) return [];
-  const parts = normalizeShortcutCombo(combo).split('+');
+  const normalized = normalizeShortcutCombo(combo);
+  let parts: string[];
+  if (normalized === '+') {
+    parts = ['+'];
+  } else if (normalized.endsWith('++')) {
+    parts = [...normalized.slice(0, -2).split('+').filter(Boolean), '+'];
+  } else {
+    parts = normalized.split('+').filter(Boolean);
+  }
   const tokens: string[] = [];
   parts.forEach((part, idx) => {
     if (idx > 0) tokens.push('+');
@@ -328,6 +527,10 @@ export function formatShortcutComboTokens(combo: string): string[] {
     else if (part === 'arrowup') tokens.push('↑');
     else if (part === 'arrowdown') tokens.push('↓');
     else if (part === 'space') tokens.push('Space');
+    else if (part === 'escape') tokens.push('Esc');
+    else if (part === 'delete') tokens.push('Delete');
+    else if (part === 'enter') tokens.push('Enter');
+    else if (part === '=') tokens.push('+');
     else if (part.length === 1) tokens.push(part.toUpperCase());
     else tokens.push(part);
   });
@@ -427,9 +630,71 @@ function sanitizeCustomShortcuts(raw: unknown): CustomShortcutMap {
   return out;
 }
 
+function sanitizeToolOrder(raw: unknown): PrimaryToolId[] {
+  const validSet = new Set<PrimaryToolId>(DEFAULT_TOOL_ORDER);
+  const seen = new Set<PrimaryToolId>();
+  const out: PrimaryToolId[] = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item === 'string' && validSet.has(item as PrimaryToolId) && !seen.has(item as PrimaryToolId)) {
+        seen.add(item as PrimaryToolId);
+        out.push(item as PrimaryToolId);
+      }
+    }
+  }
+  for (const tool of DEFAULT_TOOL_ORDER) {
+    if (!seen.has(tool)) {
+      out.push(tool);
+    }
+  }
+  return out;
+}
+
+function sanitizeOptionalCssColor(raw: unknown, fallback = ''): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^#[0-9a-fA-F]{3,8}$/.test(trimmed) || /^rgba?\([^)]{1,40}\)$/.test(trimmed)) {
+    return trimmed;
+  }
+  return fallback;
+}
+
+function sanitizeCustomInputProfile(raw: unknown): CustomInputProfileConfig {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_CUSTOM_INPUT_PROFILE };
+  const obj = raw as Record<string, unknown>;
+  const pressureSensitivity =
+    obj.pressureSensitivity === 'high' ||
+    obj.pressureSensitivity === 'normal' ||
+    obj.pressureSensitivity === 'low' ||
+    obj.pressureSensitivity === 'off'
+      ? obj.pressureSensitivity
+      : DEFAULT_CUSTOM_INPUT_PROFILE.pressureSensitivity;
+  const palmRejectionMode =
+    obj.palmRejectionMode === 'auto' ||
+    obj.palmRejectionMode === 'strict_pen_only' ||
+    obj.palmRejectionMode === 'off'
+      ? obj.palmRejectionMode
+      : DEFAULT_CUSTOM_INPUT_PROFILE.palmRejectionMode;
+  const wheelBehavior: WheelBehaviorMode = obj.wheelBehavior === 'zoom' ? 'zoom' : 'pan';
+  return {
+    pressureSensitivity,
+    smoothingIntensity: Math.round(clampNumber(obj.smoothingIntensity, 0, 100, DEFAULT_CUSTOM_INPUT_PROFILE.smoothingIntensity)),
+    palmRejectionMode,
+    showTouchLoupe: obj.showTouchLoupe !== false,
+    wheelBehavior,
+    enableTwoFingerUndo: obj.enableTwoFingerUndo !== false,
+    enableThreeFingerRedo: obj.enableThreeFingerRedo !== false,
+  };
+}
+
 export function sanitizeUserPreferences(raw: unknown): UserPreferences {
   if (!raw || typeof raw !== 'object') {
-    return { ...DEFAULT_USER_PREFERENCES };
+    return {
+      ...DEFAULT_USER_PREFERENCES,
+      customInputProfile: { ...DEFAULT_CUSTOM_INPUT_PROFILE },
+      toolOrder: [...DEFAULT_TOOL_ORDER],
+    };
   }
   const obj = raw as Record<string, unknown>;
   const uiComplexity: UiComplexityMode =
@@ -438,6 +703,27 @@ export function sanitizeUserPreferences(raw: unknown): UserPreferences {
     obj.defaultGridDensity === 'large' || obj.defaultGridDensity === 'compact'
       ? obj.defaultGridDensity
       : 'medium';
+  const uiFontFamily: UiFontFamily =
+    obj.uiFontFamily === 'noto_serif' ||
+    obj.uiFontFamily === 'zen_maru' ||
+    obj.uiFontFamily === 'kaisei' ||
+    obj.uiFontFamily === 'system' ||
+    obj.uiFontFamily === 'mono'
+      ? obj.uiFontFamily
+      : 'noto_sans';
+  const toolbarButtonSize: ToolbarButtonSize =
+    obj.toolbarButtonSize === 'compact' || obj.toolbarButtonSize === 'large'
+      ? obj.toolbarButtonSize
+      : 'standard';
+  const startupGridDrawer: StartupGridDrawerMode =
+    obj.startupGridDrawer === 'open' || obj.startupGridDrawer === 'closed'
+      ? obj.startupGridDrawer
+      : 'auto';
+  const startupZoomMode: StartupZoomMode =
+    obj.startupZoomMode === '100%' || obj.startupZoomMode === 'width'
+      ? obj.startupZoomMode
+      : 'fit';
+
   const inputProfile: InputDeviceProfile =
     obj.inputProfile === 'mouse' ||
     obj.inputProfile === 'pentab' ||
@@ -458,13 +744,51 @@ export function sanitizeUserPreferences(raw: unknown): UserPreferences {
     obj.anchorColorTheme === 'warm'
       ? obj.anchorColorTheme
       : 'default';
+  const defaultPenMode: 'bezier' | 'corner' =
+    obj.defaultPenMode === 'corner' || obj.defaultPenMode === 'poly' || obj.defaultPenMode === 'straight'
+      ? 'corner'
+      : 'bezier';
+  const defaultNodeStyle =
+    obj.defaultNodeStyle === 'full' || obj.defaultNodeStyle === 'selected_only'
+      ? obj.defaultNodeStyle
+      : 'clean';
+
+  const customAccentRaw = typeof obj.customAccentColor === 'string' ? obj.customAccentColor.trim() : '';
+  const customAccentColor = /^#[0-9a-fA-F]{6}$/.test(customAccentRaw)
+    ? customAccentRaw
+    : DEFAULT_USER_PREFERENCES.customAccentColor;
+
+  const minZoom = Math.round(clampNumber(obj.minZoom, 0.05, 0.5, DEFAULT_USER_PREFERENCES.minZoom) * 100) / 100;
+  const maxZoomRaw = Math.round(clampNumber(obj.maxZoom, 4.0, 64.0, DEFAULT_USER_PREFERENCES.maxZoom) * 10) / 10;
+  const maxZoom = Math.max(minZoom + 1, maxZoomRaw);
+
+  const exportFilenamePatternRaw =
+    typeof obj.exportFilenamePattern === 'string' && obj.exportFilenamePattern.trim()
+      ? obj.exportFilenamePattern.trim().slice(0, 80)
+      : DEFAULT_USER_PREFERENCES.exportFilenamePattern;
+
+  const defaultBrushWidth =
+    obj.defaultBrushWidth === null || obj.defaultBrushWidth === undefined || obj.defaultBrushWidth === ''
+      ? null
+      : Math.round(clampNumber(obj.defaultBrushWidth, 4, 150, 38));
 
   return {
     uiComplexity,
     swapSidebars: Boolean(obj.swapSidebars),
     defaultGridDensity,
+    useCustomAccentColor: Boolean(obj.useCustomAccentColor),
+    customAccentColor,
+    uiFontFamily,
+    uiFontSizePx: Math.round(clampNumber(obj.uiFontSizePx, 12, 20, 16)),
+    allowMobileToolbarDock: Boolean(obj.allowMobileToolbarDock),
+    toolbarButtonSize,
+    startupGridDrawer,
+    startupMetricsDrawer: Boolean(obj.startupMetricsDrawer),
+    startupRadicalsDrawer: Boolean(obj.startupRadicalsDrawer),
+    startupZoomMode,
 
     inputProfile,
+    customInputProfile: sanitizeCustomInputProfile(obj.customInputProfile),
     shortcutPreset,
     customShortcuts: sanitizeCustomShortcuts(obj.customShortcuts),
     wheelBehavior,
@@ -483,12 +807,40 @@ export function sanitizeUserPreferences(raw: unknown): UserPreferences {
     kanjiFrameRatio: Math.round(clampNumber(obj.kanjiFrameRatio, 0.7, 0.95, 0.85) * 100) / 100,
     kanaFrameRatio: Math.round(clampNumber(obj.kanaFrameRatio, 0.65, 0.9, 0.78) * 100) / 100,
     outlineStrokeWidth: Math.round(clampNumber(obj.outlineStrokeWidth, 1.0, 3.0, 1.5) * 10) / 10,
+    defaultPenMode,
+    defaultShowNodes: obj.defaultShowNodes !== false,
+    defaultNodeStyle,
+    canvasGridColor: sanitizeOptionalCssColor(obj.canvasGridColor),
+    canvasBgColor: sanitizeOptionalCssColor(obj.canvasBgColor),
+    canvasGlyphFillColor: sanitizeOptionalCssColor(obj.canvasGlyphFillColor),
+    canvasGlyphStrokeColor: sanitizeOptionalCssColor(obj.canvasGlyphStrokeColor),
+    zoomStepFactor: Math.round(clampNumber(obj.zoomStepFactor, 1.05, 2.0, 1.25) * 100) / 100,
+    minZoom,
+    maxZoom,
+    fitPaddingCompact: Math.round(clampNumber(obj.fitPaddingCompact, 4, 80, 20)),
+    fitPaddingWide: Math.round(clampNumber(obj.fitPaddingWide, 8, 120, 44)),
+    defaultBrushWidth,
+    defaultEraserSize: Math.round(clampNumber(obj.defaultEraserSize, 8, 160, 36)),
+    eraserSizeStep: Math.round(clampNumber(obj.eraserSizeStep, 1, 20, 4)),
+    touchLoupeSize: Math.round(clampNumber(obj.touchLoupeSize, 80, 200, 120)),
 
     customCharSets: sanitizeCustomCharSets(obj.customCharSets),
     batchPresets: sanitizeBatchPresets(obj.batchPresets),
     hiddenTools: Array.isArray(obj.hiddenTools)
       ? obj.hiddenTools.filter((t): t is string => typeof t === 'string').slice(0, 30)
       : [],
+    toolOrder: sanitizeToolOrder(obj.toolOrder),
+    hiddenShapes: Array.isArray(obj.hiddenShapes)
+      ? obj.hiddenShapes.filter((s): s is string => typeof s === 'string').slice(0, 30)
+      : [],
+    exportFilenamePattern: exportFilenamePatternRaw,
+    toastDurationMs: Math.round(clampNumber(obj.toastDurationMs, 1000, 10000, 3200)),
+    toastMaxCount: Math.round(clampNumber(obj.toastMaxCount, 1, 6, 3)),
+    autoSaveEnabled: obj.autoSaveEnabled !== false,
+    autoSaveIntervalMs: Math.round(clampNumber(obj.autoSaveIntervalMs, 500, 30000, 2000)),
+    maxHistoryGlyphs: Math.round(clampNumber(obj.maxHistoryGlyphs, 20, 500, 150)),
+    maxHistoryBytesMb: Math.round(clampNumber(obj.maxHistoryBytesMb, 8, 128, 32)),
+    maxProjectHistoryEntries: Math.round(clampNumber(obj.maxProjectHistoryEntries, 10, 200, 50)),
   };
 }
 
@@ -510,7 +862,9 @@ export function saveUserPreferences(prefs: UserPreferences): void {
   }
 }
 
-const PORTABLE_LOCAL_KEY_LIST = [
+export const CUSTOM_GUIDELINES_STORAGE_PREFIX = 'fcs_custom_guidelines:';
+
+export const PORTABLE_LOCAL_KEY_LIST = [
   STORAGE_KEYS.THEME_MODE,
   STORAGE_KEYS.TOOLBAR_POSITION,
   STORAGE_KEYS.SHOW_SUBTOOLBAR,
@@ -522,6 +876,7 @@ const PORTABLE_LOCAL_KEY_LIST = [
   STORAGE_KEYS.AUTO_UNION_BRUSH,
   STORAGE_KEYS.AUTO_RESOLVE_BRUSH_OVERLAP,
   STORAGE_KEYS.BRUSH_STYLE,
+  STORAGE_KEYS.ACTIVE_PEN_PRESET_ID,
   STORAGE_KEYS.PEN_STROKE_WIDTH,
   STORAGE_KEYS.PEN_CAP_STYLE,
   STORAGE_KEYS.OUTLINE_MODE,
@@ -529,6 +884,14 @@ const PORTABLE_LOCAL_KEY_LIST = [
   STORAGE_KEYS.RADICALS_WIDTH,
   STORAGE_KEYS.RADICALS_DENSITY,
   STORAGE_KEYS.GRID_SETTINGS,
+  STORAGE_KEYS.GUIDE_ASSIST_OPEN,
+  STORAGE_KEYS.BOTTOM_BAR_COLLAPSED,
+  STORAGE_KEYS.GLYPH_OVERLAY,
+  STORAGE_KEYS.PEN_MODE,
+  STORAGE_KEYS.SHOW_NODES,
+  STORAGE_KEYS.NODE_STYLE,
+  STORAGE_KEYS.ERASER_SIZE,
+  STORAGE_KEYS.EXPORT_SETTINGS,
 ] as const;
 
 export function buildPreferencesExportBundle(prefs: UserPreferences): ExportedPreferencesBundle {
@@ -538,6 +901,20 @@ export function buildPreferencesExportBundle(prefs: UserPreferences): ExportedPr
     if (val !== null) {
       localSettings[keyDef.primary] = val;
     }
+  }
+  // Include project-scoped custom guidelines (L13)
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(CUSTOM_GUIDELINES_STORAGE_PREFIX)) {
+        const val = localStorage.getItem(key);
+        if (val !== null) {
+          localSettings[key] = val;
+        }
+      }
+    }
+  } catch {
+    // localStorage not accessible
   }
   return {
     format: 'fontcreator-preferences-v1',
@@ -575,7 +952,10 @@ export function parsePreferencesImportBundle(jsonText: string): {
   const localSettings: Record<string, string> = {};
   if (obj.localSettings && typeof obj.localSettings === 'object') {
     for (const [k, v] of Object.entries(obj.localSettings as Record<string, unknown>)) {
-      if (allowedKeys.has(k) && typeof v === 'string') {
+      if (
+        (allowedKeys.has(k) || k.startsWith(CUSTOM_GUIDELINES_STORAGE_PREFIX)) &&
+        typeof v === 'string'
+      ) {
         localSettings[k] = v;
       }
     }
@@ -595,6 +975,42 @@ export function applyPortableLocalSettings(localSettings: Record<string, string>
     const def = keyMap.get(k);
     if (def) {
       setStorageItem(def, v);
+    } else if (k.startsWith(CUSTOM_GUIDELINES_STORAGE_PREFIX)) {
+      try {
+        localStorage.setItem(k, v);
+      } catch {
+        // quota or private browsing
+      }
     }
+  }
+}
+
+export function clearPortableLocalSettings(): void {
+  try {
+    for (const def of PORTABLE_LOCAL_KEY_LIST) {
+      localStorage.removeItem(def.primary);
+      if ('legacy' in def && def.legacy) {
+        for (const leg of def.legacy) {
+          localStorage.removeItem(leg);
+        }
+      }
+    }
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (
+        k &&
+        (k.startsWith(CUSTOM_GUIDELINES_STORAGE_PREFIX) ||
+          k.startsWith('fcs_brush_sticky_') ||
+          k.startsWith('fontforge_brush_sticky_'))
+      ) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      localStorage.removeItem(k);
+    }
+  } catch {
+    // localStorage not accessible
   }
 }

@@ -1,7 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { Sliders, X, Layers, Lock } from 'lucide-react';
 import { PathContour, ThemeClasses } from '../../types';
 import { PrecisionInspector } from '../precision/PrecisionInspector';
+import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 import {
   flipMultipleContoursH,
   flipMultipleContoursV,
@@ -93,6 +94,8 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
   isGlyphLocked = false,
 }) => {
   const upm = unitsPerEm || 1000;
+  const { preferences } = useUserPreferences();
+  const isDetailedUi = preferences.uiComplexity === 'detailed';
   const [activeTab, setActiveTab] = useState<'metrics' | 'precision'>('metrics');
   const [strokeOutlineWidth, setStrokeOutlineWidth] = useState<number>(60);
   const [isConfirmingClear, setIsConfirmingClear] = useState<boolean>(false);
@@ -105,14 +108,27 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
     metrics: boolean;
     transform: boolean;
     outline: boolean;
-  }>({
+  }>(() => ({
     nav: true,
-    simplify: false,
-    autospace: false,
+    simplify: isDetailedUi,
+    autospace: isDetailedUi,
     metrics: true,
-    transform: typeof window !== 'undefined' ? window.innerWidth >= 640 : true,
-    outline: false,
-  });
+    transform: isDetailedUi || (typeof window !== 'undefined' ? window.innerWidth >= 640 : true),
+    outline: isDetailedUi,
+  }));
+
+  useEffect(() => {
+    if (isDetailedUi) {
+      setExpandedSections({
+        nav: true,
+        simplify: true,
+        autospace: true,
+        metrics: true,
+        transform: true,
+        outline: true,
+      });
+    }
+  }, [isDetailedUi]);
 
   const toggleSection = (key: keyof typeof expandedSections) => {
     setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -550,6 +566,28 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
             <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 text-[11px] font-semibold ${isLight ? 'text-amber-800' : 'text-amber-300'}`}>
               <Lock className="w-3.5 h-3.5 shrink-0" />
               <span>編集ロック中（移動・変形は無効）</span>
+            </div>
+          )}
+          {isDetailedUi && (
+            <div
+              className={`rounded-lg border px-2.5 py-2 text-[10.5px] font-mono tabular-nums space-y-1 ${themeClasses.cardBg} ${themeClasses.border}`}
+            >
+              <div className="flex items-center justify-between font-sans font-bold">
+                <span className={themeClasses.accentText}>詳細座標・文字組み情報</span>
+                <span className={themeClasses.textMuted}>
+                  U+{selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-x-2 gap-y-0.5">
+                <span>輪郭: {contours.length} / 頂点: {totalNodes}</span>
+                <span>RSB: {hasContourNodes ? Math.round((advanceWidth ?? upm) - bbox.maxX) : '---'}</span>
+                <span>
+                  X: {hasContourNodes ? `${Math.round(bbox.minX)}..${Math.round(bbox.maxX)}` : '---'}
+                </span>
+                <span>
+                  Y: {hasContourNodes ? `${Math.round(bbox.minY)}..${Math.round(bbox.maxY)}` : '---'}
+                </span>
+              </div>
             </div>
           )}
           {/* 1. Fast Glyph Navigation & Active Character Card */}

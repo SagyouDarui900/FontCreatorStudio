@@ -31,6 +31,7 @@ import { useIsTopModal } from './modals/ModalStackFrame';
 import { ModalShell } from './modals/ModalShell';
 import { ModalFooter } from './modals/ModalFooter';
 import { ModalAlert } from './modals/ModalAlert';
+import { useUserPreferences } from '../contexts/UserPreferencesContext';
 
 interface ExportModalProps {
   isOpen: boolean;
@@ -82,6 +83,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   balanceSideBearings: controlledBalanceSideBearings,
   onBalanceSideBearingsChange,
 }) => {
+  const { preferences } = useUserPreferences();
   const [internalFormat, setInternalFormat] = useState<'otf' | 'ttf'>('otf');
   const format = controlledFormat ?? internalFormat;
   const setFormat = (next: 'otf' | 'ttf') => {
@@ -359,7 +361,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     setIsExporting(true);
     try {
       if (action === 'share') {
-        const res = await shareOrDownloadFont(exportProject, format, compileOptions);
+        const res = await shareOrDownloadFont(exportProject, format, {
+          ...compileOptions,
+          filenamePattern: preferences.exportFilenamePattern,
+        });
         setCompileWarnings(res.warnings);
         if (onShowToast) {
           if (res.method === 'cancelled') {
@@ -369,7 +374,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           }
         }
       } else {
-        const { warnings: exportWarnings } = downloadFont(exportProject, format, compileOptions);
+        const { warnings: exportWarnings } = downloadFont(exportProject, format, {
+          ...compileOptions,
+          filenamePattern: preferences.exportFilenamePattern,
+        });
         setCompileWarnings(exportWarnings);
         if (onShowToast) {
           onShowToast(`.${format.toUpperCase()} フォントファイルをダウンロードしました！`, 'success');
@@ -389,7 +397,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const fontFamily = project.metadata.familyName || 'MyFont';
   const escapedFontFamily = fontFamily.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  const fileName = buildExportFontFilename(project.metadata, format);
+  const fileName = buildExportFontFilename(
+    project.metadata,
+    format,
+    preferences.exportFilenamePattern
+  );
   const rawWeight = project.metadata.usWeightClass;
   // Use the raw weight (1-1000), the same value the compiler writes to
   // OS/2 usWeightClass, instead of rounding to the nearest 100.

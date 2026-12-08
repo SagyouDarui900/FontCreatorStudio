@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Point } from '../../../types';
 import { clampPanToViewport, MIN_CANVAS_ZOOM, MAX_CANVAS_ZOOM } from './viewportMath';
 import { setLiveViewport, clearLiveViewport, getLiveViewport } from '../viewportStore';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 import {
   isGpuGestureActive,
   isGpuCssTransformActive,
@@ -22,6 +23,9 @@ interface UseCanvasViewportOptions {
 const RULER_BAR_SIZE = 28;
 
 export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: UseCanvasViewportOptions) {
+  const { preferences } = useUserPreferences();
+  const prefsRef = useRef(preferences);
+  prefsRef.current = preferences;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const containerRectRef = useRef<DOMRect | null>(null);
   const containerDimensionsRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
@@ -147,8 +151,12 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
 
   // Auto-center canvas on initial mount, resize, or drawer toggle with optimal zoom
   const resetView = useCallback(
-    (mode: 'fit' | 'width' | '100%' = 'fit', explicitW?: number, explicitH?: number) => {
+    (mode?: 'fit' | 'width' | '100%', explicitW?: number, explicitH?: number, isAutoStartup = false) => {
       commitPendingGpuTransform();
+      const targetMode = mode ?? prefsRef.current.startupZoomMode ?? 'fit';
+      const minZ = prefsRef.current.minZoom ?? MIN_CANVAS_ZOOM;
+      const maxZ = prefsRef.current.maxZoom ?? MAX_CANVAS_ZOOM;
+
       let cWidth = explicitW && explicitW > 0 ? explicitW : 0;
       let cHeight = explicitH && explicitH > 0 ? explicitH : 0;
 
@@ -177,30 +185,37 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
       const availW = Math.max(120, cWidth - rulerInset);
       const availH = Math.max(120, cHeight - rulerInset);
 
-      if (mode === '100%') {
-        hasUserAdjustedRef.current = true;
+      if (targetMode === '100%') {
+        hasUserAdjustedRef.current = !isAutoStartup;
+        const unitZoom = Math.max(minZ, Math.min(maxZ, 1.0));
         const nextPan = {
-          x: Math.round(rulerInset + (availW - upm) / 2),
-          y: Math.round(rulerInset + (availH - upm) / 2),
+          x: Math.round(rulerInset + (availW - upm * unitZoom) / 2),
+          y: Math.round(rulerInset + (availH - upm * unitZoom) / 2),
         };
-        zoomRef.current = 1.0;
+        zoomRef.current = unitZoom;
         panRef.current = nextPan;
-        setLiveViewport(1.0, nextPan);
-        setZoomState((prev) => (prev === 1.0 ? prev : 1.0));
+        if (isAutoStartup) {
+          lastAutoFitViewportRef.current = { zoom: unitZoom, pan: nextPan };
+        }
+        setLiveViewport(unitZoom, nextPan);
+        setZoomState((prev) => (prev === unitZoom ? prev : unitZoom));
         setPanState((prev) => (prev.x === nextPan.x && prev.y === nextPan.y ? prev : nextPan));
         return;
       }
 
-      if (mode === 'width') {
-        hasUserAdjustedRef.current = true;
+      if (targetMode === 'width') {
+        hasUserAdjustedRef.current = !isAutoStartup;
         const margin = cWidth < 640 ? 16 : 36;
-        const widthZoom = Math.max(MIN_CANVAS_ZOOM, Math.min(3.5, (availW - margin) / upm));
+        const widthZoom = Math.max(minZ, Math.min(Math.min(3.5, maxZ), (availW - margin) / upm));
         const nextPan = {
           x: Math.round(rulerInset + (availW - upm * widthZoom) / 2),
           y: Math.round(rulerInset + Math.max(16, (availH - upm * widthZoom) / 2)),
         };
         zoomRef.current = widthZoom;
         panRef.current = nextPan;
+        if (isAutoStartup) {
+          lastAutoFitViewportRef.current = { zoom: widthZoom, pan: nextPan };
+        }
         setLiveViewport(widthZoom, nextPan);
         setZoomState((prev) => (prev === widthZoom ? prev : widthZoom));
         setPanState((prev) => (prev.x === nextPan.x && prev.y === nextPan.y ? prev : nextPan));
@@ -209,12 +224,15 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
 
       // Default 'fit': center in the non-ruler viewport area with comfortable margin
       hasUserAdjustedRef.current = false;
-      const margin = cWidth < 640 ? 20 : 44;
+      const margin =
+        cWidth < 640
+          ? prefsRef.current.fitPaddingCompact ?? 20
+          : prefsRef.current.fitPaddingWide ?? 44;
       const idealZoom = Math.min(
-        Math.max(MIN_CANVAS_ZOOM, (availW - margin) / upm),
-        Math.max(MIN_CANVAS_ZOOM, (availH - margin) / upm)
+        Math.max(minZ, (availW - margin) / upm),
+        Math.max(minZ, (availH - margin) / upm)
       );
-      const clampedZoom = Math.max(MIN_CANVAS_ZOOM, Math.min(3.5, idealZoom));
+      const clampedZoom = Math.max(minZ, Math.min(Math.min(3.5, maxZ), idealZoom));
       const nextPan = {
         x: Math.round(rulerInset + (availW - upm * clampedZoom) / 2),
         y: Math.round(rulerInset + (availH - upm * clampedZoom) / 2),
@@ -238,8 +256,10 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
       hasUserAdjustedRef.current = true;
       const centerX = rect.width / 2;
       const centerY = rect.height / 2;
+      const minZ = prefsRef.current.minZoom ?? MIN_CANVAS_ZOOM;
+      const maxZ = prefsRef.current.maxZoom ?? MAX_CANVAS_ZOOM;
       const prevZoom = zoomRef.current;
-      const nextZoom = Math.max(MIN_CANVAS_ZOOM, Math.min(MAX_CANVAS_ZOOM, prevZoom * factor));
+      const nextZoom = Math.max(minZ, Math.min(maxZ, prevZoom * factor));
       const scale = nextZoom / prevZoom;
       const prevPan = panRef.current;
       const nextPan = clampPan(
@@ -309,7 +329,7 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
         if (rect.width > 0 && rect.height > 0) {
           containerDimensionsRef.current = { width: rect.width, height: rect.height };
           if (!hasUserAdjustedRef.current) {
-            resetView('fit', rect.width, rect.height);
+            resetView(prefsRef.current.startupZoomMode, rect.width, rect.height, true);
           } else {
             const clamped = clampPan(panRef.current, zoomRef.current);
             if (clamped.x !== panRef.current.x || clamped.y !== panRef.current.y) {
@@ -319,7 +339,7 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
             }
           }
         } else {
-          resetView('fit', rect.width, rect.height);
+          resetView(prefsRef.current.startupZoomMode, rect.width, rect.height, true);
         }
       }
     };
@@ -358,7 +378,7 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
   useEffect(() => {
     if (prevUpmRef.current !== upm) {
       prevUpmRef.current = upm;
-      resetView('fit');
+      resetView(prefsRef.current.startupZoomMode, undefined, undefined, true);
     }
   }, [upm, resetView]);
 
@@ -380,16 +400,16 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
     };
 
     if (shouldAutoFitOnMount()) {
-      resetView('fit');
+      resetView(prefsRef.current.startupZoomMode, undefined, undefined, true);
     }
     const rafId = requestAnimationFrame(() => {
-      if (shouldAutoFitOnMount()) resetView('fit');
+      if (shouldAutoFitOnMount()) resetView(prefsRef.current.startupZoomMode, undefined, undefined, true);
     });
     const t1 = setTimeout(() => {
-      if (shouldAutoFitOnMount()) resetView('fit');
+      if (shouldAutoFitOnMount()) resetView(prefsRef.current.startupZoomMode, undefined, undefined, true);
     }, 60);
     const t2 = setTimeout(() => {
-      if (shouldAutoFitOnMount()) resetView('fit');
+      if (shouldAutoFitOnMount()) resetView(prefsRef.current.startupZoomMode, undefined, undefined, true);
     }, 240);
     // If a gesture was in flight for all three attempts above, the fit
     // never ran and would never be retried. Keep polling while a gesture
@@ -399,7 +419,7 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
     let mountFitRetries = 0;
     const mountFitRetryId = window.setInterval(() => {
       if (shouldAutoFitOnMount()) {
-        resetView('fit');
+        resetView(prefsRef.current.startupZoomMode, undefined, undefined, true);
         window.clearInterval(mountFitRetryId);
         return;
       }
@@ -434,7 +454,7 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
           // and a resize that arrived mid-wheel must not wait for the next
           // size change to be clamped (finding 29).
           if (!isGpuCssTransformActive() && (prev.width === 0 || prev.height === 0 || (!hasUserAdjustedRef.current && sizeChanged))) {
-            resetView('fit', width, height);
+            resetView(prefsRef.current.startupZoomMode, width, height, true);
           } else if (!isGpuCssTransformActive()) {
             const clamped = clampPan(panRef.current, zoomRef.current);
             if (clamped.x !== panRef.current.x || clamped.y !== panRef.current.y) {

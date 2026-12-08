@@ -3,6 +3,7 @@ import { ThemeMode } from '../../utils/theme';
 import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
 import { gridGuideOpacityScale } from '../../utils/gridGuideHelpers';
 import { useLiveViewportZoom } from './viewportStore';
+import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 
 interface CanvasBackgroundLayerProps {
   isLight: boolean;
@@ -15,6 +16,7 @@ interface CanvasBackgroundLayerProps {
 
 export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React.memo(
   ({ isLight, theme = 'light', showGrid, gridSize, gridOpacity = DEFAULT_GRID_OPACITY, unitsPerEm = 1000 }) => {
+    const { preferences } = useUserPreferences();
     // L4/M6: use the live pinch zoom so the minor-line fade tracks the
     // gesture instead of snapping when the pointer is released.
     const liveZoom = useLiveViewportZoom();
@@ -52,11 +54,15 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
     const cellScreenPx = size * z;
     const minorZoomFade = cellScreenPx >= 6 ? 1 : Math.max(0, (cellScreenPx - 2.5) / 3.5);
 
+    const customGridColor = preferences.canvasGridColor?.trim();
+    const customBgColor = preferences.canvasBgColor?.trim();
+
     // Green drafting grid colors (pre-faead31), so contours and guides
     // stay distinguishable from the neutral UI. Minor and major tiers
     // share one hue and differ only in opacity.
     const minorStroke =
-      theme === 'sepia'
+      customGridColor ||
+      (theme === 'sepia'
         ? 'rgb(140, 103, 59)'
         : theme === 'warm'
         ? 'rgb(194, 65, 12)'
@@ -66,7 +72,7 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
         ? 'rgb(24, 24, 27)'
         : isLight
         ? 'rgb(5, 150, 105)'
-        : 'rgb(52, 211, 153)';
+        : 'rgb(52, 211, 153)');
 
     const majorStroke = minorStroke;
 
@@ -84,7 +90,8 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
         : 'rgba(0, 0, 0, 0.25)';
 
     const emBoxFill =
-      theme === 'sepia'
+      customBgColor ||
+      (theme === 'sepia'
         ? '#faf5eb'
         : theme === 'warm'
         ? '#fffdf7'
@@ -94,7 +101,7 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
         ? '#ffffff'
         : isLight
         ? '#ffffff'
-        : '#161f19';
+        : '#161f19');
 
     const emBoxStroke =
       theme === 'sepia'

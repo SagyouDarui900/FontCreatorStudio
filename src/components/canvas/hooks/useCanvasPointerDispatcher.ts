@@ -1336,6 +1336,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
                 upm,
                 viewportWidth: cachedRect.width,
                 viewportHeight: cachedRect.height,
+                minZoom: gesturePrefsRef.current.minZoom,
+                maxZoom: gesturePrefsRef.current.maxZoom,
               });
 
               // Immediately update refs so successive pointermove events read exact state

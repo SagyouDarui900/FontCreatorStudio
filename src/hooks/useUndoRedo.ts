@@ -119,7 +119,9 @@ interface UseUndoRedoOptions {
   setSelectedUnicode?: (unicode: number) => void;
   setSelectedChar?: (char: string) => void;
   setProject: React.Dispatch<React.SetStateAction<FontProject>>;
+  maxHistoryGlyphs?: number;
   maxHistoryBytes?: number;
+  maxProjectHistoryEntries?: number;
   /**
    * Optional toast sink for history warnings (e.g. a batch Undo that
    * could only restore part of its targets because some entries were
@@ -364,9 +366,19 @@ export function useUndoRedo({
   selectedChar,
   activeIvsKey = null,
   setProject,
+  maxHistoryGlyphs = MAX_HISTORY_GLYPHS,
   maxHistoryBytes = MAX_HISTORY_BYTES,
+  maxProjectHistoryEntries = MAX_PROJECT_HISTORY_ENTRIES,
   onShowToast,
 }: UseUndoRedoOptions) {
+  const effectiveMaxHistoryGlyphs =
+    Number.isFinite(maxHistoryGlyphs) && maxHistoryGlyphs > 0
+      ? Math.max(1, Math.round(maxHistoryGlyphs))
+      : MAX_HISTORY_GLYPHS;
+  const effectiveMaxProjectHistoryEntries =
+    Number.isFinite(maxProjectHistoryEntries) && maxProjectHistoryEntries > 0
+      ? Math.max(1, Math.round(maxProjectHistoryEntries))
+      : MAX_PROJECT_HISTORY_ENTRIES;
   // Store undo & redo histories isolated per glyph Unicode to prevent cross-glyph warping and contamination
   const [undoStacks, setUndoStacks] = useState<Record<number, GlyphData[]>>({});
   const [redoStacks, setRedoStacks] = useState<Record<number, GlyphData[]>>({});
@@ -791,7 +803,11 @@ export function useUndoRedo({
         const variant = projectRef.current.ivsVariants?.[activeIvsKey];
         if (!variant) return;
         const existingGlyph = variant.glyph;
-        const { nextOrder, evicted } = touchIvsHistoryOrder(ivsHistoryOrderRef.current, activeIvsKey);
+        const { nextOrder, evicted } = touchIvsHistoryOrder(
+          ivsHistoryOrderRef.current,
+          activeIvsKey,
+          effectiveMaxHistoryGlyphs
+        );
         ivsHistoryOrderRef.current = nextOrder;
         const currentUndo = ivsUndoStacksRef.current[activeIvsKey] || [];
         const last = currentUndo.length > 0 ? currentUndo[currentUndo.length - 1] : null;
@@ -850,7 +866,11 @@ export function useUndoRedo({
         contours: [],
       };
 
-      const { nextOrder, evicted } = touchHistoryGlyphOrder(historyOrderRef.current, unicode);
+      const { nextOrder, evicted } = touchHistoryGlyphOrder(
+        historyOrderRef.current,
+        unicode,
+        effectiveMaxHistoryGlyphs
+      );
       historyOrderRef.current = nextOrder;
 
       const currentUndo = undoStacksRef.current[unicode] || [];
@@ -920,6 +940,7 @@ export function useUndoRedo({
       selectedChar,
       projectRef,
       applyEvictionAndBudget,
+      effectiveMaxHistoryGlyphs,
       nextSequence,
       syncHistoryMaps,
     ]
@@ -933,7 +954,7 @@ export function useUndoRedo({
 
       if (hasUnicodes) {
         const uniqueTargets = Array.from(new Set(targetUnicodes));
-        const maxEntries = Math.max(MAX_HISTORY_GLYPHS, uniqueTargets.length);
+        const maxEntries = Math.max(effectiveMaxHistoryGlyphs, uniqueTargets.length);
 
         let order = historyOrderRef.current;
         const nextUndoMap = { ...undoStacksRef.current };
@@ -1008,7 +1029,7 @@ export function useUndoRedo({
 
       if (hasIvs && targetIvsKeys) {
         const uniqueIvsKeys = Array.from(new Set(targetIvsKeys));
-        const maxEntries = Math.max(MAX_HISTORY_GLYPHS, uniqueIvsKeys.length);
+        const maxEntries = Math.max(effectiveMaxHistoryGlyphs, uniqueIvsKeys.length);
         let ivsOrder = ivsHistoryOrderRef.current;
         const nextIvsUndoMap = { ...ivsUndoStacksRef.current };
         const nextIvsRedoMap = { ...ivsRedoStacksRef.current };
@@ -1088,7 +1109,7 @@ export function useUndoRedo({
         );
       }
     },
-    [selectedUnicode, projectRef, applyEvictionAndBudget, activeIvsKey, nextSequence, syncHistoryMaps]
+    [selectedUnicode, projectRef, applyEvictionAndBudget, effectiveMaxHistoryGlyphs, activeIvsKey, nextSequence, syncHistoryMaps]
   );
 
   /**
@@ -1108,14 +1129,14 @@ export function useUndoRedo({
     // compare it against the most recent glyph (or IVS) entry and undo
     // whichever operation happened last.
     opSeqRef.current.set(snapshot, nextSequence());
-    const nextUndo = [...projectUndoStackRef.current.slice(-(MAX_PROJECT_HISTORY_ENTRIES - 1)), snapshot];
+    const nextUndo = [...projectUndoStackRef.current.slice(-(effectiveMaxProjectHistoryEntries - 1)), snapshot];
     projectUndoStackRef.current = nextUndo;
     setProjectUndoStack(nextUndo);
     if (projectRedoStackRef.current.length > 0) {
       projectRedoStackRef.current = [];
       setProjectRedoStack([]);
     }
-  }, [projectRef, nextSequence]);
+  }, [projectRef, nextSequence, effectiveMaxProjectHistoryEntries]);
 
   /**
    * Atomically snapshot multiple glyphs, IVS variants, and/or project config
@@ -1159,7 +1180,7 @@ export function useUndoRedo({
       const addedUnicodes: number[] = [];
       const addedIvsKeys: string[] = [];
 
-      const maxBaseEntries = Math.max(MAX_HISTORY_GLYPHS, uniqueTargets.length);
+      const maxBaseEntries = Math.max(effectiveMaxHistoryGlyphs, uniqueTargets.length);
       for (const unicode of uniqueTargets) {
         const glyphExists = Boolean(projectRef.current.glyphs[unicode]);
         const existingGlyph = projectRef.current.glyphs[unicode] || {
@@ -1198,7 +1219,7 @@ export function useUndoRedo({
         }
       }
 
-      const maxIvsEntries = Math.max(MAX_HISTORY_GLYPHS, uniqueIvsKeys.length);
+      const maxIvsEntries = Math.max(effectiveMaxHistoryGlyphs, uniqueIvsKeys.length);
       for (const ivsKey of uniqueIvsKeys) {
         const variant = projectRef.current.ivsVariants?.[ivsKey];
         const touched = touchIvsHistoryOrder(ivsOrder, ivsKey, maxIvsEntries);
@@ -1312,7 +1333,7 @@ export function useUndoRedo({
         opSeqRef.current.set(snapshot, seq);
         batchIdMapRef.current.set(snapshot, batchId);
         const nextProjectUndo = [
-          ...projectUndoStackRef.current.slice(-(MAX_PROJECT_HISTORY_ENTRIES - 1)),
+          ...projectUndoStackRef.current.slice(-(effectiveMaxProjectHistoryEntries - 1)),
           snapshot,
         ];
         projectUndoStackRef.current = nextProjectUndo;
@@ -1328,6 +1349,8 @@ export function useUndoRedo({
       activeIvsKey,
       projectRef,
       applyEvictionAndBudget,
+      effectiveMaxHistoryGlyphs,
+      effectiveMaxProjectHistoryEntries,
       nextSequence,
       syncHistoryMaps,
     ]
@@ -1396,7 +1419,11 @@ export function useUndoRedo({
       const stack = undoStacksRef.current[unicode] || [];
       if (stack.length === 0) return;
 
-      const { nextOrder, evicted } = touchHistoryGlyphOrder(historyOrderRef.current, unicode);
+      const { nextOrder, evicted } = touchHistoryGlyphOrder(
+        historyOrderRef.current,
+        unicode,
+        effectiveMaxHistoryGlyphs
+      );
       historyOrderRef.current = nextOrder;
 
       const previous = stack[stack.length - 1];
@@ -1488,7 +1515,7 @@ export function useUndoRedo({
         updatedAt: Date.now(),
       }));
     },
-    [activeIvsKey, selectedUnicode, currentGlyphRef, projectRef, setProject, applyEvictionAndBudget, opSeqOf, syncHistoryMaps, nextSequence]
+    [activeIvsKey, selectedUnicode, currentGlyphRef, projectRef, setProject, applyEvictionAndBudget, effectiveMaxHistoryGlyphs, opSeqOf, syncHistoryMaps, nextSequence]
   );
 
   const undoIvsStack = useCallback(
@@ -1496,7 +1523,11 @@ export function useUndoRedo({
       const stack = ivsUndoStacksRef.current[ivsKey] || [];
       if (stack.length === 0) return;
 
-      const { nextOrder, evicted } = touchIvsHistoryOrder(ivsHistoryOrderRef.current, ivsKey);
+      const { nextOrder, evicted } = touchIvsHistoryOrder(
+        ivsHistoryOrderRef.current,
+        ivsKey,
+        effectiveMaxHistoryGlyphs
+      );
       ivsHistoryOrderRef.current = nextOrder;
 
       const previous = stack[stack.length - 1];
@@ -1617,7 +1648,7 @@ export function useUndoRedo({
         };
       });
     },
-    [selectedUnicode, activeIvsKey, currentGlyphRef, projectRef, setProject, applyEvictionAndBudget, opSeqOf, syncHistoryMaps, nextSequence]
+    [selectedUnicode, activeIvsKey, currentGlyphRef, projectRef, setProject, applyEvictionAndBudget, effectiveMaxHistoryGlyphs, opSeqOf, syncHistoryMaps, nextSequence]
   );
 
   const undoProjectStack = useCallback(() => {
@@ -1630,7 +1661,7 @@ export function useUndoRedo({
     opSeqRef.current.set(redoSnapshot, seq);
     redoSeqRef.current.set(redoSnapshot, nextSequence());
     const nextProjectRedo = [
-      ...projectRedoStackRef.current.slice(-(MAX_PROJECT_HISTORY_ENTRIES - 1)),
+      ...projectRedoStackRef.current.slice(-(effectiveMaxProjectHistoryEntries - 1)),
       redoSnapshot,
     ];
     projectUndoStackRef.current = nextProjectUndo;
@@ -1648,7 +1679,7 @@ export function useUndoRedo({
       pixelFontSettings: previous.pixelFontSettings,
       updatedAt: Date.now(),
     }));
-  }, [projectRef, setProject, opSeqOf, nextSequence]);
+  }, [projectRef, setProject, opSeqOf, nextSequence, effectiveMaxProjectHistoryEntries]);
 
   // Undo the most recent operation, whichever kind it was: compare the
   // sequence numbers stamped on the top entries of the glyph undo stacks
@@ -1760,7 +1791,7 @@ export function useUndoRedo({
       for (const unicode of matchedUnicodes) {
         const stack = nextUndoMap[unicode] || [];
         if (stack.length === 0) continue;
-        const touched = touchHistoryGlyphOrder(order, unicode, Math.max(MAX_HISTORY_GLYPHS, matchedUnicodes.length));
+        const touched = touchHistoryGlyphOrder(order, unicode, Math.max(effectiveMaxHistoryGlyphs, matchedUnicodes.length));
         order = touched.nextOrder;
         for (const ev of touched.evicted) evictedSet.add(ev);
 
@@ -1819,7 +1850,7 @@ export function useUndoRedo({
       for (const ivsKey of matchedIvsKeys) {
         const stack = nextIvsUndoMap[ivsKey] || [];
         if (stack.length === 0) continue;
-        const touched = touchIvsHistoryOrder(ivsOrder, ivsKey, Math.max(MAX_HISTORY_GLYPHS, matchedIvsKeys.length));
+        const touched = touchIvsHistoryOrder(ivsOrder, ivsKey, Math.max(effectiveMaxHistoryGlyphs, matchedIvsKeys.length));
         ivsOrder = touched.nextOrder;
         for (const ev of touched.evicted) evictedIvsSet.add(ev);
 
@@ -1915,7 +1946,7 @@ export function useUndoRedo({
         redoSeqRef.current.set(redoSnapshot, redoSeq);
         batchIdMapRef.current.set(redoSnapshot, batchId);
         const nextProjectRedo = [
-          ...projectRedoStackRef.current.slice(-(MAX_PROJECT_HISTORY_ENTRIES - 1)),
+          ...projectRedoStackRef.current.slice(-(effectiveMaxProjectHistoryEntries - 1)),
           redoSnapshot,
         ];
         projectUndoStackRef.current = nextProjectUndo;
@@ -1995,6 +2026,8 @@ export function useUndoRedo({
       projectRef,
       setProject,
       applyEvictionAndBudget,
+      effectiveMaxHistoryGlyphs,
+      effectiveMaxProjectHistoryEntries,
       opSeqOf,
       syncHistoryMaps,
       nextSequence,
@@ -2071,7 +2104,11 @@ export function useUndoRedo({
       const stack = redoStacksRef.current[unicode] || [];
       if (stack.length === 0) return;
 
-      const { nextOrder, evicted } = touchHistoryGlyphOrder(historyOrderRef.current, unicode);
+      const { nextOrder, evicted } = touchHistoryGlyphOrder(
+        historyOrderRef.current,
+        unicode,
+        effectiveMaxHistoryGlyphs
+      );
       historyOrderRef.current = nextOrder;
 
       const next = stack[stack.length - 1];
@@ -2151,7 +2188,7 @@ export function useUndoRedo({
         updatedAt: Date.now(),
       }));
     },
-    [activeIvsKey, selectedUnicode, currentGlyphRef, projectRef, setProject, applyEvictionAndBudget, opSeqOf, syncHistoryMaps]
+    [activeIvsKey, selectedUnicode, currentGlyphRef, projectRef, setProject, applyEvictionAndBudget, effectiveMaxHistoryGlyphs, opSeqOf, syncHistoryMaps]
   );
 
   const redoIvsStack = useCallback(
@@ -2159,7 +2196,11 @@ export function useUndoRedo({
       const stack = ivsRedoStacksRef.current[ivsKey] || [];
       if (stack.length === 0) return;
 
-      const { nextOrder, evicted } = touchIvsHistoryOrder(ivsHistoryOrderRef.current, ivsKey);
+      const { nextOrder, evicted } = touchIvsHistoryOrder(
+        ivsHistoryOrderRef.current,
+        ivsKey,
+        effectiveMaxHistoryGlyphs
+      );
       ivsHistoryOrderRef.current = nextOrder;
 
       const next = stack[stack.length - 1];
@@ -2276,7 +2317,7 @@ export function useUndoRedo({
         };
       });
     },
-    [selectedUnicode, activeIvsKey, currentGlyphRef, projectRef, setProject, applyEvictionAndBudget, opSeqOf, syncHistoryMaps]
+    [selectedUnicode, activeIvsKey, currentGlyphRef, projectRef, setProject, applyEvictionAndBudget, effectiveMaxHistoryGlyphs, opSeqOf, syncHistoryMaps]
   );
 
   const redoProjectStack = useCallback(() => {
@@ -2288,7 +2329,7 @@ export function useUndoRedo({
     const undoSnapshot = snapshotProjectConfig(projectRef.current);
     opSeqRef.current.set(undoSnapshot, seq);
     const nextProjectUndo = [
-      ...projectUndoStackRef.current.slice(-(MAX_PROJECT_HISTORY_ENTRIES - 1)),
+      ...projectUndoStackRef.current.slice(-(effectiveMaxProjectHistoryEntries - 1)),
       undoSnapshot,
     ];
     projectRedoStackRef.current = nextProjectRedo;
@@ -2305,7 +2346,7 @@ export function useUndoRedo({
       pixelFontSettings: next.pixelFontSettings,
       updatedAt: Date.now(),
     }));
-  }, [projectRef, setProject, opSeqOf]);
+  }, [projectRef, setProject, opSeqOf, effectiveMaxProjectHistoryEntries]);
 
   const redoAtomicBatch = useCallback(
     (batchId: string) => {
@@ -2345,7 +2386,7 @@ export function useUndoRedo({
       for (const unicode of matchedUnicodes) {
         const stack = nextRedoMap[unicode] || [];
         if (stack.length === 0) continue;
-        const touched = touchHistoryGlyphOrder(order, unicode, Math.max(MAX_HISTORY_GLYPHS, matchedUnicodes.length));
+        const touched = touchHistoryGlyphOrder(order, unicode, Math.max(effectiveMaxHistoryGlyphs, matchedUnicodes.length));
         order = touched.nextOrder;
         for (const ev of touched.evicted) evictedSet.add(ev);
 
@@ -2394,7 +2435,7 @@ export function useUndoRedo({
       for (const ivsKey of matchedIvsKeys) {
         const stack = nextIvsRedoMap[ivsKey] || [];
         if (stack.length === 0) continue;
-        const touched = touchIvsHistoryOrder(ivsOrder, ivsKey, Math.max(MAX_HISTORY_GLYPHS, matchedIvsKeys.length));
+        const touched = touchIvsHistoryOrder(ivsOrder, ivsKey, Math.max(effectiveMaxHistoryGlyphs, matchedIvsKeys.length));
         ivsOrder = touched.nextOrder;
         for (const ev of touched.evicted) evictedIvsSet.add(ev);
 
@@ -2488,7 +2529,7 @@ export function useUndoRedo({
         opSeqRef.current.set(undoSnapshot, seq);
         batchIdMapRef.current.set(undoSnapshot, batchId);
         const nextProjectUndo = [
-          ...projectUndoStackRef.current.slice(-(MAX_PROJECT_HISTORY_ENTRIES - 1)),
+          ...projectUndoStackRef.current.slice(-(effectiveMaxProjectHistoryEntries - 1)),
           undoSnapshot,
         ];
         projectRedoStackRef.current = nextProjectRedo;
@@ -2564,6 +2605,8 @@ export function useUndoRedo({
       projectRef,
       setProject,
       applyEvictionAndBudget,
+      effectiveMaxHistoryGlyphs,
+      effectiveMaxProjectHistoryEntries,
       opSeqOf,
       syncHistoryMaps,
       missingBatchTargets,
@@ -2640,7 +2683,11 @@ export function useUndoRedo({
   const pushSnapshot = useCallback(
     (glyph: GlyphData, targetUnicode?: number) => {
       if (targetUnicode === undefined && activeIvsKey) {
-        const { nextOrder, evicted } = touchIvsHistoryOrder(ivsHistoryOrderRef.current, activeIvsKey);
+        const { nextOrder, evicted } = touchIvsHistoryOrder(
+          ivsHistoryOrderRef.current,
+          activeIvsKey,
+          effectiveMaxHistoryGlyphs
+        );
         ivsHistoryOrderRef.current = nextOrder;
         const stack = ivsUndoStacksRef.current[activeIvsKey] || [];
         const entry = cloneGlyph(glyph);
@@ -2684,7 +2731,11 @@ export function useUndoRedo({
       }
 
       const unicode = targetUnicode ?? glyph.unicode ?? selectedUnicode;
-      const { nextOrder, evicted } = touchHistoryGlyphOrder(historyOrderRef.current, unicode);
+      const { nextOrder, evicted } = touchHistoryGlyphOrder(
+        historyOrderRef.current,
+        unicode,
+        effectiveMaxHistoryGlyphs
+      );
       historyOrderRef.current = nextOrder;
 
       const stack = undoStacksRef.current[unicode] || [];
@@ -2728,13 +2779,17 @@ export function useUndoRedo({
         }
       );
     },
-    [activeIvsKey, selectedUnicode, applyEvictionAndBudget, nextSequence, syncHistoryMaps]
+    [activeIvsKey, selectedUnicode, applyEvictionAndBudget, effectiveMaxHistoryGlyphs, nextSequence, syncHistoryMaps]
   );
 
   const setUndoStack = useCallback(
     (action: React.SetStateAction<GlyphData[]>) => {
       if (activeIvsKey) {
-        const { nextOrder, evicted } = touchIvsHistoryOrder(ivsHistoryOrderRef.current, activeIvsKey);
+        const { nextOrder, evicted } = touchIvsHistoryOrder(
+          ivsHistoryOrderRef.current,
+          activeIvsKey,
+          effectiveMaxHistoryGlyphs
+        );
         ivsHistoryOrderRef.current = nextOrder;
         const currentStack = ivsUndoStacksRef.current[activeIvsKey] || [];
         const nextStack = typeof action === 'function' ? action(currentStack) : action;
@@ -2778,7 +2833,8 @@ export function useUndoRedo({
 
       const { nextOrder, evicted } = touchHistoryGlyphOrder(
         historyOrderRef.current,
-        selectedUnicode
+        selectedUnicode,
+        effectiveMaxHistoryGlyphs
       );
       historyOrderRef.current = nextOrder;
 
@@ -2821,7 +2877,7 @@ export function useUndoRedo({
         }
       );
     },
-    [activeIvsKey, selectedUnicode, applyEvictionAndBudget, nextSequence, syncHistoryMaps]
+    [activeIvsKey, selectedUnicode, applyEvictionAndBudget, effectiveMaxHistoryGlyphs, nextSequence, syncHistoryMaps]
   );
 
   const clearHistory = useCallback(() => {

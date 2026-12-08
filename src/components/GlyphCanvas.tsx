@@ -175,9 +175,15 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   const themeClasses = getThemeClasses(theme);
   const selectionColor = themeClasses.selectionStroke || '#10b981';
 
+  const { preferences } = useUserPreferences();
+
   const { fill: inkFillColor } = useMemo(
-    () => getInkColors(theme, isLight),
-    [theme, isLight]
+    () =>
+      getInkColors(theme, isLight, {
+        fill: preferences.canvasGlyphFillColor,
+        stroke: preferences.canvasGlyphStrokeColor,
+      }),
+    [theme, isLight, preferences.canvasGlyphFillColor, preferences.canvasGlyphStrokeColor]
   );
 
   const upm = project?.metadata?.unitsPerEm || 1000;
@@ -251,8 +257,6 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
       showMobileBrushSheet ||
       showMobileGuidesSheet
   );
-
-  const { preferences } = useUserPreferences();
 
   const lastNonTraceAdjustToolRef = useRef<ToolMode>(toolMode === 'trace_adjust' ? 'brush' : toolMode);
   if (toolMode !== 'trace_adjust') {
@@ -1968,6 +1972,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
         handleFinishPenContour={handleFinishPenContour}
         handleUndoPenNode={handleUndoPenNode}
         handleResetPenContour={handleResetPenContour}
+        advanceWidth={advanceWidth}
+        lsb={lsb}
       />
     </div>
   );

@@ -6,6 +6,8 @@ import {
   getStorageItem,
   setStorageItem,
 } from '../../../utils/storageKeys';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
+import { DEFAULT_USER_PREFERENCES } from '../../../utils/userPreferences';
 
 export interface UseCanvasLocalPrefsProps {
   propOutlineOnly?: boolean;
@@ -41,14 +43,59 @@ export function useCanvasLocalPrefs({
   propShowSubToolbar,
   onToggleSubToolbar,
 }: UseCanvasLocalPrefsProps) {
+  const { preferences } = useUserPreferences();
+
   // Pen Mode: 'bezier' (smooth bezier curves) or 'corner' (sharp angular polyline)
-  const [penMode, setPenMode] = useState<'bezier' | 'corner'>('bezier');
+  const [penMode, setPenModeState] = useState<'bezier' | 'corner'>(() => {
+    const saved = getStorageItem(STORAGE_KEYS.PEN_MODE);
+    if (saved === 'bezier' || saved === 'corner') return saved;
+    return preferences.defaultPenMode;
+  });
+  const setPenMode = useCallback(
+    (value: 'bezier' | 'corner' | ((prev: 'bezier' | 'corner') => 'bezier' | 'corner')) => {
+      setPenModeState((prev) => {
+        const next = typeof value === 'function' ? value(prev) : value;
+        setStorageItem(STORAGE_KEYS.PEN_MODE, next);
+        return next;
+      });
+    },
+    []
+  );
 
   // Node Points Visibility Toggle
-  const [showNodes, setShowNodes] = useState<boolean>(true);
+  const [showNodes, setShowNodesState] = useState<boolean>(() => {
+    return getBooleanStorageItem(STORAGE_KEYS.SHOW_NODES, preferences.defaultShowNodes);
+  });
+  const setShowNodes = useCallback((value: boolean | ((prev: boolean) => boolean)) => {
+    setShowNodesState((prev) => {
+      const next = typeof value === 'function' ? value(prev) : value;
+      setBooleanStorageItem(STORAGE_KEYS.SHOW_NODES, next);
+      return next;
+    });
+  }, []);
 
   // Node appearance style: 'clean', 'full', 'selected_only'
-  const [nodeStyle, setNodeStyle] = useState<'clean' | 'full' | 'selected_only'>('clean');
+  const [nodeStyle, setNodeStyleState] = useState<'clean' | 'full' | 'selected_only'>(() => {
+    const saved = getStorageItem(STORAGE_KEYS.NODE_STYLE);
+    if (saved === 'clean' || saved === 'full' || saved === 'selected_only') return saved;
+    return preferences.defaultNodeStyle;
+  });
+  const setNodeStyle = useCallback(
+    (
+      value:
+        | 'clean'
+        | 'full'
+        | 'selected_only'
+        | ((prev: 'clean' | 'full' | 'selected_only') => 'clean' | 'full' | 'selected_only')
+    ) => {
+      setNodeStyleState((prev) => {
+        const next = typeof value === 'function' ? value(prev) : value;
+        setStorageItem(STORAGE_KEYS.NODE_STYLE, next);
+        return next;
+      });
+    },
+    []
+  );
 
   // Outline-Only (Wireframe) Mode (輪郭表示)
   const [internalOutlineOnly, setInternalOutlineOnly] = useState<boolean>(() => {
@@ -252,17 +299,45 @@ export function useCanvasLocalPrefs({
   // 'fcs_local_prefs_changed' event after writing (see
   // PreferencesModal.handleSelectInputProfile).
   useEffect(() => {
-    const syncFromStorage = () => {
+    const syncFromStorage = (ev?: Event) => {
+      const isResetAll =
+        ev instanceof CustomEvent && Boolean((ev.detail as { resetAll?: boolean } | undefined)?.resetAll);
       const savedPalm = getStorageItem(STORAGE_KEYS.PALM_REJECTION_MODE);
       if (savedPalm === 'auto' || savedPalm === 'strict_pen_only' || savedPalm === 'off') {
         setPalmRejectionMode(savedPalm);
+      } else if (isResetAll) {
+        setPalmRejectionMode('auto');
       }
       setShowTouchLoupeState(getBooleanStorageItem(STORAGE_KEYS.SHOW_TOUCH_LOUPE, true));
+
+      const savedPenMode = getStorageItem(STORAGE_KEYS.PEN_MODE);
+      if (savedPenMode === 'bezier' || savedPenMode === 'corner') {
+        setPenModeState(savedPenMode);
+      } else if (isResetAll) {
+        setPenModeState(DEFAULT_USER_PREFERENCES.defaultPenMode);
+      }
+
+      const savedShowNodes = getStorageItem(STORAGE_KEYS.SHOW_NODES);
+      if (savedShowNodes === 'true' || savedShowNodes === 'false') {
+        setShowNodesState(savedShowNodes === 'true');
+      } else if (isResetAll) {
+        setShowNodesState(DEFAULT_USER_PREFERENCES.defaultShowNodes);
+      }
+
+      const savedNodeStyle = getStorageItem(STORAGE_KEYS.NODE_STYLE);
+      if (savedNodeStyle === 'clean' || savedNodeStyle === 'full' || savedNodeStyle === 'selected_only') {
+        setNodeStyleState(savedNodeStyle);
+      } else if (isResetAll) {
+        setNodeStyleState(DEFAULT_USER_PREFERENCES.defaultNodeStyle);
+      }
     };
     const onStorage = (e: StorageEvent) => {
       if (
         e.key === STORAGE_KEYS.PALM_REJECTION_MODE.primary ||
-        e.key === STORAGE_KEYS.SHOW_TOUCH_LOUPE.primary
+        e.key === STORAGE_KEYS.SHOW_TOUCH_LOUPE.primary ||
+        e.key === STORAGE_KEYS.PEN_MODE.primary ||
+        e.key === STORAGE_KEYS.SHOW_NODES.primary ||
+        e.key === STORAGE_KEYS.NODE_STYLE.primary
       ) {
         syncFromStorage();
       }

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { isMacDevice } from '../utils/platform';
-import { GlyphData, PathContour, ToolMode } from '../types';
+import { GlyphData, PathContour, ToolMode, UserPreferences } from '../types';
+import { useUserPreferences } from '../contexts/UserPreferencesContext';
+import { matchesShortcutAction } from '../utils/userPreferences';
 
 export interface UseAppShortcutsOptions {
   isAnyModalOpen: boolean;
@@ -20,13 +21,32 @@ export interface UseAppShortcutsOptions {
   setToolMode: (mode: ToolMode) => void;
   handleAutoSpaceCurrentGlyph?: () => void;
   handleSimplifyCurrentGlyph?: () => void;
-  /** Open the shortcuts/help modal (bound to the '?' key). */
+  /** Open the shortcuts/help modal (bound to the '?' key by default). */
   onOpenShortcutsHelp?: () => void;
+  /** Optional explicit shortcut preferences override (e.g. for unit tests). */
+  preferencesOverride?: Pick<UserPreferences, 'shortcutPreset' | 'customShortcuts'>;
 }
+
+const TOOL_SHORTCUT_ACTIONS: readonly { actionId: Parameters<typeof matchesShortcutAction>[2]; mode: ToolMode }[] = [
+  { actionId: 'tool_select', mode: 'select' },
+  { actionId: 'tool_node', mode: 'node' },
+  { actionId: 'tool_pen', mode: 'pen' },
+  { actionId: 'tool_brush', mode: 'brush' },
+  { actionId: 'tool_eraser', mode: 'eraser' },
+  { actionId: 'tool_rect', mode: 'rect' },
+  { actionId: 'tool_ellipse', mode: 'ellipse' },
+  { actionId: 'tool_ruler', mode: 'ruler' },
+];
 
 export function useAppShortcuts(options: UseAppShortcutsOptions) {
   const optionsRef = useRef<UseAppShortcutsOptions>(options);
   optionsRef.current = options;
+
+  const { preferences } = useUserPreferences();
+  const prefsRef = useRef(preferences);
+  prefsRef.current = options.preferencesOverride
+    ? { ...preferences, ...options.preferencesOverride }
+    : preferences;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -63,47 +83,39 @@ export function useAppShortcuts(options: UseAppShortcutsOptions) {
       if (isInput) return;
       if (isAnyModalOpen) return;
 
-      // iPadOS 13+ Safari reports a Macintosh user agent, which /mac/
-      // already matches, so an iPad is treated as a Mac here and the Cmd
-      // key of an external keyboard is the modifier key (see
-      // src/utils/platform.ts).
-      const isMac = isMacDevice();
-      const ctrlOrCmd = isMac ? e.metaKey : e.ctrlKey;
-      const hasAnyCtrlOrMeta = e.ctrlKey || e.metaKey;
+      const prefs = prefsRef.current;
 
-      if (ctrlOrCmd && e.key.toLowerCase() === 'z') {
+      if (matchesShortcutAction(e, prefs, 'undo')) {
         e.preventDefault();
-        if (e.shiftKey) {
-          handleRedo();
-        } else {
-          handleUndo();
-        }
+        handleUndo();
         return;
       }
 
-      if (ctrlOrCmd && e.key.toLowerCase() === 'y') {
+      if (matchesShortcutAction(e, prefs, 'redo')) {
         e.preventDefault();
         handleRedo();
         return;
       }
 
-      if (ctrlOrCmd && e.key.toLowerCase() === 's') {
+      if (matchesShortcutAction(e, prefs, 'save_glyph')) {
         e.preventDefault();
         handleQuickSaveCurrentGlyph();
         return;
       }
 
-      if (!hasAnyCtrlOrMeta && e.altKey && (e.key.toLowerCase() === 's' || e.code === 'KeyS')) {
+      if (matchesShortcutAction(e, prefs, 'auto_space')) {
         e.preventDefault();
-        if (e.shiftKey) {
-          handleAutoSpaceCurrentGlyph?.();
-        } else {
-          handleSimplifyCurrentGlyph?.();
-        }
+        handleAutoSpaceCurrentGlyph?.();
         return;
       }
 
-      if (ctrlOrCmd && e.key.toLowerCase() === 'c') {
+      if (matchesShortcutAction(e, prefs, 'simplify_path')) {
+        e.preventDefault();
+        handleSimplifyCurrentGlyph?.();
+        return;
+      }
+
+      if (matchesShortcutAction(e, prefs, 'copy_glyph')) {
         const hasPixelData = currentGlyph.pixelData?.data?.some((d) => d !== 0);
         if ((currentGlyph.contours && currentGlyph.contours.length > 0) || hasPixelData) {
           e.preventDefault();
@@ -112,7 +124,7 @@ export function useAppShortcuts(options: UseAppShortcutsOptions) {
         return;
       }
 
-      if (ctrlOrCmd && e.key.toLowerCase() === 'v') {
+      if (matchesShortcutAction(e, prefs, 'paste_glyph')) {
         const hasAnyClipboard = hasClipboard ?? (clipboardContours && clipboardContours.length > 0);
         if (hasAnyClipboard) {
           e.preventDefault();
@@ -121,55 +133,36 @@ export function useAppShortcuts(options: UseAppShortcutsOptions) {
         return;
       }
 
-      if (!hasAnyCtrlOrMeta && !e.shiftKey && e.altKey && e.key === 'ArrowLeft') {
+      if (matchesShortcutAction(e, prefs, 'prev_glyph')) {
         e.preventDefault();
         handleSelectPrevGlyph();
         return;
       }
 
-      if (!hasAnyCtrlOrMeta && !e.shiftKey && e.altKey && e.key === 'ArrowRight') {
+      if (matchesShortcutAction(e, prefs, 'next_glyph')) {
         e.preventDefault();
         handleSelectNextGlyph();
         return;
       }
 
-      if ((e.key === 'f' || e.key === 'F') && !hasAnyCtrlOrMeta && !e.altKey && !e.shiftKey && !e.repeat) {
+      if (!e.repeat && matchesShortcutAction(e, prefs, 'toggle_full_canvas')) {
         e.preventDefault();
         toggleZenMode();
         return;
       }
 
-      // H10: '?' (Shift+/) opens the shortcuts/help modal, matching the
-      // help text and the modal footer. Ignored while a modal is open
-      // (checked above) or while typing.
-      if (e.key === '?' && !hasAnyCtrlOrMeta && !e.altKey && !e.repeat) {
+      if (!e.repeat && matchesShortcutAction(e, prefs, 'open_help')) {
         e.preventDefault();
         onOpenShortcutsHelp?.();
         return;
       }
 
-      // Tool switching only runs with no modifier keys. Alt/Shift + letter
-      // combinations belong to other shortcuts (for example Shift+O / Alt+O
-      // toggles the outline-only display in useCanvasShortcuts), and
-      // Ctrl/Cmd + letter combinations belong to edit shortcuts above.
-      if (!hasAnyCtrlOrMeta && !e.altKey && !e.shiftKey && !e.repeat) {
-        const keyLower = e.key.toLowerCase();
-        if (keyLower === 'v') {
-          setToolMode('select');
-        } else if (keyLower === 'a') {
-          setToolMode('node');
-        } else if (keyLower === 'p') {
-          setToolMode('pen');
-        } else if (keyLower === 'b') {
-          setToolMode('brush');
-        } else if (keyLower === 'e') {
-          setToolMode('eraser');
-        } else if (keyLower === 'r') {
-          setToolMode('rect');
-        } else if (keyLower === 'o') {
-          setToolMode('ellipse');
-        } else if (keyLower === 'm') {
-          setToolMode('ruler');
+      if (!e.repeat) {
+        for (const item of TOOL_SHORTCUT_ACTIONS) {
+          if (matchesShortcutAction(e, prefs, item.actionId)) {
+            setToolMode(item.mode);
+            return;
+          }
         }
       }
     };

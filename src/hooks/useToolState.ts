@@ -20,6 +20,11 @@ import {
   getStorageItem,
   setStorageItem,
 } from '../utils/storageKeys';
+import { useUserPreferences } from '../contexts/UserPreferencesContext';
+import {
+  DEFAULT_USER_PREFERENCES,
+  resolveActiveInputProfileConfig,
+} from '../utils/userPreferences';
 
 const ALL_BRUSH_STYLES: BrushStyle[] = [
   'brush', 'signpen', 'sumi', 'marumoji', 'fountain', 'mincho_nib',
@@ -44,20 +49,26 @@ function loadSavedSmoothStrength(): 'mild' | 'standard' | 'strong' {
 }
 
 export function useToolState() {
+  const { preferences } = useUserPreferences();
+  const prefsRef = useRef(preferences);
+  prefsRef.current = preferences;
+  const activeProfileConfig = resolveActiveInputProfileConfig(preferences);
+
   // Tool Modes & Canvas Options (Default tuned for smooth natural handwriting font creation)
   const [toolMode, setToolMode] = useState<ToolMode>('brush');
   const [brushStyle, setBrushStyle] = useState<BrushStyle>(() => loadSavedBrushStyle());
   const [brushWidth, setBrushWidth] = useState<number>(() => {
     const initialStyle = loadSavedBrushStyle();
     const saved = loadStickyBrushConfigs();
-    const defaultWidth =
+    const presetWidth =
       DEFAULT_PEN_PRESETS.find((preset) => preset.brushStyle === initialStyle)?.brushWidth ?? 38;
+    const defaultWidth = preferences.defaultBrushWidth ?? presetWidth;
     return clampBrushWidth(saved[initialStyle]?.brushWidth ?? defaultWidth);
   });
   const [pressureSensitivity, setPressureSensitivity] = useState<'high' | 'normal' | 'low' | 'off'>(() => {
     const initialStyle = loadSavedBrushStyle();
     const saved = loadStickyBrushConfigs();
-    return saved[initialStyle]?.pressureSensitivity ?? 'high';
+    return saved[initialStyle]?.pressureSensitivity ?? activeProfileConfig.pressureSensitivity;
   });
   const [pressureCurve, setPressureCurve] = useState<PressureCurveConfig>(() => {
     const initialStyle = loadSavedBrushStyle();
@@ -67,7 +78,7 @@ export function useToolState() {
   const [smoothingIntensity, setSmoothingIntensity] = useState<number>(() => {
     const initialStyle = loadSavedBrushStyle();
     const saved = loadStickyBrushConfigs();
-    return saved[initialStyle]?.smoothingIntensity ?? 50;
+    return saved[initialStyle]?.smoothingIntensity ?? activeProfileConfig.smoothingIntensity;
   });
 
   // Advanced Writing Feeling Parameters
@@ -153,27 +164,31 @@ export function useToolState() {
     brushWidthRef.current = brushWidth;
   }, [brushWidth]);
 
-  // Sticky Brush Settings: Change style and automatically restore saved parameters
+  // Sticky Brush Settings: Change style and automatically restore saved parameters,
+  // falling back to active input profile & default brush width when sticky config lacks values.
   const handleChangeBrushStyle = useCallback((newStyle: BrushStyle) => {
     setActivePenPreset(undefined);
     brushStyleRef.current = newStyle;
     setBrushStyle(newStyle);
     const configs = loadStickyBrushConfigs();
     const targetConfig = configs[newStyle];
+    const currentProfile = resolveActiveInputProfileConfig(prefsRef.current);
+    const presetFallbackWidth =
+      DEFAULT_PEN_PRESETS.find((preset) => preset.brushStyle === newStyle)?.brushWidth ?? 38;
+    const nextWidth = clampBrushWidth(
+      targetConfig?.brushWidth ?? prefsRef.current.defaultBrushWidth ?? presetFallbackWidth
+    );
+    brushWidthRef.current = nextWidth;
+    setBrushWidth(nextWidth);
+    setPressureSensitivity(targetConfig?.pressureSensitivity ?? currentProfile.pressureSensitivity);
+    setSmoothingIntensity(
+      typeof targetConfig?.smoothingIntensity === 'number'
+        ? targetConfig.smoothingIntensity
+        : currentProfile.smoothingIntensity
+    );
     if (targetConfig) {
-      if (typeof targetConfig.brushWidth === 'number') {
-        const clamped = clampBrushWidth(targetConfig.brushWidth);
-        brushWidthRef.current = clamped;
-        setBrushWidth(clamped);
-      }
-      if (targetConfig.pressureSensitivity) {
-        setPressureSensitivity(targetConfig.pressureSensitivity);
-      }
       if (targetConfig.pressureCurve) {
         setPressureCurve(targetConfig.pressureCurve);
-      }
-      if (typeof targetConfig.smoothingIntensity === 'number') {
-        setSmoothingIntensity(targetConfig.smoothingIntensity);
       }
       if (typeof targetConfig.autoSmoothBrush === 'boolean') {
         setAutoSmoothBrush(targetConfig.autoSmoothBrush);
@@ -188,6 +203,33 @@ export function useToolState() {
         setAutoUnionBrush(targetConfig.autoUnionBrush);
       }
     }
+  }, []);
+
+  useEffect(() => {
+    const handleResetAllSync = (ev: Event) => {
+      const isResetAll =
+        ev instanceof CustomEvent && Boolean((ev.detail as { resetAll?: boolean } | undefined)?.resetAll);
+      if (!isResetAll) return;
+      const fallbackProfile = resolveActiveInputProfileConfig(DEFAULT_USER_PREFERENCES);
+      const nextStyle: BrushStyle = 'brush';
+      const defaultWidth =
+        DEFAULT_PEN_PRESETS.find((preset) => preset.brushStyle === nextStyle)?.brushWidth ?? 38;
+      brushStyleRef.current = nextStyle;
+      brushWidthRef.current = defaultWidth;
+      setBrushStyle(nextStyle);
+      setBrushWidth(defaultWidth);
+      setPressureSensitivity(fallbackProfile.pressureSensitivity);
+      setPressureCurve(DEFAULT_PRESSURE_CURVES.soft);
+      setSmoothingIntensity(fallbackProfile.smoothingIntensity);
+      setAutoSmoothBrush(true);
+      setSmoothStrength('standard');
+      setSmoothPreserveCorners(true);
+      setAutoUnionBrush(true);
+      setPenPresets(loadUserPenPresets());
+      setActivePenPreset(DEFAULT_PEN_PRESETS[0]);
+    };
+    window.addEventListener('fcs_local_prefs_changed', handleResetAllSync);
+    return () => window.removeEventListener('fcs_local_prefs_changed', handleResetAllSync);
   }, []);
 
   const handleChangeBrushWidth = useCallback((newWidth: number) => {

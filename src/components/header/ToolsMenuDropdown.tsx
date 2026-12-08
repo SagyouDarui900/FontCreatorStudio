@@ -115,6 +115,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
   const { openModal } = useModalContext();
   const { preferences } = useUserPreferences();
   const isSimpleUi = preferences.uiComplexity === 'simple';
+  const isDetailedUi = preferences.uiComplexity === 'detailed';
   const { isInstalled } = usePWAInstall();
   const themeClasses = getThemeClasses(theme);
   const localPanelRef = useRef<HTMLDivElement | null>(null);
@@ -196,6 +197,11 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   <Sliders className="w-3.5 h-3.5" />
                 </div>
                 <span className="text-xs font-bold tracking-tight">機能メニュー</span>
+                {isDetailedUi && (
+                  <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${themeClasses.accentBadge}`}>
+                    詳細表示モード
+                  </span>
+                )}
               </div>
               <button
                 type="button"
@@ -469,12 +475,13 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 {!isSimpleUi && onOpenOpenTypeFeaturesModal && (
                   <ToolMenuCard
                     icon={<FileCode className="w-4 h-4" />}
-                    title="縦書き・合字"
+                    title={isDetailedUi ? '縦書き・合字 [OpenType]' : '縦書き・合字'}
                     description="縦書き用グリフと合字 (OpenType) 設定"
                     onClick={() => {
                       onOpenOpenTypeFeaturesModal();
                       onClose();
                     }}
+                    accent={isDetailedUi ? 'violet' : undefined}
                     theme={theme}
                     themeClasses={themeClasses}
                   />
@@ -484,12 +491,13 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 {!isSimpleUi && onOpenMojikumiStudio && (
                   <ToolMenuCard
                     icon={<Type className="w-4 h-4" />}
-                    title="文字組み・組版"
+                    title={isDetailedUi ? '文字組み・組版 [詳細]' : '文字組み・組版'}
                     description="ベタ/ツメ/アケ比較・アキ量・禁則"
                     onClick={() => {
                       onOpenMojikumiStudio();
                       onClose();
                     }}
+                    accent={isDetailedUi ? 'violet' : undefined}
                     theme={theme}
                     themeClasses={themeClasses}
                   />
@@ -528,7 +536,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 {!isSimpleUi && (
                   <ToolMenuCard
                     icon={<Layers className="w-4 h-4" />}
-                    title="IVS 異体字管理"
+                    title={isDetailedUi ? 'IVS 異体字管理 [拡張]' : 'IVS 異体字管理'}
                     description="辻・葛・辺などの異体字セレクタ"
                     onClick={() => {
                       openModal('ivsManager');

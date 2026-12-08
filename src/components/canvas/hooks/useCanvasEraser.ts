@@ -1,10 +1,13 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { PathContour, Point, ToolMode } from '../../../types';
 import {
   eraseContoursAtPoint,
   subtractEraserStrokeFromContours,
   snapToStraightAngle,
 } from '../../../utils/path';
+import { STORAGE_KEYS, getStorageItem, setStorageItem } from '../../../utils/storageKeys';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
+import { DEFAULT_USER_PREFERENCES } from '../../../utils/userPreferences';
 
 interface UseCanvasEraserOptions {
   toolMode: ToolMode;
@@ -37,7 +40,53 @@ export function useCanvasEraser({
   setSelectedContourId,
   setSelectedNodeId,
 }: UseCanvasEraserOptions) {
-  const [eraserSize, setEraserSize] = useState<number>(36);
+  const { preferences } = useUserPreferences();
+  const [eraserSize, setEraserSizeState] = useState<number>(() => {
+    const saved = getStorageItem(STORAGE_KEYS.ERASER_SIZE);
+    if (saved !== null) {
+      const parsed = Number(saved);
+      if (Number.isFinite(parsed)) {
+        return Math.max(8, Math.min(160, Math.round(parsed)));
+      }
+    }
+    return Math.max(8, Math.min(160, Math.round(preferences.defaultEraserSize ?? 36)));
+  });
+  const setEraserSize: React.Dispatch<React.SetStateAction<number>> = useCallback((value) => {
+    setEraserSizeState((prev) => {
+      const rawNext = typeof value === 'function' ? value(prev) : value;
+      const clamped = Math.max(8, Math.min(160, Math.round(rawNext)));
+      setStorageItem(STORAGE_KEYS.ERASER_SIZE, String(clamped));
+      return clamped;
+    });
+  }, []);
+
+  useEffect(() => {
+    const syncEraser = (ev?: Event) => {
+      const isResetAll =
+        ev instanceof CustomEvent && Boolean((ev.detail as { resetAll?: boolean } | undefined)?.resetAll);
+      const saved = getStorageItem(STORAGE_KEYS.ERASER_SIZE);
+      if (saved !== null) {
+        const parsed = Number(saved);
+        if (Number.isFinite(parsed)) {
+          setEraserSizeState(Math.max(8, Math.min(160, Math.round(parsed))));
+          return;
+        }
+      }
+      if (isResetAll) {
+        setEraserSizeState(DEFAULT_USER_PREFERENCES.defaultEraserSize);
+      }
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEYS.ERASER_SIZE.primary) syncEraser();
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('fcs_local_prefs_changed', syncEraser);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('fcs_local_prefs_changed', syncEraser);
+    };
+  }, []);
+
   const [eraserMode, setEraserMode] = useState<'stroke' | 'cut' | 'node'>('stroke');
   const [eraserStraightMode, setEraserStraightMode] = useState<boolean>(false);
   // True while the in-progress cut drag is straight (toggle ON, or Shift held

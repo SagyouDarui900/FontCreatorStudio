@@ -14,28 +14,50 @@ const clampRadicalsWidth = (width: number) => {
   return Math.max(260, Math.min(maxW, Math.round(width)));
 };
 
-export function useRadicalsResize() {
-  const [drawerWidth, setDrawerWidth] = useState<number>(() => {
-    const saved = getStorageItem(STORAGE_KEYS.RADICALS_WIDTH);
-    if (saved) {
-      const parsed = Number.parseInt(saved, 10);
-      if (Number.isFinite(parsed) && parsed >= 260 && parsed <= 760) {
-        return parsed;
-      }
+const readPersistedRadicalsWidth = (): number => {
+  const saved = getStorageItem(STORAGE_KEYS.RADICALS_WIDTH);
+  if (saved) {
+    const parsed = Number.parseInt(saved, 10);
+    if (Number.isFinite(parsed) && parsed >= 260 && parsed <= 760) {
+      return clampRadicalsWidth(parsed);
     }
-    return getDefaultRadicalsWidth();
-  });
+  }
+  return getDefaultRadicalsWidth();
+};
 
-  const [gridDensity, setGridDensity] = useState<RadicalsDensity>(() => {
-    const saved = getStorageItem(STORAGE_KEYS.RADICALS_DENSITY);
-    if (saved === 'large' || saved === 'medium' || saved === 'compact') {
-      return saved;
-    }
-    return 'medium';
-  });
+const readPersistedRadicalsDensity = (): RadicalsDensity => {
+  const saved = getStorageItem(STORAGE_KEYS.RADICALS_DENSITY);
+  if (saved === 'large' || saved === 'medium' || saved === 'compact') {
+    return saved;
+  }
+  return 'medium';
+};
+
+export function useRadicalsResize() {
+  const [drawerWidth, setDrawerWidth] = useState<number>(readPersistedRadicalsWidth);
+
+  const [gridDensity, setGridDensity] = useState<RadicalsDensity>(readPersistedRadicalsDensity);
 
   const [isResizing, setIsResizing] = useState<boolean>(false);
   const cleanupDragRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    const handleSync = (ev?: Event) => {
+      const detail = (ev as CustomEvent<{ keys?: string[] }> | undefined)?.detail;
+      if (!detail?.keys || detail.keys.includes(STORAGE_KEYS.RADICALS_WIDTH.primary)) {
+        setDrawerWidth(readPersistedRadicalsWidth());
+      }
+      if (!detail?.keys || detail.keys.includes(STORAGE_KEYS.RADICALS_DENSITY.primary)) {
+        setGridDensity(readPersistedRadicalsDensity());
+      }
+    };
+    window.addEventListener('fcs_local_prefs_changed', handleSync);
+    window.addEventListener('storage', handleSync);
+    return () => {
+      window.removeEventListener('fcs_local_prefs_changed', handleSync);
+      window.removeEventListener('storage', handleSync);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {

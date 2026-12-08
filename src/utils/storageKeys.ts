@@ -89,6 +89,21 @@ export const STORAGE_KEYS = {
   GRID_SETTINGS: {
     primary: 'fcs_grid_settings',
   },
+  PEN_MODE: {
+    primary: 'fcs_pen_mode',
+  },
+  SHOW_NODES: {
+    primary: 'fcs_show_nodes',
+  },
+  NODE_STYLE: {
+    primary: 'fcs_node_style',
+  },
+  ERASER_SIZE: {
+    primary: 'fcs_eraser_size',
+  },
+  EXPORT_SETTINGS: {
+    primary: 'fcs_export_settings',
+  },
   USER_PREFERENCES: {
     primary: 'fcs_user_preferences_v1',
   },

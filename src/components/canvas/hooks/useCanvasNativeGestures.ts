@@ -340,6 +340,8 @@ export function useCanvasNativeGestures({
           upm,
           viewportWidth: rect.width,
           viewportHeight: rect.height,
+          minZoom: prefs.minZoom,
+          maxZoom: prefs.maxZoom,
         });
         zoomRef.current = result.zoom;
         panRef.current = result.pan;

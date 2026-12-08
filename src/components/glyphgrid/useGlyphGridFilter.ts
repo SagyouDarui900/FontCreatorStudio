@@ -142,6 +142,9 @@ export function useGlyphGridFilter({
   // The toolbar can still change it for the session; the preference only
   // decides the starting value.
   const [gridDensity, setGridDensity] = useState<GridDensity>(() => preferences.defaultGridDensity);
+  useEffect(() => {
+    setGridDensity(preferences.defaultGridDensity);
+  }, [preferences.defaultGridDensity]);
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState<boolean>(false);
   const categoryDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -172,7 +175,7 @@ export function useGlyphGridFilter({
   }, [isCategoryDropdownOpen]);
 
   // Resizable sidebar width with LocalStorage persistence
-  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+  const readPersistedSidebarWidth = () => {
     const saved = getStorageItem(STORAGE_KEYS.SIDEBAR_WIDTH);
     if (saved) {
       const val = Number.parseInt(saved, 10);
@@ -181,7 +184,24 @@ export function useGlyphGridFilter({
       }
     }
     return getDefaultSidebarWidth();
-  });
+  };
+  const [sidebarWidth, setSidebarWidth] = useState<number>(readPersistedSidebarWidth);
+
+  useEffect(() => {
+    const handleSync = (ev?: Event) => {
+      const detail = (ev as CustomEvent<{ keys?: string[] }> | undefined)?.detail;
+      if (detail?.keys && !detail.keys.includes(STORAGE_KEYS.SIDEBAR_WIDTH.primary)) {
+        return;
+      }
+      setSidebarWidth(readPersistedSidebarWidth());
+    };
+    window.addEventListener('fcs_local_prefs_changed', handleSync);
+    window.addEventListener('storage', handleSync);
+    return () => {
+      window.removeEventListener('fcs_local_prefs_changed', handleSync);
+      window.removeEventListener('storage', handleSync);
+    };
+  }, []);
   const [isResizing, setIsResizing] = useState<boolean>(false);
   const [isFilterExpanded, setIsFilterExpanded] = useState<boolean>(false);
   const [isSearchHeaderExpanded, setIsSearchHeaderExpanded] = useState<boolean>(true);

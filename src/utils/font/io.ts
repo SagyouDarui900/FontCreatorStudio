@@ -60,11 +60,22 @@ export function sanitizeFontFilenamePart(value: string | undefined, fallback: st
  */
 export function buildExportFontFilename(
   metadata: Partial<FontMetadata> | undefined,
-  format: 'otf' | 'ttf' = 'otf'
+  format: 'otf' | 'ttf' = 'otf',
+  pattern?: string
 ): string {
   const safeFamily = sanitizeFontFilenamePart(metadata?.familyName, 'CustomFont');
   const safeStyle = sanitizeFontFilenamePart(metadata?.styleName, 'Regular');
-  return `${safeFamily}-${safeStyle}.${format}`;
+  const safeVersion = sanitizeFontFilenamePart(metadata?.version, '1.000');
+  const trimmedPattern = pattern?.trim();
+  if (!trimmedPattern || trimmedPattern === '{family}-{style}') {
+    return `${safeFamily}-${safeStyle}.${format}`;
+  }
+  const replaced = trimmedPattern
+    .replace(/\{family\}/g, safeFamily)
+    .replace(/\{style\}/g, safeStyle)
+    .replace(/\{version\}/g, safeVersion);
+  const safeStem = sanitizeFontFilenamePart(replaced, `${safeFamily}-${safeStyle}`);
+  return `${safeStem}.${format}`;
 }
 
 /**
@@ -88,11 +99,11 @@ function assertValidFontProject(project: FontProject): void {
 export async function shareOrDownloadFont(
   project: FontProject,
   format: 'otf' | 'ttf' = 'otf',
-  options?: CompileFontOptions
+  options?: CompileFontOptions & { filenamePattern?: string }
 ): Promise<{ method: 'share' | 'download' | 'cancelled'; filename: string; warnings: string[] }> {
   assertValidFontProject(project);
   const { buffer, warnings } = compileFont(project, { ...options, format, skipBlobUrl: true });
-  const filename = buildExportFontFilename(project.metadata, format);
+  const filename = buildExportFontFilename(project.metadata, format, options?.filenamePattern);
   const mimeType = format === 'ttf' ? 'font/ttf' : 'font/otf';
   const blob = new Blob([buffer], { type: mimeType });
 
@@ -147,7 +158,7 @@ export async function shareOrDownloadFont(
 export function downloadFont(
   project: FontProject,
   format: 'otf' | 'ttf' = 'otf',
-  options?: CompileFontOptions
+  options?: CompileFontOptions & { filenamePattern?: string }
 ): { warnings: string[] } {
   try {
     assertValidFontProject(project);
@@ -157,7 +168,7 @@ export function downloadFont(
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = buildExportFontFilename(project.metadata, format);
+    a.download = buildExportFontFilename(project.metadata, format, options?.filenamePattern);
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
     document.body.appendChild(a);

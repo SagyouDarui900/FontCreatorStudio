@@ -53,8 +53,12 @@
       (function() {
         try {
           var t = localStorage.getItem('fcs_theme_mode') || localStorage.getItem('font_editor_theme_mode') || 'light';
-          var valid = ['light', 'dark', 'sepia', 'warm', 'nord', 'monochrome'];
+          var valid = ['light', 'dark', 'sepia', 'warm', 'nord', 'monochrome', 'system'];
           if (valid.indexOf(t) === -1) t = 'light';
+          if (t === 'system') {
+            var isSysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            t = isSysDark ? 'dark' : 'light';
+          }
           document.documentElement.setAttribute('data-theme', t);
           if (t === 'dark' || t === 'nord') {
             document.documentElement.classList.add('dark');

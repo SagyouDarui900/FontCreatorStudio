@@ -94,9 +94,18 @@ export function estimateProjectStorageBytes(project: FontProject): number {
 
 interface UseProjectStorageOptions {
   onShowToast: (message: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
+  autoSaveEnabled?: boolean;
+  autoSaveIntervalMs?: number;
 }
 
-export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
+export function useProjectStorage({
+  onShowToast,
+  autoSaveEnabled = true,
+  autoSaveIntervalMs = 2000,
+}: UseProjectStorageOptions) {
+  const effectiveAutoSaveIntervalMs = Math.max(500, Math.min(30000, Math.round(autoSaveIntervalMs || 2000)));
+  const autoSaveEnabledRef = useRef(autoSaveEnabled);
+  autoSaveEnabledRef.current = autoSaveEnabled;
   const isHydratedRef = useRef(false);
   const lastHydratedUpdatedAtRef = useRef<number | null>(null);
   const lastHydratedProjectRef = useRef<FontProject | null>(null);
@@ -510,6 +519,13 @@ export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
 
   // Auto-save effect: ONLY runs after hydration is complete to prevent overwriting IndexedDB with stale/default data
   useEffect(() => {
+    if (!autoSaveEnabled) {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+      return;
+    }
     if (isStorageLoading || !isHydratedRef.current || restoreFailedRef.current) {
       return;
     }
@@ -528,7 +544,7 @@ export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
     }
     autoSaveTimerRef.current = setTimeout(() => {
       void (async () => {
-        if (!isHydratedRef.current || restoreFailedRef.current) return;
+        if (!isHydratedRef.current || restoreFailedRef.current || !autoSaveEnabledRef.current) return;
 
         const targetProject = projectRef.current;
 
@@ -592,19 +608,26 @@ export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
           }
         }
       })();
-    }, 2000);
+    }, effectiveAutoSaveIntervalMs);
 
     return () => {
       if (autoSaveTimerRef.current) {
         clearTimeout(autoSaveTimerRef.current);
       }
     };
-  }, [isStorageLoading, project, saveProjectToIndexedDbWhenIdle, shouldSkipLocalStorageMirror]);
+  }, [
+    autoSaveEnabled,
+    effectiveAutoSaveIntervalMs,
+    isStorageLoading,
+    project,
+    saveProjectToIndexedDbWhenIdle,
+    shouldSkipLocalStorageMirror,
+  ]);
 
   // Persist the recovery copy before leaving (guarded against saving pre-hydration)
   useEffect(() => {
     const persistBeforeLeave = () => {
-      if (!isHydratedRef.current || restoreFailedRef.current) return;
+      if (!autoSaveEnabledRef.current || !isHydratedRef.current || restoreFailedRef.current) return;
       const currentProject = projectRef.current;
       // Skip when this exact project object was already persisted by hidden-state or an earlier unload event
       const hiddenSave = lastHiddenSaveRef.current;
@@ -643,7 +666,7 @@ export function useProjectStorage({ onShowToast }: UseProjectStorageOptions) {
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
-        if (!isHydratedRef.current || restoreFailedRef.current) return;
+        if (!autoSaveEnabledRef.current || !isHydratedRef.current || restoreFailedRef.current) return;
         // Flush any scheduled retry immediately instead of waiting for it.
         if (autoSaveRetryTimerRef.current) {
           clearTimeout(autoSaveRetryTimerRef.current);
