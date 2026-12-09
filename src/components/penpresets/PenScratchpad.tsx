@@ -27,12 +27,27 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
   const scratchpadCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const logicalSizeRef = useRef<{ width: number; height: number }>({ width: 320, height: 400 });
   const isDrawingScratchpadRef = useRef<boolean>(false);
+  const activePointerIdRef = useRef<number | null>(null);
   const scratchpadPointsRef = useRef<StrokePoint[]>([]);
   const scratchpadContoursRef = useRef<string[]>([]);
   const scratchpadSmoothSpeedRef = useRef<number>(0.5);
   const scratchpadSpeedAnchorRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const [livePressure, setLivePressure] = useState<number>(0);
   const [strokeCount, setStrokeCount] = useState<number>(0);
+
+  const releaseScratchpadCapture = useCallback((target: EventTarget | null, pointerId: number) => {
+    const el = (target as Element | null) ?? scratchpadCanvasRef.current;
+    if (!el) return;
+    try {
+      if (typeof el.hasPointerCapture === 'function') {
+        if (el.hasPointerCapture(pointerId)) {
+          el.releasePointerCapture(pointerId);
+        }
+      } else if (typeof el.releasePointerCapture === 'function') {
+        el.releasePointerCapture(pointerId);
+      }
+    } catch (_) {}
+  }, []);
 
   const getLocalCoords = useCallback((clientX: number, clientY: number) => {
     const rect = scratchpadCanvasRef.current?.getBoundingClientRect();
@@ -135,11 +150,20 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
   }, [redrawScratchpad]);
 
   const handleScratchpadPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'mouse' && typeof e.button === 'number' && e.button !== 0) return;
+    if (
+      isDrawingScratchpadRef.current &&
+      activePointerIdRef.current !== null &&
+      e.pointerId !== activePointerIdRef.current
+    ) {
+      return;
+    }
     e.preventDefault();
     const canvas = scratchpadCanvasRef.current;
     if (!canvas) return;
+    activePointerIdRef.current = e.pointerId;
     try {
-      (e.target as Element).setPointerCapture(e.pointerId);
+      ((e.currentTarget as Element | null) ?? (e.target as Element)).setPointerCapture(e.pointerId);
     } catch (_) {}
 
     const eventTime = getBrushEventTimeStamp(e.timeStamp);
@@ -157,6 +181,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
 
   const handleScratchpadPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isDrawingScratchpadRef.current) return;
+    if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
     e.preventDefault();
     if (!scratchpadCanvasRef.current) return;
 
@@ -243,8 +268,10 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
 
   const handleScratchpadPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isDrawingScratchpadRef.current) return;
+    if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
     e.preventDefault();
     isDrawingScratchpadRef.current = false;
+    activePointerIdRef.current = null;
     scratchpadSpeedAnchorRef.current = null;
 
     if (scratchpadPointsRef.current.length > 0) {
@@ -265,9 +292,36 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
       }
     }
     scratchpadPointsRef.current = [];
-    try {
-      (e.target as Element).releasePointerCapture(e.pointerId);
-    } catch (_) {}
+    setLivePressure(0);
+    releaseScratchpadCapture(e.currentTarget ?? e.target, e.pointerId);
+    redrawScratchpad();
+  };
+
+  const handleScratchpadPointerCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) {
+      releaseScratchpadCapture(e.currentTarget ?? e.target, e.pointerId);
+      return;
+    }
+    e.preventDefault();
+    isDrawingScratchpadRef.current = false;
+    activePointerIdRef.current = null;
+    scratchpadPointsRef.current = [];
+    scratchpadSpeedAnchorRef.current = null;
+    scratchpadSmoothSpeedRef.current = 0.5;
+    setLivePressure(0);
+    releaseScratchpadCapture(e.currentTarget ?? e.target, e.pointerId);
+    redrawScratchpad();
+  };
+
+  const handleScratchpadLostPointerCapture = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isDrawingScratchpadRef.current) return;
+    if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
+    isDrawingScratchpadRef.current = false;
+    activePointerIdRef.current = null;
+    scratchpadPointsRef.current = [];
+    scratchpadSpeedAnchorRef.current = null;
+    scratchpadSmoothSpeedRef.current = 0.5;
+    setLivePressure(0);
     redrawScratchpad();
   };
 
@@ -279,8 +333,12 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
   };
 
   const handleClearScratchpad = () => {
+    isDrawingScratchpadRef.current = false;
+    activePointerIdRef.current = null;
     scratchpadContoursRef.current = [];
     scratchpadPointsRef.current = [];
+    scratchpadSpeedAnchorRef.current = null;
+    setLivePressure(0);
     setStrokeCount(0);
     redrawScratchpad();
     showToast('試し書きキャンバスを消去しました');
@@ -333,7 +391,8 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
           onPointerDown={handleScratchpadPointerDown}
           onPointerMove={handleScratchpadPointerMove}
           onPointerUp={handleScratchpadPointerUp}
-          onPointerCancel={handleScratchpadPointerUp}
+          onPointerCancel={handleScratchpadPointerCancel}
+          onLostPointerCapture={handleScratchpadLostPointerCapture}
           className="w-full h-full cursor-crosshair touch-none block"
         />
         <div className="absolute bottom-1.5 right-2 text-[10px] text-stone-400 dark:text-stone-600 pointer-events-none">

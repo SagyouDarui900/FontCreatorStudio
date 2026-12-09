@@ -208,7 +208,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         <button
           onClick={onToggleGridDrawer}
           aria-pressed={showGridDrawer}
-          className={`hidden sm:inline-flex h-7 px-2 rounded-md items-center gap-1 text-xs font-bold shrink-0 border cursor-pointer ${
+          className={`hidden sm:inline-flex h-7 px-1.5 md:px-2 rounded-md items-center gap-1 text-xs font-bold shrink-0 border cursor-pointer ${
             showGridDrawer
               ? themeClasses.activeTool
               : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
@@ -216,7 +216,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           title="文字一覧（コード表）の表示/非表示"
         >
           <Grid className="w-3.5 h-3.5 shrink-0" />
-          <span className="leading-none">文字一覧</span>
+          <span className="hidden md:inline leading-none">文字一覧</span>
         </button>
 
         <div className={`h-4 w-[1px] hidden sm:block ${themeClasses.border}`} />
@@ -224,7 +224,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         {/* Brand & Project Info (Single-line compact CAD header) */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink min-w-0">
           <span
-            className="text-xs font-bold tracking-tight truncate max-w-[72px] min-[375px]:max-w-[100px] sm:max-w-[100px] md:max-w-[160px] whitespace-nowrap"
+            className="text-xs font-bold tracking-tight truncate max-w-[72px] min-[375px]:max-w-[96px] sm:max-w-[110px] md:max-w-[140px] lg:max-w-[160px] whitespace-nowrap"
             title={project.metadata.familyName || 'FontCreator'}
           >
             {project.metadata.familyName && project.metadata.familyName !== 'OTEdit-Style Font' && project.metadata.familyName !== '新規フォント'
@@ -267,12 +267,12 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               {isGlyphLocked ? (
                 <>
                   <Lock className="w-2.5 h-2.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                  <span className="hidden md:inline text-amber-800 dark:text-amber-300 leading-none whitespace-nowrap">ロック中</span>
+                  <span className="hidden lg:inline text-amber-800 dark:text-amber-300 leading-none whitespace-nowrap">ロック中</span>
                 </>
               ) : (
                 <>
                   <Unlock className="w-2.5 h-2.5 opacity-60 shrink-0" />
-                  <span className="hidden md:inline leading-none whitespace-nowrap">ロック</span>
+                  <span className="hidden lg:inline leading-none whitespace-nowrap">ロック</span>
                 </>
               )}
             </button>
@@ -321,11 +321,11 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             setShowThemeMenu(false);
             onOpenTestModal();
           }}
-          className={`h-8 sm:h-7 min-w-[32px] sm:min-w-0 px-2 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1 border shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
+          className={`h-8 sm:h-7 min-w-[32px] sm:min-w-0 px-1.5 md:px-2 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1 border shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
           title="フォント試し打ち・文章リアルタイムプレビュー"
         >
           <Play className={`w-3.5 h-3.5 fill-current shrink-0 ${themeClasses.accentText}`} />
-          <span className="hidden sm:inline leading-none">試し打ち</span>
+          <span className="hidden md:inline leading-none">試し打ち</span>
         </button>
 
         {/* Kanji Radicals palette toggle */}
@@ -333,7 +333,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           id="btn-header-radicals"
           onClick={onToggleRadicals}
           aria-pressed={showRadicals}
-          className={`h-7 hidden sm:inline-flex px-2 rounded-md text-xs font-semibold items-center gap-1 border cursor-pointer shrink-0 ${
+          className={`h-7 hidden lg:inline-flex px-2 rounded-md text-xs font-semibold items-center gap-1 border cursor-pointer shrink-0 ${
             showRadicals
               ? `${themeClasses.activeTool} font-bold`
               : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
@@ -341,28 +341,29 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           title="部首パレット (康熙214部首・高品質パーツ)"
         >
           <Layers className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
-          <span className="leading-none hidden lg:inline">部首</span>
+          <span className="leading-none hidden xl:inline">部首</span>
         </button>
       </div>
 
       {/* Right: Clean Tools Dropdown & Theme & Settings & Save & Export */}
       <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
-        {/* JIS / 常用漢字 進捗メーター (Desktop & Tablet) */}
-        <div className="hidden sm:flex items-center">
+        {/* JIS / 常用漢字 進捗メーター (Desktop >= lg; < lg accessible via ToolsMenu) */}
+        <div className="hidden lg:flex items-center">
           <ProgressSummaryPill
             project={project}
             theme={theme}
             onOpenDashboard={() => openModal('jisProgress')}
+            compact={viewportWidth < 1280}
           />
         </div>
 
-        {/* Metrics Panel toggle (Desktop & Tablet) */}
+        {/* Metrics Panel toggle (Desktop >= lg; < lg accessible via ToolsMenu) */}
         {onToggleMetricsDrawer && (
           <button
             id="btn-header-metrics"
             onClick={onToggleMetricsDrawer}
             aria-pressed={Boolean(showMetricsDrawer)}
-            className={`px-2 h-7 rounded-md text-xs font-bold hidden sm:inline-flex items-center gap-1 border cursor-pointer shrink-0 ${
+            className={`px-2 h-7 rounded-md text-xs font-bold hidden lg:inline-flex items-center gap-1 border cursor-pointer shrink-0 ${
               showMetricsDrawer
                 ? themeClasses.activeTool
                 : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
@@ -370,7 +371,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             title="メトリクス・文字ツール（送り幅・字面枠・変形など）"
           >
             <MoveHorizontal className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
-            <span className="font-bold leading-none hidden lg:inline">メトリクス</span>
+            <span className="font-bold leading-none hidden xl:inline">メトリクス</span>
           </button>
         )}
 
@@ -393,7 +394,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             title={showSubToolbar ? 'ツール詳細（サブツールバー）を隠してキャンバスを広く使う' : 'ツール詳細（サブツールバー）を再展開する'}
           >
             <Sliders className="w-3.5 h-3.5 shrink-0" />
-            <span className={`${!showSubToolbar ? 'inline' : 'hidden xl:inline'} leading-none`}>
+            <span className="hidden xl:inline leading-none">
               ツール詳細
             </span>
           </button>
@@ -437,7 +438,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           onOpenStorageManagerModal={onOpenStorageManagerModal}
           onOpenShortcutsModal={onOpenShortcutsModal}
           onOpenThemeMenu={() => {
-            if (typeof window !== 'undefined' && window.innerWidth < 640) {
+            if (viewportWidth < 640) {
               openModal('mobileTheme');
             } else {
               setShowThemeMenu(true);
@@ -481,12 +482,12 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             setShowThemeMenu(false);
             handleSaveProjectJson();
           }}
-          className={`h-8 sm:h-7 min-w-[32px] sm:min-w-0 px-2 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1 border shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
+          className={`h-8 sm:h-7 min-w-[32px] sm:min-w-0 px-1.5 sm:px-2 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1 border shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
           title="プロジェクトを手動保存 (.json)"
           aria-label="プロジェクトを手動保存 (.json)"
         >
           <Save className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
-          <span className="hidden lg:inline leading-none whitespace-nowrap">保存</span>
+          <span className="hidden xl:inline leading-none whitespace-nowrap">保存</span>
         </button>
 
         {/* Export Font Modal Prominent Trigger */}

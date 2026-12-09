@@ -120,4 +120,63 @@ describe('Header workspace toggles & save button', () => {
     });
     vi.unstubAllGlobals();
   });
+
+  it('hides secondary header panels below lg/xl to prevent overflow on narrow tablets (640px-850px)', () => {
+    const project = createDefaultProject();
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(
+        <ModalProvider>
+          <Header
+            project={project}
+            setProject={vi.fn()}
+            canUndo={false}
+            canRedo={false}
+            onUndo={vi.fn()}
+            onRedo={vi.fn()}
+            onOpenTestModal={vi.fn()}
+            onOpenFontInfoModal={vi.fn()}
+            onOpenTraceModal={vi.fn()}
+            onOpenSvgModal={vi.fn()}
+            onOpenBatchNormalizeModal={vi.fn()}
+            onOpenRadicalStudio={vi.fn()}
+            onToggleRadicals={vi.fn()}
+            showRadicals={false}
+            onToggleGridDrawer={vi.fn()}
+            showGridDrawer={false}
+            onToggleMetricsDrawer={vi.fn()}
+            showMetricsDrawer={false}
+            showSubToolbar={false}
+            onToggleSubToolbar={vi.fn()}
+            selectedChar="あ"
+            selectedUnicode={0x3042}
+            isGlyphLocked={false}
+            onToggleLockGlyph={vi.fn()}
+            theme="light"
+            onToggleTheme={vi.fn()}
+            onShowToast={vi.fn()}
+          />
+        </ModalProvider>
+      );
+    });
+
+    const radicalsBtn = container.querySelector('#btn-header-radicals') as HTMLButtonElement | null;
+    const metricsBtn = container.querySelector('#btn-header-metrics') as HTMLButtonElement | null;
+    const subToolbarBtn = container.querySelector('#btn-header-subtoolbar') as HTMLButtonElement | null;
+    const saveJsonBtn = container.querySelector('#btn-header-save-json') as HTMLButtonElement | null;
+    const progressBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('進捗')
+    );
+
+    expect(radicalsBtn?.className).toContain('hidden lg:inline-flex');
+    expect(metricsBtn?.className).toContain('hidden lg:inline-flex');
+    expect(progressBtn?.parentElement?.className).toContain('hidden lg:flex');
+    expect(subToolbarBtn?.querySelector('span')?.className).toContain('hidden xl:inline');
+    expect(saveJsonBtn?.querySelector('span')?.className).toContain('hidden xl:inline');
+
+    act(() => {
+      root.unmount();
+    });
+  });
 });
