@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Info, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Info, Link2, RotateCcw } from 'lucide-react';
 import { ModalSection } from '../modals/ModalSection';
 import { SliderRow } from '../modals/SliderRow';
 import {
@@ -17,6 +17,8 @@ interface DakutenSynthesisPanelProps {
   onChangeDakuScope: (scope: KanaScope) => void;
   dakuOverwrite: boolean;
   onChangeDakuOverwrite: (overwrite: boolean) => void;
+  dakuLinkComponentRef?: boolean;
+  onChangeDakuLinkComponentRef?: (linked: boolean) => void;
   dakuStyle: DakutenStyle;
   onChangeDakuStyle: (style: DakutenStyle) => void;
   handakuStyle: HandakutenStyle;
@@ -67,6 +69,8 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
   onChangeDakuScope,
   dakuOverwrite,
   onChangeDakuOverwrite,
+  dakuLinkComponentRef = false,
+  onChangeDakuLinkComponentRef,
   dakuStyle,
   onChangeDakuStyle,
   handakuStyle,
@@ -137,6 +141,22 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
                 className="w-4 h-4 rounded text-emerald-600 accent-emerald-600 focus:ring-emerald-500"
               />
             </label>
+            {onChangeDakuLinkComponentRef && (
+              <label className="flex items-center justify-between gap-2 text-xs cursor-pointer pt-1">
+                <span className={`flex items-center gap-1.5 min-w-0 ${themeClasses.textMuted}`}>
+                  <Link2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                  <span className="truncate">
+                    リンクとして配置（独立「゛・゜」編集時に追従更新）
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={dakuLinkComponentRef}
+                  onChange={(e) => onChangeDakuLinkComponentRef(e.target.checked)}
+                  className="w-4 h-4 rounded text-emerald-600 accent-emerald-600 focus:ring-emerald-500 shrink-0"
+                />
+              </label>
+            )}
             {(overwriteCount > 0 || lockedCount > 0) && (
               <div className={`flex flex-wrap items-center gap-2 text-[10.5px] font-mono tabular-nums ${themeClasses.textMuted}`}>
                 {overwriteCount > 0 && (

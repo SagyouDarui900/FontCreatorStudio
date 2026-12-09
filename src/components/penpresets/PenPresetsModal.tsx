@@ -58,7 +58,7 @@ function createCleanDefaultPreset(): UserPenPreset {
     autoSmoothBrush: true,
     smoothStrength: 'standard',
     smoothPreserveCorners: true,
-    autoUnionBrush: true,
+    autoUnionBrush: false,
     smoothingIntensity: 55,
     taperStartLength: 0,
     taperEndLength: 0,

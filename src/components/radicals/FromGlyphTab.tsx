@@ -8,7 +8,12 @@ interface FromGlyphTabProps {
   isLight: boolean;
   availableGlyphs: GlyphData[];
   gridDensity?: RadicalsDensity;
-  onInsertWithPlacement: (contours: PathContour[]) => void;
+  onInsertWithPlacement: (
+    contours: PathContour[],
+    partName?: string,
+    defaultCategory?: string,
+    linkMeta?: { sourceType: 'customPart' | 'glyph'; sourceId: string }
+  ) => void;
 }
 
 export const FromGlyphTab: React.FC<FromGlyphTabProps> = ({
@@ -43,7 +48,12 @@ export const FromGlyphTab: React.FC<FromGlyphTabProps> = ({
               <button
                 key={glyph.unicode}
                 type="button"
-                onClick={() => onInsertWithPlacement(glyph.contours)}
+                onClick={() =>
+                  onInsertWithPlacement(glyph.contours, glyph.char, undefined, {
+                    sourceType: 'glyph',
+                    sourceId: String(glyph.unicode),
+                  })
+                }
                 className={`min-w-0 overflow-hidden flex flex-col items-center p-1.5 rounded-md border group transition-colors cursor-pointer ${
                   isLight
                     ? 'bg-white border-[#c8ded3] hover:border-emerald-700 hover:bg-emerald-50 shadow-xs'

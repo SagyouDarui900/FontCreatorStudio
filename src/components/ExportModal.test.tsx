@@ -28,7 +28,18 @@ function makeGlyph(unicode: number, char: string): GlyphData {
     name: `uni${unicode.toString(16).toUpperCase().padStart(4, '0')}`,
     advanceWidth: 1000,
     lsb: 50,
-    contours: [],
+    contours: [
+      {
+        id: `box-${unicode}`,
+        closed: true,
+        nodes: [
+          { id: `n1-${unicode}`, x: 100, y: 150, type: 'corner' },
+          { id: `n2-${unicode}`, x: 700, y: 150, type: 'corner' },
+          { id: `n3-${unicode}`, x: 700, y: 750, type: 'corner' },
+          { id: `n4-${unicode}`, x: 100, y: 750, type: 'corner' },
+        ],
+      },
+    ],
   };
 }
 
@@ -127,6 +138,61 @@ describe('ExportModal validation is memoized (L1)', () => {
       h.render(oneGlyphProject, 'あいう', 28);
       expect(validateCalls.count).toBe(2);
       expect(h.container.textContent).not.toContain('作成されたグリフがまだありません');
+      expect(h.container.textContent).toContain('収録文字: 1文字');
+    } finally {
+      h.unmount();
+    }
+  });
+
+  it('switches to WOFF2 and Web Kit ZIP formats and filters subset counts', () => {
+    const multiGlyphProject = makeProject({
+      [0x0041]: makeGlyph(0x0041, 'A'),
+      [0x3042]: makeGlyph(0x3042, 'あ'),
+      [0x6f22]: makeGlyph(0x6f22, '漢'),
+    });
+    const h = mount(multiGlyphProject, 'あいう', 28);
+    try {
+      expect(h.container.textContent).toContain('3 / 3 字');
+
+      const findBtn = (label: string) =>
+        Array.from(h.container.querySelectorAll('button')).find((b) =>
+          b.textContent?.includes(label)
+        ) as HTMLButtonElement;
+
+      act(() => {
+        findBtn('.WOFF2 (Web)').click();
+      });
+      expect(h.container.textContent).toContain("format('woff2')");
+
+      act(() => {
+        findBtn('Web一式 (.ZIP)').click();
+      });
+      expect(h.container.textContent).toContain("url('./fonts/TestFont-Regular.woff2')");
+      expect(h.container.textContent).toContain('ZIP同梱フォールバック形式');
+
+      act(() => {
+        findBtn('かな・英数').click();
+      });
+      expect(h.container.textContent).toContain('2 / 3 字');
+      expect(h.container.textContent).toContain('収録文字: 2文字');
+
+      act(() => {
+        findBtn('指定文字').click();
+      });
+      const customTextarea = Array.from(h.container.querySelectorAll('textarea')).find((el) =>
+        el.placeholder.includes('書き出す文字')
+      ) as HTMLTextAreaElement;
+      expect(customTextarea).toBeTruthy();
+
+      act(() => {
+        const setter = Object.getOwnPropertyDescriptor(
+          window.HTMLTextAreaElement.prototype,
+          'value'
+        )?.set;
+        setter?.call(customTextarea, '漢');
+        customTextarea.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(h.container.textContent).toContain('1 / 3 字');
       expect(h.container.textContent).toContain('収録文字: 1文字');
     } finally {
       h.unmount();

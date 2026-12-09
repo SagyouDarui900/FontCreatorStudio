@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Paintbrush,
@@ -6,15 +6,19 @@ import {
   X,
   Plus,
   Grid,
+  Sparkles,
+  Check,
 } from 'lucide-react';
 import {
   ToolMode,
   BrushStyle,
   UserPenPreset,
+  GlyphData,
 } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
 import { PEN_PRESETS } from '../../utils/path';
 import { getBrushMenuDisplayWidth } from '../../utils/presetData';
+import { analyzeProjectWritingStyle, ExtractedFontStyleProfile } from '../../utils/font/styleProfiler';
 import { PEN_ICONS, PRESSURE_MODES, isCustomPenPreset } from './toolbarConstants';
 
 export interface DesktopBrushMenuPopoverProps {
@@ -37,6 +41,9 @@ export interface DesktopBrushMenuPopoverProps {
   onApplyPreset?: (preset: UserPenPreset) => void;
   onOpenPenPresetsModal?: () => void;
   onOpenPixelStudio?: () => void;
+  projectGlyphs?: Record<number, GlyphData>;
+  unitsPerEm?: number;
+  onApplyExtractedStyle?: (profile: ExtractedFontStyleProfile) => void;
   themeClasses: ThemeClasses;
   isLight: boolean;
   popoverRef?: React.RefObject<HTMLDivElement | null>;
@@ -61,10 +68,14 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
   onApplyPreset,
   onOpenPenPresetsModal,
   onOpenPixelStudio,
+  projectGlyphs,
+  unitsPerEm = 1000,
+  onApplyExtractedStyle,
   themeClasses,
   isLight,
   popoverRef,
 }) => {
+  const [extractedProfile, setExtractedProfile] = useState<ExtractedFontStyleProfile | null>(null);
   if (!isOpen || typeof document === 'undefined') return null;
 
   const isCustomPen = Boolean(
@@ -257,6 +268,44 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
           <Plus className="w-3.5 h-3.5" />
           <span>カスタムブラシを作成・編集</span>
         </button>
+      )}
+
+      {/* Project Style Profiler Trigger */}
+      {projectGlyphs && (
+        <div className="mt-2 pt-2 border-t border-stone-200 dark:border-[#223025] px-1 space-y-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              const profile = analyzeProjectWritingStyle(projectGlyphs, unitsPerEm);
+              setExtractedProfile(profile);
+            }}
+            className={`w-full py-1.5 px-2 rounded-lg text-[11px] font-bold border flex items-center justify-center gap-1.5 cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+          >
+            <Sparkles className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
+            <span>作字済みから標準スタイルを抽出</span>
+          </button>
+          {extractedProfile && (
+            <div className={`p-2 rounded-lg border text-[10.5px] space-y-1 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+              <div className="font-mono tabular-nums">
+                線幅 約{extractedProfile.avgStrokeWidthPx}px · 全体字面 {extractedProfile.overallFaceRatioPct}%
+                {extractedProfile.kanaFaceRatioPct !== null ? ` · かな ${extractedProfile.kanaFaceRatioPct}%` : ''}
+              </div>
+              {onApplyExtractedStyle && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onApplyExtractedStyle(extractedProfile);
+                    onClose();
+                  }}
+                  className={`w-full py-1 px-2 rounded-md text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer ${themeClasses.accentBtn}`}
+                >
+                  <Check className="w-3 h-3 shrink-0" />
+                  <span>ペン太さ・ガイド枠に反映</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       )}
 
       {/* Apple Pencil & Stylus Pressure Sensitivity Settings */}

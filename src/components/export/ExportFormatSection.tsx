@@ -1,14 +1,23 @@
 import React from 'react';
 import { Check } from 'lucide-react';
 import { getThemeClasses, ThemeClasses } from '../../utils/theme';
+import { ExportOutputFormat, FontSubsetMode } from '../../utils/font';
 import { ModalSection } from '../modals/ModalSection';
 import { SliderRow } from '../modals/SliderRow';
 
 export interface ExportFormatSectionProps {
   isLight: boolean;
   themeClasses?: ThemeClasses;
-  format: 'otf' | 'ttf';
-  setFormat: (format: 'otf' | 'ttf') => void;
+  format: ExportOutputFormat;
+  setFormat: (format: ExportOutputFormat) => void;
+  subsetMode: FontSubsetMode;
+  setSubsetMode: (mode: FontSubsetMode) => void;
+  subsetCustomText: string;
+  setSubsetCustomText: (text: string) => void;
+  totalGlyphCount: number;
+  subsetGlyphCount: number;
+  webKitFallbackFormat?: 'otf' | 'ttf';
+  setWebKitFallbackFormat?: (fallback: 'otf' | 'ttf') => void;
   sizePreset: 'raw' | 'standard_jp' | 'custom';
   setSizePreset: (preset: 'raw' | 'standard_jp' | 'custom') => void;
   customScale: number;
@@ -25,6 +34,14 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
   themeClasses: propThemeClasses,
   format,
   setFormat,
+  subsetMode,
+  setSubsetMode,
+  subsetCustomText,
+  setSubsetCustomText,
+  totalGlyphCount,
+  subsetGlyphCount,
+  webKitFallbackFormat = 'ttf',
+  setWebKitFallbackFormat,
   sizePreset,
   setSizePreset,
   customScale,
@@ -39,6 +56,15 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
   const selectedOption = `${themeClasses.accentBorder} ${themeClasses.accentBadge} font-bold`;
   const unselectedOption = `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`;
 
+  const formatBadgeText =
+    format === 'ttf'
+      ? '2次ベジェ (glyf) の TrueType 形式で出力します'
+      : format === 'woff2'
+        ? 'WOFF2 高圧縮Webフォント形式で出力します'
+        : format === 'web_kit_zip'
+          ? 'WOFF2 + フォールバック + CSS + 確認HTMLを同梱します'
+          : 'CFF アウトラインの OpenType 形式で出力します';
+
   return (
     <div className="space-y-3">
       <ModalSection
@@ -46,9 +72,7 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
         themeClasses={themeClasses}
         badge={
           <span className={`text-[11px] font-normal ${themeClasses.textMuted}`}>
-            {format === 'ttf'
-              ? '2次ベジェ (glyf) の TrueType 形式で出力します'
-              : 'CFF アウトラインの OpenType 形式で出力します'}
+            {formatBadgeText}
           </span>
         }
       >
@@ -84,6 +108,112 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
               Windows・Office・汎用アプリ向け
             </p>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setFormat('woff2')}
+            className={`p-2.5 rounded-xl border text-left min-h-[48px] w-full cursor-pointer ${
+              format === 'woff2' ? selectedOption : unselectedOption
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="font-bold text-xs sm:text-sm whitespace-nowrap">.WOFF2 (Web)</span>
+              {format === 'woff2' && <Check className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />}
+            </div>
+            <p className="mt-0.5 text-[10.5px] sm:text-[11px] opacity-75 leading-snug jp-wrap">
+              Webサイト高速配信向け圧縮形式
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFormat('web_kit_zip')}
+            className={`p-2.5 rounded-xl border text-left min-h-[48px] w-full cursor-pointer ${
+              format === 'web_kit_zip' ? selectedOption : unselectedOption
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="font-bold text-xs sm:text-sm whitespace-nowrap">Web一式 (.ZIP)</span>
+              {format === 'web_kit_zip' && <Check className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />}
+            </div>
+            <p className="mt-0.5 text-[10.5px] sm:text-[11px] opacity-75 leading-snug jp-wrap">
+              WOFF2＋CSS＋demo.html同梱
+            </p>
+          </button>
+        </div>
+
+        {format === 'web_kit_zip' && setWebKitFallbackFormat && (
+          <div className={`mt-2 pt-2 border-t flex items-center justify-between gap-2 ${themeClasses.border}`}>
+            <span className={`text-[11px] font-medium ${themeClasses.textMuted}`}>
+              ZIP同梱フォールバック形式
+            </span>
+            <div className="flex items-center gap-1.5">
+              {(['ttf', 'otf'] as const).map((fb) => (
+                <button
+                  key={fb}
+                  type="button"
+                  onClick={() => setWebKitFallbackFormat(fb)}
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold uppercase whitespace-nowrap shrink-0 cursor-pointer ${
+                    webKitFallbackFormat === fb ? selectedOption : unselectedOption
+                  }`}
+                >
+                  .{fb}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </ModalSection>
+
+      {/* Subsetting */}
+      <ModalSection
+        title="収録文字範囲（サブセット化）"
+        themeClasses={themeClasses}
+        badge={
+          <span className={`text-[11px] font-mono tabular-nums font-bold shrink-0 ${themeClasses.accentText}`}>
+            {subsetGlyphCount} / {totalGlyphCount} 字
+          </span>
+        }
+      >
+        <div className="space-y-2">
+          <div className="grid grid-cols-3 gap-1.5">
+            {(
+              [
+                { id: 'all', title: '全文字', desc: 'プロジェクト全体' },
+                { id: 'kana_alnum', title: 'かな・英数', desc: '軽量Web配信向け' },
+                { id: 'custom_text', title: '指定文字', desc: '使用文字だけ抽出' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setSubsetMode(opt.id)}
+                className={`py-2 px-1.5 min-h-[44px] rounded-lg border text-center min-w-0 flex flex-col items-center justify-center cursor-pointer ${
+                  subsetMode === opt.id ? selectedOption : unselectedOption
+                }`}
+              >
+                <span className="text-[11px] sm:text-xs font-bold whitespace-nowrap">{opt.title}</span>
+                <span className="text-[9.5px] opacity-75 font-normal mt-0.5 truncate max-w-full">
+                  {opt.desc}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {subsetMode === 'custom_text' && (
+            <div className="space-y-1">
+              <textarea
+                value={subsetCustomText}
+                onChange={(e) => setSubsetCustomText(e.target.value)}
+                rows={2}
+                placeholder="書き出す文字を直接入力（例: ロゴ見出し専用タイトル 2026）"
+                className={`w-full px-2.5 py-1.5 text-base sm:text-xs rounded-lg border resize-y ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+              />
+              <p className={`text-[10.5px] leading-snug ${themeClasses.textMuted}`}>
+                入力テキストに含まれる文字と連動異体字のみを収録し、ファイル容量を大幅に削減します。
+              </p>
+            </div>
+          )}
         </div>
       </ModalSection>
 
@@ -201,3 +331,4 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
 });
 
 ExportFormatSection.displayName = 'ExportFormatSection';
+

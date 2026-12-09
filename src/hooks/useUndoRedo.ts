@@ -8,6 +8,7 @@ import {
   PixelGlyphData,
   parseIvsVariantKey,
 } from '../types';
+import { areComponentRefsEqual, cloneComponentRef } from '../utils/componentRefs';
 
 const EPSILON = 1e-4;
 
@@ -79,6 +80,7 @@ export const areGlyphsEqual = (a: GlyphData, b: GlyphData): boolean => {
   if (!areContoursEqual(a.contours, b.contours)) return false;
   if (!areContoursEqual(a.vectorContoursBackup || [], b.vectorContoursBackup || [])) return false;
   if (!arePixelDataEqual(a.pixelData, b.pixelData)) return false;
+  if (!areComponentRefsEqual(a.componentRefs, b.componentRefs)) return false;
   return true;
 };
 
@@ -108,6 +110,7 @@ export const cloneGlyph = (g: GlyphData): GlyphData => ({
         data: [...g.pixelData.data],
       }
     : undefined,
+  componentRefs: g.componentRefs ? g.componentRefs.map(cloneComponentRef) : undefined,
 });
 
 interface UseUndoRedoOptions {

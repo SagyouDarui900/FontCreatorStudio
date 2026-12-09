@@ -1,11 +1,14 @@
 import React from 'react';
-import { Combine } from 'lucide-react';
+import { Combine, Link2 } from 'lucide-react';
 import { RadicalPlacement } from '../../types';
 
 interface PlacementSelectorProps {
   placement: RadicalPlacement;
   setPlacement: (p: RadicalPlacement) => void;
   isLight: boolean;
+  linkAsComponent?: boolean;
+  onChangeLinkAsComponent?: (linked: boolean) => void;
+  canLinkCurrentTab?: boolean;
 }
 
 const PLACEMENT_ITEMS: { id: RadicalPlacement; label: string; sub: string }[] = [
@@ -25,6 +28,9 @@ export const PlacementSelector: React.FC<PlacementSelectorProps> = ({
   placement,
   setPlacement,
   isLight,
+  linkAsComponent = false,
+  onChangeLinkAsComponent,
+  canLinkCurrentTab = false,
 }) => {
   return (
     <div
@@ -73,6 +79,35 @@ export const PlacementSelector: React.FC<PlacementSelectorProps> = ({
           );
         })}
       </div>
+
+      {onChangeLinkAsComponent && (
+        <label
+          className={`mt-1 flex items-center justify-between gap-2 px-2 py-1 rounded border text-[10px] cursor-pointer transition-colors ${
+            linkAsComponent
+              ? isLight
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-semibold'
+                : 'bg-[#14251b] border-emerald-700 text-emerald-200 font-semibold'
+              : isLight
+                ? 'bg-stone-50 border-stone-200 text-stone-600'
+                : 'bg-[#18231c] border-[#25362b] text-stone-300'
+          }`}
+          title="マイパーツまたは既存文字からの挿入時、親の変更に追従する部品参照としてリンク配置します"
+        >
+          <span className="flex items-center gap-1 min-w-0">
+            <Link2 className={`w-3 h-3 shrink-0 ${linkAsComponent ? 'text-emerald-600' : 'text-stone-400'}`} />
+            <span className="truncate">リンクとして配置</span>
+            {!canLinkCurrentTab && linkAsComponent && (
+              <span className="text-[9px] text-stone-400 shrink-0">（文字合成・マイパーツで有効）</span>
+            )}
+          </span>
+          <input
+            type="checkbox"
+            checked={linkAsComponent}
+            onChange={(e) => onChangeLinkAsComponent(e.target.checked)}
+            className="w-3.5 h-3.5 accent-emerald-600 rounded cursor-pointer shrink-0"
+          />
+        </label>
+      )}
     </div>
   );
 };

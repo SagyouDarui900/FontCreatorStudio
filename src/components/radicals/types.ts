@@ -1,4 +1,4 @@
-import { PathContour, GlyphData } from '../../types';
+import { PathContour, GlyphData, RadicalLinkSource } from '../../types';
 import { ThemeMode } from '../../utils/theme';
 
 export const CUSTOM_PARTS_STORAGE_KEY = 'font_editor_custom_parts_v1';
@@ -9,7 +9,7 @@ export type RadicalsDensity = 'large' | 'medium' | 'compact';
 export interface RadicalsDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  onInsertRadical: (contours: PathContour[]) => void;
+  onInsertRadical: (contours: PathContour[], linkSource?: RadicalLinkSource) => void;
   onBatchInsertRadical?: (contours: PathContour[], targetChars: string[]) => void;
   currentContours: PathContour[];
   selectedChar: string;

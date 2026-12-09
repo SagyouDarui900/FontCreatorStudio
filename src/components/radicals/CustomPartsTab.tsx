@@ -48,7 +48,12 @@ interface CustomPartsTabProps {
     defaultName: string,
     options?: { overwriteExisting?: boolean; category?: PartCategory }
   ) => void;
-  handleInsertWithPlacement: (contours: PathContour[], name?: string, category?: string) => void;
+  handleInsertWithPlacement: (
+    contours: PathContour[],
+    name?: string,
+    category?: string,
+    linkMeta?: { sourceType: 'customPart' | 'glyph'; sourceId: string }
+  ) => void;
   onBatchInsertCustomPart?: (part: CustomPart) => void;
   showNotice: (msg: string) => void;
 }
@@ -418,7 +423,10 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = ({
                 key={part.id}
                 onClick={() => {
                   if (hasContours) {
-                    handleInsertWithPlacement(part.contours, part.name, part.category);
+                    handleInsertWithPlacement(part.contours, part.name, part.category, {
+                      sourceType: 'customPart',
+                      sourceId: part.id,
+                    });
                   } else {
                     showNotice(`「${part.name}」には輪郭が未登録です。「割当」を押してください`);
                   }

@@ -7,6 +7,7 @@ import {
   makeUniquePresetName,
   clampBrushWidth,
   DEFAULT_PEN_PRESETS,
+  DEFAULT_BRUSH_CONFIGS,
   getBrushMenuDisplayWidth,
   saveStickyBrushConfig,
   getStyleDefaultLineGap,
@@ -44,7 +45,7 @@ function makePreset(id: string, name: string, brushWidth = 38): UserPenPreset {
     autoSmoothBrush: true,
     smoothStrength: 'standard',
     smoothPreserveCorners: true,
-    autoUnionBrush: true,
+    autoUnionBrush: false,
   };
 }
 
@@ -268,6 +269,12 @@ describe('presetData - pen preset validation and storage', () => {
       const penInfo = PEN_PRESETS.find((p) => p.id === style);
       expect(penInfo).toBeDefined();
       expect(preset!.brushWidth).toBe(penInfo!.defaultWidth);
+    }
+    for (const preset of DEFAULT_PEN_PRESETS) {
+      expect(preset.autoUnionBrush).toBe(false);
+    }
+    for (const config of Object.values(DEFAULT_BRUSH_CONFIGS)) {
+      expect(config.autoUnionBrush).toBe(false);
     }
   });
 });

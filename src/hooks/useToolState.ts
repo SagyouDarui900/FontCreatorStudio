@@ -113,7 +113,7 @@ export function useToolState() {
     const saved = loadStickyBrushConfigs();
     return getBooleanStorageItem(
       STORAGE_KEYS.AUTO_UNION_BRUSH,
-      saved[initialStyle]?.autoUnionBrush ?? true
+      saved[initialStyle]?.autoUnionBrush ?? false
     );
   });
 
@@ -224,7 +224,7 @@ export function useToolState() {
       setAutoSmoothBrush(true);
       setSmoothStrength('standard');
       setSmoothPreserveCorners(true);
-      setAutoUnionBrush(true);
+      setAutoUnionBrush(false);
       setPenPresets(loadUserPenPresets());
       setActivePenPreset(DEFAULT_PEN_PRESETS[0]);
     };

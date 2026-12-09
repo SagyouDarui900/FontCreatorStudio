@@ -525,7 +525,7 @@ describe('M1: radical studio shares the main canvas brush settings', () => {
       expect(api.brushStyle).toBe('brush');
       expect(api.brushWidth).toBe(36);
       expect(api.pressureSensitivity).toBe('normal');
-      expect(api.isAutoUnionMode).toBe(true);
+      expect(api.isAutoUnionMode).toBe(false);
 
       act(() => {
         api.setBrushStyle('sumi');

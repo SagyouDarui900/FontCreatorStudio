@@ -186,7 +186,7 @@ export function useCanvasLocalPrefs({
 
   // 合体 (Auto Union)
   const [internalAutoUnionBrush, setInternalAutoUnionBrush] = useState<boolean>(() => {
-    return getBooleanStorageItem(STORAGE_KEYS.AUTO_UNION_BRUSH, true);
+    return getBooleanStorageItem(STORAGE_KEYS.AUTO_UNION_BRUSH, false);
   });
   const autoUnionBrush = propAutoUnionBrush !== undefined ? propAutoUnionBrush : internalAutoUnionBrush;
   const setAutoUnionBrush = useCallback((value: boolean | ((prev: boolean) => boolean)) => {
@@ -257,12 +257,12 @@ export function useCanvasLocalPrefs({
     setInternalAutoSmoothBrush(true);
     setInternalSmoothStrength('standard');
     setInternalSmoothPreserveCorners(true);
-    setInternalAutoUnionBrush(true);
+    setInternalAutoUnionBrush(false);
     setAutoResolveBrushOverlap(true);
     onChangeAutoSmoothBrush?.(true);
     onChangeSmoothStrength?.('standard');
     onChangeSmoothPreserveCorners?.(true);
-    onChangeAutoUnionBrush?.(true);
+    onChangeAutoUnionBrush?.(false);
   }, [onChangeAutoSmoothBrush, onChangeSmoothStrength, onChangeSmoothPreserveCorners, onChangeAutoUnionBrush]);
 
   // Bottom Floating Bar Compact/Expand State (desktop)

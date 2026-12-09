@@ -1,7 +1,8 @@
-import { PathContour, GlyphData, PixelFontProjectSettings } from '../types';
+import { PathContour, GlyphData, GlyphComponentRef, PixelFontProjectSettings } from '../types';
 import { generateId } from './path/id';
 import { getContoursBoundingBox, normalizeGlyphContoursWinding } from './path/bounds';
 import { isGlyphCompleted, resolveSourceContours, computeLsbFromContours } from './glyphCompletion';
+import { buildGlyphComponentRef } from './componentRefs';
 
 export { resolveSourceContours };
 
@@ -493,10 +494,13 @@ function withoutAuxData(existing: GlyphData | undefined): Omit<GlyphData, 'pixel
   return rest as Omit<GlyphData, 'pixelData' | 'vectorContoursBackup'>;
 }
 
-/**
- * 親文字の輪郭と濁点・半濁点を合成
- */
-export function synthesizeDakutenContours(
+interface SynthesizedDakutenResult {
+  combined: PathContour[];
+  accentContours: PathContour[];
+  usedStandalone: boolean;
+}
+
+export function synthesizeDakutenContoursWithAccent(
   baseContours: PathContour[],
   isHandakuten: boolean,
   options?: {
@@ -506,31 +510,20 @@ export function synthesizeDakutenContours(
     dakuStyle?: DakutenStyle;
     handakuStyle?: HandakutenStyle;
     unitsPerEm?: number;
-    /** プロジェクト内の standalone 濁点・半濁点グリフ（U+309B / U+309C）の輪郭。ある場合は手続き生成の代わりに使う。 */
     standaloneAccentContours?: PathContour[];
   }
-): PathContour[] {
-  // 空の親文字輪郭には濁点だけを付けない。呼び出し元はすべて空の場合を
-  // 事前に防いでいる（batchSynthesizeDakuten、プレビュー、
-  // handleGenerateDakutenTarget）が、関数単体でも誤用を防ぐ。
-  if (!baseContours || baseContours.length === 0) return [];
+): SynthesizedDakutenResult {
+  if (!baseContours || baseContours.length === 0) {
+    return { combined: [], accentContours: [], usedStandalone: false };
+  }
   const ox = options?.offsetX ?? 0;
   const oy = options?.offsetY ?? 0;
   const scale = options?.scale ?? 1;
   const unitsPerEm = options?.unitsPerEm && options.unitsPerEm > 0 ? options.unitsPerEm : 1000;
 
-  // 親文字と濁点・半濁点をそれぞれ単独で正規化してから結合する。
-  // 全体をまとめて正規化すると、親文字の輪郭が半濁点の中心を囲む場合に
-  // 半濁点の外側円・内側円の巻き方向が反転し、リングが円盤になる。
-  // 単独で正規化すれば、親文字に囲まれても濁点・半濁点の巻き方向は
-  // 保たれ、nonzero 塗りでは囲まれた内側の穴が親文字で塗られる
-  // （親文字と濁点の和集合として正しい描画になる）。
   const normalizedBase = normalizeGlyphContoursWinding(cloneContours(baseContours));
   const baseBbox = getContoursBoundingBox(normalizedBase);
 
-  // オフセットは親文字から決めた配置位置に対する調整として、配置の
-  // 後に適用する。生成時に加えると配置の計算で打ち消されてしまうため、
-  // ここではオフセット 0 で生成する。
   const scaleContoursAroundCenter = (contours: PathContour[], s: number): PathContour[] => {
     if (Math.abs(s - 1) <= 0.001 || contours.length === 0) return contours;
     const bbox = getContoursBoundingBox(contours);
@@ -555,8 +548,9 @@ export function synthesizeDakutenContours(
 
   const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
   const standalone = options?.standaloneAccentContours;
+  const usedStandalone = Boolean(standalone && standalone.length > 0);
   const accent =
-    standalone && standalone.length > 0
+    usedStandalone && standalone
       ? scaleContoursAroundCenter(normalizeGlyphContoursWinding(cloneContours(standalone)), safeScale)
       : isHandakuten
         ? createHandakutenContours(0, 0, options?.handakuStyle ?? 'standard', safeScale, unitsPerEm)
@@ -569,7 +563,31 @@ export function synthesizeDakutenContours(
     unitsPerEm
   );
 
-  return [...normalizedBase, ...offsetAccent];
+  return {
+    combined: [...normalizedBase, ...offsetAccent],
+    accentContours: offsetAccent,
+    usedStandalone,
+  };
+}
+
+/**
+ * 親文字の輪郭と濁点・半濁点を合成
+ */
+export function synthesizeDakutenContours(
+  baseContours: PathContour[],
+  isHandakuten: boolean,
+  options?: {
+    offsetX?: number;
+    offsetY?: number;
+    scale?: number;
+    dakuStyle?: DakutenStyle;
+    handakuStyle?: HandakutenStyle;
+    unitsPerEm?: number;
+    /** プロジェクト内の standalone 濁点・半濁点グリフ（U+309B / U+309C）の輪郭。ある場合は手続き生成の代わりに使う。 */
+    standaloneAccentContours?: PathContour[];
+  }
+): PathContour[] {
+  return synthesizeDakutenContoursWithAccent(baseContours, isHandakuten, options).combined;
 }
 
 /**
@@ -590,19 +608,24 @@ export function batchSynthesizeDakuten(
     descender?: number;
     /** M16: project pixel-font settings; see kanaHelper. */
     pixelFontSettings?: PixelFontProjectSettings;
+    /** When true and standalone U+309B/U+309C exists, record GlyphComponentRef on target glyphs. */
+    linkComponentRef?: boolean;
   }
 ): {
   updatedGlyphs: Record<number, GlyphData>;
   generatedCount: number;
+  linkedCount: number;
   details: { sourceChar: string; targetChar: string; isHandakuten: boolean }[];
 } {
   const updatedGlyphs = { ...glyphs };
   let generatedCount = 0;
+  let linkedCount = 0;
   const details: { sourceChar: string; targetChar: string; isHandakuten: boolean }[] = [];
 
   const overwrite = options?.overwriteExisting ?? false;
   const scope = options?.scope ?? 'all';
   const upm = options?.unitsPerEm && options.unitsPerEm > 0 ? options.unitsPerEm : 1000;
+  const linkComponentRef = Boolean(options?.linkComponentRef);
 
   // standalone の濁点・半濁点グリフ（U+309B / U+309C）。輪郭または pixelData がある
   // 場合はその解決済み輪郭を濁点・半濁点の形状として使う。ない場合は手続き生成を使う。
@@ -642,12 +665,17 @@ export function batchSynthesizeDakuten(
     const existing = glyphs[targetCode];
     if (existing?.locked) return;
     if (isGlyphCompleted(existing) && !overwrite) return;
-    const combined = synthesizeDakutenContours(sourceContours, isHandakuten, {
-      ...options,
-      standaloneAccentContours: isHandakuten
-        ? standaloneHandakutenContours
-        : standaloneDakutenContours,
-    });
+    const accentSourceContours = isHandakuten
+      ? standaloneHandakutenContours
+      : standaloneDakutenContours;
+    const { combined, accentContours, usedStandalone } = synthesizeDakutenContoursWithAccent(
+      sourceContours,
+      isHandakuten,
+      {
+        ...options,
+        standaloneAccentContours: accentSourceContours,
+      }
+    );
     // 合成後の輪郭の bounding box から lsb を再計算する（負のオーバーハングも保持）。
     const combinedBbox = getContoursBoundingBox(combined);
     const lsb = computeLsbFromContours(combined, 0);
@@ -657,6 +685,26 @@ export function batchSynthesizeDakuten(
     const rightMargin = Math.max(0, Math.min(Math.max(0, lsb), Math.round(upm * 0.05)));
     const minRequiredAdvance = Math.round(combinedBbox.maxX + rightMargin);
     const advanceWidth = Math.max(baseAdvance, minRequiredAdvance);
+
+    const accentSourceId = String(isHandakuten ? 0x309c : 0x309b);
+    let nextComponentRefs: GlyphComponentRef[] | undefined;
+    if (linkComponentRef && usedStandalone && accentSourceContours && accentContours.length > 0) {
+      const ref = buildGlyphComponentRef(
+        'glyph',
+        accentSourceId,
+        accentSourceContours,
+        accentContours
+      );
+      const preserved = (existing?.componentRefs || []).filter(
+        (r) => !(r.sourceType === 'glyph' && r.sourceId === accentSourceId)
+      );
+      nextComponentRefs = [...preserved, ref];
+      linkedCount++;
+    } else if (existing?.componentRefs) {
+      // Replacing contours breaks old contourIds on manual overwrite without link mode
+      nextComponentRefs = undefined;
+    }
+
     updatedGlyphs[targetCode] = {
       ...withoutAuxData(existing),
       unicode: targetCode,
@@ -665,8 +713,12 @@ export function batchSynthesizeDakuten(
       advanceWidth,
       lsb,
       contours: combined,
+      ...(nextComponentRefs ? { componentRefs: nextComponentRefs } : {}),
       modified: true,
     };
+    if (!nextComponentRefs && 'componentRefs' in updatedGlyphs[targetCode]) {
+      delete updatedGlyphs[targetCode].componentRefs;
+    }
     generatedCount++;
     details.push({ sourceChar, targetChar, isHandakuten });
   };
@@ -717,5 +769,5 @@ export function batchSynthesizeDakuten(
     }
   }
 
-  return { updatedGlyphs, generatedCount, details };
+  return { updatedGlyphs, generatedCount, linkedCount, details };
 }

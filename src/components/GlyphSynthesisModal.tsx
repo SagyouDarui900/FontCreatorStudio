@@ -4,7 +4,9 @@ import { getThemeClasses, isLightTheme } from '../utils/theme';
 import {
   DakutenSynthesisPanel,
   GlyphSynthesisModalProps,
+  MissingRelatedWizardPanel,
   SmallKanaSynthesisPanel,
+  SynthesisTab,
   useGlyphSynthesisState,
 } from './glyphSynthesis';
 import { ModalFooter } from './modals/ModalFooter';
@@ -53,7 +55,24 @@ export const GlyphSynthesisModal: React.FC<GlyphSynthesisModalProps> = ({
   if (!isOpen) return null;
 
   const isDakutenTab = state.activeTab === 'dakuten';
-  const targetCount = isDakutenTab ? state.dakutenTargetCount : state.smallKanaTargetCount;
+  const isMissingWizardTab = state.activeTab === 'missingWizard';
+  const targetCount = isDakutenTab
+    ? state.dakutenTargetCount
+    : isMissingWizardTab
+      ? state.selectedFilteredMissingCandidates.length
+      : state.smallKanaTargetCount;
+
+  const primaryLabel = isDakutenTab
+    ? `濁音・半濁点を一括合成 (${state.dakutenTargetCount}字)`
+    : isMissingWizardTab
+      ? `選択した未作字を一括生成 (${state.selectedFilteredMissingCandidates.length}字)`
+      : `小書き文字を一括生成 (${state.smallKanaTargetCount}字)`;
+
+  const handlePrimary = isDakutenTab
+    ? state.handleExecuteDakutenBatch
+    : isMissingWizardTab
+      ? state.handleExecuteMissingRelatedBatch
+      : state.handleExecuteSmallKanaBatch;
 
   return (
     <ModalShell
@@ -68,15 +87,9 @@ export const GlyphSynthesisModal: React.FC<GlyphSynthesisModalProps> = ({
       ariaLabel="かな自動合成"
       footer={
         <ModalFooter
-          primaryLabel={
-            isDakutenTab
-              ? `濁音・半濁点を一括合成 (${state.dakutenTargetCount}字)`
-              : `小書き文字を一括生成 (${state.smallKanaTargetCount}字)`
-          }
+          primaryLabel={primaryLabel}
           primaryIcon={<Wand2 className="w-4 h-4 shrink-0" />}
-          onPrimary={
-            isDakutenTab ? state.handleExecuteDakutenBatch : state.handleExecuteSmallKanaBatch
-          }
+          onPrimary={handlePrimary}
           primaryDisabled={targetCount === 0 || state.isExecuting}
           onCancel={onClose}
           theme={theme}
@@ -98,9 +111,15 @@ export const GlyphSynthesisModal: React.FC<GlyphSynthesisModalProps> = ({
               label: '小書き文字合成 (っ・ゃ・ゅ・ょ・ぁ等)',
               shortLabel: '小書き合成',
             },
+            {
+              id: 'missingWizard',
+              label: '未作字の関連文字ウィザード',
+              shortLabel: '未作字ウィザード',
+              count: state.missingCandidatesCount,
+            },
           ]}
           activeId={state.activeTab}
-          onChange={(id) => state.setActiveTab(id as 'dakuten' | 'smallKana')}
+          onChange={(id) => state.setActiveTab(id as SynthesisTab)}
           theme={theme}
           themeClasses={themeClasses}
           ariaLabel="合成の種類"
@@ -117,6 +136,8 @@ export const GlyphSynthesisModal: React.FC<GlyphSynthesisModalProps> = ({
           onChangeDakuScope={state.setDakuScope}
           dakuOverwrite={state.dakuOverwrite}
           onChangeDakuOverwrite={state.setDakuOverwrite}
+          dakuLinkComponentRef={state.dakuLinkComponentRef}
+          onChangeDakuLinkComponentRef={state.setDakuLinkComponentRef}
           dakuStyle={state.dakuStyle}
           onChangeDakuStyle={state.setDakuStyle}
           handakuStyle={state.handakuStyle}
@@ -138,6 +159,25 @@ export const GlyphSynthesisModal: React.FC<GlyphSynthesisModalProps> = ({
           overwriteCount={state.dakutenOverwriteCount}
           lockedCount={state.dakutenLockedCount}
           standaloneAccentState={state.standaloneAccentState}
+        />
+      ) : isMissingWizardTab ? (
+        <MissingRelatedWizardPanel
+          project={project}
+          isLight={isLight}
+          themeClasses={themeClasses}
+          unitsPerEm={state.unitsPerEm}
+          lockedSkippedCount={state.missingLockedSkippedCount}
+          totalMissingCount={state.missingCandidatesCount}
+          filteredCandidates={state.filteredMissingCandidates}
+          selectedIds={state.selectedMissingIds}
+          kindFilter={state.missingKindFilter}
+          onChangeKindFilter={state.setMissingKindFilter}
+          scopeFilter={state.missingScopeFilter}
+          onChangeScopeFilter={state.setMissingScopeFilter}
+          onToggleCandidate={state.handleToggleMissingCandidate}
+          onSelectAllFiltered={state.handleSelectAllFilteredMissing}
+          onClearAllFiltered={state.handleClearAllFilteredMissing}
+          synthesisOptions={state.missingWizardSynthesisOptions}
         />
       ) : (
         <SmallKanaSynthesisPanel

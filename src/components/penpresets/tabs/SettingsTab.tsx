@@ -109,7 +109,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         />
         <ToggleControl
           label="自動合体 (交差した線の白抜き解消・自動融合)"
-          checked={workingPreset.autoUnionBrush ?? true}
+          checked={workingPreset.autoUnionBrush ?? false}
           onChange={(v) => setWorkingPreset((prev) => ({ ...prev, autoUnionBrush: v }))}
         />
       </div>

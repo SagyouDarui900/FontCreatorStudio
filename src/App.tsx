@@ -282,6 +282,7 @@ function AppMain({
     handleGenerateDakutenTarget,
     handleInsertRadical,
     handleBatchInsertRadical,
+    propagateComponentUpdates,
   } = useProjectContext();
 
   // Tool Modes, Brush and Pen Presets
@@ -327,7 +328,7 @@ function AppMain({
     setToolModeRef.current = setToolMode;
   }, [setToolMode, setToolModeRef]);
 
-  const { preferences } = useUserPreferences();
+  const { preferences, updatePreferences } = useUserPreferences();
 
   // 入力プロファイル切替: プロファイルの筆圧感度と手ブレ補正を App の
   // ブラシ設定 state に反映する。既存の変更ハンドラ経由のため、現在の
@@ -483,6 +484,38 @@ function AppMain({
     window.addEventListener('fcs_local_prefs_changed', handleGridSync);
     return () => window.removeEventListener('fcs_local_prefs_changed', handleGridSync);
   }, []);
+
+  const handleApplyExtractedStyle = useCallback(
+    (profile: {
+      recommendedBrushWidth: number;
+      recommendedKanaFrameRatio: number | null;
+      recommendedKanjiFrameRatio: number | null;
+      kanaFaceRatioPct: number | null;
+      kanjiFaceRatioPct: number | null;
+    }) => {
+      handleChangeBrushWidth(profile.recommendedBrushWidth);
+      const prefUpdates: Partial<{ kanaFrameRatio: number; kanjiFrameRatio: number }> = {};
+      if (profile.recommendedKanaFrameRatio !== null) {
+        prefUpdates.kanaFrameRatio = profile.recommendedKanaFrameRatio;
+      }
+      if (profile.recommendedKanjiFrameRatio !== null) {
+        prefUpdates.kanjiFrameRatio = profile.recommendedKanjiFrameRatio;
+      }
+      if (Object.keys(prefUpdates).length > 0) {
+        updatePreferences(prefUpdates);
+      }
+      setGridSettings((prev) => ({
+        ...prev,
+        ...(profile.recommendedKanaFrameRatio !== null ? { showKanaFrame: true } : {}),
+        ...(profile.recommendedKanjiFrameRatio !== null ? { showBodyFrame: true } : {}),
+      }));
+      const parts = [`ペン太さ: ${profile.recommendedBrushWidth}px`];
+      if (profile.kanaFaceRatioPct !== null) parts.push(`かな枠: ${Math.round((profile.recommendedKanaFrameRatio ?? 0.78) * 100)}%`);
+      if (profile.kanjiFaceRatioPct !== null) parts.push(`漢字枠: ${Math.round((profile.recommendedKanjiFrameRatio ?? 0.85) * 100)}%`);
+      showToast(`抽出スタイルを反映しました（${parts.join(' / ')}）`, 'success');
+    },
+    [handleChangeBrushWidth, setGridSettings, showToast, updatePreferences]
+  );
 
   // H1: custom guidelines are owned here, per project, and persisted to
   // localStorage under a per-project key (see customGuidelinesStore).
@@ -996,6 +1029,9 @@ function AppMain({
             onApplyPreset={handleApplyPenPreset}
             showSubToolbar={showSubToolbar}
             onToggleSubToolbar={handleToggleSubToolbar}
+            projectGlyphs={project.glyphs}
+            unitsPerEm={project.metadata?.unitsPerEm || 1000}
+            onApplyExtractedStyle={handleApplyExtractedStyle}
           />
 
           <div className="flex-1 min-h-0 h-full w-full relative overflow-hidden">
@@ -1105,8 +1141,8 @@ function AppMain({
         <RadicalsDrawer
           isOpen={showRadicals}
           onClose={handleCloseRadicalsDrawer}
-          onInsertRadical={(contours) => {
-            handleInsertRadical(contours);
+          onInsertRadical={(contours, linkSource) => {
+            handleInsertRadical(contours, linkSource);
             if (viewportWidth < 1024) handleCloseRadicalsDrawer();
           }}
           onBatchInsertRadical={handleBatchInsertRadical}
@@ -1161,6 +1197,37 @@ function AppMain({
               selectedNodeId={canvasSelection.nodeId}
               selectedHandleType={canvasSelection.handleType}
               isGlyphLocked={isGlyphLocked}
+              projectGlyphs={project.glyphs}
+              onApplyExtractedStyle={handleApplyExtractedStyle}
+              componentRefs={currentGlyph.componentRefs}
+              dependentComponentCount={(() => {
+                if (activeIvsKey) return 0;
+                const sid = String(selectedUnicode);
+                let count = 0;
+                for (const g of Object.values(project.glyphs || {})) {
+                  if (
+                    g &&
+                    g.unicode !== selectedUnicode &&
+                    g.componentRefs?.some((r) => r.sourceType === 'glyph' && r.sourceId === sid)
+                  ) {
+                    count++;
+                  }
+                }
+                for (const v of Object.values(project.ivsVariants || {})) {
+                  if (v?.glyph?.componentRefs?.some((r) => r.sourceType === 'glyph' && r.sourceId === sid)) {
+                    count++;
+                  }
+                }
+                return count;
+              })()}
+              onPropagateComponentUpdates={() => {
+                propagateComponentUpdates(
+                  'glyph',
+                  String(selectedUnicode),
+                  currentGlyph.contours || EMPTY_CONTOURS,
+                  selectedChar
+                );
+              }}
             />
           </div>
         )}

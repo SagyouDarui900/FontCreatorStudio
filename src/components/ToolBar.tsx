@@ -8,7 +8,9 @@ import {
   JapaneseGuidePattern,
   VerticalGuidePattern,
   ToolbarPosition,
+  GlyphData,
 } from '../types';
+import { ExtractedFontStyleProfile } from '../utils/font/styleProfiler';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
 import { PEN_PRESETS } from '../utils/path';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
@@ -61,6 +63,9 @@ export interface ToolBarProps {
   onPositionChange?: (position: ToolbarPosition) => void;
   showSubToolbar?: boolean;
   onToggleSubToolbar?: () => void;
+  projectGlyphs?: Record<number, GlyphData>;
+  unitsPerEm?: number;
+  onApplyExtractedStyle?: (profile: ExtractedFontStyleProfile) => void;
 }
 
 export const ToolBar: React.FC<ToolBarProps> = React.memo(({
@@ -90,6 +95,9 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
   onPositionChange,
   showSubToolbar = true,
   onToggleSubToolbar,
+  projectGlyphs,
+  unitsPerEm,
+  onApplyExtractedStyle,
 }) => {
   const { preferences } = useUserPreferences();
   const isLight = isLightTheme(theme);
@@ -486,6 +494,9 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
           onApplyPreset={onApplyPreset}
           onOpenPenPresetsModal={onOpenPenPresetsModal}
           onOpenPixelStudio={onOpenPixelStudio}
+          projectGlyphs={projectGlyphs}
+          unitsPerEm={unitsPerEm}
+          onApplyExtractedStyle={onApplyExtractedStyle}
           themeClasses={themeClasses}
           isLight={isLight}
           popoverRef={desktopBrushPopoverRef}

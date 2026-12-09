@@ -1,7 +1,17 @@
 import React, { useState, useCallback, useMemo } from 'react';
-import { FontProject, GlyphData, IvsGlyphVariant, PathContour, PixelGlyphData, ToolMode } from '../types';
+import {
+  FontProject,
+  GlyphComponentRef,
+  GlyphData,
+  IvsGlyphVariant,
+  PathContour,
+  PixelGlyphData,
+  RadicalLinkSource,
+  ToolMode,
+} from '../types';
 import { createSmallKanaContours, generateId, simplifyGlyphContours, contoursHaveFiniteCoordinates, getContoursBoundingBox } from '../utils/path';
 import { cloneContours, synthesizeDakutenContours } from '../utils/dakutenHelper';
+import { buildGlyphComponentRef } from '../utils/componentRefs';
 import { calculateOptimalSpacing, AutoSpacingPreset } from '../utils/metricsHelper';
 import { batchOptimizeProjectNodes } from '../utils/quality/nodeOptimizer';
 import { KANA_PAIRS } from '../data/unicodeTables';
@@ -57,7 +67,14 @@ interface UseGlyphActionsOptions {
   setUndoStack: React.Dispatch<React.SetStateAction<GlyphData[]>>;
   setToolMode: (mode: ToolMode) => void;
   onShowToast: (message: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
-  handleUpdateContours: (newContours: PathContour[], options?: { skipHistory?: boolean }) => void;
+  handleUpdateContours: (
+    newContours: PathContour[],
+    options?: {
+      skipHistory?: boolean;
+      preserveComponentRefs?: boolean;
+      componentRefs?: GlyphComponentRef[];
+    }
+  ) => void;
 }
 
 export function useGlyphActions({
@@ -810,9 +827,9 @@ export function useGlyphActions({
     [currentGlyph.locked, project.glyphs, commitHistory, handleUpdateContours, onShowToast]
   );
 
-  // Insert Radical Contours
+  // Insert Radical Contours (with optional component reference linking)
   const handleInsertRadical = useCallback(
-    (radicalContours: PathContour[]) => {
+    (radicalContours: PathContour[], linkSource?: RadicalLinkSource) => {
       if (currentGlyphRef.current?.locked || currentGlyph.locked) {
         onShowToast('この文字は編集ロックされています', 'warning');
         return;
@@ -838,16 +855,54 @@ export function useGlyphActions({
         })),
       }));
       const insertedIds = uniqueRadicals.map((c) => c.id);
-      handleUpdateContours([...base, ...uniqueRadicals], { skipHistory: true });
+
+      let nextComponentRefs: GlyphComponentRef[] | undefined;
+      const isSelfGlyphLink =
+        linkSource?.sourceType === 'glyph' &&
+        !activeIvsKey &&
+        String(currentGlyphRef.current?.unicode ?? selectedUnicode) === linkSource.sourceId;
+
+      if (linkSource && !isSelfGlyphLink && linkSource.sourceContours.length > 0) {
+        const ref = buildGlyphComponentRef(
+          linkSource.sourceType,
+          linkSource.sourceId,
+          linkSource.sourceContours,
+          uniqueRadicals
+        );
+        const prevRefs = currentGlyphRef.current?.componentRefs || [];
+        nextComponentRefs = [...prevRefs, ref];
+      }
+
+      handleUpdateContours([...base, ...uniqueRadicals], {
+        skipHistory: true,
+        ...(nextComponentRefs !== undefined
+          ? { componentRefs: nextComponentRefs }
+          : { preserveComponentRefs: true }),
+      });
       setToolMode('select');
       setTimeout(() => {
+        if (typeof window === 'undefined') return;
         window.dispatchEvent(
           new CustomEvent('font_editor_select_contours', { detail: { ids: insertedIds } })
         );
       }, 60);
-      onShowToast(`部首パーツ (${uniqueRadicals.length}パス) を挿入しました（選択ツールで移動・変形可能）`, 'success');
+      onShowToast(
+        nextComponentRefs
+          ? `部品パーツ「${linkSource?.name || '参照'}」をリンク配置しました (${uniqueRadicals.length}パス)`
+          : `部首パーツ (${uniqueRadicals.length}パス) を挿入しました（選択ツールで移動・変形可能）`,
+        'success'
+      );
     },
-    [currentGlyph.locked, commitHistory, currentGlyphRef, handleUpdateContours, setToolMode, onShowToast]
+    [
+      currentGlyph.locked,
+      activeIvsKey,
+      selectedUnicode,
+      commitHistory,
+      currentGlyphRef,
+      handleUpdateContours,
+      setToolMode,
+      onShowToast,
+    ]
   );
 
   // Batch Insert Radical Contours to multiple kanji glyphs

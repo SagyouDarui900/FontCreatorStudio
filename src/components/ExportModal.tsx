@@ -14,14 +14,16 @@ import {
 } from './export';
 import {
   compileFont,
-  downloadFont,
+  downloadFontArtifact,
   shareOrDownloadFont,
-  buildExportFontFilename,
+  buildFontSubsetProject,
+  buildWebFontFaceCss,
   validateFontProject,
   auditPreExportOutlines,
   stripInvalidPixelData,
-  inferWeightClassFromStyleName,
   formatFontCompileError,
+  ExportOutputFormat,
+  FontSubsetMode,
   FontValidationResult,
   CompileFontOptions,
 } from '../utils/font';
@@ -44,8 +46,12 @@ interface ExportModalProps {
   // Export settings controlled by the caller (AppModalsHost) so the values
   // survive closing and reopening the modal. When omitted, the modal keeps
   // its own internal state as before.
-  format?: 'otf' | 'ttf';
-  onFormatChange?: (format: 'otf' | 'ttf') => void;
+  format?: ExportOutputFormat;
+  onFormatChange?: (format: ExportOutputFormat) => void;
+  subsetMode?: FontSubsetMode;
+  onSubsetModeChange?: (mode: FontSubsetMode) => void;
+  subsetCustomText?: string;
+  onSubsetCustomTextChange?: (text: string) => void;
   sizePreset?: 'raw' | 'standard_jp' | 'custom';
   onSizePresetChange?: (preset: 'raw' | 'standard_jp' | 'custom') => void;
   customScale?: number;
@@ -70,6 +76,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onOpenQualityModal,
   format: controlledFormat,
   onFormatChange,
+  subsetMode: controlledSubsetMode,
+  onSubsetModeChange,
+  subsetCustomText: controlledSubsetCustomText,
+  onSubsetCustomTextChange,
   sizePreset: controlledSizePreset,
   onSizePresetChange,
   customScale: controlledCustomScale,
@@ -84,12 +94,26 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onBalanceSideBearingsChange,
 }) => {
   const { preferences } = useUserPreferences();
-  const [internalFormat, setInternalFormat] = useState<'otf' | 'ttf'>('otf');
+  const [internalFormat, setInternalFormat] = useState<ExportOutputFormat>('otf');
   const format = controlledFormat ?? internalFormat;
-  const setFormat = (next: 'otf' | 'ttf') => {
+  const setFormat = (next: ExportOutputFormat) => {
     if (onFormatChange) onFormatChange(next);
     else setInternalFormat(next);
   };
+  const [internalSubsetMode, setInternalSubsetMode] = useState<FontSubsetMode>('all');
+  const subsetMode = controlledSubsetMode ?? internalSubsetMode;
+  const setSubsetMode = (next: FontSubsetMode) => {
+    if (onSubsetModeChange) onSubsetModeChange(next);
+    else setInternalSubsetMode(next);
+  };
+  const [internalSubsetCustomText, setInternalSubsetCustomText] = useState<string>('');
+  const subsetCustomText = controlledSubsetCustomText ?? internalSubsetCustomText;
+  const setSubsetCustomText = (next: string) => {
+    if (onSubsetCustomTextChange) onSubsetCustomTextChange(next);
+    else setInternalSubsetCustomText(next);
+  };
+  const [webKitFallbackFormat, setWebKitFallbackFormat] = useState<'otf' | 'ttf'>('ttf');
+
   // Size Optimization: 'raw' (1.0x キャンバス・下絵通り推奨), 'standard_jp' (1.35x), 'custom'
   const [internalSizePreset, setInternalSizePreset] = useState<'raw' | 'standard_jp' | 'custom'>('raw');
   const sizePreset = controlledSizePreset ?? internalSizePreset;
@@ -106,9 +130,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const isPixelProject = Boolean(project.pixelFontSettings?.isPixelFontProject);
   // Broken pixelData must not stop the whole export: strip it before
   // validating or compiling, and report the excluded glyphs below.
-  const { project: exportProject, excluded: excludedPixelGlyphs } = useMemo(
+  const { project: exportProjectBase, excluded: excludedPixelGlyphs } = useMemo(
     () => stripInvalidPixelData(project),
     [project]
+  );
+  const exportProject = useMemo(
+    () =>
+      subsetMode === 'all'
+        ? exportProjectBase
+        : buildFontSubsetProject(exportProjectBase, subsetMode, subsetCustomText),
+    [exportProjectBase, subsetMode, subsetCustomText]
   );
   // Overlap removal & self-intersection prevention for single-stroke loops.
   // Controlled by AppModalsHost when provided, so the values survive
@@ -195,14 +226,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         ? 1.0
         : customScale;
 
+  // Live preview compiles an SFNT binary for FontFace: WOFF2 and ZIP output
+  // derive from TrueType outlines, so preview mirrors TrueType rendering.
+  const sfntOutlineFormat: 'otf' | 'ttf' = format === 'otf' ? 'otf' : 'ttf';
+
   const compileOptions: CompileFontOptions = useMemo(
     () => ({
       scaleFactor: effectiveScale,
       mergeOverlaps: isPixelProject ? false : mergeOverlaps,
       balanceSideBearings: isPixelProject ? false : balanceSideBearings,
-      format,
+      format: sfntOutlineFormat,
     }),
-    [effectiveScale, mergeOverlaps, balanceSideBearings, isPixelProject, format]
+    [effectiveScale, mergeOverlaps, balanceSideBearings, isPixelProject, sfntOutlineFormat]
   );
 
   const cleanupPreviewFont = useCallback(() => {
@@ -226,7 +261,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     };
   }, [cleanupPreviewFont]);
 
-  // Validate once per project change: typing preview text or moving the
+  // Validate once per project/subset change: typing preview text or moving the
   // size slider re-renders the modal, but must not re-run the full-glyph
   // validation on every render.
   const baseValidation: FontValidationResult = useMemo(
@@ -234,8 +269,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     [exportProject]
   );
   const outlineAudit = useMemo(
-    () => auditPreExportOutlines(exportProject, format),
-    [exportProject, format]
+    () => auditPreExportOutlines(exportProject, sfntOutlineFormat),
+    [exportProject, sfntOutlineFormat]
   );
   const validation: FontValidationResult = useMemo(() => {
     const mergedErrors = Array.from(
@@ -346,7 +381,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   if (!isOpen) return null;
 
-  const glyphCount = Object.keys(exportProject.glyphs).length;
+  const totalGlyphCount = Object.keys(exportProjectBase.glyphs || {}).length;
+  const glyphCount = Object.keys(exportProject.glyphs || {}).length;
 
   const handleExport = async (action: 'download' | 'share') => {
     if (!validation.valid) {
@@ -360,11 +396,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     }
     setIsExporting(true);
     try {
+      const exportArgs = {
+        ...compileOptions,
+        filenamePattern: preferences.exportFilenamePattern,
+        fallbackFormat: webKitFallbackFormat,
+      };
       if (action === 'share') {
-        const res = await shareOrDownloadFont(exportProject, format, {
-          ...compileOptions,
-          filenamePattern: preferences.exportFilenamePattern,
-        });
+        const res = await shareOrDownloadFont(exportProject, format, exportArgs);
         setCompileWarnings(res.warnings);
         if (onShowToast) {
           if (res.method === 'cancelled') {
@@ -374,13 +412,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           }
         }
       } else {
-        const { warnings: exportWarnings } = downloadFont(exportProject, format, {
-          ...compileOptions,
-          filenamePattern: preferences.exportFilenamePattern,
-        });
+        const { warnings: exportWarnings } = await downloadFontArtifact(
+          exportProject,
+          format,
+          exportArgs
+        );
         setCompileWarnings(exportWarnings);
         if (onShowToast) {
-          onShowToast(`.${format.toUpperCase()} フォントファイルをダウンロードしました！`, 'success');
+          const toastMsg =
+            format === 'web_kit_zip'
+              ? 'Webフォント一式（WOFF2・CSS・デモHTML入りZIP）をダウンロードしました！'
+              : `.${format.toUpperCase()} フォントファイルをダウンロードしました！`;
+          onShowToast(toastMsg, 'success');
         }
       }
     } catch (err) {
@@ -395,38 +438,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     }
   };
 
-  const fontFamily = project.metadata.familyName || 'MyFont';
-  const escapedFontFamily = fontFamily.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  const fileName = buildExportFontFilename(
-    project.metadata,
+  const cssSnippet = buildWebFontFaceCss(exportProject, {
     format,
-    preferences.exportFilenamePattern
-  );
-  const rawWeight = project.metadata.usWeightClass;
-  // Use the raw weight (1-1000), the same value the compiler writes to
-  // OS/2 usWeightClass, instead of rounding to the nearest 100.
-  const resolvedWeight =
-    typeof rawWeight === 'number' && Number.isFinite(rawWeight)
-      ? Math.max(1, Math.min(1000, Math.round(rawWeight)))
-      : inferWeightClassFromStyleName(project.metadata.styleName);
-  const styleLower = (project.metadata.styleName || '').toLowerCase();
-  const isItalicStyle =
-    styleLower.includes('italic') ||
-    styleLower.includes('oblique') ||
-    (typeof project.metadata.italicAngle === 'number' &&
-      Number.isFinite(project.metadata.italicAngle) &&
-      Math.abs(project.metadata.italicAngle) > 0.01);
-  const cssFontWeight =
-    resolvedWeight === 400 ? 'normal' : resolvedWeight === 700 ? 'bold' : String(resolvedWeight);
-  const cssFontStyle = isItalicStyle ? 'italic' : 'normal';
-
-  const cssSnippet = `@font-face {
-  font-family: '${escapedFontFamily}';
-  src: url('${fileName}') format('${format === 'ttf' ? 'truetype' : 'opentype'}');
-  font-weight: ${cssFontWeight};
-  font-style: ${cssFontStyle};
-  font-display: swap;
-}`;
+    fallbackFormat: webKitFallbackFormat,
+    filenamePattern: preferences.exportFilenamePattern,
+  });
 
   const handleCopyCss = async () => {
     try {
@@ -453,11 +469,23 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const isIPad = isIPadOS();
   const isAppleTouch = isIOSDevice();
 
+  const formatShortLabel =
+    format === 'web_kit_zip' ? 'Webフォント一式 (.ZIP)' : `.${format.toUpperCase()}`;
+
   const primaryActionLabel = isAppleTouch
     ? isIPad
       ? 'iPadの「ファイル」に保存・共有'
       : '「ファイル」に保存・共有'
-    : `.${format.toUpperCase()} をダウンロード`;
+    : `${formatShortLabel} をダウンロード`;
+
+  const desktopSubtitle =
+    format === 'ttf'
+      ? 'TrueType (glyf/ttf) 規格準拠のフォントファイルを生成します'
+      : format === 'woff2'
+        ? 'ブラウザ配信向けにWOFF2形式で高圧縮したWebフォントを生成します'
+        : format === 'web_kit_zip'
+          ? 'WOFF2・フォールバック・@font-face CSS・確認用HTMLをZIPで書き出します'
+          : 'OpenType (CFF) 規格準拠のフォントファイルを生成します';
 
   return (
     <ModalShell
@@ -465,13 +493,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       subtitle={
         <>
           <span className="sm:hidden">
-            収録文字: {glyphCount}文字 / 倍率: {Math.round(effectiveScale * 100)}%・{format.toUpperCase()}
+            収録文字: {glyphCount}文字 / 倍率: {Math.round(effectiveScale * 100)}%・
+            {format === 'web_kit_zip' ? 'ZIP' : format.toUpperCase()}
           </span>
-          <span className="hidden sm:inline">
-            {format === 'ttf'
-              ? 'TrueType (glyf/ttf) 規格準拠のフォントファイルを生成します'
-              : 'OpenType (CFF) 規格準拠のフォントファイルを生成します'}
-          </span>
+          <span className="hidden sm:inline">{desktopSubtitle}</span>
         </>
       }
       theme={theme}
@@ -545,13 +570,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            {/* Left Column: Format, Scale & Export Options */}
+            {/* Left Column: Format, Subsetting, Scale & Export Options */}
             <div className="lg:col-span-5 space-y-3">
               <ExportFormatSection
                 isLight={isLight}
                 themeClasses={themeClasses}
                 format={format}
                 setFormat={setFormat}
+                subsetMode={subsetMode}
+                setSubsetMode={setSubsetMode}
+                subsetCustomText={subsetCustomText}
+                setSubsetCustomText={setSubsetCustomText}
+                totalGlyphCount={totalGlyphCount}
+                subsetGlyphCount={glyphCount}
+                webKitFallbackFormat={webKitFallbackFormat}
+                setWebKitFallbackFormat={setWebKitFallbackFormat}
                 sizePreset={sizePreset}
                 setSizePreset={setSizePreset}
                 customScale={customScale}
@@ -589,7 +622,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 previewFontSize={previewFontSize}
                 setPreviewFontSize={setPreviewFontSize}
                 previewFontFamily={previewFontFamily}
-                project={project}
+                project={exportProject}
               />
 
               {/* Quality Check Recommendation Banner */}
@@ -638,3 +671,4 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     </ModalShell>
   );
 };
+

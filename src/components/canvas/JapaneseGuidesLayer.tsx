@@ -379,13 +379,13 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
                 fontWeight={600}
                 opacity={0.92}
               >
-                漢字枠 (85%)
+                漢字枠 ({Math.round(preferences.kanjiFrameRatio * 100)}%)
               </text>
             </g>
           </g>
         )}
 
-        {/* 4. 仮名字面枠 (78%) — sharp 90° corners + top-right border label (never collides with 漢字枠) */}
+        {/* 4. 仮名字面枠 — sharp 90° corners + top-right border label (never collides with 漢字枠) */}
         {showKanaFrame && (
           <g opacity={0.7}>
             <rect
@@ -413,7 +413,7 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
                 textAnchor="end"
                 opacity={0.92}
               >
-                かな枠 (78%)
+                かな枠 ({Math.round(preferences.kanaFrameRatio * 100)}%)
               </text>
             </g>
           </g>

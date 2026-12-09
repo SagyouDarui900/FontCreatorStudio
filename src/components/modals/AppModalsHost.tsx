@@ -11,6 +11,7 @@ import {
   ThemeClasses,
   ToolbarPosition,
   CustomInputProfileConfig,
+  RadicalLinkSource,
 } from '../../types';
 import { ThemeMode } from '../../utils/theme';
 import { ModalId, useModalContext } from '../../contexts/ModalContext';
@@ -33,6 +34,7 @@ import {
 import type { GlyphSynthesisPersistedState } from '../glyphSynthesis/types';
 import type { BatchNormalizePersistedState } from '../batch/types';
 import type { GridFittingPersistedState } from '../gridFitting/types';
+import type { ExportOutputFormat, FontSubsetMode } from '../../utils/font/io';
 
 const TestPreviewModal = lazy(() =>
   import('../testpreview').then((module) => ({ default: module.TestPreviewModal }))
@@ -134,7 +136,7 @@ export interface AppModalsHostProps {
   overlaySettings: GlyphOverlaySettings;
   setOverlaySettings: React.Dispatch<React.SetStateAction<GlyphOverlaySettings>>;
   onApplySvgContours: (contours: PathContour[], append: boolean) => void;
-  onInsertRadical: (radicalContours: PathContour[]) => void;
+  onInsertRadical: (radicalContours: PathContour[], linkSource?: RadicalLinkSource) => void;
   onBatchInsertRadical: (radicalContours: PathContour[], targetChars: string[]) => void;
 
   // Pen preset parameters
@@ -244,7 +246,9 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
   // Export modal settings kept here AND persisted to localStorage (M7)
   // so they survive closing/reopening the modal and browser restarts.
   const [initialExportSettings] = useState<{
-    format?: 'otf' | 'ttf';
+    format?: ExportOutputFormat;
+    subsetMode?: FontSubsetMode;
+    subsetCustomText?: string;
     sizePreset?: 'raw' | 'standard_jp' | 'custom';
     customScale?: number;
     previewText?: string;
@@ -262,8 +266,23 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
       return {};
     }
   });
-  const [exportFormat, setExportFormat] = useState<'otf' | 'ttf'>(() =>
-    initialExportSettings.format === 'ttf' ? 'ttf' : 'otf'
+  const [exportFormat, setExportFormat] = useState<ExportOutputFormat>(() =>
+    initialExportSettings.format === 'ttf' ||
+    initialExportSettings.format === 'woff2' ||
+    initialExportSettings.format === 'web_kit_zip'
+      ? initialExportSettings.format
+      : 'otf'
+  );
+  const [exportSubsetMode, setExportSubsetMode] = useState<FontSubsetMode>(() =>
+    initialExportSettings.subsetMode === 'kana_alnum' ||
+    initialExportSettings.subsetMode === 'custom_text'
+      ? initialExportSettings.subsetMode
+      : 'all'
+  );
+  const [exportSubsetCustomText, setExportSubsetCustomText] = useState<string>(() =>
+    typeof initialExportSettings.subsetCustomText === 'string'
+      ? initialExportSettings.subsetCustomText
+      : ''
   );
   const [exportSizePreset, setExportSizePreset] = useState<'raw' | 'standard_jp' | 'custom'>(() =>
     initialExportSettings.sizePreset === 'standard_jp' || initialExportSettings.sizePreset === 'custom'
@@ -304,6 +323,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
         STORAGE_KEYS.EXPORT_SETTINGS,
         JSON.stringify({
           format: exportFormat,
+          subsetMode: exportSubsetMode,
+          subsetCustomText: exportSubsetCustomText,
           sizePreset: exportSizePreset,
           customScale: exportCustomScale,
           previewText: exportPreviewText,
@@ -317,6 +338,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
     }
   }, [
     exportFormat,
+    exportSubsetMode,
+    exportSubsetCustomText,
     exportSizePreset,
     exportCustomScale,
     exportPreviewText,
@@ -339,6 +362,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
           if (isResetAll) {
             const isPixel = Boolean(project.pixelFontSettings?.isPixelFontProject);
             setExportFormat('otf');
+            setExportSubsetMode('all');
+            setExportSubsetCustomText('');
             setExportSizePreset('raw');
             setExportCustomScale(1.0);
             setExportPreviewText('あいう 色は匂へど 漢字 123 ABC');
@@ -350,7 +375,24 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
         }
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object') return;
-        if (parsed.format === 'ttf' || parsed.format === 'otf') setExportFormat(parsed.format);
+        if (
+          parsed.format === 'ttf' ||
+          parsed.format === 'otf' ||
+          parsed.format === 'woff2' ||
+          parsed.format === 'web_kit_zip'
+        ) {
+          setExportFormat(parsed.format);
+        }
+        if (
+          parsed.subsetMode === 'all' ||
+          parsed.subsetMode === 'kana_alnum' ||
+          parsed.subsetMode === 'custom_text'
+        ) {
+          setExportSubsetMode(parsed.subsetMode);
+        }
+        if (typeof parsed.subsetCustomText === 'string') {
+          setExportSubsetCustomText(parsed.subsetCustomText);
+        }
         if (parsed.sizePreset === 'raw' || parsed.sizePreset === 'standard_jp' || parsed.sizePreset === 'custom') {
           setExportSizePreset(parsed.sizePreset);
         }
@@ -816,6 +858,10 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onOpenQualityModal={() => openModal('quality')}
             format={exportFormat}
             onFormatChange={setExportFormat}
+            subsetMode={exportSubsetMode}
+            onSubsetModeChange={setExportSubsetMode}
+            subsetCustomText={exportSubsetCustomText}
+            onSubsetCustomTextChange={setExportSubsetCustomText}
             sizePreset={exportSizePreset}
             onSizePresetChange={setExportSizePreset}
             customScale={exportCustomScale}

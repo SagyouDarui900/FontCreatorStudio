@@ -1443,4 +1443,75 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
       root.unmount();
     });
   });
+
+  it('Missing Related Glyph Wizard tab scans missing targets, filters by kind, and generates selected glyphs cleanly', () => {
+    let project = makeTestProject();
+    const setProject = vi.fn((updater: React.SetStateAction<FontProject>) => {
+      project = typeof updater === 'function' ? updater(project) : updater;
+    });
+    const commitAtomicBatch = vi.fn();
+    const commitProjectHistory = vi.fn();
+    const onClose = vi.fn();
+    const showToast = vi.fn();
+
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <GlyphSynthesisModal
+          isOpen={true}
+          onClose={onClose}
+          project={project}
+          setProject={setProject}
+          commitAtomicBatch={commitAtomicBatch}
+          commitProjectHistory={commitProjectHistory}
+          showToast={showToast}
+          theme="light"
+        />
+      );
+    });
+
+    const wizardTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) =>
+      b.textContent?.includes('未作字ウィザード')
+    ) as HTMLButtonElement;
+    expect(wizardTab).toBeDefined();
+    act(() => {
+      wizardTab.click();
+    });
+
+    // Missing candidates should include が/ば/ぱ/づ/っ/ヵ/ヶ/ャ/ュ... wait our project has は, つ, カ -> ば, ぱ, づ, ガ, ヵ, っ
+    expect(container.textContent).toContain('は → ば');
+    expect(container.textContent).toContain('つ → っ');
+
+    // Filter to smallKana only
+    const smallFilterBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === '小書き'
+    ) as HTMLButtonElement;
+    act(() => {
+      smallFilterBtn.click();
+    });
+    expect(container.textContent).toContain('つ → っ');
+    expect(container.textContent).not.toContain('は → ば');
+
+    const execWizardBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('選択した未作字を一括生成')
+    ) as HTMLButtonElement;
+    expect(execWizardBtn).toBeDefined();
+    expect(execWizardBtn.disabled).toBe(false);
+
+    act(() => {
+      execWizardBtn.click();
+    });
+
+    expect(commitAtomicBatch).toHaveBeenCalledTimes(1);
+    expect(commitProjectHistory).not.toHaveBeenCalled();
+    expect(project.glyphs['っ'.codePointAt(0)!]?.contours.length).toBe(1);
+    // Filtered-out dakuten targets remain ungenerated
+    expect(project.glyphs['ば'.codePointAt(0)!]).toBeUndefined();
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      root.unmount();
+    });
+  });
 });
+

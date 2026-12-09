@@ -827,4 +827,75 @@ describe('MetricsPanel & PrecisionInspector fixes', () => {
 
     act(() => root.unmount());
   });
+
+  it('extracts average stroke width and face ratio from projectGlyphs and applies them on click', () => {
+    const kaCode = 'か'.codePointAt(0)!;
+    const projectGlyphs: Record<number, GlyphData> = {
+      [kaCode]: {
+        unicode: kaCode,
+        char: 'か',
+        name: 'uni304B',
+        advanceWidth: 1000,
+        lsb: 120,
+        contours: [
+          makeRectContour('k-outer', 120, 120, 880, 880),
+          makeRectContour('k-inner', 150, 150, 850, 850),
+        ],
+      },
+    };
+    const onApplyExtractedStyle = vi.fn();
+
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <MetricsPanel
+          advanceWidth={1000}
+          lsb={120}
+          unitsPerEm={1000}
+          onChangeAdvanceWidth={vi.fn()}
+          onChangeLsb={vi.fn()}
+          contours={projectGlyphs[kaCode].contours}
+          onChangeContours={vi.fn()}
+          onCommitHistory={vi.fn()}
+          selectedChar="か"
+          selectedUnicode={kaCode}
+          theme="light"
+          projectGlyphs={projectGlyphs}
+          onApplyExtractedStyle={onApplyExtractedStyle}
+        />
+      );
+    });
+
+    const extractBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('作字済みから標準スタイルを抽出')
+    ) as HTMLButtonElement;
+    expect(extractBtn).toBeDefined();
+
+    act(() => {
+      extractBtn.click();
+    });
+
+    expect(container.textContent).toContain('約 30px');
+    expect(container.textContent).toContain('かな字面: 76%');
+
+    const applyBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('ペン太さ・ガイド枠に反映')
+    ) as HTMLButtonElement;
+    expect(applyBtn).toBeDefined();
+
+    act(() => {
+      applyBtn.click();
+    });
+
+    expect(onApplyExtractedStyle).toHaveBeenCalledTimes(1);
+    expect(onApplyExtractedStyle.mock.calls[0][0]).toMatchObject({
+      avgStrokeWidthPx: 30,
+      kanaFaceRatioPct: 76,
+      recommendedBrushWidth: 30,
+      recommendedKanaFrameRatio: 0.76,
+    });
+
+    act(() => root.unmount());
+  });
 });
+

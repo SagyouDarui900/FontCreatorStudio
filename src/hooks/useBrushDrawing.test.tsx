@@ -11,7 +11,7 @@ import { PathContour, CustomGuideline, GridSettings } from '../types';
 function BrushHarness({
   store,
   zoom,
-  autoUnionBrush = true,
+  autoUnionBrush = false,
   options,
 }: {
   store: { current: any };
@@ -51,7 +51,7 @@ function BrushHarness({
 
 function renderBrush(
   zoom: number,
-  autoUnionBrush: boolean = true,
+  autoUnionBrush: boolean = false,
   options?: {
     customGuidelines?: CustomGuideline[];
     gridSettings?: GridSettings;
@@ -447,7 +447,7 @@ describe('useBrushDrawing (M11 autoUnionBrush)', () => {
     });
   };
 
-  it('merges a second overlapping stroke into one contour when autoUnionBrush is true (the default)', async () => {
+  it('merges a second overlapping stroke into one contour when autoUnionBrush is true', async () => {
     const { store, cleanup } = renderBrush(1, true);
     try {
       await drawStroke(store, 100, 200, 100, 1000);
@@ -465,8 +465,8 @@ describe('useBrushDrawing (M11 autoUnionBrush)', () => {
     }
   });
 
-  it('keeps two overlapping strokes separate when autoUnionBrush is false', async () => {
-    const { store, cleanup } = renderBrush(1, false);
+  it('keeps two overlapping strokes separate when autoUnionBrush is false (the default)', async () => {
+    const { store, cleanup } = renderBrush(1);
     try {
       await drawStroke(store, 100, 200, 100, 1000);
       await drawStroke(store, 150, 250, 100, 2000);

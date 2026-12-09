@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { Sliders, X, Layers, Lock } from 'lucide-react';
-import { PathContour, ThemeClasses } from '../../types';
+import { Sliders, X, Layers, Lock, Sparkles, Check, Link2, RefreshCw } from 'lucide-react';
+import { GlyphComponentRef, GlyphData, PathContour, ThemeClasses } from '../../types';
 import { PrecisionInspector } from '../precision/PrecisionInspector';
 import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 import {
@@ -21,6 +21,10 @@ import {
   calculateOptimalSpacing,
   AutoSpacingPreset,
 } from '../../utils/metricsHelper';
+import {
+  analyzeProjectWritingStyle,
+  ExtractedFontStyleProfile,
+} from '../../utils/font/styleProfiler';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../../utils/theme';
 import { useViewportWidth } from '../../utils/viewportLayout';
 
@@ -64,6 +68,11 @@ export interface MetricsPanelProps {
   selectedNodeId?: string | null;
   selectedHandleType?: 'node' | 'handleIn' | 'handleOut' | null;
   isGlyphLocked?: boolean;
+  projectGlyphs?: Record<number, GlyphData>;
+  onApplyExtractedStyle?: (profile: ExtractedFontStyleProfile) => void;
+  componentRefs?: GlyphComponentRef[];
+  dependentComponentCount?: number;
+  onPropagateComponentUpdates?: () => void;
 }
 
 export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
@@ -93,6 +102,11 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
   selectedNodeId = null,
   selectedHandleType = null,
   isGlyphLocked = false,
+  projectGlyphs,
+  onApplyExtractedStyle,
+  componentRefs,
+  dependentComponentCount = 0,
+  onPropagateComponentUpdates,
 }) => {
   const upm = unitsPerEm || 1000;
   const { preferences } = useUserPreferences();
@@ -102,6 +116,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
   const [isConfirmingClear, setIsConfirmingClear] = useState<boolean>(false);
   const [simplifyLevel, setSimplifyLevel] = useState<'mild' | 'normal' | 'strong'>('normal');
   const [spacingPreset, setSpacingPreset] = useState<AutoSpacingPreset>('smart');
+  const [extractedStyle, setExtractedStyle] = useState<ExtractedFontStyleProfile | null>(null);
   const viewportWidth = useViewportWidth();
   const [expandedSections, setExpandedSections] = useState<{
     nav: boolean;
@@ -592,6 +607,40 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
               </div>
             </div>
           )}
+          {(dependentComponentCount > 0 || (componentRefs && componentRefs.length > 0)) && (
+            <div className={`rounded-xl border p-2 space-y-1.5 text-[11px] ${themeClasses.cardBg} ${themeClasses.border}`}>
+              {dependentComponentCount > 0 && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`flex items-center gap-1 min-w-0 font-semibold ${themeClasses.textPrimary}`}>
+                    <Link2 className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
+                    <span className="truncate font-mono tabular-nums">
+                      参照中の文字: {dependentComponentCount}字
+                    </span>
+                  </span>
+                  {onPropagateComponentUpdates && (
+                    <button
+                      type="button"
+                      onClick={onPropagateComponentUpdates}
+                      disabled={contours.length === 0}
+                      className={`px-2 py-1 rounded text-[10.5px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50 ${themeClasses.accentBtn}`}
+                      title="この文字の変更をリンク参照中の全グリフへ即時追従更新します"
+                    >
+                      <RefreshCw className="w-3 h-3 shrink-0" />
+                      <span>一括追従更新</span>
+                    </button>
+                  )}
+                </div>
+              )}
+              {componentRefs && componentRefs.length > 0 && (
+                <div className={`flex items-center gap-1 text-[10px] ${themeClasses.textMuted}`}>
+                  <Link2 className="w-3 h-3 shrink-0 text-emerald-600" />
+                  <span className="truncate font-mono tabular-nums">
+                    部品リンク配置: {componentRefs.length}件（直接編集で自動解除）
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
           {/* 1. Fast Glyph Navigation & Active Character Card */}
           <NavigationSection
             selectedChar={selectedChar}
@@ -650,6 +699,65 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
             themeClasses={themeClasses}
             isGlyphLocked={isGlyphLocked}
           />
+
+          {/* 3.5 Project Style Extraction (太さ・字面率の学習) */}
+          {projectGlyphs && (
+            <div className={`rounded-xl border p-2.5 space-y-2 ${themeClasses.cardBg} ${themeClasses.border}`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-xs font-bold ${themeClasses.textPrimary}`}>
+                  標準スタイル自動学習
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const profile = analyzeProjectWritingStyle(projectGlyphs, upm);
+                  if (!profile) {
+                    onShowToast?.('解析できる作字済みグリフがまだありません', 'warning');
+                    setExtractedStyle(null);
+                    return;
+                  }
+                  setExtractedStyle(profile);
+                }}
+                className={`w-full py-1.5 px-2.5 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+              >
+                <Sparkles className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
+                <span>作字済みから標準スタイルを抽出</span>
+              </button>
+
+              {extractedStyle && (
+                <div className={`p-2 rounded-lg border text-[11px] space-y-1.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                  <div className={`font-mono tabular-nums space-y-0.5 ${themeClasses.textPrimary}`}>
+                    <div>
+                      平均線幅: <strong>約 {extractedStyle.avgStrokeWidthPx}px</strong>
+                    </div>
+                    <div className={themeClasses.textMuted}>
+                      {extractedStyle.kanaFaceRatioPct !== null && (
+                        <span>かな字面: {extractedStyle.kanaFaceRatioPct}% · </span>
+                      )}
+                      {extractedStyle.kanjiFaceRatioPct !== null && (
+                        <span>漢字字面: {extractedStyle.kanjiFaceRatioPct}% · </span>
+                      )}
+                      <span>全体字面: {extractedStyle.overallFaceRatioPct}%</span>
+                    </div>
+                    <div className={`text-[10px] ${themeClasses.textMuted}`}>
+                      解析対象: {extractedStyle.analyzedGlyphCount}字 · 黒み率 {extractedStyle.avgInkDensityPct}%
+                    </div>
+                  </div>
+                  {onApplyExtractedStyle && (
+                    <button
+                      type="button"
+                      onClick={() => onApplyExtractedStyle(extractedStyle)}
+                      className={`w-full py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer ${themeClasses.accentBtn}`}
+                    >
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                      <span>ペン太さ・ガイド枠に反映</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* 4. Simplify (輪郭の単純化・頂点数削減) Section */}
           <SimplifySection

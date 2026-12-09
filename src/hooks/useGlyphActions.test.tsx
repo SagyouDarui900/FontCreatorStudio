@@ -508,11 +508,239 @@ describe('IVS variant actions and radical insertion (High fixes #2 & #3)', () =>
       act(() => {
         h.ctx.handleClearGlyph(0x304B);
       });
-      expect(h.ctx.selectedUnicode).toBe(0x304B);
+      expect(h.ctx.selectedUnicode).toBe(0x304b);
       expect(h.ctx.activeIvsKey).toBeNull();
     } finally {
       h.unmount();
     }
   });
 });
+
+describe('component reference linking & propagation integration', () => {
+  function makeRect(id: string, x: number, y: number, w: number, h: number): PathContour {
+    return {
+      id,
+      closed: true,
+      nodes: [
+        { id: `${id}-1`, x, y, type: 'corner', handleIn: null, handleOut: null },
+        { id: `${id}-2`, x: x + w, y, type: 'corner', handleIn: null, handleOut: null },
+        { id: `${id}-3`, x: x + w, y: y + h, type: 'corner', handleIn: null, handleOut: null },
+        { id: `${id}-4`, x, y: y + h, type: 'corner', handleIn: null, handleOut: null },
+      ],
+    };
+  }
+
+  it('records componentRefs on linked radical insertion and rolls back cleanly on undo', () => {
+    const base = makeGlyph(0x677e, '松', { contours: [makeRect('tsukuri', 450, 100, 350, 600)] });
+    const h = mount(makeProject('proj-link-1', { [0x677e]: base }));
+    try {
+      act(() => {
+        h.ctx.handleSelectGlyph(0x677e, '松');
+      });
+      const srcPart = [makeRect('ki-src', 100, 100, 200, 600)];
+      const placedPart = [makeRect('ki-placed', 100, 100, 150, 600)];
+      act(() => {
+        h.ctx.handleInsertRadical(placedPart, {
+          sourceType: 'customPart',
+          sourceId: 'part-ki',
+          sourceContours: srcPart,
+          name: '木偏',
+        });
+      });
+
+      const inserted = h.ctx.project.glyphs[0x677e];
+      expect(inserted.contours).toHaveLength(2);
+      expect(inserted.componentRefs).toHaveLength(1);
+      expect(inserted.componentRefs?.[0].sourceType).toBe('customPart');
+      expect(inserted.componentRefs?.[0].sourceId).toBe('part-ki');
+      expect(inserted.componentRefs?.[0].contourIds).toEqual([inserted.contours[1].id]);
+      expect(inserted.componentRefs?.[0].scale.x).toBeCloseTo(0.75, 4);
+
+      act(() => {
+        h.ctx.handleUndo();
+      });
+      expect(h.ctx.project.glyphs[0x677e].contours).toHaveLength(1);
+      expect(h.ctx.project.glyphs[0x677e].componentRefs).toBeUndefined();
+    } finally {
+      h.unmount();
+    }
+  });
+
+  it('propagates parent updates across multiple glyphs and IVS variants in one atomic undo batch while skipping locked glyphs', () => {
+    const srcPart = [makeRect('ki-src', 100, 100, 200, 600)];
+    const g1 = makeGlyph(0x677e, '松', { contours: [makeRect('g1-body', 450, 100, 350, 600)] });
+    const g2 = makeGlyph(0x6749, '杉', { contours: [makeRect('g2-body', 450, 100, 350, 600)] });
+    const gLocked = makeGlyph(0x6885, '梅', { contours: [makeRect('g3-body', 450, 100, 350, 600)] });
+
+    const ivsKey = 'U+677E_E0100';
+    const proj = makeProject('proj-link-2', {
+      [0x677e]: g1,
+      [0x6749]: g2,
+      [0x6885]: gLocked,
+    });
+    proj.ivsVariants = {
+      [ivsKey]: {
+        id: ivsKey,
+        baseUnicode: 0x677e,
+        selectorCode: 0xe0100,
+        glyph: makeGlyph(0x677e, '松', {
+          name: 'uni677E.uE0100',
+          contours: [makeRect('ivs-body', 450, 100, 350, 600)],
+        }),
+        updatedAt: 1000,
+      },
+    };
+
+    const h = mount(proj);
+    try {
+      const linkMeta = {
+        sourceType: 'customPart' as const,
+        sourceId: 'part-ki',
+        sourceContours: srcPart,
+        name: '木偏',
+      };
+
+      // Insert linked radical into 松, 杉, 梅, and IVS variant
+      act(() => {
+        h.ctx.handleSelectGlyph(0x677e, '松');
+      });
+      act(() => {
+        h.ctx.handleInsertRadical([makeRect('p1', 100, 100, 100, 600)], linkMeta);
+      });
+      act(() => {
+        h.ctx.handleSelectGlyph(0x6749, '杉');
+      });
+      act(() => {
+        h.ctx.handleInsertRadical([makeRect('p2', 100, 100, 100, 600)], linkMeta);
+      });
+      act(() => {
+        h.ctx.handleSelectGlyph(0x6885, '梅');
+      });
+      act(() => {
+        h.ctx.handleInsertRadical([makeRect('p3', 100, 100, 100, 600)], linkMeta);
+      });
+      act(() => {
+        h.ctx.handleSelectIvsVariant(ivsKey);
+      });
+      act(() => {
+        h.ctx.handleInsertRadical([makeRect('p4', 120, 100, 100, 600)], linkMeta);
+      });
+
+      // Lock 梅 after insertion
+      act(() => {
+        h.ctx.handleSelectGlyph(0x6885, '梅');
+      });
+      act(() => {
+        h.ctx.handleToggleLockGlyph();
+      });
+
+      // Propagate edited parent part (width doubled: 200 -> 300 => scaled 0.5x => 150)
+      const updatedSrc = [makeRect('ki-src', 100, 100, 300, 600)];
+      let summary!: ReturnType<typeof h.ctx.propagateComponentUpdates>;
+      act(() => {
+        summary = h.ctx.propagateComponentUpdates('customPart', 'part-ki', updatedSrc, '木偏');
+      });
+
+      expect(summary.updatedCount).toBe(3); // 松 + 杉 + IVS
+      expect(summary.lockedSkippedCount).toBe(1); // 梅
+
+      const getRadWidth = (glyph: GlyphData) => {
+        const refId = glyph.componentRefs?.[0]?.contourIds[0];
+        const c = glyph.contours.find((item) => item.id === refId)!;
+        return c.nodes[1].x - c.nodes[0].x;
+      };
+
+      expect(getRadWidth(h.ctx.project.glyphs[0x677e])).toBeCloseTo(150, 2);
+      expect(getRadWidth(h.ctx.project.glyphs[0x6749])).toBeCloseTo(150, 2);
+      expect(getRadWidth(h.ctx.project.ivsVariants![ivsKey].glyph)).toBeCloseTo(150, 2);
+      expect(getRadWidth(h.ctx.project.glyphs[0x6885])).toBeCloseTo(100, 2);
+
+      // One atomic Undo reverts all 3 unlocked targets together
+      act(() => {
+        h.ctx.handleUndo();
+      });
+      expect(getRadWidth(h.ctx.project.glyphs[0x677e])).toBeCloseTo(100, 2);
+      expect(getRadWidth(h.ctx.project.glyphs[0x6749])).toBeCloseTo(100, 2);
+      expect(getRadWidth(h.ctx.project.ivsVariants![ivsKey].glyph)).toBeCloseTo(100, 2);
+    } finally {
+      h.unmount();
+    }
+  });
+
+  it('auto-detaches componentRef on direct contour edit and flushes parent glyph propagation on glyph switch', () => {
+    const dakuSrc = [makeRect('daku-1', 500, 600, 100, 120)];
+    const ka = makeGlyph(0x304b, 'か', { contours: [makeRect('ka-body', 150, 150, 400, 500)] });
+    const daku = makeGlyph(0x309b, '゛', { contours: dakuSrc });
+    const h = mount(makeProject('proj-link-3', { [0x304b]: ka, [0x309b]: daku }));
+    try {
+      // Create が with linked ゛ contour
+      const placedDaku = makeRect('ga-daku', 600, 620, 100, 120);
+      act(() => {
+        h.ctx.handleSelectGlyph(0x304c, 'が');
+      });
+      act(() => {
+        h.ctx.handleUpdateContours([makeRect('ga-ka', 150, 150, 400, 500)]);
+      });
+      act(() => {
+        h.ctx.handleInsertRadical([placedDaku], {
+          sourceType: 'glyph',
+          sourceId: String(0x309b),
+          sourceContours: dakuSrc,
+          name: '゛',
+        });
+      });
+
+      const gaLinkedId = h.ctx.project.glyphs[0x304c].componentRefs?.[0]?.contourIds[0];
+      expect(gaLinkedId).toBeDefined();
+
+      // Switch to ゛, edit its contour, then switch away (flushes propagation automatically)
+      act(() => {
+        h.ctx.handleSelectGlyph(0x309b, '゛');
+      });
+      act(() => {
+        h.ctx.handleUpdateContours([makeRect('daku-1', 500, 600, 160, 120)]);
+      });
+      act(() => {
+        h.ctx.handleSelectGlyph(0x304c, 'が');
+      });
+
+      const updatedGa = h.ctx.project.glyphs[0x304c];
+      const nextGaLinkedId = updatedGa.componentRefs?.[0]?.contourIds[0];
+      const updatedDakuContour = updatedGa.contours.find((c) => c.id === nextGaLinkedId)!;
+      expect(updatedDakuContour.nodes[1].x - updatedDakuContour.nodes[0].x).toBeCloseTo(160, 2);
+
+      // Directly edit the linked contour in が -> auto-detaches componentRef
+      const editedContours = updatedGa.contours.map((c) =>
+        c.id === nextGaLinkedId
+          ? {
+              ...c,
+              nodes: c.nodes.map((n, idx) => (idx === 0 ? { ...n, x: n.x + 25 } : n)),
+            }
+          : c
+      );
+      act(() => {
+        h.ctx.handleUpdateContours(editedContours);
+      });
+      expect(h.ctx.project.glyphs[0x304c].componentRefs).toBeUndefined();
+
+      // Further edits to ゛ no longer overwrite the detached が
+      act(() => {
+        h.ctx.handleSelectGlyph(0x309b, '゛');
+      });
+      act(() => {
+        h.ctx.handleUpdateContours([makeRect('daku-1', 500, 600, 220, 120)]);
+      });
+      act(() => {
+        h.ctx.handleSelectGlyph(0x304c, 'が');
+      });
+      const detachedDaku = h.ctx.project.glyphs[0x304c].contours.find(
+        (c) => c.id === nextGaLinkedId
+      )!;
+      expect(detachedDaku.nodes[1].x - detachedDaku.nodes[0].x).toBeCloseTo(135, 2);
+    } finally {
+      h.unmount();
+    }
+  });
+});
+
 

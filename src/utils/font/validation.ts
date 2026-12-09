@@ -1,4 +1,10 @@
-import { FontProject, IvsGlyphVariant, PathContour, formatIvsVariantKey } from '../../types';
+import {
+  FontProject,
+  GlyphComponentRef,
+  IvsGlyphVariant,
+  PathContour,
+  formatIvsVariantKey,
+} from '../../types';
 import { sanitizeStoredTraceSettings } from '../traceSettings';
 import { normalizePixelDataValues, isPixelDataLengthValid } from '../pixelFontUtils';
 import { getContoursBoundingBox, hasContourIntersections } from '../path';
@@ -676,6 +682,50 @@ function validateContourList(rawContours: unknown, removed: RemovedValidationCou
   return validContours;
 }
 
+function sanitizeComponentRefs(rawRefs: unknown): GlyphComponentRef[] | undefined {
+  if (!Array.isArray(rawRefs) || rawRefs.length === 0) return undefined;
+  const normalized: GlyphComponentRef[] = [];
+  for (let i = 0; i < rawRefs.length; i++) {
+    const r = rawRefs[i];
+    if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
+    const raw = r as Record<string, unknown>;
+    if (raw.sourceType !== 'customPart' && raw.sourceType !== 'glyph') continue;
+    if (typeof raw.sourceId !== 'string' || raw.sourceId.length === 0) continue;
+    if (!Array.isArray(raw.contourIds)) continue;
+    const contourIds = raw.contourIds.filter(
+      (cid): cid is string => typeof cid === 'string' && cid.length > 0
+    );
+    if (contourIds.length === 0) continue;
+    const offsetRaw = raw.offset as Record<string, unknown> | undefined;
+    const scaleRaw = raw.scale as Record<string, unknown> | undefined;
+    if (
+      !offsetRaw ||
+      typeof offsetRaw !== 'object' ||
+      !Number.isFinite(offsetRaw.x) ||
+      !Number.isFinite(offsetRaw.y) ||
+      !scaleRaw ||
+      typeof scaleRaw !== 'object' ||
+      !Number.isFinite(scaleRaw.x) ||
+      !Number.isFinite(scaleRaw.y)
+    ) {
+      continue;
+    }
+    const id = typeof raw.id === 'string' && raw.id.length > 0 ? raw.id : `comp_ref_${i}`;
+    normalized.push({
+      id,
+      sourceType: raw.sourceType,
+      sourceId: raw.sourceId,
+      contourIds,
+      offset: { x: offsetRaw.x as number, y: offsetRaw.y as number },
+      scale: { x: scaleRaw.x as number, y: scaleRaw.y as number },
+      ...(typeof raw.rotationDeg === 'number' && Number.isFinite(raw.rotationDeg)
+        ? { rotationDeg: raw.rotationDeg }
+        : {}),
+    });
+  }
+  return normalized.length > 0 ? normalized : undefined;
+}
+
 export function validateStoredFontProject(data: unknown): FontProject | null {
   return validateStoredFontProjectWithReport(data)?.project ?? null;
 }
@@ -878,6 +928,8 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
       }
     }
 
+    const validComponentRefs = sanitizeComponentRefs(g.componentRefs);
+
     validatedGlyphs[unicodeNum] = {
       ...g,
       unicode: g.unicode,
@@ -887,7 +939,11 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
       lsb: lsb,
       contours: validContours,
       pixelData: validPixelData,
+      ...(validComponentRefs ? { componentRefs: validComponentRefs } : {}),
     };
+    if (!validComponentRefs && 'componentRefs' in validatedGlyphs[unicodeNum]) {
+      delete validatedGlyphs[unicodeNum].componentRefs;
+    }
   }
 
   // IVS variants sanitization
@@ -934,6 +990,8 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
       const normalizedKey = formatIvsVariantKey(v.baseUnicode, v.selectorCode);
       const baseHex = v.baseUnicode.toString(16).toUpperCase().padStart(4, '0');
       const selHex = v.selectorCode.toString(16).toUpperCase().padStart(4, '0');
+      const validIvsComponentRefs = sanitizeComponentRefs(g.componentRefs);
+
       sanitizedIvsVariants[normalizedKey] = {
         id: normalizedKey,
         baseUnicode: v.baseUnicode,
@@ -956,6 +1014,7 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
             ? { vectorContoursBackup: validateContourList(g.vectorContoursBackup, removed) }
             : {}),
           ...(validPixelData ? { pixelData: validPixelData } : {}),
+          ...(validIvsComponentRefs ? { componentRefs: validIvsComponentRefs } : {}),
           modified: g.modified !== undefined ? Boolean(g.modified) : validContours.length > 0,
           ...(typeof g.locked === 'boolean' ? { locked: g.locked } : {}),
         },

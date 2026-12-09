@@ -436,4 +436,77 @@ describe('KerningModal & OpenType Kerning Audit Fixes', () => {
 
     unmount();
   });
+
+  it('Auto Scan tab detects collision/loose pairs and batch-registers selected suggestions', () => {
+    let proj = makeProject({
+      glyphs: {
+        0x41: makeGlyph(0x41, 'A', [rectContour('a', 50, 100, 650, 800)], 600, 50),
+        0x56: makeGlyph(0x56, 'V', [rectContour('v', 10, 100, 500, 800)], 600, 10),
+        0x54: makeGlyph(0x54, 'T', [rectContour('t', 50, 100, 450, 800)], 700, 50),
+        0x6f: makeGlyph(0x6f, 'o', [rectContour('o', 200, 400, 550, 800)], 650, 200),
+      },
+      openTypeFeatures: {
+        enabled: true,
+        verticalWriting: { enabled: false, defaultVertAdvance: 1000, vertOriginY: 880, substitutions: [] },
+        ligatures: [],
+        customKerningPairs: [
+          { id: 'ck-av', firstUnicode: 0x41, secondUnicode: 0x56, amount: 0, enabled: true },
+        ],
+        palt: {
+          enabled: false,
+          autoDerivePalt: false,
+          autoDeriveVpal: false,
+          opticalSideBearingPercent: 5,
+          paltList: [],
+          vpalList: [],
+        },
+      },
+    });
+    const setProject = vi.fn((updater) => {
+      proj = typeof updater === 'function' ? updater(proj) : updater;
+    });
+    const commitProjectHistory = vi.fn();
+    const showToast = vi.fn();
+
+    const { container, unmount } = renderWithRoot(
+      <KerningModal
+        isOpen={true}
+        onClose={vi.fn()}
+        project={proj}
+        setProject={setProject}
+        showToast={showToast}
+        theme="dark"
+        commitProjectHistory={commitProjectHistory}
+      />
+    );
+
+    const scanTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) =>
+      b.textContent?.includes('自動スキャン提案')
+    ) as HTMLButtonElement;
+    expect(scanTab).toBeDefined();
+    act(() => {
+      scanTab.click();
+    });
+
+    expect(container.textContent).toContain('衝突警告');
+    expect(container.textContent).toContain('A V');
+
+    const applyBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('選択ペアを一括登録')
+    ) as HTMLButtonElement;
+    expect(applyBtn).toBeDefined();
+    expect(applyBtn.disabled).toBe(false);
+
+    act(() => {
+      applyBtn.click();
+    });
+
+    expect(commitProjectHistory).toHaveBeenCalledTimes(1);
+    expect(proj.kerning?.['A,V']).toBe(100);
+    expect(proj.openTypeFeatures!.customKerningPairs[0].amount).toBe(100);
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('カーニング登録しました'), 'success');
+
+    unmount();
+  });
 });
+

@@ -6,6 +6,7 @@ import { KANJI_RADICALS } from '../data/kanjiRadicals';
 import { KANGXI_214_RADICALS, KangxiRadicalFullEntry } from '../data/kangxi214Radicals';
 import { PathContour, CustomPart, RadicalPlacement, GlyphData, PartCategory } from '../types';
 import { generateId, transformContoursForPlacement } from '../utils/path';
+import { dispatchComponentSourceUpdated } from '../utils/componentRefs';
 import {
   extractRadicalFromFont,
   getOrExtractRadicalContours,
@@ -69,6 +70,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
   } = useRadicalsResize();
   const [activeTab, setActiveTab] = useState<DrawerTab>('preset');
   const [placement, setPlacement] = useState<RadicalPlacement>('auto');
+  const [linkAsComponent, setLinkAsComponent] = useState<boolean>(false);
   const [selectedFontStyle, setSelectedFontStyle] = useState<FontStyleOption>(RADICAL_FONT_OPTIONS[0]);
   const [presetSearch, setPresetSearch] = useState<string>('');
   const [batchModalTarget, setBatchModalTarget] = useState<{
@@ -335,7 +337,8 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
   const handleInsertWithPlacement = (
     rawContours: PathContour[],
     partName?: string,
-    defaultCategory?: string
+    defaultCategory?: string,
+    linkMeta?: { sourceType: 'customPart' | 'glyph'; sourceId: string }
   ) => {
     if (!rawContours || rawContours.length === 0) {
       showNotice('挿入する輪郭データがありません');
@@ -353,8 +356,23 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
     }));
 
     const positioned = transformContoursForPlacement(clonedContours, placement, defaultCategory, { baselineY, unitsPerEm });
-    onInsertRadical(positioned);
-    showNotice(partName ? `「${partName}」をキャンバスに挿入しました` : '部首をキャンバスに挿入しました');
+    const linkSource =
+      linkAsComponent && linkMeta
+        ? {
+            sourceType: linkMeta.sourceType,
+            sourceId: linkMeta.sourceId,
+            sourceContours: rawContours,
+            name: partName,
+          }
+        : undefined;
+    onInsertRadical(positioned, linkSource);
+    showNotice(
+      linkSource
+        ? `「${partName || '部品'}」をリンク配置しました`
+        : partName
+          ? `「${partName}」をキャンバスに挿入しました`
+          : '部首をキャンバスに挿入しました'
+    );
   };
 
   const resolveBatchPlacement = useCallback(
@@ -526,6 +544,14 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
     setCustomParts(updated);
     lastSavedDrawerJsonRef.current = JSON.stringify(updated);
     const result = await savePartsNow(updated);
+    if (existingIndex >= 0 && updated[existingIndex]?.contours.length > 0) {
+      dispatchComponentSourceUpdated({
+        sourceType: 'customPart',
+        sourceId: updated[existingIndex].id,
+        contours: updated[existingIndex].contours,
+        name: updated[existingIndex].name,
+      });
+    }
     setNewPartName('');
     setShowSaveInput(false);
     if (result.ok) {
@@ -1036,6 +1062,9 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
           placement={placement}
           setPlacement={setPlacement}
           isLight={isLight}
+          linkAsComponent={linkAsComponent}
+          onChangeLinkAsComponent={setLinkAsComponent}
+          canLinkCurrentTab={activeTab === 'custom' || activeTab === 'from_glyph'}
         />
 
         {/* TAB 1: PRESET RADICALS */}

@@ -6,3 +6,5 @@ export * from './projectDefaults';
 export * from './compilerCore';
 export * from './ttfWriter';
 export * from './io';
+export * from './styleProfiler';
+

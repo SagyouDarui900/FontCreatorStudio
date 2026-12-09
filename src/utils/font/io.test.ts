@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { compileFont } from './compilerCore';
+import JSZip from 'jszip';
 import {
   buildExportFontFilename,
+  buildFontSubsetProject,
+  buildWebFontFaceCss,
+  buildWebFontKitZip,
+  compileToWoff2,
   downloadFont,
+  downloadFontArtifact,
   loadFontFromFile,
   MAX_IMPORT_FONT_BYTES,
   sanitizeFontFilenamePart,
@@ -190,5 +196,101 @@ describe('loadFontFromFile & export I/O safety', () => {
     expect(imported.metadata.vendorId).toBe('OTST');
     expect(imported.metadata.italicAngle).toBe(-12);
     expect(imported.metadata.isFixedPitch).toBe(true);
+  });
+
+  it('compresses compiled TTF into WOFF2 with valid wOF2 magic bytes', async () => {
+    const project = makeMinimalProject('WebFontTest', 'Regular');
+    const { buffer } = compileFont(project, {
+      format: 'ttf',
+      scaleFactor: 1.0,
+      balanceSideBearings: false,
+      skipBlobUrl: true,
+    });
+
+    const woff2 = await compileToWoff2(buffer);
+    const bytes = new Uint8Array(woff2);
+    expect(bytes[0]).toBe(0x77); // 'w'
+    expect(bytes[1]).toBe(0x4f); // 'O'
+    expect(bytes[2]).toBe(0x46); // 'F'
+    expect(bytes[3]).toBe(0x32); // '2'
+    expect(woff2.byteLength).toBeGreaterThan(20);
+  });
+
+  it('subsets glyphs and kerning cleanly for kana_alnum and custom_text modes', () => {
+    const base = makeMinimalProject('SubsetFont', 'Regular');
+    const squareContours = base.glyphs[65].contours;
+    base.glyphs[0x3042] = {
+      unicode: 0x3042,
+      char: 'あ',
+      name: 'uni3042',
+      advanceWidth: 1000,
+      lsb: 50,
+      contours: JSON.parse(JSON.stringify(squareContours)),
+    };
+    base.glyphs[0x6f22] = {
+      unicode: 0x6f22,
+      char: '漢',
+      name: 'uni6F22',
+      advanceWidth: 1000,
+      lsb: 50,
+      contours: JSON.parse(JSON.stringify(squareContours)),
+    };
+    base.kerning = {
+      '65,12354': -20, // A + あ (kept in kana_alnum)
+      '65,28450': -30, // A + 漢 (dropped in kana_alnum)
+    };
+
+    const kanaAlnum = buildFontSubsetProject(base, 'kana_alnum');
+    expect(Object.keys(kanaAlnum.glyphs).map(Number).sort((a, b) => a - b)).toEqual([65, 0x3042]);
+    expect(kanaAlnum.kerning).toEqual({ '65,12354': -20 });
+
+    const custom = buildFontSubsetProject(base, 'custom_text', '漢');
+    expect(Object.keys(custom.glyphs).map(Number)).toEqual([0x6f22]);
+    expect(custom.kerning).toEqual({});
+  });
+
+  it('builds a Web font kit ZIP containing WOFF2, fallback TTF, font.css, and demo.html', async () => {
+    const project = makeMinimalProject('WebKitFont', 'Bold');
+    const kit = await buildWebFontKitZip(project, {
+      scaleFactor: 1.0,
+      balanceSideBearings: false,
+    });
+
+    expect(kit.filename).toBe('WebKitFont-Bold-webfont.zip');
+    expect(kit.entries).toEqual([
+      'fonts/WebKitFont-Bold.woff2',
+      'fonts/WebKitFont-Bold.ttf',
+      'font.css',
+      'demo.html',
+    ]);
+
+    const loaded = await JSZip.loadAsync(kit.zipBuffer);
+    const woff2Bytes = await loaded.file('fonts/WebKitFont-Bold.woff2')?.async('uint8array');
+    expect(woff2Bytes?.slice(0, 4)).toEqual(new Uint8Array([0x77, 0x4f, 0x46, 0x32]));
+    const fallbackBytes = await loaded.file('fonts/WebKitFont-Bold.ttf')?.async('uint8array');
+    expect(fallbackBytes && fallbackBytes.byteLength).toBeGreaterThan(0);
+
+    const css = await loaded.file('font.css')?.async('string');
+    expect(css).toContain("font-family: 'WebKitFont'");
+    expect(css).toContain("url('./fonts/WebKitFont-Bold.woff2') format('woff2')");
+    expect(css).toContain("url('./fonts/WebKitFont-Bold.ttf') format('truetype')");
+
+    const html = await loaded.file('demo.html')?.async('string');
+    expect(html).toContain('<link rel="stylesheet" href="./font.css"');
+    expect(html).toContain('WebKitFont');
+  });
+
+  it('builds accurate @font-face CSS and downloads woff2 via downloadFontArtifact', async () => {
+    const project = makeMinimalProject('CssFont', 'Regular');
+    expect(buildWebFontFaceCss(project, { format: 'woff2' })).toContain(
+      "src: url('CssFont-Regular.woff2') format('woff2');"
+    );
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const res = await downloadFontArtifact(project, 'woff2', {
+      scaleFactor: 1.0,
+      balanceSideBearings: false,
+    });
+    expect(res.filename).toBe('CssFont-Regular.woff2');
+    expect(clickSpy).toHaveBeenCalledTimes(1);
   });
 });

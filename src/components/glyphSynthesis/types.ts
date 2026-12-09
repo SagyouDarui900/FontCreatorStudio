@@ -2,7 +2,7 @@ import React from 'react';
 import { FontProject } from '../../types';
 import { ThemeMode } from '../../utils/theme';
 
-export type SynthesisTab = 'dakuten' | 'smallKana';
+export type SynthesisTab = 'dakuten' | 'smallKana' | 'missingWizard';
 export type KanaScope = 'all' | 'hiragana' | 'katakana';
 
 export interface GlyphSynthesisPersistedState {
@@ -14,6 +14,7 @@ export interface GlyphSynthesisPersistedState {
   dakuOffsetY: number;
   dakuScale: number;
   dakuOverwrite: boolean;
+  dakuLinkComponentRef?: boolean;
   smallScope: KanaScope;
   smallScale: number;
   smallPlacement: 'bottom-left' | 'center' | 'bottom-center' | 'baseline';

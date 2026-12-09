@@ -9,6 +9,23 @@ export interface PixelGlyphData {
   shape?: PixelDotShape;
 }
 
+export interface GlyphComponentRef {
+  id: string;
+  sourceType: 'customPart' | 'glyph';
+  sourceId: string;
+  contourIds: string[];
+  offset: { x: number; y: number };
+  scale: { x: number; y: number };
+  rotationDeg?: number;
+}
+
+export interface RadicalLinkSource {
+  sourceType: 'customPart' | 'glyph';
+  sourceId: string;
+  sourceContours: PathContour[];
+  name?: string;
+}
+
 export interface GlyphData {
   unicode: number;
   char: string;
@@ -18,6 +35,7 @@ export interface GlyphData {
   contours: PathContour[];
   vectorContoursBackup?: PathContour[];
   pixelData?: PixelGlyphData;
+  componentRefs?: GlyphComponentRef[];
   modified?: boolean;
   notes?: string;
   locked?: boolean;

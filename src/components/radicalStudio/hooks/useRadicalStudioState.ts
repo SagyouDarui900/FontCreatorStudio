@@ -23,6 +23,7 @@ import {
   buildDefaultCustomParts,
   isCustomPartsInitialized,
 } from '../../../utils/customPartsStorage';
+import { dispatchComponentSourceUpdated } from '../../../utils/componentRefs';
 import type { ToastAction } from '../../../components/Toast';
 import {
   CUSTOM_PARTS_STORAGE_KEY,
@@ -125,6 +126,37 @@ export function useRadicalStudioState({
     partsRef.current = parts;
   }, [parts]);
 
+  // Track contours signatures so edits persisted from RadicalStudioModal
+  // notify dependent glyphs linked via GlyphComponentRef.
+  const lastEmittedContoursSigRef = useRef<Record<string, string>>({});
+
+  const seedContoursSignatures = useCallback((list: CustomPart[]) => {
+    const map: Record<string, string> = {};
+    for (const p of list) {
+      map[p.id] = JSON.stringify(p.contours || []);
+    }
+    lastEmittedContoursSigRef.current = map;
+  }, []);
+
+  const emitChangedPartUpdates = useCallback((nextParts: CustomPart[]) => {
+    const prevMap = lastEmittedContoursSigRef.current;
+    const nextMap: Record<string, string> = {};
+    for (const part of nextParts) {
+      const sig = JSON.stringify(part.contours || []);
+      nextMap[part.id] = sig;
+      const prevSig = prevMap[part.id];
+      if (prevSig !== undefined && prevSig !== sig && part.contours && part.contours.length > 0) {
+        dispatchComponentSourceUpdated({
+          sourceType: 'customPart',
+          sourceId: part.id,
+          contours: part.contours,
+          name: part.name,
+        });
+      }
+    }
+    lastEmittedContoursSigRef.current = nextMap;
+  }, []);
+
   // Load custom parts from IndexedDB (with migration from LocalStorage-only data)
   const loadPartsFromStorage = useCallback(async () => {
     try {
@@ -136,6 +168,7 @@ export function useRadicalStudioState({
       }
       if (Array.isArray(loaded) && loaded.length > 0) {
         lastSavedStudioJsonRef.current = JSON.stringify(loaded);
+        seedContoursSignatures(loaded);
         setParts(loaded);
         setSelectedPartId((curr) =>
           loaded.some((p) => p.id === curr) ? curr : loaded[0]?.id || ''
@@ -143,19 +176,21 @@ export function useRadicalStudioState({
       } else if (isCustomPartsInitialized()) {
         // ユーザーが全件削除した状態。既定パーツを復元しない。
         lastSavedStudioJsonRef.current = '[]';
+        lastEmittedContoursSigRef.current = {};
         setParts([]);
         setSelectedPartId('');
       } else {
         // 初回起動。現在の表示内容（既定パーツ）を保存済みとみなし、
         // 読み込み直後の不要な書き戻しを行わない。
         lastSavedStudioJsonRef.current = JSON.stringify(partsRef.current);
+        seedContoursSignatures(partsRef.current);
       }
     } catch {
       // ignore
     } finally {
       initialLoadDoneRef.current = true;
     }
-  }, []);
+  }, [seedContoursSignatures]);
 
   useEffect(() => {
     loadPartsFromStorage();
@@ -179,6 +214,7 @@ export function useRadicalStudioState({
       saveInFlightRef.current = true;
       try {
         const result = await saveCustomParts(nextParts);
+        emitChangedPartUpdates(nextParts);
         if (!result.ok) {
           notify(
             `カスタムパーツの保存に失敗しました（${result.fallbackDroppedCount}件を保存できませんでした）`,
@@ -191,7 +227,7 @@ export function useRadicalStudioState({
         saveInFlightRef.current = false;
       }
     },
-    [notify]
+    [notify, emitChangedPartUpdates]
   );
 
   // Persist parts to IndexedDB with debouncing to avoid disk I/O on rapid edits
@@ -429,7 +465,7 @@ export function useRadicalStudioState({
 
   const [isStraightMode, setIsStraightMode] = useState<boolean>(false);
   const [internalIsAutoUnionMode, setInternalIsAutoUnionMode] = useState<boolean>(
-    () => brushSettings?.autoUnionBrush ?? true
+    () => brushSettings?.autoUnionBrush ?? false
   );
   const isAutoUnionMode = sharedBrushSettings?.autoUnionBrush ?? internalIsAutoUnionMode;
   const setIsAutoUnionMode = useCallback(

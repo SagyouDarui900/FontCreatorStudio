@@ -1,7 +1,23 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { FontProject, GlyphData, IvsGlyphVariant, PathContour, ToolMode, parseIvsVariantKey } from '../types';
+import {
+  FontProject,
+  GlyphComponentRef,
+  GlyphData,
+  IvsGlyphVariant,
+  PathContour,
+  RadicalLinkSource,
+  ToolMode,
+  parseIvsVariantKey,
+} from '../types';
 import { useUndoRedo } from '../hooks/useUndoRedo';
 import { useGlyphActions } from '../hooks/useGlyphActions';
+import {
+  COMPONENT_SOURCE_UPDATED_EVENT,
+  ComponentSourceUpdatedDetail,
+  detachModifiedComponentRefs,
+  findDependentGlyphSummary,
+  propagateComponentRefUpdates,
+} from '../utils/componentRefs';
 import {
   getPrevGlyphNav,
   getNextGlyphNav,
@@ -16,6 +32,17 @@ import {
 import { useUserPreferences } from './UserPreferencesContext';
 
 const LOCAL_STORAGE_KEY = LOCAL_STORAGE_PROJECT_KEY;
+
+export interface ContourUpdateOptions {
+  skipHistory?: boolean;
+  preserveComponentRefs?: boolean;
+  componentRefs?: GlyphComponentRef[];
+}
+
+export interface PropagateComponentUpdatesSummary {
+  updatedCount: number;
+  lockedSkippedCount: number;
+}
 
 export interface ProjectContextType {
   project: FontProject;
@@ -34,14 +61,14 @@ export interface ProjectContextType {
   handleSelectNextGlyph: () => void;
   handleSelectPrevUncompletedGlyph: () => void;
   handleSelectNextUncompletedGlyph: () => void;
-  handleUpdateContours: (newContours: PathContour[], options?: { skipHistory?: boolean }) => void;
+  handleUpdateContours: (newContours: PathContour[], options?: ContourUpdateOptions) => void;
   handleUpdateAdvanceWidth: (val: number, options?: { skipHistory?: boolean }) => void;
   handleUpdateLsb: (val: number, options?: { skipHistory?: boolean }) => void;
   /** Update contours and lsb together in one setProject (and one history commit). */
   handleUpdateContoursAndLsb: (
     newContours: PathContour[],
     newLsb: number,
-    options?: { skipHistory?: boolean }
+    options?: ContourUpdateOptions
   ) => void;
   handleToggleLockGlyph: () => void;
   isGlyphLocked: boolean;
@@ -83,8 +110,14 @@ export interface ProjectContextType {
   handleDuplicateAsSmallKana: (sourceUnicode: number) => void;
   handleGenerateDakutenTarget: (targetChar: string, isHandakuten?: boolean, sourceChar?: string) => void;
   handleCopyFromChar: (sourceChar: string) => void;
-  handleInsertRadical: (radicalContours: PathContour[]) => void;
+  handleInsertRadical: (radicalContours: PathContour[], linkSource?: RadicalLinkSource) => void;
   handleBatchInsertRadical: (radicalContours: PathContour[], targetChars: string[]) => void;
+  propagateComponentUpdates: (
+    sourceType: 'customPart' | 'glyph',
+    sourceId: string,
+    updatedSourceContours: PathContour[],
+    sourceLabel?: string
+  ) => PropagateComponentUpdatesSummary;
 }
 
 const ProjectContext = createContext<ProjectContextType | null>(null);
@@ -203,22 +236,146 @@ export function ProjectProvider({
     onShowToast: showToast,
   });
 
+  const pendingGlyphPropagateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingGlyphPropagateRef = useRef<{ unicode: number; char: string } | null>(null);
+
+  const clearPendingGlyphPropagation = useCallback(() => {
+    if (pendingGlyphPropagateTimerRef.current !== null) {
+      clearTimeout(pendingGlyphPropagateTimerRef.current);
+      pendingGlyphPropagateTimerRef.current = null;
+    }
+    pendingGlyphPropagateRef.current = null;
+  }, []);
+
+  const propagateComponentUpdates = useCallback(
+    (
+      sourceType: 'customPart' | 'glyph',
+      sourceId: string,
+      updatedSourceContours: PathContour[],
+      sourceLabel?: string
+    ): PropagateComponentUpdatesSummary => {
+      if (!updatedSourceContours || updatedSourceContours.length === 0) {
+        return { updatedCount: 0, lockedSkippedCount: 0 };
+      }
+      const snapshot = projectRef.current;
+      const summary = findDependentGlyphSummary(snapshot, sourceType, sourceId);
+      if (summary.total === 0) {
+        return { updatedCount: 0, lockedSkippedCount: 0 };
+      }
+      const label =
+        sourceLabel ||
+        (sourceType === 'glyph'
+          ? snapshot.glyphs?.[Number(sourceId)]?.char || `U+${Number(sourceId).toString(16).toUpperCase()}`
+          : '部品パーツ');
+
+      if (summary.unlocked === 0) {
+        if (summary.locked > 0) {
+          showToast(
+            `「${label}」を参照中の ${summary.locked} 文字は編集ロック中のため追従更新をスキップしました`,
+            'warning'
+          );
+        }
+        return { updatedCount: 0, lockedSkippedCount: summary.locked };
+      }
+
+      commitAtomicBatch(summary.unlockedUnicodes, summary.unlockedIvsKeys, {
+        label: 'component-ref-propagate',
+      });
+
+      const previewRes = propagateComponentRefUpdates(
+        snapshot,
+        sourceType,
+        sourceId,
+        updatedSourceContours
+      );
+      setProject((prev) => {
+        const res = propagateComponentRefUpdates(prev, sourceType, sourceId, updatedSourceContours);
+        return res.updatedProject;
+      });
+
+      const updatedCount = previewRes.changedUnicodes.length + previewRes.changedIvsKeys.length;
+      if (updatedCount > 0) {
+        const lockNote =
+          previewRes.lockedSkippedCount > 0
+            ? `（ロック中 ${previewRes.lockedSkippedCount} 字を保護）`
+            : '';
+        showToast(
+          `「${label}」の変更を参照中の ${updatedCount} 文字へ一括追従更新しました${lockNote}`,
+          'success'
+        );
+      }
+      return { updatedCount, lockedSkippedCount: previewRes.lockedSkippedCount };
+    },
+    [projectRef, commitAtomicBatch, setProject, showToast]
+  );
+
+  const flushPendingGlyphPropagation = useCallback(() => {
+    const pending = pendingGlyphPropagateRef.current;
+    clearPendingGlyphPropagation();
+    if (!pending) return;
+    const g = projectRef.current.glyphs?.[pending.unicode];
+    if (!g?.contours || g.contours.length === 0) return;
+    propagateComponentUpdates('glyph', String(pending.unicode), g.contours, g.char || pending.char);
+  }, [clearPendingGlyphPropagation, projectRef, propagateComponentUpdates]);
+
+  const scheduleParentGlyphPropagation = useCallback(
+    (unicode: number, charLabel: string) => {
+      if (effectiveActiveIvsKey) return;
+      const summary = findDependentGlyphSummary(projectRef.current, 'glyph', String(unicode));
+      if (summary.total === 0) return;
+
+      if (pendingGlyphPropagateTimerRef.current !== null) {
+        clearTimeout(pendingGlyphPropagateTimerRef.current);
+      }
+      pendingGlyphPropagateRef.current = { unicode, char: charLabel };
+      pendingGlyphPropagateTimerRef.current = setTimeout(() => {
+        pendingGlyphPropagateTimerRef.current = null;
+        const target = pendingGlyphPropagateRef.current;
+        pendingGlyphPropagateRef.current = null;
+        if (!target) return;
+        const g = projectRef.current.glyphs?.[target.unicode];
+        if (!g?.contours || g.contours.length === 0) return;
+        propagateComponentUpdates('glyph', String(target.unicode), g.contours, g.char || target.char);
+      }, 450);
+    },
+    [effectiveActiveIvsKey, projectRef, propagateComponentUpdates]
+  );
+
+  useEffect(() => {
+    const handleSourceUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<ComponentSourceUpdatedDetail>).detail;
+      if (!detail || !detail.sourceId || !Array.isArray(detail.contours) || detail.contours.length === 0) {
+        return;
+      }
+      propagateComponentUpdates(detail.sourceType, detail.sourceId, detail.contours, detail.name);
+    };
+    window.addEventListener(COMPONENT_SOURCE_UPDATED_EVENT, handleSourceUpdate);
+    return () => {
+      window.removeEventListener(COMPONENT_SOURCE_UPDATED_EVENT, handleSourceUpdate);
+    };
+  }, [propagateComponentUpdates]);
+
+  useEffect(() => clearPendingGlyphPropagation, [clearPendingGlyphPropagation]);
+
   const prevProjectIdRef = useRef(project.id);
   useEffect(() => {
     if (prevProjectIdRef.current !== project.id) {
       prevProjectIdRef.current = project.id;
+      clearPendingGlyphPropagation();
       setActiveIvsKey(null);
       clearHistory();
     }
-  }, [project.id, clearHistory]);
+  }, [project.id, clearHistory, clearPendingGlyphPropagation]);
 
   const handleSelectGlyph = useCallback((unicode: number, _char?: string) => {
+    flushPendingGlyphPropagation();
     setActiveIvsKey(null);
     setSelectedUnicode(unicode);
-  }, []);
+  }, [flushPendingGlyphPropagation]);
 
   const handleSelectIvsVariant = useCallback(
     (ivsKey: string | null) => {
+      flushPendingGlyphPropagation();
       if (!ivsKey) {
         setActiveIvsKey(null);
         return;
@@ -232,7 +389,7 @@ export function ProjectProvider({
       setSelectedUnicode(baseUnicode);
       setActiveIvsKey(ivsKey);
     },
-    [projectRef]
+    [projectRef, flushPendingGlyphPropagation]
   );
 
   const handleSelectPrevGlyph = useCallback(() => {
@@ -347,12 +504,46 @@ export function ProjectProvider({
     <K extends 'contours' | 'advanceWidth' | 'lsb'>(
       field: K,
       value: GlyphData[K],
-      options?: { skipHistory?: boolean }
+      options?: ContourUpdateOptions
     ) => {
       if (checkIsLockedAndNotify()) return;
       if (!options?.skipHistory) {
         commitHistory();
       }
+
+      const resolveNextRefs = (prevGlyph: GlyphData): GlyphComponentRef[] | undefined => {
+        if (field !== 'contours') return prevGlyph.componentRefs;
+        if (options?.componentRefs !== undefined) {
+          return options.componentRefs.length > 0 ? options.componentRefs : undefined;
+        }
+        if (options?.preserveComponentRefs) {
+          return prevGlyph.componentRefs;
+        }
+        if (prevGlyph.componentRefs && prevGlyph.componentRefs.length > 0) {
+          return detachModifiedComponentRefs(
+            prevGlyph.contours || [],
+            (value as PathContour[]) || [],
+            prevGlyph.componentRefs
+          ).componentRefs;
+        }
+        return prevGlyph.componentRefs;
+      };
+
+      const applyGlyphPatch = (target: GlyphData, nextRefs: GlyphComponentRef[] | undefined): GlyphData => {
+        const next: GlyphData = {
+          ...target,
+          [field]: value,
+          modified: true,
+        };
+        if (field === 'contours') {
+          if (nextRefs && nextRefs.length > 0) {
+            next.componentRefs = nextRefs;
+          } else {
+            delete next.componentRefs;
+          }
+        }
+        return next;
+      };
 
       if (effectiveActiveIvsKey) {
         const currentVariant = projectRef.current.ivsVariants?.[effectiveActiveIvsKey];
@@ -362,28 +553,27 @@ export function ProjectProvider({
           currentGlyphRef.current.unicode === currentVariant.baseUnicode
             ? currentGlyphRef.current
             : currentVariant.glyph;
-        if (latest[field] !== value) {
-          currentGlyphRef.current = {
-            ...latest,
-            [field]: value,
-            modified: true,
-          };
+        const nextRefs = resolveNextRefs(latest);
+        if (latest[field] !== value || nextRefs !== latest.componentRefs) {
+          currentGlyphRef.current = applyGlyphPatch(latest, nextRefs);
         }
         setProject((prev) => {
           const existingVariant = prev.ivsVariants?.[effectiveActiveIvsKey];
           if (!existingVariant) return prev;
-          if (existingVariant.glyph[field] === value) return prev;
+          const variantNextRefs = resolveNextRefs(existingVariant.glyph);
+          if (
+            existingVariant.glyph[field] === value &&
+            variantNextRefs === existingVariant.glyph.componentRefs
+          ) {
+            return prev;
+          }
           return {
             ...prev,
             ivsVariants: {
               ...prev.ivsVariants,
               [effectiveActiveIvsKey]: {
                 ...existingVariant,
-                glyph: {
-                  ...existingVariant.glyph,
-                  [field]: value,
-                  modified: true,
-                },
+                glyph: applyGlyphPatch(existingVariant.glyph, variantNextRefs),
                 updatedAt: Date.now(),
               },
             },
@@ -397,12 +587,9 @@ export function ProjectProvider({
         currentGlyphRef.current.unicode === selectedUnicode
           ? currentGlyphRef.current
           : projectRef.current.glyphs[selectedUnicode] || currentGlyphRef.current;
-      if (latest[field] !== value) {
-        currentGlyphRef.current = {
-          ...latest,
-          [field]: value,
-          modified: true,
-        };
+      const nextRefs = resolveNextRefs(latest);
+      if (latest[field] !== value || nextRefs !== latest.componentRefs) {
+        currentGlyphRef.current = applyGlyphPatch(latest, nextRefs);
       }
       setProject((prev) => {
         const existing = prev.glyphs[selectedUnicode] || {
@@ -414,26 +601,36 @@ export function ProjectProvider({
           contours: [],
           modified: false,
         };
-        if (existing[field] === value) return prev;
+        const glyphNextRefs = resolveNextRefs(existing);
+        if (existing[field] === value && glyphNextRefs === existing.componentRefs) return prev;
         return {
           ...prev,
           glyphs: {
             ...prev.glyphs,
-            [selectedUnicode]: {
-              ...existing,
-              [field]: value,
-              modified: true,
-            },
+            [selectedUnicode]: applyGlyphPatch(existing, glyphNextRefs),
           },
           updatedAt: Date.now(),
         };
       });
+
+      if (field === 'contours' && !options?.preserveComponentRefs) {
+        scheduleParentGlyphPropagation(selectedUnicode, selectedChar);
+      }
     },
-    [effectiveActiveIvsKey, checkIsLockedAndNotify, projectRef, selectedUnicode, selectedChar, commitHistory, setProject]
+    [
+      effectiveActiveIvsKey,
+      checkIsLockedAndNotify,
+      projectRef,
+      selectedUnicode,
+      selectedChar,
+      commitHistory,
+      setProject,
+      scheduleParentGlyphPropagation,
+    ]
   );
 
   const handleUpdateContours = useCallback(
-    (newContours: PathContour[], options?: { skipHistory?: boolean }) =>
+    (newContours: PathContour[], options?: ContourUpdateOptions) =>
       updateCurrentGlyphField('contours', newContours, options),
     [updateCurrentGlyphField]
   );
@@ -455,11 +652,43 @@ export function ProjectProvider({
   // Callers that change both at once (MetricsPanel transforms + lsb sync)
   // use this; contours-only or lsb-only updates keep the single-field path.
   const handleUpdateContoursAndLsb = useCallback(
-    (newContours: PathContour[], newLsb: number, options?: { skipHistory?: boolean }) => {
+    (newContours: PathContour[], newLsb: number, options?: ContourUpdateOptions) => {
       if (checkIsLockedAndNotify()) return;
       if (!options?.skipHistory) {
         commitHistory();
       }
+
+      const resolveNextRefs = (prevGlyph: GlyphData): GlyphComponentRef[] | undefined => {
+        if (options?.componentRefs !== undefined) {
+          return options.componentRefs.length > 0 ? options.componentRefs : undefined;
+        }
+        if (options?.preserveComponentRefs) {
+          return prevGlyph.componentRefs;
+        }
+        if (prevGlyph.componentRefs && prevGlyph.componentRefs.length > 0) {
+          return detachModifiedComponentRefs(
+            prevGlyph.contours || [],
+            newContours || [],
+            prevGlyph.componentRefs
+          ).componentRefs;
+        }
+        return prevGlyph.componentRefs;
+      };
+
+      const applyPatch = (target: GlyphData, nextRefs: GlyphComponentRef[] | undefined): GlyphData => {
+        const next: GlyphData = {
+          ...target,
+          contours: newContours,
+          lsb: newLsb,
+          modified: true,
+        };
+        if (nextRefs && nextRefs.length > 0) {
+          next.componentRefs = nextRefs;
+        } else {
+          delete next.componentRefs;
+        }
+        return next;
+      };
 
       if (effectiveActiveIvsKey) {
         const currentVariant = projectRef.current.ivsVariants?.[effectiveActiveIvsKey];
@@ -469,20 +698,22 @@ export function ProjectProvider({
           currentGlyphRef.current.unicode === currentVariant.baseUnicode
             ? currentGlyphRef.current
             : currentVariant.glyph;
-        if (latest.contours !== newContours || latest.lsb !== newLsb) {
-          currentGlyphRef.current = {
-            ...latest,
-            contours: newContours,
-            lsb: newLsb,
-            modified: true,
-          };
+        const nextRefs = resolveNextRefs(latest);
+        if (
+          latest.contours !== newContours ||
+          latest.lsb !== newLsb ||
+          nextRefs !== latest.componentRefs
+        ) {
+          currentGlyphRef.current = applyPatch(latest, nextRefs);
         }
         setProject((prev) => {
           const existingVariant = prev.ivsVariants?.[effectiveActiveIvsKey];
           if (!existingVariant) return prev;
+          const variantNextRefs = resolveNextRefs(existingVariant.glyph);
           if (
             existingVariant.glyph.contours === newContours &&
-            existingVariant.glyph.lsb === newLsb
+            existingVariant.glyph.lsb === newLsb &&
+            variantNextRefs === existingVariant.glyph.componentRefs
           ) {
             return prev;
           }
@@ -492,12 +723,7 @@ export function ProjectProvider({
               ...prev.ivsVariants,
               [effectiveActiveIvsKey]: {
                 ...existingVariant,
-                glyph: {
-                  ...existingVariant.glyph,
-                  contours: newContours,
-                  lsb: newLsb,
-                  modified: true,
-                },
+                glyph: applyPatch(existingVariant.glyph, variantNextRefs),
                 updatedAt: Date.now(),
               },
             },
@@ -511,13 +737,13 @@ export function ProjectProvider({
         currentGlyphRef.current.unicode === selectedUnicode
           ? currentGlyphRef.current
           : projectRef.current.glyphs[selectedUnicode] || currentGlyphRef.current;
-      if (latest.contours !== newContours || latest.lsb !== newLsb) {
-        currentGlyphRef.current = {
-          ...latest,
-          contours: newContours,
-          lsb: newLsb,
-          modified: true,
-        };
+      const nextRefs = resolveNextRefs(latest);
+      if (
+        latest.contours !== newContours ||
+        latest.lsb !== newLsb ||
+        nextRefs !== latest.componentRefs
+      ) {
+        currentGlyphRef.current = applyPatch(latest, nextRefs);
       }
       setProject((prev) => {
         const existing = prev.glyphs[selectedUnicode] || {
@@ -529,23 +755,38 @@ export function ProjectProvider({
           contours: [],
           modified: false,
         };
-        if (existing.contours === newContours && existing.lsb === newLsb) return prev;
+        const glyphNextRefs = resolveNextRefs(existing);
+        if (
+          existing.contours === newContours &&
+          existing.lsb === newLsb &&
+          glyphNextRefs === existing.componentRefs
+        ) {
+          return prev;
+        }
         return {
           ...prev,
           glyphs: {
             ...prev.glyphs,
-            [selectedUnicode]: {
-              ...existing,
-              contours: newContours,
-              lsb: newLsb,
-              modified: true,
-            },
+            [selectedUnicode]: applyPatch(existing, glyphNextRefs),
           },
           updatedAt: Date.now(),
         };
       });
+
+      if (!options?.preserveComponentRefs) {
+        scheduleParentGlyphPropagation(selectedUnicode, selectedChar);
+      }
     },
-    [effectiveActiveIvsKey, checkIsLockedAndNotify, projectRef, selectedUnicode, selectedChar, commitHistory, setProject]
+    [
+      effectiveActiveIvsKey,
+      checkIsLockedAndNotify,
+      projectRef,
+      selectedUnicode,
+      selectedChar,
+      commitHistory,
+      setProject,
+      scheduleParentGlyphPropagation,
+    ]
   );
 
   // Ctrl+S quick save: persist the project to the browser only
@@ -712,6 +953,7 @@ export function ProjectProvider({
       handleCopyFromChar: glyphActions.handleCopyFromChar,
       handleInsertRadical: glyphActions.handleInsertRadical,
       handleBatchInsertRadical: glyphActions.handleBatchInsertRadical,
+      propagateComponentUpdates,
     }),
     [
       project,
@@ -750,6 +992,7 @@ export function ProjectProvider({
       handleQuickSaveCurrentGlyph,
       handleExportCurrentGlyphJson,
       glyphActions,
+      propagateComponentUpdates,
     ]
   );
 

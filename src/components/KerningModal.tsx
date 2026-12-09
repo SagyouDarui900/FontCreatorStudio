@@ -6,6 +6,8 @@ import {
   Info,
   ExternalLink,
   Search,
+  ScanSearch,
+  AlertTriangle,
 } from 'lucide-react';
 import { FontProject, GlyphData } from '../types';
 import {
@@ -16,6 +18,10 @@ import {
   SidebearingChangeDetail,
   calculateAutoKernOffset,
 } from '../utils/metricsHelper';
+import {
+  scanAutoKerningCandidates,
+  KerningScanCandidate,
+} from '../utils/autoKerningScanner';
 import {
   contoursToSvgPath,
   normalizeGlyphContoursWinding,
@@ -64,7 +70,7 @@ interface KerningModalProps {
   /** Commit project-level config history before kerning changes. */
   commitProjectHistory?: () => void;
   /** Initial active tab when modal opens. */
-  initialTab?: 'kerning' | 'sidebearing';
+  initialTab?: 'kerning' | 'scan' | 'sidebearing';
   /** Notify parent that metrics/palt derived data may be stale. */
   onMetricsChanged?: (reason: string) => void;
   /** Whether metrics changed elsewhere and palt recalculation is recommended. */
@@ -165,7 +171,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     }),
     [project.metadata?.ascender, project.metadata?.descender, project.pixelFontSettings]
   );
-  const [activeTab, setActiveTab] = useState<'kerning' | 'sidebearing'>(initialTab || 'kerning');
+  const [activeTab, setActiveTab] = useState<'kerning' | 'scan' | 'sidebearing'>(initialTab || 'kerning');
 
   // Unified updater function supporting both prop styles
   const updateProject = useMemo(() => {
@@ -201,6 +207,13 @@ export const KerningModal: React.FC<KerningModalProps> = ({
   const [autoKernOverwrite, setAutoKernOverwrite] = useState<boolean>(false);
   const [pairSearchQuery, setPairSearchQuery] = useState<string>('');
   const [sbLastSummary, setSbLastSummary] = useState<SidebearingChangeDetail[]>([]);
+
+  // Auto-Scan Suggestions State
+  const [scanTargetGapPct, setScanTargetGapPct] = useState<number>(6);
+  const [scanThresholdUnits, setScanThresholdUnits] = useState<number>(() => Math.max(10, Math.round(20 * emScale)));
+  const [scanFilter, setScanFilter] = useState<'all' | 'tight' | 'wide' | 'unregistered'>('all');
+  const [scanSelectedKeys, setScanSelectedKeys] = useState<Set<string>>(() => new Set());
+  const [scanRefreshNonce, setScanRefreshNonce] = useState<number>(0);
 
   // Fullscreen & Clear confirmation state
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -586,6 +599,60 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     });
   }, [registeredPairEntries, pairSearchQuery]);
 
+  // Run priority optical scan when on the 'scan' tab (or when scan params change)
+  const scanCandidates = useMemo<KerningScanCandidate[]>(() => {
+    if (!isOpen || activeTab !== 'scan') return [];
+    void scanRefreshNonce;
+    return scanAutoKerningCandidates(
+      project.glyphs || {},
+      upm,
+      effectiveKerningByCodePair,
+      kerningPairs,
+      {
+        targetMinGapRatio: Math.max(0.01, Math.min(0.2, scanTargetGapPct / 100)),
+        minSuggestedAbsUnits: scanThresholdUnits,
+        includeAlreadyRegistered: true,
+        ascender: project.metadata?.ascender,
+        descender: project.metadata?.descender,
+        pixelFontSettings: project.pixelFontSettings,
+      }
+    );
+  }, [
+    isOpen,
+    activeTab,
+    scanRefreshNonce,
+    project.glyphs,
+    project.metadata?.ascender,
+    project.metadata?.descender,
+    project.pixelFontSettings,
+    upm,
+    effectiveKerningByCodePair,
+    kerningPairs,
+    scanTargetGapPct,
+    scanThresholdUnits,
+  ]);
+
+  const filteredScanCandidates = useMemo(() => {
+    return scanCandidates.filter((cand) => {
+      if (scanFilter === 'tight') return cand.issue === 'collision' || cand.issue === 'too_tight';
+      if (scanFilter === 'wide') return cand.issue === 'too_wide';
+      if (scanFilter === 'unregistered') return !cand.isRegistered;
+      return true;
+    });
+  }, [scanCandidates, scanFilter]);
+
+  // Pre-select collision / unregistered candidates when scan results change
+  useEffect(() => {
+    if (activeTab !== 'scan') return;
+    setScanSelectedKeys(
+      new Set(
+        scanCandidates
+          .filter((c) => !c.isRegistered || c.issue === 'collision')
+          .map((c) => c.pairKey)
+      )
+    );
+  }, [activeTab, scanCandidates]);
+
   if (!isOpen) return null;
 
   const kernSliderMin = Math.round(-300 * emScale);
@@ -911,6 +978,43 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     );
   };
 
+  // Batch register checked scan suggestions
+  const handleApplySelectedScanCandidates = () => {
+    const chosen = filteredScanCandidates.filter((c) => scanSelectedKeys.has(c.pairKey));
+    if (chosen.length === 0) {
+      notify('登録するペアにチェックを入れてください', 'warning');
+      return;
+    }
+    commitKerningHistory();
+    updateProject((prev) => {
+      const next = { ...(prev.kerning || {}) };
+      const writtenValues = new Map<string, number>();
+      for (const cand of chosen) {
+        next[cand.pairKey] = cand.suggestedKern;
+        writtenValues.set(codePairKey(cand.leftCode, cand.rightCode), cand.suggestedKern);
+      }
+      const nextCustomPairs = syncCustomKerningPairAmounts(
+        prev.openTypeFeatures?.customKerningPairs,
+        writtenValues
+      );
+      return {
+        ...prev,
+        kerning: next,
+        ...(nextCustomPairs && prev.openTypeFeatures
+          ? {
+              openTypeFeatures: {
+                ...prev.openTypeFeatures,
+                customKerningPairs: nextCustomPairs,
+              },
+            }
+          : {}),
+        updatedAt: Date.now(),
+      };
+    });
+    onMetricsChanged?.('kerning');
+    notify(`スキャン候補 ${chosen.length} ペアをカーニング登録しました`, 'success');
+  };
+
   // Execute Batch Sidebearings
   const handleExecuteSidebearingBatch = () => {
     const batchOpts: SidebearingBatchOptions = {
@@ -1097,6 +1201,11 @@ export const KerningModal: React.FC<KerningModalProps> = ({
               label: 'ペアカーニング調整（約物・欧文・かな）',
               shortLabel: 'ペアカーニング調整',
               count: effectiveKerningPairCount,
+            },
+            {
+              id: 'scan',
+              label: '自動スキャン提案（衝突・隙間検出）',
+              shortLabel: '自動スキャン提案',
             },
             {
               id: 'sidebearing',
@@ -1734,9 +1843,262 @@ export const KerningModal: React.FC<KerningModalProps> = ({
             </ModalSection>
           </div>
         </div>
+      ) : activeTab === 'scan' ? (
+        /* ========================================================= */
+        /* TAB 2: AUTO KERNING CANDIDATE SCANNER */
+        /* ========================================================= */
+        <div className="flex flex-col gap-4">
+          <ModalSection
+            title="光学ギャップ・衝突スキャン設定"
+            badge={
+              <button
+                type="button"
+                onClick={() => setScanRefreshNonce((n) => n + 1)}
+                className={`ml-auto px-2.5 py-1 text-[11px] font-bold rounded-lg border flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+              >
+                <ScanSearch className="w-3.5 h-3.5" />
+                <span>再スキャン</span>
+              </button>
+            }
+            theme={theme}
+            themeClasses={themeClasses}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <SliderRow
+                label="目標最小ギャップ (対 UPM 比)"
+                value={scanTargetGapPct}
+                min={2}
+                max={14}
+                step={1}
+                unit="%"
+                formatValue={(v) => `${v}% (${Math.round((upm * v) / 100)}U)`}
+                onChange={(v) => setScanTargetGapPct(v)}
+                theme={theme}
+                themeClasses={themeClasses}
+              />
+              <SliderRow
+                label="検出閾値（推奨補正の絶対値）"
+                value={scanThresholdUnits}
+                min={Math.max(5, Math.round(10 * emScale))}
+                max={Math.round(100 * emScale)}
+                step={Math.max(1, Math.round(5 * emScale))}
+                unit="U"
+                formatValue={(v) => `${v}U 以上`}
+                onChange={(v) => setScanThresholdUnits(v)}
+                theme={theme}
+                themeClasses={themeClasses}
+              />
+            </div>
+
+            <div className={`mt-3 pt-3 border-t flex flex-wrap items-center justify-between gap-2 ${themeClasses.border}`}>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                {(
+                  [
+                    { id: 'all', label: `すべて (${scanCandidates.length})` },
+                    {
+                      id: 'tight',
+                      label: `衝突・詰まり (${scanCandidates.filter((c) => c.issue === 'collision' || c.issue === 'too_tight').length})`,
+                    },
+                    {
+                      id: 'wide',
+                      label: `空きすぎ (${scanCandidates.filter((c) => c.issue === 'too_wide').length})`,
+                    },
+                    {
+                      id: 'unregistered',
+                      label: `未登録のみ (${scanCandidates.filter((c) => !c.isRegistered).length})`,
+                    },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setScanFilter(f.id)}
+                    className={`px-2.5 py-1 rounded-lg font-bold border transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                      scanFilter === f.id
+                        ? `${themeClasses.activeTool} border-transparent`
+                        : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setScanSelectedKeys(new Set(filteredScanCandidates.map((c) => c.pairKey)))
+                  }
+                  disabled={filteredScanCandidates.length === 0}
+                  className={`px-2 py-1 text-[10.5px] rounded border font-semibold cursor-pointer disabled:opacity-40 whitespace-nowrap ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                >
+                  表示中を全選択
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScanSelectedKeys(new Set())}
+                  disabled={scanSelectedKeys.size === 0}
+                  className={`px-2 py-1 text-[10.5px] rounded border font-semibold cursor-pointer disabled:opacity-40 whitespace-nowrap ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                >
+                  解除
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplySelectedScanCandidates}
+                  disabled={filteredScanCandidates.filter((c) => scanSelectedKeys.has(c.pairKey)).length === 0}
+                  className={`px-3 py-1.5 text-[11px] font-bold rounded-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap ${themeClasses.accentBtn}`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span className="tabular-nums">
+                    選択ペアを一括登録 ({filteredScanCandidates.filter((c) => scanSelectedKeys.has(c.pairKey)).length}件)
+                  </span>
+                </button>
+              </div>
+            </div>
+          </ModalSection>
+
+          <ModalSection
+            title="検出されたペア候補"
+            badge={
+              <span className={`ml-auto text-[10.5px] font-mono tabular-nums ${themeClasses.textMuted}`}>
+                {filteredScanCandidates.length} 件ヒット
+              </span>
+            }
+            theme={theme}
+            themeClasses={themeClasses}
+          >
+            {filteredScanCandidates.length === 0 ? (
+              <div className={`py-8 text-center text-xs ${themeClasses.textMuted}`}>
+                現在の作図済み文字の中で閾値 ({scanThresholdUnits}U) を超える衝突や過剰な隙間は検出されませんでした。
+              </div>
+            ) : (
+              <div className="overflow-x-auto max-h-[380px] overflow-y-auto pr-1 space-y-1.5">
+                {filteredScanCandidates.map((cand) => {
+                  const checked = scanSelectedKeys.has(cand.pairKey);
+                  const leftGlyph = project.glyphs[cand.leftCode];
+                  const rightGlyph = project.glyphs[cand.rightCode];
+                  const leftContours = leftGlyph
+                    ? resolveGlyphContoursForTools(leftGlyph, project.metadata, project.pixelFontSettings)
+                    : [];
+                  const rightContours = rightGlyph
+                    ? resolveGlyphContoursForTools(rightGlyph, project.metadata, project.pixelFontSettings)
+                    : [];
+                  const leftAdv =
+                    leftGlyph?.advanceWidth && leftGlyph.advanceWidth > 0 ? leftGlyph.advanceWidth : upm;
+                  const rightAdv =
+                    rightGlyph?.advanceWidth && rightGlyph.advanceWidth > 0 ? rightGlyph.advanceWidth : upm;
+                  const totalVbW = Math.max(upm * 1.5, leftAdv + cand.suggestedKern + rightAdv + 40 * emScale);
+                  const isCollision = cand.issue === 'collision';
+                  const isTight = cand.issue === 'too_tight';
+
+                  return (
+                    <div
+                      key={cand.pairKey}
+                      className={`p-2 rounded-lg border flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 text-xs transition-colors ${themeClasses.cardBg} ${themeClasses.border}`}
+                    >
+                      <label className="flex items-center gap-2.5 cursor-pointer min-w-0 shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            setScanSelectedKeys((prev) => {
+                              const next = new Set(prev);
+                              if (e.target.checked) next.add(cand.pairKey);
+                              else next.delete(cand.pairKey);
+                              return next;
+                            });
+                          }}
+                          className="rounded accent-emerald-600 w-4 h-4 shrink-0"
+                        />
+                        <div className="w-16 text-center font-mono text-sm font-bold tracking-widest shrink-0">
+                          {cand.leftChar} {cand.rightChar}
+                        </div>
+                      </label>
+
+                      {/* Mini Preview SVG (showing right glyph after suggestedKern vs faint unkerned) */}
+                      <div className={`w-24 h-10 rounded border flex items-center justify-center shrink-0 overflow-hidden ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                        <svg viewBox={`0 0 ${totalVbW} ${upm}`} className="w-full h-full">
+                          <path
+                            d={contoursToSvgPath(normalizeGlyphContoursWinding(leftContours))}
+                            fill={isLight ? '#1c1917' : '#34d399'}
+                            fillRule="nonzero"
+                          />
+                          <g transform={`translate(${leftAdv}, 0)`} opacity={0.22}>
+                            <path
+                              d={contoursToSvgPath(normalizeGlyphContoursWinding(rightContours))}
+                              fill={isLight ? '#78716c' : '#94a3b8'}
+                              fillRule="nonzero"
+                            />
+                          </g>
+                          <g transform={`translate(${leftAdv + cand.suggestedKern}, 0)`}>
+                            <path
+                              d={contoursToSvgPath(normalizeGlyphContoursWinding(rightContours))}
+                              fill={isCollision ? '#f59e0b' : isLight ? '#1c1917' : '#34d399'}
+                              fillRule="nonzero"
+                            />
+                          </g>
+                        </svg>
+                      </div>
+
+                      {/* Gap & Suggested Metrics */}
+                      <div className="flex-1 min-w-[160px] flex flex-col gap-0.5 text-[11px]">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                              isCollision
+                                ? 'border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                                : isTight
+                                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300'
+                                  : `${themeClasses.accentBadge}`
+                            }`}
+                          >
+                            {isCollision && <AlertTriangle className="w-3 h-3 shrink-0" />}
+                            <span>
+                              {isCollision ? '衝突警告' : isTight ? '詰まりすぎ' : '空きすぎ'}
+                            </span>
+                          </span>
+                          <span className={`font-mono text-[10px] tabular-nums ${themeClasses.textMuted}`}>
+                            {cand.isRegistered
+                              ? `登録済 (${cand.existingKern > 0 ? `+${cand.existingKern}` : cand.existingKern})`
+                              : '未登録'}
+                          </span>
+                        </div>
+                        <div className={`font-mono tabular-nums text-[10.5px] ${themeClasses.textMuted}`}>
+                          現在最小間隔: <strong className={themeClasses.textPrimary}>{cand.currentMinGap}U</strong>
+                          {' / '}基準最小: {cand.rawMinGap}U
+                        </div>
+                      </div>
+
+                      {/* Suggested Kern + Jump button */}
+                      <div className="flex items-center gap-2 shrink-0 ml-auto">
+                        <div className="text-right font-mono tabular-nums">
+                          <div className={`text-[10px] ${themeClasses.textMuted}`}>推奨補正値</div>
+                          <div className={`text-xs font-bold ${themeClasses.accentText}`}>
+                            {cand.suggestedKern > 0 ? `+${cand.suggestedKern}` : cand.suggestedKern} U
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedPairKey(cand.pairKey);
+                            setActiveTab('kerning');
+                          }}
+                          className={`px-2 py-1 rounded border text-[10.5px] font-semibold cursor-pointer whitespace-nowrap ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                        >
+                          微調整
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </ModalSection>
+        </div>
       ) : (
         /* ========================================================= */
-        /* TAB 2: SIDEBEARINGS BATCH ADJUSTMENT */
+        /* TAB 3: SIDEBEARINGS BATCH ADJUSTMENT */
         /* ========================================================= */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left Controls */}
