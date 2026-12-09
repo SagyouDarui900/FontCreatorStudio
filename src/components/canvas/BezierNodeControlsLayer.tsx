@@ -5,6 +5,7 @@ import { getHoverCanvasPos, subscribeHoverCanvasPos } from './hoverStore';
 import { getLiveViewport, INITIAL_LIVE_ZOOM, subscribeLiveZoom } from './viewportStore';
 import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 import { getAnchorColorPalette, type AnchorPalette } from '../../utils/userPreferences';
+import { isGpuCssTransformActive } from './hooks/gpuSvgTransform';
 
 const NOOP_UNSUB = () => () => {};
 const NULL_POS = (): Point | null => null;
@@ -459,6 +460,7 @@ const BezierNodeControlsInner: React.FC<
 
   useEffect(() => {
     const syncNodeScale = () => {
+      if (isGpuCssTransformActive()) return;
       const el = controlsGroupRef.current;
       if (!el) return;
       const z = getLiveViewport()?.zoom ?? INITIAL_LIVE_ZOOM;

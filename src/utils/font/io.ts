@@ -287,12 +287,12 @@ export function buildFontSubsetProject(
       ),
       ligatures: (f.ligatures || []).filter(
         (lig) =>
-          !lig.enabled ||
-          (needed.has(lig.substituteUnicode) &&
-            lig.inputChars.every((ch) => {
-              const c = ch.codePointAt(0);
-              return c !== undefined && needed.has(c);
-            }))
+          lig.enabled &&
+          needed.has(lig.substituteUnicode) &&
+          lig.inputChars.every((ch) => {
+            const c = ch.codePointAt(0);
+            return c !== undefined && needed.has(c);
+          })
       ),
       ...(f.verticalWriting
         ? {

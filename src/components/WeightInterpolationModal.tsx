@@ -27,6 +27,7 @@ import {
 } from '../utils/font';
 import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import { createLocalSnapshot } from '../utils/storageManager';
+import { downloadBlob } from '../utils/download';
 import { useIsTopModal } from './modals/ModalStackFrame';
 import { ModalShell } from './modals/ModalShell';
 import { ModalSection } from './modals/ModalSection';
@@ -850,20 +851,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
 
       if (abortZipRef.current) return;
       const zipBlob = await zip.generateAsync({ type: 'blob' });
-      const url = URL.createObjectURL(zipBlob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${safeFamilyName}-FontFamily-Weights.zip`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => {
-        try {
-          URL.revokeObjectURL(url);
-        } catch {
-          // ignore
-        }
-      }, 10000);
+      downloadBlob(zipBlob, `${safeFamilyName}-FontFamily-Weights.zip`);
 
       onShowToast?.(
         collectedWarnings.size > 0
