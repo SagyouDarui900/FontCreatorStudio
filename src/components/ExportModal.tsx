@@ -22,6 +22,7 @@ import {
   auditPreExportOutlines,
   stripInvalidPixelData,
   formatFontCompileError,
+  prewarmWebFontExport,
   ExportOutputFormat,
   FontSubsetMode,
   FontValidationResult,
@@ -260,6 +261,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       cleanupPreviewFont();
     };
   }, [cleanupPreviewFont]);
+
+  useEffect(() => {
+    if (isOpen) {
+      prewarmWebFontExport(format);
+    }
+  }, [isOpen, format]);
 
   // Validate once per project/subset change: typing preview text or moving the
   // size slider re-renders the modal, but must not re-run the full-glyph

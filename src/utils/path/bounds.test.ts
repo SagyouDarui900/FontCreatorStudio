@@ -6,7 +6,14 @@
 // encloses a counter steals the counter from the outer contour, the outer
 // contour is rendered alone with nonzero, and the counter looks filled.
 import { describe, it, expect } from 'vitest';
-import { groupContoursWithHoles, groupContoursForRendering, getContoursBoundingBox, getContoursBoundingBoxAndNodeCount } from './bounds';
+import {
+  groupContoursWithHoles,
+  groupContoursForRendering,
+  getContoursBoundingBox,
+  getContoursBoundingBoxAndNodeCount,
+  isContourContained,
+  normalizeGlyphContoursWinding,
+} from './bounds';
 import { contoursToSvgPath, getContourSvgPath } from './svg';
 import { createRectContour } from './shapes';
 import type { PathContour } from '../../types';
@@ -183,3 +190,79 @@ describe('per-contour caches across drag frames (B-new-2)', () => {
     expect(after.find((g) => g.id === 'outer')?.d).toBe(contoursToSvgPath([outer]));
   });
 });
+
+describe('auto-union hole & solidIds containment edge cases', () => {
+  it('recognizes thin-wall counter holes (>95% area ratio) inside their outer contour', () => {
+    const outer = rect('outer-thin', 100, 100, 900, 900);
+    const hole = rect('hole-thin', 110, 110, 890, 890); // 780^2 / 800^2 = 0.9506
+    expect(isContourContained(hole, outer)).toBe(true);
+    const groups = groupContoursWithHoles([outer, hole]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].map((c) => c.id)).toEqual(['outer-thin', 'hole-thin']);
+  });
+
+  it('recognizes concave U-shaped counter holes whose bbox center lies outside the outer contour', () => {
+    const outerU: PathContour = {
+      id: 'outer-u',
+      closed: true,
+      nodes: [
+        { id: '1', x: 100, y: 100, type: 'corner' },
+        { id: '2', x: 180, y: 100, type: 'corner' },
+        { id: '3', x: 180, y: 320, type: 'corner' },
+        { id: '4', x: 320, y: 320, type: 'corner' },
+        { id: '5', x: 320, y: 100, type: 'corner' },
+        { id: '6', x: 400, y: 100, type: 'corner' },
+        { id: '7', x: 400, y: 400, type: 'corner' },
+        { id: '8', x: 100, y: 400, type: 'corner' },
+      ],
+    };
+    const holeU: PathContour = {
+      id: 'hole-u',
+      closed: true,
+      nodes: [
+        { id: 'h1', x: 120, y: 120, type: 'corner' },
+        { id: 'h2', x: 160, y: 120, type: 'corner' },
+        { id: 'h3', x: 160, y: 340, type: 'corner' },
+        { id: 'h4', x: 340, y: 340, type: 'corner' },
+        { id: 'h5', x: 340, y: 120, type: 'corner' },
+        { id: 'h6', x: 380, y: 120, type: 'corner' },
+        { id: 'h7', x: 380, y: 380, type: 'corner' },
+        { id: 'h8', x: 120, y: 380, type: 'corner' },
+      ],
+    };
+    expect(isContourContained(holeU, outerU)).toBe(true);
+    expect(groupContoursWithHoles([outerU, holeU])).toHaveLength(1);
+  });
+
+  it('prevents solidIds strokes from stealing holes or flipping solid ink to hole winding', () => {
+    const outer = rect('outer', 200, 200, 350, 350);
+    const hole = rect('hole', 240, 240, 300, 300);
+    const bigStroke = rect('stroke', 100, 150, 302, 450);
+
+    const groups = groupContoursWithHoles([outer, hole, bigStroke], {
+      solidIds: new Set([bigStroke.id]),
+    });
+    expect(groups).toHaveLength(2);
+    expect(groupOf(groups, 'outer')?.map((c) => c.id).sort()).toEqual(['hole', 'outer']);
+    expect(groupOf(groups, 'stroke')?.map((c) => c.id)).toEqual(['stroke']);
+
+    const innerSolid = rect('inner-solid', 210, 210, 230, 230);
+    const normalized = normalizeGlyphContoursWinding(
+      [outer, hole, innerSolid],
+      new Set([innerSolid.id])
+    );
+    const signedArea = (c: PathContour) => {
+      let a = 0;
+      for (let i = 0; i < c.nodes.length; i++) {
+        const p1 = c.nodes[i];
+        const p2 = c.nodes[(i + 1) % c.nodes.length];
+        a += p1.x * p2.y - p2.x * p1.y;
+      }
+      return a / 2;
+    };
+    expect(signedArea(normalized.find((c) => c.id === 'outer')!)).toBeGreaterThan(0);
+    expect(signedArea(normalized.find((c) => c.id === 'hole')!)).toBeLessThan(0);
+    expect(signedArea(normalized.find((c) => c.id === 'inner-solid')!)).toBeGreaterThan(0);
+  });
+});
+

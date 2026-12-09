@@ -10,7 +10,7 @@ export interface GpuSvgTransformState {
   generation: number;
 }
 
-const OVERSCAN_RATIO = 0.65;
+const OVERSCAN_RATIO = 0.3;
 const NO_OVERSCAN_CLIP_PAD = 2;
 const MAX_REL_SCALE = 1.75;
 const MIN_REL_SCALE = 0.62;

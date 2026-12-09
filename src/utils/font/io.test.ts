@@ -12,6 +12,7 @@ import {
   downloadFontArtifact,
   loadFontFromFile,
   MAX_IMPORT_FONT_BYTES,
+  prewarmWebFontExport,
   sanitizeFontFilenamePart,
   shareOrDownloadFont,
 } from './io';
@@ -292,5 +293,64 @@ describe('loadFontFromFile & export I/O safety', () => {
     });
     expect(res.filename).toBe('CssFont-Regular.woff2');
     expect(clickSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops enabled ligatures during subsetting when substituteUnicode is included without all inputChars', () => {
+    const project = makeMinimalProject('LigSubset', 'Regular');
+    const box = project.glyphs[65].contours;
+    project.glyphs[0x66] = {
+      unicode: 0x66,
+      char: 'f',
+      name: 'f',
+      advanceWidth: 500,
+      lsb: 40,
+      contours: JSON.parse(JSON.stringify(box)),
+    };
+    project.glyphs[0x69] = {
+      unicode: 0x69,
+      char: 'i',
+      name: 'i',
+      advanceWidth: 500,
+      lsb: 40,
+      contours: JSON.parse(JSON.stringify(box)),
+    };
+    project.glyphs[0xfb01] = {
+      unicode: 0xfb01,
+      char: 'ﬁ',
+      name: 'fi',
+      advanceWidth: 800,
+      lsb: 40,
+      contours: JSON.parse(JSON.stringify(box)),
+    };
+    project.openTypeFeatures = {
+      enabled: true,
+      customKerningPairs: [],
+      verticalWriting: { enabled: false, defaultVertAdvance: 1000, vertOriginY: 880, substitutions: [] },
+      ligatures: [
+        {
+          id: 'lig-fi',
+          name: 'fi',
+          type: 'liga',
+          inputChars: ['f', 'i'],
+          substituteUnicode: 0xfb01,
+          enabled: true,
+        },
+      ],
+    };
+
+    // Custom text includes only substitute 'ﬁ' (not 'f' and 'i'): rule must be filtered out
+    const onlySub = buildFontSubsetProject(project, 'custom_text', '\ufb01');
+    expect(onlySub.openTypeFeatures?.ligatures).toHaveLength(0);
+
+    // Custom text includes 'f' and 'i': substitute is auto-included and rule is retained
+    const withInputs = buildFontSubsetProject(project, 'custom_text', 'fi');
+    expect(withInputs.glyphs[0xfb01]).toBeDefined();
+    expect(withInputs.openTypeFeatures?.ligatures).toHaveLength(1);
+  });
+
+  it('prewarmWebFontExport initiates module warm-up cleanly without throwing', () => {
+    expect(() => prewarmWebFontExport('otf')).not.toThrow();
+    expect(() => prewarmWebFontExport('woff2')).not.toThrow();
+    expect(() => prewarmWebFontExport('web_kit_zip')).not.toThrow();
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { RefObject } from 'react';
 import type { Point } from '../../types';
+import { isGpuCssTransformActive } from './hooks/gpuSvgTransform';
 
 export interface LiveViewportState {
   zoom: number;
@@ -167,6 +168,7 @@ export function liveDashCalc(...lengths: number[]): string {
 export function useLiveZoomCssVars(targetRef: RefObject<SVGSVGElement | null>): void {
   useEffect(() => {
     const sync = () => {
+      if (isGpuCssTransformActive()) return;
       const el = targetRef.current;
       if (!el) return;
       const z = getLiveViewport()?.zoom ?? INITIAL_LIVE_ZOOM;
@@ -191,7 +193,12 @@ export function useLiveViewport(): LiveViewportState {
 }
 
 export function useLiveRulerViewport(): LiveViewportState {
-  return useSyncExternalStore(subscribeRulerViewport, getLiveRulerViewportSnapshot);
+  const gesturing = isGpuCssTransformActive();
+  const storeValue = useSyncExternalStore(
+    subscribeRulerViewport,
+    gesturing ? () => liveRulerViewport ?? liveViewport ?? DEFAULT_FALLBACK_VIEWPORT : getLiveRulerViewportSnapshot
+  );
+  return storeValue ?? { zoom: INITIAL_LIVE_ZOOM, pan: { ...INITIAL_LIVE_PAN } };
 }
 
 export function useLiveViewportZoom(): number {

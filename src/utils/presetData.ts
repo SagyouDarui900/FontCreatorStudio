@@ -648,3 +648,60 @@ export function saveUserPenPresets(presets: UserPenPreset[]): boolean {
     return false;
   }
 }
+
+export const AUTO_UNION_MIGRATION_FLAG_KEY = 'fcs_auto_union_default_off_v1';
+
+export function migrateAutoUnionBrushDefaultOff(): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (localStorage.getItem(AUTO_UNION_MIGRATION_FLAG_KEY) === 'true') return;
+
+    // 1. Sticky brush memory (all styles)
+    const storedSticky = localStorage.getItem(STICKY_BRUSH_MEMORY_KEY);
+    if (storedSticky) {
+      const parsed = JSON.parse(storedSticky);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        let changed = false;
+        for (const style of Object.keys(parsed)) {
+          if (parsed[style] && typeof parsed[style] === 'object' && parsed[style].autoUnionBrush === true) {
+            parsed[style].autoUnionBrush = false;
+            changed = true;
+          }
+        }
+        if (changed) {
+          localStorage.setItem(STICKY_BRUSH_MEMORY_KEY, JSON.stringify(parsed));
+        }
+      }
+    }
+
+    // 2. User pen presets (default presets matching DEFAULT_PEN_PRESETS IDs)
+    const storedPresets = localStorage.getItem(PRESETS_STORAGE_KEY);
+    if (storedPresets) {
+      const parsed = JSON.parse(storedPresets);
+      if (Array.isArray(parsed)) {
+        const defaultIds = new Set(DEFAULT_PEN_PRESETS.map((p) => p.id));
+        let changed = false;
+        const updated = parsed.map((p) => {
+          if (p && typeof p === 'object' && defaultIds.has(p.id) && p.autoUnionBrush === true) {
+            changed = true;
+            return { ...p, autoUnionBrush: false };
+          }
+          return p;
+        });
+        if (changed) {
+          localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(updated));
+        }
+      }
+    }
+
+    // 3. STORAGE_KEYS.AUTO_UNION_BRUSH
+    if (localStorage.getItem('fcs_auto_union_brush') === 'true') {
+      localStorage.setItem('fcs_auto_union_brush', 'false');
+    }
+
+    localStorage.setItem(AUTO_UNION_MIGRATION_FLAG_KEY, 'true');
+  } catch (e) {
+    console.warn('Failed to run autoUnionBrush default-off migration', e);
+  }
+}
+

@@ -6,6 +6,7 @@ import {
   sanitizeContourNodes,
   subtractEraserStrokeVector,
 } from './vectorBoolean';
+import { unionContours } from './path/booleanOperations';
 import { createRectContour, createCircleContour, getContoursBoundingBox } from './pathUtils';
 import { BezierNode, PathContour } from '../types';
 
@@ -446,6 +447,104 @@ describe('vectorBoolean - Vector Boolean Operations & Geometry Sanitation', () =
       const kinkNode = result.flatMap((c) => c.nodes).find((n) => Math.hypot(n.x - 100, n.y - 100) < 1);
       expect(kinkNode).toBeDefined();
       expect(kinkNode!.type).toBe('corner');
+    });
+  });
+
+  describe('unionContours auto-union hole preservation (solidIds)', () => {
+    const isFilledEvenOdd = (contours: PathContour[], x: number, y: number): boolean => {
+      let inside = false;
+      for (const c of contours) {
+        const pts = c.nodes;
+        for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) {
+          const xa = pts[a].x;
+          const ya = pts[a].y;
+          const xb = pts[b].x;
+          const yb = pts[b].y;
+          if (ya > y !== yb > y && x < ((xb - xa) * (y - ya)) / (yb - ya) + xa) {
+            inside = !inside;
+          }
+        }
+      }
+      return inside;
+    };
+
+    it('keeps thin-border counter holes empty when a brush stroke touches the outer contour', () => {
+      const outer = createRectContour(100, 100, 500, 500);
+      const hole = createRectContour(103, 103, 497, 497);
+      const stroke = createRectContour(50, 200, 105, 250);
+      const result = unionContours([outer, hole, stroke], 1.2, false, {
+        solidIds: new Set([stroke.id]),
+      });
+      expect(isFilledEvenOdd(result, 300, 300)).toBe(false);
+      expect(isFilledEvenOdd(result, 80, 225)).toBe(true);
+    });
+
+    it('keeps concave U-shaped counter holes empty when a brush stroke touches the outer wall', () => {
+      const outerU: PathContour = {
+        id: 'outer-u',
+        closed: true,
+        nodes: [
+          { id: '1', x: 100, y: 100, type: 'corner' },
+          { id: '2', x: 180, y: 100, type: 'corner' },
+          { id: '3', x: 180, y: 320, type: 'corner' },
+          { id: '4', x: 320, y: 320, type: 'corner' },
+          { id: '5', x: 320, y: 100, type: 'corner' },
+          { id: '6', x: 400, y: 100, type: 'corner' },
+          { id: '7', x: 400, y: 400, type: 'corner' },
+          { id: '8', x: 100, y: 400, type: 'corner' },
+        ],
+      };
+      const holeU: PathContour = {
+        id: 'hole-u',
+        closed: true,
+        nodes: [
+          { id: 'h1', x: 120, y: 120, type: 'corner' },
+          { id: 'h2', x: 160, y: 120, type: 'corner' },
+          { id: 'h3', x: 160, y: 340, type: 'corner' },
+          { id: 'h4', x: 340, y: 340, type: 'corner' },
+          { id: 'h5', x: 340, y: 120, type: 'corner' },
+          { id: 'h6', x: 380, y: 120, type: 'corner' },
+          { id: 'h7', x: 380, y: 380, type: 'corner' },
+          { id: 'h8', x: 120, y: 380, type: 'corner' },
+        ],
+      };
+      const stroke = createRectContour(50, 200, 120, 250);
+      const result = unionContours([outerU, holeU, stroke], 1.2, false, {
+        solidIds: new Set([stroke.id]),
+      });
+      expect(isFilledEvenOdd(result, 140, 200)).toBe(false);
+      expect(isFilledEvenOdd(result, 80, 225)).toBe(true);
+    });
+
+    it('does not swallow a 1.5px uncovered sliver of a hole adjacent to a solid brush stroke', () => {
+      const outer = createRectContour(100, 100, 500, 500);
+      const hole = createRectContour(200, 200, 400, 400);
+      const solid = createRectContour(201.5, 201.5, 398.5, 398.5);
+      const result = unionContours([outer, hole, solid], 1.2, false, {
+        solidIds: new Set([solid.id]),
+      });
+      expect(isFilledEvenOdd(result, 200.7, 300)).toBe(false);
+      expect(isFilledEvenOdd(result, 300, 300)).toBe(true);
+    });
+
+    it('preserves an untouched isolated hole bit-exact when a brush stroke only touches the outer wall', () => {
+      const outer = createRectContour(100, 100, 500, 500);
+      const untouchedHole: PathContour = {
+        id: 'hole-exact',
+        closed: true,
+        nodes: [
+          { id: 'a1', x: 220, y: 220, type: 'corner' },
+          { id: 'a2', x: 380, y: 220, type: 'corner' },
+          { id: 'a3', x: 380, y: 380, type: 'corner' },
+          { id: 'a4', x: 220, y: 380, type: 'corner' },
+        ],
+      };
+      const stroke = createRectContour(50, 150, 150, 200);
+      const result = unionContours([outer, untouchedHole, stroke], 1.2, false, {
+        solidIds: new Set([stroke.id]),
+      });
+      expect(result.find((c) => c.id === 'hole-exact')).toBe(untouchedHole);
+      expect(isFilledEvenOdd(result, 300, 300)).toBe(false);
     });
   });
 });

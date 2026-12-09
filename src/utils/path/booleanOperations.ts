@@ -441,12 +441,11 @@ export function doContoursIntersectOrTouch(c1: PathContour, c2: PathContour): bo
  * excluded from the raster input). Such holes are kept out of the
  * raster fallback and re-added bit-exact afterwards.
  */
-function findIsolatedHoles(cluster: PathContour[]): PathContour[] {
+function findIsolatedHoles(
+  cluster: PathContour[],
+  solidIds?: Set<string>
+): PathContour[] {
   const closed = cluster.filter((c) => c.closed && (c.nodes?.length ?? 0) >= 3);
-  // The depth loop below and the containsOther loop check the same
-  // contour pair in opposite directions ((c, d) vs (d, c)); cache the
-  // results within this call so each pair is evaluated once.
-  // isContourContained is a pure function of its two contours.
   const containmentCache = new Map<PathContour, Map<PathContour, boolean>>();
   const isContained = (inner: PathContour, outer: PathContour): boolean => {
     let byOuter = containmentCache.get(inner);
@@ -463,16 +462,20 @@ function findIsolatedHoles(cluster: PathContour[]): PathContour[] {
   };
   const result: PathContour[] = [];
   for (const c of closed) {
+    if (solidIds?.has(c.id)) continue;
     let depth = 0;
     for (const d of closed) {
-      if (d === c) continue;
+      if (d === c || solidIds?.has(d.id)) continue;
       if (isContained(c, d)) depth += 1;
     }
     if (depth % 2 === 0) continue;
     let touchesOther = false;
     for (const d of cluster) {
       if (d === c) continue;
-      if (hasContourIntersections([c, d])) {
+      if (
+        hasContourIntersections([c, d]) ||
+        (solidIds?.has(d.id) && doContoursIntersectOrTouch(c, d))
+      ) {
         touchesOther = true;
         break;
       }
@@ -563,14 +566,48 @@ export function unionContours(
       continue;
     }
 
-    const closedCount = cluster.filter((c) => c.closed && (c.nodes?.length ?? 0) >= 3).length;
-    const hasClusterIntersections = hasContourIntersections(cluster);
+    // When solidIds are supplied (e.g. brush auto-union), structural
+    // holes that the new stroke neither touches nor encloses can be
+    // preserved bit-exact across the union and re-attached if still
+    // enclosed by an odd number of resulting outer contours.
+    const untouchedHoles =
+      options?.solidIds && options.solidIds.size > 0
+        ? findIsolatedHoles(cluster, options.solidIds)
+        : [];
+    const workingCluster =
+      untouchedHoles.length > 0
+        ? cluster.filter((c) => !untouchedHoles.includes(c))
+        : cluster;
+    if (workingCluster.length === 0) {
+      resultContours.push(...cluster);
+      continue;
+    }
+
+    const reattachUntouchedHoles = (mergedOut: PathContour[]): PathContour[] => {
+      if (untouchedHoles.length === 0) return mergedOut;
+      const kept = [...mergedOut];
+      for (const uHole of untouchedHoles) {
+        let enclosingCount = 0;
+        for (const resContour of mergedOut) {
+          if (resContour.closed && (resContour.nodes?.length ?? 0) >= 3 && isContourContained(uHole, resContour)) {
+            enclosingCount++;
+          }
+        }
+        if (enclosingCount % 2 === 1) {
+          kept.push(uHole);
+        }
+      }
+      return kept;
+    };
+
+    const closedCount = workingCluster.filter((c) => c.closed && (c.nodes?.length ?? 0) >= 3).length;
+    const hasClusterIntersections = hasContourIntersections(workingCluster);
 
     try {
-      const unionRes = tryBooleanUnionContours(cluster, options);
+      const unionRes = tryBooleanUnionContours(workingCluster, options);
       if (unionRes.ok && unionRes.contours.length > 0) {
         if (!unionRes.unchanged) {
-          resultContours.push(...unionRes.contours);
+          resultContours.push(...reattachUntouchedHoles(unionRes.contours));
           continue;
         }
         // Paper.js silently returned the input unchanged: the overlaps were
@@ -578,14 +615,14 @@ export function unionContours(
         // intersections needs nothing more, whereas intersecting closed
         // clusters fall through to the raster fallback below.
         if (closedCount <= 1 && !hasClusterIntersections) {
-          resultContours.push(...cluster);
+          resultContours.push(...reattachUntouchedHoles(workingCluster));
           continue;
         }
         // Diagnostic (direction 4): the raster fallback below runs from
         // here. Paper.js could not resolve this cluster.
         console.warn(
           '[unionContours] Paper.js returned the cluster unchanged; falling back to raster union',
-          { clusterSize: cluster.length, closedCount, hasClusterIntersections }
+          { clusterSize: workingCluster.length, closedCount, hasClusterIntersections }
         );
       }
     } catch (err) {
@@ -596,7 +633,7 @@ export function unionContours(
 
     // Never rasterize clusters made solely of open paths (fill('nonzero') cannot union strokes).
     if (closedCount === 0) {
-      resultContours.push(...cluster);
+      resultContours.push(...reattachUntouchedHoles(workingCluster));
       continue;
     }
 
@@ -640,18 +677,21 @@ export function unionContours(
     // pass. A hole qualifies only when it crosses no other contour of
     // the cluster and contains no other contour (an island inside it
     // would be lost if the hole were excluded from the raster input).
-    const preservedHoles = findIsolatedHoles(cluster);
+    const preservedHoles = [
+      ...untouchedHoles,
+      ...findIsolatedHoles(workingCluster, options?.solidIds),
+    ];
     const rasterCluster =
       preservedHoles.length > 0
-        ? cluster.filter((c) => !preservedHoles.includes(c))
-        : cluster;
+        ? workingCluster.filter((c) => !preservedHoles.includes(c))
+        : workingCluster;
     if (rasterCluster.length === 0) {
       // Everything in the cluster is an untouched hole: nothing to
       // rasterize, keep the cluster as-is.
       resultContours.push(...cluster);
       continue;
     }
-    const alignedCluster = normalizeGlyphContoursWinding(rasterCluster);
+    const alignedCluster = normalizeGlyphContoursWinding(rasterCluster, options?.solidIds);
 
     ctx.fillStyle = '#000000';
     const clusterSvg = contoursToSvgPath(alignedCluster);

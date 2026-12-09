@@ -74,7 +74,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,ttf,json}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,ttf,json,wasm}'],
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024, // 10 MB limit for precaching main bundles & datasets
           // Google Fonts の CSS は precache に追加しない。2026-11-17 時点の
           // css2 応答は約 1.2 MB で、参照する woff2 は 744 件ある。合計は

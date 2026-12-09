@@ -12,7 +12,13 @@ import {
   saveStickyBrushConfig,
   loadUserPenPresets,
   clampBrushWidth,
+  migrateAutoUnionBrushDefaultOff,
 } from '../utils/presetData';
+
+// Run 1-time autoUnionBrush migration for existing users
+if (typeof window !== 'undefined') {
+  migrateAutoUnionBrushDefaultOff();
+}
 import {
   STORAGE_KEYS,
   getBooleanStorageItem,

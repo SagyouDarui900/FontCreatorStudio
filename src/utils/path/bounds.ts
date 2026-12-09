@@ -582,6 +582,84 @@ export function getContourPolygon(contour: PathContour, samplesPerSegment: numbe
   return hasCurves ? sampleContourPoints(contour, samplesPerSegment) : contour.nodes;
 }
 
+function findInteriorPointOfPolygon(
+  poly: Point[],
+  bbox: { minX: number; maxX: number; minY: number; maxY: number; centerX: number; centerY: number }
+): Point | null {
+  const centerPt = { x: bbox.centerX, y: bbox.centerY };
+  if (isPointInPolygon(centerPt, poly)) return centerPt;
+
+  const h = bbox.maxY - bbox.minY;
+  const w = bbox.maxX - bbox.minX;
+  const fractions = [0.5, 0.25, 0.75, 0.375, 0.625, 0.125, 0.875];
+
+  if (h > 0) {
+    for (const frac of fractions) {
+      const scanY = bbox.minY + h * frac;
+      const xs: number[] = [];
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const yi = poly[i].y;
+        const yj = poly[j].y;
+        if ((yi > scanY) !== (yj > scanY)) {
+          xs.push(((poly[j].x - poly[i].x) * (scanY - yi)) / (yj - yi) + poly[i].x);
+        }
+      }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        if (xs[k + 1] - xs[k] > 1e-3) {
+          const cand = { x: (xs[k] + xs[k + 1]) * 0.5, y: scanY };
+          if (isPointInPolygon(cand, poly)) return cand;
+        }
+      }
+    }
+  }
+
+  if (w > 0) {
+    for (const frac of fractions) {
+      const scanX = bbox.minX + w * frac;
+      const ys: number[] = [];
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i].x;
+        const xj = poly[j].x;
+        if ((xi > scanX) !== (xj > scanX)) {
+          ys.push(((poly[j].y - poly[i].y) * (scanX - xi)) / (xj - xi) + poly[i].y);
+        }
+      }
+      ys.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < ys.length; k += 2) {
+        if (ys[k + 1] - ys[k] > 1e-3) {
+          const cand = { x: scanX, y: (ys[k] + ys[k + 1]) * 0.5 };
+          if (isPointInPolygon(cand, poly)) return cand;
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
+function isPointOnPolygonBoundary(pt: Point, poly: Point[], tolerance: number = 0.5): boolean {
+  const tolSq = tolerance * tolerance;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const p1 = poly[j];
+    const p2 = poly[i];
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1e-9) {
+      if ((pt.x - p1.x) * (pt.x - p1.x) + (pt.y - p1.y) * (pt.y - p1.y) <= tolSq) return true;
+      continue;
+    }
+    const t = Math.max(0, Math.min(1, ((pt.x - p1.x) * dx + (pt.y - p1.y) * dy) / lenSq));
+    const projX = p1.x + t * dx;
+    const projY = p1.y + t * dy;
+    if ((pt.x - projX) * (pt.x - projX) + (pt.y - projY) * (pt.y - projY) <= tolSq) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function isPrecomputedContourContained(
   innerBbox: ReturnType<typeof getContoursBoundingBox>,
   innerArea: number,
@@ -598,16 +676,17 @@ export function isPrecomputedContourContained(
   ) {
     return false;
   }
-  if (innerArea >= outerArea * 0.95) return false;
+  if (innerArea >= outerArea) return false;
   if (innerPoly.length === 0 || outerPoly.length < 3) return false;
 
-  const centerPt = { x: innerBbox.centerX, y: innerBbox.centerY };
-  if (!isPointInPolygon(centerPt, outerPoly)) return false;
+  const interiorPt = findInteriorPointOfPolygon(innerPoly, innerBbox);
+  if (interiorPt && !isPointInPolygon(interiorPt, outerPoly)) return false;
 
   const requiredInside = Math.ceil(innerPoly.length * 0.92);
   let insideCount = 0;
   for (let i = 0; i < innerPoly.length; i++) {
-    if (isPointInPolygon(innerPoly[i], outerPoly)) {
+    const pt = innerPoly[i];
+    if (isPointInPolygon(pt, outerPoly) || isPointOnPolygonBoundary(pt, outerPoly)) {
       insideCount++;
     } else if (innerPoly.length - (i + 1) + insideCount < requiredInside) {
       return false;
@@ -763,12 +842,19 @@ export function isContourContained(inner: PathContour, outer: PathContour): bool
  */
 const HOLE_GROUPS_CACHE = new WeakMap<PathContour[], PathContour[][]>();
 
-export function groupContoursWithHoles(contours: PathContour[]): PathContour[][] {
+export function groupContoursWithHoles(
+  contours: PathContour[],
+  options?: { solidIds?: Set<string> }
+): PathContour[][] {
   if (!contours || contours.length === 0) return [];
   if (contours.length === 1) return [[contours[0]]];
 
-  const cached = HOLE_GROUPS_CACHE.get(contours);
-  if (cached !== undefined) return cached;
+  const solidIds = options?.solidIds;
+  const hasSolidIds = Boolean(solidIds && solidIds.size > 0);
+  if (!hasSolidIds) {
+    const cached = HOLE_GROUPS_CACHE.get(contours);
+    if (cached !== undefined) return cached;
+  }
 
   const n = contours.length;
   // Per-contour bbox / area / sampled polygons come from the
@@ -789,6 +875,9 @@ export function groupContoursWithHoles(contours: PathContour[]): PathContour[][]
     const candidates: number[] = [];
     for (let j = 0; j < n; j++) {
       if (i === j) continue;
+      // Caller-marked solid ink strokes must never adopt existing holes
+      // or disqualify a real outer contour from keeping its counter.
+      if (hasSolidIds && solidIds!.has(contours[j].id)) continue;
       // A parent contour must have strictly larger area than its child
       if (precomputed[j].absArea <= childPre.absArea) continue;
 
@@ -859,7 +948,9 @@ export function groupContoursWithHoles(contours: PathContour[]): PathContour[][]
   }
 
   const result = Array.from(rootGroups.values());
-  HOLE_GROUPS_CACHE.set(contours, result);
+  if (!hasSolidIds) {
+    HOLE_GROUPS_CACHE.set(contours, result);
+  }
   return result;
 }
 
@@ -922,7 +1013,10 @@ export function groupContoursForRendering(contours: PathContour[]): RenderGroup[
  * identical positive winding, so Non-Zero Winding rasterizers add them together (+1 + 1 = 2)
  * and NEVER cancel them out into white holes!
  */
-export function normalizeGlyphContoursWinding(contours: PathContour[]): PathContour[] {
+export function normalizeGlyphContoursWinding(
+  contours: PathContour[],
+  solidIds?: Set<string>
+): PathContour[] {
   if (!contours || contours.length === 0) return [];
 
   const n = contours.length;
@@ -935,19 +1029,24 @@ export function normalizeGlyphContoursWinding(contours: PathContour[]): PathCont
   return contours.map((c, i) => {
     if (!c.closed || !c.nodes || c.nodes.length < 3) return c;
     const preI = precomputed[i];
+    const isSolidInk = Boolean(solidIds?.has(c.id));
 
-    let enclosingCount = 0;
-    for (let j = 0; j < n; j++) {
-      if (i === j) continue;
-      const cj = contours[j];
-      if (!cj.closed || !cj.nodes || cj.nodes.length < 3) continue;
+    let isHole = false;
+    if (!isSolidInk) {
+      let enclosingCount = 0;
+      for (let j = 0; j < n; j++) {
+        if (i === j) continue;
+        const cj = contours[j];
+        if (!cj.closed || !cj.nodes || cj.nodes.length < 3) continue;
+        if (solidIds?.has(cj.id)) continue;
 
-      if (getCachedContainment(c, cj, preI, precomputed[j])) {
-        enclosingCount++;
+        if (getCachedContainment(c, cj, preI, precomputed[j])) {
+          enclosingCount++;
+        }
       }
+      isHole = enclosingCount % 2 === 1;
     }
 
-    const isHole = enclosingCount % 2 === 1;
     const targetClockwise = !isHole;
     const isCurrentlyClockwise = preI.signedArea > 0;
 

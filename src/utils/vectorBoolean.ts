@@ -664,21 +664,33 @@ function paperItemsOverlap(a: paper.PathItem, b: paper.PathItem): boolean {
   return a.contains(bb.center) || b.contains(ab.center);
 }
 
-/** True when `outer` fully contains `inner` (no boundary crossings). */
+/** True when `outer` strictly contains `inner` (zero margin slop, no crossings). */
 function paperItemContainsItem(outer: paper.PathItem, inner: paper.PathItem): boolean {
   const ob = outer.bounds;
   const ib = inner.bounds;
   if (
-    ib.left < ob.left - 2 ||
-    ib.right > ob.right + 2 ||
-    ib.top < ob.top - 2 ||
-    ib.bottom > ob.bottom + 2
+    ib.left < ob.left - 1e-4 ||
+    ib.right > ob.right + 1e-4 ||
+    ib.top < ob.top - 1e-4 ||
+    ib.bottom > ob.bottom + 1e-4
   ) {
     return false;
   }
   const crossings = outer.getCrossings(inner);
   if (crossings && crossings.length > 0) return false;
-  return outer.contains(ib.center);
+  if (!outer.contains(ib.center)) return false;
+  const innerPaths = collectPaperPaths(inner);
+  for (const p of innerPaths) {
+    for (const seg of p.segments) {
+      if (!outer.contains(seg.point)) {
+        const nearest = outer.getNearestLocation(seg.point);
+        if (!nearest || nearest.distance > 1e-3) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
 }
 
 /** True when a Paper.js item carries no filled area (empty result of a subtraction). */
@@ -817,7 +829,7 @@ function booleanUnionContoursOrNull(
         if (solidIds !== undefined && solidIds.has(closedContours[j].id)) continue;
         const areaJ = Math.abs(pj.area);
         // Candidate parent must have strictly larger area
-        if (areaJ <= areaI * 1.05) continue;
+        if (areaJ <= areaI * 1.0001) continue;
 
         // Bounding box of inner must be inside bounding box of outer (with 2px tolerance)
         if (
@@ -835,12 +847,8 @@ function booleanUnionContoursOrNull(
           continue;
         }
 
-        // Center and quarter points containment test
-        const centerContained = pj.contains(bI.center);
-        const q1Contained = pj.contains(new scope.Point(bI.left + bI.width * 0.25, bI.top + bI.height * 0.25));
-        const q2Contained = pj.contains(new scope.Point(bI.right - bI.width * 0.25, bI.bottom - bI.height * 0.25));
-
-        if (centerContained && q1Contained && q2Contained) {
+        // Use topology-aware containment (supports concave/C-shaped counters as well as convex ones)
+        if (isContourContained(closedContours[i], closedContours[j])) {
           contains[i][j] = true;
         }
       }
@@ -878,11 +886,12 @@ function booleanUnionContoursOrNull(
     };
 
     const clusterAccs: paper.PathItem[] = [];
-    for (const group of groupContoursWithHoles(closedContours)) {
+    for (const group of groupContoursWithHoles(closedContours, { solidIds })) {
       const members = group
         .map((c) => closedContours.indexOf(c))
         .filter((idx) => idx >= 0);
       if (members.length === 0) continue;
+      const rootIdx = members[0];
       // Depth within this cluster only: a contour nested in an outer
       // of another cluster must not change its role here.
       const clusterDepth = (idx: number): number => {
@@ -890,9 +899,22 @@ function booleanUnionContoursOrNull(
         for (const j of members) {
           if (contains[idx][j]) d += 1;
         }
+        // Any non-solid descendant grouped under rootIdx by
+        // groupContoursWithHoles must not collapse to depth 0 due to
+        // sub-pixel grazing; keep it at depth >= 1 so it is subtracted
+        // as a hole rather than united solid.
+        if (
+          d === 0 &&
+          idx !== rootIdx &&
+          !(solidIds !== undefined && solidIds.has(closedContours[idx].id))
+        ) {
+          return 1;
+        }
         return d;
       };
       members.sort((a, b) => {
+        if (a === rootIdx) return -1;
+        if (b === rootIdx) return 1;
         const dd = clusterDepth(a) - clusterDepth(b);
         if (dd !== 0) return dd;
         // Root first; among equal depths, larger area first.

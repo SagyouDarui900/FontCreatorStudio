@@ -15,6 +15,7 @@ import {
 import { openTypePathToContours } from './paths';
 import { SCREEN_BASELINE_Y, resolveBaselineY } from './constants';
 import { isIOSDevice } from '../platform';
+import { downloadBlob } from '../download';
 
 export const MAX_IMPORT_FONT_BYTES = 30 * 1024 * 1024; // 30 MB
 
@@ -90,6 +91,42 @@ export function buildExportFontFilename(
   return `${safeStem}.${format}`;
 }
 
+let woff2ModulePromise: Promise<typeof import('woff2-encoder')> | null = null;
+let jszipModulePromise: Promise<any> | null = null;
+
+function loadWoff2Encoder(): Promise<typeof import('woff2-encoder')> {
+  if (!woff2ModulePromise) {
+    woff2ModulePromise = import('woff2-encoder').catch((err) => {
+      woff2ModulePromise = null;
+      throw err;
+    });
+  }
+  return woff2ModulePromise;
+}
+
+function loadJszip(): Promise<any> {
+  if (!jszipModulePromise) {
+    jszipModulePromise = import('jszip').catch((err) => {
+      jszipModulePromise = null;
+      throw err;
+    });
+  }
+  return jszipModulePromise;
+}
+
+/**
+ * Pre-load and initialize the dynamic WOFF2 WASM / JSZip modules before user
+ * click so iOS Safari `navigator.share` stays within transient activation.
+ */
+export function prewarmWebFontExport(format: ExportOutputFormat): void {
+  if (format === 'woff2' || format === 'web_kit_zip') {
+    void loadWoff2Encoder().catch(() => {});
+  }
+  if (format === 'web_kit_zip') {
+    void loadJszip().catch(() => {});
+  }
+}
+
 /**
  * Compress an OpenType/TrueType SFNT buffer into WOFF2 using dynamically
  * loaded `woff2-encoder` WASM so initial startup bundles remain lightweight.
@@ -98,7 +135,7 @@ export async function compileToWoff2(buffer: ArrayBuffer): Promise<ArrayBuffer> 
   if (!buffer || buffer.byteLength === 0) {
     throw new Error('WOFF2変換元のフォントデータが空です');
   }
-  const { compress } = await import('woff2-encoder');
+  const { compress } = await loadWoff2Encoder();
   const compressed = await compress(new Uint8Array(buffer));
   if (!compressed || compressed.byteLength < 4) {
     throw new Error('WOFF2形式への圧縮に失敗しました');
@@ -251,18 +288,18 @@ export function buildFontSubsetProject(
       ligatures: (f.ligatures || []).filter(
         (lig) =>
           !lig.enabled ||
-          needed.has(lig.substituteUnicode) ||
-          lig.inputChars.every((ch) => {
-            const c = ch.codePointAt(0);
-            return c !== undefined && needed.has(c);
-          })
+          (needed.has(lig.substituteUnicode) &&
+            lig.inputChars.every((ch) => {
+              const c = ch.codePointAt(0);
+              return c !== undefined && needed.has(c);
+            }))
       ),
       ...(f.verticalWriting
         ? {
             verticalWriting: {
               ...f.verticalWriting,
               substitutions: (f.verticalWriting.substitutions || []).filter(
-                (sub) => !sub.enabled || needed.has(sub.sourceUnicode) || needed.has(sub.vertUnicode)
+                (sub) => !sub.enabled || (needed.has(sub.sourceUnicode) && needed.has(sub.vertUnicode))
               ),
             },
           }
@@ -502,8 +539,9 @@ export async function buildWebFontKitZip(
   });
   const demoHtml = buildWebFontDemoHtml(effectiveProject, 'font.css');
 
-  const { default: JSZip } = await import('jszip');
-  const zip = new JSZip();
+  const JSZipModule = await loadJszip();
+  const JSZipCtor = JSZipModule.default || JSZipModule;
+  const zip = new JSZipCtor();
   const fontsDir = zip.folder('fonts');
   if (!fontsDir) {
     throw new Error('ZIP内フォントフォルダの生成に失敗しました');
@@ -629,23 +667,6 @@ async function compileExportArtifact(
   };
 }
 
-function triggerBlobDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => {
-    try {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    } catch (_) {}
-  }, 60000);
-}
-
 /**
  * Share or download the generated font artifact (.otf, .ttf, .woff2, or Web kit .zip).
  * Supports iPadOS/iOS native Share Sheet (ファイルに保存 / AirDrop) and direct download fallback.
@@ -685,7 +706,7 @@ export async function shareOrDownloadFont(
     }
   }
 
-  triggerBlobDownload(artifact.blob, artifact.filename);
+  downloadBlob(artifact.blob, artifact.filename);
   return { method: 'download', filename: artifact.filename, warnings: artifact.warnings };
 }
 
@@ -703,7 +724,7 @@ export async function downloadFontArtifact(
   }
 ): Promise<{ filename: string; warnings: string[] }> {
   const artifact = await compileExportArtifact(project, format, options);
-  triggerBlobDownload(artifact.blob, artifact.filename);
+  downloadBlob(artifact.blob, artifact.filename);
   return { filename: artifact.filename, warnings: artifact.warnings };
 }
 
@@ -724,7 +745,7 @@ export function downloadFont(
     const mimeType = format === 'ttf' ? 'font/ttf' : 'font/otf';
     const blob = new Blob([buffer], { type: mimeType });
     const filename = buildExportFontFilename(project.metadata, format, options?.filenamePattern);
-    triggerBlobDownload(blob, filename);
+    downloadBlob(blob, filename);
     return { warnings };
   } catch (err) {
     console.error('Failed to export font:', err);
