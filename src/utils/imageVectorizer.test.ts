@@ -3,18 +3,21 @@ import { traceClosedBoundaryLoops, pointsToBezierContourNodes, vectorizeImage } 
 import { Point } from '../types';
 
 describe('traceClosedBoundaryLoops (M22)', () => {
+  // Packed vertex ids: y * (canvasW + 1) + x, canvasW is 20 here.
+  const v = (x: number, y: number) => y * 21 + x;
+
   it('keeps loops that return to their start point and drops walks that dead-end', () => {
-    const edgeMap = new Map<string, Point[]>();
+    const edgeMap = new Map<number, number[]>();
     // Dead-end walk: (0,0) -> (1,0) -> (2,0), then no outgoing edge.
     // Before the fix this was adopted as a closed contour and its start
     // and end were joined by a spurious straight edge.
-    edgeMap.set('0,0', [{ x: 1, y: 0 }]);
-    edgeMap.set('1,0', [{ x: 2, y: 0 }]);
+    edgeMap.set(v(0, 0), [v(1, 0)]);
+    edgeMap.set(v(1, 0), [v(2, 0)]);
     // Closed square loop
-    edgeMap.set('10,10', [{ x: 11, y: 10 }]);
-    edgeMap.set('11,10', [{ x: 11, y: 11 }]);
-    edgeMap.set('11,11', [{ x: 10, y: 11 }]);
-    edgeMap.set('10,11', [{ x: 10, y: 10 }]);
+    edgeMap.set(v(10, 10), [v(11, 10)]);
+    edgeMap.set(v(11, 10), [v(11, 11)]);
+    edgeMap.set(v(11, 11), [v(10, 11)]);
+    edgeMap.set(v(10, 11), [v(10, 10)]);
 
     const loops = traceClosedBoundaryLoops(edgeMap, 20, 20, 2);
     expect(loops).toHaveLength(1);
@@ -23,12 +26,27 @@ describe('traceClosedBoundaryLoops (M22)', () => {
   });
 
   it('drops short closed loops below minArea', () => {
-    const edgeMap = new Map<string, Point[]>();
-    edgeMap.set('5,5', [{ x: 6, y: 5 }]);
-    edgeMap.set('6,5', [{ x: 5, y: 5 }]);
+    const edgeMap = new Map<number, number[]>();
+    edgeMap.set(v(5, 5), [v(6, 5)]);
+    edgeMap.set(v(6, 5), [v(5, 5)]);
 
     const loops = traceClosedBoundaryLoops(edgeMap, 20, 20, 8);
     expect(loops).toHaveLength(0);
+  });
+
+  it('traces a loop through the origin vertex id 0', () => {
+    // Packed id 0 is a valid vertex (0,0); it must not be treated as
+    // "no edge" by any falsy check on the id.
+    const edgeMap = new Map<number, number[]>();
+    edgeMap.set(v(0, 0), [v(1, 0)]);
+    edgeMap.set(v(1, 0), [v(1, 1)]);
+    edgeMap.set(v(1, 1), [v(0, 1)]);
+    edgeMap.set(v(0, 1), [v(0, 0)]);
+
+    const loops = traceClosedBoundaryLoops(edgeMap, 20, 20, 2);
+    expect(loops).toHaveLength(1);
+    expect(loops[0][0]).toEqual({ x: 0, y: 0 });
+    expect(loops[0][loops[0].length - 1]).toEqual({ x: 0, y: 0 });
   });
 });
 
@@ -150,5 +168,48 @@ describe('vectorizeImage viewBox follows unitsPerEm', () => {
     expect(result.svgString).toBe(
       '<svg viewBox="0 0 2048 2048" xmlns="http://www.w3.org/2000/svg"></svg>'
     );
+  });
+});
+
+describe('vectorizeImage input guards (3-1)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('throws instead of calling getImageData(0, 0, 0, 0) for a 0-size source canvas', async () => {
+    const stubCtx = {
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => {
+        throw new Error('IndexSizeError');
+      }),
+    };
+    const docCanvas = { width: 0, height: 0, getContext: () => stubCtx };
+    vi.stubGlobal('document', { createElement: vi.fn(() => docCanvas) });
+    const sourceCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => stubCtx,
+    } as unknown as HTMLCanvasElement;
+    await expect(vectorizeImage(sourceCanvas)).rejects.toThrow(/0/);
+    expect(stubCtx.getImageData).not.toHaveBeenCalled();
+  });
+
+  it('throws for an HTMLImageElement that has not finished loading', async () => {
+    const img = {
+      complete: false,
+      naturalWidth: 100,
+      naturalHeight: 100,
+    } as unknown as HTMLImageElement;
+    await expect(vectorizeImage(img)).rejects.toThrow();
+  });
+
+  it('throws for a loaded HTMLImageElement with zero natural size (broken image)', async () => {
+    const img = {
+      complete: true,
+      naturalWidth: 0,
+      naturalHeight: 0,
+    } as unknown as HTMLImageElement;
+    await expect(vectorizeImage(img)).rejects.toThrow();
   });
 });

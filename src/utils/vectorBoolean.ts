@@ -9,14 +9,18 @@ function getPaperScope(): paper.PaperScope {
   if (!paperScopeInstance) {
     paperScopeInstance = new paper.PaperScope();
     if (typeof document !== 'undefined') {
+      // The canvas only exists so PaperScope has a view to set up; no
+      // drawing ever happens on it and boolean ops are pure path
+      // geometry, so 1x1 is enough. (A 3000x3000 canvas used to be
+      // allocated here, wasting ~36MB of backing store.)
       const canvas = document.createElement('canvas');
-      canvas.width = 3000;
-      canvas.height = 3000;
+      canvas.width = 1;
+      canvas.height = 1;
       paperScopeInstance.setup(canvas);
     }
   }
   if (!paperScopeInstance.project) {
-    paperScopeInstance.setup([3000, 3000]);
+    paperScopeInstance.setup([1, 1]);
   }
   paperScopeInstance.activate();
   return paperScopeInstance;

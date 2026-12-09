@@ -121,7 +121,14 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
   const handleGrabPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     dragStartYRef.current = e.clientY;
     didSwipeRef.current = false;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch (_) {}
+  };
+
+  const handleGrabLostPointerCapture = () => {
+    dragStartYRef.current = null;
+    didSwipeRef.current = false;
   };
 
   const handleGrabPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -164,6 +171,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  onPointerCancel={() => {
  dragStartYRef.current = null;
  }}
+ onLostPointerCapture={handleGrabLostPointerCapture}
  onClick={() => {
  if (didSwipeRef.current) {
  didSwipeRef.current = false;

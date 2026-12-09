@@ -80,6 +80,12 @@ export async function vectorizeImage(
       });
     } else {
       img = imageSource as HTMLImageElement;
+      // A not-yet-loaded (or broken) image has complete === false or a
+      // zero natural size; drawing it would silently produce a blank
+      // canvas, so fail loudly instead of returning empty contours.
+      if (!img.complete || img.naturalWidth <= 0 || img.naturalHeight <= 0) {
+        throw new Error('画像がまだ読み込まれていないか、サイズが 0 です。');
+      }
     }
 
     // High resolution for clean interactive tracing (up to 1024px)
@@ -101,6 +107,13 @@ export async function vectorizeImage(
     }
     c.drawImage(img, 0, 0, canvasW, canvasH);
     ctx = c;
+  }
+  // A zero width or height makes getImageData throw IndexSizeError.
+  // The canvas branch can reach this with a 0-size source canvas, and
+  // the image branch can reach it when downscaling rounds a 1px side
+  // to 0, so guard here where both branches meet.
+  if (canvasW <= 0 || canvasH <= 0) {
+    throw new Error('幅または高さが 0 の画像はベクター化できません。');
   }
   const imgData = ctx.getImageData(0, 0, canvasW, canvasH);
   const data = imgData.data;
@@ -140,14 +153,23 @@ export async function vectorizeImage(
   }
 
   // 3. Marching Squares / Boundary Edge Walk
-  const edgeMap = new Map<string, Point[]>();
+  // Edges are stored as packed vertex ids (y * (canvasW + 1) + x) in
+  // plain number arrays instead of "x,y" string keys with one Point
+  // object per edge: a 1024x1024 noise image creates ~1M edges, and
+  // the string keys plus Point objects cost tens of MB. The walk in
+  // traceClosedBoundaryLoops decodes the ids back to Points.
+  const edgeStride = canvasW + 1;
+  const edgeMap = new Map<number, number[]>();
 
   const addEdge = (p1: Point, p2: Point) => {
-    const key = `${p1.x},${p1.y}`;
-    if (!edgeMap.has(key)) {
-      edgeMap.set(key, []);
+    const key = p1.y * edgeStride + p1.x;
+    const target = p2.y * edgeStride + p2.x;
+    const list = edgeMap.get(key);
+    if (list) {
+      list.push(target);
+    } else {
+      edgeMap.set(key, [target]);
     }
-    edgeMap.get(key)!.push(p2);
   };
 
   const getPixel = (px: number, py: number): number => {
@@ -266,43 +288,49 @@ export async function vectorizeImage(
  * returned. A walk that dead-ends (e.g. where two shapes touch at a single
  * point) must not be adopted as a closed contour: the later steps would
  * join its start and end with a spurious straight edge (M22).
+ *
+ * The edge map uses packed vertex ids (y * (canvasW + 1) + x) as keys
+ * and targets; visited edges are packed the same way into a single
+ * number (from * vertexCount + to), so no per-edge strings or Point
+ * objects are allocated during the walk.
  */
 export function traceClosedBoundaryLoops(
-  edgeMap: Map<string, Point[]>,
+  edgeMap: Map<number, number[]>,
   canvasW: number,
   canvasH: number,
   minArea: number
 ): Point[][] {
   const loops: Point[][] = [];
-  const visitedEdges = new Set<string>();
+  const visitedEdges = new Set<number>();
+  const stride = canvasW + 1;
+  const vertexCount = stride * (canvasH + 1);
+  const decode = (v: number): Point => ({ x: v % stride, y: Math.floor(v / stride) });
 
   for (const [startKey, targets] of edgeMap.entries()) {
     while (targets.length > 0) {
       const nextP = targets.pop()!;
-      const [sx, sy] = startKey.split(',').map(Number);
-      const startPt: Point = { x: sx, y: sy };
+      const startPt: Point = decode(startKey);
 
-      const edgeKey = `${startPt.x},${startPt.y}->${nextP.x},${nextP.y}`;
+      const edgeKey = startKey * vertexCount + nextP;
       if (visitedEdges.has(edgeKey)) continue;
       visitedEdges.add(edgeKey);
 
-      const loop: Point[] = [startPt, nextP];
+      const loop: Point[] = [startPt, decode(nextP)];
       let curr = nextP;
       let steps = 0;
       const maxSteps = canvasW * canvasH * 4;
 
       while (steps++ < maxSteps) {
-        const currKey = `${curr.x},${curr.y}`;
-        const outList = edgeMap.get(currKey);
+        const outList = edgeMap.get(curr);
 
         if (!outList || outList.length === 0) break;
 
         let nextIdx = 0;
-        let chosen: Point | null = null;
+        let chosen: number | null = null;
 
         for (let i = 0; i < outList.length; i++) {
           const cand = outList[i];
-          const k = `${curr.x},${curr.y}->${cand.x},${cand.y}`;
+          const k = curr * vertexCount + cand;
           if (!visitedEdges.has(k)) {
             chosen = cand;
             nextIdx = i;
@@ -310,15 +338,15 @@ export function traceClosedBoundaryLoops(
           }
         }
 
-        if (!chosen) break;
+        if (chosen === null) break;
 
         outList.splice(nextIdx, 1);
-        visitedEdges.add(`${curr.x},${curr.y}->${chosen.x},${chosen.y}`);
-        loop.push(chosen);
+        visitedEdges.add(curr * vertexCount + chosen);
+        loop.push(decode(chosen));
         curr = chosen;
 
         // Check if loop closed
-        if (curr.x === startPt.x && curr.y === startPt.y) {
+        if (curr === startKey) {
           break;
         }
       }

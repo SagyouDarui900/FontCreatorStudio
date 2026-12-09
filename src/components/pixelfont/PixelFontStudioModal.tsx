@@ -26,6 +26,8 @@ import {
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
+import JSZip from 'jszip';
+import { downloadBlob, downloadUrl, reduceScaleToFitCanvasArea, fitsCanvasArea, MAX_CANVAS_AREA_PX } from '../../utils/download';
 import { FontProject, GlyphData } from '../../types';
 import { getThemeClasses } from '../../utils/theme';
 import { shareOrDownloadFont, formatFontCompileError } from '../../utils/font';
@@ -41,6 +43,28 @@ import { PixelGlyphDrawer } from './PixelGlyphDrawer';
 import { PixelPresetsPanel } from './PixelPresetsPanel';
 import { PixelExportPanel } from './PixelExportPanel';
 import { PixelDrawingCanvas } from './PixelDrawingCanvas';
+
+/**
+ * Code-point guard (2-6b). Project glyph keys come from loaded project
+ * data, so an invalid key (NaN, negative, or above U+10FFFF) must not
+ * throw RangeError out of String.fromCodePoint and abort an export.
+ */
+export function isValidCodePoint(u: number): boolean {
+  return Number.isInteger(u) && u >= 0 && u <= 0x10ffff;
+}
+
+/** String.fromCodePoint that returns '' for an invalid code point instead of throwing. */
+export function charFromCodePoint(u: number): string {
+  return isValidCodePoint(u) ? String.fromCodePoint(u) : '';
+}
+
+/** Fallback atlas/file label for an invalid code point, e.g. `U_110000` or `U_INVALID`. */
+export function codePointFallbackLabel(u: number): string {
+  if (Number.isInteger(u) && u >= 0) {
+    return `U_${u.toString(16).toUpperCase().padStart(4, '0')}`;
+  }
+  return 'U_INVALID';
+}
 
 export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
   project,
@@ -308,7 +332,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
         );
         return {
           unicode: u,
-          char: g?.char || (u ? String.fromCodePoint(u) : ''),
+          char: g?.char || (u ? charFromCodePoint(u) : ''),
           hasData,
         };
       });
@@ -339,7 +363,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
         })
         .map((u) => ({
           unicode: u,
-          char: project.glyphs[u]?.char || String.fromCodePoint(u),
+          char: project.glyphs[u]?.char || charFromCodePoint(u),
           hasData: true,
         }));
     } else {
@@ -391,7 +415,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     onSelectGlyph?.(unicode);
     loadGlyphPixelGrid(unicode, gridWidth, gridHeight);
     const g = project.glyphs[unicode];
-    const ch = g?.char || (unicode ? String.fromCodePoint(unicode) : '');
+    const ch = g?.char || (unicode ? charFromCodePoint(unicode) : '');
     if (ch) {
       setTraceChar(ch);
     }
@@ -441,7 +465,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
       updatedGlyphs[currentUnicode] = {
         ...currentGlyph,
         unicode: currentUnicode,
-        char: currentGlyph.char || (currentUnicode ? String.fromCodePoint(currentUnicode) : ''),
+        char: currentGlyph.char || (currentUnicode ? charFromCodePoint(currentUnicode) : ''),
         contours: currentContours,
         pixelData: {
           width: gridWidth,
@@ -566,7 +590,10 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
 
   const handleExportSinglePng = () => {
     const activeGrid = currentGridRef.current || grid;
-    const scale = Math.max(1, Math.min(32, pngScale || 8));
+    const requestedScale = Math.max(1, Math.min(32, pngScale || 8));
+    // 2-6(a): a 128x128 grid at 32x is exactly 4096x4096, i.e. the canvas
+    // area limit; lower the scale instead of producing an oversized canvas.
+    const scale = reduceScaleToFitCanvasArea(gridWidth, gridHeight, requestedScale);
     const outW = gridWidth * scale;
     const outH = gridHeight * scale;
     const offCanvas = document.createElement('canvas');
@@ -587,12 +614,16 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
 
     const codeHex = (currentUnicode || 0).toString(16).toUpperCase().padStart(4, '0');
     const safeChar = (currentGlyph.char || '').replace(/[\\/:*?"<>|\s]/g, '') || `U_${codeHex}`;
-    const url = offCanvas.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `pixel_${safeChar}_U${codeHex}_${gridWidth}x${gridHeight}_x${scale}.png`;
-    a.click();
-    onShowToast(`「${currentGlyph.char}」の単体PNG画像 (${outW}×${outH}、${scale}倍) をダウンロードしました`, 'success');
+    let url: string;
+    try {
+      url = offCanvas.toDataURL('image/png');
+    } catch {
+      onShowToast('PNG画像の生成に失敗しました。グリッドサイズまたは倍率を下げてください。', 'error');
+      return;
+    }
+    downloadUrl(url, `pixel_${safeChar}_U${codeHex}_${gridWidth}x${gridHeight}_x${scale}.png`);
+    const scaleNote = scale < requestedScale ? `（Canvasの面積上限のため倍率を${requestedScale}倍から${scale}倍に下げました）` : '';
+    onShowToast(`「${currentGlyph.char}」の単体PNG画像 (${outW}×${outH}、${scale}倍) をダウンロードしました${scaleNote}`, 'success');
   };
 
   const getGlyphBitmapAtStudioSize = (g: GlyphData): Uint8Array => {
@@ -614,7 +645,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     );
   };
 
-  const handleExportSpritesheet = () => {
+  const handleExportSpritesheet = async () => {
     const activeGrid = currentGridRef.current || grid;
     autoSaveGlyph(activeGrid, currentUnicode);
     const effectiveGlyphs = buildEffectiveGlyphs();
@@ -631,7 +662,21 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
 
     const cols = Math.ceil(Math.sqrt(entries.length));
     const rows = Math.ceil(entries.length / cols);
-    const cellScale = dotShape === 'square' ? 1 : Math.max(4, Math.min(16, pngScale || 8));
+    const requestedCellScale = dotShape === 'square' ? 1 : Math.max(4, Math.min(16, pngScale || 8));
+    // 2-6(a): lower the cell scale instead of producing a sheet past the
+    // canvas area limit (16,777,216 px). Splitting the sheet would change
+    // the atlas format callers rely on, and aborting would lose the
+    // export for large fonts; lowering the scale keeps a single
+    // PNG + atlas.json pair. When even scale 1 does not fit (square dots
+    // with very many glyphs), abort with a warning instead.
+    const cellScale = reduceScaleToFitCanvasArea(cols * gridWidth, rows * gridHeight, requestedCellScale);
+    if (!fitsCanvasArea(cols * gridWidth, rows * gridHeight, cellScale)) {
+      onShowToast(
+        `スプライトシートがCanvasの面積上限（${MAX_CANVAS_AREA_PX.toLocaleString()}px）を超えるため出力できません。収録文字数を減らすか、グリッドサイズを小さくしてください。`,
+        'error'
+      );
+      return;
+    }
     const cellBoxW = gridWidth * cellScale;
     const cellBoxH = gridHeight * cellScale;
     const sheetCanvas = document.createElement('canvas');
@@ -669,10 +714,12 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
         }
       }
 
-      const keyChar = g.char || String.fromCodePoint(u);
+      // 2-6(b): an invalid code point must not throw RangeError here and
+      // abort the export. Fall back to a `U_XXXX` label for the atlas key.
+      const keyChar = g.char || charFromCodePoint(u) || codePointFallbackLabel(u);
       atlasJson[keyChar] = {
         char: keyChar,
-        unicode: u,
+        unicode: Number.isInteger(u) ? u : 0,
         x: startX,
         y: startY,
         w: cellBoxW,
@@ -681,24 +728,34 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     });
 
     const safeFileBase = (project.name || 'pixel_font').replace(/[\\/:*?"<>|]/g, '_');
-    const pngUrl = sheetCanvas.toDataURL('image/png');
-    const aPng = document.createElement('a');
-    aPng.href = pngUrl;
-    aPng.download = `${safeFileBase}_spritesheet_${gridWidth}x${gridHeight}.png`;
-    aPng.click();
+    let pngUrl: string;
+    try {
+      pngUrl = sheetCanvas.toDataURL('image/png');
+    } catch {
+      onShowToast('スプライトシート画像の生成に失敗しました。収録文字数またはグリッドサイズを減らしてください。', 'error');
+      return;
+    }
 
-    const jsonBlob = new Blob(
-      [JSON.stringify({ fontName: project.name, gridWidth, gridHeight, dotShape, cellScale, glyphs: atlasJson }, null, 2)],
-      { type: 'application/json' }
+    // 2-3: pack the PNG and atlas.json into a single ZIP so the export is
+    // one download instead of two back-to-back downloads in one handler.
+    const pngName = `${safeFileBase}_spritesheet_${gridWidth}x${gridHeight}.png`;
+    const zip = new JSZip();
+    zip.file(pngName, pngUrl.slice(pngUrl.indexOf(',') + 1), { base64: true });
+    zip.file(
+      `${safeFileBase}_atlas.json`,
+      JSON.stringify({ fontName: project.name, gridWidth, gridHeight, dotShape, cellScale, glyphs: atlasJson }, null, 2)
     );
-    const jsonUrl = URL.createObjectURL(jsonBlob);
-    const aJson = document.createElement('a');
-    aJson.href = jsonUrl;
-    aJson.download = `${safeFileBase}_atlas.json`;
-    aJson.click();
-    setTimeout(() => URL.revokeObjectURL(jsonUrl), 60000);
+    let zipBlob: Blob;
+    try {
+      zipBlob = await zip.generateAsync({ type: 'blob' });
+    } catch {
+      onShowToast('スプライトシートのZIP生成に失敗しました', 'error');
+      return;
+    }
+    downloadBlob(zipBlob, `${safeFileBase}_spritesheet_${gridWidth}x${gridHeight}.zip`);
 
-    onShowToast(`全 ${entries.length} 文字のスプライトシート (PNG + JSON) を出力しました`, 'success');
+    const scaleNote = cellScale < requestedCellScale ? `（Canvasの面積上限のためセル倍率を${requestedCellScale}倍から${cellScale}倍に下げました）` : '';
+    onShowToast(`全 ${entries.length} 文字のスプライトシート (PNG + atlas.json をZIPにまとめて) を出力しました${scaleNote}`, 'success');
   };
 
   const handleExportCHeader = () => {
@@ -760,13 +817,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     code += `#endif // PIXEL_FONT_${macroId}_H\n`;
 
     const safeFileBase = (project.name || 'pixel_font').replace(/[\\/:*?"<>|]/g, '_');
-    const blob = new Blob([code], { type: 'text/x-c' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${safeFileBase}_${gridWidth}x${gridHeight}.h`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    downloadBlob(new Blob([code], { type: 'text/x-c' }), `${safeFileBase}_${gridWidth}x${gridHeight}.h`);
     onShowToast('C言語ヘッダー形式ビットマップ配列を出力しました', 'success');
   };
 

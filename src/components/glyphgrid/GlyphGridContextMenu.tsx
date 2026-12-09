@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Copy, Clipboard, Wand2, ArrowRightLeft, Trash2, Lock, Spline } from 'lucide-react';
 import { FontProject } from '../../types';
@@ -6,6 +6,28 @@ import { ThemeMode, getThemeClasses } from '../../utils/theme';
 import { DAKUTEN_MAPPINGS } from '../../utils/dakutenHelper';
 import { KANA_PAIRS } from '../../data/unicodeTables';
 import { ContextMenuState } from './types';
+
+/**
+ * Clamp bounds in client coordinates. With pinch-zoom or a visible virtual
+ * keyboard, the visual viewport is smaller than the layout viewport, so
+ * `window.innerWidth` / `innerHeight` alone would let the menu overflow the
+ * visible area. Falls back to the layout viewport where `visualViewport`
+ * is unavailable.
+ */
+function getVisualViewportBounds(): {
+  width: number;
+  height: number;
+  offsetLeft: number;
+  offsetTop: number;
+} {
+  const vv = typeof window !== 'undefined' ? window.visualViewport : undefined;
+  return {
+    width: vv?.width || window.innerWidth,
+    height: vv?.height || window.innerHeight,
+    offsetLeft: vv?.offsetLeft ?? 0,
+    offsetTop: vv?.offsetTop ?? 0,
+  };
+}
 
 interface GlyphGridContextMenuProps {
   contextMenu: ContextMenuState | null;
@@ -44,6 +66,24 @@ export const GlyphGridContextMenu: React.FC<GlyphGridContextMenuProps> = ({
     left: contextMenu ? contextMenu.x : 8,
     top: contextMenu ? contextMenu.y : 8,
   }));
+  // Bumped when the visual viewport moves or resizes (pinch-zoom, virtual
+  // keyboard) so the clamped position is recomputed below.
+  const [viewportVersion, setViewportVersion] = useState(0);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const handleViewportChange = () => {
+      setViewportVersion((v) => v + 1);
+    };
+    vv.addEventListener('resize', handleViewportChange);
+    vv.addEventListener('scroll', handleViewportChange);
+    return () => {
+      vv.removeEventListener('resize', handleViewportChange);
+      vv.removeEventListener('scroll', handleViewportChange);
+    };
+  }, [contextMenu]);
 
   useLayoutEffect(() => {
     if (!contextMenu || !contextMenuRef.current) return;
@@ -51,21 +91,26 @@ export const GlyphGridContextMenu: React.FC<GlyphGridContextMenuProps> = ({
     const width = el.offsetWidth || 208;
     const height = el.offsetHeight || 260;
     const pad = 8;
-    const maxLeft = Math.max(pad, window.innerWidth - width - pad);
-    const maxTop = Math.max(pad, window.innerHeight - height - pad);
+    const { width: vpWidth, height: vpHeight, offsetLeft, offsetTop } = getVisualViewportBounds();
+    const viewportRight = offsetLeft + vpWidth;
+    const viewportBottom = offsetTop + vpHeight;
+    const minLeft = offsetLeft + pad;
+    const minTop = offsetTop + pad;
+    const maxLeft = Math.max(minLeft, viewportRight - width - pad);
+    const maxTop = Math.max(minTop, viewportBottom - height - pad);
 
-    const nextLeft = Math.min(Math.max(pad, contextMenu.x), maxLeft);
+    const nextLeft = Math.min(Math.max(minLeft, contextMenu.x), maxLeft);
     let nextTop = contextMenu.y;
-    if (nextTop + height > window.innerHeight - pad) {
-      if (contextMenu.anchorTop !== undefined && contextMenu.anchorTop - height >= pad) {
+    if (nextTop + height > viewportBottom - pad) {
+      if (contextMenu.anchorTop !== undefined && contextMenu.anchorTop - height >= minTop) {
         nextTop = contextMenu.anchorTop - height;
       } else {
         nextTop = maxTop;
       }
     }
-    nextTop = Math.max(pad, Math.min(nextTop, maxTop));
+    nextTop = Math.max(minTop, Math.min(nextTop, maxTop));
     setPos({ left: nextLeft, top: nextTop });
-  }, [contextMenu, hasClipboard, contextMenuRef]);
+  }, [contextMenu, hasClipboard, contextMenuRef, viewportVersion]);
 
   if (!contextMenu || typeof document === 'undefined') return null;
 

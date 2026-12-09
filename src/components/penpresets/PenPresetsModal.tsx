@@ -30,6 +30,7 @@ import {
   getStyleDefaultLineGap,
   getStyleDefaultDottedSpacing,
 } from '../../utils/presetData';
+import { downloadBlob } from '../../utils/download';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../../utils/theme';
 import { PenPresetsModalProps, StudioTab } from './types';
 import { PenPreviewSection } from './PenPreviewSection';
@@ -413,14 +414,10 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
   };
 
   const handleExportPresets = () => {
-    const jsonStr = JSON.stringify(presets, null, 2);
-    const blob = new Blob([jsonStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `font_pen_presets_${Date.now()}.json`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(
+      new Blob([JSON.stringify(presets, null, 2)], { type: 'application/json' }),
+      `font_pen_presets_${Date.now()}.json`
+    );
     showToast('プリセットをJSONファイルとして保存しました');
   };
 

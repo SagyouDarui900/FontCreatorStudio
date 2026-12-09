@@ -30,6 +30,7 @@ import { ModalTabs } from '../modals/ModalTabs';
 import { ModalFooter } from '../modals/ModalFooter';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
 import { resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 export interface IvsVariantManagerModalProps {
   isOpen: boolean;
@@ -436,7 +437,11 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
     try {
       const seq =
         String.fromCodePoint(variant.baseUnicode) + String.fromCodePoint(variant.selectorCode);
-      await navigator.clipboard.writeText(seq);
+      const ok = await copyTextToClipboard(seq);
+      if (!ok) {
+        onShowToast('クリップボードへのコピーに失敗しました', 'error');
+        return;
+      }
       setCopiedKey(variant.id);
       setTimeout(() => {
         setCopiedKey((prev) => (prev === variant.id ? null : prev));

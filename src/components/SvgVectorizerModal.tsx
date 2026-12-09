@@ -12,6 +12,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { PathContour } from '../types';
+import { downloadBlob } from '../utils/download';
 import { parseSvgStringToContours, SvgFitMode } from '../utils/svgParser';
 import { vectorizeImage, VectorizeOptions } from '../utils/imageVectorizer';
 import { contoursToSvgPath, getSafeGlyphViewBox } from '../utils/path';
@@ -73,6 +74,11 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
   const resolvedUnitsPerEm =
     Number.isFinite(unitsPerEm) && (unitsPerEm as number) > 0 ? (unitsPerEm as number) : 1000;
   const [activeTab, setActiveTab] = useState<'vectorizer' | 'svg_import'>('vectorizer');
+  // navigator.clipboard.read is unavailable in some browsers (e.g. older
+  // Safari / non-secure contexts). The paste button is disabled there
+  // instead of failing only after being pressed.
+  const isClipboardReadSupported =
+    typeof navigator !== 'undefined' && typeof navigator.clipboard?.read === 'function';
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
 
@@ -300,13 +306,10 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
   // Download generated SVG
   const handleDownloadSvg = () => {
     if (!generatedSvgString) return;
-    const blob = new Blob([generatedSvgString], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `glyph_${selectedChar || 'vector'}.svg`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(
+      new Blob([generatedSvgString], { type: 'image/svg+xml;charset=utf-8' }),
+      `glyph_${selectedChar || 'vector'}.svg`
+    );
   };
 
   return (
@@ -383,11 +386,18 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
               <button
                 type="button"
                 onClick={handlePasteClipboard}
-                className={`py-2 px-3 rounded-xl border flex items-center space-x-1.5 font-semibold min-h-[40px] sm:min-h-0 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+                disabled={!isClipboardReadSupported}
+                title={isClipboardReadSupported ? undefined : 'お使いのブラウザはクリップボードの読み取りに非対応です'}
+                className={`py-2 px-3 rounded-xl border flex items-center space-x-1.5 font-semibold min-h-[40px] sm:min-h-0 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover} disabled:opacity-50 disabled:cursor-not-allowed`}
               >
                 <Clipboard className={`w-3.5 h-3.5 shrink-0 ${themeClasses.textMuted}`} />
                 <span>クリップボード貼り付け</span>
               </button>
+              {!isClipboardReadSupported && (
+                <span className={`text-[11px] ${themeClasses.textMuted}`}>
+                  お使いのブラウザはクリップボードの読み取りに非対応のため、貼り付けは使えません
+                </span>
+              )}
 
               {rawImageSrc && (
                 <button
@@ -657,11 +667,18 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                 <button
                   type="button"
                   onClick={handlePasteClipboard}
-                  className={`py-2 px-3 rounded-xl border flex items-center space-x-1.5 font-semibold min-h-[40px] sm:min-h-0 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+                  disabled={!isClipboardReadSupported}
+                  title={isClipboardReadSupported ? undefined : 'お使いのブラウザはクリップボードの読み取りに非対応です'}
+                  className={`py-2 px-3 rounded-xl border flex items-center space-x-1.5 font-semibold min-h-[40px] sm:min-h-0 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover} disabled:opacity-50 disabled:cursor-not-allowed`}
                 >
                   <Clipboard className={`w-3.5 h-3.5 shrink-0 ${themeClasses.textMuted}`} />
                   <span>クリップボード貼り付け</span>
                 </button>
+                {!isClipboardReadSupported && (
+                  <span className={`text-[11px] ${themeClasses.textMuted}`}>
+                    お使いのブラウザはクリップボードの読み取りに非対応のため、貼り付けは使えません
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-3">

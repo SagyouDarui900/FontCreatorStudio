@@ -65,6 +65,12 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
 
   const themeClasses = getThemeClasses(theme);
 
+  // navigator.clipboard.read is unavailable in some browsers (e.g. older
+  // Safari / non-secure contexts). The paste button is disabled there
+  // instead of failing only after being pressed.
+  const isClipboardReadSupported =
+    typeof navigator !== 'undefined' && typeof navigator.clipboard?.read === 'function';
+
   const isTopModal = useIsTopModal();
 
   // Keyboard shortcut listener: Escape and F
@@ -388,11 +394,18 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                   <button
                     type="button"
                     onClick={handlePasteClipboardImage}
-                    className={`py-2 px-2.5 rounded-lg border flex items-center justify-center space-x-1.5 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                    disabled={!isClipboardReadSupported}
+                    title={isClipboardReadSupported ? undefined : 'お使いのブラウザはクリップボードの読み取りに非対応です'}
+                    className={`py-2 px-2.5 rounded-lg border flex items-center justify-center space-x-1.5 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover} disabled:opacity-50 disabled:cursor-not-allowed`}
                   >
                     <Sparkles className={`w-3.5 h-3.5 ${themeClasses.accentText}`} />
                     <span className="font-semibold text-[11px]">クリップボード貼付</span>
                   </button>
+                  {!isClipboardReadSupported && (
+                    <span className={`text-[11px] ${themeClasses.textMuted}`}>
+                      お使いのブラウザはクリップボードの読み取りに非対応のため、貼り付けは使えません
+                    </span>
+                  )}
                 </div>
 
                 {currentImageSrc && (

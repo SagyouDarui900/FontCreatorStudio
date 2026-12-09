@@ -28,6 +28,7 @@ import {
   flipMultipleContoursV,
   getSafeGlyphViewBox,
 } from '../../../utils/path';
+import { downloadBlob, downloadUrl } from '../../../utils/download';
 import { parseSvgStringToContours } from '../../../utils/svgParser';
 import { KANJI_RADICALS } from '../../../data/kanjiRadicals';
 import {
@@ -741,13 +742,10 @@ export function useRadicalOperations({
   };
 
   const handleExportLibraryJson = () => {
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(parts, null, 2));
-    const a = document.createElement('a');
-    a.href = dataStr;
-    a.download = `font_radical_parts_${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    downloadUrl(
+      'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(parts, null, 2)),
+      `font_radical_parts_${new Date().toISOString().slice(0, 10)}.json`
+    );
     notify('部首パーツライブラリをJSON形式で保存しました', 'success');
   };
 
@@ -798,15 +796,10 @@ export function useRadicalOperations({
     const svgPath = contoursToSvgPath(activePart.contours);
     const viewBox = getSafeGlyphViewBox(activePart.contours, unitsPerEm);
     const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">\n  <path d="${svgPath}" fill="#000000" fill-rule="evenodd" />\n</svg>`;
-    const blob = new Blob([svgContent], { type: 'image/svg+xml' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${activePart.name.replace(/[^a-zA-Z0-9_\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff-]/g, '_')}.svg`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(
+      new Blob([svgContent], { type: 'image/svg+xml' }),
+      `${activePart.name.replace(/[^a-zA-Z0-9_\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff-]/g, '_')}.svg`
+    );
     notify(`「${activePart.name}」をSVG出力しました`, 'success');
   };
 

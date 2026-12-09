@@ -203,6 +203,19 @@ function AppMain({
   // ユーザーの選択に任せる。onRegisteredSW では 60 分ごとに更新を確認する。
   // prompt モードでは vite-plugin-pwa は skipWaiting / clientsClaim を
   // 生成しないため、ここでの指定は不要。
+  // 定期更新確認の interval ID。再登録時に古い interval を止め、
+  // アンマウント時に解放する。
+  const swUpdateIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (swUpdateIntervalRef.current !== null) {
+        clearInterval(swUpdateIntervalRef.current);
+        swUpdateIntervalRef.current = null;
+      }
+    };
+  }, []);
+
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
@@ -212,7 +225,10 @@ function AppMain({
     },
     onRegisteredSW: (_swUrl, registration) => {
       if (registration) {
-        setInterval(() => {
+        if (swUpdateIntervalRef.current !== null) {
+          clearInterval(swUpdateIntervalRef.current);
+        }
+        swUpdateIntervalRef.current = setInterval(() => {
           void registration.update();
         }, 60 * 60 * 1000);
       }

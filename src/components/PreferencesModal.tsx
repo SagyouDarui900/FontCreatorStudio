@@ -31,6 +31,7 @@ import {
   UiComplexityMode,
   UiFontFamily,
 } from '../types';
+import { downloadBlob } from '../utils/download';
 import { THEME_PRESETS, ThemeClasses, ThemeMode, getThemeClasses, isLightTheme } from '../utils/theme';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
 import {
@@ -451,15 +452,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   const handleExportPreferencesJson = () => {
     const bundle = buildPreferencesExportBundle(preferences);
     const json = JSON.stringify(bundle, null, 2);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `fontcreator-preferences-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    // downloadBlob appends the anchor and revokes the URL after a
+    // 60,000 ms delay (same pattern as src/utils/font/io.ts); revoking
+    // synchronously here used to risk the download being dropped.
+    downloadBlob(new Blob([json], { type: 'application/json' }), `fontcreator-preferences-${new Date().toISOString().slice(0, 10)}.json`);
     onShowToast?.('カスタマイズ設定をJSONファイルに書き出しました', 'success');
   };
 

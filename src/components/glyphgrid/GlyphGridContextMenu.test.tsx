@@ -2,7 +2,7 @@
 import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach } from 'vitest';
 import { GlyphGridContextMenu } from './GlyphGridContextMenu';
 import type { FontProject, GlyphData } from '../../types';
 
@@ -143,6 +143,114 @@ describe('GlyphGridContextMenu path optimization item', () => {
         button?.click();
       });
       expect(onOptimizeGlyph).toHaveBeenCalledWith(0x3042);
+    } finally {
+      h.unmount();
+    }
+  });
+});
+
+type MockVisualViewport = EventTarget & {
+  width: number;
+  height: number;
+  offsetLeft: number;
+  offsetTop: number;
+};
+
+function installVisualViewport(
+  width: number,
+  height: number,
+  offsetLeft = 0,
+  offsetTop = 0
+): MockVisualViewport {
+  const vv = Object.assign(new EventTarget(), { width, height, offsetLeft, offsetTop });
+  Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+  return vv as MockVisualViewport;
+}
+
+function removeVisualViewport() {
+  Object.defineProperty(window, 'visualViewport', { value: undefined, configurable: true });
+}
+
+describe('GlyphGridContextMenu visualViewport clamping', () => {
+  afterEach(() => {
+    removeVisualViewport();
+  });
+
+  function renderClampedMenu(x: number, y: number) {
+    const glyph = makeGlyph(0x3042, 'あ', { contours: [sampleContour] });
+    const project = makeProject({ [0x3042]: glyph });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const contextMenuRef = React.createRef<HTMLDivElement>();
+    act(() => {
+      root.render(
+        <GlyphGridContextMenu
+          contextMenu={{ x, y, item: { char: 'あ', code: 0x3042 } }}
+          onClose={() => {}}
+          isLight
+          project={project}
+          hasClipboard={false}
+          contextMenuRef={contextMenuRef}
+          onSelectGlyph={() => {}}
+          onCopyGlyph={() => {}}
+          onPasteGlyph={() => {}}
+          onClearGlyph={() => {}}
+        />
+      );
+    });
+    return {
+      menuEl: contextMenuRef.current,
+      unmount() {
+        act(() => {
+          root.unmount();
+        });
+        container.remove();
+      },
+    };
+  }
+
+  it('clamps to the visual viewport instead of the layout viewport', () => {
+    // jsdom reports offsetWidth/offsetHeight as 0, so the menu falls back
+    // to 208x260. In a 300x400 visual viewport at (100, 100) the left edge
+    // clamps to maxLeft = 300 - 208 - 8 = 84, while top stays at 100
+    // (100 + 260 < 400 - 8).
+    installVisualViewport(300, 400);
+    const h = renderClampedMenu(100, 100);
+    try {
+      expect(h.menuEl).not.toBeNull();
+      expect(h.menuEl?.style.left).toBe('84px');
+      expect(h.menuEl?.style.top).toBe('100px');
+    } finally {
+      h.unmount();
+    }
+  });
+
+  it('falls back to window.innerWidth/innerHeight without a visual viewport', () => {
+    removeVisualViewport();
+    const h = renderClampedMenu(100, 100);
+    try {
+      expect(h.menuEl).not.toBeNull();
+      expect(h.menuEl?.style.left).toBe('100px');
+      expect(h.menuEl?.style.top).toBe('100px');
+    } finally {
+      h.unmount();
+    }
+  });
+
+  it('recomputes the position on visualViewport resize', () => {
+    const vv = installVisualViewport(800, 600);
+    const h = renderClampedMenu(100, 100);
+    try {
+      expect(h.menuEl?.style.left).toBe('100px');
+      expect(h.menuEl?.style.top).toBe('100px');
+      vv.width = 300;
+      vv.height = 400;
+      act(() => {
+        vv.dispatchEvent(new Event('resize'));
+      });
+      expect(h.menuEl?.style.left).toBe('84px');
+      expect(h.menuEl?.style.top).toBe('100px');
     } finally {
       h.unmount();
     }

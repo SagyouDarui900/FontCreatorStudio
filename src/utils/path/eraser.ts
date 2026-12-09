@@ -19,6 +19,39 @@ import { rdpSimplify } from "../imageVectorizer";
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
+// iOS/iPadOS Safari canvas limits. There was no such check anywhere in
+// src, so a large glyph could push the bitmap past both limits.
+export const ERASER_MAX_CANVAS_EDGE = 4096;
+export const ERASER_MAX_CANVAS_AREA = 16777216;
+
+/**
+ * Supersampling scale for the bitmap eraser fallback, capped so the
+ * canvas stays within the Safari limits (4096px per edge,
+ * 16,777,216px total area). The old formula forced a minimum scale of
+ * 2.0, so a 2048upm full-width glyph (w ~= 2128) produced a ~4256px
+ * canvas that Safari cannot back and reads back blank — which the
+ * caller then adopted as "everything erased", deleting the glyph.
+ */
+export function computeEraserBitmapScale(w: number, h: number): number {
+  const base = Math.min(4.0, Math.max(2.0, 1800 / Math.max(w, h)));
+  return Math.min(
+    base,
+    ERASER_MAX_CANVAS_EDGE / Math.max(w, 1),
+    ERASER_MAX_CANVAS_EDGE / Math.max(h, 1),
+    Math.sqrt(ERASER_MAX_CANVAS_AREA / Math.max(w * h, 1))
+  );
+}
+
+/** Count pixels darker than the 128 brightness threshold. */
+function countBlackPixels(data: Uint8ClampedArray): number {
+  let count = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const brightness = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    if (brightness < 128) count++;
+  }
+  return count;
+}
+
 export function subtractEraserStrokeFromClosedContours(
   contours: PathContour[],
   strokePoints: Point[],
@@ -55,8 +88,9 @@ export function subtractEraserStrokeFromClosedContours(
   const w = Math.max(32, maxX - minX);
   const h = Math.max(32, maxY - minY);
 
-  // High-resolution supersampling (up to 4x, max 1800px) for razor-sharp vector carve
-  const scale = Math.min(4.0, Math.max(2.0, 1800 / Math.max(w, h)));
+  // High-resolution supersampling (up to 4x, max 1800px) for razor-sharp vector carve,
+  // capped to the iOS Safari canvas limits (see computeEraserBitmapScale).
+  const scale = computeEraserBitmapScale(w, h);
   const canvasW = Math.max(32, Math.round(w * scale));
   const canvasH = Math.max(32, Math.round(h * scale));
 
@@ -79,6 +113,20 @@ export function subtractEraserStrokeFromClosedContours(
   try {
     const p2d = new Path2D(contourSvg);
     ctx.fill(p2d, 'evenodd');
+  } catch {
+    return contours;
+  }
+
+  // Read the drawn contours back BEFORE carving: if the canvas failed
+  // (e.g. over-limit on iOS Safari) it reads back blank, and that must
+  // not be mistaken for "everything erased". A glyph that rasterizes
+  // to fewer than 16 black pixels is likewise left untouched rather
+  // than deleted. Only when the canvas provably drew the glyph does a
+  // near-empty read after carving mean a legitimate full erase.
+  try {
+    if (countBlackPixels(ctx.getImageData(0, 0, canvasW, canvasH).data) < 16) {
+      return contours;
+    }
   } catch {
     return contours;
   }
@@ -112,7 +160,14 @@ export function subtractEraserStrokeFromClosedContours(
     }
   }
 
-  const imgData = ctx.getImageData(0, 0, canvasW, canvasH);
+  let imgData: ImageData;
+  try {
+    imgData = ctx.getImageData(0, 0, canvasW, canvasH);
+  } catch {
+    // A failed readback (e.g. an over-limit canvas) must keep the
+    // original contours, not delete the glyph.
+    return contours;
+  }
   const data = imgData.data;
   const binary = new Uint8Array(canvasW * canvasH);
   let blackPixelCount = 0;
@@ -127,6 +182,9 @@ export function subtractEraserStrokeFromClosedContours(
     }
   }
 
+  // Legitimate full erase: the pre-carve readback above proved the
+  // canvas drew the glyph, so almost no black pixels left here means
+  // the eraser really removed it.
   if (blackPixelCount < 16) {
     return [];
   }

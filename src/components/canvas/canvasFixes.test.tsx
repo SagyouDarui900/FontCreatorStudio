@@ -455,7 +455,14 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
     const sliced = sliceOpenContourWithEraser(curvedOpen, { x: 200, y: 195 }, 25);
     expect(sliced.length).toBe(2);
 
-    // Ensure incomplete raster boundary loop does not fabricate a phantom closed contour
+    // Ensure an empty raster bitmap does not fabricate a phantom closed
+    // contour — and does not delete the glyph either. The mock canvas
+    // draws nothing (fill is a no-op) and reads back all white, which
+    // is the "canvas failed to draw" case: the original contours are
+    // kept instead of treating the blank readback as "everything
+    // erased". A legitimate full erase still returns [] (see
+    // eraserCanvasLimit.test.ts), because there the pre-carve readback
+    // proves the canvas drew the glyph first.
     const rect: PathContour = {
       id: 'r1',
       closed: true,
@@ -497,7 +504,7 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
     };
 
     const emptyResult = subtractEraserStrokeFromClosedContours([rect], [{ x: 150, y: 150 }], 20);
-    expect(emptyResult).toEqual([]);
+    expect(emptyResult).toEqual([rect]);
 
     (globalThis as any).Path2D = prevPath2d;
     spyCanvas.mockRestore();
