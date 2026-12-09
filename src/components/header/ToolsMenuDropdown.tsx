@@ -227,7 +227,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   <Download className="w-4 h-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold truncate" title="フォントを出力 (OTF)">フォントを出力 (OTF)</div>
+                  <div className="text-xs font-bold truncate" title="フォントを出力 (OTF / TTF / WOFF2 / ZIP)">フォントを出力 (OTF / TTF / WOFF2)</div>
                   <div className="text-[10.5px] opacity-80 jp-wrap leading-tight">
                     インストール用・ダウンロード用フォントファイルの書き出し
                   </div>

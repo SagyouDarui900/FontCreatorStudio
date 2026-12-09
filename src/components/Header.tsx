@@ -498,7 +498,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             handleExportTtf();
           }}
           className={`px-2 sm:px-2.5 h-8 sm:h-7 rounded-md text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer ${themeClasses.accentBtn}`}
-          title="OSやiPad・アプリで使えるフォントを出力 (OTF)"
+          title="OSやiPad・アプリで使えるフォントを出力 (OTF / TTF / WOFF2 / ZIP)"
         >
           <Download className="w-3.5 h-3.5 shrink-0" />
           <span className="leading-none whitespace-nowrap">

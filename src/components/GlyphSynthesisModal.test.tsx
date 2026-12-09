@@ -291,7 +291,7 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
 
     // Execute dakuten batch (desktop or mobile button - both work)
     const executeDakuBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('濁音・半濁点を一括合成')
+      b.textContent?.includes('濁音・半濁音を一括合成')
     );
     expect(executeDakuBtn).toBeDefined();
     act(() => {
@@ -510,7 +510,7 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
     });
 
     const executeBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('濁音・半濁点を一括合成')
+      b.textContent?.includes('濁音・半濁音を一括合成')
     );
     act(() => {
       executeBtn!.click();
@@ -602,7 +602,7 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
     // The pixel-only か and つ count as drawn parents: 2 dakuten targets
     // (か→が、つ→づ).
     const executeDakuBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('濁音・半濁点を一括合成')
+      b.textContent?.includes('濁音・半濁音を一括合成')
     );
     expect(executeDakuBtn?.textContent).toContain('(2字)');
     expect(executeDakuBtn?.textContent).not.toContain('(0字)');
@@ -720,7 +720,7 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
     });
 
     const dakuBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('濁音・半濁点を一括合成')
+      b.textContent?.includes('濁音・半濁音を一括合成')
     );
     expect(dakuBtn).toBeDefined();
     expect((dakuBtn as HTMLButtonElement).disabled).toBe(true);
@@ -1377,7 +1377,7 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
     ).toBe(false);
     expect(
       Array.from(container.querySelectorAll('button')).some((b) =>
-        b.textContent?.includes('濁音・半濁点を一括合成')
+        b.textContent?.includes('濁音・半濁音を一括合成')
       )
     ).toBe(true);
 

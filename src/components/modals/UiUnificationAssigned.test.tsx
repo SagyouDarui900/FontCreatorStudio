@@ -200,7 +200,7 @@ describe('UI unification assigned scope 2026-11-27 (M-06 / M-08 / M-09 / M-10 / 
     );
     expect(container.querySelector('[role="tablist"]')).not.toBeNull();
     const executeBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('濁音・半濁点を一括合成')
+      b.textContent?.includes('濁音・半濁音を一括合成')
     ) as HTMLButtonElement;
     expect(executeBtn).toBeDefined();
     expect(executeBtn.disabled).toBe(true);

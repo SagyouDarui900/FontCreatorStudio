@@ -63,7 +63,7 @@ export const GlyphSynthesisModal: React.FC<GlyphSynthesisModalProps> = ({
       : state.smallKanaTargetCount;
 
   const primaryLabel = isDakutenTab
-    ? `濁音・半濁点を一括合成 (${state.dakutenTargetCount}字)`
+    ? `濁音・半濁音を一括合成 (${state.dakutenTargetCount}字)`
     : isMissingWizardTab
       ? `選択した未作字を一括生成 (${state.selectedFilteredMissingCandidates.length}字)`
       : `小書き文字を一括生成 (${state.smallKanaTargetCount}字)`;
