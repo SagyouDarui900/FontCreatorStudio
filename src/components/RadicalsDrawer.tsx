@@ -51,6 +51,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
   allGlyphs,
   theme,
   isOverlay,
+  dockSide = 'right',
   onOpenRadicalStudio,
   ascender,
   unitsPerEm,
@@ -697,20 +698,25 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
       <aside
         style={{
           '--radicals-width': `${drawerWidth}px`,
+          order: dockSide === 'right' ? 3 : undefined,
         } as React.CSSProperties}
         className={`${
           effectiveIsOverlay
-            ? 'fixed top-[calc(2.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-0 right-0 z-40 w-full sm:w-[var(--radicals-width)] sm:max-w-[85vw] shadow-2xl anim-slide-right'
-            : 'relative z-10 shrink-0 h-full w-[var(--radicals-width)]'
-        } border-l flex flex-col min-h-0 select-none ${themeClasses.sidebarBg} ${themeClasses.border}`}
+            ? `fixed top-[calc(2.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-0 ${
+                dockSide === 'right' ? 'right-0 anim-slide-right border-l' : 'left-0 anim-slide-left border-r'
+              } z-40 w-full sm:w-[var(--radicals-width)] sm:max-w-[85vw] shadow-2xl outline-none`
+            : `relative z-10 shrink-0 h-full w-[var(--radicals-width)] ${
+                dockSide === 'right' ? 'border-l' : 'border-r'
+              }`
+        } flex flex-col min-h-0 select-none ${themeClasses.sidebarBg} ${themeClasses.border}`}
       >
-        {/* Left Edge Drag Resizer Handle */}
+        {/* Left/Right Edge Drag Resizer Handle */}
         <div
           id="radicals-resizer-handle"
           onPointerDown={handleResizeStart}
           onDoubleClick={resetDrawerWidth}
           style={{ touchAction: 'none' }}
-          className={`hidden sm:flex absolute top-0 -left-2 w-4 h-full cursor-col-resize z-30 items-center justify-center group select-none transition-colors ${
+          className={`hidden sm:flex absolute top-0 ${dockSide === 'right' ? '-left-2' : '-right-2'} w-4 h-full cursor-col-resize z-30 items-center justify-center group select-none transition-colors ${
             isResizing ? 'bg-emerald-500/15' : 'hover:bg-emerald-500/10'
           }`}
           title={`左右にドラッグして部首パネル幅を調整 (${drawerWidth}px) / ダブルクリックで初期値にリセット`}

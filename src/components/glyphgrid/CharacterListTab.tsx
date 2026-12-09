@@ -2,6 +2,7 @@ import React, { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Lock } from 'lucide-react';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
 import { getThemeClasses, type ThemeMode } from '../../utils/theme';
+import { useViewportWidth } from '../../utils/viewportLayout';
 import type { FontProject, GlyphData } from '../../types';
 import {
   CHARACTER_LIST_GROUPS,
@@ -313,11 +314,10 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
   onChangeSearchQuery,
 }) => {
   const themeClasses = getThemeClasses(theme);
+  const viewportWidth = useViewportWidth();
   const [internalActiveGroup, setInternalActiveGroup] = useState<CharacterListGroupId>('hiragana');
   const [internalSearchQuery, setInternalSearchQuery] = useState('');
-  const [isRadicalIndexOpen, setIsRadicalIndexOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 640 && window.innerHeight >= 760 : true
-  );
+  const [isRadicalIndexOpen, setIsRadicalIndexOpen] = useState(() => viewportWidth >= 640);
   const activeGroup = controlledActiveGroup ?? internalActiveGroup;
   const setActiveGroup = onChangeActiveGroup ?? setInternalActiveGroup;
   const searchQuery = controlledSearchQuery ?? internalSearchQuery;

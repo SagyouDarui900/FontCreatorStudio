@@ -22,6 +22,7 @@ import {
   AutoSpacingPreset,
 } from '../../utils/metricsHelper';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../../utils/theme';
+import { useViewportWidth } from '../../utils/viewportLayout';
 
 import { NavigationSection } from './NavigationSection';
 import { AdvanceWidthSection } from './AdvanceWidthSection';
@@ -101,6 +102,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
   const [isConfirmingClear, setIsConfirmingClear] = useState<boolean>(false);
   const [simplifyLevel, setSimplifyLevel] = useState<'mild' | 'normal' | 'strong'>('normal');
   const [spacingPreset, setSpacingPreset] = useState<AutoSpacingPreset>('smart');
+  const viewportWidth = useViewportWidth();
   const [expandedSections, setExpandedSections] = useState<{
     nav: boolean;
     simplify: boolean;
@@ -113,7 +115,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
     simplify: isDetailedUi,
     autospace: isDetailedUi,
     metrics: true,
-    transform: isDetailedUi || (typeof window !== 'undefined' ? window.innerWidth >= 640 : true),
+    transform: isDetailedUi || viewportWidth >= 640,
     outline: isDetailedUi,
   }));
 

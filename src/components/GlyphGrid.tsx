@@ -264,9 +264,13 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
         }}
         className={`${
           effectiveIsOverlay
-            ? 'fixed top-[calc(2.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-0 left-0 z-40 w-full sm:w-80 md:w-[340px] shadow-2xl anim-slide-left outline-none'
-            : 'relative z-10 shadow-none shrink-0 h-full outline-none'
-        } ${!effectiveIsOverlay && dockSide === 'right' ? 'border-l' : 'border-r'} flex flex-col select-none ${themeClasses.sidebarBg} ${themeClasses.border}`}
+            ? `fixed top-[calc(2.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-0 ${
+                dockSide === 'right' ? 'right-0 anim-slide-right border-l' : 'left-0 anim-slide-left border-r'
+              } z-40 w-full sm:w-80 md:w-[340px] shadow-2xl outline-none`
+            : `relative z-10 shadow-none shrink-0 h-full outline-none ${
+                dockSide === 'right' ? 'border-l' : 'border-r'
+              }`
+        } flex flex-col select-none ${themeClasses.sidebarBg} ${themeClasses.border}`}
       >
         {/* Left Sidebar Drag Resizer Handle */}
         {!effectiveIsOverlay && (

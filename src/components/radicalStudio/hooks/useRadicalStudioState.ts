@@ -10,6 +10,7 @@ import {
   UserPenPreset,
 } from '../../../types';
 import { generateId } from '../../../utils/path';
+import { useViewportWidth } from '../../../utils/viewportLayout';
 import { DEFAULT_PRESSURE_CURVES } from '../../../utils/presetData';
 import { makeUniquePartName } from '../../../utils/customParts';
 import {
@@ -579,13 +580,10 @@ export function useRadicalStudioState({
   const [extractSearch, setExtractSearch] = useState<string>('');
 
   // UI Panels
+  const viewportWidth = useViewportWidth();
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [isLeftSidebarOpen, setIsLeftSidebarOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
-  );
-  const [isRightSidebarOpen, setIsRightSidebarOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
-  );
+  const [isLeftSidebarOpen, setIsLeftSidebarOpen] = useState<boolean>(() => viewportWidth >= 1024);
+  const [isRightSidebarOpen, setIsRightSidebarOpen] = useState<boolean>(() => viewportWidth >= 1024);
   const [rightTab, setRightTab] = useState<'transform' | 'compose'>('transform');
   const [mobileSheetSnap, setMobileSheetSnap] = useState<MobileSheetSnap>('peek');
   const [mobileSheetTab, setMobileSheetTab] = useState<MobileSheetTab>('radicals');

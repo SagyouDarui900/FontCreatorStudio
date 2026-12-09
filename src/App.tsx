@@ -1099,6 +1099,7 @@ function AppMain({
           allGlyphs={project.glyphs || {}}
           theme={theme}
           isOverlay={isRadicalsOverlay}
+          dockSide={preferences.swapSidebars ? 'left' : 'right'}
           ascender={project.metadata?.ascender}
           unitsPerEm={project.metadata?.unitsPerEm}
           onOpenRadicalStudio={handleOpenRadicalStudioFromDrawer}
@@ -1109,7 +1110,9 @@ function AppMain({
           <div
             className={`${
               isMetricsOverlay
-                ? 'fixed top-[calc(2.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-0 right-0 z-40 w-full sm:w-80 sm:max-w-[85vw] border-l flex flex-col min-h-0'
+                ? `fixed top-[calc(2.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-0 ${
+                    preferences.swapSidebars ? 'left-0 anim-slide-left border-r' : 'right-0 anim-slide-right border-l'
+                  } z-40 w-full sm:w-80 sm:max-w-[85vw] flex flex-col min-h-0 shadow-2xl outline-none`
                 : `w-64 ${
                     preferences.swapSidebars ? 'border-r order-first' : 'border-l'
                   } flex flex-col shrink-0 min-h-0`

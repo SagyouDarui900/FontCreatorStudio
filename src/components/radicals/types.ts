@@ -16,6 +16,7 @@ export interface RadicalsDrawerProps {
   allGlyphs: Record<number, GlyphData>;
   theme: ThemeMode;
   isOverlay?: boolean;
+  dockSide?: 'left' | 'right';
   onOpenRadicalStudio?: () => void;
   /** Project ascender, used to resolve the baseline for placement and extraction. */
   ascender?: number;

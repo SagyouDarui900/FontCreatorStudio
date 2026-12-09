@@ -13,6 +13,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import { isLightTheme, getThemeClasses } from '../utils/theme';
+import { useViewportWidth } from '../utils/viewportLayout';
 import { PWAInstallButton } from './PWAInstallButton';
 import { useFullscreen } from '../hooks/useFullscreen';
 import { useModalContext } from '../contexts/ModalContext';
@@ -178,7 +179,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   const glyphCount = Object.keys(project.glyphs).length;
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
-  const isDesktopViewport = typeof window === 'undefined' || window.innerWidth >= 640;
+  const viewportWidth = useViewportWidth();
+  const isDesktopViewport = viewportWidth >= 640;
   const isConcentratedMode = isFullscreen || (isDesktopViewport && Boolean(isZenMode));
 
   return (

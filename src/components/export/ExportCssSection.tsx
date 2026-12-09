@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Copy, ChevronDown, ChevronRight } from 'lucide-react';
 import { getThemeClasses, ThemeClasses } from '../../utils/theme';
+import { useViewportWidth } from '../../utils/viewportLayout';
 
 export interface ExportCssSectionProps {
   isLight: boolean;
@@ -18,9 +19,8 @@ export const ExportCssSection: React.FC<ExportCssSectionProps> = React.memo(({
   handleCopyCss,
 }) => {
   const themeClasses = propThemeClasses || getThemeClasses(isLight ? 'light' : 'dark');
-  const [isExpanded, setIsExpanded] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 640 : true
-  );
+  const viewportWidth = useViewportWidth();
+  const [isExpanded, setIsExpanded] = useState<boolean>(() => viewportWidth >= 640);
 
   return (
     <div className="space-y-1.5">
