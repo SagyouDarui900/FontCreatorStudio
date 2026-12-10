@@ -260,7 +260,7 @@ describe('UI unification assigned scope 2026-11-27 (M-06 / M-08 / M-09 / M-10 / 
     expect(saveBtn.className).not.toContain('hidden sm:flex');
     expect(saveBtn.className).toContain('min-w-[40px]');
     const heading = container.querySelector('h2');
-    expect(heading?.textContent).toContain('部首・作字パーツ工房');
+    expect(heading?.textContent).toContain('部首スタジオ');
     expect(heading?.className).toContain('sm:text-base');
     unmount();
   });
@@ -309,7 +309,7 @@ describe('UI unification assigned scope 2026-11-27 (M-06 / M-08 / M-09 / M-10 / 
         onShowToast={vi.fn()}
       />
     );
-    expect(container.textContent).toContain('ピクセルフォント・クリエイター');
+    expect(container.textContent).toContain('ピクセルフォント');
     expect(container.innerHTML).toContain('rounded-none');
     expect(container.innerHTML).toContain('sm:max-h-[92dvh]');
     expect(container.innerHTML).not.toContain('sm:max-h-[920px]');

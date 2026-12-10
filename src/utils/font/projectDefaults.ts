@@ -29,7 +29,7 @@ export function createDefaultProject(): FontProject {
 
   return {
     id: `project-${Date.now()}`,
-    name: '新規フォントプロジェクト (OTEdit Web)',
+    name: '新規フォントプロジェクト',
     metadata: defaultMeta,
     glyphs: sampleGlyphs,
     createdAt: Date.now(),

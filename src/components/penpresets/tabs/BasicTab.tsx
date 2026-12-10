@@ -67,7 +67,7 @@ export const BasicTab: React.FC<BasicTabProps> = ({
                     : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-700'
                 }`}
               >
-                {mode === 'high' ? '高感度' : mode === 'normal' ? '標準' : mode === 'low' ? '弱め' : 'OFF (均一)'}
+                {mode === 'high' ? '高' : mode === 'normal' ? '標準' : mode === 'low' ? '低' : 'OFF'}
               </button>
             ))}
           </div>

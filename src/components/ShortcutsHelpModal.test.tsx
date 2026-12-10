@@ -122,7 +122,7 @@ describe('ShortcutsHelpModal & RadicalShortcutsHelpModal', () => {
       );
     });
 
-    expect(container.textContent).toContain('部首工房 操作ガイド');
+    expect(container.textContent).toContain('部首スタジオ 操作ガイド');
     expect(container.querySelector('[role="dialog"]')).toBeTruthy();
 
     act(() => {

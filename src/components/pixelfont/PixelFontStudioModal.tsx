@@ -827,7 +827,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="ピクセルフォント・クリエイター"
+      aria-label="ピクセルフォント"
       className="fixed inset-0 z-[60] flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 pointer-events-auto"
       onPointerDown={(e) => e.stopPropagation()}
       onPointerMove={(e) => e.stopPropagation()}
@@ -863,7 +863,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
             <div>
               <div className="flex items-center space-x-2">
                 <h2 className="font-bold text-sm sm:text-base leading-none tracking-tight">
-                  ピクセルフォント・クリエイター
+                  ピクセルフォント
                 </h2>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 bg-emerald-700/20 text-emerald-600 dark:text-emerald-400 font-extrabold border border-emerald-500/30">
                   PIXEL FONT WORKSHOP

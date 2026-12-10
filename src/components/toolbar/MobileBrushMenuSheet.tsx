@@ -300,12 +300,12 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  <span>筆圧感度 (Apple Pencil / ペン)</span>
  <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
  {pressureSensitivity === 'high'
- ? '高感度 (推奨)'
+ ? '高'
  : pressureSensitivity === 'normal'
  ? '標準'
  : pressureSensitivity === 'low'
- ? '弱め'
- : 'OFF (均一)'}
+ ? '低'
+ : 'OFF'}
  </span>
  </div>
  <div className="grid grid-cols-4 gap-1.5">
@@ -356,9 +356,9 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  <div className="grid grid-cols-5 gap-1.5 mt-1.5">
  {[
  { val: 0, label: 'OFF' },
- { val: 25, label: '弱め' },
+ { val: 25, label: '弱' },
  { val: 50, label: '標準' },
- { val: 75, label: '強め' },
+ { val: 75, label: '強' },
  { val: 100, label: '最大' },
  ].map((preset) => (
  <button

@@ -88,7 +88,7 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="日本語組版・文字組みスタジオ"
+        aria-label="文字組み・組版スタジオ"
         className={`w-full h-[100dvh] sm:h-[min(92dvh,920px)] sm:max-w-[1540px] sm:max-h-[92vh] border-0 sm:border rounded-none sm:rounded-2xl shadow-none flex flex-col overflow-hidden ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
       >
         {/* HEADER BAR 1: Brand & Top Quick Action Bar */}
@@ -100,7 +100,7 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-sm sm:text-base font-bold tracking-tight truncate">
-                  日本語組版・文字組みスタジオ
+                  文字組み・組版スタジオ
                 </h2>
                 <span className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-medium border ${themeClasses.accentBadge}`}>
                   青空文庫収録 · 著作権満了
@@ -180,7 +180,7 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
             <button
               type="button"
               onClick={onClose}
-              aria-label="文字組みスタジオを閉じる"
+              aria-label="文字組み・組版スタジオを閉じる"
               className={`min-w-[40px] min-h-[40px] p-1.5 rounded-lg border flex items-center justify-center transition-colors duration-150 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
               title="閉じる (Esc)"
             >

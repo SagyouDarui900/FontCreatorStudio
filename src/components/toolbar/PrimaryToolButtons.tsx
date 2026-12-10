@@ -132,7 +132,7 @@ export const PrimaryToolButtons: React.FC<PrimaryToolButtonsProps> = React.memo(
                 ? themeClasses.activeTool
                 : themeClasses.activeToolHover
             }`}
-            title={`選択・全体移動・変形 (${formatShortcutComboText(selectCombo)})`}
+            title={`選択ツール（移動・変形） (${formatShortcutComboText(selectCombo)})`}
           >
             <MousePointer className={iconSizeClass} />
             <span className="hidden sm:block absolute bottom-0.5 right-0.5 text-[6.5px] font-mono font-bold opacity-60 leading-none pointer-events-none">
@@ -151,7 +151,7 @@ export const PrimaryToolButtons: React.FC<PrimaryToolButtonsProps> = React.memo(
                 ? themeClasses.activeTool
                 : themeClasses.activeToolHover
             }`}
-            title={`パス・頂点編集ツール (${formatShortcutComboText(nodeCombo)}) - アンカーポイントとベジェ曲線の直接編集`}
+            title={`ノード編集ツール (${formatShortcutComboText(nodeCombo)}) - アンカーポイントとベジェ曲線の直接編集`}
           >
             <svg
               viewBox="0 0 24 24"
@@ -184,7 +184,7 @@ export const PrimaryToolButtons: React.FC<PrimaryToolButtonsProps> = React.memo(
                 ? themeClasses.activeTool
                 : themeClasses.activeToolHover
             }`}
-            title={`ベジェ曲線ペン・パス作成 (${formatShortcutComboText(penCombo)})`}
+            title={`ペンツール（ベジェ曲線） (${formatShortcutComboText(penCombo)})`}
           >
             <PenTool className={iconSizeClass} />
             <span className="hidden sm:block absolute bottom-0.5 right-0.5 text-[6.5px] font-mono font-bold opacity-60 leading-none pointer-events-none">
@@ -235,7 +235,7 @@ export const PrimaryToolButtons: React.FC<PrimaryToolButtonsProps> = React.memo(
                   ? themeClasses.activeTool
                   : themeClasses.activeToolHover
               }`}
-              title={`手書きペン (${currentPenPreset.name})${isCustomPen ? ' [カスタムペン]' : ''} (${formatShortcutComboText(brushCombo)}) - クリックでペンの種類を変更 (右クリックでもブラシ設定を開閉可能)`}
+              title={`筆ブラシツール (${currentPenPreset.name})${isCustomPen ? ' [カスタムペン]' : ''} (${formatShortcutComboText(brushCombo)}) - クリックでペンの種類を変更 (右クリックでもブラシ設定を開閉可能)`}
             >
               <CurrentPenIcon className={iconSizeClass} />
               {isCustomPen && (
@@ -309,7 +309,7 @@ export const PrimaryToolButtons: React.FC<PrimaryToolButtonsProps> = React.memo(
                 ? themeClasses.activeTool
                 : themeClasses.activeToolHover
             }`}
-            title={`消しゴム (${formatShortcutComboText(eraserCombo)})`}
+            title={`消しゴムツール (${formatShortcutComboText(eraserCombo)})`}
           >
             <Eraser className={iconSizeClass} />
             <span className="hidden sm:block absolute bottom-0.5 right-0.5 text-[6.5px] font-mono font-bold opacity-60 leading-none pointer-events-none">
@@ -329,7 +329,7 @@ export const PrimaryToolButtons: React.FC<PrimaryToolButtonsProps> = React.memo(
                 ? themeClasses.activeTool
                 : themeClasses.activeToolHover
             }`}
-            title={`定規・寸法計測ツール (${formatShortcutComboText(rulerCombo)}) - ドラッグして距離・字幅・角度を計測 (Shiftで水平/垂直固定)`}
+            title={`定規ツール（距離計測） (${formatShortcutComboText(rulerCombo)}) - ドラッグして距離・送り幅・角度を計測 (Shiftで水平/垂直固定)`}
           >
             <Ruler className={iconSizeClass} />
             <span className="hidden sm:block absolute bottom-0.5 right-0.5 text-[6.5px] font-mono font-bold opacity-60 leading-none pointer-events-none">

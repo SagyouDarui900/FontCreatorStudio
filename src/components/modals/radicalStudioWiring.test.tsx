@@ -202,7 +202,7 @@ describe('Code review fixes verification', () => {
       // default and the 5000 ms default test timeout.
       await vi.waitFor(
         () => {
-          const dialog = container.querySelector('[role="dialog"][aria-label="部首・作字パーツ工房"]');
+          const dialog = container.querySelector('[role="dialog"][aria-label="部首スタジオ"]');
           expect(dialog).not.toBeNull();
         },
         { timeout: 20000 }
@@ -220,7 +220,7 @@ describe('Code review fixes verification', () => {
 
       await vi.waitFor(
         () => {
-          const dialog = container.querySelector('[role="dialog"][aria-label="部首・作字パーツ工房"]');
+          const dialog = container.querySelector('[role="dialog"][aria-label="部首スタジオ"]');
           expect(dialog).toBeNull();
         },
         { timeout: 20000 }
@@ -377,7 +377,7 @@ describe('Code review fixes verification', () => {
       // default and the 5000 ms default test timeout.
       await vi.waitFor(
         () => {
-          const dialog = container.querySelector('[role="dialog"][aria-label="部首・作字パーツ工房"]');
+          const dialog = container.querySelector('[role="dialog"][aria-label="部首スタジオ"]');
           expect(dialog).not.toBeNull();
         },
         { timeout: 20000 }

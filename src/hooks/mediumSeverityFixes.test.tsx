@@ -292,7 +292,7 @@ describe('Medium-severity fixes verification', () => {
     expect(portalText).toContain('筆圧感度 (Apple Pencil / ペン)');
 
     const highSensitivityBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('高感度')
+      b.textContent?.includes('軽快な強弱')
     );
     expect(highSensitivityBtn).toBeDefined();
 

@@ -491,7 +491,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
             (smallPair && onDuplicateAsSmallKana && selectedUnicode !== undefined)) && (
             <div className="space-y-2 pt-1 border-t border-stone-200 dark:border-[#25382c]">
               <div className="text-xs font-bold text-stone-600 dark:text-emerald-400">
-                かな自動合成（濁点・小書き）
+                濁点・小書き合成
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {dakuInfo?.type === 'seion' && dakuInfo.daku && onGenerateDakutenTarget && (

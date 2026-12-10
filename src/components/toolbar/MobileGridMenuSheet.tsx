@@ -644,7 +644,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  className="p-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 col-span-2 cursor-pointer"
  >
  <Download className="w-4 h-4" />
- <span>フォントを出力 (OTF / TTF / WOFF2)</span>
+ <span>フォントを出力 (OTF / TTF / WOFF2 / ZIP)</span>
  </button>
  )}
  </div>

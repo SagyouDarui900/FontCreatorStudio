@@ -556,9 +556,9 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  ? 'bg-white border-[#d8e6df] text-stone-500 hover:bg-stone-50'
  : 'bg-[#1a261f] border-[#25362b] text-stone-400 hover:bg-[#223328]'
  }`}
- title="九宮格（3x3グリッド）ガイドの表示切替"
+ title="九宮格 (3×3) ガイドの表示切替"
  >
- 九宮
+ 九宮格
  </button>
 
  {/* Magnetic Snapping Toggle */}

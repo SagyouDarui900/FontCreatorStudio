@@ -76,7 +76,7 @@ export const GlyphSynthesisModal: React.FC<GlyphSynthesisModalProps> = ({
 
   return (
     <ModalShell
-      title="かな自動合成"
+      title="濁点・小書き合成"
       subtitle="清音から濁音・半濁音、通常かなから小書き文字を一括生成"
       theme={theme}
       themeClasses={themeClasses}
@@ -84,7 +84,7 @@ export const GlyphSynthesisModal: React.FC<GlyphSynthesisModalProps> = ({
       isFullscreen={state.isFullscreen}
       onToggleFullscreen={() => state.setIsFullscreen(!state.isFullscreen)}
       onClose={onClose}
-      ariaLabel="かな自動合成"
+      ariaLabel="濁点・小書き合成"
       footer={
         <ModalFooter
           primaryLabel={primaryLabel}
@@ -103,7 +103,7 @@ export const GlyphSynthesisModal: React.FC<GlyphSynthesisModalProps> = ({
           tabs={[
             {
               id: 'dakuten',
-              label: '濁点・半濁点合成 (が・ざ・だ・ば・ぱ等)',
+              label: '濁点・半濁音合成 (が・ざ・だ・ば・ぱ等)',
               shortLabel: '濁点合成',
             },
             {

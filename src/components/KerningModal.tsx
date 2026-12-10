@@ -1182,7 +1182,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
 
   return (
     <ModalShell
-      title="カーニング & サイドベアリング調整スタジオ"
+      title="カーニング & 余白調整"
       subtitle="文字間のすきま（ペアカーニング）と左右余白（サイドベアリング）を一括調整します"
       maxWidth="4xl"
       isFullscreen={isFullscreen}

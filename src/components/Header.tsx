@@ -227,6 +227,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             className="text-xs font-bold tracking-tight truncate max-w-[72px] min-[375px]:max-w-[96px] sm:max-w-[110px] md:max-w-[140px] lg:max-w-[160px] whitespace-nowrap"
             title={project.metadata.familyName || 'FontCreator'}
           >
+            {/* 旧データ互換のため 'OTEdit-Style Font' も既定タイトル表示扱いとする */}
             {project.metadata.familyName && project.metadata.familyName !== 'OTEdit-Style Font' && project.metadata.familyName !== '新規フォント'
               ? project.metadata.familyName
               : 'FontCreator'}

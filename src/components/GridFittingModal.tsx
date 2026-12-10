@@ -143,7 +143,7 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="グリッド整列 & ヒンティング工房"
+        aria-label="グリッド整列 & ヒンティング"
         className={`flex flex-col overflow-hidden ${themeClasses.modalBg} ${
           isFullscreen
             ? 'w-screen h-[100dvh] rounded-none border-none'

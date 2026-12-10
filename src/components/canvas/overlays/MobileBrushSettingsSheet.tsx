@@ -128,10 +128,10 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
             </div>
             <div className="grid grid-cols-4 gap-1">
               {[
-                { id: 'off', label: 'OFF (一定)' },
-                { id: 'low', label: '低感度' },
+                { id: 'off', label: 'OFF' },
+                { id: 'low', label: '低' },
                 { id: 'normal', label: '標準' },
-                { id: 'high', label: '高感度' },
+                { id: 'high', label: '高' },
               ].map((item) => (
                 <button
                   key={item.id}
@@ -173,9 +173,9 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
             <div className="grid grid-cols-5 gap-1 mt-1.5">
               {[
                 { val: 0, label: 'OFF' },
-                { val: 25, label: '弱め' },
+                { val: 25, label: '弱' },
                 { val: 50, label: '標準' },
-                { val: 75, label: '強め' },
+                { val: 75, label: '強' },
                 { val: 100, label: '最大' },
               ].map((preset) => (
                 <button

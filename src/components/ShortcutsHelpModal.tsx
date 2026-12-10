@@ -37,33 +37,33 @@ const BASE_SHORTCUTS: ShortcutItem[] = [
   { keys: ['パスをダブルクリック'], description: '対象輪郭を選択してノード編集モードに切り替え', category: 'mouse' },
   { keys: ['Shift', '+', '左クリック'], description: '選択中の輪郭・ノードへの追加と除外を切り替え', category: 'mouse' },
   { keys: ['右クリック'], description: '反転・回転・2次/3次ベジェ変換・部首登録メニューを表示', category: 'mouse' },
-  { keys: ['Shift', '+', 'ドラッグ'], description: '筆描画時に直前位置から水平・垂直・45 度の直線を描画', category: 'mouse' },
+  { keys: ['Shift', '+', 'ドラッグ'], description: '筆描画時に直前位置から水平・垂直・45度の直線を描画', category: 'mouse' },
 
   // ツール切替
-  { keys: ['B'], actionId: 'tool_brush', description: '筆ツールに切り替え', category: 'tools' },
+  { keys: ['B'], actionId: 'tool_brush', description: '筆ブラシツールに切り替え', category: 'tools' },
   { keys: ['P'], actionId: 'tool_pen', description: 'ペンツール（ベジェ曲線）に切り替え', category: 'tools' },
-  { keys: ['V'], actionId: 'tool_select', description: '選択ツール（輪郭移動・ノード編集）に切り替え', category: 'tools' },
-  { keys: ['A'], actionId: 'tool_node', description: 'パス・頂点編集ツールに切り替え', category: 'tools' },
+  { keys: ['V'], actionId: 'tool_select', description: '選択ツール（移動・変形）に切り替え', category: 'tools' },
+  { keys: ['A'], actionId: 'tool_node', description: 'ノード編集ツールに切り替え', category: 'tools' },
   { keys: ['E'], actionId: 'tool_eraser', description: '消しゴムツールに切り替え', category: 'tools' },
   { keys: ['R'], actionId: 'tool_rect', description: '長方形ツールに切り替え（下絵調整中は位置リセット）', category: 'tools' },
   { keys: ['O'], actionId: 'tool_ellipse', description: '楕円ツールに切り替え', category: 'tools' },
-  { keys: ['M'], actionId: 'tool_ruler', description: '定規（距離計測）ツールに切り替え', category: 'tools' },
+  { keys: ['M'], actionId: 'tool_ruler', description: '定規ツール（距離計測）に切り替え', category: 'tools' },
 
   // 描画・パス編集
   { keys: ['Ctrl / ⌘', '+', 'C'], actionId: 'copy_glyph', description: '現在の文字の輪郭をコピー', category: 'drawing' },
   { keys: ['Ctrl / ⌘', '+', 'V'], actionId: 'paste_glyph', description: 'コピーした輪郭を貼り付け', category: 'drawing' },
-  { keys: ['↑', '↓', '←', '→'], description: '選択要素を移動（設定タブで移動幅を変更可）', category: 'drawing' },
+  { keys: ['↑', '↓', '←', '→'], description: '選択要素を移動（環境設定・カスタマイズで移動幅を変更可）', category: 'drawing' },
   { keys: ['C'], actionId: 'toggle_node_type', description: 'ペン描画中はパスを閉じて確定 / ノード選択中はスムーズとコーナーを切り替え', category: 'drawing' },
   { keys: ['Alt', '+', 'S'], actionId: 'simplify_path', description: 'パスの単純化を実行（ノード数を削減）', category: 'drawing' },
   { keys: ['Shift', '+', 'Alt', '+', 'S'], actionId: 'auto_space', description: '左右余白（サイドベアリング）と送り幅を自動設定', category: 'drawing' },
   { keys: ['Shift', '+', 'S'], actionId: 'smooth_stroke', description: '選択ストロークを平滑化', category: 'drawing' },
-  { keys: ['['], actionId: 'brush_shrink', description: 'ブラシサイズを縮小（筆ツール時）', category: 'drawing' },
-  { keys: [']'], actionId: 'brush_grow', description: 'ブラシサイズを拡大（筆ツール時）', category: 'drawing' },
+  { keys: ['['], actionId: 'brush_shrink', description: 'ブラシサイズを縮小（筆ブラシツール時）', category: 'drawing' },
+  { keys: [']'], actionId: 'brush_grow', description: 'ブラシサイズを拡大（筆ブラシツール時）', category: 'drawing' },
   { keys: ['Shift', '+', '['], actionId: 'eraser_shrink', description: '消しゴムサイズを縮小（消しゴムツール時）', category: 'drawing' },
   { keys: ['Shift', '+', ']'], actionId: 'eraser_grow', description: '消しゴムサイズを拡大（消しゴムツール時）', category: 'drawing' },
   { keys: ['Enter'], actionId: 'confirm_action', description: 'ペン描画中は開いたパスとして確定 / 定規計測中は計測線をストローク化 / 通常時は次の文字へ移動', category: 'drawing' },
   { keys: ['Shift', '+', 'Enter'], description: 'ペン描画中はパスを閉じて確定（3点以上） / 通常時は前の文字に移動', category: 'nav' },
-  { keys: ['Backspace', '/', 'Delete'], actionId: 'delete_selected', description: 'ペン描画中は直前の 1 点を削除 / 通常時は選択要素を削除', category: 'drawing' },
+  { keys: ['Backspace', '/', 'Delete'], actionId: 'delete_selected', description: 'ペン描画中は直前の1点を削除 / 通常時は選択要素を削除', category: 'drawing' },
 
   // 表示・ズーム
   { keys: ['0'], actionId: 'zoom_fit', description: 'キャンバス全体を画面にフィット', category: 'view' },
@@ -71,30 +71,30 @@ const BASE_SHORTCUTS: ShortcutItem[] = [
   { keys: ['W'], actionId: 'zoom_width', description: 'キャンバス幅に合わせて拡大', category: 'view' },
   { keys: ['+'], actionId: 'zoom_in', description: 'ズームイン', category: 'view' },
   { keys: ['-'], actionId: 'zoom_out', description: 'ズームアウト', category: 'view' },
-  { keys: ['F'], actionId: 'toggle_full_canvas', description: 'サイドバー収納の全面表示切替（このモーダルを開いているときは F でモーダルの全画面を切り替える）', category: 'view' },
+  { keys: ['F'], actionId: 'toggle_full_canvas', description: '集中モード（サイドバー収納の全面表示切替）（このモーダルを開いているときは F でモーダルの全画面を切り替える）', category: 'view' },
   { keys: ['Shift', '+', 'O', 'または', 'Alt + O', 'または', 'Alt + W'], actionId: 'toggle_outline', description: '輪郭線表示と塗りつぶし表示を切り替え', category: 'view' },
   { keys: ['N'], actionId: 'toggle_nodes', description: 'ノードとハンドルの表示を切り替え', category: 'view' },
   { keys: ['G'], actionId: 'toggle_grid', description: '方眼グリッドの表示を切り替え', category: 'view' },
   { keys: ['H'], actionId: 'toggle_crosshair', description: '照準ポインター・十字線の表示を切り替え', category: 'view' },
 
   // 文字移動
-  { keys: ['Alt', '+', '→'], actionId: 'next_glyph', description: '次の文字に移動（輪郭・頂点の選択中は微調整ナッジ）', category: 'nav' },
-  { keys: ['Alt', '+', '←'], actionId: 'prev_glyph', description: '前の文字に移動（輪郭・頂点の選択中は微調整ナッジ）', category: 'nav' },
+  { keys: ['Alt', '+', '→'], actionId: 'next_glyph', description: '次の文字に移動（輪郭・ノードの選択中は微調整ナッジ）', category: 'nav' },
+  { keys: ['Alt', '+', '←'], actionId: 'prev_glyph', description: '前の文字に移動（輪郭・ノードの選択中は微調整ナッジ）', category: 'nav' },
 
   // 履歴・保存
-  { keys: ['Ctrl / ⌘', '+', 'Z'], actionId: 'undo', description: '元に戻す（ペン描画中は直前の 1 点を取り消し）', category: 'edit' },
+  { keys: ['Ctrl / ⌘', '+', 'Z'], actionId: 'undo', description: '元に戻す（ペン描画中は直前の1点を取り消し）', category: 'edit' },
   { keys: ['Ctrl / ⌘', '+', 'Shift', '+', 'Z'], actionId: 'redo', description: 'やり直す', category: 'edit' },
   { keys: ['Ctrl / ⌘', '+', 'Y'], description: 'やり直す（代替キー）', category: 'edit' },
   { keys: ['Ctrl / ⌘', '+', 'S'], actionId: 'save_glyph', description: '現在の作業をブラウザに保存（ファイルのダウンロードはしない）', category: 'edit' },
   { keys: ['Esc'], actionId: 'cancel_action', description: 'ペン描画の中止 / 選択解除 / モーダルを閉じる', category: 'edit' },
-  { keys: ['?'], actionId: 'open_help', description: 'この説明書・ショートカットモーダルを開く', category: 'edit' },
+  { keys: ['?'], actionId: 'open_help', description: '操作ガイド・ショートカットを開く', category: 'edit' },
 
   // 各モーダル内ショートカット
-  { keys: ['R'], description: '品質診断: 再スキャンを実行 / ストレージ管理: 一覧を再読込', category: 'modal' },
-  { keys: ['D'], description: '品質診断: 品質問題一覧とプロジェクト診断を切り替え', category: 'modal' },
-  { keys: ['H'], description: '品質診断・密度ヒートマップ: 密度ヒートマップの表示を切り替え', category: 'modal' },
-  { keys: ['/'], description: '品質診断: 検索入力欄にフォーカス', category: 'modal' },
-  { keys: ['1 ~ 7'], description: '品質診断: 検査カテゴリを切り替え', category: 'modal' },
+  { keys: ['R'], description: '品質チェック・診断: 再スキャンを実行 / 保存・バックアップ管理: 一覧を再読込', category: 'modal' },
+  { keys: ['D'], description: '品質チェック・診断: 品質問題一覧とプロジェクト診断を切り替え', category: 'modal' },
+  { keys: ['H'], description: '品質チェック・診断・密度ヒートマップ: 密度ヒートマップの表示を切り替え', category: 'modal' },
+  { keys: ['/'], description: '品質チェック・診断: 検索入力欄にフォーカス', category: 'modal' },
+  { keys: ['1 ~ 7'], description: '品質チェック・診断: 検査カテゴリを切り替え', category: 'modal' },
   { keys: ['Enter'], description: '密度ヒートマップ: 過密な輪郭を一括単純化', category: 'modal' },
   { keys: ['1 / 2 / 3'], description: '密度ヒートマップ: 単純化強度（2px / 3.5px / 5px）を切り替え', category: 'modal' },
   { keys: ['P'], description: '密度ヒートマップ: アンカー密集度ドットの表示を切り替え', category: 'modal' },
@@ -113,15 +113,15 @@ const SHORTCUT_CATEGORIES: { id: 'all' | ShortcutCategoryId; label: string }[] =
 
 const FEATURE_ITEMS = [
   {
-    title: '筆ツールと手振れ補正',
+    title: '筆ブラシツールと手ブレ補正',
     body: '毛筆・万年筆・丸ペンなどの筆スタイルを選択し、手書き座標を平滑化して閉じたベクター輪郭を生成します。',
   },
   {
-    title: '濁点・半濁点・小書き合成',
+    title: '濁点・小書き合成',
     body: '「か・さ・た・は」などの清音グリフを基に、濁点（゛）・半濁点（゜）付き文字や「っ・ゃ・ゅ・ょ」を一括生成します。',
   },
   {
-    title: '部首・パーツ管理',
+    title: '部首スタジオ（パーツ管理）',
     body: '「さんずい」「きへん」などのパーツを部首として保存し、別の漢字キャンバスへ配置・統合して再利用できます。',
   },
   {
@@ -129,28 +129,28 @@ const FEATURE_ITEMS = [
     body: 'PNG / JPG / SVG 画像をキャンバス背面に表示し、不透明度・拡大率・位置を調整しながら輪郭をなぞれます。',
   },
   {
-    title: 'SVG ベクター取り込み',
+    title: 'SVGインポート & 画像ベクター化',
     body: 'Illustrator や Figma 等で作成した SVG データを読み込み、パス構造をフォント座標系（1000 UPM）の輪郭に変換します。',
   },
   {
-    title: '品質診断と輪郭修正',
+    title: '品質チェック・診断と輪郭修正',
     body: '極値ノード不足、パスの向き不整合、自己交差、重複頂点、過剰ノードを検出し、文字単位または一括で修復できます。',
   },
   {
     title: '作図ガイドとスナップ',
-    body: '十文字・田字格・九宮格・米字格・十六宮格などの目安線、縦分割ガイド、欧文基準線を表示し、グリッド・ガイド・頂点へのスナップを行えます。',
+    body: '十字格・田字格・九宮格 (3×3)・十六宮格 (4×4)・米字格などの目安線、縦分割ガイド、欧文基準線を表示し、グリッド・ガイド・ノードへのスナップを行えます。',
   },
   {
     title: 'タッチジェスチャーとパームリジェクション',
-    body: 'スタイラス入力時に手の接触による誤描画を抑える設定と、2 本指タップ（元に戻す）・3 本指タップ（やり直す）・2 本指ピンチ（拡大縮小）に対応します。',
+    body: 'スタイラス入力時に手の接触による誤描画を抑える設定と、2本指タップ（元に戻す）・3本指タップ（やり直す）・2本指ピンチ（拡大縮小）に対応します。',
   },
   {
-    title: 'ウェイト展開（ZIP 出力）',
-    body: '基準ウェイトの輪郭から Light / Regular / Medium / Bold / ExtraBold の 5 段階の .otf を生成し、ZIP アーカイブでまとめてダウンロードします。',
+    title: 'ウェイト補間 & ファミリー生成（ZIP出力）',
+    body: '基準ウェイトの輪郭から Light / Regular / Medium / Bold / ExtraBold の5段階の .otf / .ttf / .woff2 を生成し、ZIPアーカイブでまとめてダウンロードします。',
   },
   {
     title: 'プロジェクト保存とスナップショット',
-    body: 'ブラウザ（IndexedDB / localStorage）への自動保存に加え、任意時点のスナップショット作成や .json ファイルの書き出し・読み込みができます。',
+    body: 'ブラウザ（IndexedDB / localStorage）への自動保存に加え、任意時点のスナップショット作成や .fontproj.json ファイルの書き出し・読み込みができます。',
   },
 ];
 
@@ -158,7 +158,7 @@ const FAQ_ITEMS = [
   {
     question: '作成したフォントは商用利用や再配布ができますか。',
     answer:
-      '自分で描画・作成したグリフの権利は制作者に帰属するため、商業印刷、Web サイト、ゲーム、動画字幕など用途を問わず利用・配布できます。既存の外部フォントを読み込んで改変する場合は、元フォントのライセンス条件に従ってください。',
+      '自分で描画・作成したグリフの権利は制作者に帰属するため、商業印刷、Webサイト、ゲーム、動画字幕など用途を問わず利用・配布できます。既存の外部フォントを読み込んで改変する場合は、元フォントのライセンス条件に従ってください。',
   },
   {
     question: '出力した .otf ファイルを Windows / macOS にインストールする手順は。',
@@ -173,17 +173,17 @@ const FAQ_ITEMS = [
   {
     question: '作業途中のデータを端末外にバックアップできますか。',
     answer:
-      'ヘッダーの「保存」ボタン、または機能メニューの「セーブ保存 (.json)」からプロジェクトファイル（.fontproj.json）をダウンロードできます。別端末や別ブラウザで作業を再開する場合は、機能メニューの「セーブ読込 (.json)」またはファイル読込から読み込んでください。',
+      'ヘッダーの「保存」ボタン、または機能メニューの「セーブ保存 (.fontproj.json)」からプロジェクトファイル（.fontproj.json）をダウンロードできます。別端末や別ブラウザで作業を再開する場合は、機能メニューの「セーブ読込 (.fontproj.json)」またはファイル読込から読み込んでください。',
   },
   {
     question: 'Apple Pencil で筆圧に応じて線の太さを変える設定はどこにありますか。',
     answer:
-      '筆ツール選択時のサブツールバーにある筆圧設定から、筆圧の有効・無効と感度（高 / 標準 / 低）を変更できます。手の接触を防ぐパームリジェクションは設定メニューから切り替えられます。',
+      '筆ブラシツール選択時のサブツールバーにある筆圧設定から、筆圧（高 / 標準 / 低 / OFF）を変更できます。手の接触を防ぐパームリジェクションは環境設定・カスタマイズから切り替えられます。',
   },
   {
     question: '画数の多い漢字でノード数が増えすぎた場合はどうすればよいですか。',
     answer:
-      'Alt + S（パスの単純化）を実行すると、輪郭形状の誤差を抑えたまま不要なノードを削減できます。品質診断内の「密度ヒートマップ」から文字全体を一括で単純化することも可能です。',
+      'Alt + S（パスの単純化）を実行すると、輪郭形状の誤差を抑えたまま不要なノードを削減できます。品質チェック・診断内の「密度ヒートマップ」から文字全体を一括で単純化することも可能です。',
   },
   {
     question: '不具合を見つけた場合はどこに報告すればよいですか。',
@@ -254,10 +254,10 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
   const resolvedShortcuts = useMemo<ShortcutItem[]>(() => {
     return BASE_SHORTCUTS.map((item) => {
       if (!item.actionId) {
-        if (item.description === '選択要素を移動（設定タブで移動幅を変更可）') {
+        if (item.description === '選択要素を移動（環境設定・カスタマイズで移動幅を変更可）') {
           return {
             ...item,
-            description: `選択要素を ${preferences.nudgeStep} 単位移動（Shift で ${preferences.nudgeShiftStep} 単位、Alt で ${preferences.nudgeAltStep} 単位）`,
+            description: `選択要素を ${preferences.nudgeStep}単位移動（Shift で ${preferences.nudgeShiftStep}単位、Alt で ${preferences.nudgeAltStep}単位）`,
           };
         }
         if (item.description === 'キャンバスをパン移動' && item.keys[0] === 'Space') {
@@ -328,7 +328,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
         ref={modalRef}
         role="dialog"
         aria-modal="true"
-        aria-label="操作ガイドとショートカット"
+        aria-label="操作ガイド・ショートカット"
         tabIndex={-1}
         className={`flex flex-col overflow-hidden ${themeClasses.modalBg} ${
           isFullscreen

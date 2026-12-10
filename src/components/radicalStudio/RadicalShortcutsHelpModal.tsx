@@ -39,13 +39,13 @@ export const RadicalShortcutsHelpModal: React.FC<RadicalShortcutsHelpModalProps>
         ref={modalRef}
         role="dialog"
         aria-modal="true"
-        aria-label="部首工房 ショートカット・操作ガイド"
+        aria-label="部首スタジオ 操作ガイド"
         tabIndex={-1}
         className={`w-full max-w-md rounded-xl border shadow-2xl flex flex-col overflow-hidden ${themeClasses.modalBg} ${themeClasses.border}`}
       >
         <div className={`px-3.5 py-2.5 sm:px-5 sm:py-2.5 border-b flex items-center justify-between ${dividerClass} ${themeClasses.headerBg}`}>
           <h2 className={`text-sm sm:text-base font-bold ${headingText}`}>
-            部首工房 操作ガイド
+            部首スタジオ 操作ガイド
           </h2>
           <button
             type="button"

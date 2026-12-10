@@ -292,7 +292,7 @@ describe('SVG Import UI & Mobile-Optimized Studio Modals', () => {
       />
     );
 
-    expect(container.textContent).toContain('ピクセルフォント・クリエイター');
+    expect(container.textContent).toContain('ピクセルフォント');
     const dialog = container.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(container.innerHTML).toContain('100dvh');

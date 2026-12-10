@@ -184,7 +184,7 @@ export function getHorizontalSnapTargets(
     { position: upm, name: `ボディ枠下端 (Y: ${upm})`, type: 'metric', color: '#10b981', priority: 8 }
   );
 
-  // 4. Canvas Center (十文字中央ガイド)
+  // 4. Canvas Center (十字格中央ガイド)
   // M3: only a snap target when the center line is shown. The center line
   // is drawn either by MetricsGuidesLayer (showVerticalCenter) or by
   // JapaneseGuidesLayer (cross/tian/sixteen/mi, or center/quarters/eighths
@@ -198,7 +198,7 @@ export function getHorizontalSnapTargets(
   ) {
     targets.push({
       position: half,
-      name: `十文字中央ガイド (Y: ${half})`,
+      name: `十字格中央ガイド (Y: ${half})`,
       type: 'center',
       color: '#06b6d4',
       priority: 8,
@@ -337,7 +337,7 @@ export function getVerticalSnapTargets(
     { position: upm, name: `ボディ枠右端 (X: ${upm})`, type: 'metric', color: '#10b981', priority: 8 }
   );
 
-  // 4. Canvas Center (十文字中央ガイド)
+  // 4. Canvas Center (十字格中央ガイド)
   // M3: only a snap target when the center line is shown. The center line
   // is drawn either by MetricsGuidesLayer (showVerticalCenter) or by
   // JapaneseGuidesLayer (cross/tian/sixteen/mi, or center/quarters/eighths
@@ -351,7 +351,7 @@ export function getVerticalSnapTargets(
   ) {
     targets.push({
       position: half,
-      name: `十文字中央ガイド (X: ${half})`,
+      name: `十字格中央ガイド (X: ${half})`,
       type: 'center',
       color: '#06b6d4',
       priority: 8,

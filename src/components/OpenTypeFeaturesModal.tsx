@@ -141,7 +141,7 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
 
   return (
     <ModalShell
-      title="縦書き・合字スタジオ"
+      title="縦書き・合字 (OpenType)"
       subtitle="日本語縦書き・合字・ペア調整のビジュアル設計と検証"
       theme={resolvedTheme}
       themeClasses={themeClasses}
@@ -185,7 +185,7 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
             <div className={`hidden sm:flex items-center gap-2 min-w-0 ${themeClasses.textMuted}`}>
               <Sparkles className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />
               <span className="truncate text-xs">
-                フォント出力（OTF）時に縦書き・合字・GPOSテーブルが自動バインドされます
+                フォント出力（OTF / TTF / WOFF2）時に縦書き・合字・GPOSテーブルが自動バインドされます
               </span>
             </div>
           }
@@ -206,7 +206,7 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
           }}
           theme={resolvedTheme}
           themeClasses={themeClasses}
-          ariaLabel="縦書き・合字スタジオのタブ"
+          ariaLabel="縦書き・合字 (OpenType) のタブ"
         />
       </div>
 

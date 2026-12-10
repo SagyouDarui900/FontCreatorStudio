@@ -227,7 +227,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   <Download className="w-4 h-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold truncate" title="フォントを出力 (OTF / TTF / WOFF2 / ZIP)">フォントを出力 (OTF / TTF / WOFF2)</div>
+                  <div className="text-xs font-bold truncate" title="フォントを出力 (OTF / TTF / WOFF2 / ZIP)">フォントを出力 (OTF / TTF / WOFF2 / ZIP)</div>
                   <div className="text-[10.5px] opacity-80 jp-wrap leading-tight">
                     インストール用・ダウンロード用フォントファイルの書き出し
                   </div>
@@ -362,7 +362,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 {!isSimpleUi && (
                   <ToolMenuCard
                     icon={<FileCode className="w-4 h-4" />}
-                    title="SVGインポート"
+                    title="SVGインポート & 画像ベクター化"
                     description="ベクター画像（SVG）のパス取り込み"
                     onClick={() => {
                       onOpenSvgModal();
@@ -415,7 +415,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 {!isSimpleUi && onOpenWeightInterpolationModal && (
                   <ToolMenuCard
                     icon={<Sliders className="w-4 h-4" />}
-                    title="ウェイト補間"
+                    title="ウェイト補間 & ファミリー生成"
                     description="太さの異なるファミリー書体を生成"
                     onClick={() => {
                       onOpenWeightInterpolationModal();
@@ -430,7 +430,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 {onOpenKerningModal && (
                   <ToolMenuCard
                     icon={<ArrowLeftRight className="w-4 h-4" />}
-                    title="カーニング調整"
+                    title="カーニング & 余白調整"
                     description="文字ペアの間隔・余白設定"
                     onClick={() => {
                       onOpenKerningModal();
@@ -445,7 +445,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 {onOpenQualityModal && (
                   <ToolMenuCard
                     icon={<ShieldCheck className="w-4 h-4" />}
-                    title="品質チェック"
+                    title="品質チェック・診断"
                     description="重複ノード・極点・パス交差の検査"
                     onClick={() => {
                       onOpenQualityModal();
@@ -475,7 +475,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 {!isSimpleUi && onOpenOpenTypeFeaturesModal && (
                   <ToolMenuCard
                     icon={<FileCode className="w-4 h-4" />}
-                    title={isDetailedUi ? '縦書き・合字 [OpenType]' : '縦書き・合字'}
+                    title={isDetailedUi ? '縦書き・合字 (OpenType) [詳細]' : '縦書き・合字 (OpenType)'}
                     description="縦書き用グリフと合字 (OpenType) 設定"
                     onClick={() => {
                       onOpenOpenTypeFeaturesModal();
@@ -491,7 +491,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 {!isSimpleUi && onOpenMojikumiStudio && (
                   <ToolMenuCard
                     icon={<Type className="w-4 h-4" />}
-                    title={isDetailedUi ? '文字組み・組版 [詳細]' : '文字組み・組版'}
+                    title={isDetailedUi ? '文字組み・組版スタジオ [詳細]' : '文字組み・組版スタジオ'}
                     description="ベタ/ツメ/アケ比較・アキ量・禁則"
                     onClick={() => {
                       onOpenMojikumiStudio();
@@ -507,7 +507,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 {!isSimpleUi && onOpenGridFittingModal && (
                   <ToolMenuCard
                     icon={<Grid className="w-4 h-4" />}
-                    title="グリッド整列"
+                    title="グリッド整列 & ヒンティング"
                     description="低解像度向けの自動ヒンティング"
                     onClick={() => {
                       onOpenGridFittingModal();
@@ -522,7 +522,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 {/* JIS Progress Dashboard */}
                 <ToolMenuCard
                   icon={<Award className="w-4 h-4" />}
-                  title="JIS規格進捗"
+                  title="JIS規格・制作進捗"
                   description="常用・JIS第1・第2水準の達成率メーター"
                   onClick={() => {
                     openModal('jisProgress');
@@ -565,7 +565,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   className={smallItemClass}
                 >
                   <Upload className={`w-3.5 h-3.5 shrink-0 ${themeClasses.textMuted}`} />
-                  <span className="text-xs font-medium truncate" title="フォント読込 (.ttf/.otf)">フォント読込 (.ttf/.otf)</span>
+                  <span className="text-xs font-medium truncate" title="フォント読込 (.ttf/.otf/.woff)">フォント読込 (.ttf/.otf/.woff)</span>
                 </button>
 
                 <button
@@ -577,7 +577,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   className={smallItemClass}
                 >
                   <FolderOpen className={`w-3.5 h-3.5 shrink-0 ${themeClasses.textMuted}`} />
-                  <span className="text-xs font-medium truncate" title="セーブ読込 (.json)">セーブ読込 (.json)</span>
+                  <span className="text-xs font-medium truncate" title="セーブ読込 (.fontproj.json)">セーブ読込 (.fontproj.json)</span>
                 </button>
 
                 <button
@@ -589,7 +589,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   className={smallItemClass}
                 >
                   <Save className={`w-3.5 h-3.5 shrink-0 ${themeClasses.textMuted}`} />
-                  <span className="text-xs font-medium truncate" title="セーブ保存 (.json)">セーブ保存 (.json)</span>
+                  <span className="text-xs font-medium truncate" title="セーブ保存 (.fontproj.json)">セーブ保存 (.fontproj.json)</span>
                 </button>
 
                 <button
@@ -615,7 +615,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   >
                     <HardDrive className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
                     <div className="flex-1 min-w-0">
-                      <div className="text-xs font-medium truncate" title="保存管理・バックアップ">保存管理・バックアップ</div>
+                      <div className="text-xs font-medium truncate" title="保存・バックアップ管理">保存・バックアップ管理</div>
                       <div className={`text-[11px] truncate ${themeClasses.textMuted}`} title="ストレージ容量・履歴スナップショット">
                         ストレージ容量・履歴スナップショット
                       </div>
@@ -633,7 +633,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                     className={`${smallItemClass} sm:col-span-2`}
                   >
                     <BookOpen className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
-                    <span className="text-xs font-medium truncate" title="ショートカット・操作ガイド">ショートカット・操作ガイド</span>
+                    <span className="text-xs font-medium truncate" title="操作ガイド・ショートカット">操作ガイド・ショートカット</span>
                   </button>
                 )}
 

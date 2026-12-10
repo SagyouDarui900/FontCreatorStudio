@@ -699,7 +699,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      aria-label="部首・作字パーツ工房"
+      aria-label="部首スタジオ"
       className="fixed inset-0 z-[60] flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 select-none"
     >
       <input
@@ -732,7 +732,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
             <div className="min-w-0">
               <div className="flex items-center space-x-2">
                 <h2 className="text-sm sm:text-base font-bold tracking-wide truncate">
-                  部首・作字パーツ工房
+                  部首スタジオ
                 </h2>
                 <span className={`text-xs font-mono font-medium truncate shrink-0 ${themeClasses.textMuted}`}>
                   パーツ数 {parts.length}

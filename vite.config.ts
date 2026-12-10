@@ -46,7 +46,7 @@ export default defineConfig(() => {
           id: './',
           name: 'Font Creator Studio',
           short_name: 'FontCreator',
-          description: 'ブラウザ上で手書き・デザインフォントの作成、パス輪郭の単純化、サイドベアリング自動設定、OTF出力ができるフォント開発スタジオ。',
+          description: 'ブラウザ上で手書き・デザインフォントの作成、パス輪郭の単純化、サイドベアリング自動設定、OTF/TTF/WOFF2出力ができるフォント開発スタジオ。',
           theme_color: '#0f172a',
           background_color: '#0f172a',
           display: 'standalone',

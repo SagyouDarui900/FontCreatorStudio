@@ -469,7 +469,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
         ref={modalRef}
         role="dialog"
         aria-modal="true"
-        aria-label="IVS 異体字セレクタ管理"
+        aria-label="IVS 異体字管理"
         className={`flex flex-col overflow-hidden ${themeClasses.modalBg} ${
           isFullscreen
             ? 'w-screen h-[100dvh] rounded-none border-none'
@@ -483,7 +483,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div className="min-w-0">
               <h2 className={`text-sm sm:text-base font-bold flex items-center gap-2 truncate ${themeClasses.textPrimary}`}>
-                IVS 異体字セレクタ（Ideographic Variation Sequence）管理
+                IVS 異体字管理
               </h2>
               <p className={`hidden sm:block text-xs ${themeClasses.textMuted}`}>
                 cmap format 14 テーブルを書き出し、1つのコードポイントに対して規格や伝統字形を切り替える異体字を作図・管理します

@@ -283,7 +283,7 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="フォント品質・構造チェック & 一括最適化"
+      aria-label="品質チェック・診断"
       className={`fixed inset-0 z-[60] ${
         isFullscreen
           ? 'p-0 w-screen h-[100dvh] bg-black/85 flex flex-col'

@@ -143,9 +143,9 @@ export function getToolbarIconSizeClasses(size: 'compact' | 'standard' | 'large'
 }
 
 export const PRESSURE_MODES: { id: 'high' | 'normal' | 'low' | 'off'; label: string; desc: string }[] = [
-  { id: 'high', label: '高感度', desc: '軽快な強弱' },
+  { id: 'high', label: '高', desc: '軽快な強弱' },
   { id: 'normal', label: '標準', desc: '自然な筆圧' },
-  { id: 'low', label: '弱め', desc: 'しっかりめ' },
+  { id: 'low', label: '低', desc: 'しっかりめ' },
   { id: 'off', label: 'OFF', desc: '太さ均一' },
 ];
 
@@ -161,8 +161,8 @@ export const JAPANESE_GUIDES: { id: JapaneseGuidePattern; label: string }[] = [
   { id: 'none', label: 'なし' },
   { id: 'cross', label: '十字格' },
   { id: 'tian', label: '田字格' },
-  { id: 'jiugong', label: '九宮 (3x3)' },
-  { id: 'sixteen', label: '十六宮 (4x4)' },
+  { id: 'jiugong', label: '九宮格 (3×3)' },
+  { id: 'sixteen', label: '十六宮格 (4×4)' },
   { id: 'mi', label: '米字格' },
 ];
 

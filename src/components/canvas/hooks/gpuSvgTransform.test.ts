@@ -81,13 +81,13 @@ describe('gpuSvgTransform', () => {
       expect(svg.style.transform).toContain(`scale(${scale})`);
     }
 
-    // Overscan covers [-520, 1320] x [-390, 990] (65% of 800x600)
-    expect(svg.getAttribute('viewBox')).toBe('-520 -390 1840 1380');
-    expect(svg.style.left).toBe('-520px');
-    expect(svg.style.top).toBe('-390px');
-    expect(svg.style.width).toBe('1840px');
-    expect(svg.style.height).toBe('1380px');
-    expect(svg.style.transformOrigin).toBe('520px 390px');
+    // Overscan covers [-240, 1040] x [-180, 780] (30% of 800x600)
+    expect(svg.getAttribute('viewBox')).toBe('-240 -180 1280 960');
+    expect(svg.style.left).toBe('-240px');
+    expect(svg.style.top).toBe('-180px');
+    expect(svg.style.width).toBe('1280px');
+    expect(svg.style.height).toBe('960px');
+    expect(svg.style.transformOrigin).toBe('240px 180px');
 
     commitGpuSvgGestureTransform(g, 0.65, { x: 140, y: 105 }, stateRef);
     expect(svg.hasAttribute('viewBox')).toBe(false);
@@ -101,16 +101,16 @@ describe('gpuSvgTransform', () => {
     cleanup();
   });
 
-  it('handles edge-anchored zoom-out up to 0.63x without intermediate <g> rebasing, then preserves overscan across 0.62x rebase', () => {
+  it('handles edge-anchored zoom-out up to 0.78x without intermediate <g> rebasing, then preserves overscan across rebase', () => {
     const { svg, g, cleanup } = createSvgRig();
     const stateRef: { current: GpuSvgTransformState | null } = { current: null };
 
     beginGpuSvgGestureTransform(g, 1, { x: 0, y: 0 }, 1000, 800, stateRef);
 
-    // Zoom out anchored at top-left (0,0) and bottom-right (1000,800) at 0.63x
+    // Zoom out anchored at top-left (0,0) within 30% overscan (1000 / 0.78 = 1282 <= 1300)
     applyGpuSvgGestureTransform({
       g,
-      targetZoom: 0.63,
+      targetZoom: 0.78,
       targetPan: { x: 0, y: 0 },
       vw: 1000,
       vh: 800,
@@ -118,9 +118,9 @@ describe('gpuSvgTransform', () => {
     });
     expect(g.getAttribute('transform')).toBe('translate(0, 0) scale(1)');
     expect(svg.style.transform).toContain('translate3d(0px, 0px, 0');
-    expect(svg.style.transform).toContain('scale(0.63)');
+    expect(svg.style.transform).toContain('scale(0.78)');
 
-    // Crossing below MIN_REL_SCALE (0.62) rebases <g> once while keeping overscan active
+    // Crossing below overscan clip / MIN_REL_SCALE rebases <g> once while keeping overscan active
     applyGpuSvgGestureTransform({
       g,
       targetZoom: 0.55,
@@ -131,7 +131,7 @@ describe('gpuSvgTransform', () => {
     });
     expect(g.getAttribute('transform')).toBe('translate(0, 0) scale(0.55)');
     expect(svg.style.transform).toBe('');
-    expect(svg.getAttribute('viewBox')).toBe('-650 -520 2300 1840');
+    expect(svg.getAttribute('viewBox')).toBe('-300 -240 1600 1280');
 
     // Subsequent zoom-out frame runs on GPU relative to the new 0.55 base
     applyGpuSvgGestureTransform({

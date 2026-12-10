@@ -300,7 +300,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="JIS規格・常用漢字 制作進捗ダッシュボード"
+      aria-label="JIS規格・制作進捗"
       className={`fixed inset-0 z-[60] ${
         isFullscreen
           ? 'p-0 w-screen h-[100dvh] bg-black/85 flex flex-col'
@@ -324,7 +324,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
             </div>
             <div className="min-w-0 flex flex-col xl:flex-row xl:items-baseline xl:gap-3">
               <h2 className={`text-sm sm:text-base font-bold flex items-center gap-2 truncate ${themeClasses.textPrimary}`}>
-                JIS規格・常用漢字 制作進捗ダッシュボード
+                JIS規格・制作進捗
               </h2>
               <p className={`hidden sm:block text-[11px] truncate ${themeClasses.textMuted}`}>
                 常用2,136・JIS第1(2,965)・第2(3,390)・第3(1,259)・第4(2,436)水準 / IVS登録 {ivsSummary.total}件 (作図 {ivsSummary.drawn})

@@ -162,17 +162,17 @@ describe('ToolsMenuDropdown UI unification (H-1 / H-2 / H-3 / L-01)', () => {
     '部首スタジオ',
     'カスタムペン',
     '下絵トレース',
-    'SVGインポート',
+    'SVGインポート & 画像ベクター化',
     '濁点・小書き合成',
     'サイズ・太さ統一',
-    'ウェイト補間',
-    'カーニング調整',
-    '品質チェック',
+    'ウェイト補間 & ファミリー生成',
+    'カーニング & 余白調整',
+    '品質チェック・診断',
     'グリフ比較',
-    '縦書き・合字',
-    '文字組み・組版',
-    'グリッド整列',
-    'JIS規格進捗',
+    '縦書き・合字 (OpenType)',
+    '文字組み・組版スタジオ',
+    'グリッド整列 & ヒンティング',
+    'JIS規格・制作進捗',
     'IVS 異体字管理',
   ];
 
@@ -204,7 +204,7 @@ describe('ToolsMenuDropdown UI unification (H-1 / H-2 / H-3 / L-01)', () => {
       expect(descEl.className).toContain('jp-wrap');
     }
     const svgTitle = Array.from(document.body.querySelectorAll('div')).find(
-      (el) => el.textContent === 'SVGインポート'
+      (el) => el.textContent === 'SVGインポート & 画像ベクター化'
     ) as HTMLElement;
     expect((svgTitle.closest('button') as HTMLButtonElement).className).toContain('sm:col-span-2');
     cleanup();
@@ -218,9 +218,9 @@ describe('ToolsMenuDropdown UI unification (H-1 / H-2 / H-3 / L-01)', () => {
     expect(close.className).toContain('min-w-[40px]');
     expect(close.className).toContain('min-h-[40px]');
     const smallTitle = Array.from(document.body.querySelectorAll('span')).find(
-      (el) => el.textContent === 'フォント読込 (.ttf/.otf)'
+      (el) => el.textContent === 'フォント読込 (.ttf/.otf/.woff)'
     ) as HTMLElement;
-    expect(smallTitle.getAttribute('title')).toBe('フォント読込 (.ttf/.otf)');
+    expect(smallTitle.getAttribute('title')).toBe('フォント読込 (.ttf/.otf/.woff)');
     const grid = smallTitle.closest('button')?.parentElement as HTMLElement;
     expect(grid.className).toContain('grid-cols-1');
     expect(grid.className).toContain('sm:grid-cols-2');

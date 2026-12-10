@@ -57,7 +57,7 @@ export const GlossaryTab: React.FC<GlossaryTabProps> = ({ isLight, themeClasses 
             グリフ枠と余白の構造
           </h4>
           <p className={`text-xs ${subtleText}`}>
-            1文字の領域（1000 × 1000 単位）は、左右余白・字面・送り幅・ベースラインで構成されます。
+            1文字の領域（1000×1000単位）は、左右余白・字面・送り幅・ベースラインで構成されます。
           </p>
         </div>
 
@@ -111,7 +111,7 @@ export const GlossaryTab: React.FC<GlossaryTabProps> = ({ isLight, themeClasses 
                 仮想ボディ（外枠）
               </dt>
               <dd className={mutedText}>
-                1文字分の正方形の基準枠（1000 × 1000 単位）です。
+                1文字分の正方形の基準枠（1000×1000単位）です。
               </dd>
             </div>
             <div className="space-y-0.5">

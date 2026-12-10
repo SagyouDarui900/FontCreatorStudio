@@ -151,7 +151,7 @@ export const BrushSubToolbar: React.FC<BrushSubToolbarProps> = ({
             >
               <option value="high">筆圧: 高</option>
               <option value="normal">筆圧: 標準</option>
-              <option value="low">筆圧: 弱</option>
+              <option value="low">筆圧: 低</option>
               <option value="off">筆圧: OFF</option>
             </select>
           </div>

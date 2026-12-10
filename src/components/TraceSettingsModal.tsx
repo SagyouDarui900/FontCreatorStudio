@@ -248,14 +248,14 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
   return (
     <>
       <ModalShell
-        title="下絵・レタリングトレース設定"
+        title="下絵トレース"
         theme={theme}
         themeClasses={themeClasses}
         maxWidth="4xl"
         isFullscreen={isFullscreen}
         onToggleFullscreen={() => setIsFullscreen(!isFullscreen)}
         onClose={onClose}
-        ariaLabel="下絵・レタリングトレース設定"
+        ariaLabel="下絵トレース"
         footer={
           <ModalFooter
             primaryLabel="完了"

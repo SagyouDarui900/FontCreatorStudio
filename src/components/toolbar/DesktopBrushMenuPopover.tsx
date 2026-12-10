@@ -316,12 +316,12 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
           </span>
           <span className="text-[10px] text-emerald-600 dark:text-emerald-400">
             {pressureSensitivity === 'high'
-              ? '高感度 (推奨)'
+              ? '高'
               : pressureSensitivity === 'normal'
               ? '標準'
               : pressureSensitivity === 'low'
-              ? '弱め'
-              : 'OFF (均一)'}
+              ? '低'
+              : 'OFF'}
           </span>
         </div>
         <div className="grid grid-cols-4 gap-1">
@@ -355,11 +355,11 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
             {smoothingIntensity === 0
               ? 'OFF (0%)'
               : smoothingIntensity <= 25
-              ? `${smoothingIntensity}% (弱め)`
+              ? `${smoothingIntensity}% (弱)`
               : smoothingIntensity <= 60
               ? `${smoothingIntensity}% (標準)`
               : smoothingIntensity <= 85
-              ? `${smoothingIntensity}% (強め)`
+              ? `${smoothingIntensity}% (強)`
               : `${smoothingIntensity}% (最大)`}
           </span>
         </div>
@@ -379,9 +379,9 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
         <div className="grid grid-cols-5 gap-1 mt-1.5">
           {[
             { val: 0, label: 'OFF' },
-            { val: 25, label: '弱め' },
+            { val: 25, label: '弱' },
             { val: 50, label: '標準' },
-            { val: 75, label: '強め' },
+            { val: 75, label: '強' },
             { val: 100, label: '最大' },
           ].map((preset) => (
             <button

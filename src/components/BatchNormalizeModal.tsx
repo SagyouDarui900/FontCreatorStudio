@@ -606,15 +606,15 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
 
   return (
     <ModalShell
-      title="サイズ・太さ・品質の一括統一"
-      subtitle="全文字の字面枠・線の太さ・送り幅・ベジェ頂点数を均一に自動調整"
+      title="サイズ・太さ統一"
+      subtitle="全文字の字面枠・線の太さ・送り幅・ベジェノード数を均一に自動調整"
       theme={theme}
       themeClasses={themeClasses}
       maxWidth="5xl"
       isFullscreen={isFullscreen}
       onToggleFullscreen={() => setIsFullscreen((prev) => !prev)}
       onClose={onClose}
-      ariaLabel="フォントサイズ・太さ・品質一括調整"
+      ariaLabel="サイズ・太さ統一"
       bodyClassName="overscroll-contain"
       footer={
         <ModalFooter
