@@ -15,13 +15,21 @@ export interface PendingFontImportSummary {
   ivsCount?: number;
   /** IVS variants not yet present in current project. */
   addableIvsCount?: number;
+  /** Imported kerning pairs count. */
+  kerningCount?: number;
+  /** Imported GSUB vertical substitutions count. */
+  verticalSubCount?: number;
+  /** Imported GSUB ligature rules count. */
+  ligatureCount?: number;
+  /** Imported unencoded internal glyphs count. */
+  internalGlyphCount?: number;
   /** Glyphs dropped because they have no Unicode value. */
   droppedNoUnicodeCount?: number;
   /** Glyphs dropped because another glyph already uses their Unicode. */
   droppedDuplicateUnicodeCount?: number;
-  /** kern-table pairs present in the file (not imported). */
+  /** kern/GPOS pairs that could not be mapped. */
   droppedKerningCount?: number;
-  /** A kern/GPOS table exists, so kerning data was present but not imported. */
+  /** A kern/GPOS table exists, but zero pairs could be imported. */
   kerningNotImported?: boolean;
 }
 
@@ -111,6 +119,23 @@ export const ImportFontConfirmModal: React.FC<ImportFontConfirmModalProps> = ({
               <>
                 <span aria-hidden="true">·</span>
                 <span className="font-semibold">IVS異体字: {pendingImport.ivsCount} 件</span>
+              </>
+            )}
+            {(pendingImport.kerningCount ?? 0) > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-semibold">カーニング: {pendingImport.kerningCount} ペア</span>
+              </>
+            )}
+            {((pendingImport.verticalSubCount ?? 0) > 0 || (pendingImport.ligatureCount ?? 0) > 0) && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-semibold">
+                  GSUB置換: {(pendingImport.verticalSubCount ?? 0) + (pendingImport.ligatureCount ?? 0)} 件
+                  {(pendingImport.internalGlyphCount ?? 0) > 0
+                    ? `（非Unicode ${pendingImport.internalGlyphCount}件含む）`
+                    : ''}
+                </span>
               </>
             )}
             <span aria-hidden="true">·</span>

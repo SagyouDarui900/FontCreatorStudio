@@ -150,6 +150,8 @@ export interface FontProject {
   glyphs: Record<number, GlyphData>;
   /** OpenType cmap format 14 Unicode/Ideographic Variation Sequence variants */
   ivsVariants?: Record<string, IvsGlyphVariant>;
+  /** Unencoded internal glyphs referenced by GSUB features (e.g. vert alternates, ligatures) */
+  internalGlyphs?: Record<string, GlyphData>;
   kerning?: Record<string, number>; // Pair string "char1,char2", "U+XXXX,U+XXXX", "0xXXXX,0xXXXX" or "decimal1,decimal2" -> offset in font units
   openTypeFeatures?: OpenTypeFeaturesConfig;
   pixelFontSettings?: PixelFontProjectSettings;

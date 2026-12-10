@@ -1,6 +1,12 @@
 import React, { useRef, useState } from 'react';
-import { FontMetadata, FontProject, GlyphData, IvsGlyphVariant } from '../../types';
-import { createDefaultProject } from '../../utils/font/projectDefaults';
+import {
+  FontMetadata,
+  FontProject,
+  GlyphData,
+  IvsGlyphVariant,
+  OpenTypeFeaturesConfig,
+} from '../../types';
+import { createDefaultOpenTypeFeatures, createDefaultProject } from '../../utils/font/projectDefaults';
 import { validateStoredFontProjectWithReport } from '../../utils/font/validation';
 import {
   createLocalSnapshot,
@@ -45,7 +51,7 @@ export function formatFontImportDroppedNotice(report?: FontImportReport): string
   }
   if (report.kerningPairsSkipped > 0) {
     parts.push(`カーニング${report.kerningPairsSkipped}件は読み込まれませんでした`);
-  } else if (report.kerningTablesPresent) {
+  } else if (report.kerningTablesPresent && (report.kerningPairsImported ?? 0) === 0) {
     parts.push('カーニングは読み込まれませんでした');
   }
   if (parts.length === 0) return null;
@@ -71,6 +77,9 @@ export function useProjectFileIO({
     metadata: Partial<FontMetadata>;
     glyphs: Record<number, GlyphData>;
     ivsVariants?: Record<string, IvsGlyphVariant>;
+    internalGlyphs?: Record<string, GlyphData>;
+    kerning?: Record<string, number>;
+    openTypeFeatures?: OpenTypeFeaturesConfig;
     report?: FontImportReport;
   } | null>(null);
   const [pendingProjectLoadData, setPendingProjectLoadData] = useState<{
@@ -268,10 +277,21 @@ export function useProjectFileIO({
     mode: 'overwrite' | 'addOnly',
     fileName: string,
     report?: FontImportReport,
-    ivsVariants?: Record<string, IvsGlyphVariant>
+    ivsVariants?: Record<string, IvsGlyphVariant>,
+    importedExtras?: {
+      internalGlyphs?: Record<string, GlyphData>;
+      kerning?: Record<string, number>;
+      openTypeFeatures?: OpenTypeFeaturesConfig;
+    }
   ) => {
     const droppedNotice = formatFontImportDroppedNotice(report);
     const ivsCount = ivsVariants ? Object.keys(ivsVariants).length : 0;
+    const importedKerning = importedExtras?.kerning;
+    const importedInternalGlyphs = importedExtras?.internalGlyphs;
+    const importedOpenType = importedExtras?.openTypeFeatures;
+    const kerningCount = importedKerning ? Object.keys(importedKerning).length : 0;
+    const vertCount = importedOpenType?.verticalWriting?.substitutions?.length ?? 0;
+    const ligCount = importedOpenType?.ligatures?.length ?? 0;
 
     if (hasNonEmptyProjectData(project)) {
       createLocalSnapshot(
@@ -280,6 +300,46 @@ export function useProjectFileIO({
         `フォント読込前の自動バックアップ (${project.name || project.metadata.familyName || '名称未設定'})`
       );
     }
+
+    const mergeOpenTypeFeatures = (
+      prevConfig: OpenTypeFeaturesConfig | undefined,
+      incoming: OpenTypeFeaturesConfig | undefined,
+      preferIncoming: boolean
+    ): OpenTypeFeaturesConfig | undefined => {
+      if (!incoming) return prevConfig;
+      const base = prevConfig ?? createDefaultOpenTypeFeatures();
+      const prevVertSubs = base.verticalWriting?.substitutions || [];
+      const incVertSubs = incoming.verticalWriting?.substitutions || [];
+      const nextVertMap = new Map<number, (typeof prevVertSubs)[number]>();
+      for (const s of prevVertSubs) nextVertMap.set(s.sourceUnicode, s);
+      for (const s of incVertSubs) {
+        if (preferIncoming || !nextVertMap.has(s.sourceUnicode)) {
+          nextVertMap.set(s.sourceUnicode, s);
+        }
+      }
+
+      const prevLigs = base.ligatures || [];
+      const incLigs = incoming.ligatures || [];
+      const nextLigMap = new Map<string, (typeof prevLigs)[number]>();
+      for (const l of prevLigs) nextLigMap.set(`${l.type}:${l.inputChars.join('\u0000')}`, l);
+      for (const l of incLigs) {
+        const key = `${l.type}:${l.inputChars.join('\u0000')}`;
+        if (preferIncoming || !nextLigMap.has(key)) {
+          nextLigMap.set(key, l);
+        }
+      }
+
+      return {
+        ...base,
+        enabled: base.enabled || incoming.enabled,
+        verticalWriting: {
+          ...base.verticalWriting,
+          enabled: base.verticalWriting?.enabled || incoming.verticalWriting?.enabled || false,
+          substitutions: Array.from(nextVertMap.values()),
+        },
+        ligatures: Array.from(nextLigMap.values()),
+      };
+    };
 
     if (mode === 'overwrite') {
       const targetUnicodes = Object.keys(glyphs).map(Number);
@@ -314,10 +374,33 @@ export function useProjectFileIO({
               },
             }
           : {}),
+        ...(importedInternalGlyphs && Object.keys(importedInternalGlyphs).length > 0
+          ? {
+              internalGlyphs: {
+                ...(prev.internalGlyphs || {}),
+                ...importedInternalGlyphs,
+              },
+            }
+          : {}),
+        ...(kerningCount > 0
+          ? {
+              kerning: {
+                ...(prev.kerning || {}),
+                ...importedKerning,
+              },
+            }
+          : {}),
+        ...(importedOpenType
+          ? { openTypeFeatures: mergeOpenTypeFeatures(prev.openTypeFeatures, importedOpenType, true) }
+          : {}),
         updatedAt: Date.now(),
       }));
+      const extrasSummary: string[] = [];
+      if (ivsCount > 0) extrasSummary.push(`IVS異体字 ${ivsCount}件`);
+      if (kerningCount > 0) extrasSummary.push(`カーニング ${kerningCount}件`);
+      if (vertCount + ligCount > 0) extrasSummary.push(`OpenType置換 ${vertCount + ligCount}件`);
       notify(
-        `フォント「${metadata.familyName || fileName}」から ${targetUnicodes.length} 文字${ivsCount > 0 ? `（+IVS異体字 ${ivsCount}件）` : ''}をインポートしました`,
+        `フォント「${metadata.familyName || fileName}」から ${targetUnicodes.length} 文字${extrasSummary.length > 0 ? `（${extrasSummary.join('・')}）` : ''}をインポートしました`,
         'success'
       );
       if (droppedNotice) notify(droppedNotice, 'warning');
@@ -346,7 +429,7 @@ export function useProjectFileIO({
     if (commitAtomicBatch) {
       if (addedUnicodes.length > 0 || addedIvsKeys.length > 0) {
         commitAtomicBatch(addedUnicodes, addedIvsKeys, {
-          includeProject: false,
+          includeProject: Boolean(kerningCount || vertCount || ligCount),
           label: `フォント未作成文字追加 (${metadata.familyName || fileName})`,
         });
       }
@@ -374,10 +457,29 @@ export function useProjectFileIO({
           }
         }
       }
+      const nextInternal: Record<string, GlyphData> = { ...(prev.internalGlyphs || {}) };
+      if (importedInternalGlyphs) {
+        for (const [id, ig] of Object.entries(importedInternalGlyphs)) {
+          if (!nextInternal[id]) nextInternal[id] = ig;
+        }
+      }
+      const nextKerning: Record<string, number> = { ...(prev.kerning || {}) };
+      if (importedKerning) {
+        for (const [pairKey, val] of Object.entries(importedKerning)) {
+          if (nextKerning[pairKey] === undefined) {
+            nextKerning[pairKey] = val;
+          }
+        }
+      }
       return {
         ...prev,
         glyphs: nextGlyphs,
         ...(Object.keys(nextIvs).length > 0 ? { ivsVariants: nextIvs } : {}),
+        ...(Object.keys(nextInternal).length > 0 ? { internalGlyphs: nextInternal } : {}),
+        ...(Object.keys(nextKerning).length > 0 ? { kerning: nextKerning } : {}),
+        ...(importedOpenType
+          ? { openTypeFeatures: mergeOpenTypeFeatures(prev.openTypeFeatures, importedOpenType, false) }
+          : {}),
         updatedAt: Date.now(),
       };
     });
@@ -396,7 +498,12 @@ export function useProjectFileIO({
       mode,
       pendingFontImportData.summary.fileName,
       pendingFontImportData.report,
-      pendingFontImportData.ivsVariants
+      pendingFontImportData.ivsVariants,
+      {
+        internalGlyphs: pendingFontImportData.internalGlyphs,
+        kerning: pendingFontImportData.kerning,
+        openTypeFeatures: pendingFontImportData.openTypeFeatures,
+      }
     );
     setPendingFontImportData(null);
   };
@@ -410,11 +517,28 @@ export function useProjectFileIO({
     if (!file) return;
     try {
       const { loadFontFromFile } = await import('../../utils/font/io');
-      const { metadata, glyphs, ivsVariants, report } = await loadFontFromFile(file);
+      const {
+        metadata,
+        glyphs,
+        ivsVariants,
+        internalGlyphs,
+        kerning,
+        openTypeFeatures,
+        report,
+      } = await loadFontFromFile(file);
       const importedKeys = Object.keys(glyphs);
       const ivsCount = ivsVariants ? Object.keys(ivsVariants).length : 0;
+      const kerningCount = kerning ? Object.keys(kerning).length : 0;
+      const verticalSubCount = report.verticalSubstitutionsImported ?? 0;
+      const ligatureCount = report.ligaturesImported ?? 0;
+      const internalGlyphCount = report.internalGlyphsImported ?? 0;
+
       if (!hasNonEmptyProjectData(project)) {
-        commitFontImport(metadata, glyphs, 'overwrite', file.name, report, ivsVariants);
+        commitFontImport(metadata, glyphs, 'overwrite', file.name, report, ivsVariants, {
+          internalGlyphs,
+          kerning,
+          openTypeFeatures,
+        });
       } else {
         let overwriteCount = 0;
         let newOnlyCount = 0;
@@ -442,14 +566,21 @@ export function useProjectFileIO({
             newOnlyCount,
             ivsCount,
             addableIvsCount,
+            kerningCount,
+            verticalSubCount,
+            ligatureCount,
+            internalGlyphCount,
             droppedNoUnicodeCount: report.noUnicodeGlyphs,
             droppedDuplicateUnicodeCount: report.duplicateUnicodes,
             droppedKerningCount: report.kerningPairsSkipped,
-            kerningNotImported: report.kerningTablesPresent,
+            kerningNotImported: report.kerningTablesPresent && report.kerningPairsImported === 0,
           },
           metadata,
           glyphs,
           ivsVariants,
+          internalGlyphs,
+          kerning,
+          openTypeFeatures,
           report,
         });
       }
@@ -459,7 +590,7 @@ export function useProjectFileIO({
         err instanceof Error &&
         (err.message.includes('サイズ') || err.message.includes('WOFF2'))
           ? err.message
-          : 'フォントファイルの読み込みに失敗しました。TTF / OTF / WOFF形式であることを確認してください。';
+          : 'フォントファイルの読み込みに失敗しました。TTF / OTF / WOFF / WOFF2形式であることを確認してください。';
       notify(msg, 'error');
     } finally {
       e.target.value = '';

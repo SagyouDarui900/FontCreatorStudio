@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Type,
   Gamepad2,
@@ -7,9 +7,25 @@ import {
   Cpu,
   FileCode,
   CheckCircle2,
+  SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import { FontProject, GlyphData, PixelDotShape } from '../../types';
+import { ExportOutputFormat } from '../../utils/font';
+import { FontWorkerProgress } from '../../workers/fontWorkerClient';
 import { rasterizeGlyphToPixelGrid, resamplePixelGrid, normalizePixelGrid } from '../../utils/pixelFontUtils';
+
+const PIXEL_FONT_FORMAT_OPTIONS: Array<{
+  id: ExportOutputFormat;
+  label: string;
+  badge: string;
+  buttonLabel: string;
+}> = [
+  { id: 'otf', label: 'OTF', badge: '.otf', buttonLabel: 'OTFフォント書き出し' },
+  { id: 'ttf', label: 'TTF', badge: '.ttf', buttonLabel: 'TTFフォント書き出し' },
+  { id: 'woff2', label: 'WOFF2', badge: '.woff2', buttonLabel: 'WOFF2フォント書き出し' },
+  { id: 'web_kit_zip', label: 'Webキット', badge: '.zip', buttonLabel: 'Webフォントキット (.zip)' },
+];
 
 interface PixelTextPreviewCanvasProps {
   text: string;
@@ -167,7 +183,13 @@ const PixelTextPreviewCanvas: React.FC<PixelTextPreviewCanvasProps> = ({
 interface PixelExportPanelProps {
   previewText: string;
   setPreviewText: (text: string) => void;
-  handleExportFontFile: (format: 'otf') => void;
+  handleExportFontFile: (format: ExportOutputFormat) => void;
+  exportFormat?: ExportOutputFormat;
+  setExportFormat?: (format: ExportOutputFormat) => void;
+  isExporting?: boolean;
+  exportProgress?: FontWorkerProgress | null;
+  onCancelExport?: () => void;
+  onOpenFullExportModal?: () => void;
   handleExportSpritesheet: () => void;
   handleExportCHeader: () => void;
   handleExportSinglePng: () => void;
@@ -190,6 +212,12 @@ export const PixelExportPanel: React.FC<PixelExportPanelProps> = ({
   previewText,
   setPreviewText,
   handleExportFontFile,
+  exportFormat: controlledFormat,
+  setExportFormat: controlledSetExportFormat,
+  isExporting = false,
+  exportProgress = null,
+  onCancelExport,
+  onOpenFullExportModal,
   handleExportSpritesheet,
   handleExportCHeader,
   handleExportSinglePng,
@@ -207,6 +235,12 @@ export const PixelExportPanel: React.FC<PixelExportPanelProps> = ({
   pngScale = 8,
   onPngScaleChange,
 }) => {
+  const [internalFormat, setInternalFormat] = useState<ExportOutputFormat>('otf');
+  const exportFormat = controlledFormat ?? internalFormat;
+  const setExportFormat = controlledSetExportFormat ?? setInternalFormat;
+  const activeFormatSpec =
+    PIXEL_FONT_FORMAT_OPTIONS.find((opt) => opt.id === exportFormat) || PIXEL_FONT_FORMAT_OPTIONS[0];
+
   if (isMobile) {
     return (
       <div
@@ -264,18 +298,92 @@ export const PixelExportPanel: React.FC<PixelExportPanelProps> = ({
               Unity, Godot, Unreal, Phaser や Arduino/ESP32 マイコン用の各種形式で出力します。
             </p>
 
-            {/* 1. Direct OTF Font Export */}
-            <button
-              onClick={() => handleExportFontFile('otf')}
-              className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-between border border-emerald-400 min-h-[44px] cursor-pointer"
-              title="作成したピクセルフォントを直接OTF形式でダウンロード (.otf)"
-            >
-              <span className="flex items-center space-x-2">
-                <Download className="w-4 h-4" />
-                <span>OTFフォント書き出し (.otf)</span>
-              </span>
-              <span className="text-[10px] font-mono uppercase bg-emerald-700/80 px-1.5 py-0.5">OTF</span>
-            </button>
+            {/* 1. Unified Font Format Selector & Direct Font Export */}
+            <div className="space-y-2">
+              <div className="grid grid-cols-4 gap-1" role="group" aria-label="フォント出力形式">
+                {PIXEL_FONT_FORMAT_OPTIONS.map((opt) => {
+                  const selected = exportFormat === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={isExporting}
+                      onClick={() => setExportFormat(opt.id)}
+                      className={`py-1.5 px-1 text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                        selected
+                          ? 'bg-emerald-600 text-white border-emerald-500'
+                          : isLight
+                            ? 'bg-stone-50 hover:bg-stone-100 border-stone-300 text-stone-700'
+                            : 'bg-[#142018] hover:bg-[#1c2e22] border-stone-700 text-emerald-300'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                disabled={isExporting}
+                onClick={() => handleExportFontFile(exportFormat)}
+                className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-black text-xs flex items-center justify-between border border-emerald-400 min-h-[44px] cursor-pointer"
+                title={`作成したピクセルフォントを ${activeFormatSpec.label} 形式でダウンロード (${activeFormatSpec.badge})`}
+              >
+                <span className="flex items-center space-x-2">
+                  <Download className="w-4 h-4" />
+                  <span>{isExporting ? '書き出し中...' : activeFormatSpec.buttonLabel}</span>
+                </span>
+                <span className="text-[10px] font-mono uppercase bg-emerald-700/80 px-1.5 py-0.5">
+                  {activeFormatSpec.badge}
+                </span>
+              </button>
+
+              {isExporting && (
+                <div className="p-2 border border-emerald-500/30 bg-emerald-500/5 space-y-1.5 text-[11px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-bold">
+                      {exportProgress?.stage || 'フォントを構築中...'}
+                    </span>
+                    <span className="font-mono shrink-0">{exportProgress?.percent ?? 0}%</span>
+                  </div>
+                  <div className="w-full h-1.5 bg-stone-200 dark:bg-stone-800 overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-500 transition-all duration-150"
+                      style={{ width: `${Math.min(100, Math.max(0, exportProgress?.percent ?? 0))}%` }}
+                    />
+                  </div>
+                  {onCancelExport && (
+                    <button
+                      type="button"
+                      onClick={onCancelExport}
+                      className="w-full py-1 px-2 text-[11px] font-bold border border-rose-400/50 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                      <span>書き出しを中断</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {onOpenFullExportModal && (
+                <button
+                  type="button"
+                  onClick={onOpenFullExportModal}
+                  className={`w-full py-2 px-3 border text-xs font-bold flex items-center justify-between min-h-[40px] cursor-pointer ${
+                    isLight
+                      ? 'bg-stone-50 hover:bg-stone-100 border-stone-300 text-stone-700'
+                      : 'bg-[#142018] hover:bg-[#1c2e22] border-stone-700 text-emerald-300'
+                  }`}
+                >
+                  <span className="flex items-center space-x-2">
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>詳細書き出し・プレビュー</span>
+                  </span>
+                  <span className="text-[10px] opacity-75">設定画面</span>
+                </button>
+              )}
+            </div>
 
             {/* 2. Spritesheet */}
             <button
@@ -414,18 +522,93 @@ export const PixelExportPanel: React.FC<PixelExportPanelProps> = ({
             Unity, Godot, Unreal, Phaser, Pygame やマイコン(Arduino/ESP32)用の各種フォーマットへ一括出力します。
           </p>
 
-          {/* 1. Direct OTF Font Export */}
-          <button
-            onClick={() => handleExportFontFile('otf')}
-            className="w-full py-2 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-between border border-emerald-400 cursor-pointer"
-            title="作成したピクセルフォントを直接OTF形式でダウンロード (.otf)"
-          >
-            <span className="flex items-center space-x-1.5">
-              <Download className="w-3.5 h-3.5" />
-              <span>OTFフォント書き出し</span>
-            </span>
-            <span className="text-[10px] font-mono uppercase bg-emerald-700/80 px-1 py-0.5">.otf</span>
-          </button>
+          {/* 1. Unified Font Format Selector & Direct Font Export */}
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-4 gap-1" role="group" aria-label="フォント出力形式">
+              {PIXEL_FONT_FORMAT_OPTIONS.map((opt) => {
+                const selected = exportFormat === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => setExportFormat(opt.id)}
+                    className={`py-1 px-1 text-[10px] font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                      selected
+                        ? 'bg-emerald-600 text-white border-emerald-500'
+                        : isLight
+                          ? 'bg-stone-50 hover:bg-stone-100 border-stone-300 text-stone-700'
+                          : 'bg-[#142018] hover:bg-[#1c2e22] border-stone-700 text-emerald-300'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              disabled={isExporting}
+              onClick={() => handleExportFontFile(exportFormat)}
+              className="w-full py-2 px-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-black text-xs flex items-center justify-between border border-emerald-400 cursor-pointer"
+              title={`作成したピクセルフォントを ${activeFormatSpec.label} 形式でダウンロード (${activeFormatSpec.badge})`}
+            >
+              <span className="flex items-center space-x-1.5">
+                <Download className="w-3.5 h-3.5" />
+                <span>{isExporting ? '書き出し中...' : activeFormatSpec.buttonLabel}</span>
+              </span>
+              <span className="text-[10px] font-mono uppercase bg-emerald-700/80 px-1 py-0.5">
+                {activeFormatSpec.badge}
+              </span>
+            </button>
+
+            {isExporting && (
+              <div className="p-2 border border-emerald-500/30 bg-emerald-500/5 space-y-1 text-[10.5px]">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="truncate font-bold">
+                    {exportProgress?.stage || 'フォントを構築中...'}
+                  </span>
+                  <span className="font-mono shrink-0">{exportProgress?.percent ?? 0}%</span>
+                </div>
+                <div className="w-full h-1.5 bg-stone-200 dark:bg-stone-800 overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-500 transition-all duration-150"
+                    style={{ width: `${Math.min(100, Math.max(0, exportProgress?.percent ?? 0))}%` }}
+                  />
+                </div>
+                {onCancelExport && (
+                  <button
+                    type="button"
+                    onClick={onCancelExport}
+                    className="w-full py-1 px-2 text-[10px] font-bold border border-rose-400/50 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                    <span>書き出しを中断</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {onOpenFullExportModal && (
+              <button
+                type="button"
+                onClick={onOpenFullExportModal}
+                className={`w-full py-1.5 px-2.5 border text-[11px] font-bold flex items-center justify-between transition-colors cursor-pointer ${
+                  isLight
+                    ? 'bg-stone-50 hover:bg-stone-100 border-stone-300 text-stone-700'
+                    : 'bg-[#142018] hover:bg-[#1c2e22] border-stone-700 text-emerald-300'
+                }`}
+                title="詳細書き出し・プレビュー・サブセット設定画面を開く"
+              >
+                <span className="flex items-center space-x-1.5">
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>詳細書き出し・プレビュー</span>
+                </span>
+                <span className="text-[10px] opacity-75">設定画面</span>
+              </button>
+            )}
+          </div>
 
           {/* 2. Spritesheet */}
           <button

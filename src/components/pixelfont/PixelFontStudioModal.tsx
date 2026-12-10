@@ -30,7 +30,18 @@ import JSZip from 'jszip';
 import { downloadBlob, downloadUrl, reduceScaleToFitCanvasArea, fitsCanvasArea, MAX_CANVAS_AREA_PX } from '../../utils/download';
 import { FontProject, GlyphData } from '../../types';
 import { getThemeClasses } from '../../utils/theme';
-import { shareOrDownloadFont, formatFontCompileError } from '../../utils/font';
+import {
+  ExportOutputFormat,
+  shareOrDownloadFont,
+  deliverCompiledFontBlob,
+  formatFontCompileError,
+} from '../../utils/font';
+import {
+  FontWorkerProgress,
+  WorkerCancelledError,
+  isWebWorkerSupported,
+  runFontWorkerTask,
+} from '../../workers/fontWorkerClient';
 import { pixelGridToContours, rasterizeGlyphToPixelGrid, resamplePixelGrid, normalizePixelGrid, drawPixelDotShape } from '../../utils/pixelFontUtils';
 import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTables';
 import { PixelFontStudioModalProps } from './types';
@@ -78,6 +89,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
   onShowToast,
   commitHistory,
   commitProjectHistory,
+  onOpenExportModal,
 }) => {
   const themeClasses = getThemeClasses(theme);
   const [glyphSearchQuery, setGlyphSearchQuery] = useState<string>('');
@@ -87,8 +99,26 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
   const [mobileTab, setMobileTab] = useState<'canvas' | 'glyphs' | 'presets' | 'export'>('canvas');
   const [previewText, setPreviewText] = useState<string>('あいうえお ABC 123');
   const [pngScale, setPngScale] = useState<number>(8);
+  const [exportFormat, setExportFormat] = useState<ExportOutputFormat>('otf');
+  const [isExportingFont, setIsExportingFont] = useState<boolean>(false);
+  const [exportProgress, setExportProgress] = useState<FontWorkerProgress | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const exportAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) {
+      exportAbortRef.current?.abort();
+      exportAbortRef.current = null;
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      exportAbortRef.current?.abort();
+      exportAbortRef.current = null;
+    };
+  }, []);
 
   const {
     preset,
@@ -492,9 +522,18 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     return updatedGlyphs;
   };
 
-  // Export handlers. The format is always 'otf': opentype.js writes CFF
-  // outlines with sfnt version OTTO and has no TrueType (glyf) writer.
-  const handleExportFontFile = async (format: 'otf' = 'otf') => {
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
+  const handleOpenFullExportModal = () => {
+    commitCurrentGlyphEdits();
+    onOpenExportModal?.();
+  };
+
+  // Unified font export handler supporting OTF, TTF, WOFF2, and WebFont Kit ZIP
+  // through the shared compileExport worker / io.ts pipeline.
+  const handleExportFontFile = async (format: ExportOutputFormat = exportFormat) => {
     const activeGrid = currentGridRef.current || grid;
     autoSaveGlyph(activeGrid, currentUnicode);
 
@@ -561,30 +600,78 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
       );
     }
 
+    exportAbortRef.current?.abort();
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+    setIsExportingFont(true);
+    setExportProgress({ percent: 0, stage: '書き出し準備中...' });
+
     try {
-      const result = await shareOrDownloadFont(projectToExport, format, {
+      const exportOptions = {
         scaleFactor: 1.0,
         balanceSideBearings: false,
         mergeOverlaps: false,
         normalizeWinding: true,
-      });
+        fallbackFormat: 'otf' as const,
+      };
+      let result: { method: 'share' | 'download' | 'cancelled'; filename: string; warnings: string[] };
+      if (isWebWorkerSupported()) {
+        const compiled = await runFontWorkerTask(
+          'compileExport',
+          {
+            project: projectToExport,
+            format,
+            options: exportOptions,
+          },
+          {
+            signal: controller.signal,
+            onProgress: (p) => setExportProgress(p),
+          }
+        );
+        const blob = new Blob([compiled.buffer], { type: compiled.mimeType });
+        const delivery = await deliverCompiledFontBlob(
+          blob,
+          compiled.filename,
+          compiled.mimeType,
+          compiled.titleLabel,
+          projectToExport.metadata.familyName,
+          'share'
+        );
+        result = { ...delivery, warnings: compiled.warnings };
+      } else {
+        result = await shareOrDownloadFont(projectToExport, format, exportOptions);
+      }
 
       if (result.method === 'cancelled') {
         onShowToast('フォントの共有・保存をキャンセルしました', 'info');
         return;
       }
 
-      const formatUpper = format.toUpperCase();
+      const formatLabel =
+        format === 'web_kit_zip'
+          ? 'Webフォントキット (.zip)'
+          : `${format.toUpperCase()} 形式 (.${format})`;
       const warningNote =
         result.warnings.length > 0 ? `（警告: ${result.warnings[0]}）` : '';
+      const familyLabel = project.metadata.familyName || 'PixelFont';
       const msg =
         result.method === 'share'
-          ? `「${project.metadata.familyName || 'PixelFont'}」の ${formatUpper} 共有シートを開きました${warningNote}`
-          : `「${project.metadata.familyName || 'PixelFont'}」を ${formatUpper} 形式 (.${format}) で出力しました${warningNote}`;
+          ? `「${familyLabel}」の ${format === 'web_kit_zip' ? 'Webフォントキット' : format.toUpperCase()} 共有シートを開きました${warningNote}`
+          : `「${familyLabel}」を ${formatLabel} で出力しました${warningNote}`;
       onShowToast(msg, result.warnings.length > 0 ? 'warning' : 'success');
     } catch (err: unknown) {
-      console.error('Failed to export OTF font:', err);
+      if (err instanceof WorkerCancelledError) {
+        onShowToast('フォントの書き出しを中断しました', 'info');
+        return;
+      }
+      console.error('Failed to export pixel font:', err);
       onShowToast(formatFontCompileError(err), 'error');
+    } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
+      setIsExportingFont(false);
+      setExportProgress(null);
     }
   };
 
@@ -1677,6 +1764,12 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
               previewText={previewText}
               setPreviewText={setPreviewText}
               handleExportFontFile={handleExportFontFile}
+              exportFormat={exportFormat}
+              setExportFormat={setExportFormat}
+              isExporting={isExportingFont}
+              exportProgress={exportProgress}
+              onCancelExport={handleCancelExport}
+              onOpenFullExportModal={onOpenExportModal ? handleOpenFullExportModal : undefined}
               handleExportSpritesheet={handleExportSpritesheet}
               handleExportCHeader={handleExportCHeader}
               handleExportSinglePng={handleExportSinglePng}
@@ -1701,6 +1794,12 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
             previewText={previewText}
             setPreviewText={setPreviewText}
             handleExportFontFile={handleExportFontFile}
+            exportFormat={exportFormat}
+            setExportFormat={setExportFormat}
+            isExporting={isExportingFont}
+            exportProgress={exportProgress}
+            onCancelExport={handleCancelExport}
+            onOpenFullExportModal={onOpenExportModal ? handleOpenFullExportModal : undefined}
             handleExportSpritesheet={handleExportSpritesheet}
             handleExportCHeader={handleExportCHeader}
             handleExportSinglePng={handleExportSinglePng}

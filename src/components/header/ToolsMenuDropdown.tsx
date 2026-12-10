@@ -565,7 +565,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   className={smallItemClass}
                 >
                   <Upload className={`w-3.5 h-3.5 shrink-0 ${themeClasses.textMuted}`} />
-                  <span className="text-xs font-medium truncate" title="フォント読込 (.ttf/.otf/.woff)">フォント読込 (.ttf/.otf/.woff)</span>
+                  <span className="text-xs font-medium truncate" title="フォント読込 (.ttf/.otf/.woff/.woff2)">フォント読込 (.ttf/.otf/.woff/.woff2)</span>
                 </button>
 
                 <button

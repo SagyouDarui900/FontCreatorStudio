@@ -2,7 +2,7 @@ import { FontProject } from '../../types';
 import {
   optimizeContoursExtrema,
   ExtremaOptimizationOptions,
-} from '../pathUtils';
+} from '../path/stroke_modules/extrema';
 import {
   BatchExtremaOptimizationDetail,
   BatchExtremaOptimizationResult,

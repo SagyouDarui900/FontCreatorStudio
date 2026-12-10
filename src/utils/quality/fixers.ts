@@ -1,10 +1,8 @@
 import { FontProject, GlyphData, PathContour } from '../../types';
-import {
-  getContoursBoundingBox,
-  resolveContourOverlaps,
-  equalizeContoursStrokeWidth,
-  optimizeContoursExtrema,
-} from '../pathUtils';
+import { getContoursBoundingBox } from '../path/bounds';
+import { resolveContourOverlaps } from '../path/booleanOperations';
+import { equalizeContoursStrokeWidth } from '../path/stroke_modules/strokeAnalysis';
+import { optimizeContoursExtrema } from '../path/stroke_modules/extrema';
 import {
   QualityIssue,
   QualityIssueType,

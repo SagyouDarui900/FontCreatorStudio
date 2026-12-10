@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { ShortcutsHelpModal } from './ShortcutsHelpModal';
 import { RadicalShortcutsHelpModal } from './radicalStudio/RadicalShortcutsHelpModal';
+import { UserPreferencesProvider } from '../contexts/UserPreferencesContext';
+import { DEFAULT_USER_PREFERENCES, saveUserPreferences } from '../utils/userPreferences';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -180,5 +182,44 @@ describe('ShortcutsHelpModal & RadicalShortcutsHelpModal', () => {
       root.unmount();
     });
     container.remove();
+  });
+
+  it('resolves dynamic nudge steps and customized pan_hold shortcut via dynamicId', () => {
+    saveUserPreferences({
+      ...DEFAULT_USER_PREFERENCES,
+      nudgeStep: 5,
+      nudgeShiftStep: 25,
+      nudgeAltStep: 1,
+      customShortcuts: {
+        ...DEFAULT_USER_PREFERENCES.customShortcuts,
+        pan_hold: 'alt',
+      },
+    });
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(
+        <UserPreferencesProvider>
+          <ShortcutsHelpModal
+            isOpen={true}
+            onClose={vi.fn()}
+            theme="light"
+            initialTab="shortcuts"
+          />
+        </UserPreferencesProvider>
+      );
+    });
+
+    expect(container.textContent).toContain('選択要素を 5単位移動（Shift で 25単位、Alt で 1単位）');
+    expect(container.textContent).toContain('Alt+左ドラッグ');
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+    saveUserPreferences(DEFAULT_USER_PREFERENCES);
   });
 });

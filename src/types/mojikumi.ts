@@ -4,6 +4,8 @@ export interface OpenTypeFeatureLigature {
   name: string;
   inputChars: string[];
   substituteUnicode: number;
+  /** Optional internal unencoded glyph ID in project.internalGlyphs */
+  substituteInternalGlyphId?: string;
   enabled: boolean;
 }
 
@@ -11,6 +13,8 @@ export interface VerticalWritingGlyphSub {
   id: string;
   sourceUnicode: number;
   vertUnicode: number;
+  /** Optional internal unencoded glyph ID in project.internalGlyphs */
+  vertInternalGlyphId?: string;
   yOffset?: number;
   xOffset?: number;
   vertAdvanceHeight?: number;

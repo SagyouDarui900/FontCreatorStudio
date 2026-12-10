@@ -1,4 +1,4 @@
-import { FontMetadata, FontProject, GlyphData } from '../../types';
+import { FontMetadata, FontProject, GlyphData, OpenTypeFeaturesConfig } from '../../types';
 import { DEFAULT_SAMPLE_GLYPHS } from '../../data/defaultSampleGlyphs';
 import { getContoursBoundingBox, transformContours } from '../pathUtils';
 import { DEFAULT_UPM, isAsymmetricOrPunctuationGlyph } from './constants';
@@ -84,5 +84,42 @@ export function balanceProjectGlyphMargins(project: FontProject): { project: Fon
       updatedAt: Date.now(),
     },
     modifiedCount,
+  };
+}
+
+/**
+ * Create a clean OpenTypeFeaturesConfig container for external font imports
+ * without pre-populating synthetic ligature/vertical presets.
+ */
+export function createDefaultOpenTypeFeatures(
+  unitsPerEm = 1000,
+  ascender?: number
+): OpenTypeFeaturesConfig {
+  const upm =
+    typeof unitsPerEm === 'number' && Number.isFinite(unitsPerEm) && unitsPerEm > 0
+      ? unitsPerEm
+      : 1000;
+  const resolvedAscender =
+    typeof ascender === 'number' && Number.isFinite(ascender) && ascender > 0
+      ? ascender
+      : Math.round(upm * 0.8);
+  return {
+    enabled: true,
+    verticalWriting: {
+      enabled: false,
+      defaultVertAdvance: upm,
+      vertOriginY: resolvedAscender,
+      substitutions: [],
+    },
+    ligatures: [],
+    customKerningPairs: [],
+    palt: {
+      enabled: false,
+      autoDerivePalt: false,
+      autoDeriveVpal: false,
+      opticalSideBearingPercent: 5,
+      paltList: [],
+      vpalList: [],
+    },
   };
 }

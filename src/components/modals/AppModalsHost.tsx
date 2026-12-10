@@ -928,6 +928,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onShowToast={showToast}
             commitHistory={commitHistory}
             commitProjectHistory={commitProjectHistory}
+            onOpenExportModal={() => openModal('export')}
           />
         );
 

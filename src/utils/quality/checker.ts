@@ -1,9 +1,7 @@
 import { FontProject, GlyphData, PathContour, parseIvsVariantKey } from '../../types';
-import {
-  getContoursBoundingBox,
-  analyzeGlyphStrokeWidths,
-  analyzeGlyphExtrema,
-} from '../pathUtils';
+import { getContoursBoundingBox } from '../path/bounds';
+import { analyzeGlyphStrokeWidths } from '../path/stroke_modules/strokeAnalysis';
+import { analyzeGlyphExtrema } from '../path/stroke_modules/extrema';
 import {
   FontQualityReport,
   QualityCheckOptions,

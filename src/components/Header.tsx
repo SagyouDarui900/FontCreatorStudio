@@ -191,7 +191,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       <input
         ref={fileInputRef}
         type="file"
-        accept=".ttf,.otf,.woff"
+        accept=".ttf,.otf,.woff,.woff2"
         className="hidden"
         onChange={handleImportTtf}
       />

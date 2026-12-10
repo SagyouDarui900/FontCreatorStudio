@@ -22,6 +22,7 @@ import {
   ExtremaSensitivity,
   ExtremaScope,
 } from '../types';
+import { FontWorkerProgress } from '../../../workers/fontWorkerClient';
 
 export function useQualityState(project: FontProject, theme: ThemeMode) {
   const isLight = isLightTheme(theme);
@@ -30,6 +31,8 @@ export function useQualityState(project: FontProject, theme: ThemeMode) {
   const [severityFilter, setSeverityFilter] = useState<'all' | QualitySeverity>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isScanning, setIsScanning] = useState<boolean>(false);
+  const [scanProgress, setScanProgress] = useState<FontWorkerProgress | null>(null);
+  const [batchProgress, setBatchProgress] = useState<FontWorkerProgress | null>(null);
   const [report, setReport] = useState<FontQualityReport | null>(null);
 
   // Node Optimization panel state
@@ -54,6 +57,7 @@ export function useQualityState(project: FontProject, theme: ThemeMode) {
   const [extScope, setExtScope] = useState<ExtremaScope>('all');
   const [isOptimizingExtrema, setIsOptimizingExtrema] = useState<boolean>(false);
   const [lastExtremaResult, setLastExtremaResult] = useState<BatchExtremaOptimizationResult | null>(null);
+  const [isBatchFixing, setIsBatchFixing] = useState<boolean>(false);
 
   // Density Heatmap Inspector state
   const [heatmapModalUnicode, setHeatmapModalUnicode] = useState<number | null>(null);
@@ -178,6 +182,10 @@ export function useQualityState(project: FontProject, theme: ThemeMode) {
     setSearchQuery,
     isScanning,
     setIsScanning,
+    scanProgress,
+    setScanProgress,
+    batchProgress,
+    setBatchProgress,
     report,
     setReport,
     isOptimizePanelOpen,
@@ -214,6 +222,8 @@ export function useQualityState(project: FontProject, theme: ThemeMode) {
     setIsOptimizingExtrema,
     lastExtremaResult,
     setLastExtremaResult,
+    isBatchFixing,
+    setIsBatchFixing,
     heatmapModalUnicode,
     setHeatmapModalUnicode,
     mainView,

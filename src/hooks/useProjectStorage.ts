@@ -2,7 +2,11 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { FontProject } from '../types';
 import { createDefaultProject } from '../utils/font/projectDefaults';
 import { validateStoredFontProjectWithReport } from '../utils/font/validation';
-import { clearIndexedDBStorage, isQuotaExceededError } from '../utils/indexedDBStorage';
+import {
+  clearIndexedDBStorage,
+  isQuotaExceededError,
+  markIndexedDBDirtyKeys,
+} from '../utils/indexedDBStorage';
 import {
   setLastAutoSaveTimestamp,
   LOCAL_STORAGE_PROJECT_KEY,
@@ -12,6 +16,74 @@ import {
   formatRemovedDataNotice,
   preservePreRestoreSnapshot,
 } from '../utils/storageManager';
+
+function markProjectDirtyDiff(prev: FontProject, next: FontProject): void {
+  if (!next || next === prev) return;
+  if (!prev || prev.id !== next.id) {
+    markIndexedDBDirtyKeys(next.id, { fullSync: true });
+    return;
+  }
+
+  const unicodes: number[] = [];
+  if (prev.glyphs !== next.glyphs) {
+    const prevGlyphs = prev.glyphs || {};
+    const nextGlyphs = next.glyphs || {};
+    for (const k in nextGlyphs) {
+      if (!Object.prototype.hasOwnProperty.call(nextGlyphs, k)) continue;
+      const u = Number(k);
+      if (Number.isFinite(u) && nextGlyphs[u] !== prevGlyphs[u]) {
+        unicodes.push(u);
+      }
+    }
+    for (const k in prevGlyphs) {
+      if (!Object.prototype.hasOwnProperty.call(prevGlyphs, k)) continue;
+      const u = Number(k);
+      if (Number.isFinite(u) && !nextGlyphs[u]) {
+        unicodes.push(u);
+      }
+    }
+  }
+
+  const ivsKeys: string[] = [];
+  if (prev.ivsVariants !== next.ivsVariants) {
+    const prevIvs = prev.ivsVariants || {};
+    const nextIvs = next.ivsVariants || {};
+    for (const k in nextIvs) {
+      if (!Object.prototype.hasOwnProperty.call(nextIvs, k)) continue;
+      if (nextIvs[k] !== prevIvs[k]) {
+        ivsKeys.push(k);
+      }
+    }
+    for (const k in prevIvs) {
+      if (!Object.prototype.hasOwnProperty.call(prevIvs, k)) continue;
+      if (!nextIvs[k]) {
+        ivsKeys.push(k);
+      }
+    }
+  }
+
+  const internalIds: string[] = [];
+  if (prev.internalGlyphs !== next.internalGlyphs) {
+    const prevInternal = prev.internalGlyphs || {};
+    const nextInternal = next.internalGlyphs || {};
+    for (const id in nextInternal) {
+      if (!Object.prototype.hasOwnProperty.call(nextInternal, id)) continue;
+      if (nextInternal[id] !== prevInternal[id]) {
+        internalIds.push(id);
+      }
+    }
+    for (const id in prevInternal) {
+      if (!Object.prototype.hasOwnProperty.call(prevInternal, id)) continue;
+      if (!nextInternal[id]) {
+        internalIds.push(id);
+      }
+    }
+  }
+
+  if (unicodes.length > 0 || ivsKeys.length > 0 || internalIds.length > 0) {
+    markIndexedDBDirtyKeys(next.id, { unicodes, ivsKeys, internalIds });
+  }
+}
 
 export const LOCAL_STORAGE_KEY = LOCAL_STORAGE_PROJECT_KEY;
 
@@ -138,10 +210,14 @@ export function useProjectStorage({
   // keeps the same signature (and a stable identity) as the raw
   // setter, so callers are unaffected.
   const setProject = useCallback((update: React.SetStateAction<FontProject>) => {
+    const prev = projectRef.current;
     const next =
       typeof update === 'function'
-        ? (update as (prev: FontProject) => FontProject)(projectRef.current)
+        ? (update as (prev: FontProject) => FontProject)(prev)
         : update;
+    if (isHydratedRef.current && next !== prev) {
+      markProjectDirtyDiff(prev, next);
+    }
     projectRef.current = next;
     setProjectState(next);
   }, []);
@@ -390,6 +466,7 @@ export function useProjectStorage({
             onShowToastRef.current(removedNotice, 'warning');
           }
           if (chosenSource === 'local') {
+            markIndexedDBDirtyKeys(validated.id, { fullSync: true });
             if (dbUnreadable) {
               // IndexedDB could not be read, so the LocalStorage
               // copy is used instead. It is not written back to

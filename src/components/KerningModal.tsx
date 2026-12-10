@@ -8,6 +8,7 @@ import {
   Search,
   ScanSearch,
   AlertTriangle,
+  X,
 } from 'lucide-react';
 import { FontProject, GlyphData } from '../types';
 import {
@@ -22,6 +23,12 @@ import {
   scanAutoKerningCandidates,
   KerningScanCandidate,
 } from '../utils/autoKerningScanner';
+import {
+  FontWorkerProgress,
+  WorkerCancelledError,
+  isWebWorkerSupported,
+  runFontWorkerTask,
+} from '../workers/fontWorkerClient';
 import {
   contoursToSvgPath,
   normalizeGlyphContoursWinding,
@@ -600,8 +607,8 @@ export const KerningModal: React.FC<KerningModalProps> = ({
   }, [registeredPairEntries, pairSearchQuery]);
 
   // Run priority optical scan when on the 'scan' tab (or when scan params change)
-  const scanCandidates = useMemo<KerningScanCandidate[]>(() => {
-    if (!isOpen || activeTab !== 'scan') return [];
+  const syncScanCandidates = useMemo<KerningScanCandidate[]>(() => {
+    if (!isOpen || activeTab !== 'scan' || isWebWorkerSupported()) return [];
     void scanRefreshNonce;
     return scanAutoKerningCandidates(
       project.glyphs || {},
@@ -631,6 +638,87 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     scanTargetGapPct,
     scanThresholdUnits,
   ]);
+
+  const [workerScanCandidates, setWorkerScanCandidates] = useState<KerningScanCandidate[]>([]);
+  const [isAutoScanning, setIsAutoScanning] = useState<boolean>(false);
+  const [autoScanProgress, setAutoScanProgress] = useState<FontWorkerProgress | null>(null);
+  const autoScanAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!isWebWorkerSupported()) return;
+    if (!isOpen || activeTab !== 'scan') {
+      autoScanAbortRef.current?.abort();
+      autoScanAbortRef.current = null;
+      setIsAutoScanning(false);
+      setAutoScanProgress(null);
+      return;
+    }
+
+    autoScanAbortRef.current?.abort();
+    const controller = new AbortController();
+    autoScanAbortRef.current = controller;
+    setIsAutoScanning(true);
+    setAutoScanProgress({ percent: 0, stage: '光学的カーニング候補をスキャン中...' });
+
+    void runFontWorkerTask(
+      'scanAutoKerning',
+      {
+        glyphs: project.glyphs || {},
+        unitsPerEm: upm,
+        effectiveKerningEntries: Array.from(effectiveKerningByCodePair.entries()),
+        registeredPairKeys: kerningPairs,
+        options: {
+          targetMinGapRatio: Math.max(0.01, Math.min(0.2, scanTargetGapPct / 100)),
+          minSuggestedAbsUnits: scanThresholdUnits,
+          includeAlreadyRegistered: true,
+          ascender: project.metadata?.ascender,
+          descender: project.metadata?.descender,
+          pixelFontSettings: project.pixelFontSettings,
+        },
+      },
+      {
+        signal: controller.signal,
+        onProgress: (p) => setAutoScanProgress(p),
+      }
+    )
+      .then((candidates) => {
+        if (controller.signal.aborted) return;
+        setWorkerScanCandidates(candidates);
+      })
+      .catch((err) => {
+        if (err instanceof WorkerCancelledError) return;
+        console.error('Auto kerning scan worker error:', err);
+      })
+      .finally(() => {
+        if (autoScanAbortRef.current === controller) {
+          autoScanAbortRef.current = null;
+          setIsAutoScanning(false);
+          setAutoScanProgress(null);
+        }
+      });
+
+    return () => {
+      controller.abort();
+      if (autoScanAbortRef.current === controller) {
+        autoScanAbortRef.current = null;
+      }
+    };
+  }, [
+    isOpen,
+    activeTab,
+    scanRefreshNonce,
+    project.glyphs,
+    project.metadata?.ascender,
+    project.metadata?.descender,
+    project.pixelFontSettings,
+    upm,
+    effectiveKerningByCodePair,
+    kerningPairs,
+    scanTargetGapPct,
+    scanThresholdUnits,
+  ]);
+
+  const scanCandidates = isWebWorkerSupported() ? workerScanCandidates : syncScanCandidates;
 
   const filteredScanCandidates = useMemo(() => {
     return scanCandidates.filter((cand) => {
@@ -1962,15 +2050,47 @@ export const KerningModal: React.FC<KerningModalProps> = ({
             title="検出されたペア候補"
             badge={
               <span className={`ml-auto text-[10.5px] font-mono tabular-nums ${themeClasses.textMuted}`}>
-                {filteredScanCandidates.length} 件ヒット
+                {isAutoScanning
+                  ? `スキャン中 (${autoScanProgress?.percent ?? 0}%)`
+                  : `${filteredScanCandidates.length} 件ヒット`}
               </span>
             }
             theme={theme}
             themeClasses={themeClasses}
           >
+            {isAutoScanning && autoScanProgress && (
+              <div
+                className={`mb-3 p-2.5 rounded-xl border text-xs flex items-center justify-between gap-3 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+                role="status"
+                aria-live="polite"
+              >
+                <div className="flex-1 min-w-0 space-y-1">
+                  <div className="flex items-center justify-between font-mono text-[11px] gap-2">
+                    <span className="font-bold truncate">{autoScanProgress.stage}</span>
+                    <span className="shrink-0 tabular-nums">{autoScanProgress.percent}%</span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-sm bg-black/15 dark:bg-white/15 overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-600 transition-[width] duration-150"
+                      style={{ width: `${Math.max(0, Math.min(100, autoScanProgress.percent))}%` }}
+                    />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => autoScanAbortRef.current?.abort()}
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} text-rose-500`}
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>中断</span>
+                </button>
+              </div>
+            )}
             {filteredScanCandidates.length === 0 ? (
               <div className={`py-8 text-center text-xs ${themeClasses.textMuted}`}>
-                現在の作図済み文字の中で閾値 ({scanThresholdUnits}U) を超える衝突や過剰な隙間は検出されませんでした。
+                {isAutoScanning
+                  ? '光学的ペアギャップを解析しています...'
+                  : `現在の作図済み文字の中で閾値 (${scanThresholdUnits}U) を超える衝突や過剰な隙間は検出されませんでした。`}
               </div>
             ) : (
               <div className="overflow-x-auto max-h-[380px] overflow-y-auto pr-1 space-y-1.5">

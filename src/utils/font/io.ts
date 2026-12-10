@@ -4,8 +4,12 @@ import {
   FontProject,
   GlyphData,
   IvsGlyphVariant,
+  OpenTypeFeatureLigature,
+  OpenTypeFeaturesConfig,
+  VerticalWritingGlyphSub,
   formatIvsVariantKey,
 } from '../../types';
+import { createDefaultOpenTypeFeatures } from './projectDefaults';
 import { compileFont, CompileFontOptions, inferWeightClassFromStyleName } from './compilerCore';
 import {
   validateFontProject,
@@ -501,11 +505,23 @@ export async function buildWebFontKitZip(
   );
   assertValidFontProject(effectiveProject);
 
+  const onProgress = options?.onProgress;
   const fallbackFormat: 'otf' | 'ttf' = options?.fallbackFormat === 'otf' ? 'otf' : 'ttf';
   const ttfCompiled = compileFont(effectiveProject, {
     ...options,
     format: 'ttf',
     skipBlobUrl: true,
+    onProgress: onProgress
+      ? ({ percent, stage }) =>
+          onProgress({
+            percent: Math.round(percent * (fallbackFormat === 'otf' ? 0.45 : 0.65)),
+            stage: `TTF生成: ${stage}`,
+          })
+      : undefined,
+  });
+  onProgress?.({
+    percent: fallbackFormat === 'otf' ? 50 : 70,
+    stage: 'WOFF2形式へ圧縮中...',
   });
   const woff2Buffer = await compileToWoff2(ttfCompiled.buffer);
 
@@ -516,11 +532,19 @@ export async function buildWebFontKitZip(
       ...options,
       format: 'otf',
       skipBlobUrl: true,
+      onProgress: onProgress
+        ? ({ percent, stage }) =>
+            onProgress({
+              percent: 55 + Math.round(percent * 0.3),
+              stage: `OTFフォールバック生成: ${stage}`,
+            })
+        : undefined,
     });
     fallbackBuffer = otfCompiled.buffer;
     for (const w of otfCompiled.warnings) warningSet.add(w);
   }
 
+  onProgress?.({ percent: 88, stage: 'WebフォントZIPを生成中...' });
   const woff2Filename = buildExportFontFilename(
     effectiveProject.metadata,
     'woff2',
@@ -560,6 +584,7 @@ export async function buildWebFontKitZip(
     'web_kit_zip',
     options?.filenamePattern
   );
+  onProgress?.({ percent: 100, stage: '完了' });
 
   return {
     zipBlob,
@@ -594,7 +619,15 @@ export interface CompiledExportArtifact {
   warnings: string[];
 }
 
-async function compileExportArtifact(
+export interface CompiledExportArtifactBuffer {
+  buffer: ArrayBuffer;
+  filename: string;
+  mimeType: string;
+  titleLabel: string;
+  warnings: string[];
+}
+
+export async function compileExportArtifactBuffer(
   project: FontProject,
   format: ExportOutputFormat,
   options?: CompileFontOptions & {
@@ -603,7 +636,9 @@ async function compileExportArtifact(
     customText?: string;
     fallbackFormat?: 'otf' | 'ttf';
   }
-): Promise<CompiledExportArtifact> {
+): Promise<CompiledExportArtifactBuffer> {
+  const onProgress = options?.onProgress;
+  onProgress?.({ percent: 2, stage: 'フォントデータを検証中...' });
   const effectiveProject = buildFontSubsetProject(
     project,
     options?.subsetMode ?? 'all',
@@ -617,7 +652,7 @@ async function compileExportArtifact(
       subsetMode: 'all',
     });
     return {
-      blob: kit.zipBlob,
+      buffer: kit.zipBuffer,
       filename: kit.filename,
       mimeType: 'application/zip',
       titleLabel: 'Webフォント一式 (ZIP)',
@@ -630,15 +665,21 @@ async function compileExportArtifact(
       ...options,
       format: 'ttf',
       skipBlobUrl: true,
+      onProgress: onProgress
+        ? ({ percent, stage }) =>
+            onProgress({ percent: Math.round(percent * 0.8), stage })
+        : undefined,
     });
+    onProgress?.({ percent: 84, stage: 'WOFF2形式へ圧縮中...' });
     const woff2Buffer = await compileToWoff2(ttfResult.buffer);
     const filename = buildExportFontFilename(
       effectiveProject.metadata,
       'woff2',
       options?.filenamePattern
     );
+    onProgress?.({ percent: 100, stage: '完了' });
     return {
-      blob: new Blob([woff2Buffer], { type: 'font/woff2' }),
+      buffer: woff2Buffer,
       filename,
       mimeType: 'font/woff2',
       titleLabel: 'WOFF2',
@@ -659,12 +700,69 @@ async function compileExportArtifact(
   );
   const mimeType = sfntFormat === 'ttf' ? 'font/ttf' : 'font/otf';
   return {
-    blob: new Blob([buffer], { type: mimeType }),
+    buffer,
     filename,
     mimeType,
     titleLabel: sfntFormat.toUpperCase(),
     warnings,
   };
+}
+
+async function compileExportArtifact(
+  project: FontProject,
+  format: ExportOutputFormat,
+  options?: CompileFontOptions & {
+    filenamePattern?: string;
+    subsetMode?: FontSubsetMode;
+    customText?: string;
+    fallbackFormat?: 'otf' | 'ttf';
+  }
+): Promise<CompiledExportArtifact> {
+  const raw = await compileExportArtifactBuffer(project, format, options);
+  return {
+    blob: new Blob([raw.buffer], { type: raw.mimeType }),
+    filename: raw.filename,
+    mimeType: raw.mimeType,
+    titleLabel: raw.titleLabel,
+    warnings: raw.warnings,
+  };
+}
+
+/**
+ * Deliver an already-compiled font Blob via iOS Share Sheet (when requested on
+ * Apple touch devices) or direct browser download fallback.
+ */
+export async function deliverCompiledFontBlob(
+  blob: Blob,
+  filename: string,
+  mimeType: string,
+  titleLabel: string,
+  familyName: string | undefined,
+  action: 'share' | 'download' = 'download'
+): Promise<{ method: 'share' | 'download' | 'cancelled'; filename: string }> {
+  const isAppleDevice = isIOSDevice();
+
+  if (action === 'share' && isAppleDevice && typeof navigator.share === 'function') {
+    try {
+      const file = new File([blob], filename, { type: mimeType });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `${familyName || 'フォント'} (${titleLabel})`,
+          text: `フォントファイル: ${filename}`,
+        });
+        return { method: 'share', filename };
+      }
+    } catch (shareErr: unknown) {
+      if (shareErr instanceof Error && shareErr.name === 'AbortError') {
+        return { method: 'cancelled', filename };
+      }
+      console.warn('Web Share failed, falling back to download:', shareErr);
+    }
+  }
+
+  downloadBlob(blob, filename);
+  return { method: 'download', filename };
 }
 
 /**
@@ -682,32 +780,15 @@ export async function shareOrDownloadFont(
   }
 ): Promise<{ method: 'share' | 'download' | 'cancelled'; filename: string; warnings: string[] }> {
   const artifact = await compileExportArtifact(project, format, options);
-
-  // Check for iPad / iPhone / Safari touch device (isIOSDevice covers
-  // iPadOS 13+ Safari with a Macintosh user agent; see src/utils/platform.ts)
-  const isAppleDevice = isIOSDevice();
-
-  if (isAppleDevice && typeof navigator.share === 'function') {
-    try {
-      const file = new File([artifact.blob], artifact.filename, { type: artifact.mimeType });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: `${project.metadata.familyName || 'フォント'} (${artifact.titleLabel})`,
-          text: `フォントファイル: ${artifact.filename}`,
-        });
-        return { method: 'share', filename: artifact.filename, warnings: artifact.warnings };
-      }
-    } catch (shareErr: unknown) {
-      if (shareErr instanceof Error && shareErr.name === 'AbortError') {
-        return { method: 'cancelled', filename: artifact.filename, warnings: artifact.warnings };
-      }
-      console.warn('Web Share failed, falling back to download:', shareErr);
-    }
-  }
-
-  downloadBlob(artifact.blob, artifact.filename);
-  return { method: 'download', filename: artifact.filename, warnings: artifact.warnings };
+  const delivery = await deliverCompiledFontBlob(
+    artifact.blob,
+    artifact.filename,
+    artifact.mimeType,
+    artifact.titleLabel,
+    project.metadata.familyName,
+    'share'
+  );
+  return { ...delivery, warnings: artifact.warnings };
 }
 
 /**
@@ -754,41 +835,151 @@ export function downloadFont(
 }
 
 /**
- * What loadFontFromFile could not carry over into the project, so the
- * caller can tell the user instead of silently dropping it.
+ * What loadFontFromFile carried over or could not carry over into the project,
+ * so the caller can import OpenType data and report anything dropped.
  */
 export interface FontImportReport {
-  /** Glyphs without any Unicode value (.notdef, ligatures, alternates). */
+  /** Unreferenced glyphs without any Unicode value (.notdef, unreferenced alternates). */
   noUnicodeGlyphs: number;
   noUnicodeGlyphNames: string[];
   /** Glyphs whose Unicode was already taken by an earlier glyph (first one wins). */
   duplicateUnicodes: number;
   duplicateUnicodeLabels: string[];
-  /** kern-table pairs found in the file (none of them are imported). */
+  /** Kerning pairs from kern/GPOS that could not be mapped or exceeded the import limit. */
   kerningPairsSkipped: number;
-  /** A kern or GPOS table exists, so kerning data was present but not imported. */
+  /** Number of kerning pairs successfully imported into project.kerning. */
+  kerningPairsImported: number;
+  /** A kern or GPOS table exists in the font. */
   kerningTablesPresent: boolean;
+  /** Number of GSUB vertical substitution rules imported. */
+  verticalSubstitutionsImported: number;
+  /** Number of GSUB ligature rules imported. */
+  ligaturesImported: number;
+  /** Number of unencoded glyphs referenced by GSUB that were preserved as internalGlyphs. */
+  internalGlyphsImported: number;
 }
 
-function countKernTablePairs(font: opentype.Font): number {
-  try {
-    const tables = (font.tables as Record<string, unknown> | undefined)?.kern as
-      | { tables?: Array<{ pairs?: Record<string, unknown> }> }
-      | undefined;
-    if (!tables || !Array.isArray(tables.tables)) return 0;
-    let count = 0;
-    for (const table of tables.tables) {
-      const pairs = table?.pairs;
-      if (pairs && typeof pairs === 'object') count += Object.keys(pairs).length;
+const MAX_IMPORTED_KERNING_PAIRS = 25_000;
+
+interface CoverageTableLike {
+  format?: number;
+  glyphs?: number[];
+  ranges?: Array<{ start: number; end: number; index?: number }>;
+}
+
+interface ClassDefTableLike {
+  format?: number;
+  startGlyph?: number;
+  classes?: number[];
+  ranges?: Array<{ start: number; end: number; classId: number }>;
+}
+
+function expandCoverageTable(cov: CoverageTableLike | undefined | null): number[] {
+  if (!cov || typeof cov !== 'object') return [];
+  if (cov.format === 1 && Array.isArray(cov.glyphs)) {
+    return cov.glyphs.filter((g) => typeof g === 'number' && Number.isInteger(g));
+  }
+  if (cov.format === 2 && Array.isArray(cov.ranges)) {
+    const out: number[] = [];
+    for (const r of cov.ranges) {
+      if (!r || typeof r.start !== 'number' || typeof r.end !== 'number') continue;
+      const baseIndex = typeof r.index === 'number' ? r.index : out.length;
+      for (let g = r.start; g <= r.end; g++) {
+        out[baseIndex + (g - r.start)] = g;
+      }
     }
-    return count;
-  } catch {
+    return out;
+  }
+  return [];
+}
+
+function lookupClassDef(classDef: ClassDefTableLike | undefined | null, glyphId: number): number {
+  if (!classDef || typeof classDef !== 'object') return 0;
+  if (classDef.format === 1 && typeof classDef.startGlyph === 'number' && Array.isArray(classDef.classes)) {
+    const idx = glyphId - classDef.startGlyph;
+    if (idx >= 0 && idx < classDef.classes.length) {
+      return classDef.classes[idx] ?? 0;
+    }
     return 0;
   }
+  if (classDef.format === 2 && Array.isArray(classDef.ranges)) {
+    for (const r of classDef.ranges) {
+      if (r && glyphId >= r.start && glyphId <= r.end) {
+        return r.classId ?? 0;
+      }
+    }
+  }
+  return 0;
+}
+
+function formatImportedKerningKey(leftUnicode: number, rightUnicode: number): string {
+  if (leftUnicode !== 44 && rightUnicode !== 44) {
+    try {
+      const leftChar = String.fromCodePoint(leftUnicode);
+      const rightChar = String.fromCodePoint(rightUnicode);
+      if (leftChar && rightChar) {
+        return `${leftChar},${rightChar}`;
+      }
+    } catch {
+      // Fallback to U+XXXX format
+    }
+  }
+  const lHex = leftUnicode.toString(16).toUpperCase().padStart(4, '0');
+  const rHex = rightUnicode.toString(16).toUpperCase().padStart(4, '0');
+  return `U+${lHex},U+${rHex}`;
+}
+
+function unwrapExtensionSubtables(
+  lookup: { lookupType?: number; subtables?: Array<Record<string, unknown>> } | undefined,
+  expectedExtensionType: number,
+  expectedDirectType: number
+): Array<Record<string, unknown>> {
+  if (!lookup || !Array.isArray(lookup.subtables)) return [];
+  if (lookup.lookupType === expectedDirectType) {
+    return lookup.subtables;
+  }
+  if (lookup.lookupType === expectedExtensionType) {
+    const unwrapped: Array<Record<string, unknown>> = [];
+    for (const st of lookup.subtables) {
+      if (!st || typeof st !== 'object') continue;
+      const extType = st.extensionLookupType as number | undefined;
+      if (extType === expectedDirectType && st.extension && typeof st.extension === 'object') {
+        unwrapped.push(st.extension as Record<string, unknown>);
+      }
+    }
+    return unwrapped;
+  }
+  return [];
+}
+
+function collectFeatureLookupsByTag(
+  table: {
+    features?: Array<{ tag?: string; feature?: { lookupListIndexes?: number[] }; lookupListIndexes?: number[] }>;
+    lookups?: Array<{ lookupType?: number; subtables?: Array<Record<string, unknown>> }>;
+  } | undefined,
+  tags: string[]
+): Array<{ tag: string; lookup: { lookupType?: number; subtables?: Array<Record<string, unknown>> } }> {
+  if (!table || !Array.isArray(table.features) || !Array.isArray(table.lookups)) return [];
+  const tagSet = new Set(tags);
+  const results: Array<{ tag: string; lookup: { lookupType?: number; subtables?: Array<Record<string, unknown>> } }> = [];
+  const seen = new Set<string>();
+  for (const feat of table.features) {
+    if (!feat || typeof feat.tag !== 'string' || !tagSet.has(feat.tag)) continue;
+    const indexes = feat.feature?.lookupListIndexes ?? feat.lookupListIndexes ?? [];
+    for (const idx of indexes) {
+      const key = `${feat.tag}:${idx}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const lookup = table.lookups[idx];
+      if (lookup) results.push({ tag: feat.tag, lookup });
+    }
+  }
+  return results;
 }
 
 /**
- * Parse an uploaded font file (TTF/OTF) into project glyphs
+ * Parse an uploaded font file (TTF/OTF/WOFF/WOFF2) into project glyphs,
+ * kerning pairs, IVS variants, and OpenType GSUB rules + internal glyphs.
  */
 export async function loadFontFromFile(
   file: File
@@ -796,6 +987,9 @@ export async function loadFontFromFile(
   metadata: Partial<FontMetadata>;
   glyphs: Record<number, GlyphData>;
   ivsVariants?: Record<string, IvsGlyphVariant>;
+  internalGlyphs?: Record<string, GlyphData>;
+  kerning?: Record<string, number>;
+  openTypeFeatures?: OpenTypeFeaturesConfig;
   report: FontImportReport;
 }> {
   if (typeof file.size === 'number' && file.size > MAX_IMPORT_FONT_BYTES) {
@@ -803,30 +997,46 @@ export async function loadFontFromFile(
       `ファイルサイズが大きすぎます（${Math.round(file.size / (1024 * 1024))}MB / 上限 ${Math.round(MAX_IMPORT_FONT_BYTES / (1024 * 1024))}MB）。`
     );
   }
-  const arrayBuffer = await file.arrayBuffer();
-  if (arrayBuffer.byteLength > MAX_IMPORT_FONT_BYTES) {
+  const rawArrayBuffer = await file.arrayBuffer();
+  if (rawArrayBuffer.byteLength > MAX_IMPORT_FONT_BYTES) {
     throw new Error(
       `ファイルサイズが大きすぎます（上限 ${Math.round(MAX_IMPORT_FONT_BYTES / (1024 * 1024))}MB）。`
     );
   }
-  const headerBytes = new Uint8Array(arrayBuffer.slice(0, 4));
+
+  let parseBuffer = rawArrayBuffer;
+  const headerBytes = new Uint8Array(rawArrayBuffer.slice(0, 4));
   const isWoff2Magic =
     headerBytes.length >= 4 &&
     headerBytes[0] === 0x77 && // 'w'
     headerBytes[1] === 0x4f && // 'O'
     headerBytes[2] === 0x46 && // 'F'
     headerBytes[3] === 0x32;   // '2'
+
   if (isWoff2Magic || /\.woff2$/i.test(file.name)) {
-    throw new Error(
-      'WOFF2形式には直接対応していないため、TTF / OTF / WOFF形式に変換してから読み込んでください。'
-    );
+    try {
+      const { default: decompressWoff2 } = await import('woff2-encoder/decompress');
+      const decompressed = await decompressWoff2(new Uint8Array(rawArrayBuffer));
+      if (!decompressed || decompressed.byteLength === 0) {
+        throw new Error('empty output');
+      }
+      const copied = new Uint8Array(decompressed.byteLength);
+      copied.set(decompressed);
+      parseBuffer = copied.buffer;
+    } catch {
+      throw new Error(
+        'WOFF2ファイルの展開に失敗しました。破損しているか非対応の形式です。'
+      );
+    }
   }
-  const font = opentype.parse(arrayBuffer);
+
+  const font = opentype.parse(parseBuffer);
 
   const upm = font.unitsPerEm || 1000;
   const scale = 1000 / upm;
-  const os2 = font.tables?.os2 as Record<string, unknown> | undefined;
-  const post = font.tables?.post as Record<string, unknown> | undefined;
+  const tablesObj = (font.tables || {}) as Record<string, unknown>;
+  const os2 = tablesObj.os2 as Record<string, unknown> | undefined;
+  const post = tablesObj.post as Record<string, unknown> | undefined;
   const rawAscender =
     typeof font.ascender === 'number' && Number.isFinite(font.ascender) && font.ascender > 0
       ? font.ascender
@@ -870,7 +1080,7 @@ export async function loadFontFromFile(
       : undefined;
   const parsedIsFixedPitch =
     post?.isFixedPitch !== undefined ? Boolean(post.isFixedPitch) : undefined;
-  const hhea = font.tables?.hhea as Record<string, unknown> | undefined;
+  const hhea = tablesObj.hhea as Record<string, unknown> | undefined;
   const scaledLineGap =
     typeof hhea?.lineGap === 'number' && Number.isFinite(hhea.lineGap)
       ? Math.round(hhea.lineGap * scale)
@@ -986,22 +1196,334 @@ export async function loadFontFromFile(
     ...(parsedIsFixedPitch !== undefined ? { isFixedPitch: parsedIsFixedPitch } : {}),
   };
 
+  // Pre-scan glyph index <-> primary Unicode mapping so kerning and GSUB lookups
+  // can resolve glyph indices accurately.
+  const primaryUnicodeByGlyphIndex = new Map<number, number>();
+  const firstGlyphIndexByUnicode = new Map<number, number>();
+  for (let i = 0; i < font.glyphs.length; i++) {
+    const g = font.glyphs.get(i);
+    if (!g) continue;
+    const gUnicodes: number[] = [];
+    if (typeof g.unicode === 'number' && g.unicode > 0 && g.unicode <= 0x10ffff) {
+      gUnicodes.push(g.unicode);
+    }
+    if (Array.isArray(g.unicodes)) {
+      for (const u of g.unicodes) {
+        if (typeof u === 'number' && u > 0 && u <= 0x10ffff && !gUnicodes.includes(u)) {
+          gUnicodes.push(u);
+        }
+      }
+    }
+    if (gUnicodes.length > 0) {
+      primaryUnicodeByGlyphIndex.set(i, gUnicodes[0]);
+      for (const u of gUnicodes) {
+        if (!firstGlyphIndexByUnicode.has(u)) {
+          firstGlyphIndexByUnicode.set(u, i);
+        }
+      }
+    }
+  }
+
+  // Extract GSUB vertical substitutions ('vert', 'vrt2') and ligatures ('liga', 'dlig', 'rlig')
+  const gsubTable = (tablesObj.gsub ?? tablesObj.GSUB) as
+    | {
+        features?: Array<{ tag?: string; feature?: { lookupListIndexes?: number[] }; lookupListIndexes?: number[] }>;
+        lookups?: Array<{ lookupType?: number; subtables?: Array<Record<string, unknown>> }>;
+      }
+    | undefined;
+  const importedVertSubs: VerticalWritingGlyphSub[] = [];
+  const importedLigatures: OpenTypeFeatureLigature[] = [];
+  const referencedInternalIdByGlyphIndex = new Map<number, string>();
+  const ensureInternalIdForGlyphIndex = (glyphIndex: number, prefix: string): string => {
+    const existing = referencedInternalIdByGlyphIndex.get(glyphIndex);
+    if (existing) return existing;
+    const rawName = font.glyphs.get(glyphIndex)?.name;
+    const safeName = rawName ? rawName.replace(/[^A-Za-z0-9._-]/g, '_') : `gid_${glyphIndex}`;
+    const internalId = `${prefix}_${glyphIndex}_${safeName}`;
+    referencedInternalIdByGlyphIndex.set(glyphIndex, internalId);
+    return internalId;
+  };
+
+  if (gsubTable) {
+    // 1. Vertical substitutions: vert / vrt2 (Lookup Type 1)
+    const seenVertSrc = new Set<number>();
+    const vertLookups = collectFeatureLookupsByTag(gsubTable, ['vert', 'vrt2']).sort((a, b) =>
+      a.tag === b.tag ? 0 : a.tag === 'vert' ? -1 : 1
+    );
+    for (const { lookup } of vertLookups) {
+      const subtables = unwrapExtensionSubtables(lookup, 7, 1);
+      for (const st of subtables) {
+        const covGlyphs = expandCoverageTable(st.coverage as CoverageTableLike);
+        for (let k = 0; k < covGlyphs.length; k++) {
+          const srcGid = covGlyphs[k];
+          if (typeof srcGid !== 'number') continue;
+          let targetGid: number | undefined;
+          if (st.substFormat === 1 && typeof st.deltaGlyphId === 'number') {
+            targetGid = srcGid + st.deltaGlyphId;
+          } else if (st.substFormat === 2 && Array.isArray(st.substitute)) {
+            targetGid = st.substitute[k] as number | undefined;
+          }
+          if (typeof targetGid !== 'number' || targetGid <= 0 || targetGid >= font.glyphs.length || targetGid === srcGid) {
+            continue;
+          }
+          const srcUnicode = primaryUnicodeByGlyphIndex.get(srcGid);
+          if (!srcUnicode || seenVertSrc.has(srcUnicode)) continue;
+          seenVertSrc.add(srcUnicode);
+
+          const targetUnicode = primaryUnicodeByGlyphIndex.get(targetGid);
+          const hex = srcUnicode.toString(16).toUpperCase().padStart(4, '0');
+          if (targetUnicode) {
+            importedVertSubs.push({
+              id: `import-vert-${hex}`,
+              sourceUnicode: srcUnicode,
+              vertUnicode: targetUnicode,
+              enabled: true,
+            });
+          } else {
+            const internalId = ensureInternalIdForGlyphIndex(targetGid, 'vert');
+            importedVertSubs.push({
+              id: `import-vert-${hex}`,
+              sourceUnicode: srcUnicode,
+              vertUnicode: srcUnicode,
+              vertInternalGlyphId: internalId,
+              enabled: true,
+            });
+          }
+        }
+      }
+    }
+
+    // 2. Ligatures: liga / dlig / rlig (Lookup Type 4)
+    const seenLigatureKeys = new Set<string>();
+    const ligLookups = collectFeatureLookupsByTag(gsubTable, ['liga', 'dlig', 'rlig']);
+    for (const { tag, lookup } of ligLookups) {
+      const ligType = tag as 'liga' | 'dlig' | 'rlig';
+      const subtables = unwrapExtensionSubtables(lookup, 7, 4);
+      for (const st of subtables) {
+        const covGlyphs = expandCoverageTable(st.coverage as CoverageTableLike);
+        const ligSets = (st.ligatureSets ?? st.ligSets) as
+          | Array<Array<{ ligGlyph?: number; components?: number[] }>>
+          | undefined;
+        if (!Array.isArray(ligSets)) continue;
+        for (let k = 0; k < covGlyphs.length; k++) {
+          const firstGid = covGlyphs[k];
+          const set = ligSets[k];
+          if (typeof firstGid !== 'number' || !Array.isArray(set)) continue;
+          for (const entry of set) {
+            if (!entry || typeof entry.ligGlyph !== 'number' || !Array.isArray(entry.components)) continue;
+            if (entry.ligGlyph <= 0 || entry.ligGlyph >= font.glyphs.length) continue;
+            const inputGids = [firstGid, ...entry.components];
+            if (inputGids.length < 2) continue;
+
+            const inputChars: string[] = [];
+            let validInputs = true;
+            for (const gid of inputGids) {
+              const u = primaryUnicodeByGlyphIndex.get(gid);
+              if (!u) {
+                validInputs = false;
+                break;
+              }
+              try {
+                inputChars.push(String.fromCodePoint(u));
+              } catch {
+                validInputs = false;
+                break;
+              }
+            }
+            if (!validInputs) continue;
+
+            const dedupeKey = `${ligType}:${inputChars.join('\u0000')}`;
+            if (seenLigatureKeys.has(dedupeKey)) continue;
+            seenLigatureKeys.add(dedupeKey);
+
+            const targetUnicode = primaryUnicodeByGlyphIndex.get(entry.ligGlyph);
+            const ligName = inputChars.join('');
+            if (targetUnicode) {
+              importedLigatures.push({
+                id: `import-${ligType}-${importedLigatures.length}`,
+                type: ligType,
+                name: ligName,
+                inputChars,
+                substituteUnicode: targetUnicode,
+                enabled: true,
+              });
+            } else {
+              const internalId = ensureInternalIdForGlyphIndex(entry.ligGlyph, ligType);
+              importedLigatures.push({
+                id: `import-${ligType}-${importedLigatures.length}`,
+                type: ligType,
+                name: ligName,
+                inputChars,
+                substituteUnicode: 0,
+                substituteInternalGlyphId: internalId,
+                enabled: true,
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Extract pair kerning from kern table + opentype font.kerningPairs + GPOS PairPos (Type 2)
+  const importedKerning: Record<string, number> = {};
+  let kerningPairsImported = 0;
+  let kerningPairsSkipped = 0;
+
+  const tryRecordKerningPair = (leftGid: number, rightGid: number, rawAmount: number): void => {
+    if (typeof rawAmount !== 'number' || !Number.isFinite(rawAmount) || rawAmount === 0) return;
+    const leftU = primaryUnicodeByGlyphIndex.get(leftGid);
+    const rightU = primaryUnicodeByGlyphIndex.get(rightGid);
+    if (!leftU || !rightU) {
+      kerningPairsSkipped++;
+      return;
+    }
+    const scaledAmount = Math.round(rawAmount * scale);
+    if (scaledAmount === 0) return;
+    const pairKey = formatImportedKerningKey(leftU, rightU);
+    const alreadyExists = Object.prototype.hasOwnProperty.call(importedKerning, pairKey);
+    if (!alreadyExists && kerningPairsImported >= MAX_IMPORTED_KERNING_PAIRS) {
+      kerningPairsSkipped++;
+      return;
+    }
+    importedKerning[pairKey] = scaledAmount;
+    if (!alreadyExists) {
+      kerningPairsImported++;
+    }
+  };
+
+  // Collect raw kern-table pairs without double counting font.kerningPairs and tables.kern.tables
+  const rawKernPairs = new Map<string, number>();
+  const fontKerningPairs = (font as unknown as { kerningPairs?: Record<string, number> }).kerningPairs;
+  if (fontKerningPairs && typeof fontKerningPairs === 'object') {
+    for (const [k, v] of Object.entries(fontKerningPairs)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v !== 0) {
+        rawKernPairs.set(k, v);
+      }
+    }
+  }
+  const kernTableObj = tablesObj.kern as
+    | { tables?: Array<{ pairs?: Record<string, number> }> }
+    | undefined;
+  if (kernTableObj && Array.isArray(kernTableObj.tables)) {
+    for (const table of kernTableObj.tables) {
+      if (!table?.pairs || typeof table.pairs !== 'object') continue;
+      for (const [k, v] of Object.entries(table.pairs)) {
+        if (typeof v === 'number' && Number.isFinite(v) && v !== 0) {
+          rawKernPairs.set(k, v);
+        }
+      }
+    }
+  }
+  for (const [rawKey, rawVal] of rawKernPairs.entries()) {
+    const parts = rawKey.split(',');
+    if (parts.length !== 2) {
+      kerningPairsSkipped++;
+      continue;
+    }
+    const leftGid = Number(parts[0]);
+    const rightGid = Number(parts[1]);
+    if (!Number.isInteger(leftGid) || !Number.isInteger(rightGid)) {
+      kerningPairsSkipped++;
+      continue;
+    }
+    tryRecordKerningPair(leftGid, rightGid, rawVal);
+  }
+
+  // Extract GPOS PairPos (Lookup Type 2 format 1 & format 2)
+  const gposTable = (tablesObj.gpos ?? tablesObj.GPOS) as
+    | {
+        features?: Array<{ tag?: string; feature?: { lookupListIndexes?: number[] }; lookupListIndexes?: number[] }>;
+        lookups?: Array<{ lookupType?: number; subtables?: Array<Record<string, unknown>> }>;
+      }
+    | undefined;
+  if (gposTable && Array.isArray(gposTable.lookups)) {
+    const kernLookups = collectFeatureLookupsByTag(gposTable, ['kern']);
+    const pairLookupsToScan =
+      kernLookups.length > 0
+        ? kernLookups.map((item) => item.lookup)
+        : gposTable.lookups;
+
+    for (const lookup of pairLookupsToScan) {
+      const subtables = unwrapExtensionSubtables(lookup, 9, 2);
+      for (const st of subtables) {
+        const posFormat = st.posFormat as number | undefined;
+        const covGlyphs = expandCoverageTable(st.coverage as CoverageTableLike);
+        if (posFormat === 1 && Array.isArray(st.pairSets)) {
+          const pairSets = st.pairSets as Array<
+            Array<{
+              secondGlyph?: number;
+              value1?: { xAdvance?: number };
+              value2?: { xAdvance?: number };
+            }>
+          >;
+          for (let i = 0; i < covGlyphs.length; i++) {
+            const leftGid = covGlyphs[i];
+            const set = pairSets[i];
+            if (typeof leftGid !== 'number' || !Array.isArray(set)) continue;
+            for (const pair of set) {
+              if (!pair || typeof pair.secondGlyph !== 'number') continue;
+              const val = (pair.value1?.xAdvance ?? 0) + (pair.value2?.xAdvance ?? 0);
+              if (val !== 0) {
+                tryRecordKerningPair(leftGid, pair.secondGlyph, val);
+              }
+            }
+          }
+        } else if (posFormat === 2 && Array.isArray(st.classRecords)) {
+          const classDef1 = st.classDef1 as ClassDefTableLike | undefined;
+          const classDef2 = st.classDef2 as ClassDefTableLike | undefined;
+          const classRecords = st.classRecords as Array<
+            Array<{ value1?: { xAdvance?: number }; value2?: { xAdvance?: number } }>
+          >;
+          const rightGidsByClass2 = new Map<number, number[]>();
+          for (const rightGid of primaryUnicodeByGlyphIndex.keys()) {
+            const c2 = lookupClassDef(classDef2, rightGid);
+            let list = rightGidsByClass2.get(c2);
+            if (!list) {
+              list = [];
+              rightGidsByClass2.set(c2, list);
+            }
+            list.push(rightGid);
+          }
+
+          for (const leftGid of covGlyphs) {
+            if (typeof leftGid !== 'number' || !primaryUnicodeByGlyphIndex.has(leftGid)) continue;
+            const c1 = lookupClassDef(classDef1, leftGid);
+            const row = classRecords[c1];
+            if (!Array.isArray(row)) continue;
+            for (const [c2, rightGids] of rightGidsByClass2.entries()) {
+              const rec = row[c2];
+              if (!rec) continue;
+              const val = (rec.value1?.xAdvance ?? 0) + (rec.value2?.xAdvance ?? 0);
+              if (val === 0) continue;
+              for (const rightGid of rightGids) {
+                tryRecordKerningPair(leftGid, rightGid, val);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
   const glyphs: Record<number, GlyphData> = {};
+  const internalGlyphs: Record<string, GlyphData> = {};
   const report: FontImportReport = {
     noUnicodeGlyphs: 0,
     noUnicodeGlyphNames: [],
     duplicateUnicodes: 0,
     duplicateUnicodeLabels: [],
-    kerningPairsSkipped: countKernTablePairs(font),
-    kerningTablesPresent: Boolean(
-      (font.tables as Record<string, unknown> | undefined)?.kern ||
-        (font.tables as Record<string, unknown> | undefined)?.GPOS
-    ),
+    kerningPairsSkipped,
+    kerningPairsImported,
+    kerningTablesPresent: Boolean(tablesObj.kern || tablesObj.gpos || tablesObj.GPOS),
+    verticalSubstitutionsImported: importedVertSubs.length,
+    ligaturesImported: importedLigatures.length,
+    internalGlyphsImported: 0,
   };
 
   // Collect cmap format 14 Unicode Variation Sequences (NonDefaultUVS mappings)
   const ivsPairsByGlyphIndex = new Map<number, { baseUnicode: number; selectorCode: number }[]>();
-  const rawCmap = (font.tables as Record<string, unknown> | undefined)?.cmap as
+  const rawCmap = tablesObj.cmap as
     | {
         varSelectorList?: Record<
           string,
@@ -1061,10 +1583,10 @@ export async function loadFontFromFile(
       }
     }
     const ivsTargets = ivsPairsByGlyphIndex.get(i) || [];
-    if (unicodes.length === 0 && ivsTargets.length === 0) {
-      // .notdef, ligature and alternate glyphs have no Unicode: they
-      // cannot be addressed by character, so they are skipped — but the
-      // skip is counted and reported instead of happening silently.
+    const referencedInternalId = referencedInternalIdByGlyphIndex.get(i);
+    if (unicodes.length === 0 && ivsTargets.length === 0 && !referencedInternalId) {
+      // Unreferenced .notdef or unreferenced alternate glyphs have no Unicode
+      // and no active GSUB reference: count and report instead of silent drop.
       report.noUnicodeGlyphs++;
       if (report.noUnicodeGlyphNames.length < 5 && g.name) {
         report.noUnicodeGlyphNames.push(g.name);
@@ -1110,6 +1632,19 @@ export async function loadFontFromFile(
       };
     }
 
+    if (referencedInternalId) {
+      internalGlyphs[referencedInternalId] = {
+        unicode: 0,
+        char: '',
+        name: g.name || referencedInternalId,
+        advanceWidth: normalizedAdvance > 0 ? normalizedAdvance : 1000,
+        lsb: normalizedLsb,
+        contours: JSON.parse(JSON.stringify(contours)),
+        modified: true,
+      };
+      report.internalGlyphsImported++;
+    }
+
     for (const { baseUnicode, selectorCode } of ivsTargets) {
       const ivsKey = formatIvsVariantKey(baseUnicode, selectorCode);
       if (ivsVariants[ivsKey]) continue;
@@ -1139,10 +1674,30 @@ export async function loadFontFromFile(
     }
   }
 
+  let openTypeFeatures: OpenTypeFeaturesConfig | undefined;
+  if (importedVertSubs.length > 0 || importedLigatures.length > 0) {
+    const defaults = createDefaultOpenTypeFeatures();
+    openTypeFeatures = {
+      ...defaults,
+      enabled: true,
+      verticalWriting: {
+        ...defaults.verticalWriting,
+        enabled: importedVertSubs.length > 0 ? true : defaults.verticalWriting.enabled,
+        substitutions:
+          importedVertSubs.length > 0 ? importedVertSubs : defaults.verticalWriting.substitutions,
+      },
+      ligatures:
+        importedLigatures.length > 0 ? importedLigatures : defaults.ligatures,
+    };
+  }
+
   return {
     metadata,
     glyphs,
     ...(Object.keys(ivsVariants).length > 0 ? { ivsVariants } : {}),
+    ...(Object.keys(internalGlyphs).length > 0 ? { internalGlyphs } : {}),
+    ...(kerningPairsImported > 0 ? { kerning: importedKerning } : {}),
+    ...(openTypeFeatures ? { openTypeFeatures } : {}),
     report,
   };
 }

@@ -1,5 +1,6 @@
 import { FontProject, PathContour, Point } from '../../types';
-import { sampleContourPoints, resolveContourOverlaps } from '../pathUtils';
+import { sampleContourPoints } from '../path/bounds';
+import { resolveContourOverlaps } from '../path/booleanOperations';
 import { BatchResolveIntersectionsResult } from './types';
 
 function getLineSegmentIntersection(

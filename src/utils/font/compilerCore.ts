@@ -106,6 +106,10 @@ export interface CompileFontOptions {
    * - 'ttf': TrueType with quadratic glyf/loca outlines
    */
   format?: 'otf' | 'ttf';
+  /**
+   * Optional progress callback invoked during compilation (0..100).
+   */
+  onProgress?: (progress: { percent: number; stage: string }) => void;
 }
 
 /**
@@ -450,14 +454,23 @@ export function compileFont(
   }
 
   // Add all user defined glyphs
+  const reportProgress = options?.onProgress;
+  reportProgress?.({ percent: 5, stage: 'グリフ輪郭を準備中...' });
   const glyphEntries = Object.values(project.glyphs);
   const compiledGlyphDataByUnicode = new Map<number, { contours: PathContour[]; advWidth: number }>();
   // Unscaled bounding box per glyph, recorded before the export scale
   // is applied: stored palt/vpal lists are scaled with each glyph's
   // own safeScale after this loop (see below).
   const originalBboxByUnicode = new Map<number, { minY: number; maxY: number }>();
+  const totalGlyphEntries = Math.max(1, glyphEntries.length);
+  const progressStep = Math.max(1, Math.floor(totalGlyphEntries / 25));
 
-  for (const g of glyphEntries) {
+  for (let glyphIdx = 0; glyphIdx < glyphEntries.length; glyphIdx++) {
+    const g = glyphEntries[glyphIdx];
+    if (glyphIdx % progressStep === 0) {
+      const pct = 5 + Math.round((glyphIdx / totalGlyphEntries) * 55);
+      reportProgress?.({ percent: pct, stage: `グリフをコンパイル中 (${glyphIdx}/${glyphEntries.length})` });
+    }
     if (!g || typeof g.unicode !== 'number' || isNaN(g.unicode) || g.unicode <= 0 || g.unicode > 0x10ffff) continue;
     if (addedUnicodes.has(g.unicode)) continue; // Prevent duplicate unicodes
 
@@ -669,11 +682,19 @@ export function compileFont(
       .filter((sub) => !sub.enabled)
       .map((sub) => `${sub.sourceUnicode}:${sub.vertUnicode}`)
   );
+  const explicitVertInternalSourceUnicodes = new Set(
+    (featureConfig?.verticalWriting?.substitutions || [])
+      .filter((sub) => sub.enabled && typeof sub.vertInternalGlyphId === 'string' && sub.vertInternalGlyphId.length > 0)
+      .map((sub) => sub.sourceUnicode)
+  );
 
   // Body vertical center matches the Japanese virtual body scaling anchor (0.45 em).
   const vertBodyCenterY = Math.round(upm * 0.45);
 
   for (const deriv of verticalDerivations) {
+    if (explicitVertInternalSourceUnicodes.has(deriv.sourceUnicode)) {
+      continue;
+    }
     const substitutionKey = `${deriv.sourceUnicode}:${deriv.targetUnicode}`;
     const substitutionEnabled =
       verticalWritingEnabled && !disabledVerticalSubstitutions.has(substitutionKey);
@@ -758,6 +779,7 @@ export function compileFont(
   if (verticalWritingEnabled) {
     for (const sub of featureConfig?.verticalWriting?.substitutions || []) {
       if (!sub.enabled) continue;
+      if (sub.vertInternalGlyphId) continue;
       if (
         typeof sub.vertAdvanceHeight === 'number' &&
         Number.isFinite(sub.vertAdvanceHeight) &&
@@ -944,6 +966,73 @@ export function compileFont(
     });
     totalAdvanceWidth += advWidth;
     countedAdvanceGlyphs += 1;
+  }
+
+  // Compile unencoded internal glyphs referenced by GSUB vertical writing or ligature rules.
+  const internalGlyphIndexById = new Map<string, number>();
+  for (const [internalId, ig] of Object.entries(project.internalGlyphs || {})) {
+    if (!internalId || !ig) continue;
+    let igContours = ig.contours || [];
+    const advWidth = Math.round(
+      Number.isFinite(ig.advanceWidth) && (ig.advanceWidth ?? 0) > 0 ? (ig.advanceWidth ?? upm) : upm
+    );
+    if (igContours.length === 0 && ig.pixelData?.data && ig.pixelData.width && ig.pixelData.height) {
+      const pGrid = normalizePixelGrid(ig.pixelData.data);
+      if (pGrid.some((val) => val === 1)) {
+        igContours = pixelGridToContours(
+          pGrid,
+          ig.pixelData.width,
+          ig.pixelData.height,
+          upm,
+          safeAscender,
+          safeDescender,
+          advWidth,
+          ig.pixelData.shape || project.pixelFontSettings?.dotShape || 'square',
+          project.pixelFontSettings?.mergeContours !== false
+        );
+      }
+    }
+    igContours = sanitizeNonFiniteContourHandles(
+      igContours.filter((c) => Boolean(c && c.nodes && c.nodes.length >= 2))
+    );
+    if (options?.mergeOverlaps === true && igContours.length > 0 && !ig.pixelData) {
+      try {
+        igContours = unionContours(igContours, 1.2, true);
+      } catch (_) {}
+    }
+    if (options?.normalizeWinding !== false) {
+      igContours = normalizeGlyphContoursWinding(igContours);
+    }
+    const internalGlyphIndex = glyphsList.length;
+    const igName = uniqueGlyphName(
+      usedGlyphNames,
+      sanitizePostScriptGlyphName(ig.name || internalId, `internal_${internalGlyphIndex}`)
+    );
+    glyphsList.push(
+      new opentype.Glyph({
+        name: igName,
+        advanceWidth: advWidth,
+        path: contoursToOpenTypePath(igContours, baselineY),
+      })
+    );
+    internalGlyphIndexById.set(internalId, internalGlyphIndex);
+    totalAdvanceWidth += advWidth;
+    countedAdvanceGlyphs += 1;
+  }
+
+  if (verticalWritingEnabled) {
+    for (const sub of featureConfig?.verticalWriting?.substitutions || []) {
+      if (!sub.enabled || !sub.vertInternalGlyphId) continue;
+      const gIdx = internalGlyphIndexById.get(sub.vertInternalGlyphId);
+      if (
+        typeof gIdx === 'number' &&
+        typeof sub.vertAdvanceHeight === 'number' &&
+        Number.isFinite(sub.vertAdvanceHeight) &&
+        sub.vertAdvanceHeight > 0
+      ) {
+        vertAdvanceOverrideByGlyphIndex.set(gIdx, Math.round(sub.vertAdvanceHeight));
+      }
+    }
   }
 
   // Scale a saved palt/vpal list with each glyph's own safeScale.
@@ -1718,7 +1807,9 @@ export function compileFont(
           if (!sub.enabled) continue;
           const srcIndex = unicodeToGlyphIndex.get(sub.sourceUnicode);
           const vertIndex =
-            vertVariantGlyphIndexBySubId.get(sub.id) ?? unicodeToGlyphIndex.get(sub.vertUnicode);
+            (sub.vertInternalGlyphId ? internalGlyphIndexById.get(sub.vertInternalGlyphId) : undefined) ??
+            vertVariantGlyphIndexBySubId.get(sub.id) ??
+            unicodeToGlyphIndex.get(sub.vertUnicode);
           if (
             typeof srcIndex === 'number' &&
             typeof vertIndex === 'number' &&
@@ -1729,7 +1820,10 @@ export function compileFont(
             vertPairsToRegister.push({
               srcIndex,
               vertIndex,
-              features: vertVariantGlyphIndexBySubId.has(sub.id) ? ['vert', 'vrt2'] : ['vert'],
+              features:
+                vertVariantGlyphIndexBySubId.has(sub.id) || Boolean(sub.vertInternalGlyphId)
+                  ? ['vert', 'vrt2']
+                  : ['vert'],
             });
           }
         }
@@ -1768,7 +1862,10 @@ export function compileFont(
         const sourceIndices = ligature.inputChars
           .map((char) => char.codePointAt(0))
           .map((unicode) => (unicode === undefined ? undefined : unicodeToGlyphIndex.get(unicode)));
-        const targetIndex = unicodeToGlyphIndex.get(ligature.substituteUnicode);
+        const targetIndex =
+          (ligature.substituteInternalGlyphId
+            ? internalGlyphIndexById.get(ligature.substituteInternalGlyphId)
+            : undefined) ?? unicodeToGlyphIndex.get(ligature.substituteUnicode);
         if (sourceIndices.some((index) => index === undefined) || targetIndex === undefined) return;
         try {
           substitutionApi.add?.(
@@ -1837,6 +1934,7 @@ export function compileFont(
     }
   }
 
+  reportProgress?.({ percent: 72, stage: 'OpenType バイナリを生成中...' });
   let buffer: ArrayBuffer;
   try {
     buffer = font.toArrayBuffer();
@@ -2140,6 +2238,7 @@ export function compileFont(
 
   const targetFormat: 'otf' | 'ttf' = options?.format === 'ttf' ? 'ttf' : 'otf';
   if (targetFormat === 'ttf') {
+    reportProgress?.({ percent: 84, stage: 'TrueType (TTF) 輪郭へ変換中...' });
     try {
       const ttfResult = convertOtfBufferToTtf(buffer, glyphsList);
       buffer = ttfResult.buffer;
@@ -2153,6 +2252,7 @@ export function compileFont(
 
   // Self-Validation: Verify the compiled binary (OTF/CFF or TTF/glyf)
   // can be parsed cleanly by the OpenType parser.
+  reportProgress?.({ percent: 94, stage: 'フォントバイナリを検証中...' });
   try {
     opentype.parse(buffer);
   } catch (parseErr: unknown) {
@@ -2168,5 +2268,6 @@ export function compileFont(
     blobUrl = URL.createObjectURL(blob);
   }
 
+  reportProgress?.({ percent: 100, stage: '完了' });
   return { font, buffer, blobUrl, warnings: compileWarnings };
 }

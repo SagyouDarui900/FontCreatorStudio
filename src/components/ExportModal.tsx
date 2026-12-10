@@ -4,6 +4,7 @@ import {
   Share2,
   ShieldCheck,
   RotateCcw,
+  X,
 } from 'lucide-react';
 import { FontProject } from '../types';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
@@ -16,6 +17,7 @@ import {
   compileFont,
   downloadFontArtifact,
   shareOrDownloadFont,
+  deliverCompiledFontBlob,
   buildFontSubsetProject,
   buildWebFontFaceCss,
   validateFontProject,
@@ -28,6 +30,12 @@ import {
   FontValidationResult,
   CompileFontOptions,
 } from '../utils/font';
+import {
+  FontWorkerProgress,
+  WorkerCancelledError,
+  isWebWorkerSupported,
+  runFontWorkerTask,
+} from '../workers/fontWorkerClient';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { isIOSDevice, isIPadOS } from '../utils/platform';
 import { useIsTopModal } from './modals/ModalStackFrame';
@@ -159,6 +167,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     else setInternalBalanceSideBearings(next);
   };
   const [isExporting, setIsExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState<FontWorkerProgress | null>(null);
+  const exportAbortRef = useRef<AbortController | null>(null);
+  const previewAbortRef = useRef<AbortController | null>(null);
   const [copiedCss, setCopiedCss] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   // Non-fatal compile warnings (dropped kern pairs, excluded empty
@@ -258,9 +269,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   useEffect(() => {
     return () => {
+      exportAbortRef.current?.abort();
+      exportAbortRef.current = null;
+      previewAbortRef.current?.abort();
+      previewAbortRef.current = null;
       cleanupPreviewFont();
     };
   }, [cleanupPreviewFont]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      exportAbortRef.current?.abort();
+      exportAbortRef.current = null;
+      setIsExporting(false);
+      setExportProgress(null);
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -309,6 +333,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         clearTimeout(previewTimerRef.current);
         previewTimerRef.current = null;
       }
+      previewAbortRef.current?.abort();
+      previewAbortRef.current = null;
       cleanupPreviewFont();
       setPreviewError(null);
       return;
@@ -322,6 +348,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     const version = ++previewVersionRef.current;
     previewTimerRef.current = setTimeout(() => {
       previewTimerRef.current = null;
+      previewAbortRef.current?.abort();
+      const previewController = new AbortController();
+      previewAbortRef.current = previewController;
+
       const generatePreviewFont = async () => {
         let createdUrl: string | null = null;
         try {
@@ -330,7 +360,34 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               `フォントの検証に失敗しました: ${validation.errors.join(' / ')}`
             );
           }
-          const { blobUrl, warnings: previewWarnings } = compileFont(exportProject, compileOptions);
+
+          let blobUrl: string;
+          let previewWarnings: string[];
+          if (isWebWorkerSupported()) {
+            const compiled = await runFontWorkerTask(
+              'compilePreview',
+              {
+                project: exportProject,
+                options: {
+                  scaleFactor: compileOptions.scaleFactor,
+                  mergeOverlaps: compileOptions.mergeOverlaps,
+                  balanceSideBearings: compileOptions.balanceSideBearings,
+                  normalizeWinding: compileOptions.normalizeWinding,
+                  format: compileOptions.format,
+                  skipBlobUrl: true,
+                },
+              },
+              { signal: previewController.signal }
+            );
+            const mimeType = sfntOutlineFormat === 'ttf' ? 'font/ttf' : 'font/otf';
+            blobUrl = URL.createObjectURL(new Blob([compiled.buffer], { type: mimeType }));
+            previewWarnings = compiled.warnings;
+          } else {
+            const compiled = compileFont(exportProject, compileOptions);
+            blobUrl = compiled.blobUrl;
+            previewWarnings = compiled.warnings;
+          }
+
           createdUrl = blobUrl;
           if (!isMounted || version !== previewVersionRef.current) {
             URL.revokeObjectURL(blobUrl);
@@ -353,6 +410,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           setPreviewFontFamily(uniqueFamilyName);
           setPreviewError(null);
         } catch (err) {
+          if (err instanceof WorkerCancelledError) {
+            return;
+          }
           if (createdUrl && createdUrl !== previewFontUrlRef.current) {
             URL.revokeObjectURL(createdUrl);
           }
@@ -377,8 +437,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         clearTimeout(previewTimerRef.current);
         previewTimerRef.current = null;
       }
+      previewAbortRef.current?.abort();
+      previewAbortRef.current = null;
     };
-  }, [isOpen, exportProject, compileOptions, cleanupPreviewFont, validation]);
+  }, [isOpen, exportProject, compileOptions, sfntOutlineFormat, cleanupPreviewFont, validation]);
 
   // Validation warnings, pre-export outline audit warnings, and compile warnings are shown together.
   const allWarnings: string[] = useMemo(
@@ -391,6 +453,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const totalGlyphCount = Object.keys(exportProjectBase.glyphs || {}).length;
   const glyphCount = Object.keys(exportProject.glyphs || {}).length;
 
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+  };
+
   const handleExport = async (action: 'download' | 'share') => {
     if (!validation.valid) {
       const firstError = validation.errors[0] || 'フォントデータにエラーがあるため書き出しできません';
@@ -401,14 +467,63 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       );
       return;
     }
+
+    exportAbortRef.current?.abort();
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+
     setIsExporting(true);
+    setExportProgress({ percent: 0, stage: '書き出し準備中...' });
     try {
       const exportArgs = {
-        ...compileOptions,
+        scaleFactor: compileOptions.scaleFactor,
+        mergeOverlaps: compileOptions.mergeOverlaps,
+        balanceSideBearings: compileOptions.balanceSideBearings,
+        normalizeWinding: compileOptions.normalizeWinding,
+        format: compileOptions.format,
         filenamePattern: preferences.exportFilenamePattern,
         fallbackFormat: webKitFallbackFormat,
       };
-      if (action === 'share') {
+
+      if (isWebWorkerSupported()) {
+        const compiled = await runFontWorkerTask(
+          'compileExport',
+          {
+            project: exportProject,
+            format,
+            options: exportArgs,
+          },
+          {
+            signal: controller.signal,
+            onProgress: (p) => setExportProgress(p),
+          }
+        );
+        const blob = new Blob([compiled.buffer], { type: compiled.mimeType });
+        const delivery = await deliverCompiledFontBlob(
+          blob,
+          compiled.filename,
+          compiled.mimeType,
+          compiled.titleLabel,
+          exportProject.metadata.familyName,
+          action
+        );
+        setCompileWarnings(compiled.warnings);
+        if (onShowToast) {
+          if (action === 'share') {
+            if (delivery.method === 'cancelled') {
+              onShowToast('フォントの共有・保存をキャンセルしました', 'info');
+            } else {
+              onShowToast('フォントの共有・保存ダイアログを開きました', 'success');
+            }
+          } else {
+            const toastMsg =
+              format === 'web_kit_zip'
+                ? 'Webフォント一式（WOFF2・CSS・デモHTML入りZIP）をダウンロードしました！'
+                : `.${format.toUpperCase()} フォントファイルをダウンロードしました！`;
+            onShowToast(toastMsg, 'success');
+          }
+        }
+      } else if (action === 'share') {
         const res = await shareOrDownloadFont(exportProject, format, exportArgs);
         setCompileWarnings(res.warnings);
         if (onShowToast) {
@@ -434,6 +549,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         }
       }
     } catch (err) {
+      if (err instanceof WorkerCancelledError) {
+        onShowToast?.('フォントの書き出しを中断しました', 'info');
+        return;
+      }
       if (onShowToast) {
         onShowToast(
           `フォントの書き出しに失敗しました: ${formatFontCompileError(err)}`,
@@ -441,7 +560,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         );
       }
     } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
       setIsExporting(false);
+      setExportProgress(null);
     }
   };
 
@@ -515,45 +638,79 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       ariaLabel="フォント出力・ダウンロード"
       bodyClassName="space-y-3 overscroll-contain"
       footer={
-        <ModalFooter
-          primaryLabel={primaryActionLabel}
-          primaryIcon={
-            isAppleTouch ? (
-              <Share2 className="w-4 h-4 shrink-0" />
-            ) : (
-              <Download className="w-4 h-4 shrink-0" />
-            )
-          }
-          onPrimary={() => handleExport(isAppleTouch ? 'share' : 'download')}
-          primaryDisabled={isExporting || !validation.valid}
-          onCancel={onClose}
-          cancelLabel="閉じる"
-          theme={theme}
-          themeClasses={themeClasses}
-          leftInfo={
-            <>
-              {onRequestNewProject && (
-                <button
-                  type="button"
-                  onClick={onRequestNewProject}
-                  className={`min-h-[44px] sm:min-h-0 px-3 py-2 rounded-xl text-xs font-bold border flex items-center justify-center space-x-1.5 whitespace-nowrap shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
-                  title="現在のフォント作成を終了し、リセットして新プロジェクトを開きます"
-                >
-                  <RotateCcw className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
-                  <span className="whitespace-nowrap">新規作成</span>
-                </button>
-              )}
-              <span className="hidden sm:block text-[11px] opacity-85 tabular-nums whitespace-nowrap">
-                収録文字:{' '}
-                <strong className={`font-mono tabular-nums font-bold ${themeClasses.accentText}`}>{glyphCount}</strong>
-                {' '}文字 / 倍率:{' '}
-                <strong className={`font-mono tabular-nums font-bold ${themeClasses.accentText}`}>
-                  {Math.round(effectiveScale * 100)}%
-                </strong>
-              </span>
-            </>
-          }
-        />
+        <div className="space-y-2.5 w-full">
+          {isExporting && exportProgress && (
+            <div
+              className={`p-2.5 rounded-xl border text-xs flex items-center justify-between gap-3 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+              role="status"
+              aria-live="polite"
+            >
+              <div className="flex-1 min-w-0 space-y-1">
+                <div className="flex items-center justify-between font-mono text-[11px] gap-2">
+                  <span className="font-bold truncate">{exportProgress.stage}</span>
+                  <span className="shrink-0 tabular-nums">{exportProgress.percent}%</span>
+                </div>
+                <div className="w-full h-1.5 rounded-sm bg-black/15 dark:bg-white/15 overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-600 transition-[width] duration-150"
+                    style={{ width: `${Math.max(0, Math.min(100, exportProgress.percent))}%` }}
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleCancelExport}
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} text-rose-500`}
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>中断</span>
+              </button>
+            </div>
+          )}
+          <ModalFooter
+            primaryLabel={
+              isExporting
+                ? `書き出し中 (${exportProgress?.percent ?? 0}%)...`
+                : primaryActionLabel
+            }
+            primaryIcon={
+              isAppleTouch ? (
+                <Share2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <Download className="w-4 h-4 shrink-0" />
+              )
+            }
+            onPrimary={() => handleExport(isAppleTouch ? 'share' : 'download')}
+            primaryDisabled={isExporting || !validation.valid}
+            onCancel={onClose}
+            cancelLabel="閉じる"
+            theme={theme}
+            themeClasses={themeClasses}
+            leftInfo={
+              <>
+                {onRequestNewProject && (
+                  <button
+                    type="button"
+                    onClick={onRequestNewProject}
+                    className={`min-h-[44px] sm:min-h-0 px-3 py-2 rounded-xl text-xs font-bold border flex items-center justify-center space-x-1.5 whitespace-nowrap shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                    title="現在のフォント作成を終了し、リセットして新プロジェクトを開きます"
+                  >
+                    <RotateCcw className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
+                    <span className="whitespace-nowrap">新規作成</span>
+                  </button>
+                )}
+                <span className="hidden sm:block text-[11px] opacity-85 tabular-nums whitespace-nowrap">
+                  収録文字:{' '}
+                  <strong className={`font-mono tabular-nums font-bold ${themeClasses.accentText}`}>{glyphCount}</strong>
+                  {' '}文字 / 倍率:{' '}
+                  <strong className={`font-mono tabular-nums font-bold ${themeClasses.accentText}`}>
+                    {Math.round(effectiveScale * 100)}%
+                  </strong>
+                </span>
+              </>
+            }
+          />
+        </div>
       }
     >
         {/* Content */}

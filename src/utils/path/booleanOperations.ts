@@ -651,10 +651,24 @@ export function unionContours(
     const canvasW = Math.max(32, Math.round(w * scale));
     const canvasH = Math.max(32, Math.round(h * scale));
 
-    const canvas = document.createElement('canvas');
-    canvas.width = canvasW;
-    canvas.height = canvasH;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const canvas: HTMLCanvasElement | OffscreenCanvas | null =
+      typeof document !== 'undefined'
+        ? document.createElement('canvas')
+        : typeof OffscreenCanvas !== 'undefined'
+          ? new OffscreenCanvas(canvasW, canvasH)
+          : null;
+    if (!canvas) {
+      resultContours.push(...cluster);
+      continue;
+    }
+    if ('width' in canvas) {
+      canvas.width = canvasW;
+      canvas.height = canvasH;
+    }
+    const ctx = canvas.getContext('2d', { willReadFrequently: true }) as
+      | CanvasRenderingContext2D
+      | OffscreenCanvasRenderingContext2D
+      | null;
     if (!ctx) {
       resultContours.push(...cluster);
       continue;

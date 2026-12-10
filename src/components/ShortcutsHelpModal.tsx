@@ -24,6 +24,7 @@ interface ShortcutItem {
   description: string;
   category: ShortcutCategoryId;
   actionId?: ShortcutActionId;
+  dynamicId?: 'nudge' | 'pan_hold';
 }
 
 const BASE_SHORTCUTS: ShortcutItem[] = [
@@ -33,7 +34,7 @@ const BASE_SHORTCUTS: ShortcutItem[] = [
   { keys: ['Ctrl / ⌘', '+', 'ホイール'], description: 'カーソル位置を中心に拡大・縮小（10%〜3200%）', category: 'mouse' },
   { keys: ['Alt', '+', 'ホイール'], description: 'ブラシ・消しゴムのサイズを変更', category: 'mouse' },
   { keys: ['中ボタンドラッグ'], description: 'キャンバスをパン移動', category: 'mouse' },
-  { keys: ['Space', '+', '左ドラッグ'], description: 'キャンバスをパン移動', category: 'mouse' },
+  { keys: ['Space', '+', '左ドラッグ'], description: 'キャンバスをパン移動', category: 'mouse', dynamicId: 'pan_hold' },
   { keys: ['パスをダブルクリック'], description: '対象輪郭を選択してノード編集モードに切り替え', category: 'mouse' },
   { keys: ['Shift', '+', '左クリック'], description: '選択中の輪郭・ノードへの追加と除外を切り替え', category: 'mouse' },
   { keys: ['右クリック'], description: '反転・回転・2次/3次ベジェ変換・部首登録メニューを表示', category: 'mouse' },
@@ -52,7 +53,7 @@ const BASE_SHORTCUTS: ShortcutItem[] = [
   // 描画・パス編集
   { keys: ['Ctrl / ⌘', '+', 'C'], actionId: 'copy_glyph', description: '現在の文字の輪郭をコピー', category: 'drawing' },
   { keys: ['Ctrl / ⌘', '+', 'V'], actionId: 'paste_glyph', description: 'コピーした輪郭を貼り付け', category: 'drawing' },
-  { keys: ['↑', '↓', '←', '→'], description: '選択要素を移動（環境設定・カスタマイズで移動幅を変更可）', category: 'drawing' },
+  { keys: ['↑', '↓', '←', '→'], description: '選択要素を移動（環境設定・カスタマイズで移動幅を変更可）', category: 'drawing', dynamicId: 'nudge' },
   { keys: ['C'], actionId: 'toggle_node_type', description: 'ペン描画中はパスを閉じて確定 / ノード選択中はスムーズとコーナーを切り替え', category: 'drawing' },
   { keys: ['Alt', '+', 'S'], actionId: 'simplify_path', description: 'パスの単純化を実行（ノード数を削減）', category: 'drawing' },
   { keys: ['Shift', '+', 'Alt', '+', 'S'], actionId: 'auto_space', description: '左右余白（サイドベアリング）と送り幅を自動設定', category: 'drawing' },
@@ -254,22 +255,25 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
   const resolvedShortcuts = useMemo<ShortcutItem[]>(() => {
     return BASE_SHORTCUTS.map((item) => {
       if (!item.actionId) {
-        if (item.description === '選択要素を移動（環境設定・カスタマイズで移動幅を変更可）') {
-          return {
-            ...item,
-            description: `選択要素を ${preferences.nudgeStep}単位移動（Shift で ${preferences.nudgeShiftStep}単位、Alt で ${preferences.nudgeAltStep}単位）`,
-          };
-        }
-        if (item.description === 'キャンバスをパン移動' && item.keys[0] === 'Space') {
-          const panCombo = resolveShortcutCombo(preferences, 'pan_hold');
-          if (panCombo && panCombo !== 'space') {
+        switch (item.dynamicId) {
+          case 'nudge':
             return {
               ...item,
-              keys: [...formatShortcutComboTokens(panCombo), '+', '左ドラッグ'],
+              description: `選択要素を ${preferences.nudgeStep}単位移動（Shift で ${preferences.nudgeShiftStep}単位、Alt で ${preferences.nudgeAltStep}単位）`,
             };
+          case 'pan_hold': {
+            const panCombo = resolveShortcutCombo(preferences, 'pan_hold');
+            if (panCombo && panCombo !== 'space') {
+              return {
+                ...item,
+                keys: [...formatShortcutComboTokens(panCombo), '+', '左ドラッグ'],
+              };
+            }
+            return item;
           }
+          default:
+            return item;
         }
-        return item;
       }
 
       const combo = resolveShortcutCombo(preferences, item.actionId);

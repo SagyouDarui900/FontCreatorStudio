@@ -1,5 +1,5 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Sparkles } from 'lucide-react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { Sparkles, X } from 'lucide-react';
 import { FontProject, GlyphData, PathContour } from '../types';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
 import {
@@ -25,6 +25,12 @@ import {
 import { useIsTopModal } from './modals/ModalStackFrame';
 import { ModalShell } from './modals/ModalShell';
 import { ModalFooter } from './modals/ModalFooter';
+import {
+  FontWorkerProgress,
+  WorkerCancelledError,
+  isWebWorkerSupported,
+  runFontWorkerTask,
+} from '../workers/fontWorkerClient';
 
 export type { TargetScope, BatchNormalizePersistedState } from './batch';
 
@@ -126,6 +132,9 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
 
   // Fullscreen mode state
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [isApplyingBatch, setIsApplyingBatch] = useState<boolean>(false);
+  const [batchProgress, setBatchProgress] = useState<FontWorkerProgress | null>(null);
+  const batchAbortRef = useRef<AbortController | null>(null);
 
   const wasOpenRef = useRef<boolean>(false);
   const lastSyncedUpmRef = useRef<number>(upm);
@@ -187,6 +196,10 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   useEffect(() => {
     if (!isOpen) {
       wasOpenRef.current = false;
+      batchAbortRef.current?.abort();
+      batchAbortRef.current = null;
+      setIsApplyingBatch(false);
+      setBatchProgress(null);
       return;
     }
     if (!wasOpenRef.current || lastSelectedUnicodeRef.current !== selectedUnicode) {
@@ -205,6 +218,13 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     }
     wasOpenRef.current = true;
   }, [isOpen, selectedUnicode, upm, sizePreset]);
+
+  useEffect(() => {
+    return () => {
+      batchAbortRef.current?.abort();
+      batchAbortRef.current = null;
+    };
+  }, []);
 
   const isTopModal = useIsTopModal();
 
@@ -411,7 +431,118 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
 
   if (!isOpen) return null;
 
+  const commitNormalizedBatch = useCallback(
+    (
+      normalizedByUnicode: Map<number, { contours: PathContour[]; advanceWidth?: number; lsb?: number }>,
+      normalizedByIvsKey: Map<string, { contours: PathContour[]; advanceWidth?: number; lsb?: number }>
+    ) => {
+      const targetUnicodes = Array.from(normalizedByUnicode.keys());
+      const targetIvsKeys = Array.from(normalizedByIvsKey.keys());
+      if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) return;
+
+      if (commitAtomicBatch) {
+        commitAtomicBatch(targetUnicodes, targetIvsKeys.length > 0 ? targetIvsKeys : undefined, {
+          label: 'batch-normalize',
+        });
+      } else if (targetIvsKeys.length > 0) {
+        commitBatchHistory?.(targetUnicodes, targetIvsKeys);
+      } else {
+        commitBatchHistory?.(targetUnicodes);
+      }
+
+      setProject((prev) => {
+        const updatedGlyphs = { ...prev.glyphs };
+        for (const [unicode, normResult] of normalizedByUnicode) {
+          const current = updatedGlyphs[unicode];
+          if (!current || current.locked) continue;
+          updatedGlyphs[unicode] = {
+            ...current,
+            contours: normResult.contours,
+            advanceWidth: normResult.advanceWidth ?? current.advanceWidth,
+            lsb: normResult.lsb ?? current.lsb,
+            ...(current.pixelData ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+            modified: true,
+          };
+        }
+
+        let nextIvsVariants = prev.ivsVariants;
+        if (targetIvsKeys.length > 0 && prev.ivsVariants) {
+          nextIvsVariants = { ...prev.ivsVariants };
+          const now = Date.now();
+          for (const [ivsKey, normResult] of normalizedByIvsKey) {
+            const variant = nextIvsVariants[ivsKey];
+            if (!variant || variant.glyph.locked) {
+              continue;
+            }
+            nextIvsVariants[ivsKey] = {
+              ...variant,
+              glyph: {
+                ...variant.glyph,
+                contours: normResult.contours,
+                advanceWidth: normResult.advanceWidth ?? variant.glyph.advanceWidth,
+                lsb: normResult.lsb ?? variant.glyph.lsb,
+                ...(variant.glyph.pixelData ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+                modified: true,
+              },
+              updatedAt: now,
+            };
+          }
+        }
+
+        return {
+          ...prev,
+          glyphs: updatedGlyphs,
+          ...(nextIvsVariants !== prev.ivsVariants ? { ivsVariants: nextIvsVariants } : {}),
+          updatedAt: Date.now(),
+        };
+      });
+
+      // Record what was just applied per glyph, so a second apply with the
+      // same settings is a no-op for rotation / slant / percentage scaling.
+      setAppliedNormalizeByKey((prev) => {
+        const next = { ...prev };
+        const applied: AppliedNormalizeAmounts = {
+          rotateDeg: safeRotateDeg,
+          slantDeg: safeSlantDeg,
+          scaleFactorX: safeScaleX,
+          scaleFactorY: safeScaleY,
+        };
+        for (const unicode of targetUnicodes) next[`u:${unicode}`] = applied;
+        for (const ivsKey of targetIvsKeys) next[`ivs:${ivsKey}`] = applied;
+        return next;
+      });
+
+      onMetricsChanged?.('palt');
+
+      const totalChanged = targetUnicodes.length + targetIvsKeys.length;
+      const ivsNote = targetIvsKeys.length > 0 ? `（うちIVS ${targetIvsKeys.length}件）` : '';
+      if (lockedTargetCount > 0) {
+        onShowToast?.(
+          `${totalChanged}文字${ivsNote}のサイズ・太さ・品質を一括正規化しました（ロック中の${lockedTargetCount}文字をスキップ）`,
+          'info'
+        );
+      } else {
+        onShowToast?.(`${totalChanged}文字${ivsNote}のサイズ・太さ・品質を一括正規化しました`, 'success');
+      }
+      onClose();
+    },
+    [
+      commitAtomicBatch,
+      commitBatchHistory,
+      setProject,
+      safeRotateDeg,
+      safeSlantDeg,
+      safeScaleX,
+      safeScaleY,
+      onMetricsChanged,
+      lockedTargetCount,
+      onShowToast,
+      onClose,
+    ]
+  );
+
   const handleApplyBatch = () => {
+    if (isApplyingBatch) return;
     if (targetGlyphs.length === 0 && targetIvsEntries.length === 0) {
       onShowToast?.('処理対象の文字がありません。先に文字を作成してください。', 'warning');
       return;
@@ -421,12 +552,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       return;
     }
 
-    // key identifies the glyph the config applies to (`u:<unicode>` for
-    // base glyphs, `ivs:<ivsKey>` for IVS variants) so the amounts
-    // already applied to it are passed as absolute targets.
-    const buildConfig = (unicode?: number, key?: string) => {
-      const applied = key ? appliedNormalizeByKey[key] : undefined;
-      return {
+    const baseConfig = {
       mode: scaleMode,
       targetWidth: safeTargetWidth,
       targetHeight: safeTargetHeight,
@@ -436,10 +562,6 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       offsetY: safeOffsetY,
       rotateDeg: safeRotateDeg,
       slantDeg: safeSlantDeg,
-      appliedRotateDeg: applied?.rotateDeg,
-      appliedSlantDeg: applied?.slantDeg,
-      appliedScaleFactorX: applied?.scaleFactorX,
-      appliedScaleFactorY: applied?.scaleFactorY,
       alignHorizontal: alignH,
       alignVertical: alignV,
       targetCenterX: halfUpm,
@@ -452,8 +574,92 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       normalizeWinding,
       protectSmallKanaOrNarrow,
       proportionalProtect,
-      unicode,
     };
+
+    if (isWebWorkerSupported()) {
+      batchAbortRef.current?.abort();
+      const controller = new AbortController();
+      batchAbortRef.current = controller;
+      setIsApplyingBatch(true);
+      setBatchProgress({ percent: 0, stage: '一括正規化を準備中...' });
+
+      const targetUnicodes = unlockedTargetGlyphs.map((g) => g.unicode);
+      const targetIvsKeys = unlockedTargetIvs.map(([key]) => key);
+      const appliedByKey: Record<string, AppliedNormalizeAmounts> = {};
+      for (const u of targetUnicodes) {
+        if (appliedNormalizeByKey[`u:${u}`]) appliedByKey[`u:${u}`] = appliedNormalizeByKey[`u:${u}`];
+      }
+      for (const k of targetIvsKeys) {
+        if (appliedNormalizeByKey[`ivs:${k}`]) appliedByKey[`ivs:${k}`] = appliedNormalizeByKey[`ivs:${k}`];
+      }
+
+      void runFontWorkerTask(
+        'batchNormalize',
+        {
+          project,
+          targetUnicodes,
+          targetIvsKeys,
+          baseConfig,
+          appliedByKey,
+        },
+        {
+          signal: controller.signal,
+          onProgress: (p) => setBatchProgress(p),
+        }
+      )
+        .then((res) => {
+          const normalizedByUnicode = new Map<
+            number,
+            { contours: PathContour[]; advanceWidth?: number; lsb?: number }
+          >();
+          for (const item of res.normalizedGlyphs) {
+            normalizedByUnicode.set(item.unicode, {
+              contours: item.contours,
+              advanceWidth: item.advanceWidth,
+              lsb: item.lsb,
+            });
+          }
+          const normalizedByIvsKey = new Map<
+            string,
+            { contours: PathContour[]; advanceWidth?: number; lsb?: number }
+          >();
+          for (const item of res.normalizedIvs) {
+            normalizedByIvsKey.set(item.ivsKey, {
+              contours: item.contours,
+              advanceWidth: item.advanceWidth,
+              lsb: item.lsb,
+            });
+          }
+          commitNormalizedBatch(normalizedByUnicode, normalizedByIvsKey);
+        })
+        .catch((err) => {
+          if (err instanceof WorkerCancelledError) {
+            onShowToast?.('一括正規化を中断しました', 'info');
+            return;
+          }
+          console.error('Batch normalize worker error:', err);
+          onShowToast?.('一括正規化中にエラーが発生しました', 'error');
+        })
+        .finally(() => {
+          if (batchAbortRef.current === controller) {
+            batchAbortRef.current = null;
+          }
+          setIsApplyingBatch(false);
+          setBatchProgress(null);
+        });
+      return;
+    }
+
+    const buildConfig = (unicode?: number, key?: string) => {
+      const applied = key ? appliedNormalizeByKey[key] : undefined;
+      return {
+        ...baseConfig,
+        appliedRotateDeg: applied?.rotateDeg,
+        appliedSlantDeg: applied?.slantDeg,
+        appliedScaleFactorX: applied?.scaleFactorX,
+        appliedScaleFactorY: applied?.scaleFactorY,
+        unicode,
+      };
     };
 
     const normalizedByUnicode = new Map<
@@ -497,97 +703,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       });
     }
 
-    const targetUnicodes = Array.from(normalizedByUnicode.keys());
-    const targetIvsKeys = Array.from(normalizedByIvsKey.keys());
-    if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) return;
-
-    if (commitAtomicBatch) {
-      commitAtomicBatch(targetUnicodes, targetIvsKeys.length > 0 ? targetIvsKeys : undefined, {
-        label: 'batch-normalize',
-      });
-    } else if (targetIvsKeys.length > 0) {
-      commitBatchHistory?.(targetUnicodes, targetIvsKeys);
-    } else {
-      commitBatchHistory?.(targetUnicodes);
-    }
-
-    setProject((prev) => {
-      const updatedGlyphs = { ...prev.glyphs };
-      for (const [unicode, normResult] of normalizedByUnicode) {
-        const current = updatedGlyphs[unicode];
-        if (!current || current.locked) continue;
-        updatedGlyphs[unicode] = {
-          ...current,
-          contours: normResult.contours,
-          advanceWidth: normResult.advanceWidth ?? current.advanceWidth,
-          lsb: normResult.lsb ?? current.lsb,
-          ...(current.pixelData ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
-          modified: true,
-        };
-      }
-
-      let nextIvsVariants = prev.ivsVariants;
-      if (targetIvsKeys.length > 0 && prev.ivsVariants) {
-        nextIvsVariants = { ...prev.ivsVariants };
-        const now = Date.now();
-        for (const [ivsKey, normResult] of normalizedByIvsKey) {
-          const variant = nextIvsVariants[ivsKey];
-          if (!variant || variant.glyph.locked) {
-            continue;
-          }
-          nextIvsVariants[ivsKey] = {
-            ...variant,
-            glyph: {
-              ...variant.glyph,
-              contours: normResult.contours,
-              advanceWidth: normResult.advanceWidth ?? variant.glyph.advanceWidth,
-              lsb: normResult.lsb ?? variant.glyph.lsb,
-              ...(variant.glyph.pixelData ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
-              modified: true,
-            },
-            updatedAt: now,
-          };
-        }
-      }
-
-      return {
-        ...prev,
-        glyphs: updatedGlyphs,
-        ...(nextIvsVariants !== prev.ivsVariants ? { ivsVariants: nextIvsVariants } : {}),
-        updatedAt: Date.now(),
-      };
-    });
-
-    // Record what was just applied per glyph, so a second apply with the
-    // same settings is a no-op for rotation / slant / percentage scaling
-    // (normalizeGlyph treats the settings as absolute targets against
-    // these amounts). fitBox sizing and alignment are absolute already.
-    setAppliedNormalizeByKey((prev) => {
-      const next = { ...prev };
-      const applied: AppliedNormalizeAmounts = {
-        rotateDeg: safeRotateDeg,
-        slantDeg: safeSlantDeg,
-        scaleFactorX: safeScaleX,
-        scaleFactorY: safeScaleY,
-      };
-      for (const unicode of targetUnicodes) next[`u:${unicode}`] = applied;
-      for (const ivsKey of targetIvsKeys) next[`ivs:${ivsKey}`] = applied;
-      return next;
-    });
-
-    onMetricsChanged?.('palt');
-
-    const totalChanged = targetUnicodes.length + targetIvsKeys.length;
-    const ivsNote = targetIvsKeys.length > 0 ? `（うちIVS ${targetIvsKeys.length}件）` : '';
-    if (lockedTargetCount > 0) {
-      onShowToast?.(
-        `${totalChanged}文字${ivsNote}のサイズ・太さ・品質を一括正規化しました（ロック中の${lockedTargetCount}文字をスキップ）`,
-        'info'
-      );
-    } else {
-      onShowToast?.(`${totalChanged}文字${ivsNote}のサイズ・太さ・品質を一括正規化しました`, 'success');
-    }
-    onClose();
+    commitNormalizedBatch(normalizedByUnicode, normalizedByIvsKey);
   };
 
   const origSvg = resolvedPreviewOrigContours.length > 0
@@ -617,26 +733,58 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       ariaLabel="サイズ・太さ統一"
       bodyClassName="overscroll-contain"
       footer={
-        <ModalFooter
-          primaryLabel={
-            lockedTargetCount > 0
-              ? `ロック除く ${totalUnlockedCount} 文字に一括適用`
-              : `対象 ${totalUnlockedCount} 文字に一括適用`
-          }
-          primaryIcon={<Sparkles className="w-4 h-4 fill-current shrink-0" />}
-          onPrimary={handleApplyBatch}
-          primaryDisabled={totalUnlockedCount === 0}
-          onCancel={onClose}
-          theme={theme}
-          themeClasses={themeClasses}
-          leftInfo={
-            <span className={`text-[11px] font-mono hidden sm:inline ${themeClasses.textMuted}`}>
-              {lockedTargetCount > 0
-                ? `選択中: ${totalUnlockedCount}文字（ロック中 ${lockedTargetCount}文字除外）`
-                : `選択中: ${totalUnlockedCount}文字`}
-            </span>
-          }
-        />
+        <div className="space-y-2.5 w-full">
+          {isApplyingBatch && batchProgress && (
+            <div
+              className={`p-2.5 rounded-xl border text-xs flex items-center justify-between gap-3 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+              role="status"
+              aria-live="polite"
+            >
+              <div className="flex-1 min-w-0 space-y-1">
+                <div className="flex items-center justify-between font-mono text-[11px] gap-2">
+                  <span className="font-bold truncate">{batchProgress.stage}</span>
+                  <span className="shrink-0 tabular-nums">{batchProgress.percent}%</span>
+                </div>
+                <div className="w-full h-1.5 rounded-sm bg-black/15 dark:bg-white/15 overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-600 transition-[width] duration-150"
+                    style={{ width: `${Math.max(0, Math.min(100, batchProgress.percent))}%` }}
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => batchAbortRef.current?.abort()}
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} text-rose-500`}
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>中断</span>
+              </button>
+            </div>
+          )}
+          <ModalFooter
+            primaryLabel={
+              isApplyingBatch
+                ? `適用中 (${batchProgress?.percent ?? 0}%)...`
+                : lockedTargetCount > 0
+                  ? `ロック除く ${totalUnlockedCount} 文字に一括適用`
+                  : `対象 ${totalUnlockedCount} 文字に一括適用`
+            }
+            primaryIcon={<Sparkles className="w-4 h-4 fill-current shrink-0" />}
+            onPrimary={handleApplyBatch}
+            primaryDisabled={isApplyingBatch || totalUnlockedCount === 0}
+            onCancel={onClose}
+            theme={theme}
+            themeClasses={themeClasses}
+            leftInfo={
+              <span className={`text-[11px] font-mono hidden sm:inline ${themeClasses.textMuted}`}>
+                {lockedTargetCount > 0
+                  ? `選択中: ${totalUnlockedCount}文字（ロック中 ${lockedTargetCount}文字除外）`
+                  : `選択中: ${totalUnlockedCount}文字`}
+              </span>
+            }
+          />
+        </div>
       }
     >
         <div>

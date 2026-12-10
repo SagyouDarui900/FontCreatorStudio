@@ -21,4 +21,6 @@ export interface PixelFontStudioModalProps {
   commitHistory?: (targetUnicode?: number) => void;
   /** Commit project-level config history before pixel font settings change. */
   commitProjectHistory?: () => void;
+  /** Open the unified ExportModal for advanced options, preview, and subsetting. */
+  onOpenExportModal?: () => void;
 }

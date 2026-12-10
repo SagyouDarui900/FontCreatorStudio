@@ -35,6 +35,11 @@ import { ModalAlert } from './modals/ModalAlert';
 import { SliderRow } from './modals/SliderRow';
 import { ModalTabs } from './modals/ModalTabs';
 import { ModalFooter } from './modals/ModalFooter';
+import {
+  WorkerCancelledError,
+  isWebWorkerSupported,
+  runFontWorkerTask,
+} from '../workers/fontWorkerClient';
 
 interface WeightInterpolationModalProps {
   isOpen: boolean;
@@ -163,7 +168,13 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   const [showOriginalOverlay, setShowOriginalOverlay] = useState<boolean>(true);
   const [previewSampleText, setPreviewSampleText] = useState<string>('永青木あいうABC123');
   const [isExportingZip, setIsExportingZip] = useState<boolean>(false);
-  const [zipProgress, setZipProgress] = useState<{ current: number; total: number; label: string } | null>(null);
+  const [zipProgress, setZipProgress] = useState<{
+    current: number;
+    total: number;
+    label: string;
+    percent: number;
+    stage: string;
+  } | null>(null);
   const [zipMergeOverlaps, setZipMergeOverlaps] = useState<boolean>(() => !project.pixelFontSettings?.isPixelFontProject);
   const [zipBalanceSideBearings, setZipBalanceSideBearings] = useState<boolean>(() => !project.pixelFontSettings?.isPixelFontProject);
   const [zipExportFormat, setZipExportFormat] = useState<'otf' | 'ttf'>('otf');
@@ -180,6 +191,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   const [thumbAssignTarget, setThumbAssignTarget] = useState<'A' | 'B'>('B');
   const [includePixelGlyphs, setIncludePixelGlyphs] = useState<boolean>(true);
   const abortZipRef = useRef<boolean>(false);
+  const zipAbortControllerRef = useRef<AbortController | null>(null);
 
   // Fullscreen mode state
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -220,6 +232,8 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     if (!isOpen) {
       wasOpenRef.current = false;
       abortZipRef.current = true;
+      zipAbortControllerRef.current?.abort();
+      zipAbortControllerRef.current = null;
       setPendingNewProject(null);
       return;
     }
@@ -237,6 +251,14 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       wasOpenRef.current = true;
     }
   }, [isOpen, selectedUnicode, isPixelProject]);
+
+  useEffect(() => {
+    return () => {
+      abortZipRef.current = true;
+      zipAbortControllerRef.current?.abort();
+      zipAbortControllerRef.current = null;
+    };
+  }, []);
 
   const isTopModal = useIsTopModal();
 
@@ -721,9 +743,12 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     onClose();
   };
 
-  // Batch Export Entire Weight Family as ZIP (yielding & cancellable)
+  // Batch Export Entire Weight Family as ZIP (Web Worker with main-thread fallback)
   const handleBatchExportWeightFamilyZip = async () => {
     abortZipRef.current = false;
+    zipAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    zipAbortControllerRef.current = controller;
     setIsExportingZip(true);
 
     const exportPresets = [
@@ -733,10 +758,54 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       { name: 'Bold', delta: 70, usWeightClass: 700 },
       { name: 'ExtraBold', delta: 100, usWeightClass: 800 },
     ];
-    setZipProgress({ current: 0, total: exportPresets.length, label: exportPresets[0].name });
+    setZipProgress({
+      current: 0,
+      total: exportPresets.length,
+      label: exportPresets[0].name,
+      percent: 0,
+      stage: '全ウェイトファミリーをコンパイル中...',
+    });
     onShowToast?.('全ウェイトファミリーをコンパイル中...', 'info');
 
     try {
+      if (isWebWorkerSupported()) {
+        const res = await runFontWorkerTask(
+          'weightFamilyZip',
+          {
+            project,
+            presets: exportPresets,
+            zipExportFormat,
+            zipMergeOverlaps,
+            zipBalanceSideBearings,
+            adjustAdvanceWidth,
+            emScale,
+            upm,
+          },
+          {
+            signal: controller.signal,
+            onProgress: (p) => {
+              setZipProgress({
+                current: p.current ?? 0,
+                total: p.total ?? exportPresets.length,
+                label: p.label || exportPresets[0].name,
+                percent: p.percent,
+                stage: p.stage,
+              });
+            },
+          }
+        );
+
+        const zipBlob = new Blob([res.zipBuffer], { type: 'application/zip' });
+        downloadBlob(zipBlob, res.filename);
+        onShowToast?.(
+          res.warnings.length > 0
+            ? `全5ウェイトのフォントファミリー（ZIP）を出力しました（警告 ${res.warnings.length}件）`
+            : `全5ウェイトのフォントファミリー（ZIP）を出力しました！`,
+          res.warnings.length > 0 ? 'warning' : 'success'
+        );
+        return;
+      }
+
       const zip = new JSZip();
       const safeFamilyName = sanitizeFontFilenamePart(project.metadata.familyName, 'MyCustomFont');
       const collectedWarnings = new Set<string>();
@@ -747,7 +816,13 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
           return;
         }
         const p = exportPresets[i];
-        setZipProgress({ current: i, total: exportPresets.length, label: p.name });
+        setZipProgress({
+          current: i,
+          total: exportPresets.length,
+          label: p.name,
+          percent: Math.round((i / exportPresets.length) * 90),
+          stage: `ZIP コンパイル中: ${p.name}`,
+        });
         // Yield to UI thread so progress updates & cancel button stay responsive
         await new Promise((resolve) => setTimeout(resolve, 0));
         if (abortZipRef.current) {
@@ -846,7 +921,13 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
           const safeStyleName = sanitizeFontFilenamePart(p.name, 'Regular');
           zip.file(`${safeFamilyName}-${safeStyleName}.${zipExportFormat}`, result.buffer);
         }
-        setZipProgress({ current: i + 1, total: exportPresets.length, label: p.name });
+        setZipProgress({
+          current: i + 1,
+          total: exportPresets.length,
+          label: p.name,
+          percent: Math.round(((i + 1) / exportPresets.length) * 95),
+          stage: `${p.name} 完了`,
+        });
       }
 
       if (abortZipRef.current) return;
@@ -860,9 +941,16 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
         collectedWarnings.size > 0 ? 'warning' : 'success'
       );
     } catch (error) {
+      if (error instanceof WorkerCancelledError) {
+        onShowToast?.('ウェイトファミリーのZIP出力を中断しました', 'warning');
+        return;
+      }
       console.error('Batch export error:', error);
       onShowToast?.(`ウェイト出力中にエラーが発生しました: ${formatFontCompileError(error)}`, 'error');
     } finally {
+      if (zipAbortControllerRef.current === controller) {
+        zipAbortControllerRef.current = null;
+      }
       setIsExportingZip(false);
       setZipProgress(null);
     }
@@ -1014,16 +1102,16 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       {zipProgress && (
         <div className={`p-2.5 rounded-xl border text-xs flex items-center justify-between gap-3 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
           <div className="flex-1 min-w-0 space-y-1">
-            <div className="flex items-center justify-between font-mono text-[11px]">
-              <span className="font-bold truncate">ZIP コンパイル中: {zipProgress.label}</span>
-              <span>
-                {zipProgress.current}/{zipProgress.total} ({Math.round((zipProgress.current / zipProgress.total) * 100)}%)
+            <div className="flex items-center justify-between font-mono text-[11px] gap-2">
+              <span className="font-bold truncate">{zipProgress.stage || `ZIP コンパイル中: ${zipProgress.label}`}</span>
+              <span className="shrink-0 tabular-nums">
+                {zipProgress.current}/{zipProgress.total} ({zipProgress.percent}%)
               </span>
             </div>
             <div className="w-full h-1.5 rounded-sm bg-black/15 dark:bg-white/15 overflow-hidden">
               <div
-                className="h-full bg-emerald-600"
-                style={{ width: `${Math.round((zipProgress.current / zipProgress.total) * 100)}%` }}
+                className="h-full bg-emerald-600 transition-[width] duration-150"
+                style={{ width: `${Math.max(0, Math.min(100, zipProgress.percent))}%` }}
               />
             </div>
           </div>
@@ -1031,8 +1119,9 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
             type="button"
             onClick={() => {
               abortZipRef.current = true;
+              zipAbortControllerRef.current?.abort();
             }}
-            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} text-rose-500`}
+            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} text-rose-500`}
           >
             <X className="w-3.5 h-3.5" />
             <span>中断</span>

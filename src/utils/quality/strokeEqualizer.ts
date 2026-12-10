@@ -2,7 +2,7 @@ import { FontProject } from '../../types';
 import {
   equalizeContoursStrokeWidth,
   StrokeEqualizationOptions,
-} from '../pathUtils';
+} from '../path/stroke_modules/strokeAnalysis';
 import {
   BatchStrokeEqualizationDetail,
   BatchStrokeEqualizationResult,

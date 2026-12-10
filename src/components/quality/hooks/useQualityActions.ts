@@ -15,6 +15,11 @@ import {
 import { requestConfirm } from '../../modals/ConfirmDialog';
 import { runProjectDiagnostics, DiagnosticScope } from '../../../utils/projectDiagnostics';
 import { QualityState } from './useQualityState';
+import {
+  WorkerCancelledError,
+  isWebWorkerSupported,
+  runFontWorkerTask,
+} from '../../../workers/fontWorkerClient';
 
 interface IntersectionFixTarget {
   char: string;
@@ -134,6 +139,8 @@ export function useQualityActions({
 }: UseQualityActionsProps) {
   const {
     setIsScanning,
+    setScanProgress,
+    setBatchProgress,
     setReport,
     setIsDiagScanning,
     setDiagReport,
@@ -157,6 +164,8 @@ export function useQualityActions({
     isOptimizingExtrema,
     setIsOptimizingExtrema,
     setLastExtremaResult,
+    isBatchFixing,
+    setIsBatchFixing,
   } = state;
 
   const notify = useCallback(
@@ -180,10 +189,13 @@ export function useQualityActions({
 
   const scanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scanGenerationRef = useRef(0);
+  const scanAbortRef = useRef<AbortController | null>(null);
   const diagTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const diagGenerationRef = useRef(0);
+  const diagAbortRef = useRef<AbortController | null>(null);
   const batchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const batchGenerationRef = useRef(0);
+  const batchAbortRef = useRef<AbortController | null>(null);
 
   const clearPendingBatch = useCallback(() => {
     batchGenerationRef.current++;
@@ -191,10 +203,26 @@ export function useQualityActions({
       clearTimeout(batchTimerRef.current);
       batchTimerRef.current = null;
     }
+    batchAbortRef.current?.abort();
+    batchAbortRef.current = null;
     setIsOptimizing(false);
     setIsEqualizing(false);
     setIsOptimizingExtrema(false);
-  }, [setIsOptimizing, setIsEqualizing, setIsOptimizingExtrema]);
+    setIsBatchFixing(false);
+    setBatchProgress(null);
+  }, [setIsOptimizing, setIsEqualizing, setIsOptimizingExtrema, setIsBatchFixing, setBatchProgress]);
+
+  const cancelPendingScan = useCallback(() => {
+    scanGenerationRef.current++;
+    if (scanTimerRef.current) {
+      clearTimeout(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+    scanAbortRef.current?.abort();
+    scanAbortRef.current = null;
+    setIsScanning(false);
+    setScanProgress(null);
+  }, [setIsScanning, setScanProgress]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -212,6 +240,12 @@ export function useQualityActions({
         clearTimeout(batchTimerRef.current);
         batchTimerRef.current = null;
       }
+      scanAbortRef.current?.abort();
+      scanAbortRef.current = null;
+      diagAbortRef.current?.abort();
+      diagAbortRef.current = null;
+      batchAbortRef.current?.abort();
+      batchAbortRef.current = null;
     };
   }, []);
 
@@ -233,19 +267,31 @@ export function useQualityActions({
         clearTimeout(batchTimerRef.current);
         batchTimerRef.current = null;
       }
+      scanAbortRef.current?.abort();
+      scanAbortRef.current = null;
+      diagAbortRef.current?.abort();
+      diagAbortRef.current = null;
+      batchAbortRef.current?.abort();
+      batchAbortRef.current = null;
       setIsScanning(false);
+      setScanProgress(null);
       setIsDiagScanning(false);
       setIsOptimizing(false);
       setIsEqualizing(false);
       setIsOptimizingExtrema(false);
+      setIsBatchFixing(false);
+      setBatchProgress(null);
     }
   }, [
     isOpen,
     setIsScanning,
+    setScanProgress,
     setIsDiagScanning,
     setIsOptimizing,
     setIsEqualizing,
     setIsOptimizingExtrema,
+    setIsBatchFixing,
+    setBatchProgress,
   ]);
 
   const commitBatchGlyphChanges = useCallback(
@@ -285,19 +331,60 @@ export function useQualityActions({
         clearTimeout(scanTimerRef.current);
         scanTimerRef.current = null;
       }
+      scanAbortRef.current?.abort();
+      scanAbortRef.current = null;
       const generation = ++scanGenerationRef.current;
       setIsScanning(true);
+      setScanProgress(isWebWorkerSupported() ? { percent: 0, stage: '品質チェックを準備中...' } : null);
       const proj = targetProject || projectRef.current;
       scanTimerRef.current = setTimeout(() => {
         scanTimerRef.current = null;
         if (!mountedRef.current || !isOpenRef.current) return;
         if (generation !== scanGenerationRef.current) return;
+
+        if (isWebWorkerSupported()) {
+          const controller = new AbortController();
+          scanAbortRef.current = controller;
+          void runFontWorkerTask(
+            'qualityCheck',
+            { project: proj },
+            {
+              signal: controller.signal,
+              onProgress: (p) => {
+                if (mountedRef.current && isOpenRef.current && generation === scanGenerationRef.current) {
+                  setScanProgress(p);
+                }
+              },
+            }
+          )
+            .then((rep) => {
+              if (!mountedRef.current || !isOpenRef.current || generation !== scanGenerationRef.current) {
+                return;
+              }
+              setReport(rep);
+            })
+            .catch((err) => {
+              if (err instanceof WorkerCancelledError) return;
+              console.error('Quality scan worker error:', err);
+            })
+            .finally(() => {
+              if (scanAbortRef.current === controller) {
+                scanAbortRef.current = null;
+              }
+              if (mountedRef.current && generation === scanGenerationRef.current) {
+                setIsScanning(false);
+                setScanProgress(null);
+              }
+            });
+          return;
+        }
+
         const rep = checkFontQuality(proj);
         setReport(rep);
         setIsScanning(false);
       }, 50);
     },
-    [setIsScanning, setReport]
+    [setIsScanning, setScanProgress, setReport]
   );
 
   // Run project diagnostics
@@ -308,6 +395,8 @@ export function useQualityActions({
         clearTimeout(diagTimerRef.current);
         diagTimerRef.current = null;
       }
+      diagAbortRef.current?.abort();
+      diagAbortRef.current = null;
       const generation = ++diagGenerationRef.current;
       setIsDiagScanning(true);
       const targetScope = scope || diagScope;
@@ -316,6 +405,40 @@ export function useQualityActions({
         diagTimerRef.current = null;
         if (!mountedRef.current || !isOpenRef.current) return;
         if (generation !== diagGenerationRef.current) return;
+
+        if (isWebWorkerSupported()) {
+          const controller = new AbortController();
+          diagAbortRef.current = controller;
+          void runFontWorkerTask(
+            'projectDiagnostics',
+            {
+              project: proj,
+              scope: targetScope,
+              includeCompletedInItems: true,
+            },
+            { signal: controller.signal }
+          )
+            .then((rep) => {
+              if (!mountedRef.current || !isOpenRef.current || generation !== diagGenerationRef.current) {
+                return;
+              }
+              setDiagReport(rep);
+            })
+            .catch((err) => {
+              if (err instanceof WorkerCancelledError) return;
+              console.error('Project diagnostics worker error:', err);
+            })
+            .finally(() => {
+              if (diagAbortRef.current === controller) {
+                diagAbortRef.current = null;
+              }
+              if (mountedRef.current && generation === diagGenerationRef.current) {
+                setIsDiagScanning(false);
+              }
+            });
+          return;
+        }
+
         const rep = runProjectDiagnostics(proj, {
           scope: targetScope,
           includeCompletedInItems: true,
@@ -380,6 +503,7 @@ export function useQualityActions({
   // Batch Fix by Type
   const handleBatchFix = useCallback(
     async (type?: QualityIssueType) => {
+      if (isBatchFixing) return;
       const activeReport = reportRef.current;
       if (!activeReport) return;
       const currentProject = projectRef.current;
@@ -398,19 +522,92 @@ export function useQualityActions({
           }
         }
       }
-      const res = batchFixQualityIssues(currentProject, activeReport.issues, type);
-      const skipNote = buildSkipNote(res.lockedSkippedCount, res.pixelSkippedCount);
-      if (res.fixedCount > 0) {
-        commitBatchGlyphChanges(currentProject, res.updatedProject, `quality-batch-fix-${type || 'all'}`);
-        setProject(res.updatedProject);
-        onMetricsChanged?.('palt');
-        notify(`${res.fixedCount} 件の問題を一括修正しました${skipNote}`, 'success');
-        runScan(res.updatedProject);
-      } else {
-        notify(`自動修正可能な対象がありませんでした${skipNote}`, res.lockedSkippedCount > 0 || res.pixelSkippedCount > 0 ? 'warning' : 'info');
+
+      const applyBatchFixResult = (res: ReturnType<typeof batchFixQualityIssues>) => {
+        const skipNote = buildSkipNote(res.lockedSkippedCount, res.pixelSkippedCount);
+        if (res.fixedCount > 0) {
+          commitBatchGlyphChanges(
+            currentProject,
+            res.updatedProject,
+            `quality-batch-fix-${type || 'all'}`
+          );
+          setProject(res.updatedProject);
+          onMetricsChanged?.('palt');
+          notify(`${res.fixedCount} 件の問題を一括修正しました${skipNote}`, 'success');
+          runScan(res.updatedProject);
+        } else {
+          notify(
+            `自動修正可能な対象がありませんでした${skipNote}`,
+            res.lockedSkippedCount > 0 || res.pixelSkippedCount > 0 ? 'warning' : 'info'
+          );
+        }
+      };
+
+      if (isWebWorkerSupported()) {
+        if (batchTimerRef.current) {
+          clearTimeout(batchTimerRef.current);
+          batchTimerRef.current = null;
+        }
+        batchAbortRef.current?.abort();
+        const controller = new AbortController();
+        batchAbortRef.current = controller;
+        const generation = ++batchGenerationRef.current;
+        setIsBatchFixing(true);
+        setBatchProgress({ percent: 0, stage: '品質問題を自動修正中...' });
+
+        try {
+          const res = await runFontWorkerTask(
+            'qualityBatchFix',
+            {
+              project: currentProject,
+              issues: activeReport.issues,
+              type,
+            },
+            {
+              signal: controller.signal,
+              onProgress: (p) => {
+                if (mountedRef.current && generation === batchGenerationRef.current) {
+                  setBatchProgress(p);
+                }
+              },
+            }
+          );
+          if (!mountedRef.current || !isOpenRef.current || generation !== batchGenerationRef.current) {
+            return;
+          }
+          applyBatchFixResult(res);
+        } catch (err) {
+          if (err instanceof WorkerCancelledError) {
+            notify('一括自動修正を中断しました', 'info');
+            return;
+          }
+          console.error('Batch quality fix error:', err);
+          notify('一括自動修正中にエラーが発生しました', 'error');
+        } finally {
+          if (batchAbortRef.current === controller) {
+            batchAbortRef.current = null;
+          }
+          if (mountedRef.current && generation === batchGenerationRef.current) {
+            setIsBatchFixing(false);
+            setBatchProgress(null);
+          }
+        }
+        return;
       }
+
+      const res = batchFixQualityIssues(currentProject, activeReport.issues, type);
+      applyBatchFixResult(res);
     },
-    [commitBatchGlyphChanges, setProject, onMetricsChanged, notify, runScan]
+    [
+      isBatchFixing,
+      setIsBatchFixing,
+      setBatchProgress,
+      commitBatchGlyphChanges,
+      setProject,
+      onMetricsChanged,
+      notify,
+      runScan,
+    ]
   );
 
   // Node Optimization
@@ -420,48 +617,45 @@ export function useQualityActions({
       clearTimeout(batchTimerRef.current);
       batchTimerRef.current = null;
     }
+    batchAbortRef.current?.abort();
+    batchAbortRef.current = null;
     const generation = ++batchGenerationRef.current;
     setIsOptimizing(true);
+    setBatchProgress(isWebWorkerSupported() ? { percent: 0, stage: 'ノード最適化を準備中...' } : null);
 
     batchTimerRef.current = setTimeout(() => {
       batchTimerRef.current = null;
       if (!mountedRef.current || !isOpenRef.current || generation !== batchGenerationRef.current) {
         return;
       }
-      try {
-        const currentProject = projectRef.current;
-        const activeReport = reportRef.current;
-        const activeFiltered = filteredIssuesRef.current;
-        let targetUnicodes: number[] | undefined = undefined;
-        let targetIvsKeys: string[] | undefined = undefined;
-        if (optScope === 'excessive') {
-          const excIssues = (activeReport?.issues || []).filter((i) => i.type === 'excessive_nodes');
-          targetUnicodes = Array.from(new Set(excIssues.filter((i) => !i.ivsKey).map((i) => i.unicode)));
-          targetIvsKeys = Array.from(new Set(excIssues.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
-          if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
-            notify('過剰ノードとして指摘された文字はありません', 'info');
-            return;
-          }
-        } else if (optScope === 'filtered') {
-          targetUnicodes = Array.from(new Set(activeFiltered.filter((i) => !i.ivsKey).map((i) => i.unicode)));
-          targetIvsKeys = Array.from(new Set(activeFiltered.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
-          if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
-            notify('現在表示されている文字がありません', 'info');
-            return;
-          }
+
+      const currentProject = projectRef.current;
+      const activeReport = reportRef.current;
+      const activeFiltered = filteredIssuesRef.current;
+      let targetUnicodes: number[] | undefined = undefined;
+      let targetIvsKeys: string[] | undefined = undefined;
+      if (optScope === 'excessive') {
+        const excIssues = (activeReport?.issues || []).filter((i) => i.type === 'excessive_nodes');
+        targetUnicodes = Array.from(new Set(excIssues.filter((i) => !i.ivsKey).map((i) => i.unicode)));
+        targetIvsKeys = Array.from(new Set(excIssues.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
+        if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
+          notify('過剰ノードとして指摘された文字はありません', 'info');
+          setIsOptimizing(false);
+          setBatchProgress(null);
+          return;
         }
+      } else if (optScope === 'filtered') {
+        targetUnicodes = Array.from(new Set(activeFiltered.filter((i) => !i.ivsKey).map((i) => i.unicode)));
+        targetIvsKeys = Array.from(new Set(activeFiltered.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
+        if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
+          notify('現在表示されている文字がありません', 'info');
+          setIsOptimizing(false);
+          setBatchProgress(null);
+          return;
+        }
+      }
 
-        const res = batchOptimizeProjectNodes(
-          currentProject,
-          targetUnicodes,
-          {
-            level: optLevel,
-            preserveSharpCorners: true,
-            maxBboxDeviation: 1.5,
-          },
-          targetIvsKeys
-        );
-
+      const applyNodeOptResult = (res: ReturnType<typeof batchOptimizeProjectNodes>) => {
         setLastOptimizationResult(res);
         const skipNote = buildSkipNote(res.lockedSkippedCount, res.pixelSkippedCount);
 
@@ -480,18 +674,80 @@ export function useQualityActions({
             'info'
           );
         }
+      };
+
+      const optOptions = {
+        level: optLevel,
+        preserveSharpCorners: true,
+        maxBboxDeviation: 1.5,
+      };
+
+      if (isWebWorkerSupported()) {
+        const controller = new AbortController();
+        batchAbortRef.current = controller;
+        void runFontWorkerTask(
+          'qualityBatchOptimizeNodes',
+          {
+            project: currentProject,
+            targetUnicodes,
+            options: optOptions,
+            targetIvsKeys,
+          },
+          {
+            signal: controller.signal,
+            onProgress: (p) => {
+              if (mountedRef.current && generation === batchGenerationRef.current) {
+                setBatchProgress(p);
+              }
+            },
+          }
+        )
+          .then((res) => {
+            if (!mountedRef.current || !isOpenRef.current || generation !== batchGenerationRef.current) return;
+            applyNodeOptResult(res);
+          })
+          .catch((err) => {
+            if (err instanceof WorkerCancelledError) {
+              notify('ノード最適化処理を中断しました', 'info');
+              return;
+            }
+            console.error('Node optimization error:', err);
+            notify('ノード最適化処理中にエラーが発生しました', 'error');
+          })
+          .finally(() => {
+            if (batchAbortRef.current === controller) {
+              batchAbortRef.current = null;
+            }
+            if (mountedRef.current && generation === batchGenerationRef.current) {
+              setIsOptimizing(false);
+              setBatchProgress(null);
+            }
+          });
+        return;
+      }
+
+      try {
+        const res = batchOptimizeProjectNodes(
+          currentProject,
+          targetUnicodes,
+          optOptions,
+          targetIvsKeys
+        );
+        applyNodeOptResult(res);
       } catch (err) {
         console.error('Node optimization error:', err);
         notify('ノード最適化処理中にエラーが発生しました', 'error');
       } finally {
         if (mountedRef.current && generation === batchGenerationRef.current) {
           setIsOptimizing(false);
+          setBatchProgress(null);
         }
       }
     }, 50);
   }, [
     isOptimizing,
     setIsOptimizing,
+    setBatchProgress,
     optScope,
     optLevel,
     setLastOptimizationResult,
@@ -544,48 +800,45 @@ export function useQualityActions({
       clearTimeout(batchTimerRef.current);
       batchTimerRef.current = null;
     }
+    batchAbortRef.current?.abort();
+    batchAbortRef.current = null;
     const generation = ++batchGenerationRef.current;
     setIsEqualizing(true);
+    setBatchProgress(isWebWorkerSupported() ? { percent: 0, stage: 'ストローク均一化を準備中...' } : null);
 
     batchTimerRef.current = setTimeout(() => {
       batchTimerRef.current = null;
       if (!mountedRef.current || !isOpenRef.current || generation !== batchGenerationRef.current) {
         return;
       }
-      try {
-        const currentProject = projectRef.current;
-        const activeReport = reportRef.current;
-        const activeFiltered = filteredIssuesRef.current;
-        let targetUnicodes: number[] | undefined = undefined;
-        let targetIvsKeys: string[] | undefined = undefined;
-        if (eqScope === 'uneven') {
-          const unevenIssues = (activeReport?.issues || []).filter((i) => i.type === 'uneven_stroke');
-          targetUnicodes = Array.from(new Set(unevenIssues.filter((i) => !i.ivsKey).map((i) => i.unicode)));
-          targetIvsKeys = Array.from(new Set(unevenIssues.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
-          if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
-            notify('線幅の不均一として指摘された文字はありません', 'info');
-            return;
-          }
-        } else if (eqScope === 'filtered') {
-          targetUnicodes = Array.from(new Set(activeFiltered.filter((i) => !i.ivsKey).map((i) => i.unicode)));
-          targetIvsKeys = Array.from(new Set(activeFiltered.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
-          if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
-            notify('現在表示されている文字がありません', 'info');
-            return;
-          }
+
+      const currentProject = projectRef.current;
+      const activeReport = reportRef.current;
+      const activeFiltered = filteredIssuesRef.current;
+      let targetUnicodes: number[] | undefined = undefined;
+      let targetIvsKeys: string[] | undefined = undefined;
+      if (eqScope === 'uneven') {
+        const unevenIssues = (activeReport?.issues || []).filter((i) => i.type === 'uneven_stroke');
+        targetUnicodes = Array.from(new Set(unevenIssues.filter((i) => !i.ivsKey).map((i) => i.unicode)));
+        targetIvsKeys = Array.from(new Set(unevenIssues.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
+        if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
+          notify('線幅の不均一として指摘された文字はありません', 'info');
+          setIsEqualizing(false);
+          setBatchProgress(null);
+          return;
         }
+      } else if (eqScope === 'filtered') {
+        targetUnicodes = Array.from(new Set(activeFiltered.filter((i) => !i.ivsKey).map((i) => i.unicode)));
+        targetIvsKeys = Array.from(new Set(activeFiltered.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
+        if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
+          notify('現在表示されている文字がありません', 'info');
+          setIsEqualizing(false);
+          setBatchProgress(null);
+          return;
+        }
+      }
 
-        const res = batchEqualizeProjectStrokes(
-          currentProject,
-          targetUnicodes,
-          {
-            mode: eqMode,
-            strength: eqStrength,
-            preserveSharpCorners: true,
-          },
-          targetIvsKeys
-        );
-
+      const applyEqResult = (res: ReturnType<typeof batchEqualizeProjectStrokes>) => {
         setLastEqualizationResult(res);
         const skipNote = buildSkipNote(res.lockedSkippedCount, res.pixelSkippedCount);
 
@@ -601,18 +854,80 @@ export function useQualityActions({
         } else {
           notify(`線幅の調整対象は見つかりませんでした（すでに均一です）${skipNote}`, 'info');
         }
+      };
+
+      const eqOptions = {
+        mode: eqMode,
+        strength: eqStrength,
+        preserveSharpCorners: true,
+      };
+
+      if (isWebWorkerSupported()) {
+        const controller = new AbortController();
+        batchAbortRef.current = controller;
+        void runFontWorkerTask(
+          'qualityBatchEqualizeStrokes',
+          {
+            project: currentProject,
+            targetUnicodes,
+            options: eqOptions,
+            targetIvsKeys,
+          },
+          {
+            signal: controller.signal,
+            onProgress: (p) => {
+              if (mountedRef.current && generation === batchGenerationRef.current) {
+                setBatchProgress(p);
+              }
+            },
+          }
+        )
+          .then((res) => {
+            if (!mountedRef.current || !isOpenRef.current || generation !== batchGenerationRef.current) return;
+            applyEqResult(res);
+          })
+          .catch((err) => {
+            if (err instanceof WorkerCancelledError) {
+              notify('ストローク均一化処理を中断しました', 'info');
+              return;
+            }
+            console.error('Stroke equalization error:', err);
+            notify('ストローク均一化処理中にエラーが発生しました', 'error');
+          })
+          .finally(() => {
+            if (batchAbortRef.current === controller) {
+              batchAbortRef.current = null;
+            }
+            if (mountedRef.current && generation === batchGenerationRef.current) {
+              setIsEqualizing(false);
+              setBatchProgress(null);
+            }
+          });
+        return;
+      }
+
+      try {
+        const res = batchEqualizeProjectStrokes(
+          currentProject,
+          targetUnicodes,
+          eqOptions,
+          targetIvsKeys
+        );
+        applyEqResult(res);
       } catch (err) {
         console.error('Stroke equalization error:', err);
         notify('ストローク均一化処理中にエラーが発生しました', 'error');
       } finally {
         if (mountedRef.current && generation === batchGenerationRef.current) {
           setIsEqualizing(false);
+          setBatchProgress(null);
         }
       }
     }, 50);
   }, [
     isEqualizing,
     setIsEqualizing,
+    setBatchProgress,
     eqScope,
     eqMode,
     eqStrength,
@@ -666,49 +981,45 @@ export function useQualityActions({
       clearTimeout(batchTimerRef.current);
       batchTimerRef.current = null;
     }
+    batchAbortRef.current?.abort();
+    batchAbortRef.current = null;
     const generation = ++batchGenerationRef.current;
     setIsOptimizingExtrema(true);
+    setBatchProgress(isWebWorkerSupported() ? { percent: 0, stage: '極点最適化を準備中...' } : null);
 
     batchTimerRef.current = setTimeout(() => {
       batchTimerRef.current = null;
       if (!mountedRef.current || !isOpenRef.current || generation !== batchGenerationRef.current) {
         return;
       }
-      try {
-        const currentProject = projectRef.current;
-        const activeReport = reportRef.current;
-        const activeFiltered = filteredIssuesRef.current;
-        let targetUnicodes: number[] | undefined = undefined;
-        let targetIvsKeys: string[] | undefined = undefined;
-        if (extScope === 'missing') {
-          const missingIssues = (activeReport?.issues || []).filter((i) => i.type === 'missing_extrema');
-          targetUnicodes = Array.from(new Set(missingIssues.filter((i) => !i.ivsKey).map((i) => i.unicode)));
-          targetIvsKeys = Array.from(new Set(missingIssues.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
-          if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
-            notify('極点ノードの不足として指摘された文字はありません', 'info');
-            return;
-          }
-        } else if (extScope === 'filtered') {
-          targetUnicodes = Array.from(new Set(activeFiltered.filter((i) => !i.ivsKey).map((i) => i.unicode)));
-          targetIvsKeys = Array.from(new Set(activeFiltered.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
-          if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
-            notify('現在表示されている文字がありません', 'info');
-            return;
-          }
+
+      const currentProject = projectRef.current;
+      const activeReport = reportRef.current;
+      const activeFiltered = filteredIssuesRef.current;
+      let targetUnicodes: number[] | undefined = undefined;
+      let targetIvsKeys: string[] | undefined = undefined;
+      if (extScope === 'missing') {
+        const missingIssues = (activeReport?.issues || []).filter((i) => i.type === 'missing_extrema');
+        targetUnicodes = Array.from(new Set(missingIssues.filter((i) => !i.ivsKey).map((i) => i.unicode)));
+        targetIvsKeys = Array.from(new Set(missingIssues.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
+        if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
+          notify('極点ノードの不足として指摘された文字はありません', 'info');
+          setIsOptimizingExtrema(false);
+          setBatchProgress(null);
+          return;
         }
+      } else if (extScope === 'filtered') {
+        targetUnicodes = Array.from(new Set(activeFiltered.filter((i) => !i.ivsKey).map((i) => i.unicode)));
+        targetIvsKeys = Array.from(new Set(activeFiltered.filter((i) => i.ivsKey).map((i) => i.ivsKey!)));
+        if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
+          notify('現在表示されている文字がありません', 'info');
+          setIsOptimizingExtrema(false);
+          setBatchProgress(null);
+          return;
+        }
+      }
 
-        const minDist = extSensitivity === 'strict' ? 8 : extSensitivity === 'fine' ? 3 : 5;
-        const res = batchOptimizeProjectExtrema(
-          currentProject,
-          targetUnicodes,
-          {
-            alignHandlesToAxis: extAlignAxis,
-            minDistanceThreshold: minDist,
-            minParameterThreshold: 0.03,
-          },
-          targetIvsKeys
-        );
-
+      const applyExtResult = (res: ReturnType<typeof batchOptimizeProjectExtrema>) => {
         setLastExtremaResult(res);
         const skipNote = buildSkipNote(res.lockedSkippedCount, res.pixelSkippedCount);
 
@@ -727,18 +1038,81 @@ export function useQualityActions({
             'info'
           );
         }
+      };
+
+      const minDist = extSensitivity === 'strict' ? 8 : extSensitivity === 'fine' ? 3 : 5;
+      const extOptions = {
+        alignHandlesToAxis: extAlignAxis,
+        minDistanceThreshold: minDist,
+        minParameterThreshold: 0.03,
+      };
+
+      if (isWebWorkerSupported()) {
+        const controller = new AbortController();
+        batchAbortRef.current = controller;
+        void runFontWorkerTask(
+          'qualityBatchOptimizeExtrema',
+          {
+            project: currentProject,
+            targetUnicodes,
+            options: extOptions,
+            targetIvsKeys,
+          },
+          {
+            signal: controller.signal,
+            onProgress: (p) => {
+              if (mountedRef.current && generation === batchGenerationRef.current) {
+                setBatchProgress(p);
+              }
+            },
+          }
+        )
+          .then((res) => {
+            if (!mountedRef.current || !isOpenRef.current || generation !== batchGenerationRef.current) return;
+            applyExtResult(res);
+          })
+          .catch((err) => {
+            if (err instanceof WorkerCancelledError) {
+              notify('極点最適化処理を中断しました', 'info');
+              return;
+            }
+            console.error('Extrema optimization error:', err);
+            notify('極点最適化処理中にエラーが発生しました', 'error');
+          })
+          .finally(() => {
+            if (batchAbortRef.current === controller) {
+              batchAbortRef.current = null;
+            }
+            if (mountedRef.current && generation === batchGenerationRef.current) {
+              setIsOptimizingExtrema(false);
+              setBatchProgress(null);
+            }
+          });
+        return;
+      }
+
+      try {
+        const res = batchOptimizeProjectExtrema(
+          currentProject,
+          targetUnicodes,
+          extOptions,
+          targetIvsKeys
+        );
+        applyExtResult(res);
       } catch (err) {
         console.error('Extrema optimization error:', err);
         notify('極点最適化処理中にエラーが発生しました', 'error');
       } finally {
         if (mountedRef.current && generation === batchGenerationRef.current) {
           setIsOptimizingExtrema(false);
+          setBatchProgress(null);
         }
       }
     }, 50);
   }, [
     isOptimizingExtrema,
     setIsOptimizingExtrema,
+    setBatchProgress,
     extScope,
     extSensitivity,
     extAlignAxis,
@@ -805,6 +1179,7 @@ export function useQualityActions({
   return {
     notify,
     runScan,
+    cancelPendingScan,
     runDiagnostics,
     handleCancelBatchAction: clearPendingBatch,
     handleFixIssue,

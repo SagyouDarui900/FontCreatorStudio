@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
 import { GlyphDensityHeatmapModal } from '../GlyphDensityHeatmapModal';
 import { ProjectDiagnosticsPanel } from '../ProjectDiagnosticsPanel';
 import {
@@ -63,6 +64,8 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
     searchQuery,
     setSearchQuery,
     isScanning,
+    scanProgress,
+    batchProgress,
     report,
     isOptimizePanelOpen,
     setIsOptimizePanelOpen,
@@ -92,6 +95,7 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
     setExtScope,
     isOptimizingExtrema,
     lastExtremaResult,
+    isBatchFixing,
     heatmapModalUnicode,
     setHeatmapModalUnicode,
     mainView,
@@ -121,6 +125,7 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
   const {
     notify,
     runScan,
+    cancelPendingScan,
     runDiagnostics,
     handleCancelBatchAction,
     handleFixIssue,
@@ -311,6 +316,46 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
           onRescan={() => runScan()}
           onClose={onClose}
         />
+
+        {((isScanning && scanProgress) ||
+          ((isOptimizing || isEqualizing || isOptimizingExtrema || isBatchFixing) &&
+            batchProgress)) && (
+          <div
+            className={`px-3.5 py-2 border-b text-xs flex items-center justify-between gap-3 shrink-0 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+            role="status"
+            aria-live="polite"
+          >
+            <div className="flex-1 min-w-0 space-y-1">
+              <div className="flex items-center justify-between font-mono text-[11px] gap-2">
+                <span className="font-bold truncate">
+                  {batchProgress?.stage || scanProgress?.stage}
+                </span>
+                <span className="shrink-0 tabular-nums">
+                  {batchProgress?.percent ?? scanProgress?.percent ?? 0}%
+                </span>
+              </div>
+              <div className="w-full h-1.5 rounded-sm bg-black/15 dark:bg-white/15 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-600 transition-[width] duration-150"
+                  style={{
+                    width: `${Math.max(
+                      0,
+                      Math.min(100, batchProgress?.percent ?? scanProgress?.percent ?? 0)
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={batchProgress ? handleCancelBatchAction : cancelPendingScan}
+              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} text-rose-500`}
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>中断</span>
+            </button>
+          </div>
+        )}
 
         {/* Stroke Equalization Panel */}
         <StrokeEqualizerPanel

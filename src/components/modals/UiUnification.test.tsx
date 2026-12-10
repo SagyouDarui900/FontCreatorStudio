@@ -218,9 +218,9 @@ describe('ToolsMenuDropdown UI unification (H-1 / H-2 / H-3 / L-01)', () => {
     expect(close.className).toContain('min-w-[40px]');
     expect(close.className).toContain('min-h-[40px]');
     const smallTitle = Array.from(document.body.querySelectorAll('span')).find(
-      (el) => el.textContent === 'フォント読込 (.ttf/.otf/.woff)'
+      (el) => el.textContent === 'フォント読込 (.ttf/.otf/.woff/.woff2)'
     ) as HTMLElement;
-    expect(smallTitle.getAttribute('title')).toBe('フォント読込 (.ttf/.otf/.woff)');
+    expect(smallTitle.getAttribute('title')).toBe('フォント読込 (.ttf/.otf/.woff/.woff2)');
     const grid = smallTitle.closest('button')?.parentElement as HTMLElement;
     expect(grid.className).toContain('grid-cols-1');
     expect(grid.className).toContain('sm:grid-cols-2');

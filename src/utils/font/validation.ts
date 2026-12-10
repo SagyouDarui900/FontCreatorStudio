@@ -425,7 +425,11 @@ export function validateFontProject(project: FontProject): FontValidationResult 
       }
       for (const sub of vw.substitutions || []) {
         if (!sub.enabled) continue;
-        if (!isValidUnicode(sub.sourceUnicode) || !isValidUnicode(sub.vertUnicode)) {
+        const hasValidInternal =
+          typeof sub.vertInternalGlyphId === 'string' &&
+          sub.vertInternalGlyphId.length > 0 &&
+          Boolean(project.internalGlyphs?.[sub.vertInternalGlyphId]);
+        if (!isValidUnicode(sub.sourceUnicode) || (!hasValidInternal && !isValidUnicode(sub.vertUnicode))) {
           errors.push(`縦書き置換ルール（${sub.id}）のUnicode値が無効です（0x1〜0x10FFFFの範囲で指定してください）。`);
         }
       }
@@ -434,7 +438,9 @@ export function validateFontProject(project: FontProject): FontValidationResult 
     for (const lig of project.openTypeFeatures.ligatures || []) {
       if (!lig.enabled) continue;
       const ligLabel = lig.name || lig.inputChars.join('');
-      if (!isValidUnicode(lig.substituteUnicode)) {
+      const hasInternalId = typeof lig.substituteInternalGlyphId === 'string' && lig.substituteInternalGlyphId.length > 0;
+      const hasValidInternal = hasInternalId && Boolean(project.internalGlyphs?.[lig.substituteInternalGlyphId!]);
+      if (!hasInternalId && !isValidUnicode(lig.substituteUnicode)) {
         errors.push(`合字「${ligLabel}」の変換先Unicode値が無効です（0x1〜0x10FFFFの範囲で指定してください）。`);
         continue;
       }
@@ -446,9 +452,11 @@ export function validateFontProject(project: FontProject): FontValidationResult 
         const code = ch.codePointAt(0);
         return code === undefined || !existingUnicodes.has(code);
       });
-      const missingTarget = !existingUnicodes.has(lig.substituteUnicode);
+      const missingTarget = hasInternalId ? !hasValidInternal : !existingUnicodes.has(lig.substituteUnicode);
       if (missingInputs.length > 0 || missingTarget) {
-        const targetCodeStr = `U+${lig.substituteUnicode.toString(16).toUpperCase()}`;
+        const targetCodeStr = hasInternalId
+          ? `内部グリフ(${lig.substituteInternalGlyphId})`
+          : `U+${lig.substituteUnicode.toString(16).toUpperCase()}`;
         warnings.push(
           `合字「${ligLabel}」の対象グリフ（${
             missingTarget ? `${targetCodeStr}未作成` : ''
@@ -1025,6 +1033,29 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
     }
   }
 
+  let sanitizedInternalGlyphs: Record<string, any> | undefined;
+  if (proj.internalGlyphs && typeof proj.internalGlyphs === 'object' && !Array.isArray(proj.internalGlyphs)) {
+    sanitizedInternalGlyphs = {};
+    for (const [internalId, rawInternal] of Object.entries(proj.internalGlyphs)) {
+      if (!internalId || !rawInternal || typeof rawInternal !== 'object' || Array.isArray(rawInternal)) {
+        continue;
+      }
+      const g = rawInternal as Record<string, any>;
+      const advValid = typeof g.advanceWidth === 'number' && Number.isFinite(g.advanceWidth) && g.advanceWidth > 0;
+      const lsbValid = typeof g.lsb === 'number' && Number.isFinite(g.lsb);
+      const validContours = validateContourList(g.contours, removed);
+      sanitizedInternalGlyphs[internalId] = {
+        ...g,
+        unicode: typeof g.unicode === 'number' && Number.isFinite(g.unicode) ? g.unicode : 0,
+        char: typeof g.char === 'string' ? g.char : '',
+        name: typeof g.name === 'string' && g.name ? g.name : internalId,
+        advanceWidth: advValid ? g.advanceWidth : upm,
+        lsb: lsbValid ? g.lsb : Math.round(sanitizedUpm * 0.05),
+        contours: validContours,
+      };
+    }
+  }
+
   const sanitizedTraceSettings = sanitizeStoredTraceSettings(proj.traceSettings);
 
   const project = {
@@ -1032,6 +1063,7 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
     metadata: sanitizedMetadata,
     glyphs: validatedGlyphs,
     ...(sanitizedIvsVariants !== undefined ? { ivsVariants: sanitizedIvsVariants } : {}),
+    ...(sanitizedInternalGlyphs !== undefined ? { internalGlyphs: sanitizedInternalGlyphs } : {}),
     ...(sanitizedKerning !== undefined ? { kerning: sanitizedKerning } : {}),
     // Trace settings: keep the image-free settings, drop any stored image
     // data URLs and sanitize the values.

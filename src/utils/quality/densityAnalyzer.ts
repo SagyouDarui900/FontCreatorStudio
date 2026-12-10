@@ -1,10 +1,7 @@
 import { PathContour, Point, BezierNode } from '../../types';
-import {
-  generateId,
-  simplifyContour,
-  smoothStrokeContour,
-  optimizeContoursRedundantNodes,
-} from '../pathUtils';
+import { generateId } from '../path/id';
+import { simplifyContour, smoothStrokeContour } from '../path/stroke_modules/smoothing';
+import { optimizeContoursRedundantNodes } from '../path/stroke_modules/nodeOptimization';
 import {
   NodeDensityInfo,
   ContourDensityAnalysis,
