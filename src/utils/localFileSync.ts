@@ -149,7 +149,7 @@ export async function writeProjectToLocalFile(
       };
     }
 
-    const jsonStr = JSON.stringify(project, null, 2);
+    const jsonStr = JSON.stringify(project);
     const sizeBytes = new Blob([jsonStr]).size;
     const writable = await handle.createWritable();
     await writable.write(jsonStr);

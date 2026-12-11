@@ -284,6 +284,139 @@ export function buildGvarTableBytes(
   return out;
 }
 
+function buildUpdatedNameTable(
+  existingBytes: Uint8Array | null,
+  additions: Array<{ nameID: number; text: string }>
+): Uint8Array {
+  const records: Array<{ platformID: number; encodingID: number; languageID: number; nameID: number; bytes: Uint8Array }> = [];
+  
+  if (existingBytes && existingBytes.length >= 6) {
+    const view = new DataView(existingBytes.buffer, existingBytes.byteOffset, existingBytes.byteLength);
+    const count = view.getUint16(2, false);
+    const stringOffset = view.getUint16(4, false);
+    
+    let recOffset = 6;
+    for (let i = 0; i < count; i++) {
+      if (recOffset + 12 > existingBytes.length) break;
+      const platformID = view.getUint16(recOffset, false);
+      const encodingID = view.getUint16(recOffset + 2, false);
+      const languageID = view.getUint16(recOffset + 4, false);
+      const nameID = view.getUint16(recOffset + 6, false);
+      const length = view.getUint16(recOffset + 8, false);
+      const offset = view.getUint16(recOffset + 10, false);
+      
+      const absStart = stringOffset + offset;
+      if (absStart + length <= existingBytes.length) {
+        const textBytes = existingBytes.subarray(absStart, absStart + length);
+        records.push({ platformID, encodingID, languageID, nameID, bytes: new Uint8Array(textBytes) });
+      }
+      recOffset += 12;
+    }
+  }
+  
+  for (const add of additions) {
+    const utf16be = new Uint8Array(add.text.length * 2);
+    for (let i = 0; i < add.text.length; i++) {
+      const code = add.text.charCodeAt(i);
+      utf16be[i * 2] = (code >> 8) & 0xff;
+      utf16be[i * 2 + 1] = code & 0xff;
+    }
+    const existingIdx = records.findIndex(r => r.nameID === add.nameID && r.platformID === 3 && r.encodingID === 1);
+    if (existingIdx >= 0) records.splice(existingIdx, 1);
+    records.push({ platformID: 3, encodingID: 1, languageID: 0x0409, nameID: add.nameID, bytes: utf16be });
+    
+    const macAscii = new Uint8Array(add.text.length);
+    for (let i = 0; i < add.text.length; i++) {
+      macAscii[i] = add.text.charCodeAt(i) & 0xff;
+    }
+    const existingMacIdx = records.findIndex(r => r.nameID === add.nameID && r.platformID === 1 && r.encodingID === 0);
+    if (existingMacIdx >= 0) records.splice(existingMacIdx, 1);
+    records.push({ platformID: 1, encodingID: 0, languageID: 0, nameID: add.nameID, bytes: macAscii });
+  }
+  
+  records.sort((a, b) => {
+    if (a.platformID !== b.platformID) return a.platformID - b.platformID;
+    if (a.encodingID !== b.encodingID) return a.encodingID - b.encodingID;
+    if (a.languageID !== b.languageID) return a.languageID - b.languageID;
+    return a.nameID - b.nameID;
+  });
+  
+  const numRecords = records.length;
+  const headerSize = 6;
+  const recordSize = 12;
+  const stringOffset = headerSize + numRecords * recordSize;
+  
+  let totalStringLength = 0;
+  for (const r of records) {
+    totalStringLength += (r.bytes.length + 1) & ~1;
+  }
+  
+  const out = new Uint8Array(stringOffset + totalStringLength);
+  const view = new DataView(out.buffer);
+  
+  view.setUint16(0, 0, false); // format = 0
+  view.setUint16(2, numRecords, false);
+  view.setUint16(4, stringOffset, false);
+  
+  let curRecOffset = 6;
+  let curStrOffset = 0;
+  
+  for (const r of records) {
+    view.setUint16(curRecOffset, r.platformID, false);
+    view.setUint16(curRecOffset + 2, r.encodingID, false);
+    view.setUint16(curRecOffset + 4, r.languageID, false);
+    view.setUint16(curRecOffset + 6, r.nameID, false);
+    view.setUint16(curRecOffset + 8, r.bytes.length, false);
+    view.setUint16(curRecOffset + 10, curStrOffset, false);
+    
+    out.set(r.bytes, stringOffset + curStrOffset);
+    curStrOffset += (r.bytes.length + 1) & ~1;
+    curRecOffset += 12;
+  }
+  
+  return out;
+}
+
+function getGlyphPointCountFromTtfBuffer(buffer: ArrayBuffer, gid: number, numGlyphs: number): number | null {
+  const locaBytes = extractSfntTableBytes(buffer, 'loca');
+  const glyfBytes = extractSfntTableBytes(buffer, 'glyf');
+  const headBytes = extractSfntTableBytes(buffer, 'head');
+  if (!locaBytes || !glyfBytes || !headBytes || headBytes.length < 52) return null;
+  
+  const headView = new DataView(headBytes.buffer, headBytes.byteOffset, headBytes.byteLength);
+  const indexToLocFormat = headView.getUint16(50, false);
+  
+  const locaView = new DataView(locaBytes.buffer, locaBytes.byteOffset, locaBytes.byteLength);
+  let startOffset = 0;
+  let endOffset = 0;
+  
+  if (indexToLocFormat === 0) {
+    if ((gid + 1) * 2 > locaBytes.length) return null;
+    startOffset = locaView.getUint16(gid * 2, false) * 2;
+    endOffset = locaView.getUint16((gid + 1) * 2, false) * 2;
+  } else {
+    if ((gid + 1) * 4 > locaBytes.length) return null;
+    startOffset = locaView.getUint32(gid * 4, false);
+    endOffset = locaView.getUint32((gid + 1) * 4, false);
+  }
+  
+  if (startOffset === endOffset || startOffset >= glyfBytes.length) return 0;
+  
+  const glyfView = new DataView(glyfBytes.buffer, glyfBytes.byteOffset + startOffset, endOffset - startOffset);
+  if (glyfView.byteLength < 10) return null;
+  const numberOfContours = glyfView.getInt16(0, false);
+  if (numberOfContours <= 0) return 0;
+  
+  const endPtsOffset = 10;
+  if (endPtsOffset + numberOfContours * 2 > glyfView.byteLength) return null;
+  let maxEndPoint = 0;
+  for (let c = 0; c < numberOfContours; c++) {
+    const endPt = glyfView.getUint16(endPtsOffset + c * 2, false);
+    if (endPt > maxEndPoint) maxEndPoint = endPt;
+  }
+  return maxEndPoint + 1;
+}
+
 function flattenTrueTypePoints(contours: TrueTypePoint[][]): TrueTypePoint[] {
   const flat: TrueTypePoint[] = [];
   for (const c of contours) {
@@ -382,11 +515,14 @@ export function compileVariableFontPrototype(
     const basePts = flattenTrueTypePoints(baseContours);
     const boldPts = flattenTrueTypePoints(boldContours);
 
+    const encodedPtCount = getGlyphPointCountFromTtfBuffer(baseCompiled.buffer, gid, baseNumGlyphs);
+    const vertexCountMatchesGlyf = encodedPtCount === null || basePts.length === encodedPtCount;
+
     const contoursMatch =
       baseContours.length === boldContours.length &&
       baseContours.every((c, idx) => c.length === boldContours[idx]?.length);
 
-    if (!contoursMatch || basePts.length !== boldPts.length || basePts.length === 0) {
+    if (!contoursMatch || basePts.length !== boldPts.length || basePts.length === 0 || !vertexCountMatchesGlyf) {
       skippedGlyphCount++;
       continue;
     }
@@ -418,18 +554,18 @@ export function compileVariableFontPrototype(
     minValue: minWeight,
     defaultValue: defaultWeight,
     maxValue: maxWeight,
-    axisNameID: 2,
+    axisNameID: 256,
   };
   const fvarBytes = buildFvarTableBytes(
     [wghtAxis],
     [
-      { subfamilyNameID: 2, coordinates: [defaultWeight] },
-      { subfamilyNameID: 2, coordinates: [maxWeight] },
+      { subfamilyNameID: 257, coordinates: [defaultWeight] },
+      { subfamilyNameID: 258, coordinates: [maxWeight] },
     ]
   );
   const statBytes = buildStatTableBytes(wghtAxis, [
-    { value: defaultWeight, nameID: 2, elidable: true },
-    { value: maxWeight, nameID: 2, elidable: false },
+    { value: defaultWeight, nameID: 257, elidable: true },
+    { value: maxWeight, nameID: 258, elidable: false },
   ]);
   const gvarBytes = buildGvarTableBytes(baseNumGlyphs, gvarDeltas);
 
@@ -438,7 +574,15 @@ export function compileVariableFontPrototype(
     throw new Error('バリアブルフォント生成に必要な head テーブルが見つかりません');
   }
 
+  const existingNameBytes = extractSfntTableBytes(baseCompiled.buffer, 'name');
+  const updatedNameBytes = buildUpdatedNameTable(existingNameBytes, [
+    { nameID: 256, text: 'Weight' },
+    { nameID: 257, text: 'Regular' },
+    { nameID: 258, text: 'Bold' },
+  ]);
+
   const vfBuffer = injectSfntTables(baseCompiled.buffer, [
+    { tag: 'name', data: updatedNameBytes },
     { tag: 'STAT', data: statBytes },
     { tag: 'fvar', data: fvarBytes },
     { tag: 'gvar', data: gvarBytes },

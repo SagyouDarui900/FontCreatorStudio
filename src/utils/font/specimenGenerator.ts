@@ -1,5 +1,5 @@
 import { FontProject, GlyphData } from '../../types';
-import { contoursToSvgPath, groupContoursForRendering } from '../path';
+import { contoursToSvgPath, groupContoursForRendering, getContoursBoundingBox } from '../path';
 import { resolveGlyphContoursForTools } from '../glyphCompletion';
 import { sanitizeFontFilenamePart } from './io';
 import { downloadBlob } from '../download';
@@ -103,6 +103,16 @@ export function buildTypeSpecimenHtml(
     .slice(0, 400)
     .map((g) => {
       const contours = resolveGlyphContoursForTools(g, meta, project.pixelFontSettings);
+      const advWidth = typeof g.advanceWidth === 'number' && Number.isFinite(g.advanceWidth) && g.advanceWidth > 0 ? g.advanceWidth : upm;
+      const bbox = contours.length > 0 ? getContoursBoundingBox(contours) : null;
+      const padX = Math.round(upm * 0.1);
+      const padY = Math.round(upm * 0.1);
+      const minX = Math.floor(Math.min(0, bbox ? bbox.minX : 0) - padX);
+      const minY = Math.floor(Math.min(0, descender, bbox ? bbox.minY : 0) - padY);
+      const maxX = Math.ceil(Math.max(upm, advWidth, bbox ? bbox.maxX : upm) + padX);
+      const maxY = Math.ceil(Math.max(upm, ascender, bbox ? bbox.maxY : upm) + padY);
+      const viewBoxStr = `${minX} ${minY} ${maxX - minX} ${maxY - minY}`;
+
       const groups = groupContoursForRendering(contours);
       const paths = groups
         .map((grp) => `<path d="${grp.d}" fill="#0f172a" fill-rule="${grp.fillRule}" />`)
@@ -114,8 +124,8 @@ export function buildTypeSpecimenHtml(
       return `
       <div class="glyph-cell">
         <div class="glyph-svg-wrap">
-          <svg viewBox="0 0 ${upm} ${upm}" xmlns="http://www.w3.org/2000/svg">
-            <line x1="0" y1="${ascender}" x2="${upm}" y2="${ascender}" stroke="#cbd5e1" stroke-width="${Math.max(2, Math.round(upm * 0.008))}" />
+          <svg viewBox="${viewBoxStr}" xmlns="http://www.w3.org/2000/svg">
+            <line x1="${minX}" y1="${ascender}" x2="${maxX}" y2="${ascender}" stroke="#cbd5e1" stroke-width="${Math.max(2, Math.round(upm * 0.008))}" />
             ${fallbackPath}
           </svg>
         </div>
@@ -333,7 +343,10 @@ export function buildTypeSpecimenHtml(
 
 export async function printTypeSpecimenHtml(html: string): Promise<boolean> {
   if (typeof document === 'undefined') return false;
+  document.querySelectorAll('iframe[data-specimen-print="true"]').forEach((el) => el.remove());
+
   const iframe = document.createElement('iframe');
+  iframe.setAttribute('data-specimen-print', 'true');
   iframe.setAttribute('aria-hidden', 'true');
   iframe.style.position = 'fixed';
   iframe.style.right = '0';
@@ -367,7 +380,7 @@ export async function printTypeSpecimenHtml(html: string): Promise<boolean> {
         win.addEventListener?.('afterprint', cleanup, { once: true });
         win.focus?.();
         win.print?.();
-        setTimeout(cleanup, 1500);
+        setTimeout(cleanup, 60000);
         resolve(true);
       } catch {
         cleanup();
