@@ -1,6 +1,6 @@
 {
   "name": "Font Creator Studio",
-  "description": "ブラウザ上で手書き・デザインフォントの作成、パス輪郭の単純化(Simplify)、サイドベアリング自動設定(Auto-Spacing)、連続グリフ移動、JIS水準・学年別漢字分類、OTF出力ができるフォント開発スタジオ。",
+  "description": "ブラウザ上で手書き・デザインフォントの作成、パス輪郭の単純化、クラスカーニング、見本帳PDF・HTML出力、OTF/TTF/WOFF2出力ができる和文フォント開発スタジオ。",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
