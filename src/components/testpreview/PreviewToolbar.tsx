@@ -12,9 +12,16 @@ import {
   Sliders,
   Maximize2,
   Minimize2,
+  Printer,
   X,
 } from 'lucide-react';
 import { FontProject } from '../../types';
+import {
+  buildTypeSpecimenHtml,
+  compileFont,
+  formatFontCompileError,
+  printTypeSpecimenHtml,
+} from '../../utils/font';
 import { TestPreviewState } from './hooks/useTestPreviewState';
 
 interface PreviewToolbarProps {
@@ -22,6 +29,7 @@ interface PreviewToolbarProps {
   state: TestPreviewState;
   onClose: () => void;
   setProject?: React.Dispatch<React.SetStateAction<FontProject>>;
+  onShowToast?: (msg: string, type?: 'success' | 'info' | 'error') => void;
   onOpenMojikumiStudio?: () => void;
 }
 
@@ -30,9 +38,12 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
   state,
   onClose,
   setProject,
+  onShowToast,
   onOpenMojikumiStudio,
 }) => {
   const {
+    testText,
+    writingMode,
     layoutMode,
     setLayoutMode,
     isSidebarOpen,
@@ -48,6 +59,38 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
     isLight,
     handleBatchCenterAll,
   } = state;
+
+  const [isPrintingSpecimen, setIsPrintingSpecimen] = React.useState(false);
+
+  const handlePrintSpecimen = async () => {
+    if (isPrintingSpecimen) return;
+    setIsPrintingSpecimen(true);
+    try {
+      let fontBuffer: ArrayBuffer | undefined;
+      try {
+        const compiled = compileFont(project, { skipBlobUrl: true, format: 'otf' });
+        fontBuffer = compiled.buffer;
+      } catch {
+        fontBuffer = undefined;
+      }
+      const html = buildTypeSpecimenHtml(project, {
+        fontBuffer,
+        fontFormat: 'otf',
+        sampleText: testText,
+        includeVerticalSection: writingMode === 'vertical',
+      });
+      const ok = await printTypeSpecimenHtml(html);
+      if (ok) {
+        onShowToast?.('見本帳の印刷プレビュー（PDF保存可）を開きました', 'info');
+      } else {
+        onShowToast?.('見本帳の印刷を開けませんでした', 'error');
+      }
+    } catch (err) {
+      onShowToast?.(`見本帳印刷エラー: ${formatFontCompileError(err)}`, 'error');
+    } finally {
+      setIsPrintingSpecimen(false);
+    }
+  };
 
   return (
     <>
@@ -88,6 +131,22 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
               <span>全文字中央整列</span>
             </button>
           )}
+
+          {/* Type Specimen Print / PDF */}
+          <button
+            type="button"
+            disabled={isPrintingSpecimen}
+            onClick={handlePrintSpecimen}
+            className={`h-7 px-2 sm:px-2.5 rounded-md text-xs font-semibold border transition-colors flex items-center space-x-1 cursor-pointer disabled:opacity-50 ${
+              isLight
+                ? 'bg-white border-[#d8e6df] text-stone-700 hover:bg-emerald-50'
+                : 'bg-[#1c2920] border-[#25362b] text-emerald-200 hover:bg-[#25362b]'
+            }`}
+            title="現在の試し打ち文章と収録文字一覧をA4見本帳として印刷 / PDF保存します"
+          >
+            <Printer className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span className="hidden xl:inline">見本帳印刷</span>
+          </button>
 
           {/* Link to Mojikumi Studio */}
           {onOpenMojikumiStudio && (

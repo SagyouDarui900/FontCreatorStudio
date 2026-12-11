@@ -8,6 +8,7 @@ import {
   stripInvalidPixelData,
 } from './validation';
 import { FontProject, PathContour } from '../../types';
+import { extractSfntTableBytes } from './cmapTable';
 
 function createMockProject(overrides?: Partial<FontProject>): FontProject {
   return {
@@ -1983,6 +1984,52 @@ describe('font export regression guards', () => {
     const parsed: any = opentype.parse(compiled.buffer);
     expect(parsed.getKerningValue(parsed.charToGlyph('A'), parsed.charToGlyph('V'))).toBe(0);
     expect(parsed.getKerningValue(parsed.charToGlyph('V'), parsed.charToGlyph('A'))).toBe(0);
+  });
+
+  it('writes per-glyph vertAdvanceHeight, vertTopSideBearing, and vertOriginY into vmtx and VORG', () => {
+    const proj = createMockProject({
+      glyphs: {
+        0x3042: {
+          unicode: 0x3042,
+          char: 'あ',
+          name: 'uni3042',
+          advanceWidth: 1000,
+          lsb: 100,
+          vertAdvanceHeight: 840,
+          vertTopSideBearing: 55,
+          vertOriginY: 910,
+          contours: [sampleRect()],
+        },
+      },
+      openTypeFeatures: {
+        enabled: true,
+        verticalWriting: {
+          enabled: true,
+          defaultVertAdvance: 1000,
+          vertOriginY: 880,
+          substitutions: [],
+        },
+      } as any,
+    });
+
+    const compiled = compileFont(proj, { skipBlobUrl: true, scaleFactor: 1.0 });
+    const reparsed: any = opentype.parse(compiled.buffer);
+    const glyphIdx = reparsed.charToGlyphIndex('あ');
+    expect(glyphIdx).toBeGreaterThan(0);
+
+    const vmtx = extractSfntTableBytes(compiled.buffer, 'vmtx');
+    expect(vmtx).not.toBeNull();
+    const vmtxView = new DataView(vmtx!.buffer, vmtx!.byteOffset, vmtx!.byteLength);
+    expect(vmtxView.getUint16(glyphIdx * 4, false)).toBe(840);
+    expect(vmtxView.getInt16(glyphIdx * 4 + 2, false)).toBe(55);
+
+    const vorg = extractSfntTableBytes(compiled.buffer, 'VORG');
+    expect(vorg).not.toBeNull();
+    const vorgView = new DataView(vorg!.buffer, vorg!.byteOffset, vorg!.byteLength);
+    expect(vorgView.getInt16(4, false)).toBe(880); // defaultVertOriginY
+    expect(vorgView.getUint16(6, false)).toBe(1); // 1 per-glyph override
+    expect(vorgView.getUint16(8, false)).toBe(glyphIdx);
+    expect(vorgView.getInt16(10, false)).toBe(910);
   });
 });
 

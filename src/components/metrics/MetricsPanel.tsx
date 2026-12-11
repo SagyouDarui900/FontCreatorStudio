@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { Sliders, X, Layers, Lock, Sparkles, Check, Link2, RefreshCw } from 'lucide-react';
-import { GlyphComponentRef, GlyphData, PathContour, ThemeClasses } from '../../types';
+import { GlyphAnchor, GlyphComponentRef, GlyphData, PathContour, ThemeClasses } from '../../types';
 import { PrecisionInspector } from '../precision/PrecisionInspector';
 import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 import {
@@ -33,6 +33,7 @@ import { AdvanceWidthSection } from './AdvanceWidthSection';
 import { AutoSpaceSection } from './AutoSpaceSection';
 import { SimplifySection } from './SimplifySection';
 import { TransformSection } from './TransformSection';
+import { VerticalMetricsAnchorSection } from './VerticalMetricsAnchorSection';
 
 export interface MetricsPanelProps {
   advanceWidth: number;
@@ -73,6 +74,19 @@ export interface MetricsPanelProps {
   componentRefs?: GlyphComponentRef[];
   dependentComponentCount?: number;
   onPropagateComponentUpdates?: () => void;
+  ascender?: number;
+  defaultVertAdvance?: number;
+  defaultVertOriginY?: number;
+  vertAdvanceHeight?: number;
+  vertTopSideBearing?: number;
+  vertOriginY?: number;
+  anchors?: GlyphAnchor[];
+  onChangeVerticalMetrics?: (patch: {
+    vertAdvanceHeight?: number;
+    vertTopSideBearing?: number;
+    vertOriginY?: number;
+  }) => void;
+  onChangeAnchors?: (anchors: GlyphAnchor[]) => void;
 }
 
 export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
@@ -107,6 +121,15 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
   componentRefs,
   dependentComponentCount = 0,
   onPropagateComponentUpdates,
+  ascender,
+  defaultVertAdvance,
+  defaultVertOriginY,
+  vertAdvanceHeight,
+  vertTopSideBearing,
+  vertOriginY,
+  anchors,
+  onChangeVerticalMetrics,
+  onChangeAnchors,
 }) => {
   const upm = unitsPerEm || 1000;
   const { preferences } = useUserPreferences();
@@ -123,6 +146,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
     simplify: boolean;
     autospace: boolean;
     metrics: boolean;
+    vertical: boolean;
     transform: boolean;
     outline: boolean;
   }>(() => ({
@@ -130,6 +154,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
     simplify: isDetailedUi,
     autospace: isDetailedUi,
     metrics: true,
+    vertical: isDetailedUi,
     transform: isDetailedUi || viewportWidth >= 640,
     outline: isDetailedUi,
   }));
@@ -141,6 +166,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
         simplify: true,
         autospace: true,
         metrics: true,
+        vertical: true,
         transform: true,
         outline: true,
       });
@@ -159,6 +185,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
       simplify: next,
       autospace: next,
       metrics: next,
+      vertical: next,
       transform: next,
       outline: next,
     });
@@ -460,6 +487,33 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
     onShowToast?.('小文字サイズ・位置に変換しました', 'success');
   };
 
+  const handleAlignContoursToAnchor = (anchor: GlyphAnchor) => {
+    if (guardLocked()) return;
+    if (contours.length === 0) return;
+    const targetIds = new Set(
+      selectedContourIds && selectedContourIds.length > 0
+        ? selectedContourIds
+        : [contours[contours.length - 1].id]
+    );
+    const targetContours = contours.filter((c) => targetIds.has(c.id));
+    if (targetContours.length === 0) return;
+    const targetBox = getContoursBoundingBox(targetContours);
+    const dx = Math.round(anchor.x - targetBox.centerX);
+    const dy = Math.round(anchor.y - targetBox.centerY);
+    if (dx === 0 && dy === 0) {
+      onShowToast?.(`すでにアンカー「${anchor.name}」に整列しています`, 'info');
+      return;
+    }
+    onCommitHistory();
+    const nextContours = contours.map((c) =>
+      targetIds.has(c.id)
+        ? transformContours([c], (p) => ({ x: Math.round(p.x + dx), y: Math.round(p.y + dy) }))[0]
+        : c
+    );
+    applyContoursAndSyncLsb(nextContours, { skipHistory: true });
+    onShowToast?.(`輪郭をアンカー「${anchor.name}」(${anchor.x}, ${anchor.y}) へ整列しました`, 'success');
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -699,6 +753,30 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
             themeClasses={themeClasses}
             isGlyphLocked={isGlyphLocked}
           />
+
+          {/* 3.2 Vertical Metrics (vmtx/vhea/VORG) & Anchor Placement */}
+          {(onChangeVerticalMetrics || onChangeAnchors) && (
+            <VerticalMetricsAnchorSection
+              upm={upm}
+              contours={contours}
+              bbox={bbox}
+              ascender={typeof ascender === 'number' && Number.isFinite(ascender) ? ascender : Math.round(upm * 0.8)}
+              defaultVertAdvance={defaultVertAdvance}
+              defaultVertOriginY={defaultVertOriginY}
+              vertAdvanceHeight={vertAdvanceHeight}
+              vertTopSideBearing={vertTopSideBearing}
+              vertOriginY={vertOriginY}
+              anchors={anchors}
+              selectedContourIds={selectedContourIds}
+              isExpanded={expandedSections.vertical}
+              onToggle={() => toggleSection('vertical')}
+              themeClasses={themeClasses}
+              isGlyphLocked={isGlyphLocked}
+              onChangeVerticalMetrics={onChangeVerticalMetrics}
+              onChangeAnchors={onChangeAnchors}
+              onAlignContoursToAnchor={handleAlignContoursToAnchor}
+            />
+          )}
 
           {/* 3.5 Project Style Extraction (太さ・字面率の学習) */}
           {projectGlyphs && (

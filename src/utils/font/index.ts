@@ -7,4 +7,6 @@ export * from './compilerCore';
 export * from './ttfWriter';
 export * from './io';
 export * from './styleProfiler';
+export * from './specimenGenerator';
+export * from './variableFont';
 

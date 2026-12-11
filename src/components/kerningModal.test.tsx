@@ -508,5 +508,76 @@ describe('KerningModal & OpenType Kerning Audit Fixes', () => {
 
     unmount();
   });
+
+  it('Class Kerning tab adds groups, creates class rules, and updates effective kerning', () => {
+    let proj = makeProject({
+      glyphs: {
+        0x4f: makeGlyph(0x4f, 'O', [rectContour('o', 100, 100, 500, 800)], 600, 100),
+        0x51: makeGlyph(0x51, 'Q', [rectContour('q', 100, 100, 500, 800)], 600, 100),
+        0x41: makeGlyph(0x41, 'A', [rectContour('a', 100, 100, 500, 800)], 600, 100),
+        0x56: makeGlyph(0x56, 'V', [rectContour('v', 100, 100, 500, 800)], 600, 100),
+      },
+    });
+    const setProject = vi.fn((updater) => {
+      proj = typeof updater === 'function' ? updater(proj) : updater;
+    });
+    const commitProjectHistory = vi.fn();
+
+    const { container, rerender, unmount } = renderWithRoot(
+      <KerningModal
+        isOpen={true}
+        onClose={vi.fn()}
+        project={proj}
+        setProject={setProject}
+        showToast={vi.fn()}
+        theme="dark"
+        commitProjectHistory={commitProjectHistory}
+      />
+    );
+
+    const groupsTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) =>
+      b.textContent?.includes('クラスカーニング')
+    ) as HTMLButtonElement;
+    expect(groupsTab).toBeDefined();
+    act(() => {
+      groupsTab.click();
+    });
+
+    const loadPresetsBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('定型グループをすべて追加')
+    ) as HTMLButtonElement;
+    expect(loadPresetsBtn).toBeDefined();
+    act(() => {
+      loadPresetsBtn.click();
+    });
+
+    expect((proj.kerningGroups || []).length).toBeGreaterThanOrEqual(4);
+
+    rerender(
+      <KerningModal
+        isOpen={true}
+        onClose={vi.fn()}
+        project={proj}
+        setProject={setProject}
+        showToast={vi.fn()}
+        theme="dark"
+        commitProjectHistory={commitProjectHistory}
+      />
+    );
+
+    const addRuleBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('クラスルールを追加')
+    ) as HTMLButtonElement;
+    expect(addRuleBtn.disabled).toBe(false);
+    act(() => {
+      addRuleBtn.click();
+    });
+
+    expect((proj.kerningClassPairs || []).length).toBe(1);
+    expect(proj.kerningClassPairs![0].amount).toBe(-40);
+    expect(commitProjectHistory).toHaveBeenCalled();
+
+    unmount();
+  });
 });
 

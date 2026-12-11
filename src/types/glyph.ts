@@ -26,6 +26,16 @@ export interface RadicalLinkSource {
   name?: string;
 }
 
+export type GlyphAnchorRole = 'base' | 'mark' | 'dakuten' | 'handakuten' | 'accent';
+
+export interface GlyphAnchor {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  role?: GlyphAnchorRole;
+}
+
 export interface GlyphData {
   unicode: number;
   char: string;
@@ -36,6 +46,10 @@ export interface GlyphData {
   vectorContoursBackup?: PathContour[];
   pixelData?: PixelGlyphData;
   componentRefs?: GlyphComponentRef[];
+  vertAdvanceHeight?: number;
+  vertTopSideBearing?: number;
+  vertOriginY?: number;
+  anchors?: GlyphAnchor[];
   modified?: boolean;
   notes?: string;
   locked?: boolean;

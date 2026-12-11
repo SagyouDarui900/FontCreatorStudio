@@ -198,4 +198,24 @@ describe('ExportModal validation is memoized (L1)', () => {
       h.unmount();
     }
   });
+
+  it('provides Type Specimen PDF print and HTML download buttons', () => {
+    const project = makeProject({
+      [0x3042]: makeGlyph(0x3042, 'あ'),
+    });
+    const h = mount(project, 'あいう', 28);
+    try {
+      expect(h.container.textContent).toContain('フォント見本帳');
+      const printBtn = Array.from(h.container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('見本帳 PDF印刷')
+      );
+      const htmlBtn = Array.from(h.container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('見本帳 HTML')
+      );
+      expect(printBtn).toBeDefined();
+      expect(htmlBtn).toBeDefined();
+    } finally {
+      h.unmount();
+    }
+  });
 });

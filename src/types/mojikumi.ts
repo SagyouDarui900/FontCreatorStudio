@@ -109,6 +109,40 @@ export interface ProportionalMetricsConfig {
   vpalList: VpalGlyphMetric[];
 }
 
+export interface ContextualAltRule {
+  id: string;
+  name: string;
+  /** Target character (e.g. 'あ' or 'a') */
+  targetChar: string;
+  /**
+   * Context trigger:
+   * - 'consecutive_repeat': replace 2nd consecutive identical char (and 3rd if secondAlternate is set)
+   * - 'after_chars': replace when preceded by any char in contextChars
+   * - 'before_chars': replace when followed by any char in contextChars
+   */
+  trigger: 'consecutive_repeat' | 'after_chars' | 'before_chars';
+  /** Context characters for 'after_chars' or 'before_chars' */
+  contextChars?: string[];
+  /** Primary alternate glyph Unicode code point (0 when using alternateInternalGlyphId) */
+  alternateUnicode: number;
+  alternateInternalGlyphId?: string;
+  /** Optional 2nd alternate for 3-in-a-row cyclic handwriting variation */
+  secondAlternateUnicode?: number;
+  secondAlternateInternalGlyphId?: string;
+  enabled: boolean;
+}
+
+export interface StylisticSetRule {
+  id: string;
+  /** OpenType tag such as 'ss01'..'ss20', 'hkna', or 'vkna' */
+  tag: string;
+  name: string;
+  sourceUnicode: number;
+  substituteUnicode: number;
+  substituteInternalGlyphId?: string;
+  enabled: boolean;
+}
+
 export interface OpenTypeFeaturesConfig {
   enabled: boolean;
   verticalWriting: {
@@ -125,6 +159,10 @@ export interface OpenTypeFeaturesConfig {
     amount: number;
     enabled: boolean;
   }[];
+  /** Handwriting contextual alternation rules (`calt`, GSUB Lookup Type 6) */
+  contextualAlternates?: ContextualAltRule[];
+  /** Stylistic sets (`ss01`-`ss20`) and kana alternates (`hkna`/`vkna`) */
+  stylisticSets?: StylisticSetRule[];
   palt?: ProportionalMetricsConfig;
   mojikumi?: MojikumiConfig;
 }

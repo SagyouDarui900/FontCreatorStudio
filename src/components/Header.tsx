@@ -113,6 +113,13 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     handleBackupAndResetProject,
     handleSaveProjectJson,
     handleLoadProjectJson,
+    handleOpenLinkedLocalFile,
+    handleSaveToLocalFile,
+    handleUnlinkLocalFile,
+    linkedLocalFileName,
+    localFileAutoSync,
+    setLocalFileAutoSync,
+    localSyncSupported,
     handleImportTtf,
     handleExportTtf,
     notify,
@@ -435,6 +442,13 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           onTriggerImportTtf={() => fileInputRef.current?.click()}
           onTriggerLoadProjectJson={() => projectInputRef.current?.click()}
           onSaveProjectJson={handleSaveProjectJson}
+          localSyncSupported={localSyncSupported}
+          linkedLocalFileName={linkedLocalFileName}
+          localFileAutoSync={localFileAutoSync}
+          onToggleLocalFileAutoSync={() => setLocalFileAutoSync((prev) => !prev)}
+          onOpenLinkedLocalFile={handleOpenLinkedLocalFile}
+          onSaveToLocalFile={handleSaveToLocalFile}
+          onUnlinkLocalFile={handleUnlinkLocalFile}
           onOpenFontInfoModal={onOpenFontInfoModal}
           onOpenStorageManagerModal={onOpenStorageManagerModal}
           onOpenShortcutsModal={onOpenShortcutsModal}
@@ -474,21 +488,37 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           panelRef={themePanelRef}
         />
 
-        {/* Direct Save Project (.json) */}
+        {/* Direct Save Project (.json or linked local file overwrite) */}
         <button
           type="button"
           id="btn-header-save-json"
           onClick={() => {
             setShowToolsMenu(false);
             setShowThemeMenu(false);
-            handleSaveProjectJson();
+            if (linkedLocalFileName && localSyncSupported) {
+              void handleSaveToLocalFile(false);
+            } else {
+              handleSaveProjectJson();
+            }
           }}
-          className={`h-8 sm:h-7 min-w-[32px] sm:min-w-0 px-1.5 sm:px-2 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1 border shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
-          title="プロジェクトを手動保存 (.json)"
-          aria-label="プロジェクトを手動保存 (.json)"
+          className={`h-8 sm:h-7 min-w-[32px] sm:min-w-0 px-1.5 sm:px-2 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1 border shrink-0 cursor-pointer ${
+            linkedLocalFileName ? themeClasses.accentBadge : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
+          }`}
+          title={
+            linkedLocalFileName
+              ? `ローカル連携ファイルに上書き保存 (${linkedLocalFileName})`
+              : 'プロジェクトを手動保存 (.json)'
+          }
+          aria-label={
+            linkedLocalFileName
+              ? `ローカル連携ファイルに上書き保存 (${linkedLocalFileName})`
+              : 'プロジェクトを手動保存 (.json)'
+          }
         >
           <Save className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
-          <span className="hidden xl:inline leading-none whitespace-nowrap">保存</span>
+          <span className="hidden xl:inline leading-none whitespace-nowrap">
+            {linkedLocalFileName ? '上書き' : '保存'}
+          </span>
         </button>
 
         {/* Export Font Modal Prominent Trigger */}

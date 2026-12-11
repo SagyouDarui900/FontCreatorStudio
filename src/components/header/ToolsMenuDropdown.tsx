@@ -65,6 +65,13 @@ interface ToolsMenuDropdownProps {
   onTriggerImportTtf: () => void;
   onTriggerLoadProjectJson: () => void;
   onSaveProjectJson: () => void;
+  localSyncSupported?: boolean;
+  linkedLocalFileName?: string | null;
+  localFileAutoSync?: boolean;
+  onToggleLocalFileAutoSync?: () => void;
+  onOpenLinkedLocalFile?: () => void;
+  onSaveToLocalFile?: (saveAs?: boolean) => void;
+  onUnlinkLocalFile?: () => void;
   onOpenFontInfoModal: () => void;
   onOpenStorageManagerModal?: () => void;
   onOpenShortcutsModal?: () => void;
@@ -104,6 +111,13 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
   onTriggerImportTtf,
   onTriggerLoadProjectJson,
   onSaveProjectJson,
+  localSyncSupported = false,
+  linkedLocalFileName = null,
+  localFileAutoSync = false,
+  onToggleLocalFileAutoSync,
+  onOpenLinkedLocalFile,
+  onSaveToLocalFile,
+  onUnlinkLocalFile,
   onOpenFontInfoModal,
   onOpenStorageManagerModal,
   onOpenShortcutsModal,
@@ -591,6 +605,74 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   <Save className={`w-3.5 h-3.5 shrink-0 ${themeClasses.textMuted}`} />
                   <span className="text-xs font-medium truncate" title="セーブ保存 (.fontproj.json)">セーブ保存 (.fontproj.json)</span>
                 </button>
+
+                {localSyncSupported && onSaveToLocalFile && (
+                  <div className={`sm:col-span-2 p-2 rounded-xl border space-y-1.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold truncate">
+                        {linkedLocalFileName
+                          ? `ローカル連携中: ${linkedLocalFileName}`
+                          : 'ローカル直接保存（上書き同期）'}
+                      </span>
+                      {linkedLocalFileName && onUnlinkLocalFile && (
+                        <button
+                          type="button"
+                          onClick={onUnlinkLocalFile}
+                          className="text-[10.5px] font-bold text-rose-500 hover:underline shrink-0 cursor-pointer"
+                        >
+                          連携解除
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {onOpenLinkedLocalFile && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void onOpenLinkedLocalFile();
+                            onClose();
+                          }}
+                          className={`px-2 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                        >
+                          連携して開く
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void onSaveToLocalFile(false);
+                          onClose();
+                        }}
+                        className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${themeClasses.accentBadge}`}
+                      >
+                        {linkedLocalFileName ? 'ローカルへ上書き保存' : '保存先を指定して連携'}
+                      </button>
+                      {linkedLocalFileName && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void onSaveToLocalFile(true);
+                            onClose();
+                          }}
+                          className={`px-2 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                        >
+                          別名で保存
+                        </button>
+                      )}
+                      {linkedLocalFileName && onToggleLocalFileAutoSync && (
+                        <label className="flex items-center gap-1 text-[11px] cursor-pointer select-none ml-auto">
+                          <input
+                            type="checkbox"
+                            checked={localFileAutoSync}
+                            onChange={onToggleLocalFileAutoSync}
+                            className="rounded accent-emerald-600 w-3.5 h-3.5"
+                          />
+                          <span>自動同期</span>
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 <button
                   type="button"

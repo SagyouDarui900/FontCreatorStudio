@@ -1,5 +1,5 @@
 import { PathContour } from './geometry';
-import { GlyphData } from './glyph';
+import { GlyphAnchor, GlyphData } from './glyph';
 import { OpenTypeFeaturesConfig, MojikumiConfig } from './mojikumi';
 import { TraceSettings } from './canvas';
 
@@ -83,6 +83,7 @@ export interface CustomPart {
   createdAt: number;
   updatedAt?: number;
   tags?: string[];
+  anchors?: GlyphAnchor[];
 }
 
 export interface CharCategory {
@@ -143,6 +144,23 @@ export function parseIvsVariantKey(ivsKey: string): { baseUnicode: number; selec
   return { baseUnicode, selectorCode };
 }
 
+export interface KerningGroup {
+  id: string;
+  name: string;
+  side: 'left' | 'right';
+  /** Code points of glyphs belonging to this kerning class */
+  glyphUnicodes: number[];
+}
+
+export interface KerningClassPair {
+  id: string;
+  leftGroupId: string;
+  rightGroupId: string;
+  /** Kerning adjustment in font units */
+  amount: number;
+  enabled: boolean;
+}
+
 export interface FontProject {
   id: string;
   name: string;
@@ -153,6 +171,10 @@ export interface FontProject {
   /** Unencoded internal glyphs referenced by GSUB features (e.g. vert alternates, ligatures) */
   internalGlyphs?: Record<string, GlyphData>;
   kerning?: Record<string, number>; // Pair string "char1,char2", "U+XXXX,U+XXXX", "0xXXXX,0xXXXX" or "decimal1,decimal2" -> offset in font units
+  /** Class-based kerning groups (left & right classes for GPOS PairPos format 2) */
+  kerningGroups?: KerningGroup[];
+  /** Class-to-class kerning rules referencing kerningGroups */
+  kerningClassPairs?: KerningClassPair[];
   openTypeFeatures?: OpenTypeFeaturesConfig;
   pixelFontSettings?: PixelFontProjectSettings;
   /** Trace underdrawing settings, without image data (see StoredTraceSettings). */

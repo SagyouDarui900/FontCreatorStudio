@@ -9,6 +9,7 @@ import { ModalShell } from './modals/ModalShell';
 import { ModalTabs, type ModalTabItem } from './modals/ModalTabs';
 import { ModalFooter } from './modals/ModalFooter';
 import {
+  ContextualFeaturesPanel,
   GposKerningPanel,
   LigaturesPanel,
   OpenTypeFeaturesModalProps,
@@ -75,6 +76,12 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
     toggleLigature,
     handleAddCustomLigature,
     handleRemoveLigature,
+    handleAddContextualAlt,
+    toggleContextualAlt,
+    handleRemoveContextualAlt,
+    handleAddStylisticSet,
+    toggleStylisticSet,
+    handleRemoveStylisticSet,
     togglePaltGlobal,
     handleAutoDerivePalt,
     togglePaltItem,
@@ -111,9 +118,12 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
     },
     {
       id: 'liga',
-      label: '合字・リガチャー (`liga`/`dlig`)',
-      shortLabel: '合字',
-      count: config.ligatures.filter((l) => l.enabled).length,
+      label: '合字・揺らぎ・スタイル (`liga`/`calt`/`ss01`)',
+      shortLabel: '合字・揺らぎ',
+      count:
+        config.ligatures.filter((l) => l.enabled).length +
+        (config.contextualAlternates || []).filter((r) => r.enabled).length +
+        (config.stylisticSets || []).filter((r) => r.enabled).length,
     },
     {
       id: 'gpos',
@@ -226,24 +236,39 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
       )}
 
       {activeTab === 'liga' && (
-        <LigaturesPanel
-          ligatures={config.ligatures}
-          existingUnicodes={existingUnicodes}
-          themeClasses={themeClasses}
-          newLigName={newLigName}
-          newLigType={newLigType}
-          newLigInputs={newLigInputs}
-          newLigTargetUnicode={newLigTargetUnicode}
-          suggestedPuaUnicode={suggestedPuaUnicode}
-          onChangeNewLigName={setNewLigName}
-          onChangeNewLigType={setNewLigType}
-          onChangeNewLigInputs={setNewLigInputs}
-          onChangeNewLigTargetUnicode={setNewLigTargetUnicode}
-          onApplySuggestedPua={handleApplySuggestedPua}
-          onAddCustomLigature={handleAddCustomLigature}
-          onToggleLigature={toggleLigature}
-          onRemoveLigature={handleRemoveLigature}
-        />
+        <div className="space-y-4">
+          <LigaturesPanel
+            ligatures={config.ligatures}
+            existingUnicodes={existingUnicodes}
+            themeClasses={themeClasses}
+            newLigName={newLigName}
+            newLigType={newLigType}
+            newLigInputs={newLigInputs}
+            newLigTargetUnicode={newLigTargetUnicode}
+            suggestedPuaUnicode={suggestedPuaUnicode}
+            onChangeNewLigName={setNewLigName}
+            onChangeNewLigType={setNewLigType}
+            onChangeNewLigInputs={setNewLigInputs}
+            onChangeNewLigTargetUnicode={setNewLigTargetUnicode}
+            onApplySuggestedPua={handleApplySuggestedPua}
+            onAddCustomLigature={handleAddCustomLigature}
+            onToggleLigature={toggleLigature}
+            onRemoveLigature={handleRemoveLigature}
+          />
+          <ContextualFeaturesPanel
+            contextualAlternates={config.contextualAlternates || []}
+            stylisticSets={config.stylisticSets || []}
+            existingUnicodes={existingUnicodes}
+            internalGlyphs={project.internalGlyphs}
+            themeClasses={themeClasses}
+            onAddContextualAlt={handleAddContextualAlt}
+            onToggleContextualAlt={toggleContextualAlt}
+            onRemoveContextualAlt={handleRemoveContextualAlt}
+            onAddStylisticSet={handleAddStylisticSet}
+            onToggleStylisticSet={toggleStylisticSet}
+            onRemoveStylisticSet={handleRemoveStylisticSet}
+          />
+        </div>
       )}
 
       {activeTab === 'gpos' && (

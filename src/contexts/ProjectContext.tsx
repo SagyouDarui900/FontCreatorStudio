@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import {
   FontProject,
+  GlyphAnchor,
   GlyphComponentRef,
   GlyphData,
   IvsGlyphVariant,
@@ -39,6 +40,12 @@ export interface ContourUpdateOptions {
   componentRefs?: GlyphComponentRef[];
 }
 
+export interface VerticalMetricsPatch {
+  vertAdvanceHeight?: number;
+  vertTopSideBearing?: number;
+  vertOriginY?: number;
+}
+
 export interface PropagateComponentUpdatesSummary {
   updatedCount: number;
   lockedSkippedCount: number;
@@ -69,6 +76,14 @@ export interface ProjectContextType {
     newContours: PathContour[],
     newLsb: number,
     options?: ContourUpdateOptions
+  ) => void;
+  handleUpdateVerticalMetrics: (
+    patch: VerticalMetricsPatch,
+    options?: { skipHistory?: boolean }
+  ) => void;
+  handleUpdateAnchors: (
+    anchors: GlyphAnchor[],
+    options?: { skipHistory?: boolean }
   ) => void;
   handleToggleLockGlyph: () => void;
   isGlyphLocked: boolean;
@@ -647,6 +662,114 @@ export function ProjectProvider({
     [updateCurrentGlyphField]
   );
 
+  const patchCurrentGlyphWithFields = useCallback(
+    (patchFn: (prevGlyph: GlyphData) => GlyphData, options?: { skipHistory?: boolean }) => {
+      if (checkIsLockedAndNotify()) return;
+      if (!options?.skipHistory) {
+        commitHistory();
+      }
+      if (effectiveActiveIvsKey) {
+        const currentVariant = projectRef.current.ivsVariants?.[effectiveActiveIvsKey];
+        if (!currentVariant) return;
+        const latest =
+          currentGlyphRef.current.name === currentVariant.glyph.name &&
+          currentGlyphRef.current.unicode === currentVariant.baseUnicode
+            ? currentGlyphRef.current
+            : currentVariant.glyph;
+        currentGlyphRef.current = patchFn(latest);
+        setProject((prev) => {
+          const existingVariant = prev.ivsVariants?.[effectiveActiveIvsKey];
+          if (!existingVariant) return prev;
+          return {
+            ...prev,
+            ivsVariants: {
+              ...prev.ivsVariants,
+              [effectiveActiveIvsKey]: {
+                ...existingVariant,
+                glyph: patchFn(existingVariant.glyph),
+                updatedAt: Date.now(),
+              },
+            },
+            updatedAt: Date.now(),
+          };
+        });
+        return;
+      }
+
+      const latest =
+        currentGlyphRef.current.unicode === selectedUnicode
+          ? currentGlyphRef.current
+          : projectRef.current.glyphs[selectedUnicode] || currentGlyphRef.current;
+      currentGlyphRef.current = patchFn(latest);
+      setProject((prev) => {
+        const existing = prev.glyphs[selectedUnicode] || {
+          unicode: selectedUnicode,
+          char: selectedChar,
+          name: `uni${selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
+          advanceWidth: prev.metadata?.unitsPerEm || 1000,
+          lsb: 50,
+          contours: [],
+          modified: false,
+        };
+        return {
+          ...prev,
+          glyphs: {
+            ...prev.glyphs,
+            [selectedUnicode]: patchFn(existing),
+          },
+          updatedAt: Date.now(),
+        };
+      });
+    },
+    [checkIsLockedAndNotify, commitHistory, effectiveActiveIvsKey, projectRef, selectedUnicode, selectedChar, setProject]
+  );
+
+  const handleUpdateVerticalMetrics = useCallback(
+    (patch: VerticalMetricsPatch, options?: { skipHistory?: boolean }) => {
+      patchCurrentGlyphWithFields((prevGlyph) => {
+        const next: GlyphData = { ...prevGlyph, modified: true };
+        if ('vertAdvanceHeight' in patch) {
+          if (typeof patch.vertAdvanceHeight === 'number' && Number.isFinite(patch.vertAdvanceHeight) && patch.vertAdvanceHeight > 0) {
+            next.vertAdvanceHeight = Math.round(patch.vertAdvanceHeight);
+          } else {
+            delete next.vertAdvanceHeight;
+          }
+        }
+        if ('vertTopSideBearing' in patch) {
+          if (typeof patch.vertTopSideBearing === 'number' && Number.isFinite(patch.vertTopSideBearing)) {
+            next.vertTopSideBearing = Math.round(patch.vertTopSideBearing);
+          } else {
+            delete next.vertTopSideBearing;
+          }
+        }
+        if ('vertOriginY' in patch) {
+          if (typeof patch.vertOriginY === 'number' && Number.isFinite(patch.vertOriginY)) {
+            next.vertOriginY = Math.round(patch.vertOriginY);
+          } else {
+            delete next.vertOriginY;
+          }
+        }
+        return next;
+      }, options);
+    },
+    [patchCurrentGlyphWithFields]
+  );
+
+  const handleUpdateAnchors = useCallback(
+    (anchors: GlyphAnchor[], options?: { skipHistory?: boolean }) => {
+      patchCurrentGlyphWithFields((prevGlyph) => {
+        const next: GlyphData = { ...prevGlyph, modified: true };
+        if (anchors.length > 0) {
+          next.anchors = anchors;
+        } else {
+          delete next.anchors;
+        }
+        return next;
+      }, options);
+    },
+    [patchCurrentGlyphWithFields]
+  );
+
   // Low3 remainder: update contours and lsb in a single setProject (and a
   // single history commit) instead of two updateCurrentGlyphField calls.
   // Callers that change both at once (MetricsPanel transforms + lsb sync)
@@ -919,6 +1042,8 @@ export function ProjectProvider({
       handleUpdateAdvanceWidth,
       handleUpdateLsb,
       handleUpdateContoursAndLsb,
+      handleUpdateVerticalMetrics,
+      handleUpdateAnchors,
       handleToggleLockGlyph,
       isGlyphLocked,
       undoStack,
@@ -974,6 +1099,8 @@ export function ProjectProvider({
       handleUpdateAdvanceWidth,
       handleUpdateLsb,
       handleUpdateContoursAndLsb,
+      handleUpdateVerticalMetrics,
+      handleUpdateAnchors,
       handleToggleLockGlyph,
       isGlyphLocked,
       undoStack,

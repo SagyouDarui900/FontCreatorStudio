@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ContextualAltRule,
   FontProject,
   OpenTypeFeatureLigature,
   OpenTypeFeaturesConfig,
+  StylisticSetRule,
 } from '../../types';
 import {
   deriveProjectPaltMetrics,
@@ -121,6 +123,8 @@ export function useOpenTypeFeaturesState({
           project.openTypeFeatures.verticalWriting?.substitutions ?? defaults.verticalWriting.substitutions,
       },
       ligatures: project.openTypeFeatures.ligatures ?? defaults.ligatures,
+      contextualAlternates: project.openTypeFeatures.contextualAlternates ?? [],
+      stylisticSets: project.openTypeFeatures.stylisticSets ?? [],
     };
   }, [project.openTypeFeatures, project.metadata]);
 
@@ -346,6 +350,82 @@ export function useOpenTypeFeaturesState({
     [config, onShowToast, updateFeatures]
   );
 
+  const handleAddContextualAlt = useCallback(
+    (rule: Omit<ContextualAltRule, 'id'>) => {
+      const next: ContextualAltRule = {
+        ...rule,
+        id: `calt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      };
+      updateFeatures({
+        ...config,
+        contextualAlternates: [...(config.contextualAlternates || []), next],
+      });
+      onShowToast(`文脈依存置換 calt「${next.name}」を追加しました`, 'success');
+    },
+    [config, onShowToast, updateFeatures]
+  );
+
+  const toggleContextualAlt = useCallback(
+    (id: string) => {
+      updateFeatures({
+        ...config,
+        contextualAlternates: (config.contextualAlternates || []).map((r) =>
+          r.id === id ? { ...r, enabled: !r.enabled } : r
+        ),
+      });
+    },
+    [config, updateFeatures]
+  );
+
+  const handleRemoveContextualAlt = useCallback(
+    (id: string) => {
+      updateFeatures({
+        ...config,
+        contextualAlternates: (config.contextualAlternates || []).filter((r) => r.id !== id),
+      });
+      onShowToast('calt ルールを削除しました', 'info');
+    },
+    [config, onShowToast, updateFeatures]
+  );
+
+  const handleAddStylisticSet = useCallback(
+    (rule: Omit<StylisticSetRule, 'id'>) => {
+      const next: StylisticSetRule = {
+        ...rule,
+        id: `ss_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      };
+      updateFeatures({
+        ...config,
+        stylisticSets: [...(config.stylisticSets || []), next],
+      });
+      onShowToast(`スタイルセット ${next.tag}「${next.name}」を追加しました`, 'success');
+    },
+    [config, onShowToast, updateFeatures]
+  );
+
+  const toggleStylisticSet = useCallback(
+    (id: string) => {
+      updateFeatures({
+        ...config,
+        stylisticSets: (config.stylisticSets || []).map((r) =>
+          r.id === id ? { ...r, enabled: !r.enabled } : r
+        ),
+      });
+    },
+    [config, updateFeatures]
+  );
+
+  const handleRemoveStylisticSet = useCallback(
+    (id: string) => {
+      updateFeatures({
+        ...config,
+        stylisticSets: (config.stylisticSets || []).filter((r) => r.id !== id),
+      });
+      onShowToast('スタイルセットルールを削除しました', 'info');
+    },
+    [config, onShowToast, updateFeatures]
+  );
+
   const togglePaltGlobal = useCallback(() => {
     const currentPalt = config.palt || {
       enabled: false,
@@ -466,6 +546,12 @@ export function useOpenTypeFeaturesState({
     toggleLigature,
     handleAddCustomLigature,
     handleRemoveLigature,
+    handleAddContextualAlt,
+    toggleContextualAlt,
+    handleRemoveContextualAlt,
+    handleAddStylisticSet,
+    toggleStylisticSet,
+    handleRemoveStylisticSet,
     togglePaltGlobal,
     handleAutoDerivePalt,
     togglePaltItem,

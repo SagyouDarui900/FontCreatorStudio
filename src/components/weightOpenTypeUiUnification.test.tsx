@@ -191,6 +191,112 @@ describe('UI unification: WeightInterpolationModal', () => {
     expect(container.textContent).toContain('補間結果を「あ」に適用');
     unmount();
   });
+
+  it('detects winding/start mismatch in master tab and aligns Master B on click', () => {
+    const gA = makeGlyph(0x3042, 'あ', true);
+    const gB: GlyphData = {
+      ...makeGlyph(0x3044, 'い', true),
+      contours: [
+        {
+          id: 'c-rev',
+          closed: true,
+          nodes: [
+            { id: 'r1', x: 800, y: 800, handleIn: null, handleOut: null, type: 'corner' },
+            { id: 'r2', x: 800, y: 200, handleIn: null, handleOut: null, type: 'corner' },
+            { id: 'r3', x: 200, y: 200, handleIn: null, handleOut: null, type: 'corner' },
+            { id: 'r4', x: 200, y: 800, handleIn: null, handleOut: null, type: 'corner' },
+          ],
+        },
+      ],
+    };
+    let project = makeProject({ 0x3042: gA, 0x3044: gB });
+    const setProject = vi.fn((updater) => {
+      project = typeof updater === 'function' ? updater(project) : updater;
+    });
+    const commitHistory = vi.fn();
+
+    const { container, unmount } = renderModal(
+      <WeightInterpolationModal
+        isOpen={true}
+        onClose={vi.fn()}
+        project={project}
+        setProject={setProject}
+        selectedUnicode={0x3042}
+        theme="dark"
+        onShowToast={vi.fn()}
+        onCommitHistory={commitHistory}
+      />
+    );
+    const masterTabBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('2マスター')
+    );
+    act(() => {
+      masterTabBtn!.click();
+    });
+
+    expect(container.textContent).toContain('輪郭別互換性チェック');
+    expect(container.textContent).toContain('向き逆');
+
+    const alignBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('開始点・向きを自動揃える')
+    ) as HTMLButtonElement;
+    expect(alignBtn).toBeDefined();
+    act(() => {
+      alignBtn.click();
+    });
+
+    expect(commitHistory).toHaveBeenCalledWith(0x3044);
+    expect(project.glyphs[0x3044].contours[0].nodes[0].x).toBe(200);
+    expect(project.glyphs[0x3044].contours[0].nodes[0].y).toBe(200);
+    unmount();
+  });
+
+  it('renders and runs the Variable Font prototype export button in the family tab', () => {
+    const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:vf-test');
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    try {
+      const project = makeProject({
+        0x0041: makeGlyph(0x0041, 'A', true),
+        0x3042: makeGlyph(0x3042, 'あ', true),
+      });
+      const onShowToast = vi.fn();
+      const { container, unmount } = renderModal(
+        <WeightInterpolationModal
+          isOpen={true}
+          onClose={vi.fn()}
+          project={project}
+          setProject={vi.fn()}
+          selectedUnicode={0x3042}
+          theme="dark"
+          onShowToast={onShowToast}
+          onCommitHistory={vi.fn()}
+        />
+      );
+
+      const vfBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('バリアブル試作 (.ttf)')
+      ) as HTMLButtonElement | undefined;
+      expect(vfBtn).toBeDefined();
+
+      act(() => {
+        vfBtn!.click();
+      });
+
+      expect(createUrlSpy).toHaveBeenCalledTimes(1);
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+      expect(onShowToast).toHaveBeenCalledWith(
+        expect.stringContaining('バリアブル試作 (.ttf / wght 400–700)'),
+        expect.any(String)
+      );
+      unmount();
+    } finally {
+      createUrlSpy.mockRestore();
+      revokeSpy.mockRestore();
+      clickSpy.mockRestore();
+    }
+  });
 });
 
 describe('UI unification: OpenTypeFeaturesModal', () => {
@@ -403,6 +509,62 @@ describe('UI unification: OpenType rule-card grids (M-14)', () => {
       yOffset: undefined,
       vertAdvanceHeight: undefined,
     });
+    unmount();
+  });
+
+  it('OpenTypeFeaturesModal allows adding calt contextual alternate and ss01 stylistic set rules', () => {
+    let project = makeProject({
+      0x3042: makeGlyph(0x3042, 'あ', true),
+      0xe100: makeGlyph(0xe100, '', true),
+    });
+    const setProject = vi.fn((updater) => {
+      project = typeof updater === 'function' ? updater(project) : updater;
+    });
+
+    const { container, unmount } = renderModal(
+      <OpenTypeFeaturesModal
+        isOpen={true}
+        onClose={vi.fn()}
+        project={project}
+        setProject={setProject}
+        isLight={false}
+        theme="dark"
+        onShowToast={vi.fn()}
+        commitProjectHistory={vi.fn()}
+      />
+    );
+
+    const ligaTab = Array.from(container.querySelectorAll('[role="tab"]')).find((t) =>
+      t.textContent?.includes('合字')
+    ) as HTMLButtonElement;
+    expect(ligaTab).toBeDefined();
+    act(() => {
+      ligaTab.click();
+    });
+
+    expect(container.textContent).toContain('手書き連続文字の自動揺らぎ');
+    expect(container.textContent).toContain('スタイルセット');
+
+    const caltTarget = container.querySelector('input[aria-label="calt 対象文字"]') as HTMLInputElement;
+    const caltAlt = container.querySelector('input[aria-label="calt 代替グリフ"]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      setter.call(caltTarget, 'あ');
+      caltTarget.dispatchEvent(new Event('input', { bubbles: true }));
+      setter.call(caltAlt, 'U+E100');
+      caltAlt.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const addCaltBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('揺らぎ追加')
+    ) as HTMLButtonElement;
+    act(() => {
+      addCaltBtn.click();
+    });
+
+    expect(project.openTypeFeatures?.contextualAlternates).toHaveLength(1);
+    expect(project.openTypeFeatures?.contextualAlternates?.[0].targetChar).toBe('あ');
+    expect(project.openTypeFeatures?.contextualAlternates?.[0].alternateUnicode).toBe(0xe100);
+
     unmount();
   });
 });

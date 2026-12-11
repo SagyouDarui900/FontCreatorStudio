@@ -452,4 +452,22 @@ describe('TestPreview & Mojikumi verification', () => {
       });
     }
   });
+
+  it('includes a Type Specimen print button in PreviewToolbar', () => {
+    const project = createTypesettingProject();
+    const { container } = renderIntoDom(
+      <TestPreviewModal
+        isOpen={true}
+        onClose={vi.fn()}
+        project={project}
+        setProject={vi.fn()}
+        theme="light"
+        onShowToast={vi.fn()}
+      />
+    );
+    const specimenBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('見本帳印刷')
+    );
+    expect(specimenBtn).toBeDefined();
+  });
 });

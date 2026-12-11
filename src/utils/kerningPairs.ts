@@ -1,12 +1,12 @@
+import { KerningClassPair, KerningGroup } from '../types/font';
 import { parseKerningPairKey } from './font/validation';
 
 /**
  * Kerning pairs shared by the KerningModal, the OpenType features modal
  * and the compiler: project.kerning holds pairs keyed by characters,
  * openTypeFeatures.customKerningPairs holds pairs keyed by code points,
- * and the compiler lets the custom pairs win. Every display in the
- * KerningModal (slider, pair comparison, sample text, pair count) must
- * use the same effective value, so the merge lives here in one place.
+ * and class kerning rules (kerningGroups + kerningClassPairs) provide
+ * group-level fallbacks underneath explicit pairs.
  */
 
 export interface CustomKerningPairLike {
@@ -16,8 +16,126 @@ export interface CustomKerningPairLike {
   enabled: boolean;
 }
 
+export interface KerningGroupPreset {
+  id: string;
+  name: string;
+  side: 'left' | 'right';
+  chars: string[];
+  description: string;
+}
+
+export const KERNING_GROUP_PRESETS: KerningGroupPreset[] = [
+  {
+    id: 'preset_left_round_upper',
+    name: 'L: 欧文丸大文字 (O/Q/C/D/G)',
+    side: 'left',
+    chars: ['O', 'Q', 'C', 'D', 'G'],
+    description: '右辺が丸い欧文大文字グループ',
+  },
+  {
+    id: 'preset_right_round_upper',
+    name: 'R: 欧文丸大文字 (O/Q/C/G)',
+    side: 'right',
+    chars: ['O', 'Q', 'C', 'G'],
+    description: '左辺が丸い欧文大文字グループ',
+  },
+  {
+    id: 'preset_left_diag_avw',
+    name: 'L: 欧文斜線/広天 (V/W/Y/T)',
+    side: 'left',
+    chars: ['V', 'W', 'Y', 'T'],
+    description: '下部がすぼまる欧文大文字グループ',
+  },
+  {
+    id: 'preset_right_diag_avw',
+    name: 'R: 欧文斜線/底広 (A/V/W/Y)',
+    side: 'right',
+    chars: ['A', 'V', 'W', 'Y'],
+    description: '対向文字との詰めに使うグループ',
+  },
+  {
+    id: 'preset_left_round_lower',
+    name: 'L: 欧文丸小文字 (o/c/e/a)',
+    side: 'left',
+    chars: ['o', 'c', 'e', 'a'],
+    description: '小文字の丸形状グループ',
+  },
+  {
+    id: 'preset_right_round_lower',
+    name: 'R: 欧文丸小文字 (o/c/e/d/g/q)',
+    side: 'right',
+    chars: ['o', 'c', 'e', 'd', 'g', 'q'],
+    description: '左辺が丸い小文字グループ',
+  },
+  {
+    id: 'preset_left_kana_a',
+    name: 'L: ひらがな「あ」系 (あ/ぁ/お/ぉ)',
+    side: 'left',
+    chars: ['あ', 'ぁ', 'お', 'ぉ'],
+    description: '右下余白が似通うかなグループ',
+  },
+  {
+    id: 'preset_right_kana_a',
+    name: 'R: ひらがな「あ」系 (あ/ぁ/お/ぉ)',
+    side: 'right',
+    chars: ['あ', 'ぁ', 'お', 'ぉ'],
+    description: '左側余白が似通うかなグループ',
+  },
+  {
+    id: 'preset_left_close_punct',
+    name: 'L: 閉じ括弧・句読点 (」/』/）/、/。)',
+    side: 'left',
+    chars: ['」', '』', '）', '、', '。'],
+    description: '右側が大きく空く和文約物グループ',
+  },
+  {
+    id: 'preset_right_open_punct',
+    name: 'R: 始め括弧 (「/『/（)',
+    side: 'right',
+    chars: ['「', '『', '（'],
+    description: '左側が大きく空く和文約物グループ',
+  },
+];
+
 export function codePairKey(left: number, right: number): string {
   return `${left}:${right}`;
+}
+
+/**
+ * Expand enabled class kerning rules (leftGroup x rightGroup) into a
+ * `leftUnicode:rightUnicode` -> amount map. Later enabled rules override
+ * earlier ones when two class pairs overlap.
+ */
+export function expandClassKerningToCodePairMap(
+  kerningGroups: readonly KerningGroup[] | undefined,
+  kerningClassPairs: readonly KerningClassPair[] | undefined
+): Map<string, number> {
+  const map = new Map<string, number>();
+  if (!kerningGroups || !kerningClassPairs || kerningClassPairs.length === 0) {
+    return map;
+  }
+  const groupById = new Map<string, KerningGroup>();
+  for (const g of kerningGroups) {
+    if (g && g.id) groupById.set(g.id, g);
+  }
+  for (const rule of kerningClassPairs) {
+    if (!rule.enabled || !Number.isFinite(rule.amount) || Math.round(rule.amount) === 0) {
+      continue;
+    }
+    const leftGroup = groupById.get(rule.leftGroupId);
+    const rightGroup = groupById.get(rule.rightGroupId);
+    if (!leftGroup || !rightGroup) continue;
+    if (leftGroup.side !== 'left' || rightGroup.side !== 'right') continue;
+    const roundedAmount = Math.round(rule.amount);
+    for (const leftU of leftGroup.glyphUnicodes) {
+      if (!Number.isInteger(leftU) || leftU <= 0) continue;
+      for (const rightU of rightGroup.glyphUnicodes) {
+        if (!Number.isInteger(rightU) || rightU <= 0) continue;
+        map.set(codePairKey(leftU, rightU), roundedAmount);
+      }
+    }
+  }
+  return map;
 }
 
 /**
@@ -38,17 +156,23 @@ export function kerningRecordToCodePairMap(
 }
 
 /**
- * Effective kerning by code pair: project.kerning first, then enabled
- * OpenType customKerningPairs overwrite it (the same order as
- * compilerCore). Custom pairs are ignored when the OpenType features
- * themselves are disabled.
+ * Effective kerning by code pair:
+ * 1. Class kerning rules (lowest precedence fallback)
+ * 2. project.kerning explicit pairs (override class kerning)
+ * 3. Enabled OpenType customKerningPairs (highest precedence when enabled)
  */
 export function buildEffectiveKerningByCodePair(
   kerning: Record<string, number> | undefined,
   customKerningPairs: readonly CustomKerningPairLike[] | undefined,
-  openTypeEnabled: boolean
+  openTypeEnabled: boolean,
+  kerningGroups?: readonly KerningGroup[],
+  kerningClassPairs?: readonly KerningClassPair[]
 ): Map<string, number> {
-  const map = kerningRecordToCodePairMap(kerning);
+  const map = expandClassKerningToCodePairMap(kerningGroups, kerningClassPairs);
+  const explicitMap = kerningRecordToCodePairMap(kerning);
+  for (const [cpKey, val] of explicitMap.entries()) {
+    map.set(cpKey, val);
+  }
   if (openTypeEnabled) {
     for (const pair of customKerningPairs || []) {
       if (!pair.enabled || !Number.isFinite(pair.amount)) continue;
@@ -59,11 +183,10 @@ export function buildEffectiveKerningByCodePair(
 }
 
 /**
- * Number of distinct active kerning pairs, counting project.kerning and
+ * Number of distinct active explicit kerning pairs, counting project.kerning and
  * enabled customKerningPairs once per code pair. A project.kerning key
  * that does not parse to two code points is counted once under a raw:
- * key, so it is never silently merged with a real pair. This is the
- * count the OpenType features modal and the KerningModal footer show.
+ * key, so it is never silently merged with a real pair.
  */
 export function countDistinctKerningPairs(
   kerning: Record<string, number> | undefined,
@@ -87,6 +210,27 @@ export function countDistinctKerningPairs(
     }
   }
   return seenPairs.size;
+}
+
+/**
+ * Count how many enabled class kerning rules exist and how many concrete glyph pairs
+ * they expand to across existing glyphs.
+ */
+export function countActiveClassKerningRules(
+  kerningGroups: readonly KerningGroup[] | undefined,
+  kerningClassPairs: readonly KerningClassPair[] | undefined
+): { activeRules: number; expandedPairs: number } {
+  const expanded = expandClassKerningToCodePairMap(kerningGroups, kerningClassPairs);
+  const groupIds = new Set((kerningGroups || []).map((g) => g.id));
+  const activeRules = (kerningClassPairs || []).filter(
+    (r) =>
+      r.enabled &&
+      Number.isFinite(r.amount) &&
+      Math.round(r.amount) !== 0 &&
+      groupIds.has(r.leftGroupId) &&
+      groupIds.has(r.rightGroupId)
+  ).length;
+  return { activeRules, expandedPairs: expanded.size };
 }
 
 /**

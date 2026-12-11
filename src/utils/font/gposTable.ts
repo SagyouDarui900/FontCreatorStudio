@@ -51,6 +51,13 @@ export interface GposKernPair {
   value: number;
 }
 
+/** One GPOS `kern` class-pair adjustment (PairPos format 2), in font units. */
+export interface GposClassKernRule {
+  leftGlyphs: number[];
+  rightGlyphs: number[];
+  value: number;
+}
+
 /** One glyph's vertical metrics, in font units. */
 export interface VmtxEntry {
   glyphIndex: number;
@@ -155,11 +162,142 @@ class ByteWriter {
   }
 }
 
-function buildPairPosLookup(
+function writeClassDefFormat2(
+  writer: ByteWriter,
+  glyphClassMap: Map<number, number>
+): void {
+  const sorted = Array.from(glyphClassMap.entries())
+    .filter(([gid, cls]) => gid >= 0 && gid <= 0xffff && cls > 0)
+    .sort((a, b) => a[0] - b[0]);
+
+  const ranges: { start: number; end: number; cls: number }[] = [];
+  for (const [gid, cls] of sorted) {
+    const last = ranges[ranges.length - 1];
+    if (last && last.cls === cls && gid === last.end + 1) {
+      last.end = gid;
+    } else {
+      ranges.push({ start: gid, end: gid, cls });
+    }
+  }
+
+  writer.u16(2); // classFormat = 2
+  writer.u16(ranges.length);
+  for (const r of ranges) {
+    writer.u16(r.start);
+    writer.u16(r.end);
+    writer.u16(r.cls);
+  }
+}
+
+interface PreparedClassKernTable {
+  coveredLeftGlyphs: number[];
+  classDef1: Map<number, number>;
+  classDef2: Map<number, number>;
+  class1Count: number;
+  class2Count: number;
+  matrix: number[][];
+}
+
+function prepareClassKernTable(rules: GposClassKernRule[]): PreparedClassKernTable | null {
+  const validRules = rules
+    .map((rule) => ({
+      leftGlyphs: Array.from(
+        new Set(rule.leftGlyphs.map((g) => Math.round(g)).filter((g) => g > 0 && g <= 0xffff))
+      ),
+      rightGlyphs: Array.from(
+        new Set(rule.rightGlyphs.map((g) => Math.round(g)).filter((g) => g > 0 && g <= 0xffff))
+      ),
+      value: clampInt16(rule.value),
+    }))
+    .filter((r) => r.leftGlyphs.length > 0 && r.rightGlyphs.length > 0 && r.value !== 0);
+
+  if (validRules.length === 0) return null;
+
+  const leftRuleMembership = new Map<number, number[]>();
+  const rightRuleMembership = new Map<number, number[]>();
+
+  validRules.forEach((rule, idx) => {
+    for (const lg of rule.leftGlyphs) {
+      const list = leftRuleMembership.get(lg) ?? [];
+      list.push(idx);
+      leftRuleMembership.set(lg, list);
+    }
+    for (const rg of rule.rightGlyphs) {
+      const list = rightRuleMembership.get(rg) ?? [];
+      list.push(idx);
+      rightRuleMembership.set(rg, list);
+    }
+  });
+
+  // Partition glyphs by exact rule-membership signature so overlapping groups
+  // split cleanly into distinct OpenType classes without losing any pair value.
+  const leftSigToClass = new Map<string, number>();
+  const leftClassRuleIndices: number[][] = [[]]; // class 0 = unused
+  const classDef1 = new Map<number, number>();
+  for (const [lg, ruleIndices] of leftRuleMembership.entries()) {
+    const sig = ruleIndices.join(',');
+    let cls = leftSigToClass.get(sig);
+    if (cls === undefined) {
+      cls = leftClassRuleIndices.length;
+      leftSigToClass.set(sig, cls);
+      leftClassRuleIndices.push(ruleIndices);
+    }
+    classDef1.set(lg, cls);
+  }
+
+  const rightSigToClass = new Map<string, number>();
+  const rightClassRuleIndices: number[][] = [[]]; // class 0 = unused
+  const classDef2 = new Map<number, number>();
+  for (const [rg, ruleIndices] of rightRuleMembership.entries()) {
+    const sig = ruleIndices.join(',');
+    let cls = rightSigToClass.get(sig);
+    if (cls === undefined) {
+      cls = rightClassRuleIndices.length;
+      rightSigToClass.set(sig, cls);
+      rightClassRuleIndices.push(ruleIndices);
+    }
+    classDef2.set(rg, cls);
+  }
+
+  const class1Count = leftClassRuleIndices.length;
+  const class2Count = rightClassRuleIndices.length;
+  const matrix: number[][] = Array.from({ length: class1Count }, () =>
+    new Array<number>(class2Count).fill(0)
+  );
+
+  let hasNonZero = false;
+  for (let c1 = 1; c1 < class1Count; c1++) {
+    const rSet1 = new Set(leftClassRuleIndices[c1]);
+    for (let c2 = 1; c2 < class2Count; c2++) {
+      let matchedValue = 0;
+      for (const rIdx of rightClassRuleIndices[c2]) {
+        if (rSet1.has(rIdx)) {
+          // Higher index (later rule) wins if rules overlap
+          matchedValue = validRules[rIdx].value;
+        }
+      }
+      matrix[c1][c2] = matchedValue;
+      if (matchedValue !== 0) hasNonZero = true;
+    }
+  }
+
+  if (!hasNonZero) return null;
+
+  const coveredLeftGlyphs = Array.from(classDef1.keys()).sort((a, b) => a - b);
+  return {
+    coveredLeftGlyphs,
+    classDef1,
+    classDef2,
+    class1Count,
+    class2Count,
+    matrix,
+  };
+}
+
+function buildPairPosFormat1Subtable(
   writer: ByteWriter,
   pairs: GposKernPair[]
 ): void {
-  // Group by left glyph, in ascending glyph-index order.
   const byLeft = new Map<number, GposKernPair[]>();
   for (const pair of pairs) {
     const list = byLeft.get(pair.leftGlyph) ?? [];
@@ -171,19 +309,8 @@ function buildPairPosLookup(
     list.sort((a, b) => a.rightGlyph - b.rightGlyph);
   }
 
-  // Lookup table (offsets below are relative to this lookup's start).
-  const lookupStart = writer.length;
-  writer.u16(2); // lookupType: PairPos
-  writer.u16(0); // lookupFlag
-  writer.u16(1); // subtableCount
-  const subtableOffsetSlot = writer.length;
-  writer.u16(0); // subtable offset (patched below)
-
-  // PairPos format 1 subtable. valueFormat1 is xAdvance only and
-  // valueFormat2 is empty, so each pair record is one int16.
   const subtableStart = writer.length;
-  writer.patchU16(subtableOffsetSlot, subtableStart - lookupStart);
-  writer.u16(1); // posFormat
+  writer.u16(1); // posFormat = 1
   const coverageOffsetSlot = writer.length;
   writer.u16(0); // coverage offset (patched below)
   writer.u16(0x0004); // valueFormat1: xAdvance only
@@ -214,6 +341,80 @@ function buildPairPosLookup(
       writer.u16(pair.rightGlyph);
       writer.i16(pair.value);
     }
+  }
+}
+
+function buildPairPosFormat2Subtable(
+  writer: ByteWriter,
+  table: PreparedClassKernTable
+): void {
+  const subtableStart = writer.length;
+  writer.u16(2); // posFormat = 2
+  const coverageOffsetSlot = writer.length;
+  writer.u16(0);
+  writer.u16(0x0004); // valueFormat1: xAdvance only
+  writer.u16(0x0000); // valueFormat2: none
+  const classDef1OffsetSlot = writer.length;
+  writer.u16(0);
+  const classDef2OffsetSlot = writer.length;
+  writer.u16(0);
+  writer.u16(table.class1Count);
+  writer.u16(table.class2Count);
+
+  for (let c1 = 0; c1 < table.class1Count; c1++) {
+    for (let c2 = 0; c2 < table.class2Count; c2++) {
+      writer.i16(table.matrix[c1][c2]);
+    }
+  }
+
+  // Coverage format 1: covered left glyphs in ascending order
+  const coverageStart = writer.length;
+  writer.patchU16(coverageOffsetSlot, coverageStart - subtableStart);
+  writer.u16(1);
+  writer.u16(table.coveredLeftGlyphs.length);
+  for (const left of table.coveredLeftGlyphs) {
+    writer.u16(left);
+  }
+
+  const classDef1Start = writer.length;
+  writer.patchU16(classDef1OffsetSlot, classDef1Start - subtableStart);
+  writeClassDefFormat2(writer, table.classDef1);
+
+  const classDef2Start = writer.length;
+  writer.patchU16(classDef2OffsetSlot, classDef2Start - subtableStart);
+  writeClassDefFormat2(writer, table.classDef2);
+}
+
+function buildPairPosLookup(
+  writer: ByteWriter,
+  pairs: GposKernPair[],
+  classTable: PreparedClassKernTable | null
+): void {
+  const hasExplicit = pairs.length > 0;
+  const hasClasses = classTable !== null;
+  const subtableCount = (hasExplicit ? 1 : 0) + (hasClasses ? 1 : 0);
+
+  // Lookup table (offsets below are relative to this lookup's start).
+  const lookupStart = writer.length;
+  writer.u16(2); // lookupType: PairPos
+  writer.u16(0); // lookupFlag
+  writer.u16(subtableCount);
+  const subtableOffsetSlots: number[] = [];
+  for (let i = 0; i < subtableCount; i++) {
+    subtableOffsetSlots.push(writer.length);
+    writer.u16(0); // subtable offset (patched below)
+  }
+
+  let slotIdx = 0;
+  if (hasExplicit) {
+    const subStart = writer.length;
+    writer.patchU16(subtableOffsetSlots[slotIdx++], subStart - lookupStart);
+    buildPairPosFormat1Subtable(writer, pairs);
+  }
+  if (hasClasses && classTable) {
+    const subStart = writer.length;
+    writer.patchU16(subtableOffsetSlots[slotIdx++], subStart - lookupStart);
+    buildPairPosFormat2Subtable(writer, classTable);
   }
 }
 
@@ -306,7 +507,8 @@ export function buildGposTableBytes(
   entries: GposSinglePosEntry[],
   glyphUnicodes: Map<number, number>,
   kernPairs: GposKernPair[] = [],
-  vpalEntries: GposVpalEntry[] = []
+  vpalEntries: GposVpalEntry[] = [],
+  classKernRules: GposClassKernRule[] = []
 ): Uint8Array | null {
   const deduped = new Map<number, number>();
   for (const entry of entries) {
@@ -337,6 +539,8 @@ export function buildGposTableBytes(
     (a, b) => a.leftGlyph - b.leftGlyph || a.rightGlyph - b.rightGlyph
   );
 
+  const preparedClassKern = prepareClassKernTable(classKernRules);
+
   const dedupedVpal = new Map<number, GposVpalEntry>();
   for (const entry of vpalEntries) {
     const glyphIndex = Math.round(entry.glyphIndex);
@@ -349,7 +553,9 @@ export function buildGposTableBytes(
     (a, b) => a.glyphIndex - b.glyphIndex
   );
 
-  if (sorted.length === 0 && sortedKern.length === 0 && sortedVpal.length === 0) return null;
+  if (sorted.length === 0 && sortedKern.length === 0 && !preparedClassKern && sortedVpal.length === 0) {
+    return null;
+  }
 
   // Kana glyphs live in `pkna` only, not in `palt`: writing the same
   // xAdvance into both lookups would tighten kana twice wherever both
@@ -369,10 +575,16 @@ export function buildGposTableBytes(
     kind: 'single' | 'pair' | 'vpal';
     singleEntries?: GposSinglePosEntry[];
     kernPairs?: GposKernPair[];
+    classKernTable?: PreparedClassKernTable | null;
     vpalEntries?: GposVpalEntry[];
   }[] = [];
-  if (sortedKern.length > 0) {
-    lookups.push({ tag: 'kern', kind: 'pair', kernPairs: sortedKern });
+  if (sortedKern.length > 0 || preparedClassKern) {
+    lookups.push({
+      tag: 'kern',
+      kind: 'pair',
+      kernPairs: sortedKern,
+      classKernTable: preparedClassKern,
+    });
   }
   if (paltEntries.length > 0) {
     lookups.push({ tag: 'palt', kind: 'single', singleEntries: paltEntries });
@@ -454,7 +666,7 @@ export function buildGposTableBytes(
     const lookupStart = writer.length;
     writer.patchU16(lookupOffsetSlots[i], lookupStart - lookupListStart);
     if (lookups[i].kind === 'pair') {
-      buildPairPosLookup(writer, lookups[i].kernPairs!);
+      buildPairPosLookup(writer, lookups[i].kernPairs!, lookups[i].classKernTable ?? null);
     } else if (lookups[i].kind === 'vpal') {
       buildVpalSinglePosLookup(writer, lookups[i].vpalEntries!);
     } else {

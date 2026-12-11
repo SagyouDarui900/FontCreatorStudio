@@ -303,4 +303,86 @@ describe('useProjectFileIO backup-and-reset', () => {
     expect(h.currentProj.metadata.familyName).toBe('クリーンフォント');
     h.unmount();
   });
+
+  it('links a local file on open, commits link on applyPendingProjectLoad, writes directly, and unlinks cleanly', async () => {
+    const project = makeProject();
+    const h = renderHook(project);
+
+    const writeMock = vi.fn().mockResolvedValue(undefined);
+    const closeMock = vi.fn().mockResolvedValue(undefined);
+    const mockHandle = {
+      name: 'SyncedFont.fontproj.json',
+      queryPermission: vi.fn().mockResolvedValue('granted'),
+      requestPermission: vi.fn().mockResolvedValue('granted'),
+      getFile: vi.fn().mockResolvedValue({
+        text: vi.fn().mockResolvedValue(
+          JSON.stringify({
+            ...makeProject(),
+            id: 'proj-synced',
+            name: 'SyncedFont',
+            metadata: { ...makeProject().metadata, familyName: 'SyncedFont' },
+          })
+        ),
+      }),
+      createWritable: vi.fn().mockResolvedValue({
+        write: writeMock,
+        close: closeMock,
+      }),
+    };
+
+    vi.stubGlobal('showOpenFilePicker', vi.fn().mockResolvedValue([mockHandle]));
+    vi.stubGlobal('showSaveFilePicker', vi.fn().mockResolvedValue(mockHandle));
+
+    let opened = false;
+    await act(async () => {
+      opened = await h.api.handleOpenLinkedLocalFile();
+    });
+    expect(opened).toBe(true);
+    expect(h.api.linkedLocalFileName).toBeNull(); // not linked until user confirms pending load
+
+    // Cancel discards pending link
+    act(() => {
+      h.api.cancelPendingProjectLoad();
+    });
+    expect(h.api.linkedLocalFileName).toBeNull();
+
+    // Open again and apply load
+    await act(async () => {
+      opened = await h.api.handleOpenLinkedLocalFile();
+    });
+    expect(opened).toBe(true);
+    act(() => {
+      h.api.applyPendingProjectLoad(false);
+    });
+    expect(h.api.linkedLocalFileName).toBe('SyncedFont.fontproj.json');
+    expect(h.currentProj.id).toBe('proj-synced');
+
+    // Direct local save overwrites linked handle without calling showSaveFilePicker
+    let saved = false;
+    await act(async () => {
+      saved = await h.api.handleSaveToLocalFile(false);
+    });
+    expect(saved).toBe(true);
+    expect(mockHandle.createWritable).toHaveBeenCalledTimes(1);
+    expect(writeMock).toHaveBeenCalledTimes(1);
+    expect(closeMock).toHaveBeenCalledTimes(1);
+
+    // Unlink clears handle
+    act(() => {
+      h.api.handleUnlinkLocalFile();
+    });
+    expect(h.api.linkedLocalFileName).toBeNull();
+
+    // Fallback when showSaveFilePicker is unavailable delegates to exportProjectJsonFile
+    vi.stubGlobal('showSaveFilePicker', undefined);
+    await act(async () => {
+      saved = await h.api.handleSaveToLocalFile(false);
+    });
+    expect(saved).toBe(true);
+    expect(mockedExportProjectJsonFile).toHaveBeenCalled();
+
+    vi.unstubAllGlobals();
+    h.unmount();
+  });
 });
+

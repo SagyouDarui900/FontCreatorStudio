@@ -3,6 +3,7 @@ export * from './openTypePresets';
 export * from './useOpenTypeFeaturesState';
 export * from './VertFeaturesPanel';
 export * from './LigaturesPanel';
+export * from './ContextualFeaturesPanel';
 export * from './GposKerningPanel';
 export * from './PaltMetricsPanel';
 export * from './OpenTypePreviewPanel';

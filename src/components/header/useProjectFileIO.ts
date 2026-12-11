@@ -19,6 +19,14 @@ import {
 import type { FontImportReport } from '../../utils/font/io';
 import type { PendingFontImportSummary } from './ImportFontConfirmModal';
 import type { PendingProjectLoadSummary } from './LoadProjectConfirmModal';
+import {
+  isFileSystemAccessSupported,
+  isLocalOpenPickerSupported,
+  LocalFileSyncHandle,
+  pickLocalProjectOpenFile,
+  pickLocalProjectSaveFile,
+  writeProjectToLocalFile,
+} from '../../utils/localFileSync';
 
 interface UseProjectFileIOProps {
   project: FontProject;
@@ -90,6 +98,18 @@ export function useProjectFileIO({
     removedNotice: string | null;
   } | null>(null);
 
+  const localFileHandleRef = useRef<LocalFileSyncHandle | null>(null);
+  const pendingLinkedHandleRef = useRef<LocalFileSyncHandle | null>(null);
+  const latestProjectRef = useRef<FontProject>(project);
+  latestProjectRef.current = project;
+  const lastSyncedUpdatedAtRef = useRef<number | null>(null);
+
+  const [linkedLocalFileName, setLinkedLocalFileName] = useState<string | null>(null);
+  const [localFileAutoSync, setLocalFileAutoSync] = useState<boolean>(false);
+  const [lastLocalSyncedAt, setLastLocalSyncedAt] = useState<number | null>(null);
+  const [isLocalSyncing, setIsLocalSyncing] = useState<boolean>(false);
+  const localSyncSupported = isFileSystemAccessSupported();
+
   const notify = (text: string, type: 'success' | 'info' | 'warning' | 'error' = 'info') => {
     if (onShowToast) {
       onShowToast(text, type);
@@ -121,6 +141,12 @@ export function useProjectFileIO({
     const finalName = customName && customName.trim() ? customName.trim() : '新規手書きフォント';
     newProj.name = finalName;
     newProj.metadata.familyName = finalName;
+    localFileHandleRef.current = null;
+    pendingLinkedHandleRef.current = null;
+    lastSyncedUpdatedAtRef.current = null;
+    setLinkedLocalFileName(null);
+    setLocalFileAutoSync(false);
+    setLastLocalSyncedAt(null);
     setProject(newProj);
     onProjectReplaced?.();
     setIsConfirmingNewState(false);
@@ -202,6 +228,20 @@ export function useProjectFileIO({
       ? preservePreRestoreSnapshot(pendingProjectLoadData.rawJson)
       : false;
 
+    if (pendingLinkedHandleRef.current) {
+      localFileHandleRef.current = pendingLinkedHandleRef.current;
+      setLinkedLocalFileName(pendingLinkedHandleRef.current.name);
+      lastSyncedUpdatedAtRef.current = pendingProjectLoadData.project.updatedAt ?? Date.now();
+      setLastLocalSyncedAt(Date.now());
+      pendingLinkedHandleRef.current = null;
+    } else {
+      localFileHandleRef.current = null;
+      lastSyncedUpdatedAtRef.current = null;
+      setLinkedLocalFileName(null);
+      setLocalFileAutoSync(false);
+      setLastLocalSyncedAt(null);
+    }
+
     setProject(pendingProjectLoadData.project);
     onProjectReplaced?.();
     notify(
@@ -219,7 +259,50 @@ export function useProjectFileIO({
   };
 
   const cancelPendingProjectLoad = () => {
+    pendingLinkedHandleRef.current = null;
     setPendingProjectLoadData(null);
+  };
+
+  const queueParsedProjectJson = (
+    rawText: string,
+    fileName: string,
+    linkedHandle: LocalFileSyncHandle | null = null
+  ): boolean => {
+    try {
+      const json = JSON.parse(rawText);
+      const { project: validated, removed, warnings, removedGlyphLabels } = normalizeValidatedProject(
+        validateStoredFontProjectWithReport(json)
+      );
+      if (validated) {
+        pendingLinkedHandleRef.current = linkedHandle;
+        const removedNotice = formatRemovedDataNotice(removed, warnings, removedGlyphLabels);
+        setPendingProjectLoadData({
+          project: validated,
+          rawJson: json,
+          removed: Boolean(removed),
+          removedNotice,
+          summary: {
+            fileName,
+            loadedName: validated.metadata?.familyName || validated.name || fileName,
+            loadedGlyphCount: Object.keys(validated.glyphs || {}).length,
+            loadedIvsCount: Object.keys(validated.ivsVariants || {}).length,
+            loadedKerningCount: Object.keys(validated.kerning || {}).length,
+            loadedUpm: validated.metadata?.unitsPerEm || 1000,
+            currentName: project.metadata?.familyName || project.name || '現在のプロジェクト',
+            currentGlyphCount: Object.keys(project.glyphs || {}).length,
+            currentIvsCount: Object.keys(project.ivsVariants || {}).length,
+            hasExistingData: hasNonEmptyProjectData(project),
+            removedNotice,
+          },
+        });
+        return true;
+      }
+      notify('無効なセーブデータファイルです。データが破損しているため読み込みませんでした', 'error');
+      return false;
+    } catch {
+      notify('セーブデータファイルの読み込みに失敗しました', 'error');
+      return false;
+    }
   };
 
   const handleLoadProjectJson = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -227,38 +310,7 @@ export function useProjectFileIO({
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (event) => {
-      try {
-        const json = JSON.parse(event.target?.result as string);
-        const { project: validated, removed, warnings, removedGlyphLabels } = normalizeValidatedProject(
-          validateStoredFontProjectWithReport(json)
-        );
-        if (validated) {
-          const removedNotice = formatRemovedDataNotice(removed, warnings, removedGlyphLabels);
-          setPendingProjectLoadData({
-            project: validated,
-            rawJson: json,
-            removed: Boolean(removed),
-            removedNotice,
-            summary: {
-              fileName: file.name,
-              loadedName: validated.metadata?.familyName || validated.name || file.name,
-              loadedGlyphCount: Object.keys(validated.glyphs || {}).length,
-              loadedIvsCount: Object.keys(validated.ivsVariants || {}).length,
-              loadedKerningCount: Object.keys(validated.kerning || {}).length,
-              loadedUpm: validated.metadata?.unitsPerEm || 1000,
-              currentName: project.metadata?.familyName || project.name || '現在のプロジェクト',
-              currentGlyphCount: Object.keys(project.glyphs || {}).length,
-              currentIvsCount: Object.keys(project.ivsVariants || {}).length,
-              hasExistingData: hasNonEmptyProjectData(project),
-              removedNotice,
-            },
-          });
-        } else {
-          notify('無効なセーブデータファイルです。データが破損しているため読み込みませんでした', 'error');
-        }
-      } catch (err) {
-        notify('セーブデータファイルの読み込みに失敗しました', 'error');
-      }
+      queueParsedProjectJson(event.target?.result as string, file.name, null);
     };
     // Report read failures instead of silently doing nothing (1-8).
     reader.onerror = () => {
@@ -270,6 +322,89 @@ export function useProjectFileIO({
     reader.readAsText(file);
     e.target.value = '';
   };
+
+  const handleOpenLinkedLocalFile = async (): Promise<boolean> => {
+    if (!isLocalOpenPickerSupported()) {
+      projectInputRef.current?.click();
+      return false;
+    }
+    try {
+      const res = await pickLocalProjectOpenFile();
+      if ('cancelled' in res && res.cancelled) {
+        return false;
+      }
+      return queueParsedProjectJson(res.rawText, res.name, res.handle);
+    } catch (err) {
+      console.error('Failed to open linked local file:', err);
+      notify('ローカルファイルの連携読み込みに失敗しました', 'error');
+      return false;
+    }
+  };
+
+  const handleSaveToLocalFile = async (saveAs: boolean = false): Promise<boolean> => {
+    if (!isFileSystemAccessSupported()) {
+      return handleSaveProjectJson();
+    }
+    setIsLocalSyncing(true);
+    try {
+      let handle = saveAs ? null : localFileHandleRef.current;
+      if (!handle) {
+        const picked = await pickLocalProjectSaveFile(project);
+        if ('cancelled' in picked && picked.cancelled) {
+          return false;
+        }
+        handle = picked.handle;
+        localFileHandleRef.current = handle;
+        setLinkedLocalFileName(picked.name);
+      }
+
+      const writeRes = await writeProjectToLocalFile(handle, project);
+      if (writeRes.ok) {
+        lastSyncedUpdatedAtRef.current = project.updatedAt ?? Date.now();
+        setLastLocalSyncedAt(Date.now());
+        notify(`ローカルファイル『${writeRes.filename}』に直接保存しました`, 'success');
+        return true;
+      }
+      notify(writeRes.error || 'ローカルファイルへの保存に失敗しました', 'error');
+      return false;
+    } catch (err) {
+      console.error('Failed to save to local file:', err);
+      notify('ローカルファイルへの保存に失敗しました', 'error');
+      return false;
+    } finally {
+      setIsLocalSyncing(false);
+    }
+  };
+
+  const handleUnlinkLocalFile = () => {
+    localFileHandleRef.current = null;
+    pendingLinkedHandleRef.current = null;
+    lastSyncedUpdatedAtRef.current = null;
+    setLinkedLocalFileName(null);
+    setLocalFileAutoSync(false);
+    setLastLocalSyncedAt(null);
+    notify('ローカルファイルとの直接保存連携を解除しました', 'info');
+  };
+
+  React.useEffect(() => {
+    if (!localFileAutoSync || !localFileHandleRef.current || !localSyncSupported) return;
+    const currentUpdatedAt = project.updatedAt ?? 0;
+    if (lastSyncedUpdatedAtRef.current === currentUpdatedAt) return;
+
+    const timer = window.setTimeout(() => {
+      const handle = localFileHandleRef.current;
+      if (!handle) return;
+      const latest = latestProjectRef.current;
+      void writeProjectToLocalFile(handle, latest).then((res) => {
+        if (res.ok) {
+          lastSyncedUpdatedAtRef.current = latest.updatedAt ?? Date.now();
+          setLastLocalSyncedAt(Date.now());
+        }
+      });
+    }, 1500);
+
+    return () => window.clearTimeout(timer);
+  }, [localFileAutoSync, linkedLocalFileName, localSyncSupported, project.updatedAt]);
 
   const commitFontImport = (
     metadata: Partial<FontMetadata>,
@@ -618,6 +753,15 @@ export function useProjectFileIO({
     handleBackupAndResetProject,
     handleSaveProjectJson,
     handleLoadProjectJson,
+    handleOpenLinkedLocalFile,
+    handleSaveToLocalFile,
+    handleUnlinkLocalFile,
+    linkedLocalFileName,
+    localFileAutoSync,
+    setLocalFileAutoSync,
+    lastLocalSyncedAt,
+    isLocalSyncing,
+    localSyncSupported,
     handleImportTtf,
     handleExportTtf,
     notify,

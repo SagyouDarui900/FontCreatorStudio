@@ -1,7 +1,11 @@
 import {
   FontProject,
+  GlyphAnchor,
+  GlyphAnchorRole,
   GlyphComponentRef,
   IvsGlyphVariant,
+  KerningClassPair,
+  KerningGroup,
   PathContour,
   formatIvsVariantKey,
 } from '../../types';
@@ -409,6 +413,24 @@ export function validateFontProject(project: FontProject): FontValidationResult 
     }
   }
 
+  // Class kerning groups & rules
+  const groupIds = new Set<string>();
+  for (const group of project.kerningGroups || []) {
+    if (!group || typeof group.id !== 'string' || !group.id) continue;
+    groupIds.add(group.id);
+    if (!Array.isArray(group.glyphUnicodes) || group.glyphUnicodes.length === 0) {
+      warnings.push(`クラスカーニンググループ「${group.name || group.id}」に文字が登録されていません。`);
+    }
+  }
+  for (const rule of project.kerningClassPairs || []) {
+    if (!rule || !rule.enabled) continue;
+    if (!groupIds.has(rule.leftGroupId) || !groupIds.has(rule.rightGroupId)) {
+      warnings.push(`クラスカーニングルール（${rule.id}）の参照グループが見つからないため、書き出し時に除外されます。`);
+    } else if (typeof rule.amount !== 'number' || !Number.isFinite(rule.amount)) {
+      warnings.push(`クラスカーニングルール（${rule.id}）の値が無効なため、書き出し時に除外されます。`);
+    }
+  }
+
   // OpenType Vertical Writing & Ligatures
   if (project.openTypeFeatures && project.openTypeFeatures.enabled !== false) {
     const vw = project.openTypeFeatures.verticalWriting;
@@ -463,6 +485,34 @@ export function validateFontProject(project: FontProject): FontValidationResult 
           }${missingTarget && missingInputs.length > 0 ? '・' : ''}${
             missingInputs.length > 0 ? `入力「${missingInputs.join('')}」未作成` : ''
           }）が不足しているため、書き出し時に登録されません。`
+        );
+      }
+    }
+
+    for (const caltRule of project.openTypeFeatures.contextualAlternates || []) {
+      if (!caltRule.enabled) continue;
+      const targetCp = caltRule.targetChar.codePointAt(0);
+      const hasAltInternal =
+        typeof caltRule.alternateInternalGlyphId === 'string' &&
+        Boolean(project.internalGlyphs?.[caltRule.alternateInternalGlyphId]);
+      const hasAltUnicode = isValidUnicode(caltRule.alternateUnicode) && existingUnicodes.has(caltRule.alternateUnicode);
+      if (targetCp === undefined || !existingUnicodes.has(targetCp) || (!hasAltInternal && !hasAltUnicode)) {
+        warnings.push(
+          `文脈依存置換 calt「${caltRule.name || caltRule.targetChar}」の対象または代替グリフが不足しているため、書き出し時に除外される場合があります。`
+        );
+      }
+    }
+
+    for (const ssRule of project.openTypeFeatures.stylisticSets || []) {
+      if (!ssRule.enabled) continue;
+      const hasSubInternal =
+        typeof ssRule.substituteInternalGlyphId === 'string' &&
+        Boolean(project.internalGlyphs?.[ssRule.substituteInternalGlyphId]);
+      const hasSubUnicode =
+        isValidUnicode(ssRule.substituteUnicode) && existingUnicodes.has(ssRule.substituteUnicode);
+      if (!isValidUnicode(ssRule.sourceUnicode) || !existingUnicodes.has(ssRule.sourceUnicode) || (!hasSubInternal && !hasSubUnicode)) {
+        warnings.push(
+          `スタイルセット ${ssRule.tag}「${ssRule.name || ssRule.id}」の対象または置換先グリフが不足しているため、書き出し時に登録されません。`
         );
       }
     }
@@ -734,6 +784,48 @@ function sanitizeComponentRefs(rawRefs: unknown): GlyphComponentRef[] | undefine
   return normalized.length > 0 ? normalized : undefined;
 }
 
+const VALID_ANCHOR_ROLES: ReadonlySet<GlyphAnchorRole> = new Set([
+  'base',
+  'mark',
+  'dakuten',
+  'handakuten',
+  'accent',
+]);
+
+function sanitizeGlyphAnchors(rawAnchors: unknown): GlyphAnchor[] | undefined {
+  if (!Array.isArray(rawAnchors) || rawAnchors.length === 0) return undefined;
+  const out: GlyphAnchor[] = [];
+  for (let i = 0; i < rawAnchors.length; i++) {
+    const a = rawAnchors[i];
+    if (!a || typeof a !== 'object' || Array.isArray(a)) continue;
+    const raw = a as Record<string, unknown>;
+    if (typeof raw.x !== 'number' || !Number.isFinite(raw.x)) continue;
+    if (typeof raw.y !== 'number' || !Number.isFinite(raw.y)) continue;
+    const id = typeof raw.id === 'string' && raw.id.length > 0 ? raw.id : `anchor_${i}`;
+    const name = typeof raw.name === 'string' && raw.name.trim().length > 0 ? raw.name.trim() : `anchor_${i + 1}`;
+    const role =
+      typeof raw.role === 'string' && VALID_ANCHOR_ROLES.has(raw.role as GlyphAnchorRole)
+        ? (raw.role as GlyphAnchorRole)
+        : undefined;
+    out.push({
+      id,
+      name,
+      x: Math.round(raw.x),
+      y: Math.round(raw.y),
+      ...(role ? { role } : {}),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function sanitizeOptionalPositiveInt(val: unknown): number | undefined {
+  return typeof val === 'number' && Number.isFinite(val) && val > 0 ? Math.round(val) : undefined;
+}
+
+function sanitizeOptionalInt(val: unknown): number | undefined {
+  return typeof val === 'number' && Number.isFinite(val) ? Math.round(val) : undefined;
+}
+
 export function validateStoredFontProject(data: unknown): FontProject | null {
   return validateStoredFontProjectWithReport(data)?.project ?? null;
 }
@@ -857,6 +949,53 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
     }
   }
 
+  let sanitizedKerningGroups: KerningGroup[] | undefined;
+  if (Array.isArray(proj.kerningGroups)) {
+    sanitizedKerningGroups = [];
+    for (const g of proj.kerningGroups) {
+      if (!g || typeof g !== 'object' || Array.isArray(g)) continue;
+      if (typeof g.id !== 'string' || !g.id) continue;
+      const side = g.side === 'right' ? 'right' : g.side === 'left' ? 'left' : null;
+      if (!side) continue;
+      const unicodes = Array.isArray(g.glyphUnicodes)
+        ? Array.from(new Set((g.glyphUnicodes as unknown[]).filter((u): u is number => isValidUnicode(u))))
+        : [];
+      sanitizedKerningGroups.push({
+        id: g.id,
+        name: typeof g.name === 'string' && g.name ? g.name : g.id,
+        side,
+        glyphUnicodes: unicodes,
+      });
+    }
+  }
+
+  let sanitizedKerningClassPairs: KerningClassPair[] | undefined;
+  if (Array.isArray(proj.kerningClassPairs)) {
+    sanitizedKerningClassPairs = [];
+    for (const r of proj.kerningClassPairs) {
+      if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
+      if (
+        typeof r.id !== 'string' ||
+        !r.id ||
+        typeof r.leftGroupId !== 'string' ||
+        !r.leftGroupId ||
+        typeof r.rightGroupId !== 'string' ||
+        !r.rightGroupId ||
+        typeof r.amount !== 'number' ||
+        !Number.isFinite(r.amount)
+      ) {
+        continue;
+      }
+      sanitizedKerningClassPairs.push({
+        id: r.id,
+        leftGroupId: r.leftGroupId,
+        rightGroupId: r.rightGroupId,
+        amount: Math.round(r.amount),
+        enabled: r.enabled !== false,
+      });
+    }
+  }
+
   const validatedGlyphs: Record<number, any> = {};
   const seenUnicodes = new Set<number>();
 
@@ -937,6 +1076,10 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
     }
 
     const validComponentRefs = sanitizeComponentRefs(g.componentRefs);
+    const validAnchors = sanitizeGlyphAnchors(g.anchors);
+    const validVertAdvanceHeight = sanitizeOptionalPositiveInt(g.vertAdvanceHeight);
+    const validVertTopSideBearing = sanitizeOptionalInt(g.vertTopSideBearing);
+    const validVertOriginY = sanitizeOptionalInt(g.vertOriginY);
 
     validatedGlyphs[unicodeNum] = {
       ...g,
@@ -948,9 +1091,25 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
       contours: validContours,
       pixelData: validPixelData,
       ...(validComponentRefs ? { componentRefs: validComponentRefs } : {}),
+      ...(validAnchors ? { anchors: validAnchors } : {}),
+      ...(validVertAdvanceHeight !== undefined ? { vertAdvanceHeight: validVertAdvanceHeight } : {}),
+      ...(validVertTopSideBearing !== undefined ? { vertTopSideBearing: validVertTopSideBearing } : {}),
+      ...(validVertOriginY !== undefined ? { vertOriginY: validVertOriginY } : {}),
     };
     if (!validComponentRefs && 'componentRefs' in validatedGlyphs[unicodeNum]) {
       delete validatedGlyphs[unicodeNum].componentRefs;
+    }
+    if (!validAnchors && 'anchors' in validatedGlyphs[unicodeNum]) {
+      delete validatedGlyphs[unicodeNum].anchors;
+    }
+    if (validVertAdvanceHeight === undefined && 'vertAdvanceHeight' in validatedGlyphs[unicodeNum]) {
+      delete validatedGlyphs[unicodeNum].vertAdvanceHeight;
+    }
+    if (validVertTopSideBearing === undefined && 'vertTopSideBearing' in validatedGlyphs[unicodeNum]) {
+      delete validatedGlyphs[unicodeNum].vertTopSideBearing;
+    }
+    if (validVertOriginY === undefined && 'vertOriginY' in validatedGlyphs[unicodeNum]) {
+      delete validatedGlyphs[unicodeNum].vertOriginY;
     }
   }
 
@@ -999,6 +1158,10 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
       const baseHex = v.baseUnicode.toString(16).toUpperCase().padStart(4, '0');
       const selHex = v.selectorCode.toString(16).toUpperCase().padStart(4, '0');
       const validIvsComponentRefs = sanitizeComponentRefs(g.componentRefs);
+      const validIvsAnchors = sanitizeGlyphAnchors(g.anchors);
+      const validIvsVertAdv = sanitizeOptionalPositiveInt(g.vertAdvanceHeight);
+      const validIvsVertTsb = sanitizeOptionalInt(g.vertTopSideBearing);
+      const validIvsVertOrigY = sanitizeOptionalInt(g.vertOriginY);
 
       sanitizedIvsVariants[normalizedKey] = {
         id: normalizedKey,
@@ -1023,6 +1186,10 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
             : {}),
           ...(validPixelData ? { pixelData: validPixelData } : {}),
           ...(validIvsComponentRefs ? { componentRefs: validIvsComponentRefs } : {}),
+          ...(validIvsAnchors ? { anchors: validIvsAnchors } : {}),
+          ...(validIvsVertAdv !== undefined ? { vertAdvanceHeight: validIvsVertAdv } : {}),
+          ...(validIvsVertTsb !== undefined ? { vertTopSideBearing: validIvsVertTsb } : {}),
+          ...(validIvsVertOrigY !== undefined ? { vertOriginY: validIvsVertOrigY } : {}),
           modified: g.modified !== undefined ? Boolean(g.modified) : validContours.length > 0,
           ...(typeof g.locked === 'boolean' ? { locked: g.locked } : {}),
         },
@@ -1065,6 +1232,8 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
     ...(sanitizedIvsVariants !== undefined ? { ivsVariants: sanitizedIvsVariants } : {}),
     ...(sanitizedInternalGlyphs !== undefined ? { internalGlyphs: sanitizedInternalGlyphs } : {}),
     ...(sanitizedKerning !== undefined ? { kerning: sanitizedKerning } : {}),
+    ...(sanitizedKerningGroups !== undefined ? { kerningGroups: sanitizedKerningGroups } : {}),
+    ...(sanitizedKerningClassPairs !== undefined ? { kerningClassPairs: sanitizedKerningClassPairs } : {}),
     // Trace settings: keep the image-free settings, drop any stored image
     // data URLs and sanitize the values.
     ...(sanitizedTraceSettings !== undefined ? { traceSettings: sanitizedTraceSettings } : {}),

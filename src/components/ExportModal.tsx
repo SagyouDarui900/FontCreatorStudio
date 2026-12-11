@@ -4,6 +4,8 @@ import {
   Share2,
   ShieldCheck,
   RotateCcw,
+  Printer,
+  FileText,
   X,
 } from 'lucide-react';
 import { FontProject } from '../types';
@@ -25,6 +27,9 @@ import {
   stripInvalidPixelData,
   formatFontCompileError,
   prewarmWebFontExport,
+  buildTypeSpecimenHtml,
+  printTypeSpecimenHtml,
+  downloadTypeSpecimenHtml,
   ExportOutputFormat,
   FontSubsetMode,
   FontValidationResult,
@@ -167,6 +172,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     else setInternalBalanceSideBearings(next);
   };
   const [isExporting, setIsExporting] = useState(false);
+  const [isSpecimenBusy, setIsSpecimenBusy] = useState(false);
   const [exportProgress, setExportProgress] = useState<FontWorkerProgress | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
   const previewAbortRef = useRef<AbortController | null>(null);
@@ -593,6 +599,74 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     }
   };
 
+  const buildSpecimenBuffer = async (): Promise<ArrayBuffer | undefined> => {
+    if (!validation.valid) return undefined;
+    try {
+      const specimenFormat: 'otf' | 'ttf' = sfntOutlineFormat;
+      if (isWebWorkerSupported()) {
+        const compiled = await runFontWorkerTask('compilePreview', {
+          project: exportProject,
+          options: {
+            scaleFactor: compileOptions.scaleFactor,
+            mergeOverlaps: compileOptions.mergeOverlaps,
+            balanceSideBearings: compileOptions.balanceSideBearings,
+            normalizeWinding: compileOptions.normalizeWinding,
+            format: specimenFormat,
+            skipBlobUrl: true,
+          },
+        });
+        return compiled.buffer;
+      }
+      const compiled = compileFont(exportProject, {
+        ...compileOptions,
+        format: specimenFormat,
+        skipBlobUrl: true,
+      });
+      return compiled.buffer;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const handlePrintSpecimen = async () => {
+    setIsSpecimenBusy(true);
+    try {
+      const fontBuffer = await buildSpecimenBuffer();
+      const html = buildTypeSpecimenHtml(exportProject, {
+        fontBuffer,
+        fontFormat: sfntOutlineFormat,
+        sampleText: previewText,
+      });
+      const ok = await printTypeSpecimenHtml(html);
+      if (ok) {
+        onShowToast?.('見本帳の印刷プレビュー（PDF出力可）を開きました', 'info');
+      } else {
+        onShowToast?.('印刷ダイアログの起動に失敗しました。HTMLダウンロードをお試しください', 'warning');
+      }
+    } catch (err) {
+      onShowToast?.(`見本帳の作成に失敗しました: ${formatFontCompileError(err)}`, 'error');
+    } finally {
+      setIsSpecimenBusy(false);
+    }
+  };
+
+  const handleDownloadSpecimenHtml = async () => {
+    setIsSpecimenBusy(true);
+    try {
+      const fontBuffer = await buildSpecimenBuffer();
+      const filename = downloadTypeSpecimenHtml(exportProject, {
+        fontBuffer,
+        fontFormat: sfntOutlineFormat,
+        sampleText: previewText,
+      });
+      onShowToast?.(`見本帳HTML (${filename}) をダウンロードしました`, 'success');
+    } catch (err) {
+      onShowToast?.(`見本帳HTMLの出力に失敗しました: ${formatFontCompileError(err)}`, 'error');
+    } finally {
+      setIsSpecimenBusy(false);
+    }
+  };
+
   // Detect iOS / iPadOS for specialized touch share workflow
   // (isIPadOS covers iPadOS 13+ Safari with a Macintosh user agent;
   // see src/utils/platform.ts)
@@ -814,6 +888,41 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   </button>
                 </div>
               )}
+
+              {/* Specimen Sheet (PDF Print / HTML) */}
+              <div
+                className={`p-3 rounded-xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+              >
+                <div className="flex items-start space-x-2.5 min-w-0">
+                  <Printer className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 mt-0.5 ${themeClasses.accentText}`} />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold">フォント見本帳（Specimen PDF / HTML）</div>
+                    <div className={`text-[11px] leading-relaxed break-words mt-0.5 jp-wrap ${themeClasses.textMuted}`}>
+                      収録グリフ一覧とサイズ別組版サンプルをA4印刷用レイアウトで出力します
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 w-full sm:w-auto shrink-0">
+                  <button
+                    type="button"
+                    disabled={isSpecimenBusy}
+                    onClick={handlePrintSpecimen}
+                    className={`flex-1 sm:flex-initial min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${themeClasses.accentBtn}`}
+                  >
+                    <Printer className="w-3.5 h-3.5 shrink-0" />
+                    <span>見本帳 PDF印刷</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSpecimenBusy}
+                    onClick={handleDownloadSpecimenHtml}
+                    className={`flex-1 sm:flex-initial min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                  >
+                    <FileText className="w-3.5 h-3.5 shrink-0" />
+                    <span>見本帳 HTML</span>
+                  </button>
+                </div>
+              </div>
 
               {/* Apple Touch Device Specific Advice */}
               {isAppleTouch && (

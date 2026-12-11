@@ -897,5 +897,104 @@ describe('MetricsPanel & PrecisionInspector fixes', () => {
 
     act(() => root.unmount());
   });
+
+  it('edits per-glyph vertical metrics (vmtx/VORG) and aligns contours to anchor points', () => {
+    const onChangeVerticalMetrics = vi.fn();
+    const onChangeAnchors = vi.fn();
+    const onChangeContours = vi.fn();
+    const onChangeContoursAndLsb = vi.fn();
+    const onCommitHistory = vi.fn();
+    const baseContour = makeRectContour('base', 100, 200, 700, 800);
+    const dakutenContour = makeRectContour('dak', 100, 100, 200, 200); // center (150, 150)
+
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <MetricsPanel
+          advanceWidth={1000}
+          lsb={100}
+          unitsPerEm={1000}
+          ascender={800}
+          onChangeAdvanceWidth={vi.fn()}
+          onChangeLsb={vi.fn()}
+          onChangeContours={onChangeContours}
+          onChangeContoursAndLsb={onChangeContoursAndLsb}
+          onCommitHistory={onCommitHistory}
+          selectedChar="が"
+          selectedUnicode={0x304c}
+          contours={[baseContour, dakutenContour]}
+          selectedContourIds={['dak']}
+          anchors={[{ id: 'a1', name: 'dakuten', x: 820, y: 180, role: 'dakuten' }]}
+          onChangeVerticalMetrics={onChangeVerticalMetrics}
+          onChangeAnchors={onChangeAnchors}
+          theme="light"
+        />
+      );
+    });
+
+    const toggleBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('縦書き(vmtx)・アンカー')
+    ) as HTMLButtonElement;
+    expect(toggleBtn).toBeDefined();
+    act(() => {
+      toggleBtn.click();
+    });
+
+    const vAdvInput = container.querySelector('input[aria-label="縦送り高さ (vmtx AdvanceHeight)"]') as HTMLInputElement;
+    const vTsbInput = container.querySelector('input[aria-label="縦書き上余白 (vmtx TSB)"]') as HTMLInputElement;
+    const vOrigInput = container.querySelector('input[aria-label="縦書き原点 Y (VORG)"]') as HTMLInputElement;
+    expect(vAdvInput).toBeTruthy();
+
+    act(() => {
+      setNativeInputValue(vAdvInput, '900');
+    });
+    act(() => {
+      blurInput(vAdvInput);
+    });
+    expect(onChangeVerticalMetrics).toHaveBeenCalledWith({ vertAdvanceHeight: 900 });
+
+    act(() => {
+      setNativeInputValue(vTsbInput, '45');
+    });
+    act(() => {
+      blurInput(vTsbInput);
+    });
+    expect(onChangeVerticalMetrics).toHaveBeenCalledWith({ vertTopSideBearing: 45 });
+
+    act(() => {
+      setNativeInputValue(vOrigInput, '850');
+    });
+    act(() => {
+      blurInput(vOrigInput);
+    });
+    expect(onChangeVerticalMetrics).toHaveBeenCalledWith({ vertOriginY: 850 });
+
+    // Add accent anchor preset
+    const accentBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('上アクセント')
+    ) as HTMLButtonElement;
+    act(() => {
+      accentBtn.click();
+    });
+    expect(onChangeAnchors).toHaveBeenCalledTimes(1);
+    expect(onChangeAnchors.mock.calls[0][0]).toHaveLength(2);
+
+    // Align selected contour ('dak') center from (150,150) to anchor (820,180)
+    const alignBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === '整列'
+    ) as HTMLButtonElement;
+    expect(alignBtn).toBeDefined();
+    act(() => {
+      alignBtn.click();
+    });
+    expect(onCommitHistory).toHaveBeenCalled();
+    const updatedContours = (onChangeContours.mock.calls[0]?.[0] ??
+      onChangeContoursAndLsb.mock.calls[0]?.[0]) as PathContour[];
+    const alignedDakBox = getContoursBoundingBox([updatedContours[1]]);
+    expect(alignedDakBox.centerX).toBe(820);
+    expect(alignedDakBox.centerY).toBe(180);
+
+    act(() => root.unmount());
+  });
 });
 

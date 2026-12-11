@@ -452,5 +452,64 @@ describe('buildVmtxTableBytes / buildVheaTableBytes', () => {
     expect(hView.getUint16(10, false)).toBe(65535);
     expect(hView.getUint16(34, false)).toBe(65535);
   });
+
+  it('writes GPOS PairPos Format 2 class kerning and preserves explicit Format 1 precedence', () => {
+    const project: FontProject = {
+      id: 'gpos-class-kern-test',
+      name: 'Gpos Class Kern Test',
+      createdAt: 1000,
+      updatedAt: 1000,
+      metadata: {
+        familyName: 'ClassKernTest',
+        styleName: 'Regular',
+        designer: 'Tester',
+        copyright: 'Copyright 2026',
+        version: '1.000',
+        unitsPerEm: 1000,
+        ascender: 800,
+        descender: -200,
+        lineGap: 100,
+        capHeight: 700,
+        xHeight: 500,
+      },
+      glyphs: {
+        0x4f: { char: 'O', name: 'O', unicode: 0x4f, advanceWidth: 1000, lsb: 50, contours: [rectContour('o')] },
+        0x51: { char: 'Q', name: 'Q', unicode: 0x51, advanceWidth: 1000, lsb: 50, contours: [rectContour('q')] },
+        0x41: { char: 'A', name: 'A', unicode: 0x41, advanceWidth: 1000, lsb: 50, contours: [rectContour('a')] },
+        0x56: { char: 'V', name: 'V', unicode: 0x56, advanceWidth: 1000, lsb: 50, contours: [rectContour('v')] },
+      },
+      kerning: {
+        'O,A': -115, // Explicit override wins over class pair (-45)
+      },
+      kerningGroups: [
+        { id: 'lg-round', name: 'L Round', side: 'left', glyphUnicodes: [0x4f, 0x51] },
+        { id: 'rg-diag', name: 'R Diag', side: 'right', glyphUnicodes: [0x41, 0x56] },
+      ],
+      kerningClassPairs: [
+        { id: 'kcp-1', leftGroupId: 'lg-round', rightGroupId: 'rg-diag', amount: -45, enabled: true },
+      ],
+    };
+
+    const compiled = compileFont(project, { skipBlobUrl: true, scaleFactor: 1.0 });
+    const reparsed = opentype.parse(compiled.buffer);
+    const gpos = (reparsed as any).tables.gpos;
+    expect(gpos).toBeDefined();
+    const kernLookup = gpos.lookups.find((l: any) => l.lookupType === 2);
+    expect(kernLookup).toBeDefined();
+    // Subtable 0: Format 1 explicit pair, Subtable 1: Format 2 class pair
+    expect(kernLookup.subtables.some((s: any) => s.posFormat === 1)).toBe(true);
+    const fmt2 = kernLookup.subtables.find((s: any) => s.posFormat === 2);
+    expect(fmt2).toBeDefined();
+    expect(fmt2.class1Count).toBe(2);
+    expect(fmt2.class2Count).toBe(2);
+    expect(fmt2.classRecords[1][1].value1.xAdvance).toBe(-45);
+
+    const gO = reparsed.charToGlyph('O');
+    const gQ = reparsed.charToGlyph('Q');
+    const gA = reparsed.charToGlyph('A');
+    const gV = reparsed.charToGlyph('V');
+    expect(reparsed.getKerningValue(gO, gA)).toBe(-115);
+    expect(reparsed.getKerningValue(gQ, gV)).toBe(-45);
+  });
 });
 

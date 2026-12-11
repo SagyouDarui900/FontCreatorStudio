@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, memo, useEffect, useRef } from 'react';
+import React, { lazy, Suspense, useState, useMemo, useCallback, memo, useEffect, useRef } from 'react';
 import {
   Copy,
   Clipboard,
@@ -20,8 +20,11 @@ import {
   GlyphGridPagination,
   useGlyphGridFilter,
 } from './glyphgrid/index';
-import { CharacterListTab } from './glyphgrid/CharacterListTab';
 import type { CharacterListGroupId } from './glyphgrid/characterListData';
+
+const CharacterListTab = lazy(() =>
+  import('./glyphgrid/CharacterListTab').then((module) => ({ default: module.CharacterListTab }))
+);
 
 export type { GlyphGridProps };
 
@@ -497,17 +500,25 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
         </div>
           </>
         ) : (
-          <CharacterListTab
-            project={project}
-            selectedUnicode={selectedUnicode}
-            onSelectGlyph={handleCardSelect}
-            onContextMenu={handleOpenContextMenu}
-            theme={theme}
-            activeGroup={listActiveGroup}
-            onChangeActiveGroup={setListActiveGroup}
-            searchQuery={listSearchQuery}
-            onChangeSearchQuery={setListSearchQuery}
-          />
+          <Suspense
+            fallback={
+              <div className={`flex-1 flex items-center justify-center text-xs ${themeClasses.textMuted}`}>
+                文字一覧を読み込み中...
+              </div>
+            }
+          >
+            <CharacterListTab
+              project={project}
+              selectedUnicode={selectedUnicode}
+              onSelectGlyph={handleCardSelect}
+              onContextMenu={handleOpenContextMenu}
+              theme={theme}
+              activeGroup={listActiveGroup}
+              onChangeActiveGroup={setListActiveGroup}
+              searchQuery={listSearchQuery}
+              onChangeSearchQuery={setListSearchQuery}
+            />
+          </Suspense>
         )}
 
         {/* Selected Glyph Quick Action Dock */}

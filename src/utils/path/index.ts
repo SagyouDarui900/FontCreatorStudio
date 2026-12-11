@@ -6,3 +6,5 @@ export * from "./transform";
 export * from "./shapes";
 export * from "./boolean";
 export * from "./stroke";
+export * from "./masterCompatibility";
+

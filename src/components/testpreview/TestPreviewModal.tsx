@@ -80,6 +80,7 @@ export const TestPreviewModal: React.FC<TestPreviewModalWithPersistedProps> = (p
           state={state}
           onClose={onClose}
           setProject={setProject}
+          onShowToast={props.onShowToast}
           onOpenMojikumiStudio={onOpenMojikumiStudio}
         />
 

@@ -678,12 +678,15 @@ async function readV2Project(
       glyphsReq.onsuccess = () => {
         glyphRecords = (glyphsReq.result || []) as IndexedDBGlyphRecord[];
         const assembled = reassembleProjectFromV2(metaResult!, glyphRecords);
-        const fallbackUpdatedAt =
+        const recordUpdatedAt =
+          typeof metaResult!.updatedAt === 'number' && Number.isFinite(metaResult!.updatedAt) && metaResult!.updatedAt > 0
+            ? metaResult!.updatedAt
+            : 0;
+        const projUpdatedAt =
           typeof assembled.updatedAt === 'number' && Number.isFinite(assembled.updatedAt) && assembled.updatedAt > 0
             ? assembled.updatedAt
-            : typeof metaResult!.updatedAt === 'number' && Number.isFinite(metaResult!.updatedAt)
-              ? metaResult!.updatedAt
-              : 0;
+            : 0;
+        const fallbackUpdatedAt = recordUpdatedAt > 0 ? recordUpdatedAt : projUpdatedAt;
         settled = true;
         resolve({
           status: 'ok',
@@ -716,12 +719,15 @@ async function readLegacyV1Project(
     request.onsuccess = () => {
       if (request.result && request.result.project) {
         const rawProject = request.result.project as FontProject;
-        const fallbackUpdatedAt =
+        const recordUpdatedAt =
+          typeof request.result.updatedAt === 'number' && Number.isFinite(request.result.updatedAt) && request.result.updatedAt > 0
+            ? request.result.updatedAt
+            : 0;
+        const projUpdatedAt =
           typeof rawProject?.updatedAt === 'number' && Number.isFinite(rawProject.updatedAt) && rawProject.updatedAt > 0
             ? rawProject.updatedAt
-            : typeof request.result.updatedAt === 'number' && Number.isFinite(request.result.updatedAt)
-              ? request.result.updatedAt
-              : 0;
+            : 0;
+        const fallbackUpdatedAt = recordUpdatedAt > 0 ? recordUpdatedAt : projUpdatedAt;
         resolve({
           status: 'ok',
           project: rawProject,

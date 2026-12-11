@@ -23,244 +23,36 @@ import {
   buildVheaTableBytes,
   buildVmtxTableBytes,
   buildVorgTableBytes,
+  type GposClassKernRule,
   type GposKernPair,
   type GposSinglePosEntry,
   type GposVpalEntry,
   type VmtxEntry,
+  type VorgEntry,
 } from './gposTable';
 import {
   extractSfntTableBytes,
   spliceCmapWithFormat14,
   type CmapFormat14Mapping,
 } from './cmapTable';
+import { injectCaltLookupIntoGsub, type CompiledCaltRule } from './gsubTable';
 import { convertOtfBufferToTtf } from './ttfWriter';
 import type { PaltGlyphMetric, VpalGlyphMetric } from '../../types';
+import {
+  formatFontCompileError,
+  CompileFontOptions,
+  safeFromCodePoint,
+  sanitizeNonFiniteContourHandles,
+  sanitizePostScriptGlyphName,
+  uniqueGlyphName,
+  fnv1aHex,
+  getOpenTypePathXBounds,
+  getOpenTypePathYBounds,
+  inferWeightClassFromStyleName,
+} from './compilerHelpers';
 
-/**
- * Convert low-level opentype.js / serialization errors into clear,
- * user-friendly Japanese diagnostics for ExportModal and batch exporters.
- */
-export function formatFontCompileError(err: unknown): string {
-  const rawMessage = err instanceof Error ? err.message : String(err ?? '').trim();
-  if (!rawMessage) {
-    return 'フォントデータの生成中に不明なエラーが発生しました。フォント情報や各グリフのパス構成をご確認ください。';
-  }
+export { formatFontCompileError, type CompileFontOptions, inferWeightClassFromStyleName };
 
-  // Already localized Japanese errors from validation / GSUB / kern / GPOS / self-parse
-  if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(rawMessage)) {
-    return rawMessage;
-  }
-
-  if (/\b(NaN|Infinity)\b|non-?finite|invalid coordinate/i.test(rawMessage)) {
-    return 'パス座標に不正な数値（NaN / Infinity）が含まれているためフォントを生成できません。「品質チェック」で破損データの修復をお試しください。';
-  }
-
-  if (/(cff|charstring|subroutine|stack|rangeerror|dataview|offset|too many)/i.test(rawMessage)) {
-    return '文字の輪郭（ノード数や複雑さ）がOpenType (CFF) の出力上限または構造制限を超えている可能性があります。「パス最適化 / 単純化」や「品質チェック」をお試しください。';
-  }
-
-  if (/(ascii|encoding|name table|names|unitsperem|postscript|cmap)/i.test(rawMessage)) {
-    return 'フォント情報（フォント名・UPM・メタデータ）の記述形式が不正です。「フォント情報設定」をご確認ください。';
-  }
-
-  return `フォントの生成中にエラーが発生しました（詳細: ${rawMessage}）。「品質チェック」または「フォント情報設定」をご確認ください。`;
-}
-
-export interface CompileFontOptions {
-  /**
-   * Scale factor for exported glyphs.
-   * - 1.35: 'standard_jp' (Optimized for Japanese typesetting, AviUtl2, Premiere, Word, where CJK occupies ~88% of em square)
-   * - 1.0: 'raw' (Exact 1:1 canvas coordinates)
-   * - Custom number: e.g. 1.2, 1.35, 1.5, etc.
-   * Default: 1.35
-   */
-  scaleFactor?: number;
-  /**
-   * Automatically merge overlapping / intersecting contours into solid outer boundaries.
-   * NOTE: TrueType rasterizers (DirectWrite, Windows GDI, FreeType, CoreText) natively render overlapping paths
-   * with uniform clockwise winding (Non-Zero Winding) with 100% precision without needing raster boolean union.
-   * Default: false (preserves 100% vector curve fidelity)
-   */
-  mergeOverlaps?: boolean;
-  /**
-   * Standardize all outer contour windings to TrueType Clockwise orientation.
-   * Ensures non-zero winding rasterizers never cancel out intersecting strokes.
-   * Default: true
-   */
-  normalizeWinding?: boolean;
-  /**
-   * Automatically balance left and right side bearings (LSB == RSB) inside advanceWidth
-   * so hand-drawn glyphs are optically centered in their em-box rather than leaning left.
-   * Default: true
-   */
-  balanceSideBearings?: boolean;
-  /**
-   * When true, skip creating an internal object URL via URL.createObjectURL(blob)
-   * to avoid browser memory consumption when only the binary ArrayBuffer is needed.
-   * Default: false
-   */
-  skipBlobUrl?: boolean;
-  /**
-   * Target font binary format.
-   * - 'otf': OpenType with CFF outlines (default)
-   * - 'ttf': TrueType with quadratic glyf/loca outlines
-   */
-  format?: 'otf' | 'ttf';
-  /**
-   * Optional progress callback invoked during compilation (0..100).
-   */
-  onProgress?: (progress: { percent: number; stage: string }) => void;
-}
-
-/**
- * String.fromCodePoint throws a RangeError for values outside 0x0-0x10FFFF.
- * Return null instead so one invalid code point never aborts compilation.
- */
-function safeFromCodePoint(code: number): string | null {
-  try {
-    return String.fromCodePoint(code);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Drop non-finite (NaN / Infinity) Bezier control handles before running
- * bounding-box, scaling, or Paper.js boolean union steps so a single broken
- * handle degrades to the vertex point instead of poisoning geometry.
- */
-function sanitizeNonFiniteContourHandles(contours: PathContour[]): PathContour[] {
-  return contours.map((contour) => ({
-    ...contour,
-    nodes: contour.nodes.map((node) => ({
-      ...node,
-      handleIn:
-        node.handleIn && Number.isFinite(node.handleIn.x) && Number.isFinite(node.handleIn.y)
-          ? node.handleIn
-          : null,
-      handleOut:
-        node.handleOut && Number.isFinite(node.handleOut.x) && Number.isFinite(node.handleOut.y)
-          ? node.handleOut
-          : null,
-    })),
-  }));
-}
-
-/**
- * Sanitize a glyph name for the CFF charset / PostScript name table.
- * Only ASCII letters, digits, '.' and '_' are kept; every other
- * character (spaces, Japanese, parentheses, ...) becomes '_'. A name
- * starting with a digit gets a 'g' prefix, leading dots are stripped,
- * and the result is capped at 63 characters. Returns the fallback
- * (already safe) when nothing usable remains.
- */
-function sanitizePostScriptGlyphName(rawName: string, fallback: string): string {
-  let name = rawName.replace(/[^A-Za-z0-9._]/g, '_').replace(/^\.+/, '');
-  if (/^[0-9]/.test(name)) {
-    name = `g${name}`;
-  }
-  name = name.slice(0, 63).replace(/\.+$/, '');
-  return name.length > 0 ? name : fallback;
-}
-
-/**
- * Return a glyph name that is not already in `used`, appending _2,
- * _3, ... when the base name is taken. The base is shortened as needed
- * so the suffixed name stays within 63 characters.
- */
-function uniqueGlyphName(used: Set<string>, base: string): string {
-  if (!used.has(base)) {
-    used.add(base);
-    return base;
-  }
-  let suffix = 2;
-  for (;;) {
-    const suffixText = `_${suffix}`;
-    const candidate = `${base.slice(0, 63 - suffixText.length)}${suffixText}`;
-    if (!used.has(candidate)) {
-      used.add(candidate);
-      return candidate;
-    }
-    suffix++;
-  }
-}
-
-/**
- * FNV-1a 32-bit hash, rendered as 8 lowercase hex digits. Used for the
- * deterministic `uniqueID`: same project content always yields the same
- * value, and no clock or random input is involved.
- */
-function fnv1aHex(input: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash.toString(16).padStart(8, '0');
-}
-
-/**
- * Horizontal extent of an opentype.js path: the minimum and maximum x
- * over the true curve extremes (opentype.js `Path.getBoundingBox`,
- * which evaluates bezier/quadratic extremes instead of taking the
- * control points). This is the same definition the vertical metrics
- * and the palt/vpal derivation use, so the horizontal and vertical
- * values describe the same ink: a control point outside the curve no
- * longer inflates the hmtx side bearing or winAscent. Returns null
- * for an empty path.
- */
-function getOpenTypePathXBounds(path: opentype.Path): { xMin: number; xMax: number } | null {
-  try {
-    const bbox = path.getBoundingBox();
-    if (Number.isFinite(bbox.x1) && Number.isFinite(bbox.x2)) {
-      return { xMin: bbox.x1, xMax: bbox.x2 };
-    }
-  } catch {
-    // Fall through to null below.
-  }
-  return null;
-}
-
-/**
- * Vertical extent of an opentype.js path (font Y, baseline = 0, up is
- * positive), over the true curve extremes (see
- * getOpenTypePathXBounds). Returns null for an empty path. Used for
- * the OS/2 winAscent / winDescent fallbacks, which must cover the
- * outlines actually written.
- */
-function getOpenTypePathYBounds(path: opentype.Path): { yMin: number; yMax: number } | null {
-  try {
-    const bbox = path.getBoundingBox();
-    if (Number.isFinite(bbox.y1) && Number.isFinite(bbox.y2)) {
-      return { yMin: bbox.y1, yMax: bbox.y2 };
-    }
-  } catch {
-    // Fall through to null below.
-  }
-  return null;
-}
-
-/**
- * Infer OpenType OS/2 usWeightClass (100-900) from a style/subfamily name.
- * Multi-word/prefixed tokens (ExtraLight, SemiBold, ExtraBold) are matched
- * before Light/Bold so "SemiBold" resolves to 600 rather than 700.
- */
-export function inferWeightClassFromStyleName(styleName?: string): number {
-  const normalized = (styleName || 'Regular')
-    .trim()
-    .toLowerCase()
-    .replace(/[\s_-]+/g, '');
-  if (!normalized) return 400;
-  if (normalized.includes('hairline') || normalized.includes('thin')) return 100;
-  if (normalized.includes('extralight') || normalized.includes('ultralight')) return 200;
-  if (normalized.includes('light')) return 300;
-  if (normalized.includes('semibold') || normalized.includes('demibold')) return 600;
-  if (normalized.includes('extrabold') || normalized.includes('ultrabold')) return 800;
-  if (normalized.includes('bold')) return 700;
-  if (normalized.includes('medium')) return 500;
-  if (normalized.includes('heavy') || normalized.includes('black') || normalized.includes('extrablack')) return 900;
-  return 400;
-}
 
 /**
  * Compile the FontProject into an OpenType font object and binary buffer
@@ -458,6 +250,12 @@ export function compileFont(
   reportProgress?.({ percent: 5, stage: 'グリフ輪郭を準備中...' });
   const glyphEntries = Object.values(project.glyphs);
   const compiledGlyphDataByUnicode = new Map<number, { contours: PathContour[]; advWidth: number }>();
+  const vertAdvanceOverrideByUnicode = new Map<number, number>();
+  const vertAdvanceOverrideByGlyphIndex = new Map<number, number>();
+  const vertTsbOverrideByUnicode = new Map<number, number>();
+  const vertTsbOverrideByGlyphIndex = new Map<number, number>();
+  const vertOriginYOverrideByUnicode = new Map<number, number>();
+  const vertOriginYOverrideByGlyphIndex = new Map<number, number>();
   // Unscaled bounding box per glyph, recorded before the export scale
   // is applied: stored palt/vpal lists are scaled with each glyph's
   // own safeScale after this loop (see below).
@@ -562,6 +360,15 @@ export function compileFont(
     }
 
     compiledGlyphDataByUnicode.set(g.unicode, { contours: glyphContours, advWidth });
+    if (typeof g.vertAdvanceHeight === 'number' && Number.isFinite(g.vertAdvanceHeight) && g.vertAdvanceHeight > 0) {
+      vertAdvanceOverrideByUnicode.set(g.unicode, Math.round(g.vertAdvanceHeight));
+    }
+    if (typeof g.vertTopSideBearing === 'number' && Number.isFinite(g.vertTopSideBearing)) {
+      vertTsbOverrideByUnicode.set(g.unicode, Math.round(g.vertTopSideBearing));
+    }
+    if (typeof g.vertOriginY === 'number' && Number.isFinite(g.vertOriginY)) {
+      vertOriginYOverrideByUnicode.set(g.unicode, Math.round(g.vertOriginY));
+    }
 
     const path = contoursToOpenTypePath(glyphContours, baselineY);
 
@@ -774,8 +581,6 @@ export function compileFont(
   // (e.g. small kana っ/ッ/ゃ/ゅ/ょ -> .vert top-right shift) or explicit xOffset/yOffset rules,
   // and collect per-glyph vertical advance overrides.
   const vertVariantGlyphIndexBySubId = new Map<string, number>();
-  const vertAdvanceOverrideByUnicode = new Map<number, number>();
-  const vertAdvanceOverrideByGlyphIndex = new Map<number, number>();
   if (verticalWritingEnabled) {
     for (const sub of featureConfig?.verticalWriting?.substitutions || []) {
       if (!sub.enabled) continue;
@@ -959,6 +764,15 @@ export function compileFont(
       path: contoursToOpenTypePath(glyphContours, baselineY),
     });
     glyphsList.push(ivsGlyph);
+    if (typeof vg.vertAdvanceHeight === 'number' && Number.isFinite(vg.vertAdvanceHeight) && vg.vertAdvanceHeight > 0) {
+      vertAdvanceOverrideByGlyphIndex.set(ivsGlyphIndex, Math.round(vg.vertAdvanceHeight));
+    }
+    if (typeof vg.vertTopSideBearing === 'number' && Number.isFinite(vg.vertTopSideBearing)) {
+      vertTsbOverrideByGlyphIndex.set(ivsGlyphIndex, Math.round(vg.vertTopSideBearing));
+    }
+    if (typeof vg.vertOriginY === 'number' && Number.isFinite(vg.vertOriginY)) {
+      vertOriginYOverrideByGlyphIndex.set(ivsGlyphIndex, Math.round(vg.vertOriginY));
+    }
     ivsCmapMappings.push({
       baseUnicode: variant.baseUnicode,
       selectorCode: variant.selectorCode,
@@ -1016,6 +830,15 @@ export function compileFont(
       })
     );
     internalGlyphIndexById.set(internalId, internalGlyphIndex);
+    if (typeof ig.vertAdvanceHeight === 'number' && Number.isFinite(ig.vertAdvanceHeight) && ig.vertAdvanceHeight > 0) {
+      vertAdvanceOverrideByGlyphIndex.set(internalGlyphIndex, Math.round(ig.vertAdvanceHeight));
+    }
+    if (typeof ig.vertTopSideBearing === 'number' && Number.isFinite(ig.vertTopSideBearing)) {
+      vertTsbOverrideByGlyphIndex.set(internalGlyphIndex, Math.round(ig.vertTopSideBearing));
+    }
+    if (typeof ig.vertOriginY === 'number' && Number.isFinite(ig.vertOriginY)) {
+      vertOriginYOverrideByGlyphIndex.set(internalGlyphIndex, Math.round(ig.vertOriginY));
+    }
     totalAdvanceWidth += advWidth;
     countedAdvanceGlyphs += 1;
   }
@@ -1566,6 +1389,13 @@ export function compileFont(
       ...Object.entries(configuredKerning)
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([key, value]) => `${key}=${value}`),
+      ...[...(project.kerningGroups || [])]
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .map((g) => `kg:${g.id}:${g.side}:${[...g.glyphUnicodes].sort((a, b) => a - b).join(',')}`),
+      ...[...(project.kerningClassPairs || [])]
+        .filter((r) => r.enabled)
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .map((r) => `kcp:${r.id}:${r.leftGroupId}:${r.rightGroupId}:${r.amount}`),
       // palt / vpal lists (GPOS SinglePos values).
       ...[...paltItems]
         .sort((a, b) => a.unicode - b.unicode)
@@ -1612,6 +1442,29 @@ export function compileFont(
           (sub) =>
             `vert:${sub.sourceUnicode}:${sub.vertUnicode}:${sub.xOffset ?? 0}:${sub.yOffset ?? 0}:${sub.vertAdvanceHeight ?? 0}`
         ),
+      ...[...(featureConfig?.contextualAlternates || [])]
+        .filter((rule) => rule.enabled)
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .map(
+          (rule) =>
+            `calt:${rule.targetChar}:${rule.trigger}:${(rule.contextChars || []).join(',')}:${rule.alternateUnicode}:${rule.alternateInternalGlyphId ?? ''}:${rule.secondAlternateUnicode ?? 0}:${rule.secondAlternateInternalGlyphId ?? ''}`
+        ),
+      ...[...(featureConfig?.stylisticSets || [])]
+        .filter((rule) => rule.enabled)
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .map(
+          (rule) =>
+            `ss:${rule.tag}:${rule.sourceUnicode}:${rule.substituteUnicode}:${rule.substituteInternalGlyphId ?? ''}`
+        ),
+      ...[...vertAdvanceOverrideByUnicode.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([u, v]) => `vadv:${u}:${v}`),
+      ...[...vertTsbOverrideByUnicode.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([u, v]) => `vtsb:${u}:${v}`),
+      ...[...vertOriginYOverrideByUnicode.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([u, v]) => `vorg:${u}:${v}`),
     ].join('|')
   );
 
@@ -1678,24 +1531,62 @@ export function compileFont(
   // Hoisted: the binary kern table is injected after serialization (see
   // below), because opentype.js 2.0.0 never writes one.
   let validKerningPairs: KernPair[] = [];
-  if (Object.keys(configuredKerning).length > 0) {
+  let explicitKerningPairs: KernPair[] = [];
+  const hasExplicitKerning = Object.keys(configuredKerning).length > 0;
+  const hasClassKerning =
+    Array.isArray(project.kerningGroups) &&
+    project.kerningGroups.length > 0 &&
+    Array.isArray(project.kerningClassPairs) &&
+    project.kerningClassPairs.some((r) => r.enabled && Number.isFinite(r.amount) && Math.round(r.amount) !== 0);
+
+  if (hasExplicitKerning || hasClassKerning) {
     if (!font.kerningPairs) {
       font.kerningPairs = {};
     }
 
-    validKerningPairs = [];
-    // Dedupe by glyph-index pair: the same pair given once as characters
-    // ("A,V") and once as code points ("U+0041,U+0056") must produce a
-    // single entry. The last entry wins, matching font.kerningPairs.
     const kerningPairByIndex = new Map<string, KernPair>();
+    const explicitPairByIndex = new Map<string, KernPair>();
 
+    // Class kerning first (lowest precedence), expanded for legacy kern & font.kerningPairs up to a safe cap
+    if (hasClassKerning) {
+      const groupById = new Map((project.kerningGroups || []).map((g) => [g.id, g]));
+      const MAX_LEGACY_CLASS_PAIRS = 4000;
+      let expandedCount = 0;
+      for (const rule of project.kerningClassPairs || []) {
+        if (!rule.enabled || !Number.isFinite(rule.amount) || Math.round(rule.amount) === 0) continue;
+        const leftGroup = groupById.get(rule.leftGroupId);
+        const rightGroup = groupById.get(rule.rightGroupId);
+        if (!leftGroup || !rightGroup || leftGroup.side !== 'left' || rightGroup.side !== 'right') continue;
+        const roundedAmount = Math.round(rule.amount);
+        for (const leftU of leftGroup.glyphUnicodes) {
+          const leftChar = safeFromCodePoint(leftU);
+          if (leftChar === null) continue;
+          const leftIdx = (font as any).hasChar?.(leftChar) ? (font as any).charToGlyphIndex(leftChar) : -1;
+          if (leftIdx <= 0) continue;
+          for (const rightU of rightGroup.glyphUnicodes) {
+            const rightChar = safeFromCodePoint(rightU);
+            if (rightChar === null) continue;
+            const rightIdx = (font as any).hasChar?.(rightChar) ? (font as any).charToGlyphIndex(rightChar) : -1;
+            if (rightIdx <= 0) continue;
+            const idxKey = `${leftIdx},${rightIdx}`;
+            font.kerningPairs[idxKey] = roundedAmount;
+            if (expandedCount < MAX_LEGACY_CLASS_PAIRS || kerningPairByIndex.has(idxKey)) {
+              if (!kerningPairByIndex.has(idxKey)) expandedCount++;
+              kerningPairByIndex.set(idxKey, {
+                leftIndex: leftIdx,
+                rightIndex: rightIdx,
+                value: roundedAmount,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    // Explicit pairs overwrite class pairs (standard OpenType precedence)
     for (const [pairKey, val] of Object.entries(configuredKerning)) {
       if (typeof val !== 'number' || !Number.isFinite(val) || Math.round(val) === 0) continue;
 
-      // Shared with validateFontProject: "char1,char2", "U+XXXX,0xXXXX"
-      // hex, or "44,65" decimal code points. A key whose left or right
-      // side is "," itself (`,,X`, `A,,`) cannot be split unambiguously
-      // and is rejected here; validation warns about it before compile.
       const { left, right } = parseKerningPairKey(pairKey);
       if (left === null || right === null) {
         console.warn(`カーニング「${pairKey}」の文字指定が無効なため、書き出し時に除外されます。`);
@@ -1705,32 +1596,28 @@ export function compileFont(
       const rightChar = safeFromCodePoint(right);
       if (leftChar === null || rightChar === null) continue;
 
-      // Resolve glyph indices
       const leftIdx =
         (font as any).hasChar?.(leftChar) ? (font as any).charToGlyphIndex(leftChar) : -1;
       const rightIdx =
         (font as any).hasChar?.(rightChar) ? (font as any).charToGlyphIndex(rightChar) : -1;
 
       if (leftIdx > 0 && rightIdx > 0) {
-        // Register in opentype.js font.kerningPairs map for in-browser rendering / metrics
-        font.kerningPairs[`${leftIdx},${rightIdx}`] = Math.round(val);
-        kerningPairByIndex.set(`${leftIdx},${rightIdx}`, {
+        const roundedVal = Math.round(val);
+        const idxKey = `${leftIdx},${rightIdx}`;
+        font.kerningPairs[idxKey] = roundedVal;
+        const pairObj: KernPair = {
           leftIndex: leftIdx,
           rightIndex: rightIdx,
-          value: Math.round(val),
-        });
+          value: roundedVal,
+        };
+        kerningPairByIndex.set(idxKey, pairObj);
+        explicitPairByIndex.set(idxKey, pairObj);
       } else {
         console.warn(`カーニング「${pairKey}」の対象グリフが存在しないため、書き出し時に除外されます。`);
       }
     }
     validKerningPairs = [...kerningPairByIndex.values()];
-
-    // The binary kern table is injected into the serialized font below
-    // (injectKernTable): opentype.js 2.0.0 only parses kern tables and
-    // never writes one, so building it here through its Table API was
-    // impossible even before that API stopped being exported. The
-    // in-memory font.kerningPairs map above is kept for in-browser
-    // rendering and metrics.
+    explicitKerningPairs = [...explicitPairByIndex.values()];
   }
 
   // OpenType GSUB Layout Tables: consolidated vertical writing ('vert', 'vrt2') and ligature features
@@ -1756,6 +1643,7 @@ export function compileFont(
     vertVariantGlyphIndexBySubId.size > 0 ||
     (openTypeFeaturesEnabled &&
       ((featureConfig?.verticalWriting?.substitutions || []).some((sub) => sub.enabled) ||
+        (featureConfig?.stylisticSets || []).some((rule) => rule.enabled) ||
         (featureConfig?.ligatures || []).some(
           (ligature) => ligature.enabled && ligature.inputChars.length >= 2
         )));
@@ -1764,6 +1652,8 @@ export function compileFont(
       'OpenType GSUB テーブルの生成に失敗しました: substitution API が利用できません'
     );
   }
+
+  const compiledCaltRules: CompiledCaltRule[] = [];
 
   if (substitutionApi) {
     try {
@@ -1829,11 +1719,87 @@ export function compileFont(
         }
       }
 
-      // Registration failures are collected and thrown after all
-      // features are registered, so one bad entry fails the compile
-      // instead of silently dropping a feature. Duplicates do not
-      // reach this list: opentype.js overwrites a duplicate Single
-      // substitution and ignores a duplicate ligature without throwing.
+      // Collect Stylistic Set / Kana alternate single substitutions
+      const singleSubsByTag = new Map<string, Array<{ sub: number; by: number }>>();
+      const pushSingleSub = (tag: string, sub: number, by: number) => {
+        if (sub <= 0 || by <= 0 || sub === by) return;
+        const list = singleSubsByTag.get(tag) ?? [];
+        list.push({ sub, by });
+        singleSubsByTag.set(tag, list);
+      };
+
+      for (const entry of vertPairsToRegister) {
+        for (const feature of entry.features) {
+          const dedupeKey = `${feature}:${entry.srcIndex}:${entry.vertIndex}`;
+          if (registeredVertKeys.has(dedupeKey)) continue;
+          registeredVertKeys.add(dedupeKey);
+          pushSingleSub(feature, entry.srcIndex, entry.vertIndex);
+        }
+      }
+
+      if (openTypeFeaturesEnabled) {
+        for (const ssRule of featureConfig?.stylisticSets || []) {
+          if (!ssRule.enabled) continue;
+          const tag = (ssRule.tag || '').trim();
+          if (!/^(ss(0[1-9]|1[0-9]|20)|hkna|vkna)$/.test(tag)) continue;
+          const srcIndex = unicodeToGlyphIndex.get(ssRule.sourceUnicode);
+          const byIndex =
+            (ssRule.substituteInternalGlyphId
+              ? internalGlyphIndexById.get(ssRule.substituteInternalGlyphId)
+              : undefined) ?? unicodeToGlyphIndex.get(ssRule.substituteUnicode);
+          if (typeof srcIndex === 'number' && typeof byIndex === 'number') {
+            pushSingleSub(tag, srcIndex, byIndex);
+          }
+        }
+
+        // Collect compiled calt rules for Lookup Type 6 injection below
+        for (const caltRule of featureConfig?.contextualAlternates || []) {
+          if (!caltRule.enabled) continue;
+          const targetCp = caltRule.targetChar.codePointAt(0);
+          if (targetCp === undefined) continue;
+          const targetGlyphIndex = unicodeToGlyphIndex.get(targetCp);
+          const alternateGlyphIndex =
+            (caltRule.alternateInternalGlyphId
+              ? internalGlyphIndexById.get(caltRule.alternateInternalGlyphId)
+              : undefined) ?? unicodeToGlyphIndex.get(caltRule.alternateUnicode);
+          if (
+            typeof targetGlyphIndex !== 'number' ||
+            typeof alternateGlyphIndex !== 'number' ||
+            targetGlyphIndex <= 0 ||
+            alternateGlyphIndex <= 0 ||
+            targetGlyphIndex === alternateGlyphIndex
+          ) {
+            continue;
+          }
+          const secondAlternateGlyphIndex =
+            (caltRule.secondAlternateInternalGlyphId
+              ? internalGlyphIndexById.get(caltRule.secondAlternateInternalGlyphId)
+              : undefined) ??
+            (typeof caltRule.secondAlternateUnicode === 'number' && caltRule.secondAlternateUnicode > 0
+              ? unicodeToGlyphIndex.get(caltRule.secondAlternateUnicode)
+              : undefined);
+          const contextGlyphIndices = (caltRule.contextChars || [])
+            .map((ch) => ch.codePointAt(0))
+            .map((cp) => (cp !== undefined ? unicodeToGlyphIndex.get(cp) : undefined))
+            .filter((gid): gid is number => typeof gid === 'number' && gid > 0);
+
+          compiledCaltRules.push({
+            kind:
+              caltRule.trigger === 'after_chars'
+                ? 'after_glyphs'
+                : caltRule.trigger === 'before_chars'
+                  ? 'before_glyphs'
+                  : 'consecutive_repeat',
+            targetGlyphIndex,
+            alternateGlyphIndex,
+            ...(typeof secondAlternateGlyphIndex === 'number' && secondAlternateGlyphIndex > 0
+              ? { secondAlternateGlyphIndex }
+              : {}),
+            ...(contextGlyphIndices.length > 0 ? { contextGlyphIndices } : {}),
+          });
+        }
+      }
+
       const gsubFailures: string[] = [];
       const recordGsubFailure = (what: string, script: string, err: unknown): void => {
         gsubFailures.push(
@@ -1841,13 +1807,6 @@ export function compileFont(
         );
       };
 
-      // Ligatures are registered before the vertical singles: opentype.js
-      // requires features to be created in alphabetical order
-      // (getFeatureTable asserts `feature >= last created feature`), and
-      // 'liga' / 'dlig' / 'rlig' sort before 'vert' / 'vrt2'. Within each
-      // feature tag, longer component sequences (e.g. ffi, ffl) MUST be
-      // registered before shorter prefixes (ff) so OpenType shapers do not
-      // match ff before ffi/ffl.
       const enabledLigatures = openTypeFeaturesEnabled
         ? [...(featureConfig?.ligatures || [])]
             .filter((ligature) => ligature.enabled && ligature.inputChars.length >= 2)
@@ -1856,62 +1815,60 @@ export function compileFont(
               return b.inputChars.length - a.inputChars.length;
             })
         : [];
-      const registerLigature = (
-        ligature: NonNullable<typeof featureConfig>['ligatures'][number]
-      ): void => {
-        const sourceIndices = ligature.inputChars
-          .map((char) => char.codePointAt(0))
-          .map((unicode) => (unicode === undefined ? undefined : unicodeToGlyphIndex.get(unicode)));
-        const targetIndex =
-          (ligature.substituteInternalGlyphId
-            ? internalGlyphIndexById.get(ligature.substituteInternalGlyphId)
-            : undefined) ?? unicodeToGlyphIndex.get(ligature.substituteUnicode);
-        if (sourceIndices.some((index) => index === undefined) || targetIndex === undefined) return;
-        try {
-          substitutionApi.add?.(
-            ligature.type,
-            { sub: sourceIndices as number[], by: targetIndex },
-            'DFLT'
-          );
-        } catch (err) {
-          recordGsubFailure(`合字 ${ligature.type} (${ligature.inputChars.join('')})`, 'DFLT', err);
-        }
-      };
-      if (typeof substitutionApi.add === 'function') {
-        for (const ligature of enabledLigatures) {
-          if (ligature.type < 'vert') registerLigature(ligature);
-        }
+      const ligaturesByTag = new Map<string, typeof enabledLigatures>();
+      for (const lig of enabledLigatures) {
+        const list = ligaturesByTag.get(lig.type) ?? [];
+        list.push(lig);
+        ligaturesByTag.set(lig.type, list);
       }
 
-      // Feature tags MUST be registered in alphabetical order in opentype.js ('vert' before 'vrt2')
-      if (typeof substitutionApi.addSingle === 'function' && vertPairsToRegister.length > 0) {
-        for (const feature of ['vert', 'vrt2'] as const) {
-          for (const entry of vertPairsToRegister) {
-            if (!entry.features.includes(feature)) continue;
-            const dedupeKey = `${feature}:${entry.srcIndex}:${entry.vertIndex}`;
-            if (registeredVertKeys.has(dedupeKey)) continue;
-            registeredVertKeys.add(dedupeKey);
+      // Register ALL GSUB features in strict alphabetical order of feature tag!
+      // opentype.js getFeatureTable asserts `feature >= last created feature`.
+      const allGsubTags = Array.from(
+        new Set([...ligaturesByTag.keys(), ...singleSubsByTag.keys()])
+      ).sort();
+
+      for (const tag of allGsubTags) {
+        const ligList = ligaturesByTag.get(tag);
+        if (ligList && typeof substitutionApi.add === 'function') {
+          for (const ligature of ligList) {
+            const sourceIndices = ligature.inputChars
+              .map((char) => char.codePointAt(0))
+              .map((unicode) => (unicode === undefined ? undefined : unicodeToGlyphIndex.get(unicode)));
+            const targetIndex =
+              (ligature.substituteInternalGlyphId
+                ? internalGlyphIndexById.get(ligature.substituteInternalGlyphId)
+                : undefined) ?? unicodeToGlyphIndex.get(ligature.substituteUnicode);
+            if (sourceIndices.some((index) => index === undefined) || targetIndex === undefined) continue;
             try {
-              substitutionApi.addSingle(feature, { sub: entry.srcIndex, by: entry.vertIndex }, 'DFLT');
-            } catch (err) {
-              recordGsubFailure(
-                `縦書き置換 ${feature} (${entry.srcIndex}→${entry.vertIndex})`,
-                'DFLT',
-                err
+              substitutionApi.add(
+                ligature.type,
+                { sub: sourceIndices as number[], by: targetIndex },
+                'DFLT'
               );
+            } catch (err) {
+              recordGsubFailure(`合字 ${ligature.type} (${ligature.inputChars.join('')})`, 'DFLT', err);
+            }
+          }
+        }
+
+        const singleList = singleSubsByTag.get(tag);
+        if (singleList && typeof substitutionApi.addSingle === 'function') {
+          const seenSingle = new Set<string>();
+          for (const entry of singleList) {
+            const k = `${entry.sub}:${entry.by}`;
+            if (seenSingle.has(k)) continue;
+            seenSingle.add(k);
+            try {
+              substitutionApi.addSingle(tag, { sub: entry.sub, by: entry.by }, 'DFLT');
+            } catch (err) {
+              recordGsubFailure(`置換 ${tag} (${entry.sub}→${entry.by})`, 'DFLT', err);
             }
           }
         }
       }
 
-      if (typeof substitutionApi.add === 'function') {
-        for (const ligature of enabledLigatures) {
-          if (ligature.type >= 'vert') registerLigature(ligature);
-        }
-      }
-
       // Share the DFLT FeatureRecords & Lookups across hani / kana / latn scripts
-      // instead of creating 4x duplicate FeatureRecords and Lookups.
       const dfltLangSys = substitutionApi.getLangSysTable?.('DFLT', undefined, false);
       if (dfltLangSys && Array.isArray(dfltLangSys.featureIndexes) && dfltLangSys.featureIndexes.length > 0) {
         for (const script of additionalScripts) {
@@ -2019,11 +1976,35 @@ export function compileFont(
   // addition to the legacy kern table): once any GPOS table exists,
   // opentype.js reads kerning from GPOS only, so a palt-only GPOS would
   // otherwise make getKerningValue return 0 for every pair.
-  const gposKernPairs: GposKernPair[] = validKerningPairs.map((pair) => ({
+  const gposKernPairs: GposKernPair[] = explicitKerningPairs.map((pair) => ({
     leftGlyph: pair.leftIndex,
     rightGlyph: pair.rightIndex,
     value: pair.value,
   }));
+
+  const gposClassKernRules: GposClassKernRule[] = [];
+  if (hasClassKerning) {
+    const groupById = new Map((project.kerningGroups || []).map((g) => [g.id, g]));
+    for (const rule of project.kerningClassPairs || []) {
+      if (!rule.enabled || !Number.isFinite(rule.amount) || Math.round(rule.amount) === 0) continue;
+      const leftGroup = groupById.get(rule.leftGroupId);
+      const rightGroup = groupById.get(rule.rightGroupId);
+      if (!leftGroup || !rightGroup || leftGroup.side !== 'left' || rightGroup.side !== 'right') continue;
+      const leftGlyphs = leftGroup.glyphUnicodes
+        .map((u) => glyphIndexByUnicode.get(u))
+        .filter((gid): gid is number => typeof gid === 'number' && gid > 0);
+      const rightGlyphs = rightGroup.glyphUnicodes
+        .map((u) => glyphIndexByUnicode.get(u))
+        .filter((gid): gid is number => typeof gid === 'number' && gid > 0);
+      if (leftGlyphs.length > 0 && rightGlyphs.length > 0) {
+        gposClassKernRules.push({
+          leftGlyphs,
+          rightGlyphs,
+          value: Math.round(rule.amount),
+        });
+      }
+    }
+  }
 
   const vpalEntries: GposVpalEntry[] = [];
   if (verticalWritingEnabled && vpalEnabled && vpalItems.length > 0) {
@@ -2131,12 +2112,13 @@ export function compileFont(
     }
   }
 
-  if (gposEntries.length > 0 || gposKernPairs.length > 0 || vpalEntries.length > 0) {
+  if (gposEntries.length > 0 || gposKernPairs.length > 0 || gposClassKernRules.length > 0 || vpalEntries.length > 0) {
     const gposBytes = buildGposTableBytes(
       gposEntries,
       glyphUnicodeByIndex,
       gposKernPairs,
-      vpalEntries
+      vpalEntries,
+      gposClassKernRules
     );
     if (gposBytes !== null) {
       extraTables.push({ tag: 'GPOS', data: gposBytes });
@@ -2146,6 +2128,7 @@ export function compileFont(
   if (verticalWritingEnabled) {
     const numGlyphs = font.glyphs.length;
     const vmtxEntries: VmtxEntry[] = [];
+    const vorgEntries: VorgEntry[] = [];
     let advanceHeightMax = 0;
     let minTopSideBearing = Number.POSITIVE_INFINITY;
     let minBottomSideBearing = Number.POSITIVE_INFINITY;
@@ -2157,7 +2140,17 @@ export function compileFont(
         vertAdvanceOverrideByGlyphIndex.get(i) ??
         (glyphUnicode !== undefined ? vertAdvanceOverrideByUnicode.get(glyphUnicode) : undefined) ??
         defaultVertAdvance;
-      let topSideBearing = 0;
+      const glyphVertOriginY =
+        vertOriginYOverrideByGlyphIndex.get(i) ??
+        (glyphUnicode !== undefined ? vertOriginYOverrideByUnicode.get(glyphUnicode) : undefined) ??
+        vertOriginY;
+      if (glyphVertOriginY !== vertOriginY) {
+        vorgEntries.push({ glyphIndex: i, vertOriginY: glyphVertOriginY });
+      }
+      const tsbOverride =
+        vertTsbOverrideByGlyphIndex.get(i) ??
+        (glyphUnicode !== undefined ? vertTsbOverrideByUnicode.get(glyphUnicode) : undefined);
+      let topSideBearing = tsbOverride !== undefined ? tsbOverride : 0;
       let glyphHeight = 0;
       let glyphWidth = 0;
       if (glyph.path && glyph.path.commands && glyph.path.commands.length > 0) {
@@ -2170,14 +2163,16 @@ export function compileFont(
             Number.isFinite(bbox.x2)
           ) {
             // Font Y grows upward from the baseline; the vertical origin
-            // sits vertOriginY above the baseline, so the top side
-            // bearing is the origin minus the outline's top.
-            topSideBearing = vertOriginY - Math.round(bbox.y2);
+            // sits glyphVertOriginY above the baseline, so the top side
+            // bearing is the origin minus the outline's top unless explicitly overridden.
+            if (tsbOverride === undefined) {
+              topSideBearing = glyphVertOriginY - Math.round(bbox.y2);
+            }
             glyphHeight = Math.round(bbox.y2 - bbox.y1);
             glyphWidth = Math.round(bbox.x2 - bbox.x1);
           }
         } catch {
-          // A glyph whose bounding box cannot be read keeps tsb 0.
+          // A glyph whose bounding box cannot be read keeps tsbOverride or 0.
         }
       }
       vmtxEntries.push({ glyphIndex: i, advanceHeight, topSideBearing });
@@ -2209,7 +2204,7 @@ export function compileFont(
     });
     extraTables.push({
       tag: 'VORG',
-      data: buildVorgTableBytes(vertOriginY),
+      data: buildVorgTableBytes(vertOriginY, vorgEntries),
     });
   }
 
@@ -2222,6 +2217,14 @@ export function compileFont(
       tag: 'cmap',
       data: spliceCmapWithFormat14(existingCmap, ivsCmapMappings),
     });
+  }
+
+  if (compiledCaltRules.length > 0) {
+    const existingGsub = extractSfntTableBytes(buffer, 'GSUB');
+    const patchedGsub = injectCaltLookupIntoGsub(existingGsub, compiledCaltRules);
+    if (patchedGsub) {
+      extraTables.push({ tag: 'GSUB', data: patchedGsub });
+    }
   }
 
   if (extraTables.length > 0) {

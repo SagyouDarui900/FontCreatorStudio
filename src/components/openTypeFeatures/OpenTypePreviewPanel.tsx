@@ -178,15 +178,27 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
   const paltEnabled =
     otGlobalEnabled && previewUsePalt && (otConfig?.palt?.enabled ?? true);
 
+  const hasCalt =
+    otGlobalEnabled && (otConfig?.contextualAlternates || []).some((r) => r.enabled);
+  const activeStylisticTags = Array.from(
+    new Set(
+      otGlobalEnabled
+        ? (otConfig?.stylisticSets || []).filter((r) => r.enabled).map((r) => r.tag)
+        : []
+    )
+  ).filter((tag) => /^(ss(0[1-9]|1[0-9]|20)|hkna|vkna)$/.test(tag));
+
   const featureSettings = [
     `"vert" ${vertEnabled ? 1 : 0}`,
     `"vrt2" ${vertEnabled ? 1 : 0}`,
+    `"calt" ${hasCalt ? 1 : 0}`,
     `"liga" ${hasLigType('liga') ? 1 : 0}`,
     `"dlig" ${hasLigType('dlig') ? 1 : 0}`,
     `"rlig" ${hasLigType('rlig') ? 1 : 0}`,
     `"palt" ${paltEnabled ? 1 : 0}`,
     `"pkna" ${paltEnabled ? 1 : 0}`,
     `"vpal" ${paltEnabled ? 1 : 0}`,
+    ...activeStylisticTags.map((tag) => `"${tag}" 1`),
   ].join(', ');
 
   return (

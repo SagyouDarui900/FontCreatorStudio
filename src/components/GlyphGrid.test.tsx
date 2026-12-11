@@ -467,7 +467,7 @@ describe('GlyphGrid bug fixes', () => {
     unmount();
   });
 
-  it('preserves CharacterListTab group and search query across panel tab switches and keeps width presets accessible', () => {
+  it('preserves CharacterListTab group and search query across panel tab switches and keeps width presets accessible', async () => {
     const project = createBaseProject();
     const { container, unmount } = renderWithRoot(
       <ModalProvider>
@@ -495,8 +495,15 @@ describe('GlyphGrid bug fixes', () => {
     const listTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).find((b) =>
       b.textContent?.includes('見本一覧')
     )!;
-    act(() => {
+    await act(async () => {
       listTab.click();
+    });
+
+    await vi.waitFor(() => {
+      const tab = Array.from(container.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).find(
+        (b) => b.textContent?.trim() === 'カタカナ'
+      );
+      expect(tab).toBeDefined();
     });
 
     // Width presets remain visible in 見本一覧
