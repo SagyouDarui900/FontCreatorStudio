@@ -161,28 +161,31 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
       snapshotRef.current = { ...overlaySettingsRef.current };
-      if (initialReferenceChar || initialReferenceUnicode !== undefined || initialReferenceIvsKey) {
-        const ivsVariant = initialReferenceIvsKey
-          ? project.ivsVariants?.[initialReferenceIvsKey]
-          : undefined;
-        const refChar =
-          ivsVariant?.glyph?.char ||
-          initialReferenceChar ||
-          (initialReferenceUnicode ? String.fromCodePoint(initialReferenceUnicode) : '');
-        const refUni =
-          ivsVariant?.baseUnicode ??
-          initialReferenceUnicode ??
-          (refChar.codePointAt(0) ?? 0);
-        if (refChar) {
-          onChangeOverlaySettings((prev) => ({
-            ...prev,
-            enabled: true,
-            referenceChar: refChar,
-            referenceUnicode: refUni,
-            referenceIvsKey: initialReferenceIvsKey,
-          }));
-        }
-      }
+      // Automatically enable overlay comparison when opening the modal so it's active immediately
+      onChangeOverlaySettings((prev) => ({
+        ...prev,
+        enabled: true,
+        ...(initialReferenceChar || initialReferenceUnicode !== undefined || initialReferenceIvsKey
+          ? (() => {
+              const ivsVariant = initialReferenceIvsKey
+                ? project.ivsVariants?.[initialReferenceIvsKey]
+                : undefined;
+              const refChar =
+                ivsVariant?.glyph?.char ||
+                initialReferenceChar ||
+                (initialReferenceUnicode ? String.fromCodePoint(initialReferenceUnicode) : '');
+              const refUni =
+                ivsVariant?.baseUnicode ??
+                initialReferenceUnicode ??
+                (refChar.codePointAt(0) ?? 0);
+              return {
+                referenceChar: refChar,
+                referenceUnicode: refUni,
+                referenceIvsKey: initialReferenceIvsKey,
+              };
+            })()
+          : {}),
+      }));
     }
     wasOpenRef.current = isOpen;
   }, [
@@ -324,6 +327,14 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
     if (!refGlyph && overlaySettings.referenceChar) {
       const code = overlaySettings.referenceChar.codePointAt(0);
       if (code !== undefined) refGlyph = project.glyphs[code];
+      if (!refGlyph && project.glyphs) {
+        const glyphList = Object.values(project.glyphs) as GlyphData[];
+        refGlyph = glyphList.find((g) => g && g.char === overlaySettings.referenceChar);
+      }
+    }
+    if (!refGlyph && project.glyphs) {
+      const glyphList = Object.values(project.glyphs) as GlyphData[];
+      refGlyph = glyphList.find((g) => g && isGlyphCompleted(g)) || glyphList[0];
     }
     const contours = refGlyph
       ? resolveGlyphContoursForTools(refGlyph, project.metadata, project.pixelFontSettings)

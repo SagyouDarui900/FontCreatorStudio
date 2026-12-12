@@ -179,12 +179,60 @@ export const VerticalMetricsAnchorSection: React.FC<VerticalMetricsAnchorSection
     onChangeAnchors(anchors.filter((a) => a.id !== id));
   };
 
+  const safeUpm = upm > 0 && Number.isFinite(upm) ? upm : 1000;
+  const baseAnchorRadius = Math.max(18, Math.round(safeUpm * 0.032));
+  const baseAnchorStroke = Math.max(4, Math.round(safeUpm * 0.01));
+
+  // Compute a square viewBox covering [0, safeUpm], contour bbox, and all anchors
+  // (plus dot radius + stroke padding) so edge or out-of-bounds anchors/contours never clip.
+  const { vbX, vbY, vbSize } = (() => {
+    let minX = 0;
+    let minY = 0;
+    let maxX = safeUpm;
+    let maxY = safeUpm;
+
+    if (
+      Number.isFinite(bbox.minX) &&
+      Number.isFinite(bbox.minY) &&
+      Number.isFinite(bbox.maxX) &&
+      Number.isFinite(bbox.maxY) &&
+      (bbox.width > 0 || bbox.height > 0)
+    ) {
+      minX = Math.min(minX, bbox.minX);
+      minY = Math.min(minY, bbox.minY);
+      maxX = Math.max(maxX, bbox.maxX);
+      maxY = Math.max(maxY, bbox.maxY);
+    }
+
+    const baseSpan = Math.max(safeUpm, maxX - minX, maxY - minY);
+    const pad = Math.max(baseAnchorRadius + baseAnchorStroke, Math.round(baseSpan * 0.045));
+    for (const a of anchors) {
+      if (Number.isFinite(a.x) && Number.isFinite(a.y)) {
+        minX = Math.min(minX, a.x - pad);
+        minY = Math.min(minY, a.y - pad);
+        maxX = Math.max(maxX, a.x + pad);
+        maxY = Math.max(maxY, a.y + pad);
+      }
+    }
+
+    const spanX = maxX - minX;
+    const spanY = maxY - minY;
+    const size = Math.max(safeUpm, Math.ceil(Math.max(spanX, spanY)));
+    const x = Math.round((minX + maxX - size) / 2);
+    const y = Math.round((minY + maxY - size) / 2);
+    return { vbX: x, vbY: y, vbSize: size };
+  })();
+
+  const previewAnchorRadius = Math.max(18, Math.round(vbSize * 0.032));
+  const previewAnchorStroke = Math.max(4, Math.round(vbSize * 0.01));
+  const previewNeedsUpmBox = vbSize > safeUpm || vbX !== 0 || vbY !== 0;
+
   const handlePreviewClick = (e: React.MouseEvent<SVGSVGElement>) => {
     if (!onChangeAnchors || isGlyphLocked) return;
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    const x = Math.round(((e.clientX - rect.left) / rect.width) * upm);
-    const y = Math.round(((e.clientY - rect.top) / rect.height) * upm);
+    const x = Math.round(vbX + ((e.clientX - rect.left) / rect.width) * vbSize);
+    const y = Math.round(vbY + ((e.clientY - rect.top) / rect.height) * vbSize);
     const active = anchors.find((a) => a.id === selectedAnchorId) ?? anchors[0];
     if (active) {
       handleUpdateAnchorField(active.id, { x, y });
@@ -366,19 +414,31 @@ export const VerticalMetricsAnchorSection: React.FC<VerticalMetricsAnchorSection
               {/* Interactive miniature anchor map */}
               <div className="flex items-center gap-2">
                 <svg
-                  viewBox={`0 0 ${upm} ${upm}`}
+                  viewBox={`${vbX} ${vbY} ${vbSize} ${vbSize}`}
                   onClick={handlePreviewClick}
                   className={`w-20 h-20 rounded border shrink-0 cursor-crosshair ${themeClasses.canvasOuterBg} ${themeClasses.border}`}
                   aria-label="アンカー配置プレビュー"
                 >
+                  {previewNeedsUpmBox && (
+                    <rect
+                      x={0}
+                      y={0}
+                      width={safeUpm}
+                      height={safeUpm}
+                      fill="none"
+                      stroke="#64748b"
+                      strokeWidth={Math.max(4, Math.round(vbSize * 0.006))}
+                      opacity={0.22}
+                    />
+                  )}
                   <line
-                    x1={0}
+                    x1={vbX}
                     y1={ascender}
-                    x2={upm}
+                    x2={vbX + vbSize}
                     y2={ascender}
                     stroke="#64748b"
-                    strokeDasharray={`${Math.round(upm * 0.02)} ${Math.round(upm * 0.02)}`}
-                    strokeWidth={Math.max(4, Math.round(upm * 0.008))}
+                    strokeDasharray={`${Math.round(vbSize * 0.02)} ${Math.round(vbSize * 0.02)}`}
+                    strokeWidth={Math.max(4, Math.round(vbSize * 0.008))}
                     opacity={0.45}
                   />
                   {renderGroups.map((g) => (
@@ -392,16 +452,15 @@ export const VerticalMetricsAnchorSection: React.FC<VerticalMetricsAnchorSection
                   ))}
                   {anchors.map((a) => {
                     const isActive = a.id === selectedAnchorId;
-                    const r = Math.max(18, Math.round(upm * 0.032));
                     return (
                       <g key={a.id}>
                         <circle
                           cx={a.x}
                           cy={a.y}
-                          r={r}
+                          r={previewAnchorRadius}
                           fill={isActive ? '#059669' : '#f59e0b'}
                           stroke="#ffffff"
-                          strokeWidth={Math.max(4, Math.round(upm * 0.01))}
+                          strokeWidth={previewAnchorStroke}
                         />
                       </g>
                     );

@@ -9,6 +9,9 @@ export default defineConfig(() => {
 
   return {
     base: './',
+    esbuild: {
+      drop: ['console', 'debugger'],
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -82,10 +85,9 @@ export default defineConfig(() => {
           // ビルド時に列挙できない。オンライン時に取得したフォントは下の
           // CacheFirst の runtimeCaching で保持され、次回以降のオフラインで使える。
           // 初回オフラインで下絵フォントが使えない点は OfflineIndicator で表示する。
-          // 上限は 120 件。woff2 は unicode-range ごとに分割されるため、120 件で
-          // 全書体・全ウェイトの複数文字をまかなえる。1 件あたり数十 KB のため、
-          // 合計は数 MB 程度で Workbox の制限を超えない。上限を超えた分は
-          // キャッシュから削除され、オフラインで使えない場合がある。
+          // 上限は CSS が 120 件、実体 woff2（gstatic）が 900 件。和文フォントは
+          // unicode-range ごとに多数へ分割されるため（計 700 件超）、十分な上限と
+          // 容量逼迫時の自動パージ（purgeOnQuotaError）を設定して追い出しを抑える。
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -95,6 +97,7 @@ export default defineConfig(() => {
                 expiration: {
                   maxEntries: 120,
                   maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year
+                  purgeOnQuotaError: true,
                 },
                 cacheableResponse: {
                   statuses: [0, 200],
@@ -107,8 +110,9 @@ export default defineConfig(() => {
               options: {
                 cacheName: 'gstatic-fonts-cache',
                 expiration: {
-                  maxEntries: 120,
+                  maxEntries: 900,
                   maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year
+                  purgeOnQuotaError: true,
                 },
                 cacheableResponse: {
                   statuses: [0, 200],

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Info } from 'lucide-react';
 import { FontProject } from '../../types';
 import { compileFont, stripInvalidPixelData, validateFontProject } from '../../utils/font';
+import { createPreviewFontHandle } from '../../utils/font/previewFontLoader';
 import { ThemeClasses, type ThemeMode } from '../../utils/theme';
 import { ModalAlert } from '../modals/ModalAlert';
 
@@ -52,8 +53,7 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
   const [compiledFontFamily, setCompiledFontFamily] = useState<string | null>(null);
   const [compileError, setCompileError] = useState<string | null>(null);
   const [compileWarnings, setCompileWarnings] = useState<string[]>([]);
-  const activeFontFaceRef = useRef<FontFace | null>(null);
-  const activeBlobUrlRef = useRef<string | null>(null);
+  const previewFontHandleRef = useRef(createPreviewFontHandle('dynamic-opentype-preview-font-face'));
   const versionRef = useRef(0);
 
   const ivsSampleText = useMemo(() => {
@@ -74,25 +74,19 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
   }, [project.ivsVariants]);
 
   useEffect(() => {
+    const handle = previewFontHandleRef.current;
+    return () => {
+      handle.release();
+    };
+  }, []);
+
+  useEffect(() => {
     const version = ++versionRef.current;
     let cancelled = false;
-
-    const cleanupFont = () => {
-      if (activeFontFaceRef.current && typeof document !== 'undefined' && document.fonts) {
-        try {
-          document.fonts.delete(activeFontFaceRef.current);
-        } catch {}
-        activeFontFaceRef.current = null;
-      }
-      if (activeBlobUrlRef.current) {
-        try {
-          URL.revokeObjectURL(activeBlobUrlRef.current);
-        } catch {}
-        activeBlobUrlRef.current = null;
-      }
-    };
+    const isCancelled = () => cancelled || version !== versionRef.current;
 
     const timer = setTimeout(() => {
+      let pendingBlobUrl: string | null = null;
       try {
         const cleaned = stripInvalidPixelData(project).project;
         const validation = validateFontProject(cleaned);
@@ -114,43 +108,35 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
           mergeOverlaps: !isPixel,
           normalizeWinding: true,
         });
+        pendingBlobUrl = blobUrl;
         const faceName = `OTPreviewFont_${version}_${Date.now()}`;
 
-        if (typeof FontFace !== 'undefined') {
-          const ff = new FontFace(faceName, `url('${blobUrl}')`);
-          ff.load()
-            .then((loaded) => {
-              if (cancelled || version !== versionRef.current) {
-                try {
-                  URL.revokeObjectURL(blobUrl);
-                } catch {}
-                return;
-              }
-              cleanupFont();
-              document.fonts.add(loaded);
-              activeFontFaceRef.current = loaded;
-              activeBlobUrlRef.current = blobUrl;
+        void previewFontHandleRef.current
+          .loadFromBlobUrl(blobUrl, faceName, isCancelled, {
+            format: 'opentype',
+            onApplied: () => {
               setCompiledFontFamily(faceName);
               setCompileWarnings(warnings || []);
               setCompileError(null);
-            })
-            .catch(() => {
-              try {
-                URL.revokeObjectURL(blobUrl);
-              } catch {}
-              if (!cancelled && version === versionRef.current) {
-                setCompileError('プレビュー用フォントの読み込みに失敗しました。');
-              }
-            });
-        } else {
-          cleanupFont();
-          activeBlobUrlRef.current = blobUrl;
-          setCompiledFontFamily(null);
-          setCompileWarnings(warnings || []);
-          setCompileError(null);
-        }
+            },
+          })
+          .catch(() => {
+            if (!isCancelled()) {
+              previewFontHandleRef.current.release();
+              setCompiledFontFamily(null);
+              setCompileWarnings([]);
+              setCompileError('プレビュー用フォントの読み込みに失敗しました。');
+            }
+          });
       } catch (err) {
-        if (!cancelled && version === versionRef.current) {
+        if (pendingBlobUrl) {
+          try {
+            URL.revokeObjectURL(pendingBlobUrl);
+          } catch {}
+        }
+        if (!isCancelled()) {
+          previewFontHandleRef.current.release();
+          setCompiledFontFamily(null);
           setCompileError(
             err instanceof Error ? err.message : 'プレビュー用フォントの生成に失敗しました。'
           );
@@ -162,7 +148,6 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
     return () => {
       cancelled = true;
       clearTimeout(timer);
-      cleanupFont();
     };
   }, [project, exportScaleFactor]);
 

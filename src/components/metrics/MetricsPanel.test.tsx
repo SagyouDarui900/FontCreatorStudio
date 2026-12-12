@@ -996,5 +996,79 @@ describe('MetricsPanel & PrecisionInspector fixes', () => {
 
     act(() => root.unmount());
   });
+
+  it('expands miniature anchor preview viewBox for out-of-bounds anchors/contours and maps clicks to expanded coordinates', () => {
+    const onChangeAnchors = vi.fn();
+    const wideContour = makeRectContour('wide', -120, -40, 1180, 1080);
+
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <MetricsPanel
+          advanceWidth={1000}
+          lsb={-120}
+          unitsPerEm={1000}
+          ascender={800}
+          onChangeAdvanceWidth={vi.fn()}
+          onChangeLsb={vi.fn()}
+          onChangeContours={vi.fn()}
+          onCommitHistory={vi.fn()}
+          selectedChar="広"
+          selectedUnicode={0x5e83}
+          contours={[wideContour]}
+          anchors={[{ id: 'a1', name: 'right_mark', x: 1120, y: 150, role: 'mark' }]}
+          onChangeVerticalMetrics={vi.fn()}
+          onChangeAnchors={onChangeAnchors}
+          theme="light"
+        />
+      );
+    });
+
+    const toggleBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('縦書き(vmtx)・アンカー')
+    ) as HTMLButtonElement;
+    act(() => {
+      toggleBtn.click();
+    });
+
+    const previewSvg = container.querySelector('svg[aria-label="アンカー配置プレビュー"]') as SVGSVGElement;
+    expect(previewSvg).toBeTruthy();
+    const vbParts = (previewSvg.getAttribute('viewBox') || '').split(' ').map(Number);
+    expect(vbParts).toHaveLength(4);
+    const [vbX, vbY, vbW, vbH] = vbParts;
+    expect(vbW).toBeGreaterThan(1000);
+    expect(vbW).toBe(vbH);
+    expect(vbX).toBeLessThanOrEqual(-120);
+    expect(vbY).toBeLessThanOrEqual(-40);
+    expect(vbX + vbW).toBeGreaterThanOrEqual(1180);
+    expect(vbY + vbH).toBeGreaterThanOrEqual(1080);
+
+    previewSvg.getBoundingClientRect = () =>
+      ({
+        left: 100,
+        top: 50,
+        width: 80,
+        height: 80,
+        right: 180,
+        bottom: 130,
+        x: 100,
+        y: 50,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    act(() => {
+      previewSvg.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, clientX: 140, clientY: 90 })
+      );
+    });
+    expect(onChangeAnchors).toHaveBeenCalledTimes(1);
+    expect(onChangeAnchors.mock.calls[0][0][0]).toMatchObject({
+      id: 'a1',
+      x: Math.round(vbX + 0.5 * vbW),
+      y: Math.round(vbY + 0.5 * vbH),
+    });
+
+    act(() => root.unmount());
+  });
 });
 

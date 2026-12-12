@@ -38,6 +38,9 @@ import {
   snapToStraightAngle,
 } from '../../utils/path';
 
+export const RADICAL_MIN_ZOOM = 0.15;
+export const RADICAL_MAX_ZOOM = 5.0;
+
 export interface UseRadicalCanvasProps {
   activePart: CustomPart | null;
   commitPartChange: (contours: PathContour[]) => void;
@@ -221,6 +224,19 @@ export function useRadicalCanvas({
 }: UseRadicalCanvasProps) {
   const svgCanvasRef = useRef<SVGSVGElement>(null);
   const canvasContainerRef = useRef<HTMLDivElement>(null);
+
+  const zoomRef = useRef<number>(zoom);
+  const prevZoomPropRef = useRef<number>(zoom);
+  if (prevZoomPropRef.current !== zoom) {
+    prevZoomPropRef.current = zoom;
+    zoomRef.current = zoom;
+  }
+  const panRef = useRef<Point>(pan);
+  const prevPanPropRef = useRef<Point>(pan);
+  if (prevPanPropRef.current !== pan) {
+    prevPanPropRef.current = pan;
+    panRef.current = pan;
+  }
 
   // Pan and Drag State
   const [isPanning, setIsPanning] = useState(false);
@@ -490,6 +506,36 @@ export function useRadicalCanvas({
     setActiveSnapLines({ x: null, y: null });
   }, [setActiveSnapLines]);
 
+ const handleZoomStep = useCallback(
+   (factor: number) => {
+     if (!Number.isFinite(factor) || factor <= 0) return;
+     const prevZoom = Number.isFinite(zoomRef.current) && zoomRef.current > 0 ? zoomRef.current : 1;
+     const nextZoom = Math.max(
+       RADICAL_MIN_ZOOM,
+       Math.min(RADICAL_MAX_ZOOM, Number((prevZoom * factor).toFixed(4)))
+     );
+     const targetEl = svgCanvasRef.current ?? canvasContainerRef.current;
+     if (targetEl) {
+       const rect = targetEl.getBoundingClientRect();
+       if (rect.width > 0 && rect.height > 0) {
+         const centerX = rect.width / 2;
+         const centerY = rect.height / 2;
+         const scale = nextZoom / prevZoom;
+         const prevPan = panRef.current;
+         const nextPan = {
+           x: centerX - (centerX - prevPan.x) * scale,
+           y: centerY - (centerY - prevPan.y) * scale,
+         };
+         panRef.current = nextPan;
+         setPan(nextPan);
+       }
+     }
+     zoomRef.current = nextZoom;
+     setZoom(nextZoom);
+   },
+   [setPan, setZoom]
+ );
+
  // Wheel zoom & pan on canvas. This is intentionally handled only here;
  // registering a second native listener causes every wheel gesture to apply twice.
  const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
@@ -504,32 +550,48 @@ export function useRadicalCanvas({
  dy *= 400;
  }
 
- if (isSpacePressed || e.shiftKey || (!e.ctrlKey && !e.metaKey && Math.abs(dx) > Math.abs(dy))) {
- setPan((prev) => ({
- x: prev.x - (e.shiftKey ? dy : dx),
- y: prev.y - (e.shiftKey ? 0 : dy),
- }));
- return;
- }
-
  if (e.ctrlKey || e.metaKey) {
- const zoomFactor = dy < 0 ? 1.12 : 0.88;
- const newZoom = Math.max(0.15, Math.min(3.0, zoom * zoomFactor));
+ if (dy === 0) return;
+ const rawFactor = Math.pow(1.12, -dy / 100);
+ const zoomFactor = Math.max(0.5, Math.min(2.0, rawFactor));
+ const safeZoom = Number.isFinite(zoomRef.current) && zoomRef.current > 0 ? zoomRef.current : 1;
+ const newZoom = Math.max(RADICAL_MIN_ZOOM, Math.min(RADICAL_MAX_ZOOM, safeZoom * zoomFactor));
  if (!svgCanvasRef.current) return;
  const rect = svgCanvasRef.current.getBoundingClientRect();
  const mouseX = e.clientX - rect.left;
  const mouseY = e.clientY - rect.top;
- setPan({
- x: mouseX - (mouseX - pan.x) * (newZoom / zoom),
- y: mouseY - (mouseY - pan.y) * (newZoom / zoom),
- });
+ const prevPan = panRef.current;
+ const nextPan = {
+ x: mouseX - (mouseX - prevPan.x) * (newZoom / safeZoom),
+ y: mouseY - (mouseY - prevPan.y) * (newZoom / safeZoom),
+ };
+ panRef.current = nextPan;
+ zoomRef.current = newZoom;
+ setPan(nextPan);
  setZoom(newZoom);
- } else {
- setPan((prev) => ({
+ return;
+ }
+
+ if (isSpacePressed || e.shiftKey || Math.abs(dx) > Math.abs(dy)) {
+ setPan((prev) => {
+ const next = {
+ x: prev.x - (e.shiftKey ? dy : dx),
+ y: prev.y - (e.shiftKey ? 0 : dy),
+ };
+ panRef.current = next;
+ return next;
+ });
+ return;
+ }
+
+ setPan((prev) => {
+ const next = {
  x: prev.x - dx,
  y: prev.y - dy,
- }));
- }
+ };
+ panRef.current = next;
+ return next;
+ });
  };
 
   // Pointer event handlers on Part Canvas
@@ -542,9 +604,9 @@ export function useRadicalCanvas({
  activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
  if (activeTouchesRef.current.size >= 2) {
  const pts = Array.from(activeTouchesRef.current.values()) as { x: number; y: number }[];
- touchPinchInitialDistRef.current = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
- touchPinchInitialZoomRef.current = zoom;
- touchPinchInitialPanRef.current = { ...pan };
+ touchPinchInitialDistRef.current = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+ touchPinchInitialZoomRef.current = Number.isFinite(zoomRef.current) && zoomRef.current > 0 ? zoomRef.current : 1;
+ touchPinchInitialPanRef.current = { ...panRef.current };
  touchPinchInitialMidpointRef.current = {
  x: (pts[0].x + pts[1].x) / 2,
  y: (pts[0].y + pts[1].y) / 2,
@@ -895,9 +957,13 @@ export function useRadicalCanvas({
  activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
  if (activeTouchesRef.current.size >= 2 && touchPinchInitialDistRef.current) {
  const pts = Array.from(activeTouchesRef.current.values()) as { x: number; y: number }[];
- const newDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+ const newDist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
  const scale = newDist / touchPinchInitialDistRef.current;
- const newZoom = Math.max(0.15, Math.min(3.5, touchPinchInitialZoomRef.current * scale));
+ const safeInitialZoom =
+ Number.isFinite(touchPinchInitialZoomRef.current) && touchPinchInitialZoomRef.current > 0
+ ? touchPinchInitialZoomRef.current
+ : 1;
+ const newZoom = Math.max(RADICAL_MIN_ZOOM, Math.min(RADICAL_MAX_ZOOM, safeInitialZoom * scale));
 
  const currMid = {
  x: (pts[0].x + pts[1].x) / 2,
@@ -910,11 +976,14 @@ export function useRadicalCanvas({
  const rect = svgCanvasRef.current.getBoundingClientRect();
  const midX = touchPinchInitialMidpointRef.current.x - rect.left;
  const midY = touchPinchInitialMidpointRef.current.y - rect.top;
- setPan({
- x: midX - (midX - touchPinchInitialPanRef.current.x) * (newZoom / touchPinchInitialZoomRef.current) + dMidX,
- y: midY - (midY - touchPinchInitialPanRef.current.y) * (newZoom / touchPinchInitialZoomRef.current) + dMidY,
- });
+ const nextPan = {
+ x: midX - (midX - touchPinchInitialPanRef.current.x) * (newZoom / safeInitialZoom) + dMidX,
+ y: midY - (midY - touchPinchInitialPanRef.current.y) * (newZoom / safeInitialZoom) + dMidY,
+ };
+ panRef.current = nextPan;
+ setPan(nextPan);
  }
+ zoomRef.current = newZoom;
  setZoom(newZoom);
  return;
  }
@@ -1883,6 +1952,7 @@ export function useRadicalCanvas({
     handlePointerUp,
     handlePointerCancel,
     handleWheel,
+    handleZoomStep,
     handleUndoPartPenNode,
     handleResetPartPenContour,
     handleFinishPartPenContour,

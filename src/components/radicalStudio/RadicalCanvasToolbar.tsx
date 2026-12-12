@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import { CustomPart, PathContour, ToolMode, ShapeType } from '../../types';
 import { isShapeToolMode } from '../../utils/path';
+import { RADICAL_MAX_ZOOM, RADICAL_MIN_ZOOM } from './useRadicalCanvas';
 
 interface RadicalShapeOption {
   id: ShapeType;
@@ -87,6 +88,7 @@ export interface RadicalCanvasToolbarProps {
   handleFlipVPart: () => void;
   zoom: number;
   setZoom: React.Dispatch<React.SetStateAction<number>>;
+  handleZoomStep?: (factor: number) => void;
   resetView: () => void;
   undoStack: PathContour[][];
   redoStack: PathContour[][];
@@ -135,6 +137,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
   handleFlipVPart,
   zoom,
   setZoom,
+  handleZoomStep,
   resetView,
   undoStack,
   redoStack,
@@ -449,7 +452,11 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  {/* Zoom Controls */}
  <div className="flex items-center space-x-0.5 border-r pr-1 mr-0.5 border-stone-300 dark:border-stone-700 shrink-0">
  <button
- onClick={() => setZoom((z) => Math.max(0.2, Number((z * 0.8).toFixed(2))))}
+ onClick={() =>
+ handleZoomStep
+ ? handleZoomStep(0.8)
+ : setZoom((z) => Math.max(RADICAL_MIN_ZOOM, Number((z * 0.8).toFixed(2))))
+ }
  className={`p-1.5 rounded text-xs transition-colors ${
  isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[#202d24] text-emerald-200'
  }`}
@@ -461,7 +468,11 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  {Math.round(zoom * 100)}%
  </span>
  <button
- onClick={() => setZoom((z) => Math.min(5, Number((z * 1.25).toFixed(2))))}
+ onClick={() =>
+ handleZoomStep
+ ? handleZoomStep(1.25)
+ : setZoom((z) => Math.min(RADICAL_MAX_ZOOM, Number((z * 1.25).toFixed(2))))
+ }
  className={`p-1.5 rounded text-xs transition-colors ${
  isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[#202d24] text-emerald-200'
  }`}

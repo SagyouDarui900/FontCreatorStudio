@@ -27,6 +27,7 @@ import { DAKUTEN_MAPPINGS } from '../../../utils/dakutenHelper';
 import { KANA_PAIRS } from '../../../data/unicodeTables';
 import { useDialogFocusTrap } from '../../modals/ModalStackFrame';
 import { useCloseOnDesktopViewport } from './useCloseOnDesktopViewport';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 
 export interface MobileAuxMenuDrawerProps {
   isOpen: boolean;
@@ -108,6 +109,8 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
     onSelectPrevUncompletedGlyph,
     onSelectNextUncompletedGlyph,
   }) => {
+    const { preferences } = useUserPreferences();
+    const zoomStepFactor = preferences.zoomStepFactor || 1.25;
     const dialogRef = useRef<HTMLDivElement>(null);
     useDialogFocusTrap(dialogRef, isOpen, onClose);
     useCloseOnDesktopViewport(isOpen, onClose);
@@ -169,7 +172,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
             <div className="grid grid-cols-4 gap-1.5">
               <button
                 type="button"
-                onClick={() => handleZoomStep(1.25)}
+                onClick={() => handleZoomStep(zoomStepFactor)}
                 className={`py-2 px-1.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors ${
                   isLight
                     ? 'bg-white border-stone-200 hover:bg-stone-100 text-stone-800'
@@ -181,7 +184,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
               </button>
               <button
                 type="button"
-                onClick={() => handleZoomStep(1 / 1.25)}
+                onClick={() => handleZoomStep(1 / zoomStepFactor)}
                 className={`py-2 px-1.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors ${
                   isLight
                     ? 'bg-white border-stone-200 hover:bg-stone-100 text-stone-800'

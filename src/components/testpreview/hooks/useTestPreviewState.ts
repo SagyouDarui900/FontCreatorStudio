@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { FontProject, GlyphData, PathContour } from '../../../types';
 import { compileFont, balanceProjectGlyphMargins, validateFontProject, stripInvalidPixelData, parseKerningPairKey } from '../../../utils/font';
+import { createPreviewFontHandle } from '../../../utils/font/previewFontLoader';
 import { DEFAULT_ASCENDER, DEFAULT_DESCENDER, DEFAULT_UPM } from '../../../utils/font/constants';
 import { pixelGridToContours, normalizePixelGrid } from '../../../utils/pixelFontUtils';
 import { getContoursBoundingBox } from '../../../utils/path';
@@ -684,8 +685,7 @@ const [testText, setTestText] = usePersistedField(
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const isDraggingRef = useRef<boolean>(false);
   const dragStartRef = useRef<{ startX: number; startY: number; initialPosX: number; initialPosY: number } | null>(null);
-  const activeBlobUrlRef = useRef<string | null>(null);
-  const activeFontFaceRef = useRef<FontFace | null>(null);
+  const previewFontHandleRef = useRef(createPreviewFontHandle('dynamic-preview-font-face'));
   const fontVersionRef = useRef<number>(0);
   const compileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -836,24 +836,7 @@ const [testText, setTestText] = usePersistedField(
       clearTimeout(compileTimerRef.current);
       compileTimerRef.current = null;
     }
-    if (activeBlobUrlRef.current) {
-      try {
-        URL.revokeObjectURL(activeBlobUrlRef.current);
-      } catch {}
-      activeBlobUrlRef.current = null;
-    }
-    if (activeFontFaceRef.current && typeof document !== 'undefined' && document.fonts) {
-      try {
-        document.fonts.delete(activeFontFaceRef.current);
-      } catch {}
-      activeFontFaceRef.current = null;
-    }
-    if (typeof document !== 'undefined') {
-      const styleTag = document.getElementById('dynamic-preview-font-face');
-      if (styleTag) {
-        styleTag.remove();
-      }
-    }
+    previewFontHandleRef.current.release();
   }, []);
 
   // Cleanup font resources when modal closes. The compile error and the
@@ -915,15 +898,9 @@ const [testText, setTestText] = usePersistedField(
     // FontFace load that resolves afterwards is discarded instead of being
     // added to document.fonts and leaking its blob URL and style tag.
     let cancelled = false;
-    const removeStyleTagForUrl = (url: string) => {
-      if (typeof document === 'undefined') return;
-      const styleTag = document.getElementById('dynamic-preview-font-face');
-      if (styleTag && styleTag.textContent?.includes(url)) {
-        styleTag.remove();
-      }
-    };
     compileTimerRef.current = setTimeout(() => {
       compileTimerRef.current = null;
+      let pendingBlobUrl: string | null = null;
       try {
         // Pixel projects preview at 1.0 with no centering or overlap
         // merging, matching the pixel studio export. Broken pixelData is
@@ -942,65 +919,30 @@ const [testText, setTestText] = usePersistedField(
           mergeOverlaps: isPixelProject ? false : true,
           normalizeWinding: true,
         });
+        pendingBlobUrl = blobUrl;
         const newFontName = `CustomTestFont_v${compileVersion}_${Date.now()}`;
+        const isCancelled = () => cancelled || compileVersion !== fontVersionRef.current;
 
-        if (typeof FontFace !== 'undefined') {
-          const ff = new FontFace(newFontName, `url('${blobUrl}')`);
-          ff.load()
-            .then((loadedFace) => {
-              if (cancelled || compileVersion !== fontVersionRef.current) {
-                URL.revokeObjectURL(blobUrl);
-                removeStyleTagForUrl(blobUrl);
-                return;
-              }
-              // Delete old FontFace from document.fonts before adding the new face
-              if (activeFontFaceRef.current && typeof document !== 'undefined' && document.fonts) {
-                try {
-                  document.fonts.delete(activeFontFaceRef.current);
-                } catch {}
-              }
-              document.fonts.add(loadedFace);
-              activeFontFaceRef.current = loadedFace;
+        void previewFontHandleRef.current
+          .loadFromBlobUrl(blobUrl, newFontName, isCancelled, {
+            format: 'opentype',
+            onApplied: () => {
               setFontFamilyName(newFontName);
-
-              // Revoke previous blob URL
-              if (activeBlobUrlRef.current && activeBlobUrlRef.current !== blobUrl) {
-                URL.revokeObjectURL(activeBlobUrlRef.current);
-              }
-              activeBlobUrlRef.current = blobUrl;
-              removeStyleTagForUrl(blobUrl);
-            })
-            .catch(() => {
-              URL.revokeObjectURL(blobUrl);
-              if (!cancelled && compileVersion === fontVersionRef.current) {
-                cleanupActivePreviewFont();
-                setErrorMsg('プレビュー用フォントの読み込みに失敗しました。');
-              }
-            });
-        } else {
-          setFontFamilyName(newFontName);
-          if (activeBlobUrlRef.current && activeBlobUrlRef.current !== blobUrl) {
-            URL.revokeObjectURL(activeBlobUrlRef.current);
-          }
-          activeBlobUrlRef.current = blobUrl;
-          const styleId = 'dynamic-preview-font-face';
-          let styleTag = document.getElementById(styleId) as HTMLStyleElement;
-          if (!styleTag) {
-            styleTag = document.createElement('style');
-            styleTag.id = styleId;
-            document.head.appendChild(styleTag);
-          }
-          styleTag.textContent = `
-            @font-face {
-              font-family: '${newFontName}';
-              src: url('${blobUrl}') format('opentype');
-              font-weight: normal;
-              font-style: normal;
+              setErrorMsg(null);
+            },
+          })
+          .catch(() => {
+            if (!isCancelled()) {
+              cleanupActivePreviewFont();
+              setErrorMsg('プレビュー用フォントの読み込みに失敗しました。');
             }
-          `;
-        }
-        setErrorMsg(null);
+          });
       } catch (err) {
+        if (pendingBlobUrl) {
+          try {
+            URL.revokeObjectURL(pendingBlobUrl);
+          } catch {}
+        }
         console.error('Error compiling test font:', err);
         // Remove the previous preview font so a failed compile never leaves
         // stale glyphs on screen.

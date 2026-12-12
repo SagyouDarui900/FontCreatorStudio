@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { RefObject } from 'react';
 import type { Point } from '../../types';
-import { isGpuCssTransformActive } from './hooks/gpuSvgTransform';
+import { isGpuCssTransformActive, subscribeGpuCssTransformEnd } from './hooks/gpuSvgTransform';
 
 export interface LiveViewportState {
   zoom: number;
@@ -129,6 +129,21 @@ function subscribeZoom(listener: () => void): () => void {
 export function subscribeLiveZoom(listener: () => void): () => void {
   return subscribeZoom(listener);
 }
+
+// During a 2-finger pinch (`isGpuCssTransformActive() === true`),
+// setLiveViewport updates `liveViewport` and `lastNotifiedZoom` on every rAF
+// frame while `--bezier-node-scale` and `--fcs-live-inv-zoom` intentionally skip
+// DOM writes to avoid double-scaling with the <svg> CSS transform. When the
+// pinch commits, `setLiveViewport` is often called with the exact same final
+// zoom/pan and early-returns, leaving CSS variables at the pre-pinch scale.
+// Re-notify zoom listeners as soon as the GPU CSS transform ends so memoized
+// layers (like BezierNodeControlsLayer) resync immediately.
+subscribeGpuCssTransformEnd(() => {
+  if (liveViewport !== null) {
+    lastNotifiedZoom = liveViewport.zoom;
+    zoomListeners.forEach((listener) => listener());
+  }
+});
 
 /**
  * Live zoom as CSS variables, written directly to the DOM.

@@ -1,5 +1,6 @@
 import { FontProject } from '../types';
 import { generateSaveFileName, setLastBackupTimestamp } from './storageManager';
+import { MAX_PROJECT_JSON_FILE_BYTES } from './jsonSafety';
 
 export interface LocalFileWritableStream {
   write: (data: string | Blob | ArrayBuffer | Uint8Array) => Promise<void>;
@@ -120,6 +121,9 @@ export async function pickLocalProjectOpenFile(): Promise<
       return { cancelled: true };
     }
     const file = await handle.getFile();
+    if (file.size > MAX_PROJECT_JSON_FILE_BYTES) {
+      throw new Error('セーブデータファイルが大きすぎます（最大 100MB まで）');
+    }
     const rawText = await file.text();
     return {
       handle,

@@ -178,6 +178,48 @@ describe('quick save no longer downloads a glyph JSON (M2)', () => {
     }
   });
 
+  it('oversized quick save reports error (not LocalStorage saved) when IndexedDB fails', async () => {
+    const oversizedProject = makeProject();
+    const bigPixels = new Array(300 * 300).fill(0);
+    for (let i = 0; i < 20; i++) {
+      oversizedProject.glyphs[0x4e00 + i] = {
+        ...makeGlyph(0x4e00 + i, '一'),
+        pixelData: { width: 300, height: 300, data: bigPixels },
+      };
+    }
+
+    const saveToIndexedDbFailed = vi.fn(async () => false);
+    const hFail = mount(saveToIndexedDbFailed, oversizedProject);
+    try {
+      await act(async () => {
+        hFail.ctx.handleQuickSaveCurrentGlyph();
+        await vi.waitFor(() => {
+          expect(hFail.toasts.length).toBe(1);
+        });
+      });
+
+      expect(hFail.toasts[0]).toContain('ブラウザに保存できませんでした');
+      expect(hFail.toasts[0]).not.toContain('LocalStorageに保存しました');
+    } finally {
+      hFail.unmount();
+    }
+
+    const saveToIndexedDbOk = vi.fn(async () => true);
+    const hOk = mount(saveToIndexedDbOk, oversizedProject);
+    try {
+      await act(async () => {
+        hOk.ctx.handleQuickSaveCurrentGlyph();
+        await vi.waitFor(() => {
+          expect(hOk.toasts.length).toBe(1);
+        });
+      });
+
+      expect(hOk.toasts[0]).toContain('IndexedDBに永続化しました');
+    } finally {
+      hOk.unmount();
+    }
+  });
+
   it('the separate glyph JSON export still downloads the file', () => {
     const h = mount(async () => true);
     try {

@@ -3,7 +3,7 @@ import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { useRadicalCanvas } from './useRadicalCanvas';
+import { RADICAL_MAX_ZOOM, RADICAL_MIN_ZOOM, useRadicalCanvas } from './useRadicalCanvas';
 import { CustomPart, PathContour, ToolMode } from '../../types';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -924,5 +924,153 @@ describe('useRadicalCanvas bug & leak fixes', () => {
     });
     expect(straight.notify).toHaveBeenCalledWith('直線でパスを切断・削り取りました', 'info');
     straight.cleanup();
+  });
+
+  it('keeps Ctrl+Wheel zooming while Space is held, ignores zero deltaY, clamps touch pinch distance, and centers handleZoomStep', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    let api!: ReturnType<typeof useRadicalCanvas>;
+    let latestZoom = 1;
+    let latestPan = { x: 0, y: 0 };
+
+    function Harness({ spaceHeld }: { spaceHeld: boolean }) {
+      const [parts, setParts] = React.useState<CustomPart[]>([createRectPart()]);
+      const [selectedNodeId, setSelectedNodeId] = React.useState<string | null>(null);
+      const [selectedContourId, setSelectedContourId] = React.useState<string | null>(null);
+      const [toolMode, setToolMode] = React.useState<ToolMode>('select');
+      const [zoom, setZoom] = React.useState(1);
+      const [pan, setPan] = React.useState({ x: 0, y: 0 });
+      latestZoom = zoom;
+      latestPan = pan;
+      const [activeSnapLines, setActiveSnapLines] = React.useState<{ x: number | null; y: number | null }>({
+        x: null,
+        y: null,
+      });
+
+      api = useRadicalCanvas({
+        activePart: parts[0],
+        commitPartChange: (contours) => {
+          setParts((prev) => prev.map((p) => ({ ...p, contours })));
+        },
+        toolMode,
+        setToolMode,
+        brushStyle: 'marumoji',
+        brushWidth: 40,
+        isStraightMode: false,
+        pressureSensitivity: 'off',
+        eraserMode: 'stroke',
+        eraserRadius: 20,
+        isAutoUnionMode: false,
+        notify: vi.fn(),
+        zoom,
+        setZoom,
+        pan,
+        setPan,
+        isSpacePressed: spaceHeld,
+        selectedNodeId,
+        setSelectedNodeId,
+        selectedContourId,
+        setSelectedContourId,
+        activeSnapLines,
+        setActiveSnapLines,
+        setParts,
+        isSnapEnabled: false,
+        showGrid: false,
+        setUndoStack: vi.fn(),
+        setRedoStack: vi.fn(),
+      });
+
+      return <svg ref={api.svgCanvasRef} />;
+    }
+
+    act(() => {
+      root.render(<Harness spaceHeld={true} />);
+    });
+
+    vi.spyOn(api.svgCanvasRef.current!, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 1000,
+      height: 1000,
+      right: 1000,
+      bottom: 1000,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    // Zero deltaY Ctrl+Wheel must not zoom out
+    act(() => {
+      api.handleWheel({
+        deltaX: 50,
+        deltaY: 0,
+        deltaMode: 0,
+        ctrlKey: true,
+        metaKey: false,
+        shiftKey: false,
+        clientX: 500,
+        clientY: 500,
+        preventDefault: vi.fn(),
+      } as unknown as React.WheelEvent<SVGSVGElement>);
+    });
+    expect(latestZoom).toBe(1);
+    expect(latestPan).toEqual({ x: 0, y: 0 });
+
+    // Space + Ctrl + Wheel zooms in anchored at cursor (500, 500) instead of panning
+    act(() => {
+      api.handleWheel({
+        deltaX: 0,
+        deltaY: -100,
+        deltaMode: 0,
+        ctrlKey: true,
+        metaKey: false,
+        shiftKey: false,
+        clientX: 500,
+        clientY: 500,
+        preventDefault: vi.fn(),
+      } as unknown as React.WheelEvent<SVGSVGElement>);
+    });
+    expect(latestZoom).toBeCloseTo(1.12, 6);
+    expect(latestPan.x).toBeCloseTo(-60, 4);
+    expect(latestPan.y).toBeCloseTo(-60, 4);
+
+    // Center-anchored handleZoomStep updates both zoom and pan and clamps to [RADICAL_MIN_ZOOM, RADICAL_MAX_ZOOM]
+    act(() => {
+      api.handleZoomStep(100);
+    });
+    expect(latestZoom).toBe(RADICAL_MAX_ZOOM);
+    // Viewport center (500, 500) should stay invariant relative to canvas coordinate
+    expect(latestPan.x).toBeLessThan(0);
+
+    act(() => {
+      api.handleZoomStep(0.001);
+    });
+    expect(latestZoom).toBe(RADICAL_MIN_ZOOM);
+
+    // Touch pinch starting with identical coordinates (0px apart) must clamp min distance to 10px instead of failing or spiking
+    act(() => {
+      api.handleZoomStep(1 / RADICAL_MIN_ZOOM); // back to 1.0
+    });
+    expect(latestZoom).toBeCloseTo(1, 3);
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 500, 500, { pointerId: 1, pointerType: 'touch' }));
+      api.handlePointerDown(makePointerEvent('pointerdown', 500, 500, { pointerId: 2, pointerType: 'touch' }));
+      api.handlePointerMove(makePointerEvent('pointermove', 510, 500, { pointerId: 2, pointerType: 'touch' }));
+    });
+    // distance 0 -> clamped to 10, move to (510, 500) -> dist 10 => scale = 1.0 (no spike!)
+    expect(latestZoom).toBeCloseTo(1, 3);
+
+    act(() => {
+      api.handlePointerMove(makePointerEvent('pointermove', 520, 500, { pointerId: 2, pointerType: 'touch' }));
+    });
+    // dist 20 / initial 10 => scale 2.0
+    expect(latestZoom).toBeCloseTo(2, 3);
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
   });
 });

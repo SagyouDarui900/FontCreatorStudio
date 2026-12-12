@@ -26,6 +26,7 @@ import {
 import { resolveBaselineY } from '../../utils/font';
 import { DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
 import { computeTraceCharMetrics } from '../canvas/traceCharMetrics';
+import { RADICAL_MAX_ZOOM, RADICAL_MIN_ZOOM } from './useRadicalCanvas';
 
 /**
  * The studio canvas is a fixed 1000x1000 EM box, while font metrics are
@@ -92,6 +93,7 @@ export interface RadicalCanvasAreaProps {
   pan: Point;
   zoom: number;
   setZoom: React.Dispatch<React.SetStateAction<number>>;
+  handleZoomStep?: (factor: number) => void;
   resetView: () => void;
   showGrid: boolean;
   /** Grid interval in studio space; the main canvas gridSize (M22). */
@@ -167,6 +169,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
   pan,
   zoom,
   setZoom,
+  handleZoomStep,
   resetView,
   showGrid,
   gridSize,
@@ -1109,7 +1112,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  )}
 
  {/* Anchor Point Node */}
- {node.type === 'smooth' ? (
+ {node.type === 'smooth' || node.type === 'symmetric' ? (
  <circle
  cx={node.x}
  cy={node.y}
@@ -1234,7 +1237,11 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  <div className="w-[1px] h-3 bg-stone-300 dark:bg-stone-700 mx-0.5" />
  <button
  type="button"
- onClick={() => setZoom((z) => Math.max(0.2, Number((z * 0.8).toFixed(2))))}
+ onClick={() =>
+ handleZoomStep
+ ? handleZoomStep(0.8)
+ : setZoom((z) => Math.max(RADICAL_MIN_ZOOM, Number((z * 0.8).toFixed(2))))
+ }
  className="p-1 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300"
  title="縮小"
  >
@@ -1250,7 +1257,11 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  </button>
  <button
  type="button"
- onClick={() => setZoom((z) => Math.min(5, Number((z * 1.25).toFixed(2))))}
+ onClick={() =>
+ handleZoomStep
+ ? handleZoomStep(1.25)
+ : setZoom((z) => Math.min(RADICAL_MAX_ZOOM, Number((z * 1.25).toFixed(2))))
+ }
  className="p-1 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300"
  title="拡大"
  >

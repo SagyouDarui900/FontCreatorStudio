@@ -15,6 +15,11 @@ import {
   INITIAL_LIVE_PAN,
 } from './viewportStore';
 import { BezierNodeControlsLayer, quantizeInverseZoom } from './BezierNodeControlsLayer';
+import {
+  beginGpuSvgGestureTransform,
+  commitGpuSvgGestureTransform,
+  GpuSvgTransformState,
+} from './hooks/gpuSvgTransform';
 import type { PathContour } from '../../types';
 
 function renderZoomCounters(container: HTMLDivElement) {
@@ -391,6 +396,123 @@ describe('viewportStore ruler-only channel', () => {
       (el) => el.getAttribute('fill') === '#ef4444'
     );
     expect(anchorCirclesAfter[0]).toBe(selectedAnchorBefore);
+
+    act(() => {
+      root.unmount();
+    });
+    clearLiveViewport();
+    container.remove();
+  });
+
+  it('resyncs BezierNodeControlsLayer --bezier-node-scale after a GPU CSS pinch commits even when final zoom matches last pinch frame', () => {
+    clearLiveViewport();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const contour: PathContour = {
+      id: 'c1',
+      closed: true,
+      nodes: [{ id: 'n1', x: 100, y: 100, type: 'smooth', handleIn: null, handleOut: null }],
+    };
+    const svgMap = new Map([['c1', 'M 100 100 Z']]);
+
+    act(() => {
+      setLiveViewport(1, { x: 0, y: 0 });
+      root.render(
+        <svg>
+          <g id="stage-group">
+            <BezierNodeControlsLayer
+              showNodes
+              contours={[contour]}
+              contourSvgMap={svgMap}
+              toolMode="node"
+              eraserMode="stroke"
+              eraserSize={20}
+              selectedContourId="c1"
+              selectedContourIds={['c1']}
+              selectedNodeId="n1"
+              selectedNodeIds={['n1']}
+              nodeStyle="clean"
+              isLight
+              startNodeOrHandleDrag={() => {}}
+              handleToggleNodeType={() => {}}
+            />
+          </g>
+        </svg>
+      );
+    });
+
+    const g = container.querySelector('#stage-group') as SVGGElement;
+    const controlsGroup = container.querySelector('.bezier-controls') as SVGGElement;
+    expect(controlsGroup.style.getPropertyValue('--bezier-node-scale')).toBe('1');
+
+    const pinchState: { current: GpuSvgTransformState | null } = { current: null };
+    act(() => {
+      beginGpuSvgGestureTransform(g, 1, { x: 0, y: 0 }, 800, 600, pinchState);
+      // During active GPU gesture, setLiveViewport updates store while DOM scale stays locked.
+      setLiveViewport(2.5, { x: -120, y: -90 });
+    });
+    expect(controlsGroup.style.getPropertyValue('--bezier-node-scale')).toBe('1');
+
+    act(() => {
+      commitGpuSvgGestureTransform(g, 2.5, { x: -120, y: -90 }, pinchState);
+      // Calling setLiveViewport with the already-recorded zoom/pan must not leave --bezier-node-scale stale.
+      setLiveViewport(2.5, { x: -120, y: -90 });
+    });
+    expect(controlsGroup.style.getPropertyValue('--bezier-node-scale')).toBe(String(quantizeInverseZoom(2.5)));
+
+    act(() => {
+      root.unmount();
+    });
+    clearLiveViewport();
+    container.remove();
+  });
+
+  it('falls back to selectedNodeId in BezierNodeControlsLayer when selectedNodeIds is empty', () => {
+    clearLiveViewport();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const contour: PathContour = {
+      id: 'c1',
+      closed: true,
+      nodes: [
+        { id: 'n1', x: 100, y: 100, type: 'smooth', handleIn: null, handleOut: null },
+        { id: 'n2', x: 200, y: 100, type: 'corner', handleIn: null, handleOut: null },
+      ],
+    };
+    const svgMap = new Map([['c1', 'M 100 100 L 200 100 Z']]);
+
+    act(() => {
+      setLiveViewport(1, { x: 0, y: 0 });
+      root.render(
+        <svg>
+          <BezierNodeControlsLayer
+            showNodes
+            contours={[contour]}
+            contourSvgMap={svgMap}
+            toolMode="node"
+            eraserMode="stroke"
+            eraserSize={20}
+            selectedContourId="c1"
+            selectedContourIds={['c1']}
+            selectedNodeId="n1"
+            selectedNodeIds={[]}
+            nodeStyle="clean"
+            isLight
+            startNodeOrHandleDrag={() => {}}
+            handleToggleNodeType={() => {}}
+          />
+        </svg>
+      );
+    });
+
+    const selectedRings = Array.from(container.querySelectorAll('circle')).filter(
+      (el) => el.getAttribute('stroke') === '#ef4444'
+    );
+    expect(selectedRings.length).toBe(1);
 
     act(() => {
       root.unmount();

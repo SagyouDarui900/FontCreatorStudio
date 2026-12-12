@@ -326,7 +326,8 @@ function resolveCssWeightAndStyle(metadata: Partial<FontMetadata>): {
   cssFontWeight: string;
   cssFontStyle: string;
 } {
-  const fontFamily = metadata.familyName || 'MyFont';
+  const rawFamily = metadata.familyName || 'MyFont';
+  const fontFamily = rawFamily.replace(/[<>;&{}\r\n'"\\]/g, '').trim() || 'MyFont';
   const escapedFontFamily = fontFamily.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
   const rawWeight = metadata.usWeightClass;
   const resolvedWeight =

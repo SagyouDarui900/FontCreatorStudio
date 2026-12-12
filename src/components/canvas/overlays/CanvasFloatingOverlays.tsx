@@ -326,6 +326,8 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         isOutlineMode={isOutlineMode}
         selectedContourIds={selectedContourIds}
         selectedNodeId={selectedNodeId}
+        selectedNodeIds={selectedNodeIds}
+        nodeStyle={nodeStyle}
         activePenContour={activePenContour}
         penSvgPath={penSvgPath}
       />

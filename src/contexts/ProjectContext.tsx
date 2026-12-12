@@ -12,6 +12,7 @@ import {
 } from '../types';
 import { useUndoRedo } from '../hooks/useUndoRedo';
 import { useGlyphActions } from '../hooks/useGlyphActions';
+import { estimateProjectStorageBytes, LOCAL_STORAGE_SAFE_JSON_BYTES } from '../hooks/useProjectStorage';
 import {
   COMPONENT_SOURCE_UPDATED_EVENT,
   ComponentSourceUpdatedDetail,
@@ -918,26 +919,30 @@ export function ProjectProvider({
   // available separately via handleExportCurrentGlyphJson.
   const handleQuickSaveCurrentGlyph = useCallback(() => {
     void (async () => {
-      // Immediate LocalStorage save: record whether it actually succeeded
-      // (8-10) so a failure is not reported as a successful persist.
-      let localSaved = false;
-      try {
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(projectRef.current));
-        setLastAutoSaveTimestamp(Date.now());
-        localSaved = true;
-      } catch (e) {
-        console.warn('Immediate project save failed:', e);
-      }
-      // The IndexedDB save runs on a separate path; wait for its result
-      // and take it into account as well.
-      const indexedDbSaved = await saveProjectToIndexedDbWhenIdle(projectRef.current);
+      const targetProject = projectRef.current;
+      const estimatedBytes = estimateProjectStorageBytes(targetProject);
+      const isOversized = estimatedBytes > LOCAL_STORAGE_SAFE_JSON_BYTES;
 
-      // H5: report success only when both stores confirmed the save.
-      // A copy saved to only one store is not a complete persist: the
-      // restore step picks the newer copy, so a one-sided save can still
-      // be lost, and the user must be told which side is missing.
-      if (localSaved && indexedDbSaved) {
-        showToast(`文字「${selectedChar}」の変更をブラウザに即時永続化しました`, 'success');
+      let localSaved = false;
+      if (!isOversized) {
+        try {
+          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(targetProject));
+          setLastAutoSaveTimestamp(Date.now());
+          localSaved = true;
+        } catch (e) {
+          console.warn('Immediate project save failed:', e);
+        }
+      }
+
+      const indexedDbSaved = await saveProjectToIndexedDbWhenIdle(targetProject);
+
+      if (indexedDbSaved && (localSaved || isOversized)) {
+        if (isOversized) {
+          setLastAutoSaveTimestamp(Date.now());
+          showToast(`文字「${selectedChar}」の変更をIndexedDBに永続化しました（大容量のためLocalStorage上限回避）`, 'success');
+        } else {
+          showToast(`文字「${selectedChar}」の変更をブラウザに即時永続化しました`, 'success');
+        }
       } else if (localSaved || indexedDbSaved) {
         showToast(
           localSaved

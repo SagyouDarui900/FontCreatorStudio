@@ -27,6 +27,7 @@ import {
   pickLocalProjectSaveFile,
   writeProjectToLocalFile,
 } from '../../utils/localFileSync';
+import { MAX_PROJECT_JSON_FILE_BYTES, parseJsonSafe } from '../../utils/jsonSafety';
 
 interface UseProjectFileIOProps {
   project: FontProject;
@@ -269,7 +270,7 @@ export function useProjectFileIO({
     linkedHandle: LocalFileSyncHandle | null = null
   ): boolean => {
     try {
-      const json = JSON.parse(rawText);
+      const json = parseJsonSafe(rawText);
       const { project: validated, removed, warnings, removedGlyphLabels } = normalizeValidatedProject(
         validateStoredFontProjectWithReport(json)
       );
@@ -307,7 +308,12 @@ export function useProjectFileIO({
 
   const handleLoadProjectJson = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    if (file.size > MAX_PROJECT_JSON_FILE_BYTES) {
+      notify('セーブデータファイルが大きすぎます（最大 100MB まで）', 'error');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (event) => {
       queueParsedProjectJson(event.target?.result as string, file.name, null);
@@ -320,7 +326,6 @@ export function useProjectFileIO({
       notify('セーブデータファイルの読み込みが中断されました', 'warning');
     };
     reader.readAsText(file);
-    e.target.value = '';
   };
 
   const handleOpenLinkedLocalFile = async (): Promise<boolean> => {

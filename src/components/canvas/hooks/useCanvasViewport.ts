@@ -254,6 +254,7 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
   // Smooth centered zoom step helper
   const handleZoomStep = useCallback(
     (factor: number) => {
+      if (!Number.isFinite(factor) || factor <= 0) return;
       commitPendingGpuTransform();
       const rect = getContainerRectFast();
       if (!rect) return;
@@ -262,7 +263,7 @@ export function useCanvasViewport({ upm, showRulers = true, canvasGroupRef }: Us
       const centerY = rect.height / 2;
       const minZ = prefsRef.current.minZoom ?? MIN_CANVAS_ZOOM;
       const maxZ = prefsRef.current.maxZoom ?? MAX_CANVAS_ZOOM;
-      const prevZoom = zoomRef.current;
+      const prevZoom = Number.isFinite(zoomRef.current) && zoomRef.current > 0 ? zoomRef.current : 1;
       const nextZoom = Math.max(minZ, Math.min(maxZ, prevZoom * factor));
       const scale = nextZoom / prevZoom;
       const prevPan = panRef.current;

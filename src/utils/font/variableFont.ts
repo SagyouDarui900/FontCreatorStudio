@@ -148,44 +148,45 @@ export function buildStatTableBytes(
  * Encode packed deltas per OpenType `gvar` / `CVT` specification.
  */
 function encodePackedDeltas(deltas: number[]): Uint8Array {
+  const rounded = deltas.map((d) => (Number.isFinite(d) ? Math.round(d) : 0));
   const out: number[] = [];
   let i = 0;
-  while (i < deltas.length) {
-    if (deltas[i] === 0) {
+  while (i < rounded.length) {
+    if (rounded[i] === 0) {
       let run = 1;
-      while (i + run < deltas.length && run < 64 && deltas[i + run] === 0) {
+      while (i + run < rounded.length && run < 64 && rounded[i + run] === 0) {
         run++;
       }
       out.push(0x80 | (run - 1));
       i += run;
-    } else if (deltas[i] >= -128 && deltas[i] <= 127) {
+    } else if (rounded[i] >= -128 && rounded[i] <= 127) {
       let run = 1;
       while (
-        i + run < deltas.length &&
+        i + run < rounded.length &&
         run < 64 &&
-        deltas[i + run] !== 0 &&
-        deltas[i + run] >= -128 &&
-        deltas[i + run] <= 127
+        rounded[i + run] !== 0 &&
+        rounded[i + run] >= -128 &&
+        rounded[i + run] <= 127
       ) {
         run++;
       }
       out.push(run - 1);
       for (let k = 0; k < run; k++) {
-        out.push(deltas[i + k] & 0xff);
+        out.push(rounded[i + k] & 0xff);
       }
       i += run;
     } else {
       let run = 1;
       while (
-        i + run < deltas.length &&
+        i + run < rounded.length &&
         run < 64 &&
-        (deltas[i + run] < -128 || deltas[i + run] > 127)
+        (rounded[i + run] < -128 || rounded[i + run] > 127)
       ) {
         run++;
       }
       out.push(0x40 | (run - 1));
       for (let k = 0; k < run; k++) {
-        const v = Math.max(-32768, Math.min(32767, Math.round(deltas[i + k])));
+        const v = Math.max(-32768, Math.min(32767, rounded[i + k]));
         out.push((v >> 8) & 0xff, v & 0xff);
       }
       i += run;
@@ -348,9 +349,15 @@ function buildUpdatedNameTable(
   
   let totalStringLength = 0;
   for (const r of records) {
+    if (r.bytes.length > 0xffff) {
+      throw new Error('name テーブルの文字列レコード長が 64KB を超えています');
+    }
     totalStringLength += (r.bytes.length + 1) & ~1;
   }
-  
+  if (stringOffset > 0xffff || totalStringLength > 0xffff) {
+    throw new Error('name テーブルのオフセットが 16-bit 上限を超えています');
+  }
+
   const out = new Uint8Array(stringOffset + totalStringLength);
   const view = new DataView(out.buffer);
   
@@ -405,7 +412,8 @@ function getGlyphPointCountFromTtfBuffer(buffer: ArrayBuffer, gid: number, numGl
   const glyfView = new DataView(glyfBytes.buffer, glyfBytes.byteOffset + startOffset, endOffset - startOffset);
   if (glyfView.byteLength < 10) return null;
   const numberOfContours = glyfView.getInt16(0, false);
-  if (numberOfContours <= 0) return 0;
+  if (numberOfContours === 0) return 0;
+  if (numberOfContours < 0) return null;
   
   const endPtsOffset = 10;
   if (endPtsOffset + numberOfContours * 2 > glyfView.byteLength) return null;

@@ -82,7 +82,35 @@ describe('specimenGenerator', () => {
     expect(html).toContain('writing-mode: vertical-rl');
     expect(html).toContain('U+0041');
     expect(html).toContain('U+3042');
-    expect(html).toContain('<svg viewBox="0 0 1000 1000"');
+    expect(html).toContain('<svg viewBox="-100 -100 1200 1200"');
+    expect(html).toContain('<line x1="-100" y1="800" x2="1100" y2="800"');
+  });
+
+  it('expands SVG viewBox for wide advanceWidth and deep descender without clipping', () => {
+    const proj = makeProject({ ascender: 800, descender: -350 });
+    proj.glyphs[0x0057] = {
+      unicode: 0x0057,
+      char: 'W',
+      name: 'W',
+      advanceWidth: 1400,
+      lsb: 50,
+      contours: [
+        {
+          id: 'c-w',
+          closed: true,
+          nodes: [
+            { id: 'n1', x: 50, y: 100, type: 'corner' },
+            { id: 'n2', x: 1350, y: 100, type: 'corner' },
+            { id: 'n3', x: 1350, y: 1120, type: 'corner' },
+            { id: 'n4', x: 50, y: 1120, type: 'corner' },
+          ],
+        },
+      ],
+    };
+    const html = buildTypeSpecimenHtml(proj, { sampleText: 'W' });
+    // minX = -100, minY = -100, maxX = 1400 + 100 = 1500, maxY = max(1000, 1150, 1120) + 100 = 1250
+    expect(html).toContain('<svg viewBox="-100 -100 1600 1350"');
+    expect(html).toContain('<line x1="-100" y1="800" x2="1500" y2="800"');
   });
 
   it('embeds base64 @font-face when fontBuffer is supplied and omits vertical block when disabled', () => {

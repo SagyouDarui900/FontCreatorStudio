@@ -72,13 +72,14 @@ export function computePinchTransform({
   minZoom = MIN_CANVAS_ZOOM,
   maxZoom = MAX_CANVAS_ZOOM,
 }: PinchTransformInput): ViewportTransformResult {
+  const safeCurrentZoom = Number.isFinite(currentZoom) && currentZoom > 0 ? currentZoom : 1;
   const safePrevDist = Math.max(10, prevDist);
   const safeCurDist = Math.max(10, curDist);
   const rawScaleRatio = safeCurDist / safePrevDist;
   const clampedScaleRatio = Math.max(0.75, Math.min(1.35, rawScaleRatio));
 
-  const nextZoom = Math.max(minZoom, Math.min(maxZoom, currentZoom * clampedScaleRatio));
-  const zoomFactor = nextZoom / currentZoom;
+  const nextZoom = Math.max(minZoom, Math.min(maxZoom, safeCurrentZoom * clampedScaleRatio));
+  const zoomFactor = nextZoom / safeCurrentZoom;
 
   const prevMouseX = prevCenter.x - containerLeft;
   const prevMouseY = prevCenter.y - containerTop;
@@ -124,9 +125,11 @@ export function computeWheelZoomTransform({
   minZoom = MIN_CANVAS_ZOOM,
   maxZoom = MAX_CANVAS_ZOOM,
 }: WheelZoomInput): ViewportTransformResult {
-  const zoomFactor = Math.pow(1.12, -deltaY / 100);
-  const nextZoom = Math.max(minZoom, Math.min(maxZoom, currentZoom * zoomFactor));
-  const scale = nextZoom / currentZoom;
+  const safeCurrentZoom = Number.isFinite(currentZoom) && currentZoom > 0 ? currentZoom : 1;
+  const rawZoomFactor = Math.pow(1.12, -deltaY / 100);
+  const zoomFactor = Math.max(0.5, Math.min(2.0, rawZoomFactor));
+  const nextZoom = Math.max(minZoom, Math.min(maxZoom, safeCurrentZoom * zoomFactor));
+  const scale = nextZoom / safeCurrentZoom;
 
   const rawPan: Point = {
     x: mouseX - (mouseX - currentPan.x) * scale,

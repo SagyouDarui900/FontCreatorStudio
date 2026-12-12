@@ -306,6 +306,18 @@ export function useCanvasNativeGestures({
         return;
       }
 
+      // wheelBehavior 'zoom' (CAD-style) swaps the plain-wheel and
+      // Ctrl+wheel roles: plain wheel zooms and Ctrl+wheel pans. Shift
+      // stays horizontal pan in both modes (handled below).
+      const wantsZoom =
+        wheelPrefsRef.current.wheelBehavior === 'zoom'
+          ? !(e.ctrlKey || e.metaKey) && !e.shiftKey
+          : e.ctrlKey || e.metaKey;
+
+      if (wantsZoom && deltaY === 0) {
+        return;
+      }
+
       syncGenerationIfInvalidated();
 
       // A wheel starting now owns the viewport: stop a lingering pinch /
@@ -317,14 +329,6 @@ export function useCanvasNativeGestures({
         isWheelPanActive = true;
         beginDirectViewportGesture();
       }
-
-      // wheelBehavior 'zoom' (CAD-style) swaps the plain-wheel and
-      // Ctrl+wheel roles: plain wheel zooms and Ctrl+wheel pans. Shift
-      // stays horizontal pan in both modes (handled below).
-      const wantsZoom =
-        wheelPrefsRef.current.wheelBehavior === 'zoom'
-          ? !(e.ctrlKey || e.metaKey) && !e.shiftKey
-          : e.ctrlKey || e.metaKey;
 
       // 3. Wheel Zoom (flicker-free direct <g transform>)
       if (wantsZoom) {
@@ -397,6 +401,7 @@ export function useCanvasNativeGestures({
         if (touchPointersRef.current.size === 0) {
           if (wasTwoFinger) {
             twoFingerCooldownUntilRef.current = Date.now() + 150;
+            cancelViewportRaf('dispatcher');
             setSvgGesturing(false);
             const g = canvasGroupRef.current;
             if (g) {

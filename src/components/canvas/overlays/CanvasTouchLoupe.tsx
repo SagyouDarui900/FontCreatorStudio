@@ -3,6 +3,7 @@ import { PathContour, Point } from '../../../types';
 import { ThemeMode, isLightTheme } from '../../../utils/theme';
 import { MainGlyphContoursLayer } from '../MainGlyphContoursLayer';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
+import { getAnchorColorPalette } from '../../../utils/userPreferences';
 
 export interface TouchLoupeState {
   visible: boolean;
@@ -19,6 +20,8 @@ export interface CanvasTouchLoupeProps {
   isOutlineMode: boolean;
   selectedContourIds?: string[];
   selectedNodeId?: string | null;
+  selectedNodeIds?: string[];
+  nodeStyle?: 'clean' | 'full' | 'selected_only';
   activePenContour?: PathContour | null;
   penSvgPath?: string;
 }
@@ -32,6 +35,8 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
     isOutlineMode,
     selectedContourIds = [],
     selectedNodeId = null,
+    selectedNodeIds = [],
+    nodeStyle = 'clean',
     activePenContour = null,
     penSvgPath = '',
   }) => {
@@ -42,6 +47,9 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
     const halfLoupe = loupeSize / 2;
 
     const isLight = isLightTheme(theme);
+    const isClean = nodeStyle === 'clean';
+    const anchorPalette = getAnchorColorPalette(preferences.anchorColorTheme, isClean, isLight);
+    const selectedNodeIdSet = selectedNodeIds.length > 0 ? new Set(selectedNodeIds) : null;
     const vvWidth = typeof window !== 'undefined' ? (window.visualViewport?.width ?? window.innerWidth) : 375;
     const vvHeight = typeof window !== 'undefined' ? (window.visualViewport?.height ?? window.innerHeight) : 667;
     const vvOffsetLeft = typeof window !== 'undefined' ? (window.visualViewport?.offsetLeft ?? 0) : 0;
@@ -136,7 +144,12 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
           {visibleNodeContours.map((contour) =>
             contour.nodes.map((node) => {
               if (Math.abs(node.x - cx) > 45 || Math.abs(node.y - cy) > 45) return null;
-              const isSelected = node.id === selectedNodeId;
+              const isSelected = selectedNodeIdSet
+                ? selectedNodeIdSet.has(node.id)
+                : node.id === selectedNodeId;
+              const isSmooth = node.type === 'smooth' || node.type === 'symmetric';
+              const nodeR = isSelected ? 1.8 : 1.3;
+              const handleLineColor = isSelected ? anchorPalette.handleLineSelected : anchorPalette.handleLine;
               return (
                 <g key={`ln-${node.id}`}>
                   {node.handleIn && (
@@ -146,16 +159,16 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
                         y1={node.y}
                         x2={node.handleIn.x}
                         y2={node.handleIn.y}
-                        stroke={isLight ? '#0284c7' : '#38bdf8'}
+                        stroke={handleLineColor}
                         strokeWidth="0.5"
                       />
                       <circle
                         cx={node.handleIn.x}
                         cy={node.handleIn.y}
                         r="1.1"
-                        fill={isLight ? '#ffffff' : '#0f172a'}
-                        stroke={isLight ? '#0284c7' : '#38bdf8'}
-                        strokeWidth="0.5"
+                        fill={anchorPalette.handleFill}
+                        stroke="#ffffff"
+                        strokeWidth="0.45"
                       />
                     </>
                   )}
@@ -166,28 +179,46 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
                         y1={node.y}
                         x2={node.handleOut.x}
                         y2={node.handleOut.y}
-                        stroke={isLight ? '#0284c7' : '#38bdf8'}
+                        stroke={handleLineColor}
                         strokeWidth="0.5"
                       />
                       <circle
                         cx={node.handleOut.x}
                         cy={node.handleOut.y}
                         r="1.1"
-                        fill={isLight ? '#ffffff' : '#0f172a'}
-                        stroke={isLight ? '#0284c7' : '#38bdf8'}
-                        strokeWidth="0.5"
+                        fill={anchorPalette.handleFill}
+                        stroke="#ffffff"
+                        strokeWidth="0.45"
                       />
                     </>
                   )}
-                  <rect
-                    x={node.x - (isSelected ? 1.8 : 1.3)}
-                    y={node.y - (isSelected ? 1.8 : 1.3)}
-                    width={isSelected ? 3.6 : 2.6}
-                    height={isSelected ? 3.6 : 2.6}
-                    fill={isSelected ? '#10b981' : isLight ? '#ffffff' : '#1c2920'}
-                    stroke={isSelected ? '#ffffff' : '#10b981'}
-                    strokeWidth="0.6"
-                  />
+                  {isSmooth ? (
+                    <circle
+                      cx={node.x}
+                      cy={node.y}
+                      r={nodeR}
+                      fill={
+                        isSelected
+                          ? anchorPalette.selectedFill
+                          : isClean
+                          ? anchorPalette.cleanFill
+                          : anchorPalette.smoothFill
+                      }
+                      stroke={anchorPalette.stroke}
+                      strokeWidth="0.6"
+                    />
+                  ) : (
+                    <rect
+                      x={node.x - nodeR}
+                      y={node.y - nodeR}
+                      width={nodeR * 2}
+                      height={nodeR * 2}
+                      rx={0.4}
+                      fill={isSelected ? anchorPalette.selectedFill : anchorPalette.cornerFill}
+                      stroke={anchorPalette.stroke}
+                      strokeWidth="0.6"
+                    />
+                  )}
                 </g>
               );
             })

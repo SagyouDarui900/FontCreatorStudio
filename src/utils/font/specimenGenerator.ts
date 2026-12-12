@@ -108,9 +108,10 @@ export function buildTypeSpecimenHtml(
       const padX = Math.round(upm * 0.1);
       const padY = Math.round(upm * 0.1);
       const minX = Math.floor(Math.min(0, bbox ? bbox.minX : 0) - padX);
-      const minY = Math.floor(Math.min(0, descender, bbox ? bbox.minY : 0) - padY);
+      const minY = Math.floor(Math.min(0, bbox ? bbox.minY : 0) - padY);
       const maxX = Math.ceil(Math.max(upm, advWidth, bbox ? bbox.maxX : upm) + padX);
-      const maxY = Math.ceil(Math.max(upm, ascender, bbox ? bbox.maxY : upm) + padY);
+      const descenderBottomY = ascender - Math.min(0, descender);
+      const maxY = Math.ceil(Math.max(upm, ascender, descenderBottomY, bbox ? bbox.maxY : upm) + padY);
       const viewBoxStr = `${minX} ${minY} ${maxX - minX} ${maxY - minY}`;
 
       const groups = groupContoursForRendering(contours);

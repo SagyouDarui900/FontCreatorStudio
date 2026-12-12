@@ -73,6 +73,8 @@ let sharedDbPromise: Promise<IDBDatabase> | null = null;
 let savedDiffBaseline: DiffBaseline | null = null;
 const pendingDirtyHintsByProject = new Map<string, PendingDirtyHints>();
 let lastLargeAutosaveSnapshotAt = 0;
+let lastAutosaveFingerprint: string | null = null;
+let pendingCleanupPromise: Promise<void> = Promise.resolve();
 
 function forgetSharedDb(): void {
   sharedDbPromise = null;
@@ -94,6 +96,7 @@ export function resetIndexedDBDiffBaseline(): void {
   savedDiffBaseline = null;
   pendingDirtyHintsByProject.clear();
   lastLargeAutosaveSnapshotAt = 0;
+  lastAutosaveFingerprint = null;
 }
 
 export function resetIndexedDBForTesting(): void {
@@ -585,10 +588,12 @@ export async function saveProjectToIndexedDB(
     // Large projects (1000+ glyphs) throttle history snapshots and keep fewer copies
     // to prevent QuotaExceededError spikes on every single-glyph edit.
     const isLargeProject = glyphCount >= LARGE_PROJECT_AUTOSAVE_GLYPH_THRESHOLD;
+    const autosaveFingerprint = `${project.id}:${projectUpdatedAt}:${glyphCount}`;
     const shouldWriteAutosaveHistory =
-      !isLargeProject ||
-      lastLargeAutosaveSnapshotAt === 0 ||
-      now - lastLargeAutosaveSnapshotAt >= LARGE_PROJECT_AUTOSAVE_THROTTLE_MS;
+      autosaveFingerprint !== lastAutosaveFingerprint &&
+      (!isLargeProject ||
+        lastLargeAutosaveSnapshotAt === 0 ||
+        now - lastLargeAutosaveSnapshotAt >= LARGE_PROJECT_AUTOSAVE_THROTTLE_MS);
 
     if (shouldWriteAutosaveHistory && getAvailableStores(db, [STORE_AUTOSAVE]).length > 0) {
       const maxAutosaves = isLargeProject ? 5 : 15;
@@ -608,13 +613,14 @@ export async function saveProjectToIndexedDB(
           tx.onerror = () => reject(tx.error);
           tx.onabort = () => reject(tx.error || new Error('Autosave history save was aborted.'));
         });
+        lastAutosaveFingerprint = autosaveFingerprint;
         if (isLargeProject) {
           lastLargeAutosaveSnapshotAt = now;
         }
-        void cleanupOldAutosaves(db, maxAutosaves);
+        await cleanupOldAutosaves(db, maxAutosaves);
       } catch (historyErr) {
         if (isQuotaExceededError(historyErr)) {
-          void cleanupOldAutosaves(db, 2);
+          await cleanupOldAutosaves(db, 2);
         }
         console.warn('IndexedDB autosave history save failed (primary save succeeded):', historyErr);
       }
@@ -858,39 +864,44 @@ export async function loadAutosaveEntryFromIndexedDB(id: string): Promise<FontPr
  */
 async function cleanupOldAutosaves(db: IDBDatabase, maxCount: number = 15): Promise<void> {
   if (!db || typeof db.transaction !== 'function') return;
-  try {
-    await new Promise<void>((resolve) => {
-      const tx = db.transaction(STORE_AUTOSAVE, 'readwrite');
-      const store = tx.objectStore(STORE_AUTOSAVE);
-      const index = store.index('timestamp');
-      const request = index.getAll();
+  const runCleanup = async () => {
+    try {
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(STORE_AUTOSAVE, 'readwrite');
+        const store = tx.objectStore(STORE_AUTOSAVE);
+        const index = store.index('timestamp');
+        const request = index.getAll();
 
-      request.onsuccess = () => {
-        try {
-          const entries: IndexedDBAutoSaveEntry[] = request.result || [];
-          if (entries.length > maxCount) {
-            entries.sort((a, b) => b.timestamp - a.timestamp);
-            const toDelete = entries.slice(maxCount);
-            for (const entry of toDelete) {
-              store.delete(entry.id);
+        request.onsuccess = () => {
+          try {
+            const entries: IndexedDBAutoSaveEntry[] = request.result || [];
+            if (entries.length > maxCount) {
+              entries.sort((a, b) => b.timestamp - a.timestamp);
+              const toDelete = entries.slice(maxCount);
+              for (const entry of toDelete) {
+                store.delete(entry.id);
+              }
             }
+          } catch (err) {
+            console.warn('Error deleting old autosave entry:', err);
           }
-        } catch (err) {
-          console.warn('Error deleting old autosave entry:', err);
-        }
-      };
+        };
 
-      request.onerror = (e) => {
-        console.warn('Failed to fetch autosave index for cleanup:', e);
-      };
+        request.onerror = (e) => {
+          console.warn('Failed to fetch autosave index for cleanup:', e);
+        };
 
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-      tx.onabort = () => resolve();
-    });
-  } catch (err) {
-    console.warn('Error during IndexedDB autosave cleanup:', err);
-  }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
+      });
+    } catch (err) {
+      console.warn('Error during IndexedDB autosave cleanup:', err);
+    }
+  };
+  const next = pendingCleanupPromise.then(runCleanup, runCleanup);
+  pendingCleanupPromise = next;
+  return next;
 }
 
 /**

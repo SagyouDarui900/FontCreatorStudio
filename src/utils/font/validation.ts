@@ -13,6 +13,7 @@ import { sanitizeStoredTraceSettings } from '../traceSettings';
 import { normalizePixelDataValues, isPixelDataLengthValid } from '../pixelFontUtils';
 import { getContoursBoundingBox, hasContourIntersections } from '../path';
 import { clampUnitsPerEm } from './metrics';
+import { copySafeOwnProperties, isDangerousObjectKey } from '../jsonSafety';
 
 /** 検証や復元で除外・置き換えた件数。 */
 export interface RemovedValidationCounts {
@@ -881,7 +882,9 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
   // xHeight 0.5 em), instead of the fixed 1000-UPM values. lineGap
   // keeps its fixed default of 100: the compiler falls back to 0, and
   // no UPM-proportional line-gap default exists elsewhere.
-  const sanitizedMetadata: Record<string, unknown> = { ...proj.metadata };
+  const sanitizedMetadata: Record<string, unknown> = copySafeOwnProperties(
+    proj.metadata as Record<string, unknown>
+  );
   const metadataDefaults: Record<string, number> = {
     ascender: Math.round(sanitizedUpm * 0.8),
     descender: Math.round(sanitizedUpm * -0.2),
@@ -937,8 +940,17 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
     sanitizedKerning = {};
     let droppedKerning = 0;
     for (const [pairKey, value] of Object.entries(proj.kerning)) {
+      if (isDangerousObjectKey(pairKey)) {
+        droppedKerning++;
+        continue;
+      }
       if (typeof value === 'number' && Number.isFinite(value)) {
-        sanitizedKerning[pairKey] = value;
+        Object.defineProperty(sanitizedKerning, pairKey, {
+          value,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
       } else {
         droppedKerning++;
       }
@@ -1082,7 +1094,7 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
     const validVertOriginY = sanitizeOptionalInt(g.vertOriginY);
 
     validatedGlyphs[unicodeNum] = {
-      ...g,
+      ...copySafeOwnProperties(g),
       unicode: g.unicode,
       char: typeof g.char === 'string' ? g.char : String.fromCodePoint(g.unicode),
       name: typeof g.name === 'string' ? g.name : `uni${g.unicode.toString(16).toUpperCase().padStart(4, '0')}`,
@@ -1204,29 +1216,40 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
   if (proj.internalGlyphs && typeof proj.internalGlyphs === 'object' && !Array.isArray(proj.internalGlyphs)) {
     sanitizedInternalGlyphs = {};
     for (const [internalId, rawInternal] of Object.entries(proj.internalGlyphs)) {
-      if (!internalId || !rawInternal || typeof rawInternal !== 'object' || Array.isArray(rawInternal)) {
+      if (
+        !internalId ||
+        isDangerousObjectKey(internalId) ||
+        !rawInternal ||
+        typeof rawInternal !== 'object' ||
+        Array.isArray(rawInternal)
+      ) {
         continue;
       }
       const g = rawInternal as Record<string, any>;
       const advValid = typeof g.advanceWidth === 'number' && Number.isFinite(g.advanceWidth) && g.advanceWidth > 0;
       const lsbValid = typeof g.lsb === 'number' && Number.isFinite(g.lsb);
       const validContours = validateContourList(g.contours, removed);
-      sanitizedInternalGlyphs[internalId] = {
-        ...g,
-        unicode: typeof g.unicode === 'number' && Number.isFinite(g.unicode) ? g.unicode : 0,
-        char: typeof g.char === 'string' ? g.char : '',
-        name: typeof g.name === 'string' && g.name ? g.name : internalId,
-        advanceWidth: advValid ? g.advanceWidth : upm,
-        lsb: lsbValid ? g.lsb : Math.round(sanitizedUpm * 0.05),
-        contours: validContours,
-      };
+      Object.defineProperty(sanitizedInternalGlyphs, internalId, {
+        value: {
+          ...copySafeOwnProperties(g),
+          unicode: typeof g.unicode === 'number' && Number.isFinite(g.unicode) ? g.unicode : 0,
+          char: typeof g.char === 'string' ? g.char : '',
+          name: typeof g.name === 'string' && g.name ? g.name : internalId,
+          advanceWidth: advValid ? g.advanceWidth : upm,
+          lsb: lsbValid ? g.lsb : Math.round(sanitizedUpm * 0.05),
+          contours: validContours,
+        },
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
   }
 
   const sanitizedTraceSettings = sanitizeStoredTraceSettings(proj.traceSettings);
 
   const project = {
-    ...proj,
+    ...copySafeOwnProperties(proj),
     metadata: sanitizedMetadata,
     glyphs: validatedGlyphs,
     ...(sanitizedIvsVariants !== undefined ? { ivsVariants: sanitizedIvsVariants } : {}),

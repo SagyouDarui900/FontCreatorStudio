@@ -24,6 +24,7 @@ import {
   useRadicalStudioState,
   useRadicalOperations,
   useRadicalCanvas,
+  RADICAL_MIN_ZOOM,
   RadicalLeftSidebar,
   RadicalRightSidebar,
   RadicalMobileDrawer,
@@ -249,6 +250,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     handlePointerUp,
     handlePointerCancel,
     handleWheel,
+    handleZoomStep,
     handleUndoPartPenNode,
     handleResetPartPenContour,
     handleFinishPartPenContour,
@@ -370,10 +372,10 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     }
     const rect = el.getBoundingClientRect();
     const fitZoom = Math.min(
-      Math.max(0.1, (rect.width - 32) / 1000),
-      Math.max(0.1, (rect.height - 32) / 1000)
+      Math.max(RADICAL_MIN_ZOOM, (rect.width - 32) / 1000),
+      Math.max(RADICAL_MIN_ZOOM, (rect.height - 32) / 1000)
     );
-    const clampedZoom = Math.max(0.1, Math.min(1.5, Number(fitZoom.toFixed(2))));
+    const clampedZoom = Math.max(RADICAL_MIN_ZOOM, Math.min(1.5, Number(fitZoom.toFixed(2))));
     setZoom(clampedZoom);
     setPan({
       x: (rect.width - 1000 * clampedZoom) / 2,
@@ -904,6 +906,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
               handleFlipVPart={handleFlipVPart}
               zoom={zoom}
               setZoom={setZoom}
+              handleZoomStep={handleZoomStep}
               resetView={resetView}
               undoStack={undoStack}
               redoStack={redoStack}
@@ -1009,6 +1012,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
               pan={pan}
               zoom={zoom}
               setZoom={setZoom}
+              handleZoomStep={handleZoomStep}
               resetView={resetView}
               showGrid={showGrid}
               gridSize={studioGridSize}

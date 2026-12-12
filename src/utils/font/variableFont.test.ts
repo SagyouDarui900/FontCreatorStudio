@@ -118,6 +118,16 @@ describe('variableFont prototype (fvar / STAT / gvar)', () => {
     expect(view.getUint32(28, false)).toBeGreaterThan(0);
   });
 
+  it('rounds fractional deltas consistently in buildGvarTableBytes', () => {
+    const fractional = buildGvarTableBytes(2, [
+      { glyphIndex: 1, dx: [12.4, -12.6, 200.4], dy: [0.1, -0.2, -300.6] },
+    ]);
+    const rounded = buildGvarTableBytes(2, [
+      { glyphIndex: 1, dx: [12, -13, 200], dy: [0, 0, -301] },
+    ]);
+    expect(Array.from(fractional)).toEqual(Array.from(rounded));
+  });
+
   it('compiles a valid OpenType Variable Font (.ttf) parseable by opentype.js', () => {
     const res = compileVariableFontPrototype(makeProject(), { boldWeightDelta: 55 });
 

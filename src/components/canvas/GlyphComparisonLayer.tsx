@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { GlyphOverlaySettings, FontProject, GlyphData } from '../../types';
 import { contoursToSvgPath, groupContoursForRendering } from '../../utils/path';
-import { resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
+import { isGlyphCompleted, resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
 import { resolveCanvasMetrics } from '../../utils/font/constants';
 
 interface GlyphComparisonLayerProps {
@@ -25,26 +25,34 @@ export const GlyphComparisonLayer: React.FC<GlyphComparisonLayerProps> = React.m
       [project?.metadata, upm]
     );
 
-    // Find reference glyph data (IVS variant takes priority when specified)
+    // Find reference glyph data (IVS variant takes priority when specified, with fallback to any completed glyph)
     const refGlyph: GlyphData | undefined = useMemo(() => {
-      if (!isEnabled || !project || !overlaySettings) return undefined;
+      if (!isEnabled || !project) return undefined;
 
-      if (overlaySettings.referenceIvsKey && project.ivsVariants?.[overlaySettings.referenceIvsKey]) {
+      if (overlaySettings?.referenceIvsKey && project.ivsVariants?.[overlaySettings.referenceIvsKey]) {
         return project.ivsVariants[overlaySettings.referenceIvsKey]?.glyph;
       }
 
-      if (!project.glyphs) return undefined;
+      if (project.glyphs) {
+        if (overlaySettings?.referenceUnicode != null && project.glyphs[overlaySettings.referenceUnicode]) {
+          return project.glyphs[overlaySettings.referenceUnicode];
+        }
 
-      if (overlaySettings.referenceUnicode != null) {
-        return project.glyphs[overlaySettings.referenceUnicode];
-      }
+        if (overlaySettings?.referenceChar) {
+          const u = overlaySettings.referenceChar.codePointAt(0) ?? 0;
+          if (project.glyphs[u]) return project.glyphs[u];
+          const glyphList = Object.values(project.glyphs) as GlyphData[];
+          const found = glyphList.find((g) => g && g.char === overlaySettings.referenceChar && isGlyphCompleted(g));
+          if (found) return found;
+          const foundAny = glyphList.find((g) => g && g.char === overlaySettings.referenceChar);
+          if (foundAny) return foundAny;
+        }
 
-      if (overlaySettings.referenceChar) {
-        const u = overlaySettings.referenceChar.codePointAt(0) ?? 0;
-        if (project.glyphs[u]) return project.glyphs[u];
-        // Search through all glyphs
+        // Fallback: automatically pick first completed glyph or any glyph in project
         const glyphList = Object.values(project.glyphs) as GlyphData[];
-        return glyphList.find((g) => g && g.char === overlaySettings.referenceChar);
+        const completed = glyphList.find((g) => g && isGlyphCompleted(g));
+        if (completed) return completed;
+        if (glyphList.length > 0) return glyphList[0];
       }
 
       return undefined;

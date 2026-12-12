@@ -5,6 +5,9 @@ import { contoursToSvgPath, getSafeGlyphViewBox } from '../../utils/path';
 import { CanvasMetricsMetadataInput, resolveCanvasMetrics } from '../../utils/font/constants';
 import { GlyphDensityAnalysis, NodeDensityInfo } from '../../utils/quality';
 
+export const MIN_HEATMAP_ZOOM = 0.4;
+export const MAX_HEATMAP_ZOOM = 3.0;
+
 export interface HeatmapCanvasViewProps {
   isLight: boolean;
   metadata?: CanvasMetricsMetadataInput;
@@ -137,7 +140,7 @@ export const HeatmapCanvasView: React.FC<HeatmapCanvasViewProps> = React.memo(({
       {/* Zoom Controls */}
       <div className="absolute bottom-3 left-3 sm:bottom-6 sm:left-6 z-10 flex items-center space-x-1 border rounded-xl p-1 shadow-md bg-white/90 dark:bg-[#101912]/90 border-stone-200 dark:border-[#223528]">
         <button
-          onClick={() => setZoomLevel((z) => Math.max(0.7, Math.round((z - 0.2) * 10) / 10))}
+          onClick={() => setZoomLevel((z) => Math.max(MIN_HEATMAP_ZOOM, Math.round((z - 0.2) * 10) / 10))}
           className="p-1.5 rounded-lg hover:bg-stone-200 dark:hover:bg-[#1e3023] text-stone-700 dark:text-emerald-200"
           title="縮小"
         >
@@ -147,7 +150,7 @@ export const HeatmapCanvasView: React.FC<HeatmapCanvasViewProps> = React.memo(({
           {Math.round(zoomLevel * 100)}%
         </span>
         <button
-          onClick={() => setZoomLevel((z) => Math.min(2.5, Math.round((z + 0.2) * 10) / 10))}
+          onClick={() => setZoomLevel((z) => Math.min(MAX_HEATMAP_ZOOM, Math.round((z + 0.2) * 10) / 10))}
           className="p-1.5 rounded-lg hover:bg-stone-200 dark:hover:bg-[#1e3023] text-stone-700 dark:text-emerald-200"
           title="拡大"
         >

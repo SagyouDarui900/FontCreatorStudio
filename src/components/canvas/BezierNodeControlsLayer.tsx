@@ -483,7 +483,7 @@ const BezierNodeControlsInner: React.FC<
     [selectedContourIds]
   );
   const selectedNodeIdSet = useMemo(
-    () => (selectedNodeIds ? new Set(selectedNodeIds) : null),
+    () => (selectedNodeIds && selectedNodeIds.length > 0 ? new Set(selectedNodeIds) : null),
     [selectedNodeIds]
   );
 

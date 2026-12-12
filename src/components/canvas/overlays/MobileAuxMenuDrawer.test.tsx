@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MobileAuxMenuDrawer } from './MobileAuxMenuDrawer';
 import { useCanvasNativeGestures } from '../hooks/useCanvasNativeGestures';
 import { TraceSettings } from '../../../types';
+import { UserPreferencesProvider } from '../../../contexts/UserPreferencesContext';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -292,6 +293,84 @@ describe('MobileAuxMenuDrawer & mobile native scroll behavior', () => {
         writable: true,
         value: originalInnerWidth,
       });
+      act(() => {
+        root.unmount();
+      });
+      host.remove();
+    }
+  });
+
+  it('passes configured zoomStepFactor to handleZoomStep for zoom-in and zoom-out buttons', () => {
+    const STORAGE_KEY = 'fcs_user_preferences_v1';
+    const prevSaved = localStorage.getItem(STORAGE_KEY);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ zoomStepFactor: 1.5 }));
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const handleZoomStep = vi.fn();
+
+    try {
+      act(() => {
+        root.render(
+          <UserPreferencesProvider>
+            <MobileAuxMenuDrawer
+              isOpen={true}
+              onClose={vi.fn()}
+              theme="dark"
+              isLight={false}
+              zoom={1}
+              handleZoomStep={handleZoomStep}
+              resetView={vi.fn()}
+              isOutlineMode={false}
+              setOutlineOnly={vi.fn()}
+              showCanvasToast={vi.fn()}
+              palmRejectionMode="auto"
+              handleSetPalmRejectionMode={vi.fn()}
+              toolMode="brush"
+              selectedNodeId={null}
+              selectedContourId={null}
+              handleToggleNodeType={vi.fn()}
+              handleDeleteSelectedNode={vi.fn()}
+              traceSettings={{
+                enabled: false,
+                type: 'char',
+                text: '',
+                fontFamily: 'sans-serif',
+                fontSize: 800,
+                opacity: 0.3,
+                scale: 1,
+                offsetX: 0,
+                offsetY: 0,
+              } satisfies TraceSettings}
+              handleResetTracePosition={vi.fn()}
+              contours={[]}
+              handleClearAllContours={vi.fn()}
+            />
+          </UserPreferencesProvider>
+        );
+      });
+
+      const dialog = document.body.querySelector('[role="dialog"][aria-label="キャンバス操作・補助メニュー"]');
+      const buttons = Array.from(dialog?.querySelectorAll('button') || []);
+      const zoomInBtn = buttons.find((b) => b.textContent?.includes('拡大 (+)'));
+      const zoomOutBtn = buttons.find((b) => b.textContent?.includes('縮小 (-)'));
+      expect(zoomInBtn).toBeTruthy();
+      expect(zoomOutBtn).toBeTruthy();
+
+      act(() => {
+        zoomInBtn!.click();
+        zoomOutBtn!.click();
+      });
+
+      expect(handleZoomStep).toHaveBeenNthCalledWith(1, 1.5);
+      expect(handleZoomStep).toHaveBeenNthCalledWith(2, 1 / 1.5);
+    } finally {
+      if (prevSaved === null) {
+        localStorage.removeItem(STORAGE_KEY);
+      } else {
+        localStorage.setItem(STORAGE_KEY, prevSaved);
+      }
       act(() => {
         root.unmount();
       });

@@ -19,7 +19,7 @@ import {
   GlyphDensityAnalysis,
   NodeDensityInfo,
 } from '../utils/quality';
-import { HeatmapCanvasView, HeatmapContourSidebar, HeatmapTopBar } from './density';
+import { HeatmapCanvasView, HeatmapContourSidebar, HeatmapTopBar, MAX_HEATMAP_ZOOM, MIN_HEATMAP_ZOOM } from './density';
 
 interface GlyphDensityHeatmapModalProps {
   isOpen: boolean;
@@ -382,10 +382,10 @@ export const GlyphDensityHeatmapModal: React.FC<GlyphDensityHeatmapModalProps> =
           setShowMetricsGuides((prev) => !prev);
         } else if (e.key === '+' || e.key === '=') {
           e.preventDefault();
-          setZoomLevel((z) => Math.min(3.0, Math.round(z * 1.25 * 10) / 10));
+          setZoomLevel((z) => Math.min(MAX_HEATMAP_ZOOM, Math.round(z * 1.25 * 10) / 10));
         } else if (e.key === '-' || e.key === '_') {
           e.preventDefault();
-          setZoomLevel((z) => Math.max(0.4, Math.round((z / 1.25) * 10) / 10));
+          setZoomLevel((z) => Math.max(MIN_HEATMAP_ZOOM, Math.round((z / 1.25) * 10) / 10));
         } else if (e.key === '0') {
           e.preventDefault();
           setZoomLevel(1.0);

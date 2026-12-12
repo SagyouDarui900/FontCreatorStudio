@@ -11,6 +11,8 @@ import {
   ParagraphIndentPresetId,
 } from '../../types';
 import { compileFont, validateFontProject, stripInvalidPixelData } from '../../utils/font';
+import { createPreviewFontHandle } from '../../utils/font/previewFontLoader';
+import { MAX_SETTINGS_JSON_FILE_BYTES, parseJsonSafe } from '../../utils/jsonSafety';
 import { resolveBaselineY } from '../../utils/font/constants';
 import { isGlyphCompleted } from '../../utils/glyphCompletion';
 import {
@@ -304,8 +306,7 @@ export function useMojikumiStudioState({
   const [compiledFontName, setCompiledFontName] = useState<string>('CustomMojikumiFont');
   const [compileError, setCompileError] = useState<string | null>(null);
 
-  const compiledBlobUrlRef = useRef<string | null>(null);
-  const activeFontFaceRef = useRef<FontFace | null>(null);
+  const previewFontHandleRef = useRef(createPreviewFontHandle('dynamic-mojikumi-font-face'));
   const compileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const compileVersionRef = useRef<number>(0);
 
@@ -376,19 +377,7 @@ export function useMojikumiStudioState({
   }, [isOpen, isTopModal, onClose]);
 
   const releaseCompiledFont = useCallback(() => {
-    if (activeFontFaceRef.current && typeof document !== 'undefined' && document.fonts) {
-      document.fonts.delete(activeFontFaceRef.current);
-      activeFontFaceRef.current = null;
-    }
-    // L42: also remove the @font-face style tag injected when FontFace
-    // is unavailable, so a stale face does not outlive the font.
-    if (typeof document !== 'undefined') {
-      document.getElementById('dynamic-mojikumi-font-face')?.remove();
-    }
-    if (compiledBlobUrlRef.current) {
-      URL.revokeObjectURL(compiledBlobUrlRef.current);
-      compiledBlobUrlRef.current = null;
-    }
+    previewFontHandleRef.current.release();
   }, []);
 
   // Compile only the glyphs the preview text can show (M31), mirroring
@@ -465,57 +454,21 @@ export function useMojikumiStudioState({
         setCompileError(null);
 
         const newFontName = `CustomMojikumiFont_v${compileVersion}_${Date.now()}`;
-        if (typeof FontFace !== 'undefined') {
-          const ff = new FontFace(newFontName, `url('${blobUrl}')`);
-          ff.load()
-            .then((loaded) => {
-              if (cancelled || compileVersion !== compileVersionRef.current) {
-                URL.revokeObjectURL(blobUrl);
-                return;
-              }
-              releaseCompiledFont();
-              document.fonts.add(loaded);
-              activeFontFaceRef.current = loaded;
-              compiledBlobUrlRef.current = blobUrl;
+        const isCancelled = () => cancelled || compileVersion !== compileVersionRef.current;
+
+        void previewFontHandleRef.current
+          .loadFromBlobUrl(blobUrl, newFontName, isCancelled, {
+            format: 'opentype',
+            onApplied: () => {
               setCompiledFontName(newFontName);
-            })
-            .catch(() => {
-              URL.revokeObjectURL(blobUrl);
-              if (!cancelled && compileVersion === compileVersionRef.current) {
-                setCompileError('プレビュー用フォントの読み込みに失敗しました。');
-              }
-            });
-        } else {
-          // L42: FontFace が使えない環境では、試し打ちと同じ @font-face
-          // の style 注入でフォールバックする。生成バイナリは OTF
-          // (OTTO) のため format は opentype とする。注入せずに blob
-          // URL を破棄するだけだと、フォント未設定のままシステムフォン
-          // トで表示され、エラー表示も出ない。
-          if (cancelled || compileVersion !== compileVersionRef.current) {
-            URL.revokeObjectURL(blobUrl);
-          } else {
-            releaseCompiledFont();
-            compiledBlobUrlRef.current = blobUrl;
-            setCompiledFontName(newFontName);
-            if (typeof document !== 'undefined') {
-              const styleId = 'dynamic-mojikumi-font-face';
-              let styleTag = document.getElementById(styleId) as HTMLStyleElement | null;
-              if (!styleTag) {
-                styleTag = document.createElement('style');
-                styleTag.id = styleId;
-                document.head.appendChild(styleTag);
-              }
-              styleTag.textContent = `
-            @font-face {
-              font-family: '${newFontName}';
-              src: url('${blobUrl}') format('opentype');
-              font-weight: normal;
-              font-style: normal;
+            },
+          })
+          .catch(() => {
+            if (!isCancelled()) {
+              releaseCompiledFont();
+              setCompileError('プレビュー用フォントの読み込みに失敗しました。');
             }
-          `;
-            }
-          }
-        }
+          });
       } catch (err) {
         if (pendingBlobUrl) {
           URL.revokeObjectURL(pendingBlobUrl);
@@ -802,10 +755,14 @@ export function useMojikumiStudioState({
 
   const handleImportJson = useCallback(
     (file: File) => {
+      if (file.size > MAX_SETTINGS_JSON_FILE_BYTES) {
+        onShowToast('文字組み設定JSONファイルが大きすぎます（最大 5MB まで）', 'error');
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const parsed = JSON.parse(String(reader.result || '')) as Partial<MojikumiConfig>;
+          const parsed = parseJsonSafe(String(reader.result || '')) as Partial<MojikumiConfig>;
           if (!parsed || typeof parsed !== 'object' || !parsed.table || typeof parsed.table !== 'object') {
             throw new Error('設定JSONの形式が不正です（table が見つかりません）');
           }
@@ -878,6 +835,9 @@ export function useMojikumiStudioState({
       };
       reader.onerror = () => {
         onShowToast('文字組み設定JSONファイルの読み取りに失敗しました', 'error');
+      };
+      reader.onabort = () => {
+        onShowToast('文字組み設定JSONファイルの読み込みが中断されました', 'warning');
       };
       reader.readAsText(file, 'utf-8');
     },

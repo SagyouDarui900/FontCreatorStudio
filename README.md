@@ -265,7 +265,6 @@ npm run build        # または: bun run build
 ├── index.html
 ├── metadata.json
 ├── package.json
-├── package-lock.json
 ├── bun.lock
 ├── tsconfig.json
 └── vite.config.ts

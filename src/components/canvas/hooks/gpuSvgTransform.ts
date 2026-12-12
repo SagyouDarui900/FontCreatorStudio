@@ -45,6 +45,20 @@ let gpuTransformGeneration = 0;
 type ViewportRafCanceller = () => void;
 const viewportRafCancellers = new Map<string, ViewportRafCanceller>();
 
+type GpuCssEndListener = () => void;
+const gpuCssEndListeners = new Set<GpuCssEndListener>();
+
+export function subscribeGpuCssTransformEnd(listener: GpuCssEndListener): () => void {
+  gpuCssEndListeners.add(listener);
+  return () => {
+    gpuCssEndListeners.delete(listener);
+  };
+}
+
+function notifyGpuCssTransformEnded(): void {
+  gpuCssEndListeners.forEach((listener) => listener());
+}
+
 export function registerViewportRafCanceller(key: string, cancel: ViewportRafCanceller): void {
   viewportRafCancellers.set(key, cancel);
 }
@@ -93,9 +107,13 @@ export function endDirectViewportGesture(): void {
 
 /** Ends all in-flight GPU gestures (called after a React-driven viewport change commits the pending transform to the <g>). */
 export function invalidateGpuTransforms(): void {
+  const wasCssActive = activeGpuGestureCount > 0;
   gpuTransformGeneration++;
   activeGpuGestureCount = 0;
   activeDirectViewportCount = 0;
+  if (wasCssActive) {
+    notifyGpuCssTransformEnded();
+  }
 }
 
 /**
@@ -105,8 +123,12 @@ export function invalidateGpuTransforms(): void {
  * running pinch loses its state (finding 29).
  */
 export function invalidateGpuCssGesture(): void {
+  const wasCssActive = activeGpuGestureCount > 0;
   gpuTransformGeneration++;
   activeGpuGestureCount = 0;
+  if (wasCssActive) {
+    notifyGpuCssTransformEnded();
+  }
 }
 
 /**
@@ -122,6 +144,9 @@ export function invalidateDirectViewportGesture(): void {
 export function endGpuGesture(): void {
   if (activeGpuGestureCount > 0) {
     activeGpuGestureCount--;
+    if (activeGpuGestureCount === 0) {
+      notifyGpuCssTransformEnded();
+    }
   }
 }
 
@@ -398,8 +423,11 @@ export function commitGpuSvgGestureTransform(
   // A state invalidated by a React-driven viewport change was already
   // accounted for (invalidateGpuTransforms reset the count); only a current
   // generation decrements it.
+  let endedCssGesture = false;
   if (stateRef.current !== null && stateRef.current.generation === gpuTransformGeneration) {
+    const prevCount = activeGpuGestureCount;
     activeGpuGestureCount = Math.max(0, activeGpuGestureCount - 1);
+    endedCssGesture = prevCount > 0 && activeGpuGestureCount === 0;
   }
   if (g) {
     const svgEl = g.ownerSVGElement;
@@ -413,4 +441,7 @@ export function commitGpuSvgGestureTransform(
     g.setAttribute('transform', `translate(${finalPan.x}, ${finalPan.y}) scale(${finalZoom})`);
   }
   stateRef.current = null;
+  if (endedCssGesture) {
+    notifyGpuCssTransformEnded();
+  }
 }

@@ -33,7 +33,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useAppLayout } from './hooks/useAppLayout';
 import { useAppShortcuts } from './hooks/useAppShortcuts';
 import { AppMobileNav } from './components/navigation';
-import { KANA_PAIRS } from './data/unicodeTables';
+import { KANA_PAIRS } from './data/kanaPairs';
 import { ModalProvider, useModalContext } from './contexts/ModalContext';
 import { ProjectProvider, useProjectContext } from './contexts/ProjectContext';
 import { UserPreferencesProvider, useUserPreferences } from './contexts/UserPreferencesContext';

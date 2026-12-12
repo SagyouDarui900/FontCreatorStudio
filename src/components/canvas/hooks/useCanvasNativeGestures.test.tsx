@@ -7,6 +7,7 @@ import { useCanvasNativeGestures } from './useCanvasNativeGestures';
 import { UserPreferencesProvider } from '../../../contexts/UserPreferencesContext';
 import { ToolMode } from '../../../types';
 import { clearLiveViewport, getLiveViewport, setLiveViewport, useLiveViewportZoom } from '../viewportStore';
+import { registerViewportRafCanceller, unregisterViewportRafCanceller } from './gpuSvgTransform';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -880,5 +881,102 @@ describe('useCanvasNativeGestures wheel preferences (wheelBehavior / invertZoomD
     dispatchWheel(high.target, -100);
     expect(high.zoomRef.current).toBeGreaterThan(lowZoom);
     high.cleanup();
+  });
+
+  it('ignores zero-deltaY Ctrl+wheel events and cancels dispatcher rAF on window-level pinch release', () => {
+    const h = renderWheelHarness({ wheelBehavior: 'pan', invertZoomDirection: false, zoomSensitivity: 1 });
+    const initialZoom = h.zoomRef.current;
+    const initialPan = { ...h.panRef.current };
+
+    // Zero deltaY while holding Ctrl (e.g. horizontal trackpad scroll) must not mutate zoom/pan
+    act(() => {
+      h.target.dispatchEvent(
+        new WheelEvent('wheel', {
+          deltaX: 80,
+          deltaY: 0,
+          ctrlKey: true,
+          clientX: 400,
+          clientY: 300,
+          cancelable: true,
+          bubbles: true,
+        })
+      );
+    });
+    expect(h.zoomRef.current).toBe(initialZoom);
+    expect(h.panRef.current).toEqual(initialPan);
+    h.cleanup();
+
+    // Window pointerup fallback during 2-finger pinch must cancel any queued dispatcher pinch rAF
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const containerRef: React.RefObject<HTMLDivElement | null> = { current: null };
+    const canvasGroupRef: React.RefObject<SVGGElement | null> = { current: null };
+    const touchPointersRef = { current: new Map<number, { x: number; y: number }>([[1, { x: 100, y: 100 }]]) };
+    const pointerTypesRef = { current: new Map<number, string>([[1, 'touch']]) };
+    const isTwoFingerGestureRef = { current: true };
+    const cancelDispatcherSpy = vi.fn();
+    registerViewportRafCanceller('dispatcher', cancelDispatcherSpy);
+
+    function FallbackHarness() {
+      useCanvasNativeGestures({
+        containerRef,
+        canvasGroupRef,
+        getContainerRectFast: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+        upm: 1000,
+        isAnyModalOpenRef: { current: false },
+        toolModeRef: { current: 'select' as ToolMode },
+        brushWidthRef: { current: 28 },
+        eraserSizeRef: { current: 20 },
+        onChangeBrushWidthRef: { current: undefined },
+        onChangeTraceSettingsRef: { current: undefined },
+        setEraserSize: vi.fn(),
+        setZoom: vi.fn(),
+        setPan: vi.fn(),
+        zoomRef: { current: 1.5 },
+        panRef: { current: { x: 20, y: 30 } },
+        clampPan: (p) => p,
+        showCanvasToast: vi.fn(),
+        setTouchLoupeState: vi.fn(),
+        isErasingRef: { current: false },
+        resetEraserVisuals: vi.fn(),
+        touchPointersRef,
+        pointerTypesRef,
+        isTwoFingerGestureRef,
+        twoFingerCooldownUntilRef: { current: 0 },
+        isPenDrawingRef: { current: false },
+        lastPenActiveTimeRef: { current: 0 },
+      });
+      return React.createElement(
+        'div',
+        { ref: (el: HTMLDivElement | null) => { containerRef.current = el; } },
+        React.createElement(
+          'svg',
+          null,
+          React.createElement('g', { ref: canvasGroupRef, transform: 'translate(0, 0) scale(1)' })
+        )
+      );
+    }
+
+    act(() => {
+      root.render(React.createElement(FallbackHarness));
+    });
+
+    const pointerUpEv = new Event('pointerup', { bubbles: true }) as unknown as PointerEvent;
+    Object.defineProperty(pointerUpEv, 'pointerType', { value: 'touch' });
+    Object.defineProperty(pointerUpEv, 'pointerId', { value: 1 });
+    act(() => {
+      window.dispatchEvent(pointerUpEv);
+    });
+
+    expect(cancelDispatcherSpy).toHaveBeenCalledTimes(1);
+    expect(isTwoFingerGestureRef.current).toBe(false);
+
+    unregisterViewportRafCanceller('dispatcher', cancelDispatcherSpy);
+    act(() => {
+      root.unmount();
+    });
+    clearLiveViewport();
+    host.remove();
   });
 });

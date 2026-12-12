@@ -106,4 +106,61 @@ describe('viewportMath', () => {
     expect(result.pan.x + canvasX * result.zoom).toBeCloseTo(mouseX, 6);
     expect(result.pan.y + canvasY * result.zoom).toBeCloseTo(mouseY, 6);
   });
+
+  it('clamps single-event wheel zoom factor to [0.5, 2.0] and guards non-positive currentZoom', () => {
+    const spikeIn = computeWheelZoomTransform({
+      currentZoom: 1.0,
+      currentPan: { x: 0, y: 0 },
+      deltaY: -5000,
+      mouseX: 300,
+      mouseY: 200,
+      upm: 1000,
+      viewportWidth: 1200,
+      viewportHeight: 900,
+    });
+    expect(spikeIn.zoom).toBe(2.0);
+
+    const spikeOut = computeWheelZoomTransform({
+      currentZoom: 2.0,
+      currentPan: { x: 0, y: 0 },
+      deltaY: 5000,
+      mouseX: 300,
+      mouseY: 200,
+      upm: 1000,
+      viewportWidth: 1200,
+      viewportHeight: 900,
+    });
+    expect(spikeOut.zoom).toBe(1.0);
+
+    const zeroZoomWheel = computeWheelZoomTransform({
+      currentZoom: 0,
+      currentPan: { x: 10, y: 20 },
+      deltaY: -100,
+      mouseX: 300,
+      mouseY: 200,
+      upm: 1000,
+      viewportWidth: 1200,
+      viewportHeight: 900,
+    });
+    expect(Number.isFinite(zeroZoomWheel.zoom)).toBe(true);
+    expect(Number.isFinite(zeroZoomWheel.pan.x)).toBe(true);
+    expect(Number.isFinite(zeroZoomWheel.pan.y)).toBe(true);
+
+    const zeroZoomPinch = computePinchTransform({
+      currentZoom: 0,
+      currentPan: { x: 10, y: 20 },
+      prevDist: 100,
+      curDist: 120,
+      prevCenter: { x: 200, y: 200 },
+      curCenter: { x: 200, y: 200 },
+      containerLeft: 0,
+      containerTop: 0,
+      upm: 1000,
+      viewportWidth: 1200,
+      viewportHeight: 900,
+    });
+    expect(Number.isFinite(zeroZoomPinch.zoom)).toBe(true);
+    expect(Number.isFinite(zeroZoomPinch.pan.x)).toBe(true);
+    expect(Number.isFinite(zeroZoomPinch.pan.y)).toBe(true);
+  });
 });
