@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 const DESKTOP_MIN_WIDTH_QUERY = '(min-width: 640px)';
 
@@ -8,6 +8,9 @@ const DESKTOP_MIN_WIDTH_QUERY = '(min-width: 640px)';
  * hidden focus traps and background pointer-blocking.
  */
 export function useCloseOnDesktopViewport(isOpen: boolean, onClose: () => void): void {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!isOpen || typeof window === 'undefined') return;
 
@@ -17,7 +20,7 @@ export function useCloseOnDesktopViewport(isOpen: boolean, onClose: () => void):
           ? window.matchMedia(DESKTOP_MIN_WIDTH_QUERY).matches
           : window.innerWidth >= 640;
       if (isDesktop) {
-        onClose();
+        onCloseRef.current();
       }
     };
 
@@ -44,5 +47,5 @@ export function useCloseOnDesktopViewport(isOpen: boolean, onClose: () => void):
       }
       window.removeEventListener('resize', checkAndClose);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 }

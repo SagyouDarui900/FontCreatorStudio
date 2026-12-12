@@ -630,6 +630,7 @@ export function useGlyphSynthesisState({
   }, []);
 
   const handleExecuteDakutenBatch = useCallback(() => {
+    console.log('START EXECUTE:', { commitAtomicBatch, commitBatchHistory, commitHistory });
     if (isExecuting) return;
     setIsExecuting(true);
     let succeeded = false;
@@ -686,6 +687,7 @@ export function useGlyphSynthesisState({
         .map(([key]) => Number(key));
 
       const hasUndo = Boolean(commitAtomicBatch || commitBatchHistory || commitHistory);
+      console.log('CHECKING UNDO:', { commitAtomicBatch, commitBatchHistory, commitHistory });
       if (commitAtomicBatch) {
         commitAtomicBatch(changedUnicodes, undefined, { label: 'glyph-synthesis-dakuten' });
       } else if (commitBatchHistory) {
@@ -695,6 +697,7 @@ export function useGlyphSynthesisState({
           commitHistory(u);
         }
       } else {
+        console.log('REACHED ELSE FOR WARNING');
         console.warn(
           'GlyphSynthesis: commitHistory が渡されていないため、濁点の一括合成の Undo 履歴が登録されません'
         );
