@@ -384,5 +384,90 @@ describe('useProjectFileIO backup-and-reset', () => {
     vi.unstubAllGlobals();
     h.unmount();
   });
+
+  it('applyPendingFontImport proceeds cleanly with IndexedDB fallback and info toast when createLocalSnapshot hits quota', async () => {
+    const project = makeProject();
+    const h = renderHook(project);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const fontIo = await import('../../utils/font/io');
+    vi.spyOn(fontIo, 'loadFontFromFile').mockResolvedValue({
+      metadata: { familyName: 'ImportedCJK' },
+      glyphs: {
+        0x3042: {
+          unicode: 0x3042,
+          char: 'あ',
+          name: 'uni3042',
+          advanceWidth: 1000,
+          lsb: 100,
+          contours: [],
+        },
+        0x3044: {
+          unicode: 0x3044,
+          char: 'い',
+          name: 'uni3044',
+          advanceWidth: 1000,
+          lsb: 100,
+          contours: [],
+        },
+      },
+      report: {
+        noUnicodeGlyphs: 0,
+        noUnicodeGlyphNames: [],
+        duplicateUnicodes: 0,
+        duplicateUnicodeLabels: [],
+        kerningPairsImported: 0,
+        kerningPairsSkipped: 0,
+        kerningTablesPresent: false,
+        verticalSubstitutionsImported: 0,
+        ligaturesImported: 0,
+        internalGlyphsImported: 0,
+      },
+    });
+
+    mockedCreateLocalSnapshot.mockReturnValue({
+      success: false,
+      isQuotaExceeded: true,
+      error: 'ブラウザの容量上限に達したため保存できませんでした。',
+    });
+
+    const fakeFontEvent = {
+      target: {
+        files: [{ name: 'ImportedCJK.ttf' }],
+        value: 'fakepath',
+      },
+    } as unknown as React.ChangeEvent<HTMLInputElement>;
+
+    await act(async () => {
+      await h.api.handleImportTtf(fakeFontEvent);
+    });
+
+    expect(h.api.pendingFontImport).not.toBeNull();
+
+    act(() => {
+      h.api.applyPendingFontImport('overwrite');
+    });
+
+    expect(mockedCreateLocalSnapshot).toHaveBeenCalledWith(
+      project,
+      'auto',
+      expect.stringContaining('フォント読込前の自動バックアップ')
+    );
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(h.currentProj.metadata.familyName).toBe('ImportedCJK');
+    expect(Object.keys(h.currentProj.glyphs)).toHaveLength(2);
+    expect(h.onShowToast).toHaveBeenCalledWith(
+      expect.stringContaining('インポートしました'),
+      'success'
+    );
+    expect(h.onShowToast).toHaveBeenCalledWith(
+      expect.stringContaining('ブラウザ容量上限のため読込前のローカルスナップショットは省略されました'),
+      'info'
+    );
+    expect(h.api.pendingFontImport).toBeNull();
+
+    h.unmount();
+  });
 });
+
 

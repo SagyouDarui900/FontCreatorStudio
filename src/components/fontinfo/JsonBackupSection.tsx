@@ -6,7 +6,8 @@ export interface JsonBackupSectionProps {
   isLight: boolean;
   themeClasses?: ThemeClasses;
   glyphCount: number;
-  radicalCount: number;
+  ivsCount?: number;
+  internalGlyphCount?: number;
   handleDownloadJsonBackup: () => void;
   isDownloaded: boolean;
 }
@@ -15,7 +16,8 @@ export const JsonBackupSection: React.FC<JsonBackupSectionProps> = React.memo(({
   isLight,
   themeClasses,
   glyphCount,
-  radicalCount,
+  ivsCount = 0,
+  internalGlyphCount = 0,
   handleDownloadJsonBackup,
   isDownloaded,
 }) => {
@@ -42,7 +44,7 @@ export const JsonBackupSection: React.FC<JsonBackupSectionProps> = React.memo(({
             </code>
           </h4>
           <p className={`text-[11px] leading-relaxed mt-0.5 ${themeClasses ? themeClasses.textMuted : 'opacity-80'}`}>
-            全文字のベクター輪郭、メトリクス設定、部首パーツ定義をJSON形式でローカル保存します。
+            全文字のベクター輪郭、異体字(IVS)・内部グリフ、カーニング・メトリクス設定をJSON形式でローカル保存します。
           </p>
         </div>
       </div>
@@ -52,13 +54,18 @@ export const JsonBackupSection: React.FC<JsonBackupSectionProps> = React.memo(({
           themeClasses ? themeClasses.border : isLight ? 'border-stone-200' : 'border-zinc-700'
         }`}
       >
-        <div className="flex items-center gap-3 tabular-nums opacity-90">
+        <div className="flex flex-wrap items-center gap-3 tabular-nums opacity-90">
           <span>
             収録文字: <strong className="font-bold font-mono">{glyphCount}</strong> 字
           </span>
-          {radicalCount > 0 && (
+          {ivsCount > 0 && (
             <span>
-              部首パーツ: <strong className="font-bold font-mono">{radicalCount}</strong> 個
+              IVS異体字: <strong className="font-bold font-mono">{ivsCount}</strong> 件
+            </span>
+          )}
+          {internalGlyphCount > 0 && (
+            <span>
+              内部グリフ: <strong className="font-bold font-mono">{internalGlyphCount}</strong> 字
             </span>
           )}
         </div>

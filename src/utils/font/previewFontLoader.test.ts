@@ -91,4 +91,35 @@ describe('previewFontLoader', () => {
     expect(document.getElementById('dynamic-test-style')).toBeNull();
     expect(revokeSpy).toHaveBeenCalledWith('blob:fallback');
   });
+
+  it('falls back to PreviewFont when sanitized fontFamilyName is empty', async () => {
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    let seenFamily = '';
+    class MockFontFace {
+      family: string;
+      constructor(family: string) {
+        this.family = family;
+        seenFamily = family;
+      }
+      load() {
+        return Promise.resolve(this);
+      }
+    }
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: { add: vi.fn(), delete: vi.fn() },
+    });
+    vi.stubGlobal('FontFace', MockFontFace);
+
+    const handle = createPreviewFontHandle('fallback-name-style');
+    expect(await handle.loadFromBlobUrl('blob:sym', `'"\\<>{}; \r\n`, () => false)).toBe(true);
+    expect(seenFamily).toBe('PreviewFont');
+    handle.release();
+
+    vi.stubGlobal('FontFace', undefined);
+    expect(await handle.loadFromBlobUrl('blob:sym2', `'"<>;`, () => false)).toBe(true);
+    const styleEl = document.getElementById('fallback-name-style');
+    expect(styleEl?.textContent).toContain("font-family: 'PreviewFont';");
+    handle.release();
+  });
 });

@@ -18,6 +18,11 @@ import {
   WheelBehaviorMode,
 } from '../types';
 import { getStorageItem, setStorageItem, STORAGE_KEYS } from './storageKeys';
+import {
+  isDangerousObjectKey,
+  MAX_SETTINGS_JSON_FILE_BYTES,
+  parseJsonSafe,
+} from './jsonSafety';
 
 export const DEFAULT_TOOL_ORDER: PrimaryToolId[] = [
   'select',
@@ -890,7 +895,7 @@ export function loadUserPreferences(): UserPreferences {
   const saved = getStorageItem(STORAGE_KEYS.USER_PREFERENCES);
   if (!saved) return { ...DEFAULT_USER_PREFERENCES };
   try {
-    return sanitizeUserPreferences(JSON.parse(saved));
+    return sanitizeUserPreferences(parseJsonSafe(saved));
   } catch {
     return { ...DEFAULT_USER_PREFERENCES };
   }
@@ -970,9 +975,16 @@ export function parsePreferencesImportBundle(jsonText: string): {
   preferences: UserPreferences;
   localSettings: Record<string, string>;
 } {
+  if (
+    jsonText.length * 3 > MAX_SETTINGS_JSON_FILE_BYTES &&
+    new Blob([jsonText]).size > MAX_SETTINGS_JSON_FILE_BYTES
+  ) {
+    throw new Error('設定ファイルのサイズが大きすぎます（上限 5MB）。');
+  }
+
   let parsed: unknown;
   try {
-    parsed = JSON.parse(jsonText);
+    parsed = parseJsonSafe(jsonText);
   } catch {
     throw new Error('JSONの解析に失敗しました。正しい設定ファイルを選択してください。');
   }
@@ -994,11 +1006,17 @@ export function parsePreferencesImportBundle(jsonText: string): {
   const localSettings: Record<string, string> = {};
   if (obj.localSettings && typeof obj.localSettings === 'object') {
     for (const [k, v] of Object.entries(obj.localSettings as Record<string, unknown>)) {
+      if (isDangerousObjectKey(k)) continue;
       if (
         (allowedKeys.has(k) || k.startsWith(CUSTOM_GUIDELINES_STORAGE_PREFIX)) &&
         typeof v === 'string'
       ) {
-        localSettings[k] = v;
+        Object.defineProperty(localSettings, k, {
+          value: v,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
       }
     }
   }

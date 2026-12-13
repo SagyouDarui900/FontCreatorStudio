@@ -68,6 +68,18 @@ describe('bezierConversion', () => {
     const quadContour = convertContourToQuadratic(contour, 1.5);
     expect(quadContour.closed).toBe(true);
     expect(quadContour.nodes.length).toBeGreaterThanOrEqual(3);
+
+    const cornerStart: PathContour = {
+      id: 'corner-start',
+      closed: true,
+      nodes: [
+        { id: 'c0', x: 0, y: 0, type: 'corner' },
+        { id: 'c1', x: 100, y: 0, type: 'corner' },
+        { id: 'c2', x: 100, y: 100, type: 'corner' },
+      ],
+    };
+    const convertedCorner = convertContourToQuadratic(cornerStart, 1.0);
+    expect(convertedCorner.nodes[0].type).toBe('corner');
   });
 
   it('reduces subdivided smooth nodes back into cubic curves', () => {

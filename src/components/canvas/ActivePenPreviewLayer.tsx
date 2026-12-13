@@ -7,6 +7,7 @@ import {
   usePenInteractionMeta,
   getPenCloseThreshold,
   getPenReEditThreshold,
+  PEN_CLOSE_MIN_NODES,
 } from './penMouseStore';
 
 export interface ActivePenPreviewLayerProps {
@@ -55,7 +56,7 @@ export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React
     const isNearStart =
       penMeta.isClosingPath ||
       (!penMeta.isDraggingHandle &&
-        activePenContour.nodes.length >= 2 &&
+        activePenContour.nodes.length >= PEN_CLOSE_MIN_NODES &&
         distToStart <= closeThreshold);
 
     const distToLast =

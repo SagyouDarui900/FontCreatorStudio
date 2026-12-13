@@ -35,6 +35,7 @@ import {
  preservePreRestoreSnapshot,
  hasNonEmptyProjectData,
  estimateBrowserStorageQuota,
+ saveAutosaveBackupToIndexedDB,
 } from '../utils/storageManager';
 import {
  Download,
@@ -236,6 +237,9 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  `スナップショット復元前の自動バックアップ (${project.name || project.metadata?.familyName || '名称未設定'})`
  );
  autoBackedUp = res.success;
+ if (!res.success) {
+   void saveAutosaveBackupToIndexedDB(project, 'スナップショット復元前');
+ }
  }
  setProject(loaded);
  onProjectReplaced?.();
@@ -269,6 +273,9 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  `自動保存復元前の自動バックアップ (${project.name || project.metadata?.familyName || '名称未設定'})`
  );
  autoBackedUp = res.success;
+ if (!res.success) {
+   void saveAutosaveBackupToIndexedDB(project, '自動保存復元前');
+ }
  }
  if (removed) preservePreRestoreSnapshot(entry.project);
  setProject(validated);

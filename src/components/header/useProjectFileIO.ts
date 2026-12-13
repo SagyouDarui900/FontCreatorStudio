@@ -15,6 +15,7 @@ import {
   formatRemovedDataNotice,
   preservePreRestoreSnapshot,
   hasNonEmptyProjectData,
+  saveAutosaveBackupToIndexedDB,
 } from '../../utils/storageManager';
 import type { FontImportReport } from '../../utils/font/io';
 import type { PendingFontImportSummary } from './ImportFontConfirmModal';
@@ -136,6 +137,9 @@ export function useProjectFileIO({
         `新規リセット前の自動バックアップ (${project.name || project.metadata.familyName || '名称未設定'})`
       );
       autoSavedSnapshot = snapRes.success;
+      if (!snapRes.success) {
+        void saveAutosaveBackupToIndexedDB(project, '新規リセット前');
+      }
     }
 
     const newProj = createDefaultProject();
@@ -221,6 +225,9 @@ export function useProjectFileIO({
         `セーブ読込前の自動バックアップ (${project.name || project.metadata.familyName || '名称未設定'})`
       );
       currentBackedUp = snapRes.success;
+      if (!snapRes.success) {
+        void saveAutosaveBackupToIndexedDB(project, 'セーブ読込前');
+      }
     }
 
     // Data dropped by validation would otherwise be lost when auto-save
@@ -433,12 +440,19 @@ export function useProjectFileIO({
     const vertCount = importedOpenType?.verticalWriting?.substitutions?.length ?? 0;
     const ligCount = importedOpenType?.ligatures?.length ?? 0;
 
+    let importBackupQuotaSkipped = false;
     if (hasNonEmptyProjectData(project)) {
-      createLocalSnapshot(
+      const snapRes = createLocalSnapshot(
         project,
         'auto',
         `フォント読込前の自動バックアップ (${project.name || project.metadata.familyName || '名称未設定'})`
       );
+      if (!snapRes.success) {
+        void saveAutosaveBackupToIndexedDB(project, 'フォント読込前');
+        if (snapRes.isQuotaExceeded) {
+          importBackupQuotaSkipped = true;
+        }
+      }
     }
 
     const mergeOpenTypeFeatures = (
@@ -544,6 +558,12 @@ export function useProjectFileIO({
         'success'
       );
       if (droppedNotice) notify(droppedNotice, 'warning');
+      if (importBackupQuotaSkipped) {
+        notify(
+          'ブラウザ容量上限のため読込前のローカルスナップショットは省略されました（元に戻すやJSON保存は引き続き利用できます）',
+          'info'
+        );
+      }
       return;
     }
 
@@ -628,6 +648,12 @@ export function useProjectFileIO({
       'success'
     );
     if (droppedNotice) notify(droppedNotice, 'warning');
+    if (importBackupQuotaSkipped) {
+      notify(
+        'ブラウザ容量上限のため読込前のローカルスナップショットは省略されました（元に戻すやJSON保存は引き続き利用できます）',
+        'info'
+      );
+    }
   };
 
   const applyPendingFontImport = (mode: 'overwrite' | 'addOnly') => {

@@ -637,6 +637,73 @@ export async function saveProjectToIndexedDB(
   }
 }
 
+/**
+ * Store a point-in-time backup entry in IndexedDB autosave history.
+ * Used as an async fallback when synchronous LocalStorage snapshot creation
+ * exceeds browser quota.
+ */
+export async function saveAutosaveBackupToIndexedDB(
+  project: FontProject,
+  label?: string
+): Promise<boolean> {
+  if (typeof window === 'undefined' || !window.indexedDB) {
+    return false;
+  }
+  try {
+    const db = await openFontStudioDB();
+    if (getAvailableStores(db, [STORE_AUTOSAVE]).length === 0) {
+      return false;
+    }
+
+    const now = Date.now();
+    const glyphCount = Object.keys(project.glyphs || {}).length;
+    const baseName = project.name || project.metadata?.familyName || '無題フォント';
+    const projectName = label ? `${baseName} (${label})` : baseName;
+    const isLargeProject = glyphCount >= LARGE_PROJECT_AUTOSAVE_GLYPH_THRESHOLD;
+    const maxAutosaves = isLargeProject ? 5 : 15;
+
+    const writeEntry = () =>
+      new Promise<void>((resolve, reject) => {
+        const tx = db.transaction([STORE_AUTOSAVE], 'readwrite');
+        const autoStore = tx.objectStore(STORE_AUTOSAVE);
+        const autoEntry: IndexedDBAutoSaveEntry = {
+          id: `auto_${now}_${Math.random().toString(36).substring(2, 6)}`,
+          timestamp: now,
+          projectName,
+          glyphCount,
+          project,
+        };
+        autoStore.put(autoEntry);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error || new Error('Autosave backup was aborted.'));
+      });
+
+    try {
+      await writeEntry();
+      await cleanupOldAutosaves(db, maxAutosaves);
+      return true;
+    } catch (err) {
+      if (isQuotaExceededError(err)) {
+        await cleanupOldAutosaves(db, 2);
+        try {
+          await writeEntry();
+          await cleanupOldAutosaves(db, 3);
+          return true;
+        } catch (retryErr) {
+          console.warn('IndexedDB autosave backup retry failed after cleanup:', retryErr);
+          return false;
+        }
+      }
+      console.warn('IndexedDB autosave backup failed:', err);
+      return false;
+    }
+  } catch (err) {
+    console.warn('Failed to save backup to IndexedDB:', err);
+    return false;
+  }
+}
+
 async function readV2Project(
   db: IDBDatabase
 ): Promise<{ status: 'ok'; project: FontProject; updatedAt: number } | { status: 'empty' } | { status: 'error' }> {

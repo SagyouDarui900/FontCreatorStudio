@@ -325,4 +325,58 @@ describe('FontInfoModal EM & OpenType metrics inputs', () => {
       })
     ).toBe('custom');
   });
+
+  it('displays actual IVS and internal glyph counts in the JSON backup section', () => {
+    const project = makeProject();
+    project.ivsVariants = {
+      '0x8FBA_E0100': {
+        id: '0x8FBA_E0100',
+        baseUnicode: 0x8fba,
+        selectorCode: 0xe0100,
+        glyph: {
+          unicode: 0x8fba,
+          char: '辺',
+          name: 'uni8FBA_E0100',
+          advanceWidth: 1000,
+          lsb: 50,
+          contours: [],
+        },
+      },
+    };
+    project.internalGlyphs = {
+      'v_3042': {
+        unicode: 0,
+        char: 'あ',
+        name: 'v_3042',
+        advanceWidth: 1000,
+        lsb: 50,
+        contours: [],
+      },
+    };
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <FontInfoModal
+          isOpen={true}
+          onClose={vi.fn()}
+          project={project}
+          setProject={vi.fn()}
+          theme="light"
+        />
+      );
+    });
+    try {
+      expect(document.body.textContent).toContain('IVS異体字: 1 件');
+      expect(document.body.textContent).toContain('内部グリフ: 1 字');
+      expect(document.body.textContent).not.toContain('部首パーツ:');
+    } finally {
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  });
 });

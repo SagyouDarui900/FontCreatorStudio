@@ -58,6 +58,36 @@ describe('hitTestContours', () => {
     expect(hitTestContour(open, { x: 200, y: 104 })).toBe(true);
     expect(hitTestContour(open, { x: 200, y: 150 })).toBe(false);
   });
+
+  it('hits a cubic Bezier contour whose curve bulges outside its anchor points bounding box', () => {
+    const curvedOval: PathContour = {
+      id: 'oval',
+      closed: true,
+      nodes: [
+        {
+          id: 'left',
+          x: 200,
+          y: 200,
+          type: 'smooth',
+          handleIn: { x: 200, y: 80 },
+          handleOut: { x: 200, y: 320 },
+        },
+        {
+          id: 'right',
+          x: 400,
+          y: 200,
+          type: 'smooth',
+          handleIn: { x: 400, y: 320 },
+          handleOut: { x: 400, y: 80 },
+        },
+      ],
+    };
+    // Anchors are both at y=200, while the curve bulges out to y=110 and y=290.
+    expect(hitTestContour(curvedOval, { x: 300, y: 130 })).toBe(true);
+    expect(hitTestContour(curvedOval, { x: 300, y: 290 })).toBe(true);
+    expect(hitTestContours([curvedOval], { x: 300, y: 112 })).toBe('oval');
+    expect(hitTestContours([curvedOval], { x: 300, y: 50 })).toBeNull();
+  });
 });
 
 describe('isPointInPolygon', () => {

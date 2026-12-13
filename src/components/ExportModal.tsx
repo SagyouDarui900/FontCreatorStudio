@@ -42,6 +42,7 @@ import {
   runFontWorkerTask,
 } from '../workers/fontWorkerClient';
 import { copyTextToClipboard } from '../utils/clipboard';
+import { createPreviewFontHandle } from '../utils/font/previewFontLoader';
 import { isIOSDevice, isIPadOS } from '../utils/platform';
 import { useIsTopModal } from './modals/ModalStackFrame';
 import { ModalShell } from './modals/ModalShell';
@@ -185,9 +186,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   // stored here too in case the user exports before the preview runs.
   const [compileWarnings, setCompileWarnings] = useState<string[]>([]);
 
-  // Dynamic preview font cleanup refs & live preview state
-  const previewFontUrlRef = useRef<string | null>(null);
-  const activeFontFaceRef = useRef<FontFace | null>(null);
+  // Dynamic preview font cleanup ref & live preview state
+  const previewFontHandleRef = useRef(
+    createPreviewFontHandle('dynamic-export-preview-font-face')
+  );
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewVersionRef = useRef(0);
   const [previewFontFamily, setPreviewFontFamily] = useState<string>('ExportPreviewFont');
@@ -259,18 +261,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   );
 
   const cleanupPreviewFont = useCallback(() => {
-    if (previewFontUrlRef.current) {
-      URL.revokeObjectURL(previewFontUrlRef.current);
-      previewFontUrlRef.current = null;
-    }
-    if (activeFontFaceRef.current) {
-      try {
-        document.fonts.delete(activeFontFaceRef.current);
-      } catch {
-        // Ignored on environments without FontFaceSet.delete
-      }
-      activeFontFaceRef.current = null;
-    }
+    previewFontHandleRef.current.release();
   }, []);
 
   useEffect(() => {
@@ -395,32 +386,39 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           }
 
           createdUrl = blobUrl;
-          if (!isMounted || version !== previewVersionRef.current) {
+          const isCancelled = () => !isMounted || version !== previewVersionRef.current;
+          if (isCancelled()) {
             URL.revokeObjectURL(blobUrl);
+            createdUrl = null;
             return;
           }
           setCompileWarnings(previewWarnings);
 
           const uniqueFamilyName = `PreviewFont_${Date.now()}_${version}`;
-          const fontFace = new FontFace(uniqueFamilyName, `url(${blobUrl})`);
-          await fontFace.load();
-          if (!isMounted || version !== previewVersionRef.current) {
-            URL.revokeObjectURL(blobUrl);
-            return;
-          }
-
-          cleanupPreviewFont();
-          document.fonts.add(fontFace);
-          previewFontUrlRef.current = blobUrl;
-          activeFontFaceRef.current = fontFace;
-          setPreviewFontFamily(uniqueFamilyName);
-          setPreviewError(null);
+          const loadedBlobUrl = blobUrl;
+          createdUrl = null;
+          await previewFontHandleRef.current.loadFromBlobUrl(
+            loadedBlobUrl,
+            uniqueFamilyName,
+            isCancelled,
+            {
+              format: sfntOutlineFormat === 'ttf' ? 'truetype' : 'opentype',
+              onApplied: () => {
+                setPreviewFontFamily(uniqueFamilyName);
+                setPreviewError(null);
+              },
+            }
+          );
         } catch (err) {
           if (err instanceof WorkerCancelledError) {
             return;
           }
-          if (createdUrl && createdUrl !== previewFontUrlRef.current) {
-            URL.revokeObjectURL(createdUrl);
+          if (createdUrl) {
+            try {
+              URL.revokeObjectURL(createdUrl);
+            } catch {
+              // ignore revocation errors
+            }
           }
           if (!isMounted || version !== previewVersionRef.current) {
             return;

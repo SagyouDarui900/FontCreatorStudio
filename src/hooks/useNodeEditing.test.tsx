@@ -442,5 +442,67 @@ describe('useNodeEditing (Round 3)', () => {
       cleanup();
     }
   });
-});
 
+  it('toggles a symmetric node to corner and mirrors single-sided handles when converting corner to smooth', () => {
+    const symContour: PathContour = {
+      id: 'c1',
+      closed: true,
+      nodes: [
+        {
+          id: 'n1',
+          x: 100,
+          y: 100,
+          type: 'symmetric',
+          handleIn: { x: 70, y: 100 },
+          handleOut: { x: 130, y: 100 },
+        },
+        {
+          id: 'n2',
+          x: 200,
+          y: 100,
+          type: 'corner',
+          handleOut: { x: 230, y: 120 },
+        },
+        node('n3', 200, 200),
+      ],
+    };
+    const { store, cleanup } = renderNodeEditing([symContour]);
+    try {
+      act(() => {
+        store.current.handleToggleNodeType('c1', 'n1');
+      });
+      expect(store.contours![0].nodes[0].type).toBe('corner');
+
+      act(() => {
+        store.current.handleToggleNodeType('c1', 'n2');
+      });
+      expect(store.contours![0].nodes[1].type).toBe('smooth');
+      expect(store.contours![0].nodes[1].handleIn).toEqual({ x: 170, y: 80 });
+      expect(store.contours![0].nodes[1].handleOut).toEqual({ x: 230, y: 120 });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('selects and starts dragging an unselected contour anchor instead of duplicating it in handleInsertNodeOnContour', () => {
+    const { store, spies, cleanup } = renderNodeEditing([rectContour()]);
+    try {
+      const contour = store.contours![0];
+      let inserted = true;
+      act(() => {
+        inserted = store.current.handleInsertNodeOnContour(
+          fakePointerEvent({ clientX: 102, clientY: 100 }),
+          contour
+        );
+      });
+      expect(inserted).toBe(false);
+      expect(store.contours![0].nodes).toHaveLength(4);
+      expect(spies.onCommitHistory).not.toHaveBeenCalled();
+      expect(store.current.selectedContourIds).toEqual(['c1']);
+      expect(store.current.selectedNodeIds).toEqual(['n1']);
+      expect(store.current.nodeDragSessionRef.current?.nodeId).toBe('n1');
+    } finally {
+      cleanup();
+    }
+  });
+});

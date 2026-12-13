@@ -12,8 +12,7 @@ import {
   TraceSettings,
 } from '../../../types';
 import { snapSinglePoint, getSnapThreshold } from '../../../utils/snap';
-import { isPointNearContour } from '../../../utils/path';
-import { generateId } from '../../../utils/path';
+import { isPointNearContour, hasContourIntersections, unionContours, generateId } from '../../../utils/path';
 import { usePointerMetricsDrag } from './usePointerMetricsDrag';
 import { usePointerTransformDispatch } from './usePointerTransformDispatch';
 import { usePointerGuidelineDrag } from './usePointerGuidelineDrag';
@@ -1676,6 +1675,12 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       return;
     }
 
+    // Node / Select / Pen-handle drag takes priority over pen rubber-band move so
+    // dragging an existing contour's handle in pen mode never freezes.
+    if (handleNodeDragMove(e, pos)) {
+      return;
+    }
+
     // Pen tool handle drag & rubber-band. B-new-5: the pen position is
     // written to the pen-only external store through schedulePenMousePos
     // (rAF-batched, at most once per frame) so the rubber-band tracks
@@ -1819,7 +1824,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         setActiveSnapGuides([]);
       }
 
-      if (currentContour && currentContour.nodes.length >= 2) {
+      if (currentContour && currentContour.nodes.length >= PEN_CLOSE_MIN_NODES) {
         const firstNode = currentContour.nodes[0];
         const closeThreshold = getPenCloseThreshold(zoomRef.current, e.pointerType);
         const nearStart =
@@ -1854,11 +1859,6 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       if (currentContour) {
         return;
       }
-    }
-
-    // Node / Select drag
-    if (handleNodeDragMove(e, pos)) {
-      return;
     }
   }, [
     handleTracePointerMove,
@@ -2185,14 +2185,27 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
               nodes,
             };
             const baseContours = opts.contoursRef.current || contours;
-            const nextContours = [...baseContours, closedContour];
+            let resultContours: PathContour[] = [closedContour];
+            let didSelfMerge = false;
+            if (opts.autoResolveBrushOverlap && hasContourIntersections([closedContour])) {
+              try {
+                const selfMerged = unionContours([closedContour], 1.2, true);
+                if (selfMerged && selfMerged.length > 0) {
+                  resultContours = selfMerged;
+                  didSelfMerge = true;
+                }
+              } catch (err) {
+                console.warn('Pen self-merge fallback:', err);
+              }
+            }
+            const nextContours = [...baseContours, ...resultContours];
             onCommitHistory?.();
             opts.contoursRef.current = nextContours;
             onChangeContours(nextContours, { skipHistory: true });
             activePenContourRef.current = null;
             setActivePenContour(null);
-            setSelectedContourId(closedContour.id);
-            setSelectedContourIds([closedContour.id]);
+            setSelectedContourId(resultContours[0]?.id ?? null);
+            setSelectedContourIds(resultContours.map((c) => c.id));
             setSelectedNodeId(null);
             setSelectedHandleType(null);
             penSnapGuidesActiveRef.current = false;
@@ -2200,7 +2213,11 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
             penDragHandleSessionRef.current = null;
             cancelScheduledPenMousePos();
             setPenMousePos(null);
-            showCanvasToast('ペンパスを閉じました（塗り輪郭）', `${closedContour.nodes.length} 頂点`);
+            resetPenInteractionMeta();
+            showCanvasToast(
+              didSelfMerge ? 'ペンパスを閉じて交差を結合しました' : 'ペンパスを閉じました（塗り輪郭）',
+              didSelfMerge ? `${resultContours.length} 個の輪郭` : `${closedContour.nodes.length} 頂点`
+            );
             return;
           }
 

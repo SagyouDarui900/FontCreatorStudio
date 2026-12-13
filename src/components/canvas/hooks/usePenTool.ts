@@ -168,6 +168,7 @@ export function usePenTool({
       if (isGlyphLocked) {
         setActivePenContour(null);
         setPenMousePos(null);
+        resetPenInteractionMeta();
         setSelectedNodeId(null);
         setSelectedHandleType(null);
         showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
@@ -214,7 +215,9 @@ export function usePenTool({
             setSelectedContourIds([]);
             setActivePenContour(null);
             setPenMousePos(null);
+            resetPenInteractionMeta();
             setSelectedNodeId(null);
+            setSelectedHandleType(null);
             showCanvasToast(
               `太さ ${targetWidth}px の線として確定しました`,
               `${resultContours.length} 個の輪郭 (端点: ${penCapStyle === 'round' ? '丸' : penCapStyle === 'butt' ? '平' : '角'})${didSelfMerge ? '・交差を自動結合しました' : ''}`
@@ -237,7 +240,7 @@ export function usePenTool({
         nodes: finalizedNodes,
       };
 
-      if (closed && autoResolveBrushOverlap) {
+      if (closed && autoResolveBrushOverlap && hasContourIntersections([finalized])) {
         try {
           const selfMerged = unionContours([finalized], 1.2, true);
           if (selfMerged && selfMerged.length > 0) {
@@ -251,7 +254,9 @@ export function usePenTool({
             setSelectedContourIds([]);
             setActivePenContour(null);
             setPenMousePos(null);
+            resetPenInteractionMeta();
             setSelectedNodeId(null);
+            setSelectedHandleType(null);
             showCanvasToast(
               selfMerged.length > 1
                 ? '交差を自動結合し、輪郭を確定しました'
@@ -277,6 +282,7 @@ export function usePenTool({
       setPenMousePos(null);
       resetPenInteractionMeta();
       setSelectedNodeId(null);
+      setSelectedHandleType(null);
       showCanvasToast(
         closed ? '閉じた輪郭として確定しました' : `開いた線 (太さ: ${targetWidth}px) として確定しました`,
         `${finalized.nodes.length} 頂点`

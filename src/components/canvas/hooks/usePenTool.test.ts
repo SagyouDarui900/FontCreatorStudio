@@ -48,4 +48,22 @@ describe('applyClosingHandleSymmetry', () => {
     expect(cornerResult[0].handleIn).toBeUndefined();
     expect(cornerResult[2].handleOut).toBeUndefined();
   });
+
+  it('has clean default pen interaction metadata after reset', async () => {
+    const { setPenInteractionMeta, resetPenInteractionMeta, getPenInteractionMeta } = await import('../penMouseStore');
+    setPenInteractionMeta({
+      isDraggingHandle: true,
+      isClosingPath: true,
+      pointerType: 'touch',
+      isShiftLocked: true,
+    });
+    expect(getPenInteractionMeta().isClosingPath).toBe(true);
+    resetPenInteractionMeta();
+    expect(getPenInteractionMeta()).toEqual({
+      isDraggingHandle: false,
+      isClosingPath: false,
+      pointerType: 'mouse',
+      isShiftLocked: false,
+    });
+  });
 });

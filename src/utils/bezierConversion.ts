@@ -138,7 +138,7 @@ export function convertContourToQuadratic(
         y: p0.y,
         handleIn: currNode.handleIn ? { ...currNode.handleIn } : null,
         handleOut: cubicHandles.c1,
-        type: 'smooth',
+        type: currNode.type || 'smooth',
       });
     }
 

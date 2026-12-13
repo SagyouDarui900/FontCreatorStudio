@@ -56,7 +56,8 @@ export function createPreviewFontHandle(styleElementId: string): PreviewFontHand
     isCancelled: () => boolean,
     options?: PreviewFontLoadOptions
   ): Promise<boolean> => {
-    const safeFamily = fontFamilyName.replace(/['"\\<>;{}\r\n]/g, '');
+    const safeFamily =
+      fontFamilyName.replace(/['"\\<>;{}\r\n]/g, '').trim() || 'PreviewFont';
     const cssFormat = options?.format === 'truetype' ? 'truetype' : 'opentype';
 
     try {

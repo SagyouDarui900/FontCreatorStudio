@@ -4,6 +4,7 @@ import { ThemeMode, isLightTheme } from '../../../utils/theme';
 import { MainGlyphContoursLayer } from '../MainGlyphContoursLayer';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 import { getAnchorColorPalette } from '../../../utils/userPreferences';
+import { PEN_CLOSE_MIN_NODES } from '../penMouseStore';
 
 export interface TouchLoupeState {
   visible: boolean;
@@ -314,7 +315,7 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
                   </g>
                 );
               })}
-              {penFirstNode && activePenContour.nodes.length >= 2 && Math.hypot(cx - penFirstNode.x, cy - penFirstNode.y) <= 18 && (
+              {penFirstNode && activePenContour.nodes.length >= PEN_CLOSE_MIN_NODES && Math.hypot(cx - penFirstNode.x, cy - penFirstNode.y) <= 18 && (
                 <circle
                   cx={penFirstNode.x}
                   cy={penFirstNode.y}

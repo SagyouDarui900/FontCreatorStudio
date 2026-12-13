@@ -209,6 +209,22 @@ describe('Phase 2 customization schema, export/reset, shortcuts, and UI persiste
     expect(localStorage.getItem(`${CUSTOM_GUIDELINES_STORAGE_PREFIX}proj_1`)).toBeNull();
   });
 
+  it('parsePreferencesImportBundle strips prototype-pollution keys and rejects oversized payloads', () => {
+    const rawWithProto =
+      '{"format":"fontcreator-preferences-v1","preferences":{"__proto__":{"polluted":true},"constructor":{"prototype":{"polluted":true}},"uiComplexity":"detailed"},"localSettings":{"__proto__":"evil","' +
+      STORAGE_KEYS.THEME_MODE.primary +
+      '":"nord"}}';
+
+    const parsed = parsePreferencesImportBundle(rawWithProto);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(Object.prototype.hasOwnProperty.call(parsed.localSettings, '__proto__')).toBe(false);
+    expect(parsed.preferences.uiComplexity).toBe('detailed');
+    expect(parsed.localSettings[STORAGE_KEYS.THEME_MODE.primary]).toBe('nord');
+
+    const oversized = `"${'a'.repeat(5 * 1024 * 1024 + 16)}"`;
+    expect(() => parsePreferencesImportBundle(oversized)).toThrow(/サイズが大きすぎます/);
+  });
+
   it('two-tier reset in UserPreferencesContext distinguishes resetPreferences vs resetAllSettings (M8)', () => {
     localStorage.setItem(STORAGE_KEYS.THEME_MODE.primary, 'sepia');
     localStorage.setItem(STORAGE_KEYS.GRID_SETTINGS.primary, '{"gridSize":50}');

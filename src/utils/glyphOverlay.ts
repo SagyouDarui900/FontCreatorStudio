@@ -82,7 +82,7 @@ export function pickFallbackCompareTarget(
   if (completedBase.length > 0) {
     const g = completedBase[0];
     return {
-      char: g.char || String.fromCodePoint(g.unicode),
+      char: g.char || safeCodePointToChar(g.unicode),
       unicode: g.unicode,
     };
   }
@@ -94,13 +94,20 @@ export function pickFallbackCompareTarget(
   if (completedIvs.length > 0) {
     const v = completedIvs[0];
     return {
-      char: v.glyph.char || String.fromCodePoint(v.baseUnicode),
+      char: v.glyph.char || safeCodePointToChar(v.baseUnicode),
       unicode: v.baseUnicode,
       ivsKey: v.id,
     };
   }
 
   return null;
+}
+
+function safeCodePointToChar(u: unknown): string {
+  if (typeof u === 'number' && Number.isInteger(u) && u >= 0 && u <= 0x10ffff) {
+    return String.fromCodePoint(u);
+  }
+  return '';
 }
 
 export function formatOverlayReferenceLabel(
@@ -111,12 +118,11 @@ export function formatOverlayReferenceLabel(
   if (!overlaySettings) return '比較';
   const baseChar =
     overlaySettings.referenceChar ||
-    (overlaySettings.referenceUnicode != null
-      ? String.fromCodePoint(overlaySettings.referenceUnicode)
-      : '');
+    safeCodePointToChar(overlaySettings.referenceUnicode);
   if (overlaySettings.referenceIvsKey) {
     const vsPart = overlaySettings.referenceIvsKey.split('_')[1] || '';
-    return vsPart ? `${baseChar}(IVS:${vsPart})` : `${baseChar}(IVS)`;
+    const prefix = baseChar || '比較';
+    return vsPart ? `${prefix}(IVS:${vsPart})` : `${prefix}(IVS)`;
   }
   return baseChar || '比較';
 }

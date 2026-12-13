@@ -13,7 +13,8 @@ export default defineConfig(({ command, mode }) => {
     esbuild:
       !isVitest && command === 'build'
         ? {
-            drop: ['console', 'debugger'],
+            drop: ['debugger'],
+            pure: ['console.log', 'console.debug', 'console.info'],
           }
         : undefined,
     plugins: [

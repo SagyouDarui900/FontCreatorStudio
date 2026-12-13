@@ -10,6 +10,7 @@ import { CanvasFloatingOverlays } from './overlays/CanvasFloatingOverlays';
 import { UserPreferencesProvider } from '../../contexts/UserPreferencesContext';
 import { FontProject, GlyphOverlaySettings, GridSettings, TraceSettings } from '../../types';
 import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
+import { formatOverlayReferenceLabel } from '../../utils/glyphOverlay';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -341,5 +342,13 @@ describe('GlyphCompareOverlay & Compare Modal strict reference resolution', () =
       root.unmount();
     });
     container.remove();
+  });
+
+  it('formatOverlayReferenceLabel safely handles invalid referenceUnicode values without throwing RangeError', () => {
+    expect(formatOverlayReferenceLabel({ referenceChar: '', referenceUnicode: -1 })).toBe('比較');
+    expect(formatOverlayReferenceLabel({ referenceChar: '', referenceUnicode: 0x110000 })).toBe('比較');
+    expect(formatOverlayReferenceLabel({ referenceChar: '', referenceUnicode: Number.NaN })).toBe('比較');
+    expect(formatOverlayReferenceLabel({ referenceChar: '', referenceUnicode: 1.5 })).toBe('比較');
+    expect(formatOverlayReferenceLabel({ referenceChar: '', referenceUnicode: 0x3042 })).toBe('あ');
   });
 });

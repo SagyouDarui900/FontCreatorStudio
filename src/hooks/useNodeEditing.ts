@@ -156,6 +156,8 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
 
   // Selection & Node Editing State
   const [selectedContourIds, setSelectedContourIds] = useState<string[]>([]);
+  const selectedContourIdsRef = useRef<string[]>(selectedContourIds);
+  selectedContourIdsRef.current = selectedContourIds;
   const selectedContourId = selectedContourIds.length > 0 ? selectedContourIds[0] : null;
   const setSelectedContourId = useCallback((idOrUpdater: React.SetStateAction<string | null>) => {
     setSelectedContourIds((prev) => {
@@ -468,6 +470,50 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       const liveContours = contoursRef.current || contours;
       const liveContour = liveContours.find((c) => c.id === contour.id) || contour;
       const liveZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
+
+      // In selected_only node display mode, unselected contours hide their anchor
+      // circles, so clicking near an existing anchor falls through to this stroke hit
+      // layer. Select and start dragging that anchor instead of inserting a duplicate
+      // vertex right next to it.
+      if (!selectedContourIdsRef.current.includes(contour.id)) {
+        const anchorHitDist = e.pointerType === 'touch' ? Math.max(24 / liveZoom, 18) : 12 / liveZoom;
+        let closestNode: BezierNode | null = null;
+        let closestDist = anchorHitDist;
+        for (const n of liveContour.nodes) {
+          const d = Math.hypot(n.x - clickPos.x, n.y - clickPos.y);
+          if (d <= closestDist) {
+            closestDist = d;
+            closestNode = n;
+          }
+        }
+        if (closestNode) {
+          setSelectedContourId(contour.id);
+          setSelectedContourIds([contour.id]);
+          setSelectedNodeId(closestNode.id);
+          setSelectedNodeIds([closestNode.id]);
+          setSelectedHandleType('node');
+          hasCommittedDragHistoryRef.current = false;
+          nodeDragSessionRef.current = {
+            contourId: contour.id,
+            nodeId: closestNode.id,
+            selectedNodeIds: [closestNode.id],
+            handleType: 'node',
+            startPos: clickPos,
+            initialNode: { ...closestNode },
+            initialContour: { ...liveContour },
+            initialContoursById: { [contour.id]: { ...liveContour } },
+            hasCommittedHistory: false,
+          };
+          try {
+            const el = e.currentTarget as Element;
+            (el.closest?.('svg') || el).setPointerCapture?.(e.pointerId);
+          } catch {
+            // Ignored
+          }
+          return false;
+        }
+      }
+
       const insertHitDist = e.pointerType === 'touch' ? Math.max(28 / liveZoom, 22) : 16 / liveZoom;
       const insertResult = insertNodeOnContourAtPoint(liveContour, clickPos, insertHitDist);
       if (insertResult) {
@@ -836,7 +882,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       for (const c of liveContours) {
         const found = c.nodes.find((n) => targetIds.includes(n.id));
         if (found) {
-          primaryIsCorner = found.type !== 'smooth';
+          primaryIsCorner = found.type !== 'smooth' && found.type !== 'symmetric';
           break;
         }
       }
@@ -891,6 +937,36 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
                   if (prev) handleIn = handle;
                   else handleOut = handle;
                 }
+              } else if (handleOut && !handleIn) {
+                handleIn = {
+                  x: roundTenth(node.x - (handleOut.x - node.x)),
+                  y: roundTenth(node.y - (handleOut.y - node.y)),
+                };
+              } else if (handleIn && !handleOut) {
+                handleOut = {
+                  x: roundTenth(node.x - (handleIn.x - node.x)),
+                  y: roundTenth(node.y - (handleIn.y - node.y)),
+                };
+              } else if (handleIn && handleOut) {
+                const dxOut = handleOut.x - node.x;
+                const dyOut = handleOut.y - node.y;
+                const lenOut = Math.hypot(dxOut, dyOut) || 40;
+                const dxIn = node.x - handleIn.x;
+                const dyIn = node.y - handleIn.y;
+                const lenIn = Math.hypot(dxIn, dyIn) || 40;
+                const avgDx = dxOut / lenOut + dxIn / lenIn;
+                const avgDy = dyOut / lenOut + dyIn / lenIn;
+                const norm = Math.hypot(avgDx, avgDy);
+                const dirX = norm > 1e-6 ? avgDx / norm : dxOut / lenOut;
+                const dirY = norm > 1e-6 ? avgDy / norm : dyOut / lenOut;
+                handleOut = {
+                  x: roundTenth(node.x + dirX * lenOut),
+                  y: roundTenth(node.y + dirY * lenOut),
+                };
+                handleIn = {
+                  x: roundTenth(node.x - dirX * lenIn),
+                  y: roundTenth(node.y - dirY * lenIn),
+                };
               }
               return {
                 ...node,

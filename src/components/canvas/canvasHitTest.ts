@@ -1,12 +1,13 @@
 import { PathContour, Point } from '../../types';
+import { getContoursBoundingBox, sampleContourPoints } from '../../utils/path/bounds';
 import { getCachedContourSvgPath } from './cursors';
 
 // Hit testing for right-click selection on the canvas. The fill/stroke test
 // reuses the same cached SVG path that InteractiveContourHitLayer renders
 // (getCachedContourSvgPath), through Path2D when a 2D canvas context is
 // available. When it is not (for example in a non-DOM test environment),
-// the test falls back to a bounding-box check plus a point-in-polygon test
-// for closed contours and a distance-to-segment test for open contours.
+// the test falls back to a bounding-box check plus a sampled point-in-polygon
+// test for closed contours and a sampled distance-to-segment test for outlines.
 
 export function getContourBounds(contour: PathContour): {
   minX: number;
@@ -15,17 +16,13 @@ export function getContourBounds(contour: PathContour): {
   maxY: number;
 } | null {
   if (!contour.nodes || contour.nodes.length === 0) return null;
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (const n of contour.nodes) {
-    if (n.x < minX) minX = n.x;
-    if (n.x > maxX) maxX = n.x;
-    if (n.y < minY) minY = n.y;
-    if (n.y > maxY) maxY = n.y;
-  }
-  return { minX, maxX, minY, maxY };
+  const bbox = getContoursBoundingBox([contour]);
+  return {
+    minX: bbox.minX,
+    maxX: bbox.maxX,
+    minY: bbox.minY,
+    maxY: bbox.maxY,
+  };
 }
 
 export function isPointInPolygon(point: Point, vertices: Point[]): boolean {
@@ -61,10 +58,16 @@ function distanceToSegment(point: Point, a: Point, b: Point): number {
 function isNearContourOutline(point: Point, contour: PathContour, tolerance: number): boolean {
   const nodes = contour.nodes;
   if (!nodes || nodes.length === 0) return false;
-  const segments = contour.closed ? nodes.length : nodes.length - 1;
+  const hasCurves = nodes.some((n) => n.handleIn != null || n.handleOut != null);
+  const pts: Point[] = hasCurves ? sampleContourPoints(contour, 12) : nodes;
+  if (pts.length === 0) return false;
+  if (pts.length === 1) {
+    return Math.hypot(point.x - pts[0].x, point.y - pts[0].y) <= tolerance;
+  }
+  const segments = contour.closed ? pts.length : pts.length - 1;
   for (let i = 0; i < segments; i++) {
-    const a = nodes[i];
-    const b = nodes[(i + 1) % nodes.length];
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
     if (distanceToSegment(point, a, b) <= tolerance) return true;
   }
   return false;
@@ -121,7 +124,11 @@ export function hitTestContour(
   }
   const pathResult = hitTestWithPath2D(contour, point, strokeTolerance);
   if (pathResult !== null) return pathResult;
-  if (contour.closed && isPointInPolygon(point, contour.nodes)) return true;
+  if (contour.closed) {
+    const hasCurves = contour.nodes.some((n) => n.handleIn != null || n.handleOut != null);
+    const poly = hasCurves ? sampleContourPoints(contour, 12) : contour.nodes;
+    if (isPointInPolygon(point, poly)) return true;
+  }
   return isNearContourOutline(point, contour, strokeTolerance);
 }
 
