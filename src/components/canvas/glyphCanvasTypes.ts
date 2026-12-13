@@ -110,6 +110,7 @@ export interface GlyphCanvasProps {
   overlaySettings?: GlyphOverlaySettings;
   project: FontProject;
   onOpenGlyphCompareModal?: () => void;
+  onDisableGlyphCompare?: () => void;
   outlineOnly?: boolean;
   onChangeOutlineOnly?: (val: boolean) => void;
   onSelectionChange?: (selection: {

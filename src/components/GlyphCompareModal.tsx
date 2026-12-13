@@ -11,6 +11,7 @@ import { ThemeMode, getThemeClasses, isLightTheme } from '../utils/theme';
 import { isGlyphCompleted, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import { contoursToSvgPath, groupContoursForRendering } from '../utils/path';
 import { DEFAULT_UPM, resolveCanvasMetrics } from '../utils/font';
+import { pickFallbackCompareTarget, resolveOverlayReferenceGlyph } from '../utils/glyphOverlay';
 import { useIsTopModal } from './modals/ModalStackFrame';
 import { ModalFooter } from './modals/ModalFooter';
 import { SliderRow } from './modals/SliderRow';
@@ -156,44 +157,76 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
   const snapshotRef = useRef<GlyphOverlaySettings | null>(null);
   const overlaySettingsRef = useRef(overlaySettings);
   overlaySettingsRef.current = overlaySettings;
+  const projectRef = useRef(project);
+  projectRef.current = project;
   const wasOpenRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
       snapshotRef.current = { ...overlaySettingsRef.current };
+      const currentProject = projectRef.current;
       // Automatically enable overlay comparison when opening the modal so it's active immediately
-      onChangeOverlaySettings((prev) => ({
-        ...prev,
-        enabled: true,
-        ...(initialReferenceChar || initialReferenceUnicode !== undefined || initialReferenceIvsKey
-          ? (() => {
-              const ivsVariant = initialReferenceIvsKey
-                ? project.ivsVariants?.[initialReferenceIvsKey]
-                : undefined;
-              const refChar =
-                ivsVariant?.glyph?.char ||
-                initialReferenceChar ||
-                (initialReferenceUnicode ? String.fromCodePoint(initialReferenceUnicode) : '');
-              const refUni =
-                ivsVariant?.baseUnicode ??
-                initialReferenceUnicode ??
-                (refChar.codePointAt(0) ?? 0);
-              return {
-                referenceChar: refChar,
-                referenceUnicode: refUni,
-                referenceIvsKey: initialReferenceIvsKey,
-              };
-            })()
-          : {}),
-      }));
+      onChangeOverlaySettings((prev) => {
+        if (initialReferenceChar || initialReferenceUnicode !== undefined || initialReferenceIvsKey) {
+          const ivsVariant = initialReferenceIvsKey
+            ? currentProject.ivsVariants?.[initialReferenceIvsKey]
+            : undefined;
+          const refChar =
+            ivsVariant?.glyph?.char ||
+            initialReferenceChar ||
+            (initialReferenceUnicode ? String.fromCodePoint(initialReferenceUnicode) : '');
+          const refUni =
+            ivsVariant?.baseUnicode ??
+            initialReferenceUnicode ??
+            (refChar.codePointAt(0) ?? 0);
+          return {
+            ...prev,
+            enabled: true,
+            referenceChar: refChar,
+            referenceUnicode: refUni,
+            referenceIvsKey: initialReferenceIvsKey,
+          };
+        }
+
+        const existingRef = resolveOverlayReferenceGlyph(prev, currentProject);
+        const hasValidRef = Boolean(existingRef && isGlyphCompleted(existingRef));
+        if (!hasValidRef) {
+          const activeUni = activeUnicode ?? activeChar?.codePointAt(0);
+          const preferred = activeChar
+            ? COMMON_COMPARE_PAIRS[activeChar] || ['日', '木', '口', 'あ', 'O']
+            : ['日', '木', '口', 'あ', 'O'];
+          const fallback = pickFallbackCompareTarget(
+            currentProject,
+            activeUni,
+            activeIvsKey,
+            preferred
+          );
+          if (fallback) {
+            return {
+              ...prev,
+              enabled: true,
+              referenceChar: fallback.char,
+              referenceUnicode: fallback.unicode,
+              referenceIvsKey: fallback.ivsKey,
+            };
+          }
+        }
+
+        return {
+          ...prev,
+          enabled: true,
+        };
+      });
     }
     wasOpenRef.current = isOpen;
   }, [
     isOpen,
+    activeChar,
+    activeUnicode,
+    activeIvsKey,
     initialReferenceChar,
     initialReferenceUnicode,
     initialReferenceIvsKey,
-    project.ivsVariants,
     onChangeOverlaySettings,
   ]);
 
@@ -317,25 +350,7 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
   }, [activeIvsKey, project.ivsVariants, resolvedActiveUni, project.glyphs, project.metadata, project.pixelFontSettings]);
 
   const refPreviewData = useMemo(() => {
-    let refGlyph: GlyphData | undefined;
-    if (overlaySettings.referenceIvsKey && project.ivsVariants?.[overlaySettings.referenceIvsKey]) {
-      refGlyph = project.ivsVariants[overlaySettings.referenceIvsKey]?.glyph;
-    }
-    if (!refGlyph && overlaySettings.referenceUnicode != null) {
-      refGlyph = project.glyphs[overlaySettings.referenceUnicode];
-    }
-    if (!refGlyph && overlaySettings.referenceChar) {
-      const code = overlaySettings.referenceChar.codePointAt(0);
-      if (code !== undefined) refGlyph = project.glyphs[code];
-      if (!refGlyph && project.glyphs) {
-        const glyphList = Object.values(project.glyphs) as GlyphData[];
-        refGlyph = glyphList.find((g) => g && g.char === overlaySettings.referenceChar);
-      }
-    }
-    if (!refGlyph && project.glyphs) {
-      const glyphList = Object.values(project.glyphs) as GlyphData[];
-      refGlyph = glyphList.find((g) => g && isGlyphCompleted(g)) || glyphList[0];
-    }
+    const refGlyph = resolveOverlayReferenceGlyph(overlaySettings, project);
     const contours = refGlyph
       ? resolveGlyphContoursForTools(refGlyph, project.metadata, project.pixelFontSettings)
       : [];
@@ -344,15 +359,7 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
       groups: groupContoursForRendering(contours),
       outlinePath: contours.length > 0 ? contoursToSvgPath(contours) : '',
     };
-  }, [
-    overlaySettings.referenceIvsKey,
-    overlaySettings.referenceUnicode,
-    overlaySettings.referenceChar,
-    project.ivsVariants,
-    project.glyphs,
-    project.metadata,
-    project.pixelFontSettings,
-  ]);
+  }, [overlaySettings, project]);
 
   const handleSelectRefChar = (char: string, unicode?: number, ivsKey?: string) => {
     onChangeOverlaySettings((prev) => ({
@@ -511,7 +518,7 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
                   」
                 </span>
               </div>
-              <div className={`h-40 sm:h-44 rounded-lg border flex items-center justify-center overflow-hidden ${themeClasses.cardBg} ${themeClasses.border}`}>
+              <div className={`relative h-40 sm:h-44 rounded-lg border flex items-center justify-center overflow-hidden ${themeClasses.cardBg} ${themeClasses.border}`}>
                 <svg viewBox={`0 0 ${upm} ${upm}`} className="w-full h-full max-w-[176px] max-h-[176px]">
                   <line
                     x1={0}
@@ -610,6 +617,13 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
                     </g>
                   )}
                 </svg>
+                {refPreviewData.groups.length === 0 && (
+                  <div
+                    className={`absolute bottom-1.5 inset-x-2 text-center text-[10px] px-2 py-0.5 rounded border pointer-events-none ${themeClasses.subtoolbarBg} ${themeClasses.textMuted} ${themeClasses.border}`}
+                  >
+                    「{overlaySettings.referenceChar || '未設定'}」は未作成です（下の一覧から作成済み文字を選択）
+                  </div>
+                )}
               </div>
             </div>
 
@@ -902,6 +916,9 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
           leftInfo={
             <span className={`text-xs ${themeClasses.textMuted}`}>
               選択中: 「<strong className={themeClasses.accentText}>{overlaySettings.referenceChar || '未設定'}</strong>」
+              {refPreviewData.groups.length === 0 && (
+                <span className="ml-1 opacity-80">(未作成)</span>
+              )}
             </span>
           }
           theme={theme}

@@ -57,6 +57,7 @@ export interface MobileAuxMenuDrawerProps {
   onChangeTraceSettings?: React.Dispatch<React.SetStateAction<TraceSettings>>;
   handleResetTracePosition: () => void;
   onOpenGlyphCompareModal?: () => void;
+  onDisableGlyphCompare?: () => void;
   overlaySettings?: GlyphOverlaySettings;
   contours: PathContour[];
   handleClearAllContours: () => void;
@@ -98,6 +99,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
     onChangeTraceSettings,
     handleResetTracePosition,
     onOpenGlyphCompareModal,
+    onDisableGlyphCompare,
     overlaySettings,
     contours,
     handleClearAllContours,
@@ -435,6 +437,19 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                   <ArrowRightLeft className="w-4 h-4" />
                   <span className="max-sm:hidden">グリフ重ね合わせ比較</span>
                   <span className="hidden max-sm:inline">重ね合わせ比較</span>
+                </button>
+              )}
+              {overlaySettings?.enabled && onDisableGlyphCompare && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDisableGlyphCompare();
+                    onClose();
+                  }}
+                  className="p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 bg-sky-50 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200 border-sky-300 dark:border-sky-800"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>比較表示をOFF</span>
                 </button>
               )}
 

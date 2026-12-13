@@ -43,6 +43,7 @@ import { isShapeToolMode } from '../hooks/useShapeCreation';
 import { getThemeClasses, ThemeClasses, ThemeMode } from '../../../utils/theme';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 import { getContoursBoundingBoxAndNodeCount } from '../../../utils/path';
+import { formatOverlayReferenceLabel } from '../../../utils/glyphOverlay';
 
 export interface CanvasStatusBarProps {
   theme?: ThemeMode;
@@ -88,6 +89,8 @@ export interface CanvasStatusBarProps {
   isOutlineMode: boolean;
   setOutlineOnly: (val: boolean) => void;
   onOpenGlyphCompareModal?: () => void;
+  onDisableGlyphCompare?: () => void;
+  isCompareReferenceDrawn?: boolean;
   overlaySettings?: GlyphOverlaySettings;
   onToggleZenMode?: () => void;
   isZenMode?: boolean;
@@ -178,6 +181,8 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
   isOutlineMode,
   setOutlineOnly,
   onOpenGlyphCompareModal,
+  onDisableGlyphCompare,
+  isCompareReferenceDrawn = true,
   overlaySettings,
   onToggleZenMode,
   isZenMode,
@@ -698,23 +703,48 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
             )}
 
           {/* Glyph Compare */}
-          {onOpenGlyphCompareModal && (
-            <button
-              type="button"
-              aria-pressed={Boolean(overlaySettings?.enabled)}
-              onClick={onOpenGlyphCompareModal}
-              title={`グリフ重ね合わせ比較: ${overlaySettings?.enabled ? `ON (${overlaySettings.referenceChar})` : 'OFF'}`}
-              className={`h-6 px-1.5 rounded transition-colors flex items-center justify-center gap-1 text-[10.5px] font-bold ${
-                overlaySettings?.enabled ? 'bg-sky-600 text-white' : iconBtnClass
-              }`}
-            >
-              <ArrowRightLeft className="w-3.5 h-3.5" />
-              {overlaySettings?.enabled && (
-                <span className="hidden xl:inline max-w-[28px] truncate">
-                  {overlaySettings.referenceChar || '比較'}
-                </span>
-              )}
-            </button>
+          {(onOpenGlyphCompareModal || overlaySettings?.enabled) && (
+            overlaySettings?.enabled ? (
+              <div className="inline-flex h-6 items-center rounded bg-sky-600 text-white overflow-hidden shrink-0">
+                <button
+                  type="button"
+                  aria-pressed={true}
+                  onClick={onOpenGlyphCompareModal}
+                  title={`グリフ重ね合わせ比較: ON (${formatOverlayReferenceLabel(overlaySettings)}${!isCompareReferenceDrawn ? '・未作成' : ''}) — クリックで設定を開く`}
+                  className="h-6 px-1.5 hover:bg-sky-700 transition-colors flex items-center justify-center gap-1 text-[10.5px] font-bold cursor-pointer"
+                >
+                  <ArrowRightLeft className="w-3.5 h-3.5 shrink-0" />
+                  <span className="max-w-[72px] truncate">
+                    比較:{formatOverlayReferenceLabel(overlaySettings)}
+                    {!isCompareReferenceDrawn ? '(未)' : ''}
+                  </span>
+                </button>
+                {onDisableGlyphCompare && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDisableGlyphCompare();
+                    }}
+                    title="重ね合わせ比較をOFFにする"
+                    aria-label="重ね合わせ比較をOFFにする"
+                    className="h-6 px-1 hover:bg-sky-700 border-l border-sky-400/50 flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            ) : onOpenGlyphCompareModal ? (
+              <button
+                type="button"
+                aria-pressed={false}
+                onClick={onOpenGlyphCompareModal}
+                title="グリフ重ね合わせ比較: OFF"
+                className={`h-6 px-1.5 rounded transition-colors flex items-center justify-center gap-1 text-[10.5px] font-bold cursor-pointer ${iconBtnClass}`}
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+              </button>
+            ) : null
           )}
 
           {/* Zen Mode */}

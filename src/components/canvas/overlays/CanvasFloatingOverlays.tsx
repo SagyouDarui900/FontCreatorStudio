@@ -3,6 +3,8 @@ import {
   Undo,
   Redo,
   Minimize,
+  ArrowRightLeft,
+  X,
 } from 'lucide-react';
 import {
   Point,
@@ -15,6 +17,7 @@ import {
   PathContour,
 } from '../../../types';
 import { ThemeMode } from '../../../utils/theme';
+import { formatOverlayReferenceLabel } from '../../../utils/glyphOverlay';
 import type { AlignDirection, DistributeDirection } from '../../../utils/geometry/alignment';
 import { TraceAdjustFloatingHud } from './TraceAdjustFloatingHud';
 import { CanvasTouchLoupe } from './CanvasTouchLoupe';
@@ -68,6 +71,8 @@ export interface CanvasFloatingOverlaysProps {
   handleClearAllContours: () => void;
   setOutlineOnly: (val: boolean) => void;
   onOpenGlyphCompareModal?: () => void;
+  onDisableGlyphCompare?: () => void;
+  hasRenderedCompareOverlay?: boolean;
   overlaySettings?: GlyphOverlaySettings;
   onToggleZenMode?: () => void;
   isZenMode: boolean;
@@ -187,6 +192,8 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
   handleClearAllContours,
   setOutlineOnly,
   onOpenGlyphCompareModal,
+  onDisableGlyphCompare,
+  hasRenderedCompareOverlay = false,
   overlaySettings,
   onToggleZenMode,
   isZenMode,
@@ -301,6 +308,48 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         </div>
       )}
 
+      {/* Active Glyph Compare Overlay HUD Chip (screen-space readable & 1-click dismissible) */}
+      {hasRenderedCompareOverlay && overlaySettings?.enabled && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className={`absolute ${
+            toolMode === 'trace_adjust' ? 'max-sm:top-[5.25rem] sm:top-8' : 'top-8'
+          } left-8 z-20 flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold pointer-events-auto shadow-xs ${
+            isLight
+              ? 'bg-white/95 border-sky-300 text-sky-900'
+              : 'bg-[#101c16]/95 border-sky-700 text-sky-200'
+          }`}
+        >
+          <span
+            className="w-2 h-2 rounded-full shrink-0"
+            style={{ backgroundColor: overlaySettings.color || (isLight ? '#0284c7' : '#38bdf8') }}
+            aria-hidden="true"
+          />
+          <button
+            type="button"
+            onClick={onOpenGlyphCompareModal}
+            className="flex items-center gap-1 hover:underline cursor-pointer"
+            title="グリフ重ね合わせ比較の設定を開く"
+          >
+            <ArrowRightLeft className="w-3 h-3 shrink-0" />
+            <span>比較表示中: {formatOverlayReferenceLabel(overlaySettings)}</span>
+          </button>
+          {onDisableGlyphCompare && (
+            <button
+              type="button"
+              onClick={onDisableGlyphCompare}
+              aria-label="重ね合わせ比較をOFFにする"
+              title="重ね合わせ比較をOFFにする"
+              className={`ml-0.5 p-0.5 rounded transition-colors cursor-pointer ${
+                isLight ? 'hover:bg-sky-100 text-sky-700' : 'hover:bg-sky-900/70 text-sky-300'
+              }`}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Enhanced Trace Adjust Mode Active Floating HUD Bar */}
       {traceSettings && (
         <TraceAdjustFloatingHud
@@ -367,6 +416,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         onChangeTraceSettings={onChangeTraceSettings}
         handleResetTracePosition={handleResetTracePosition}
         onOpenGlyphCompareModal={onOpenGlyphCompareModal}
+        onDisableGlyphCompare={onDisableGlyphCompare}
         overlaySettings={overlaySettings}
         contours={contours}
         handleClearAllContours={handleClearAllContours}

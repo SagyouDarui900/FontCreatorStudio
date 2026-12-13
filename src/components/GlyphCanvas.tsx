@@ -79,6 +79,7 @@ import { setHoverCanvasPos } from './canvas/hoverStore';
 import { getInkColors } from './canvas/glyphCanvasConstants';
 import { resolveCanvasMetrics } from '../utils/font/constants';
 import { isGlyphCompleted } from '../utils/glyphCompletion';
+import { resolveOverlayReferenceGlyph } from '../utils/glyphOverlay';
 export type { GlyphCanvasProps };
 
 export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
@@ -159,6 +160,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   overlaySettings,
   project,
   onOpenGlyphCompareModal,
+  onDisableGlyphCompare,
   outlineOnly: propOutlineOnly,
   onChangeOutlineOnly,
   onSelectionChange,
@@ -252,6 +254,15 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     () => Object.values(project?.glyphs || {}).filter((g) => isGlyphCompleted(g)).length,
     [project?.glyphs]
   );
+
+  const compareOverlayInfo = useMemo(() => {
+    if (!overlaySettings?.enabled || !project) {
+      return { isRendered: false, isReferenceDrawn: false };
+    }
+    const refGlyph = resolveOverlayReferenceGlyph(overlaySettings, project);
+    const isDrawn = Boolean(refGlyph && isGlyphCompleted(refGlyph));
+    return { isRendered: isDrawn, isReferenceDrawn: isDrawn };
+  }, [overlaySettings, project]);
 
   const effectiveIsAnyModalOpen = Boolean(
     isAnyModalOpen ||
@@ -1819,6 +1830,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           handleClearAllContours={handleClearAllContours}
           setOutlineOnly={setOutlineOnly}
           onOpenGlyphCompareModal={onOpenGlyphCompareModal}
+          onDisableGlyphCompare={onDisableGlyphCompare}
+          hasRenderedCompareOverlay={compareOverlayInfo.isRendered}
           overlaySettings={overlaySettings}
           onToggleZenMode={onToggleZenMode}
           isZenMode={isZenMode}
@@ -1970,6 +1983,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
         isOutlineMode={isOutlineMode}
         setOutlineOnly={setOutlineOnly}
         onOpenGlyphCompareModal={onOpenGlyphCompareModal}
+        onDisableGlyphCompare={onDisableGlyphCompare}
+        isCompareReferenceDrawn={compareOverlayInfo.isReferenceDrawn}
         overlaySettings={overlaySettings}
         onToggleZenMode={onToggleZenMode}
         isZenMode={isZenMode}
@@ -2059,6 +2074,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   if (prev.onToggleRadicals !== next.onToggleRadicals) return false;
   if (prev.onOpenPenPresetsModal !== next.onOpenPenPresetsModal) return false;
   if (prev.onOpenGlyphCompareModal !== next.onOpenGlyphCompareModal) return false;
+  if (prev.onDisableGlyphCompare !== next.onDisableGlyphCompare) return false;
   if (prev.onChangeBrushStyle !== next.onChangeBrushStyle) return false;
   if (prev.onChangeBrushWidth !== next.onChangeBrushWidth) return false;
   if (prev.onAdjustBrushSize !== next.onAdjustBrushSize) return false;

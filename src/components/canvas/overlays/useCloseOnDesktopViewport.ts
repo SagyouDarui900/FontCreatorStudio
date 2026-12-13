@@ -15,10 +15,14 @@ export function useCloseOnDesktopViewport(isOpen: boolean, onClose: () => void):
     if (!isOpen || typeof window === 'undefined') return;
 
     const checkAndClose = () => {
-      const isDesktop =
+      const hasMediaQueryMatch =
         typeof window.matchMedia === 'function'
           ? window.matchMedia(DESKTOP_MIN_WIDTH_QUERY).matches
-          : window.innerWidth >= 640;
+          : true;
+      const isDesktop =
+        typeof window.innerWidth === 'number' && window.innerWidth > 0
+          ? hasMediaQueryMatch && window.innerWidth >= 640
+          : hasMediaQueryMatch;
       if (isDesktop) {
         onCloseRef.current();
       }

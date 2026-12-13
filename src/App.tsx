@@ -806,6 +806,10 @@ function AppMain({
   const handleOpenKerningModal = useCallback(() => setIsKerningModalOpen(true), [setIsKerningModalOpen]);
   const handleOpenWeightInterpModal = useCallback(() => setIsWeightInterpModalOpen(true), [setIsWeightInterpModalOpen]);
   const handleOpenGlyphCompareModal = useCallback(() => setIsGlyphCompareModalOpen(true), [setIsGlyphCompareModalOpen]);
+  const handleDisableGlyphCompare = useCallback(() => {
+    setOverlaySettings((prev) => (prev.enabled ? { ...prev, enabled: false } : prev));
+    showToast('重ね合わせ比較をOFFにしました', 'info');
+  }, [showToast]);
   const handleOpenRadicalStudio = useCallback(() => {
     setShowMetricsDrawer(false);
     if (viewportWidth < 1280) {
@@ -1132,6 +1136,7 @@ function AppMain({
               activePenPreset={activePenPreset}
               isAnyModalOpen={isAnyModalOpen}
               onOpenGlyphCompareModal={handleOpenGlyphCompareModal}
+              onDisableGlyphCompare={handleDisableGlyphCompare}
               showSubToolbar={showSubToolbar}
               onToggleSubToolbar={handleToggleSubToolbar}
               onSelectionChange={handleCanvasSelectionChange}

@@ -553,7 +553,6 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
     });
 
     expect(setProject).toHaveBeenCalledTimes(1);
-    console.log('WARN CALLS:', warnSpy.mock.calls);
     expect(warnSpy).toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith(
       expect.stringContaining('Undo できません'),

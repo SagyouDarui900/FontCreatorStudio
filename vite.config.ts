@@ -4,14 +4,18 @@ import path from 'node:path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+export default defineConfig(({ command, mode }) => {
   const isHmrDisabled = process.env.DISABLE_HMR === 'true';
+  const isVitest = Boolean(process.env.VITEST) || mode === 'test';
 
   return {
     base: './',
-    esbuild: {
-      drop: ['console', 'debugger'],
-    },
+    esbuild:
+      !isVitest && command === 'build'
+        ? {
+            drop: ['console', 'debugger'],
+          }
+        : undefined,
     plugins: [
       react(),
       tailwindcss(),

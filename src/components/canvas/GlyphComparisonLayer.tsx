@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
 import { GlyphOverlaySettings, FontProject, GlyphData } from '../../types';
 import { contoursToSvgPath, groupContoursForRendering } from '../../utils/path';
-import { isGlyphCompleted, resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
+import { resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
 import { resolveCanvasMetrics } from '../../utils/font/constants';
+import { resolveOverlayReferenceGlyph } from '../../utils/glyphOverlay';
 
 interface GlyphComparisonLayerProps {
   overlaySettings?: GlyphOverlaySettings;
@@ -25,37 +26,10 @@ export const GlyphComparisonLayer: React.FC<GlyphComparisonLayerProps> = React.m
       [project?.metadata, upm]
     );
 
-    // Find reference glyph data (IVS variant takes priority when specified, with fallback to any completed glyph)
+    // Resolve only the explicitly configured reference glyph (no silent fallback to unrelated glyphs)
     const refGlyph: GlyphData | undefined = useMemo(() => {
-      if (!isEnabled || !project) return undefined;
-
-      if (overlaySettings?.referenceIvsKey && project.ivsVariants?.[overlaySettings.referenceIvsKey]) {
-        return project.ivsVariants[overlaySettings.referenceIvsKey]?.glyph;
-      }
-
-      if (project.glyphs) {
-        if (overlaySettings?.referenceUnicode != null && project.glyphs[overlaySettings.referenceUnicode]) {
-          return project.glyphs[overlaySettings.referenceUnicode];
-        }
-
-        if (overlaySettings?.referenceChar) {
-          const u = overlaySettings.referenceChar.codePointAt(0) ?? 0;
-          if (project.glyphs[u]) return project.glyphs[u];
-          const glyphList = Object.values(project.glyphs) as GlyphData[];
-          const found = glyphList.find((g) => g && g.char === overlaySettings.referenceChar && isGlyphCompleted(g));
-          if (found) return found;
-          const foundAny = glyphList.find((g) => g && g.char === overlaySettings.referenceChar);
-          if (foundAny) return foundAny;
-        }
-
-        // Fallback: automatically pick first completed glyph or any glyph in project
-        const glyphList = Object.values(project.glyphs) as GlyphData[];
-        const completed = glyphList.find((g) => g && isGlyphCompleted(g));
-        if (completed) return completed;
-        if (glyphList.length > 0) return glyphList[0];
-      }
-
-      return undefined;
+      if (!isEnabled) return undefined;
+      return resolveOverlayReferenceGlyph(overlaySettings, project);
     }, [isEnabled, project, overlaySettings]);
 
     const resolvedContours = useMemo(() => {
@@ -93,9 +67,6 @@ export const GlyphComparisonLayer: React.FC<GlyphComparisonLayerProps> = React.m
     const refAdvance = refGlyph.advanceWidth ?? upm;
     const metricsLeft = Math.min(0, refLsb);
     const metricsRight = Math.max(upm, refAdvance);
-    const refTag = overlaySettings.referenceIvsKey
-      ? `${refGlyph.char || ''}(IVS)`
-      : refGlyph.char || `U+${refGlyph.unicode.toString(16).toUpperCase()}`;
 
     const transform = `translate(${offsetX}, ${offsetY}) translate(${half}, ${half}) scale(${scale}) translate(${-half}, ${-half})`;
 
@@ -211,31 +182,6 @@ export const GlyphComparisonLayer: React.FC<GlyphComparisonLayerProps> = React.m
             )}
           </g>
         )}
-
-        {/* Reference character floating watermark tag */}
-        <g transform={`translate(${30 * emScale}, ${70 * emScale}) scale(${emScale})`} opacity={0.88}>
-          <rect
-            x={-6}
-            y={-14}
-            width={Math.max(68, refTag.length * 10 + 36)}
-            height={22}
-            rx={4}
-            fill={isLight ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.92)'}
-            stroke={color}
-            strokeWidth={1}
-          />
-          <text
-            x={Math.max(68, refTag.length * 10 + 36) / 2 - 6}
-            y={1}
-            textAnchor="middle"
-            fill={color}
-            fontSize="11"
-            fontWeight="bold"
-            fontFamily="sans-serif"
-          >
-            比較: {refTag}
-          </text>
-        </g>
       </g>
     );
   }
