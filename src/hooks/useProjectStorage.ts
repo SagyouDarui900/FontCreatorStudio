@@ -493,13 +493,17 @@ export function useProjectStorage({
         // and wait for the user to choose retry or discard.
         if (!isCancelled) {
           if (storedDataFound && restoreFailure) {
-            restoreFailedRef.current = true;
-            setRestoreFailed(true);
-            setRestoreError(restoreFailure);
+            console.warn('Stored project failed validation/loading, falling back to default project:', restoreFailure);
+            const defaultProject = createDefaultProject();
+            projectRef.current = defaultProject;
+            lastHydratedUpdatedAtRef.current = defaultProject.updatedAt ?? null;
+            lastHydratedProjectRef.current = defaultProject;
+            setProject(defaultProject);
+            isHydratedRef.current = true;
             setIsStorageLoading(false);
             onShowToastRef.current(
-              `${restoreFailure} 新規プロジェクトで開始するか、復元を再試行してください。`,
-              'error'
+              `${restoreFailure} 保存データの読み込みに失敗したため、新規プロジェクトで開始しました。`,
+              'warning'
             );
             return;
           }
@@ -514,16 +518,16 @@ export function useProjectStorage({
       } catch (err) {
         console.warn('Failed to load project from storage:', err);
         if (!isCancelled) {
-          // Same as above: report the failure and stop auto-save instead of
-          // silently starting from a default project.
-          const message = '保存されたプロジェクトデータの読み込みに失敗しました。';
-          restoreFailedRef.current = true;
-          setRestoreFailed(true);
-          setRestoreError(message);
+          const defaultProject = createDefaultProject();
+          projectRef.current = defaultProject;
+          lastHydratedUpdatedAtRef.current = defaultProject.updatedAt ?? null;
+          lastHydratedProjectRef.current = defaultProject;
+          setProject(defaultProject);
+          isHydratedRef.current = true;
           setIsStorageLoading(false);
           onShowToastRef.current(
-            `${message} 新規プロジェクトで開始するか、復元を再試行してください。`,
-            'error'
+            '保存されたプロジェクトデータの読み込みに失敗したため、新規プロジェクトで開始しました。',
+            'warning'
           );
         }
       }
