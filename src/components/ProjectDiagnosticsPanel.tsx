@@ -697,7 +697,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
                     setDiagFilter(f.id);
                   }
                 }}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center space-x-1 border ${
+                className={`shrink-0 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center space-x-1 border ${
                   diagFilter === f.id
                     ? isLight
                       ? 'bg-amber-100 text-amber-950 border-amber-300 font-bold'

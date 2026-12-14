@@ -659,7 +659,7 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex-1 shrink-0 min-w-[60px] sm:min-w-[72px] py-2 sm:py-1.5 px-2 flex flex-row items-center justify-center gap-1.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                className={`flex-1 shrink-0 min-w-fit py-2 sm:py-1.5 px-2.5 sm:px-3 flex flex-row items-center justify-center gap-1.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                   isActive
                     ? `${themeClasses.accentBorder} ${themeClasses.accentText} ${themeClasses.modalBg}`
                     : `border-transparent ${themeClasses.textMuted} ${themeClasses.activeToolHover}`

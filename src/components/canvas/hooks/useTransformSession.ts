@@ -17,6 +17,27 @@ import {
 } from '../../../utils/snap';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 
+function areSnapGuidesEqual(a: SnapGuideLine[], b: SnapGuideLine[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const ga = a[i];
+    const gb = b[i];
+    if (
+      ga.id !== gb.id ||
+      ga.type !== gb.type ||
+      ga.position !== gb.position ||
+      ga.targetType !== gb.targetType ||
+      ga.targetName !== gb.targetName ||
+      ga.snapPoint?.x !== gb.snapPoint?.x ||
+      ga.snapPoint?.y !== gb.snapPoint?.y
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export type TransformHandleType =
   | 'move'
   | 'rotate'
@@ -79,6 +100,8 @@ export function useTransformSession({
   const transformSessionRef = useRef<TransformSessionData | null>(null);
   const [rotateDisplayAngle, setRotateDisplayAngle] = useState<number | null>(null);
   const pendingTransformContoursRef = useRef<PathContour[] | null>(null);
+  const pendingTransformGuidesRef = useRef<SnapGuideLine[] | null>(null);
+  const pendingRotateAngleRef = useRef<number | null>(null);
   const transformRafRef = useRef<number | null>(null);
   const hasCommittedTransformHistoryRef = useRef<boolean>(false);
 
@@ -110,18 +133,18 @@ export function useTransformSession({
       e: React.PointerEvent,
       handle: TransformHandleType,
       overrideTargetIds?: string[]
-    ) => {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
+    ): boolean => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return false;
       e.stopPropagation();
       if (isGlyphLocked) {
         showCanvasToast?.('この文字は編集ロックされています', '解除してから変形してください');
-        return;
+        return false;
       }
       const targetIds = overrideTargetIds || selectedContourIds;
-      if (targetIds.length === 0) return;
+      if (targetIds.length === 0) return false;
       const currentContours = contoursRef?.current || contours;
       const targetContours = currentContours.filter((c) => targetIds.includes(c.id));
-      if (targetContours.length === 0) return;
+      if (targetContours.length === 0) return false;
 
       try {
         const el = e.currentTarget as Element;
@@ -147,6 +170,7 @@ export function useTransformSession({
       };
       transformSessionRef.current = nextSession;
       setTransformSession(nextSession);
+      return true;
     },
     [isGlyphLocked, showCanvasToast, selectedContourIds, contours, contoursRef, screenToCanvas]
   );
@@ -182,6 +206,8 @@ export function useTransformSession({
           cancelAnimationFrame(transformRafRef.current);
           transformRafRef.current = null;
         }
+        pendingTransformGuidesRef.current = null;
+        pendingRotateAngleRef.current = null;
         if (pendingTransformContoursRef.current) {
           if (!hasCommittedTransformHistoryRef.current) {
             onCommitHistory?.();
@@ -196,8 +222,8 @@ export function useTransformSession({
         hasCommittedTransformHistoryRef.current = false;
         transformSessionRef.current = null;
         setTransformSession(null);
-        setRotateDisplayAngle(null);
-        setActiveSnapGuides([]);
+        setRotateDisplayAngle((prev) => (prev === null ? prev : null));
+        setActiveSnapGuides((prev) => (prev.length === 0 ? prev : []));
         return false;
       }
 
@@ -217,6 +243,33 @@ export function useTransformSession({
         }
         activeSession.hasActivated = true;
       }
+
+      const scheduleTransformFrame = () => {
+        if (transformRafRef.current == null) {
+          transformRafRef.current = requestAnimationFrame(() => {
+            transformRafRef.current = null;
+            if (pendingTransformGuidesRef.current !== null) {
+              const guidesToApply = pendingTransformGuidesRef.current;
+              pendingTransformGuidesRef.current = null;
+              setActiveSnapGuides((prev) =>
+                areSnapGuidesEqual(prev, guidesToApply) ? prev : guidesToApply
+              );
+            }
+            if (pendingRotateAngleRef.current !== null) {
+              const degToApply = pendingRotateAngleRef.current;
+              pendingRotateAngleRef.current = null;
+              setRotateDisplayAngle((prev) => (prev === degToApply ? prev : degToApply));
+            }
+            if (pendingTransformContoursRef.current) {
+              if (!hasCommittedTransformHistoryRef.current) {
+                onCommitHistory?.();
+                hasCommittedTransformHistoryRef.current = true;
+              }
+              onChangeContours(pendingTransformContoursRef.current, { skipHistory: true });
+            }
+          });
+        }
+      };
 
       if (handle === 'move') {
         let finalDx = rawDx;
@@ -240,9 +293,9 @@ export function useTransformSession({
           );
           finalDx = snapResult.dx;
           finalDy = snapResult.dy;
-          setActiveSnapGuides(snapResult.activeGuides);
+          pendingTransformGuidesRef.current = snapResult.activeGuides;
         } else {
-          setActiveSnapGuides([]);
+          pendingTransformGuidesRef.current = [];
         }
 
         const updatedMap = new Map<string, PathContour>();
@@ -268,23 +321,12 @@ export function useTransformSession({
           contoursRef.current = nextContours;
         }
         pendingTransformContoursRef.current = nextContours;
-        if (transformRafRef.current == null) {
-          transformRafRef.current = requestAnimationFrame(() => {
-            transformRafRef.current = null;
-            if (pendingTransformContoursRef.current) {
-              if (!hasCommittedTransformHistoryRef.current) {
-                onCommitHistory?.();
-                hasCommittedTransformHistoryRef.current = true;
-              }
-              onChangeContours(pendingTransformContoursRef.current, { skipHistory: true });
-            }
-          });
-        }
+        scheduleTransformFrame();
         return true;
       }
 
       if (handle === 'rotate') {
-        setActiveSnapGuides([]);
+        pendingTransformGuidesRef.current = [];
         const { centerX, centerY } = initialBBox;
         const startAngle = Math.atan2(startPoint.y - centerY, startPoint.x - centerX);
         const currAngle = Math.atan2(pos.y - centerY, pos.x - centerX);
@@ -296,7 +338,7 @@ export function useTransformSession({
         }
 
         const deg = Math.round((delta * 180) / Math.PI);
-        setRotateDisplayAngle(deg);
+        pendingRotateAngleRef.current = deg;
 
         const cos = Math.cos(delta);
         const sin = Math.sin(delta);
@@ -328,18 +370,7 @@ export function useTransformSession({
           contoursRef.current = nextContours;
         }
         pendingTransformContoursRef.current = nextContours;
-        if (transformRafRef.current == null) {
-          transformRafRef.current = requestAnimationFrame(() => {
-            transformRafRef.current = null;
-            if (pendingTransformContoursRef.current) {
-              if (!hasCommittedTransformHistoryRef.current) {
-                onCommitHistory?.();
-                hasCommittedTransformHistoryRef.current = true;
-              }
-              onChangeContours(pendingTransformContoursRef.current, { skipHistory: true });
-            }
-          });
-        }
+        scheduleTransformFrame();
         return true;
       }
 
@@ -385,9 +416,9 @@ export function useTransformSession({
         );
         snapX = snapResult.point.x;
         snapY = snapResult.point.y;
-        setActiveSnapGuides(snapResult.activeGuides);
+        pendingTransformGuidesRef.current = snapResult.activeGuides;
       } else {
-        setActiveSnapGuides([]);
+        pendingTransformGuidesRef.current = [];
       }
 
       let scaleX = 1;
@@ -544,18 +575,7 @@ export function useTransformSession({
         contoursRef.current = nextContours;
       }
       pendingTransformContoursRef.current = nextContours;
-      if (transformRafRef.current == null) {
-        transformRafRef.current = requestAnimationFrame(() => {
-          transformRafRef.current = null;
-          if (pendingTransformContoursRef.current) {
-            if (!hasCommittedTransformHistoryRef.current) {
-              onCommitHistory?.();
-              hasCommittedTransformHistoryRef.current = true;
-            }
-            onChangeContours(pendingTransformContoursRef.current, { skipHistory: true });
-          }
-        });
-      }
+      scheduleTransformFrame();
       return true;
     },
     [
@@ -579,6 +599,8 @@ export function useTransformSession({
       cancelAnimationFrame(transformRafRef.current);
       transformRafRef.current = null;
     }
+    pendingTransformGuidesRef.current = null;
+    pendingRotateAngleRef.current = null;
     if (pendingTransformContoursRef.current) {
       if (!hasCommittedTransformHistoryRef.current) {
         onCommitHistory?.();
@@ -593,7 +615,7 @@ export function useTransformSession({
     hasCommittedTransformHistoryRef.current = false;
     transformSessionRef.current = null;
     setTransformSession(null);
-    setRotateDisplayAngle(null);
+    setRotateDisplayAngle((prev) => (prev === null ? prev : null));
     setActiveSnapGuides([]);
     return true;
   }, [transformSession, contoursRef, onChangeContours, onCommitHistory, setActiveSnapGuides]);
@@ -603,6 +625,8 @@ export function useTransformSession({
       cancelAnimationFrame(transformRafRef.current);
       transformRafRef.current = null;
     }
+    pendingTransformGuidesRef.current = null;
+    pendingRotateAngleRef.current = null;
     pendingTransformContoursRef.current = null;
     // Capture whether the drag already committed history before resetting
     // the flag: only then is there a phantom entry to remove.
@@ -627,7 +651,7 @@ export function useTransformSession({
       }
     }
     setTransformSession(null);
-    setRotateDisplayAngle(null);
+    setRotateDisplayAngle((prev) => (prev === null ? prev : null));
     setActiveSnapGuides([]);
   }, [transformSession, contours, contoursRef, onChangeContours, onDiscardLastHistory, setActiveSnapGuides]);
 

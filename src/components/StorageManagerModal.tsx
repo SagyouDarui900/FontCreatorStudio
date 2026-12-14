@@ -561,49 +561,49 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  >
  <button
  onClick={() => setActiveTab('snapshots')}
- className={`px-3 max-sm:px-2 py-2.5 text-xs font-bold border-b-2 -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
+ className={`shrink-0 whitespace-nowrap px-3 max-sm:px-2.5 py-2.5 text-xs font-bold border-b-2 -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
  activeTab === 'snapshots'
  ? `${themeClasses.accentText} border-current`
  : `border-transparent ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
  }`}
  >
- <RotateCcw className="w-3.5 h-3.5" />
+ <RotateCcw className="w-3.5 h-3.5 shrink-0" />
  <span className="tabular-nums">手動スナップショット ({snapshots.length})</span>
  </button>
 
  <button
  onClick={() => setActiveTab('autosave')}
- className={`px-3 max-sm:px-2 py-2.5 text-xs font-bold border-b-2 -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
+ className={`shrink-0 whitespace-nowrap px-3 max-sm:px-2.5 py-2.5 text-xs font-bold border-b-2 -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
  activeTab === 'autosave'
  ? `${themeClasses.accentText} border-current`
  : `border-transparent ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
  }`}
  >
- <Clock className="w-3.5 h-3.5" />
+ <Clock className="w-3.5 h-3.5 shrink-0" />
  <span className="tabular-nums">IndexedDB クラッシュ復元 ({autosaveEntries.length})</span>
  </button>
 
  <button
  onClick={() => setActiveTab('breakdown')}
- className={`px-3 max-sm:px-2 py-2.5 text-xs font-bold border-b-2 -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
+ className={`shrink-0 whitespace-nowrap px-3 max-sm:px-2.5 py-2.5 text-xs font-bold border-b-2 -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
  activeTab === 'breakdown'
  ? `${themeClasses.accentText} border-current`
  : `border-transparent ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
  }`}
  >
- <Database className="w-3.5 h-3.5" />
+ <Database className="w-3.5 h-3.5 shrink-0" />
  <span>ストレージ詳細内訳</span>
  </button>
 
  <button
  onClick={() => setActiveTab('guide')}
- className={`px-3 max-sm:px-2 py-2.5 text-xs font-bold border-b-2 -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
+ className={`shrink-0 whitespace-nowrap px-3 max-sm:px-2.5 py-2.5 text-xs font-bold border-b-2 -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
  activeTab === 'guide'
  ? `${themeClasses.accentText} border-current`
  : `border-transparent ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
  }`}
  >
- <Info className="w-3.5 h-3.5" />
+ <Info className="w-3.5 h-3.5 shrink-0" />
  <span>保存仕様</span>
  </button>
  </div>

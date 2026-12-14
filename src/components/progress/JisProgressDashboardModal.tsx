@@ -492,7 +492,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
                 setStatusFilter('all');
                 setCurrentPage(1);
               }}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 statusFilter === 'all'
                   ? themeClasses.accentBtn
                   : `${themeClasses.textMuted} hover:bg-black/5 dark:hover:bg-white/10`
@@ -505,13 +505,13 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
                 setStatusFilter('missing');
                 setCurrentPage(1);
               }}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 ${
+              className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 ${
                 statusFilter === 'missing'
                   ? 'bg-rose-500 text-white'
                   : 'text-rose-600 dark:text-rose-400 hover:bg-rose-500/10'
               }`}
             >
-              <CircleDashed className="w-3.5 h-3.5" />
+              <CircleDashed className="w-3.5 h-3.5 shrink-0" />
               未作成のみ ({tabStatusCounts.missing})
             </button>
             <button
@@ -519,13 +519,13 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
                 setStatusFilter('completed');
                 setCurrentPage(1);
               }}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 ${
+              className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 ${
                 statusFilter === 'completed'
                   ? themeClasses.accentBtn
                   : 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10'
               }`}
             >
-              <CheckCircle2 className="w-3.5 h-3.5" />
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               完成済み ({tabStatusCounts.completed})
             </button>
             <button
@@ -533,13 +533,13 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
                 setStatusFilter('needsReview');
                 setCurrentPage(1);
               }}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 ${
+              className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 ${
                 statusFilter === 'needsReview'
                   ? 'bg-amber-600 text-white'
                   : 'text-amber-600 dark:text-amber-400 hover:bg-amber-500/10'
               }`}
             >
-              <AlertTriangle className="w-3.5 h-3.5" />
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               要確認 ({tabStatusCounts.needsReview})
             </button>
           </div>

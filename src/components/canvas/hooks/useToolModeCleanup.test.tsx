@@ -351,4 +351,88 @@ describe('useToolModeCleanup & modal render loop guards', () => {
     });
     container.remove();
   });
+
+  it('skips redundant cleanup in handleLostPointerCapture when pointerId was explicitly released within 500ms', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const handleNodeDragEnd = vi.fn(() => false);
+    const setActiveSnapGuides = vi.fn();
+    let lostHandler!: (e?: React.PointerEvent<SVGSVGElement>) => void;
+    let releasedMap!: Map<number, number>;
+
+    function LostCaptureHarness() {
+      const emptyRef = React.useRef<any>(null);
+      const falseRef = React.useRef<boolean>(false);
+      const strRef = React.useRef<string>('');
+      const numRef = React.useRef<number | null>(7);
+      const mapRef = React.useRef<Map<number, number>>(new Map([[7, Date.now()]]));
+      releasedMap = mapRef.current;
+
+      const { handleLostPointerCapture } = useToolModeCleanup({
+        toolMode: 'node',
+        selectedUnicode: 0x3042,
+        gridSettingsShowRulers: true,
+        setShowMobilePartSheet: vi.fn(),
+        setMarqueeSelection: vi.fn(),
+        resetShapeCreation: vi.fn(),
+        resetEraserVisuals: vi.fn(),
+        setRulerMeasurement: vi.fn(),
+        cancelTransformSession: vi.fn(),
+        setActiveSnapGuides,
+        setTouchLoupeState: vi.fn(),
+        resetBrushDrawing: vi.fn(),
+        finalizeBrushDrawing: vi.fn(() => false),
+        setActivePenContour: vi.fn(),
+        setShapeStartPoint: vi.fn(),
+        setShapeCurrentPoint: vi.fn(),
+        setTransformSession: vi.fn(),
+        setSelectedContourIds: vi.fn(),
+        setSelectedNodeId: vi.fn(),
+        setSelectedHandleType: vi.fn(),
+        setDraggingMetric: vi.fn(),
+        setDraggingGuidelineId: vi.fn(),
+        activeBrushPathRef: emptyRef,
+        activeBrushSvgDRef: strRef,
+        pendingTransformContoursRef: emptyRef,
+        isPenDrawingRef: falseRef,
+        isTwoFingerGestureRef: falseRef,
+        setIsPanning: vi.fn(),
+        resetTraceDragState: vi.fn(),
+        nodeDragSessionRef: emptyRef,
+        drawingReticleRef: emptyRef,
+        isErasingRef: falseRef,
+        activeDrawingPointerIdRef: numRef,
+        handleNodeDragEnd,
+        explicitlyReleasedPointersRef: mapRef,
+      });
+      lostHandler = handleLostPointerCapture;
+      return null;
+    }
+
+    act(() => {
+      root.render(<LostCaptureHarness />);
+    });
+    handleNodeDragEnd.mockClear();
+    setActiveSnapGuides.mockClear();
+
+    // Immediate lostpointercapture for explicitly released pointerId=7 should be skipped
+    act(() => {
+      lostHandler({ pointerId: 7 } as unknown as React.PointerEvent<SVGSVGElement>);
+    });
+    expect(handleNodeDragEnd).not.toHaveBeenCalled();
+    expect(setActiveSnapGuides).not.toHaveBeenCalled();
+    expect(releasedMap.has(7)).toBe(false);
+
+    // Unexpected lostpointercapture for non-released pointerId=9 SHOULD run cleanup
+    act(() => {
+      lostHandler({ pointerId: 9 } as unknown as React.PointerEvent<SVGSVGElement>);
+    });
+    expect(handleNodeDragEnd).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });

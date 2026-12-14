@@ -23,6 +23,7 @@ export interface InteractiveContourHitLayerProps {
   handleTransformPointerDown: (e: React.PointerEvent, action: 'move', contourIds: string[]) => boolean | void;
   onSetToolMode?: (mode: ToolMode) => void;
   isGlyphLocked?: boolean;
+  registerChildPointerDown?: (e: React.PointerEvent) => boolean;
 }
 
 export const InteractiveContourHitLayer: React.FC<InteractiveContourHitLayerProps> = React.memo(({
@@ -45,6 +46,7 @@ export const InteractiveContourHitLayer: React.FC<InteractiveContourHitLayerProp
   handleTransformPointerDown,
   onSetToolMode,
   isGlyphLocked = false,
+  registerChildPointerDown,
 }) => {
   // Keep the hit stroke width a constant screen size during pinch/wheel
   // zoom with the --fcs-live-inv-zoom CSS variable (written directly to
@@ -84,6 +86,7 @@ export const InteractiveContourHitLayer: React.FC<InteractiveContourHitLayerProp
                     handleInsertNodeOnContour(e, contour);
                     return;
                   }
+                  if (registerChildPointerDown?.(e) === false) return;
                   e.stopPropagation();
                   if (isGlyphLocked) {
                     setSelectedContourId(contour.id);
@@ -139,6 +142,7 @@ export const InteractiveContourHitLayer: React.FC<InteractiveContourHitLayerProp
                 }
                 if (toolMode === 'select') {
                   if (e.shiftKey) {
+                    if (registerChildPointerDown?.(e) === false) return;
                     e.stopPropagation();
                     const nextIds = selectedContourIds.includes(contour.id)
                       ? selectedContourIds.filter((id) => id !== contour.id)
@@ -154,6 +158,7 @@ export const InteractiveContourHitLayer: React.FC<InteractiveContourHitLayerProp
                       ? selectedContourIds
                       : [contour.id];
                   if (isGlyphLocked) {
+                    if (registerChildPointerDown?.(e) === false) return;
                     e.stopPropagation();
                   } else {
                     const started = handleTransformPointerDown(e, 'move', nextIds);

@@ -12,6 +12,7 @@ import {
 import { generateId } from "./id";
 import { contoursToSvgPath } from "./svg";
 import {
+  getContourPrecompute,
   getContoursBoundingBox,
   isContourContained,
   isPointInContour,
@@ -514,10 +515,21 @@ export function unionContours(
   // 1. 実際に幾何学的に交差・接触している輪郭のみを連結グラフでクラスタリング
   // 非交差・独立ストロークは絶対にクラスタを分離し、元のベジェ曲線を100%完全保持する
   const n = contoursToUnion.length;
+  const precomputes = contoursToUnion.map((c) => getContourPrecompute(c));
   const adj: number[][] = Array.from({ length: n }, () => []);
 
   for (let i = 0; i < n; i++) {
+    const b1 = precomputes[i].bbox;
     for (let j = i + 1; j < n; j++) {
+      const b2 = precomputes[j].bbox;
+      if (
+        b1.maxX + 1.0 < b2.minX ||
+        b1.minX - 1.0 > b2.maxX ||
+        b1.maxY + 1.0 < b2.minY ||
+        b1.minY - 1.0 > b2.maxY
+      ) {
+        continue;
+      }
       if (doContoursIntersectOrTouch(contoursToUnion[i], contoursToUnion[j])) {
         adj[i].push(j);
         adj[j].push(i);

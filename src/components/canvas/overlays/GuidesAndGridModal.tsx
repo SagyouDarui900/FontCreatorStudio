@@ -495,7 +495,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                 <span className="text-[10px] text-stone-400 font-bold">100%</span>
               </div>
               {/* Opacity Presets */}
-              <div className="flex items-center gap-1.5 mt-1.5">
+              <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                 {[
                   { label: '極薄 (15%)', val: 15 },
                   { label: '淡め (25%)', val: 25 },
@@ -513,7 +513,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                         gridOpacity: p.val,
                       }))
                     }
-                    className={`flex-1 py-1 rounded text-[10px] font-bold border transition-colors ${
+                    className={`flex-1 min-w-fit px-2 py-1 rounded text-[10px] font-bold border whitespace-nowrap transition-colors ${
                       (gridSettings.gridOpacity ?? DEFAULT_GRID_OPACITY) === p.val
                         ? 'bg-emerald-600 text-white border-emerald-600'
                         : 'bg-stone-100 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
@@ -564,7 +564,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
               <span className="text-purple-700 dark:text-purple-400">縦グリッド・縦分割ガイド</span>
               <span className="text-[10px] text-stone-400 font-normal">偏・旁・ステム配置</span>
             </div>
-            <div className="grid grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
               {VERTICAL_GUIDE_OPTIONS.map((vg) => (
                 <button
                   key={vg.id}
@@ -576,15 +576,15 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                       verticalGuide: vg.id,
                     }))
                   }
-                  className={`py-1.5 px-1 rounded-lg border text-center font-bold transition-colors ${
+                  className={`py-1.5 px-1 min-w-0 overflow-hidden rounded-lg border text-center font-bold transition-colors ${
                     (gridSettings.verticalGuide || 'none') === vg.id
                       ? 'bg-purple-600 text-white border-purple-600'
                       : 'bg-stone-50 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
                   }`}
                   title={`縦ガイド: ${vg.label} (${vg.sub})`}
                 >
-                  <div className="text-xs">{vg.label}</div>
-                  <div className="text-[9px] opacity-75 font-normal">
+                  <div className="text-xs truncate">{vg.label}</div>
+                  <div className="text-[9px] opacity-75 font-normal truncate">
                     {vg.id === 'center' ? `X=${upm / 2}` : vg.sub}
                   </div>
                 </button>

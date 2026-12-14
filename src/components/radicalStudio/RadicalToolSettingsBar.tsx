@@ -139,7 +139,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  <button
  key={b.id}
  onClick={() => setBrushStyle(b.id)}
- className={`px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap transition-colors ${
+ className={`shrink-0 px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap transition-colors ${
  brushStyle === b.id
  ? 'bg-emerald-800 text-white font-bold '
  : 'text-stone-600 dark:text-stone-300 hover:text-emerald-800 dark:hover:text-white'

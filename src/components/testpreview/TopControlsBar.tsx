@@ -104,7 +104,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               setTestText(preset.text);
               setWritingMode(preset.mode);
             }}
-            className={`px-2 py-0.5 rounded text-[11px] whitespace-nowrap transition-colors border cursor-pointer ${
+            className={`shrink-0 px-2 py-0.5 rounded text-[11px] whitespace-nowrap transition-colors border cursor-pointer ${
               testText === preset.text
                 ? isLight
                   ? 'bg-emerald-800 text-white border-emerald-900 font-bold'

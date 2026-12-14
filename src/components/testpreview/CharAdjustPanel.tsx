@@ -596,7 +596,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                             onClick={() => setAdjustDx((prev) => clampAdjustOffset(prev + val))}
                             onPointerDown={(e) => e.stopPropagation()}
                             onTouchStart={(e) => e.stopPropagation()}
-                            className="h-6 px-2 inline-flex items-center justify-center rounded border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer text-[10.5px] whitespace-nowrap font-mono"
+                            className="shrink-0 h-6 px-2 inline-flex items-center justify-center rounded border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer text-[10.5px] whitespace-nowrap font-mono"
                             title={`X座標 ${val > 0 ? '+' : ''}${val}`}
                           >
                             {val > 0 ? `+${val}` : val}
@@ -614,7 +614,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                             onClick={() => setAdjustDy((prev) => clampAdjustOffset(prev + val))}
                             onPointerDown={(e) => e.stopPropagation()}
                             onTouchStart={(e) => e.stopPropagation()}
-                            className="h-6 px-2 inline-flex items-center justify-center rounded border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer text-[10.5px] whitespace-nowrap font-mono"
+                            className="shrink-0 h-6 px-2 inline-flex items-center justify-center rounded border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer text-[10.5px] whitespace-nowrap font-mono"
                             title={`Y座標 ${val > 0 ? '+' : ''}${val}`}
                           >
                             {val > 0 ? `+${val}` : val}
@@ -782,7 +782,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                         key={s}
                         type="button"
                         onClick={() => { setAdjustScaleX(s); setAdjustScaleY(s); }}
-                        className={`h-6 px-2 inline-flex items-center justify-center rounded text-[10.5px] font-mono border whitespace-nowrap ${
+                        className={`shrink-0 h-6 px-2 inline-flex items-center justify-center rounded text-[10.5px] font-mono border whitespace-nowrap ${
                           adjustScaleX === s && adjustScaleY === s
                             ? 'bg-emerald-700 text-white border-emerald-700 font-bold'
                             : 'border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800'

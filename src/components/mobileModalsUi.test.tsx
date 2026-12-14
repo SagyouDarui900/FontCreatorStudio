@@ -769,5 +769,91 @@ describe('SVG Import UI & Mobile-Optimized Studio Modals', () => {
 
     unmount();
   });
+
+  it('keeps mobile tab buttons from shrinking below label width across PenPresetsModal, StorageManagerModal, and GridFittingModal', async () => {
+    const project = createSampleProject();
+    const onClose = vi.fn();
+
+    const { container: penContainer, unmount: unmountPen } = renderWithRoot(
+      <PenPresetsModal
+        isOpen={true}
+        onClose={onClose}
+        currentParams={{
+          brushStyle: 'brush',
+          brushWidth: 38,
+          pressureSensitivity: 'high',
+          autoSmoothBrush: true,
+          smoothStrength: 'standard',
+          smoothPreserveCorners: true,
+          autoUnionBrush: true,
+        }}
+        onApplyPreset={vi.fn()}
+        presets={[]}
+        onUpdatePresets={vi.fn()}
+        theme="light"
+      />
+    );
+
+    const penTabLabels = ['基本', '入り抜き', '形状', 'ランダム', 'タイプ', '動的', '質感', '設定'];
+    for (const label of penTabLabels) {
+      const btn = Array.from(penContainer.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === label
+      );
+      expect(btn, `PenPresetsModal tab "${label}" should exist`).toBeDefined();
+      expect(btn!.className).toContain('min-w-fit');
+      expect(btn!.className).toContain('shrink-0');
+      expect(btn!.className).toContain('whitespace-nowrap');
+    }
+    unmountPen();
+
+    const { container: storageContainer, unmount: unmountStorage } = renderWithRoot(
+      <StorageManagerModal
+        isOpen={true}
+        onClose={onClose}
+        project={project}
+        setProject={vi.fn()}
+        theme="light"
+        onShowToast={vi.fn()}
+      />
+    );
+
+    for (const label of ['手動スナップショット', 'IndexedDB クラッシュ復元', 'ストレージ詳細内訳', '保存仕様']) {
+      const btn = Array.from(storageContainer.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes(label)
+      );
+      expect(btn, `StorageManagerModal tab "${label}" should exist`).toBeDefined();
+      expect(btn!.className).toContain('shrink-0');
+      expect(btn!.className).toContain('whitespace-nowrap');
+    }
+    unmountStorage();
+
+    const { container: gfContainer, unmount: unmountGf } = renderWithRoot(
+      <GridFittingModal
+        isOpen={true}
+        onClose={onClose}
+        project={project}
+        setProject={vi.fn()}
+        theme="light"
+        isLight={true}
+        onShowToast={vi.fn()}
+      />
+    );
+
+    for (const label of ['プレビュー', '文字・ステム', 'ヒンティング設定']) {
+      const btn = Array.from(gfContainer.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes(label)
+      );
+      expect(btn, `GridFittingModal mobile tab "${label}" should exist`).toBeDefined();
+      expect(btn!.className).toContain('min-w-fit');
+      expect(btn!.className).toContain('shrink-0');
+      expect(btn!.className).toContain('whitespace-nowrap');
+    }
+    unmountGf();
+
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const indexCss = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8');
+    expect(indexCss).toMatch(/@layer base\s*\{[\s\S]*?button\s*\{[\s\S]*?min-width:\s*0;/);
+  });
 });
 

@@ -242,7 +242,7 @@ export const QualityIssuesView: React.FC<QualityIssuesViewProps> = ({
             <button
               type="button"
               onClick={() => setSeverityFilter('all')}
-              className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
+              className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
                 severityFilter === 'all'
                   ? themeClasses.activeTool
                   : `${themeClasses.textMuted} ${themeClasses.activeToolHover}`
@@ -253,7 +253,7 @@ export const QualityIssuesView: React.FC<QualityIssuesViewProps> = ({
             <button
               type="button"
               onClick={() => setSeverityFilter('error')}
-              className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center space-x-1 transition-colors cursor-pointer ${
+              className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold flex items-center space-x-1 transition-colors cursor-pointer ${
                 severityFilter === 'error'
                   ? isLight
                     ? 'bg-rose-100 text-rose-900 border border-rose-300'
@@ -271,7 +271,7 @@ export const QualityIssuesView: React.FC<QualityIssuesViewProps> = ({
             <button
               type="button"
               onClick={() => setSeverityFilter('warning')}
-              className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center space-x-1 transition-colors cursor-pointer ${
+              className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold flex items-center space-x-1 transition-colors cursor-pointer ${
                 severityFilter === 'warning'
                   ? isLight
                     ? 'bg-amber-100 text-amber-900 border border-amber-300'
@@ -289,7 +289,7 @@ export const QualityIssuesView: React.FC<QualityIssuesViewProps> = ({
             <button
               type="button"
               onClick={() => setSeverityFilter('info')}
-              className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center space-x-1 transition-colors cursor-pointer ${
+              className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold flex items-center space-x-1 transition-colors cursor-pointer ${
                 severityFilter === 'info'
                   ? isLight
                     ? 'bg-sky-100 text-sky-900 border border-sky-300'

@@ -547,5 +547,79 @@ describe('vectorBoolean - Vector Boolean Operations & Geometry Sanitation', () =
       expect(isFilledEvenOdd(result, 300, 300)).toBe(false);
     });
   });
+
+  describe('nested depth-2+ island parity (回-shaped geometry)', () => {
+    const isFilledEvenOdd = (contours: PathContour[], x: number, y: number): boolean => {
+      let inside = false;
+      for (const c of contours) {
+        const pts = c.nodes;
+        for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) {
+          const xa = pts[a].x;
+          const ya = pts[a].y;
+          const xb = pts[b].x;
+          const yb = pts[b].y;
+          if (ya > y !== yb > y && x < ((xb - xa) * (y - ya)) / (yb - ya) + xa) {
+            inside = !inside;
+          }
+        }
+      }
+      return inside;
+    };
+
+    it('preserves a depth-2 solid island in booleanSubtractContours and booleanIntersectContours', () => {
+      const outer = createRectContour(100, 100, 500, 500);
+      const hole = createRectContour(200, 200, 400, 400);
+      const island = createRectContour(250, 250, 350, 350);
+      const kai = [outer, hole, island];
+
+      // Subtract an unrelated right-outer notch [480,200]-[520,300]
+      const subtracted = booleanSubtractContours(kai, [createRectContour(480, 200, 520, 300)]);
+      expect(isFilledEvenOdd(subtracted, 150, 150)).toBe(true); // outer frame
+      expect(isFilledEvenOdd(subtracted, 225, 225)).toBe(false); // hole
+      expect(isFilledEvenOdd(subtracted, 300, 300)).toBe(true); // depth-2 island stays solid!
+
+      // Intersect with a box covering the hole + island [180,180]-[420,420]
+      const intersected = booleanIntersectContours(kai, [createRectContour(180, 180, 420, 420)]);
+      expect(isFilledEvenOdd(intersected, 190, 190)).toBe(true); // outer frame ring
+      expect(isFilledEvenOdd(intersected, 225, 225)).toBe(false); // hole
+      expect(isFilledEvenOdd(intersected, 300, 300)).toBe(true); // depth-2 island stays solid!
+    });
+
+    it('preserves depth-2 island when erasing the outer wall and carves only inside the island when erasing inside it', () => {
+      const outer = createRectContour(100, 100, 500, 500);
+      const hole: PathContour = {
+        ...createRectContour(200, 200, 400, 400),
+        id: 'hole-1',
+      };
+      const island: PathContour = {
+        ...createRectContour(250, 250, 350, 350),
+        id: 'island-2',
+      };
+
+      // Case 1: erase only outer bottom-right wall -> hole AND nested depth-2 island survive untouched
+      const outerEraseResult = subtractEraserStrokeVector(
+        [outer, hole, island],
+        [{ x: 480, y: 460 }, { x: 520, y: 460 }],
+        10
+      );
+      expect(outerEraseResult.find((c) => c.id === 'hole-1')).toBe(hole);
+      expect(outerEraseResult.find((c) => c.id === 'island-2')).toBe(island);
+      expect(isFilledEvenOdd(outerEraseResult, 225, 225)).toBe(false);
+      expect(isFilledEvenOdd(outerEraseResult, 300, 300)).toBe(true);
+
+      // Case 2: erase across the middle of the depth-2 island without touching the hole
+      const islandEraseResult = subtractEraserStrokeVector(
+        [outer, hole, island],
+        [{ x: 240, y: 300 }, { x: 360, y: 300 }],
+        8
+      );
+      expect(isFilledEvenOdd(islandEraseResult, 150, 150)).toBe(true); // outer frame intact
+      expect(isFilledEvenOdd(islandEraseResult, 225, 225)).toBe(false); // hole intact
+      expect(isFilledEvenOdd(islandEraseResult, 300, 270)).toBe(true); // top half of split island
+      expect(isFilledEvenOdd(islandEraseResult, 300, 300)).toBe(false); // erased gap inside island
+      expect(isFilledEvenOdd(islandEraseResult, 300, 330)).toBe(true); // bottom half of split island
+    });
+  });
 });
+
 

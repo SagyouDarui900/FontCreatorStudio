@@ -119,7 +119,7 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
                   type="button"
                   key={option.id}
                   onClick={() => onChangeDakuScope(option.id)}
-                  className={`px-2.5 py-1.5 sm:py-1 text-[11px] rounded font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`shrink-0 px-2.5 py-1.5 sm:py-1 text-[11px] rounded font-bold transition-colors whitespace-nowrap cursor-pointer ${
                     dakuScope === option.id
                       ? themeClasses.accentBtn
                       : `${themeClasses.cardBg} border ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`

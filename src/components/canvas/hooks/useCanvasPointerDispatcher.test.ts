@@ -1937,4 +1937,217 @@ describe('two-finger pinch GPU compositing & live-zoom fast path', () => {
     resetPenInteractionMeta();
     container.remove();
   });
+
+  it('does not clear activeDrawingPointerIdRef for an active pen stroke when an unrelated touch pointer lifts', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const handleBrushPointerDown = vi.fn();
+    const handleBrushPointerUp = vi.fn(() => false);
+    const explicitlyReleased = new Map<number, number>();
+    let api!: ReturnType<typeof useCanvasPointerDispatcher>;
+
+    function PenWithTouchHarness() {
+      const containerRef = React.useRef<HTMLDivElement | null>(null);
+      const canvasGroupRef = React.useRef<SVGGElement | null>(null);
+      const zoomRef = React.useRef(1);
+      const panRef = React.useRef({ x: 0, y: 0 });
+      const panStartRef = React.useRef({ x: 0, y: 0 });
+      const contoursRef = React.useRef<PathContour[]>([]);
+      const emptyRef = React.useRef<any>(null);
+      const emptyArrRef = React.useRef<any[]>([]);
+      const falseRef = React.useRef(false);
+      const explicitlyReleasedRef = React.useRef(explicitlyReleased);
+
+      api = useCanvasPointerDispatcher({
+        zoom: 1,
+        pan: { x: 0, y: 0 },
+        setZoom: vi.fn(),
+        setPan: vi.fn(),
+        zoomRef,
+        panRef,
+        screenToCanvas: (x, y) => ({ x, y }),
+        resetView: vi.fn(),
+        containerRef,
+        canvasGroupRef,
+        getContainerRectFast: () => ({ left: 0, top: 0, width: 1000, height: 1000 }),
+        isSpacePressed: false,
+        isPanning: false,
+        setIsPanning: vi.fn(),
+        panStartRef,
+        toolMode: 'brush',
+        isShapeTool: false,
+        eraserMode: 'node',
+        palmRejectionMode: 'strict_pen_only',
+        isStylusActive: false,
+        setIsStylusActive: vi.fn(),
+        setLiveStylusPressure: vi.fn(),
+        contours: [],
+        contoursRef,
+        selectedContourIds: [],
+        setSelectedContourIds: vi.fn(),
+        selectedContourId: null,
+        setSelectedContourId: vi.fn(),
+        selectedNodeId: null,
+        setSelectedNodeId: vi.fn(),
+        selectedHandleType: null,
+        setSelectedHandleType: vi.fn(),
+        marqueeSelection: null,
+        setMarqueeSelection: vi.fn(),
+        setTouchLoupeState: vi.fn(),
+        lsb: 50,
+        advanceWidth: 1000,
+        onChangeLsb: vi.fn(),
+        onChangeAdvanceWidth: vi.fn(),
+        draggingMetric: null,
+        setDraggingMetric: vi.fn(),
+        handleBrushPointerDown,
+        handleBrushPointerMove: vi.fn(() => false),
+        handleBrushPointerUp,
+        brushStrokePointsRef: emptyArrRef,
+        activeBrushPathRef: React.useRef<SVGPathElement | null>(null),
+        handleNodePointerDownOnCanvas: vi.fn(() => false),
+        handleNodeDragMove: vi.fn(() => false),
+        handleNodeDragEnd: vi.fn(),
+        nodeDragSessionRef: emptyRef,
+        shapeStartPoint: null,
+        handleShapePointerDown: vi.fn(),
+        handleShapePointerMove: vi.fn(),
+        handleShapePointerUp: vi.fn(),
+        setShapeStartPoint: vi.fn(),
+        setShapeCurrentPoint: vi.fn(),
+        isErasingRef: falseRef,
+        lastErasePosRef: emptyRef,
+        handleEraserPointerDown: vi.fn(),
+        handleEraserPointerMove: vi.fn(),
+        handleEraserPointerUp: vi.fn(),
+        eraserReticleRef: emptyRef,
+        drawingReticleRef: emptyRef,
+        resetEraserVisuals: vi.fn(),
+        activePenContour: null,
+        setActivePenContour: vi.fn(),
+        penStrokeWidth: 20,
+        penCapStyle: 'round',
+        autoResolveBrushOverlap: false,
+        handleTransformPointerMove: vi.fn(() => false),
+        handleTransformPointerUp: vi.fn(() => false),
+        setTransformSession: vi.fn(),
+        rulerMeasurement: null,
+        handleRulerPointerDown: vi.fn(),
+        handleRulerPointerMove: vi.fn(() => false),
+        handleRulerPointerUp: vi.fn(),
+        lockGuidelines: false,
+        draggingGuidelineId: null,
+        setDraggingGuidelineId: vi.fn(),
+        updateDraggingGuideline: vi.fn(() => false),
+        isDraggingTrace: false,
+        isResizingTrace: false,
+        handleTracePointerMove: vi.fn(() => false),
+        resetTraceDragState: vi.fn(),
+        traceSettings: {
+          enabled: false,
+          type: 'char',
+          text: '',
+          fontFamily: 'sans-serif',
+          fontSize: 1000,
+          opacity: 0.2,
+          scale: 1,
+          offsetX: 0,
+          offsetY: 0,
+        },
+        gridSettings: {
+          showGrid: true,
+          gridSize: 100,
+          snapToGrid: false,
+          showMetrics: false,
+        },
+        snapMetrics: { ascender: 800, capHeight: 700, xHeight: 500, baseline: 800, descender: 1000, advanceWidth: 1000, lsb: 50 },
+        customGuidelines: [],
+        setActiveSnapGuides: vi.fn(),
+        onChangeContours: vi.fn(),
+        showCanvasToast: vi.fn(),
+        explicitlyReleasedPointersRef: explicitlyReleasedRef,
+      });
+
+      return React.createElement(
+        'div',
+        { ref: containerRef },
+        React.createElement('svg', { 'data-testid': 'stage-svg' }, React.createElement('g', { ref: canvasGroupRef }))
+      );
+    }
+
+    act(() => {
+      root.render(React.createElement(PenWithTouchHarness));
+    });
+
+    const svgEl = container.querySelector('svg[data-testid="stage-svg"]') as SVGSVGElement;
+    (svgEl as any).setPointerCapture = vi.fn();
+    (svgEl as any).hasPointerCapture = vi.fn(() => true);
+    (svgEl as any).releasePointerCapture = vi.fn();
+
+    // 1. Stylus pointerId=42 starts drawing
+    act(() => {
+      api.handlePointerDown({
+        pointerId: 42,
+        pointerType: 'pen',
+        button: 0,
+        buttons: 1,
+        pressure: 0.5,
+        clientX: 200,
+        clientY: 200,
+        currentTarget: svgEl,
+      } as unknown as React.PointerEvent<SVGSVGElement>);
+    });
+    expect(handleBrushPointerDown).toHaveBeenCalledTimes(1);
+    expect(api.activeDrawingPointerIdRef.current).toBe(42);
+
+    // 2. Palm/finger touch pointerId=99 touches down (rejected) and then lifts
+    act(() => {
+      api.handlePointerDown({
+        pointerId: 99,
+        pointerType: 'touch',
+        button: 0,
+        buttons: 1,
+        clientX: 400,
+        clientY: 400,
+        currentTarget: svgEl,
+      } as unknown as React.PointerEvent<SVGSVGElement>);
+    });
+    act(() => {
+      api.handlePointerUp({
+        pointerId: 99,
+        pointerType: 'touch',
+        button: 0,
+        buttons: 0,
+        clientX: 400,
+        clientY: 400,
+        currentTarget: svgEl,
+      } as unknown as React.PointerEvent<SVGSVGElement>);
+    });
+
+    // Stylus drawing pointerId=42 must STILL be active!
+    expect(api.activeDrawingPointerIdRef.current).toBe(42);
+    expect(handleBrushPointerUp).not.toHaveBeenCalled();
+
+    // 3. Stylus pointerId=42 lifts -> recorded in explicitlyReleasedPointersRef & cleared cleanly
+    act(() => {
+      api.handlePointerUp({
+        pointerId: 42,
+        pointerType: 'pen',
+        button: 0,
+        buttons: 0,
+        clientX: 250,
+        clientY: 250,
+        currentTarget: svgEl,
+      } as unknown as React.PointerEvent<SVGSVGElement>);
+    });
+    expect(api.activeDrawingPointerIdRef.current).toBeNull();
+    expect(explicitlyReleased.has(42)).toBe(true);
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });

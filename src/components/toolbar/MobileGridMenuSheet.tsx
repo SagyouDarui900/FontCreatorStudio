@@ -275,7 +275,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  </div>
 
  {/* Quick Presets */}
- <div className="grid grid-cols-5 gap-1.5 pt-1">
+ <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 pt-1">
  {[25, 50, 100, 128, 250].map((size) => (
  <button
  key={size}
@@ -287,7 +287,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  gridSize: size,
  }))
  }
- className={`py-1.5 rounded-lg text-xs font-mono font-bold border ${
+ className={`py-1.5 px-1 min-w-0 truncate whitespace-nowrap rounded-lg text-xs font-mono font-bold border ${
  (gridSettings.gridSize || DEFAULT_GRID_SIZE) === size
  ? 'bg-emerald-600 text-white border-emerald-600'
  : isLight
@@ -369,7 +369,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  </span>
  <span className="text-[10px] text-purple-700 dark:text-purple-400 font-medium">偏・旁・ステム</span>
  </div>
- <div className="grid grid-cols-5 gap-1">
+ <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
  {VERTICAL_GUIDES.map((vg) => (
  <button
  key={vg.id}
@@ -381,7 +381,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  verticalGuide: vg.id,
  }))
  }
- className={`py-1 rounded text-[11px] font-bold border ${
+ className={`py-1.5 px-1 min-w-0 truncate whitespace-nowrap rounded text-[11px] font-bold border ${
  (gridSettings.verticalGuide || 'none') === vg.id
  ? 'bg-purple-600 text-white border-purple-600 '
  : isLight

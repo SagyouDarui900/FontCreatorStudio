@@ -282,10 +282,10 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
         </div>
 
         {/* Mobile & Small Tablet Tab Navigation (matches md:flex-row body switch) */}
-        <div className={`flex md:hidden border-b shrink-0 ${themeClasses.subtoolbarBg}`}>
+        <div className={`flex md:hidden border-b shrink-0 overflow-x-auto no-scrollbar touch-scroll-x ${themeClasses.subtoolbarBg}`}>
           <button
             onClick={() => setActiveTab('preview')}
-            className={`flex-1 py-2 text-xs font-bold border-b-2 transition-colors ${
+            className={`flex-1 shrink-0 min-w-fit px-2.5 py-2 text-xs font-bold border-b-2 whitespace-nowrap transition-colors ${
               activeTab === 'preview'
                 ? `${themeClasses.accentBorder} ${themeClasses.accentText}`
                 : `border-transparent ${themeClasses.textMuted}`
@@ -295,7 +295,7 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
           </button>
           <button
             onClick={() => setActiveTab('stems')}
-            className={`flex-1 py-2 text-xs font-bold border-b-2 transition-colors ${
+            className={`flex-1 shrink-0 min-w-fit px-2.5 py-2 text-xs font-bold border-b-2 whitespace-nowrap transition-colors ${
               activeTab === 'stems'
                 ? `${themeClasses.accentBorder} ${themeClasses.accentText}`
                 : `border-transparent ${themeClasses.textMuted}`
@@ -305,7 +305,7 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
           </button>
           <button
             onClick={() => setActiveTab('settings')}
-            className={`flex-1 py-2 text-xs font-bold border-b-2 transition-colors ${
+            className={`flex-1 shrink-0 min-w-fit px-2.5 py-2 text-xs font-bold border-b-2 whitespace-nowrap transition-colors ${
               activeTab === 'settings'
                 ? `${themeClasses.accentBorder} ${themeClasses.accentText}`
                 : `border-transparent ${themeClasses.textMuted}`

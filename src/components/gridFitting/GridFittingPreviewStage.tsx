@@ -108,7 +108,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
       <div className="flex md:hidden items-center justify-center space-x-1 bg-black/5 dark:bg-white/5 p-1 rounded-xl">
         <button
           onClick={() => onChangeMobilePreviewDisplay('raster')}
-          className={`flex-1 py-1 text-[10px] font-bold rounded-lg transition-colors ${
+          className={`flex-1 min-w-0 px-1.5 truncate whitespace-nowrap py-1 text-[10px] font-bold rounded-lg transition-colors ${
             mobilePreviewDisplay === 'raster'
               ? themeClasses.activeTool
               : themeClasses.textMuted
@@ -118,7 +118,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
         </button>
         <button
           onClick={() => onChangeMobilePreviewDisplay('vector')}
-          className={`flex-1 py-1 text-[10px] font-bold rounded-lg transition-colors ${
+          className={`flex-1 min-w-0 px-1.5 truncate whitespace-nowrap py-1 text-[10px] font-bold rounded-lg transition-colors ${
             mobilePreviewDisplay === 'vector'
               ? themeClasses.activeTool
               : themeClasses.textMuted
@@ -128,7 +128,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
         </button>
         <button
           onClick={() => onChangeMobilePreviewDisplay('both')}
-          className={`flex-1 py-1 text-[10px] font-bold rounded-lg transition-colors ${
+          className={`flex-1 min-w-0 px-1.5 truncate whitespace-nowrap py-1 text-[10px] font-bold rounded-lg transition-colors ${
             mobilePreviewDisplay === 'both'
               ? themeClasses.activeTool
               : themeClasses.textMuted

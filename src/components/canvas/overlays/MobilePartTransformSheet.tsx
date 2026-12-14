@@ -187,7 +187,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
             {/* Flip and Rotate */}
             <div>
               <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5">反転・回転</div>
-              <div className="grid grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
                 <button
                   type="button"
                   disabled={isGlyphLocked}

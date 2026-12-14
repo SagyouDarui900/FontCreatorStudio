@@ -23,6 +23,7 @@ interface UseCanvasEraserOptions {
   setSelectedContourIds: React.Dispatch<React.SetStateAction<string[]>>;
   setSelectedContourId: React.Dispatch<React.SetStateAction<string | null>>;
   setSelectedNodeId: React.Dispatch<React.SetStateAction<string | null>>;
+  explicitlyReleasedPointersRef?: React.MutableRefObject<Map<number, number>>;
 }
 
 export function useCanvasEraser({
@@ -39,6 +40,7 @@ export function useCanvasEraser({
   setSelectedContourIds,
   setSelectedContourId,
   setSelectedNodeId,
+  explicitlyReleasedPointersRef,
 }: UseCanvasEraserOptions) {
   const { preferences } = useUserPreferences();
   const [eraserSize, setEraserSizeState] = useState<number>(() => {
@@ -108,6 +110,8 @@ export function useCanvasEraser({
   const activeEraserPathRef = useRef<SVGPathElement | null>(null);
   const activeEraserGuideRef = useRef<SVGPathElement | null>(null);
   const activeEraserSvgDRef = useRef<string>('');
+  const activeEraserFreehandDRef = useRef<string>('');
+  const activeEraserGuideNeedsClearRef = useRef<boolean>(false);
 
   // B-new-4: pending stroke/node-mode erase, applied at most once per
   // frame. Pointermove used to run eraseContoursAtPoint (full
@@ -197,6 +201,8 @@ export function useCanvasEraser({
     eraserStraightSessionRef.current = false;
     setIsEraserStraightDrag(false);
     activeEraserSvgDRef.current = '';
+    activeEraserFreehandDRef.current = '';
+    activeEraserGuideNeedsClearRef.current = false;
     if (activeEraserPathRef.current) {
       activeEraserPathRef.current.setAttribute('d', '');
     }
@@ -210,6 +216,9 @@ export function useCanvasEraser({
 
   const handleEraserPointerDown = useCallback(
     (pos: Point, e: React.PointerEvent<SVGSVGElement>) => {
+      if (typeof e.pointerId === 'number') {
+        explicitlyReleasedPointersRef?.current.delete(e.pointerId);
+      }
       try {
         (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
       } catch {}
@@ -232,6 +241,8 @@ export function useCanvasEraser({
       if (eraserMode === 'cut') {
         const d = `M ${pos.x} ${pos.y} L ${pos.x + 0.1} ${pos.y}`;
         activeEraserSvgDRef.current = d;
+        activeEraserFreehandDRef.current = `M ${pos.x} ${pos.y}`;
+        activeEraserGuideNeedsClearRef.current = eraserStraightSessionRef.current;
         if (activeEraserPathRef.current) {
           activeEraserPathRef.current.setAttribute('d', d);
         }
@@ -272,6 +283,7 @@ export function useCanvasEraser({
       setSelectedContourId,
       setSelectedContourIds,
       setSelectedNodeId,
+      explicitlyReleasedPointersRef,
     ]
   );
 
@@ -303,6 +315,8 @@ export function useCanvasEraser({
 
           lastErasePosRef.current = endPos;
           eraserStrokePointsRef.current = [startPos, endPos];
+          activeEraserFreehandDRef.current = '';
+          activeEraserGuideNeedsClearRef.current = true;
           const d = `M ${startPos.x} ${startPos.y} L ${endPos.x} ${endPos.y}`;
           activeEraserSvgDRef.current = d;
           if (activeEraserPathRef.current) {
@@ -312,21 +326,30 @@ export function useCanvasEraser({
             activeEraserGuideRef.current.setAttribute('d', d);
           }
         } else {
+          const pts = eraserStrokePointsRef.current;
+          const prevAdded = pts[pts.length - 1];
+          if (prevAdded && Math.hypot(pos.x - prevAdded.x, pos.y - prevAdded.y) < 0.5) {
+            return true;
+          }
           lastErasePosRef.current = pos;
-          eraserStrokePointsRef.current.push(pos);
-          if (eraserStrokePointsRef.current.length > 0) {
-            const pts = eraserStrokePointsRef.current;
-            let d = `M ${pts[0].x} ${pts[0].y}`;
+          pts.push(pos);
+          if (!activeEraserFreehandDRef.current) {
+            let rebuilt = `M ${pts[0].x} ${pts[0].y}`;
             for (let i = 1; i < pts.length; i++) {
-              d += ` L ${pts[i].x} ${pts[i].y}`;
+              rebuilt += ` L ${pts[i].x} ${pts[i].y}`;
             }
-            activeEraserSvgDRef.current = d;
-            if (activeEraserPathRef.current) {
-              activeEraserPathRef.current.setAttribute('d', d);
-            }
-            if (activeEraserGuideRef.current) {
-              activeEraserGuideRef.current.setAttribute('d', '');
-            }
+            activeEraserFreehandDRef.current = rebuilt;
+          } else {
+            activeEraserFreehandDRef.current += ` L ${pos.x} ${pos.y}`;
+          }
+          const d = activeEraserFreehandDRef.current;
+          activeEraserSvgDRef.current = d;
+          if (activeEraserPathRef.current) {
+            activeEraserPathRef.current.setAttribute('d', d);
+          }
+          if (activeEraserGuideNeedsClearRef.current && activeEraserGuideRef.current) {
+            activeEraserGuideNeedsClearRef.current = false;
+            activeEraserGuideRef.current.setAttribute('d', '');
           }
         }
       } else {
@@ -375,6 +398,7 @@ export function useCanvasEraser({
 
       try {
         if (e && (e.currentTarget as Element).hasPointerCapture?.(e.pointerId)) {
+          explicitlyReleasedPointersRef?.current.set(e.pointerId, Date.now());
           (e.currentTarget as Element).releasePointerCapture(e.pointerId);
         }
       } catch {}
@@ -392,6 +416,8 @@ export function useCanvasEraser({
       eraserStraightSessionRef.current = false;
       setIsEraserStraightDrag(false);
       activeEraserSvgDRef.current = '';
+      activeEraserFreehandDRef.current = '';
+      activeEraserGuideNeedsClearRef.current = false;
       if (activeEraserPathRef.current) {
         activeEraserPathRef.current.setAttribute('d', '');
       }
@@ -468,6 +494,7 @@ export function useCanvasEraser({
       setSelectedContourIds,
       setSelectedNodeId,
       showCanvasToast,
+      explicitlyReleasedPointersRef,
     ]
   );
 
@@ -477,6 +504,7 @@ export function useCanvasEraser({
 
       try {
         if (e && (e.currentTarget as Element).hasPointerCapture?.(e.pointerId)) {
+          explicitlyReleasedPointersRef?.current.set(e.pointerId, Date.now());
           (e.currentTarget as Element).releasePointerCapture(e.pointerId);
         }
       } catch {}
@@ -499,7 +527,7 @@ export function useCanvasEraser({
       }
       return true;
     },
-    [flushPendingErase, onUndo, resetEraserVisuals, setSelectedContourId, setSelectedContourIds, setSelectedNodeId]
+    [flushPendingErase, onUndo, resetEraserVisuals, setSelectedContourId, setSelectedContourIds, setSelectedNodeId, explicitlyReleasedPointersRef]
   );
 
   return {

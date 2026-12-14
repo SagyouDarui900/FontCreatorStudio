@@ -562,32 +562,32 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
       </div>
 
         {/* Panel Tabs: Metrics vs Precision Design */}
-        <div className={`flex border-b px-2 py-1 gap-1 shrink-0 ${themeClasses.border} ${themeClasses.cardBg}`}>
+        <div className={`flex border-b px-2 py-1 gap-1 shrink-0 min-w-0 ${themeClasses.border} ${themeClasses.cardBg}`}>
           <button
             type="button"
             onClick={() => setActiveTab('metrics')}
-            className={`flex-1 flex items-center justify-center gap-1.5 py-1 px-2 max-sm:px-1 rounded text-xs max-sm:text-[11px] font-bold transition-colors cursor-pointer ${
+            className={`flex-1 min-w-0 overflow-hidden flex items-center justify-center gap-1.5 py-1 px-2 max-sm:px-1 rounded text-xs max-sm:text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
               activeTab === 'metrics'
                 ? `${themeClasses.activeTool} shadow-sm`
                 : `${themeClasses.textMuted} hover:bg-black/5 dark:hover:bg-white/10`
             }`}
           >
-            <Sliders className="w-3.5 h-3.5" />
-            <span>メトリクス</span>
+            <Sliders className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">メトリクス</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('precision')}
-            className={`flex-1 flex items-center justify-center gap-1.5 py-1 px-2 max-sm:px-1 rounded text-xs max-sm:text-[11px] font-bold transition-colors cursor-pointer ${
+            className={`flex-1 min-w-0 overflow-hidden flex items-center justify-center gap-1.5 py-1 px-2 max-sm:px-1 rounded text-xs max-sm:text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
               activeTab === 'precision'
                 ? `${themeClasses.activeTool} shadow-sm`
                 : `${themeClasses.textMuted} hover:bg-black/5 dark:hover:bg-white/10`
             }`}
           >
-            <Layers className="w-3.5 h-3.5" />
-            <span>精密整列・数値</span>
+            <Layers className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">精密整列・数値</span>
             {selectedContourIds && selectedContourIds.length > 0 && (
-              <span className="ml-0.5 px-1 py-0.5 text-[10px] font-mono tabular-nums font-bold rounded bg-emerald-500 text-white">
+              <span className="ml-0.5 px-1 py-0.5 text-[10px] font-mono tabular-nums font-bold rounded bg-emerald-500 text-white shrink-0">
                 {selectedContourIds.length}
               </span>
             )}

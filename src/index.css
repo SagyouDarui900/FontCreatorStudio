@@ -87,8 +87,32 @@ html[data-theme-switching] *::after {
   animation-duration: 0s !important;
 }
 
-button {
-  -webkit-tap-highlight-color: transparent;
+@layer base {
+  button {
+    box-sizing: border-box;
+    min-width: 0;
+    line-height: 1.25;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-family: var(--fcs-ui-font, 'Noto Sans JP', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior: none;
+    -webkit-overflow-scrolling: touch;
+    line-height: 1.6;
+    line-break: strict;
+    overflow-wrap: break-word;
+    word-break: normal;
+    text-wrap: wrap;
+  }
+
+  /* Form labels and helper text may wrap at natural Japanese boundaries. */
+  label {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
 }
 
 /* Ensure smooth touch scrolling on iOS / iPad / Android scrollable containers */
@@ -129,29 +153,10 @@ button {
   }
 }
 
-body {
-  font-family: var(--fcs-ui-font, 'Noto Sans JP', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  overscroll-behavior: none;
-  -webkit-overflow-scrolling: touch;
-  line-height: 1.6;
-  line-break: strict;
-  overflow-wrap: break-word;
-  word-break: normal;
-  text-wrap: wrap;
-}
-
 /* Short badges, chips, and atomic single-line buttons stay on one line */
 .badge, .chip, .btn-nowrap, kbd {
   white-space: nowrap;
   text-wrap: nowrap;
-}
-
-button {
-  box-sizing: border-box;
-  min-width: 0;
-  line-height: 1.25;
 }
 
 /* Natural Japanese wrapping for descriptions, modals, and explanations (single canonical rule) */
@@ -177,12 +182,6 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* Form labels and helper text may wrap at natural Japanese boundaries. */
-label {
-  min-width: 0;
-  overflow-wrap: break-word;
 }
 
 /* Typography utilities for natural Japanese wrap and balanced headlines */
@@ -339,10 +338,12 @@ input[type="range"]::-moz-range-thumb {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 
-/* Modal header and description responsive typography */
-p {
-  line-height: 1.6;
-  overflow-wrap: break-word;
+@layer base {
+  /* Modal header and description responsive typography */
+  p {
+    line-height: 1.6;
+    overflow-wrap: break-word;
+  }
 }
 
 /*
@@ -379,9 +380,11 @@ p {
   }
 }
 
-h1, h2, h3, h4, h5, h6 {
-  line-height: 1.35;
-  line-break: strict;
+@layer base {
+  h1, h2, h3, h4, h5, h6 {
+    line-height: 1.35;
+    line-break: strict;
+  }
 }
 
 /* Accessibility: Honor user preference for reduced motion */

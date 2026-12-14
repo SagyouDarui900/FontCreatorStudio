@@ -574,6 +574,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setActiveSnapGuides,
     isGlyphLocked,
     showTouchLoupe,
+    registerChildPointerDown: (e: React.PointerEvent) =>
+      registerChildPointerDownRef.current ? registerChildPointerDownRef.current(e) : true,
   });
 
   activeNodeDragSessionRef.current = nodeDragSessionRef;
@@ -652,6 +654,9 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     onRegisterResetCanvasPrefs?.(() => resetCanvasPrefsRef.current());
   }, [onRegisterResetCanvasPrefs]);
 
+  const explicitlyReleasedPointersRef = useRef<Map<number, number>>(new Map());
+  const registerChildPointerDownRef = useRef<((e: React.PointerEvent) => boolean) | null>(null);
+
   // ---------------- CANVAS ERASER HOOK ----------------
   const {
     eraserSize,
@@ -686,6 +691,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setSelectedContourIds,
     setSelectedContourId,
     setSelectedNodeId,
+    explicitlyReleasedPointersRef,
   });
 
   // ---------------- SHAPE CREATION HOOK ----------------
@@ -747,8 +753,6 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     showCanvasToast,
   });
 
-  const registerChildPointerDownRef = useRef<((e: React.PointerEvent) => boolean) | null>(null);
-
   const handleTransformPointerDown = useCallback(
     (
       e: React.PointerEvent,
@@ -759,14 +763,11 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
       if (registerChildPointerDownRef.current && !registerChildPointerDownRef.current(e)) {
         return false;
       }
-      const targets = overrideTargetIds || selectedContourIds;
-      if (!isGlyphLocked && targets.length > 0) {
-        isTransformSessionActiveRef.current = true;
-      }
-      rawHandleTransformPointerDown(e, handle, overrideTargetIds);
-      return true;
+      const started = rawHandleTransformPointerDown(e, handle, overrideTargetIds);
+      isTransformSessionActiveRef.current = started;
+      return started;
     },
-    [rawHandleTransformPointerDown, isGlyphLocked, selectedContourIds]
+    [rawHandleTransformPointerDown]
   );
 
   const handleTransformPointerUp = useCallback((): boolean => {
@@ -1189,6 +1190,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     isContextMenuOpen: contextMenuState !== null,
     onCloseContextMenu: handleCloseContextMenu,
     handledNativePointerEventsRef,
+    explicitlyReleasedPointersRef,
   });
   registerChildPointerDownRef.current = registerChildPointerDown;
 
@@ -1346,6 +1348,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     // discarding it.
     activePenContour,
     finalizePenContour: () => handleFinishPenContour(false),
+    explicitlyReleasedPointersRef,
   });
 
   const handleWindowPointerEndRef = useRef<(() => void) | undefined>(undefined);
@@ -1783,6 +1786,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
             brushWidth={brushWidth}
             activeSnapGuides={activeSnapGuides}
             isGlyphLocked={isGlyphLocked}
+            registerChildPointerDown={registerChildPointerDown}
           />
         </div>
 
@@ -1809,7 +1813,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           returnToolMode={lastNonTraceAdjustToolRef.current}
           showCanvasToast={showCanvasToast}
           touchLoupeState={touchLoupeState}
-          contours={stageContours}
+          contours={touchLoupeState.visible ? stageContours : contours}
           isOutlineMode={isOutlineMode}
           canvasToast={canvasToast}
           selectedNodeId={selectedNodeId}

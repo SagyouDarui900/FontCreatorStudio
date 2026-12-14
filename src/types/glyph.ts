@@ -50,6 +50,15 @@ export interface GlyphData {
   vertTopSideBearing?: number;
   vertOriginY?: number;
   anchors?: GlyphAnchor[];
+  draftLayers?: {
+    id: string;
+    name: string;
+    visible: boolean;
+    locked: boolean;
+    opacity: number;
+    color?: string;
+    contours: PathContour[];
+  }[];
   modified?: boolean;
   notes?: string;
   locked?: boolean;

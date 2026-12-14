@@ -66,11 +66,13 @@ function NodeEditingHarness({
   initialContours,
   spies,
   zoomRef,
+  registerChildPointerDown,
 }: {
   store: { current: any };
   initialContours: PathContour[];
   spies: { onCommitHistory: any; onDiscardLastHistory: any };
   zoomRef?: React.MutableRefObject<number>;
+  registerChildPointerDown?: (e: React.PointerEvent) => boolean;
 }) {
   const [contours, setContours] = React.useState<PathContour[]>(initialContours);
   const contoursRef = React.useRef<PathContour[]>(contours);
@@ -90,13 +92,18 @@ function NodeEditingHarness({
     gridSettings,
     snapMetrics,
     showCanvasToast: vi.fn(),
+    registerChildPointerDown,
   });
   store.current = api;
   (store as any).contours = contours;
   return null;
 }
 
-function renderNodeEditing(initialContours: PathContour[], zoomRef?: React.MutableRefObject<number>) {
+function renderNodeEditing(
+  initialContours: PathContour[],
+  zoomRef?: React.MutableRefObject<number>,
+  registerChildPointerDown?: (e: React.PointerEvent) => boolean
+) {
   const store: { current: any; contours?: PathContour[] } = { current: null };
   const spies = {
     onCommitHistory: vi.fn(),
@@ -106,7 +113,15 @@ function renderNodeEditing(initialContours: PathContour[], zoomRef?: React.Mutab
   document.body.appendChild(container);
   const root = createRoot(container);
   act(() => {
-    root.render(<NodeEditingHarness store={store} initialContours={initialContours} spies={spies} zoomRef={zoomRef} />);
+    root.render(
+      <NodeEditingHarness
+        store={store}
+        initialContours={initialContours}
+        spies={spies}
+        zoomRef={zoomRef}
+        registerChildPointerDown={registerChildPointerDown}
+      />
+    );
   });
   const cleanup = () => {
     act(() => {
@@ -501,6 +516,135 @@ describe('useNodeEditing (Round 3)', () => {
       expect(store.current.selectedContourIds).toEqual(['c1']);
       expect(store.current.selectedNodeIds).toEqual(['n1']);
       expect(store.current.nodeDragSessionRef.current?.nodeId).toBe('n1');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('preserves multi-contour selection when dragging a node while nodes across 2 contours are selected', async () => {
+    const c1 = rectContour();
+    const c2: PathContour = {
+      id: 'c2',
+      closed: true,
+      nodes: [node('m1', 300, 100), node('m2', 400, 100), node('m3', 400, 200), node('m4', 300, 200)],
+    };
+    const { store, cleanup } = renderNodeEditing([c1, c2]);
+    try {
+      act(() => {
+        store.current.setSelectedContourIds(['c1', 'c2']);
+        store.current.setSelectedNodeIds(['n1', 'm1']);
+      });
+      act(() => {
+        store.current.startNodeOrHandleDrag(
+          fakePointerEvent({ clientX: 100, clientY: 100 }),
+          c1,
+          c1.nodes[0],
+          'node'
+        );
+      });
+      expect(store.current.selectedContourIds).toEqual(['c1', 'c2']);
+      expect(store.current.selectedNodeIds).toEqual(['n1', 'm1']);
+
+      act(() => {
+        store.current.handleNodeDragMove(
+          fakePointerEvent({ clientX: 120, clientY: 130, buttons: 1 }),
+          { x: 120, y: 130 }
+        );
+      });
+      await flushRaf();
+      expect(store.contours![0].nodes[0]).toEqual(expect.objectContaining({ x: 120, y: 130 }));
+      expect(store.contours![1].nodes[0]).toEqual(expect.objectContaining({ x: 320, y: 130 }));
+
+      act(() => {
+        store.current.handleNodeDragEnd();
+      });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('keeps opposite handleIn length fixed from initialNode across multi-frame handleOut drags on smooth nodes', async () => {
+    const smoothContour: PathContour = {
+      id: 'c1',
+      closed: true,
+      nodes: [
+        {
+          id: 'n1',
+          x: 200,
+          y: 200,
+          type: 'smooth',
+          handleIn: { x: 170.3, y: 200 }, // exact initial length = 29.7
+          handleOut: { x: 240, y: 200 },
+        },
+        node('n2', 400, 200),
+        node('n3', 400, 400),
+      ],
+    };
+    const { store, cleanup } = renderNodeEditing([smoothContour]);
+    try {
+      const contour = store.contours![0];
+      act(() => {
+        store.current.startNodeOrHandleDrag(
+          fakePointerEvent({ clientX: 240, clientY: 200 }),
+          contour,
+          contour.nodes[0],
+          'handleOut'
+        );
+      });
+      const angles = [0.2, 0.45, 0.7, 1.05, 1.35, 0.9];
+      for (const a of angles) {
+        const hx = 200 + Math.cos(a) * 42;
+        const hy = 200 + Math.sin(a) * 42;
+        act(() => {
+          store.current.handleNodeDragMove(
+            fakePointerEvent({ clientX: hx, clientY: hy, buttons: 1, altKey: true }),
+            { x: hx, y: hy }
+          );
+        });
+        await flushRaf();
+      }
+      const n1 = store.contours![0].nodes[0];
+      const finalInDist = Math.hypot(n1.handleIn!.x - n1.x, n1.handleIn!.y - n1.y);
+      expect(Math.abs(finalInDist - 29.7)).toBeLessThan(0.15);
+
+      act(() => {
+        store.current.handleNodeDragEnd();
+      });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('suppresses startNodeOrHandleDrag and handleInsertNodeOnContour when registerChildPointerDown returns false', () => {
+    const registerChildPointerDown = vi.fn(() => false);
+    const { store, cleanup } = renderNodeEditing([rectContour()], undefined, registerChildPointerDown);
+    try {
+      const contour = store.contours![0];
+      const stopPropagation1 = vi.fn();
+      act(() => {
+        store.current.startNodeOrHandleDrag(
+          fakePointerEvent({ pointerType: 'touch', clientX: 100, clientY: 100, stopPropagation: stopPropagation1 }),
+          contour,
+          contour.nodes[0],
+          'node'
+        );
+      });
+      expect(registerChildPointerDown).toHaveBeenCalledTimes(1);
+      expect(stopPropagation1).not.toHaveBeenCalled();
+      expect(store.current.nodeDragSessionRef.current).toBeNull();
+
+      const stopPropagation2 = vi.fn();
+      let inserted = true;
+      act(() => {
+        inserted = store.current.handleInsertNodeOnContour(
+          fakePointerEvent({ pointerType: 'touch', clientX: 150, clientY: 100, stopPropagation: stopPropagation2 }),
+          contour
+        );
+      });
+      expect(inserted).toBe(false);
+      expect(registerChildPointerDown).toHaveBeenCalledTimes(2);
+      expect(stopPropagation2).not.toHaveBeenCalled();
+      expect(store.contours![0].nodes).toHaveLength(4);
     } finally {
       cleanup();
     }

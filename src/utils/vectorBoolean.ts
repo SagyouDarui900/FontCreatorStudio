@@ -166,6 +166,17 @@ export function contourToPaperPath(
  * subtraction/intersection through a counter (e.g. "O", "日") would cut
  * or keep the hole area as if it were ink.
  */
+function computeContourDepthInGroup(group: PathContour[], targetIdx: number): number {
+  const target = group[targetIdx];
+  let depth = 0;
+  for (let j = 0; j < group.length; j++) {
+    if (j !== targetIdx && isContourContained(target, group[j])) {
+      depth++;
+    }
+  }
+  return depth;
+}
+
 function contoursToCompoundPath(
   scope: paper.PaperScope,
   contours: PathContour[]
@@ -175,7 +186,8 @@ function contoursToCompoundPath(
   const openContours = contours.filter((c) => !(c.closed && c.nodes && c.nodes.length >= 3));
   for (const group of groupContoursWithHoles(closedContours)) {
     group.forEach((contour, index) => {
-      compound.addChild(contourToPaperPath(scope, contour, index > 0));
+      const isHole = computeContourDepthInGroup(group, index) % 2 === 1;
+      compound.addChild(contourToPaperPath(scope, contour, isHole));
     });
   }
   for (const contour of openContours) {
@@ -553,37 +565,50 @@ export function subtractEraserStrokeVector(
           resultingCarvedContours.push(group[0]);
         }
       } else {
-        // Compound glyph with holes (e.g. O, A, 日, 国, あ):
-        // Outer path is index 0 (clockwise), child holes index 1..k (counter-clockwise).
-        // Any direct child hole that does NOT come near the eraser stroke can be
-        // excluded from CompoundPath subtraction and restored bit-exact afterwards
+        // Compound glyph with holes (e.g. O, A, 日, 国, 回, あ):
+        // Outer path is depth 0 (clockwise), odd depths are holes (CCW),
+        // even depths >= 2 are nested islands (CW).
+        // Any direct child hole whose entire subtree (itself + any nested
+        // descendants) does NOT come near the eraser stroke can be excluded
+        // from CompoundPath subtraction and restored bit-exact afterwards
         // provided its enclosing outer wall survives subtraction.
         const childContours = group.slice(1);
-        const hitHoles: PathContour[] = [];
-        const untouchedHoles: PathContour[] = [];
-        for (const child of childContours) {
-          const isDirectChildHole = !childContours.some(
-            (other) => other !== child && isContourContained(child, other)
+        const directChildHoles = childContours.filter(
+          (child) => !childContours.some((other) => other !== child && isContourContained(child, other))
+        );
+        const untouchedHoleSubtrees: PathContour[][] = [];
+        const excludedContours = new Set<PathContour>();
+
+        for (const directHole of directChildHoles) {
+          const descendants = childContours.filter(
+            (other) => other !== directHole && isContourContained(other, directHole)
           );
-          if (isDirectChildHole && !isContourNearStroke(child, strokePoints, radius)) {
-            untouchedHoles.push(child);
-          } else {
-            hitHoles.push(child);
+          const subtree = [directHole, ...descendants];
+          const subtreeHit = subtree.some((c) => isContourNearStroke(c, strokePoints, radius));
+          if (!subtreeHit) {
+            untouchedHoleSubtrees.push(subtree);
+            for (const c of subtree) {
+              excludedContours.add(c);
+            }
           }
         }
 
-        if (hitHoles.length === 0 && !isContourNearStroke(group[0], strokePoints, radius)) {
+        const hitChildren = childContours.filter((c) => !excludedContours.has(c));
+
+        if (hitChildren.length === 0 && !isContourNearStroke(group[0], strokePoints, radius)) {
           resultingCarvedContours.push(...group);
           continue;
         }
 
-        const outerPath = contourToPaperPath(scope, group[0], false);
-        const holePaths = hitHoles.map((c) => contourToPaperPath(scope, c, true));
-        const childPaths = [outerPath, ...holePaths];
+        const compGroup = [group[0], ...hitChildren];
+        const childPaths = compGroup.map((c, index) => {
+          const isHole = computeContourDepthInGroup(compGroup, index) % 2 === 1;
+          return contourToPaperPath(scope, c, isHole);
+        });
 
         const compPath =
           childPaths.length === 1
-            ? outerPath
+            ? childPaths[0]
             : new scope.CompoundPath({
                 children: childPaths,
               });
@@ -601,15 +626,16 @@ export function subtractEraserStrokeVector(
           subtracted.remove();
           if (converted.length > 0) {
             resultingCarvedContours.push(...converted);
-            for (const uHole of untouchedHoles) {
+            for (const subtree of untouchedHoleSubtrees) {
+              const rootHole = subtree[0];
               let containingCount = 0;
               for (const resContour of converted) {
-                if (isContourContained(uHole, resContour)) {
+                if (isContourContained(rootHole, resContour)) {
                   containingCount++;
                 }
               }
               if (containingCount % 2 === 1) {
-                resultingCarvedContours.push(uHole);
+                resultingCarvedContours.push(...subtree);
               }
             }
           }

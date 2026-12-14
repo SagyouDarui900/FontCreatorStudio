@@ -215,6 +215,7 @@ export interface UseCanvasPointerDispatcherOptions {
   isContextMenuOpen?: boolean;
   onCloseContextMenu?: () => void;
   handledNativePointerEventsRef?: React.MutableRefObject<WeakSet<Event>>;
+  explicitlyReleasedPointersRef?: React.MutableRefObject<Map<number, number>>;
 }
 
 export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptions) {
@@ -531,6 +532,31 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   const activePenContourRef = useRef<PathContour | null>(activePenContour);
   activePenContourRef.current = activePenContour;
 
+  const contoursLatestRef = useRef<PathContour[]>(contours);
+  contoursLatestRef.current = contours;
+  const selectedContourIdsRef = useRef<string[]>(selectedContourIds);
+  selectedContourIdsRef.current = selectedContourIds;
+  const selectedNodeIdRef = useRef<string | null>(selectedNodeId);
+  selectedNodeIdRef.current = selectedNodeId;
+  const selectedNodeIdsRef = useRef<string[] | undefined>(selectedNodeIds);
+  selectedNodeIdsRef.current = selectedNodeIds;
+  const snapMetricsRef = useRef<SnapMetrics>(snapMetrics);
+  snapMetricsRef.current = snapMetrics;
+  const customGuidelinesRef = useRef<CustomGuideline[]>(customGuidelines);
+  customGuidelinesRef.current = customGuidelines;
+  const gridSettingsRef = useRef<GridSettings>(gridSettings);
+  gridSettingsRef.current = gridSettings;
+  const shapeStartPointRef = useRef<Point | null>(shapeStartPoint);
+  shapeStartPointRef.current = shapeStartPoint;
+  const draggingMetricRef = useRef<'lsb' | 'rsb' | null>(draggingMetric);
+  draggingMetricRef.current = draggingMetric;
+  const draggingGuidelineIdRef = useRef<string | null>(draggingGuidelineId);
+  draggingGuidelineIdRef.current = draggingGuidelineId;
+  const isDraggingTraceRef = useRef<boolean>(opts.isDraggingTrace);
+  isDraggingTraceRef.current = opts.isDraggingTrace;
+  const isResizingTraceRef = useRef<boolean>(opts.isResizingTrace);
+  isResizingTraceRef.current = opts.isResizingTrace;
+
   const palmRejectedPointerIdsRef = useRef<Set<number>>(new Set());
 
   // Reset any active pointer locks and in-progress sessions when toolMode changes
@@ -630,6 +656,9 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   // that call stopPropagation() so touch gestures, palm rejection, and
   // context-menu dismissal stay consistent with the stage pointerdown handler.
   const registerChildPointerDown = useCallback((e: React.PointerEvent): boolean => {
+    if (typeof e.pointerId === 'number') {
+      opts.explicitlyReleasedPointersRef?.current.delete(e.pointerId);
+    }
     if (isContextMenuOpen) {
       onCloseContextMenu?.();
       return false;
@@ -694,6 +723,9 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   }, [isContextMenuOpen, onCloseContextMenu, palmRejectionMode, setIsStylusActive]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
+    if (typeof e.pointerId === 'number') {
+      opts.explicitlyReleasedPointersRef?.current.delete(e.pointerId);
+    }
     // C3: pointerdown fires before mousedown, so a left click meant to close
     // the context menu would otherwise start drawing or selecting first.
     // While the menu is open, pointerdown only closes the menu.
@@ -861,7 +893,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       // discard others (transform reverted, shape vanished). Unify on
       // finalize: a shape in progress is committed, like the brush
       // stroke and node drag above.
-      if (shapeStartPoint) {
+      if (shapeStartPointRef.current) {
         handleShapePointerUp(e);
       }
       cancelMarqueeRaf();
@@ -869,13 +901,13 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         marqueeSelectionRef.current = null;
         setMarqueeSelection(null);
       }
-      if (draggingMetric !== null) {
+      if (draggingMetricRef.current !== null) {
         setDraggingMetric(null);
       }
-      if (draggingGuidelineId !== null) {
+      if (draggingGuidelineIdRef.current !== null) {
         setDraggingGuidelineId(null);
       }
-      if (opts.isDraggingTrace || opts.isResizingTrace) {
+      if (isDraggingTraceRef.current || isResizingTraceRef.current) {
         resetTraceDragState();
       }
       // Cancel any pending hover rAF so touch pinch doesn't flush stale hover updates
@@ -902,7 +934,9 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         lastErasePosRef.current = null;
       }
 
-      if (activePenContour && activePenContour.nodes.length <= 1) {
+      const curPenContour = activePenContourRef.current;
+      if (curPenContour && curPenContour.nodes.length <= 1) {
+        activePenContourRef.current = null;
         setActivePenContour(null);
         setSelectedNodeId(null);
       }
@@ -969,7 +1003,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         // and both actions must not fire at once. Fall through so this
         // pointerdown still selects the contour as usual.
         const canvasPos = screenToCanvas(e.clientX, e.clientY);
-        const onContour = (opts.contoursRef.current || contours).some((c) =>
+        const onContour = (opts.contoursRef.current || contoursLatestRef.current).some((c) =>
           isPointNearContour(canvasPos, c, 24 / zoomRef.current)
         );
         if (!onContour) {
@@ -1018,7 +1052,9 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     activeDrawingPointerIdRef.current = e.pointerId;
 
     // Auto-clear active selection on start drawing or erasing
-    const hasActiveSelection = selectedContourIds.length > 0 || (selectedNodeId !== null && !activePenContour);
+    const hasActiveSelection =
+      selectedContourIdsRef.current.length > 0 ||
+      (selectedNodeIdRef.current !== null && !activePenContourRef.current);
     if (hasActiveSelection && isDrawingTool) {
       setSelectedContourIds([]);
       setSelectedContourId(null);
@@ -1045,16 +1081,16 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
             y: Number((prevNode.y + dist * Math.sin(snapped)).toFixed(2)),
           };
         }
-      } else if (!e.altKey && (gridSettings.snapToGuides === true || gridSettings.snapToGrid)) {
+      } else if (!e.altKey && (gridSettingsRef.current.snapToGuides === true || gridSettingsRef.current.snapToGrid)) {
         // M15: the in-progress path's existing vertices are snap
         // targets, so a new node aligns with vertices already placed.
         const snapRes = snapSinglePoint(
           pos,
-          contours,
-          snapMetrics,
-          customGuidelines,
+          opts.contoursRef.current || contoursLatestRef.current,
+          snapMetricsRef.current,
+          customGuidelinesRef.current,
           getSnapThreshold(zoomRef.current, gesturePrefsRef.current.snapThresholdPx),
-          gridSettings,
+          gridSettingsRef.current,
           currentContour ? currentContour.nodes : undefined
         );
         penPos = snapRes.point;
@@ -1277,15 +1313,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     advanceWidth,
     lockGuidelines,
     handleTraceAdjustPointerDown,
-    activePenContour,
-    contours,
-    snapMetrics,
-    customGuidelines,
-    gridSettings,
     penMode,
     isShapeTool,
-    selectedContourIds,
-    selectedNodeId,
     nodeDragSessionRef,
     setIsPanning,
     panRef,
@@ -1300,12 +1329,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     setShapeCurrentPoint,
     setMarqueeSelection,
     setDraggingMetric,
-    draggingMetric,
     setDraggingGuidelineId,
-    draggingGuidelineId,
     resetTraceDragState,
-    opts.isDraggingTrace,
-    opts.isResizingTrace,
     setTransformSession,
     cancelTransformSession,
     isErasingRef,
@@ -1571,7 +1596,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
     // General Crosshair direct DOM positioning (0ms latency, zero drift)
     if (generalCrosshairRef?.current) {
-      if (!gridSettings.showCursorCrosshair || isSpacePressed || isPanningRef.current || toolMode === 'brush' || toolMode === 'eraser') {
+      if (!gridSettingsRef.current.showCursorCrosshair || isSpacePressed || isPanningRef.current || toolMode === 'brush' || toolMode === 'eraser') {
         if (generalCrosshairRef.current.style.display !== 'none') {
           generalCrosshairRef.current.style.display = 'none';
         }
@@ -1585,7 +1610,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
     // Eraser Reticle direct DOM positioning
     if (toolMode === 'eraser' && eraserReticleRef.current) {
-      if (!gridSettings.showCursorCrosshair || isSpacePressed || isPanningRef.current) {
+      if (!gridSettingsRef.current.showCursorCrosshair || isSpacePressed || isPanningRef.current) {
         if (eraserReticleRef.current.style.display !== 'none') {
           eraserReticleRef.current.style.display = 'none';
         }
@@ -1599,7 +1624,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
     // Drawing Reticle direct DOM positioning
     if (toolMode === 'brush' && drawingReticleRef.current) {
-      if (!gridSettings.showCursorCrosshair || isSpacePressed || isPanningRef.current) {
+      if (!gridSettingsRef.current.showCursorCrosshair || isSpacePressed || isPanningRef.current) {
         if (drawingReticleRef.current.style.display !== 'none') {
           drawingReticleRef.current.style.display = 'none';
         }
@@ -1670,7 +1695,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     }
 
     // Shape creation
-    if (isShapeTool && shapeStartPoint) {
+    if (isShapeTool && shapeStartPointRef.current) {
       handleShapePointerMove(pos, e);
       return;
     }
@@ -1803,15 +1828,15 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
           penSnapGuidesActiveRef.current = false;
           setActiveSnapGuides([]);
         }
-      } else if (!e.altKey && (gridSettings.snapToGuides === true || gridSettings.snapToGrid)) {
+      } else if (!e.altKey && (gridSettingsRef.current.snapToGuides === true || gridSettingsRef.current.snapToGrid)) {
         // M15: same-path vertices are snap targets in the preview too.
         const snapRes = snapSinglePoint(
           pos,
-          contours,
-          snapMetrics,
-          customGuidelines,
+          opts.contoursRef.current || contoursLatestRef.current,
+          snapMetricsRef.current,
+          customGuidelinesRef.current,
           getSnapThreshold(zoomRef.current, gesturePrefsRef.current.snapThresholdPx),
-          gridSettings,
+          gridSettingsRef.current,
           currentContour ? currentContour.nodes : undefined
         );
         resolvedPos = snapRes.point;
@@ -1864,10 +1889,6 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     handleTracePointerMove,
     screenToCanvas,
     toolMode,
-    gridSettings,
-    contours,
-    snapMetrics,
-    customGuidelines,
     setActiveSnapGuides,
     isSpacePressed,
     updateLivePressureThrottled,
@@ -1881,7 +1902,6 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     handleEraserPointerMove,
     handleBrushPointerMove,
     isShapeTool,
-    shapeStartPoint,
     handleShapePointerMove,
     handleNodeDragMove,
     panStartRef,
@@ -1909,12 +1929,19 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     if (e.nativeEvent) {
       resolvedHandledPointerEventsRef.current.add(e.nativeEvent);
     }
-    setTouchLoupeState((prev: any) => (prev.visible ? { ...prev, visible: false } : prev));
+    const prevActiveDrawingId = activeDrawingPointerIdRef.current;
+    const isUnrelatedPointerDuringActiveStroke =
+      (prevActiveDrawingId !== null && prevActiveDrawingId !== e.pointerId) ||
+      (e.pointerType === 'touch' && isPenDrawingRef.current);
+    if (!isUnrelatedPointerDuringActiveStroke) {
+      setTouchLoupeState((prev: any) => (prev.visible ? { ...prev, visible: false } : prev));
+    }
     if (activeDrawingPointerIdRef.current === e.pointerId) {
       activeDrawingPointerIdRef.current = null;
     }
     try {
       if (e.currentTarget?.hasPointerCapture?.(e.pointerId)) {
+        opts.explicitlyReleasedPointersRef?.current.set(e.pointerId, Date.now());
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
     } catch {
@@ -1925,8 +1952,20 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     const wasPalmRejected = palmRejectedPointerIdsRef.current.delete(e.pointerId);
     touchPointersRef.current.delete(e.pointerId);
     pointerTypesRef.current.delete(e.pointerId);
-    if (touchPointersRef.current.size === 0) {
+    const activePtrType =
+      activeDrawingPointerIdRef.current !== null
+        ? pointerTypesRef.current.get(activeDrawingPointerIdRef.current)
+        : undefined;
+    if (
+      touchPointersRef.current.size === 0 &&
+      (activeDrawingPointerIdRef.current === null ||
+        (wasTouch && activePtrType !== 'pen' && activePtrType !== 'mouse'))
+    ) {
       activeDrawingPointerIdRef.current = null;
+    }
+
+    if (isUnrelatedPointerDuringActiveStroke && !isTwoFingerGestureRef.current) {
+      return;
     }
 
     if (wasPalmRejected && !isTwoFingerGestureRef.current && touchPointersRef.current.size === 0) {
@@ -1973,7 +2012,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         activePenContourRef.current !== null ||
         brushStrokePointsRef.current.length > 0 ||
         isErasingRef.current ||
-        shapeStartPoint !== null ||
+        shapeStartPointRef.current !== null ||
         nodeDragSessionRef.current !== null;
       if (duration < 380 && didNotMove && !wasPinch && !hasUncommittedDrawing) {
         if (touchCount === 2 && gesturePrefsRef.current.enableTwoFingerUndo && onUndo) {
@@ -2094,10 +2133,11 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       // (4 screen px), not 4 canvas units.
       const marqueeThreshold = 4 / (zoomRef.current || 1);
       if (boxW > marqueeThreshold || boxH > marqueeThreshold) {
+        const liveContours = opts.contoursRef.current || contoursLatestRef.current;
         if (toolMode === 'node') {
           const capturedNodeIds: string[] = [];
           const capturedContourIds: string[] = [];
-          for (const contour of contours) {
+          for (const contour of liveContours) {
             let hasNode = false;
             for (const node of contour.nodes) {
               if (node.x >= minX && node.x <= maxX && node.y >= minY && node.y <= maxY) {
@@ -2112,10 +2152,10 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
           if (capturedNodeIds.length > 0) {
             const nextNodeIds = e.shiftKey
-              ? Array.from(new Set([...(selectedNodeIds || []), ...capturedNodeIds]))
+              ? Array.from(new Set([...(selectedNodeIdsRef.current || []), ...capturedNodeIds]))
               : capturedNodeIds;
             const nextContourIds = e.shiftKey
-              ? Array.from(new Set([...selectedContourIds, ...capturedContourIds]))
+              ? Array.from(new Set([...selectedContourIdsRef.current, ...capturedContourIds]))
               : capturedContourIds;
 
             setSelectedNodeIds?.(nextNodeIds);
@@ -2127,7 +2167,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
           }
         } else if (toolMode === 'select') {
           const capturedContourIds: string[] = [];
-          for (const contour of contours) {
+          for (const contour of liveContours) {
             if (contour.nodes.length === 0) continue;
             let cMinX = Infinity, cMaxX = -Infinity, cMinY = Infinity, cMaxY = -Infinity;
             for (const node of contour.nodes) {
@@ -2144,7 +2184,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
           if (capturedContourIds.length > 0) {
             const nextContourIds = e.shiftKey
-              ? Array.from(new Set([...selectedContourIds, ...capturedContourIds]))
+              ? Array.from(new Set([...selectedContourIdsRef.current, ...capturedContourIds]))
               : capturedContourIds;
             setSelectedContourIds(nextContourIds);
             setSelectedContourId(nextContourIds[0]);
@@ -2184,7 +2224,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
               closed: true,
               nodes,
             };
-            const baseContours = opts.contoursRef.current || contours;
+            const baseContours = opts.contoursRef.current || contoursLatestRef.current;
             let resultContours: PathContour[] = [closedContour];
             let didSelfMerge = false;
             if (opts.autoResolveBrushOverlap && hasContourIntersections([closedContour])) {
@@ -2294,7 +2334,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     }
 
     // Finish Shape
-    if (isShapeTool && shapeStartPoint) {
+    if (isShapeTool && shapeStartPointRef.current) {
       handleShapePointerUp(e);
       return;
     }
@@ -2324,13 +2364,10 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     handleMetricsPointerUp,
     handleGuidelinePointerUp,
     setMarqueeSelection,
-    contours,
     opts.contoursRef,
     onCommitHistory,
     onChangeContours,
-    selectedNodeIds,
     setSelectedNodeIds,
-    selectedContourIds,
     setSelectedContourIds,
     setSelectedContourId,
     setSelectedNodeId,
@@ -2340,7 +2377,6 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     dispatchTransformUp,
     handleEraserPointerUp,
     isShapeTool,
-    shapeStartPoint,
     handleShapePointerUp,
     handleBrushPointerUp,
     handleNodeDragEnd,
@@ -2359,6 +2395,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     cancelMarqueeRaf();
     try {
       if ((e.currentTarget as Element).hasPointerCapture?.(e.pointerId)) {
+        opts.explicitlyReleasedPointersRef?.current.set(e.pointerId, Date.now());
         (e.currentTarget as Element).releasePointerCapture?.(e.pointerId);
       }
     } catch {

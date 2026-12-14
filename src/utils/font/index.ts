@@ -9,4 +9,7 @@ export * from './io';
 export * from './styleProfiler';
 export * from './specimenGenerator';
 export * from './variableFont';
+export * from './hinting';
+export * from './ttcWriter';
+
 

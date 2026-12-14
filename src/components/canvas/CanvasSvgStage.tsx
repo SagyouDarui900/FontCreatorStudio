@@ -63,7 +63,7 @@ export interface CanvasSvgStageProps {
   handlePointerUp: (e: React.PointerEvent<SVGSVGElement>) => void;
   handlePointerCancel: (e: React.PointerEvent<SVGSVGElement>) => void;
   handlePointerLeave: () => void;
-  handleLostPointerCapture: () => void;
+  handleLostPointerCapture: (e?: React.PointerEvent<SVGSVGElement>) => void;
   isAnyModalOpen: boolean;
   screenToCanvas: (x: number, y: number) => Point;
   toolMode: ToolMode;
@@ -147,6 +147,7 @@ export interface CanvasSvgStageProps {
   brushWidth: number;
   activeSnapGuides: SnapGuideLine[];
   isGlyphLocked?: boolean;
+  registerChildPointerDown?: (e: React.PointerEvent) => boolean;
 }
 
 export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
@@ -237,6 +238,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   brushWidth,
   activeSnapGuides,
   isGlyphLocked = false,
+  registerChildPointerDown,
 }) => {
   // Per-contour path strings, cached by contour object identity (see
   // getContourSvgPath in utils/path/svg.ts): a drag frame hands out a
@@ -255,13 +257,11 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   // Stable callbacks for memoized layers: inline arrows here would create a
   // new reference on every stage render and defeat the layers' React.memo.
   const selContours = useMemo(
-    () => contours.filter((c) => selectedContourIds.includes(c.id) && c.nodes.length > 0),
-    [contours, selectedContourIds]
-  );
-
-  const selectedContoursSvgPath = useMemo(
-    () => (selContours.length > 0 ? contoursToSvgPath(selContours) : ''),
-    [selContours]
+    () =>
+      toolMode === 'select' && selectedContourIds.length > 0
+        ? contours.filter((c) => selectedContourIds.includes(c.id) && c.nodes.length > 0)
+        : [],
+    [toolMode, contours, selectedContourIds]
   );
 
   const selContoursBBox = useMemo(
@@ -349,7 +349,8 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
         if (isAnyModalOpen || e.button !== 0 || toolMode !== 'select') return;
         const clickPos = screenToCanvas(e.clientX, e.clientY);
         const currentZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
-        const hitContour = contours.find((c) => isPointNearContour(clickPos, c, 12 / currentZoom));
+        const liveContours = contoursRef?.current || contours;
+        const hitContour = liveContours.find((c) => isPointNearContour(clickPos, c, 12 / currentZoom));
         if (hitContour) {
           if (onSetToolMode) {
             onSetToolMode('node');
@@ -511,6 +512,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
           handleTransformPointerDown={handleTransformPointerDown}
           onSetToolMode={onSetToolMode}
           isGlyphLocked={isGlyphLocked}
+          registerChildPointerDown={registerChildPointerDown}
         />
 
         {/* Marquee Selection Box */}
@@ -586,7 +588,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
           selectedContourIds={selectedContourIds}
           selContoursBBox={selContoursBBox}
           selectionColor={selectionColor}
-          selectedContoursSvgPath={selectedContoursSvgPath}
+          selectedContoursSvgPath={null}
           rotateDisplayAngle={rotateDisplayAngle}
           handleTransformPointerDown={handleTransformPointerDown}
           isGlyphLocked={isGlyphLocked}

@@ -52,6 +52,7 @@ export interface UseToolModeCleanupOptions {
   // of discarding it like the brush stroke is finalized.
   activePenContour?: PathContour | null;
   finalizePenContour?: () => void;
+  explicitlyReleasedPointersRef?: React.MutableRefObject<Map<number, number>>;
 }
 
 export function useToolModeCleanup(options: UseToolModeCleanupOptions) {
@@ -165,8 +166,17 @@ export function useToolModeCleanup(options: UseToolModeCleanupOptions) {
   }, [selectedUnicode]);
 
   // 3. Pointer capture loss handler
-  const handleLostPointerCapture = useCallback(() => {
+  const handleLostPointerCapture = useCallback((e?: React.PointerEvent<SVGSVGElement>) => {
     const opts = optionsRef.current;
+    if (e && typeof e.pointerId === 'number' && opts.explicitlyReleasedPointersRef?.current) {
+      const releasedAt = opts.explicitlyReleasedPointersRef.current.get(e.pointerId);
+      if (releasedAt !== undefined) {
+        opts.explicitlyReleasedPointersRef.current.delete(e.pointerId);
+        if (Date.now() - releasedAt < 500) {
+          return;
+        }
+      }
+    }
     if (opts.isTwoFingerGestureRef.current) {
       return;
     }

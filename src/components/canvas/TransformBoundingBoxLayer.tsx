@@ -27,7 +27,7 @@ export interface TransformBoundingBoxLayerProps {
   selectedContourIds: string[];
   selContoursBBox: SelContoursBBox | null;
   selectionColor: string;
-  selectedContoursSvgPath: string | null;
+  selectedContoursSvgPath?: string | null;
   rotateDisplayAngle: number | null;
   handleTransformPointerDown: (e: React.PointerEvent, handle: TransformHandle, ids?: string[]) => void;
   isGlyphLocked?: boolean;
@@ -38,7 +38,6 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
   selectedContourIds,
   selContoursBBox,
   selectionColor,
-  selectedContoursSvgPath,
   rotateDisplayAngle,
   handleTransformPointerDown,
   isGlyphLocked = false,
@@ -81,18 +80,6 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
 
   return (
     <g className="transform-bounding-box select-none">
-      {/* Selected Path Outline Highlight */}
-      {selectedContoursSvgPath && (
-        <path
-          d={selectedContoursSvgPath}
-          fill="none"
-          stroke={selectionColor}
-          strokeWidth={2.5 / zoom}
-          strokeDasharray="6 4"
-          pointerEvents="none"
-        />
-      )}
-
       {/* Bounding Box Border & Drag-to-Move Stroke */}
       <rect
         x={bx}

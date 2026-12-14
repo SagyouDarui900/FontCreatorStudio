@@ -93,10 +93,10 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = ({
             isLight ? 'bg-stone-50 border-stone-300' : 'bg-[#101812] border-[#294232]'
           }`}
         >
-          <div className="flex items-center border border-stone-300 dark:border-stone-800 bg-white dark:bg-[#142018]">
+          <div className="flex items-center border border-stone-300 dark:border-stone-800 bg-white dark:bg-[#142018] shrink-0">
             <button
               onClick={() => setBrushStamp('square')}
-              className={`px-2 py-1 text-xs font-bold cursor-pointer ${
+              className={`shrink-0 px-2 py-1 text-xs font-bold cursor-pointer ${
                 brushStamp === 'square' ? 'bg-emerald-600 text-white' : 'text-stone-600 dark:text-stone-300'
               }`}
             >
@@ -104,7 +104,7 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = ({
             </button>
             <button
               onClick={() => setBrushStamp('round')}
-              className={`px-2 py-1 text-xs font-bold cursor-pointer ${
+              className={`shrink-0 px-2 py-1 text-xs font-bold cursor-pointer ${
                 brushStamp === 'round' ? 'bg-emerald-600 text-white' : 'text-stone-600 dark:text-stone-300'
               }`}
             >
@@ -112,12 +112,12 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             {[1, 2, 3, 4].map((sz) => (
               <button
                 key={sz}
                 onClick={() => setBrushSize(sz)}
-                className={`w-7 h-7 flex items-center justify-center font-mono font-bold text-xs border cursor-pointer ${
+                className={`shrink-0 w-7 h-7 flex items-center justify-center font-mono font-bold text-xs border cursor-pointer ${
                   brushSize === sz
                     ? 'bg-emerald-600 text-white border-emerald-600'
                     : 'bg-white dark:bg-[#142018] border-stone-300 dark:border-stone-800 text-stone-700 dark:text-stone-300'
@@ -128,29 +128,29 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center gap-1 ml-auto">
+          <div className="flex items-center gap-1 ml-auto shrink-0">
             <button
               onClick={() => setSymmetryH(!symmetryH)}
-              className={`px-2 py-1 text-[11px] font-bold border flex items-center gap-0.5 cursor-pointer ${
+              className={`shrink-0 whitespace-nowrap px-2 py-1 text-[11px] font-bold border flex items-center gap-0.5 cursor-pointer ${
                 symmetryH
                   ? 'bg-emerald-600 text-white border-emerald-500'
                   : 'bg-white dark:bg-[#142018] border-stone-300 dark:border-stone-800 text-stone-600 dark:text-stone-300'
               }`}
               title="左右対称"
             >
-              <FlipHorizontal className="w-3.5 h-3.5" />
+              <FlipHorizontal className="w-3.5 h-3.5 shrink-0" />
               <span>左右</span>
             </button>
             {setShowTrace && (
               <button
                 onClick={() => setShowTrace(!showTrace)}
-                className={`px-2 py-1 text-[11px] font-bold border flex items-center gap-0.5 cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap px-2 py-1 text-[11px] font-bold border flex items-center gap-0.5 cursor-pointer ${
                   showTrace
                     ? 'bg-emerald-600 text-white border-emerald-500'
                     : 'bg-white dark:bg-[#142018] border-stone-300 dark:border-stone-800 text-stone-600 dark:text-stone-300'
                 }`}
               >
-                <ImageIcon className="w-3.5 h-3.5" />
+                <ImageIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>下絵</span>
               </button>
             )}

@@ -88,14 +88,14 @@ export const TestPreviewModal: React.FC<TestPreviewModalWithPersistedProps> = (p
         <div
           role="tablist"
           aria-label="モバイル表示切替"
-          className={`flex md:hidden border-b shrink-0 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+          className={`flex md:hidden border-b shrink-0 overflow-x-auto no-scrollbar touch-scroll-x ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
         >
           <button
             type="button"
             role="tab"
             aria-selected={mobileTab === 'preview'}
             onClick={() => setMobileTab('preview')}
-            className={`flex-1 min-h-[44px] py-2 px-1 text-xs font-bold flex items-center justify-center space-x-1 border-b-2 transition-colors cursor-pointer ${
+            className={`flex-1 shrink-0 min-w-fit min-h-[44px] py-2 px-2 text-xs font-bold flex items-center justify-center space-x-1 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
               mobileTab === 'preview'
                 ? `${themeClasses.accentBorder} ${themeClasses.accentText} ${themeClasses.cardBg}`
                 : `border-transparent ${themeClasses.textMuted}`
@@ -109,7 +109,7 @@ export const TestPreviewModal: React.FC<TestPreviewModalWithPersistedProps> = (p
             role="tab"
             aria-selected={mobileTab === 'settings'}
             onClick={() => setMobileTab('settings')}
-            className={`flex-1 min-h-[44px] py-2 px-1 text-xs font-bold flex items-center justify-center space-x-1 border-b-2 transition-colors cursor-pointer ${
+            className={`flex-1 shrink-0 min-w-fit min-h-[44px] py-2 px-2 text-xs font-bold flex items-center justify-center space-x-1 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
               mobileTab === 'settings'
                 ? `${themeClasses.accentBorder} ${themeClasses.accentText} ${themeClasses.cardBg}`
                 : `border-transparent ${themeClasses.textMuted}`
@@ -126,7 +126,7 @@ export const TestPreviewModal: React.FC<TestPreviewModalWithPersistedProps> = (p
               setIsSideAdjusterOpen(true);
               setMobileTab('adjust');
             }}
-            className={`flex-1 min-h-[44px] py-2 px-1 text-xs font-bold flex items-center justify-center space-x-1 border-b-2 transition-colors cursor-pointer ${
+            className={`flex-1 shrink-0 min-w-fit min-h-[44px] py-2 px-2 text-xs font-bold flex items-center justify-center space-x-1 border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
               mobileTab === 'adjust'
                 ? `${themeClasses.accentBorder} ${themeClasses.accentText} ${themeClasses.cardBg}`
                 : `border-transparent ${themeClasses.textMuted}`

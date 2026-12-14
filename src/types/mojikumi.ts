@@ -165,4 +165,10 @@ export interface OpenTypeFeaturesConfig {
   stylisticSets?: StylisticSetRule[];
   palt?: ProportionalMetricsConfig;
   mojikumi?: MojikumiConfig;
+  customFeaSource?: string;
+  hintSettings?: {
+    psAutoHint: boolean;
+    ttHint: boolean;
+    gaspTable?: { ppem: number; flags: number }[];
+  };
 }

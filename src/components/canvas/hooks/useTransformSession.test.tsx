@@ -505,4 +505,84 @@ describe('horizontal stretch regressions: TransformBoundingBoxLayer & useTransfo
     });
     container.remove();
   });
+
+  it('returns false from handleTransformPointerDown when locked or empty, and true when a session starts', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const rect: PathContour = {
+      id: 'c1',
+      closed: true,
+      nodes: [
+        { id: 'n1', x: 100, y: 100, type: 'corner' },
+        { id: 'n2', x: 200, y: 100, type: 'corner' },
+        { id: 'n3', x: 200, y: 200, type: 'corner' },
+        { id: 'n4', x: 100, y: 200, type: 'corner' },
+      ],
+    };
+    const contoursRef = { current: [rect] } as React.MutableRefObject<PathContour[]>;
+    const showCanvasToast = vi.fn();
+    let api!: ReturnType<typeof useTransformSession>;
+
+    function Harness({ isGlyphLocked, selectedIds }: { isGlyphLocked: boolean; selectedIds: string[] }) {
+      api = useTransformSession({
+        contours: contoursRef.current,
+        contoursRef,
+        selectedContourIds: selectedIds,
+        screenToCanvas: (x, y) => ({ x, y }),
+        onChangeContours: vi.fn(),
+        gridSettings: { showGrid: false, gridSize: 50, snapToGrid: false, showMetrics: true },
+        snapMetrics: BASE_SNAP_METRICS,
+        customGuidelines: [],
+        zoom: 1,
+        setActiveSnapGuides: vi.fn(),
+        isGlyphLocked,
+        showCanvasToast,
+      });
+      return null;
+    }
+
+    const downEv = {
+      pointerType: 'mouse',
+      button: 0,
+      buttons: 1,
+      clientX: 200,
+      clientY: 200,
+      pointerId: 3,
+      stopPropagation: vi.fn(),
+      currentTarget: { setPointerCapture: vi.fn() },
+    } as unknown as React.PointerEvent;
+
+    act(() => {
+      root.render(<Harness isGlyphLocked={true} selectedIds={['c1']} />);
+    });
+    let started = true;
+    act(() => {
+      started = api.handleTransformPointerDown(downEv, 'se', ['c1']);
+    });
+    expect(started).toBe(false);
+    expect(showCanvasToast).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      root.render(<Harness isGlyphLocked={false} selectedIds={[]} />);
+    });
+    act(() => {
+      started = api.handleTransformPointerDown(downEv, 'se', []);
+    });
+    expect(started).toBe(false);
+
+    act(() => {
+      root.render(<Harness isGlyphLocked={false} selectedIds={['c1']} />);
+    });
+    act(() => {
+      started = api.handleTransformPointerDown(downEv, 'se', ['c1']);
+    });
+    expect(started).toBe(true);
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });

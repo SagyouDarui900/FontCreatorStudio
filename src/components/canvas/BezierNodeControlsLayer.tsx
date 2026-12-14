@@ -30,11 +30,18 @@ type StartNodeOrHandleDrag = (
   handleType: 'node' | 'handleIn' | 'handleOut'
 ) => void;
 
+type StartNodeOrHandleDragByContourId = (
+  e: React.PointerEvent,
+  contourId: string,
+  node: BezierNode,
+  handleType: 'node' | 'handleIn' | 'handleOut'
+) => void;
+
 type HandleToggleNodeType = (contourId: string, nodeId: string) => void;
 
 interface NodeControlsProps {
   node: BezierNode;
-  contour: PathContour;
+  contourId: string;
   isSelected: boolean;
   isContourActive: boolean;
   isEraserNodeMode: boolean;
@@ -44,7 +51,7 @@ interface NodeControlsProps {
   nodeStyle: 'clean' | 'full' | 'selected_only';
   showHandles: boolean;
   isGlyphLocked: boolean;
-  dragRef: React.MutableRefObject<StartNodeOrHandleDrag>;
+  dragRef: React.MutableRefObject<StartNodeOrHandleDragByContourId>;
   toggleRef: React.MutableRefObject<HandleToggleNodeType>;
   palette: AnchorPalette;
 }
@@ -58,7 +65,7 @@ interface NodeControlsProps {
 const NodeControls: React.FC<NodeControlsProps> = React.memo(
   ({
     node,
-    contour,
+    contourId,
     isSelected,
     isContourActive,
     isEraserNodeMode,
@@ -159,12 +166,12 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
               pointerEvents={isNodeInteractive ? 'all' : 'none'}
               onPointerDown={(e) => {
                 if (!isNodeInteractive || (e.pointerType === 'mouse' && e.button !== 0)) return;
-                dragRef.current(e, contour, node, 'node');
+                dragRef.current(e, contourId, node, 'node');
               }}
               onDoubleClick={(e) => {
                 if (!isNodeInteractive) return;
                 e.stopPropagation();
-                toggleRef.current(contour.id, node.id);
+                toggleRef.current(contourId, node.id);
               }}
             />
             {/* Visual small anchor dot with subtle white border */}
@@ -213,12 +220,12 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
               pointerEvents={isNodeInteractive ? 'all' : 'none'}
               onPointerDown={(e) => {
                 if (!isNodeInteractive || (e.pointerType === 'mouse' && e.button !== 0)) return;
-                dragRef.current(e, contour, node, 'node');
+                dragRef.current(e, contourId, node, 'node');
               }}
               onDoubleClick={(e) => {
                 if (!isNodeInteractive) return;
                 e.stopPropagation();
-                toggleRef.current(contour.id, node.id);
+                toggleRef.current(contourId, node.id);
               }}
             />
           </g>
@@ -263,7 +270,7 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                       pointerEvents={isHandleInteractive ? 'all' : 'none'}
                       onPointerDown={(e) => {
                         if (!isHandleInteractive || (e.pointerType === 'mouse' && e.button !== 0)) return;
-                        dragRef.current(e, contour, node, 'handleIn');
+                        dragRef.current(e, contourId, node, 'handleIn');
                       }}
                     />
                     {/* HandleIn Circle dot */}
@@ -310,7 +317,7 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                       pointerEvents={isHandleInteractive ? 'all' : 'none'}
                       onPointerDown={(e) => {
                         if (!isHandleInteractive || (e.pointerType === 'mouse' && e.button !== 0)) return;
-                        dragRef.current(e, contour, node, 'handleOut');
+                        dragRef.current(e, contourId, node, 'handleOut');
                       }}
                     />
                     {/* HandleOut Circle dot */}
@@ -491,6 +498,16 @@ const BezierNodeControlsInner: React.FC<
   // identity never breaks the memo; handlers read the latest callback.
   const dragRef = useRef(startNodeOrHandleDrag);
   dragRef.current = startNodeOrHandleDrag;
+  const contoursByIdRef = useRef<Map<string, PathContour>>(new Map());
+  contoursByIdRef.current = new Map(contours.map((c) => [c.id, c]));
+  const dragByContourIdRef = useRef<StartNodeOrHandleDragByContourId>(
+    (e, contourId, node, handleType) => {
+      const liveContour = contoursByIdRef.current.get(contourId);
+      if (liveContour) {
+        dragRef.current(e, liveContour, node, handleType);
+      }
+    }
+  );
   const toggleRef = useRef(handleToggleNodeType);
   toggleRef.current = handleToggleNodeType;
 
@@ -553,7 +570,7 @@ const BezierNodeControlsInner: React.FC<
                   <NodeControls
                     key={node.id}
                     node={node}
-                    contour={contour}
+                    contourId={contour.id}
                     isSelected={isSelected}
                     isContourActive={isContourActive}
                     isEraserNodeMode={isEraserNodeMode}
@@ -563,7 +580,7 @@ const BezierNodeControlsInner: React.FC<
                     nodeStyle={nodeStyle}
                     showHandles
                     isGlyphLocked={isGlyphLocked}
-                    dragRef={dragRef}
+                    dragRef={dragByContourIdRef}
                     toggleRef={toggleRef}
                     palette={anchorPalette}
                   />

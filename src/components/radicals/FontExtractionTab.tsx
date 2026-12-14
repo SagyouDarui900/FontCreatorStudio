@@ -195,7 +195,7 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = ({
                 setExtractRegion(reg);
                 onPerformExtraction(extractChar, reg);
               }}
-              className={`flex-1 min-w-[54px] py-1 px-1 rounded border text-center whitespace-nowrap transition-colors cursor-pointer ${
+              className={`flex-1 min-w-fit py-1 px-2 rounded border text-center whitespace-nowrap transition-colors cursor-pointer ${
                 extractRegion === item.id
                   ? isLight
                     ? 'bg-emerald-800 text-white font-bold border-emerald-900'
