@@ -25,7 +25,8 @@ export type ModalId =
   | 'jisProgress'
   | 'ivsManager'
   | 'radicalStudio'
-  | 'preferences';
+  | 'preferences'
+  | 'metricsWindow';
 
 export interface ModalContextType {
   // Modal stack & active (top) modal ID state & direct controllers

@@ -455,6 +455,19 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   />
                 )}
 
+                {/* Live Metrics Window */}
+                <ToolMenuCard
+                  icon={<Type className="w-4 h-4" />}
+                  title="ライブメトリクス調整"
+                  description="リアルタイム組版とサイドベアリング調整"
+                  onClick={() => {
+                    openModal('metricsWindow');
+                    onClose();
+                  }}
+                  theme={theme}
+                  themeClasses={themeClasses}
+                />
+
                 {/* Quality Check */}
                 {onOpenQualityModal && (
                   <ToolMenuCard

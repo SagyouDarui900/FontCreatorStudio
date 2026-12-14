@@ -102,6 +102,9 @@ const RadicalStudioModal = lazy(() =>
 const PreferencesModal = lazy(() =>
   import('../PreferencesModal').then((module) => ({ default: module.PreferencesModal }))
 );
+const MetricsWindowModal = lazy(() =>
+  import('../MetricsWindowModal').then((module) => ({ default: module.MetricsWindowModal }))
+);
 
 export interface AppModalsHostProps {
   project: FontProject;
@@ -678,6 +681,19 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             theme={theme}
             onShowToast={showToast}
             showToast={showToast}
+          />
+        );
+
+      case 'metricsWindow':
+        return (
+          <MetricsWindowModal
+            isOpen
+            onClose={closeThis}
+            project={project}
+            setProject={setProject}
+            theme={theme}
+            onShowToast={showToast}
+            onCommitHistory={commitHistory}
           />
         );
 

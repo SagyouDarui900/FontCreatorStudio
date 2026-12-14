@@ -641,7 +641,7 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
         />
 
         {/* 8-Tab Navigation Bar */}
-        <div className={`flex border-b overflow-x-auto shrink-0 no-scrollbar touch-scroll-x ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+        <div className={`flex border-b overflow-x-auto no-scrollbar touch-scroll-x shrink-0 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
           {[
             { id: 'basic' as StudioTab, label: '基本', icon: Paintbrush },
             { id: 'taper' as StudioTab, label: '入り抜き', icon: Diamond },
@@ -659,7 +659,7 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex-1 shrink-0 min-w-fit py-2 sm:py-1.5 px-2.5 sm:px-3 flex flex-row items-center justify-center gap-1.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                className={`shrink-0 min-h-[44px] sm:min-h-0 py-2 sm:py-1.5 px-3 flex flex-row items-center justify-center gap-1.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                   isActive
                     ? `${themeClasses.accentBorder} ${themeClasses.accentText} ${themeClasses.modalBg}`
                     : `border-transparent ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
