@@ -1,10 +1,23 @@
-import React, { useState, useMemo } from 'react';
-import { X, Sliders, ArrowLeftRight, Check } from 'lucide-react';
-import { FontProject, GlyphData } from '../types';
-import { ThemeMode, getThemeClasses } from '../utils/theme';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlignHorizontalSpaceAround,
+  AlignVerticalSpaceAround,
+  ArrowLeftRight,
+  Eye,
+  EyeOff,
+  Keyboard,
+  MoveHorizontal,
+  ZoomIn,
+} from 'lucide-react';
+import { FontProject, GlyphData, PathContour } from '../types';
+import { ThemeMode, getThemeClasses, isLightTheme } from '../utils/theme';
 import { ModalShell } from './modals/ModalShell';
 import { ModalFooter } from './modals/ModalFooter';
+import { useIsTopModal } from './modals/ModalStackFrame';
 import { resolveCanvasMetrics } from '../utils/font/constants';
+import { resolveGlyphContoursForTools } from '../utils/glyphCompletion';
+import { buildEffectiveKerningByCodePair, codePairKey } from '../utils/kerningPairs';
+import { contoursToSvgPath, getContoursBoundingBox, transformContours } from '../utils/path';
 
 interface MetricsWindowModalProps {
   isOpen: boolean;
@@ -14,7 +27,42 @@ interface MetricsWindowModalProps {
   theme: ThemeMode;
   onShowToast?: (message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
   onCommitHistory?: () => void;
+  onCommitAtomicBatch?: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
+  onCommitProjectHistory?: () => void;
+  onMetricsChanged?: () => void;
 }
+
+type WritingMode = 'horizontal' | 'vertical';
+
+interface StripGlyphLayout {
+  index: number;
+  char: string;
+  unicode: number;
+  glyph: GlyphData | undefined;
+  contours: PathContour[];
+  svgPath: string;
+  bbox: { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number };
+  effectiveLsb: number;
+  advanceWidth: number;
+  rsb: number;
+  vertAdvance: number;
+  kernWithPrev: number;
+  xStart: number;
+  yStart: number;
+  hasVector: boolean;
+}
+
+const SAMPLE_PRESETS: Array<{ label: string; text: string }> = [
+  { label: '和文かな', text: 'あいうえおかきくけこ' },
+  { label: '欧文ペア', text: 'AVATAR To Wa' },
+  { label: '約物組版', text: '「こんにちは」、世界。' },
+  { label: 'カタカナ', text: 'フォントテスト' },
+  { label: '数字', text: '0123456789' },
+];
 
 export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
   isOpen,
@@ -24,157 +72,1040 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
   theme,
   onShowToast,
   onCommitHistory,
+  onCommitAtomicBatch,
+  onCommitProjectHistory,
+  onMetricsChanged,
 }) => {
   const themeClasses = getThemeClasses(theme);
-  const [sampleText, setSampleText] = useState('あいうえお漢字 Typography 0123');
-  const [selectedUnicode, setSelectedUnicode] = useState<number>(0x3042);
-  const upm = project.metadata?.unitsPerEm || 1000;
+  const isLight = isLightTheme(theme);
+  const isTopModal = useIsTopModal();
 
-  const glyphList = useMemo(() => {
-    return Object.values(project.glyphs || {}).sort((a, b) => a.unicode - b.unicode);
-  }, [project.glyphs]);
+  const [sampleText, setSampleText] = useState('あいうえお AVATAR');
+  const [selectedIndex, setSelectedIndex] = useState<number>(0);
+  const [writingMode, setWritingMode] = useState<WritingMode>('horizontal');
+  const [displayPx, setDisplayPx] = useState<number>(96);
+  const [showGuides, setShowGuides] = useState<boolean>(true);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
-  const activeGlyph = project.glyphs[selectedUnicode];
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const dragSessionRef = useRef<{
+    kind: 'lsb' | 'advance' | 'kern' | 'vertAdvance';
+    unicode: number;
+    prevChar?: string;
+    currChar?: string;
+    startClientX: number;
+    startClientY: number;
+    startValue: number;
+    historyCommitted: boolean;
+  } | null>(null);
 
-  const handleUpdateLsb = (val: number) => {
-    if (!activeGlyph) return;
-    onCommitHistory?.();
-    setProject((prev) => {
-      const g = prev.glyphs[selectedUnicode];
-      if (!g) return prev;
-      return {
-        ...prev,
-        glyphs: {
-          ...prev.glyphs,
-          [selectedUnicode]: { ...g, lsb: val },
-        },
-      };
-    });
-  };
+  const canvasMetrics = useMemo(
+    () => resolveCanvasMetrics(project.metadata, project.metadata?.unitsPerEm || 1000),
+    [project.metadata]
+  );
+  const upm = canvasMetrics.upm;
+  const scale = displayPx / upm;
 
-  const handleUpdateAdv = (val: number) => {
-    if (!activeGlyph) return;
-    onCommitHistory?.();
-    setProject((prev) => {
-      const g = prev.glyphs[selectedUnicode];
-      if (!g) return prev;
-      return {
-        ...prev,
-        glyphs: {
-          ...prev.glyphs,
-          [selectedUnicode]: { ...g, advanceWidth: val },
-        },
-      };
-    });
+  const kerningLookup = useMemo(
+    () =>
+      buildEffectiveKerningByCodePair(
+        project.kerning,
+        project.openTypeFeatures?.customKerningPairs,
+        project.openTypeFeatures?.enabled !== false,
+        project.kerningGroups,
+        project.kerningClassPairs
+      ),
+    [
+      project.kerning,
+      project.openTypeFeatures?.customKerningPairs,
+      project.openTypeFeatures?.enabled,
+      project.kerningGroups,
+      project.kerningClassPairs,
+    ]
+  );
+
+  const sampleChars = useMemo(() => {
+    const arr = Array.from(sampleText);
+    return arr.length > 0 ? arr : ['あ'];
+  }, [sampleText]);
+
+  useEffect(() => {
+    if (selectedIndex >= sampleChars.length) {
+      setSelectedIndex(Math.max(0, sampleChars.length - 1));
+    }
+  }, [sampleChars.length, selectedIndex]);
+
+  const layouts: StripGlyphLayout[] = useMemo(() => {
+    const defaultVertAdv =
+      project.openTypeFeatures?.verticalWriting?.defaultVertAdvance || upm;
+    let cursorX = 80;
+    let cursorY = 60;
+    const result: StripGlyphLayout[] = [];
+
+    for (let i = 0; i < sampleChars.length; i++) {
+      const char = sampleChars[i];
+      const unicode = char.codePointAt(0) ?? 0x3042;
+      const glyph = project.glyphs?.[unicode];
+      const contours = glyph
+        ? resolveGlyphContoursForTools(glyph, project.metadata, project.pixelFontSettings)
+        : [];
+      const hasVector = contours.length > 0;
+      const svgPath = hasVector ? contoursToSvgPath(contours) : '';
+      const bbox = hasVector
+        ? getContoursBoundingBox(contours)
+        : { minX: glyph?.lsb ?? 50, minY: 0, maxX: (glyph?.lsb ?? 50) + 0, maxY: 0, width: 0, height: 0 };
+
+      const defaultAdv = unicode > 255 ? upm : Math.round(upm * 0.55);
+      const advanceWidth =
+        glyph && typeof glyph.advanceWidth === 'number' && Number.isFinite(glyph.advanceWidth)
+          ? Math.round(glyph.advanceWidth)
+          : defaultAdv;
+      const effectiveLsb = hasVector
+        ? Math.round(bbox.minX)
+        : Math.round(glyph?.lsb ?? Math.round(upm * 0.05));
+      const rsb = Math.round(advanceWidth - (effectiveLsb + bbox.width));
+      const vertAdvance =
+        glyph &&
+        typeof glyph.vertAdvanceHeight === 'number' &&
+        Number.isFinite(glyph.vertAdvanceHeight) &&
+        glyph.vertAdvanceHeight > 0
+          ? Math.round(glyph.vertAdvanceHeight)
+          : defaultVertAdv;
+
+      const prevUnicode = i > 0 ? (sampleChars[i - 1].codePointAt(0) ?? 0) : 0;
+      const kernWithPrev =
+        i > 0 && prevUnicode > 0 ? Math.round(kerningLookup.get(codePairKey(prevUnicode, unicode)) ?? 0) : 0;
+
+      if (writingMode === 'horizontal') {
+        const xStart = cursorX + kernWithPrev;
+        result.push({
+          index: i,
+          char,
+          unicode,
+          glyph,
+          contours,
+          svgPath,
+          bbox,
+          effectiveLsb,
+          advanceWidth,
+          rsb,
+          vertAdvance,
+          kernWithPrev,
+          xStart,
+          yStart: 0,
+          hasVector,
+        });
+        cursorX = xStart + advanceWidth;
+      } else {
+        result.push({
+          index: i,
+          char,
+          unicode,
+          glyph,
+          contours,
+          svgPath,
+          bbox,
+          effectiveLsb,
+          advanceWidth,
+          rsb,
+          vertAdvance,
+          kernWithPrev,
+          xStart: 80,
+          yStart: cursorY,
+          hasVector,
+        });
+        cursorY += vertAdvance;
+      }
+    }
+
+    return result;
+  }, [
+    sampleChars,
+    project.glyphs,
+    project.metadata,
+    project.pixelFontSettings,
+    project.openTypeFeatures?.verticalWriting?.defaultVertAdvance,
+    upm,
+    kerningLookup,
+    writingMode,
+  ]);
+
+  const activeLayout = layouts[selectedIndex] ?? layouts[0];
+
+  const commitGlyphHistory = useCallback(
+    (unicode: number) => {
+      if (onCommitAtomicBatch) {
+        onCommitAtomicBatch([unicode]);
+      } else {
+        onCommitHistory?.();
+      }
+    },
+    [onCommitAtomicBatch, onCommitHistory]
+  );
+
+  const applyGlyphLsb = useCallback(
+    (unicode: number, nextLsb: number, recordHistory: boolean) => {
+      const roundedLsb = Math.round(nextLsb);
+      if (recordHistory) commitGlyphHistory(unicode);
+      setProject((prev) => {
+        const existing = prev.glyphs?.[unicode];
+        if (!existing) return prev;
+        const contours = existing.contours || [];
+        let nextContours = contours;
+        if (contours.length > 0) {
+          const bbox = getContoursBoundingBox(contours);
+          const dx = roundedLsb - Math.round(bbox.minX);
+          if (dx !== 0) {
+            nextContours = transformContours(contours, (p) => ({
+              x: Math.round(p.x + dx),
+              y: p.y,
+            }));
+          }
+        }
+        return {
+          ...prev,
+          glyphs: {
+            ...prev.glyphs,
+            [unicode]: {
+              ...existing,
+              lsb: roundedLsb,
+              contours: nextContours,
+              updatedAt: Date.now(),
+            },
+          },
+        };
+      });
+      onMetricsChanged?.();
+    },
+    [commitGlyphHistory, onMetricsChanged, setProject]
+  );
+
+  const applyGlyphAdvance = useCallback(
+    (unicode: number, nextAdv: number, recordHistory: boolean) => {
+      const clampedAdv = Math.max(50, Math.min(upm * 3, Math.round(nextAdv)));
+      if (recordHistory) commitGlyphHistory(unicode);
+      setProject((prev) => {
+        const existing = prev.glyphs?.[unicode];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          glyphs: {
+            ...prev.glyphs,
+            [unicode]: {
+              ...existing,
+              advanceWidth: clampedAdv,
+              updatedAt: Date.now(),
+            },
+          },
+        };
+      });
+      onMetricsChanged?.();
+    },
+    [commitGlyphHistory, onMetricsChanged, setProject, upm]
+  );
+
+  const applyGlyphVertAdvance = useCallback(
+    (unicode: number, nextVertAdv: number, recordHistory: boolean) => {
+      const clampedAdv = Math.max(100, Math.min(upm * 3, Math.round(nextVertAdv)));
+      if (recordHistory) commitGlyphHistory(unicode);
+      setProject((prev) => {
+        const existing = prev.glyphs?.[unicode];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          glyphs: {
+            ...prev.glyphs,
+            [unicode]: {
+              ...existing,
+              vertAdvanceHeight: clampedAdv,
+              updatedAt: Date.now(),
+            },
+          },
+        };
+      });
+      onMetricsChanged?.();
+    },
+    [commitGlyphHistory, onMetricsChanged, setProject, upm]
+  );
+
+  const applyPairKerning = useCallback(
+    (leftChar: string, rightChar: string, nextVal: number, recordHistory: boolean) => {
+      const rounded = Math.max(-Math.round(upm * 0.6), Math.min(Math.round(upm * 0.6), Math.round(nextVal)));
+      if (recordHistory) onCommitProjectHistory?.();
+      const pairKey = `${leftChar}${rightChar}`;
+      const leftU = leftChar.codePointAt(0);
+      const rightU = rightChar.codePointAt(0);
+      setProject((prev) => {
+        const nextKerning = { ...(prev.kerning || {}) };
+        if (rounded === 0) {
+          delete nextKerning[pairKey];
+        } else {
+          nextKerning[pairKey] = rounded;
+        }
+        let nextOtf = prev.openTypeFeatures;
+        if (nextOtf?.customKerningPairs && leftU !== undefined && rightU !== undefined) {
+          nextOtf = {
+            ...nextOtf,
+            customKerningPairs: nextOtf.customKerningPairs.map((p) =>
+              p.enabled && p.firstUnicode === leftU && p.secondUnicode === rightU
+                ? { ...p, amount: rounded }
+                : p
+            ),
+          };
+        }
+        return {
+          ...prev,
+          kerning: nextKerning,
+          ...(nextOtf !== prev.openTypeFeatures ? { openTypeFeatures: nextOtf } : {}),
+          updatedAt: Date.now(),
+        };
+      });
+    },
+    [onCommitProjectHistory, setProject, upm]
+  );
+
+  // Pointer drag handling for LSB / Advance / Kerning handles inside SVG strip
+  useEffect(() => {
+    if (!isOpen) return;
+    const handlePointerMove = (e: PointerEvent) => {
+      const sess = dragSessionRef.current;
+      if (!sess) return;
+      const dxFont = (e.clientX - sess.startClientX) / Math.max(0.02, scale);
+      const dyFont = (e.clientY - sess.startClientY) / Math.max(0.02, scale);
+      const shouldCommit = !sess.historyCommitted;
+      if (shouldCommit) {
+        sess.historyCommitted = true;
+      }
+      if (sess.kind === 'lsb') {
+        applyGlyphLsb(sess.unicode, sess.startValue + dxFont, shouldCommit);
+      } else if (sess.kind === 'advance') {
+        applyGlyphAdvance(sess.unicode, sess.startValue + dxFont, shouldCommit);
+      } else if (sess.kind === 'vertAdvance') {
+        applyGlyphVertAdvance(sess.unicode, sess.startValue + dyFont, shouldCommit);
+      } else if (sess.kind === 'kern' && sess.prevChar && sess.currChar) {
+        applyPairKerning(sess.prevChar, sess.currChar, sess.startValue + dxFont, shouldCommit);
+      }
+    };
+    const handlePointerUp = () => {
+      dragSessionRef.current = null;
+    };
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [applyGlyphAdvance, applyGlyphLsb, applyGlyphVertAdvance, applyPairKerning, isOpen, scale]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    if (!isOpen || !isTopModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
+      const activeTag = document.activeElement?.tagName.toLowerCase();
+      if (activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select') return;
+      if (!activeLayout) return;
+
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const dir = e.key === 'ArrowRight' ? 1 : -1;
+        if (e.ctrlKey || e.metaKey) {
+          if (selectedIndex > 0) {
+            e.preventDefault();
+            const prevChar = layouts[selectedIndex - 1].char;
+            const step = e.shiftKey ? 5 : 10;
+            applyPairKerning(prevChar, activeLayout.char, activeLayout.kernWithPrev + dir * step, true);
+          }
+          return;
+        }
+        if (e.altKey) {
+          e.preventDefault();
+          const step = e.shiftKey ? 10 : 1;
+          if (writingMode === 'vertical') {
+            applyGlyphVertAdvance(activeLayout.unicode, activeLayout.vertAdvance + dir * step, true);
+          } else {
+            applyGlyphAdvance(activeLayout.unicode, activeLayout.advanceWidth + dir * step, true);
+          }
+          return;
+        }
+        e.preventDefault();
+        setSelectedIndex((idx) => Math.max(0, Math.min(layouts.length - 1, idx + dir)));
+      } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.altKey) {
+        e.preventDefault();
+        const dir = e.key === 'ArrowUp' ? 1 : -1;
+        const step = e.shiftKey ? 10 : 1;
+        applyGlyphLsb(activeLayout.unicode, activeLayout.effectiveLsb + dir * step, true);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    activeLayout,
+    applyGlyphAdvance,
+    applyGlyphLsb,
+    applyGlyphVertAdvance,
+    applyPairKerning,
+    isOpen,
+    isTopModal,
+    layouts,
+    selectedIndex,
+    writingMode,
+  ]);
+
+  const handleLoadProjectSample = () => {
+    const chars = Object.values(project.glyphs || {})
+      .filter((g) => g && (g.contours?.length > 0 || (g.pixelData?.data?.some((d) => d === 1) ?? false)))
+      .sort((a, b) => a.unicode - b.unicode)
+      .slice(0, 14)
+      .map((g) => g.char || String.fromCodePoint(g.unicode))
+      .join('');
+    if (!chars) {
+      onShowToast?.('作字済みのグリフがまだありません', 'info');
+      return;
+    }
+    setSampleText(chars);
+    setSelectedIndex(0);
   };
 
   if (!isOpen) return null;
 
+  const stripTotalWidthFont =
+    writingMode === 'horizontal'
+      ? Math.max(
+          upm * 1.5,
+          (layouts[layouts.length - 1]?.xStart ?? 0) +
+            (layouts[layouts.length - 1]?.advanceWidth ?? upm) +
+            140
+        )
+      : upm + 240;
+
+  const stripTotalHeightFont =
+    writingMode === 'horizontal'
+      ? Math.max(upm, canvasMetrics.descenderY - Math.min(0, canvasMetrics.ascenderY)) + 160
+      : Math.max(
+          upm * 1.5,
+          (layouts[layouts.length - 1]?.yStart ?? 0) +
+            (layouts[layouts.length - 1]?.vertAdvance ?? upm) +
+            120
+        );
+
+  const svgWidthPx = Math.max(520, Math.round(stripTotalWidthFont * scale));
+  const svgHeightPx = Math.max(160, Math.round(stripTotalHeightFont * scale));
+  const topOriginOffset = Math.max(40, -Math.min(0, canvasMetrics.ascenderY) + 40);
+
   return (
     <ModalShell
       title="ライブメトリクス・カーニング調整"
-      subtitle="組版プレビューと全文字のサイドベアリング・送り幅をリアルタイム微調整"
+      subtitle="実ベクター輪郭の組版プレビューとドラッグによるサイドベアリング・送り幅・ペア調整"
+      icon={<ArrowLeftRight className="w-4 h-4 sm:w-5 sm:h-5" />}
       theme={theme}
       themeClasses={themeClasses}
-      maxWidth="5xl"
+      maxWidth="7xl"
+      isFullscreen={isFullscreen}
+      onToggleFullscreen={() => setIsFullscreen((v) => !v)}
       onClose={onClose}
+      footer={
+        <ModalFooter
+          primaryLabel="閉じる"
+          onPrimary={onClose}
+          theme={theme}
+          themeClasses={themeClasses}
+          leftInfo={
+            <div className={`hidden md:flex items-center gap-2 text-[11px] font-mono ${themeClasses.textMuted}`}>
+              <Keyboard className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                ←/→ 文字選択 · Alt+←/→ 送り幅(±1) · Shift+Alt(±10) · Ctrl+←/→ ペアカーニング
+              </span>
+            </div>
+          }
+        />
+      }
     >
-      <div className="space-y-6 p-4">
-        {/* Sample Typesetting Strip */}
-        <div className={`p-6 rounded-2xl border ${themeClasses.cardBg} ${themeClasses.border} space-y-3`}>
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold opacity-70">リアルタイム組版ストリップ</span>
+      <div className="space-y-4">
+        {/* Top Controls Bar */}
+        <div
+          className={`p-3 rounded-xl border ${themeClasses.cardBg} ${themeClasses.border} flex flex-wrap items-center justify-between gap-3`}
+        >
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
             <input
               type="text"
               value={sampleText}
               onChange={(e) => setSampleText(e.target.value)}
-              className={`px-3 py-1.5 rounded-lg border text-sm ${themeClasses.cardBg} ${themeClasses.border} w-72`}
-              placeholder="サンプル文字列を入力..."
+              className={`px-3 py-1.5 rounded-lg border text-sm font-sans min-w-[220px] flex-1 max-w-md ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+              placeholder="組版テスト文字列を入力..."
             />
+            <div className="flex flex-wrap items-center gap-1">
+              {SAMPLE_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    setSampleText(preset.text);
+                    setSelectedIndex(0);
+                  }}
+                  className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${themeClasses.border} ${themeClasses.cardBg} ${themeClasses.textMuted} hover:border-emerald-500`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={handleLoadProjectSample}
+                className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${themeClasses.accentBorder} ${themeClasses.accentBadge}`}
+                title="プロジェクト内の作字済み文字を読み込む"
+              >
+                作字済から読込
+              </button>
+            </div>
           </div>
-          <div className="p-4 bg-white dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto min-h-[90px] flex items-center">
-            <div className="text-3xl tracking-normal font-sans text-slate-900 dark:text-slate-100 whitespace-nowrap">
-              {sampleText}
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Writing Mode Toggle */}
+            <div className={`inline-flex rounded-lg border overflow-hidden ${themeClasses.border}`}>
+              <button
+                type="button"
+                onClick={() => setWritingMode('horizontal')}
+                className={`px-2.5 py-1.5 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                  writingMode === 'horizontal'
+                    ? themeClasses.accentBtn
+                    : `${themeClasses.cardBg} ${themeClasses.textMuted}`
+                }`}
+              >
+                <AlignHorizontalSpaceAround className="w-3.5 h-3.5" />
+                <span>横組み</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setWritingMode('vertical')}
+                className={`px-2.5 py-1.5 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                  writingMode === 'vertical'
+                    ? themeClasses.accentBtn
+                    : `${themeClasses.cardBg} ${themeClasses.textMuted}`
+                }`}
+              >
+                <AlignVerticalSpaceAround className="w-3.5 h-3.5" />
+                <span>縦組み</span>
+              </button>
+            </div>
+
+            {/* Guides Toggle */}
+            <button
+              type="button"
+              onClick={() => setShowGuides((v) => !v)}
+              className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1 cursor-pointer ${
+                showGuides
+                  ? `${themeClasses.accentBadge} ${themeClasses.accentBorder}`
+                  : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted}`
+              }`}
+            >
+              {showGuides ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+              <span>指標線</span>
+            </button>
+
+            {/* Scale slider */}
+            <div className="flex items-center gap-1.5 px-2">
+              <ZoomIn className={`w-3.5 h-3.5 ${themeClasses.textMuted}`} />
+              <input
+                type="range"
+                min={56}
+                max={160}
+                step={4}
+                value={displayPx}
+                onChange={(e) => setDisplayPx(Number(e.target.value))}
+                className="w-20 accent-emerald-500 cursor-pointer"
+                aria-label="表示サイズ"
+              />
+              <span className="text-[11px] font-mono tabular-nums w-9 text-right">{displayPx}px</span>
             </div>
           </div>
         </div>
 
-        {/* Glyph Metrics Adjuster */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className={`p-4 rounded-xl border ${themeClasses.cardBg} ${themeClasses.border} space-y-3 md:col-span-1`}>
-            <h3 className="text-sm font-bold">グリフ選択 ({glyphList.length}文字)</h3>
-            <div className="max-h-64 overflow-y-auto space-y-1 pr-1">
-              {glyphList.map((g) => (
-                <button
-                  key={g.unicode}
-                  onClick={() => setSelectedUnicode(g.unicode)}
-                  className={`w-full px-3 py-2 text-left rounded-lg text-xs font-mono flex items-center justify-between transition-colors ${
-                    selectedUnicode === g.unicode
-                      ? `${themeClasses.accentBorder} ${themeClasses.accentBadge} font-bold`
-                      : `${themeClasses.cardBg} hover:bg-slate-100 dark:hover:bg-slate-800`
-                  }`}
-                >
-                  <span>{g.char || String.fromCodePoint(g.unicode)}</span>
-                  <span className="opacity-60">U+{g.unicode.toString(16).toUpperCase().padStart(4, '0')}</span>
-                </button>
-              ))}
-            </div>
+        {/* Live Vector Typesetting Strip */}
+        <div
+          className={`rounded-2xl border overflow-hidden ${themeClasses.border} ${
+            isLight ? 'bg-white' : 'bg-stone-950'
+          }`}
+        >
+          <div className="px-3 py-1.5 border-b border-stone-200/70 dark:border-stone-800 flex items-center justify-between text-[11px] font-mono">
+            <span className={themeClasses.textMuted}>
+              文字をクリックして選択 · 境界線を左右ドラッグして LSB / 送り幅 / カーニングを直接調整
+            </span>
+            {activeLayout && (
+              <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                選択中: 「{activeLayout.char}」 U+
+                {activeLayout.unicode.toString(16).toUpperCase().padStart(4, '0')} · LSB {activeLayout.effectiveLsb} · Adv{' '}
+                {writingMode === 'vertical' ? activeLayout.vertAdvance : activeLayout.advanceWidth} · RSB{' '}
+                {activeLayout.rsb}
+                {activeLayout.index > 0 ? ` · Kern ${activeLayout.kernWithPrev}` : ''}
+              </span>
+            )}
           </div>
 
-          <div className={`p-4 rounded-xl border ${themeClasses.cardBg} ${themeClasses.border} space-y-4 md:col-span-2`}>
-            <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-slate-800">
-              <div>
-                <h3 className="text-base font-bold">
-                  {activeGlyph?.char || '—'} (U+{selectedUnicode.toString(16).toUpperCase().padStart(4, '0')})
-                </h3>
-                <p className="text-xs opacity-60">UPM: {upm}</p>
-              </div>
+          <div
+            className="overflow-auto p-3"
+            style={{ maxHeight: writingMode === 'vertical' ? '380px' : '270px' }}
+          >
+            <svg
+              ref={svgRef}
+              width={svgWidthPx}
+              height={svgHeightPx}
+              viewBox={`0 0 ${stripTotalWidthFont} ${stripTotalHeightFont}`}
+              className="block select-none"
+            >
+              {/* Horizontal Metrics Reference Lines */}
+              {showGuides && writingMode === 'horizontal' && (
+                <g transform={`translate(0, ${topOriginOffset})`}>
+                  <line
+                    x1={0}
+                    y1={canvasMetrics.ascenderY}
+                    x2={stripTotalWidthFont}
+                    y2={canvasMetrics.ascenderY}
+                    stroke={isLight ? '#cbd5e1' : '#334155'}
+                    strokeDasharray="6 4"
+                    strokeWidth={1 / scale}
+                  />
+                  <line
+                    x1={0}
+                    y1={canvasMetrics.capHeightY}
+                    x2={stripTotalWidthFont}
+                    y2={canvasMetrics.capHeightY}
+                    stroke={isLight ? '#e2e8f0' : '#1e293b'}
+                    strokeDasharray="4 4"
+                    strokeWidth={1 / scale}
+                  />
+                  <line
+                    x1={0}
+                    y1={canvasMetrics.xHeightY}
+                    x2={stripTotalWidthFont}
+                    y2={canvasMetrics.xHeightY}
+                    stroke={isLight ? '#e2e8f0' : '#1e293b'}
+                    strokeDasharray="2 3"
+                    strokeWidth={1 / scale}
+                  />
+                  <line
+                    x1={0}
+                    y1={canvasMetrics.baselineY}
+                    x2={stripTotalWidthFont}
+                    y2={canvasMetrics.baselineY}
+                    stroke={isLight ? '#f87171' : '#ef4444'}
+                    strokeOpacity={0.7}
+                    strokeWidth={1.25 / scale}
+                  />
+                  <line
+                    x1={0}
+                    y1={canvasMetrics.descenderY}
+                    x2={stripTotalWidthFont}
+                    y2={canvasMetrics.descenderY}
+                    stroke={isLight ? '#cbd5e1' : '#334155'}
+                    strokeDasharray="6 4"
+                    strokeWidth={1 / scale}
+                  />
+                </g>
+              )}
+
+              {/* Glyphs */}
+              {layouts.map((item) => {
+                const isSelected = item.index === selectedIndex;
+                const gx = item.xStart;
+                const gy = writingMode === 'horizontal' ? topOriginOffset : item.yStart;
+
+                return (
+                  <g
+                    key={`${item.index}-${item.unicode}`}
+                    transform={`translate(${gx}, ${gy})`}
+                    onClick={() => setSelectedIndex(item.index)}
+                    className="cursor-pointer"
+                  >
+                    {/* Active Glyph Highlight Box */}
+                    <rect
+                      x={0}
+                      y={0}
+                      width={writingMode === 'horizontal' ? item.advanceWidth : upm}
+                      height={writingMode === 'horizontal' ? upm : item.vertAdvance}
+                      fill={
+                        isSelected
+                          ? isLight
+                            ? 'rgba(16, 185, 129, 0.06)'
+                            : 'rgba(16, 185, 129, 0.09)'
+                          : 'transparent'
+                      }
+                      stroke={
+                        isSelected
+                          ? '#10b981'
+                          : showGuides
+                            ? isLight
+                              ? 'rgba(148, 163, 184, 0.25)'
+                              : 'rgba(100, 116, 139, 0.25)'
+                            : 'transparent'
+                      }
+                      strokeWidth={(isSelected ? 1.5 : 0.75) / scale}
+                    />
+
+                    {/* Glyph Outline or Placeholder */}
+                    {item.hasVector ? (
+                      <path
+                        d={item.svgPath}
+                        fill={
+                          isSelected
+                            ? isLight
+                              ? '#0f172a'
+                              : '#f8fafc'
+                            : isLight
+                              ? '#334155'
+                              : '#cbd5e1'
+                        }
+                        fillRule="nonzero"
+                      />
+                    ) : (
+                      <g opacity={0.45}>
+                        <rect
+                          x={Math.round((writingMode === 'horizontal' ? item.advanceWidth : upm) * 0.15)}
+                          y={Math.round(upm * 0.15)}
+                          width={Math.round((writingMode === 'horizontal' ? item.advanceWidth : upm) * 0.7)}
+                          height={Math.round(upm * 0.7)}
+                          fill="none"
+                          stroke={isLight ? '#94a3b8' : '#475569'}
+                          strokeDasharray={`${6 / scale} ${4 / scale}`}
+                          strokeWidth={1 / scale}
+                        />
+                        <text
+                          x={(writingMode === 'horizontal' ? item.advanceWidth : upm) / 2}
+                          y={upm * 0.56}
+                          textAnchor="middle"
+                          fontSize={upm * 0.42}
+                          fill={isLight ? '#94a3b8' : '#64748b'}
+                        >
+                          {item.char}
+                        </text>
+                      </g>
+                    )}
+
+                    {/* Interactive Drag Handles for Active Glyph */}
+                    {isSelected && writingMode === 'horizontal' && (
+                      <g>
+                        {/* LSB Line & Drag Handle (only meaningful when glyph exists in project) */}
+                        {item.glyph && (
+                          <g
+                            className="cursor-ew-resize"
+                            onPointerDown={(e) => {
+                              e.stopPropagation();
+                              dragSessionRef.current = {
+                                kind: 'lsb',
+                                unicode: item.unicode,
+                                startClientX: e.clientX,
+                                startClientY: e.clientY,
+                                startValue: item.effectiveLsb,
+                                historyCommitted: false,
+                              };
+                            }}
+                          >
+                            <line
+                              x1={item.effectiveLsb}
+                              y1={-24}
+                              x2={item.effectiveLsb}
+                              y2={upm + 24}
+                              stroke="#0ea5e9"
+                              strokeDasharray={`${4 / scale} ${3 / scale}`}
+                              strokeWidth={1.5 / scale}
+                            />
+                            <rect
+                              x={item.effectiveLsb - 14 / scale}
+                              y={-28}
+                              width={28 / scale}
+                              height={18 / scale}
+                              rx={3 / scale}
+                              fill="#0ea5e9"
+                            />
+                            <text
+                              x={item.effectiveLsb}
+                              y={-28 + 12.5 / scale}
+                              textAnchor="middle"
+                              fontSize={10 / scale}
+                              fontWeight="bold"
+                              fill="#ffffff"
+                            >
+                              L
+                            </text>
+                          </g>
+                        )}
+
+                        {/* Advance Width Drag Handle */}
+                        {item.glyph && (
+                          <g
+                            className="cursor-ew-resize"
+                            onPointerDown={(e) => {
+                              e.stopPropagation();
+                              dragSessionRef.current = {
+                                kind: 'advance',
+                                unicode: item.unicode,
+                                startClientX: e.clientX,
+                                startClientY: e.clientY,
+                                startValue: item.advanceWidth,
+                                historyCommitted: false,
+                              };
+                            }}
+                          >
+                            <line
+                              x1={item.advanceWidth}
+                              y1={-24}
+                              x2={item.advanceWidth}
+                              y2={upm + 24}
+                              stroke="#10b981"
+                              strokeWidth={2 / scale}
+                            />
+                            <rect
+                              x={item.advanceWidth - 14 / scale}
+                              y={upm + 8}
+                              width={28 / scale}
+                              height={18 / scale}
+                              rx={3 / scale}
+                              fill="#10b981"
+                            />
+                            <text
+                              x={item.advanceWidth}
+                              y={upm + 8 + 12.5 / scale}
+                              textAnchor="middle"
+                              fontSize={10 / scale}
+                              fontWeight="bold"
+                              fill="#ffffff"
+                            >
+                              W
+                            </text>
+                          </g>
+                        )}
+
+                        {/* Pair Kerning Handle on Left Boundary with Previous Char */}
+                        {item.index > 0 && (
+                          <g
+                            className="cursor-ew-resize"
+                            onPointerDown={(e) => {
+                              e.stopPropagation();
+                              dragSessionRef.current = {
+                                kind: 'kern',
+                                unicode: item.unicode,
+                                prevChar: layouts[item.index - 1].char,
+                                currChar: item.char,
+                                startClientX: e.clientX,
+                                startClientY: e.clientY,
+                                startValue: item.kernWithPrev,
+                                historyCommitted: false,
+                              };
+                            }}
+                          >
+                            <circle
+                              cx={0}
+                              cy={upm * 0.5}
+                              r={9 / scale}
+                              fill="#f59e0b"
+                              stroke="#ffffff"
+                              strokeWidth={1.5 / scale}
+                            />
+                            <text
+                              x={0}
+                              y={upm * 0.5 + 3.5 / scale}
+                              textAnchor="middle"
+                              fontSize={9 / scale}
+                              fontWeight="bold"
+                              fill="#ffffff"
+                            >
+                              K
+                            </text>
+                          </g>
+                        )}
+                      </g>
+                    )}
+
+                    {/* Vertical Advance Drag Handle */}
+                    {isSelected && writingMode === 'vertical' && item.glyph && (
+                      <g
+                        className="cursor-ns-resize"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          dragSessionRef.current = {
+                            kind: 'vertAdvance',
+                            unicode: item.unicode,
+                            startClientX: e.clientX,
+                            startClientY: e.clientY,
+                            startValue: item.vertAdvance,
+                            historyCommitted: false,
+                          };
+                        }}
+                      >
+                        <line
+                          x1={0}
+                          y1={item.vertAdvance}
+                          x2={upm}
+                          y2={item.vertAdvance}
+                          stroke="#10b981"
+                          strokeWidth={2 / scale}
+                        />
+                        <rect
+                          x={upm + 6}
+                          y={item.vertAdvance - 9 / scale}
+                          width={34 / scale}
+                          height={18 / scale}
+                          rx={3 / scale}
+                          fill="#10b981"
+                        />
+                        <text
+                          x={upm + 6 + 17 / scale}
+                          y={item.vertAdvance + 3.5 / scale}
+                          textAnchor="middle"
+                          fontSize={10 / scale}
+                          fontWeight="bold"
+                          fill="#ffffff"
+                        >
+                          VH
+                        </text>
+                      </g>
+                    )}
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+        </div>
+
+        {/* Bottom Editable Numerical Metrics Table */}
+        <div className={`rounded-xl border overflow-hidden ${themeClasses.cardBg} ${themeClasses.border}`}>
+          <div className="px-3 py-2 border-b border-stone-200/70 dark:border-stone-800 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs font-bold">
+              <MoveHorizontal className="w-4 h-4 text-emerald-500" />
+              <span>数値メトリクステーブル（{layouts.length} 文字）</span>
             </div>
+            <span className={`text-[11px] font-mono ${themeClasses.textMuted}`}>
+              L=LSB / W=送り幅 / K=ペアカーニング / VH=縦送り
+            </span>
+          </div>
 
-            {activeGlyph ? (
-              <div className="space-y-4">
-                <div className="space-y-1.5">
-                  <div className="flex justify-between text-xs font-medium">
-                    <span>左サイドベアリング (LSB):</span>
-                    <span className="font-mono">{activeGlyph.lsb} px</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={-100}
-                    max={300}
-                    value={activeGlyph.lsb}
-                    onChange={(e) => handleUpdateLsb(Number(e.target.value))}
-                    className="w-full accent-emerald-500 cursor-pointer"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex justify-between text-xs font-medium">
-                    <span>送り幅 (Advance Width):</span>
-                    <span className="font-mono">{activeGlyph.advanceWidth} px</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={100}
-                    max={upm * 1.5}
-                    value={activeGlyph.advanceWidth}
-                    onChange={(e) => handleUpdateAdv(Number(e.target.value))}
-                    className="w-full accent-emerald-500 cursor-pointer"
-                  />
-                </div>
-              </div>
-            ) : (
-              <p className="text-xs opacity-60 py-8 text-center">グリフが選択されていません</p>
-            )}
+          <div className="overflow-x-auto max-h-60">
+            <table className="w-full text-xs font-mono tabular-nums border-collapse">
+              <thead>
+                <tr className={`border-b ${themeClasses.border} ${themeClasses.textMuted} text-left`}>
+                  <th className="py-2 px-3">#</th>
+                  <th className="py-2 px-3">文字</th>
+                  <th className="py-2 px-3">コード</th>
+                  <th className="py-2 px-3">LSB</th>
+                  <th className="py-2 px-3">
+                    {writingMode === 'vertical' ? '縦送り (VH)' : '送り幅 (Adv)'}
+                  </th>
+                  <th className="py-2 px-3">RSB</th>
+                  <th className="py-2 px-3">ペアカーニング (前字と)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {layouts.map((item) => {
+                  const isRowActive = item.index === selectedIndex;
+                  const missingGlyph = !item.glyph;
+                  return (
+                    <tr
+                      key={`row-${item.index}-${item.unicode}`}
+                      onClick={() => setSelectedIndex(item.index)}
+                      className={`border-b last:border-b-0 ${themeClasses.border} cursor-pointer transition-colors ${
+                        isRowActive
+                          ? isLight
+                            ? 'bg-emerald-50/70'
+                            : 'bg-emerald-950/35'
+                          : 'hover:bg-stone-500/5'
+                      }`}
+                    >
+                      <td className={`py-1.5 px-3 ${themeClasses.textMuted}`}>{item.index + 1}</td>
+                      <td className="py-1.5 px-3 font-sans font-bold text-sm">
+                        {item.char}
+                        {!item.hasVector && (
+                          <span className="ml-1.5 text-[10px] font-mono text-amber-500">未作字</span>
+                        )}
+                      </td>
+                      <td className={`py-1.5 px-3 ${themeClasses.textMuted}`}>
+                        U+{item.unicode.toString(16).toUpperCase().padStart(4, '0')}
+                      </td>
+                      <td className="py-1.5 px-3" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="number"
+                          disabled={missingGlyph}
+                          value={item.effectiveLsb}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            if (Number.isFinite(val)) applyGlyphLsb(item.unicode, val, true);
+                          }}
+                          className={`w-20 px-2 py-1 rounded border text-xs ${themeClasses.cardBg} ${themeClasses.border} disabled:opacity-40`}
+                        />
+                      </td>
+                      <td className="py-1.5 px-3" onClick={(e) => e.stopPropagation()}>
+                        {writingMode === 'vertical' ? (
+                          <input
+                            type="number"
+                            disabled={missingGlyph}
+                            value={item.vertAdvance}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              if (Number.isFinite(val)) applyGlyphVertAdvance(item.unicode, val, true);
+                            }}
+                            className={`w-20 px-2 py-1 rounded border text-xs ${themeClasses.cardBg} ${themeClasses.border} disabled:opacity-40`}
+                          />
+                        ) : (
+                          <input
+                            type="number"
+                            disabled={missingGlyph}
+                            value={item.advanceWidth}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              if (Number.isFinite(val)) applyGlyphAdvance(item.unicode, val, true);
+                            }}
+                            className={`w-20 px-2 py-1 rounded border text-xs ${themeClasses.cardBg} ${themeClasses.border} disabled:opacity-40`}
+                          />
+                        )}
+                      </td>
+                      <td className="py-1.5 px-3" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="number"
+                          disabled={missingGlyph}
+                          value={item.rsb}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            if (!Number.isFinite(val)) return;
+                            const nextAdv = item.effectiveLsb + item.bbox.width + val;
+                            applyGlyphAdvance(item.unicode, nextAdv, true);
+                          }}
+                          className={`w-20 px-2 py-1 rounded border text-xs ${themeClasses.cardBg} ${themeClasses.border} disabled:opacity-40`}
+                        />
+                      </td>
+                      <td className="py-1.5 px-3" onClick={(e) => e.stopPropagation()}>
+                        {item.index === 0 ? (
+                          <span className={themeClasses.textMuted}>—</span>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <span className={`text-[11px] ${themeClasses.textMuted}`}>
+                              {layouts[item.index - 1].char}+{item.char}
+                            </span>
+                            <input
+                              type="number"
+                              value={item.kernWithPrev}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                if (Number.isFinite(val)) {
+                                  applyPairKerning(
+                                    layouts[item.index - 1].char,
+                                    item.char,
+                                    val,
+                                    true
+                                  );
+                                }
+                              }}
+                              className={`w-20 px-2 py-1 rounded border text-xs ${themeClasses.cardBg} ${themeClasses.border}`}
+                            />
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
-
-      <ModalFooter
-        primaryLabel="閉じる"
-        onPrimary={onClose}
-        themeClasses={themeClasses}
-      />
     </ModalShell>
   );
 };

@@ -36,6 +36,16 @@ export interface GlyphAnchor {
   role?: GlyphAnchorRole;
 }
 
+export interface DraftLayer {
+  id: string;
+  name: string;
+  visible: boolean;
+  locked: boolean;
+  opacity: number;
+  color?: string;
+  contours: PathContour[];
+}
+
 export interface GlyphData {
   unicode: number;
   char: string;
@@ -50,15 +60,7 @@ export interface GlyphData {
   vertTopSideBearing?: number;
   vertOriginY?: number;
   anchors?: GlyphAnchor[];
-  draftLayers?: {
-    id: string;
-    name: string;
-    visible: boolean;
-    locked: boolean;
-    opacity: number;
-    color?: string;
-    contours: PathContour[];
-  }[];
+  draftLayers?: DraftLayer[];
   modified?: boolean;
   notes?: string;
   locked?: boolean;

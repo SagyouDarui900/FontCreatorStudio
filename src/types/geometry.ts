@@ -26,4 +26,8 @@ export interface PathContour {
   id: string;
   nodes: BezierNode[];
   closed: boolean;
+  spiroMeta?: {
+    enabled: boolean;
+    points: Array<{ x: number; y: number; [key: string]: any }>;
+  };
 }

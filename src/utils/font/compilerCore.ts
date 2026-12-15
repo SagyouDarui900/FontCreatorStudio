@@ -25,6 +25,7 @@ import {
   buildVorgTableBytes,
   type GposClassKernRule,
   type GposKernPair,
+  type GposMarkAttachmentPair,
   type GposSinglePosEntry,
   type GposVpalEntry,
   type VmtxEntry,
@@ -35,9 +36,20 @@ import {
   spliceCmapWithFormat14,
   type CmapFormat14Mapping,
 } from './cmapTable';
-import { injectCaltLookupIntoGsub, type CompiledCaltRule } from './gsubTable';
+import {
+  injectCaltLookupIntoGsub,
+  injectCustomGsubFeatures,
+  type CompiledCaltRule,
+  type CustomGsubFeatureSpec,
+} from './gsubTable';
+import {
+  parseAndValidateFea,
+  transformGlyphAnchorToFontSpace,
+  type FeaGlyphRef,
+  type ParsedFeaResult,
+} from './feaParser';
 import { convertOtfBufferToTtf } from './ttfWriter';
-import type { PaltGlyphMetric, VpalGlyphMetric } from '../../types';
+import type { GlyphAnchorRole, PaltGlyphMetric, VpalGlyphMetric } from '../../types';
 import {
   formatFontCompileError,
   CompileFontOptions,
@@ -260,6 +272,10 @@ export function compileFont(
   // is applied: stored palt/vpal lists are scaled with each glyph's
   // own safeScale after this loop (see below).
   const originalBboxByUnicode = new Map<number, { minY: number; maxY: number }>();
+  const transformedAnchorsByUnicode = new Map<
+    number,
+    Array<{ name: string; role: GlyphAnchorRole; x: number; y: number }>
+  >();
   const totalGlyphEntries = Math.max(1, glyphEntries.length);
   const progressStep = Math.max(1, Math.floor(totalGlyphEntries / 25));
 
@@ -305,8 +321,15 @@ export function compileFont(
       glyphContours.filter((c) => Boolean(c && c.nodes && c.nodes.length >= 2))
     );
 
+    let origBboxForAnchor:
+      | { width: number; height: number; centerX: number; minX: number; minY: number; maxX: number; maxY: number }
+      | undefined;
+    let scaledCenterXForAnchor: number | undefined;
+    let safeScaleForAnchor = exportScaleFactor;
+
     if (glyphContours.length > 0) {
       const origBbox = getContoursBoundingBox(glyphContours);
+      origBboxForAnchor = origBbox;
       originalBboxByUnicode.set(g.unicode, origBbox);
       if (origBbox.width > 0 && origBbox.height > 0) {
         // 1. Scale around optical center (anchorX, anchorY) so Japanese glyphs expand smoothly
@@ -321,6 +344,7 @@ export function compileFont(
           // same per-glyph scale.
           const anchorY = Math.round(upm * 0.45);
           const safeScale = computeGlyphSafeScale(origBbox, upm, exportScaleFactor);
+          safeScaleForAnchor = safeScale;
 
           glyphContours = transformContours(glyphContours, (p) => ({
             x: Math.round(anchorX + (p.x - anchorX) * safeScale),
@@ -331,6 +355,7 @@ export function compileFont(
         // 2. Optical centering (balance LSB and RSB) for symmetric glyphs only
         if (shouldBalance && !isAsymmetricOrPunctuationGlyph(g.unicode, g.char)) {
           const scaledBbox = getContoursBoundingBox(glyphContours);
+          scaledCenterXForAnchor = scaledBbox.centerX;
           if (scaledBbox.width > 0) {
             const targetCenter = advWidth / 2;
             const dx = Math.round(targetCenter - scaledBbox.centerX);
@@ -356,6 +381,36 @@ export function compileFont(
       // 4. Standard TrueType Clockwise Winding normalization (pure vector math, 0 precision loss)
       if (options?.normalizeWinding !== false) {
         glyphContours = normalizeGlyphContoursWinding(glyphContours);
+      }
+    }
+
+    if (Array.isArray(g.anchors) && g.anchors.length > 0) {
+      const charForAnchor = g.char || safeFromCodePoint(g.unicode) || '';
+      const mapped = g.anchors
+        .filter((a) => a && a.name && Number.isFinite(a.x) && Number.isFinite(a.y))
+        .map((a) => {
+          const pt = transformGlyphAnchorToFontSpace(
+            a,
+            g.unicode,
+            charForAnchor,
+            origBboxForAnchor,
+            scaledCenterXForAnchor,
+            advWidth,
+            upm,
+            baselineY,
+            exportScaleFactor,
+            shouldBalance,
+            safeScaleForAnchor
+          );
+          return {
+            name: a.name.trim(),
+            role: (a.role || 'base') as GlyphAnchorRole,
+            x: pt.x,
+            y: pt.y,
+          };
+        });
+      if (mapped.length > 0) {
+        transformedAnchorsByUnicode.set(g.unicode, mapped);
       }
     }
 
@@ -2112,13 +2167,203 @@ export function compileFont(
     }
   }
 
-  if (gposEntries.length > 0 || gposKernPairs.length > 0 || gposClassKernRules.length > 0 || vpalEntries.length > 0) {
+  // Parse optional custom .fea code from OpenType features config
+  let parsedFea: ParsedFeaResult | null = null;
+  const rawFeaSource = openTypeFeaturesEnabled ? featureConfig?.customFeaSource : undefined;
+  if (typeof rawFeaSource === 'string' && rawFeaSource.trim().length > 0) {
+    parsedFea = parseAndValidateFea(rawFeaSource, project);
+    const errCount = parsedFea.diagnostics.filter((d) => d.severity === 'error').length;
+    if (errCount > 0) {
+      compileWarnings.push(
+        `カスタム .fea ルールに ${errCount} 件の構文エラーがあるため、有効なルールのみ反映しました。`
+      );
+    }
+  }
+
+  const resolveFeaGlyphIndex = (ref: FeaGlyphRef): number | undefined => {
+    if (ref.internalGlyphId) {
+      return internalGlyphIndexById.get(ref.internalGlyphId);
+    }
+    if (typeof ref.unicode === 'number') {
+      return glyphIndexByUnicode.get(ref.unicode);
+    }
+    return undefined;
+  };
+
+  // Compile MarkToBase (`mark`, Type 4) and MarkToMark (`mkmk`, Type 6) from glyph anchors
+  const gposMarkPairs: GposMarkAttachmentPair[] = [];
+  const gposMkmkPairs: GposMarkAttachmentPair[] = [];
+  if (openTypeFeaturesEnabled && transformedAnchorsByUnicode.size > 0) {
+    const baseAnchorsByClass = new Map<
+      string,
+      Array<{ glyphIndex: number; x: number; y: number }>
+    >();
+    const mark2AnchorsByClass = new Map<
+      string,
+      Array<{ glyphIndex: number; x: number; y: number }>
+    >();
+    const mark1AnchorsByClass = new Map<
+      string,
+      Array<{ glyphIndex: number; x: number; y: number }>
+    >();
+
+    for (const [unicode, anchors] of transformedAnchorsByUnicode.entries()) {
+      const gid = glyphIndexByUnicode.get(unicode);
+      if (typeof gid !== 'number' || gid <= 0) continue;
+      const hasMarkRole = anchors.some((a) => a.role !== 'base');
+      for (const a of anchors) {
+        if (a.role === 'base') {
+          if (hasMarkRole) {
+            // A mark glyph that also exposes a 'base' attachment anchor acts as Mark2 in mkmk
+            const list = mark2AnchorsByClass.get(a.name) ?? [];
+            list.push({ glyphIndex: gid, x: a.x, y: a.y });
+            mark2AnchorsByClass.set(a.name, list);
+          } else {
+            const list = baseAnchorsByClass.get(a.name) ?? [];
+            list.push({ glyphIndex: gid, x: a.x, y: a.y });
+            baseAnchorsByClass.set(a.name, list);
+          }
+        } else {
+          const list = mark1AnchorsByClass.get(a.name) ?? [];
+          list.push({ glyphIndex: gid, x: a.x, y: a.y });
+          mark1AnchorsByClass.set(a.name, list);
+        }
+      }
+    }
+
+    for (const [cls, marks] of mark1AnchorsByClass.entries()) {
+      const bases = baseAnchorsByClass.get(cls);
+      if (bases && bases.length > 0) {
+        for (const b of bases) {
+          for (const m of marks) {
+            gposMarkPairs.push({
+              baseOrPrevMarkGlyph: b.glyphIndex,
+              markGlyph: m.glyphIndex,
+              baseAnchor: { x: b.x, y: b.y },
+              markAnchor: { x: m.x, y: m.y },
+              anchorClass: cls,
+            });
+          }
+        }
+      }
+      const mark2s = mark2AnchorsByClass.get(cls);
+      if (mark2s && mark2s.length > 0) {
+        for (const m2 of mark2s) {
+          for (const m1 of marks) {
+            if (m2.glyphIndex === m1.glyphIndex) continue;
+            gposMkmkPairs.push({
+              baseOrPrevMarkGlyph: m2.glyphIndex,
+              markGlyph: m1.glyphIndex,
+              baseAnchor: { x: m2.x, y: m2.y },
+              markAnchor: { x: m1.x, y: m1.y },
+              anchorClass: cls,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // Merge .fea positioning & mark rules (deduped against GUI rules)
+  const customGposSingleByTag = new Map<string, GposSinglePosEntry[]>();
+  const customGposPairByTag = new Map<string, GposKernPair[]>();
+  if (parsedFea) {
+    for (const mr of parsedFea.markRules) {
+      const bGid = resolveFeaGlyphIndex(mr.baseOrPrevMark);
+      const mGid = resolveFeaGlyphIndex(mr.mark);
+      if (typeof bGid !== 'number' || typeof mGid !== 'number' || bGid <= 0 || mGid <= 0) continue;
+      const targetList = mr.featureTag === 'mkmk' ? gposMkmkPairs : gposMarkPairs;
+      if (
+        !targetList.some(
+          (p) =>
+            p.baseOrPrevMarkGlyph === bGid &&
+            p.markGlyph === mGid &&
+            p.anchorClass === mr.anchorClass
+        )
+      ) {
+        targetList.push({
+          baseOrPrevMarkGlyph: bGid,
+          markGlyph: mGid,
+          baseAnchor: mr.baseAnchor,
+          markAnchor: mr.markAnchor,
+          anchorClass: mr.anchorClass,
+        });
+      }
+    }
+
+    const existingKernKeys = new Set(gposKernPairs.map((p) => `${p.leftGlyph}:${p.rightGlyph}`));
+    for (const pr of parsedFea.pairPos) {
+      if (pr.xAdvance === 0) continue;
+      for (const lRef of pr.left) {
+        const lGid = resolveFeaGlyphIndex(lRef);
+        if (typeof lGid !== 'number' || lGid <= 0) continue;
+        for (const rRef of pr.right) {
+          const rGid = resolveFeaGlyphIndex(rRef);
+          if (typeof rGid !== 'number' || rGid <= 0) continue;
+          if (pr.featureTag === 'kern') {
+            const k = `${lGid}:${rGid}`;
+            if (!existingKernKeys.has(k)) {
+              existingKernKeys.add(k);
+              gposKernPairs.push({ leftGlyph: lGid, rightGlyph: rGid, value: pr.xAdvance });
+            }
+          } else {
+            const arr = customGposPairByTag.get(pr.featureTag) ?? [];
+            arr.push({ leftGlyph: lGid, rightGlyph: rGid, value: pr.xAdvance });
+            customGposPairByTag.set(pr.featureTag, arr);
+          }
+        }
+      }
+    }
+
+    const existingPaltGids = new Set(gposEntries.map((e) => e.glyphIndex));
+    for (const sp of parsedFea.singlePos) {
+      const gid = resolveFeaGlyphIndex(sp.target);
+      const xAdv = sp.xAdvance ?? 0;
+      if (typeof gid !== 'number' || gid <= 0 || xAdv === 0) continue;
+      if (sp.featureTag === 'palt' || sp.featureTag === 'pkna') {
+        if (!existingPaltGids.has(gid)) {
+          existingPaltGids.add(gid);
+          gposEntries.push({ glyphIndex: gid, xAdvance: xAdv });
+        }
+      } else {
+        const arr = customGposSingleByTag.get(sp.featureTag) ?? [];
+        arr.push({ glyphIndex: gid, xAdvance: xAdv });
+        customGposSingleByTag.set(sp.featureTag, arr);
+      }
+    }
+  }
+
+  const customSinglePosList = Array.from(customGposSingleByTag.entries()).map(([tag, entries]) => ({
+    tag,
+    entries,
+  }));
+  const customPairPosList = Array.from(customGposPairByTag.entries()).map(([tag, pairs]) => ({
+    tag,
+    pairs,
+  }));
+
+  if (
+    gposEntries.length > 0 ||
+    gposKernPairs.length > 0 ||
+    gposClassKernRules.length > 0 ||
+    vpalEntries.length > 0 ||
+    gposMarkPairs.length > 0 ||
+    gposMkmkPairs.length > 0 ||
+    customSinglePosList.length > 0 ||
+    customPairPosList.length > 0
+  ) {
     const gposBytes = buildGposTableBytes(
       gposEntries,
       glyphUnicodeByIndex,
       gposKernPairs,
       vpalEntries,
-      gposClassKernRules
+      gposClassKernRules,
+      {
+        markPairs: gposMarkPairs,
+        mkmkPairs: gposMkmkPairs,
+        customSinglePos: customSinglePosList,
+        customPairPos: customPairPosList,
+      }
     );
     if (gposBytes !== null) {
       extraTables.push({ tag: 'GPOS', data: gposBytes });
@@ -2219,11 +2464,69 @@ export function compileFont(
     });
   }
 
-  if (compiledCaltRules.length > 0) {
-    const existingGsub = extractSfntTableBytes(buffer, 'GSUB');
-    const patchedGsub = injectCaltLookupIntoGsub(existingGsub, compiledCaltRules);
-    if (patchedGsub) {
-      extraTables.push({ tag: 'GSUB', data: patchedGsub });
+  {
+    let currentGsub = extractSfntTableBytes(buffer, 'GSUB');
+    let gsubModified = false;
+
+    if (compiledCaltRules.length > 0) {
+      const patchedGsub = injectCaltLookupIntoGsub(currentGsub, compiledCaltRules);
+      if (patchedGsub) {
+        currentGsub = patchedGsub;
+        gsubModified = true;
+      }
+    }
+
+    if (parsedFea && (parsedFea.singleSubs.length > 0 || parsedFea.ligatureSubs.length > 0)) {
+      const byTag = new Map<string, CustomGsubFeatureSpec>();
+      const getOrCreate = (tag: string): CustomGsubFeatureSpec => {
+        const cleanTag = tag.padEnd(4, ' ').slice(0, 4);
+        let item = byTag.get(cleanTag);
+        if (!item) {
+          item = { tag: cleanTag, singleSubs: [], ligatures: [] };
+          byTag.set(cleanTag, item);
+        }
+        return item;
+      };
+      // Avoid duplicating vertical writing rules already registered by GUI vert config
+      const vertAlreadyHas = new Set<string>(
+        vertSubstPairs.map((p) => {
+          const s = p.srcIndex ?? glyphIndexByUnicode.get(p.srcUnicode) ?? -1;
+          const t = p.vertIndex ?? glyphIndexByUnicode.get(p.targetUnicode) ?? -1;
+          return `${s}:${t}`;
+        })
+      );
+      for (const ss of parsedFea.singleSubs) {
+        const subIdx = resolveFeaGlyphIndex(ss.sub);
+        const byIdx = resolveFeaGlyphIndex(ss.by);
+        if (typeof subIdx !== 'number' || typeof byIdx !== 'number' || subIdx <= 0 || byIdx <= 0) continue;
+        if (ss.featureTag === 'vert' && vertAlreadyHas.has(`${subIdx}:${byIdx}`)) continue;
+        getOrCreate(ss.featureTag).singleSubs.push({ sub: subIdx, by: byIdx });
+      }
+      for (const lig of parsedFea.ligatureSubs) {
+        const inputIdxs = lig.inputs.map(resolveFeaGlyphIndex);
+        const byIdx = resolveFeaGlyphIndex(lig.by);
+        if (inputIdxs.some((g) => typeof g !== 'number' || g <= 0) || typeof byIdx !== 'number' || byIdx <= 0) {
+          continue;
+        }
+        getOrCreate(lig.featureTag).ligatures.push({
+          inputs: inputIdxs as number[],
+          by: byIdx,
+        });
+      }
+      const specs = Array.from(byTag.values()).filter(
+        (s) => s.singleSubs.length > 0 || s.ligatures.length > 0
+      );
+      if (specs.length > 0) {
+        const patchedCustom = injectCustomGsubFeatures(currentGsub, specs);
+        if (patchedCustom) {
+          currentGsub = patchedCustom;
+          gsubModified = true;
+        }
+      }
+    }
+
+    if (gsubModified && currentGsub) {
+      extraTables.push({ tag: 'GSUB', data: currentGsub });
     }
   }
 

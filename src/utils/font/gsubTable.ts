@@ -555,3 +555,267 @@ export function injectCaltLookupIntoGsub(
 
   return writer.toBytes();
 }
+
+export interface CustomGsubSingleSub {
+  sub: number;
+  by: number;
+}
+
+export interface CustomGsubLigatureSub {
+  inputs: number[];
+  by: number;
+}
+
+export interface CustomGsubFeatureSpec {
+  tag: string;
+  singleSubs: CustomGsubSingleSub[];
+  ligatures: CustomGsubLigatureSub[];
+}
+
+function buildLigatureSubstLookupBytes(ligatures: CustomGsubLigatureSub[]): Uint8Array | null {
+  const valid = ligatures.filter(
+    (l) => l.inputs.length >= 2 && l.by > 0 && l.inputs.every((g) => g > 0 && g <= 0xffff)
+  );
+  if (valid.length === 0) return null;
+
+  const byFirst = new Map<number, CustomGsubLigatureSub[]>();
+  for (const l of valid) {
+    const first = l.inputs[0];
+    const list = byFirst.get(first) ?? [];
+    list.push(l);
+    byFirst.set(first, list);
+  }
+  const firstGlyphs = Array.from(byFirst.keys()).sort((a, b) => a - b);
+  for (const list of byFirst.values()) {
+    // Longer sequences take precedence in OpenType LigatureSet
+    list.sort((a, b) => b.inputs.length - a.inputs.length);
+  }
+
+  const writer = new ByteWriter();
+  const lookupStart = writer.length;
+  writer.u16(4); // lookupType: LigatureSubst
+  writer.u16(0); // lookupFlag
+  writer.u16(1); // subtableCount
+  const subtableSlot = writer.length;
+  writer.u16(0);
+
+  const subtableStart = writer.length;
+  writer.patchU16(subtableSlot, subtableStart - lookupStart);
+  writer.u16(1); // substFormat = 1
+  const covSlot = writer.length;
+  writer.u16(0);
+  writer.u16(firstGlyphs.length);
+  const ligSetSlots: number[] = [];
+  for (let i = 0; i < firstGlyphs.length; i++) {
+    ligSetSlots.push(writer.length);
+    writer.u16(0);
+  }
+
+  const covStart = writer.length;
+  writer.patchU16(covSlot, covStart - subtableStart);
+  writeCoverageFormat1(writer, firstGlyphs);
+
+  for (let i = 0; i < firstGlyphs.length; i++) {
+    const ligSetStart = writer.length;
+    writer.patchU16(ligSetSlots[i], ligSetStart - subtableStart);
+    const list = byFirst.get(firstGlyphs[i])!;
+    writer.u16(list.length);
+    const ligOffsetSlots: number[] = [];
+    for (let j = 0; j < list.length; j++) {
+      ligOffsetSlots.push(writer.length);
+      writer.u16(0);
+    }
+    for (let j = 0; j < list.length; j++) {
+      const lig = list[j];
+      writer.patchU16(ligOffsetSlots[j], writer.length - ligSetStart);
+      writer.u16(lig.by);
+      writer.u16(lig.inputs.length);
+      for (let k = 1; k < lig.inputs.length; k++) {
+        writer.u16(lig.inputs[k]);
+      }
+    }
+  }
+
+  return writer.toBytes();
+}
+
+/**
+ * Inject custom GSUB features (SingleSubst Type 1 and/or LigatureSubst Type 4)
+ * from parsed `.fea` rules into an existing GSUB table (or create a fresh one).
+ */
+export function injectCustomGsubFeatures(
+  existingGsubBytes: Uint8Array | null,
+  specs: CustomGsubFeatureSpec[]
+): Uint8Array | null {
+  const activeSpecs = specs
+    .map((s) => ({
+      tag: s.tag.padEnd(4, ' ').slice(0, 4),
+      singleSubs: s.singleSubs.filter((p) => p.sub > 0 && p.by > 0 && p.sub !== p.by),
+      ligatures: s.ligatures.filter((l) => l.inputs.length >= 2 && l.by > 0),
+    }))
+    .filter((s) => s.singleSubs.length > 0 || s.ligatures.length > 0);
+
+  if (activeSpecs.length === 0) return existingGsubBytes;
+
+  const parsed = existingGsubBytes
+    ? parseExistingGsub(existingGsubBytes)
+    : {
+        scripts: ['DFLT', 'hani', 'kana', 'latn'].map((tag) => ({
+          tag,
+          defaultLangSys: {
+            lookupOrderOffset: 0,
+            requiredFeatureIndex: 0xffff,
+            featureIndices: [],
+          },
+          langSysRecords: [],
+        })),
+        features: [] as ParsedFeature[],
+        lookupSlices: [] as Uint8Array[],
+      };
+
+  const allLookups = [...parsed.lookupSlices];
+
+  for (const spec of activeSpecs) {
+    const addedIndices: number[] = [];
+    if (spec.singleSubs.length > 0) {
+      addedIndices.push(allLookups.length);
+      allLookups.push(buildSingleSubstLookupBytes(spec.singleSubs));
+    }
+    if (spec.ligatures.length > 0) {
+      const ligLookup = buildLigatureSubstLookupBytes(spec.ligatures);
+      if (ligLookup) {
+        addedIndices.push(allLookups.length);
+        allLookups.push(ligLookup);
+      }
+    }
+    if (addedIndices.length === 0) continue;
+
+    const existingIdx = parsed.features.findIndex((f) => f.tag === spec.tag);
+    let featIdx: number;
+    if (existingIdx >= 0) {
+      featIdx = existingIdx;
+      parsed.features[existingIdx].lookupListIndices.push(...addedIndices);
+    } else {
+      let insertAt = parsed.features.findIndex((f) => f.tag > spec.tag);
+      if (insertAt < 0) insertAt = parsed.features.length;
+      featIdx = insertAt;
+      parsed.features.splice(insertAt, 0, {
+        tag: spec.tag,
+        featureParamsOffset: 0,
+        lookupListIndices: addedIndices,
+      });
+      for (const s of parsed.scripts) {
+        if (s.defaultLangSys) {
+          s.defaultLangSys.featureIndices = s.defaultLangSys.featureIndices.map((idx) =>
+            idx >= insertAt ? idx + 1 : idx
+          );
+        }
+        for (const rec of s.langSysRecords) {
+          rec.langSys.featureIndices = rec.langSys.featureIndices.map((idx) =>
+            idx >= insertAt ? idx + 1 : idx
+          );
+        }
+      }
+    }
+
+    for (const s of parsed.scripts) {
+      if (s.defaultLangSys && !s.defaultLangSys.featureIndices.includes(featIdx)) {
+        s.defaultLangSys.featureIndices = [...s.defaultLangSys.featureIndices, featIdx].sort(
+          (a, b) => a - b
+        );
+      }
+      for (const rec of s.langSysRecords) {
+        if (!rec.langSys.featureIndices.includes(featIdx)) {
+          rec.langSys.featureIndices = [...rec.langSys.featureIndices, featIdx].sort(
+            (a, b) => a - b
+          );
+        }
+      }
+    }
+  }
+
+  const writer = new ByteWriter();
+  writer.u32(0x00010000);
+  const scriptListSlot = writer.length;
+  writer.u16(0);
+  const featureListSlot = writer.length;
+  writer.u16(0);
+  const lookupListSlot = writer.length;
+  writer.u16(0);
+
+  const scriptListStart = writer.length;
+  writer.patchU16(scriptListSlot, scriptListStart);
+  writer.u16(parsed.scripts.length);
+  const scriptRecSlots: number[] = [];
+  for (const s of parsed.scripts) {
+    writer.tag(s.tag);
+    scriptRecSlots.push(writer.length);
+    writer.u16(0);
+  }
+  for (let i = 0; i < parsed.scripts.length; i++) {
+    const s = parsed.scripts[i];
+    const scriptStart = writer.length;
+    writer.patchU16(scriptRecSlots[i], scriptStart - scriptListStart);
+    const defSlot = writer.length;
+    writer.u16(0);
+    writer.u16(s.langSysRecords.length);
+    const langSlots: number[] = [];
+    for (const rec of s.langSysRecords) {
+      writer.tag(rec.tag);
+      langSlots.push(writer.length);
+      writer.u16(0);
+    }
+    if (s.defaultLangSys) {
+      const defStart = writer.length;
+      writer.patchU16(defSlot, defStart - scriptStart);
+      writeLangSys(writer, s.defaultLangSys);
+    }
+    for (let j = 0; j < s.langSysRecords.length; j++) {
+      const lStart = writer.length;
+      writer.patchU16(langSlots[j], lStart - scriptStart);
+      writeLangSys(writer, s.langSysRecords[j].langSys);
+    }
+  }
+
+  const featureListStart = writer.length;
+  writer.patchU16(featureListSlot, featureListStart);
+  writer.u16(parsed.features.length);
+  const featRecSlots: number[] = [];
+  for (const f of parsed.features) {
+    writer.tag(f.tag);
+    featRecSlots.push(writer.length);
+    writer.u16(0);
+  }
+  for (let i = 0; i < parsed.features.length; i++) {
+    const f = parsed.features[i];
+    const featStart = writer.length;
+    writer.patchU16(featRecSlots[i], featStart - featureListStart);
+    writer.u16(f.featureParamsOffset);
+    writer.u16(f.lookupListIndices.length);
+    for (const lIdx of f.lookupListIndices) {
+      writer.u16(lIdx);
+    }
+  }
+
+  const lookupListStart = writer.length;
+  writer.patchU16(lookupListSlot, lookupListStart);
+  writer.u16(allLookups.length);
+  const lookupSlots: number[] = [];
+  for (let i = 0; i < allLookups.length; i++) {
+    lookupSlots.push(writer.length);
+    writer.u16(0);
+  }
+  for (let i = 0; i < allLookups.length; i++) {
+    const lStart = writer.length;
+    writer.patchU16(lookupSlots[i], lStart - lookupListStart);
+    writer.raw(allLookups[i]);
+  }
+
+  if (writer.length > GSUB_MAX_TABLE_SIZE) {
+    throw new Error(
+      `GSUB テーブルサイズが ${writer.length} バイトとなり、16bit オフセット上限 (65535 バイト) を超えました`
+    );
+  }
+
+  return writer.toBytes();
+}

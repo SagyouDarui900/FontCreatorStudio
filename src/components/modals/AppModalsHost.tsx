@@ -694,6 +694,9 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             theme={theme}
             onShowToast={showToast}
             onCommitHistory={commitHistory}
+            onCommitAtomicBatch={commitAtomicBatch}
+            onCommitProjectHistory={commitProjectHistory}
+            onMetricsChanged={handleMetricsChanged}
           />
         );
 

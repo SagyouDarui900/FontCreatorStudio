@@ -58,6 +58,22 @@ export interface GposClassKernRule {
   value: number;
 }
 
+/** One GPOS MarkToBase (`mark`, Lookup Type 4) or MarkToMark (`mkmk`, Lookup Type 6) attachment pair. */
+export interface GposMarkAttachmentPair {
+  baseOrPrevMarkGlyph: number;
+  markGlyph: number;
+  baseAnchor: { x: number; y: number };
+  markAnchor: { x: number; y: number };
+  anchorClass: string;
+}
+
+export interface GposBuildOptions {
+  markPairs?: GposMarkAttachmentPair[];
+  mkmkPairs?: GposMarkAttachmentPair[];
+  customSinglePos?: Array<{ tag: string; entries: GposSinglePosEntry[] }>;
+  customPairPos?: Array<{ tag: string; pairs: GposKernPair[] }>;
+}
+
 /** One glyph's vertical metrics, in font units. */
 export interface VmtxEntry {
   glyphIndex: number;
@@ -485,30 +501,139 @@ function buildVpalSinglePosLookup(
   }
 }
 
+function buildMarkAttachSubtable(
+  writer: ByteWriter,
+  pairs: GposMarkAttachmentPair[]
+): void {
+  // Deduplicate by glyph index within this anchor-class subtable so Coverage tables are strictly unique & sorted
+  const markMap = new Map<number, { x: number; y: number }>();
+  const baseMap = new Map<number, { x: number; y: number }>();
+  for (const p of pairs) {
+    const baseGid = Math.round(p.baseOrPrevMarkGlyph);
+    const markGid = Math.round(p.markGlyph);
+    if (baseGid <= 0 || baseGid > 0xffff || markGid <= 0 || markGid > 0xffff) continue;
+    markMap.set(markGid, { x: clampInt16(p.markAnchor.x), y: clampInt16(p.markAnchor.y) });
+    baseMap.set(baseGid, { x: clampInt16(p.baseAnchor.x), y: clampInt16(p.baseAnchor.y) });
+  }
+  const sortedMarks = Array.from(markMap.entries()).sort((a, b) => a[0] - b[0]);
+  const sortedBases = Array.from(baseMap.entries()).sort((a, b) => a[0] - b[0]);
+  if (sortedMarks.length === 0 || sortedBases.length === 0) return;
+
+  const subtableStart = writer.length;
+  writer.u16(1); // posFormat = 1
+  const markCovSlot = writer.length;
+  writer.u16(0);
+  const baseCovSlot = writer.length;
+  writer.u16(0);
+  writer.u16(1); // markClassCount = 1 (one anchor class per subtable)
+  const markArraySlot = writer.length;
+  writer.u16(0);
+  const baseArraySlot = writer.length;
+  writer.u16(0);
+
+  // MarkCoverage (Format 1)
+  writer.patchU16(markCovSlot, writer.length - subtableStart);
+  writer.u16(1);
+  writer.u16(sortedMarks.length);
+  for (const [gid] of sortedMarks) {
+    writer.u16(gid);
+  }
+
+  // BaseCoverage / Mark2Coverage (Format 1)
+  writer.patchU16(baseCovSlot, writer.length - subtableStart);
+  writer.u16(1);
+  writer.u16(sortedBases.length);
+  for (const [gid] of sortedBases) {
+    writer.u16(gid);
+  }
+
+  // MarkArray
+  const markArrayStart = writer.length;
+  writer.patchU16(markArraySlot, markArrayStart - subtableStart);
+  writer.u16(sortedMarks.length);
+  const markAnchorSlots: number[] = [];
+  for (let i = 0; i < sortedMarks.length; i++) {
+    writer.u16(0); // markClass = 0
+    markAnchorSlots.push(writer.length);
+    writer.u16(0);
+  }
+  for (let i = 0; i < sortedMarks.length; i++) {
+    const [, anchor] = sortedMarks[i];
+    writer.patchU16(markAnchorSlots[i], writer.length - markArrayStart);
+    writer.u16(1); // AnchorFormat = 1
+    writer.i16(anchor.x);
+    writer.i16(anchor.y);
+  }
+
+  // BaseArray / Mark2Array
+  const baseArrayStart = writer.length;
+  writer.patchU16(baseArraySlot, baseArrayStart - subtableStart);
+  writer.u16(sortedBases.length);
+  const baseAnchorSlots: number[] = [];
+  for (let i = 0; i < sortedBases.length; i++) {
+    baseAnchorSlots.push(writer.length);
+    writer.u16(0);
+  }
+  for (let i = 0; i < sortedBases.length; i++) {
+    const [, anchor] = sortedBases[i];
+    writer.patchU16(baseAnchorSlots[i], writer.length - baseArrayStart);
+    writer.u16(1); // AnchorFormat = 1
+    writer.i16(anchor.x);
+    writer.i16(anchor.y);
+  }
+}
+
+function buildMarkAttachmentLookup(
+  writer: ByteWriter,
+  lookupType: 4 | 6,
+  pairsByClass: GposMarkAttachmentPair[][]
+): void {
+  const validGroups = pairsByClass.filter((grp) => grp.length > 0);
+  const lookupStart = writer.length;
+  writer.u16(lookupType); // 4 = MarkToBasePos, 6 = MarkToMarkPos
+  writer.u16(0); // lookupFlag
+  writer.u16(validGroups.length);
+  const subtableSlots: number[] = [];
+  for (let i = 0; i < validGroups.length; i++) {
+    subtableSlots.push(writer.length);
+    writer.u16(0);
+  }
+  for (let i = 0; i < validGroups.length; i++) {
+    writer.patchU16(subtableSlots[i], writer.length - lookupStart);
+    buildMarkAttachSubtable(writer, validGroups[i]);
+  }
+}
+
+function groupMarkPairsByClass(pairs: GposMarkAttachmentPair[] | undefined): GposMarkAttachmentPair[][] {
+  if (!pairs || pairs.length === 0) return [];
+  const byClass = new Map<string, GposMarkAttachmentPair[]>();
+  for (const p of pairs) {
+    const b = Math.round(p.baseOrPrevMarkGlyph);
+    const m = Math.round(p.markGlyph);
+    if (b <= 0 || b > 0xffff || m <= 0 || m > 0xffff) continue;
+    const cls = (p.anchorClass || 'default').trim() || 'default';
+    const list = byClass.get(cls) ?? [];
+    list.push({ ...p, baseOrPrevMarkGlyph: b, markGlyph: m, anchorClass: cls });
+    byClass.set(cls, list);
+  }
+  return Array.from(byClass.entries())
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([, list]) => list);
+}
+
 /**
  * Build a GPOS table (version 1.0) with `palt` and, when any kana glyph
  * has a non-zero adjustment, `pkna` features, plus a `kern` feature
- * carrying the given kerning pairs as a PairPos lookup. Each palt/pkna
- * feature uses one SinglePos lookup. Kana glyphs appear in `pkna`
- * only, never in `palt`, so enabling both features tightens kana
- * exactly once. Entries with a zero xAdvance are
- * dropped; when no entry and no kern pair remain, null is returned and
- * no GPOS table is written.
- *
- * The `kern` feature is written as well as the legacy kern table
- * because opentype.js `Font.getKerningValue` reads kerning from GPOS
- * whenever any GPOS table exists (an empty GPOS kern lookup list is
- * truthy, so a palt-only GPOS would make every kern lookup return 0).
- * Per the OpenType specification, shapers prefer GPOS `kern` over the
- * legacy kern table, so writing both does not double-apply the kerning.
- * Scripts DFLT, hani, kana and latn all reference the same features.
+ * carrying the given kerning pairs as a PairPos lookup, plus optional
+ * `mark` (Lookup Type 4), `mkmk` (Lookup Type 6), and `.fea` GPOS features.
  */
 export function buildGposTableBytes(
   entries: GposSinglePosEntry[],
   glyphUnicodes: Map<number, number>,
   kernPairs: GposKernPair[] = [],
   vpalEntries: GposVpalEntry[] = [],
-  classKernRules: GposClassKernRule[] = []
+  classKernRules: GposClassKernRule[] = [],
+  options?: GposBuildOptions
 ): Uint8Array | null {
   const deduped = new Map<number, number>();
   for (const entry of entries) {
@@ -553,14 +678,55 @@ export function buildGposTableBytes(
     (a, b) => a.glyphIndex - b.glyphIndex
   );
 
-  if (sorted.length === 0 && sortedKern.length === 0 && !preparedClassKern && sortedVpal.length === 0) {
+  const markClassGroups = groupMarkPairsByClass(options?.markPairs);
+  const mkmkClassGroups = groupMarkPairsByClass(options?.mkmkPairs);
+  const customSingleList = (options?.customSinglePos || [])
+    .map((item) => {
+      const m = new Map<number, number>();
+      for (const e of item.entries) {
+        const gid = Math.round(e.glyphIndex);
+        const adv = clampInt16(e.xAdvance);
+        if (gid > 0 && gid <= 0xffff && adv !== 0) m.set(gid, adv);
+      }
+      return {
+        tag: item.tag.padEnd(4, ' ').slice(0, 4),
+        entries: Array.from(m.entries())
+          .sort((a, b) => a[0] - b[0])
+          .map(([glyphIndex, xAdvance]) => ({ glyphIndex, xAdvance })),
+      };
+    })
+    .filter((item) => item.entries.length > 0);
+  const customPairList = (options?.customPairPos || [])
+    .map((item) => {
+      const m = new Map<number, GposKernPair>();
+      for (const p of item.pairs) {
+        const l = Math.round(p.leftGlyph);
+        const r = Math.round(p.rightGlyph);
+        const v = clampInt16(p.value);
+        if (l > 0 && l <= 0xffff && r > 0 && r <= 0xffff && v !== 0) {
+          m.set(l * 65536 + r, { leftGlyph: l, rightGlyph: r, value: v });
+        }
+      }
+      return {
+        tag: item.tag.padEnd(4, ' ').slice(0, 4),
+        pairs: Array.from(m.values()).sort((a, b) => a.leftGlyph - b.leftGlyph || a.rightGlyph - b.rightGlyph),
+      };
+    })
+    .filter((item) => item.pairs.length > 0);
+
+  if (
+    sorted.length === 0 &&
+    sortedKern.length === 0 &&
+    !preparedClassKern &&
+    sortedVpal.length === 0 &&
+    markClassGroups.length === 0 &&
+    mkmkClassGroups.length === 0 &&
+    customSingleList.length === 0 &&
+    customPairList.length === 0
+  ) {
     return null;
   }
 
-  // Kana glyphs live in `pkna` only, not in `palt`: writing the same
-  // xAdvance into both lookups would tighten kana twice wherever both
-  // features are on (including this app's own preview, which enables
-  // "palt" 1, "pkna" 1 together). Non-kana glyphs stay in `palt`.
   const paltEntries = sorted.filter((e) => {
     const unicode = glyphUnicodes.get(e.glyphIndex);
     return !(typeof unicode === 'number' && isKanaUnicode(unicode));
@@ -569,15 +735,18 @@ export function buildGposTableBytes(
     const unicode = glyphUnicodes.get(e.glyphIndex);
     return typeof unicode === 'number' && isKanaUnicode(unicode);
   });
-  // One lookup per feature, in alphabetical feature order.
-  const lookups: {
+
+  type GposLookupSpec = {
     tag: string;
-    kind: 'single' | 'pair' | 'vpal';
+    kind: 'single' | 'pair' | 'vpal' | 'mark' | 'mkmk';
     singleEntries?: GposSinglePosEntry[];
     kernPairs?: GposKernPair[];
     classKernTable?: PreparedClassKernTable | null;
     vpalEntries?: GposVpalEntry[];
-  }[] = [];
+    markGroups?: GposMarkAttachmentPair[][];
+  };
+
+  const lookups: GposLookupSpec[] = [];
   if (sortedKern.length > 0 || preparedClassKern) {
     lookups.push({
       tag: 'kern',
@@ -585,6 +754,12 @@ export function buildGposTableBytes(
       kernPairs: sortedKern,
       classKernTable: preparedClassKern,
     });
+  }
+  if (markClassGroups.length > 0) {
+    lookups.push({ tag: 'mark', kind: 'mark', markGroups: markClassGroups });
+  }
+  if (mkmkClassGroups.length > 0) {
+    lookups.push({ tag: 'mkmk', kind: 'mkmk', markGroups: mkmkClassGroups });
   }
   if (paltEntries.length > 0) {
     lookups.push({ tag: 'palt', kind: 'single', singleEntries: paltEntries });
@@ -595,7 +770,26 @@ export function buildGposTableBytes(
   if (sortedVpal.length > 0) {
     lookups.push({ tag: 'vpal', kind: 'vpal', vpalEntries: sortedVpal });
   }
-  const features = lookups.map((l) => l.tag);
+  for (const item of customSingleList) {
+    lookups.push({ tag: item.tag, kind: 'single', singleEntries: item.entries });
+  }
+  for (const item of customPairList) {
+    lookups.push({ tag: item.tag, kind: 'pair', kernPairs: item.pairs, classKernTable: null });
+  }
+
+  // Sort lookups by tag alphabetically so FeatureList strictly obeys OpenType alphabetical requirement,
+  // and merge duplicate feature tags into one FeatureRecord referencing all their lookup indices.
+  lookups.sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
+  const featureRecords: Array<{ tag: string; lookupIndices: number[] }> = [];
+  for (let i = 0; i < lookups.length; i++) {
+    const tag = lookups[i].tag;
+    const last = featureRecords[featureRecords.length - 1];
+    if (last && last.tag === tag) {
+      last.lookupIndices.push(i);
+    } else {
+      featureRecords.push({ tag, lookupIndices: [i] });
+    }
+  }
 
   const writer = new ByteWriter();
   // GPOS header: version 1.0, offsets relative to the table start.
@@ -629,8 +823,8 @@ export function buildGposTableBytes(
     writer.patchU16(defaultLangSysOffsetSlot, langSysStart - scriptStart);
     writer.u16(0); // lookupOrderOffset: none
     writer.u16(0xffff); // requiredFeatureIndex: none
-    writer.u16(features.length); // featureIndexCount
-    for (let f = 0; f < features.length; f++) {
+    writer.u16(featureRecords.length); // featureIndexCount
+    for (let f = 0; f < featureRecords.length; f++) {
       writer.u16(f);
     }
   }
@@ -638,19 +832,22 @@ export function buildGposTableBytes(
   // FeatureList (offsets relative to the FeatureList start).
   const featureListStart = writer.length;
   writer.patchU16(featureListOffsetSlot, featureListStart);
-  writer.u16(features.length);
+  writer.u16(featureRecords.length);
   const featureRecordSlots: number[] = [];
-  for (const feature of features) {
-    writer.tag(feature);
+  for (const feature of featureRecords) {
+    writer.tag(feature.tag);
     featureRecordSlots.push(writer.length);
     writer.u16(0);
   }
-  for (let i = 0; i < features.length; i++) {
+  for (let i = 0; i < featureRecords.length; i++) {
     const featureStart = writer.length;
     writer.patchU16(featureRecordSlots[i], featureStart - featureListStart);
     writer.u16(0); // featureParamsOffset: none
-    writer.u16(1); // lookupIndexCount
-    writer.u16(i); // lookupListIndex
+    const idxs = featureRecords[i].lookupIndices;
+    writer.u16(idxs.length); // lookupIndexCount
+    for (const lIdx of idxs) {
+      writer.u16(lIdx);
+    }
   }
 
   // LookupList (offsets relative to the LookupList start).
@@ -669,6 +866,10 @@ export function buildGposTableBytes(
       buildPairPosLookup(writer, lookups[i].kernPairs!, lookups[i].classKernTable ?? null);
     } else if (lookups[i].kind === 'vpal') {
       buildVpalSinglePosLookup(writer, lookups[i].vpalEntries!);
+    } else if (lookups[i].kind === 'mark') {
+      buildMarkAttachmentLookup(writer, 4, lookups[i].markGroups!);
+    } else if (lookups[i].kind === 'mkmk') {
+      buildMarkAttachmentLookup(writer, 6, lookups[i].markGroups!);
     } else {
       buildSinglePosLookup(writer, lookups[i].singleEntries!);
     }
