@@ -9,6 +9,9 @@ import { FontProject, GlyphData } from '../types';
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
 const validateCalls = vi.hoisted(() => ({ count: 0 }));
+const specimenDownloadCalls = vi.hoisted(() => ({
+  calls: [] as Array<{ sampleText?: string; pattern?: string }>,
+}));
 
 vi.mock('../utils/font', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../utils/font')>();
@@ -17,6 +20,13 @@ vi.mock('../utils/font', async (importOriginal) => {
     validateFontProject: (project: FontProject) => {
       validateCalls.count += 1;
       return actual.validateFontProject(project);
+    },
+    downloadTypeSpecimenHtml: (project: FontProject, options?: Parameters<typeof actual.downloadTypeSpecimenHtml>[1]) => {
+      specimenDownloadCalls.calls.push({
+        sampleText: options?.sampleText,
+        pattern: options?.pattern,
+      });
+      return `${project.metadata.familyName}-specimen.html`;
     },
   };
 });
@@ -199,21 +209,92 @@ describe('ExportModal validation is memoized (L1)', () => {
     }
   });
 
-  it('provides Type Specimen PDF print and HTML download buttons', () => {
+  it('provides Type Specimen PDF print, HTML download, and 4 text pattern choices', async () => {
+    specimenDownloadCalls.calls = [];
     const project = makeProject({
       [0x3042]: makeGlyph(0x3042, 'あ'),
     });
     const h = mount(project, 'あいう', 28);
     try {
       expect(h.container.textContent).toContain('フォント見本帳');
-      const printBtn = Array.from(h.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('見本帳 PDF印刷')
-      );
-      const htmlBtn = Array.from(h.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('見本帳 HTML')
-      );
+      const findBtn = (label: string) =>
+        Array.from(h.container.querySelectorAll('button')).find((b) =>
+          b.textContent?.includes(label)
+        ) as HTMLButtonElement | undefined;
+
+      const printBtn = findBtn('見本帳 PDF印刷');
+      const htmlBtn = findBtn('見本帳 HTML');
       expect(printBtn).toBeDefined();
       expect(htmlBtn).toBeDefined();
+
+      const specimenRadiogroup = h.container.querySelector(
+        '[aria-label="見本帳サンプル文章パターン"]'
+      ) as HTMLElement | null;
+      expect(specimenRadiogroup).not.toBeNull();
+      const findSpecimenBtn = (label: string) =>
+        Array.from(specimenRadiogroup!.querySelectorAll('button')).find((b) =>
+          b.textContent?.includes(label)
+        ) as HTMLButtonElement | undefined;
+
+      // Switch to イーハトーヴォ
+      const ihatovBtn = findSpecimenBtn('イーハトーヴォ');
+      expect(ihatovBtn).toBeDefined();
+      act(() => {
+        ihatovBtn!.click();
+      });
+      await act(async () => {
+        htmlBtn!.click();
+      });
+      expect(specimenDownloadCalls.calls.at(-1)?.pattern).toBe('ihatov');
+      expect(specimenDownloadCalls.calls.at(-1)?.sampleText).toContain('あのイーハトーヴォ');
+
+      // Switch to The Quick Brown... (pangram)
+      const pangramBtn = findSpecimenBtn('The Quick Brown...');
+      expect(pangramBtn).toBeDefined();
+      act(() => {
+        pangramBtn!.click();
+      });
+      await act(async () => {
+        htmlBtn!.click();
+      });
+      expect(specimenDownloadCalls.calls.at(-1)?.pattern).toBe('pangram');
+      expect(specimenDownloadCalls.calls.at(-1)?.sampleText).toContain('The quick brown fox');
+
+      // Switch to 任意の文章 and type custom specimen text
+      const customBtn = findSpecimenBtn('任意の文章');
+      expect(customBtn).toBeDefined();
+      act(() => {
+        customBtn!.click();
+      });
+      const customInput = h.container.querySelector(
+        'textarea[aria-label="見本帳の任意の文章"]'
+      ) as HTMLTextAreaElement | null;
+      expect(customInput).not.toBeNull();
+      act(() => {
+        const setter = Object.getOwnPropertyDescriptor(
+          window.HTMLTextAreaElement.prototype,
+          'value'
+        )?.set;
+        setter?.call(customInput, '見本帳のカスタム文章テスト');
+        customInput!.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        htmlBtn!.click();
+      });
+      expect(specimenDownloadCalls.calls.at(-1)?.pattern).toBe('custom');
+      expect(specimenDownloadCalls.calls.at(-1)?.sampleText).toBe('見本帳のカスタム文章テスト');
+
+      // Switch back to いろは歌
+      const irohaBtn = findSpecimenBtn('いろは歌');
+      expect(irohaBtn).toBeDefined();
+      act(() => {
+        irohaBtn!.click();
+      });
+      await act(async () => {
+        htmlBtn!.click();
+      });
+      expect(specimenDownloadCalls.calls.at(-1)?.pattern).toBe('iroha');
+      expect(specimenDownloadCalls.calls.at(-1)?.sampleText).toContain('いろはにほへと');
     } finally {
       h.unmount();
     }

@@ -38,7 +38,7 @@ function cloneContoursWithNewIds(contours: PathContour[]): PathContour[] {
       ? {
           spiroMeta: {
             enabled: c.spiroMeta.enabled,
-            points: c.spiroMeta.points.map((pt: { x: number; y: number; [key: string]: any }) => ({ ...pt })),
+            points: c.spiroMeta.points.map((pt) => ({ ...pt })),
           },
         }
       : {}),

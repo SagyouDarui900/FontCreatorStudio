@@ -160,11 +160,12 @@ export const CanvasPrefsTab: React.FC<CanvasPrefsTabProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="space-y-1.5">
           <div className="font-bold">標準ペンモード</div>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-3 gap-1.5">
             {(
               [
-                { id: 'bezier', label: '曲線 (ベジェ)' },
-                { id: 'corner', label: '直線 (角)' },
+                { id: 'bezier', label: 'ベジェ' },
+                { id: 'corner', label: '直線(角)' },
+                { id: 'spiro', label: 'Spiro' },
               ] as const
             ).map((m) => (
               <button

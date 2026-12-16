@@ -20,6 +20,7 @@ import { openTypePathToContours } from './paths';
 import { SCREEN_BASELINE_Y, resolveBaselineY } from './constants';
 import { isIOSDevice } from '../platform';
 import { downloadBlob } from '../download';
+import { extractSfntFromTtc, isTtcBuffer } from './ttcWriter';
 
 export const MAX_IMPORT_FONT_BYTES = 30 * 1024 * 1024; // 30 MB
 
@@ -979,11 +980,12 @@ function collectFeatureLookupsByTag(
 }
 
 /**
- * Parse an uploaded font file (TTF/OTF/WOFF/WOFF2) into project glyphs,
+ * Parse an uploaded font file (TTF/OTF/WOFF/WOFF2/TTC) into project glyphs,
  * kerning pairs, IVS variants, and OpenType GSUB rules + internal glyphs.
  */
 export async function loadFontFromFile(
-  file: File
+  file: File,
+  options?: { ttcFaceIndex?: number }
 ): Promise<{
   metadata: Partial<FontMetadata>;
   glyphs: Record<number, GlyphData>;
@@ -1029,6 +1031,13 @@ export async function loadFontFromFile(
         'WOFF2ファイルの展開に失敗しました。破損しているか非対応の形式です。'
       );
     }
+  }
+
+  if (isTtcBuffer(parseBuffer) || /\.ttc$/i.test(file.name)) {
+    if (!isTtcBuffer(parseBuffer)) {
+      throw new Error('有効な TTC コレクションファイルではありません。');
+    }
+    parseBuffer = extractSfntFromTtc(parseBuffer, options?.ttcFaceIndex ?? 0);
   }
 
   const font = opentype.parse(parseBuffer);

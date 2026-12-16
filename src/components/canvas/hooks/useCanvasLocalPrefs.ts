@@ -8,6 +8,7 @@ import {
 } from '../../../utils/storageKeys';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 import { DEFAULT_USER_PREFERENCES } from '../../../utils/userPreferences';
+import type { SpiroPointType } from '../../../types';
 
 export interface UseCanvasLocalPrefsProps {
   propOutlineOnly?: boolean;
@@ -45,14 +46,20 @@ export function useCanvasLocalPrefs({
 }: UseCanvasLocalPrefsProps) {
   const { preferences } = useUserPreferences();
 
-  // Pen Mode: 'bezier' (smooth bezier curves) or 'corner' (sharp angular polyline)
-  const [penMode, setPenModeState] = useState<'bezier' | 'corner'>(() => {
+  // Pen Mode: 'bezier' (smooth bezier curves), 'corner' (sharp angular polyline), or 'spiro' (curvature-continuous Spiro spline)
+  const [penMode, setPenModeState] = useState<'bezier' | 'corner' | 'spiro'>(() => {
     const saved = getStorageItem(STORAGE_KEYS.PEN_MODE);
-    if (saved === 'bezier' || saved === 'corner') return saved;
+    if (saved === 'bezier' || saved === 'corner' || saved === 'spiro') return saved;
     return preferences.defaultPenMode;
   });
   const setPenMode = useCallback(
-    (value: 'bezier' | 'corner' | ((prev: 'bezier' | 'corner') => 'bezier' | 'corner')) => {
+    (
+      value:
+        | 'bezier'
+        | 'corner'
+        | 'spiro'
+        | ((prev: 'bezier' | 'corner' | 'spiro') => 'bezier' | 'corner' | 'spiro')
+    ) => {
       setPenModeState((prev) => {
         const next = typeof value === 'function' ? value(prev) : value;
         setStorageItem(STORAGE_KEYS.PEN_MODE, next);
@@ -61,6 +68,9 @@ export function useCanvasLocalPrefs({
     },
     []
   );
+
+  // Active Spiro constraint type for newly placed Spiro control points
+  const [spiroPointType, setSpiroPointType] = useState<SpiroPointType>('g4');
 
   // Node Points Visibility Toggle
   const [showNodes, setShowNodesState] = useState<boolean>(() => {
@@ -326,7 +336,7 @@ export function useCanvasLocalPrefs({
       setShowTouchLoupeState(getBooleanStorageItem(STORAGE_KEYS.SHOW_TOUCH_LOUPE, true));
 
       const savedPenMode = getStorageItem(STORAGE_KEYS.PEN_MODE);
-      if (savedPenMode === 'bezier' || savedPenMode === 'corner') {
+      if (savedPenMode === 'bezier' || savedPenMode === 'corner' || savedPenMode === 'spiro') {
         setPenModeState(savedPenMode);
       } else if (isResetAll) {
         setPenModeState(DEFAULT_USER_PREFERENCES.defaultPenMode);
@@ -375,6 +385,8 @@ export function useCanvasLocalPrefs({
   return {
     penMode,
     setPenMode,
+    spiroPointType,
+    setSpiroPointType,
     showNodes,
     setShowNodes,
     nodeStyle,

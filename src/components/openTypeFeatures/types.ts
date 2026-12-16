@@ -27,10 +27,16 @@ export interface OpenTypeFeaturesModalProps {
   onClearMetricsStale?: () => void;
 }
 
-export type OpenTypeTab = 'vert' | 'liga' | 'gpos' | 'palt' | 'preview';
+export type OpenTypeTab = 'vert' | 'liga' | 'gpos' | 'palt' | 'anchors' | 'fea' | 'preview';
 
 export const isOpenTypeTab = (value: string): value is OpenTypeTab =>
-  value === 'vert' || value === 'liga' || value === 'gpos' || value === 'palt' || value === 'preview';
+  value === 'vert' ||
+  value === 'liga' ||
+  value === 'gpos' ||
+  value === 'palt' ||
+  value === 'anchors' ||
+  value === 'fea' ||
+  value === 'preview';
 
 export interface VertPresetInfo {
   name: string;

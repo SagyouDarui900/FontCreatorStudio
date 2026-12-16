@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import {
+  DraftLayer,
   FontProject,
   GlyphAnchor,
   GlyphComponentRef,
@@ -84,6 +85,10 @@ export interface ProjectContextType {
   ) => void;
   handleUpdateAnchors: (
     anchors: GlyphAnchor[],
+    options?: { skipHistory?: boolean }
+  ) => void;
+  handleUpdateDraftLayers: (
+    draftLayers: DraftLayer[],
     options?: { skipHistory?: boolean }
   ) => void;
   handleToggleLockGlyph: () => void;
@@ -771,6 +776,21 @@ export function ProjectProvider({
     [patchCurrentGlyphWithFields]
   );
 
+  const handleUpdateDraftLayers = useCallback(
+    (draftLayers: DraftLayer[], options?: { skipHistory?: boolean }) => {
+      patchCurrentGlyphWithFields((prevGlyph) => {
+        const next: GlyphData = { ...prevGlyph, modified: true };
+        if (draftLayers.length > 0) {
+          next.draftLayers = draftLayers;
+        } else {
+          delete next.draftLayers;
+        }
+        return next;
+      }, options);
+    },
+    [patchCurrentGlyphWithFields]
+  );
+
   // Low3 remainder: update contours and lsb in a single setProject (and a
   // single history commit) instead of two updateCurrentGlyphField calls.
   // Callers that change both at once (MetricsPanel transforms + lsb sync)
@@ -1049,6 +1069,7 @@ export function ProjectProvider({
       handleUpdateContoursAndLsb,
       handleUpdateVerticalMetrics,
       handleUpdateAnchors,
+      handleUpdateDraftLayers,
       handleToggleLockGlyph,
       isGlyphLocked,
       undoStack,
@@ -1106,6 +1127,7 @@ export function ProjectProvider({
       handleUpdateContoursAndLsb,
       handleUpdateVerticalMetrics,
       handleUpdateAnchors,
+      handleUpdateDraftLayers,
       handleToggleLockGlyph,
       isGlyphLocked,
       undoStack,

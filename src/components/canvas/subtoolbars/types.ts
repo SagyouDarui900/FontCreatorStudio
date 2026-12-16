@@ -5,6 +5,7 @@ import {
   GridSettings,
   PathContour,
   RulerMeasurement,
+  SpiroPointType,
   ToolMode,
 } from '../../../types';
 import { ThemeClasses } from '../../../utils/theme';
@@ -53,8 +54,10 @@ export interface CanvasSubToolbarProps {
   smoothStrength: 'mild' | 'standard' | 'strong';
   setSmoothStrength: (val: 'mild' | 'standard' | 'strong') => void;
   handleStraightenWobblySelected: () => void;
-  penMode?: 'bezier' | 'corner';
-  setPenMode?: (mode: 'bezier' | 'corner') => void;
+  penMode?: 'bezier' | 'corner' | 'spiro';
+  setPenMode?: (mode: 'bezier' | 'corner' | 'spiro') => void;
+  spiroPointType?: SpiroPointType;
+  setSpiroPointType?: (type: SpiroPointType) => void;
   penStrokeWidth: number;
   handleSetPenStrokeWidth: (w: number) => void;
   penCapStyle: 'round' | 'butt' | 'square';
@@ -109,6 +112,16 @@ export interface CanvasSubToolbarProps {
   handleToggleNodeType: (contourId?: string, nodeId?: string) => void;
   handleAddNodeToSelected?: () => void;
   handleDeleteSelectedNode: () => void;
+  handleCycleSpiroPointType?: (contourId?: string, nodeId?: string) => void;
+  selectedSpiroPointType?: SpiroPointType | null;
+  onOpenSimplifyPreview?: () => void;
+  draftLayersCount?: number;
+  showDraftLayersDrawer?: boolean;
+  onToggleDraftLayersDrawer?: () => void;
+  anchorsCount?: number;
+  showAnchors?: boolean;
+  onToggleAnchors?: () => void;
+  onQuickAddAnchor?: () => void;
   handleRegisterSelectedAsCustomPart?: () => void;
   handleClearAllGuidelines: () => void;
   isGuideEraserActive: boolean;

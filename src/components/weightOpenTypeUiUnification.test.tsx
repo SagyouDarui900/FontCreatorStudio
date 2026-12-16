@@ -145,12 +145,12 @@ describe('UI unification: WeightInterpolationModal', () => {
     expect(container.querySelector('button[title="全画面表示に拡大 (F)"]')).not.toBeNull();
 
     const tabs = container.querySelectorAll('[role="tab"]');
-    expect(tabs).toHaveLength(2);
-    // Family tab: 2 target glyphs; master tab: 2 non-empty glyphs.
+    expect(tabs).toHaveLength(3);
+    // Family tab: 2 target glyphs; master tab: 2 non-empty glyphs; varfont tab: 2 default active axes (wght/wdth).
     const badges = Array.from(tabs).map(
       (tab) => tab.querySelector('span.rounded-full')?.textContent
     );
-    expect(badges).toEqual(['2', '2']);
+    expect(badges).toEqual(['2', '2', '2']);
     unmount();
   });
 
@@ -308,7 +308,7 @@ describe('UI unification: OpenTypeFeaturesModal', () => {
     expect(container.querySelector('button[title="全画面表示に拡大 (F)"]')).not.toBeNull();
 
     const tabs = container.querySelectorAll('[role="tab"]');
-    expect(tabs).toHaveLength(5);
+    expect(tabs).toHaveLength(7);
     expect(container.textContent).toContain('LIVE');
     unmount();
   });

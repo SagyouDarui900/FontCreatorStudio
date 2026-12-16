@@ -18,6 +18,7 @@ import {
   AlignCenterVertical,
   AlignEndVertical,
   Star,
+  Sparkles,
 } from 'lucide-react';
 import { ToolMode, PathContour } from '../../../types';
 import { AlignDirection, DistributeDirection } from '../../../utils/geometry/alignment';
@@ -53,6 +54,7 @@ interface SelectionSubToolbarProps {
   activeChar?: string;
   isGlyphLocked?: boolean;
   onRegisterSelectedAsCustomPart?: () => void;
+  onOpenSimplifyPreview?: () => void;
 }
 
 export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
@@ -85,6 +87,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
   contours,
   isGlyphLocked = false,
   onRegisterSelectedAsCustomPart,
+  onOpenSimplifyPreview,
 }) => {
   if (!((toolMode === 'select' || toolMode === 'node') && selectedContourIds.length > 0)) {
     return null;
@@ -285,6 +288,18 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
         <Wand2 className="w-2.5 h-2.5" />
         <span>スムーズ</span>
       </button>
+      {onOpenSimplifyPreview && (
+        <button
+          type="button"
+          disabled={isGlyphLocked}
+          onClick={onOpenSimplifyPreview}
+          className={`px-1.5 py-0.5 rounded bg-sky-600 text-white text-[10px] font-bold flex items-center space-x-0.5 hover:bg-sky-500 whitespace-nowrap ${lockBtnClass}`}
+          title="許容誤差スライダーとプレビュー付きでパスの頂点数を削減"
+        >
+          <Sparkles className="w-2.5 h-2.5" />
+          <span>単純化…</span>
+        </button>
+      )}
       <button
         type="button"
         disabled={isGlyphLocked}

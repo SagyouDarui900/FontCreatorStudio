@@ -1,10 +1,13 @@
 import React from 'react';
 import {
+  Anchor,
   ArrowRightLeft,
   ChevronLeft,
   ChevronRight,
   Eye,
   EyeOff,
+  Layers,
+  Plus,
   Sparkles,
   Square,
 } from 'lucide-react';
@@ -26,6 +29,13 @@ interface ViewControlsSubToolbarProps {
   isOutlineMode: boolean;
   setOutlineOnly: React.Dispatch<React.SetStateAction<boolean>>;
   isLight: boolean;
+  draftLayersCount?: number;
+  showDraftLayersDrawer?: boolean;
+  onToggleDraftLayersDrawer?: () => void;
+  anchorsCount?: number;
+  showAnchors?: boolean;
+  onToggleAnchors?: () => void;
+  onQuickAddAnchor?: () => void;
 }
 
 export const ViewControlsSubToolbar: React.FC<ViewControlsSubToolbarProps> = ({
@@ -43,6 +53,13 @@ export const ViewControlsSubToolbar: React.FC<ViewControlsSubToolbarProps> = ({
   isOutlineMode,
   setOutlineOnly,
   isLight,
+  draftLayersCount = 0,
+  showDraftLayersDrawer = false,
+  onToggleDraftLayersDrawer,
+  anchorsCount = 0,
+  showAnchors = false,
+  onToggleAnchors,
+  onQuickAddAnchor,
 }) => {
   const dInfo = DAKUTEN_MAPPINGS[activeChar];
   const smallPair = KANA_PAIRS[activeChar];
@@ -204,6 +221,77 @@ export const ViewControlsSubToolbar: React.FC<ViewControlsSubToolbarProps> = ({
             {isOutlineMode ? '輪郭' : '塗り'}
           </span>
         </button>
+
+        {/* Draft Vector Layers Drawer Toggle */}
+        {onToggleDraftLayersDrawer && (
+          <button
+            type="button"
+            aria-pressed={showDraftLayersDrawer}
+            onClick={onToggleDraftLayersDrawer}
+            className={`px-1.5 py-0.5 rounded border flex items-center justify-center gap-1 cursor-pointer shrink-0 ${
+              showDraftLayersDrawer
+                ? isLight
+                  ? 'bg-sky-50 border-sky-400 text-sky-800'
+                  : 'bg-sky-950 border-sky-600 text-sky-200'
+                : 'border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
+            }`}
+            title="複数下書きベクターレイヤーパネルを開閉"
+          >
+            <Layers className="w-3.5 h-3.5 shrink-0" />
+            <span className="text-[11px] font-bold max-sm:hidden whitespace-nowrap">
+              下書き
+            </span>
+            {draftLayersCount > 0 && (
+              <span className="text-[10px] font-mono tabular-nums opacity-80">
+                ·{draftLayersCount}
+              </span>
+            )}
+          </button>
+        )}
+
+        {/* Glyph Anchors Overlay Toggle + Quick Add */}
+        {onToggleAnchors && (
+          <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              aria-pressed={showAnchors}
+              onClick={onToggleAnchors}
+              className={`px-1.5 py-0.5 rounded border flex items-center justify-center gap-1 cursor-pointer shrink-0 ${
+                showAnchors
+                  ? isLight
+                    ? 'bg-violet-50 border-violet-400 text-violet-800'
+                    : 'bg-violet-950 border-violet-600 text-violet-200'
+                  : 'border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
+              }`}
+              title="マーク結合アンカー (mark/mkmk) をキャンバス上に表示・ドラッグ編集"
+            >
+              <Anchor className="w-3.5 h-3.5 shrink-0" />
+              <span className="text-[11px] font-bold max-sm:hidden whitespace-nowrap">
+                アンカー
+              </span>
+              {anchorsCount > 0 && (
+                <span className="text-[10px] font-mono tabular-nums opacity-80">
+                  ·{anchorsCount}
+                </span>
+              )}
+            </button>
+            {showAnchors && onQuickAddAnchor && (
+              <button
+                type="button"
+                onClick={onQuickAddAnchor}
+                className={`px-1.5 py-0.5 rounded border flex items-center gap-0.5 text-[10.5px] font-bold cursor-pointer shrink-0 ${
+                  isLight
+                    ? 'bg-violet-600 border-violet-600 text-white hover:bg-violet-500'
+                    : 'bg-violet-600 border-violet-500 text-white hover:bg-violet-500'
+                }`}
+                title="このグリフに基底/マークアンカーを1点追加してキャンバス上で配置"
+              >
+                <Plus className="w-3 h-3" />
+                <span className="whitespace-nowrap">追加</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </>
   );

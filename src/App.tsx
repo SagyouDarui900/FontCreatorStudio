@@ -256,6 +256,7 @@ function AppMain({
     handleUpdateContoursAndLsb,
     handleUpdateVerticalMetrics,
     handleUpdateAnchors,
+    handleUpdateDraftLayers,
     handleToggleLockGlyph,
     isGlyphLocked,
     canUndo,
@@ -1067,6 +1068,10 @@ function AppMain({
             <GlyphCanvas
               contours={currentGlyph.contours || EMPTY_CONTOURS}
               onChangeContours={handleUpdateContours}
+              draftLayers={currentGlyph.draftLayers}
+              onChangeDraftLayers={handleUpdateDraftLayers}
+              anchors={currentGlyph.anchors}
+              onChangeAnchors={handleUpdateAnchors}
               advanceWidth={currentGlyph.advanceWidth ?? (project.metadata?.unitsPerEm || 1000)}
               lsb={currentGlyph.lsb ?? 50}
               onChangeAdvanceWidth={handleUpdateAdvanceWidth}

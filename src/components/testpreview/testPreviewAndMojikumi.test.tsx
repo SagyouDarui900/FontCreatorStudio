@@ -453,7 +453,7 @@ describe('TestPreview & Mojikumi verification', () => {
     }
   });
 
-  it('includes a Type Specimen print button in PreviewToolbar', () => {
+  it('includes a Type Specimen print button and 4-pattern selector popover in PreviewToolbar', () => {
     const project = createTypesettingProject();
     const { container } = renderIntoDom(
       <TestPreviewModal
@@ -469,5 +469,17 @@ describe('TestPreview & Mojikumi verification', () => {
       b.textContent?.includes('見本帳印刷')
     );
     expect(specimenBtn).toBeDefined();
+
+    const patternToggleBtn = container.querySelector(
+      'button[aria-label="見本帳の文章パターンを選択"]'
+    ) as HTMLButtonElement | null;
+    expect(patternToggleBtn).not.toBeNull();
+    act(() => {
+      patternToggleBtn!.click();
+    });
+    expect(container.textContent).toContain('いろは歌');
+    expect(container.textContent).toContain('イーハトーヴォ');
+    expect(container.textContent).toContain('The Quick Brown...');
+    expect(container.textContent).toContain('任意の文章');
   });
 });

@@ -21,6 +21,8 @@ import {
 import {
   compileFont,
   compileVariableFontPrototype,
+  compileMultiAxisVariableFont,
+  MultiAxisConfigItem,
   formatFontCompileError,
   sanitizeFontFilenamePart,
   DEFAULT_UPM,
@@ -48,6 +50,7 @@ import {
 } from './weightInterp/weightPresets';
 import { FamilyWeightTab } from './weightInterp/FamilyWeightTab';
 import { MasterMorphTab } from './weightInterp/MasterMorphTab';
+import { MultiAxisVariableTab, ExternalMasterSlot } from './weightInterp/MultiAxisVariableTab';
 
 export type { WeightPresetKey };
 
@@ -99,8 +102,18 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   const emScale = upm / 1000;
   const baselineY = resolveBaselineY(project.metadata?.ascender, upm);
 
-  // Mode: 'family' or 'master'
-  const [activeTab, setActiveTab] = useState<'family' | 'master'>('family');
+  // Mode: 'family', 'master', or 'varfont'
+  const [activeTab, setActiveTab] = useState<'family' | 'master' | 'varfont'>('family');
+  const [varFontAxes, setVarFontAxes] = useState<MultiAxisConfigItem[]>([
+    { tag: 'wght', enabled: true, minValue: 300, defaultValue: 400, maxValue: 700, weightDelta: 65 },
+    { tag: 'wdth', enabled: true, minValue: 75, defaultValue: 100, maxValue: 125 },
+    { tag: 'slnt', enabled: false, minValue: -12, defaultValue: 0, maxValue: 0 },
+    { tag: 'opsz', enabled: false, minValue: 8, defaultValue: 14, maxValue: 36 },
+  ]);
+  const [varMasterProjects, setVarMasterProjects] = useState<
+    Partial<Record<ExternalMasterSlot, FontProject>>
+  >({});
+  const [isExportingMultiVf, setIsExportingMultiVf] = useState(false);
 
   // Family settings
   const [selectedPreset, setSelectedPreset] = useState<WeightPresetKey>('bold');
@@ -956,6 +969,32 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     }
   };
 
+  const handleExportMultiAxisVariableFont = () => {
+    if (isExportingMultiVf) return;
+    setIsExportingMultiVf(true);
+    try {
+      const res = compileMultiAxisVariableFont(project, {
+        axes: varFontAxes,
+        masterProjects: varMasterProjects,
+      });
+      const safeFamilyName = sanitizeFontFilenamePart(project.metadata.familyName, 'CustomFont');
+      const blob = new Blob([res.buffer], { type: 'font/ttf' });
+      downloadBlob(blob, `${safeFamilyName}-MultiAxis-VF.ttf`);
+      const axisSummary = res.axes.map((a) => `${a.tag}:${a.minValue}–${a.maxValue}`).join(' / ');
+      onShowToast?.(
+        `複数軸バリアブルフォント (${axisSummary} / gvar+HVAR+STAT) を出力しました（対象 ${res.variableGlyphCount}字${res.skippedGlyphCount > 0 ? `・除外 ${res.skippedGlyphCount}字` : ''}）`,
+        res.skippedGlyphCount > 0 ? 'warning' : 'success'
+      );
+    } catch (error) {
+      onShowToast?.(
+        `複数軸バリアブルフォントの生成に失敗しました: ${formatFontCompileError(error)}`,
+        'error'
+      );
+    } finally {
+      setIsExportingMultiVf(false);
+    }
+  };
+
   // Apply Master Interpolation Result to Active Glyph (or active IVS variant)
   const handleApplyMasterInterp = () => {
     if (masterInterpContours.length === 0 || masterAUnicode === masterBUnicode) return;
@@ -1194,6 +1233,25 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     />
   );
 
+  const enabledVarAxisCount = varFontAxes.filter((a) => a.enabled && a.minValue < a.maxValue).length;
+
+  const varfontFooter = (
+    <ModalFooter
+      primaryLabel={isExportingMultiVf ? 'VF生成中...' : '複数軸バリアブルフォント (.ttf) を出力'}
+      primaryIcon={<Sliders className="w-4 h-4 shrink-0" />}
+      onPrimary={handleExportMultiAxisVariableFont}
+      primaryDisabled={isExportingMultiVf || enabledVarAxisCount === 0}
+      onCancel={onClose}
+      theme={theme}
+      themeClasses={themeClasses}
+      leftInfo={
+        <span className={`text-[11px] font-mono tabular-nums ${themeClasses.textMuted}`}>
+          有効軸: {varFontAxes.filter((a) => a.enabled).map((a) => a.tag).join(', ') || 'なし'}
+        </span>
+      }
+    />
+  );
+
   return (
     <ModalShell
       title="ウェイト補間 & ファミリー生成"
@@ -1204,7 +1262,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       isFullscreen={isFullscreen}
       onToggleFullscreen={() => setIsFullscreen((v) => !v)}
       onClose={onClose}
-      footer={activeTab === 'family' ? familyFooter : masterFooter}
+      footer={activeTab === 'family' ? familyFooter : activeTab === 'master' ? masterFooter : varfontFooter}
     >
       {/* Tab bar: sticky so it stays visible while the body scrolls.
           The negative margins cancel the ModalShell body padding (p-3.5
@@ -1224,10 +1282,16 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
               shortLabel: '2マスター補間',
               count: nonEmptyGlyphs.length,
             },
+            {
+              id: 'varfont',
+              label: '複数軸バリアブル (wght/wdth/slnt/opsz)',
+              shortLabel: '複数軸VF',
+              count: enabledVarAxisCount,
+            },
           ]}
           activeId={activeTab}
           onChange={(id) => {
-            if (id === 'family' || id === 'master') setActiveTab(id);
+            if (id === 'family' || id === 'master' || id === 'varfont') setActiveTab(id);
           }}
           theme={theme}
           themeClasses={themeClasses}
@@ -1280,7 +1344,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
           zipExportFormat={zipExportFormat}
           setZipExportFormat={setZipExportFormat}
         />
-      ) : (
+      ) : activeTab === 'master' ? (
         <MasterMorphTab
           theme={theme}
           isLight={isLight}
@@ -1310,6 +1374,23 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
           interpFactor={interpFactor}
           setInterpFactor={setInterpFactor}
           masterInterpContours={masterInterpContours}
+        />
+      ) : (
+        <MultiAxisVariableTab
+          theme={theme}
+          isLight={isLight}
+          themeClasses={themeClasses}
+          project={project}
+          upm={upm}
+          emScale={emScale}
+          baselineY={baselineY}
+          nonEmptyGlyphs={nonEmptyGlyphs}
+          resolveGlyphContours={resolveGlyphContours}
+          axes={varFontAxes}
+          onChangeAxes={setVarFontAxes}
+          masterProjects={varMasterProjects}
+          onChangeMasterProjects={setVarMasterProjects}
+          onShowToast={onShowToast}
         />
       )}
     </ModalShell>

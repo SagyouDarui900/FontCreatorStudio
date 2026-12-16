@@ -5,6 +5,8 @@ import {
   buildTypeSpecimenHtml,
   downloadTypeSpecimenHtml,
   printTypeSpecimenHtml,
+  SPECIMEN_TEXT_PATTERNS,
+  resolveSpecimenSampleText,
 } from './specimenGenerator';
 
 function makeGlyph(unicode: number, char: string): GlyphData {
@@ -187,5 +189,24 @@ describe('specimenGenerator', () => {
     expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
     expect(clickSpy).toHaveBeenCalledTimes(1);
     expect(revokeObjectUrlSpy).toBeDefined();
+  });
+
+  it('resolves iroha, ihatov, pangram, and custom specimen text patterns', () => {
+    expect(SPECIMEN_TEXT_PATTERNS.map((p) => p.id)).toEqual(['iroha', 'ihatov', 'pangram']);
+
+    expect(resolveSpecimenSampleText('iroha')).toContain('いろはにほへと');
+    expect(resolveSpecimenSampleText('ihatov')).toContain('あのイーハトーヴォのすきとおった風');
+    expect(resolveSpecimenSampleText('pangram')).toContain('The quick brown fox jumps over the lazy dog.');
+    expect(resolveSpecimenSampleText('custom', '  任意の文章サンプル  ', 'fallback')).toBe(
+      '任意の文章サンプル'
+    );
+    expect(resolveSpecimenSampleText('custom', '   ', 'fallback')).toBe('fallback');
+
+    const ihatovHtml = buildTypeSpecimenHtml(makeProject(), { pattern: 'ihatov' });
+    expect(ihatovHtml).toContain('あのイーハトーヴォのすきとおった風');
+    expect(ihatovHtml).toContain('Vertical Typesetting Sample');
+
+    const pangramHtml = buildTypeSpecimenHtml(makeProject(), { pattern: 'pangram' });
+    expect(pangramHtml).toContain('The quick brown fox jumps over the lazy dog.');
   });
 });

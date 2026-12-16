@@ -7,6 +7,8 @@ import {
   buildGvarTableBytes,
   buildStatTableBytes,
   compileVariableFontPrototype,
+  compileMultiAxisVariableFont,
+  analyzeMultiAxisCompatibility,
 } from './variableFont';
 
 function makeSquareGlyph(unicode: number, char: string, x1: number, x2: number): GlyphData {
@@ -152,5 +154,37 @@ describe('variableFont prototype (fvar / STAT / gvar)', () => {
     expect(fvar.axes[0].minValue).toBe(400);
     expect(fvar.axes[0].defaultValue).toBe(400);
     expect(fvar.axes[0].maxValue).toBe(700);
+  });
+
+  it('compiles a multi-axis Variable Font (wght/wdth/slnt/opsz) with gvar, HVAR, STAT, and fvar', () => {
+    const project = makeProject();
+    const compat = analyzeMultiAxisCompatibility(project);
+    expect(compat.totalGlyphs).toBe(2);
+    expect(compat.compatibleGlyphs).toBe(2);
+    expect(compat.skippedGlyphs).toBe(0);
+
+    const res = compileMultiAxisVariableFont(project, {
+      axes: [
+        { tag: 'wght', enabled: true, minValue: 300, defaultValue: 400, maxValue: 700, weightDelta: 55 },
+        { tag: 'wdth', enabled: true, minValue: 75, defaultValue: 100, maxValue: 125 },
+        { tag: 'slnt', enabled: true, minValue: -12, defaultValue: 0, maxValue: 0 },
+        { tag: 'opsz', enabled: true, minValue: 8, defaultValue: 14, maxValue: 36 },
+      ],
+    });
+
+    expect(res.axes.map((a) => a.tag)).toEqual(['wght', 'wdth', 'slnt', 'opsz']);
+    expect(res.variableGlyphCount).toBe(2);
+    expect(res.tupleCount).toBeGreaterThanOrEqual(5);
+
+    expect(extractSfntTableBytes(res.buffer, 'fvar')).not.toBeNull();
+    expect(extractSfntTableBytes(res.buffer, 'STAT')).not.toBeNull();
+    expect(extractSfntTableBytes(res.buffer, 'gvar')).not.toBeNull();
+    expect(extractSfntTableBytes(res.buffer, 'HVAR')).not.toBeNull();
+
+    const parsed = opentype.parse(res.buffer);
+    const tables = parsed.tables as Record<string, any>;
+    expect(tables.fvar.axes).toHaveLength(4);
+    expect(tables.fvar.axes.map((a: any) => a.tag)).toEqual(['wght', 'wdth', 'slnt', 'opsz']);
+    expect(tables.gvar).toBeDefined();
   });
 });

@@ -145,7 +145,7 @@ export interface UserPreferences {
   kanjiFrameRatio: number; // 0.70 - 0.95 (default 0.85)
   kanaFrameRatio: number; // 0.65 - 0.90 (default 0.78)
   outlineStrokeWidth: number; // 1.0 - 3.0 (default 1.5)
-  defaultPenMode: 'bezier' | 'corner';
+  defaultPenMode: 'bezier' | 'corner' | 'spiro';
   defaultShowNodes: boolean;
   defaultNodeStyle: 'clean' | 'full' | 'selected_only';
   canvasGridColor: string;

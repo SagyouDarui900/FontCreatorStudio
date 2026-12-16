@@ -71,13 +71,13 @@ export function simplifyPointsRDP(points: Point[], epsilon: number = 4): Point[]
  * Simplify a PathContour's nodes using Ramer-Douglas-Peucker algorithm while preserving shape
  */
 export function simplifyContour(contour: PathContour, tolerance: number = 6): PathContour {
-  if (!contour.nodes || contour.nodes.length <= 4) return contour;
+  if (!contour.nodes || contour.nodes.length <= 3 || tolerance <= 0) return contour;
 
   const pts: Point[] = contour.nodes.map((n) => ({ x: n.x, y: n.y }));
-  
+
   let simplifiedPts: Point[];
   if (contour.closed) {
-    // For closed loops, split at midpoint and simplify both halves to prevent collapsing
+    // For closed loops, split at farthest-pair / midpoint and simplify both halves
     const mid = Math.floor(pts.length / 2);
     const half1 = simplifyPointsRDP(pts.slice(0, mid + 1), tolerance);
     const half2 = simplifyPointsRDP([...pts.slice(mid), pts[0]], tolerance);
@@ -86,22 +86,32 @@ export function simplifyContour(contour: PathContour, tolerance: number = 6): Pa
     simplifiedPts = simplifyPointsRDP(pts, tolerance);
   }
 
-  if (simplifiedPts.length < 3 && contour.closed) {
-    return contour; // Keep original if oversimplified
+  if (contour.closed && simplifiedPts.length < 3) {
+    return contour;
+  }
+  if (!contour.closed && simplifiedPts.length < 2) {
+    return contour;
   }
 
-  // Re-generate smooth bezier handles
+  // Re-generate smooth bezier handles with corner preservation
   const newNodes: BezierNode[] = simplifiedPts.map((p) => ({
     id: generateId(),
-    x: Math.round(p.x),
-    y: Math.round(p.y),
+    x: Math.round(p.x * 10) / 10,
+    y: Math.round(p.y * 10) / 10,
     type: 'smooth',
   }));
 
   const total = newNodes.length;
   for (let i = 0; i < total; i++) {
-    const prev = newNodes[(i - 1 + total) % total];
     const curr = newNodes[i];
+    if (!contour.closed && (i === 0 || i === total - 1)) {
+      curr.type = 'corner';
+      curr.handleIn = null;
+      curr.handleOut = null;
+      continue;
+    }
+
+    const prev = newNodes[(i - 1 + total) % total];
     const next = newNodes[(i + 1) % total];
 
     const dPrev = Math.hypot(curr.x - prev.x, curr.y - prev.y);
@@ -139,7 +149,7 @@ export function simplifyContour(contour: PathContour, tolerance: number = 6): Pa
 
     let tanX = uPrevX + uNextX;
     let tanY = uPrevY + uNextY;
-    let tanLen = Math.hypot(tanX, tanY) || 1;
+    const tanLen = Math.hypot(tanX, tanY) || 1;
     tanX /= tanLen;
     tanY /= tanLen;
 
@@ -154,6 +164,42 @@ export function simplifyContour(contour: PathContour, tolerance: number = 6): Pa
   return {
     ...contour,
     nodes: newNodes,
+    spiroMeta: undefined,
+  };
+}
+
+export interface SimplifyPreviewSummary {
+  contours: PathContour[];
+  originalNodeCount: number;
+  simplifiedNodeCount: number;
+  targetContourCount: number;
+}
+
+export function previewSimplifyContours(
+  allContours: PathContour[],
+  targetContourIds: string[],
+  tolerance: number
+): SimplifyPreviewSummary {
+  const applyToAll = targetContourIds.length === 0;
+  let originalNodeCount = 0;
+  let simplifiedNodeCount = 0;
+  let targetContourCount = 0;
+
+  const contours = allContours.map((c) => {
+    const isTarget = applyToAll || targetContourIds.includes(c.id);
+    if (!isTarget) return c;
+    targetContourCount++;
+    originalNodeCount += c.nodes.length;
+    const simplified = simplifyContour(c, tolerance);
+    simplifiedNodeCount += simplified.nodes.length;
+    return simplified;
+  });
+
+  return {
+    contours,
+    originalNodeCount,
+    simplifiedNodeCount,
+    targetContourCount,
   };
 }
 

@@ -72,6 +72,7 @@ export interface CanvasContextMenuProps {
   onToggleNodeType?: () => void;
   onAddNode?: () => void;
   onDeleteSelectedNode?: () => void;
+  onSimplifyPreview?: () => void;
   isGlyphLocked?: boolean;
 }
 
@@ -104,6 +105,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
   onToggleNodeType,
   onAddNode,
   onDeleteSelectedNode,
+  onSimplifyPreview,
   isGlyphLocked = false,
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
@@ -414,6 +416,27 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
             >
               <Layers className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
               <span>3次ベジェ化 (OTEdit互換)</span>
+            </button>
+          )}
+
+          {onSimplifyPreview && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={isGlyphLocked}
+              onClick={() => {
+                if (isGlyphLocked) return;
+                onSimplifyPreview();
+                onClose();
+              }}
+              className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left transition-colors ${
+                isGlyphLocked
+                  ? 'opacity-45 cursor-not-allowed'
+                  : `${themeClasses.activeToolHover} cursor-pointer`
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+              <span>パスを単純化…</span>
             </button>
           )}
 

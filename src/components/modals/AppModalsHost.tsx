@@ -719,6 +719,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             metricsStaleNotice={metricsStaleNotice}
             onOpenOpenTypeFeatures={() => openModal('openTypeFeatures')}
             onOpenMojikumiStudio={() => openModal('mojikumi')}
+            onOpenMetricsWindow={() => openModal('metricsWindow')}
           />
         );
 

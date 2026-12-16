@@ -1,6 +1,6 @@
 import React from 'react';
-import { Activity, Plus, Search, Trash2 } from 'lucide-react';
-import { ToolMode } from '../../../types';
+import { Activity, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { SpiroPointType, ToolMode } from '../../../types';
 
 interface NodeAndShapeSubToolbarProps {
   toolMode: ToolMode;
@@ -24,6 +24,10 @@ interface NodeAndShapeSubToolbarProps {
   handleToggleTouchLoupe?: () => void;
   brushWidth?: number;
   onChangeBrushWidth?: (w: number) => void;
+  onOpenSimplifyPreview?: () => void;
+  hasContours?: boolean;
+  selectedSpiroPointType?: SpiroPointType | null;
+  handleCycleSpiroPointType?: (contourId?: string, nodeId?: string) => void;
 }
 
 export const NodeAndShapeSubToolbar: React.FC<NodeAndShapeSubToolbarProps> = ({
@@ -48,6 +52,10 @@ export const NodeAndShapeSubToolbar: React.FC<NodeAndShapeSubToolbarProps> = ({
   handleToggleTouchLoupe,
   brushWidth = 32,
   onChangeBrushWidth,
+  onOpenSimplifyPreview,
+  hasContours = false,
+  selectedSpiroPointType = null,
+  handleCycleSpiroPointType,
 }) => {
   const selectedNodeCount =
     selectedNodeIds.length > 0 ? selectedNodeIds.length : selectedNodeId ? 1 : 0;
@@ -172,7 +180,37 @@ export const NodeAndShapeSubToolbar: React.FC<NodeAndShapeSubToolbarProps> = ({
                 <Trash2 className="w-3 h-3 text-rose-600 dark:text-rose-400" />
                 <span>削除{selectedNodeCount > 1 ? `(${selectedNodeCount})` : ''}</span>
               </button>
+              {selectedSpiroPointType && handleCycleSpiroPointType && (
+                <button
+                  type="button"
+                  disabled={isGlyphLocked}
+                  onClick={() =>
+                    handleCycleSpiroPointType(selectedContourId ?? undefined, selectedNodeId ?? undefined)
+                  }
+                  className={`px-2 py-0.5 rounded text-xs font-bold flex items-center space-x-1 border whitespace-nowrap ${
+                    isGlyphLocked ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+                  } bg-sky-600 text-white border-sky-700 hover:bg-sky-500`}
+                  title="選択中Spiro拘束点の種別を切替 (G4 → G2 → 角 → 左 → 右)"
+                >
+                  <span>Spiro: {selectedSpiroPointType.toUpperCase()}</span>
+                </button>
+              )}
             </>
+          )}
+
+          {onOpenSimplifyPreview && hasContours && (
+            <button
+              type="button"
+              disabled={isGlyphLocked}
+              onClick={onOpenSimplifyPreview}
+              className={`px-2 py-0.5 rounded text-xs font-bold flex items-center space-x-1 bg-sky-600 text-white hover:bg-sky-500 whitespace-nowrap ${
+                isGlyphLocked ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+              }`}
+              title="許容誤差スライダーとプレビュー付きでパスを単純化"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>単純化…</span>
+            </button>
           )}
         </div>
       )}

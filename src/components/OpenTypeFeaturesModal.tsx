@@ -9,7 +9,9 @@ import { ModalShell } from './modals/ModalShell';
 import { ModalTabs, type ModalTabItem } from './modals/ModalTabs';
 import { ModalFooter } from './modals/ModalFooter';
 import {
+  AnchorsPanel,
   ContextualFeaturesPanel,
+  FeaEditorPanel,
   GposKerningPanel,
   LigaturesPanel,
   OpenTypeFeaturesModalProps,
@@ -86,6 +88,10 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
     handleAutoDerivePalt,
     togglePaltItem,
     toggleVpalItem,
+    handleToggleCustomFea,
+    handleSaveCustomFea,
+    handleUpdateGlyphAnchors,
+    handleAutoSuggestProjectAnchors,
   } = useOpenTypeFeaturesState({
     project,
     setProject,
@@ -136,6 +142,22 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
       label: 'プロポーショナルメトリクス (`palt`/`vpal`)',
       shortLabel: '文字ツメ(palt)',
       count: (config.palt?.paltList || []).filter((p) => p.enabled).length,
+    },
+    {
+      id: 'anchors',
+      label: 'アンカー位置決め (`mark`/`mkmk`)',
+      shortLabel: 'アンカー(mark)',
+      count: Object.values(project.glyphs || {}).filter((g) => (g?.anchors?.length ?? 0) > 0).length,
+    },
+    {
+      id: 'fea',
+      label: '.fea コード編集',
+      shortLabel: '.fea 編集',
+      badge: config.customFeaSource?.trim() ? (
+        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${themeClasses.accentBadge}`}>
+          FEA
+        </span>
+      ) : undefined,
     },
     {
       id: 'preview',
@@ -326,6 +348,26 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
           onChangePreviewText={setPreviewText}
           onToggleWritingMode={togglePreviewWritingMode}
           onTogglePreviewPalt={togglePreviewPalt}
+        />
+      )}
+
+      {activeTab === 'anchors' && (
+        <AnchorsPanel
+          project={project}
+          themeClasses={themeClasses}
+          onUpdateGlyphAnchors={handleUpdateGlyphAnchors}
+          onAutoSuggestProjectAnchors={handleAutoSuggestProjectAnchors}
+        />
+      )}
+
+      {activeTab === 'fea' && (
+        <FeaEditorPanel
+          project={project}
+          customFeaSource={config.customFeaSource || ''}
+          enableCustomFea={config.enableCustomFea !== false}
+          onToggleEnableCustomFea={handleToggleCustomFea}
+          onSaveCustomFea={handleSaveCustomFea}
+          themeClasses={themeClasses}
         />
       )}
     </ModalShell>

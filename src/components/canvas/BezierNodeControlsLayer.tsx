@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { PathContour, BezierNode, Point, ToolMode } from '../../types';
+import { PathContour, BezierNode, Point, ToolMode, SpiroPointType } from '../../types';
 import { contoursToSvgPath } from '../../utils/path';
 import { getHoverCanvasPos, subscribeHoverCanvasPos } from './hoverStore';
 import { getLiveViewport, INITIAL_LIVE_ZOOM, subscribeLiveZoom } from './viewportStore';
@@ -54,6 +54,7 @@ interface NodeControlsProps {
   dragRef: React.MutableRefObject<StartNodeOrHandleDragByContourId>;
   toggleRef: React.MutableRefObject<HandleToggleNodeType>;
   palette: AnchorPalette;
+  spiroType?: SpiroPointType;
 }
 
 /**
@@ -78,6 +79,7 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
     dragRef,
     toggleRef,
     palette,
+    spiroType,
   }) => {
     if (isEraserNodeMode) {
       const eraseDotRadius = isInsideEraser ? 4.5 : 2.5;
@@ -365,8 +367,62 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                   strokeDasharray="2.5 1.8"
                 />
               ))}
-            {/* Anchor Dot (Smooth = Circle, Corner = Square) */}
-            {isSmooth ? (
+            {/* Anchor Dot (Smooth = Circle, Corner = Square, Spiro = Constraint Marker) */}
+            {spiroType ? (
+              <>
+                {spiroType === 'corner' ? (
+                  <rect
+                    x={-anchorRadius}
+                    y={-anchorRadius}
+                    width={anchorRadius * 2}
+                    height={anchorRadius * 2}
+                    fill={isSelected ? palette.selectedFill : '#f59e0b'}
+                    stroke={palette.stroke}
+                    strokeWidth={anchorStrokeWidth}
+                  />
+                ) : spiroType === 'g2' ? (
+                  <polygon
+                    points={`0,${-(anchorRadius + 1)} ${anchorRadius + 1},0 0,${anchorRadius + 1} ${-(anchorRadius + 1)},0`}
+                    fill={isSelected ? palette.selectedFill : '#8b5cf6'}
+                    stroke={palette.stroke}
+                    strokeWidth={anchorStrokeWidth}
+                  />
+                ) : spiroType === 'left' ? (
+                  <polygon
+                    points={`${-(anchorRadius + 1.2)},0 ${anchorRadius + 0.8},${-(anchorRadius + 0.6)} ${anchorRadius + 0.8},${anchorRadius + 0.6}`}
+                    fill={isSelected ? palette.selectedFill : '#10b981'}
+                    stroke={palette.stroke}
+                    strokeWidth={anchorStrokeWidth}
+                  />
+                ) : spiroType === 'right' ? (
+                  <polygon
+                    points={`${anchorRadius + 1.2},0 ${-(anchorRadius + 0.8)},${-(anchorRadius + 0.6)} ${-(anchorRadius + 0.8)},${anchorRadius + 0.6}`}
+                    fill={isSelected ? palette.selectedFill : '#ec4899'}
+                    stroke={palette.stroke}
+                    strokeWidth={anchorStrokeWidth}
+                  />
+                ) : (
+                  <>
+                    <circle
+                      cx={0}
+                      cy={0}
+                      r={anchorRadius + 1.4}
+                      fill="none"
+                      stroke="#06b6d4"
+                      strokeWidth={0.9}
+                    />
+                    <circle
+                      cx={0}
+                      cy={0}
+                      r={anchorRadius}
+                      fill={isSelected ? palette.selectedFill : '#06b6d4'}
+                      stroke={palette.stroke}
+                      strokeWidth={anchorStrokeWidth}
+                    />
+                  </>
+                )}
+              </>
+            ) : isSmooth ? (
               <circle
                 cx={0}
                 cy={0}
@@ -557,7 +613,7 @@ const BezierNodeControlsInner: React.FC<
 
           return (
             <g key={contour.id}>
-              {contour.nodes.map((node) => {
+              {contour.nodes.map((node, nodeIdx) => {
                 const isSelected = selectedNodeIdSet ? selectedNodeIdSet.has(node.id) : selectedNodeId === node.id;
 
                 // In Anchor Eraser Mode: Check if node falls inside the eraser sweep circle
@@ -565,6 +621,12 @@ const BezierNodeControlsInner: React.FC<
                   isEraserNodeMode &&
                   hoverCanvasPos &&
                   Math.hypot(node.x - hoverCanvasPos.x, node.y - hoverCanvasPos.y) <= Math.max(2, eraserSize / 2);
+
+                const spiroType =
+                  contour.spiroMeta?.enabled &&
+                  contour.spiroMeta.points.length === contour.nodes.length
+                    ? contour.spiroMeta.points[nodeIdx]?.type
+                    : undefined;
 
                 return (
                   <NodeControls
@@ -583,6 +645,7 @@ const BezierNodeControlsInner: React.FC<
                     dragRef={dragByContourIdRef}
                     toggleRef={toggleRef}
                     palette={anchorPalette}
+                    spiroType={spiroType}
                   />
                 );
               })}

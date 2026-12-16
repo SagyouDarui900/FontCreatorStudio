@@ -16,6 +16,8 @@ import {
   renderRasterPreviewToCanvas,
 } from './gridFittingEngine';
 import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
+import { HintSettingsConfig } from '../../types/mojikumi';
+import { analyzeProjectHinting, resolveHintSettingsForProject } from '../../utils/font/hinting';
 
 export const TARGET_PPEM_SIZES = [9, 10, 12, 14, 16, 18, 20, 24, 32, 48] as const;
 
@@ -546,6 +548,63 @@ export function useGridFittingState({
     [onShowToast]
   );
 
+  const resolvedHintSettings = useMemo(
+    () => resolveHintSettingsForProject(project),
+    [project]
+  );
+
+  const updateHintSettings = useCallback(
+    (patch: Partial<HintSettingsConfig>) => {
+      setProject((prev) => {
+        const prevFeatures = prev.openTypeFeatures || {
+          enabled: false,
+          verticalWriting: { enabled: false, defaultVertAdvance: prev.metadata.unitsPerEm || 1000, vertOriginY: 880, substitutions: [] },
+          ligatures: [],
+          customKerningPairs: [],
+        };
+        const prevHints = prevFeatures.hintSettings || {
+          psAutoHint: false,
+          ttHint: false,
+        };
+        return {
+          ...prev,
+          openTypeFeatures: {
+            ...prevFeatures,
+            hintSettings: {
+              ...prevHints,
+              ...patch,
+            },
+          },
+          updatedAt: Date.now(),
+        };
+      });
+    },
+    [setProject]
+  );
+
+  const handleAutoAnalyzeHints = useCallback(() => {
+    const analyzed = analyzeProjectHinting(project);
+    updateHintSettings({
+      blueValues: analyzed.blueValues,
+      otherBlues: analyzed.otherBlues,
+      blueScale: analyzed.blueScale,
+      blueShift: analyzed.blueShift,
+      blueFuzz: analyzed.blueFuzz,
+      stdHW: analyzed.stdHW,
+      stdVW: analyzed.stdVW,
+      stemSnapH: analyzed.stemSnapH,
+      stemSnapV: analyzed.stemSnapV,
+      cvtStems: analyzed.cvtStems,
+      gaspTable: project.openTypeFeatures?.hintSettings?.gaspTable?.length
+        ? project.openTypeFeatures.hintSettings.gaspTable
+        : analyzed.gaspTable,
+    });
+    onShowToast(
+      `${analyzed.glyphStemCount}文字からステム幅 (StdHW: ${analyzed.stdHW}, StdVW: ${analyzed.stdVW}) と BlueValues を自動解析しました`,
+      'success'
+    );
+  }, [project, updateHintSettings, onShowToast]);
+
   return {
     targetSizes: TARGET_PPEM_SIZES,
     selectedPpem,
@@ -593,5 +652,9 @@ export function useGridFittingState({
     handleApplyToCurrentGlyph,
     handleBatchApplyHinting,
     applyPreset,
+    rawHintSettings: project.openTypeFeatures?.hintSettings,
+    resolvedHintSettings,
+    updateHintSettings,
+    handleAutoAnalyzeHints,
   };
 }

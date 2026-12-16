@@ -106,6 +106,10 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
     handleApplyToCurrentGlyph,
     handleBatchApplyHinting,
     applyPreset,
+    rawHintSettings,
+    resolvedHintSettings,
+    updateHintSettings,
+    handleAutoAnalyzeHints,
   } = useGridFittingState({
     project,
     setProject,
@@ -285,7 +289,7 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
         <div className={`flex md:hidden border-b shrink-0 overflow-x-auto no-scrollbar touch-scroll-x ${themeClasses.subtoolbarBg}`}>
           <button
             onClick={() => setActiveTab('preview')}
-            className={`shrink-0 min-h-[44px] px-3 py-2 text-xs font-bold border-b-2 whitespace-nowrap transition-colors ${
+            className={`min-w-fit shrink-0 min-h-[44px] px-3 py-2 text-xs font-bold border-b-2 whitespace-nowrap transition-colors ${
               activeTab === 'preview'
                 ? `${themeClasses.accentBorder} ${themeClasses.accentText}`
                 : `border-transparent ${themeClasses.textMuted}`
@@ -295,7 +299,7 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
           </button>
           <button
             onClick={() => setActiveTab('stems')}
-            className={`shrink-0 min-h-[44px] px-3 py-2 text-xs font-bold border-b-2 whitespace-nowrap transition-colors ${
+            className={`min-w-fit shrink-0 min-h-[44px] px-3 py-2 text-xs font-bold border-b-2 whitespace-nowrap transition-colors ${
               activeTab === 'stems'
                 ? `${themeClasses.accentBorder} ${themeClasses.accentText}`
                 : `border-transparent ${themeClasses.textMuted}`
@@ -305,7 +309,7 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
           </button>
           <button
             onClick={() => setActiveTab('settings')}
-            className={`shrink-0 min-h-[44px] px-3 py-2 text-xs font-bold border-b-2 whitespace-nowrap transition-colors ${
+            className={`min-w-fit shrink-0 min-h-[44px] px-3 py-2 text-xs font-bold border-b-2 whitespace-nowrap transition-colors ${
               activeTab === 'settings'
                 ? `${themeClasses.accentBorder} ${themeClasses.accentText}`
                 : `border-transparent ${themeClasses.textMuted}`
@@ -376,6 +380,10 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
             batchScopeLabel={batchScopeLabel}
             onApplyCurrent={handleApplyToCurrentGlyph}
             onBatchApply={handleBatchApplyHinting}
+            rawHintSettings={rawHintSettings}
+            resolvedHintSettings={resolvedHintSettings}
+            onUpdateHintSettings={updateHintSettings}
+            onAutoAnalyzeHints={handleAutoAnalyzeHints}
           />
         </div>
 

@@ -2,10 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ContextualAltRule,
   FontProject,
+  GlyphAnchor,
   OpenTypeFeatureLigature,
   OpenTypeFeaturesConfig,
   StylisticSetRule,
 } from '../../types';
+import { getContoursBoundingBox } from '../../utils/path';
+import { generateId } from '../../utils/path/id';
 import {
   deriveProjectPaltMetrics,
   deriveProjectVpalMetrics,
@@ -513,6 +516,169 @@ export function useOpenTypeFeaturesState({
     setPreviewUsePalt((prev) => !prev);
   }, []);
 
+  const handleToggleCustomFea = useCallback(() => {
+    const nextEnabled = config.enableCustomFea === false;
+    updateFeatures({
+      ...config,
+      enableCustomFea: nextEnabled,
+    });
+    onShowToast(
+      `カスタム .fea ルールを${nextEnabled ? '有効化' : '無効化'}しました`,
+      'info'
+    );
+  }, [config, onShowToast, updateFeatures]);
+
+  const handleSaveCustomFea = useCallback(
+    (source: string) => {
+      updateFeatures({
+        ...config,
+        customFeaSource: source,
+      });
+      onShowToast(
+        source.trim()
+          ? 'カスタム .fea ルールを保存しました（書き出し時に反映されます）'
+          : 'カスタム .fea ルールをクリアしました',
+        source.trim() ? 'success' : 'info'
+      );
+    },
+    [config, onShowToast, updateFeatures]
+  );
+
+  const handleUpdateGlyphAnchors = useCallback(
+    (unicode: number, anchors: GlyphAnchor[]) => {
+      commitProjectHistory?.();
+      setProject((prev) => {
+        const g = prev.glyphs?.[unicode];
+        if (!g) return prev;
+        return {
+          ...prev,
+          glyphs: {
+            ...prev.glyphs,
+            [unicode]: {
+              ...g,
+              anchors,
+              updatedAt: Date.now(),
+            },
+          },
+          updatedAt: Date.now(),
+        };
+      });
+    },
+    [commitProjectHistory, setProject]
+  );
+
+  const handleAutoSuggestProjectAnchors = useCallback(() => {
+    const upm = project.metadata?.unitsPerEm || 1000;
+    let updatedCount = 0;
+    const nextGlyphs = { ...(project.glyphs || {}) };
+    const markChars = new Set([0x0300, 0x0301, 0x0302, 0x0303, 0x0304, 0x0306, 0x0307, 0x0308, 0x030a, 0x030c, 0x3099, 0x309a, 0x309b, 0x309c]);
+
+    for (const [keyStr, g] of Object.entries(nextGlyphs)) {
+      if (!g || !isGlyphCompleted(g)) continue;
+      if (g.anchors && g.anchors.length > 0) continue;
+      const bbox = getContoursBoundingBox(g.contours || []);
+      if (bbox.width <= 0 && bbox.height <= 0) continue;
+
+      const isKanaBase =
+        (g.unicode >= 0x304b && g.unicode <= 0x3069) ||
+        (g.unicode >= 0x306f && g.unicode <= 0x307d) ||
+        (g.unicode >= 0x30ab && g.unicode <= 0x30c9) ||
+        (g.unicode >= 0x30cf && g.unicode <= 0x30dd);
+      const isLatinBase =
+        (g.unicode >= 0x41 && g.unicode <= 0x5a) ||
+        (g.unicode >= 0x61 && g.unicode <= 0x7a);
+
+      if (g.unicode === 0x3099 || g.unicode === 0x309b) {
+        nextGlyphs[Number(keyStr)] = {
+          ...g,
+          anchors: [
+            {
+              id: generateId(),
+              name: 'dakuten',
+              role: 'dakuten',
+              x: Math.round(bbox.minX),
+              y: Math.round(bbox.minY + bbox.height * 0.3),
+            },
+          ],
+          updatedAt: Date.now(),
+        };
+        updatedCount++;
+      } else if (g.unicode === 0x309a || g.unicode === 0x309c) {
+        nextGlyphs[Number(keyStr)] = {
+          ...g,
+          anchors: [
+            {
+              id: generateId(),
+              name: 'dakuten',
+              role: 'handakuten',
+              x: Math.round(bbox.minX),
+              y: Math.round(bbox.minY + bbox.height * 0.3),
+            },
+          ],
+          updatedAt: Date.now(),
+        };
+        updatedCount++;
+      } else if (markChars.has(g.unicode)) {
+        nextGlyphs[Number(keyStr)] = {
+          ...g,
+          anchors: [
+            {
+              id: generateId(),
+              name: 'top',
+              role: 'mark',
+              x: Math.round((bbox.minX + bbox.maxX) / 2),
+              y: Math.round(bbox.maxY + Math.max(12, upm * 0.025)),
+            },
+          ],
+          updatedAt: Date.now(),
+        };
+        updatedCount++;
+      } else if (isKanaBase) {
+        nextGlyphs[Number(keyStr)] = {
+          ...g,
+          anchors: [
+            {
+              id: generateId(),
+              name: 'dakuten',
+              role: 'base',
+              x: Math.round(Math.min(upm * 0.94, bbox.maxX + upm * 0.03)),
+              y: Math.round(bbox.minY + bbox.height * 0.15),
+            },
+          ],
+          updatedAt: Date.now(),
+        };
+        updatedCount++;
+      } else if (isLatinBase) {
+        nextGlyphs[Number(keyStr)] = {
+          ...g,
+          anchors: [
+            {
+              id: generateId(),
+              name: 'top',
+              role: 'base',
+              x: Math.round((bbox.minX + bbox.maxX) / 2),
+              y: Math.round(bbox.minY - Math.max(15, upm * 0.025)),
+            },
+          ],
+          updatedAt: Date.now(),
+        };
+        updatedCount++;
+      }
+    }
+
+    if (updatedCount > 0) {
+      commitProjectHistory?.();
+      setProject((prev) => ({
+        ...prev,
+        glyphs: nextGlyphs,
+        updatedAt: Date.now(),
+      }));
+      onShowToast(`${updatedCount} 件のグリフにアンカー候補を設定しました`, 'success');
+    } else {
+      onShowToast('新規に提案できる対象グリフはありませんでした（既に設定済みか未作字です）', 'info');
+    }
+  }, [commitProjectHistory, onShowToast, project.glyphs, project.metadata?.unitsPerEm, setProject]);
+
   return {
     activeTab,
     setActiveTab,
@@ -556,5 +722,9 @@ export function useOpenTypeFeaturesState({
     handleAutoDerivePalt,
     togglePaltItem,
     toggleVpalItem,
+    handleToggleCustomFea,
+    handleSaveCustomFea,
+    handleUpdateGlyphAnchors,
+    handleAutoSuggestProjectAnchors,
   };
 }

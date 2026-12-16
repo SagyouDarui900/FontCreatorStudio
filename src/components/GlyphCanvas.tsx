@@ -14,6 +14,9 @@ import {
   BrushStyle,
   SnapGuideLine,
   ToolMode,
+  DraftLayer,
+  GlyphAnchor,
+  SpiroPointType,
 } from '../types';
 import { useBrushDrawing } from '../hooks/useBrushDrawing';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
@@ -80,11 +83,17 @@ import { getInkColors } from './canvas/glyphCanvasConstants';
 import { resolveCanvasMetrics } from '../utils/font/constants';
 import { isGlyphCompleted } from '../utils/glyphCompletion';
 import { resolveOverlayReferenceGlyph } from '../utils/glyphOverlay';
+import { previewSimplifyContours } from '../utils/path/stroke';
+import { generateId, getContoursBoundingBox } from '../utils/path';
 export type { GlyphCanvasProps };
 
 export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   contours,
   onChangeContours,
+  draftLayers,
+  onChangeDraftLayers,
+  anchors,
+  onChangeAnchors,
   advanceWidth,
   lsb,
   onChangeAdvanceWidth,
@@ -197,6 +206,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   const {
     penMode,
     setPenMode,
+    spiroPointType,
+    setSpiroPointType,
     showNodes,
     setShowNodes,
     nodeStyle,
@@ -552,6 +563,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     handleNodeDragEnd: rawHandleNodeDragEnd,
     handleNodeDragCancel: rawHandleNodeDragCancel,
     handleToggleNodeType,
+    handleCycleSpiroPointType,
     handleAddNodeToSelected,
     handleDeleteSelectedNode,
     handleNudgeSelectedNode,
@@ -1099,6 +1111,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     isShapeTool,
     eraserMode,
     penMode,
+    spiroPointType,
     palmRejectionMode,
     isStylusActive,
     setIsStylusActive,
@@ -1549,6 +1562,123 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     onSelectionChange(next);
   }, [selectedContourIds, selectedNodeId, selectedHandleType, onSelectionChange]);
 
+  const [showDraftLayersDrawer, setShowDraftLayersDrawer] = useState(false);
+  const [showAnchors, setShowAnchors] = useState<boolean>(() => Boolean(anchors && anchors.length > 0));
+  const [simplifyPreviewState, setSimplifyPreviewState] = useState<{
+    open: boolean;
+    tolerance: number;
+    targetIds: string[];
+  }>({ open: false, tolerance: 4, targetIds: [] });
+
+  useEffect(() => {
+    setSimplifyPreviewState((prev) => (prev.open ? { open: false, tolerance: 4, targetIds: [] } : prev));
+  }, [selectedUnicode]);
+
+  const simplifySummary = useMemo(() => {
+    if (!simplifyPreviewState.open) return null;
+    return previewSimplifyContours(
+      contours,
+      simplifyPreviewState.targetIds,
+      simplifyPreviewState.tolerance
+    );
+  }, [simplifyPreviewState, contours]);
+
+  const handleOpenSimplifyPreview = useCallback(() => {
+    if (isGlyphLocked) {
+      showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
+      return;
+    }
+    if (contours.length === 0) {
+      showCanvasToast('単純化する輪郭がありません');
+      return;
+    }
+    setSimplifyPreviewState({
+      open: true,
+      tolerance: 4,
+      targetIds: selectedContourIds.length > 0 ? [...selectedContourIds] : [],
+    });
+  }, [isGlyphLocked, contours.length, selectedContourIds, showCanvasToast]);
+
+  const handleApplySimplifyPreview = useCallback(() => {
+    if (!simplifySummary || isGlyphLocked) return;
+    const { contours: nextContours, originalNodeCount, simplifiedNodeCount } = simplifySummary;
+    if (simplifiedNodeCount < originalNodeCount) {
+      onCommitHistory?.();
+      onChangeContours(nextContours, { skipHistory: true });
+      showCanvasToast(`パスを単純化しました (${originalNodeCount}点 → ${simplifiedNodeCount}点)`);
+    } else {
+      showCanvasToast('ノード削減はありませんでした');
+    }
+    setSimplifyPreviewState({ open: false, tolerance: 4, targetIds: [] });
+  }, [simplifySummary, isGlyphLocked, onCommitHistory, onChangeContours, showCanvasToast]);
+
+  const handleCancelSimplifyPreview = useCallback(() => {
+    setSimplifyPreviewState({ open: false, tolerance: 4, targetIds: [] });
+  }, []);
+
+  const handleDraftDrawerChangeLayers = useCallback(
+    (layers: DraftLayer[]) => {
+      onChangeDraftLayers?.(layers);
+    },
+    [onChangeDraftLayers]
+  );
+
+  const handleDraftDrawerChangeMainContours = useCallback(
+    (nextContours: PathContour[]) => {
+      onCommitHistory?.();
+      onChangeContours(nextContours, { skipHistory: true });
+    },
+    [onCommitHistory, onChangeContours]
+  );
+
+  const selectedSpiroPointType: SpiroPointType | null = useMemo(() => {
+    const activeNodeId = selectedNodeIds[0] || selectedNodeId;
+    if (!activeNodeId) return null;
+    for (const c of contours) {
+      if (!c.spiroMeta?.enabled || c.spiroMeta.points.length !== c.nodes.length) continue;
+      const idx = c.nodes.findIndex((n) => n.id === activeNodeId);
+      if (idx !== -1) {
+        return c.spiroMeta.points[idx]?.type ?? null;
+      }
+    }
+    return null;
+  }, [contours, selectedNodeIds, selectedNodeId]);
+
+  const handleQuickAddAnchor = useCallback(() => {
+    if (isGlyphLocked || !onChangeAnchors) {
+      showCanvasToast('編集ロック中です');
+      return;
+    }
+    const existing = anchors || [];
+    const bbox = getContoursBoundingBox(contours);
+    const isCombiningOrMark =
+      (selectedUnicode >= 0x0300 && selectedUnicode <= 0x036f) ||
+      selectedUnicode === 0x3099 ||
+      selectedUnicode === 0x309a ||
+      selectedUnicode === 0x309b ||
+      selectedUnicode === 0x309c;
+    const isDakutenMark =
+      selectedUnicode === 0x3099 ||
+      selectedUnicode === 0x309a ||
+      selectedUnicode === 0x309b ||
+      selectedUnicode === 0x309c;
+    const defaultName = isDakutenMark
+      ? 'dakuten'
+      : existing.some((a) => a.name === 'top')
+      ? `anchor${existing.length + 1}`
+      : 'top';
+    const nextAnchor: GlyphAnchor = {
+      id: generateId(),
+      name: defaultName,
+      role: isDakutenMark ? 'dakuten' : isCombiningOrMark ? 'mark' : 'base',
+      x: bbox.width > 0 ? Math.round((bbox.minX + bbox.maxX) / 2) : Math.round(upm * 0.5),
+      y: bbox.height > 0 ? Math.round(Math.max(40, bbox.minY - 20)) : Math.round(upm * 0.25),
+    };
+    onChangeAnchors([...existing, nextAnchor]);
+    setShowAnchors(true);
+    showCanvasToast(`アンカー「${nextAnchor.name}」を追加しました（ドラッグで位置調整）`);
+  }, [anchors, contours, isGlyphLocked, onChangeAnchors, selectedUnicode, showCanvasToast, upm]);
+
   const stageContours = dragPreviewContours ?? contours;
 
   return (
@@ -1599,6 +1729,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
         handleStraightenWobblySelected={handleStraightenWobblySelected}
         penMode={penMode}
         setPenMode={setPenMode}
+        spiroPointType={spiroPointType}
+        setSpiroPointType={setSpiroPointType}
         penStrokeWidth={penStrokeWidth}
         handleSetPenStrokeWidth={handleSetPenStrokeWidth}
         penCapStyle={penCapStyle}
@@ -1653,6 +1785,16 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
         handleToggleNodeType={handleToggleNodeType}
         handleAddNodeToSelected={handleAddNodeToSelected}
         handleDeleteSelectedNode={handleDeleteSelectedNode}
+        handleCycleSpiroPointType={handleCycleSpiroPointType}
+        selectedSpiroPointType={selectedSpiroPointType}
+        onOpenSimplifyPreview={handleOpenSimplifyPreview}
+        draftLayersCount={draftLayers?.length ?? 0}
+        showDraftLayersDrawer={showDraftLayersDrawer}
+        onToggleDraftLayersDrawer={() => setShowDraftLayersDrawer((v) => !v)}
+        anchorsCount={anchors?.length ?? 0}
+        showAnchors={showAnchors}
+        onToggleAnchors={() => setShowAnchors((v) => !v)}
+        onQuickAddAnchor={handleQuickAddAnchor}
         handleRegisterSelectedAsCustomPart={handleRegisterSelectedAsCustomPart}
         handleClearAllGuidelines={handleClearAllGuidelines}
         isGuideEraserActive={isGuideEraserActive}
@@ -1787,6 +1929,11 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
             activeSnapGuides={activeSnapGuides}
             isGlyphLocked={isGlyphLocked}
             registerChildPointerDown={registerChildPointerDown}
+            draftLayers={draftLayers}
+            simplifyPreviewContours={simplifyPreviewState.open ? simplifySummary?.contours : null}
+            anchors={anchors}
+            showAnchors={showAnchors}
+            onChangeAnchors={onChangeAnchors}
           />
         </div>
 
@@ -1804,6 +1951,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           isSpacePressed={isSpacePressed}
           isLight={isLight}
           theme={theme}
+          themeClasses={themeClasses}
           upm={upm}
           traceSettings={traceSettings}
           onChangeTraceSettings={onChangeTraceSettings}
@@ -1909,6 +2057,21 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           handlePenHudPointerUp={handlePenHudPointerUp}
           showTouchLoupe={showTouchLoupe}
           handleToggleTouchLoupe={handleToggleTouchLoupe}
+          simplifyPreviewOpen={simplifyPreviewState.open}
+          simplifyTolerance={simplifyPreviewState.tolerance}
+          onChangeSimplifyTolerance={(tolerance) =>
+            setSimplifyPreviewState((prev) => ({ ...prev, tolerance }))
+          }
+          simplifyOriginalNodeCount={simplifySummary?.originalNodeCount ?? 0}
+          simplifyReducedNodeCount={simplifySummary?.simplifiedNodeCount ?? 0}
+          simplifyTargetContourCount={simplifySummary?.targetContourCount ?? 0}
+          onApplySimplifyPreview={handleApplySimplifyPreview}
+          onCancelSimplifyPreview={handleCancelSimplifyPreview}
+          showDraftLayersDrawer={showDraftLayersDrawer}
+          onCloseDraftLayersDrawer={() => setShowDraftLayersDrawer(false)}
+          draftLayers={draftLayers}
+          onChangeDraftLayers={handleDraftDrawerChangeLayers}
+          onDraftChangeMainContours={handleDraftDrawerChangeMainContours}
         />
 
         {/* Canvas Right-Click Context Menu */}
@@ -1942,6 +2105,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           onToggleNodeType={() => handleToggleNodeType()}
           onAddNode={handleAddNodeToSelected}
           onDeleteSelectedNode={handleDeleteSelectedNode}
+          onSimplifyPreview={handleOpenSimplifyPreview}
         />
       </div>
 
@@ -2012,6 +2176,10 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
 (prev, next) => {
   if (prev.selectedUnicode !== next.selectedUnicode) return false;
   if (prev.contours !== next.contours) return false;
+  if (prev.draftLayers !== next.draftLayers) return false;
+  if (prev.onChangeDraftLayers !== next.onChangeDraftLayers) return false;
+  if (prev.anchors !== next.anchors) return false;
+  if (prev.onChangeAnchors !== next.onChangeAnchors) return false;
   if (prev.toolMode !== next.toolMode) return false;
   if (prev.advanceWidth !== next.advanceWidth) return false;
   if (prev.lsb !== next.lsb) return false;

@@ -15,8 +15,9 @@ import {
   GlyphOverlaySettings,
   BrushStyle,
   PathContour,
+  DraftLayer,
 } from '../../../types';
-import { ThemeMode } from '../../../utils/theme';
+import { ThemeMode, ThemeClasses, getThemeClasses } from '../../../utils/theme';
 import { formatOverlayReferenceLabel } from '../../../utils/glyphOverlay';
 import type { AlignDirection, DistributeDirection } from '../../../utils/geometry/alignment';
 import { TraceAdjustFloatingHud } from './TraceAdjustFloatingHud';
@@ -27,6 +28,8 @@ import { MobileSelectionActionBar } from './MobileSelectionActionBar';
 import { MobilePartTransformSheet } from './MobilePartTransformSheet';
 import { MobileBrushSettingsSheet } from './MobileBrushSettingsSheet';
 import { GuidesAndGridModal } from './GuidesAndGridModal';
+import { SimplifyPreviewBar } from './SimplifyPreviewBar';
+import { DraftLayersDrawer } from './DraftLayersDrawer';
 
 export interface CanvasFloatingOverlaysProps {
   isMobileFocusMode: boolean;
@@ -39,6 +42,7 @@ export interface CanvasFloatingOverlaysProps {
   isSpacePressed: boolean;
   isLight: boolean;
   theme: ThemeMode;
+  themeClasses?: ThemeClasses;
   upm: number;
   traceSettings?: TraceSettings;
   onChangeTraceSettings?: React.Dispatch<React.SetStateAction<TraceSettings>>;
@@ -135,8 +139,8 @@ export interface CanvasFloatingOverlaysProps {
   onSelectNextUncompletedGlyph?: () => void;
   activePenContour?: PathContour | null;
   penSvgPath?: string;
-  penMode?: 'bezier' | 'corner';
-  setPenMode?: (mode: 'bezier' | 'corner') => void;
+  penMode?: 'bezier' | 'corner' | 'spiro';
+  setPenMode?: (mode: 'bezier' | 'corner' | 'spiro') => void;
   penStrokeWidth?: number;
   handleFinishPenContour?: (closed: boolean) => void;
   handleUndoPenNode?: () => void;
@@ -148,6 +152,19 @@ export interface CanvasFloatingOverlaysProps {
   handlePenHudPointerUp?: (e: React.PointerEvent) => void;
   showTouchLoupe?: boolean;
   handleToggleTouchLoupe?: () => void;
+  simplifyPreviewOpen?: boolean;
+  simplifyTolerance?: number;
+  onChangeSimplifyTolerance?: (val: number) => void;
+  simplifyOriginalNodeCount?: number;
+  simplifyReducedNodeCount?: number;
+  simplifyTargetContourCount?: number;
+  onApplySimplifyPreview?: () => void;
+  onCancelSimplifyPreview?: () => void;
+  showDraftLayersDrawer?: boolean;
+  onCloseDraftLayersDrawer?: () => void;
+  draftLayers?: DraftLayer[];
+  onChangeDraftLayers?: (layers: DraftLayer[]) => void;
+  onDraftChangeMainContours?: (contours: PathContour[]) => void;
 }
 
 export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = React.memo(({
@@ -160,6 +177,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
   toolMode,
   isLight,
   theme,
+  themeClasses,
   upm,
   traceSettings,
   onChangeTraceSettings,
@@ -256,6 +274,19 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
   penSvgPath = '',
   showTouchLoupe = true,
   handleToggleTouchLoupe,
+  simplifyPreviewOpen = false,
+  simplifyTolerance = 4,
+  onChangeSimplifyTolerance,
+  simplifyOriginalNodeCount = 0,
+  simplifyReducedNodeCount = 0,
+  simplifyTargetContourCount = 0,
+  onApplySimplifyPreview,
+  onCancelSimplifyPreview,
+  showDraftLayersDrawer = false,
+  onCloseDraftLayersDrawer,
+  draftLayers = [],
+  onChangeDraftLayers,
+  onDraftChangeMainContours,
 }) => {
   const effectiveTraceSettings: TraceSettings = traceSettings || {
     enabled: false,
@@ -514,6 +545,31 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         handleClearAllGuidelines={handleClearAllGuidelines}
         lockGuidelines={lockGuidelines}
         setLockGuidelines={setLockGuidelines}
+        showCanvasToast={showCanvasToast}
+      />
+      {/* Live Path Simplification Bar */}
+      <SimplifyPreviewBar
+        isOpen={Boolean(simplifyPreviewOpen)}
+        tolerance={simplifyTolerance}
+        onChangeTolerance={onChangeSimplifyTolerance || (() => {})}
+        originalNodeCount={simplifyOriginalNodeCount}
+        simplifiedNodeCount={simplifyReducedNodeCount}
+        targetContourCount={simplifyTargetContourCount}
+        onApply={onApplySimplifyPreview || (() => {})}
+        onCancel={onCancelSimplifyPreview || (() => {})}
+        themeClasses={themeClasses || getThemeClasses(theme)}
+      />
+
+      {/* Multi-Draft Vector Layers Drawer */}
+      <DraftLayersDrawer
+        isOpen={Boolean(showDraftLayersDrawer)}
+        onClose={onCloseDraftLayersDrawer || (() => {})}
+        theme={theme}
+        draftLayers={draftLayers}
+        mainContours={contours}
+        isGlyphLocked={isGlyphLocked}
+        onChangeDraftLayers={onChangeDraftLayers || (() => {})}
+        onChangeMainContours={onDraftChangeMainContours || (() => {})}
         showCanvasToast={showCanvasToast}
       />
     </>

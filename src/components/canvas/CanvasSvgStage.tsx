@@ -12,6 +12,8 @@ import {
   GlyphOverlaySettings,
   FontProject,
   RulerMeasurement,
+  DraftLayer,
+  GlyphAnchor,
 } from '../../types';
 import { ThemeMode } from '../../utils/theme';
 import {
@@ -37,6 +39,8 @@ import { MetricsGuidesLayer } from './MetricsGuidesLayer';
 import { CustomGuidelinesLayer } from './CustomGuidelinesLayer';
 import { RulerMeasurementLayer } from './RulerMeasurementLayer';
 import { MainGlyphContoursLayer } from './MainGlyphContoursLayer';
+import { DraftLayersLayer } from './DraftLayersLayer';
+import { AnchorsLayer } from './AnchorsLayer';
 import { InteractiveContourHitLayer } from './InteractiveContourHitLayer';
 import { TransformBoundingBoxLayer } from './TransformBoundingBoxLayer';
 import { BezierNodeControlsLayer } from './BezierNodeControlsLayer';
@@ -148,6 +152,11 @@ export interface CanvasSvgStageProps {
   activeSnapGuides: SnapGuideLine[];
   isGlyphLocked?: boolean;
   registerChildPointerDown?: (e: React.PointerEvent) => boolean;
+  draftLayers?: DraftLayer[];
+  simplifyPreviewContours?: PathContour[] | null;
+  anchors?: GlyphAnchor[];
+  showAnchors?: boolean;
+  onChangeAnchors?: (anchors: GlyphAnchor[], options?: { skipHistory?: boolean }) => void;
 }
 
 export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
@@ -239,6 +248,11 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   activeSnapGuides,
   isGlyphLocked = false,
   registerChildPointerDown,
+  draftLayers,
+  simplifyPreviewContours,
+  anchors,
+  showAnchors = false,
+  onChangeAnchors,
 }) => {
   // Per-contour path strings, cached by contour object identity (see
   // getContourSvgPath in utils/path/svg.ts): a drag frame hands out a
@@ -483,13 +497,53 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
           />
         )}
 
+        {/* 8.5 Multi-Draft Vector Layers (rendered under main contours) */}
+        <DraftLayersLayer draftLayers={draftLayers} isLight={isLight} />
+
         {/* 9. Main Glyph Vector Contours */}
-        <MainGlyphContoursLayer
-          contours={contours}
-          isLight={isLight}
-          theme={theme}
-          outlineOnly={isOutlineMode}
-        />
+        <g opacity={simplifyPreviewContours ? 0.28 : 1}>
+          <MainGlyphContoursLayer
+            contours={contours}
+            isLight={isLight}
+            theme={theme}
+            outlineOnly={isOutlineMode}
+          />
+        </g>
+
+        {/* Live Simplification Preview Overlay */}
+        {simplifyPreviewContours && simplifyPreviewContours.length > 0 && (
+          <g id="simplify-preview-overlay" className="pointer-events-none select-none">
+            {simplifyPreviewContours.map((contour) => {
+              const d = getContourSvgPath(contour);
+              if (!d) return null;
+              return (
+                <g key={`simplify-preview-${contour.id}`}>
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke={isLight ? '#0284c7' : '#38bdf8'}
+                    strokeWidth={2}
+                    strokeDasharray="6 3"
+                    vectorEffect="non-scaling-stroke"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  {contour.nodes.map((node) => (
+                    <circle
+                      key={`simplify-pt-${node.id}`}
+                      cx={node.x}
+                      cy={node.y}
+                      r={3.2 / Math.max(0.25, zoom)}
+                      fill={isLight ? '#0284c7' : '#38bdf8'}
+                      stroke="#ffffff"
+                      strokeWidth={1 / Math.max(0.25, zoom)}
+                    />
+                  ))}
+                </g>
+              );
+            })}
+          </g>
+        )}
 
         {/* Interactive Contour Hit & Selection Strokes */}
         <InteractiveContourHitLayer
@@ -643,6 +697,20 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
           activeSnapGuides={activeSnapGuides}
           selectionColor={selectionColor}
           unitsPerEm={upm}
+        />
+
+        {/* Glyph Anchors (mark / mkmk) Overlay & Drag Handles */}
+        <AnchorsLayer
+          anchors={anchors}
+          showAnchors={showAnchors}
+          zoom={zoom}
+          isLight={isLight}
+          isGlyphLocked={isGlyphLocked}
+          screenToCanvas={screenToCanvas}
+          onChangeAnchors={onChangeAnchors}
+          onCommitHistory={onCommitHistory}
+          registerChildPointerDown={registerChildPointerDown}
+          showCanvasToast={showCanvasToast}
         />
       </g>
     </svg>

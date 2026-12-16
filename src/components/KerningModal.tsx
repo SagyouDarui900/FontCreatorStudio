@@ -80,6 +80,8 @@ interface KerningModalProps {
   onOpenOpenTypeFeatures?: () => void;
   /** Open Mojikumi studio modal to verify typesetting. */
   onOpenMojikumiStudio?: () => void;
+  /** Open Live Metrics Window modal. */
+  onOpenMetricsWindow?: () => void;
 }
 
 
@@ -102,6 +104,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
   metricsStaleNotice,
   onOpenOpenTypeFeatures,
   onOpenMojikumiStudio,
+  onOpenMetricsWindow,
 }) => {
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
@@ -1296,21 +1299,31 @@ export const KerningModal: React.FC<KerningModalProps> = ({
           themeClasses={themeClasses}
           ariaLabel="カーニング調整のタブ"
         />
-        {(metricsStaleNotice || onOpenOpenTypeFeatures || onOpenMojikumiStudio) && (
+        {(metricsStaleNotice || onOpenOpenTypeFeatures || onOpenMojikumiStudio || onOpenMetricsWindow) && (
           <div
             className={`px-3.5 sm:px-4 py-1.5 border-b flex flex-wrap items-center justify-between gap-2 text-[11px] ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
           >
             <span className={metricsStaleNotice ? 'font-bold text-amber-600 dark:text-amber-400' : themeClasses.textMuted}>
               {metricsStaleNotice
                 ? 'メトリクスが更新されています。OpenType の palt / vpal 再計算をおすすめします。'
-                : 'GPOS カーニング書き出しや組版確認へ直接移動できます。'}
+                : 'ライブ組版メトリクスウィンドウや OpenType 設定へ直接移動できます。'}
             </span>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              {onOpenMetricsWindow && (
+                <button
+                  type="button"
+                  onClick={onOpenMetricsWindow}
+                  className={`px-2 py-1 rounded-md border text-[10px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>メトリクスウィンドウで調整</span>
+                </button>
+              )}
               {onOpenOpenTypeFeatures && (
                 <button
                   type="button"
                   onClick={onOpenOpenTypeFeatures}
-                  className={`px-2 py-1 rounded-md border text-[10px] font-bold flex items-center gap-1 cursor-pointer ${
+                  className={`px-2 py-1 rounded-md border text-[10px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
                     metricsStaleNotice ? themeClasses.accentBtn : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
                   }`}
                 >
@@ -1322,7 +1335,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
                 <button
                   type="button"
                   onClick={onOpenMojikumiStudio}
-                  className={`px-2 py-1 rounded-md border text-[10px] font-bold flex items-center gap-1 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                  className={`px-2 py-1 rounded-md border text-[10px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
                 >
                   <ExternalLink className="w-3 h-3" />
                   <span>文字組みで確認</span>

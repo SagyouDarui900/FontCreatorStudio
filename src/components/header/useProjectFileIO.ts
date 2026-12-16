@@ -20,6 +20,7 @@ import {
 import type { FontImportReport } from '../../utils/font/io';
 import type { PendingFontImportSummary } from './ImportFontConfirmModal';
 import type { PendingProjectLoadSummary } from './LoadProjectConfirmModal';
+import type { PendingTtcSelection } from './TtcFacePickerModal';
 import {
   isFileSystemAccessSupported,
   isLocalOpenPickerSupported,
@@ -98,6 +99,10 @@ export function useProjectFileIO({
     rawJson: unknown;
     removed: boolean;
     removedNotice: string | null;
+  } | null>(null);
+  const [pendingTtcData, setPendingTtcData] = useState<{
+    file: File;
+    selection: PendingTtcSelection;
   } | null>(null);
 
   const localFileHandleRef = useRef<LocalFileSyncHandle | null>(null);
@@ -678,12 +683,66 @@ export function useProjectFileIO({
     setPendingFontImportData(null);
   };
 
-  const handleImportTtf = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const { loadFontFromFile } = await import('../../utils/font/io');
-      const {
+  const processLoadedFontFile = async (file: File, ttcFaceIndex?: number) => {
+    const { loadFontFromFile } = await import('../../utils/font/io');
+    const {
+      metadata,
+      glyphs,
+      ivsVariants,
+      internalGlyphs,
+      kerning,
+      openTypeFeatures,
+      report,
+    } = await loadFontFromFile(file, ttcFaceIndex !== undefined ? { ttcFaceIndex } : undefined);
+    const importedKeys = Object.keys(glyphs);
+    const ivsCount = ivsVariants ? Object.keys(ivsVariants).length : 0;
+    const kerningCount = kerning ? Object.keys(kerning).length : 0;
+    const verticalSubCount = report.verticalSubstitutionsImported ?? 0;
+    const ligatureCount = report.ligaturesImported ?? 0;
+    const internalGlyphCount = report.internalGlyphsImported ?? 0;
+
+    if (!hasNonEmptyProjectData(project)) {
+      commitFontImport(metadata, glyphs, 'overwrite', file.name, report, ivsVariants, {
+        internalGlyphs,
+        kerning,
+        openTypeFeatures,
+      });
+    } else {
+      let overwriteCount = 0;
+      let newOnlyCount = 0;
+      for (const k of importedKeys) {
+        if (project.glyphs[Number(k)]) {
+          overwriteCount++;
+        } else {
+          newOnlyCount++;
+        }
+      }
+      let addableIvsCount = 0;
+      if (ivsVariants) {
+        for (const k of Object.keys(ivsVariants)) {
+          if (!project.ivsVariants?.[k]) {
+            addableIvsCount++;
+          }
+        }
+      }
+      setPendingFontImportData({
+        summary: {
+          fileName: file.name,
+          familyName: metadata.familyName || file.name.replace(/\.[^/.]+$/, ''),
+          totalImportedCount: importedKeys.length,
+          overwriteCount,
+          newOnlyCount,
+          ivsCount,
+          addableIvsCount,
+          kerningCount,
+          verticalSubCount,
+          ligatureCount,
+          internalGlyphCount,
+          droppedNoUnicodeCount: report.noUnicodeGlyphs,
+          droppedDuplicateUnicodeCount: report.duplicateUnicodes,
+          droppedKerningCount: report.kerningPairsSkipped,
+          kerningNotImported: report.kerningTablesPresent && report.kerningPairsImported === 0,
+        },
         metadata,
         glyphs,
         ivsVariants,
@@ -691,72 +750,57 @@ export function useProjectFileIO({
         kerning,
         openTypeFeatures,
         report,
-      } = await loadFontFromFile(file);
-      const importedKeys = Object.keys(glyphs);
-      const ivsCount = ivsVariants ? Object.keys(ivsVariants).length : 0;
-      const kerningCount = kerning ? Object.keys(kerning).length : 0;
-      const verticalSubCount = report.verticalSubstitutionsImported ?? 0;
-      const ligatureCount = report.ligaturesImported ?? 0;
-      const internalGlyphCount = report.internalGlyphsImported ?? 0;
+      });
+    }
+  };
 
-      if (!hasNonEmptyProjectData(project)) {
-        commitFontImport(metadata, glyphs, 'overwrite', file.name, report, ivsVariants, {
-          internalGlyphs,
-          kerning,
-          openTypeFeatures,
-        });
-      } else {
-        let overwriteCount = 0;
-        let newOnlyCount = 0;
-        for (const k of importedKeys) {
-          if (project.glyphs[Number(k)]) {
-            overwriteCount++;
-          } else {
-            newOnlyCount++;
-          }
-        }
-        let addableIvsCount = 0;
-        if (ivsVariants) {
-          for (const k of Object.keys(ivsVariants)) {
-            if (!project.ivsVariants?.[k]) {
-              addableIvsCount++;
-            }
-          }
-        }
-        setPendingFontImportData({
-          summary: {
-            fileName: file.name,
-            familyName: metadata.familyName || file.name.replace(/\.[^/.]+$/, ''),
-            totalImportedCount: importedKeys.length,
-            overwriteCount,
-            newOnlyCount,
-            ivsCount,
-            addableIvsCount,
-            kerningCount,
-            verticalSubCount,
-            ligatureCount,
-            internalGlyphCount,
-            droppedNoUnicodeCount: report.noUnicodeGlyphs,
-            droppedDuplicateUnicodeCount: report.duplicateUnicodes,
-            droppedKerningCount: report.kerningPairsSkipped,
-            kerningNotImported: report.kerningTablesPresent && report.kerningPairsImported === 0,
-          },
-          metadata,
-          glyphs,
-          ivsVariants,
-          internalGlyphs,
-          kerning,
-          openTypeFeatures,
-          report,
-        });
-      }
+  const selectTtcFace = async (faceIndex: number) => {
+    const pending = pendingTtcData;
+    setPendingTtcData(null);
+    if (!pending) return;
+    try {
+      await processLoadedFontFile(pending.file, faceIndex);
     } catch (err) {
       console.error(err);
       const msg =
         err instanceof Error &&
-        (err.message.includes('サイズ') || err.message.includes('WOFF2'))
+        (err.message.includes('サイズ') || err.message.includes('TTC'))
           ? err.message
-          : 'フォントファイルの読み込みに失敗しました。TTF / OTF / WOFF / WOFF2形式であることを確認してください。';
+          : 'TTCコレクションからの書体読み込みに失敗しました。';
+      notify(msg, 'error');
+    }
+  };
+
+  const cancelTtcSelection = () => {
+    setPendingTtcData(null);
+  };
+
+  const handleImportTtf = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const { inspectTtcBuffer, isTtcBuffer } = await import('../../utils/font/ttcWriter');
+      const rawBuf = await file.arrayBuffer();
+      if (isTtcBuffer(rawBuf) || /\.ttc$/i.test(file.name)) {
+        const info = inspectTtcBuffer(rawBuf);
+        if (info.faceCount > 1) {
+          setPendingTtcData({
+            file,
+            selection: { fileName: file.name, info },
+          });
+          return;
+        }
+        await processLoadedFontFile(file, 0);
+        return;
+      }
+      await processLoadedFontFile(file);
+    } catch (err) {
+      console.error(err);
+      const msg =
+        err instanceof Error &&
+        (err.message.includes('サイズ') || err.message.includes('WOFF2') || err.message.includes('TTC'))
+          ? err.message
+          : 'フォントファイルの読み込みに失敗しました。TTF / OTF / WOFF / WOFF2 / TTC形式であることを確認してください。';
       notify(msg, 'error');
     } finally {
       e.target.value = '';
@@ -777,6 +821,9 @@ export function useProjectFileIO({
     pendingFontImport: pendingFontImportData?.summary ?? null,
     applyPendingFontImport,
     cancelPendingFontImport,
+    pendingTtcSelection: pendingTtcData?.selection ?? null,
+    selectTtcFace,
+    cancelTtcSelection,
     pendingProjectLoad: pendingProjectLoadData?.summary ?? null,
     applyPendingProjectLoad,
     cancelPendingProjectLoad,

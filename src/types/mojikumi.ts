@@ -143,6 +143,30 @@ export interface StylisticSetRule {
   enabled: boolean;
 }
 
+export interface HintGaspEntry {
+  ppem: number;
+  flags: number;
+}
+
+export interface HintSettingsConfig {
+  psAutoHint: boolean;
+  ttHint: boolean;
+  autoHintOnExport?: boolean;
+  blueValues?: number[];
+  otherBlues?: number[];
+  blueScale?: number;
+  blueShift?: number;
+  blueFuzz?: number;
+  stdHW?: number;
+  stdVW?: number;
+  stemSnapH?: number[];
+  stemSnapV?: number[];
+  gaspTable?: HintGaspEntry[];
+  ttDropoutMode?: 0 | 1 | 2 | 4 | 5;
+  ttGridSnapInstructions?: boolean;
+  cvtStems?: number[];
+}
+
 export interface OpenTypeFeaturesConfig {
   enabled: boolean;
   verticalWriting: {
@@ -166,9 +190,6 @@ export interface OpenTypeFeaturesConfig {
   palt?: ProportionalMetricsConfig;
   mojikumi?: MojikumiConfig;
   customFeaSource?: string;
-  hintSettings?: {
-    psAutoHint: boolean;
-    ttHint: boolean;
-    gaspTable?: { ppem: number; flags: number }[];
-  };
+  enableCustomFea?: boolean;
+  hintSettings?: HintSettingsConfig;
 }

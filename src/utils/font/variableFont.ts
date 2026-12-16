@@ -607,3 +607,789 @@ export function compileVariableFontPrototype(
     warnings,
   };
 }
+
+// ============================================================================
+// Multi-Axis Variable Font (wght, wdth, slnt, opsz) with gvar, HVAR, fvar, STAT
+// ============================================================================
+
+export type VariableAxisTag = 'wght' | 'wdth' | 'slnt' | 'opsz';
+
+export interface MultiAxisConfigItem {
+  tag: VariableAxisTag;
+  enabled: boolean;
+  minValue: number;
+  defaultValue: number;
+  maxValue: number;
+  /** Weight thickness delta at max (for wght) or stroke adjustment (for opsz). */
+  weightDelta?: number;
+}
+
+export interface MultiAxisVariableOptions {
+  axes: MultiAxisConfigItem[];
+  masterProjects?: Partial<Record<'wghtMax' | 'wdthMin' | 'wdthMax' | 'slntExtreme' | 'opszExtreme', FontProject>>;
+}
+
+export interface MultiAxisCompatibilityReport {
+  totalGlyphs: number;
+  compatibleGlyphs: number;
+  skippedGlyphs: number;
+  issues: string[];
+}
+
+export interface MultiAxisVariableFontResult {
+  buffer: ArrayBuffer;
+  axes: VariableAxisSpec[];
+  tupleCount: number;
+  variableGlyphCount: number;
+  skippedGlyphCount: number;
+  warnings: string[];
+}
+
+const AXIS_DEFAULT_NAMES: Record<VariableAxisTag, { name: string; minLabel: string; maxLabel: string }> = {
+  wght: { name: 'Weight', minLabel: 'Light', maxLabel: 'Bold' },
+  wdth: { name: 'Width', minLabel: 'Condensed', maxLabel: 'Expanded' },
+  slnt: { name: 'Slant', minLabel: 'Italic', maxLabel: 'Oblique' },
+  opsz: { name: 'Optical Size', minLabel: 'Caption', maxLabel: 'Display' },
+};
+
+/**
+ * Transform TrueType quadratic contours horizontally (width scale around origin X)
+ * and/or apply italic shear around baseline Y=0 in font space.
+ * Affine transformations preserve exact point count and curve continuity.
+ */
+function transformTrueTypePointsAffine(
+  contours: TrueTypePoint[][],
+  scaleX: number,
+  slantDeg: number,
+  centerX: number = 0
+): TrueTypePoint[][] {
+  const shear = Math.tan((-slantDeg * Math.PI) / 180);
+  return contours.map((c) =>
+    c.map((pt) => ({
+      x: Math.round(centerX + (pt.x - centerX) * scaleX + pt.y * shear),
+      y: pt.y,
+      onCurve: pt.onCurve,
+    }))
+  );
+}
+
+/**
+ * Build OpenType `STAT` table v1.2 for arbitrary number of design axes and value records.
+ */
+export function buildMultiAxisStatTableBytes(
+  axes: VariableAxisSpec[],
+  values: Array<{ axisIndex: number; value: number; nameID: number; elidable?: boolean }>
+): Uint8Array {
+  const headerSize = 20;
+  const axisRecordSize = 8;
+  const designAxesOffset = headerSize;
+  const axisValueOffsetsArrayStart = designAxesOffset + axes.length * axisRecordSize;
+  const axisValueOffsetsBytes = values.length * 2;
+  const axisValueFormat1Size = 12;
+  const totalSize =
+    axisValueOffsetsArrayStart + axisValueOffsetsBytes + values.length * axisValueFormat1Size;
+
+  const out = new Uint8Array(totalSize);
+  const view = new DataView(out.buffer);
+
+  view.setUint16(0, 1, false); // majorVersion
+  view.setUint16(2, 2, false); // minorVersion = 2
+  view.setUint16(4, axisRecordSize, false);
+  view.setUint16(6, axes.length, false);
+  view.setUint32(8, designAxesOffset, false);
+  view.setUint16(12, values.length, false);
+  view.setUint32(14, values.length > 0 ? axisValueOffsetsArrayStart : 0, false);
+  view.setUint16(18, 2, false); // elidedFallbackNameID = Regular
+
+  for (let i = 0; i < axes.length; i++) {
+    const recOff = designAxesOffset + i * axisRecordSize;
+    writeTag(view, recOff, axes[i].tag);
+    view.setUint16(recOff + 4, axes[i].axisNameID ?? 256 + i, false);
+    view.setUint16(recOff + 6, i, false); // axisOrdering
+  }
+
+  let tableCursor = axisValueOffsetsBytes;
+  for (let i = 0; i < values.length; i++) {
+    view.setUint16(axisValueOffsetsArrayStart + i * 2, tableCursor, false);
+    const absOff = axisValueOffsetsArrayStart + tableCursor;
+    view.setUint16(absOff, 1, false); // format 1
+    view.setUint16(absOff + 2, values[i].axisIndex, false);
+    view.setUint16(absOff + 4, values[i].elidable ? 0x0002 : 0x0000, false);
+    view.setUint16(absOff + 6, values[i].nameID, false);
+    view.setInt32(absOff + 8, toFixed1616(values[i].value), false);
+    tableCursor += axisValueFormat1Size;
+  }
+
+  return out;
+}
+
+/**
+ * Build OpenType `gvar` table v1.0 supporting multiple axes and multiple shared tuples.
+ */
+export function buildMultiAxisGvarTableBytes(
+  numGlyphs: number,
+  axisCount: number,
+  sharedTuples: number[][],
+  glyphTupleDeltas: Map<number, Array<{ tupleIndex: number; dx: number[]; dy: number[] }>>
+): Uint8Array {
+  const headerSize = 20;
+  const offsetsSize = (numGlyphs + 1) * 4;
+  const sharedTuplesOffset = headerSize + offsetsSize;
+  const sharedTupleRecordSize = axisCount * 2;
+  const sharedTuplesSize = sharedTuples.length * sharedTupleRecordSize;
+  const glyphVariationDataArrayOffset = sharedTuplesOffset + sharedTuplesSize;
+
+  const glyphBlobs: Uint8Array[] = [];
+  const glyphOffsets: number[] = [];
+  let cursor = 0;
+
+  for (let gid = 0; gid < numGlyphs; gid++) {
+    glyphOffsets.push(cursor);
+    const entries = (glyphTupleDeltas.get(gid) || []).filter(
+      (e) =>
+        e.dx.length > 0 &&
+        e.dx.length === e.dy.length &&
+        (e.dx.some((v) => v !== 0) || e.dy.some((v) => v !== 0))
+    );
+    if (entries.length === 0) {
+      glyphBlobs.push(new Uint8Array(0));
+      continue;
+    }
+
+    const tupleHeaders: Array<{ tupleIndex: number; data: Uint8Array }> = [];
+    for (const entry of entries) {
+      const packedX = encodePackedDeltas(entry.dx);
+      const packedY = encodePackedDeltas(entry.dy);
+      const serialized = new Uint8Array(1 + packedX.length + packedY.length);
+      serialized[0] = 0x00; // all points
+      serialized.set(packedX, 1);
+      serialized.set(packedY, 1 + packedX.length);
+      tupleHeaders.push({ tupleIndex: entry.tupleIndex, data: serialized });
+    }
+
+    const headersLen = 4 + tupleHeaders.length * 4;
+    let serializedTotal = 0;
+    for (const th of tupleHeaders) serializedTotal += th.data.length;
+
+    const rawLen = headersLen + serializedTotal;
+    const paddedLen = (rawLen + 1) & ~1;
+    const blob = new Uint8Array(paddedLen);
+    const bv = new DataView(blob.buffer);
+
+    bv.setUint16(0, tupleHeaders.length, false); // tupleVariationCount
+    bv.setUint16(2, headersLen, false); // dataOffset
+
+    let hOff = 4;
+    let dOff = headersLen;
+    for (const th of tupleHeaders) {
+      bv.setUint16(hOff, th.data.length, false);
+      bv.setUint16(hOff + 2, 0x2000 | (th.tupleIndex & 0x0fff), false); // PRIVATE_POINT_NUMBERS | sharedTupleIndex
+      hOff += 4;
+      blob.set(th.data, dOff);
+      dOff += th.data.length;
+    }
+
+    glyphBlobs.push(blob);
+    cursor += paddedLen;
+  }
+  glyphOffsets.push(cursor);
+
+  const out = new Uint8Array(glyphVariationDataArrayOffset + cursor);
+  const view = new DataView(out.buffer);
+  view.setUint16(0, 1, false); // majorVersion
+  view.setUint16(2, 0, false); // minorVersion
+  view.setUint16(4, axisCount, false);
+  view.setUint16(6, sharedTuples.length, false);
+  view.setUint32(8, sharedTuplesOffset, false);
+  view.setUint16(12, numGlyphs, false);
+  view.setUint16(14, 1, false); // flags = 1 (32-bit offsets)
+  view.setUint32(16, glyphVariationDataArrayOffset, false);
+
+  for (let i = 0; i < glyphOffsets.length; i++) {
+    view.setUint32(headerSize + i * 4, glyphOffsets[i] >>> 0, false);
+  }
+
+  let stOff = sharedTuplesOffset;
+  for (const tuple of sharedTuples) {
+    for (let a = 0; a < axisCount; a++) {
+      view.setInt16(stOff, toF2Dot14(tuple[a] ?? 0), false);
+      stOff += 2;
+    }
+  }
+
+  let writeOff = glyphVariationDataArrayOffset;
+  for (const blob of glyphBlobs) {
+    if (blob.length > 0) {
+      out.set(blob, writeOff);
+      writeOff += blob.length;
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Build OpenType `HVAR` (Horizontal Metrics Variations) table v1.0 with an ItemVariationStore
+ * mapping each glyph's advanceWidth deltas directly by glyph ID.
+ */
+export function buildHvarTableBytes(
+  numGlyphs: number,
+  axisCount: number,
+  regions: Array<Array<{ startCoord: number; peakCoord: number; endCoord: number }>>,
+  advanceWidthDeltas: number[][]
+): Uint8Array {
+  const regionCount = regions.length;
+  const hvarHeaderSize = 20;
+
+  // ItemVariationStore header: format(2) + regionListOffset(4) + dataCount(2) + dataOffsets[1](4) = 12
+  const ivsHeaderSize = 12;
+  // VariationRegionList: axisCount(2) + regionCount(2) + regionCount * axisCount * 6
+  const regionListSize = 4 + regionCount * axisCount * 6;
+  const itemVariationDataOffsetFromIvs = ivsHeaderSize + regionListSize;
+
+  // ItemVariationData: itemCount(2) + wordDeltaCount(2) + regionIndexCount(2) + regionIndexes[R](2*R) + deltaSets(numGlyphs * R * 2)
+  const itemVariationDataSize = 6 + regionCount * 2 + numGlyphs * regionCount * 2;
+  const totalSize = hvarHeaderSize + itemVariationDataOffsetFromIvs + itemVariationDataSize;
+
+  const out = new Uint8Array(totalSize);
+  const view = new DataView(out.buffer);
+
+  // HVAR Header
+  view.setUint16(0, 1, false); // majorVersion
+  view.setUint16(2, 0, false); // minorVersion
+  view.setUint32(4, hvarHeaderSize, false); // itemVariationStoreOffset
+  view.setUint32(8, 0, false); // advanceWidthMappingOffset (0 => direct gid lookup)
+  view.setUint32(12, 0, false); // lsbMappingOffset
+  view.setUint32(16, 0, false); // rsbMappingOffset
+
+  // ItemVariationStore
+  const ivsStart = hvarHeaderSize;
+  view.setUint16(ivsStart, 1, false); // format = 1
+  view.setUint32(ivsStart + 2, ivsHeaderSize, false); // variationRegionListOffset
+  view.setUint16(ivsStart + 6, 1, false); // itemVariationDataCount
+  view.setUint32(ivsStart + 8, itemVariationDataOffsetFromIvs, false);
+
+  // VariationRegionList
+  const rlStart = ivsStart + ivsHeaderSize;
+  view.setUint16(rlStart, axisCount, false);
+  view.setUint16(rlStart + 2, regionCount, false);
+  let rOff = rlStart + 4;
+  for (let r = 0; r < regionCount; r++) {
+    for (let a = 0; a < axisCount; a++) {
+      const axisReg = regions[r]?.[a] ?? { startCoord: 0, peakCoord: 0, endCoord: 0 };
+      view.setInt16(rOff, toF2Dot14(axisReg.startCoord), false);
+      view.setInt16(rOff + 2, toF2Dot14(axisReg.peakCoord), false);
+      view.setInt16(rOff + 4, toF2Dot14(axisReg.endCoord), false);
+      rOff += 6;
+    }
+  }
+
+  // ItemVariationData subtable 0 (all deltas stored as 16-bit int words)
+  const ivdStart = ivsStart + itemVariationDataOffsetFromIvs;
+  view.setUint16(ivdStart, numGlyphs, false);
+  view.setUint16(ivdStart + 2, regionCount, false); // wordDeltaCount = regionCount (all int16)
+  view.setUint16(ivdStart + 4, regionCount, false);
+  let dOff = ivdStart + 6;
+  for (let r = 0; r < regionCount; r++) {
+    view.setUint16(dOff, r, false);
+    dOff += 2;
+  }
+  for (let gid = 0; gid < numGlyphs; gid++) {
+    const row = advanceWidthDeltas[gid] || [];
+    for (let r = 0; r < regionCount; r++) {
+      const clamped = Math.max(-32768, Math.min(32767, Math.round(row[r] ?? 0)));
+      view.setInt16(dOff, clamped, false);
+      dOff += 2;
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Inspect glyph outline compatibility between base project and optional external/cloned master projects.
+ */
+export function analyzeMultiAxisCompatibility(
+  project: FontProject,
+  masterProjects?: Partial<Record<string, FontProject>>
+): MultiAxisCompatibilityReport {
+  const glyphs = Object.values(project.glyphs || {}).filter(
+    (g) => g && resolveGlyphContoursForTools(g, project.metadata, project.pixelFontSettings).length > 0
+  );
+  const issues: string[] = [];
+  let compatibleGlyphs = 0;
+  let skippedGlyphs = 0;
+
+  const masterEntries = Object.entries(masterProjects || {}).filter(([, p]) => Boolean(p)) as Array<
+    [string, FontProject]
+  >;
+
+  for (const g of glyphs) {
+    const baseContours = resolveGlyphContoursForTools(g, project.metadata, project.pixelFontSettings);
+    let glyphOk = true;
+    for (const [masterKey, masterProj] of masterEntries) {
+      const mg = masterProj.glyphs?.[g.unicode];
+      if (!mg) continue;
+      const mContours = resolveGlyphContoursForTools(
+        mg,
+        masterProj.metadata,
+        masterProj.pixelFontSettings
+      );
+      if (mContours.length !== baseContours.length) {
+        glyphOk = false;
+        if (issues.length < 10) {
+          issues.push(`「${g.char}」(${masterKey}): 輪郭本数が不一致 (${baseContours.length} vs ${mContours.length})`);
+        }
+        break;
+      }
+      for (let i = 0; i < baseContours.length; i++) {
+        if ((baseContours[i].nodes?.length ?? 0) !== (mContours[i].nodes?.length ?? 0)) {
+          glyphOk = false;
+          if (issues.length < 10) {
+            issues.push(
+              `「${g.char}」(${masterKey}): 輪郭${i + 1}のノード数が不一致 (${baseContours[i].nodes.length} vs ${mContours[i].nodes.length})`
+            );
+          }
+          break;
+        }
+      }
+      if (!glyphOk) break;
+    }
+    if (glyphOk) compatibleGlyphs++;
+    else skippedGlyphs++;
+  }
+
+  return {
+    totalGlyphs: glyphs.length,
+    compatibleGlyphs,
+    skippedGlyphs,
+    issues,
+  };
+}
+
+/**
+ * Compile a multi-axis OpenType Variable Font (.ttf) supporting any combination of
+ * `wght` (Weight), `wdth` (Width), `slnt` (Slant), and `opsz` (Optical Size),
+ * generating `fvar`, `STAT`, `gvar`, `HVAR`, and updated `name` tables.
+ */
+export function compileMultiAxisVariableFont(
+  project: FontProject,
+  options: MultiAxisVariableOptions
+): MultiAxisVariableFontResult {
+  const activeConfigs = options.axes.filter(
+    (a) => a.enabled && Number.isFinite(a.minValue) && Number.isFinite(a.maxValue) && a.minValue < a.maxValue
+  );
+  if (activeConfigs.length === 0) {
+    throw new Error('有効なバリエーション軸が少なくとも1つ必要です。');
+  }
+
+  const upm =
+    project.metadata?.unitsPerEm && project.metadata.unitsPerEm > 0
+      ? project.metadata.unitsPerEm
+      : DEFAULT_UPM;
+  const emScale = upm / 1000;
+
+  const baseCompiled = compileFont(project, {
+    format: 'ttf',
+    scaleFactor: 1.0,
+    mergeOverlaps: false,
+    balanceSideBearings: false,
+    normalizeWinding: true,
+    skipBlobUrl: true,
+  });
+
+  if (!extractSfntTableBytes(baseCompiled.buffer, 'head')) {
+    throw new Error('バリアブルフォント生成に必要な head テーブルが見つかりません');
+  }
+
+  const baseNumGlyphs = baseCompiled.font.glyphs.length;
+  const warnings: string[] = [...baseCompiled.warnings];
+  const baseTtContoursCache = new Map<number, TrueTypePoint[][]>();
+  const encodedPtCountCache = new Map<number, number | null>();
+
+  for (let gid = 0; gid < baseNumGlyphs; gid++) {
+    const gBase = baseCompiled.font.glyphs.get(gid);
+    baseTtContoursCache.set(gid, convertOpenTypePathToTrueTypeContours(gBase?.path, 0.5));
+    encodedPtCountCache.set(gid, getGlyphPointCountFromTtfBuffer(baseCompiled.buffer, gid, baseNumGlyphs));
+  }
+
+  const compileWeightMaster = (deltaUnits: number, label: string, weightVal: number) => {
+    const glyphs: Record<number, GlyphData> = {};
+    for (const [k, g] of Object.entries(project.glyphs || {})) {
+      if (!g) continue;
+      const contours = resolveGlyphContoursForTools(g, project.metadata, project.pixelFontSettings);
+      if (contours.length === 0) {
+        glyphs[Number(k)] = { ...g };
+        continue;
+      }
+      glyphs[Number(k)] = {
+        ...g,
+        contours: adjustContoursWeight(contours, deltaUnits),
+        pixelData: undefined,
+        vectorContoursBackup: undefined,
+      };
+    }
+    const proj: FontProject = {
+      ...project,
+      metadata: { ...project.metadata, styleName: label, usWeightClass: Math.round(weightVal) },
+      glyphs,
+    };
+    return compileFont(proj, {
+      format: 'ttf',
+      scaleFactor: 1.0,
+      mergeOverlaps: false,
+      balanceSideBearings: false,
+      normalizeWinding: true,
+      skipBlobUrl: true,
+    });
+  };
+
+  // Helper to resolve external master compiled font when supplied
+  const externalCompiledMap = new Map<string, ReturnType<typeof compileFont>>();
+  if (options.masterProjects) {
+    for (const [key, mProj] of Object.entries(options.masterProjects)) {
+      if (!mProj) continue;
+      externalCompiledMap.set(
+        key,
+        compileFont(mProj, {
+          format: 'ttf',
+          scaleFactor: 1.0,
+          mergeOverlaps: false,
+          balanceSideBearings: false,
+          normalizeWinding: true,
+          skipBlobUrl: true,
+        })
+      );
+    }
+  }
+
+  let nextNameID = 256;
+  const nameAdditions: Array<{ nameID: number; text: string }> = [];
+  const fvarAxes: VariableAxisSpec[] = [];
+  const statValues: Array<{ axisIndex: number; value: number; nameID: number; elidable?: boolean }> = [];
+
+  interface AxisExtremeTupleSpec {
+    axisIndex: number;
+    peakCoord: number; // -1.0 or +1.0
+    region: { startCoord: number; peakCoord: number; endCoord: number };
+    getGlyphDelta: (gid: number, baseContours: TrueTypePoint[][], baseAdv: number) => {
+      dx: number[];
+      dy: number[];
+      advDelta: number;
+      compatible: boolean;
+    };
+  }
+
+  const tupleSpecs: AxisExtremeTupleSpec[] = [];
+
+  const extractCompatibleDeltasFromCompiled = (
+    targetCompiled: ReturnType<typeof compileFont>,
+    gid: number,
+    baseContours: TrueTypePoint[][],
+    baseAdv: number
+  ) => {
+    const gBase = baseCompiled.font.glyphs.get(gid);
+    const gTarget =
+      (gBase?.name
+        ? Array.from({ length: targetCompiled.font.glyphs.length }, (_, idx) =>
+            targetCompiled.font.glyphs.get(idx)
+          ).find((cg) => cg?.name === gBase.name)
+        : undefined) ??
+      (gid < targetCompiled.font.glyphs.length ? targetCompiled.font.glyphs.get(gid) : undefined);
+
+    if (!gTarget) return { dx: [], dy: [], advDelta: 0, compatible: false };
+    const targetContours = convertOpenTypePathToTrueTypeContours(gTarget.path, 0.5);
+    const basePts = flattenTrueTypePoints(baseContours);
+    const targetPts = flattenTrueTypePoints(targetContours);
+    const encodedCount = encodedPtCountCache.get(gid);
+    const matchesGlyf = encodedCount === null || encodedCount === undefined || basePts.length === encodedCount;
+    const contoursMatch =
+      baseContours.length === targetContours.length &&
+      baseContours.every((c, idx) => c.length === targetContours[idx]?.length);
+    if (!contoursMatch || basePts.length !== targetPts.length || basePts.length === 0 || !matchesGlyf) {
+      return { dx: [], dy: [], advDelta: 0, compatible: false };
+    }
+    const dx: number[] = [];
+    const dy: number[] = [];
+    for (let p = 0; p < basePts.length; p++) {
+      dx.push(Math.round(targetPts[p].x - basePts[p].x));
+      dy.push(Math.round(targetPts[p].y - basePts[p].y));
+    }
+    const advDelta = Math.round((gTarget.advanceWidth ?? baseAdv) - baseAdv);
+    for (let ph = 0; ph < 4; ph++) {
+      // Phantom point 1 is right side bearing / advanceWidth endpoint in gvar
+      dx.push(ph === 1 ? advDelta : 0);
+      dy.push(0);
+    }
+    return { dx, dy, advDelta, compatible: true };
+  };
+
+  for (let axisIdx = 0; axisIdx < activeConfigs.length; axisIdx++) {
+    const cfg = activeConfigs[axisIdx];
+    const axisNameID = nextNameID++;
+    const metaNames = AXIS_DEFAULT_NAMES[cfg.tag];
+    nameAdditions.push({ nameID: axisNameID, text: metaNames.name });
+
+    fvarAxes.push({
+      tag: cfg.tag,
+      minValue: cfg.minValue,
+      defaultValue: cfg.defaultValue,
+      maxValue: cfg.maxValue,
+      axisNameID,
+    });
+
+    const defValNameID = nextNameID++;
+    nameAdditions.push({ nameID: defValNameID, text: 'Regular' });
+    statValues.push({ axisIndex: axisIdx, value: cfg.defaultValue, nameID: defValNameID, elidable: true });
+
+    if (cfg.tag === 'wght') {
+      if (cfg.maxValue > cfg.defaultValue) {
+        const boldNameID = nextNameID++;
+        nameAdditions.push({ nameID: boldNameID, text: 'Bold' });
+        statValues.push({ axisIndex: axisIdx, value: cfg.maxValue, nameID: boldNameID });
+
+        const boldDeltaUnits = (cfg.weightDelta ?? 65) * emScale;
+        const compiledMax = externalCompiledMap.get('wghtMax') ?? compileWeightMaster(boldDeltaUnits, 'Bold', cfg.maxValue);
+        tupleSpecs.push({
+          axisIndex: axisIdx,
+          peakCoord: 1.0,
+          region: { startCoord: 0, peakCoord: 1.0, endCoord: 1.0 },
+          getGlyphDelta: (gid, baseContours, baseAdv) =>
+            extractCompatibleDeltasFromCompiled(compiledMax, gid, baseContours, baseAdv),
+        });
+      }
+      if (cfg.minValue < cfg.defaultValue) {
+        const lightNameID = nextNameID++;
+        nameAdditions.push({ nameID: lightNameID, text: 'Light' });
+        statValues.push({ axisIndex: axisIdx, value: cfg.minValue, nameID: lightNameID });
+
+        const ratio = (cfg.defaultValue - cfg.minValue) / Math.max(100, cfg.maxValue - cfg.defaultValue || 300);
+        const lightDeltaUnits = -((cfg.weightDelta ?? 65) * 0.45 * Math.min(1.5, Math.max(0.4, ratio))) * emScale;
+        const compiledMin = compileWeightMaster(lightDeltaUnits, 'Light', cfg.minValue);
+        tupleSpecs.push({
+          axisIndex: axisIdx,
+          peakCoord: -1.0,
+          region: { startCoord: -1.0, peakCoord: -1.0, endCoord: 0 },
+          getGlyphDelta: (gid, baseContours, baseAdv) =>
+            extractCompatibleDeltasFromCompiled(compiledMin, gid, baseContours, baseAdv),
+        });
+      }
+    } else if (cfg.tag === 'wdth') {
+      if (cfg.minValue < cfg.defaultValue) {
+        const condNameID = nextNameID++;
+        nameAdditions.push({ nameID: condNameID, text: 'Condensed' });
+        statValues.push({ axisIndex: axisIdx, value: cfg.minValue, nameID: condNameID });
+
+        const extCond = externalCompiledMap.get('wdthMin');
+        const scaleX = cfg.minValue / Math.max(1, cfg.defaultValue);
+        tupleSpecs.push({
+          axisIndex: axisIdx,
+          peakCoord: -1.0,
+          region: { startCoord: -1.0, peakCoord: -1.0, endCoord: 0 },
+          getGlyphDelta: (gid, baseContours, baseAdv) => {
+            if (extCond) {
+              return extractCompatibleDeltasFromCompiled(extCond, gid, baseContours, baseAdv);
+            }
+            const basePts = flattenTrueTypePoints(baseContours);
+            const transformedPts = flattenTrueTypePoints(transformTrueTypePointsAffine(baseContours, scaleX, 0, 0));
+            const advDelta = Math.round(baseAdv * (scaleX - 1));
+            const dx = transformedPts.map((pt, i) => Math.round(pt.x - basePts[i].x)).concat([0, advDelta, 0, 0]);
+            const dy = transformedPts.map((pt, i) => Math.round(pt.y - basePts[i].y)).concat([0, 0, 0, 0]);
+            return { dx, dy, advDelta, compatible: basePts.length > 0 };
+          },
+        });
+      }
+      if (cfg.maxValue > cfg.defaultValue) {
+        const expNameID = nextNameID++;
+        nameAdditions.push({ nameID: expNameID, text: 'Expanded' });
+        statValues.push({ axisIndex: axisIdx, value: cfg.maxValue, nameID: expNameID });
+
+        const extExp = externalCompiledMap.get('wdthMax');
+        const scaleX = cfg.maxValue / Math.max(1, cfg.defaultValue);
+        tupleSpecs.push({
+          axisIndex: axisIdx,
+          peakCoord: 1.0,
+          region: { startCoord: 0, peakCoord: 1.0, endCoord: 1.0 },
+          getGlyphDelta: (gid, baseContours, baseAdv) => {
+            if (extExp) {
+              return extractCompatibleDeltasFromCompiled(extExp, gid, baseContours, baseAdv);
+            }
+            const basePts = flattenTrueTypePoints(baseContours);
+            const transformedPts = flattenTrueTypePoints(transformTrueTypePointsAffine(baseContours, scaleX, 0, 0));
+            const advDelta = Math.round(baseAdv * (scaleX - 1));
+            const dx = transformedPts.map((pt, i) => Math.round(pt.x - basePts[i].x)).concat([0, advDelta, 0, 0]);
+            const dy = transformedPts.map((pt, i) => Math.round(pt.y - basePts[i].y)).concat([0, 0, 0, 0]);
+            return { dx, dy, advDelta, compatible: basePts.length > 0 };
+          },
+        });
+      }
+    } else if (cfg.tag === 'slnt') {
+      const extremeAngle = Math.abs(cfg.minValue) >= Math.abs(cfg.maxValue) ? cfg.minValue : cfg.maxValue;
+      const peakCoord = extremeAngle < cfg.defaultValue ? -1.0 : 1.0;
+      const slntNameID = nextNameID++;
+      nameAdditions.push({ nameID: slntNameID, text: 'Oblique' });
+      statValues.push({ axisIndex: axisIdx, value: extremeAngle, nameID: slntNameID });
+
+      const extSlnt = externalCompiledMap.get('slntExtreme');
+      tupleSpecs.push({
+        axisIndex: axisIdx,
+        peakCoord,
+        region:
+          peakCoord < 0
+            ? { startCoord: -1.0, peakCoord: -1.0, endCoord: 0 }
+            : { startCoord: 0, peakCoord: 1.0, endCoord: 1.0 },
+        getGlyphDelta: (gid, baseContours, baseAdv) => {
+          if (extSlnt) {
+            return extractCompatibleDeltasFromCompiled(extSlnt, gid, baseContours, baseAdv);
+          }
+          const basePts = flattenTrueTypePoints(baseContours);
+          const transformedPts = flattenTrueTypePoints(
+            transformTrueTypePointsAffine(baseContours, 1.0, extremeAngle - cfg.defaultValue, 0)
+          );
+          const dx = transformedPts.map((pt, i) => Math.round(pt.x - basePts[i].x)).concat([0, 0, 0, 0]);
+          const dy = transformedPts.map((pt, i) => Math.round(pt.y - basePts[i].y)).concat([0, 0, 0, 0]);
+          return { dx, dy, advDelta: 0, compatible: basePts.length > 0 };
+        },
+      });
+    } else if (cfg.tag === 'opsz') {
+      if (cfg.maxValue > cfg.defaultValue) {
+        const dispNameID = nextNameID++;
+        nameAdditions.push({ nameID: dispNameID, text: 'Display' });
+        statValues.push({ axisIndex: axisIdx, value: cfg.maxValue, nameID: dispNameID });
+        const extOpsz = externalCompiledMap.get('opszExtreme');
+        const compiledOpsz = extOpsz ?? compileWeightMaster(-12 * emScale, 'Display', project.metadata.usWeightClass || 400);
+        tupleSpecs.push({
+          axisIndex: axisIdx,
+          peakCoord: 1.0,
+          region: { startCoord: 0, peakCoord: 1.0, endCoord: 1.0 },
+          getGlyphDelta: (gid, baseContours, baseAdv) =>
+            extractCompatibleDeltasFromCompiled(compiledOpsz, gid, baseContours, baseAdv),
+        });
+      }
+      if (cfg.minValue < cfg.defaultValue) {
+        const capNameID = nextNameID++;
+        nameAdditions.push({ nameID: capNameID, text: 'Caption' });
+        statValues.push({ axisIndex: axisIdx, value: cfg.minValue, nameID: capNameID });
+        const compiledCap = compileWeightMaster(10 * emScale, 'Caption', project.metadata.usWeightClass || 400);
+        tupleSpecs.push({
+          axisIndex: axisIdx,
+          peakCoord: -1.0,
+          region: { startCoord: -1.0, peakCoord: -1.0, endCoord: 0 },
+          getGlyphDelta: (gid, baseContours, baseAdv) =>
+            extractCompatibleDeltasFromCompiled(compiledCap, gid, baseContours, baseAdv),
+        });
+      }
+    }
+  }
+
+  const axisCount = fvarAxes.length;
+  const sharedTuples: number[][] = tupleSpecs.map((ts) => {
+    const t = new Array<number>(axisCount).fill(0);
+    t[ts.axisIndex] = ts.peakCoord;
+    return t;
+  });
+
+  const hvarRegions: Array<Array<{ startCoord: number; peakCoord: number; endCoord: number }>> = tupleSpecs.map(
+    (ts) => {
+      const reg = Array.from({ length: axisCount }, () => ({ startCoord: 0, peakCoord: 0, endCoord: 0 }));
+      reg[ts.axisIndex] = ts.region;
+      return reg;
+    }
+  );
+
+  const glyphTupleDeltas = new Map<number, Array<{ tupleIndex: number; dx: number[]; dy: number[] }>>();
+  const hvarAdvanceDeltas: number[][] = Array.from({ length: baseNumGlyphs }, () =>
+    new Array<number>(tupleSpecs.length).fill(0)
+  );
+
+  let variableGlyphCount = 0;
+  let skippedGlyphCount = 0;
+
+  for (let gid = 1; gid < baseNumGlyphs; gid++) {
+    const baseContours = baseTtContoursCache.get(gid) || [];
+    if (baseContours.length === 0) continue;
+    const baseAdv = baseCompiled.font.glyphs.get(gid)?.advanceWidth ?? upm;
+    const encodedCount = encodedPtCountCache.get(gid);
+    const flatBaseCount = flattenTrueTypePoints(baseContours).length;
+    if (encodedCount !== null && encodedCount !== undefined && encodedCount !== flatBaseCount) {
+      skippedGlyphCount++;
+      continue;
+    }
+
+    const entriesForGlyph: Array<{ tupleIndex: number; dx: number[]; dy: number[] }> = [];
+    let anyIncompatible = false;
+
+    for (let tIdx = 0; tIdx < tupleSpecs.length; tIdx++) {
+      const res = tupleSpecs[tIdx].getGlyphDelta(gid, baseContours, baseAdv);
+      if (!res.compatible) {
+        anyIncompatible = true;
+        continue;
+      }
+      entriesForGlyph.push({ tupleIndex: tIdx, dx: res.dx, dy: res.dy });
+      hvarAdvanceDeltas[gid][tIdx] = res.advDelta;
+    }
+
+    if (entriesForGlyph.length > 0) {
+      glyphTupleDeltas.set(gid, entriesForGlyph);
+      variableGlyphCount++;
+    } else if (anyIncompatible) {
+      skippedGlyphCount++;
+    }
+  }
+
+  if (skippedGlyphCount > 0) {
+    warnings.push(
+      `頂点構造が一致しない ${skippedGlyphCount} 文字は一部軸のバリアブル補間から除外されました。`
+    );
+  }
+
+  // Named instances: Regular + 1 extreme per active axis
+  const defaultCoords = fvarAxes.map((a) => a.defaultValue);
+  const regInstNameID = nextNameID++;
+  nameAdditions.push({ nameID: regInstNameID, text: 'Regular' });
+  const instances: VariableInstanceSpec[] = [
+    { subfamilyNameID: regInstNameID, coordinates: defaultCoords },
+  ];
+  for (let aIdx = 0; aIdx < fvarAxes.length; aIdx++) {
+    const ax = fvarAxes[aIdx];
+    const extremeVal = Math.abs(ax.maxValue - ax.defaultValue) >= Math.abs(ax.minValue - ax.defaultValue)
+      ? ax.maxValue
+      : ax.minValue;
+    if (extremeVal !== ax.defaultValue) {
+      const coords = [...defaultCoords];
+      coords[aIdx] = extremeVal;
+      const instNameID = nextNameID++;
+      nameAdditions.push({ nameID: instNameID, text: `${AXIS_DEFAULT_NAMES[ax.tag as VariableAxisTag].name} ${extremeVal}` });
+      instances.push({ subfamilyNameID: instNameID, coordinates: coords });
+    }
+  }
+
+  const fvarBytes = buildFvarTableBytes(fvarAxes, instances);
+  const statBytes = buildMultiAxisStatTableBytes(fvarAxes, statValues);
+  const gvarBytes = buildMultiAxisGvarTableBytes(baseNumGlyphs, axisCount, sharedTuples, glyphTupleDeltas);
+  const hvarBytes = buildHvarTableBytes(baseNumGlyphs, axisCount, hvarRegions, hvarAdvanceDeltas);
+
+  const existingNameBytes = extractSfntTableBytes(baseCompiled.buffer, 'name');
+  const updatedNameBytes = buildUpdatedNameTable(existingNameBytes, nameAdditions);
+
+  const vfBuffer = injectSfntTables(baseCompiled.buffer, [
+    { tag: 'name', data: updatedNameBytes },
+    { tag: 'STAT', data: statBytes },
+    { tag: 'fvar', data: fvarBytes },
+    { tag: 'gvar', data: gvarBytes },
+    { tag: 'HVAR', data: hvarBytes },
+  ]);
+
+  // Verify output binary can be parsed cleanly
+  opentype.parse(vfBuffer);
+
+  return {
+    buffer: vfBuffer,
+    axes: fvarAxes,
+    tupleCount: sharedTuples.length,
+    variableGlyphCount,
+    skippedGlyphCount,
+    warnings,
+  };
+}
+

@@ -791,8 +791,10 @@ export function sanitizeUserPreferences(raw: unknown): UserPreferences {
     obj.anchorColorTheme === 'warm'
       ? obj.anchorColorTheme
       : 'default';
-  const defaultPenMode: 'bezier' | 'corner' =
-    obj.defaultPenMode === 'corner' || obj.defaultPenMode === 'poly' || obj.defaultPenMode === 'straight'
+  const defaultPenMode: 'bezier' | 'corner' | 'spiro' =
+    obj.defaultPenMode === 'spiro'
+      ? 'spiro'
+      : obj.defaultPenMode === 'corner' || obj.defaultPenMode === 'poly' || obj.defaultPenMode === 'straight'
       ? 'corner'
       : 'bezier';
   const defaultNodeStyle =

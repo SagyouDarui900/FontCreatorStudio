@@ -22,12 +22,21 @@ export interface BezierNode {
   type?: NodeType;
 }
 
+export type SpiroPointType = 'corner' | 'g2' | 'g4' | 'left' | 'right';
+
+export interface SpiroControlPoint {
+  id?: string;
+  x: number;
+  y: number;
+  type: SpiroPointType;
+}
+
 export interface PathContour {
   id: string;
   nodes: BezierNode[];
   closed: boolean;
   spiroMeta?: {
     enabled: boolean;
-    points: Array<{ x: number; y: number; [key: string]: any }>;
+    points: SpiroControlPoint[];
   };
 }

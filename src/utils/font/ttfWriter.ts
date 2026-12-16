@@ -1,6 +1,14 @@
 import * as opentype from 'opentype.js';
+import { HintGaspEntry } from '../../types/mojikumi';
 import { cubicToQuadratics } from '../bezierConversion';
 import { extractSfntTableBytes } from './cmapTable';
+import {
+  buildCvtTableBytes,
+  buildGaspTableBytes,
+  buildPrepTableBytes,
+  DEFAULT_GASP_TABLE,
+  generateSimpleGlyphHintInstructions,
+} from './hinting';
 import { injectSfntTables } from './kernTable';
 
 export interface TrueTypePoint {
@@ -9,9 +17,18 @@ export interface TrueTypePoint {
   onCurve: boolean;
 }
 
+export interface TrueTypeHintingOptions {
+  enabled: boolean;
+  gaspTable?: HintGaspEntry[];
+  cvtEntries?: number[];
+  dropoutMode?: number;
+  includeGlyphInstructions?: boolean;
+}
+
 export interface TrueTypeBuildOptions {
   /** Tolerance (in font units) when approximating cubic curves as quadratic curves. Default: 0.5 */
   quadraticTolerance?: number;
+  hinting?: TrueTypeHintingOptions;
 }
 
 export interface TrueTypeBuildResult {
@@ -223,6 +240,7 @@ interface EncodedGlyphRecord {
   xMax: number;
   yMax: number;
   hasBounds: boolean;
+  instructionLength: number;
 }
 
 /**
@@ -232,7 +250,8 @@ interface EncodedGlyphRecord {
  */
 function encodeSimpleGlyphRecord(
   contours: TrueTypePoint[][],
-  glyphLabel: string
+  glyphLabel: string,
+  instructions?: Uint8Array
 ): EncodedGlyphRecord {
   if (contours.length === 0) {
     return {
@@ -244,6 +263,7 @@ function encodeSimpleGlyphRecord(
       xMax: 0,
       yMax: 0,
       hasBounds: false,
+      instructionLength: 0,
     };
   }
 
@@ -311,9 +331,12 @@ function encodeSimpleGlyphRecord(
     flags.push(flag);
   }
 
-  // Simple glyph header (10) + endPtsOfContours (2 * contours) + instructionLength (2)
+  const instrBytes = instructions && instructions.length > 0 ? instructions : null;
+  const instrLen = instrBytes ? instrBytes.length : 0;
+
+  // Simple glyph header (10) + endPtsOfContours (2 * contours) + instructionLength (2) + instructions
   const headerSize = 10 + endPtsOfContours.length * 2 + 2;
-  const rawLength = headerSize + flags.length + xBytes.length + yBytes.length;
+  const rawLength = headerSize + instrLen + flags.length + xBytes.length + yBytes.length;
   const paddedLength = (rawLength + 3) & ~3;
   const out = new Uint8Array(paddedLength);
   const view = new DataView(out.buffer);
@@ -329,8 +352,12 @@ function encodeSimpleGlyphRecord(
     view.setUint16(offset, endPt, false);
     offset += 2;
   }
-  view.setUint16(offset, 0, false); // instructionLength = 0
+  view.setUint16(offset, instrLen, false);
   offset += 2;
+  if (instrBytes) {
+    out.set(instrBytes, offset);
+    offset += instrLen;
+  }
 
   out.set(flags, offset);
   offset += flags.length;
@@ -347,13 +374,15 @@ function encodeSimpleGlyphRecord(
     xMax,
     yMax,
     hasBounds: true,
+    instructionLength: instrLen,
   };
 }
 
 function buildMaxpV1TableBytes(
   numGlyphs: number,
   maxPoints: number,
-  maxContours: number
+  maxContours: number,
+  hintStats?: { enabled: boolean; maxSizeOfInstructions: number }
 ): Uint8Array {
   const out = new Uint8Array(32);
   const view = new DataView(out.buffer);
@@ -361,7 +390,13 @@ function buildMaxpV1TableBytes(
   view.setUint16(4, numGlyphs, false);
   view.setUint16(6, maxPoints, false);
   view.setUint16(8, maxContours, false);
-  // maxCompositePoints..maxComponentDepth stay 0 (all simple glyphs)
+  if (hintStats?.enabled) {
+    view.setUint16(14, 2, false); // maxZones (twilight + glyph)
+    view.setUint16(16, 16, false); // maxTwilightPoints
+    view.setUint16(18, 8, false); // maxStorage
+    view.setUint16(24, 64, false); // maxStackElements
+    view.setUint16(26, Math.max(8, hintStats.maxSizeOfInstructions), false); // maxSizeOfInstructions
+  }
   return out;
 }
 
@@ -463,6 +498,10 @@ export function convertOtfBufferToTtf(
   const existingPost = extractSfntTableBytes(otfBuffer, 'post');
 
   const tolerance = options?.quadraticTolerance ?? 0.5;
+  const hintOpts = options?.hinting;
+  const ttHintEnabled = Boolean(hintOpts?.enabled);
+  const emitGlyphInstr = ttHintEnabled && (hintOpts?.includeGlyphInstructions ?? true);
+
   const records: EncodedGlyphRecord[] = [];
   const offsets: number[] = [];
   const glyphNames: string[] = [];
@@ -470,6 +509,7 @@ export function convertOtfBufferToTtf(
   let totalGlyfBytes = 0;
   let maxPoints = 0;
   let maxContours = 0;
+  let maxSizeOfInstructions = 0;
   let globalXMin = Infinity;
   let globalYMin = Infinity;
   let globalXMax = -Infinity;
@@ -480,12 +520,14 @@ export function convertOtfBufferToTtf(
     const glyphLabel = glyph.name || `gid_${i}`;
     glyphNames.push(glyphLabel);
     const ttContours = convertOpenTypePathToTrueTypeContours(glyph.path, tolerance);
-    const rec = encodeSimpleGlyphRecord(ttContours, glyphLabel);
+    const instr = emitGlyphInstr ? generateSimpleGlyphHintInstructions(ttContours) : undefined;
+    const rec = encodeSimpleGlyphRecord(ttContours, glyphLabel, instr);
     offsets.push(totalGlyfBytes);
     records.push(rec);
     totalGlyfBytes += rec.bytes.length;
     if (rec.numPoints > maxPoints) maxPoints = rec.numPoints;
     if (rec.numContours > maxContours) maxContours = rec.numContours;
+    if (rec.instructionLength > maxSizeOfInstructions) maxSizeOfInstructions = rec.instructionLength;
     if (rec.hasBounds) {
       if (rec.xMin < globalXMin) globalXMin = rec.xMin;
       if (rec.yMin < globalYMin) globalYMin = rec.yMin;
@@ -508,7 +550,10 @@ export function convertOtfBufferToTtf(
 
   const useShortLoca = totalGlyfBytes / 2 <= 0xffff;
   const locaBytes = buildLocaTableBytes(offsets, useShortLoca);
-  const maxpBytes = buildMaxpV1TableBytes(numGlyphs, maxPoints, maxContours);
+  const maxpBytes = buildMaxpV1TableBytes(numGlyphs, maxPoints, maxContours, {
+    enabled: ttHintEnabled,
+    maxSizeOfInstructions,
+  });
   const postBytes = buildPostV2TableBytes(existingPost, glyphNames);
 
   const headCopy = new Uint8Array(existingHead.length);
@@ -524,20 +569,31 @@ export function convertOtfBufferToTtf(
   headView.setInt16(42, resolvedYMax, false);
   headView.setInt16(50, useShortLoca ? 0 : 1, false); // indexToLocFormat
 
-  const buffer = injectSfntTables(
-    otfBuffer,
-    [
-      { tag: 'glyf', data: glyfBytes },
-      { tag: 'head', data: headCopy },
-      { tag: 'loca', data: locaBytes },
-      { tag: 'maxp', data: maxpBytes },
-      { tag: 'post', data: postBytes },
-    ],
-    {
-      sfntVersion: TRUETYPE_SFNT_VERSION,
-      removeTags: ['CFF ', 'VORG'],
-    }
-  );
+  const replacements: { tag: string; data: Uint8Array }[] = [
+    { tag: 'glyf', data: glyfBytes },
+    { tag: 'head', data: headCopy },
+    { tag: 'loca', data: locaBytes },
+    { tag: 'maxp', data: maxpBytes },
+    { tag: 'post', data: postBytes },
+  ];
+
+  if (ttHintEnabled) {
+    const gaspData = buildGaspTableBytes(
+      hintOpts?.gaspTable && hintOpts.gaspTable.length > 0 ? hintOpts.gaspTable : DEFAULT_GASP_TABLE
+    );
+    const cvtData = buildCvtTableBytes(
+      hintOpts?.cvtEntries && hintOpts.cvtEntries.length > 0 ? hintOpts.cvtEntries : [0]
+    );
+    const prepData = buildPrepTableBytes(hintOpts?.dropoutMode ?? 4);
+    replacements.push({ tag: 'gasp', data: gaspData });
+    replacements.push({ tag: 'cvt ', data: cvtData });
+    replacements.push({ tag: 'prep', data: prepData });
+  }
+
+  const buffer = injectSfntTables(otfBuffer, replacements, {
+    sfntVersion: TRUETYPE_SFNT_VERSION,
+    removeTags: ['CFF ', 'VORG'],
+  });
 
   return {
     buffer,

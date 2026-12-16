@@ -1,6 +1,12 @@
 import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { PathContour, Point, BezierNode, ToolMode } from '../../../types';
-import { contoursToSvgPath, unionContours, hasContourIntersections, expandStrokeContours } from '../../../utils/path';
+import {
+  contoursToSvgPath,
+  unionContours,
+  hasContourIntersections,
+  expandStrokeContours,
+  solveSpiroToBezierNodes,
+} from '../../../utils/path';
 import { setPenMousePos, resetPenInteractionMeta } from '../penMouseStore';
 import { STORAGE_KEYS, getStorageItem, setStorageItem } from '../../../utils/storageKeys';
 
@@ -138,10 +144,24 @@ export function usePenTool({
       setSelectedHandleType(null);
       showCanvasToast('パスを消去しました');
     } else {
-      const remainingNodes = activePenContour.nodes.slice(0, -1);
+      const remainingPoints = activePenContour.spiroMeta?.enabled
+        ? activePenContour.spiroMeta.points.slice(0, -1)
+        : null;
+      const remainingNodes =
+        remainingPoints && activePenContour.spiroMeta?.enabled
+          ? solveSpiroToBezierNodes(remainingPoints, false)
+          : activePenContour.nodes.slice(0, -1);
       setActivePenContour({
         ...activePenContour,
         nodes: remainingNodes,
+        ...(remainingPoints
+          ? {
+              spiroMeta: {
+                enabled: true,
+                points: remainingPoints,
+              },
+            }
+          : {}),
       });
       setSelectedNodeId(remainingNodes[remainingNodes.length - 1].id);
       showCanvasToast('直前の頂点を取り消しました', `残り ${remainingNodes.length} 点`);
@@ -230,7 +250,9 @@ export function usePenTool({
       }
 
       const finalizedNodes =
-        closed && activePenContour.nodes.length >= 3
+        activePenContour.spiroMeta?.enabled
+          ? solveSpiroToBezierNodes(activePenContour.spiroMeta.points, closed)
+          : closed && activePenContour.nodes.length >= 3
           ? applyClosingHandleSymmetry(activePenContour.nodes, false)
           : activePenContour.nodes;
 

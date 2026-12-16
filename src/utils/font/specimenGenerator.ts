@@ -4,10 +4,55 @@ import { resolveGlyphContoursForTools } from '../glyphCompletion';
 import { sanitizeFontFilenamePart } from './io';
 import { downloadBlob } from '../download';
 
+export type SpecimenTextPatternId = 'iroha' | 'ihatov' | 'pangram' | 'custom';
+
+export interface SpecimenTextPatternPreset {
+  id: Exclude<SpecimenTextPatternId, 'custom'>;
+  label: string;
+  description: string;
+  text: string;
+}
+
+export const SPECIMEN_TEXT_PATTERNS: SpecimenTextPatternPreset[] = [
+  {
+    id: 'iroha',
+    label: 'いろは歌',
+    description: '仮名47字の伝統的なパングラム',
+    text: 'いろはにほへと ちりぬるを わかよたれそ つねならむ うゐのおくやま けふこえて あさきゆめみし ゑひもせす',
+  },
+  {
+    id: 'ihatov',
+    label: 'イーハトーヴォ',
+    description: '和文・カナ・漢字混植の見本文章',
+    text: 'あのイーハトーヴォのすきとおった風、夏でも底に冷たさをもつ青いそら、うつくしい森で飾られたモリーオ市、郊外のぎらぎらひかる草の波。',
+  },
+  {
+    id: 'pangram',
+    label: 'The Quick Brown...',
+    description: 'A〜Z 全英字＋数字パングラム',
+    text: 'The quick brown fox jumps over the lazy dog. 0123456789',
+  },
+];
+
+export function resolveSpecimenSampleText(
+  pattern: SpecimenTextPatternId,
+  customText?: string,
+  fallbackText?: string
+): string {
+  if (pattern === 'custom') {
+    const trimmedCustom = customText?.trim();
+    if (trimmedCustom) return trimmedCustom;
+    return fallbackText?.trim() || '';
+  }
+  const preset = SPECIMEN_TEXT_PATTERNS.find((p) => p.id === pattern);
+  return preset ? preset.text : customText?.trim() || fallbackText?.trim() || '';
+}
+
 export interface TypeSpecimenOptions {
   fontBuffer?: ArrayBuffer;
   fontFormat?: 'otf' | 'ttf' | 'woff2';
   sampleText?: string;
+  pattern?: SpecimenTextPatternId;
   includeVerticalSection?: boolean;
 }
 
@@ -60,8 +105,13 @@ export function buildTypeSpecimenHtml(
     .filter((c) => Boolean(c && c.trim()))
     .slice(0, 24)
     .join('');
+  const patternText =
+    options.pattern && options.pattern !== 'custom'
+      ? resolveSpecimenSampleText(options.pattern)
+      : undefined;
   const sampleText =
     options.sampleText?.trim() ||
+    patternText ||
     defaultSampleChars ||
     '永青木あいうえおカキクケコ AaBbCc 012345';
 
@@ -243,7 +293,8 @@ export function buildTypeSpecimenHtml(
     }
     .waterfall-sample {
       font-family: 'SpecimenFont', serif, sans-serif;
-      word-break: break-all;
+      overflow-wrap: anywhere;
+      word-break: normal;
       line-height: 1.3;
     }
     .vertical-box {

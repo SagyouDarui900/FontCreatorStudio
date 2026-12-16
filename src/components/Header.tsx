@@ -23,6 +23,7 @@ import {
   useProjectFileIO,
   NewProjectModal,
   ImportFontConfirmModal,
+  TtcFacePickerModal,
   LoadProjectConfirmModal,
   ThemeMenuDropdown,
   ToolsMenuDropdown,
@@ -106,6 +107,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     pendingFontImport,
     applyPendingFontImport,
     cancelPendingFontImport,
+    pendingTtcSelection,
+    selectTtcFace,
+    cancelTtcSelection,
     pendingProjectLoad,
     applyPendingProjectLoad,
     cancelPendingProjectLoad,
@@ -198,7 +202,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       <input
         ref={fileInputRef}
         type="file"
-        accept=".ttf,.otf,.woff,.woff2"
+        accept=".ttf,.otf,.woff,.woff2,.ttc"
         className="hidden"
         onChange={handleImportTtf}
       />
@@ -550,6 +554,17 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         setNewProjectName={setNewProjectName}
         onSaveAndReset={() => handleBackupAndResetProject(newProjectName)}
         onResetWithoutSave={() => handleNewProjectWithCustomName(newProjectName)}
+      />
+
+      {/* In-app TTC Face Picker Modal */}
+      <TtcFacePickerModal
+        pendingTtc={pendingTtcSelection}
+        isLight={isLight}
+        theme={theme}
+        onSelectFace={(idx) => {
+          void selectTtcFace(idx);
+        }}
+        onCancel={cancelTtcSelection}
       />
 
       {/* In-app Font Import Overwrite / Merge Confirmation Modal */}

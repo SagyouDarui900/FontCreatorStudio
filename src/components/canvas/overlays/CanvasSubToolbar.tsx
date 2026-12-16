@@ -90,6 +90,8 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
   handleStraightenWobblySelected,
   penMode,
   setPenMode,
+  spiroPointType,
+  setSpiroPointType,
   penStrokeWidth,
   handleSetPenStrokeWidth,
   penCapStyle,
@@ -140,6 +142,16 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
   handleToggleNodeType,
   handleAddNodeToSelected,
   handleDeleteSelectedNode,
+  handleCycleSpiroPointType,
+  selectedSpiroPointType,
+  onOpenSimplifyPreview,
+  draftLayersCount,
+  showDraftLayersDrawer,
+  onToggleDraftLayersDrawer,
+  anchorsCount,
+  showAnchors,
+  onToggleAnchors,
+  onQuickAddAnchor,
   handleRegisterSelectedAsCustomPart,
   isGlyphLocked = false,
   handleClearAllGuidelines,
@@ -275,6 +287,8 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
     toolMode === 'pen'
       ? penMode === 'corner'
         ? '直線'
+        : penMode === 'spiro'
+        ? 'Spiro'
         : '曲線'
       : toolMode === 'eraser'
       ? eraserMode === 'cut'
@@ -338,6 +352,13 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
             isOutlineMode={isOutlineMode}
             setOutlineOnly={setOutlineOnly}
             isLight={isLight}
+            draftLayersCount={draftLayersCount}
+            showDraftLayersDrawer={showDraftLayersDrawer}
+            onToggleDraftLayersDrawer={onToggleDraftLayersDrawer}
+            anchorsCount={anchorsCount}
+            showAnchors={showAnchors}
+            onToggleAnchors={onToggleAnchors}
+            onQuickAddAnchor={onQuickAddAnchor}
           />
 
           {/* Brush Tool Options */}
@@ -368,6 +389,8 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
             <PenSubToolbar
               penMode={penMode}
               setPenMode={setPenMode}
+              spiroPointType={spiroPointType}
+              setSpiroPointType={setSpiroPointType}
               penStrokeWidth={penStrokeWidth}
               handleSetPenStrokeWidth={handleSetPenStrokeWidth}
               penCapStyle={penCapStyle}
@@ -433,6 +456,10 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
             handleToggleTouchLoupe={handleToggleTouchLoupe}
             brushWidth={brushWidth}
             onChangeBrushWidth={onChangeBrushWidth}
+            onOpenSimplifyPreview={onOpenSimplifyPreview}
+            hasContours={contours.length > 0}
+            selectedSpiroPointType={selectedSpiroPointType}
+            handleCycleSpiroPointType={handleCycleSpiroPointType}
           />
         </div>
 
@@ -469,6 +496,7 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
             activeChar={activeChar}
             isGlyphLocked={isGlyphLocked}
             onRegisterSelectedAsCustomPart={handleRegisterSelectedAsCustomPart}
+            onOpenSimplifyPreview={onOpenSimplifyPreview}
           />
         </div>
       </div>

@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import * as opentype from 'opentype.js';
+import { FontProject, GlyphData } from '../../types';
+import { adjustContoursWeight } from '../path';
+import {
+  compileTtcDetailed,
+  extractSfntFromTtc,
+  inspectTtcBuffer,
+  isTtcBuffer,
+} from './ttcWriter';
+import { loadFontFromFile } from './io';
+
+function makeGlyph(unicode: number, char: string): GlyphData {
+  return {
+    unicode,
+    char,
+    name: `uni${unicode.toString(16).toUpperCase().padStart(4, '0')}`,
+    advanceWidth: 1000,
+    lsb: 120,
+    contours: [
+      {
+        id: `c-${unicode}`,
+        closed: true,
+        nodes: [
+          { id: 'n1', x: 120, y: 120, type: 'corner' },
+          { id: 'n2', x: 880, y: 120, type: 'corner' },
+          { id: 'n3', x: 880, y: 880, type: 'corner' },
+          { id: 'n4', x: 120, y: 880, type: 'corner' },
+        ],
+      },
+    ],
+  };
+}
+
+function makeProject(styleName: string, weightClass: number, weightDelta: number): FontProject {
+  const gA = makeGlyph(0x0041, 'A');
+  const gKana = makeGlyph(0x3042, 'あ');
+  return {
+    id: `ttc-${styleName}`,
+    name: `TtcTest ${styleName}`,
+    metadata: {
+      familyName: 'TtcTest',
+      styleName,
+      designer: 'Tester',
+      copyright: 'Copyright 2026',
+      license: 'OFL',
+      licenseUrl: '',
+      version: '1.000',
+      unitsPerEm: 1000,
+      ascender: 800,
+      descender: -200,
+      lineGap: 0,
+      capHeight: 700,
+      xHeight: 500,
+      usWeightClass: weightClass,
+    },
+    glyphs: {
+      0x0041: weightDelta === 0 ? gA : { ...gA, contours: adjustContoursWeight(gA.contours, weightDelta) },
+      0x3042: weightDelta === 0 ? gKana : { ...gKana, contours: adjustContoursWeight(gKana.contours, weightDelta) },
+    },
+    createdAt: 1000,
+    updatedAt: 1000,
+  };
+}
+
+describe('TTC (TrueType Collection) reader/writer', () => {
+  it('builds a deduplicated .ttc container and roundtrips every face through opentype.js and loadFontFromFile', async () => {
+    const regular = makeProject('Regular', 400, 0);
+    const bold = makeProject('Bold', 700, 40);
+
+    const stats = await compileTtcDetailed([regular, bold], { format: 'ttf' });
+    expect(isTtcBuffer(stats.buffer)).toBe(true);
+    expect(stats.faceCount).toBe(2);
+    expect(stats.deduplicatedTables).toBeGreaterThan(0);
+    expect(stats.savedBytes).toBeGreaterThan(0);
+
+    const info = inspectTtcBuffer(stats.buffer);
+    expect(info.faceCount).toBe(2);
+    expect(info.faces[0].familyName).toBe('TtcTest');
+    expect(info.faces[0].styleName).toBe('Regular');
+    expect(info.faces[1].styleName).toBe('Bold');
+
+    const sfnt0 = extractSfntFromTtc(stats.buffer, 0);
+    const sfnt1 = extractSfntFromTtc(stats.buffer, 1);
+    const parsed0 = opentype.parse(sfnt0);
+    const parsed1 = opentype.parse(sfnt1);
+    expect(parsed0.glyphs.length).toBeGreaterThanOrEqual(3);
+    expect(parsed1.glyphs.length).toBeGreaterThanOrEqual(3);
+
+    const ttcFile = new File([stats.buffer], 'TtcTest.ttc', { type: 'font/collection' });
+    const importedBold = await loadFontFromFile(ttcFile, { ttcFaceIndex: 1 });
+    expect(importedBold.metadata.styleName).toBe('Bold');
+    expect(importedBold.glyphs[0x3042]).toBeDefined();
+  });
+});

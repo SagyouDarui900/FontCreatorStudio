@@ -14,6 +14,7 @@ import {
   FontPreviewSection,
   ExportFormatSection,
   ExportCssSection,
+  TtcExportCard,
 } from './export';
 import {
   compileFont,
@@ -30,6 +31,9 @@ import {
   buildTypeSpecimenHtml,
   printTypeSpecimenHtml,
   downloadTypeSpecimenHtml,
+  SPECIMEN_TEXT_PATTERNS,
+  resolveSpecimenSampleText,
+  SpecimenTextPatternId,
   ExportOutputFormat,
   FontSubsetMode,
   FontValidationResult,
@@ -206,6 +210,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     if (onPreviewFontSizeChange) onPreviewFontSizeChange(next);
     else setInternalPreviewFontSize(next);
   };
+  const [specimenPattern, setSpecimenPattern] = useState<SpecimenTextPatternId>('iroha');
+  const [specimenCustomText, setSpecimenCustomText] = useState<string>('');
+  const [hasEditedSpecimenCustomText, setHasEditedSpecimenCustomText] = useState<boolean>(false);
+  const effectiveSpecimenCustomText = hasEditedSpecimenCustomText
+    ? specimenCustomText
+    : specimenCustomText || previewText;
+  const resolvedSpecimenSampleText = resolveSpecimenSampleText(
+    specimenPattern,
+    effectiveSpecimenCustomText,
+    previewText
+  );
 
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
@@ -633,7 +648,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       const html = buildTypeSpecimenHtml(exportProject, {
         fontBuffer,
         fontFormat: sfntOutlineFormat,
-        sampleText: previewText,
+        sampleText: resolvedSpecimenSampleText || undefined,
+        pattern: specimenPattern,
       });
       const ok = await printTypeSpecimenHtml(html);
       if (ok) {
@@ -655,7 +671,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       const filename = downloadTypeSpecimenHtml(exportProject, {
         fontBuffer,
         fontFormat: sfntOutlineFormat,
-        sampleText: previewText,
+        sampleText: resolvedSpecimenSampleText || undefined,
+        pattern: specimenPattern,
       });
       onShowToast?.(`見本帳HTML (${filename}) をダウンロードしました`, 'success');
     } catch (err) {
@@ -889,38 +906,123 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
               {/* Specimen Sheet (PDF Print / HTML) */}
               <div
-                className={`p-3 rounded-xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+                className={`p-3 rounded-xl border space-y-2.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
               >
-                <div className="flex items-start space-x-2.5 min-w-0">
-                  <Printer className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 mt-0.5 ${themeClasses.accentText}`} />
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold">フォント見本帳（Specimen PDF / HTML）</div>
-                    <div className={`text-[11px] leading-relaxed break-words mt-0.5 jp-wrap ${themeClasses.textMuted}`}>
-                      収録グリフ一覧とサイズ別組版サンプルをA4印刷用レイアウトで出力します
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3">
+                  <div className="flex items-start space-x-2.5 min-w-0">
+                    <Printer className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 mt-0.5 ${themeClasses.accentText}`} />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold">フォント見本帳（Specimen PDF / HTML）</div>
+                      <div className={`text-[11px] leading-relaxed break-words mt-0.5 jp-wrap ${themeClasses.textMuted}`}>
+                        収録グリフ一覧とサイズ別組版サンプルをA4印刷用レイアウトで出力します
+                      </div>
                     </div>
                   </div>
+                  <div className="flex items-center gap-1.5 w-full sm:w-auto shrink-0">
+                    <button
+                      type="button"
+                      disabled={isSpecimenBusy}
+                      onClick={handlePrintSpecimen}
+                      className={`flex-1 sm:flex-initial min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${themeClasses.accentBtn}`}
+                    >
+                      <Printer className="w-3.5 h-3.5 shrink-0" />
+                      <span>見本帳 PDF印刷</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSpecimenBusy}
+                      onClick={handleDownloadSpecimenHtml}
+                      className={`flex-1 sm:flex-initial min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                    >
+                      <FileText className="w-3.5 h-3.5 shrink-0" />
+                      <span>見本帳 HTML</span>
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5 w-full sm:w-auto shrink-0">
-                  <button
-                    type="button"
-                    disabled={isSpecimenBusy}
-                    onClick={handlePrintSpecimen}
-                    className={`flex-1 sm:flex-initial min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${themeClasses.accentBtn}`}
+
+                {/* Specimen Sample Text Pattern Selector */}
+                <div className={`pt-2 border-t space-y-2 ${themeClasses.border}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`text-[11px] font-semibold ${themeClasses.textPrimary}`}>
+                      見本帳テキスト
+                    </span>
+                    <span className={`text-[10px] ${themeClasses.textMuted}`}>
+                      {specimenPattern === 'custom'
+                        ? '自由入力の文章で見本帳を作成'
+                        : SPECIMEN_TEXT_PATTERNS.find((p) => p.id === specimenPattern)?.description}
+                    </span>
+                  </div>
+                  <div
+                    className="grid grid-cols-2 sm:grid-cols-4 gap-1.5"
+                    role="radiogroup"
+                    aria-label="見本帳サンプル文章パターン"
                   >
-                    <Printer className="w-3.5 h-3.5 shrink-0" />
-                    <span>見本帳 PDF印刷</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isSpecimenBusy}
-                    onClick={handleDownloadSpecimenHtml}
-                    className={`flex-1 sm:flex-initial min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
-                  >
-                    <FileText className="w-3.5 h-3.5 shrink-0" />
-                    <span>見本帳 HTML</span>
-                  </button>
+                    {SPECIMEN_TEXT_PATTERNS.map((preset) => {
+                      const active = specimenPattern === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => setSpecimenPattern(preset.id)}
+                          className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-colors truncate cursor-pointer ${
+                            active
+                              ? themeClasses.activeTool
+                              : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`
+                          }`}
+                          title={`${preset.label}: ${preset.text}`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={specimenPattern === 'custom'}
+                      onClick={() => setSpecimenPattern('custom')}
+                      className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-colors truncate cursor-pointer ${
+                        specimenPattern === 'custom'
+                          ? themeClasses.activeTool
+                          : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`
+                      }`}
+                      title="任意の文章を自由に入力して見本帳に出力します"
+                    >
+                      任意の文章
+                    </button>
+                  </div>
+
+                  {specimenPattern === 'custom' ? (
+                    <textarea
+                      rows={2}
+                      value={effectiveSpecimenCustomText}
+                      onChange={(e) => {
+                        setHasEditedSpecimenCustomText(true);
+                        setSpecimenCustomText(e.target.value);
+                      }}
+                      placeholder="見本帳に表示したい任意の文章を入力..."
+                      aria-label="見本帳の任意の文章"
+                      className={`w-full px-2.5 py-1.5 rounded-lg border text-xs focus:outline-none leading-relaxed ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                    />
+                  ) : (
+                    <div
+                      className={`px-2.5 py-1.5 rounded-lg border text-[11px] leading-relaxed line-clamp-2 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted}`}
+                    >
+                      {resolvedSpecimenSampleText}
+                    </div>
+                  )}
                 </div>
               </div>
+
+              <TtcExportCard
+                project={exportProject}
+                themeClasses={themeClasses}
+                disabled={isExporting || !validation.valid}
+                mergeOverlaps={isPixelProject ? false : mergeOverlaps}
+                balanceSideBearings={isPixelProject ? false : balanceSideBearings}
+                onShowToast={onShowToast}
+              />
 
               {/* Apple Touch Device Specific Advice */}
               {isAppleTouch && (

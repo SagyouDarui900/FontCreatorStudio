@@ -10,12 +10,18 @@ import {
   FontProject,
   PressureCurveConfig,
   UserPenPreset,
+  DraftLayer,
+  GlyphAnchor,
 } from '../../types';
 import { ResolvedThemeMode, ThemeClasses, ThemeMode } from '../../utils/theme';
 
 export interface GlyphCanvasProps {
   contours: PathContour[];
   onChangeContours: (contours: PathContour[], options?: { skipHistory?: boolean }) => void;
+  draftLayers?: DraftLayer[];
+  onChangeDraftLayers?: (layers: DraftLayer[], options?: { skipHistory?: boolean }) => void;
+  anchors?: GlyphAnchor[];
+  onChangeAnchors?: (anchors: GlyphAnchor[], options?: { skipHistory?: boolean }) => void;
   advanceWidth: number;
   lsb: number;
   onChangeAdvanceWidth: (w: number, options?: { skipHistory?: boolean }) => void;

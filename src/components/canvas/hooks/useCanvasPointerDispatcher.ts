@@ -10,9 +10,17 @@ import {
   SnapMetrics,
   RulerMeasurement,
   TraceSettings,
+  SpiroPointType,
+  SpiroControlPoint,
 } from '../../../types';
 import { snapSinglePoint, getSnapThreshold } from '../../../utils/snap';
-import { isPointNearContour, hasContourIntersections, unionContours, generateId } from '../../../utils/path';
+import {
+  isPointNearContour,
+  hasContourIntersections,
+  unionContours,
+  generateId,
+  solveSpiroToBezierNodes,
+} from '../../../utils/path';
 import { usePointerMetricsDrag } from './usePointerMetricsDrag';
 import { usePointerTransformDispatch } from './usePointerTransformDispatch';
 import { usePointerGuidelineDrag } from './usePointerGuidelineDrag';
@@ -94,7 +102,8 @@ export interface UseCanvasPointerDispatcherOptions {
   toolMode: ToolMode;
   isShapeTool: boolean;
   eraserMode: 'stroke' | 'node' | 'cut' | string;
-  penMode?: 'bezier' | 'corner' | 'tangent';
+  penMode?: 'bezier' | 'corner' | 'spiro' | 'tangent';
+  spiroPointType?: SpiroPointType;
 
   // Stylus & Palm Rejection
   palmRejectionMode: 'auto' | 'strict_pen_only' | 'off';
@@ -1099,16 +1108,35 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       }
 
       if (!currentContour || currentContour.nodes.length === 0) {
-        const firstNode: BezierNode = {
-          id: generateId(),
+        const firstId = generateId();
+        const isSpiro = penMode === 'spiro';
+        const firstSpiroType: SpiroPointType = opts.spiroPointType ?? 'g4';
+        const firstSpiroPt: SpiroControlPoint = {
+          id: firstId,
           x: penPos.x,
           y: penPos.y,
-          type: 'corner',
+          type: firstSpiroType,
         };
+        const firstNode: BezierNode = isSpiro
+          ? solveSpiroToBezierNodes([firstSpiroPt], false)[0]
+          : {
+              id: firstId,
+              x: penPos.x,
+              y: penPos.y,
+              type: 'corner',
+            };
         const newContour: PathContour = {
           id: generateId(),
           closed: false,
           nodes: [firstNode],
+          ...(isSpiro
+            ? {
+                spiroMeta: {
+                  enabled: true,
+                  points: [firstSpiroPt],
+                },
+              }
+            : {}),
         };
         activePenContourRef.current = newContour;
         setActivePenContour(newContour);
@@ -1226,8 +1254,69 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         return;
       }
 
+      const nextId = generateId();
+      const isSpiroActive = penMode === 'spiro' || Boolean(currentContour.spiroMeta?.enabled);
+      if (isSpiroActive) {
+        const existingPoints: SpiroControlPoint[] =
+          currentContour.spiroMeta?.points ??
+          currentContour.nodes.map((n) => ({
+            id: n.id,
+            x: n.x,
+            y: n.y,
+            type: n.type === 'corner' ? 'corner' : 'g4',
+          }));
+        const nextSpiroPoints: SpiroControlPoint[] = [
+          ...existingPoints,
+          {
+            id: nextId,
+            x: penPos.x,
+            y: penPos.y,
+            type: opts.spiroPointType ?? 'g4',
+          },
+        ];
+        const solvedNodes = solveSpiroToBezierNodes(nextSpiroPoints, false);
+        const updatedContour: PathContour = {
+          ...currentContour,
+          nodes: solvedNodes,
+          spiroMeta: {
+            enabled: true,
+            points: nextSpiroPoints,
+          },
+        };
+        activePenContourRef.current = updatedContour;
+        setActivePenContour(updatedContour);
+        setSelectedNodeId(nextId);
+        setSelectedHandleType(null);
+
+        penDragHandleSessionRef.current = {
+          startPos: penPos,
+          nodeId: nextId,
+          isDraggingHandle: false,
+          lockedHandleIn: null,
+        };
+        setPenInteractionMeta({
+          isDraggingHandle: false,
+          isClosingPath: false,
+          pointerType: e.pointerType || 'mouse',
+          isShiftLocked: Boolean(e.shiftKey),
+        });
+        hoverCanvasPosRef.current = penPos;
+        pendingHoverPosRef.current = penPos;
+        setHoverCanvasPos(penPos);
+        setPenMousePos(penPos);
+        if (showTouchLoupe && e.pointerType === 'touch') {
+          setTouchLoupeState({
+            visible: true,
+            screenX: e.clientX,
+            screenY: e.clientY,
+            canvasPos: penPos,
+          });
+        }
+        return;
+      }
+
       const nextNode: BezierNode = {
-        id: generateId(),
+        id: nextId,
         x: penPos.x,
         y: penPos.y,
         type: 'corner',
@@ -1314,6 +1403,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     lockGuidelines,
     handleTraceAdjustPointerDown,
     penMode,
+    opts.spiroPointType,
     isShapeTool,
     nodeDragSessionRef,
     setIsPanning,
@@ -1725,7 +1815,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
             canvasPos: pos,
           });
         }
-        if (penMode === 'corner') {
+        if (penMode === 'corner' || penMode === 'spiro' || currentContour.spiroMeta?.enabled) {
           return;
         }
         let dx = pos.x - session.startPos.x;
@@ -2210,14 +2300,18 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
           if (session.isClosingPath && currentContour.nodes.length < PEN_CLOSE_MIN_NODES) {
             showCanvasToast('パスを閉じるには3点以上が必要です', '2点のパスのまま続けられます');
           } else if (session.isClosingPath && currentContour.nodes.length >= PEN_CLOSE_MIN_NODES) {
-            const startNode =
-              !session.isDraggingHandle && session.originalStartNode
-                ? { ...session.originalStartNode }
-                : { ...currentContour.nodes[0] };
-            const nodes = applyClosingHandleSymmetry(
-              [startNode, ...currentContour.nodes.slice(1)],
-              session.isDraggingHandle
-            );
+            const isSpiroClosed = Boolean(currentContour.spiroMeta?.enabled);
+            const nodes = isSpiroClosed
+              ? solveSpiroToBezierNodes(currentContour.spiroMeta!.points, true)
+              : applyClosingHandleSymmetry(
+                  [
+                    !session.isDraggingHandle && session.originalStartNode
+                      ? { ...session.originalStartNode }
+                      : { ...currentContour.nodes[0] },
+                    ...currentContour.nodes.slice(1),
+                  ],
+                  session.isDraggingHandle
+                );
 
             const closedContour: PathContour = {
               ...currentContour,
@@ -2276,6 +2370,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
               setActivePenContour(updatedContour);
               showCanvasToast('次セグメントを直線（角）に切替', 'このまま直線で続けられます');
             }
+          } else if (currentContour.spiroMeta?.enabled || penMode === 'spiro') {
+            // Keep Spiro solver synchronization intact
           } else if (penMode === 'corner' || !session.isDraggingHandle) {
             // Corner mode or single click (< 3px movement): Sharp corner vertex with no handles (linear segment)
             const updatedNodes = currentContour.nodes.map((node) => {

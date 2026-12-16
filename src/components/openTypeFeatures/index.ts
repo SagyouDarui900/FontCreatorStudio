@@ -6,4 +6,6 @@ export * from './LigaturesPanel';
 export * from './ContextualFeaturesPanel';
 export * from './GposKerningPanel';
 export * from './PaltMetricsPanel';
+export * from './AnchorsPanel';
+export * from './FeaEditorPanel';
 export * from './OpenTypePreviewPanel';

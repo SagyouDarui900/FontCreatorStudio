@@ -5,11 +5,13 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { PathContour } from '../../../types';
+import { PathContour, SpiroPointType } from '../../../types';
 
 interface PenSubToolbarProps {
-  penMode?: 'bezier' | 'corner';
-  setPenMode?: (mode: 'bezier' | 'corner') => void;
+  penMode?: 'bezier' | 'corner' | 'spiro';
+  setPenMode?: (mode: 'bezier' | 'corner' | 'spiro') => void;
+  spiroPointType?: SpiroPointType;
+  setSpiroPointType?: (type: SpiroPointType) => void;
   penStrokeWidth: number;
   handleSetPenStrokeWidth: (w: number) => void;
   penCapStyle: 'round' | 'butt' | 'square';
@@ -23,9 +25,19 @@ interface PenSubToolbarProps {
   handleToggleTouchLoupe?: () => void;
 }
 
+const SPIRO_POINT_OPTIONS: ReadonlyArray<{ id: SpiroPointType; label: string; title: string }> = [
+  { id: 'g4', label: 'G4', title: 'G4連続曲線点（最も滑らかなSpiro標準）' },
+  { id: 'g2', label: 'G2', title: 'G2曲率連続点' },
+  { id: 'corner', label: '角', title: '角（コーナー折れ点）' },
+  { id: 'left', label: '左', title: '左片側曲線（次セグメント直線）' },
+  { id: 'right', label: '右', title: '右片側曲線（前セグメント直線）' },
+];
+
 export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
   penMode = 'bezier',
   setPenMode,
+  spiroPointType = 'g4',
+  setSpiroPointType,
   penStrokeWidth,
   handleSetPenStrokeWidth,
   penCapStyle,
@@ -42,7 +54,7 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
 
   return (
     <div className="flex items-center gap-1.5 ml-1 pl-1.5 border-l border-stone-200 dark:border-stone-700 shrink-0">
-      {/* Pen Mode Selector: Bezier Curve vs Straight Corner */}
+      {/* Pen Mode Selector: Bezier Curve vs Straight Corner vs Spiro */}
       {setPenMode && (
         <div className="flex items-center bg-stone-100 dark:bg-stone-800 p-0.5 rounded border border-stone-200 dark:border-stone-700 text-[10px] shrink-0">
           <button
@@ -71,6 +83,44 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
           >
             直線(角)
           </button>
+          <button
+            type="button"
+            onClick={() => setPenMode('spiro')}
+            aria-pressed={penMode === 'spiro'}
+            className={`px-1.5 py-0.5 rounded font-bold cursor-pointer whitespace-nowrap ${
+              penMode === 'spiro'
+                ? 'bg-sky-600 text-white'
+                : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+            }`}
+            title="Spiro曲線ペン: 曲率連続スプライン（角 / G2 / G4 / 左右接続）で自動変換"
+          >
+            Spiro
+          </button>
+        </div>
+      )}
+
+      {/* Spiro Constraint Point Type Selector */}
+      {penMode === 'spiro' && setSpiroPointType && (
+        <div
+          className="flex items-center bg-sky-500/10 dark:bg-sky-950/60 p-0.5 rounded border border-sky-500/30 text-[10px] shrink-0"
+          title="Spiro拘束点種別"
+        >
+          {SPIRO_POINT_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setSpiroPointType(opt.id)}
+              aria-pressed={spiroPointType === opt.id}
+              title={opt.title}
+              className={`px-1.5 py-0.5 rounded font-bold cursor-pointer whitespace-nowrap ${
+                spiroPointType === opt.id
+                  ? 'bg-sky-600 text-white'
+                  : 'text-sky-800 dark:text-sky-200 hover:bg-sky-500/20'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
       )}
 

@@ -49,6 +49,11 @@ import {
   type ParsedFeaResult,
 } from './feaParser';
 import { convertOtfBufferToTtf } from './ttfWriter';
+import {
+  extractOpenTypePathStemBands,
+  injectCffHintingIntoOtfBuffer,
+  resolveHintSettingsForProject,
+} from './hinting';
 import type { GlyphAnchorRole, PaltGlyphMetric, VpalGlyphMetric } from '../../types';
 import {
   formatFontCompileError,
@@ -2169,7 +2174,10 @@ export function compileFont(
 
   // Parse optional custom .fea code from OpenType features config
   let parsedFea: ParsedFeaResult | null = null;
-  const rawFeaSource = openTypeFeaturesEnabled ? featureConfig?.customFeaSource : undefined;
+  const rawFeaSource =
+    openTypeFeaturesEnabled && featureConfig?.enableCustomFea !== false
+      ? featureConfig?.customFeaSource
+      : undefined;
   if (typeof rawFeaSource === 'string' && rawFeaSource.trim().length > 0) {
     parsedFea = parseAndValidateFea(rawFeaSource, project);
     const errCount = parsedFea.diagnostics.filter((d) => d.severity === 'error').length;
@@ -2543,10 +2551,45 @@ export function compileFont(
   }
 
   const targetFormat: 'otf' | 'ttf' = options?.format === 'ttf' ? 'ttf' : 'otf';
+  const resolvedHinting = resolveHintSettingsForProject(project);
+
+  if (targetFormat === 'otf' && resolvedHinting.psAutoHint) {
+    reportProgress?.({ percent: 84, stage: 'PostScript (CFF) ヒンティングを埋め込み中...' });
+    try {
+      const glyphStems = glyphsList.map((g) => extractOpenTypePathStemBands(g.path, upm));
+      buffer = injectCffHintingIntoOtfBuffer(buffer, {
+        blueValues: resolvedHinting.blueValues,
+        otherBlues: resolvedHinting.otherBlues,
+        blueScale: resolvedHinting.blueScale,
+        blueShift: resolvedHinting.blueShift,
+        blueFuzz: resolvedHinting.blueFuzz,
+        stdHW: resolvedHinting.stdHW,
+        stdVW: resolvedHinting.stdVW,
+        stemSnapH: resolvedHinting.stemSnapH,
+        stemSnapV: resolvedHinting.stemSnapV,
+        glyphStems,
+      });
+    } catch (hintErr: unknown) {
+      compileWarnings.push(
+        `PS (CFF) ヒンティングの埋め込みをスキップしました: ${hintErr instanceof Error ? hintErr.message : '不明なエラー'}`
+      );
+    }
+  }
+
   if (targetFormat === 'ttf') {
     reportProgress?.({ percent: 84, stage: 'TrueType (TTF) 輪郭へ変換中...' });
     try {
-      const ttfResult = convertOtfBufferToTtf(buffer, glyphsList);
+      const ttfResult = convertOtfBufferToTtf(buffer, glyphsList, {
+        hinting: resolvedHinting.ttHint
+          ? {
+              enabled: true,
+              gaspTable: resolvedHinting.gaspTable,
+              cvtEntries: resolvedHinting.cvtStems,
+              dropoutMode: resolvedHinting.ttDropoutMode,
+              includeGlyphInstructions: resolvedHinting.ttGridSnapInstructions,
+            }
+          : undefined,
+      });
       buffer = ttfResult.buffer;
       if (ttfResult.warnings.length > 0) {
         compileWarnings.push(...ttfResult.warnings);
