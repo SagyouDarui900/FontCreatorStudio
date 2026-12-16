@@ -47,7 +47,13 @@ function makeProject(): FontProject {
         name: 'uni3042',
         advanceWidth: 1000,
         lsb: 200,
-        contours: [],
+        contours: [
+          {
+            id: 'c-test',
+            closed: true,
+            nodes: [{ id: 'n1', x: 100, y: 100, type: 'corner' }],
+          },
+        ],
       },
     },
     createdAt: 1000,
