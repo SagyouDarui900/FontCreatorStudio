@@ -24,8 +24,6 @@ export const TRACE_FONT_OPTIONS: TraceFontOption[] = [
   { value: 'cursive', label: '手書き風 (Cursive)' },
 ];
 
-export const TRACE_FONT_DEFAULT = "'Noto Sans JP', sans-serif";
-
 /** Trace scale range, shared by all scale controls. */
 export const TRACE_SCALE_MIN = 0.1;
 export const TRACE_SCALE_MAX = 4.0;

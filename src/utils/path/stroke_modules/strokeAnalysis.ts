@@ -1,6 +1,5 @@
-import { BezierNode, PathContour, Point } from "../../../types";
-import { sampleContourPoints, getContoursBoundingBox, getContourSignedArea } from "../bounds";
-import { transformContours } from "../transform";
+import { PathContour, Point } from "../../../types";
+import { sampleContourPoints, getContourSignedArea } from "../bounds";
 
 export interface StrokeWidthAnalysis {
   minWidth: number;

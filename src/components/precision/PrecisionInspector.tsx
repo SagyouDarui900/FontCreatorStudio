@@ -51,7 +51,6 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
   advanceWidth = 1000,
   showToast,
   isLight,
-  themeClasses,
   isGlyphLocked = false,
 }) => {
   const [keepAspect, setKeepAspect] = useState<boolean>(true);

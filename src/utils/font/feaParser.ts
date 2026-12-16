@@ -1,6 +1,6 @@
 import { FontProject } from '../../types';
 import { isAsymmetricOrPunctuationGlyph } from './constants';
-import { buildEffectiveKerningByCodePair, codePairKey } from '../kerningPairs';
+import { buildEffectiveKerningByCodePair } from '../kerningPairs';
 
 export interface FeaDiagnostic {
   line: number;
@@ -63,19 +63,6 @@ export interface ParsedFeaResult {
   pairPos: FeaPairPosRule[];
   singlePos: FeaSinglePosRule[];
   markRules: FeaMarkAttachRule[];
-}
-
-export function formatGlyphTokenForFea(unicode: number, char?: string): string {
-  if (unicode >= 0x41 && unicode <= 0x5a) return String.fromCharCode(unicode);
-  if (unicode >= 0x61 && unicode <= 0x7a) return String.fromCharCode(unicode);
-  if (unicode >= 0x30 && unicode <= 0x39) {
-    const digits = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
-    return digits[unicode - 0x30];
-  }
-  if (unicode === 0x20) return 'space';
-  const hex = unicode.toString(16).toUpperCase().padStart(4, '0');
-  const label = char && char.trim() ? ` # ${char}` : '';
-  return unicode <= 0xffff ? `uni${hex}${label}` : `u${hex}${label}`;
 }
 
 export function formatBareGlyphNameForFea(unicode: number): string {

@@ -1,7 +1,6 @@
 import {
   PenPresetInfo,
   PressureCurveConfig,
-  UserPenPreset,
 } from "../../types";
 
 /**

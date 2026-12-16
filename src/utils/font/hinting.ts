@@ -343,50 +343,6 @@ export function analyzeProjectHinting(project: FontProject): AnalyzedHintProfile
   };
 }
 
-/**
- * Legacy summary helper kept compatible while delegating to analyzed/configured hints.
- */
-export function generateHintingTables(project: FontProject) {
-  const hintSettings = project.openTypeFeatures?.hintSettings;
-  const analyzed = analyzeProjectHinting(project);
-
-  const psAutoHint = hintSettings ? hintSettings.psAutoHint : true;
-  const ttHint = hintSettings ? hintSettings.ttHint : true;
-
-  const psHints = psAutoHint
-    ? {
-        blueValues: hintSettings?.blueValues?.length ? hintSettings.blueValues : analyzed.blueValues,
-        otherBlues: hintSettings?.otherBlues?.length ? hintSettings.otherBlues : analyzed.otherBlues,
-        blueScale: hintSettings?.blueScale ?? analyzed.blueScale,
-        blueShift: hintSettings?.blueShift ?? analyzed.blueShift,
-        blueFuzz: hintSettings?.blueFuzz ?? analyzed.blueFuzz,
-        stdHW: [hintSettings?.stdHW ?? analyzed.stdHW],
-        stdVW: [hintSettings?.stdVW ?? analyzed.stdVW],
-        stemSnapH: hintSettings?.stemSnapH?.length ? hintSettings.stemSnapH : analyzed.stemSnapH,
-        stemSnapV: hintSettings?.stemSnapV?.length ? hintSettings.stemSnapV : analyzed.stemSnapV,
-      }
-    : null;
-
-  const ttHints = ttHint
-    ? {
-        gaspTable:
-          hintSettings?.gaspTable && hintSettings.gaspTable.length > 0
-            ? hintSettings.gaspTable
-            : analyzed.gaspTable,
-        cvtEntries:
-          hintSettings?.cvtStems && hintSettings.cvtStems.length > 0
-            ? hintSettings.cvtStems
-            : analyzed.cvtStems,
-        dropoutMode: hintSettings?.ttDropoutMode ?? 4,
-      }
-    : null;
-
-  return {
-    psHints,
-    ttHints,
-  };
-}
-
 // ============================================================================
 // Binary CFF (PostScript) Private DICT & CharString Hint Injection
 // ============================================================================

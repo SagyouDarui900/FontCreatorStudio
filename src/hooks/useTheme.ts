@@ -9,8 +9,6 @@ import {
 } from '../utils/theme';
 import { STORAGE_KEYS, getStorageItem } from '../utils/storageKeys';
 
-export const THEME_STORAGE_KEY = STORAGE_KEYS.THEME_MODE.primary;
-
 const VALID_THEMES: ThemeMode[] = ['light', 'dark', 'sepia', 'warm', 'nord', 'monochrome', 'system'];
 
 export interface UseThemeOptions {

@@ -1,12 +1,10 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   X,
-  Award,
   CheckCircle2,
   CircleDashed,
   ArrowRight,
   Search,
-  Filter,
   BarChart3,
   Hash,
   Maximize2,

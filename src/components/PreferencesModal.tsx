@@ -18,7 +18,6 @@ import { ThemeClasses, ThemeMode, getThemeClasses, isLightTheme } from '../utils
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
 import {
   DEFAULT_TOOL_ORDER,
-  DEFAULT_USER_PREFERENCES,
   INPUT_PROFILE_CONFIGS,
   SHORTCUT_ACTION_META,
   SHORTCUT_PRESET_MAPS,
@@ -638,6 +637,3 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
     </ModalShell>
   );
 };
-
-export const DEFAULT_PREFS_TAB_COUNT = PREF_TABS.length;
-export const DEFAULT_PREFS_FONT_FALLBACK = DEFAULT_USER_PREFERENCES.uiFontFamily;

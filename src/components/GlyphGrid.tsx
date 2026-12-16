@@ -118,7 +118,6 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
     setStatusFilter,
     customCharInput,
     setCustomCharInput,
-    currentPage,
     setCurrentPage,
     gridDensity,
     setGridDensity,

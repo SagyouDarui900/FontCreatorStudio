@@ -4,7 +4,6 @@ import { FontProject } from '../../types';
 import { KERNING_PRESET_GROUPS } from '../../utils/metricsHelper';
 import { contoursToSvgPath, normalizeGlyphContoursWinding } from '../../utils/path';
 import {
-  codePairKey,
   disableCustomKerningPairs,
   kerningRecordToCodePairMap,
 } from '../../utils/kerningPairs';

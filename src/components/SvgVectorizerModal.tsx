@@ -8,13 +8,12 @@ import {
   Check,
   RefreshCw,
   Image as ImageIcon,
-  RotateCw,
   Plus,
 } from 'lucide-react';
 import { PathContour } from '../types';
 import { downloadBlob } from '../utils/download';
 import { parseSvgStringToContours, SvgFitMode } from '../utils/svgParser';
-import { vectorizeImage, VectorizeOptions } from '../utils/imageVectorizer';
+import { vectorizeImage } from '../utils/imageVectorizer';
 import { contoursToSvgPath, getSafeGlyphViewBox } from '../utils/path';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
 import { useIsTopModal } from './modals/ModalStackFrame';
@@ -109,7 +108,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
   const [threshold, setThreshold] = useState<number>(128);
   const [smoothing, setSmoothing] = useState<number>(2.5);
   const [contrast, setContrast] = useState<number>(1.1);
-  const [brightness, setBrightness] = useState<number>(0);
+  const [brightness] = useState<number>(0);
   const [invert, setInvert] = useState<boolean>(false);
   const [minArea, setMinArea] = useState<number>(8);
 

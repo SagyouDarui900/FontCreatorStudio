@@ -1,17 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
-  BookOpen,
   CheckCircle2,
   ExternalLink,
   Info,
-  Layers,
-  Sparkles,
-  FileText,
   Search,
 } from 'lucide-react';
-import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
-import { BUNDLED_FONTS_INFO, BundledFontInfo } from '../data/bundledFontsInfo';
+import { ThemeMode, getThemeClasses } from '../utils/theme';
+import { BUNDLED_FONTS_INFO } from '../data/bundledFontsInfo';
 import { useDialogFocusTrap } from './modals/ModalStackFrame';
 
 interface BundledFontsModalProps {
@@ -25,7 +21,6 @@ export const BundledFontsModal: React.FC<BundledFontsModalProps> = ({
   onClose,
   theme = 'light' as ThemeMode,
 }) => {
-  const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');

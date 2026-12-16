@@ -65,7 +65,6 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
   isConfirmingClear,
   setIsConfirmingClear,
   onExecuteClear,
-  isLight,
   themeClasses,
   isGlyphLocked = false,
 }) => {

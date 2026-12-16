@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import {
   UserPenPreset,
-  PressureCurveConfig,
   isGeometricBrushStyle,
 } from '../../types';
 import {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
+import { DEFAULT_GRID_OPACITY } from '../../utils/gridDefaults';
 import { gridGuideOpacityScale, isKanaChar } from '../../utils/gridGuideHelpers';
 import { resolveCanvasMetrics } from '../../utils/font/constants';
 import { liveDashCalc, liveInvZoomCalc, LIVE_INV_ZOOM_CSS_VAR } from './viewportStore';

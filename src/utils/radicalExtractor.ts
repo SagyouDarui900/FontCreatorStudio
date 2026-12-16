@@ -322,7 +322,7 @@ export const POPULAR_RADICALS_QUICK_PRESETS: {
   { char: '尸', name: 'しかばね', category: 'tare', description: '身体・住まいに関係する漢字 (屋, 展, 屈, 局)' },
 ];
 
-import { KANGXI_214_RADICALS, KangxiRadicalFullEntry } from '../data/kangxi214Radicals';
+import { KANGXI_214_RADICALS } from '../data/kangxi214Radicals';
 
 /**
  * Complete 214 Kangxi Traditional Radicals Catalog (康熙字典部首 全214部首)

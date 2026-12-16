@@ -268,17 +268,6 @@ export async function compileTtcDetailed(
 }
 
 /**
- * Build a TrueType Collection (.ttc) binary buffer containing multiple compiled font projects.
- */
-export async function compileTtcBuffer(
-  projects: FontProject[],
-  options?: { format?: 'ttf' | 'otf'; mergeOverlaps?: boolean; balanceSideBearings?: boolean }
-): Promise<ArrayBuffer> {
-  const stats = await compileTtcDetailed(projects, options);
-  return stats.buffer;
-}
-
-/**
  * Extract a standalone SFNT (.ttf / .otf) ArrayBuffer for face `faceIndex` from a `.ttc` container.
  */
 export function extractSfntFromTtc(buffer: ArrayBuffer, faceIndex: number): ArrayBuffer {

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useMemo } from 'react';
-import { PathContour, Point, BezierNode, ToolMode } from '../../../types';
+import { PathContour, BezierNode, ToolMode } from '../../../types';
 import {
   contoursToSvgPath,
   unionContours,
@@ -78,7 +78,6 @@ export function applyClosingHandleSymmetry(
 }
 
 export function usePenTool({
-  toolMode,
   contours,
   contoursRef,
   autoResolveBrushOverlap,

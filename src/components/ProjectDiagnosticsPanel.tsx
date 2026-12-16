@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   AlertCircle,
   CheckCircle2,
-  Info,
   Search,
   ExternalLink,
   Plus,
@@ -12,14 +11,9 @@ import {
   Layers,
   BarChart3,
   ListFilter,
-  Check,
   ChevronDown,
   ChevronUp,
   Activity,
-  Sparkles,
-  Zap,
-  Sliders,
-  HelpCircle,
 } from 'lucide-react';
 import { FontProject, GlyphData } from '../types';
 import { GlyphPreviewSvg } from './GlyphPreviewSvg';
@@ -29,8 +23,6 @@ import {
   ProjectDiagnosticsReport,
   DiagnosticItem,
   DiagnosticScope,
-  DiagnosticStatus,
-  CategoryDiagnosticStat,
 } from '../utils/projectDiagnostics';
 
 type DiagnosticFilter = 'all_attention' | 'all' | 'empty' | 'critically_low' | 'draft' | 'complete';
@@ -779,7 +771,6 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
 
             {filteredItems.map((item) => {
               const hex = item.unicode.toString(16).toUpperCase();
-              const isAttention = item.status !== 'complete';
 
               return (
                 <div

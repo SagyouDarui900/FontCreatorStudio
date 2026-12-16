@@ -116,7 +116,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   const [isExportingMultiVf, setIsExportingMultiVf] = useState(false);
 
   // Family settings
-  const [selectedPreset, setSelectedPreset] = useState<WeightPresetKey>('bold');
+  const [, setSelectedPreset] = useState<WeightPresetKey>('bold');
   const [weightDelta, setWeightDelta] = useState<number>(70);
   const [scope, setScope] = useState<WeightScope>('all');
   const [showOriginalOverlay, setShowOriginalOverlay] = useState<boolean>(true);

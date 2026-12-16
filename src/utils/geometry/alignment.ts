@@ -1,5 +1,5 @@
-import { PathContour, Point, BezierNode } from '../../types';
-import { getContoursBoundingBox, getContourBoundingBox, transformContours } from '../path';
+import { PathContour } from '../../types';
+import { getContoursBoundingBox, getContourBoundingBox } from '../path';
 
 export type AlignDirection =
   | 'left'

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
+import { DEFAULT_GRID_OPACITY } from '../../utils/gridDefaults';
 import { gridGuideOpacityScale } from '../../utils/gridGuideHelpers';
 import { ThemeMode } from '../../utils/theme';
 import { JapaneseGuidePattern, VerticalGuidePattern } from '../../types';

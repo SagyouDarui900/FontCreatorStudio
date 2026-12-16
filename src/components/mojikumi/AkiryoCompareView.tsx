@@ -28,7 +28,6 @@ export const AkiryoCompareView: React.FC<AkiryoCompareViewProps> = ({
   betaLayout,
   tsumeLayout,
   akeLayout,
-  charsPerLine,
   fontSizeQ,
   lineFeedH,
   lineCount,

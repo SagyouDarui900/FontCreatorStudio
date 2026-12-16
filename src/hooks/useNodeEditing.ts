@@ -10,7 +10,6 @@ import {
 } from '../types';
 import { generateId } from '../utils/path/id';
 import {
-  toggleNodeType,
   insertNodeOnContourAtPoint,
   splitCubicBezier,
   solveSpiroToBezierNodes,
@@ -957,7 +956,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
 
   // Toggle smooth / corner node type (supports 'C' key toggle on selection or direct click)
   const handleToggleNodeType = useCallback(
-    (contourId?: string, nodeId?: string) => {
+    (_contourId?: string, nodeId?: string) => {
       if (isGlyphLocked) {
         showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
         return;

@@ -1,7 +1,6 @@
 import { BezierNode, PathContour, Point } from "../../../types";
-import { rdpSimplify, pointsToBezierContourNodes } from "../../imageVectorizer";
 import { generateId } from "../id";
-import { getContourSignedArea, sampleContourPoints } from "../bounds";
+import { sampleContourPoints } from "../bounds";
 
 export function simplifyPointsRDP(points: Point[], epsilon: number = 4): Point[] {
   const n = points.length;

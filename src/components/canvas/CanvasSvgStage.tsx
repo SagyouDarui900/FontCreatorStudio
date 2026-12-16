@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
 import {
   PathContour,
@@ -206,7 +206,6 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   handleDoubleClickGuide,
   handleDeleteGuideline,
   rulerMeasurement,
-  setRulerMeasurement,
   contours,
   contoursRef,
   isOutlineMode,
@@ -218,7 +217,6 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   selectedNodeId,
   selectedNodeIds,
   setSelectedNodeId,
-  selectedHandleType,
   setSelectedHandleType,
   nodeDragSessionRef,
   handleInsertNodeOnContour,

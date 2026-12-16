@@ -31,7 +31,6 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
   bbox,
   isExpanded,
   onToggle,
-  isLight,
   themeClasses,
   onChangeAdvanceWidth,
   onChangeLsb,

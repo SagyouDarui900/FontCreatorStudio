@@ -1,4 +1,4 @@
-import { PathContour, Point, BezierNode } from '../../types';
+import { PathContour } from '../../types';
 import { generateId } from '../path';
 import { expandStrokeContours } from '../path/stroke_modules/straightAndExpand';
 

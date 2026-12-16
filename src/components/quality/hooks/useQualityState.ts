@@ -24,7 +24,7 @@ import {
 } from '../types';
 import { FontWorkerProgress } from '../../../workers/fontWorkerClient';
 
-export function useQualityState(project: FontProject, theme: ThemeMode) {
+export function useQualityState(_project: FontProject, theme: ThemeMode) {
   const isLight = isLightTheme(theme);
 
   const [activeTab, setActiveTab] = useState<TabFilter>('all');

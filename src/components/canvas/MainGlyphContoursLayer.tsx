@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ThemeMode } from '../../utils/theme';
 import { PathContour } from '../../types';
-import { contoursToSvgPath, getContourSvgPath, groupContoursForRendering, RenderGroup } from '../../utils/path';
+import { getContourSvgPath, groupContoursForRendering } from '../../utils/path';
 import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 
 export interface MainGlyphContoursLayerProps {

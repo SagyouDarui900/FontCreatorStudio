@@ -5,8 +5,6 @@ import {
 } from "../../types";
 import {
   tryBooleanUnionContours,
-  booleanSubtractContours,
-  booleanIntersectContours,
   type BooleanUnionOptions,
 } from "../vectorBoolean";
 import { generateId } from "./id";

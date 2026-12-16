@@ -126,7 +126,6 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = ({
   gridHeight,
   setGridHeight,
   onRequestGridSizeChange,
-  loadGlyphPixelGrid,
   currentUnicode,
   dotShape,
   setDotShape,

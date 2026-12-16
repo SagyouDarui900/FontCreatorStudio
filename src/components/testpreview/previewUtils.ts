@@ -2,33 +2,6 @@ import { PathContour, Point } from '../../types';
 import { getContoursBoundingBox, smoothAndFixTransformedContours } from '../../utils/path';
 
 /**
- * Converts a PathContour into an SVG path data string ('M ... C ... Z')
- */
-export function contourToSvgPathData(contour: PathContour): string {
-  if (!contour || !contour.nodes || contour.nodes.length === 0) return '';
-  let d = '';
-  const first = contour.nodes[0];
-  d += `M ${first.x} ${first.y}`;
-  for (let i = 0; i < contour.nodes.length; i++) {
-    const curr = contour.nodes[i];
-    const nextIndex = (i + 1) % contour.nodes.length;
-    if (nextIndex === 0 && !contour.closed) break;
-    const next = contour.nodes[nextIndex];
-    if (curr.handleOut || next.handleIn) {
-      const h1x = curr.handleOut ? curr.handleOut.x : curr.x;
-      const h1y = curr.handleOut ? curr.handleOut.y : curr.y;
-      const h2x = next.handleIn ? next.handleIn.x : next.x;
-      const h2y = next.handleIn ? next.handleIn.y : next.y;
-      d += ` C ${h1x} ${h1y}, ${h2x} ${h2y}, ${next.x} ${next.y}`;
-    } else {
-      d += ` L ${next.x} ${next.y}`;
-    }
-  }
-  if (contour.closed) d += ' Z';
-  return d;
-}
-
-/**
  * Transforms glyph contours by shifting center dx, dy and scaling around center by scaleX, scaleY ratios.
  * High subpixel precision and handle-protection to prevent Bezier curve collapsing or path distortion.
  */

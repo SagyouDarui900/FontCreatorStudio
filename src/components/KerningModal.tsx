@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { FontProject, KerningClassPair, KerningGroup } from '../types';
+import { FontProject } from '../types';
 import {
   KERNING_PRESET_GROUPS,
   batchAdjustSidebearings,

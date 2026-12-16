@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { FontProject } from '../types';
-import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
+import { ThemeMode, getThemeClasses } from '../utils/theme';
 import { validateStoredFontProjectWithReport } from '../utils/font/validation';
 import { useIsTopModal } from './modals/ModalStackFrame';
 import { ConfirmDialog } from './modals/ConfirmDialog';
@@ -14,7 +14,6 @@ import {
  getBackupStatusInfo,
  listSnapshots,
  listAutosaveHistoryFromIndexedDB,
- loadAutosaveEntryFromIndexedDB,
  createLocalSnapshot,
  loadProjectFromSnapshotWithReport,
  deleteSnapshot,
@@ -48,8 +47,6 @@ import {
  Clock,
  FileJson,
  X,
- Layers,
- Sparkles,
  Info,
  ShieldCheck,
  FolderArchive,
@@ -77,7 +74,6 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  theme,
  onShowToast,
 }) => {
- const isLight = isLightTheme(theme);
  const themeClasses = getThemeClasses(theme);
 
  const [activeTab, setActiveTab] = useState<'snapshots' | 'autosave' | 'breakdown' | 'guide'>('snapshots');
@@ -85,7 +81,6 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  const [snapshots, setSnapshots] = useState<ProjectBackupSnapshot[]>(listSnapshots());
  const [autosaveEntries, setAutosaveEntries] = useState<IndexedDBAutoSaveEntry[]>([]);
  const [lastBackupTime, setLastBackupTime] = useState<number | null>(null);
- const [lastAutoSaveTime, setLastAutoSaveTime] = useState<number | null>(null);
 
  // New snapshot creation input state
  const [isCreatingSnapshot, setIsCreatingSnapshot] = useState(false);
@@ -107,7 +102,6 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  setSnapshots(listSnapshots());
  const status = getBackupStatusInfo();
  setLastBackupTime(status.lastBackupTimestamp);
- setLastAutoSaveTime(status.lastAutoSaveTimestamp);
 
  listAutosaveHistoryFromIndexedDB().then((history) => {
  setAutosaveEntries(history);

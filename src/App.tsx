@@ -1,22 +1,15 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   CustomGuideline,
-  FontProject,
-  GlyphData,
   PathContour,
   ToolMode,
-  BrushStyle,
   TraceSettings,
   GridSettings,
-  UserPenPreset,
   GlyphOverlaySettings,
-  PressureCurveConfig,
   ThemeClasses,
   ToolbarPosition,
 } from './types';
-import { createDefaultProject } from './utils/font/projectDefaults';
-import { DEFAULT_SAMPLE_GLYPHS } from './data/defaultSampleGlyphs';
-import { loadUserPenPresets, loadStickyBrushConfigs, saveStickyBrushConfig, DEFAULT_PRESSURE_CURVES, DEFAULT_PEN_PRESETS } from './utils/presetData';
+import { DEFAULT_PRESSURE_CURVES } from './utils/presetData';
 import { Header } from './components/Header';
 import { GlyphGrid } from './components/GlyphGrid';
 import { ToolBar } from './components/ToolBar';
@@ -25,7 +18,7 @@ import { MetricsPanel } from './components/MetricsPanel';
 const RadicalsDrawer = React.lazy(() => import('./components/RadicalsDrawer'));
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { Toast, ToastMessage, ToastAction } from './components/Toast';
-import { ResolvedThemeMode, ThemeMode, isLightTheme, getThemeClasses, THEME_PRESETS, getThemePreset } from './utils/theme';
+import { ResolvedThemeMode, ThemeMode } from './utils/theme';
 import { useToolState } from './hooks/useToolState';
 import { useTheme } from './hooks/useTheme';
 import { useProjectStorage } from './hooks/useProjectStorage';
@@ -33,7 +26,6 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useAppLayout } from './hooks/useAppLayout';
 import { useAppShortcuts } from './hooks/useAppShortcuts';
 import { AppMobileNav } from './components/navigation';
-import { KANA_PAIRS } from './data/kanaPairs';
 import { ModalProvider, useModalContext } from './contexts/ModalContext';
 import { ProjectProvider, useProjectContext } from './contexts/ProjectContext';
 import { UserPreferencesProvider, useUserPreferences } from './contexts/UserPreferencesContext';
@@ -602,7 +594,6 @@ function AppMain({
 
   // Modals & Drawers Visibility
   const {
-    setIsMobileThemeModalOpen,
     showRadicals,
     setShowRadicals,
     showGridDrawer,

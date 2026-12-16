@@ -233,32 +233,6 @@ function buildDottedLoop(
 }
 
 /**
- * Convert freehand stroke points into a closed smoothed vector outline using
- * fine-segment subdivision and monotone cubic Hermite pressure interpolation.
- */
-export function strokePointsToSubdividedOutline(
-  points: (Point | StrokePoint)[],
-  strokeWidth: number = 40,
-  style: BrushStyle = 'brush',
-  roundCap: boolean = true,
-  pressureSensitivity: 'high' | 'normal' | 'low' | 'off' = 'normal',
-  pressureCurve?: PressureCurveConfig | null,
-  smoothingIntensity: number = 50,
-  options?: SubdividedStrokeOptions
-): PathContour {
-  return strokePointsToOutline(
-    points,
-    strokeWidth,
-    style,
-    roundCap,
-    pressureSensitivity,
-    pressureCurve,
-    smoothingIntensity,
-    options
-  );
-}
-
-/**
  * Convert freehand stroke points (with optional stylus pressure & timing) into a closed smoothed or angular vector outline
  */
 export function strokePointsToOutline(

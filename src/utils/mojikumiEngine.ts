@@ -3,8 +3,6 @@ import {
   MojikumiPresetId,
   MojikumiTable,
   KinsokuSetId,
-  BurasagariMode,
-  KinsokuAdjustMode,
   ParagraphIndentPresetId,
   MojikumiRuleItem,
 } from '../types';

@@ -20,7 +20,3 @@ export const DEFAULT_SAMPLE_GLYPHS: Record<number, GlyphData> = {
     contours: [],
   },
 };
-
-export function isLegacyMockGlyph(glyph: GlyphData): boolean {
-  return false;
-}

@@ -375,15 +375,6 @@ export function subtractEraserFromClosedContours(
   return subtractEraserStrokeFromClosedContours(contours, pts, radius);
 }
 
-export function subtractEraserFromClosedContour(
-  contour: PathContour,
-  point: Point,
-  radius: number,
-  prevPoint?: Point | null
-): PathContour[] {
-  return subtractEraserFromClosedContours([contour], point, radius, prevPoint);
-}
-
 
 
 function lerpPoint(a: Point, b: Point, t: number): Point {

@@ -1,7 +1,7 @@
 import { BezierNode, PathContour, Point } from "../../../types";
 import { generateId } from "../id";
 import { getContourSignedArea, getContoursBoundingBox } from "../bounds";
-import { convertContourToCorners, convertContourToSmooth, smoothStrokeContour } from "./smoothing";
+import { smoothStrokeContour } from "./smoothing";
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 

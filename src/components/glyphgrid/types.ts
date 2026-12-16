@@ -1,4 +1,4 @@
-import { FontProject, GlyphData } from '../../types';
+import { FontProject } from '../../types';
 import { ThemeMode } from '../../utils/theme';
 
 export type GridDensity = 'large' | 'medium' | 'compact';

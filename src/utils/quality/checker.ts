@@ -13,7 +13,6 @@ import { analyzeGlyphContourDensity } from './densityAnalyzer';
 import { resolveBaselineY, DEFAULT_UPM } from '../font/constants';
 import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../glyphCompletion';
 
-export const DEFAULT_BASELINE_Y = 800;
 const DEFAULT_MAX_NODES_PER_CONTOUR = 90;
 const DEFAULT_MAX_NODES_PER_GLYPH = 220;
 

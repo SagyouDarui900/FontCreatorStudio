@@ -90,7 +90,6 @@ export function useGlyphActions({
   currentGlyph,
   currentGlyphRef,
   commitHistory,
-  setUndoStack,
   setToolMode,
   onShowToast,
   handleUpdateContours,

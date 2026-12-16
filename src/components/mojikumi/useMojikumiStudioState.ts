@@ -27,12 +27,6 @@ import {
   isEquivalentPreviewProject,
 } from '../testpreview/hooks/useTestPreviewState';
 import { AOZORA_TEXTS, AozoraWork } from './aozoraTexts';
-import {
-  EditorialLayoutMode,
-  MojikumiFontSource,
-  MojikumiMobileTab,
-  MojikumiSidebarTab,
-} from './types';
 import { useIsTopModal } from '../modals/ModalStackFrame';
 import { buildDefaultOpenTypeFeaturesConfig } from '../openTypeFeatures/openTypePresets';
 // Persisted editing state lives in ./persistedState (no heavy imports) so
@@ -40,7 +34,6 @@ import { buildDefaultOpenTypeFeaturesConfig } from '../openTypeFeatures/openType
 // dependency into the startup bundle. Re-exported here for existing users.
 import {
   createDefaultMojikumiPersistedState,
-  readMojikumiConfig,
   type MojikumiPersistedState,
 } from './persistedState';
 export { createDefaultMojikumiPersistedState, type MojikumiPersistedState };

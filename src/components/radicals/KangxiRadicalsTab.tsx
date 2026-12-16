@@ -89,8 +89,6 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = ({
   setExtractingKangxiNum,
   onInsertWithPlacement,
   onBatchInsertKangxi,
-  setExtractChar,
-  setActiveTab,
   showNotice,
   baselineY,
   unitsPerEm,
