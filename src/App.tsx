@@ -15,7 +15,9 @@ import { GlyphGrid } from './components/GlyphGrid';
 import { ToolBar } from './components/ToolBar';
 import { GlyphCanvas } from './components/GlyphCanvas';
 import { MetricsPanel } from './components/MetricsPanel';
-const RadicalsDrawer = React.lazy(() => import('./components/RadicalsDrawer'));
+import { lazyWithRetry } from './utils/lazyWithRetry';
+import { ModalErrorBoundary } from './components/modals/ModalErrorBoundary';
+const RadicalsDrawer = lazyWithRetry(() => import('./components/RadicalsDrawer'));
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { Toast, ToastMessage, ToastAction } from './components/Toast';
 import { ResolvedThemeMode, ThemeMode } from './utils/theme';
@@ -1141,28 +1143,35 @@ function AppMain({
         </div>
 
         {/* Right Side: Radical Library & Kanji Composition Parts Drawer (Lazy) */}
-        <React.Suspense fallback={null}>
-          {showRadicals && (
-            <RadicalsDrawer
-              isOpen={showRadicals}
-              onClose={handleCloseRadicalsDrawer}
-              onInsertRadical={(contours, linkSource) => {
-                handleInsertRadical(contours, linkSource);
-                if (viewportWidth < 1024) handleCloseRadicalsDrawer();
-              }}
-              onBatchInsertRadical={handleBatchInsertRadical}
-              currentContours={currentGlyph.contours || EMPTY_CONTOURS}
-              selectedChar={selectedChar}
-              allGlyphs={project.glyphs || {}}
-              theme={theme}
-              isOverlay={isRadicalsOverlay}
-              dockSide={preferences.swapSidebars ? 'left' : 'right'}
-              ascender={project.metadata?.ascender}
-              unitsPerEm={project.metadata?.unitsPerEm}
-              onOpenRadicalStudio={handleOpenRadicalStudioFromDrawer}
-            />
-          )}
-        </React.Suspense>
+        <ModalErrorBoundary
+          compact
+          themeClasses={themeClasses}
+          onClose={handleCloseRadicalsDrawer}
+          resetKey={showRadicals ? 'open' : 'closed'}
+        >
+          <React.Suspense fallback={null}>
+            {showRadicals && (
+              <RadicalsDrawer
+                isOpen={showRadicals}
+                onClose={handleCloseRadicalsDrawer}
+                onInsertRadical={(contours, linkSource) => {
+                  handleInsertRadical(contours, linkSource);
+                  if (viewportWidth < 1024) handleCloseRadicalsDrawer();
+                }}
+                onBatchInsertRadical={handleBatchInsertRadical}
+                currentContours={currentGlyph.contours || EMPTY_CONTOURS}
+                selectedChar={selectedChar}
+                allGlyphs={project.glyphs || {}}
+                theme={theme}
+                isOverlay={isRadicalsOverlay}
+                dockSide={preferences.swapSidebars ? 'left' : 'right'}
+                ascender={project.metadata?.ascender}
+                unitsPerEm={project.metadata?.unitsPerEm}
+                onOpenRadicalStudio={handleOpenRadicalStudioFromDrawer}
+              />
+            )}
+          </React.Suspense>
+        </ModalErrorBoundary>
 
         {/* Right Side: Metrics & Font Metrics Control Sidebar */}
         {showMetricsDrawer && (

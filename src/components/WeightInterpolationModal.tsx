@@ -146,6 +146,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   const [includePixelGlyphs, setIncludePixelGlyphs] = useState<boolean>(true);
   const abortZipRef = useRef<boolean>(false);
   const zipAbortControllerRef = useRef<AbortController | null>(null);
+  const vfAbortControllerRef = useRef<AbortController | null>(null);
 
   // Fullscreen mode state
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -188,6 +189,8 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       abortZipRef.current = true;
       zipAbortControllerRef.current?.abort();
       zipAbortControllerRef.current = null;
+      vfAbortControllerRef.current?.abort();
+      vfAbortControllerRef.current = null;
       setPendingNewProject(null);
       return;
     }
@@ -211,6 +214,8 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       abortZipRef.current = true;
       zipAbortControllerRef.current?.abort();
       zipAbortControllerRef.current = null;
+      vfAbortControllerRef.current?.abort();
+      vfAbortControllerRef.current = null;
     };
   }, []);
 
@@ -946,12 +951,21 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
 
   const [isExportingVariableFont, setIsExportingVariableFont] = useState(false);
 
-  const handleExportVariableFontPrototype = () => {
-    if (isExportingVariableFont) return;
+  const handleExportVariableFontPrototype = async () => {
+    if (isExportingVariableFont || isExportingMultiVf) return;
+    vfAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    vfAbortControllerRef.current = controller;
     setIsExportingVariableFont(true);
     try {
       const boldWeightDelta = Math.max(20, Math.abs(weightDelta) || 65);
-      const res = compileVariableFontPrototype(project, { boldWeightDelta });
+      const res = isWebWorkerSupported()
+        ? await runFontWorkerTask(
+            'compileVariableFontPrototype',
+            { project, options: { boldWeightDelta } },
+            { signal: controller.signal }
+          )
+        : compileVariableFontPrototype(project, { boldWeightDelta });
       const safeFamilyName = sanitizeFontFilenamePart(project.metadata.familyName, 'CustomFont');
       const blob = new Blob([res.buffer], { type: 'font/ttf' });
       downloadBlob(blob, `${safeFamilyName}-Variable.ttf`);
@@ -960,23 +974,40 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
         res.skippedGlyphCount > 0 ? 'warning' : 'success'
       );
     } catch (error) {
+      if (error instanceof WorkerCancelledError) {
+        onShowToast?.('バリアブル試作の出力を中断しました', 'info');
+        return;
+      }
       onShowToast?.(
         `バリアブルフォントの試作生成に失敗しました: ${formatFontCompileError(error)}`,
         'error'
       );
     } finally {
+      if (vfAbortControllerRef.current === controller) {
+        vfAbortControllerRef.current = null;
+      }
       setIsExportingVariableFont(false);
     }
   };
 
-  const handleExportMultiAxisVariableFont = () => {
-    if (isExportingMultiVf) return;
+  const handleExportMultiAxisVariableFont = async () => {
+    if (isExportingMultiVf || isExportingVariableFont) return;
+    vfAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    vfAbortControllerRef.current = controller;
     setIsExportingMultiVf(true);
     try {
-      const res = compileMultiAxisVariableFont(project, {
+      const vfOptions = {
         axes: varFontAxes,
         masterProjects: varMasterProjects,
-      });
+      };
+      const res = isWebWorkerSupported()
+        ? await runFontWorkerTask(
+            'compileMultiAxisVariableFont',
+            { project, options: vfOptions },
+            { signal: controller.signal }
+          )
+        : compileMultiAxisVariableFont(project, vfOptions);
       const safeFamilyName = sanitizeFontFilenamePart(project.metadata.familyName, 'CustomFont');
       const blob = new Blob([res.buffer], { type: 'font/ttf' });
       downloadBlob(blob, `${safeFamilyName}-MultiAxis-VF.ttf`);
@@ -986,11 +1017,18 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
         res.skippedGlyphCount > 0 ? 'warning' : 'success'
       );
     } catch (error) {
+      if (error instanceof WorkerCancelledError) {
+        onShowToast?.('複数軸バリアブルフォントの生成を中断しました', 'info');
+        return;
+      }
       onShowToast?.(
         `複数軸バリアブルフォントの生成に失敗しました: ${formatFontCompileError(error)}`,
         'error'
       );
     } finally {
+      if (vfAbortControllerRef.current === controller) {
+        vfAbortControllerRef.current = null;
+      }
       setIsExportingMultiVf(false);
     }
   };

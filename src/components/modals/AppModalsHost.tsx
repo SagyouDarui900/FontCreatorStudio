@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   FontProject,
   GridSettings,
@@ -18,6 +18,8 @@ import { ModalId, useModalContext } from '../../contexts/ModalContext';
 import { Palette, X } from 'lucide-react';
 import { ThemePresetList } from '../header/ThemePresetList';
 import { ModalStackFrame } from './ModalStackFrame';
+import { ModalErrorBoundary } from './ModalErrorBoundary';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { STORAGE_KEYS, getStorageItem, setStorageItem } from '../../utils/storageKeys';
 // [group d] Lifted Test Preview / Mojikumi Studio editing state (3-A1).
 // Imported from the small persistedState files (no compileFont dependency)
@@ -36,73 +38,73 @@ import type { BatchNormalizePersistedState } from '../batch/types';
 import type { GridFittingPersistedState } from '../gridFitting/types';
 import type { ExportOutputFormat, FontSubsetMode } from '../../utils/font/io';
 
-const TestPreviewModal = lazy(() =>
+const TestPreviewModal = lazyWithRetry(() =>
   import('../testpreview').then((module) => ({ default: module.TestPreviewModal }))
 );
-const SvgVectorizerModal = lazy(() =>
+const SvgVectorizerModal = lazyWithRetry(() =>
   import('../SvgVectorizerModal').then((module) => ({ default: module.SvgVectorizerModal }))
 );
-const FontQualityModal = lazy(() =>
+const FontQualityModal = lazyWithRetry(() =>
   import('../quality').then((module) => ({ default: module.FontQualityModal }))
 );
-const WeightInterpolationModal = lazy(() =>
+const WeightInterpolationModal = lazyWithRetry(() =>
   import('../WeightInterpolationModal').then((module) => ({ default: module.WeightInterpolationModal }))
 );
-const GlyphCompareModal = lazy(() =>
+const GlyphCompareModal = lazyWithRetry(() =>
   import('../GlyphCompareModal').then((module) => ({ default: module.GlyphCompareModal }))
 );
-const PixelFontStudioModal = lazy(() =>
+const PixelFontStudioModal = lazyWithRetry(() =>
   import('../pixelfont').then((module) => ({ default: module.PixelFontStudioModal }))
 );
-const MojikumiStudioModal = lazy(() =>
+const MojikumiStudioModal = lazyWithRetry(() =>
   import('../MojikumiStudioModal').then((module) => ({ default: module.MojikumiStudioModal }))
 );
-const FontInfoModal = lazy(() =>
+const FontInfoModal = lazyWithRetry(() =>
   import('../FontInfoModal').then((module) => ({ default: module.FontInfoModal }))
 );
-const TraceSettingsModal = lazy(() =>
+const TraceSettingsModal = lazyWithRetry(() =>
   import('../TraceSettingsModal').then((module) => ({ default: module.TraceSettingsModal }))
 );
-const BatchNormalizeModal = lazy(() =>
+const BatchNormalizeModal = lazyWithRetry(() =>
   import('../BatchNormalizeModal').then((module) => ({ default: module.BatchNormalizeModal }))
 );
-const GlyphSynthesisModal = lazy(() =>
+const GlyphSynthesisModal = lazyWithRetry(() =>
   import('../GlyphSynthesisModal').then((module) => ({ default: module.GlyphSynthesisModal }))
 );
-const KerningModal = lazy(() =>
+const KerningModal = lazyWithRetry(() =>
   import('../KerningModal').then((module) => ({ default: module.KerningModal }))
 );
-const StorageManagerModal = lazy(() =>
+const StorageManagerModal = lazyWithRetry(() =>
   import('../StorageManagerModal').then((module) => ({ default: module.StorageManagerModal }))
 );
-const PenPresetsModal = lazy(() =>
+const PenPresetsModal = lazyWithRetry(() =>
   import('../penpresets').then((module) => ({ default: module.PenPresetsModal }))
 );
-const ShortcutsHelpModal = lazy(() =>
+const ShortcutsHelpModal = lazyWithRetry(() =>
   import('../ShortcutsHelpModal').then((module) => ({ default: module.ShortcutsHelpModal }))
 );
-const ExportModal = lazy(() =>
+const ExportModal = lazyWithRetry(() =>
   import('../ExportModal').then((module) => ({ default: module.ExportModal }))
 );
-const OpenTypeFeaturesModal = lazy(() =>
+const OpenTypeFeaturesModal = lazyWithRetry(() =>
   import('../OpenTypeFeaturesModal').then((module) => ({ default: module.OpenTypeFeaturesModal }))
 );
-const GridFittingModal = lazy(() =>
+const GridFittingModal = lazyWithRetry(() =>
   import('../GridFittingModal').then((module) => ({ default: module.GridFittingModal }))
 );
-const JisProgressDashboardModal = lazy(() =>
+const JisProgressDashboardModal = lazyWithRetry(() =>
   import('../progress/JisProgressDashboardModal').then((module) => ({ default: module.JisProgressDashboardModal }))
 );
-const IvsVariantManagerModal = lazy(() =>
+const IvsVariantManagerModal = lazyWithRetry(() =>
   import('../ivs/IvsVariantManagerModal').then((module) => ({ default: module.IvsVariantManagerModal }))
 );
-const RadicalStudioModal = lazy(() =>
+const RadicalStudioModal = lazyWithRetry(() =>
   import('../RadicalStudioModal').then((module) => ({ default: module.RadicalStudioModal }))
 );
-const PreferencesModal = lazy(() =>
+const PreferencesModal = lazyWithRetry(() =>
   import('../PreferencesModal').then((module) => ({ default: module.PreferencesModal }))
 );
-const MetricsWindowModal = lazy(() =>
+const MetricsWindowModal = lazyWithRetry(() =>
   import('../MetricsWindowModal').then((module) => ({ default: module.MetricsWindowModal }))
 );
 
@@ -1130,7 +1132,13 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
           isTop={index === modalStack.length - 1}
           onRequestClose={() => closeModalById(modalId)}
         >
-          {renderModalContent(modalId)}
+          <ModalErrorBoundary
+            themeClasses={themeClasses}
+            onClose={() => closeModalById(modalId)}
+            resetKey={modalId}
+          >
+            {renderModalContent(modalId)}
+          </ModalErrorBoundary>
         </ModalStackFrame>
       ))}
     </Suspense>

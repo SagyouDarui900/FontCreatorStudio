@@ -62,7 +62,23 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
 
   const getFontFeatureSettings = useCallback(
     (mode: 'horizontal' | 'vertical', tsume: boolean): string => {
+      const ot = project.openTypeFeatures;
+      const otEnabled = ot?.enabled !== false;
       const features = ['"kern" 1', '"liga" 1', '"dlig" 1'];
+      if (otEnabled) {
+        if ((ot?.ligatures || []).some((l) => l.enabled && l.type === 'rlig')) {
+          features.push('"rlig" 1');
+        }
+        if ((ot?.contextualAlternates || []).some((r) => r.enabled)) {
+          features.push('"calt" 1');
+        }
+        const styleTags = Array.from(
+          new Set((ot?.stylisticSets || []).filter((r) => r.enabled).map((r) => r.tag))
+        ).filter((tag) => /^(ss(0[1-9]|1[0-9]|20)|hkna|vkna)$/.test(tag));
+        for (const tag of styleTags) {
+          features.push(`"${tag}" 1`);
+        }
+      }
       if (mode === 'vertical') {
         features.push('"vert" 1', '"vrt2" 1');
       }
@@ -74,7 +90,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
       }
       return features.join(', ');
     },
-    []
+    [project.openTypeFeatures]
   );
 
   const drawnGlyphsCount = useMemo(() => {

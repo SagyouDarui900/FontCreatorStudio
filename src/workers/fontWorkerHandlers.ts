@@ -2,6 +2,9 @@ import { FontProject, GlyphData } from '../types';
 import {
   compileExportArtifactBuffer,
   compileFont,
+  compileMultiAxisVariableFont,
+  compileTtcDetailed,
+  compileVariableFontPrototype,
   sanitizeFontFilenamePart,
 } from '../utils/font';
 import { getContoursBoundingBox } from '../utils/path/bounds';
@@ -246,6 +249,43 @@ export async function executeFontWorkerTask(
           warnings: compiled.warnings,
         },
         transferables: [compiled.buffer],
+      };
+    }
+
+    case 'compileTtc': {
+      const ttcStats = await compileTtcDetailed(request.payload.projects, {
+        ...request.payload.options,
+        onProgress,
+      });
+      return {
+        result: ttcStats,
+        transferables: [ttcStats.buffer],
+      };
+    }
+
+    case 'compileVariableFontPrototype': {
+      onProgress?.({ percent: 15, stage: '単軸バリアブルフォント (wght) を生成中...' });
+      const vfRes = compileVariableFontPrototype(
+        request.payload.project,
+        request.payload.options
+      );
+      onProgress?.({ percent: 100, stage: '完了' });
+      return {
+        result: vfRes,
+        transferables: [vfRes.buffer],
+      };
+    }
+
+    case 'compileMultiAxisVariableFont': {
+      onProgress?.({ percent: 15, stage: '複数軸バリアブルフォントを生成中...' });
+      const multiVfRes = compileMultiAxisVariableFont(
+        request.payload.project,
+        request.payload.options
+      );
+      onProgress?.({ percent: 100, stage: '完了' });
+      return {
+        result: multiVfRes,
+        transferables: [multiVfRes.buffer],
       };
     }
 

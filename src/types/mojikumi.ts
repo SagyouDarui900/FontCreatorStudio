@@ -151,7 +151,6 @@ export interface HintGaspEntry {
 export interface HintSettingsConfig {
   psAutoHint: boolean;
   ttHint: boolean;
-  autoHintOnExport?: boolean;
   blueValues?: number[];
   otherBlues?: number[];
   blueScale?: number;

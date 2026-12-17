@@ -41,9 +41,9 @@ export const RadicalShortcutsHelpModal: React.FC<RadicalShortcutsHelpModalProps>
         aria-modal="true"
         aria-label="部首スタジオ 操作ガイド"
         tabIndex={-1}
-        className={`w-full max-w-md rounded-xl border shadow-2xl flex flex-col overflow-hidden ${themeClasses.modalBg} ${themeClasses.border}`}
+        className={`w-full max-w-md max-h-[90dvh] rounded-xl border shadow-2xl flex flex-col overflow-hidden ${themeClasses.modalBg} ${themeClasses.border}`}
       >
-        <div className={`px-3.5 py-2.5 sm:px-5 sm:py-2.5 border-b flex items-center justify-between ${dividerClass} ${themeClasses.headerBg}`}>
+        <div className={`px-3.5 py-2.5 sm:px-5 sm:py-2.5 border-b flex items-center justify-between shrink-0 ${dividerClass} ${themeClasses.headerBg}`}>
           <h2 className={`text-sm sm:text-base font-bold ${headingText}`}>
             部首スタジオ 操作ガイド
           </h2>
@@ -57,7 +57,7 @@ export const RadicalShortcutsHelpModal: React.FC<RadicalShortcutsHelpModalProps>
           </button>
         </div>
 
-        <div className={`p-3.5 sm:p-4 space-y-3 text-xs ${mutedText}`}>
+        <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-3 text-xs ${mutedText}`}>
           <section className="space-y-1.5">
             <h4 className={`font-bold ${headingText}`}>ペンツール (P)</h4>
             <ul className="space-y-1 list-disc list-inside leading-relaxed">
@@ -97,7 +97,7 @@ export const RadicalShortcutsHelpModal: React.FC<RadicalShortcutsHelpModalProps>
           </section>
         </div>
 
-        <div className={`px-3.5 py-2.5 sm:px-5 sm:py-3 border-t ${dividerClass} ${themeClasses.headerBg} flex justify-end`}>
+        <div className={`px-3.5 py-2.5 sm:px-5 sm:py-3 border-t shrink-0 ${dividerClass} ${themeClasses.headerBg} flex justify-end`}>
           <button
             type="button"
             onClick={onClose}

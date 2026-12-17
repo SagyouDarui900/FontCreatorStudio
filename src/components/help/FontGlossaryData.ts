@@ -192,7 +192,7 @@ export const FONT_GLOSSARY: GlossaryTerm[] = [
     shortSummary: 'OS やWebサイトに導入して使用する標準フォント形式',
     easyExplanation:
       'OTF（CFF アウトライン）は3次ベジェ曲線を用い、DTP ソフトや主要 OS（Windows / macOS / iPadOS）で広く利用される形式です。TTF は2次ベジェ曲線、WOFF2 は高圧縮なWeb配信向け形式です。',
-    appFeatureTip: 'このアプリでは .otf / .ttf / .woff2 および Webフォントキット（.zip）形式での書き出しに対応しています。読み込みは .ttf / .otf / .woff に対応しています。',
+    appFeatureTip: 'このアプリでは .otf / .ttf / .woff2 / .ttc および Webフォントキット（.zip）形式での書き出しに対応しています。読み込みは .ttf / .otf / .woff / .woff2 / .ttc に対応しています。',
   },
   {
     id: 'font-weight',

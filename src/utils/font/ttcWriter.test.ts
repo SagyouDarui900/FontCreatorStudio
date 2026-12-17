@@ -92,4 +92,20 @@ describe('TTC (TrueType Collection) reader/writer', () => {
     expect(importedBold.metadata.styleName).toBe('Bold');
     expect(importedBold.glyphs[0x3042]).toBeDefined();
   });
+
+  it('forwards scaleFactor to each face compiled into the .ttc container', async () => {
+    const regular = makeProject('Regular', 400, 0);
+    const bold = makeProject('Bold', 700, 40);
+
+    const rawStats = await compileTtcDetailed([regular, bold], { format: 'ttf', scaleFactor: 1.0 });
+    const scaledStats = await compileTtcDetailed([regular, bold], { format: 'ttf', scaleFactor: 1.35 });
+
+    const rawFace = opentype.parse(extractSfntFromTtc(rawStats.buffer, 0));
+    const scaledFace = opentype.parse(extractSfntFromTtc(scaledStats.buffer, 0));
+
+    const rawBox = rawFace.charToGlyph('あ').getBoundingBox();
+    const scaledBox = scaledFace.charToGlyph('あ').getBoundingBox();
+    expect(scaledBox.x2 - scaledBox.x1).toBeGreaterThan(rawBox.x2 - rawBox.x1);
+    expect(scaledBox.y2 - scaledBox.y1).toBeGreaterThan(rawBox.y2 - rawBox.y1);
+  });
 });

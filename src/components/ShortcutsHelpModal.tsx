@@ -142,8 +142,8 @@ const FEATURE_ITEMS = [
     body: 'OTF / TTF / WOFF2 / Webフォントキット形式に加え、見本帳の PDF 印刷・HTML 出力や、5段階ウェイト補間・バリアブルフォント基盤の書き出しに対応しています。',
   },
   {
-    title: 'IndexedDB 差分保存 & ローカルフォルダ同期',
-    body: 'グリフ単位の IndexedDB 差分ストア保存と、File System Access API によるローカルフォルダ自動同期により、大容量プロジェクトでも安全に高速保存できます。',
+    title: 'IndexedDB 差分保存 & ローカルファイル同期',
+    body: 'グリフ単位の IndexedDB 差分ストア保存と、File System Access API による単一プロジェクトファイル（.fontproj.json）の上書き自動同期により、大容量プロジェクトでも安全に高速保存できます。',
   },
   {
     title: 'Web Worker によるバックグラウンド処理',
@@ -337,12 +337,12 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
         className={`flex flex-col overflow-hidden ${themeClasses.modalBg} ${
           isFullscreen
             ? 'w-screen h-[100dvh] rounded-none border-none shadow-none'
-            : `w-full h-[100dvh] sm:h-auto max-w-5xl xl:max-w-6xl border ${themeClasses.border} rounded-none sm:rounded-2xl shadow-2xl sm:max-h-[92vh]`
+            : `w-full h-[100dvh] sm:h-auto max-w-5xl xl:max-w-6xl border-0 sm:border ${themeClasses.border} rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl sm:max-h-[92vh]`
         }`}
       >
         {/* Header */}
         <div
-          className={`flex items-center justify-between px-3.5 py-2.5 pt-[calc(0.625rem+env(safe-area-inset-top,0px))] sm:px-5 sm:py-2.5 sm:pt-2.5 border-b shrink-0 ${themeClasses.headerBg}`}
+          className={`flex items-center justify-between px-3.5 py-2.5 pt-[calc(0.625rem+env(safe-area-inset-top,0px))] sm:px-5 sm:py-2.5 sm:pt-2.5 border-b shrink-0 ${themeClasses.headerBg} ${dividerClass}`}
         >
           <div className="min-w-0 flex-1 pr-3 flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
             <h2 className={`text-sm sm:text-base font-bold truncate ${headingText}`}>
@@ -359,7 +359,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
               className={`hidden sm:flex px-2.5 py-1.5 rounded-lg border text-xs font-semibold items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                 isFullscreen
                   ? themeClasses.activeTool
-                  : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
+                  : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
               }`}
               title={isFullscreen ? '通常サイズに戻す (F)' : '全画面で表示する (F)'}
             >
@@ -379,7 +379,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="閉じる"
-              className={`p-1.5 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
+              className={`p-1.5 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
               title="閉じる (Esc)"
             >
               <X className="w-4 h-4" />
@@ -391,7 +391,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
         <nav
           role="tablist"
           aria-label="ガイド項目"
-          className={`flex items-center px-4 sm:px-5 border-b shrink-0 gap-4 sm:gap-6 overflow-x-auto custom-scrollbar touch-scroll-x min-w-0 text-xs ${themeClasses.subtoolbarBg} ${dividerClass}`}
+          className={`flex items-center px-3.5 sm:px-5 border-b shrink-0 gap-4 sm:gap-6 overflow-x-auto custom-scrollbar min-w-0 text-xs ${themeClasses.subtoolbarBg} ${dividerClass}`}
         >
           {TABS.map((tab) => {
             const isActive = activeTab === tab.id;
@@ -463,22 +463,32 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
             <div className="space-y-3">
               {/* Search & Filter */}
               <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-                <div className="relative flex-1">
-                  <Search className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${subtleText}`} />
+                <div className="relative flex-1 min-w-0">
+                  <Search className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${subtleText}`} />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="操作名やキーで検索（例: 単純化, ズーム, Ctrl, Shift）"
-                    className={`w-full pl-9 pr-3 py-2 sm:py-1.5 rounded-md border text-xs outline-none transition-colors focus:ring-1 focus:ring-current/30 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                    className={`w-full pl-9 pr-8 py-2 sm:py-1.5 rounded-md border text-xs outline-none transition-colors focus:ring-1 focus:ring-current/30 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
                   />
+                  {searchQuery !== '' && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="検索をクリア"
+                      className={`absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded cursor-pointer ${subtleText} hover:opacity-80`}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
                 <span className={`text-xs font-mono tabular-nums shrink-0 ${subtleText}`}>
                   {filteredShortcuts.length} 件
                 </span>
               </div>
 
-              <div className="flex items-center gap-1 overflow-x-auto pb-1 text-xs no-scrollbar">
+              <div className="flex items-center gap-1 overflow-x-auto pb-1 text-xs custom-scrollbar">
                 {SHORTCUT_CATEGORIES.map((cat) => {
                   const isActive = selectedCategory === cat.id;
                   return (
@@ -504,12 +514,12 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
                   {filteredShortcuts.map((item, idx) => (
                     <div
                       key={`${item.category}-${idx}`}
-                      className={`py-2 border-b ${dividerClass} flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs`}
+                      className={`py-2.5 border-b ${dividerClass} flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-3 text-xs min-w-0`}
                     >
-                      <span className={`jp-wrap leading-snug ${headingText}`}>
+                      <span className={`min-w-0 flex-1 jp-wrap leading-snug ${headingText}`}>
                         {item.description}
                       </span>
-                      <div className="flex items-center flex-wrap gap-1 shrink-0">
+                      <div className="flex items-center flex-wrap gap-1 min-w-0 sm:max-w-[52%] sm:justify-end">
                         {item.keys.map((k, kIdx) =>
                           k === 'または' || k === '+' || k === '/' ? (
                             <span key={kIdx} className={`px-0.5 text-[11px] ${subtleText}`}>
@@ -564,7 +574,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
           onPrimary={onClose}
           leftInfo={
             <span className={`hidden sm:flex items-center gap-1.5 text-xs ${themeClasses.textMuted}`}>
-              <kbd className={`px-1.5 py-0.5 rounded font-mono font-semibold text-[10px] border ${themeClasses.cardBg}`}>
+              <kbd className={`px-1.5 py-0.5 rounded font-mono font-semibold text-[10px] border ${themeClasses.cardBg} ${themeClasses.border}`}>
                 ?
               </kbd>
               <span>キーでいつでもこの画面を開けます</span>

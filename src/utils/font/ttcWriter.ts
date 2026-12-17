@@ -245,26 +245,75 @@ export function buildTtcFromSfntBuffers(sfntBuffers: ArrayBuffer[]): TtcBuildSta
  */
 export async function compileTtcDetailed(
   projects: FontProject[],
-  options?: { format?: 'ttf' | 'otf'; mergeOverlaps?: boolean; balanceSideBearings?: boolean }
+  options?: {
+    format?: 'ttf' | 'otf';
+    scaleFactor?: number;
+    mergeOverlaps?: boolean;
+    balanceSideBearings?: boolean;
+    onProgress?: (progress: {
+      percent: number;
+      stage: string;
+      current?: number;
+      total?: number;
+      label?: string;
+    }) => void;
+  }
 ): Promise<TtcBuildStats> {
   if (!projects || projects.length === 0) {
     throw new Error('TTCコレクションに含めるフォントプロジェクトがありません');
   }
 
   const targetFormat = options?.format === 'otf' ? 'otf' : 'ttf';
+  const total = Math.max(1, projects.length);
   const compiledBuffers: ArrayBuffer[] = [];
-  for (const proj of projects) {
+  for (let i = 0; i < projects.length; i++) {
+    const proj = projects[i];
+    const faceLabel = proj.metadata?.styleName || `書体 ${i + 1}`;
+    const basePct = Math.round((i / total) * 90);
+    options?.onProgress?.({
+      percent: basePct,
+      stage: `TTC書体「${faceLabel}」をコンパイル中...`,
+      current: i,
+      total,
+      label: faceLabel,
+    });
     const res = compileFont(proj, {
       format: targetFormat,
+      scaleFactor: options?.scaleFactor,
       mergeOverlaps: options?.mergeOverlaps ?? false,
       balanceSideBearings: options?.balanceSideBearings ?? false,
       normalizeWinding: true,
       skipBlobUrl: true,
+      onProgress: ({ percent, stage }) => {
+        const span = 90 / total;
+        options?.onProgress?.({
+          percent: Math.round(basePct + (percent / 100) * span),
+          stage: `${faceLabel}: ${stage}`,
+          current: i,
+          total,
+          label: faceLabel,
+        });
+      },
     });
     compiledBuffers.push(res.buffer);
   }
 
-  return buildTtcFromSfntBuffers(compiledBuffers);
+  options?.onProgress?.({
+    percent: 94,
+    stage: 'TTCテーブル重複排除・結合中...',
+    current: total,
+    total,
+    label: 'TTC',
+  });
+  const stats = buildTtcFromSfntBuffers(compiledBuffers);
+  options?.onProgress?.({
+    percent: 100,
+    stage: '完了',
+    current: total,
+    total,
+    label: 'TTC',
+  });
+  return stats;
 }
 
 /**

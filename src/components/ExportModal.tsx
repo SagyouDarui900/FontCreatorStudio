@@ -1019,6 +1019,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 project={exportProject}
                 themeClasses={themeClasses}
                 disabled={isExporting || !validation.valid}
+                scaleFactor={effectiveScale}
                 mergeOverlaps={isPixelProject ? false : mergeOverlaps}
                 balanceSideBearings={isPixelProject ? false : balanceSideBearings}
                 onShowToast={onShowToast}

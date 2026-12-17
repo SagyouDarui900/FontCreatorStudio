@@ -18,6 +18,8 @@ import {
 import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
 import { HintSettingsConfig } from '../../types/mojikumi';
 import { analyzeProjectHinting, resolveHintSettingsForProject } from '../../utils/font/hinting';
+import { DEFAULT_UPM, resolveBaselineY } from '../../utils/font/constants';
+import { buildDefaultOpenTypeFeaturesConfig } from '../openTypeFeatures/openTypePresets';
 
 export const TARGET_PPEM_SIZES = [9, 10, 12, 14, 16, 18, 20, 24, 32, 48] as const;
 
@@ -556,12 +558,16 @@ export function useGridFittingState({
   const updateHintSettings = useCallback(
     (patch: Partial<HintSettingsConfig>) => {
       setProject((prev) => {
-        const prevFeatures = prev.openTypeFeatures || {
-          enabled: false,
-          verticalWriting: { enabled: false, defaultVertAdvance: prev.metadata.unitsPerEm || 1000, vertOriginY: 880, substitutions: [] },
-          ligatures: [],
-          customKerningPairs: [],
-        };
+        const upm =
+          prev.metadata.unitsPerEm && prev.metadata.unitsPerEm > 0
+            ? prev.metadata.unitsPerEm
+            : DEFAULT_UPM;
+        const prevFeatures =
+          prev.openTypeFeatures ||
+          buildDefaultOpenTypeFeaturesConfig(
+            upm,
+            resolveBaselineY(prev.metadata.ascender, upm)
+          );
         const prevHints = prevFeatures.hintSettings || {
           psAutoHint: false,
           ttHint: false,

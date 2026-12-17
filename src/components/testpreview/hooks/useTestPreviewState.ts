@@ -177,6 +177,28 @@ export function collectPreviewGlyphUnicodes(
       });
       if (inputsInText) needed.add(ligature.substituteUnicode);
     }
+    for (const caltRule of features.contextualAlternates || []) {
+      if (!caltRule.enabled) continue;
+      const targetCp = caltRule.targetChar.codePointAt(0);
+      if (targetCp !== undefined && needed.has(targetCp)) {
+        if (Number.isInteger(caltRule.alternateUnicode) && caltRule.alternateUnicode > 0) {
+          needed.add(caltRule.alternateUnicode);
+        }
+        if (
+          typeof caltRule.secondAlternateUnicode === 'number' &&
+          Number.isInteger(caltRule.secondAlternateUnicode) &&
+          caltRule.secondAlternateUnicode > 0
+        ) {
+          needed.add(caltRule.secondAlternateUnicode);
+        }
+      }
+    }
+    for (const ssRule of features.stylisticSets || []) {
+      if (!ssRule.enabled) continue;
+      if (needed.has(ssRule.sourceUnicode) && ssRule.substituteUnicode > 0) {
+        needed.add(ssRule.substituteUnicode);
+      }
+    }
   }
   return needed;
 }
@@ -224,8 +246,13 @@ export function isSameOpenTypeFeatures(
   if (!a || !b) return false;
   if (a.enabled !== b.enabled) return false;
   if (a.palt !== b.palt || a.mojikumi !== b.mojikumi) return false;
+  if (a.enableCustomFea !== b.enableCustomFea || a.customFeaSource !== b.customFeaSource) {
+    return false;
+  }
   if (!isSameStringArrayByRef(a.customKerningPairs, b.customKerningPairs)) return false;
   if (!isSameStringArrayByRef(a.ligatures, b.ligatures)) return false;
+  if (!isSameStringArrayByRef(a.contextualAlternates, b.contextualAlternates)) return false;
+  if (!isSameStringArrayByRef(a.stylisticSets, b.stylisticSets)) return false;
   const av = a.verticalWriting;
   const bv = b.verticalWriting;
   if (av === bv) return true;
@@ -312,15 +339,32 @@ export function buildPreviewProject(project: FontProject, testText: string): Fon
       (sub) =>
         !sub.enabled || needed.has(sub.sourceUnicode) || needed.has(sub.vertUnicode)
     );
+    const contextualAlternates = features.contextualAlternates?.filter((rule) => {
+      if (!rule.enabled) return true;
+      const targetCp = rule.targetChar.codePointAt(0);
+      return (
+        (targetCp !== undefined && needed.has(targetCp)) ||
+        needed.has(rule.alternateUnicode) ||
+        (typeof rule.secondAlternateUnicode === 'number' && needed.has(rule.secondAlternateUnicode))
+      );
+    });
+    const stylisticSets = features.stylisticSets?.filter(
+      (rule) =>
+        !rule.enabled || needed.has(rule.sourceUnicode) || needed.has(rule.substituteUnicode)
+    );
     if (
       customKerningPairs.length !== (features.customKerningPairs || []).length ||
       ligatures.length !== (features.ligatures || []).length ||
-      substitutions.length !== (features.verticalWriting?.substitutions || []).length
+      substitutions.length !== (features.verticalWriting?.substitutions || []).length ||
+      (contextualAlternates && contextualAlternates.length !== (features.contextualAlternates || []).length) ||
+      (stylisticSets && stylisticSets.length !== (features.stylisticSets || []).length)
     ) {
       openTypeFeatures = {
         ...features,
         customKerningPairs,
         ligatures,
+        ...(contextualAlternates ? { contextualAlternates } : {}),
+        ...(stylisticSets ? { stylisticSets } : {}),
         verticalWriting: features.verticalWriting
           ? { ...features.verticalWriting, substitutions }
           : features.verticalWriting,

@@ -4,6 +4,10 @@ import {
   CompiledExportArtifactBuffer,
   ExportOutputFormat,
   FontSubsetMode,
+  MultiAxisVariableFontResult,
+  MultiAxisVariableOptions,
+  TtcBuildStats,
+  VariableFontPrototypeResult,
 } from '../utils/font';
 import { GlyphNormalizeConfig } from '../utils/path';
 import {
@@ -177,9 +181,37 @@ export interface ScanAutoKerningWorkerPayload {
   options?: AutoKerningScanOptions;
 }
 
+export interface CompileTtcWorkerPayload {
+  projects: FontProject[];
+  options?: {
+    format?: 'ttf' | 'otf';
+    scaleFactor?: number;
+    mergeOverlaps?: boolean;
+    balanceSideBearings?: boolean;
+  };
+}
+
+export interface CompileVariableFontPrototypeWorkerPayload {
+  project: FontProject;
+  options?: {
+    boldWeightDelta?: number;
+    maxWeight?: number;
+    defaultWeight?: number;
+    minWeight?: number;
+  };
+}
+
+export interface CompileMultiAxisVariableFontWorkerPayload {
+  project: FontProject;
+  options: MultiAxisVariableOptions;
+}
+
 export type FontWorkerRequest =
   | { id: string; kind: 'compileExport'; payload: CompileExportWorkerPayload }
   | { id: string; kind: 'compilePreview'; payload: CompilePreviewWorkerPayload }
+  | { id: string; kind: 'compileTtc'; payload: CompileTtcWorkerPayload }
+  | { id: string; kind: 'compileVariableFontPrototype'; payload: CompileVariableFontPrototypeWorkerPayload }
+  | { id: string; kind: 'compileMultiAxisVariableFont'; payload: CompileMultiAxisVariableFontWorkerPayload }
   | { id: string; kind: 'weightFamilyZip'; payload: WeightFamilyZipWorkerPayload }
   | { id: string; kind: 'batchNormalize'; payload: BatchNormalizeWorkerPayload }
   | { id: string; kind: 'qualityCheck'; payload: QualityCheckWorkerPayload }
@@ -193,6 +225,9 @@ export type FontWorkerRequest =
 export type FontWorkerResultMap = {
   compileExport: CompiledExportArtifactBuffer;
   compilePreview: CompilePreviewWorkerResult;
+  compileTtc: TtcBuildStats;
+  compileVariableFontPrototype: VariableFontPrototypeResult;
+  compileMultiAxisVariableFont: MultiAxisVariableFontResult;
   weightFamilyZip: WeightFamilyZipWorkerResult;
   batchNormalize: BatchNormalizeWorkerResult;
   qualityCheck: FontQualityReport;

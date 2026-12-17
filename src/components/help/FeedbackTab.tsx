@@ -155,17 +155,17 @@ export const FeedbackTab: React.FC<FeedbackTabProps> = ({ isLight, themeClasses 
       <section className={`pt-6 border-t ${dividerClass} space-y-3`}>
         <h4 className={`text-xs font-bold ${headingText}`}>アプリケーション仕様</h4>
         <dl className={`divide-y ${dividerClass} text-xs`}>
-          <div className="py-2 flex items-center justify-between gap-4">
+          <div className="py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <dt className={subtleText}>ローカル保存方式</dt>
-            <dd className={`font-mono ${headingText}`}>IndexedDB / localStorage</dd>
+            <dd className={`font-mono text-right ${headingText}`}>IndexedDB / File System Access API</dd>
           </div>
-          <div className="py-2 flex items-center justify-between gap-4">
+          <div className="py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <dt className={subtleText}>出力フォント形式</dt>
-            <dd className={`font-mono ${headingText}`}>OpenType / CFF (.otf)</dd>
+            <dd className={`font-mono text-right ${headingText}`}>.otf / .ttf / .woff2 / .ttc / ZIP</dd>
           </div>
-          <div className="py-2 flex items-center justify-between gap-4">
+          <div className="py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <dt className={subtleText}>読み込み対応形式</dt>
-            <dd className={`font-mono ${headingText}`}>.ttf / .otf / .woff / .svg / .json</dd>
+            <dd className={`font-mono text-right ${headingText}`}>.ttf / .otf / .woff / .woff2 / .svg / .json</dd>
           </div>
         </dl>
       </section>

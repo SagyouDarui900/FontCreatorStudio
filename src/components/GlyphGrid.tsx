@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState, useMemo, useCallback, memo, useEffect, useRef } from 'react';
+import React, { Suspense, useState, useMemo, useCallback, memo, useEffect, useRef } from 'react';
 import {
   Copy,
   Clipboard,
@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import { isLightTheme, getThemeClasses } from '../utils/theme';
 import { STORAGE_KEYS, setStorageItem } from '../utils/storageKeys';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
+import { ModalErrorBoundary } from './modals/ModalErrorBoundary';
 import {
   ContextMenuState,
   GlyphGridProps,
@@ -22,7 +24,7 @@ import {
 } from './glyphgrid/index';
 import type { CharacterListGroupId } from './glyphgrid/characterListData';
 
-const CharacterListTab = lazy(() =>
+const CharacterListTab = lazyWithRetry(() =>
   import('./glyphgrid/CharacterListTab').then((module) => ({ default: module.CharacterListTab }))
 );
 
@@ -499,25 +501,27 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
         </div>
           </>
         ) : (
-          <Suspense
-            fallback={
-              <div className={`flex-1 flex items-center justify-center text-xs ${themeClasses.textMuted}`}>
-                文字一覧を読み込み中...
-              </div>
-            }
-          >
-            <CharacterListTab
-              project={project}
-              selectedUnicode={selectedUnicode}
-              onSelectGlyph={handleCardSelect}
-              onContextMenu={handleOpenContextMenu}
-              theme={theme}
-              activeGroup={listActiveGroup}
-              onChangeActiveGroup={setListActiveGroup}
-              searchQuery={listSearchQuery}
-              onChangeSearchQuery={setListSearchQuery}
-            />
-          </Suspense>
+          <ModalErrorBoundary compact themeClasses={themeClasses}>
+            <Suspense
+              fallback={
+                <div className={`flex-1 flex items-center justify-center text-xs ${themeClasses.textMuted}`}>
+                  文字一覧を読み込み中...
+                </div>
+              }
+            >
+              <CharacterListTab
+                project={project}
+                selectedUnicode={selectedUnicode}
+                onSelectGlyph={handleCardSelect}
+                onContextMenu={handleOpenContextMenu}
+                theme={theme}
+                activeGroup={listActiveGroup}
+                onChangeActiveGroup={setListActiveGroup}
+                searchQuery={listSearchQuery}
+                onChangeSearchQuery={setListSearchQuery}
+              />
+            </Suspense>
+          </ModalErrorBoundary>
         )}
 
         {/* Selected Glyph Quick Action Dock */}

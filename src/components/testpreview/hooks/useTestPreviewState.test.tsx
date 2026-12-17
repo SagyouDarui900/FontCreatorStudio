@@ -163,6 +163,44 @@ describe('collectPreviewGlyphUnicodes', () => {
     const needed = collectPreviewGlyphUnicodes('あ', project);
     expect(needed.has(0x3044)).toBe(false);
   });
+
+  it('adds substitute glyphs for enabled calt and stylisticSets when target/source is in text', () => {
+    const project = makeProject([makeGlyph(0xe001, '\uE001'), makeGlyph(0xe002, '\uE002')]);
+    project.openTypeFeatures = {
+      enabled: true,
+      verticalWriting: { enabled: true, defaultVertAdvance: 1000, vertOriginY: 800, substitutions: [] },
+      ligatures: [],
+      customKerningPairs: [],
+      contextualAlternates: [
+        {
+          id: 'c1',
+          name: 'alt-a',
+          targetChar: 'あ',
+          trigger: 'after_chars',
+          contextChars: ['い'],
+          alternateUnicode: 0xe001,
+          enabled: true,
+        },
+      ],
+      stylisticSets: [
+        {
+          id: 's1',
+          tag: 'ss01',
+          name: 'ss01-u',
+          sourceUnicode: 0x3046,
+          substituteUnicode: 0xe002,
+          enabled: true,
+        },
+      ],
+    } as unknown as FontProject['openTypeFeatures'];
+
+    const neededA = collectPreviewGlyphUnicodes('あ', project);
+    expect(neededA.has(0xe001)).toBe(true);
+    expect(neededA.has(0xe002)).toBe(false);
+
+    const neededU = collectPreviewGlyphUnicodes('う', project);
+    expect(neededU.has(0xe002)).toBe(true);
+  });
 });
 
 describe('buildPreviewProject', () => {
@@ -270,6 +308,20 @@ describe('isEquivalentPreviewProject', () => {
     // Irrelevant kerning (both sides outside the preview) changed: no recompile.
     const p5: FontProject = { ...p1, kerning: { 'い,う': -10 }, updatedAt: 5 };
     expect(isEquivalentPreviewProject(prev, buildPreviewProject(p5, 'あ'))).toBe(true);
+    // customFeaSource / contextualAlternates changed: must trigger recompile.
+    const p6: FontProject = {
+      ...p1,
+      openTypeFeatures: {
+        enabled: true,
+        verticalWriting: { enabled: true, defaultVertAdvance: 1000, vertOriginY: 800, substitutions: [] },
+        ligatures: [],
+        customKerningPairs: [],
+        enableCustomFea: true,
+        customFeaSource: 'feature calt { sub a by b; } calt;',
+      } as unknown as FontProject['openTypeFeatures'],
+      updatedAt: 6,
+    };
+    expect(isEquivalentPreviewProject(prev, buildPreviewProject(p6, 'あ'))).toBe(false);
   });
 });
 

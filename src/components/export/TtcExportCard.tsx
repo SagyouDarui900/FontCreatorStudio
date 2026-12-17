@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Layers, Package } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Layers, Package, X } from 'lucide-react';
 import { FontProject, GlyphData, PathContour } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
 import { adjustContoursWeight, getContoursBoundingBox } from '../../utils/path';
@@ -10,7 +10,14 @@ import {
   sanitizeFontFilenamePart,
   DEFAULT_UPM,
   resolveBaselineY,
+  TtcBuildStats,
 } from '../../utils/font';
+import {
+  FontWorkerProgress,
+  WorkerCancelledError,
+  isWebWorkerSupported,
+  runFontWorkerTask,
+} from '../../workers/fontWorkerClient';
 import { downloadBlob } from '../../utils/download';
 
 interface TtcFaceOption {
@@ -111,6 +118,7 @@ export interface TtcExportCardProps {
   project: FontProject;
   themeClasses: ThemeClasses;
   disabled: boolean;
+  scaleFactor?: number;
   mergeOverlaps: boolean;
   balanceSideBearings: boolean;
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
@@ -120,6 +128,7 @@ export const TtcExportCard: React.FC<TtcExportCardProps> = ({
   project,
   themeClasses,
   disabled,
+  scaleFactor = 1.0,
   mergeOverlaps,
   balanceSideBearings,
   onShowToast,
@@ -133,24 +142,61 @@ export const TtcExportCard: React.FC<TtcExportCardProps> = ({
   });
   const [ttcOutlineFormat, setTtcOutlineFormat] = useState<'ttf' | 'otf'>('ttf');
   const [isExportingTtc, setIsExportingTtc] = useState(false);
+  const [ttcProgress, setTtcProgress] = useState<FontWorkerProgress | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
   const [lastStats, setLastStats] = useState<{
     faceCount: number;
     deduplicatedTables: number;
     savedBytes: number;
   } | null>(null);
 
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+    };
+  }, []);
+
   const chosenFaces = TTC_FACE_OPTIONS.filter((f) => selectedFaces[f.id]);
+
+  const handleCancelTtc = () => {
+    abortControllerRef.current?.abort();
+  };
 
   const handleExportTtc = async () => {
     if (chosenFaces.length === 0 || isExportingTtc || disabled) return;
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     setIsExportingTtc(true);
+    setTtcProgress({ percent: 0, stage: 'TTCコレクションの準備中...' });
     try {
       const variants = chosenFaces.map((f) => buildFaceVariantProject(project, f));
-      const res = await compileTtcDetailed(variants, {
+      const ttcOptions = {
         format: ttcOutlineFormat,
+        scaleFactor,
         mergeOverlaps,
         balanceSideBearings,
-      });
+      };
+      let res: TtcBuildStats;
+      if (isWebWorkerSupported()) {
+        res = await runFontWorkerTask(
+          'compileTtc',
+          {
+            projects: variants,
+            options: ttcOptions,
+          },
+          {
+            signal: controller.signal,
+            onProgress: (p) => setTtcProgress(p),
+          }
+        );
+      } else {
+        res = await compileTtcDetailed(variants, {
+          ...ttcOptions,
+          onProgress: (p) => setTtcProgress(p),
+        });
+      }
       const safeFamily = sanitizeFontFilenamePart(project.metadata?.familyName, 'CustomFont');
       downloadBlob(new Blob([res.buffer], { type: 'font/collection' }), `${safeFamily}.ttc`);
       setLastStats({
@@ -163,9 +209,17 @@ export const TtcExportCard: React.FC<TtcExportCardProps> = ({
         'success'
       );
     } catch (err) {
+      if (err instanceof WorkerCancelledError) {
+        onShowToast?.('TTCコレクションの出力を中断しました', 'info');
+        return;
+      }
       onShowToast?.(`TTCコレクション出力に失敗しました: ${formatFontCompileError(err)}`, 'error');
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
       setIsExportingTtc(false);
+      setTtcProgress(null);
     }
   };
 
@@ -225,11 +279,40 @@ export const TtcExportCard: React.FC<TtcExportCardProps> = ({
         })}
       </div>
 
+      {isExportingTtc && ttcProgress && (
+        <div
+          className={`p-2 rounded-lg border text-[11px] flex items-center justify-between gap-2 ${themeClasses.cardBg} ${themeClasses.border}`}
+          role="status"
+          aria-live="polite"
+        >
+          <div className="flex-1 min-w-0 space-y-1">
+            <div className="flex items-center justify-between font-mono gap-2">
+              <span className="font-bold truncate">{ttcProgress.stage}</span>
+              <span className="shrink-0 tabular-nums">{ttcProgress.percent}%</span>
+            </div>
+            <div className="w-full h-1 rounded-sm bg-black/15 dark:bg-white/15 overflow-hidden">
+              <div
+                className="h-full bg-emerald-600 transition-[width] duration-150"
+                style={{ width: `${Math.max(0, Math.min(100, ttcProgress.percent))}%` }}
+              />
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleCancelTtc}
+            className={`px-2 py-1 rounded-md border text-[10.5px] font-bold flex items-center gap-1 shrink-0 cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border} text-rose-500`}
+          >
+            <X className="w-3 h-3" />
+            <span>中断</span>
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <span className={`text-[10.5px] font-mono tabular-nums ${themeClasses.textMuted}`}>
           {lastStats
             ? `前回出力: ${lastStats.faceCount}書体 / 共有テーブル ${lastStats.deduplicatedTables}個 (${Math.round(lastStats.savedBytes / 1024)}KB節約)`
-            : `選択中: ${chosenFaces.length} 書体`}
+            : `選択中: ${chosenFaces.length} 書体（倍率 ${Math.round(scaleFactor * 100)}%）`}
         </span>
         <button
           type="button"
@@ -238,7 +321,7 @@ export const TtcExportCard: React.FC<TtcExportCardProps> = ({
           className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
         >
           <Package className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
-          <span>{isExportingTtc ? 'TTC生成中...' : `TTCコレクション (.ttc) 出力 (${chosenFaces.length})`}</span>
+          <span>{isExportingTtc ? `TTC生成中 (${ttcProgress?.percent ?? 0}%)...` : `TTCコレクション (.ttc) 出力 (${chosenFaces.length})`}</span>
         </button>
       </div>
     </div>
