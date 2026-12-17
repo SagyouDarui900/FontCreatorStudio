@@ -277,9 +277,17 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
         } else if (isRenaming) {
           e.preventDefault();
           setIsRenaming(false);
+        } else if (isFullscreen) {
+          e.preventDefault();
+          setIsFullscreen(false);
         } else if (!isTextField) {
           e.preventDefault();
           onClose();
+        }
+      } else if (!isTextField && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === 'f' || e.key === 'F') {
+          e.preventDefault();
+          setIsFullscreen((prev) => !prev);
         }
       }
     };
@@ -478,15 +486,24 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
       workingPreset.id,
       presets
     );
-    setWorkingPreset((prev) => ({ ...prev, name: uniqueName }));
+    const renamed = { ...workingPreset, name: uniqueName };
+    setWorkingPreset(renamed);
     setIsRenaming(false);
-    if (presets.some((p) => p.id === workingPreset.id)) {
-      const next = presets.map((p) => (p.id === workingPreset.id ? { ...p, name: uniqueName } : p));
-      if (!saveUserPenPresets(next)) {
+
+    let nextPresets = presets;
+    const inPresets = presets.some((p) => p.id === workingPreset.id);
+    if (inPresets) {
+      nextPresets = presets.map((p) => (p.id === workingPreset.id ? { ...p, name: uniqueName } : p));
+      if (!saveUserPenPresets(nextPresets)) {
         showToast('プリセット名の保存に失敗しました');
         return;
       }
-      onUpdatePresets(next);
+      onUpdatePresets(nextPresets);
+    }
+
+    if (activePenPreset && activePenPreset.id === workingPreset.id) {
+      const updated = inPresets ? nextPresets.find((p) => p.id === workingPreset.id) || renamed : renamed;
+      onApplyPreset(updated);
     }
   };
 
