@@ -145,18 +145,28 @@ export function useFullscreen(
         docEl.msRequestFullscreen;
 
       if (requestFs && isNativeFullscreenApiAvailable() && !fullscreenBlockedRef.current) {
-        Promise.resolve()
-          .then(() => requestFs.call(docEl))
-          .then(() => {
+        try {
+          const res = requestFs.call(docEl);
+          if (res instanceof Promise) {
+            void res.then(() => {
+              if (isDesktop && !isZenModeRef.current) {
+                zenActivatedByFullscreenRef.current = true;
+                onToggleZenModeRef.current?.();
+              }
+            }).catch(() => {
+              fullscreenBlockedRef.current = true;
+              triggerFallback();
+            });
+          } else {
             if (isDesktop && !isZenModeRef.current) {
               zenActivatedByFullscreenRef.current = true;
               onToggleZenModeRef.current?.();
             }
-          })
-          .catch(() => {
-            fullscreenBlockedRef.current = true;
-            triggerFallback();
-          });
+          }
+        } catch {
+          fullscreenBlockedRef.current = true;
+          triggerFallback();
+        }
       } else {
         triggerFallback();
       }

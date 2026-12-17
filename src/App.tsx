@@ -1328,6 +1328,10 @@ function AppMain({
         gridSettings={gridSettings}
         onChangeGridSettings={setGridSettings}
         onRequestNewProject={handleRequestNewProject}
+        toolbarPosition={toolbarPosition}
+        onChangeToolbarPosition={setToolbarPosition}
+        showSubToolbar={showSubToolbar}
+        onToggleSubToolbar={handleToggleSubToolbar}
       />
 
       {/* Floating Toast Notification System */}

@@ -365,18 +365,22 @@ export function useProjectFileIO({
     setIsLocalSyncing(true);
     try {
       let handle = saveAs ? null : localFileHandleRef.current;
+      let pickedName: string | null = null;
       if (!handle) {
         const picked = await pickLocalProjectSaveFile(project);
         if ('cancelled' in picked && picked.cancelled) {
           return false;
         }
         handle = picked.handle;
-        localFileHandleRef.current = handle;
-        setLinkedLocalFileName(picked.name);
+        pickedName = picked.name;
       }
 
       const writeRes = await writeProjectToLocalFile(handle, project);
       if (writeRes.ok) {
+        if (pickedName) {
+          localFileHandleRef.current = handle;
+          setLinkedLocalFileName(pickedName);
+        }
         lastSyncedUpdatedAtRef.current = project.updatedAt ?? Date.now();
         setLastLocalSyncedAt(Date.now());
         notify(`ローカルファイル『${writeRes.filename}』に直接保存しました`, 'success');
@@ -412,12 +416,18 @@ export function useProjectFileIO({
       const handle = localFileHandleRef.current;
       if (!handle) return;
       const latest = latestProjectRef.current;
-      void writeProjectToLocalFile(handle, latest).then((res) => {
-        if (res.ok) {
-          lastSyncedUpdatedAtRef.current = latest.updatedAt ?? Date.now();
-          setLastLocalSyncedAt(Date.now());
-        }
-      });
+      void writeProjectToLocalFile(handle, latest)
+        .then((res) => {
+          if (res.ok) {
+            lastSyncedUpdatedAtRef.current = latest.updatedAt ?? Date.now();
+            setLastLocalSyncedAt(Date.now());
+          } else {
+            notify(res.error || 'ローカルファイルの自動同期保存に失敗しました', 'warning');
+          }
+        })
+        .catch(() => {
+          notify('ローカルファイルの自動同期保存に失敗しました', 'warning');
+        });
     }, 1500);
 
     return () => window.clearTimeout(timer);
