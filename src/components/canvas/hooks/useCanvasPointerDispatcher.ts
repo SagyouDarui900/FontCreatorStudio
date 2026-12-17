@@ -37,6 +37,7 @@ import {
 import { setLiveViewport } from '../viewportStore';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 import { applyClosingHandleSymmetry } from './usePenTool';
+import { createActiveInteractionToken } from '../../../utils/activeInteractionStore';
 import {
   GpuSvgTransformState,
   setSvgGesturingAttr,
@@ -134,6 +135,8 @@ export interface UseCanvasPointerDispatcherOptions {
   advanceWidth: number;
   onChangeLsb: (val: number, options?: { skipHistory?: boolean }) => void;
   onChangeAdvanceWidth: (val: number, options?: { skipHistory?: boolean }) => void;
+  onCommitMetricsDrag?: () => void;
+  onCancelMetricsDrag?: (hadCommittedHistory: boolean) => void;
   draggingMetric: 'lsb' | 'rsb' | null;
   setDraggingMetric: React.Dispatch<React.SetStateAction<'lsb' | 'rsb' | null>>;
 
@@ -267,6 +270,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     advanceWidth,
     onChangeLsb,
     onChangeAdvanceWidth,
+    onCommitMetricsDrag,
+    onCancelMetricsDrag,
     draggingMetric,
     setDraggingMetric,
     handleBrushPointerDown,
@@ -350,6 +355,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   // Active pointer isolation to prevent concurrent pointer collisions
   const activeDrawingPointerIdRef = useRef<number | null>(null);
   const activePanPointerIdRef = useRef<number | null>(null);
+  const interactionTokenRef = useRef(createActiveInteractionToken());
 
   // Stylus state refs
   const isPenDrawingRef = useRef<boolean>(false);
@@ -596,11 +602,14 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     pinchStartedRef.current = false;
     activeTwoFingerIdsRef.current = null;
     isPenDrawingRef.current = false;
+    interactionTokenRef.current.setActive(false);
   }, [toolMode, setSvgGesturing, commitDirectPinchToDom, cancelMarqueeRaf]);
 
   // Clean up any pending RAFs on unmount
   useEffect(() => {
+    const token = interactionTokenRef.current;
     return () => {
+      token.setActive(false);
       cancelMarqueeRaf();
       commitDirectPinchToDom();
       if (pressureRafIdRef.current !== null) {
@@ -627,6 +636,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     handleMetricsPointerDown,
     handleMetricsPointerMove,
     handleMetricsPointerUp,
+    handleMetricsPointerCancel,
   } = usePointerMetricsDrag({
     zoom: opts.zoom,
     lsb,
@@ -634,6 +644,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     onChangeLsb,
     onChangeAdvanceWidth,
     onCommitHistory,
+    onCommitMetricsDrag,
+    onCancelMetricsDrag,
     draggingMetric,
     setDraggingMetric,
     lockGuidelines,
@@ -728,6 +740,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       }
     }
 
+    interactionTokenRef.current.setActive(true);
     return true;
   }, [isContextMenuOpen, onCloseContextMenu, palmRejectionMode, setIsStylusActive]);
 
@@ -783,6 +796,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       }
       activePanPointerIdRef.current = e.pointerId;
       isPanningRef.current = true;
+      interactionTokenRef.current.setActive(true);
       setIsPanning(true);
       const curPan = panRef.current as { x: number; y: number };
       panStartRef.current = { x: e.clientX - curPan.x, y: e.clientY - curPan.y };
@@ -911,7 +925,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         setMarqueeSelection(null);
       }
       if (draggingMetricRef.current !== null) {
-        setDraggingMetric(null);
+        handleMetricsPointerUp();
       }
       if (draggingGuidelineIdRef.current !== null) {
         setDraggingGuidelineId(null);
@@ -1034,6 +1048,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
     // Metrics drag detection (LSB or RSB delegated to hook)
     if (handleMetricsPointerDown(pos, e)) {
+      interactionTokenRef.current.setActive(true);
       return;
     }
 
@@ -1059,6 +1074,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
     // Set active drawing pointer for single-pointer tools
     activeDrawingPointerIdRef.current = e.pointerId;
+    interactionTokenRef.current.setActive(true);
 
     // Auto-clear active selection on start drawing or erasing
     const hasActiveSelection =
@@ -2420,29 +2436,34 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
     // Finish Transform (delegated to hook)
     if (dispatchTransformUp()) {
+      interactionTokenRef.current.setActive(false);
       return;
     }
 
     // Finish Eraser
     if (toolMode === 'eraser') {
       handleEraserPointerUp(e);
+      interactionTokenRef.current.setActive(false);
       return;
     }
 
     // Finish Shape
     if (isShapeTool && shapeStartPointRef.current) {
       handleShapePointerUp(e);
+      interactionTokenRef.current.setActive(false);
       return;
     }
 
     // Finish Brush
     if (toolMode === 'brush') {
       handleBrushPointerUp(e);
+      interactionTokenRef.current.setActive(false);
       return;
     }
 
     // Finish Node Drag
     handleNodeDragEnd();
+    interactionTokenRef.current.setActive(false);
   }, [
     setTouchLoupeState,
     setLiveStylusPressure,
@@ -2563,7 +2584,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     setMarqueeSelection(null);
     setShapeStartPoint(null);
     setShapeCurrentPoint(null);
-    setDraggingMetric(null);
+    handleMetricsPointerCancel();
     setDraggingGuidelineId(null);
     setActiveSnapGuides([]);
     setTouchLoupeState((prev: any) => (prev.visible ? { ...prev, visible: false } : prev));
@@ -2585,6 +2606,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     } else {
       setTransformSession(null);
     }
+    interactionTokenRef.current.setActive(false);
   }, [
     setLiveStylusPressure,
     setSvgGesturing,
@@ -2600,7 +2622,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     setMarqueeSelection,
     setShapeStartPoint,
     setShapeCurrentPoint,
-    setDraggingMetric,
+    handleMetricsPointerCancel,
     setDraggingGuidelineId,
     setActiveSnapGuides,
     setTouchLoupeState,
@@ -2625,6 +2647,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     handlePointerMove,
     handlePointerUp,
     handlePointerCancel,
+    handleMetricsPointerUp,
+    handleMetricsPointerCancel,
     registerChildPointerDown,
     clearHoverPos,
     isPenDrawingRef,

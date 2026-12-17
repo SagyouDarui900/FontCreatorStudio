@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Download,
   Save,
@@ -89,6 +89,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   const themePanelRef = useRef<HTMLDivElement>(null);
 
   const { openModal } = useModalContext();
+  const handleOpenJisProgress = useCallback(() => openModal('jisProgress'), [openModal]);
 
   const { isFullscreen, toggleFullscreen } = useFullscreen(
     onToggleZenMode,
@@ -351,7 +352,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           }`}
           title="部首パレット (康熙214部首・高品質パーツ)"
         >
-          <Layers className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
+          <Layers className={`w-3.5 h-3.5 shrink-0 ${showRadicals ? 'text-current' : themeClasses.accentText}`} />
           <span className="leading-none hidden xl:inline">部首</span>
         </button>
       </div>
@@ -363,7 +364,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           <ProgressSummaryPill
             project={project}
             theme={theme}
-            onOpenDashboard={() => openModal('jisProgress')}
+            onOpenDashboard={handleOpenJisProgress}
             compact={viewportWidth < 1280}
           />
         </div>
@@ -381,7 +382,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             }`}
             title="メトリクス・文字ツール（送り幅・字面枠・変形など）"
           >
-            <MoveHorizontal className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
+            <MoveHorizontal className={`w-3.5 h-3.5 shrink-0 ${showMetricsDrawer ? 'text-current' : themeClasses.accentText}`} />
             <span className="font-bold leading-none hidden xl:inline">メトリクス</span>
           </button>
         )}

@@ -18,6 +18,7 @@ import { resolveCanvasMetrics } from '../utils/font/constants';
 import { resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import { buildEffectiveKerningByCodePair, codePairKey } from '../utils/kerningPairs';
 import { contoursToSvgPath, getContoursBoundingBox, transformContours } from '../utils/path';
+import { createActiveInteractionToken } from '../utils/activeInteractionStore';
 
 interface MetricsWindowModalProps {
   isOpen: boolean;
@@ -38,6 +39,37 @@ interface MetricsWindowModalProps {
 
 type WritingMode = 'horizontal' | 'vertical';
 
+interface CachedGlyphGeometry {
+  metadata: FontProject['metadata'];
+  pixelFontSettings: FontProject['pixelFontSettings'];
+  contours: PathContour[];
+  hasVector: boolean;
+  svgPath: string;
+  bbox: { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number };
+}
+
+interface BaseStripGlyphVisual {
+  index: number;
+  char: string;
+  unicode: number;
+  glyph: GlyphData | undefined;
+  contours: PathContour[];
+  svgPath: string;
+  bbox: { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number };
+  baseEffectiveLsb: number;
+  baseAdvanceWidth: number;
+  baseVertAdvance: number;
+  baseKernWithPrev: number;
+  prevChar: string;
+  hasVector: boolean;
+}
+
+type MetricsDragPreview =
+  | { kind: 'lsb'; unicode: number; value: number }
+  | { kind: 'advance'; unicode: number; value: number }
+  | { kind: 'vertAdvance'; unicode: number; value: number }
+  | { kind: 'kern'; pairKey: string; prevChar: string; currChar: string; value: number };
+
 interface StripGlyphLayout {
   index: number;
   char: string;
@@ -45,6 +77,7 @@ interface StripGlyphLayout {
   glyph: GlyphData | undefined;
   contours: PathContour[];
   svgPath: string;
+  lsbShiftX: number;
   bbox: { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number };
   effectiveLsb: number;
   advanceWidth: number;
@@ -87,7 +120,13 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
   const [showGuides, setShowGuides] = useState<boolean>(true);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
+  const [dragPreview, setDragPreview] = useState<MetricsDragPreview | null>(null);
+
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const glyphGeometryCacheRef = useRef<WeakMap<GlyphData, CachedGlyphGeometry>>(new WeakMap());
+  const dragRafIdRef = useRef<number | null>(null);
+  const pendingDragPreviewRef = useRef<MetricsDragPreview | null>(null);
+  const interactionTokenRef = useRef(createActiveInteractionToken());
   const dragSessionRef = useRef<{
     kind: 'lsb' | 'advance' | 'kern' | 'vertAdvance';
     unicode: number;
@@ -96,7 +135,8 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
     startClientX: number;
     startClientY: number;
     startValue: number;
-    historyCommitted: boolean;
+    latestValue: number;
+    hasChanged: boolean;
   } | null>(null);
 
   const canvasMetrics = useMemo(
@@ -135,36 +175,62 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
     }
   }, [sampleChars.length, selectedIndex]);
 
-  const layouts: StripGlyphLayout[] = useMemo(() => {
+  const baseGlyphVisuals: BaseStripGlyphVisual[] = useMemo(() => {
     const defaultVertAdv =
       project.openTypeFeatures?.verticalWriting?.defaultVertAdvance || upm;
-    let cursorX = 80;
-    let cursorY = 60;
-    const result: StripGlyphLayout[] = [];
+    const cache = glyphGeometryCacheRef.current;
+    const result: BaseStripGlyphVisual[] = [];
 
     for (let i = 0; i < sampleChars.length; i++) {
       const char = sampleChars[i];
       const unicode = char.codePointAt(0) ?? 0x3042;
       const glyph = project.glyphs?.[unicode];
-      const contours = glyph
-        ? resolveGlyphContoursForTools(glyph, project.metadata, project.pixelFontSettings)
-        : [];
-      const hasVector = contours.length > 0;
-      const svgPath = hasVector ? contoursToSvgPath(contours) : '';
-      const bbox = hasVector
-        ? getContoursBoundingBox(contours)
-        : { minX: glyph?.lsb ?? 50, minY: 0, maxX: (glyph?.lsb ?? 50) + 0, maxY: 0, width: 0, height: 0 };
+
+      let contours: PathContour[] = [];
+      let hasVector = false;
+      let svgPath = '';
+      let bbox: CachedGlyphGeometry['bbox'];
+
+      if (glyph) {
+        const cached = cache.get(glyph);
+        if (
+          cached &&
+          cached.metadata === project.metadata &&
+          cached.pixelFontSettings === project.pixelFontSettings
+        ) {
+          contours = cached.contours;
+          hasVector = cached.hasVector;
+          svgPath = cached.svgPath;
+          bbox = cached.bbox;
+        } else {
+          contours = resolveGlyphContoursForTools(glyph, project.metadata, project.pixelFontSettings);
+          hasVector = contours.length > 0;
+          svgPath = hasVector ? contoursToSvgPath(contours) : '';
+          bbox = hasVector
+            ? getContoursBoundingBox(contours)
+            : { minX: glyph.lsb ?? 50, minY: 0, maxX: glyph.lsb ?? 50, maxY: 0, width: 0, height: 0 };
+          cache.set(glyph, {
+            metadata: project.metadata,
+            pixelFontSettings: project.pixelFontSettings,
+            contours,
+            hasVector,
+            svgPath,
+            bbox,
+          });
+        }
+      } else {
+        bbox = { minX: 50, minY: 0, maxX: 50, maxY: 0, width: 0, height: 0 };
+      }
 
       const defaultAdv = unicode > 255 ? upm : Math.round(upm * 0.55);
-      const advanceWidth =
+      const baseAdvanceWidth =
         glyph && typeof glyph.advanceWidth === 'number' && Number.isFinite(glyph.advanceWidth)
           ? Math.round(glyph.advanceWidth)
           : defaultAdv;
-      const effectiveLsb = hasVector
+      const baseEffectiveLsb = hasVector
         ? Math.round(bbox.minX)
         : Math.round(glyph?.lsb ?? Math.round(upm * 0.05));
-      const rsb = Math.round(advanceWidth - (effectiveLsb + bbox.width));
-      const vertAdvance =
+      const baseVertAdvance =
         glyph &&
         typeof glyph.vertAdvanceHeight === 'number' &&
         Number.isFinite(glyph.vertAdvanceHeight) &&
@@ -172,50 +238,26 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
           ? Math.round(glyph.vertAdvanceHeight)
           : defaultVertAdv;
 
-      const prevUnicode = i > 0 ? (sampleChars[i - 1].codePointAt(0) ?? 0) : 0;
-      const kernWithPrev =
+      const prevChar = i > 0 ? sampleChars[i - 1] : '';
+      const prevUnicode = i > 0 ? (prevChar.codePointAt(0) ?? 0) : 0;
+      const baseKernWithPrev =
         i > 0 && prevUnicode > 0 ? Math.round(kerningLookup.get(codePairKey(prevUnicode, unicode)) ?? 0) : 0;
 
-      if (writingMode === 'horizontal') {
-        const xStart = cursorX + kernWithPrev;
-        result.push({
-          index: i,
-          char,
-          unicode,
-          glyph,
-          contours,
-          svgPath,
-          bbox,
-          effectiveLsb,
-          advanceWidth,
-          rsb,
-          vertAdvance,
-          kernWithPrev,
-          xStart,
-          yStart: 0,
-          hasVector,
-        });
-        cursorX = xStart + advanceWidth;
-      } else {
-        result.push({
-          index: i,
-          char,
-          unicode,
-          glyph,
-          contours,
-          svgPath,
-          bbox,
-          effectiveLsb,
-          advanceWidth,
-          rsb,
-          vertAdvance,
-          kernWithPrev,
-          xStart: 80,
-          yStart: cursorY,
-          hasVector,
-        });
-        cursorY += vertAdvance;
-      }
+      result.push({
+        index: i,
+        char,
+        unicode,
+        glyph,
+        contours,
+        svgPath,
+        bbox,
+        baseEffectiveLsb,
+        baseAdvanceWidth,
+        baseVertAdvance,
+        baseKernWithPrev,
+        prevChar,
+        hasVector,
+      });
     }
 
     return result;
@@ -227,8 +269,83 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
     project.openTypeFeatures?.verticalWriting?.defaultVertAdvance,
     upm,
     kerningLookup,
-    writingMode,
   ]);
+
+  const layouts: StripGlyphLayout[] = useMemo(() => {
+    let cursorX = 80;
+    let cursorY = 60;
+    const result: StripGlyphLayout[] = [];
+
+    for (let i = 0; i < baseGlyphVisuals.length; i++) {
+      const base = baseGlyphVisuals[i];
+      const effectiveLsb =
+        dragPreview?.kind === 'lsb' && dragPreview.unicode === base.unicode
+          ? dragPreview.value
+          : base.baseEffectiveLsb;
+      const advanceWidth =
+        dragPreview?.kind === 'advance' && dragPreview.unicode === base.unicode
+          ? dragPreview.value
+          : base.baseAdvanceWidth;
+      const vertAdvance =
+        dragPreview?.kind === 'vertAdvance' && dragPreview.unicode === base.unicode
+          ? dragPreview.value
+          : base.baseVertAdvance;
+      const kernWithPrev =
+        i > 0 &&
+        dragPreview?.kind === 'kern' &&
+        dragPreview.pairKey === `${base.prevChar}${base.char}`
+          ? dragPreview.value
+          : base.baseKernWithPrev;
+
+      const lsbShiftX = base.hasVector ? effectiveLsb - base.baseEffectiveLsb : 0;
+      const rsb = Math.round(advanceWidth - (effectiveLsb + base.bbox.width));
+
+      if (writingMode === 'horizontal') {
+        const xStart = cursorX + kernWithPrev;
+        result.push({
+          index: base.index,
+          char: base.char,
+          unicode: base.unicode,
+          glyph: base.glyph,
+          contours: base.contours,
+          svgPath: base.svgPath,
+          lsbShiftX,
+          bbox: base.bbox,
+          effectiveLsb,
+          advanceWidth,
+          rsb,
+          vertAdvance,
+          kernWithPrev,
+          xStart,
+          yStart: 0,
+          hasVector: base.hasVector,
+        });
+        cursorX = xStart + advanceWidth;
+      } else {
+        result.push({
+          index: base.index,
+          char: base.char,
+          unicode: base.unicode,
+          glyph: base.glyph,
+          contours: base.contours,
+          svgPath: base.svgPath,
+          lsbShiftX,
+          bbox: base.bbox,
+          effectiveLsb,
+          advanceWidth,
+          rsb,
+          vertAdvance,
+          kernWithPrev,
+          xStart: 80,
+          yStart: cursorY,
+          hasVector: base.hasVector,
+        });
+        cursorY += vertAdvance;
+      }
+    }
+
+    return result;
+  }, [baseGlyphVisuals, dragPreview, writingMode]);
 
   const activeLayout = layouts[selectedIndex] ?? layouts[0];
 
@@ -364,40 +481,115 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
     [onCommitProjectHistory, setProject, upm]
   );
 
-  // Pointer drag handling for LSB / Advance / Kerning handles inside SVG strip
+  // Pointer drag handling for LSB / Advance / Kerning handles inside SVG strip (buffered locally via rAF, committed on release)
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      if (dragRafIdRef.current !== null) {
+        cancelAnimationFrame(dragRafIdRef.current);
+        dragRafIdRef.current = null;
+      }
+      pendingDragPreviewRef.current = null;
+      dragSessionRef.current = null;
+      setDragPreview(null);
+      interactionTokenRef.current.setActive(false);
+      return;
+    }
+
+    const interactionToken = interactionTokenRef.current;
+
     const handlePointerMove = (e: PointerEvent) => {
       const sess = dragSessionRef.current;
       if (!sess) return;
       const dxFont = (e.clientX - sess.startClientX) / Math.max(0.02, scale);
       const dyFont = (e.clientY - sess.startClientY) / Math.max(0.02, scale);
-      const shouldCommit = !sess.historyCommitted;
-      if (shouldCommit) {
-        sess.historyCommitted = true;
-      }
+
+      let nextPreview: MetricsDragPreview | null = null;
       if (sess.kind === 'lsb') {
-        applyGlyphLsb(sess.unicode, sess.startValue + dxFont, shouldCommit);
+        const value = Math.round(sess.startValue + dxFont);
+        sess.latestValue = value;
+        sess.hasChanged = sess.hasChanged || value !== sess.startValue;
+        nextPreview = { kind: 'lsb', unicode: sess.unicode, value };
       } else if (sess.kind === 'advance') {
-        applyGlyphAdvance(sess.unicode, sess.startValue + dxFont, shouldCommit);
+        const value = Math.max(50, Math.min(upm * 3, Math.round(sess.startValue + dxFont)));
+        sess.latestValue = value;
+        sess.hasChanged = sess.hasChanged || value !== sess.startValue;
+        nextPreview = { kind: 'advance', unicode: sess.unicode, value };
       } else if (sess.kind === 'vertAdvance') {
-        applyGlyphVertAdvance(sess.unicode, sess.startValue + dyFont, shouldCommit);
+        const value = Math.max(100, Math.min(upm * 3, Math.round(sess.startValue + dyFont)));
+        sess.latestValue = value;
+        sess.hasChanged = sess.hasChanged || value !== sess.startValue;
+        nextPreview = { kind: 'vertAdvance', unicode: sess.unicode, value };
       } else if (sess.kind === 'kern' && sess.prevChar && sess.currChar) {
-        applyPairKerning(sess.prevChar, sess.currChar, sess.startValue + dxFont, shouldCommit);
+        const maxKern = Math.round(upm * 0.6);
+        const value = Math.max(-maxKern, Math.min(maxKern, Math.round(sess.startValue + dxFont)));
+        sess.latestValue = value;
+        sess.hasChanged = sess.hasChanged || value !== sess.startValue;
+        nextPreview = {
+          kind: 'kern',
+          pairKey: `${sess.prevChar}${sess.currChar}`,
+          prevChar: sess.prevChar,
+          currChar: sess.currChar,
+          value,
+        };
+      }
+
+      if (!nextPreview) return;
+      pendingDragPreviewRef.current = nextPreview;
+      if (dragRafIdRef.current === null) {
+        dragRafIdRef.current = requestAnimationFrame(() => {
+          dragRafIdRef.current = null;
+          const pending = pendingDragPreviewRef.current;
+          if (pending && dragSessionRef.current) {
+            setDragPreview(pending);
+          }
+        });
       }
     };
-    const handlePointerUp = () => {
+
+    const finishDrag = (commit: boolean) => {
+      const sess = dragSessionRef.current;
       dragSessionRef.current = null;
+      if (dragRafIdRef.current !== null) {
+        cancelAnimationFrame(dragRafIdRef.current);
+        dragRafIdRef.current = null;
+      }
+      pendingDragPreviewRef.current = null;
+      setDragPreview(null);
+
+      if (commit && sess && sess.hasChanged && sess.latestValue !== sess.startValue) {
+        if (sess.kind === 'lsb') {
+          applyGlyphLsb(sess.unicode, sess.latestValue, true);
+        } else if (sess.kind === 'advance') {
+          applyGlyphAdvance(sess.unicode, sess.latestValue, true);
+        } else if (sess.kind === 'vertAdvance') {
+          applyGlyphVertAdvance(sess.unicode, sess.latestValue, true);
+        } else if (sess.kind === 'kern' && sess.prevChar && sess.currChar) {
+          applyPairKerning(sess.prevChar, sess.currChar, sess.latestValue, true);
+        }
+      }
+
+      interactionToken.setActive(false);
     };
+
+    const handlePointerUp = () => finishDrag(true);
+    const handlePointerCancel = () => finishDrag(false);
+
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
-    window.addEventListener('pointercancel', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
-      window.removeEventListener('pointercancel', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+      if (dragRafIdRef.current !== null) {
+        cancelAnimationFrame(dragRafIdRef.current);
+        dragRafIdRef.current = null;
+      }
+      pendingDragPreviewRef.current = null;
+      dragSessionRef.current = null;
+      interactionToken.setActive(false);
     };
-  }, [applyGlyphAdvance, applyGlyphLsb, applyGlyphVertAdvance, applyPairKerning, isOpen, scale]);
+  }, [applyGlyphAdvance, applyGlyphLsb, applyGlyphVertAdvance, applyPairKerning, isOpen, scale, upm]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -746,6 +938,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                     {item.hasVector ? (
                       <path
                         d={item.svgPath}
+                        transform={item.lsbShiftX !== 0 ? `translate(${item.lsbShiftX}, 0)` : undefined}
                         fill={
                           isSelected
                             ? isLight
@@ -787,16 +980,19 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                         {/* LSB Line & Drag Handle (only meaningful when glyph exists in project) */}
                         {item.glyph && (
                           <g
+                            data-testid="metrics-drag-handle-lsb"
                             className="cursor-ew-resize"
                             onPointerDown={(e) => {
                               e.stopPropagation();
+                              interactionTokenRef.current.setActive(true);
                               dragSessionRef.current = {
                                 kind: 'lsb',
                                 unicode: item.unicode,
                                 startClientX: e.clientX,
                                 startClientY: e.clientY,
                                 startValue: item.effectiveLsb,
-                                historyCommitted: false,
+                                latestValue: item.effectiveLsb,
+                                hasChanged: false,
                               };
                             }}
                           >
@@ -833,16 +1029,19 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                         {/* Advance Width Drag Handle */}
                         {item.glyph && (
                           <g
+                            data-testid="metrics-drag-handle-advance"
                             className="cursor-ew-resize"
                             onPointerDown={(e) => {
                               e.stopPropagation();
+                              interactionTokenRef.current.setActive(true);
                               dragSessionRef.current = {
                                 kind: 'advance',
                                 unicode: item.unicode,
                                 startClientX: e.clientX,
                                 startClientY: e.clientY,
                                 startValue: item.advanceWidth,
-                                historyCommitted: false,
+                                latestValue: item.advanceWidth,
+                                hasChanged: false,
                               };
                             }}
                           >
@@ -878,9 +1077,11 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                         {/* Pair Kerning Handle on Left Boundary with Previous Char */}
                         {item.index > 0 && (
                           <g
+                            data-testid="metrics-drag-handle-kern"
                             className="cursor-ew-resize"
                             onPointerDown={(e) => {
                               e.stopPropagation();
+                              interactionTokenRef.current.setActive(true);
                               dragSessionRef.current = {
                                 kind: 'kern',
                                 unicode: item.unicode,
@@ -889,7 +1090,8 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                                 startClientX: e.clientX,
                                 startClientY: e.clientY,
                                 startValue: item.kernWithPrev,
-                                historyCommitted: false,
+                                latestValue: item.kernWithPrev,
+                                hasChanged: false,
                               };
                             }}
                           >
@@ -919,16 +1121,19 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                     {/* Vertical Advance Drag Handle */}
                     {isSelected && writingMode === 'vertical' && item.glyph && (
                       <g
+                        data-testid="metrics-drag-handle-vert"
                         className="cursor-ns-resize"
                         onPointerDown={(e) => {
                           e.stopPropagation();
+                          interactionTokenRef.current.setActive(true);
                           dragSessionRef.current = {
                             kind: 'vertAdvance',
                             unicode: item.unicode,
                             startClientX: e.clientX,
                             startClientY: e.clientY,
                             startValue: item.vertAdvance,
-                            historyCommitted: false,
+                            latestValue: item.vertAdvance,
+                            hasChanged: false,
                           };
                         }}
                       >

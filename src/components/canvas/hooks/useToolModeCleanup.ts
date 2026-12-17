@@ -45,6 +45,8 @@ export interface UseToolModeCleanupOptions {
   handleTransformPointerUp?: () => boolean;
   handleEraserPointerUp?: (e?: any) => boolean | void;
   handleRulerPointerUp?: (e?: any) => boolean | void;
+  handleMetricsPointerUp?: () => void;
+  handleMetricsPointerCancel?: () => void;
   // H9: reset the guide-eraser mode when the tool changes, so it cannot
   // survive into another tool and delete guides on click there.
   setIsGuideEraserActive?: (active: boolean) => void;
@@ -103,7 +105,11 @@ export function useToolModeCleanup(options: UseToolModeCleanupOptions) {
       opts.setRulerMeasurement(null);
     }
     opts.cancelTransformSession();
-    opts.setDraggingMetric(null);
+    if (opts.handleMetricsPointerUp) {
+      opts.handleMetricsPointerUp();
+    } else {
+      opts.setDraggingMetric(null);
+    }
     opts.setDraggingGuidelineId(null);
     opts.setIsPanning(false);
     opts.resetTraceDragState();
@@ -137,7 +143,11 @@ export function useToolModeCleanup(options: UseToolModeCleanupOptions) {
     opts.setSelectedContourIds((prev) => (prev.length === 0 ? prev : []));
     opts.setSelectedNodeId(null);
     opts.setSelectedHandleType(null);
-    opts.setDraggingMetric(null);
+    if (opts.handleMetricsPointerCancel) {
+      opts.handleMetricsPointerCancel();
+    } else {
+      opts.setDraggingMetric(null);
+    }
     opts.setDraggingGuidelineId(null);
     opts.setIsPanning(false);
     opts.resetTraceDragState();
@@ -196,7 +206,11 @@ export function useToolModeCleanup(options: UseToolModeCleanupOptions) {
     opts.isPenDrawingRef.current = false;
     opts.setIsPanning(false);
     opts.resetTraceDragState();
-    opts.setDraggingMetric(null);
+    if (opts.handleMetricsPointerUp) {
+      opts.handleMetricsPointerUp();
+    } else {
+      opts.setDraggingMetric(null);
+    }
     opts.setDraggingGuidelineId(null);
     opts.setMarqueeSelection(null);
     opts.setActiveSnapGuides((prev) => (prev.length === 0 ? prev : []));

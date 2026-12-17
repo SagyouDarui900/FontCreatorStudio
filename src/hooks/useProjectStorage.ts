@@ -16,8 +16,36 @@ import {
   formatRemovedDataNotice,
   preservePreRestoreSnapshot,
 } from '../utils/storageManager';
+import { isInteractionActive, onNextInteractionIdle } from '../utils/activeInteractionStore';
 
-function markProjectDirtyDiff(prev: FontProject, next: FontProject): void {
+export interface ProjectDirtyHint {
+  unicodes?: number[];
+  ivsKeys?: string[];
+  internalIds?: string[];
+}
+
+let activeProjectDirtyHint: ProjectDirtyHint | null = null;
+
+/**
+ * Run a synchronous `setProject` call with explicit mutated key hints so
+ * `markProjectDirtyDiff` skips full O(N) scans over `prev.glyphs` /
+ * `prev.ivsVariants` when only known glyph keys changed.
+ */
+export function withProjectDirtyHint<T>(hint: ProjectDirtyHint, fn: () => T): T {
+  const previousHint = activeProjectDirtyHint;
+  activeProjectDirtyHint = hint;
+  try {
+    return fn();
+  } finally {
+    activeProjectDirtyHint = previousHint;
+  }
+}
+
+function markProjectDirtyDiff(
+  prev: FontProject,
+  next: FontProject,
+  hint?: ProjectDirtyHint | null
+): void {
   if (!next || next === prev) return;
   if (!prev || prev.id !== next.id) {
     markIndexedDBDirtyKeys(next.id, { fullSync: true });
@@ -28,18 +56,27 @@ function markProjectDirtyDiff(prev: FontProject, next: FontProject): void {
   if (prev.glyphs !== next.glyphs) {
     const prevGlyphs = prev.glyphs || {};
     const nextGlyphs = next.glyphs || {};
-    for (const k in nextGlyphs) {
-      if (!Object.prototype.hasOwnProperty.call(nextGlyphs, k)) continue;
-      const u = Number(k);
-      if (Number.isFinite(u) && nextGlyphs[u] !== prevGlyphs[u]) {
-        unicodes.push(u);
+    if (hint?.unicodes && hint.unicodes.length > 0) {
+      for (let i = 0; i < hint.unicodes.length; i++) {
+        const u = hint.unicodes[i];
+        if (Number.isFinite(u) && nextGlyphs[u] !== prevGlyphs[u]) {
+          unicodes.push(u);
+        }
       }
-    }
-    for (const k in prevGlyphs) {
-      if (!Object.prototype.hasOwnProperty.call(prevGlyphs, k)) continue;
-      const u = Number(k);
-      if (Number.isFinite(u) && !nextGlyphs[u]) {
-        unicodes.push(u);
+    } else if (!hint?.ivsKeys || hint.ivsKeys.length === 0) {
+      for (const k in nextGlyphs) {
+        if (!Object.prototype.hasOwnProperty.call(nextGlyphs, k)) continue;
+        const u = Number(k);
+        if (Number.isFinite(u) && nextGlyphs[u] !== prevGlyphs[u]) {
+          unicodes.push(u);
+        }
+      }
+      for (const k in prevGlyphs) {
+        if (!Object.prototype.hasOwnProperty.call(prevGlyphs, k)) continue;
+        const u = Number(k);
+        if (Number.isFinite(u) && !nextGlyphs[u]) {
+          unicodes.push(u);
+        }
       }
     }
   }
@@ -48,16 +85,25 @@ function markProjectDirtyDiff(prev: FontProject, next: FontProject): void {
   if (prev.ivsVariants !== next.ivsVariants) {
     const prevIvs = prev.ivsVariants || {};
     const nextIvs = next.ivsVariants || {};
-    for (const k in nextIvs) {
-      if (!Object.prototype.hasOwnProperty.call(nextIvs, k)) continue;
-      if (nextIvs[k] !== prevIvs[k]) {
-        ivsKeys.push(k);
+    if (hint?.ivsKeys && hint.ivsKeys.length > 0) {
+      for (let i = 0; i < hint.ivsKeys.length; i++) {
+        const k = hint.ivsKeys[i];
+        if (nextIvs[k] !== prevIvs[k]) {
+          ivsKeys.push(k);
+        }
       }
-    }
-    for (const k in prevIvs) {
-      if (!Object.prototype.hasOwnProperty.call(prevIvs, k)) continue;
-      if (!nextIvs[k]) {
-        ivsKeys.push(k);
+    } else if (!hint?.unicodes || hint.unicodes.length === 0) {
+      for (const k in nextIvs) {
+        if (!Object.prototype.hasOwnProperty.call(nextIvs, k)) continue;
+        if (nextIvs[k] !== prevIvs[k]) {
+          ivsKeys.push(k);
+        }
+      }
+      for (const k in prevIvs) {
+        if (!Object.prototype.hasOwnProperty.call(prevIvs, k)) continue;
+        if (!nextIvs[k]) {
+          ivsKeys.push(k);
+        }
       }
     }
   }
@@ -66,16 +112,25 @@ function markProjectDirtyDiff(prev: FontProject, next: FontProject): void {
   if (prev.internalGlyphs !== next.internalGlyphs) {
     const prevInternal = prev.internalGlyphs || {};
     const nextInternal = next.internalGlyphs || {};
-    for (const id in nextInternal) {
-      if (!Object.prototype.hasOwnProperty.call(nextInternal, id)) continue;
-      if (nextInternal[id] !== prevInternal[id]) {
-        internalIds.push(id);
+    if (hint?.internalIds && hint.internalIds.length > 0) {
+      for (let i = 0; i < hint.internalIds.length; i++) {
+        const id = hint.internalIds[i];
+        if (nextInternal[id] !== prevInternal[id]) {
+          internalIds.push(id);
+        }
       }
-    }
-    for (const id in prevInternal) {
-      if (!Object.prototype.hasOwnProperty.call(prevInternal, id)) continue;
-      if (!nextInternal[id]) {
-        internalIds.push(id);
+    } else if (!hint?.unicodes?.length && !hint?.ivsKeys?.length) {
+      for (const id in nextInternal) {
+        if (!Object.prototype.hasOwnProperty.call(nextInternal, id)) continue;
+        if (nextInternal[id] !== prevInternal[id]) {
+          internalIds.push(id);
+        }
+      }
+      for (const id in prevInternal) {
+        if (!Object.prototype.hasOwnProperty.call(prevInternal, id)) continue;
+        if (!nextInternal[id]) {
+          internalIds.push(id);
+        }
       }
     }
   }
@@ -210,13 +265,15 @@ export function useProjectStorage({
   // keeps the same signature (and a stable identity) as the raw
   // setter, so callers are unaffected.
   const setProject = useCallback((update: React.SetStateAction<FontProject>) => {
+    const dirtyHint = activeProjectDirtyHint;
+    activeProjectDirtyHint = null;
     const prev = projectRef.current;
     const next =
       typeof update === 'function'
         ? (update as (prev: FontProject) => FontProject)(prev)
         : update;
     if (isHydratedRef.current && next !== prev) {
-      markProjectDirtyDiff(prev, next);
+      markProjectDirtyDiff(prev, next, dirtyHint);
     }
     projectRef.current = next;
     setProjectState(next);
@@ -256,6 +313,8 @@ export function useProjectStorage({
     indexedDbSaved: boolean;
   } | null>(null);
   const lastUnloadSavedProjectRef = useRef<FontProject | null>(null);
+  const lastLocalSavedProjectRef = useRef<FontProject | null>(null);
+  const cancelIdleAutoSaveRef = useRef<(() => void) | null>(null);
   const lastLocalStorageQuotaBypassRef = useRef<{
     projectId: string;
     estimatedBytes: number;
@@ -605,6 +664,8 @@ export function useProjectStorage({
         clearTimeout(autoSaveTimerRef.current);
         autoSaveTimerRef.current = null;
       }
+      cancelIdleAutoSaveRef.current?.();
+      cancelIdleAutoSaveRef.current = null;
       return;
     }
     if (isStorageLoading || !isHydratedRef.current || restoreFailedRef.current) {
@@ -623,78 +684,102 @@ export function useProjectStorage({
     if (autoSaveTimerRef.current) {
       clearTimeout(autoSaveTimerRef.current);
     }
-    autoSaveTimerRef.current = setTimeout(() => {
-      void (async () => {
-        if (!isHydratedRef.current || restoreFailedRef.current || !autoSaveEnabledRef.current) return;
+    cancelIdleAutoSaveRef.current?.();
+    cancelIdleAutoSaveRef.current = null;
 
-        const targetProject = projectRef.current;
+    const executeAutoSave = async () => {
+      if (!isHydratedRef.current || restoreFailedRef.current || !autoSaveEnabledRef.current) return;
 
-        // 1. Write to IndexedDB (Primary Source of Truth, no 5MB quota constraint).
-        // Wait for the result before reporting anything about the save (1-6).
-        const indexedDbSaved = await saveProjectToIndexedDbWhenIdle(targetProject);
+      if (isInteractionActive()) {
+        cancelIdleAutoSaveRef.current?.();
+        cancelIdleAutoSaveRef.current = onNextInteractionIdle(() => {
+          cancelIdleAutoSaveRef.current = null;
+          void executeAutoSave();
+        });
+        return;
+      }
 
-        // 2. Best-effort mirror to LocalStorage (skip synchronous JSON.stringify when oversized)
-        const mirrorCheck = shouldSkipLocalStorageMirror(targetProject);
-        if (mirrorCheck.skip) {
-          if (indexedDbSaved) {
-            setLastAutoSaveTimestamp(Date.now());
-          }
-          if (Date.now() - lastQuotaWarningRef.current > AUTO_SAVE_ERROR_TOAST_THROTTLE_MS) {
-            lastQuotaWarningRef.current = Date.now();
-            if (indexedDbSaved) {
-              onShowToastRef.current(
-                'プロジェクトが大容量のためIndexedDBに完全保存されています（LocalStorage上限回避中）。',
-                'info'
-              );
-            } else {
-              onShowToastRef.current(
-                'プロジェクトが大容量のためLocalStorage上限を超過しました。IndexedDBへの保存が確認できていません。編集内容は保持されています。',
-                'error'
-              );
-            }
-          }
-          return;
-        }
+      const targetProject = projectRef.current;
 
-        try {
-          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(targetProject));
+      // 1. Write to IndexedDB (Primary Source of Truth, no 5MB quota constraint).
+      // Wait for the result before reporting anything about the save (1-6).
+      const indexedDbSaved = await saveProjectToIndexedDbWhenIdle(targetProject);
+
+      if (lastLocalSavedProjectRef.current === targetProject) {
+        if (indexedDbSaved) {
           setLastAutoSaveTimestamp(Date.now());
-        } catch (e: unknown) {
-          const isQuota = isQuotaExceededError(e);
-          if (isQuota) {
-            lastLocalStorageQuotaBypassRef.current = {
-              projectId: targetProject.id,
-              estimatedBytes: mirrorCheck.estimatedBytes,
-            };
-          }
-          if (isQuota && Date.now() - lastQuotaWarningRef.current > AUTO_SAVE_ERROR_TOAST_THROTTLE_MS) {
-            lastQuotaWarningRef.current = Date.now();
-            if (indexedDbSaved) {
-              onShowToastRef.current(
-                'プロジェクトが大容量のためLocalStorage上限を超過しました。IndexedDBに完全保存されています。',
-                'info'
-              );
-            } else {
-              onShowToastRef.current(
-                'プロジェクトが大容量のためLocalStorage上限を超過しました。IndexedDBへの保存が確認できていません。編集内容は保持されています。',
-                'error'
-              );
-            }
-          } else if (!isQuota && Date.now() - lastAutoSaveErrorToastRef.current > AUTO_SAVE_ERROR_TOAST_THROTTLE_MS) {
-            lastAutoSaveErrorToastRef.current = Date.now();
+        }
+        return;
+      }
+
+      // 2. Best-effort mirror to LocalStorage (skip synchronous JSON.stringify when oversized)
+      const mirrorCheck = shouldSkipLocalStorageMirror(targetProject);
+      if (mirrorCheck.skip) {
+        if (indexedDbSaved) {
+          setLastAutoSaveTimestamp(Date.now());
+        }
+        if (Date.now() - lastQuotaWarningRef.current > AUTO_SAVE_ERROR_TOAST_THROTTLE_MS) {
+          lastQuotaWarningRef.current = Date.now();
+          if (indexedDbSaved) {
             onShowToastRef.current(
-              '自動保存の一部（LocalStorageへの書き込み）に失敗しました。編集内容は保持されています。',
+              'プロジェクトが大容量のためIndexedDBに完全保存されています（LocalStorage上限回避中）。',
+              'info'
+            );
+          } else {
+            onShowToastRef.current(
+              'プロジェクトが大容量のためLocalStorage上限を超過しました。IndexedDBへの保存が確認できていません。編集内容は保持されています。',
               'error'
             );
           }
         }
-      })();
+        return;
+      }
+
+      try {
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(targetProject));
+        lastLocalSavedProjectRef.current = targetProject;
+        setLastAutoSaveTimestamp(Date.now());
+      } catch (e: unknown) {
+        const isQuota = isQuotaExceededError(e);
+        if (isQuota) {
+          lastLocalStorageQuotaBypassRef.current = {
+            projectId: targetProject.id,
+            estimatedBytes: mirrorCheck.estimatedBytes,
+          };
+        }
+        if (isQuota && Date.now() - lastQuotaWarningRef.current > AUTO_SAVE_ERROR_TOAST_THROTTLE_MS) {
+          lastQuotaWarningRef.current = Date.now();
+          if (indexedDbSaved) {
+            onShowToastRef.current(
+              'プロジェクトが大容量のためLocalStorage上限を超過しました。IndexedDBに完全保存されています。',
+              'info'
+            );
+          } else {
+            onShowToastRef.current(
+              'プロジェクトが大容量のためLocalStorage上限を超過しました。IndexedDBへの保存が確認できていません。編集内容は保持されています。',
+              'error'
+            );
+          }
+        } else if (!isQuota && Date.now() - lastAutoSaveErrorToastRef.current > AUTO_SAVE_ERROR_TOAST_THROTTLE_MS) {
+          lastAutoSaveErrorToastRef.current = Date.now();
+          onShowToastRef.current(
+            '自動保存の一部（LocalStorageへの書き込み）に失敗しました。編集内容は保持されています。',
+            'error'
+          );
+        }
+      }
+    };
+
+    autoSaveTimerRef.current = setTimeout(() => {
+      void executeAutoSave();
     }, effectiveAutoSaveIntervalMs);
 
     return () => {
       if (autoSaveTimerRef.current) {
         clearTimeout(autoSaveTimerRef.current);
       }
+      cancelIdleAutoSaveRef.current?.();
+      cancelIdleAutoSaveRef.current = null;
     };
   }, [
     autoSaveEnabled,

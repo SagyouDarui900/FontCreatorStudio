@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
 import { Award, ChevronRight } from 'lucide-react';
 import { FontProject } from '../../types';
-import { calculateJisProgress } from '../../data/jisKanjiSets';
+import { calculateJisProgressFromChars } from '../../data/jisKanjiSets';
+import { getImmutableCompletedGlyphStats } from '../../utils/glyphCompletion';
 import { isLightTheme, ThemeMode } from '../../utils/theme';
 
 export interface ProgressSummaryPillProps {
@@ -11,7 +12,7 @@ export interface ProgressSummaryPillProps {
   compact?: boolean;
 }
 
-export const ProgressSummaryPill: React.FC<ProgressSummaryPillProps> = ({
+const ProgressSummaryPillBase: React.FC<ProgressSummaryPillProps> = ({
   project,
   theme,
   onOpenDashboard,
@@ -19,9 +20,14 @@ export const ProgressSummaryPill: React.FC<ProgressSummaryPillProps> = ({
 }) => {
   const isLight = isLightTheme(theme);
 
+  const completedChars = useMemo(
+    () => getImmutableCompletedGlyphStats(project?.glyphs).completedChars,
+    [project?.glyphs]
+  );
+
   const progress = useMemo(() => {
-    return calculateJisProgress(project?.glyphs || {});
-  }, [project?.glyphs]);
+    return calculateJisProgressFromChars(completedChars);
+  }, [completedChars]);
 
   const ivsCount = useMemo(
     () => Object.keys(project?.ivsVariants || {}).length,
@@ -91,3 +97,13 @@ export const ProgressSummaryPill: React.FC<ProgressSummaryPillProps> = ({
     </button>
   );
 };
+
+export const ProgressSummaryPill = React.memo(
+  ProgressSummaryPillBase,
+  (prev, next) =>
+    prev.project?.glyphs === next.project?.glyphs &&
+    prev.project?.ivsVariants === next.project?.ivsVariants &&
+    prev.theme === next.theme &&
+    prev.compact === next.compact &&
+    prev.onOpenDashboard === next.onOpenDashboard
+);

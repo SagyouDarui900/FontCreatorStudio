@@ -81,7 +81,7 @@ import { setPenMousePos, resetPenInteractionMeta } from './canvas/penMouseStore'
 import { setHoverCanvasPos } from './canvas/hoverStore';
 import { getInkColors } from './canvas/glyphCanvasConstants';
 import { resolveCanvasMetrics } from '../utils/font/constants';
-import { isGlyphCompleted } from '../utils/glyphCompletion';
+import { getImmutableCompletedUnicodeSet, isGlyphCompleted } from '../utils/glyphCompletion';
 import { resolveOverlayReferenceGlyph } from '../utils/glyphOverlay';
 import { previewSimplifyContours } from '../utils/path/stroke';
 import { generateId, getContoursBoundingBox } from '../utils/path';
@@ -175,7 +175,15 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   onChangeContoursRef.current = onChangeContours;
   const onCommitHistoryRef = useRef(onCommitHistory);
   onCommitHistoryRef.current = onCommitHistory;
+  const onDiscardLastHistoryRef = useRef(onDiscardLastHistory);
+  onDiscardLastHistoryRef.current = onDiscardLastHistory;
+  const onChangeLsbRef = useRef(onChangeLsb);
+  onChangeLsbRef.current = onChangeLsb;
+  const onChangeAdvanceWidthRef = useRef(onChangeAdvanceWidth);
+  onChangeAdvanceWidthRef.current = onChangeAdvanceWidth;
 
+  const propsContoursRef = useRef<PathContour[]>(contours);
+  propsContoursRef.current = contours;
   const contoursRef = useRef<PathContour[]>(contours);
 
   // isLight / themeClasses come from props (resolvedTheme via AppMain);
@@ -252,7 +260,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   });
 
   const completedGlyphCount = useMemo(
-    () => Object.values(project?.glyphs || {}).filter((g) => isGlyphCompleted(g)).length,
+    () => getImmutableCompletedUnicodeSet(project?.glyphs).size,
     [project?.glyphs]
   );
 
@@ -336,19 +344,40 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     };
   }, [setShowMobileGuidesSheet]);
 
-  // Dragging metrics guide lines
+  // Dragging metrics guide lines + local 60fps metrics preview buffer
   const [draggingMetric, setDraggingMetric] = useState<'lsb' | 'rsb' | null>(null);
+  const draggingMetricRef = useRef<'lsb' | 'rsb' | null>(null);
+  const [dragPreviewMetrics, setDragPreviewMetrics] = useState<{
+    lsb?: number;
+    advanceWidth?: number;
+  } | null>(null);
+  const dragPreviewMetricsRef = useRef<{ lsb?: number; advanceWidth?: number } | null>(null);
 
-  // Local 60fps drag preview buffer so live node/transform drags don't force
+  const handleSetDraggingMetric = useCallback(
+    (next: React.SetStateAction<'lsb' | 'rsb' | null>) => {
+      setDraggingMetric((prev) => {
+        const resolved = typeof next === 'function' ? next(prev) : next;
+        draggingMetricRef.current = resolved;
+        return resolved;
+      });
+    },
+    []
+  );
+
+  // Local 60fps drag preview buffer so live node/transform/eraser drags don't force
   // whole-app ProjectContext re-renders on every animation frame.
   const [dragPreviewContours, setDragPreviewContours] = useState<PathContour[] | null>(null);
   const dragPreviewContoursRef = useRef<PathContour[] | null>(null);
   const isTransformSessionActiveRef = useRef<boolean>(false);
   const activeNodeDragSessionRef = useRef<React.MutableRefObject<import('../hooks/useNodeEditing').NodeDragSession | null> | null>(null);
+  const activeIsErasingRef = useRef<React.MutableRefObject<boolean> | null>(null);
 
   useEffect(() => {
     dragPreviewContoursRef.current = null;
     setDragPreviewContours(null);
+    dragPreviewMetricsRef.current = null;
+    setDragPreviewMetrics(null);
+    draggingMetricRef.current = null;
     isTransformSessionActiveRef.current = false;
   }, [selectedUnicode]);
 
@@ -383,6 +412,76 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     },
     []
   );
+
+  const handleEraserChangeContours = useCallback(
+    (nextContours: PathContour[], options?: { skipHistory?: boolean }) => {
+      if (options?.skipHistory && activeIsErasingRef.current?.current) {
+        dragPreviewContoursRef.current = nextContours;
+        contoursRef.current = nextContours;
+        setDragPreviewContours(nextContours);
+        return;
+      }
+      dragPreviewContoursRef.current = null;
+      setDragPreviewContours(null);
+      contoursRef.current = nextContours;
+      onChangeContoursRef.current(nextContours, options);
+    },
+    []
+  );
+
+  const handleMetricsDragChangeLsb = useCallback(
+    (val: number, options?: { skipHistory?: boolean }) => {
+      if (options?.skipHistory && draggingMetricRef.current !== null) {
+        const next = { ...dragPreviewMetricsRef.current, lsb: val };
+        dragPreviewMetricsRef.current = next;
+        setDragPreviewMetrics(next);
+        return;
+      }
+      dragPreviewMetricsRef.current = null;
+      setDragPreviewMetrics(null);
+      onChangeLsbRef.current?.(val, options);
+    },
+    []
+  );
+
+  const handleMetricsDragChangeAdvanceWidth = useCallback(
+    (val: number, options?: { skipHistory?: boolean }) => {
+      if (options?.skipHistory && draggingMetricRef.current !== null) {
+        const next = { ...dragPreviewMetricsRef.current, advanceWidth: val };
+        dragPreviewMetricsRef.current = next;
+        setDragPreviewMetrics(next);
+        return;
+      }
+      dragPreviewMetricsRef.current = null;
+      setDragPreviewMetrics(null);
+      onChangeAdvanceWidthRef.current?.(val, options);
+    },
+    []
+  );
+
+  const handleCommitMetricsDrag = useCallback(() => {
+    const pending = dragPreviewMetricsRef.current;
+    dragPreviewMetricsRef.current = null;
+    setDragPreviewMetrics(null);
+    if (!pending) return;
+    if (pending.lsb !== undefined) {
+      onChangeLsbRef.current?.(pending.lsb, { skipHistory: true });
+    }
+    if (pending.advanceWidth !== undefined) {
+      onChangeAdvanceWidthRef.current?.(pending.advanceWidth, { skipHistory: true });
+    }
+  }, []);
+
+  const handleCancelMetricsDrag = useCallback((hadCommittedHistory: boolean) => {
+    dragPreviewMetricsRef.current = null;
+    setDragPreviewMetrics(null);
+    if (hadCommittedHistory) {
+      onDiscardLastHistoryRef.current?.(propsContoursRef.current);
+    }
+  }, []);
+
+  const stageLsb = dragPreviewMetrics?.lsb ?? lsb;
+  const stageAdvanceWidth = dragPreviewMetrics?.advanceWidth ?? advanceWidth;
 
   // Spacebar Hand/Pan navigation state
   const [isSpacePressed, setIsSpacePressed] = useState<boolean>(false);
@@ -425,8 +524,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   const snapMetrics = useMemo(() => {
     const resolved = resolveCanvasMetrics(project?.metadata, upm);
     return {
-      lsb,
-      advanceWidth,
+      lsb: stageLsb,
+      advanceWidth: stageAdvanceWidth,
       baseline: resolved.baselineY,
       ascender: resolved.ascenderY,
       capHeight: resolved.capHeightY,
@@ -435,8 +534,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
       upm: resolved.upm,
     };
   }, [
-    lsb,
-    advanceWidth,
+    stageLsb,
+    stageAdvanceWidth,
     upm,
     project?.metadata?.ascender,
     project?.metadata?.descender,
@@ -657,6 +756,15 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   const explicitlyReleasedPointersRef = useRef<Map<number, number>>(new Map());
   const registerChildPointerDownRef = useRef<((e: React.PointerEvent) => boolean) | null>(null);
 
+  const handleEraserUndoOnCancel = useCallback(() => {
+    dragPreviewContoursRef.current = null;
+    setDragPreviewContours(null);
+    contoursRef.current = propsContoursRef.current;
+    if (!onDiscardLastHistoryRef.current?.(propsContoursRef.current)) {
+      onUndoRef.current?.();
+    }
+  }, []);
+
   // ---------------- CANVAS ERASER HOOK ----------------
   const {
     eraserSize,
@@ -674,15 +782,15 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     resetEraserVisuals,
     handleEraserPointerDown,
     handleEraserPointerMove,
-    handleEraserPointerUp,
-    handleEraserPointerCancel,
+    handleEraserPointerUp: rawHandleEraserPointerUp,
+    handleEraserPointerCancel: rawHandleEraserPointerCancel,
   } = useCanvasEraser({
     toolMode,
     contours,
     contoursRef,
-    onChangeContours,
+    onChangeContours: handleEraserChangeContours,
     onCommitHistory,
-    onUndo,
+    onUndo: handleEraserUndoOnCancel,
     showCanvasToast,
     selectedContourIds,
     selectedContourId,
@@ -692,6 +800,36 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setSelectedNodeId,
     explicitlyReleasedPointersRef,
   });
+
+  activeIsErasingRef.current = isErasingRef;
+
+  const handleEraserPointerUp = useCallback(
+    (e?: React.PointerEvent<SVGSVGElement>) => {
+      const ended = rawHandleEraserPointerUp(e);
+      if (dragPreviewContoursRef.current && !isErasingRef.current) {
+        const committed = dragPreviewContoursRef.current;
+        dragPreviewContoursRef.current = null;
+        setDragPreviewContours(null);
+        contoursRef.current = committed;
+        onChangeContoursRef.current(committed, { skipHistory: true });
+      }
+      return ended;
+    },
+    [rawHandleEraserPointerUp, isErasingRef]
+  );
+
+  const handleEraserPointerCancel = useCallback(
+    (e?: React.PointerEvent<SVGSVGElement>) => {
+      const cancelled = rawHandleEraserPointerCancel(e);
+      if (dragPreviewContoursRef.current) {
+        dragPreviewContoursRef.current = null;
+        setDragPreviewContours(null);
+        contoursRef.current = propsContoursRef.current;
+      }
+      return cancelled;
+    },
+    [rawHandleEraserPointerCancel]
+  );
 
   // ---------------- SHAPE CREATION HOOK ----------------
   const {
@@ -876,7 +1014,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
 
   // Keep selection state strictly in-sync with current contours
   useEffect(() => {
-    if (!nodeDragSessionRef.current && !isTransformSessionActiveRef.current) {
+    if (!nodeDragSessionRef.current && !isTransformSessionActiveRef.current && !isErasingRef.current) {
       dragPreviewContoursRef.current = null;
       setDragPreviewContours(null);
     }
@@ -1064,6 +1202,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     handlePointerMove,
     handlePointerUp,
     handlePointerCancel,
+    handleMetricsPointerUp,
+    handleMetricsPointerCancel,
     registerChildPointerDown,
     clearHoverPos,
     isPenDrawingRef,
@@ -1117,12 +1257,14 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setMarqueeSelection,
     setTouchLoupeState,
     showTouchLoupe,
-    lsb,
-    advanceWidth,
-    onChangeLsb,
-    onChangeAdvanceWidth,
+    lsb: stageLsb,
+    advanceWidth: stageAdvanceWidth,
+    onChangeLsb: handleMetricsDragChangeLsb,
+    onChangeAdvanceWidth: handleMetricsDragChangeAdvanceWidth,
+    onCommitMetricsDrag: handleCommitMetricsDrag,
+    onCancelMetricsDrag: handleCancelMetricsDrag,
     draggingMetric,
-    setDraggingMetric,
+    setDraggingMetric: handleSetDraggingMetric,
     handleBrushPointerDown,
     handleBrushPointerMove,
     handleBrushPointerUp,
@@ -1322,7 +1464,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setSelectedContourIds,
     setSelectedNodeId,
     setSelectedHandleType,
-    setDraggingMetric,
+    setDraggingMetric: handleSetDraggingMetric,
     setDraggingGuidelineId,
     activeBrushPathRef,
     activeBrushSvgDRef,
@@ -1340,6 +1482,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     handleTransformPointerUp,
     handleEraserPointerUp,
     handleRulerPointerUp,
+    handleMetricsPointerUp,
+    handleMetricsPointerCancel,
     // H9: the guide-eraser mode is reset when the tool or glyph changes.
     setIsGuideEraserActive,
     // L13: finalize the uncommitted pen path on tool switch instead of
@@ -1374,7 +1518,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     isPenDrawingRef.current = false;
     setIsPanning(false);
     resetTraceDragState();
-    setDraggingMetric(null);
+    handleMetricsPointerCancel();
     setDraggingGuidelineId(null);
     setMarqueeSelection(null);
     setActiveSnapGuides((prev) => (prev.length === 0 ? prev : []));
@@ -1660,6 +1804,19 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     showCanvasToast(`アンカー「${nextAnchor.name}」を追加しました（ドラッグで位置調整）`);
   }, [anchors, contours, isGlyphLocked, onChangeAnchors, selectedUnicode, showCanvasToast, upm]);
 
+  const handleToggleDraftLayersDrawer = useCallback(() => {
+    setShowDraftLayersDrawer((v) => !v);
+  }, []);
+  const handleCloseDraftLayersDrawer = useCallback(() => {
+    setShowDraftLayersDrawer(false);
+  }, []);
+  const handleToggleAnchors = useCallback(() => {
+    setShowAnchors((v) => !v);
+  }, []);
+  const handleChangeSimplifyTolerance = useCallback((tolerance: number) => {
+    setSimplifyPreviewState((prev) => ({ ...prev, tolerance }));
+  }, []);
+
   const stageContours = dragPreviewContours ?? contours;
 
   return (
@@ -1771,10 +1928,10 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
         onOpenSimplifyPreview={handleOpenSimplifyPreview}
         draftLayersCount={draftLayers?.length ?? 0}
         showDraftLayersDrawer={showDraftLayersDrawer}
-        onToggleDraftLayersDrawer={() => setShowDraftLayersDrawer((v) => !v)}
+        onToggleDraftLayersDrawer={handleToggleDraftLayersDrawer}
         anchorsCount={anchors?.length ?? 0}
         showAnchors={showAnchors}
-        onToggleAnchors={() => setShowAnchors((v) => !v)}
+        onToggleAnchors={handleToggleAnchors}
         onQuickAddAnchor={handleQuickAddAnchor}
         handleRegisterSelectedAsCustomPart={handleRegisterSelectedAsCustomPart}
         handleClearAllGuidelines={handleClearAllGuidelines}
@@ -1845,8 +2002,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           gridSettings={gridSettings}
           activeChar={activeChar}
           selectedUnicode={selectedUnicode}
-          advanceWidth={advanceWidth}
-          lsb={lsb}
+          advanceWidth={stageAdvanceWidth}
+          lsb={stageLsb}
           overlaySettings={overlaySettings}
           project={project}
           traceSettings={traceSettings}
@@ -2040,16 +2197,14 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           handleToggleTouchLoupe={handleToggleTouchLoupe}
           simplifyPreviewOpen={simplifyPreviewState.open}
           simplifyTolerance={simplifyPreviewState.tolerance}
-          onChangeSimplifyTolerance={(tolerance) =>
-            setSimplifyPreviewState((prev) => ({ ...prev, tolerance }))
-          }
+          onChangeSimplifyTolerance={handleChangeSimplifyTolerance}
           simplifyOriginalNodeCount={simplifySummary?.originalNodeCount ?? 0}
           simplifyReducedNodeCount={simplifySummary?.simplifiedNodeCount ?? 0}
           simplifyTargetContourCount={simplifySummary?.targetContourCount ?? 0}
           onApplySimplifyPreview={handleApplySimplifyPreview}
           onCancelSimplifyPreview={handleCancelSimplifyPreview}
           showDraftLayersDrawer={showDraftLayersDrawer}
-          onCloseDraftLayersDrawer={() => setShowDraftLayersDrawer(false)}
+          onCloseDraftLayersDrawer={handleCloseDraftLayersDrawer}
           draftLayers={draftLayers}
           onChangeDraftLayers={handleDraftDrawerChangeLayers}
           onDraftChangeMainContours={handleDraftDrawerChangeMainContours}
@@ -2148,8 +2303,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
         handleFinishPenContour={handleFinishPenContour}
         handleUndoPenNode={handleUndoPenNode}
         handleResetPenContour={handleResetPenContour}
-        advanceWidth={advanceWidth}
-        lsb={lsb}
+        advanceWidth={stageAdvanceWidth}
+        lsb={stageLsb}
       />
     </div>
   );

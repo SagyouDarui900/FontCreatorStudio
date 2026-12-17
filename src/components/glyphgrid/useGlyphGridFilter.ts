@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { FontProject, GlyphData } from '../../types';
 import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTables';
-import { isGlyphCompleted } from '../../utils/glyphCompletion';
+import { getImmutableCompletedUnicodeSet, isGlyphCompleted } from '../../utils/glyphCompletion';
 import { STORAGE_KEYS, getStorageItem, setStorageItem } from '../../utils/storageKeys';
 import { GridDensity } from './types';
 import { useUserPreferences } from '../../contexts/UserPreferencesContext';
@@ -326,34 +326,11 @@ export function useGlyphGridFilter({
     return getCategoryCharList(activeCategory);
   }, [activeCategory, activeCategoryId, project.glyphs]);
 
-  // Stable Set representing which glyphs are completed (vector contours or pixel grid data)
-  const prevCompletedSetRef = useRef<Set<number>>(new Set());
-  const completedSet = useMemo(() => {
-    const nextSet = new Set<number>();
-    const glyphs = project.glyphs;
-    for (const codeStr in glyphs) {
-      if (!Object.prototype.hasOwnProperty.call(glyphs, codeStr)) continue;
-      const g = glyphs[codeStr as unknown as number] as GlyphData | undefined;
-      if (isGlyphCompleted(g)) {
-        nextSet.add(Number(codeStr));
-      }
-    }
-    const prevSet = prevCompletedSetRef.current;
-    if (prevSet.size === nextSet.size) {
-      let identical = true;
-      for (const code of nextSet) {
-        if (!prevSet.has(code)) {
-          identical = false;
-          break;
-        }
-      }
-      if (identical) {
-        return prevSet;
-      }
-    }
-    prevCompletedSetRef.current = nextSet;
-    return nextSet;
-  }, [project.glyphs]);
+  // Stable Set representing which glyphs are completed (shared cache across canvas, grid, and progress pill)
+  const completedSet = useMemo(
+    () => getImmutableCompletedUnicodeSet(project.glyphs),
+    [project.glyphs]
+  );
 
   // Category completion statistics
   const categoryStats = useMemo(() => {

@@ -172,7 +172,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
         }`}
         title="機能メニュー"
       >
-        <Sliders className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
+        <Sliders className={`w-3.5 h-3.5 shrink-0 ${isOpen ? 'text-current' : themeClasses.accentText}`} />
         <span className="font-bold leading-none">機能</span>
         <span
           className={`text-[9px] opacity-70 leading-none ${
@@ -268,15 +268,27 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                     }`}
                   >
                     <div className="flex items-center space-x-2 min-w-0 flex-1 mr-2">
-                      <SlidersHorizontal className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />
+                      <SlidersHorizontal
+                        className={`w-4 h-4 shrink-0 ${
+                          showMetricsDrawer ? 'text-current' : themeClasses.accentText
+                        }`}
+                      />
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-bold truncate" title="メトリクスパネル">メトリクスパネル</div>
-                        <div className={`text-[11px] jp-wrap leading-tight ${themeClasses.textMuted}`}>
+                        <div
+                          className={`text-[11px] jp-wrap leading-tight ${
+                            showMetricsDrawer ? 'text-current opacity-90' : themeClasses.textMuted
+                          }`}
+                        >
                           {showMetricsDrawer ? '表示中 (タップで閉じる)' : '文字枠・送り幅の調整'}
                         </div>
                       </div>
                     </div>
-                    <span className={`text-xs font-bold shrink-0 ${themeClasses.accentText}`}>
+                    <span
+                      className={`text-xs font-bold shrink-0 ${
+                        showMetricsDrawer ? 'text-current' : themeClasses.accentText
+                      }`}
+                    >
                       {showMetricsDrawer ? '閉じる' : '開く ➔'}
                     </span>
                   </button>
@@ -294,15 +306,27 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                     }`}
                   >
                     <div className="flex items-center space-x-2 min-w-0 flex-1 mr-2">
-                      <Layers className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />
+                      <Layers
+                        className={`w-4 h-4 shrink-0 ${
+                          showRadicals ? 'text-current' : themeClasses.accentText
+                        }`}
+                      />
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-bold truncate" title="部首パレット">部首パレット</div>
-                        <div className={`text-[11px] jp-wrap leading-tight ${themeClasses.textMuted}`}>
+                        <div
+                          className={`text-[11px] jp-wrap leading-tight ${
+                            showRadicals ? 'text-current opacity-90' : themeClasses.textMuted
+                          }`}
+                        >
                           {showRadicals ? '表示中 (タップで閉じる)' : '康熙214部首・パーツ挿入'}
                         </div>
                       </div>
                     </div>
-                    <span className={`text-xs font-bold shrink-0 ${themeClasses.accentText}`}>
+                    <span
+                      className={`text-xs font-bold shrink-0 ${
+                        showRadicals ? 'text-current' : themeClasses.accentText
+                      }`}
+                    >
                       {showRadicals ? '閉じる' : '開く ➔'}
                     </span>
                   </button>

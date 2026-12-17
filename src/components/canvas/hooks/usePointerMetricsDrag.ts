@@ -8,6 +8,8 @@ export interface UsePointerMetricsDragOptions {
   onChangeLsb: (val: number, options?: { skipHistory?: boolean }) => void;
   onChangeAdvanceWidth: (val: number, options?: { skipHistory?: boolean }) => void;
   onCommitHistory?: () => void;
+  onCommitMetricsDrag?: () => void;
+  onCancelMetricsDrag?: (hadCommittedHistory: boolean) => void;
   draggingMetric: 'lsb' | 'rsb' | null;
   setDraggingMetric: (m: 'lsb' | 'rsb' | null) => void;
   lockGuidelines: boolean;
@@ -24,6 +26,8 @@ export function usePointerMetricsDrag({
   onChangeLsb,
   onChangeAdvanceWidth,
   onCommitHistory,
+  onCommitMetricsDrag,
+  onCancelMetricsDrag,
   draggingMetric,
   setDraggingMetric,
   lockGuidelines,
@@ -111,11 +115,20 @@ export function usePointerMetricsDrag({
   const handleMetricsPointerUp = useCallback(() => {
     hasCommittedMetricHistoryRef.current = false;
     setDraggingMetric(null);
-  }, [setDraggingMetric]);
+    onCommitMetricsDrag?.();
+  }, [setDraggingMetric, onCommitMetricsDrag]);
+
+  const handleMetricsPointerCancel = useCallback(() => {
+    const hadCommitted = hasCommittedMetricHistoryRef.current;
+    hasCommittedMetricHistoryRef.current = false;
+    setDraggingMetric(null);
+    onCancelMetricsDrag?.(hadCommitted);
+  }, [setDraggingMetric, onCancelMetricsDrag]);
 
   return {
     handleMetricsPointerDown,
     handleMetricsPointerMove,
     handleMetricsPointerUp,
+    handleMetricsPointerCancel,
   };
 }

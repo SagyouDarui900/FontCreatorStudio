@@ -13,7 +13,11 @@ import {
 } from '../types';
 import { useUndoRedo } from '../hooks/useUndoRedo';
 import { useGlyphActions } from '../hooks/useGlyphActions';
-import { estimateProjectStorageBytes, LOCAL_STORAGE_SAFE_JSON_BYTES } from '../hooks/useProjectStorage';
+import {
+  estimateProjectStorageBytes,
+  LOCAL_STORAGE_SAFE_JSON_BYTES,
+  withProjectDirtyHint,
+} from '../hooks/useProjectStorage';
 import {
   COMPONENT_SOURCE_UPDATED_EVENT,
   ComponentSourceUpdatedDetail,
@@ -424,24 +428,24 @@ export function ProjectProvider({
   }, [selectedUnicode, handleSelectGlyph]);
 
   const handleSelectPrevUncompletedGlyph = useCallback(() => {
-    const prev = getPrevUncompletedGlyphNav(selectedUnicode, project.glyphs || {});
+    const prev = getPrevUncompletedGlyphNav(selectedUnicode, projectRef.current.glyphs || {});
     if (prev) {
       handleSelectGlyph(prev.unicode, prev.char);
       showToast(`前の未作成文字「${prev.char}」へジャンプしました`, 'info');
     } else {
       showToast('前の未作成グリフはありません（すべて作図完了しています）', 'success');
     }
-  }, [selectedUnicode, project.glyphs, handleSelectGlyph, showToast]);
+  }, [selectedUnicode, projectRef, handleSelectGlyph, showToast]);
 
   const handleSelectNextUncompletedGlyph = useCallback(() => {
-    const next = getNextUncompletedGlyphNav(selectedUnicode, project.glyphs || {});
+    const next = getNextUncompletedGlyphNav(selectedUnicode, projectRef.current.glyphs || {});
     if (next) {
       handleSelectGlyph(next.unicode, next.char);
       showToast(`次の未作成文字「${next.char}」へジャンプしました`, 'info');
     } else {
       showToast('次の未作成グリフはありません（すべて作図完了！）', 'success');
     }
-  }, [selectedUnicode, project.glyphs, handleSelectGlyph, showToast]);
+  }, [selectedUnicode, projectRef, handleSelectGlyph, showToast]);
 
   const isGlyphLocked = effectiveActiveIvsKey
     ? Boolean(activeIvsVariant?.glyph?.locked)
@@ -450,24 +454,26 @@ export function ProjectProvider({
   const handleToggleLockGlyph = useCallback(() => {
     const nextLocked = !isGlyphLocked;
     if (effectiveActiveIvsKey) {
-      setProject((prev) => {
-        const variant = prev.ivsVariants?.[effectiveActiveIvsKey];
-        if (!variant) return prev;
-        return {
-          ...prev,
-          ivsVariants: {
-            ...prev.ivsVariants,
-            [effectiveActiveIvsKey]: {
-              ...variant,
-              glyph: {
-                ...variant.glyph,
-                locked: nextLocked,
+      withProjectDirtyHint({ ivsKeys: [effectiveActiveIvsKey] }, () => {
+        setProject((prev) => {
+          const variant = prev.ivsVariants?.[effectiveActiveIvsKey];
+          if (!variant) return prev;
+          return {
+            ...prev,
+            ivsVariants: {
+              ...prev.ivsVariants,
+              [effectiveActiveIvsKey]: {
+                ...variant,
+                glyph: {
+                  ...variant.glyph,
+                  locked: nextLocked,
+                },
+                updatedAt: Date.now(),
               },
-              updatedAt: Date.now(),
             },
-          },
-          updatedAt: Date.now(),
-        };
+            updatedAt: Date.now(),
+          };
+        });
       });
       showToast(
         nextLocked
@@ -478,26 +484,28 @@ export function ProjectProvider({
       return;
     }
 
-    setProject((prev) => {
-      const existing = prev.glyphs[selectedUnicode] || {
-        unicode: selectedUnicode,
-        char: selectedChar,
-        name: `uni${selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
-        advanceWidth: prev.metadata?.unitsPerEm || 1000,
-        lsb: 50,
-        contours: [],
-      };
-      return {
-        ...prev,
-        glyphs: {
-          ...prev.glyphs,
-          [selectedUnicode]: {
-            ...existing,
-            locked: nextLocked,
+    withProjectDirtyHint({ unicodes: [selectedUnicode] }, () => {
+      setProject((prev) => {
+        const existing = prev.glyphs[selectedUnicode] || {
+          unicode: selectedUnicode,
+          char: selectedChar,
+          name: `uni${selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
+          advanceWidth: prev.metadata?.unitsPerEm || 1000,
+          lsb: 50,
+          contours: [],
+        };
+        return {
+          ...prev,
+          glyphs: {
+            ...prev.glyphs,
+            [selectedUnicode]: {
+              ...existing,
+              locked: nextLocked,
+            },
           },
-        },
-        updatedAt: Date.now(),
-      };
+          updatedAt: Date.now(),
+        };
+      });
     });
     showToast(
       nextLocked
@@ -505,7 +513,7 @@ export function ProjectProvider({
         : `文字「${selectedChar}」の編集ロックを解除しました`,
       nextLocked ? 'warning' : 'info'
     );
-  }, [effectiveActiveIvsKey, isGlyphLocked, project.metadata?.unitsPerEm, selectedUnicode, selectedChar, setProject, showToast]);
+  }, [effectiveActiveIvsKey, isGlyphLocked, selectedUnicode, selectedChar, setProject, showToast]);
 
   const checkIsLockedAndNotify = useCallback((): boolean => {
     const locked = effectiveActiveIvsKey
@@ -578,28 +586,30 @@ export function ProjectProvider({
         if (latest[field] !== value || nextRefs !== latest.componentRefs) {
           currentGlyphRef.current = applyGlyphPatch(latest, nextRefs);
         }
-        setProject((prev) => {
-          const existingVariant = prev.ivsVariants?.[effectiveActiveIvsKey];
-          if (!existingVariant) return prev;
-          const variantNextRefs = resolveNextRefs(existingVariant.glyph);
-          if (
-            existingVariant.glyph[field] === value &&
-            variantNextRefs === existingVariant.glyph.componentRefs
-          ) {
-            return prev;
-          }
-          return {
-            ...prev,
-            ivsVariants: {
-              ...prev.ivsVariants,
-              [effectiveActiveIvsKey]: {
-                ...existingVariant,
-                glyph: applyGlyphPatch(existingVariant.glyph, variantNextRefs),
-                updatedAt: Date.now(),
+        withProjectDirtyHint({ ivsKeys: [effectiveActiveIvsKey] }, () => {
+          setProject((prev) => {
+            const existingVariant = prev.ivsVariants?.[effectiveActiveIvsKey];
+            if (!existingVariant) return prev;
+            const variantNextRefs = resolveNextRefs(existingVariant.glyph);
+            if (
+              existingVariant.glyph[field] === value &&
+              variantNextRefs === existingVariant.glyph.componentRefs
+            ) {
+              return prev;
+            }
+            return {
+              ...prev,
+              ivsVariants: {
+                ...prev.ivsVariants,
+                [effectiveActiveIvsKey]: {
+                  ...existingVariant,
+                  glyph: applyGlyphPatch(existingVariant.glyph, variantNextRefs),
+                  updatedAt: Date.now(),
+                },
               },
-            },
-            updatedAt: Date.now(),
-          };
+              updatedAt: Date.now(),
+            };
+          });
         });
         return;
       }
@@ -612,26 +622,28 @@ export function ProjectProvider({
       if (latest[field] !== value || nextRefs !== latest.componentRefs) {
         currentGlyphRef.current = applyGlyphPatch(latest, nextRefs);
       }
-      setProject((prev) => {
-        const existing = prev.glyphs[selectedUnicode] || {
-          unicode: selectedUnicode,
-          char: selectedChar,
-          name: `uni${selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
-          advanceWidth: prev.metadata?.unitsPerEm || 1000,
-          lsb: 50,
-          contours: [],
-          modified: false,
-        };
-        const glyphNextRefs = resolveNextRefs(existing);
-        if (existing[field] === value && glyphNextRefs === existing.componentRefs) return prev;
-        return {
-          ...prev,
-          glyphs: {
-            ...prev.glyphs,
-            [selectedUnicode]: applyGlyphPatch(existing, glyphNextRefs),
-          },
-          updatedAt: Date.now(),
-        };
+      withProjectDirtyHint({ unicodes: [selectedUnicode] }, () => {
+        setProject((prev) => {
+          const existing = prev.glyphs[selectedUnicode] || {
+            unicode: selectedUnicode,
+            char: selectedChar,
+            name: `uni${selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
+            advanceWidth: prev.metadata?.unitsPerEm || 1000,
+            lsb: 50,
+            contours: [],
+            modified: false,
+          };
+          const glyphNextRefs = resolveNextRefs(existing);
+          if (existing[field] === value && glyphNextRefs === existing.componentRefs) return prev;
+          return {
+            ...prev,
+            glyphs: {
+              ...prev.glyphs,
+              [selectedUnicode]: applyGlyphPatch(existing, glyphNextRefs),
+            },
+            updatedAt: Date.now(),
+          };
+        });
       });
 
       if (field === 'contours' && !options?.preserveComponentRefs) {
@@ -683,21 +695,23 @@ export function ProjectProvider({
             ? currentGlyphRef.current
             : currentVariant.glyph;
         currentGlyphRef.current = patchFn(latest);
-        setProject((prev) => {
-          const existingVariant = prev.ivsVariants?.[effectiveActiveIvsKey];
-          if (!existingVariant) return prev;
-          return {
-            ...prev,
-            ivsVariants: {
-              ...prev.ivsVariants,
-              [effectiveActiveIvsKey]: {
-                ...existingVariant,
-                glyph: patchFn(existingVariant.glyph),
-                updatedAt: Date.now(),
+        withProjectDirtyHint({ ivsKeys: [effectiveActiveIvsKey] }, () => {
+          setProject((prev) => {
+            const existingVariant = prev.ivsVariants?.[effectiveActiveIvsKey];
+            if (!existingVariant) return prev;
+            return {
+              ...prev,
+              ivsVariants: {
+                ...prev.ivsVariants,
+                [effectiveActiveIvsKey]: {
+                  ...existingVariant,
+                  glyph: patchFn(existingVariant.glyph),
+                  updatedAt: Date.now(),
+                },
               },
-            },
-            updatedAt: Date.now(),
-          };
+              updatedAt: Date.now(),
+            };
+          });
         });
         return;
       }
@@ -707,24 +721,26 @@ export function ProjectProvider({
           ? currentGlyphRef.current
           : projectRef.current.glyphs[selectedUnicode] || currentGlyphRef.current;
       currentGlyphRef.current = patchFn(latest);
-      setProject((prev) => {
-        const existing = prev.glyphs[selectedUnicode] || {
-          unicode: selectedUnicode,
-          char: selectedChar,
-          name: `uni${selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
-          advanceWidth: prev.metadata?.unitsPerEm || 1000,
-          lsb: 50,
-          contours: [],
-          modified: false,
-        };
-        return {
-          ...prev,
-          glyphs: {
-            ...prev.glyphs,
-            [selectedUnicode]: patchFn(existing),
-          },
-          updatedAt: Date.now(),
-        };
+      withProjectDirtyHint({ unicodes: [selectedUnicode] }, () => {
+        setProject((prev) => {
+          const existing = prev.glyphs[selectedUnicode] || {
+            unicode: selectedUnicode,
+            char: selectedChar,
+            name: `uni${selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
+            advanceWidth: prev.metadata?.unitsPerEm || 1000,
+            lsb: 50,
+            contours: [],
+            modified: false,
+          };
+          return {
+            ...prev,
+            glyphs: {
+              ...prev.glyphs,
+              [selectedUnicode]: patchFn(existing),
+            },
+            updatedAt: Date.now(),
+          };
+        });
       });
     },
     [checkIsLockedAndNotify, commitHistory, effectiveActiveIvsKey, projectRef, selectedUnicode, selectedChar, setProject]
@@ -850,29 +866,31 @@ export function ProjectProvider({
         ) {
           currentGlyphRef.current = applyPatch(latest, nextRefs);
         }
-        setProject((prev) => {
-          const existingVariant = prev.ivsVariants?.[effectiveActiveIvsKey];
-          if (!existingVariant) return prev;
-          const variantNextRefs = resolveNextRefs(existingVariant.glyph);
-          if (
-            existingVariant.glyph.contours === newContours &&
-            existingVariant.glyph.lsb === newLsb &&
-            variantNextRefs === existingVariant.glyph.componentRefs
-          ) {
-            return prev;
-          }
-          return {
-            ...prev,
-            ivsVariants: {
-              ...prev.ivsVariants,
-              [effectiveActiveIvsKey]: {
-                ...existingVariant,
-                glyph: applyPatch(existingVariant.glyph, variantNextRefs),
-                updatedAt: Date.now(),
+        withProjectDirtyHint({ ivsKeys: [effectiveActiveIvsKey] }, () => {
+          setProject((prev) => {
+            const existingVariant = prev.ivsVariants?.[effectiveActiveIvsKey];
+            if (!existingVariant) return prev;
+            const variantNextRefs = resolveNextRefs(existingVariant.glyph);
+            if (
+              existingVariant.glyph.contours === newContours &&
+              existingVariant.glyph.lsb === newLsb &&
+              variantNextRefs === existingVariant.glyph.componentRefs
+            ) {
+              return prev;
+            }
+            return {
+              ...prev,
+              ivsVariants: {
+                ...prev.ivsVariants,
+                [effectiveActiveIvsKey]: {
+                  ...existingVariant,
+                  glyph: applyPatch(existingVariant.glyph, variantNextRefs),
+                  updatedAt: Date.now(),
+                },
               },
-            },
-            updatedAt: Date.now(),
-          };
+              updatedAt: Date.now(),
+            };
+          });
         });
         return;
       }
@@ -889,32 +907,34 @@ export function ProjectProvider({
       ) {
         currentGlyphRef.current = applyPatch(latest, nextRefs);
       }
-      setProject((prev) => {
-        const existing = prev.glyphs[selectedUnicode] || {
-          unicode: selectedUnicode,
-          char: selectedChar,
-          name: `uni${selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
-          advanceWidth: prev.metadata?.unitsPerEm || 1000,
-          lsb: 50,
-          contours: [],
-          modified: false,
-        };
-        const glyphNextRefs = resolveNextRefs(existing);
-        if (
-          existing.contours === newContours &&
-          existing.lsb === newLsb &&
-          glyphNextRefs === existing.componentRefs
-        ) {
-          return prev;
-        }
-        return {
-          ...prev,
-          glyphs: {
-            ...prev.glyphs,
-            [selectedUnicode]: applyPatch(existing, glyphNextRefs),
-          },
-          updatedAt: Date.now(),
-        };
+      withProjectDirtyHint({ unicodes: [selectedUnicode] }, () => {
+        setProject((prev) => {
+          const existing = prev.glyphs[selectedUnicode] || {
+            unicode: selectedUnicode,
+            char: selectedChar,
+            name: `uni${selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
+            advanceWidth: prev.metadata?.unitsPerEm || 1000,
+            lsb: 50,
+            contours: [],
+            modified: false,
+          };
+          const glyphNextRefs = resolveNextRefs(existing);
+          if (
+            existing.contours === newContours &&
+            existing.lsb === newLsb &&
+            glyphNextRefs === existing.componentRefs
+          ) {
+            return prev;
+          }
+          return {
+            ...prev,
+            glyphs: {
+              ...prev.glyphs,
+              [selectedUnicode]: applyPatch(existing, glyphNextRefs),
+            },
+            updatedAt: Date.now(),
+          };
+        });
       });
 
       if (!options?.preserveComponentRefs) {
@@ -1015,6 +1035,7 @@ export function ProjectProvider({
 
   const glyphActions = useGlyphActions({
     project,
+    projectRef,
     setProject,
     selectedUnicode,
     selectedChar,

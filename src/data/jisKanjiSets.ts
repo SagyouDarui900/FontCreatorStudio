@@ -292,33 +292,29 @@ function summarizeStandardSet(
   };
 }
 
+let lastJisProgressCache: {
+  completedChars: Set<string>;
+  summary: FontProgressSummary;
+} | null = null;
+
+function areCharSetsEqual(a: Set<string>, b: Set<string>): boolean {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const ch of a) {
+    if (!b.has(ch)) return false;
+  }
+  return true;
+}
+
 /**
- * プロジェクトの全グリフデータから各規格の達成状況を高速集計
+ * 完成済み文字集合 (Set<string>) から各規格の達成状況を集計（前回値と集合が同じなら即座にキャッシュ返却）
  */
-export function calculateJisProgress(
-  glyphs: Record<number, GlyphData> = {}
+export function calculateJisProgressFromChars(
+  completedCharSet: Set<string>
 ): FontProgressSummary {
-  const glyphMap = glyphs || {};
-
-  // 描画済み文字（輪郭が1つ以上ある、またはピクセルデータがある）のSetを作成
-  // 判定は作成グリッド・文字一覧タブと同じ定義 (src/utils/glyphCompletion.ts)。
-  const completedCharSet = new Set<string>();
-
-  Object.values(glyphMap).forEach((g) => {
-    if (!g) return;
-    if (isGlyphCompleted(g)) {
-      if (g.char) {
-        completedCharSet.add(g.char);
-      }
-      if (typeof g.unicode === "number" && g.unicode > 0) {
-        try {
-          completedCharSet.add(String.fromCodePoint(g.unicode));
-        } catch {
-          // ignore
-        }
-      }
-    }
-  });
+  if (lastJisProgressCache && areCharSetsEqual(completedCharSet, lastJisProgressCache.completedChars)) {
+    return lastJisProgressCache.summary;
+  }
 
   const jouyouItem = summarizeStandardSet(
     "jouyou",
@@ -367,7 +363,7 @@ export function calculateJisProgress(
   const totalStandardPercent =
     totalStandardChars > 0 ? Math.round((totalCompletedStandardChars / totalStandardChars) * 100) : 0;
 
-  return {
+  const summary: FontProgressSummary = {
     jouyou: jouyouItem,
     jis1: jis1Item,
     jis2: jis2Item,
@@ -377,6 +373,46 @@ export function calculateJisProgress(
     totalCompletedStandardChars,
     totalStandardPercent,
   };
+
+  lastJisProgressCache = {
+    completedChars: new Set(completedCharSet),
+    summary,
+  };
+
+  return summary;
+}
+
+/**
+ * プロジェクトの全グリフデータから各規格の達成状況を高速集計
+ */
+export function calculateJisProgress(
+  glyphs: Record<number, GlyphData> = {}
+): FontProgressSummary {
+  const glyphMap = glyphs || {};
+
+  // 描画済み文字（輪郭が1つ以上ある、またはピクセルデータがある）のSetを作成
+  // 判定は作成グリッド・文字一覧タブと同じ定義 (src/utils/glyphCompletion.ts)。
+  const completedCharSet = new Set<string>();
+
+  for (const key in glyphMap) {
+    if (!Object.prototype.hasOwnProperty.call(glyphMap, key)) continue;
+    const g = glyphMap[key as unknown as number];
+    if (!g) continue;
+    if (isGlyphCompleted(g)) {
+      if (g.char) {
+        completedCharSet.add(g.char);
+      }
+      if (typeof g.unicode === "number" && g.unicode > 0) {
+        try {
+          completedCharSet.add(String.fromCodePoint(g.unicode));
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
+  return calculateJisProgressFromChars(completedCharSet);
 }
 
 export interface JisKuTenInfo {

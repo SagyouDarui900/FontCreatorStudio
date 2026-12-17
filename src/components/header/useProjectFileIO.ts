@@ -779,9 +779,31 @@ export function useProjectFileIO({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const { inspectTtcBuffer, isTtcBuffer } = await import('../../utils/font/ttcWriter');
-      const rawBuf = await file.arrayBuffer();
-      if (isTtcBuffer(rawBuf) || /\.ttc$/i.test(file.name)) {
+      const hasTtcExtension = /\.ttc$/i.test(file.name);
+      let isTtc = hasTtcExtension;
+      let rawBuf: ArrayBuffer | null = null;
+
+      if (typeof file.arrayBuffer === 'function') {
+        const { isTtcBuffer } = await import('../../utils/font/ttcWriter');
+        const headerSlice =
+          !hasTtcExtension && typeof file.slice === 'function' ? file.slice(0, 12) : null;
+        if (headerSlice && typeof headerSlice.arrayBuffer === 'function') {
+          const headerBuf = await headerSlice.arrayBuffer();
+          isTtc = isTtcBuffer(headerBuf);
+        } else {
+          rawBuf = await file.arrayBuffer();
+          isTtc = hasTtcExtension || isTtcBuffer(rawBuf);
+        }
+      }
+
+      if (isTtc) {
+        if (!rawBuf && typeof file.arrayBuffer === 'function') {
+          rawBuf = await file.arrayBuffer();
+        }
+        if (!rawBuf) {
+          throw new Error('TTCファイルを読み込めませんでした。');
+        }
+        const { inspectTtcBuffer } = await import('../../utils/font/ttcWriter');
         const info = inspectTtcBuffer(rawBuf);
         if (info.faceCount > 1) {
           setPendingTtcData({

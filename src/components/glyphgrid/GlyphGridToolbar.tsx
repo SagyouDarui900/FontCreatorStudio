@@ -559,7 +559,7 @@ export const GlyphGridToolbar: React.FC<GlyphGridToolbarProps> = React.memo(({
             }`}
             title="作成済みのみ表示"
           >
-            <CheckCircle2 className={`w-3 h-3 shrink-0 ${themeClasses.accentText}`} />
+            <CheckCircle2 className={`w-3 h-3 shrink-0 ${statusFilter === 'completed' ? 'text-current' : themeClasses.accentText}`} />
             <span className="truncate">済 ({categoryStats.completed})</span>
           </button>
           <button
@@ -575,7 +575,7 @@ export const GlyphGridToolbar: React.FC<GlyphGridToolbarProps> = React.memo(({
             }`}
             title="未作成のみ表示"
           >
-            <CircleDashed className={`w-3 h-3 shrink-0 ${themeClasses.textMuted}`} />
+            <CircleDashed className={`w-3 h-3 shrink-0 ${statusFilter === 'pending' ? 'text-current' : themeClasses.textMuted}`} />
             <span className="truncate">未 ({categoryStats.total - categoryStats.completed})</span>
           </button>
         </div>

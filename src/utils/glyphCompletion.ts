@@ -117,3 +117,110 @@ export function computeLsbFromContours(
   return Math.round(bbox.minX);
 }
 
+export interface ImmutableCompletedGlyphStats {
+  completedUnicodes: Set<number>;
+  completedChars: Set<string>;
+  completedCount: number;
+}
+
+const immutableGlyphCompletionCache = new WeakMap<
+  Record<number, GlyphData>,
+  ImmutableCompletedGlyphStats
+>();
+let lastCompletedStats: ImmutableCompletedGlyphStats = {
+  completedUnicodes: new Set<number>(),
+  completedChars: new Set<string>(),
+  completedCount: 0,
+};
+
+function setsHaveSameNumbers(a: Set<number>, b: Set<number>): boolean {
+  if (a.size !== b.size) return false;
+  for (const val of a) {
+    if (!b.has(val)) return false;
+  }
+  return true;
+}
+
+function setsHaveSameStrings(a: Set<string>, b: Set<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const val of a) {
+    if (!b.has(val)) return false;
+  }
+  return true;
+}
+
+/**
+ * Compute and WeakMap-cache completed unicode/char sets for an immutable
+ * React `project.glyphs` map so GlyphCanvas, GlyphGrid, and ProgressSummaryPill
+ * share one pass per edit and preserve Set identity when completed glyphs
+ * stay unchanged.
+ */
+export function getImmutableCompletedGlyphStats(
+  glyphs: Record<number, GlyphData> | undefined | null
+): ImmutableCompletedGlyphStats {
+  if (!glyphs) {
+    return {
+      completedUnicodes: new Set<number>(),
+      completedChars: new Set<string>(),
+      completedCount: 0,
+    };
+  }
+
+  const cached = immutableGlyphCompletionCache.get(glyphs);
+  if (cached) {
+    return cached;
+  }
+
+  const nextUnicodes = new Set<number>();
+  const nextChars = new Set<string>();
+  for (const codeStr in glyphs) {
+    if (!Object.prototype.hasOwnProperty.call(glyphs, codeStr)) continue;
+    const g = glyphs[codeStr as unknown as number] as GlyphData | undefined;
+    if (!isGlyphCompleted(g)) continue;
+
+    const code = Number(codeStr);
+    if (Number.isFinite(code)) {
+      nextUnicodes.add(code);
+    }
+    if (g?.char) {
+      nextChars.add(g.char);
+    }
+    const unicode = g?.unicode;
+    if (typeof unicode === 'number' && unicode > 0) {
+      try {
+        nextChars.add(String.fromCodePoint(unicode));
+      } catch {
+        // ignore invalid code point
+      }
+    }
+  }
+
+  const completedUnicodes = setsHaveSameNumbers(nextUnicodes, lastCompletedStats.completedUnicodes)
+    ? lastCompletedStats.completedUnicodes
+    : nextUnicodes;
+  const completedChars = setsHaveSameStrings(nextChars, lastCompletedStats.completedChars)
+    ? lastCompletedStats.completedChars
+    : nextChars;
+
+  const stats: ImmutableCompletedGlyphStats =
+    completedUnicodes === lastCompletedStats.completedUnicodes &&
+    completedChars === lastCompletedStats.completedChars
+      ? lastCompletedStats
+      : {
+          completedUnicodes,
+          completedChars,
+          completedCount: completedUnicodes.size,
+        };
+
+  lastCompletedStats = stats;
+  immutableGlyphCompletionCache.set(glyphs, stats);
+  return stats;
+}
+
+export function getImmutableCompletedUnicodeSet(
+  glyphs: Record<number, GlyphData> | undefined | null
+): Set<number> {
+  return getImmutableCompletedGlyphStats(glyphs).completedUnicodes;
+}
+
+
