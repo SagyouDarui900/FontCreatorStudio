@@ -196,7 +196,7 @@ describe('ToolsMenuDropdown UI unification (H-1 / H-2 / H-3 / L-01)', () => {
     for (const desc of [
       '手書きノートや画像からの輪郭抽出',
       '低解像度向けの自動ヒンティング',
-      'ベクター画像（SVG）のパス取り込み',
+      'SVGパス取り込み・画像のベクター変換',
     ]) {
       const descEl = Array.from(document.body.querySelectorAll('div')).find(
         (el) => el.textContent === desc

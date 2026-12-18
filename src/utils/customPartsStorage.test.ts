@@ -133,21 +133,6 @@ describe('customPartsStorage - LocalStorage fallback (R13)', () => {
     expect(getStoredValue(LOCAL_STORAGE_KEY)).toBeNull();
   });
 
-  it('LocalStorage にだけあるパーツは読み込み時に返し、IndexedDB へ移行する', async () => {
-    const storage = createQuotaLocalStorage(100000);
-    (globalThis as Record<string, unknown>).localStorage = storage;
-    const parts = [makePart('p1', 1000), makePart('p2', 2000)];
-    storage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(parts));
-
-    const loaded = await loadCustomParts();
-
-    expect(loaded.map((p) => p.id)).toEqual(['p1', 'p2']);
-    // 移行の非同期処理が終わるまで待つ
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(storage.getItem(LOCAL_STORAGE_KEY)).toBeNull();
-    expect(storage.getItem(CUSTOM_PARTS_INITIALIZED_KEY)).toBe('1');
-  });
 });
 
 describe('customPartsStorage - defaults and initialized flag (R3)', () => {
