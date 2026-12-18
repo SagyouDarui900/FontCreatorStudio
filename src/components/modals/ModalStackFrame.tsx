@@ -37,6 +37,11 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
   });
 }
 
+export interface UseDialogFocusTrapOptions {
+  /** Fallback element to focus when `previousFocusRef` is unavailable or `document.body`. */
+  fallbackReturnFocusRef?: React.RefObject<HTMLElement | null>;
+}
+
 /**
  * Shared dialog focus trap + focus restoration + fallback Escape handler.
  * Works both for stacked modals in AppModalsHost and standalone portal dialogs.
@@ -44,14 +49,35 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
 export function useDialogFocusTrap(
   containerRef: React.RefObject<HTMLElement | null>,
   isActive: boolean,
-  onEscapeFallback?: () => void
+  onEscapeFallback?: () => void,
+  options?: UseDialogFocusTrapOptions
 ): void {
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const escapeCallbackRef = useRef(onEscapeFallback);
   escapeCallbackRef.current = onEscapeFallback;
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+  const restoreOnDeactivateRef = useRef(false);
+
+  const restoreFocus = () => {
+    const prev = previousFocusRef.current;
+    previousFocusRef.current = null;
+    const candidate =
+      prev && prev !== document.body && prev.isConnected && typeof prev.focus === 'function'
+        ? prev
+        : optionsRef.current?.fallbackReturnFocusRef?.current ?? null;
+    if (candidate && candidate.isConnected && typeof candidate.focus === 'function') {
+      try {
+        candidate.focus({ preventScroll: true });
+      } catch {
+        candidate.focus();
+      }
+    }
+  };
 
   useEffect(() => {
     if (!isActive || typeof document === 'undefined') return;
+    restoreOnDeactivateRef.current = false;
 
     const previouslyFocused =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -114,9 +140,12 @@ export function useDialogFocusTrap(
     };
 
     const handleEscapeBubble = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.repeat) {
+        return;
+      }
       if (!escapeCallbackRef.current) return;
       e.preventDefault();
+      restoreOnDeactivateRef.current = true;
       escapeCallbackRef.current();
     };
 
@@ -131,21 +160,17 @@ export function useDialogFocusTrap(
       }
       window.removeEventListener('keydown', handleTabKeyDown, true);
       window.removeEventListener('keydown', handleEscapeBubble);
+      if (restoreOnDeactivateRef.current) {
+        restoreOnDeactivateRef.current = false;
+        restoreFocus();
+      }
     };
   }, [containerRef, isActive]);
 
   // Restore focus when the modal unmounts / closes completely
   useEffect(() => {
     return () => {
-      const prev = previousFocusRef.current;
-      previousFocusRef.current = null;
-      if (prev && prev.isConnected && typeof prev.focus === 'function') {
-        try {
-          prev.focus({ preventScroll: true });
-        } catch {
-          prev.focus();
-        }
-      }
+      restoreFocus();
     };
   }, []);
 }

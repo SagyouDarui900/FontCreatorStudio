@@ -55,8 +55,8 @@ export default defineConfig(({ command, mode }) => {
           name: 'Font Creator Studio',
           short_name: 'FontCreator',
           description: 'ブラウザ上で手書き・デザインフォントの作成、パス輪郭の単純化、クラスカーニング、見本帳PDF・HTML出力、OTF/TTF/WOFF2出力ができる和文フォント開発スタジオ。',
-          theme_color: '#0f172a',
-          background_color: '#0f172a',
+          theme_color: '#f7faf8',
+          background_color: '#f7faf8',
           display: 'standalone',
           start_url: './',
           scope: './',
@@ -83,10 +83,11 @@ export default defineConfig(({ command, mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,ttf,json,wasm}'],
-          maximumFileSizeToCacheInBytes: 10 * 1024 * 1024, // 10 MB limit for precaching main bundles & datasets
+          globIgnores: ['**/assets/aistudio/**'],
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MB limit for precaching main bundles & datasets
           // Google Fonts の CSS は precache に追加しない。2026-11-17 時点の
           // css2 応答は約 1.2 MB で、参照する woff2 は 744 件ある。合計は
-          // maximumFileSizeToCacheInBytes (10 MB) を超え、URL は UA 依存で
+          // maximumFileSizeToCacheInBytes を超え、URL は UA 依存で
           // ビルド時に列挙できない。オンライン時に取得したフォントは下の
           // CacheFirst の runtimeCaching で保持され、次回以降のオフラインで使える。
           // 初回オフラインで下絵フォントが使えない点は OfflineIndicator で表示する。

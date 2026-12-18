@@ -93,6 +93,12 @@ function renderHook(project: FontProject) {
     get currentProj() {
       return currentProj;
     },
+    rerender: (nextProj: FontProject) => {
+      currentProj = nextProj;
+      act(() => {
+        root.render(<Harness />);
+      });
+    },
     setProject,
     onShowToast,
     onProjectReplaced,
@@ -472,6 +478,152 @@ describe('useProjectFileIO backup-and-reset', () => {
     );
     expect(h.api.pendingFontImport).toBeNull();
 
+    h.unmount();
+  });
+
+  it('writes the latest project snapshot after awaiting showSaveFilePicker and serializes concurrent writes', async () => {
+    vi.useFakeTimers();
+    try {
+      const initialProj = { ...makeProject(), name: 'BeforePick', updatedAt: 1000 };
+      const h = renderHook(initialProj);
+
+      let resolvePicker!: (handle: unknown) => void;
+      const pickerPromise = new Promise((resolve) => {
+        resolvePicker = resolve;
+      });
+
+      const writtenPayloads: string[] = [];
+      let inFlightWrites = 0;
+      let maxConcurrentWrites = 0;
+      let resolveFirstWrite!: () => void;
+      let writeCallIndex = 0;
+
+      const mockHandle = {
+        name: 'RaceTest.fontproj.json',
+        queryPermission: vi.fn().mockResolvedValue('granted'),
+        requestPermission: vi.fn().mockResolvedValue('granted'),
+        createWritable: vi.fn().mockImplementation(async () => {
+          inFlightWrites += 1;
+          maxConcurrentWrites = Math.max(maxConcurrentWrites, inFlightWrites);
+          const idx = writeCallIndex++;
+          return {
+            write: vi.fn().mockImplementation(async (data: string) => {
+              writtenPayloads.push(data);
+              if (idx === 1) {
+                await new Promise<void>((res) => {
+                  resolveFirstWrite = res;
+                });
+              }
+            }),
+            close: vi.fn().mockImplementation(async () => {
+              inFlightWrites -= 1;
+            }),
+          };
+        }),
+      };
+
+      vi.stubGlobal('showSaveFilePicker', vi.fn().mockReturnValue(pickerPromise));
+
+      let savePromise!: Promise<boolean>;
+      act(() => {
+        savePromise = h.api.handleSaveToLocalFile(false);
+      });
+
+      // Project updates while file picker is open
+      const updatedDuringPick = { ...initialProj, name: 'AfterPick', updatedAt: 2000 };
+      h.rerender(updatedDuringPick);
+
+      await act(async () => {
+        resolvePicker(mockHandle);
+        await savePromise;
+      });
+
+      expect(writtenPayloads).toHaveLength(1);
+      expect(JSON.parse(writtenPayloads[0]).name).toBe('AfterPick');
+
+      // Enable auto-sync and trigger debounced auto-save alongside a manual save
+      act(() => {
+        h.api.setLocalFileAutoSync(true);
+      });
+      h.rerender({ ...updatedDuringPick, name: 'AutoSyncEdit', updatedAt: 3000 });
+
+      await act(async () => {
+        vi.advanceTimersByTime(1500);
+        await Promise.resolve();
+      });
+      expect(mockHandle.createWritable).toHaveBeenCalledTimes(2);
+      expect(inFlightWrites).toBe(1);
+
+      // Trigger manual save while auto-sync write is still in flight; it must queue behind it
+      h.rerender({ ...updatedDuringPick, name: 'ManualQueuedEdit', updatedAt: 4000 });
+      let queuedSavePromise!: Promise<boolean>;
+      act(() => {
+        queuedSavePromise = h.api.handleSaveToLocalFile(false);
+      });
+      await Promise.resolve();
+      expect(mockHandle.createWritable).toHaveBeenCalledTimes(2);
+
+      // Release first in-flight write so queued manual save proceeds
+      resolveFirstWrite();
+      await act(async () => {
+        await queuedSavePromise;
+      });
+
+      expect(maxConcurrentWrites).toBe(1);
+      expect(mockHandle.createWritable).toHaveBeenCalledTimes(3);
+      expect(JSON.parse(writtenPayloads[2]).name).toBe('ManualQueuedEdit');
+
+      vi.unstubAllGlobals();
+      h.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ignores completion of an in-flight local save after handleUnlinkLocalFile is called', async () => {
+    const project = makeProject();
+    const h = renderHook(project);
+
+    let resolvePicker!: (handle: unknown) => void;
+    const pickerPromise = new Promise((resolve) => {
+      resolvePicker = resolve;
+    });
+
+    const mockHandle = {
+      name: 'UnlinkedMidFlight.fontproj.json',
+      queryPermission: vi.fn().mockResolvedValue('granted'),
+      requestPermission: vi.fn().mockResolvedValue('granted'),
+      createWritable: vi.fn().mockResolvedValue({
+        write: vi.fn().mockResolvedValue(undefined),
+        close: vi.fn().mockResolvedValue(undefined),
+      }),
+    };
+
+    vi.stubGlobal('showSaveFilePicker', vi.fn().mockReturnValue(pickerPromise));
+
+    let savePromise!: Promise<boolean>;
+    act(() => {
+      savePromise = h.api.handleSaveToLocalFile(false);
+    });
+
+    // User unlinks while picker / save is still pending
+    act(() => {
+      h.api.handleUnlinkLocalFile();
+    });
+
+    let saved = true;
+    await act(async () => {
+      resolvePicker(mockHandle);
+      saved = await savePromise;
+    });
+
+    expect(saved).toBe(false);
+    expect(mockHandle.createWritable).not.toHaveBeenCalled();
+    expect(h.api.linkedLocalFileName).toBeNull();
+    expect(h.api.lastLocalSyncedAt).toBeNull();
+    expect(h.onShowToast).not.toHaveBeenCalledWith(expect.stringContaining('直接保存しました'), 'success');
+
+    vi.unstubAllGlobals();
     h.unmount();
   });
 });

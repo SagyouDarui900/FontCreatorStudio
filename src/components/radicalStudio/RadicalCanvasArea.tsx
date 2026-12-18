@@ -22,6 +22,7 @@ import {
   contoursToSvgPath,
   getContoursBoundingBox,
   groupContoursForRendering,
+  scaleContoursBetweenUpm,
 } from '../../utils/path';
 import { resolveBaselineY } from '../../utils/font';
 import { DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
@@ -241,19 +242,24 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
 
   const watermarkRenderGroups = useMemo(() => {
     if (!showWatermark || !watermarkChar) return null;
+    const projectUpm = project.metadata?.unitsPerEm;
     const unicode = watermarkChar.codePointAt(0);
     const bgGlyph = unicode !== undefined ? project.glyphs?.[unicode] : undefined;
     if (bgGlyph && bgGlyph.contours && bgGlyph.contours.length > 0) {
-      return groupContoursForRendering(bgGlyph.contours);
+      return groupContoursForRendering(
+        scaleContoursBetweenUpm(bgGlyph.contours, projectUpm, 1000)
+      );
     }
     if (project.glyphs) {
       const found = Object.values(project.glyphs).find((g) => g?.char === watermarkChar);
       if (found && found.contours && found.contours.length > 0) {
-        return groupContoursForRendering(found.contours);
+        return groupContoursForRendering(
+          scaleContoursBetweenUpm(found.contours, projectUpm, 1000)
+        );
       }
     }
     return null;
-  }, [showWatermark, watermarkChar, project.glyphs]);
+  }, [showWatermark, watermarkChar, project.glyphs, project.metadata?.unitsPerEm]);
 
   const watermarkMetrics = useMemo(() => {
     if (!showWatermark || !watermarkChar) return null;

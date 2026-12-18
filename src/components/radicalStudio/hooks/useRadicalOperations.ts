@@ -6,6 +6,7 @@ import {
   RadicalPlacement,
   GlyphData,
   FontProject,
+  RadicalLinkSource,
 } from '../../../types';
 import {
   generateId,
@@ -18,6 +19,7 @@ import {
   flipSingleContourV,
   slantContours,
   scaleContours,
+  scaleContoursBetweenUpm,
   transformContoursForPlacement,
   getContoursBoundingBox,
   contoursHaveFiniteCoordinates,
@@ -41,6 +43,7 @@ import {
   STUDIO_RADICAL_PRESETS,
   sanitizeCustomParts,
 } from '../types';
+import { convertUpmYToStudioSpace } from '../RadicalCanvasArea';
 import { resolveBaselineY } from '../../../utils/font/constants';
 import { RadicalEntry } from '../../../data/kanjiRadicalDatabase';
 import { makeUniquePartName } from '../../../utils/customParts';
@@ -59,7 +62,7 @@ interface UseRadicalOperationsProps {
   notify: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   activeBrushPathRef: React.RefObject<SVGPathElement | null>;
   setActivePenContour: (contour: PathContour | null) => void;
-  targetChar: string;
+  linkAsComponent?: boolean;
   selectedChar: string;
   selectedUnicode: number;
   insertPlacement: RadicalPlacement;
@@ -72,7 +75,7 @@ interface UseRadicalOperationsProps {
   setIsImportingAll: (val: boolean) => void;
   setShowExtractModal: (val: boolean) => void;
   setLeftSidebarTab: (tab: 'presets' | 'kanji_db' | 'custom') => void;
-  onInsertToCurrentGlyph: (contours: PathContour[]) => void;
+  onInsertToCurrentGlyph: (contours: PathContour[], linkSource?: RadicalLinkSource) => void;
   onBatchInsertToGlyphs?: (contours: PathContour[], targetChars: string[]) => void;
   onClose: () => void;
   project: FontProject;
@@ -91,7 +94,7 @@ export function useRadicalOperations({
   notify,
   activeBrushPathRef,
   setActivePenContour,
-  targetChar,
+  linkAsComponent = false,
   selectedChar,
   selectedUnicode,
   insertPlacement,
@@ -113,6 +116,7 @@ export function useRadicalOperations({
   // extend contours below it.
   const baselineY = resolveBaselineY(project.metadata?.ascender, project.metadata?.unitsPerEm);
   const unitsPerEm = project.metadata?.unitsPerEm;
+  const studioBaselineY = convertUpmYToStudioSpace(baselineY, unitsPerEm);
 
   const svgFileInputRef = useRef<HTMLInputElement>(null);
   const jsonFileInputRef = useRef<HTMLInputElement>(null);
@@ -160,7 +164,7 @@ export function useRadicalOperations({
         ...contour,
         nodes: contour.nodes.map((node) => {
           if (node.id !== selectedNodeId) return node;
-          if (node.type === 'smooth') {
+          if (node.type === 'smooth' || node.type === 'symmetric') {
             return {
               ...node,
               type: 'corner' as const,
@@ -245,16 +249,20 @@ export function useRadicalOperations({
       return;
     }
     const newId = generateId();
-    const clonedContours: PathContour[] = glyph.contours.map((c) => ({
-      ...c,
-      id: generateId(),
-      nodes: c.nodes.map((n) => ({
-        ...n,
+    const clonedContours: PathContour[] = scaleContoursBetweenUpm(
+      glyph.contours.map((c) => ({
+        ...c,
         id: generateId(),
-        handleIn: n.handleIn ? { ...n.handleIn } : null,
-        handleOut: n.handleOut ? { ...n.handleOut } : null,
+        nodes: c.nodes.map((n) => ({
+          ...n,
+          id: generateId(),
+          handleIn: n.handleIn ? { ...n.handleIn } : null,
+          handleOut: n.handleOut ? { ...n.handleOut } : null,
+        })),
       })),
-    }));
+      unitsPerEm,
+      1000
+    );
 
     setParts((prev) => {
       const newPart: CustomPart = {
@@ -281,24 +289,37 @@ export function useRadicalOperations({
       notify('パーツに輪郭データがありません', 'warning');
       return;
     }
-    const cloned: PathContour[] = activePart.contours.map((c) => ({
-      ...c,
-      id: generateId(),
-      nodes: c.nodes.map((n) => ({
-        ...n,
+    const cloned: PathContour[] = scaleContoursBetweenUpm(
+      activePart.contours.map((c) => ({
+        ...c,
         id: generateId(),
-        handleIn: n.handleIn ? { ...n.handleIn } : null,
-        handleOut: n.handleOut ? { ...n.handleOut } : null,
+        nodes: c.nodes.map((n) => ({
+          ...n,
+          id: generateId(),
+          handleIn: n.handleIn ? { ...n.handleIn } : null,
+          handleOut: n.handleOut ? { ...n.handleOut } : null,
+        })),
       })),
-    }));
+      1000,
+      unitsPerEm
+    );
 
     const positioned = transformContoursForPlacement(cloned, insertPlacement, activePart.category, { baselineY, unitsPerEm });
-    if (targetChar && targetChar !== selectedChar && onBatchInsertToGlyphs) {
-      onBatchInsertToGlyphs(positioned, [targetChar]);
-    } else {
-      onInsertToCurrentGlyph(positioned);
-    }
-    notify(`「${activePart.name}」を「${targetChar || selectedChar}」に挿入しました`, 'success');
+    const linkSource: RadicalLinkSource | undefined = linkAsComponent
+      ? {
+          sourceType: 'customPart',
+          sourceId: activePart.id,
+          sourceContours: activePart.contours,
+          name: activePart.name,
+        }
+      : undefined;
+    onInsertToCurrentGlyph(positioned, linkSource);
+    notify(
+      linkSource
+        ? `「${activePart.name}」を「${selectedChar}」にリンク配置しました`
+        : `「${activePart.name}」を「${selectedChar}」に挿入しました`,
+      'success'
+    );
     if (closeAfter) {
       onClose();
     }
@@ -318,16 +339,20 @@ export function useRadicalOperations({
       return;
     }
 
-    const cloned: PathContour[] = activePart.contours.map((c) => ({
-      ...c,
-      id: generateId(),
-      nodes: c.nodes.map((n) => ({
-        ...n,
+    const cloned: PathContour[] = scaleContoursBetweenUpm(
+      activePart.contours.map((c) => ({
+        ...c,
         id: generateId(),
-        handleIn: n.handleIn ? { ...n.handleIn } : null,
-        handleOut: n.handleOut ? { ...n.handleOut } : null,
+        nodes: c.nodes.map((n) => ({
+          ...n,
+          id: generateId(),
+          handleIn: n.handleIn ? { ...n.handleIn } : null,
+          handleOut: n.handleOut ? { ...n.handleOut } : null,
+        })),
       })),
-    }));
+      1000,
+      unitsPerEm
+    );
 
     const positioned = transformContoursForPlacement(cloned, insertPlacement, activePart.category, { baselineY, unitsPerEm });
 
@@ -364,7 +389,11 @@ export function useRadicalOperations({
     );
 
     if (matchesActivePart && activePart) {
-      contoursToUse = JSON.parse(JSON.stringify(activePart.contours));
+      contoursToUse = scaleContoursBetweenUpm(
+        JSON.parse(JSON.stringify(activePart.contours)),
+        1000,
+        unitsPerEm
+      );
     } else {
       try {
         const extracted = await getOrExtractRadicalContours(
@@ -385,7 +414,11 @@ export function useRadicalOperations({
       if (contoursToUse.length === 0) {
         const fallbackRad = KANJI_RADICALS.find((r) => r.name === radical.name || r.char === radical.char);
         if (fallbackRad && fallbackRad.contours && fallbackRad.contours.length > 0) {
-          contoursToUse = JSON.parse(JSON.stringify(fallbackRad.contours));
+          contoursToUse = scaleContoursBetweenUpm(
+            JSON.parse(JSON.stringify(fallbackRad.contours)),
+            1000,
+            unitsPerEm
+          );
         }
       }
     }
@@ -434,16 +467,20 @@ export function useRadicalOperations({
       return;
     }
     const newId = generateId();
-    const clonedContours: PathContour[] = currentGlyph.contours.map((c) => ({
-      ...c,
-      id: generateId(),
-      nodes: c.nodes.map((n) => ({
-        ...n,
+    const clonedContours: PathContour[] = scaleContoursBetweenUpm(
+      currentGlyph.contours.map((c) => ({
+        ...c,
         id: generateId(),
-        handleIn: n.handleIn ? { ...n.handleIn } : null,
-        handleOut: n.handleOut ? { ...n.handleOut } : null,
+        nodes: c.nodes.map((n) => ({
+          ...n,
+          id: generateId(),
+          handleIn: n.handleIn ? { ...n.handleIn } : null,
+          handleOut: n.handleOut ? { ...n.handleOut } : null,
+        })),
       })),
-    }));
+      unitsPerEm,
+      1000
+    );
 
     setParts((prev) => {
       const newPart: CustomPart = {
@@ -473,8 +510,8 @@ export function useRadicalOperations({
         'full',
         selectedFontStyle.fontFamily,
         selectedFontStyle.fontWeight,
-        baselineY,
-        unitsPerEm
+        studioBaselineY,
+        1000
       );
       if (!contours || contours.length === 0) {
         const fallbackRad = KANJI_RADICALS.find((r) => r.name === item.name || r.char === item.char);
@@ -543,7 +580,7 @@ export function useRadicalOperations({
       );
       if (!contours || contours.length === 0) {
         const fallbackRad = KANJI_RADICALS.find((r) => r.name === item.name || r.char === item.char);
-        contours = fallbackRad?.contours || [];
+        contours = fallbackRad?.contours ? scaleContoursBetweenUpm(fallbackRad.contours, 1000, unitsPerEm) : [];
       }
 
       const cloned: PathContour[] = contours.map((c) => ({
@@ -558,12 +595,8 @@ export function useRadicalOperations({
       }));
 
       const positioned = transformContoursForPlacement(cloned, placement, item.category, { baselineY, unitsPerEm });
-      if (targetChar && targetChar !== selectedChar && onBatchInsertToGlyphs) {
-        onBatchInsertToGlyphs(positioned, [targetChar]);
-      } else {
-        onInsertToCurrentGlyph(positioned);
-      }
-      notify(`部首「${item.name} (${selectedFontStyle.label})」を文字「${targetChar || selectedChar}」に挿入しました`, 'success');
+      onInsertToCurrentGlyph(positioned);
+      notify(`部首「${item.name} (${selectedFontStyle.label})」を文字「${selectedChar}」に挿入しました`, 'success');
       if (closeAfter) {
         onClose();
       }
@@ -579,13 +612,30 @@ export function useRadicalOperations({
       notify('挿入する輪郭データがありません', 'warning');
       return;
     }
-    const cloned: PathContour[] = JSON.parse(JSON.stringify(activePart.contours));
+    const cloned: PathContour[] = scaleContoursBetweenUpm(
+      activePart.contours.map((c) => ({
+        ...c,
+        id: generateId(),
+        nodes: c.nodes.map((n) => ({
+          ...n,
+          id: generateId(),
+          handleIn: n.handleIn ? { ...n.handleIn } : null,
+          handleOut: n.handleOut ? { ...n.handleOut } : null,
+        })),
+      })),
+      1000,
+      unitsPerEm
+    );
     const positioned = transformContoursForPlacement(cloned, placement, activePart.category, { baselineY, unitsPerEm });
-    if (targetChar && targetChar !== selectedChar && onBatchInsertToGlyphs) {
-      onBatchInsertToGlyphs(positioned, [targetChar]);
-    } else {
-      onInsertToCurrentGlyph(positioned);
-    }
+    const linkSource: RadicalLinkSource | undefined = linkAsComponent
+      ? {
+          sourceType: 'customPart',
+          sourceId: activePart.id,
+          sourceContours: activePart.contours,
+          name: activePart.name,
+        }
+      : undefined;
+    onInsertToCurrentGlyph(positioned, linkSource);
     const placementNames: Record<RadicalPlacement, string> = {
       auto: '自動判別',
       original: '原寸のまま',
@@ -598,7 +648,12 @@ export function useRadicalOperations({
       kamae: '構 (外枠)',
       center_small: '中央縮小 (60%)',
     };
-    notify(`「${activePart.name}」を【${placementNames[placement] || placement}】として「${targetChar || selectedChar}」に挿入しました`, 'success');
+    notify(
+      linkSource
+        ? `「${activePart.name}」を【${placementNames[placement] || placement}】として「${selectedChar}」にリンク配置しました`
+        : `「${activePart.name}」を【${placementNames[placement] || placement}】として「${selectedChar}」に挿入しました`,
+      'success'
+    );
     if (closeAfter) {
       onClose();
     }
@@ -623,8 +678,8 @@ export function useRadicalOperations({
           'full',
           fontStyle.fontFamily,
           fontStyle.fontWeight,
-          baselineY,
-          unitsPerEm
+          studioBaselineY,
+          1000
         );
         if (contours && contours.length > 0) {
           extractedEntries.push({ def, contours });
@@ -691,8 +746,8 @@ export function useRadicalOperations({
               'full',
               selectedFontStyle.fontFamily,
               selectedFontStyle.fontWeight,
-              baselineY,
-              unitsPerEm
+              studioBaselineY,
+              1000
             );
           } catch {
             // fallback below
@@ -780,7 +835,22 @@ export function useRadicalOperations({
           } else {
             notify(`${sanitized.length}件のパーツをライブラリに読み込みました`, 'success');
           }
-          setParts((prev) => [...sanitized, ...prev]);
+          setParts((prev) => {
+            const existingIds = new Set(prev.map((p) => p.id));
+            const deduped = sanitized.map((part) => {
+              if (!existingIds.has(part.id)) {
+                existingIds.add(part.id);
+                return part;
+              }
+              let nextId = generateId();
+              while (existingIds.has(nextId)) {
+                nextId = generateId();
+              }
+              existingIds.add(nextId);
+              return { ...part, id: nextId };
+            });
+            return [...deduped, ...prev];
+          });
         } else {
           notify('無効なパーツJSONファイルです', 'error');
         }
@@ -794,7 +864,7 @@ export function useRadicalOperations({
   const handleExportPartSvg = () => {
     if (!activePart) return;
     const svgPath = contoursToSvgPath(activePart.contours);
-    const viewBox = getSafeGlyphViewBox(activePart.contours, unitsPerEm);
+    const viewBox = getSafeGlyphViewBox(activePart.contours, 1000);
     const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">\n  <path d="${svgPath}" fill="#000000" fill-rule="evenodd" />\n</svg>`;
     downloadBlob(
       new Blob([svgContent], { type: 'image/svg+xml' }),
@@ -818,7 +888,7 @@ export function useRadicalOperations({
     reader.onload = (event) => {
       try {
         const text = event.target?.result as string;
-        const res = parseSvgStringToContours(text, true, { unitsPerEm });
+        const res = parseSvgStringToContours(text, true, { unitsPerEm: 1000 });
         if (res.contours.length === 0) {
           notify('SVGファイル内に有効なベクターパスが見つかりませんでした', 'warning');
           return;
@@ -906,7 +976,7 @@ export function useRadicalOperations({
 
   const handleFitToPlacement = (place: RadicalPlacement) => {
     if (!activePart) return;
-    const positioned = transformContoursForPlacement(activePart.contours, place, activePart.category, { baselineY, unitsPerEm });
+    const positioned = transformContoursForPlacement(activePart.contours, place, activePart.category, { baselineY: studioBaselineY, unitsPerEm: 1000 });
     commitPartChange(positioned);
     notify(`配置を「${place}」基準に自動フィットしました`, 'info');
   };

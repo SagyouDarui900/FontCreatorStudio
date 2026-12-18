@@ -37,9 +37,12 @@ export const ThemeMenuDropdown: React.FC<ThemeMenuDropdownProps> = ({
 }) => {
   const themeClasses = getThemeClasses(theme);
   const localPanelRef = useRef<HTMLDivElement | null>(null);
+  const triggerButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useExternalModalPresence(isOpen);
-  useDialogFocusTrap(localPanelRef, isOpen, onClose);
+  useDialogFocusTrap(localPanelRef, isOpen, onClose, {
+    fallbackReturnFocusRef: triggerButtonRef,
+  });
 
   const setCombinedPanelRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -81,6 +84,7 @@ export const ThemeMenuDropdown: React.FC<ThemeMenuDropdownProps> = ({
   return (
     <div className="relative shrink-0" ref={menuRef}>
       <button
+        ref={triggerButtonRef}
         type="button"
         onClick={handleTriggerClick}
         aria-expanded={isOpen}
@@ -120,7 +124,10 @@ export const ThemeMenuDropdown: React.FC<ThemeMenuDropdownProps> = ({
               </div>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={() => {
+                  onClose();
+                  triggerButtonRef.current?.focus({ preventScroll: true });
+                }}
                 aria-label="閉じる"
                 className={`min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 p-1.5 sm:p-1 flex items-center justify-center rounded-lg cursor-pointer ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
               >

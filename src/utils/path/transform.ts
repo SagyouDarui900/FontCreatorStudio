@@ -1425,5 +1425,42 @@ export function duplicateMultipleContours(
 }
 
 /**
+ * Resolve a valid positive UPM value, falling back to 1000 when omitted or invalid.
+ */
+export function resolveValidUpm(unitsPerEm?: number): number {
+  return typeof unitsPerEm === 'number' && Number.isFinite(unitsPerEm) && unitsPerEm > 0
+    ? unitsPerEm
+    : 1000;
+}
+
+/**
+ * Scale contours proportionally from one EM coordinate space to another (e.g. 1000 <-> 2048).
+ */
+export function scaleContoursBetweenUpm(
+  contours: PathContour[],
+  fromUpm?: number,
+  toUpm?: number
+): PathContour[] {
+  if (!contours || contours.length === 0) return contours;
+  const from = resolveValidUpm(fromUpm);
+  const to = resolveValidUpm(toUpm);
+  if (from === to) {
+    return contours.map((c) => ({
+      ...c,
+      nodes: c.nodes.map((n) => ({
+        ...n,
+        handleIn: n.handleIn ? { ...n.handleIn } : null,
+        handleOut: n.handleOut ? { ...n.handleOut } : null,
+      })),
+    }));
+  }
+  const factor = to / from;
+  return transformContours(contours, (p) => ({
+    x: p.x * factor,
+    y: p.y * factor,
+  }));
+}
+
+/**
  * 2つの線分 (p1-p2) と (p3-p4) の交点を計算
  */

@@ -12,6 +12,7 @@ interface RadicalExtractContoursModalProps {
   glyphs: GlyphData[];
   onExtractFromGlyph: (glyph: GlyphData) => void;
   contoursToSvgPath: (contours: PathContour[]) => string;
+  unitsPerEm?: number;
 }
 
 export const RadicalExtractContoursModal: React.FC<RadicalExtractContoursModalProps> = ({
@@ -20,6 +21,7 @@ export const RadicalExtractContoursModal: React.FC<RadicalExtractContoursModalPr
   isLight,
   glyphs,
   onExtractFromGlyph,
+  unitsPerEm = 1000,
 }) => {
   const [extractSearch, setExtractSearch] = useState<string>('');
   const themeClasses = getThemeClasses(isLight ? 'light' : 'dark');
@@ -92,6 +94,7 @@ export const RadicalExtractContoursModal: React.FC<RadicalExtractContoursModalPr
                 <div className="w-10 h-10 flex items-center justify-center">
                   <GlyphPreviewSvg
                     contours={glyph.contours}
+                    unitsPerEm={unitsPerEm}
                     fill={isLight ? '#1f2937' : '#ecfdf5'}
                     className="w-full h-full"
                   />

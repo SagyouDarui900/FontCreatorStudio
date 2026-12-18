@@ -3,6 +3,8 @@ import { BookmarkPlus, Plus, Trash2, Sparkles, Layers, Search, Undo2 } from 'luc
 import { CustomPart, PartCategory, PathContour } from '../../types';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
 import { RadicalsDensity } from './types';
+import { useExternalModalPresence } from '../../contexts/ModalContext';
+import { useDialogFocusTrap } from '../modals/ModalStackFrame';
 
 type CustomPartsSortKey = 'name' | 'updated' | 'created';
 
@@ -84,6 +86,9 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = ({
   const [pendingDelete, setPendingDelete] = useState<CustomPart | null>(null);
   const [deletedPart, setDeletedPart] = useState<{ part: CustomPart; index: number } | null>(null);
   const deletedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
+  useExternalModalPresence(Boolean(pendingDelete));
+  useDialogFocusTrap(deleteDialogRef, Boolean(pendingDelete), () => setPendingDelete(null));
 
   useEffect(() => {
     return () => {
@@ -428,7 +433,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = ({
                       sourceId: part.id,
                     });
                   } else {
-                    showNotice(`「${part.name}」には輪郭が未登録です。「割当」を押してください`);
+                    showNotice(`「${part.name}」には輪郭が未登録です。「文字割当」を押してください`);
                   }
                 }}
                 title={hasContours ? `${part.name} をキャンバスに挿入` : `${part.name}（未割当の名前枠）`}
@@ -568,10 +573,15 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = ({
       {/* Delete Confirmation Dialog */}
       {pendingDelete && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
           onClick={() => setPendingDelete(null)}
         >
           <div
+            ref={deleteDialogRef}
+            role="alertdialog"
+            aria-modal="true"
+            aria-label="マイパーツの削除確認"
+            tabIndex={-1}
             className={`w-full max-w-xs rounded-lg border p-3 space-y-2 shadow-xl ${
               isLight ? 'bg-white border-stone-300' : 'bg-[#1a261f] border-[#25362b]'
             }`}

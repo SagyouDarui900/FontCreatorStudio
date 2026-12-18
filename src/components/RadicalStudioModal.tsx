@@ -152,7 +152,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     setEraserRadius,
     isEraserStraightMode,
     setIsEraserStraightMode,
-    targetChar,
+    linkAsComponent,
+    setLinkAsComponent,
     insertPlacement,
     setInsertPlacement,
     showExtractModal,
@@ -340,7 +341,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     notify,
     activeBrushPathRef,
     setActivePenContour,
-    targetChar,
+    linkAsComponent,
     selectedChar,
     selectedUnicode,
     insertPlacement,
@@ -1081,6 +1082,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
             selectedChar={selectedChar}
             selectedUnicode={selectedUnicode}
             notify={notify}
+            linkAsComponent={linkAsComponent}
+            setLinkAsComponent={setLinkAsComponent}
           />
         </div>
 
@@ -1124,6 +1127,14 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
           handleUnionPart={handleUnionPart}
           handleExportPartSvg={handleExportPartSvg}
           onClickImportSvg={() => svgFileInputRef.current?.click()}
+          kanjiDbCategory={kanjiDbCategory}
+          setKanjiDbCategory={setKanjiDbCategory}
+          setActiveCategory={setActiveCategory}
+          onBatchInsertRadicalEntry={handleBatchInsertRadicalEntry}
+          insertPlacement={insertPlacement}
+          setInsertPlacement={setInsertPlacement}
+          linkAsComponent={linkAsComponent}
+          setLinkAsComponent={setLinkAsComponent}
         />
       </div>
 
@@ -1176,6 +1187,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
         glyphs={modifiedGlyphs}
         onExtractFromGlyph={handleExtractFromGlyph}
         contoursToSvgPath={contoursToSvgPath}
+        unitsPerEm={project.metadata?.unitsPerEm}
       />
       <BundledFontsModal
         isOpen={isLicenseModalOpen}

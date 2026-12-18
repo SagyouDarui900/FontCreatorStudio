@@ -610,7 +610,7 @@ export function useRadicalStudioState({
   const [isEraserStraightMode, setIsEraserStraightMode] = useState<boolean>(false);
 
   // Insertion & Extraction
-  const [targetChar, setTargetChar] = useState<string>(selectedChar || '休');
+  const [linkAsComponent, setLinkAsComponent] = useState<boolean>(false);
   const [insertPlacement, setInsertPlacement] = useState<RadicalPlacement>('original');
   const [showExtractModal, setShowExtractModal] = useState<boolean>(false);
   const [extractSearch, setExtractSearch] = useState<string>('');
@@ -931,8 +931,8 @@ export function useRadicalStudioState({
     setEraserRadius,
     isEraserStraightMode,
     setIsEraserStraightMode,
-    targetChar,
-    setTargetChar,
+    linkAsComponent,
+    setLinkAsComponent,
     insertPlacement,
     setInsertPlacement,
     showExtractModal,

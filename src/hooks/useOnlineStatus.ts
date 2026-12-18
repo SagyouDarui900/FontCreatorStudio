@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 
-// Reachability check interval: 60 seconds. navigator.onLine alone reports
+// Reachability check interval: 120 seconds. navigator.onLine alone reports
 // the network interface state, not whether the server is reachable, so a
-// periodic lightweight check is added. The interval is 60 seconds to avoid
+// periodic lightweight check is added. The interval is 120 seconds to avoid
 // frequent requests.
-const REACHABILITY_CHECK_INTERVAL_MS = 60_000;
+const REACHABILITY_CHECK_INTERVAL_MS = 120_000;
 const REACHABILITY_CHECK_TIMEOUT_MS = 5_000;
 // Small same-origin resource that is not precached by the service worker
 // (workbox globPatterns do not include .txt), so the request reaches the
@@ -30,7 +30,7 @@ export function useOnlineStatus() {
       const timeoutId = window.setTimeout(() => controller.abort(), REACHABILITY_CHECK_TIMEOUT_MS);
       try {
         const response = await fetch(REACHABILITY_CHECK_URL, {
-          method: 'GET',
+          method: 'HEAD',
           cache: 'no-store',
           signal: controller.signal,
         });
@@ -48,7 +48,7 @@ export function useOnlineStatus() {
     const handleOffline = () => setIsOnline(false);
     const handleVisibilityChange = () => {
       // Run the reachability check immediately when the tab becomes
-      // visible again, instead of waiting up to 60 seconds for the
+      // visible again, instead of waiting up to 120 seconds for the
       // next interval tick. checkReachability skips while hidden.
       if (!document.hidden) {
         void checkReachability();

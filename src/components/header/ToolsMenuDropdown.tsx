@@ -78,7 +78,9 @@ interface ToolsMenuDropdownProps {
   onOpenThemeMenu: () => void;
   onStartNewProject: () => void;
   isFullscreen?: boolean;
+  isZenMode?: boolean;
   onToggleFullscreen?: () => void;
+  onToggleZenMode?: () => void;
 }
 
 export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
@@ -124,7 +126,9 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
   onOpenThemeMenu,
   onStartNewProject,
   isFullscreen = false,
+  isZenMode = false,
   onToggleFullscreen,
+  onToggleZenMode,
 }) => {
   const { openModal } = useModalContext();
   const { preferences } = useUserPreferences();
@@ -133,9 +137,12 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
   const { isInstalled } = usePWAInstall();
   const themeClasses = getThemeClasses(theme);
   const localPanelRef = useRef<HTMLDivElement | null>(null);
+  const triggerButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useExternalModalPresence(isOpen);
-  useDialogFocusTrap(localPanelRef, isOpen, onClose);
+  useDialogFocusTrap(localPanelRef, isOpen, onClose, {
+    fallbackReturnFocusRef: triggerButtonRef,
+  });
 
   const setCombinedPanelRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -160,6 +167,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
   return (
     <div className="relative shrink-0" ref={menuRef}>
       <button
+        ref={triggerButtonRef}
         type="button"
         onClick={onToggleOpen}
         aria-expanded={isOpen}
@@ -219,7 +227,10 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
               </div>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={() => {
+                  onClose();
+                  triggerButtonRef.current?.focus({ preventScroll: true });
+                }}
                 aria-label="閉じる"
                 className={`min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 p-1.5 rounded-lg flex items-center justify-center cursor-pointer ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
                 title="閉じる"
@@ -401,7 +412,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   <ToolMenuCard
                     icon={<FileCode className="w-4 h-4" />}
                     title="SVGインポート & 画像ベクター化"
-                    description="ベクター画像（SVG）のパス取り込み"
+                    description="SVGパス取り込み・画像のベクター変換"
                     onClick={() => {
                       onOpenSvgModal();
                       onClose();
@@ -801,25 +812,42 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                     />
                   </div>
                 )}
-                {onToggleFullscreen && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onToggleFullscreen();
-                      onClose();
-                    }}
-                    className={`${smallItemClass} sm:col-span-2`}
-                  >
-                    {isFullscreen ? (
-                      <Minimize className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
-                    ) : (
-                      <Maximize className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
-                    )}
-                    <span className="text-xs font-medium truncate" title={isFullscreen ? '全画面表示を解除 (Esc)' : '全画面表示に切り替え'}>
-                      {isFullscreen ? '全画面表示を解除 (Esc)' : '全画面表示に切り替え'}
-                    </span>
-                  </button>
-                )}
+                {(onToggleFullscreen || (isZenMode && onToggleZenMode)) && (() => {
+                  const canExitNativeFullscreen = Boolean(isFullscreen && onToggleFullscreen);
+                  const canExitZenMode = Boolean(!isFullscreen && isZenMode && onToggleZenMode);
+                  const showMinimizeIcon = canExitNativeFullscreen || canExitZenMode;
+                  const label = canExitNativeFullscreen
+                    ? '全画面表示を解除 (Esc)'
+                    : canExitZenMode
+                    ? '全面表示を解除 (F)'
+                    : '全画面表示に切り替え';
+
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (canExitNativeFullscreen) {
+                          onToggleFullscreen?.();
+                        } else if (canExitZenMode) {
+                          onToggleZenMode?.();
+                        } else {
+                          onToggleFullscreen?.();
+                        }
+                        onClose();
+                      }}
+                      className={`${smallItemClass} sm:col-span-2`}
+                    >
+                      {showMinimizeIcon ? (
+                        <Minimize className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
+                      ) : (
+                        <Maximize className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
+                      )}
+                      <span className="text-xs font-medium truncate" title={label}>
+                        {label}
+                      </span>
+                    </button>
+                  );
+                })()}
               </div>
             </div>
 

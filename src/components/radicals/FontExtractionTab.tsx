@@ -27,7 +27,7 @@ interface FontExtractionTabProps {
   extractedContours: PathContour[];
   placement: RadicalPlacement;
   categoryFilter: string;
-  setSelectedFontStyle: (opt: FontStyleOption) => void;
+  setSelectedFontStyle: React.Dispatch<React.SetStateAction<FontStyleOption>>;
   onPerformExtraction: (char: string, region: 'full' | 'hen' | 'tsukuri' | 'kanmuri' | 'ashi') => void;
   onInsertWithPlacement: (contours: PathContour[], name?: string, category?: string) => void;
   onSaveContoursAsPart: (contours: PathContour[], name: string) => void;
@@ -144,8 +144,30 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = ({
             onChange={(e) => {
               const val = e.target.value;
               setExtractFontFamily(val);
-              const matched = RADICAL_FONT_OPTIONS.find((o) => o.fontFamily === val);
-              if (matched) setSelectedFontStyle(matched);
+              const matched =
+                RADICAL_FONT_OPTIONS.find(
+                  (o) => o.fontFamily === val && o.fontWeight === extractWeight
+                ) || RADICAL_FONT_OPTIONS.find((o) => o.fontFamily === val);
+              if (matched) {
+                setSelectedFontStyle({
+                  ...matched,
+                  fontWeight: extractWeight,
+                });
+              } else {
+                const systemLabel =
+                  val === 'serif'
+                    ? 'システム・明朝'
+                    : val === 'sans-serif'
+                    ? 'システム・ゴシック'
+                    : val;
+                setSelectedFontStyle({
+                  id: val === 'serif' ? 'serif' : 'sans',
+                  label: systemLabel,
+                  subLabel: systemLabel,
+                  fontFamily: val,
+                  fontWeight: extractWeight,
+                });
+              }
             }}
             className={`w-full px-2 py-1.5 rounded border text-xs ${
               isLight ? 'bg-white border-stone-300' : 'bg-[#19241e] border-[#25362b]'
@@ -163,13 +185,29 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = ({
           <label className="text-[10px] font-bold text-stone-500 block">太さ (Weight):</label>
           <select
             value={extractWeight}
-            onChange={(e) => setExtractWeight(Number(e.target.value))}
+            onChange={(e) => {
+              const nextWeight = Number(e.target.value);
+              setExtractWeight(nextWeight);
+              const exact = RADICAL_FONT_OPTIONS.find(
+                (o) => o.fontFamily === extractFontFamily && o.fontWeight === nextWeight
+              );
+              if (exact) {
+                setSelectedFontStyle(exact);
+              } else {
+                setSelectedFontStyle((prev) => ({
+                  ...prev,
+                  fontFamily: extractFontFamily,
+                  fontWeight: nextWeight,
+                }));
+              }
+            }}
             className={`w-full px-2 py-1.5 rounded border text-xs ${
               isLight ? 'bg-white border-stone-300' : 'bg-[#19241e] border-[#25362b]'
             }`}
           >
             <option value={300}>細め (Light / 300)</option>
             <option value={500}>標準 (Medium / 500)</option>
+            <option value={600}>やや太め (SemiBold / 600)</option>
             <option value={700}>太め (Bold / 700)</option>
             <option value={900}>極太 (Heavy / 900)</option>
           </select>

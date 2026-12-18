@@ -18,12 +18,13 @@ import { PRESET_SIZES } from './constants';
 
 interface PixelPresetsPanelProps {
   preset: PixelGridPreset;
-  onPresetSelect: (p: PixelGridPreset) => boolean | void;
+  onPresetSelect: (p: PixelGridPreset, options?: { notifyOnApply?: boolean }) => boolean | void;
   gridWidth: number;
   setGridWidth: (w: number) => void;
   gridHeight: number;
   setGridHeight: (h: number) => void;
   onRequestGridSizeChange?: (w: number, h: number) => boolean;
+  sizeResetNonce?: number;
   loadGlyphPixelGrid: (u: number, w: number, h: number) => void;
   currentUnicode: number;
   dotShape: PixelDotShape;
@@ -81,16 +82,18 @@ function CustomSizeInput({
   value,
   onCommit,
   className,
+  resetNonce = 0,
 }: {
   value: number;
   onCommit: (value: number) => void;
   className?: string;
+  resetNonce?: number;
 }) {
   const safeValue = Number.isFinite(value) ? value : 16;
   const [text, setText] = useState(String(safeValue));
   useEffect(() => {
     setText(String(safeValue));
-  }, [safeValue]);
+  }, [safeValue, resetNonce]);
   const commit = () => {
     const parsed = parseInt(text, 10);
     if (Number.isFinite(parsed)) {
@@ -126,6 +129,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = ({
   gridHeight,
   setGridHeight,
   onRequestGridSizeChange,
+  sizeResetNonce = 0,
   currentUnicode,
   dotShape,
   setDotShape,
@@ -251,9 +255,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = ({
                   <button
                     key={p.id}
                     onClick={() => {
-                      if (onPresetSelect(p.id) !== false) {
-                        onShowToast(`解像度を ${p.label} に変更しました`, 'info');
-                      }
+                      onPresetSelect(p.id, { notifyOnApply: true });
                     }}
                     className={`p-2.5 border text-left flex flex-col justify-between min-h-[58px] transition-colors cursor-pointer ${
                       isSelected
@@ -295,6 +297,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = ({
                       <CustomSizeInput
                         value={gridWidth}
                         onCommit={(val) => changeGridSize(val, gridHeight)}
+                        resetNonce={sizeResetNonce}
                         className="flex-1 text-center font-mono font-bold text-xs py-1 rounded-sm /* 入力のみ最大rounded-sm */ border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#18261f]"
                       />
                       <button
@@ -322,6 +325,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = ({
                       <CustomSizeInput
                         value={gridHeight}
                         onCommit={(val) => changeGridSize(gridWidth, val)}
+                        resetNonce={sizeResetNonce}
                         className="flex-1 text-center font-mono font-bold text-xs py-1 rounded-sm /* 入力のみ最大rounded-sm */ border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#18261f]"
                       />
                       <button
@@ -758,12 +762,14 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = ({
           <CustomSizeInput
             value={gridWidth}
             onCommit={(val) => changeGridSize(val, gridHeight)}
+            resetNonce={sizeResetNonce}
             className="w-10 text-center font-mono font-bold text-xs bg-transparent border-b border-emerald-500 focus:outline-hidden"
           />
           <span className="font-bold text-[10px] opacity-70">× H:</span>
           <CustomSizeInput
             value={gridHeight}
             onCommit={(val) => changeGridSize(gridWidth, val)}
+            resetNonce={sizeResetNonce}
             className="w-10 text-center font-mono font-bold text-xs bg-transparent border-b border-emerald-500 focus:outline-hidden"
           />
         </div>

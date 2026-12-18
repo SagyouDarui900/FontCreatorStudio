@@ -5,7 +5,8 @@ import { BatchRadicalModal } from './radicalStudio/BatchRadicalModal';
 import { KANJI_RADICALS } from '../data/kanjiRadicals';
 import { KANGXI_214_RADICALS, KangxiRadicalFullEntry } from '../data/kangxi214Radicals';
 import { PathContour, CustomPart, RadicalPlacement, GlyphData, PartCategory } from '../types';
-import { generateId, transformContoursForPlacement } from '../utils/path';
+import { generateId, transformContoursForPlacement, scaleContoursBetweenUpm } from '../utils/path';
+import { convertUpmYToStudioSpace } from './radicalStudio/RadicalCanvasArea';
 import { dispatchComponentSourceUpdated } from '../utils/componentRefs';
 import {
   extractRadicalFromFont,
@@ -338,7 +339,8 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
     rawContours: PathContour[],
     partName?: string,
     defaultCategory?: string,
-    linkMeta?: { sourceType: 'customPart' | 'glyph'; sourceId: string }
+    linkMeta?: { sourceType: 'customPart' | 'glyph'; sourceId: string },
+    options?: { sourceSpace?: 'studio' | 'project' }
   ) => {
     if (!rawContours || rawContours.length === 0) {
       showNotice('挿入する輪郭データがありません');
@@ -355,7 +357,12 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
       })),
     }));
 
-    const positioned = transformContoursForPlacement(clonedContours, placement, defaultCategory, { baselineY, unitsPerEm });
+    const workingContours =
+      options?.sourceSpace === 'studio'
+        ? scaleContoursBetweenUpm(clonedContours, 1000, unitsPerEm)
+        : clonedContours;
+
+    const positioned = transformContoursForPlacement(workingContours, placement, defaultCategory, { baselineY, unitsPerEm });
     const linkSource =
       linkAsComponent && linkMeta
         ? {
@@ -412,12 +419,16 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
     } catch (e) {
       console.error('Preset extraction error:', e);
     }
-    handleInsertWithPlacement(radical.contours, radical.name, radical.category);
+    handleInsertWithPlacement(
+      scaleContoursBetweenUpm(radical.contours, 1000, unitsPerEm),
+      radical.name,
+      radical.category
+    );
   };
 
   const handleOpenBatchModalForPreset = useCallback(
     async (radical: (typeof KANJI_RADICALS)[0]) => {
-      let contours = radical.contours;
+      let contours = scaleContoursBetweenUpm(radical.contours, 1000, unitsPerEm);
       try {
         const extracted = await getOrExtractRadicalContours(
           radical.char || radical.name,
@@ -473,7 +484,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
         setExtractingKangxiNum(null);
       }
       if (contours.length === 0 && matchedPreset && matchedPreset.contours.length > 0) {
-        contours = matchedPreset.contours;
+        contours = scaleContoursBetweenUpm(matchedPreset.contours, 1000, unitsPerEm);
       }
       if (!contours || contours.length === 0) {
         showNotice(`「${item.char}」の輪郭を取得できませんでした`);
@@ -497,12 +508,12 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
       }
       setBatchModalTarget({
         radicalName: part.name,
-        sourceContours: part.contours,
+        sourceContours: scaleContoursBetweenUpm(part.contours, 1000, unitsPerEm),
         defaultKanjiList: [],
         defaultPlacement: resolveBatchPlacement(part.category),
       });
     },
-    [resolveBatchPlacement, showNotice]
+    [resolveBatchPlacement, showNotice, unitsPerEm]
   );
 
   // Save contours as custom part (applies the save once the name is decided)
@@ -511,6 +522,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
     name: string,
     category?: PartCategory
   ) => {
+    const normalizedContours = scaleContoursBetweenUpm(contoursToSave || [], unitsPerEm, 1000);
     // 保存前に IndexedDB から最新の一覧を読み、読み込み前に表示していた
     // 古い一覧で保存済みデータを上書きしないようにする。
     const stored = await loadCustomParts();
@@ -523,7 +535,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
         idx === existingIndex
           ? {
               ...p,
-              contours: JSON.parse(JSON.stringify(contoursToSave || [])),
+              contours: JSON.parse(JSON.stringify(normalizedContours)),
               category: category ?? p.category ?? 'other',
               updatedAt: Date.now(),
             }
@@ -534,7 +546,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
         id: generateId(),
         name,
         category: category ?? 'other',
-        contours: JSON.parse(JSON.stringify(contoursToSave || [])),
+        contours: JSON.parse(JSON.stringify(normalizedContours)),
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
@@ -632,13 +644,14 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
       if (!existingNames.has(rad.name)) {
         let contours: PathContour[] = rad.contours;
         try {
+          const studioBaselineY = convertUpmYToStudioSpace(baselineY, unitsPerEm);
           const extracted = await getOrExtractRadicalContours(
             rad.char || rad.name,
             'full',
             selectedFontStyle.fontFamily,
             selectedFontStyle.fontWeight,
-            baselineY,
-            unitsPerEm
+            studioBaselineY,
+            1000
           );
           if (extracted && extracted.length > 0) {
             contours = extracted;
@@ -954,14 +967,22 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
                               rad.category
                             );
                           } else if (matched && matched.contours.length > 0) {
-                            handleInsertWithPlacement(matched.contours, rad.name, rad.category);
+                            handleInsertWithPlacement(
+                              scaleContoursBetweenUpm(matched.contours, 1000, unitsPerEm),
+                              rad.name,
+                              rad.category
+                            );
                           } else {
                             showNotice('輪郭が見つかりませんでした');
                           }
                         })
                         .catch((err) => {
                           if (matched && matched.contours.length > 0) {
-                            handleInsertWithPlacement(matched.contours, rad.name, rad.category);
+                            handleInsertWithPlacement(
+                              scaleContoursBetweenUpm(matched.contours, 1000, unitsPerEm),
+                              rad.name,
+                              rad.category
+                            );
                             return;
                           }
                           console.error('Suggested radical extraction failed:', err);
@@ -1040,7 +1061,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
                 type="button"
                 onClick={() => handleSelectFontStyle(opt)}
                 className={`min-w-0 py-1 px-1 rounded border text-center transition-colors flex items-center justify-center overflow-hidden cursor-pointer ${
-                  selectedFontStyle.id === opt.id
+                  extractFontFamily === opt.fontFamily && extractWeight === opt.fontWeight
                     ? themeClasses.accentBtn
                     : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`
                 }`}
@@ -1150,6 +1171,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
             availableGlyphs={availableGlyphs}
             gridDensity={gridDensity}
             onInsertWithPlacement={handleInsertWithPlacement}
+            unitsPerEm={unitsPerEm}
           />
         )}
 
@@ -1172,7 +1194,9 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
             setCustomParts={setCustomParts}
             handleCreateNameFrame={handleCreateNameFrame}
             handleSaveContoursAsPart={handleSaveContoursAsPart}
-            handleInsertWithPlacement={handleInsertWithPlacement}
+            handleInsertWithPlacement={(contours, name, category, linkMeta) =>
+              handleInsertWithPlacement(contours, name, category, linkMeta, { sourceSpace: 'studio' })
+            }
             onBatchInsertCustomPart={handleOpenBatchModalForCustomPart}
             showNotice={showNotice}
           />

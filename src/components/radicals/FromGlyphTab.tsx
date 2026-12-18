@@ -8,6 +8,7 @@ interface FromGlyphTabProps {
   isLight: boolean;
   availableGlyphs: GlyphData[];
   gridDensity?: RadicalsDensity;
+  unitsPerEm?: number;
   onInsertWithPlacement: (
     contours: PathContour[],
     partName?: string,
@@ -20,6 +21,7 @@ export const FromGlyphTab: React.FC<FromGlyphTabProps> = ({
   isLight,
   availableGlyphs,
   gridDensity = 'medium',
+  unitsPerEm,
   onInsertWithPlacement,
 }) => {
   return (
@@ -72,6 +74,7 @@ export const FromGlyphTab: React.FC<FromGlyphTabProps> = ({
                 >
                   <GlyphPreviewSvg
                     contours={glyph.contours}
+                    unitsPerEm={unitsPerEm}
                     fill={isLight ? '#1f2937' : '#ecfdf5'}
                     className="w-full h-full"
                   />

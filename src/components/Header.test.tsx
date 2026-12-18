@@ -179,4 +179,168 @@ describe('Header workspace toggles & save button', () => {
       root.unmount();
     });
   });
+
+  it('exits desktop Zen mode without requesting native fullscreen when only Zen mode is active', () => {
+    Object.defineProperty(window, 'innerWidth', {
+      writable: true,
+      configurable: true,
+      value: 1280,
+    });
+    const requestFullscreenMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(document.documentElement, 'requestFullscreen', {
+      configurable: true,
+      writable: true,
+      value: requestFullscreenMock,
+    });
+    Object.defineProperty(document, 'fullscreenEnabled', {
+      configurable: true,
+      writable: true,
+      value: true,
+    });
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      writable: true,
+      value: null,
+    });
+
+    const onToggleZenMode = vi.fn();
+    const project = createDefaultProject();
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(
+        <ModalProvider>
+          <Header
+            project={project}
+            setProject={vi.fn()}
+            canUndo={false}
+            canRedo={false}
+            onUndo={vi.fn()}
+            onRedo={vi.fn()}
+            onOpenTestModal={vi.fn()}
+            onOpenFontInfoModal={vi.fn()}
+            onOpenTraceModal={vi.fn()}
+            onOpenSvgModal={vi.fn()}
+            onOpenBatchNormalizeModal={vi.fn()}
+            onOpenRadicalStudio={vi.fn()}
+            onToggleRadicals={vi.fn()}
+            showRadicals={false}
+            onToggleGridDrawer={vi.fn()}
+            showGridDrawer={false}
+            isZenMode={true}
+            onToggleZenMode={onToggleZenMode}
+            selectedChar="あ"
+            selectedUnicode={0x3042}
+            isGlyphLocked={false}
+            onToggleLockGlyph={vi.fn()}
+            theme="light"
+            onToggleTheme={vi.fn()}
+            onShowToast={vi.fn()}
+          />
+        </ModalProvider>
+      );
+    });
+
+    const toolsBtn = container.querySelector('button[aria-label="機能メニュー"]') as HTMLButtonElement;
+    expect(toolsBtn).not.toBeNull();
+
+    act(() => {
+      toolsBtn.click();
+    });
+
+    const dialog = document.body.querySelector('[role="dialog"][aria-label="機能メニュー"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.textContent).toContain('SVGパス取り込み・画像のベクター変換');
+    expect(dialog?.textContent).toContain('全面表示を解除 (F)');
+    expect(dialog?.textContent).not.toContain('全画面表示を解除 (Esc)');
+
+    const exitZenBtn = Array.from(dialog?.querySelectorAll('button') || []).find((b) =>
+      b.textContent?.includes('全面表示を解除 (F)')
+    ) as HTMLButtonElement | undefined;
+    expect(exitZenBtn).toBeDefined();
+
+    act(() => {
+      exitZenBtn!.click();
+    });
+
+    expect(onToggleZenMode).toHaveBeenCalledTimes(1);
+    expect(requestFullscreenMock).not.toHaveBeenCalled();
+    expect(document.body.querySelector('[role="dialog"][aria-label="機能メニュー"]')).toBeNull();
+
+    act(() => {
+      root.unmount();
+    });
+    delete (document.documentElement as unknown as Record<string, unknown>).requestFullscreen;
+    delete (document as unknown as Record<string, unknown>).fullscreenEnabled;
+    delete (document as unknown as Record<string, unknown>).fullscreenElement;
+  });
+
+  it('closes Tools and Theme menus on Escape via useDialogFocusTrap and restores focus to the trigger button', () => {
+    const project = createDefaultProject();
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(
+        <ModalProvider>
+          <Header
+            project={project}
+            setProject={vi.fn()}
+            canUndo={false}
+            canRedo={false}
+            onUndo={vi.fn()}
+            onRedo={vi.fn()}
+            onOpenTestModal={vi.fn()}
+            onOpenFontInfoModal={vi.fn()}
+            onOpenTraceModal={vi.fn()}
+            onOpenSvgModal={vi.fn()}
+            onOpenBatchNormalizeModal={vi.fn()}
+            onOpenRadicalStudio={vi.fn()}
+            onToggleRadicals={vi.fn()}
+            showRadicals={false}
+            onToggleGridDrawer={vi.fn()}
+            showGridDrawer={false}
+            selectedChar="あ"
+            selectedUnicode={0x3042}
+            isGlyphLocked={false}
+            onToggleLockGlyph={vi.fn()}
+            theme="light"
+            onToggleTheme={vi.fn()}
+            onShowToast={vi.fn()}
+          />
+        </ModalProvider>
+      );
+    });
+
+    const toolsBtn = container.querySelector('button[aria-label="機能メニュー"]') as HTMLButtonElement;
+    act(() => {
+      toolsBtn.focus();
+      toolsBtn.click();
+    });
+    expect(document.body.querySelector('[role="dialog"][aria-label="機能メニュー"]')).not.toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(document.body.querySelector('[role="dialog"][aria-label="機能メニュー"]')).toBeNull();
+    expect(document.activeElement).toBe(toolsBtn);
+
+    const themeBtn = container.querySelector(
+      'button[aria-label="カラーテーマ・目の保護の切り替え"]'
+    ) as HTMLButtonElement;
+    act(() => {
+      themeBtn.focus();
+      themeBtn.click();
+    });
+    expect(document.body.querySelector('[role="dialog"][aria-label="テーマ・目への優しさ設定"]')).not.toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(document.body.querySelector('[role="dialog"][aria-label="テーマ・目への優しさ設定"]')).toBeNull();
+    expect(document.activeElement).toBe(themeBtn);
+
+    act(() => {
+      root.unmount();
+    });
+  });
 });

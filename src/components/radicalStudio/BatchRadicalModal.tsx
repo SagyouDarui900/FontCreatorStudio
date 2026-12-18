@@ -180,7 +180,7 @@ export const BatchRadicalModal: React.FC<BatchRadicalModalProps> = ({
                 <path d={previewSvgPath} fill="currentColor" className="text-emerald-600 dark:text-emerald-400" />
               </svg>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 flex-1 w-full">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 flex-1 w-full">
               {[
                 { id: 'hen', label: '偏 (左)' },
                 { id: 'tsukuri', label: '旁 (右)' },
@@ -189,6 +189,7 @@ export const BatchRadicalModal: React.FC<BatchRadicalModalProps> = ({
                 { id: 'tare', label: '垂 (左上)' },
                 { id: 'nyo', label: '繞 (左下)' },
                 { id: 'kamae', label: '構 (囲み)' },
+                { id: 'center_small', label: '中央 (60%)' },
                 { id: 'original', label: '原寸' },
               ].map((item) => (
                 <button

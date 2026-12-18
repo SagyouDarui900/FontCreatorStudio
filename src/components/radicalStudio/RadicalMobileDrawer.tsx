@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState, useMemo, useEffect } from 'react';
 import {
   Shapes,
   Layers,
@@ -22,8 +22,8 @@ import {
   Upload,
 } from 'lucide-react';
 import { CustomPart, PartCategory, PathContour, RadicalPlacement } from '../../types';
-import { StudioRadicalPresetItem } from './types';
-import { searchRadicalDatabase } from '../../data/kanjiRadicalDatabase';
+import { StudioRadicalPresetItem, CATEGORY_TABS } from './types';
+import { searchRadicalDatabase, KANJI_RADICAL_CATEGORIES, RadicalEntry } from '../../data/kanjiRadicalDatabase';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
 import { getContoursBoundingBox } from '../../utils/path';
 import { RADICAL_FONT_OPTIONS, FontStyleOption } from '../../utils/radicalExtractor';
@@ -71,6 +71,14 @@ export interface RadicalMobileDrawerProps {
   handleUnionPart?: () => void;
   handleExportPartSvg?: () => void;
   onClickImportSvg?: () => void;
+  kanjiDbCategory?: string;
+  setKanjiDbCategory?: (cat: string) => void;
+  setActiveCategory?: (cat: PartCategory) => void;
+  onBatchInsertRadicalEntry?: (radical: RadicalEntry) => void | Promise<void>;
+  insertPlacement?: RadicalPlacement;
+  setInsertPlacement?: (placement: RadicalPlacement) => void;
+  linkAsComponent?: boolean;
+  setLinkAsComponent?: (val: boolean) => void;
 }
 
 export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.memo(({
@@ -111,9 +119,39 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
   handleUnionPart,
   handleExportPartSvg,
   onClickImportSvg,
+  kanjiDbCategory = 'all',
+  setKanjiDbCategory,
+  setActiveCategory,
+  onBatchInsertRadicalEntry,
+  insertPlacement = 'original',
+  setInsertPlacement,
+  linkAsComponent,
+  setLinkAsComponent,
 }) => {
   const dragStartYRef = useRef<number | null>(null);
   const didSwipeRef = useRef(false);
+  const [mobileDbLimit, setMobileDbLimit] = useState<number>(40);
+
+  useEffect(() => {
+    setMobileDbLimit(40);
+  }, [searchQuery, kanjiDbCategory]);
+
+  const filteredDbEntries = useMemo(() => {
+    return searchRadicalDatabase(searchQuery, kanjiDbCategory || 'all');
+  }, [searchQuery, kanjiDbCategory]);
+
+  const filteredCustomParts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return parts.filter((part) => {
+      const matchesCat = activeCategory === 'all' || part.category === activeCategory;
+      const matchesSearch =
+        q === '' ||
+        part.name.toLowerCase().includes(q) ||
+        (part.description && part.description.toLowerCase().includes(q));
+      return matchesCat && matchesSearch;
+    });
+  }, [parts, activeCategory, searchQuery]);
+
   const activePartBbox = activePart?.contours?.length
     ? getContoursBoundingBox(activePart.contours)
     : null;
@@ -385,7 +423,28 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
 
  {leftSidebarTab === 'kanji_db' && (
  <div className="space-y-2">
- {searchRadicalDatabase(searchQuery, 'all').slice(0, 40).map((radical) => {
+ {setKanjiDbCategory && (
+ <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+ {KANJI_RADICAL_CATEGORIES.map((cat) => (
+ <button
+ key={`m_db_cat_${cat.id}`}
+ type="button"
+ onClick={() => setKanjiDbCategory(cat.id)}
+ className={`px-2 py-1 rounded-md text-[10.5px] font-bold border shrink-0 transition-colors ${
+ kanjiDbCategory === cat.id
+ ? 'bg-emerald-700 text-white border-emerald-700'
+ : isLight
+ ? 'bg-stone-50 border-stone-200 text-stone-700'
+ : 'bg-[#18261e] border-stone-700 text-emerald-200'
+ }`}
+ title={cat.description}
+ >
+ {cat.label}
+ </button>
+ ))}
+ </div>
+ )}
+ {filteredDbEntries.slice(0, mobileDbLimit).map((radical) => {
  const isExpanded = selectedRadicalDbId === radical.id;
  return (
  <div
@@ -418,6 +477,16 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
 
  {isExpanded && (
  <div className="p-2.5 pt-0 border-t border-inherit space-y-2">
+ {onBatchInsertRadicalEntry && radical.kanjiList.length > 0 && (
+ <button
+ type="button"
+ onClick={() => onBatchInsertRadicalEntry(radical)}
+ className="w-full mt-2 py-2 px-3 rounded-lg text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center space-x-1.5"
+ >
+ <BookmarkPlus className="w-3.5 h-3.5" />
+ <span>全 {radical.kanjiList.length} 文字に部首を一括配置</span>
+ </button>
+ )}
  <div className="grid grid-cols-5 gap-1.5 pt-2 max-h-36 overflow-y-auto">
  {radical.kanjiList.map((kanji, kIdx) => (
  <button
@@ -438,6 +507,19 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  </div>
  );
  })}
+ {filteredDbEntries.length > mobileDbLimit && (
+ <button
+ type="button"
+ onClick={() => setMobileDbLimit((prev) => prev + 40)}
+ className={`w-full py-2 rounded-xl border text-xs font-bold transition-colors ${
+ isLight
+ ? 'bg-stone-50 border-stone-300 text-stone-700 hover:bg-emerald-50'
+ : 'bg-[#18261e] border-stone-700 text-emerald-200 hover:bg-[#203328]'
+ }`}
+ >
+ さらに表示 ({filteredDbEntries.length - mobileDbLimit}件)
+ </button>
+ )}
  </div>
  )}
 
@@ -451,8 +533,28 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  <Plus className="w-3.5 h-3.5" />
  <span>新規マイパーツを作成</span>
  </button>
+ {setActiveCategory && (
+ <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+ {CATEGORY_TABS.map((cat) => (
+ <button
+ key={`m_custom_cat_${cat.id}`}
+ type="button"
+ onClick={() => setActiveCategory(cat.id)}
+ className={`px-2 py-1 rounded-md text-[10.5px] font-bold border shrink-0 transition-colors ${
+ activeCategory === cat.id
+ ? 'bg-emerald-700 text-white border-emerald-700'
+ : isLight
+ ? 'bg-stone-50 border-stone-200 text-stone-700'
+ : 'bg-[#18261e] border-stone-700 text-emerald-200'
+ }`}
+ >
+ {cat.label}
+ </button>
+ ))}
+ </div>
+ )}
  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
- {parts.map((p) => (
+ {filteredCustomParts.map((p) => (
  <button
  type="button"
  key={`m_custom_p_${p.id}`}
@@ -713,6 +815,24 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  現在の文字「{selectedChar}」へ部首を適用
  </div>
 
+ {setLinkAsComponent && (
+ <label
+ className={`flex items-center gap-2 p-2.5 rounded-xl border text-xs cursor-pointer ${
+ isLight
+ ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
+ : 'bg-[#142319] border-emerald-800/70 text-emerald-100'
+ }`}
+ >
+ <input
+ type="checkbox"
+ checked={Boolean(linkAsComponent)}
+ onChange={(e) => setLinkAsComponent(e.target.checked)}
+ className="accent-emerald-700 cursor-pointer"
+ />
+ <span className="font-bold">部品としてリンク配置（更新時に連動）</span>
+ </label>
+ )}
+
  <div className="grid grid-cols-3 gap-2">
  {(
  [
@@ -720,16 +840,26 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  { id: 'tsukuri' as RadicalPlacement, label: '旁 (つくり / 右側)' },
  { id: 'kanmuri' as RadicalPlacement, label: '冠 (かんむり / 上部)' },
  { id: 'ashi' as RadicalPlacement, label: '脚 (あし / 下部)' },
+ { id: 'tare' as RadicalPlacement, label: '垂 (たれ / 左上)' },
+ { id: 'nyo' as RadicalPlacement, label: '繞 (にょう / 左下)' },
  { id: 'kamae' as RadicalPlacement, label: '構 (かまえ / 外枠)' },
+ { id: 'center_small' as RadicalPlacement, label: '中央 (縮小60%)' },
  { id: 'original' as RadicalPlacement, label: '全体 (等倍配置)' },
  ] as const
  ).map((plc) => (
  <button
  type="button"
  key={`m_plc_${plc.id}`}
- onClick={() => handleQuickInsertPlacement(plc.id)}
+ onClick={() => {
+ setInsertPlacement?.(plc.id);
+ handleQuickInsertPlacement(plc.id);
+ }}
  disabled={!activePart || (activePart.contours?.length ?? 0) === 0}
- className="p-2.5 rounded-xl border bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700 flex flex-col items-center justify-center gap-1 disabled:opacity-40 min-h-[54px]"
+ className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 disabled:opacity-40 min-h-[54px] ${
+ insertPlacement === plc.id
+ ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-900 dark:text-emerald-200'
+ : 'bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700'
+ }`}
  >
  <span className="text-sm font-bold">{plc.label.split(' ')[0]}</span>
  <span className="text-[10px] text-stone-400">{plc.label.split(' ')[1]}</span>
@@ -739,7 +869,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
 
  <button
  type="button"
- onClick={() => handleQuickInsertPlacement('original', true)}
+ onClick={() => handleQuickInsertPlacement(insertPlacement || 'original', true)}
  disabled={!activePart || (activePart.contours?.length ?? 0) === 0}
  className="w-full py-3 rounded-xl font-bold text-sm bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white flex items-center justify-center space-x-2 min-h-[48px]"
  >

@@ -163,27 +163,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         setShowThemeMenu(false);
       }
     };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        const active = document.activeElement;
-        const wasInTools = Boolean(toolsPanelRef.current && active && toolsPanelRef.current.contains(active));
-        const wasInTheme = Boolean(themePanelRef.current && active && themePanelRef.current.contains(active));
-        setShowToolsMenu(false);
-        setShowThemeMenu(false);
-        if (wasInTools) {
-          toolsMenuRef.current?.querySelector<HTMLElement>('button')?.focus();
-        } else if (wasInTheme) {
-          themeMenuRef.current?.querySelector<HTMLElement>('button')?.focus();
-        }
-      }
-    };
     document.addEventListener('pointerdown', handleClickOutside);
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('pointerdown', handleClickOutside);
-      window.removeEventListener('keydown', handleKeyDown);
     };
   }, [showToolsMenu, showThemeMenu]);
 
@@ -192,7 +174,6 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   const themeClasses = getThemeClasses(theme);
   const viewportWidth = useViewportWidth();
   const isDesktopViewport = viewportWidth >= 640;
-  const isConcentratedMode = isFullscreen || (isDesktopViewport && Boolean(isZenMode));
 
   return (
     <header
@@ -464,8 +445,10 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             }
           }}
           onStartNewProject={() => setIsConfirmingNew(true)}
-          isFullscreen={isConcentratedMode}
+          isFullscreen={isFullscreen}
+          isZenMode={isDesktopViewport && Boolean(isZenMode)}
           onToggleFullscreen={toggleFullscreen}
+          onToggleZenMode={onToggleZenMode}
         />
 
         {/* In-App PWA Install Button (hidden below xl; available in the tools menu) */}

@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { PathContour, RulerMeasurement, CustomPart, ToolMode } from '../../../types';
-import { createLineContour, generateId } from '../../../utils/path';
+import { createLineContour, generateId, scaleContoursBetweenUpm } from '../../../utils/path';
 import { convertContourToQuadratic, convertContourToCubic } from '../../../utils/bezierConversion';
 import { loadCustomParts, saveCustomParts } from '../../../utils/customPartsStorage';
 import { makeUniquePartName } from '../../../utils/customParts';
@@ -34,6 +34,7 @@ export interface UseCanvasContourActionsOptions {
   handleNudgeSelectedNode?: (dx: number, dy: number) => boolean;
   onSetToolMode?: (mode: ToolMode) => void;
   isGlyphLocked?: boolean;
+  unitsPerEm?: number;
 }
 
 export function useCanvasContourActions(options: UseCanvasContourActionsOptions) {
@@ -65,6 +66,7 @@ export function useCanvasContourActions(options: UseCanvasContourActionsOptions)
     handleNudgeSelectedNode,
     onSetToolMode,
     isGlyphLocked = false,
+    unitsPerEm = 1000,
   } = options;
 
   const lastContourNudgeTimeRef = useRef<number>(0);
@@ -276,21 +278,22 @@ export function useCanvasContourActions(options: UseCanvasContourActionsOptions)
       `${activeChar || '字形'}パーツ`,
       existing.map((p) => p.name)
     );
+    const clonedSelected = selected.map((c) => ({
+      ...c,
+      id: generateId(),
+      nodes: c.nodes.map((n) => ({
+        ...n,
+        id: generateId(),
+        handleIn: n.handleIn ? { ...n.handleIn } : null,
+        handleOut: n.handleOut ? { ...n.handleOut } : null,
+      })),
+    }));
     const newPart: CustomPart = {
       id: generateId(),
       name: partName,
       category: 'other',
       description: `文字「${activeChar || ''}」から保存されたパーツ`,
-      contours: selected.map((c) => ({
-        ...c,
-        id: generateId(),
-        nodes: c.nodes.map((n) => ({
-          ...n,
-          id: generateId(),
-          handleIn: n.handleIn ? { ...n.handleIn } : null,
-          handleOut: n.handleOut ? { ...n.handleOut } : null,
-        })),
-      })),
+      contours: scaleContoursBetweenUpm(clonedSelected, unitsPerEm, 1000),
       createdAt: Date.now(),
     };
     try {
@@ -304,7 +307,7 @@ export function useCanvasContourActions(options: UseCanvasContourActionsOptions)
     } catch {
       showCanvasToast('登録に失敗しました', 'ストレージエラー');
     }
-  }, [contours, contoursRef, selectedContourIds, activeChar, isGlyphLocked, showCanvasToast]);
+  }, [contours, contoursRef, selectedContourIds, activeChar, isGlyphLocked, unitsPerEm, showCanvasToast]);
 
   const handleSelectAllNodes = useCallback(() => {
     const liveContours = contoursRef.current || contours;

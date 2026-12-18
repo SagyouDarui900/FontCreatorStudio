@@ -287,6 +287,7 @@ export function compactCustomParts(parts: CustomPart[]): CustomPart[] {
  * Load custom parts from IndexedDB with fallback & automatic migration from localStorage
  */
 export async function loadCustomParts(): Promise<CustomPart[]> {
+  let idbAvailable = true;
   try {
     const db = await getDB();
     const tx = db.transaction(STORE_NAME, 'readonly');
@@ -312,6 +313,7 @@ export async function loadCustomParts(): Promise<CustomPart[]> {
       return [];
     }
   } catch (err) {
+    idbAvailable = false;
     console.warn('Failed to load from IndexedDB, trying localStorage fallback:', err);
   }
 
@@ -325,15 +327,17 @@ export async function loadCustomParts(): Promise<CustomPart[]> {
       if (Array.isArray(parsed) && parsed.length > 0) {
         const sanitized = sanitizeCustomParts(parsed);
         if (sanitized.length === 0) return [];
-        // Migrate to IndexedDB and wait for it to finish, so the
-        // LocalStorage copy is not left behind when the tab closes
-        // before the asynchronous migration runs.
-        await saveCustomParts(sanitized);
-        try {
-          // Remove from localStorage to clear quota
-          localStorage.removeItem(LOCAL_STORAGE_KEY);
-        } catch {
-          // ignore
+        if (idbAvailable) {
+          // Migrate to IndexedDB quietly so the read does not dispatch
+          // font_custom_parts_updated back into listeners and trigger a reload loop.
+          const migrateResult = await saveCustomParts(sanitized, { silent: true });
+          if (migrateResult.ok && migrateResult.fallbackSavedCount === 0) {
+            try {
+              localStorage.removeItem(LOCAL_STORAGE_KEY);
+            } catch {
+              // ignore
+            }
+          }
         }
         return sanitized;
       }
@@ -363,7 +367,10 @@ function getPartRecency(p: CustomPart): number {
  * 全件の書き込みを試み、容量を超える場合は古いパーツから順に除外して書き直す。
  * 除外した件数は戻り値に含める。
  */
-function saveToLocalStorageFallback(compacted: CustomPart[]): SaveCustomPartsResult {
+function saveToLocalStorageFallback(
+  compacted: CustomPart[],
+  silent: boolean = false
+): SaveCustomPartsResult {
   // 新しい順に並べ、末尾（最も古いもの）から除外できるようにする
   const byRecency = [...compacted].sort((a, b) => getPartRecency(b) - getPartRecency(a));
   let remaining = byRecency;
@@ -373,7 +380,9 @@ function saveToLocalStorageFallback(compacted: CustomPart[]): SaveCustomPartsRes
     try {
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(remaining));
       markCustomPartsInitialized();
-      dispatchCustomPartsUpdated();
+      if (!silent) {
+        dispatchCustomPartsUpdated();
+      }
       return {
         ok: dropped === 0,
         fallbackSavedCount: remaining.length,
@@ -396,7 +405,11 @@ function saveToLocalStorageFallback(compacted: CustomPart[]): SaveCustomPartsRes
 /**
  * Save custom parts asynchronously to IndexedDB (bypasses 5MB localStorage limit)
  */
-export async function saveCustomParts(parts: CustomPart[]): Promise<SaveCustomPartsResult> {
+export async function saveCustomParts(
+  parts: CustomPart[],
+  options?: { silent?: boolean }
+): Promise<SaveCustomPartsResult> {
+  const silent = Boolean(options?.silent);
   const compacted = compactCustomParts(parts);
 
   try {
@@ -434,7 +447,9 @@ export async function saveCustomParts(parts: CustomPart[]): Promise<SaveCustomPa
     } catch {
       // ignore
     }
-    dispatchCustomPartsUpdated();
+    if (!silent) {
+      dispatchCustomPartsUpdated();
+    }
     return { ok: true, fallbackSavedCount: 0, fallbackDroppedCount: 0 };
   } catch (err) {
     console.error('Failed to save to IndexedDB:', err);
@@ -442,7 +457,7 @@ export async function saveCustomParts(parts: CustomPart[]): Promise<SaveCustomPa
     // Emergency fallback to localStorage: write all parts, dropping the oldest
     // first when the quota is exceeded. The dropped count is reported to the caller.
     try {
-      return saveToLocalStorageFallback(compacted);
+      return saveToLocalStorageFallback(compacted, silent);
     } catch {
       return { ok: false, fallbackSavedCount: 0, fallbackDroppedCount: compacted.length };
     }

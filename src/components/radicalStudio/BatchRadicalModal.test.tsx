@@ -164,4 +164,52 @@ describe('BatchRadicalModal default selection notice (L18)', () => {
       cleanup();
     }
   });
+
+  it('offers center_small (60% center) placement option', () => {
+    const onBatchInsert = vi.fn();
+    const sourceContours = [
+      {
+        id: 'c1',
+        closed: true,
+        nodes: [
+          { id: 'n1', x: 200, y: 240, handleIn: null, handleOut: null, type: 'corner' as const },
+          { id: 'n2', x: 800, y: 240, handleIn: null, handleOut: null, type: 'corner' as const },
+          { id: 'n3', x: 800, y: 760, handleIn: null, handleOut: null, type: 'corner' as const },
+        ],
+      },
+    ];
+    const { container, cleanup } = render(
+      <BatchRadicalModal
+        isOpen
+        onClose={vi.fn()}
+        radicalName="テスト部首"
+        sourceContours={sourceContours}
+        defaultKanjiList={['木']}
+        allGlyphs={{}}
+        onBatchInsert={onBatchInsert}
+        theme="light"
+      />
+    );
+    try {
+      const centerBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('中央 (60%)')
+      );
+      expect(centerBtn).toBeTruthy();
+      act(() => {
+        centerBtn!.click();
+      });
+      const submitBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('一括流し込み')
+      );
+      act(() => {
+        submitBtn!.click();
+      });
+      expect(onBatchInsert).toHaveBeenCalledTimes(1);
+      const placed = onBatchInsert.mock.calls[0][0];
+      const xs = placed[0].nodes.map((n: { x: number }) => n.x);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(600, 0);
+    } finally {
+      cleanup();
+    }
+  });
 });

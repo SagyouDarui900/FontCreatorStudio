@@ -961,6 +961,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     handleNudgeSelectedNode,
     onSetToolMode,
     isGlyphLocked,
+    unitsPerEm: project?.metadata?.unitsPerEm,
   });
   const handleClearAll = handleClearAllContours;
 

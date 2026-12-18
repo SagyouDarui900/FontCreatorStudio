@@ -10,6 +10,13 @@ import {
   isPixelDataLengthValid,
 } from '../../../utils/pixelFontUtils';
 
+export interface PendingGridSizeChange {
+  width: number;
+  height: number;
+  preset?: PixelGridPreset;
+  notifyLabel?: string;
+}
+
 interface UsePixelGridStateProps {
   project: FontProject;
   setProject: React.Dispatch<React.SetStateAction<FontProject>>;
@@ -40,6 +47,8 @@ export function usePixelGridState({
   });
   const [gridWidth, setGridWidth] = useState<number>(defaultW);
   const [gridHeight, setGridHeight] = useState<number>(defaultH);
+  const [pendingGridSizeChange, setPendingGridSizeChange] = useState<PendingGridSizeChange | null>(null);
+  const [sizeResetNonce, setSizeResetNonce] = useState<number>(0);
 
   const [currentUnicode, setCurrentUnicode] = useState<number>(selectedUnicode);
   const [dotShape, setDotShape] = useState<PixelDotShape>(project.pixelFontSettings?.dotShape || 'square');
@@ -165,6 +174,8 @@ export function usePixelGridState({
         setDotShape(settings.dotShape || 'square');
         setMergeContours(settings.mergeContours ?? true);
       }
+    } else if (!isOpen) {
+      setPendingGridSizeChange(null);
     }
     prevIsOpenRef.current = isOpen;
   }, [isOpen]);
@@ -519,35 +530,68 @@ export function usePixelGridState({
   );
 
   const requestGridSizeChange = useCallback(
-    (w: number, h: number): boolean => {
+    (
+      w: number,
+      h: number,
+      options?: { preset?: PixelGridPreset; notifyLabel?: string }
+    ): boolean => {
       const nextW = Math.max(3, Math.min(128, Math.floor(w) || 12));
       const nextH = Math.max(3, Math.min(128, Math.floor(h) || 12));
-      if (nextW === gridWidth && nextH === gridHeight) return true;
-      if (
-        !window.confirm(
-          `グリッドサイズを ${nextW}×${nextH} に変更しますか？変更前の内容は Undo 履歴に残ります。`
-        )
-      ) {
-        return false;
-      }
-      setGridWidth(nextW);
-      setGridHeight(nextH);
-      updatePixelDefaultSize(nextW, nextH);
-      return true;
-    },
-    [gridWidth, gridHeight, updatePixelDefaultSize]
-  );
-
-  const handlePresetSelect = (p: PixelGridPreset): boolean => {
-    const found = PRESET_SIZES.find((item) => item.id === p);
-    if (found && p !== 'custom') {
-      if (requestGridSizeChange(found.w, found.h)) {
-        setPreset(p);
+      if (nextW === gridWidth && nextH === gridHeight) {
+        if (options?.preset) {
+          setPreset(options.preset);
+        }
+        if (options?.notifyLabel) {
+          onShowToast(`解像度を ${options.notifyLabel} に変更しました`, 'info');
+        }
         return true;
       }
+      setPendingGridSizeChange({
+        width: nextW,
+        height: nextH,
+        preset: options?.preset,
+        notifyLabel: options?.notifyLabel,
+      });
       return false;
+    },
+    [gridWidth, gridHeight, onShowToast]
+  );
+
+  const confirmGridSizeChange = useCallback(() => {
+    const pending = pendingGridSizeChange;
+    if (!pending) return;
+    setPendingGridSizeChange(null);
+    setGridWidth(pending.width);
+    setGridHeight(pending.height);
+    if (pending.preset) {
+      setPreset(pending.preset);
+    }
+    updatePixelDefaultSize(pending.width, pending.height);
+    if (pending.notifyLabel) {
+      onShowToast(`解像度を ${pending.notifyLabel} に変更しました`, 'info');
+    }
+  }, [pendingGridSizeChange, updatePixelDefaultSize, onShowToast]);
+
+  const cancelGridSizeChange = useCallback(() => {
+    setPendingGridSizeChange(null);
+    setSizeResetNonce((n) => n + 1);
+  }, []);
+
+  const handlePresetSelect = (
+    p: PixelGridPreset,
+    options?: { notifyOnApply?: boolean }
+  ): boolean => {
+    const found = PRESET_SIZES.find((item) => item.id === p);
+    if (found && p !== 'custom') {
+      return requestGridSizeChange(found.w, found.h, {
+        preset: p,
+        notifyLabel: options?.notifyOnApply ? found.label : undefined,
+      });
     }
     setPreset(p);
+    if (options?.notifyOnApply && found) {
+      onShowToast(`解像度を ${found.label} に変更しました`, 'info');
+    }
     return true;
   };
 
@@ -697,6 +741,10 @@ export function usePixelGridState({
     commitCurrentGlyphEdits,
     isCurrentGridDirty,
     requestGridSizeChange,
+    pendingGridSizeChange,
+    confirmGridSizeChange,
+    cancelGridSizeChange,
+    sizeResetNonce,
     handleRestoreVectorContours,
     loadGlyphPixelGrid,
   };

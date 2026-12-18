@@ -9,6 +9,8 @@ import {
   slantSingleContour,
   adjustContoursWeight,
   normalizeGlyph,
+  resolveValidUpm,
+  scaleContoursBetweenUpm,
 } from './transform';
 import { interpolateContours } from './stroke_modules/straightAndExpand';
 import {
@@ -460,3 +462,63 @@ describe('normalizeGlyph absolute rotation / slant / percentage scaling (finding
     expect(res.lsb).toBe(0);
   });
 });
+
+describe('resolveValidUpm & scaleContoursBetweenUpm', () => {
+  it('resolves valid UPM and falls back to 1000 for invalid inputs', () => {
+    expect(resolveValidUpm(2048)).toBe(2048);
+    expect(resolveValidUpm(1000)).toBe(1000);
+    expect(resolveValidUpm(0)).toBe(1000);
+    expect(resolveValidUpm(-500)).toBe(1000);
+    expect(resolveValidUpm(NaN)).toBe(1000);
+    expect(resolveValidUpm(undefined)).toBe(1000);
+  });
+
+  it('scales nodes and bezier handles proportionally between UPM spaces without mutating input', () => {
+    const curved: PathContour[] = [
+      {
+        id: 'c1',
+        closed: true,
+        nodes: [
+          {
+            id: 'n1',
+            x: 250,
+            y: 250,
+            handleIn: { x: 200, y: 250 },
+            handleOut: { x: 300, y: 250 },
+            type: 'smooth',
+          },
+          {
+            id: 'n2',
+            x: 750,
+            y: 750,
+            handleIn: null,
+            handleOut: null,
+            type: 'corner',
+          },
+        ],
+      },
+    ];
+
+    const scaledUp = scaleContoursBetweenUpm(curved, 1000, 2048);
+    expect(scaledUp).not.toBe(curved);
+    expect(scaledUp[0].nodes[0].x).toBe(512);
+    expect(scaledUp[0].nodes[0].y).toBe(512);
+    expect(scaledUp[0].nodes[0].handleIn).toEqual({ x: 409.6, y: 512 });
+    expect(scaledUp[0].nodes[0].handleOut).toEqual({ x: 614.4, y: 512 });
+    expect(scaledUp[0].nodes[1].x).toBe(1536);
+    expect(curved[0].nodes[0].x).toBe(250);
+
+    const roundTrip = scaleContoursBetweenUpm(scaledUp, 2048, 1000);
+    expect(roundTrip[0].nodes[0].x).toBe(250);
+    expect(roundTrip[0].nodes[0].handleOut).toEqual({ x: 300, y: 250 });
+  });
+
+  it('clones contours when fromUpm === toUpm', () => {
+    const square = [rectContour(100, 100, 400, 400)];
+    const same = scaleContoursBetweenUpm(square, 1000, 1000);
+    expect(same).not.toBe(square);
+    expect(same[0]).not.toBe(square[0]);
+    expect(same[0].nodes[0].x).toBe(100);
+  });
+});
+

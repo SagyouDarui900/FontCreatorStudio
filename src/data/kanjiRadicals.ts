@@ -889,7 +889,6 @@ export const KANJI_RADICALS: KanjiRadical[] = [
           cNode(780, 600),
           cNode(740, 625),
           sNode(480, 785, { x: 600, y: 785 }, { x: 380, y: 740 }),
-          cNode(310, 620),
         ],
       },
       // Center dot

@@ -311,4 +311,135 @@ describe('High-severity fixes verification', () => {
     });
     container.remove();
   });
+
+  it('useToolState persists unsaved activePenPreset detailed settings across reload and clears them on brushStyle switch', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    let api!: ReturnType<typeof useToolState>;
+    function Harness() {
+      api = useToolState();
+      return null;
+    }
+
+    act(() => {
+      root.render(<Harness />);
+    });
+
+    // 1. Unsaved custom pen (not stored in mojisaku_user_pen_presets)
+    const unsavedCustomPen = {
+      ...DEFAULT_PEN_PRESETS[0],
+      id: 'custom-pen-unsaved-999',
+      name: '未保存カスタムペン',
+      isCustom: true,
+      brushStyle: 'double_line' as const,
+      brushWidth: 52,
+      taperStartLength: 35,
+      taperEndLength: 45,
+      nibAngle: 28,
+      edgeRoughness: 65,
+      inkBleed: 22,
+      minWidth: 6,
+      maxWidth: 48,
+      brushFlex: 30,
+      inkPooling: 40,
+      doubleLineGap: 18,
+      lineCap: 'square' as const,
+      taperCurve: 'steep' as const,
+    };
+
+    act(() => {
+      api.handleApplyPenPreset(unsavedCustomPen);
+    });
+
+    expect(localStorage.getItem(STORAGE_KEYS.ACTIVE_PEN_PRESET_ID.primary)).toBe('custom-pen-unsaved-999');
+    expect(localStorage.getItem(STORAGE_KEYS.ACTIVE_PEN_PRESET.primary)).toBeTruthy();
+
+    act(() => {
+      root.unmount();
+    });
+
+    // Remount (simulate reload)
+    const container2 = document.createElement('div');
+    document.body.appendChild(container2);
+    const root2 = createRoot(container2);
+    act(() => {
+      root2.render(<Harness />);
+    });
+
+    expect(api.activePenPreset).toBeDefined();
+    expect(api.activePenPreset?.id).toBe('custom-pen-unsaved-999');
+    expect(api.activePenPreset?.name).toBe('未保存カスタムペン');
+    expect(api.activePenPreset?.brushStyle).toBe('double_line');
+    expect(api.activePenPreset?.brushWidth).toBe(52);
+    expect(api.activePenPreset?.taperStartLength).toBe(35);
+    expect(api.activePenPreset?.taperEndLength).toBe(45);
+    expect(api.activePenPreset?.nibAngle).toBe(28);
+    expect(api.activePenPreset?.edgeRoughness).toBe(65);
+    expect(api.activePenPreset?.inkBleed).toBe(22);
+    expect(api.activePenPreset?.minWidth).toBe(6);
+    expect(api.activePenPreset?.maxWidth).toBe(48);
+    expect(api.activePenPreset?.brushFlex).toBe(30);
+    expect(api.activePenPreset?.inkPooling).toBe(40);
+    expect(api.activePenPreset?.doubleLineGap).toBe(18);
+    expect(api.activePenPreset?.lineCap).toBe('square');
+    expect(api.activePenPreset?.taperCurve).toBe('steep');
+
+    // 2. Modified existing preset applied without overwriting saved preset list
+    const baseDefault = DEFAULT_PEN_PRESETS[0];
+    const modifiedExisting = {
+      ...baseDefault,
+      edgeRoughness: 77,
+      nibAngle: 42,
+      inkBleed: 33,
+    };
+    act(() => {
+      api.handleApplyPenPreset(modifiedExisting);
+    });
+
+    act(() => {
+      root2.unmount();
+    });
+
+    const container3 = document.createElement('div');
+    document.body.appendChild(container3);
+    const root3 = createRoot(container3);
+    act(() => {
+      root3.render(<Harness />);
+    });
+
+    expect(api.activePenPreset?.id).toBe(baseDefault.id);
+    expect(api.activePenPreset?.edgeRoughness).toBe(77);
+    expect(api.activePenPreset?.nibAngle).toBe(42);
+    expect(api.activePenPreset?.inkBleed).toBe(33);
+
+    // 3. Switching brush style clears ACTIVE_PEN_PRESET so reload stays undefined
+    act(() => {
+      api.handleChangeBrushStyle('fountain');
+    });
+    expect(localStorage.getItem(STORAGE_KEYS.ACTIVE_PEN_PRESET_ID.primary)).toBe('');
+    expect(localStorage.getItem(STORAGE_KEYS.ACTIVE_PEN_PRESET.primary)).toBe('');
+
+    act(() => {
+      root3.unmount();
+    });
+
+    const container4 = document.createElement('div');
+    document.body.appendChild(container4);
+    const root4 = createRoot(container4);
+    act(() => {
+      root4.render(<Harness />);
+    });
+    expect(api.activePenPreset).toBeUndefined();
+    expect(api.brushStyle).toBe('fountain');
+
+    act(() => {
+      root4.unmount();
+    });
+    container.remove();
+    container2.remove();
+    container3.remove();
+    container4.remove();
+  });
 });

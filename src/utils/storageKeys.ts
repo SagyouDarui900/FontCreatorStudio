@@ -48,6 +48,9 @@ export const STORAGE_KEYS = {
   ACTIVE_PEN_PRESET_ID: {
     primary: 'fcs_active_pen_preset_id',
   },
+  ACTIVE_PEN_PRESET: {
+    primary: 'fcs_active_pen_preset',
+  },
   PALM_REJECTION_MODE: {
     primary: 'fcs_palm_rejection_mode',
     legacy: ['mojisaku_palm_rejection_mode'],

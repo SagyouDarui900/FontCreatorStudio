@@ -47,6 +47,7 @@ import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTable
 import { PixelFontStudioModalProps } from './types';
 import { usePixelGridState } from './hooks/usePixelGridState';
 import { useIsTopModal } from '../modals/ModalStackFrame';
+import { ConfirmDialog } from '../modals/ConfirmDialog';
 import { usePixelTrace } from './hooks/usePixelTrace';
 import { usePixelDrawing } from './hooks/usePixelDrawing';
 import { PixelToolbar } from './PixelToolbar';
@@ -155,6 +156,10 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     autoSaveGlyph,
     commitCurrentGlyphEdits,
     requestGridSizeChange,
+    pendingGridSizeChange,
+    confirmGridSizeChange,
+    cancelGridSizeChange,
+    sizeResetNonce,
     handleRestoreVectorContours,
     loadGlyphPixelGrid,
   } = usePixelGridState({
@@ -243,7 +248,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
 
   // Dedicated Keyboard Shortcuts
   useEffect(() => {
-    if (!isOpen || !isTopModal) return;
+    if (!isOpen || !isTopModal || pendingGridSizeChange) return;
 
     const handleStudioKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
@@ -342,7 +347,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     return () => {
       window.removeEventListener('keydown', handleStudioKeyDown, true);
     };
-  }, [isOpen, isTopModal, handleUndo, handleRedo, onClose, handleShift, setTool, isDrawing, commitCurrentStroke]);
+  }, [isOpen, isTopModal, pendingGridSizeChange, handleUndo, handleRedo, onClose, handleShift, setTool, isDrawing, commitCurrentStroke]);
 
   // Project Glyphs & Categories
   const projectGlyphUnicodes = useMemo(() => {
@@ -1131,6 +1136,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
           gridHeight={gridHeight}
           setGridHeight={setGridHeight}
           onRequestGridSizeChange={requestGridSizeChange}
+          sizeResetNonce={sizeResetNonce}
           loadGlyphPixelGrid={loadGlyphPixelGrid}
           currentUnicode={currentUnicode}
           dotShape={dotShape}
@@ -1714,6 +1720,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
               gridHeight={gridHeight}
               setGridHeight={setGridHeight}
               onRequestGridSizeChange={requestGridSizeChange}
+              sizeResetNonce={sizeResetNonce}
               loadGlyphPixelGrid={loadGlyphPixelGrid}
               currentUnicode={currentUnicode}
               dotShape={dotShape}
@@ -1856,6 +1863,16 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
           })}
         </div>
       </div>
+      {pendingGridSizeChange && (
+        <ConfirmDialog
+          title="グリッドサイズの変更"
+          message={`グリッドサイズを ${pendingGridSizeChange.width}×${pendingGridSizeChange.height} に変更しますか？変更前の内容は Undo 履歴に残ります。`}
+          confirmLabel="変更する"
+          theme={theme}
+          onConfirm={confirmGridSizeChange}
+          onCancel={cancelGridSizeChange}
+        />
+      )}
     </div>
   );
 };

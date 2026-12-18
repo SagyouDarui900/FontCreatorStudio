@@ -1,4 +1,4 @@
-import { BrushStyle, CustomPart, GridSettings, PartCategory, PathContour, FontProject, PressureCurveConfig, UserPenPreset } from '../../types';
+import { BrushStyle, CustomPart, GridSettings, PartCategory, PathContour, FontProject, PressureCurveConfig, UserPenPreset, RadicalLinkSource } from '../../types';
 import { ThemeMode } from '../../utils/theme';
 import type { ToastAction } from '../Toast';
 import { KANGXI_214_RADICALS } from '../../data/kangxi214Radicals';
@@ -126,7 +126,7 @@ export interface RadicalStudioModalProps {
   project: FontProject;
   selectedChar: string;
   selectedUnicode: number;
-  onInsertToCurrentGlyph: (contours: PathContour[]) => void;
+  onInsertToCurrentGlyph: (contours: PathContour[], linkSource?: RadicalLinkSource) => void;
   onBatchInsertToGlyphs?: (contours: PathContour[], targetChars: string[]) => void;
   theme: ThemeMode;
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error', action?: ToastAction) => void;

@@ -13,6 +13,7 @@ import {
   loadUserPenPresets,
   clampBrushWidth,
   migrateAutoUnionBrushDefaultOff,
+  sanitizeImportedPenPreset,
 } from '../utils/presetData';
 
 // Run 1-time autoUnionBrush migration for existing users
@@ -52,6 +53,22 @@ function loadSavedSmoothStrength(): 'mild' | 'standard' | 'strong' {
   const saved = getStorageItem(STORAGE_KEYS.SMOOTH_STRENGTH);
   if (saved === 'mild' || saved === 'standard' || saved === 'strong') return saved;
   return 'standard';
+}
+
+function loadSavedActivePenPreset(): UserPenPreset | undefined {
+  const raw = getStorageItem(STORAGE_KEYS.ACTIVE_PEN_PRESET);
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    const sanitized = sanitizeImportedPenPreset(parsed);
+    if (!sanitized) return undefined;
+    if (!(ALL_BRUSH_STYLES as string[]).includes(sanitized.brushStyle)) {
+      return undefined;
+    }
+    return sanitized;
+  } catch {
+    return undefined;
+  }
 }
 
 export function useToolState() {
@@ -145,9 +162,16 @@ export function useToolState() {
   const [activePenPreset, setActivePenPreset] = useState<UserPenPreset | undefined>(() => {
     const loaded = loadUserPenPresets();
     const savedId = getStorageItem(STORAGE_KEYS.ACTIVE_PEN_PRESET_ID);
+    const savedPreset = loadSavedActivePenPreset();
     if (savedId !== null) {
       if (!savedId) return undefined;
+      if (savedPreset && savedPreset.id === savedId) {
+        return savedPreset;
+      }
       return loaded.find((preset) => preset.id === savedId);
+    }
+    if (savedPreset) {
+      return savedPreset;
     }
     const initialStyle = loadSavedBrushStyle();
     return (
@@ -159,6 +183,10 @@ export function useToolState() {
 
   useEffect(() => {
     setStorageItem(STORAGE_KEYS.ACTIVE_PEN_PRESET_ID, activePenPreset?.id ?? '');
+    setStorageItem(
+      STORAGE_KEYS.ACTIVE_PEN_PRESET,
+      activePenPreset ? JSON.stringify(activePenPreset) : ''
+    );
   }, [activePenPreset]);
 
   const brushStyleRef = useRef<BrushStyle>(brushStyle);
@@ -291,7 +319,9 @@ export function useToolState() {
 
   const handleApplyPenPreset = useCallback((preset: UserPenPreset) => {
     const clampedWidth = clampBrushWidth(preset.brushWidth);
-    setActivePenPreset(preset);
+    const normalizedPreset =
+      preset.brushWidth === clampedWidth ? preset : { ...preset, brushWidth: clampedWidth };
+    setActivePenPreset(normalizedPreset);
     brushStyleRef.current = preset.brushStyle;
     brushWidthRef.current = clampedWidth;
     setBrushStyle(preset.brushStyle);

@@ -8,6 +8,7 @@ import {
   getOrExtractRadicalContours,
 } from '../../utils/radicalExtractor';
 import { PathContour } from '../../types';
+import { scaleContoursBetweenUpm } from '../../utils/path';
 import { RadicalsDensity } from './types';
 
 interface KangxiRadicalsTabProps {
@@ -157,7 +158,8 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = ({
 
     // 2. Fallback to preset bezier contours when font extraction yields no contours
     if (matchedPreset && matchedPreset.contours.length > 0) {
-      onInsertWithPlacement(matchedPreset.contours, radicalName, category || matchedPreset.category);
+      const scaledFallback = scaleContoursBetweenUpm(matchedPreset.contours, 1000, unitsPerEm);
+      onInsertWithPlacement(scaledFallback, radicalName, category || matchedPreset.category);
       showNotice(`「${charToInsert}」(${radicalName}) を挿入しました`);
       return;
     }
@@ -313,42 +315,47 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = ({
                   </div>
 
                   {/* Character Clickable Area for direct 1-click insertion */}
-                  <button
-                    type="button"
-                    disabled={isExtracting}
-                    onClick={() => insertRadicalChar(item.char, item.number, item.name, item.category)}
-                    className="w-full flex flex-col items-center py-0.5 px-0.5 min-w-0 overflow-hidden cursor-pointer"
-                    title={`「${item.char}」(${item.name}) を挿入`}
-                  >
-                    <div
-                      className={`w-full ${
-                        gridDensity === 'large'
-                          ? 'py-1.5'
-                          : gridDensity === 'compact'
-                          ? 'py-0.5'
-                          : 'py-1'
-                      } flex items-center justify-center`}
-                    >
-                      <span
-                        style={{
-                          fontFamily: selectedFontStyle.fontFamily,
-                          fontWeight: selectedFontStyle.fontWeight,
-                        }}
-                        className={`${
-                          gridDensity === 'large'
-                            ? 'text-3xl'
-                            : gridDensity === 'compact'
-                            ? 'text-xl'
-                            : 'text-2xl'
-                        } font-bold leading-[1.15] text-emerald-950 dark:text-emerald-100 select-none`}
+                  {(() => {
+                    const primaryChar = item.displayChar || item.char;
+                    return (
+                      <button
+                        type="button"
+                        disabled={isExtracting}
+                        onClick={() => insertRadicalChar(primaryChar, item.number, item.name, item.category)}
+                        className="w-full flex flex-col items-center py-0.5 px-0.5 min-w-0 overflow-hidden cursor-pointer"
+                        title={`「${primaryChar}」(${item.name}) を挿入`}
                       >
-                        {item.displayChar || item.char}
-                      </span>
-                    </div>
-                    <span className="text-[9px] font-bold text-stone-700 dark:text-stone-300 truncate w-full text-center mt-1 leading-tight">
-                      {item.name.split(' ')[0]}
-                    </span>
-                  </button>
+                        <div
+                          className={`w-full ${
+                            gridDensity === 'large'
+                              ? 'py-1.5'
+                              : gridDensity === 'compact'
+                              ? 'py-0.5'
+                              : 'py-1'
+                          } flex items-center justify-center`}
+                        >
+                          <span
+                            style={{
+                              fontFamily: selectedFontStyle.fontFamily,
+                              fontWeight: selectedFontStyle.fontWeight,
+                            }}
+                            className={`${
+                              gridDensity === 'large'
+                                ? 'text-3xl'
+                                : gridDensity === 'compact'
+                                ? 'text-xl'
+                                : 'text-2xl'
+                            } font-bold leading-[1.15] text-emerald-950 dark:text-emerald-100 select-none`}
+                          >
+                            {primaryChar}
+                          </span>
+                        </div>
+                        <span className="text-[9px] font-bold text-stone-700 dark:text-stone-300 truncate w-full text-center mt-1 leading-tight">
+                          {item.name.split(' ')[0]}
+                        </span>
+                      </button>
+                    );
+                  })()}
 
                   {/* Variant Buttons (altChars: 氵, 扌, 亻, etc.) */}
                   {hasAlt ? (

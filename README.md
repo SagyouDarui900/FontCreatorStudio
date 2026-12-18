@@ -139,7 +139,7 @@ PC（マウス・液晶ペンタブレット）、タブレット（iPad / Apple
 ### 必要な環境
 以下のいずれかの環境で利用できます。
 - **Node.js / npm**: Node.js 20.0.0 以上（`package.json` の `engines.node >= 20.0.0` に準拠）
-- **Bun**: Bun 1.1.0 以上（`bun.lock` 同梱、CI `.github/workflows/deploy.yml` でも利用）
+- **Bun**: Bun 1.4.0 以上（`bun.lock` 同梱、CI `.github/workflows/deploy.yml` でも利用）
 
 ### コマンド一覧 (npm / Bun)
 ```bash
@@ -230,7 +230,7 @@ npm run preview      # または: npm run clean
 │   │   ├── storageManager.ts    # ストレージ容量計算・バックアップ処理
 │   │   └── theme.ts             # カラーテーマ定義 (7種)
 │   └── workers/                 # Web Worker (fontWorker.ts / fontWorkerClient.ts 等)
-├── .env.example
+├── .env.example                 # テンプレート（GitHub Pages・通常利用時は環境変数不要）
 ├── .gitignore
 ├── LICENSE
 ├── README.md

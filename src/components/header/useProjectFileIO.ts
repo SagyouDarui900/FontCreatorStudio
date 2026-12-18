@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   FontMetadata,
   FontProject,
@@ -110,6 +110,27 @@ export function useProjectFileIO({
   const latestProjectRef = useRef<FontProject>(project);
   latestProjectRef.current = project;
   const lastSyncedUpdatedAtRef = useRef<number | null>(null);
+  const isMountedRef = useRef<boolean>(true);
+  const linkGenerationRef = useRef<number>(0);
+  const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const activeManualSaveCountRef = useRef<number>(0);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      linkGenerationRef.current += 1;
+    };
+  }, []);
+
+  const enqueueLocalWrite = <T,>(task: () => Promise<T>): Promise<T> => {
+    const run = writeQueueRef.current.then(task, task);
+    writeQueueRef.current = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  };
 
   const [linkedLocalFileName, setLinkedLocalFileName] = useState<string | null>(null);
   const [localFileAutoSync, setLocalFileAutoSync] = useState<boolean>(false);
@@ -241,6 +262,7 @@ export function useProjectFileIO({
       ? preservePreRestoreSnapshot(pendingProjectLoadData.rawJson)
       : false;
 
+    linkGenerationRef.current += 1;
     if (pendingLinkedHandleRef.current) {
       localFileHandleRef.current = pendingLinkedHandleRef.current;
       setLinkedLocalFileName(pendingLinkedHandleRef.current.name);
@@ -362,42 +384,64 @@ export function useProjectFileIO({
     if (!isFileSystemAccessSupported()) {
       return handleSaveProjectJson();
     }
+    const startGen = linkGenerationRef.current;
+    activeManualSaveCountRef.current += 1;
     setIsLocalSyncing(true);
     try {
       let handle = saveAs ? null : localFileHandleRef.current;
       let pickedName: string | null = null;
       if (!handle) {
-        const picked = await pickLocalProjectSaveFile(project);
+        const picked = await pickLocalProjectSaveFile(latestProjectRef.current);
         if ('cancelled' in picked && picked.cancelled) {
+          return false;
+        }
+        if (!isMountedRef.current || linkGenerationRef.current !== startGen) {
           return false;
         }
         handle = picked.handle;
         pickedName = picked.name;
       }
 
-      const writeRes = await writeProjectToLocalFile(handle, project);
-      if (writeRes.ok) {
-        if (pickedName) {
-          localFileHandleRef.current = handle;
-          setLinkedLocalFileName(pickedName);
+      const targetHandle = handle;
+      return await enqueueLocalWrite(async () => {
+        if (!isMountedRef.current || linkGenerationRef.current !== startGen) {
+          return false;
         }
-        lastSyncedUpdatedAtRef.current = project.updatedAt ?? Date.now();
-        setLastLocalSyncedAt(Date.now());
-        notify(`ローカルファイル『${writeRes.filename}』に直接保存しました`, 'success');
-        return true;
-      }
-      notify(writeRes.error || 'ローカルファイルへの保存に失敗しました', 'error');
-      return false;
+        const latest = latestProjectRef.current;
+        const writeRes = await writeProjectToLocalFile(targetHandle, latest);
+        if (!isMountedRef.current || linkGenerationRef.current !== startGen) {
+          return false;
+        }
+        if (writeRes.ok) {
+          if (pickedName) {
+            localFileHandleRef.current = targetHandle;
+            setLinkedLocalFileName(pickedName);
+            linkGenerationRef.current += 1;
+          }
+          lastSyncedUpdatedAtRef.current = latest.updatedAt ?? Date.now();
+          setLastLocalSyncedAt(Date.now());
+          notify(`ローカルファイル『${writeRes.filename}』に直接保存しました`, 'success');
+          return true;
+        }
+        notify(writeRes.error || 'ローカルファイルへの保存に失敗しました', 'error');
+        return false;
+      });
     } catch (err) {
-      console.error('Failed to save to local file:', err);
-      notify('ローカルファイルへの保存に失敗しました', 'error');
+      if (isMountedRef.current && linkGenerationRef.current === startGen) {
+        console.error('Failed to save to local file:', err);
+        notify('ローカルファイルへの保存に失敗しました', 'error');
+      }
       return false;
     } finally {
-      setIsLocalSyncing(false);
+      activeManualSaveCountRef.current = Math.max(0, activeManualSaveCountRef.current - 1);
+      if (isMountedRef.current && activeManualSaveCountRef.current === 0) {
+        setIsLocalSyncing(false);
+      }
     }
   };
 
   const handleUnlinkLocalFile = () => {
+    linkGenerationRef.current += 1;
     localFileHandleRef.current = null;
     pendingLinkedHandleRef.current = null;
     lastSyncedUpdatedAtRef.current = null;
@@ -407,7 +451,7 @@ export function useProjectFileIO({
     notify('ローカルファイルとの直接保存連携を解除しました', 'info');
   };
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (!localFileAutoSync || !localFileHandleRef.current || !localSyncSupported) return;
     const currentUpdatedAt = project.updatedAt ?? 0;
     if (lastSyncedUpdatedAtRef.current === currentUpdatedAt) return;
@@ -415,19 +459,29 @@ export function useProjectFileIO({
     const timer = window.setTimeout(() => {
       const handle = localFileHandleRef.current;
       if (!handle) return;
-      const latest = latestProjectRef.current;
-      void writeProjectToLocalFile(handle, latest)
-        .then((res) => {
+      const scheduledGen = linkGenerationRef.current;
+      void enqueueLocalWrite(async () => {
+        if (!isMountedRef.current || linkGenerationRef.current !== scheduledGen) return;
+        const activeHandle = localFileHandleRef.current;
+        if (!activeHandle || activeHandle !== handle) return;
+        const latest = latestProjectRef.current;
+        const latestUpdatedAt = latest.updatedAt ?? 0;
+        if (lastSyncedUpdatedAtRef.current === latestUpdatedAt) return;
+        try {
+          const res = await writeProjectToLocalFile(activeHandle, latest);
+          if (!isMountedRef.current || linkGenerationRef.current !== scheduledGen) return;
           if (res.ok) {
             lastSyncedUpdatedAtRef.current = latest.updatedAt ?? Date.now();
             setLastLocalSyncedAt(Date.now());
           } else {
             notify(res.error || 'ローカルファイルの自動同期保存に失敗しました', 'warning');
           }
-        })
-        .catch(() => {
-          notify('ローカルファイルの自動同期保存に失敗しました', 'warning');
-        });
+        } catch {
+          if (isMountedRef.current && linkGenerationRef.current === scheduledGen) {
+            notify('ローカルファイルの自動同期保存に失敗しました', 'warning');
+          }
+        }
+      });
     }, 1500);
 
     return () => window.clearTimeout(timer);

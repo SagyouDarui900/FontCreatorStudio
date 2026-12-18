@@ -24,6 +24,7 @@ import {
   contoursToSvgPath,
   normalizeGlyphContoursWinding,
   groupContoursForRendering,
+  scaleContoursBetweenUpm,
 } from '../../utils/path';
 import { KANJI_RADICALS } from '../../data/kanjiRadicals';
 import { RADICAL_KANJI_DATABASE } from '../../data/kanjiRadicalDatabase';
@@ -65,6 +66,8 @@ export interface RadicalRightSidebarProps {
   selectedChar: string;
   selectedUnicode: number;
   notify: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
+  linkAsComponent?: boolean;
+  setLinkAsComponent?: (val: boolean) => void;
 }
 
 export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.memo(({
@@ -103,6 +106,8 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
   selectedChar,
   selectedUnicode,
   notify,
+  linkAsComponent,
+  setLinkAsComponent,
 }) => {
   // Baseline from the project ascender; placement previews never extend below it.
   const baselineY = resolveBaselineY(project.metadata?.ascender, project.metadata?.unitsPerEm);
@@ -110,8 +115,9 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
 
   const previewGroups = useMemo(() => {
     if (!activePart || !activePart.contours || activePart.contours.length === 0) return [];
+    const scaled = scaleContoursBetweenUpm(activePart.contours, 1000, unitsPerEm);
     return groupContoursForRendering(
-      transformContoursForPlacement(activePart.contours, insertPlacement, activePart.category, { baselineY, unitsPerEm })
+      transformContoursForPlacement(scaled, insertPlacement, activePart.category, { baselineY, unitsPerEm })
     );
   }, [activePart?.contours, insertPlacement, activePart?.category, baselineY, unitsPerEm]);
 
@@ -598,7 +604,11 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  <path
  d={contoursToSvgPath(
  transformContoursForPlacement(
+ scaleContoursBetweenUpm(
  KANJI_RADICALS.find((r) => r.id === 'rad_kihen')?.contours || [],
+ 1000,
+ unitsPerEm
+ ),
  'tsukuri',
  undefined,
  { baselineY, unitsPerEm }
@@ -613,7 +623,11 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  <path
  d={contoursToSvgPath(
  transformContoursForPlacement(
+ scaleContoursBetweenUpm(
  KANJI_RADICALS.find((r) => r.id === 'rad_ninben')?.contours || [],
+ 1000,
+ unitsPerEm
+ ),
  'hen',
  undefined,
  { baselineY, unitsPerEm }
@@ -684,6 +698,9 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  { id: 'tsukuri', label: '旁 (右46%)' },
  { id: 'kanmuri', label: '冠 (上36%)' },
  { id: 'ashi', label: '脚 (下36%)' },
+ { id: 'tare', label: '垂 (左上)' },
+ { id: 'nyo', label: '繞 (左下)' },
+ { id: 'kamae', label: '構 (外枠)' },
  { id: 'center_small', label: '中央縮小 (60%)' },
  ].map((p) => (
  <button
@@ -708,6 +725,26 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  {/* Single Insert Mode Controls */}
  {insertMode === 'single' ? (
  <div className="space-y-2 pt-2">
+ {setLinkAsComponent && (
+ <label
+ className={`flex items-start gap-2 p-2.5 rounded-xl border text-xs cursor-pointer ${
+ isLight
+ ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
+ : 'bg-[#142319] border-emerald-800/70 text-emerald-100'
+ }`}
+ >
+ <input
+ type="checkbox"
+ checked={Boolean(linkAsComponent)}
+ onChange={(e) => setLinkAsComponent(e.target.checked)}
+ className="mt-0.5 accent-emerald-700 cursor-pointer"
+ />
+ <span className="leading-snug">
+ <strong className="block">部品としてリンク配置（親パーツ編集時に連動更新）</strong>
+ <span className="text-[10px] opacity-75">パーツ更新時に配置済み漢字の輪郭を同期できます</span>
+ </span>
+ </label>
+ )}
  <button
  type="button"
  onClick={() => handleInsertToGlyph(true)}
