@@ -649,4 +649,98 @@ describe('useNodeEditing (Round 3)', () => {
       cleanup();
     }
   });
+
+  it('snaps handleOut to 45 degrees with Shift and recovers smooth coupling when Alt is released mid-drag', async () => {
+    const smoothContour: PathContour = {
+      id: 'cs',
+      closed: true,
+      nodes: [
+        {
+          id: 'ns1',
+          x: 200,
+          y: 200,
+          type: 'smooth',
+          handleIn: { x: 160, y: 200 },
+          handleOut: { x: 250, y: 200 },
+        },
+        node('ns2', 400, 200),
+        node('ns3', 300, 400),
+      ],
+    };
+    const { store, cleanup } = renderNodeEditing([smoothContour]);
+    try {
+      act(() => {
+        store.current.startNodeOrHandleDrag(
+          fakePointerEvent({ clientX: 250, clientY: 200 }),
+          store.contours![0],
+          store.contours![0].nodes[0],
+          'handleOut'
+        );
+      });
+      // Drag with Alt pressed -> temporarily corner (handleIn stays at 160, 200)
+      act(() => {
+        store.current.handleNodeDragMove(
+          fakePointerEvent({ altKey: true }),
+          { x: 200, y: 260 }
+        );
+      });
+      await flushRaf();
+      let n = store.contours![0].nodes[0];
+      expect(n.type).toBe('corner');
+      expect(n.handleIn).toEqual({ x: 160, y: 200 });
+
+      // Release Alt and hold Shift -> recovers smooth type, snaps handleOut to 45° and aligns handleIn
+      act(() => {
+        store.current.handleNodeDragMove(
+          fakePointerEvent({ altKey: false, shiftKey: true }),
+          { x: 248, y: 250 }
+        );
+      });
+      await flushRaf();
+      n = store.contours![0].nodes[0];
+      expect(n.type).toBe('smooth');
+      expect(Math.abs(n.handleOut!.x - 200 - (n.handleOut!.y - 200))).toBeLessThan(0.5);
+      const inAngle = Math.atan2(n.handleIn!.y - n.y, n.handleIn!.x - n.x);
+      const outAngle = Math.atan2(n.handleOut!.y - n.y, n.handleOut!.x - n.x);
+      const angleDiff = Math.abs(Math.abs(outAngle - inAngle) - Math.PI);
+      expect(angleDiff).toBeLessThan(0.05);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('preserves smooth/symmetric collinearity when nudging a handle with arrow keys', () => {
+    const symContour: PathContour = {
+      id: 'csym',
+      closed: true,
+      nodes: [
+        {
+          id: 'nsy1',
+          x: 200,
+          y: 200,
+          type: 'symmetric',
+          handleIn: { x: 150, y: 200 },
+          handleOut: { x: 250, y: 200 },
+        },
+        node('nsy2', 400, 200),
+        node('nsy3', 300, 400),
+      ],
+    };
+    const { store, cleanup } = renderNodeEditing([symContour]);
+    try {
+      act(() => {
+        store.current.setSelectedContourIds(['csym']);
+        store.current.setSelectedNodeIds(['nsy1']);
+        store.current.setSelectedHandleType('handleOut');
+      });
+      act(() => {
+        store.current.handleNudgeSelectedNode(0, 20);
+      });
+      const n = store.contours![0].nodes[0];
+      expect(n.handleOut).toEqual({ x: 250, y: 220 });
+      expect(n.handleIn).toEqual({ x: 150, y: 180 });
+    } finally {
+      cleanup();
+    }
+  });
 });

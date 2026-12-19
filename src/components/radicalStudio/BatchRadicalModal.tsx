@@ -40,6 +40,7 @@ export function getDefaultBatchSelection(
       const code = ch.codePointAt(0);
       if (!code) return false;
       const glyph = allGlyphs[code];
+      if (glyph?.locked) return false;
       return !glyph || !glyph.contours || glyph.contours.length === 0;
     })
     .slice(0, limit);
@@ -103,24 +104,34 @@ export const BatchRadicalModal: React.FC<BatchRadicalModalProps> = ({
     return list;
   }, [defaultKanjiList, customInput]);
 
-  const handleToggleChar = useCallback((ch: string) => {
-    setSelectedChars((prev) => {
-      const next = new Set(prev);
-      if (next.has(ch)) next.delete(ch);
-      else next.add(ch);
-      return next;
-    });
-  }, []);
+  const handleToggleChar = useCallback(
+    (ch: string) => {
+      const code = ch.codePointAt(0);
+      if (code && allGlyphs[code]?.locked) return;
+      setSelectedChars((prev) => {
+        const next = new Set(prev);
+        if (next.has(ch)) next.delete(ch);
+        else next.add(ch);
+        return next;
+      });
+    },
+    [allGlyphs]
+  );
 
   const handleSelectAll = useCallback(() => {
-    setSelectedChars(new Set(candidateKanjiList));
-  }, [candidateKanjiList]);
+    const unlocked = candidateKanjiList.filter((ch) => {
+      const code = ch.codePointAt(0);
+      return !(code && allGlyphs[code]?.locked);
+    });
+    setSelectedChars(new Set(unlocked));
+  }, [candidateKanjiList, allGlyphs]);
 
   const handleSelectMissingOnly = useCallback(() => {
     const missingOnly = candidateKanjiList.filter((ch) => {
       const code = ch.codePointAt(0);
       if (!code) return false;
       const g = allGlyphs[code];
+      if (g?.locked) return false;
       return !g || !g.contours || g.contours.length === 0;
     });
     setSelectedChars(new Set(missingOnly));
@@ -268,23 +279,28 @@ export const BatchRadicalModal: React.FC<BatchRadicalModalProps> = ({
                   const isSelected = selectedChars.has(ch);
                   const code = ch.codePointAt(0) || 0;
                   const glyph = allGlyphs[code];
+                  const isLocked = Boolean(glyph?.locked);
                   const hasExisting = glyph && glyph.contours && glyph.contours.length > 0;
 
                   return (
                     <button
                       key={ch}
+                      type="button"
+                      disabled={isLocked}
                       onClick={() => handleToggleChar(ch)}
-                      className={`p-2 rounded-xl border flex flex-col items-center justify-center transition-colors cursor-pointer relative ${
-                        isSelected
-                          ? themeClasses.accentBadge
-                          : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
+                      className={`p-2 rounded-xl border flex flex-col items-center justify-center transition-colors relative ${
+                        isLocked
+                          ? `${themeClasses.cardBg} ${themeClasses.border} opacity-45 cursor-not-allowed`
+                          : isSelected
+                            ? `${themeClasses.accentBadge} cursor-pointer`
+                            : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover} cursor-pointer`
                       }`}
                     >
                       <span className="text-xl font-medium leading-none mb-1">{ch}</span>
-                      <span className="text-[9px] font-mono leading-none opacity-60">
-                        {hasExisting ? `${glyph.contours.length}画あり` : '未作成'}
+                      <span className={`text-[9px] font-mono leading-none ${isLocked ? 'text-rose-500 font-bold' : 'opacity-60'}`}>
+                        {isLocked ? 'ロック' : hasExisting ? `${glyph.contours.length}画あり` : '未作成'}
                       </span>
-                      {isSelected && (
+                      {isSelected && !isLocked && (
                         <span className={`absolute top-1 right-1 w-2 h-2 rounded-full ${themeClasses.accentBtn}`} />
                       )}
                     </button>

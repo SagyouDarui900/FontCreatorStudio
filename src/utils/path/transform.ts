@@ -15,6 +15,7 @@ import {
   isPrecomputedContourContained,
 } from "./bounds";
 import { optimizeContourNodes } from "./stroke";
+import { transformSpiroMeta, duplicateSpiroMeta } from "./stroke_modules/spiro";
 import { SCREEN_BASELINE_Y, resolveBaselineY } from "../font/constants";
 
 export interface PlacementTransformOptions {
@@ -95,6 +96,7 @@ export function smoothAndFixTransformedContours(contours: PathContour[]): PathCo
 
     return {
       ...contour,
+      spiroMeta: undefined,
       nodes,
     };
   });
@@ -107,6 +109,7 @@ export function transformContours(
   contours: PathContour[],
   transformFn: (p: Point) => Point
 ): PathContour[] {
+  const round2 = (v: number) => Math.round(v * 100) / 100;
   const transformed = contours.map((contour) => ({
     ...contour,
     nodes: contour.nodes.map((node) => {
@@ -129,12 +132,15 @@ export function transformContours(
       }
       return {
         ...node,
-        x: Math.round(newPt.x * 100) / 100,
-        y: Math.round(newPt.y * 100) / 100,
-        handleIn: handleIn ? { x: Math.round(handleIn.x * 100) / 100, y: Math.round(handleIn.y * 100) / 100 } : null,
-        handleOut: handleOut ? { x: Math.round(handleOut.x * 100) / 100, y: Math.round(handleOut.y * 100) / 100 } : null,
+        x: round2(newPt.x),
+        y: round2(newPt.y),
+        handleIn: handleIn ? { x: round2(handleIn.x), y: round2(handleIn.y) } : null,
+        handleOut: handleOut ? { x: round2(handleOut.x), y: round2(handleOut.y) } : null,
       };
     }),
+    ...(contour.spiroMeta?.enabled
+      ? { spiroMeta: transformSpiroMeta(contour.spiroMeta, transformFn, round2) }
+      : {}),
   }));
 
   return transformed;
@@ -210,6 +216,15 @@ export function slantSingleContour(contour: PathContour, angleDeg: number = 12, 
         handleOut,
       };
     }),
+    ...(contour.spiroMeta?.enabled
+      ? {
+          spiroMeta: transformSpiroMeta(
+            contour.spiroMeta,
+            (p) => ({ x: p.x + (p.y - cy) * tan, y: p.y }),
+            round2
+          ),
+        }
+      : {}),
   };
 }
 
@@ -247,6 +262,9 @@ export function rotateSingleContour(
       handleIn: node.handleIn ? rotatePoint(node.handleIn) : null,
       handleOut: node.handleOut ? rotatePoint(node.handleOut) : null,
     })),
+    ...(contour.spiroMeta?.enabled
+      ? { spiroMeta: transformSpiroMeta(contour.spiroMeta, rotatePoint) }
+      : {}),
   };
 }
 
@@ -275,6 +293,9 @@ export function scaleSingleContour(
       handleIn: node.handleIn ? scalePoint(node.handleIn) : null,
       handleOut: node.handleOut ? scalePoint(node.handleOut) : null,
     })),
+    ...(contour.spiroMeta?.enabled
+      ? { spiroMeta: transformSpiroMeta(contour.spiroMeta, scalePoint) }
+      : {}),
   };
 }
 
@@ -298,6 +319,9 @@ export function flipSingleContourH(contour: PathContour): PathContour {
       handleIn: node.handleIn ? flipPoint(node.handleIn) : null,
       handleOut: node.handleOut ? flipPoint(node.handleOut) : null,
     })),
+    ...(contour.spiroMeta?.enabled
+      ? { spiroMeta: transformSpiroMeta(contour.spiroMeta, flipPoint) }
+      : {}),
   });
 }
 
@@ -321,6 +345,9 @@ export function flipSingleContourV(contour: PathContour): PathContour {
       handleIn: node.handleIn ? flipPoint(node.handleIn) : null,
       handleOut: node.handleOut ? flipPoint(node.handleOut) : null,
     })),
+    ...(contour.spiroMeta?.enabled
+      ? { spiroMeta: transformSpiroMeta(contour.spiroMeta, flipPoint) }
+      : {}),
   });
 }
 
@@ -328,17 +355,21 @@ export function flipSingleContourV(contour: PathContour): PathContour {
  * Duplicate a contour with slight offset
  */
 export function duplicateContour(contour: PathContour, offsetX: number = 30, offsetY: number = 30): PathContour {
+  const newNodes = contour.nodes.map((node) => ({
+    ...node,
+    id: generateId(),
+    x: node.x + offsetX,
+    y: node.y + offsetY,
+    handleIn: node.handleIn ? { x: node.handleIn.x + offsetX, y: node.handleIn.y + offsetY } : null,
+    handleOut: node.handleOut ? { x: node.handleOut.x + offsetX, y: node.handleOut.y + offsetY } : null,
+  }));
   return {
     ...contour,
     id: generateId(),
-    nodes: contour.nodes.map((node) => ({
-      ...node,
-      id: generateId(),
-      x: node.x + offsetX,
-      y: node.y + offsetY,
-      handleIn: node.handleIn ? { x: node.handleIn.x + offsetX, y: node.handleIn.y + offsetY } : null,
-      handleOut: node.handleOut ? { x: node.handleOut.x + offsetX, y: node.handleOut.y + offsetY } : null,
-    })),
+    nodes: newNodes,
+    ...(contour.spiroMeta?.enabled
+      ? { spiroMeta: duplicateSpiroMeta(contour.spiroMeta, newNodes, offsetX, offsetY) }
+      : {}),
   };
 }
 
@@ -779,6 +810,7 @@ export function adjustContoursWeight(contours: PathContour[], delta: number): Pa
       return {
         ...contour,
         id: contourId,
+        spiroMeta: undefined,
         nodes: shiftedNodes,
       };
     };
@@ -1336,6 +1368,9 @@ export function rotateMultipleContours(
       handleIn: n.handleIn ? rotPoint(n.handleIn) : null,
       handleOut: n.handleOut ? rotPoint(n.handleOut) : null,
     })),
+    ...(contour.spiroMeta?.enabled
+      ? { spiroMeta: transformSpiroMeta(contour.spiroMeta, rotPoint) }
+      : {}),
   }));
 }
 
@@ -1366,6 +1401,9 @@ export function scaleMultipleContours(
       handleIn: n.handleIn ? scalePoint(n.handleIn) : null,
       handleOut: n.handleOut ? scalePoint(n.handleOut) : null,
     })),
+    ...(contour.spiroMeta?.enabled
+      ? { spiroMeta: transformSpiroMeta(contour.spiroMeta, scalePoint) }
+      : {}),
   }));
 }
 
@@ -1410,18 +1448,24 @@ export function duplicateMultipleContours(
   offsetX: number = 30,
   offsetY: number = 30
 ): PathContour[] {
-  return contours.map((c) => ({
-    ...c,
-    id: generateId(),
-    nodes: c.nodes.map((n) => ({
+  return contours.map((c) => {
+    const newNodes = c.nodes.map((n) => ({
       ...n,
       id: generateId(),
       x: n.x + offsetX,
       y: n.y + offsetY,
       handleIn: n.handleIn ? { x: n.handleIn.x + offsetX, y: n.handleIn.y + offsetY } : null,
       handleOut: n.handleOut ? { x: n.handleOut.x + offsetX, y: n.handleOut.y + offsetY } : null,
-    })),
-  }));
+    }));
+    return {
+      ...c,
+      id: generateId(),
+      nodes: newNodes,
+      ...(c.spiroMeta?.enabled
+        ? { spiroMeta: duplicateSpiroMeta(c.spiroMeta, newNodes, offsetX, offsetY) }
+        : {}),
+    };
+  });
 }
 
 /**

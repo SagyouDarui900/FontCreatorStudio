@@ -54,6 +54,7 @@ export interface UseCanvasShortcutsProps {
   isTransformActive?: boolean;
   isShapeDragging?: boolean;
   handleCancelShapeCreation?: () => void;
+  setSelectedHandleType?: (t: 'node' | 'handleIn' | 'handleOut' | null) => void;
 }
 
 export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
@@ -102,6 +103,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
         setRulerMeasurement,
         setSelectedContourIds,
         setSelectedNodeId,
+        setSelectedHandleType,
         setIsSpacePressed,
         showCanvasToast,
         onNudgeSelection,
@@ -363,6 +365,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
         } else if (selectedContourIds.length > 0) {
           setSelectedContourIds([]);
           setSelectedNodeId(null);
+          setSelectedHandleType?.(null);
         }
       } else if (matches('delete_selected')) {
         if (toolMode === 'ruler' && rulerMeasurement) {

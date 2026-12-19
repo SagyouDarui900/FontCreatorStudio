@@ -444,3 +444,91 @@ export function convertToSpiroContour(
     },
   };
 }
+
+/**
+ * Transform attached Spiro control points with the same mapping as contour nodes.
+ */
+export function transformSpiroMeta(
+  spiroMeta: PathContour['spiroMeta'],
+  transformFn: (p: { x: number; y: number }) => { x: number; y: number },
+  roundFn?: (v: number) => number
+): PathContour['spiroMeta'] {
+  if (!spiroMeta?.enabled || !spiroMeta.points || spiroMeta.points.length === 0) {
+    return spiroMeta;
+  }
+  const round = roundFn ?? ((v: number) => v);
+  return {
+    ...spiroMeta,
+    points: spiroMeta.points.map((pt) => {
+      const next = transformFn({ x: pt.x, y: pt.y });
+      return {
+        ...pt,
+        x: round(next.x),
+        y: round(next.y),
+      };
+    }),
+  };
+}
+
+/**
+ * Reverse attached Spiro control points to stay aligned with a reversed contour
+ * and swap directional left/right constraints.
+ */
+export function reverseSpiroMeta(spiroMeta: PathContour['spiroMeta']): PathContour['spiroMeta'] {
+  if (!spiroMeta?.enabled || !spiroMeta.points || spiroMeta.points.length === 0) {
+    return spiroMeta;
+  }
+  return {
+    ...spiroMeta,
+    points: [...spiroMeta.points].reverse().map((pt) => ({
+      ...pt,
+      type: pt.type === 'left' ? 'right' : pt.type === 'right' ? 'left' : pt.type,
+    })),
+  };
+}
+
+/**
+ * Clone attached Spiro control points for a duplicated contour, remapping point IDs
+ * to the newly generated node IDs and applying the translation offset.
+ */
+export function duplicateSpiroMeta(
+  spiroMeta: PathContour['spiroMeta'],
+  newNodes: BezierNode[],
+  offsetX: number,
+  offsetY: number
+): PathContour['spiroMeta'] {
+  if (!spiroMeta?.enabled || !spiroMeta.points || spiroMeta.points.length === 0) {
+    return spiroMeta;
+  }
+  return {
+    ...spiroMeta,
+    points: spiroMeta.points.map((pt, idx) => ({
+      ...pt,
+      id: newNodes[idx]?.id ?? generateId(),
+      x: pt.x + offsetX,
+      y: pt.y + offsetY,
+    })),
+  };
+}
+
+/**
+ * Insert a new Spiro control point when adding a node to a Spiro-backed contour.
+ */
+export function insertSpiroPointAt(
+  spiroMeta: PathContour['spiroMeta'],
+  expectedNodeCount: number,
+  insertIndex: number,
+  point: SpiroControlPoint
+): PathContour['spiroMeta'] {
+  if (!spiroMeta?.enabled || !spiroMeta.points || spiroMeta.points.length !== expectedNodeCount) {
+    return spiroMeta;
+  }
+  const nextPoints = [...spiroMeta.points];
+  const clampedIdx = Math.max(0, Math.min(nextPoints.length, insertIndex));
+  nextPoints.splice(clampedIdx, 0, point);
+  return {
+    ...spiroMeta,
+    points: nextPoints,
+  };
+}
+

@@ -18,6 +18,38 @@ const arePointsEqual = (p1?: Point | null, p2?: Point | null): boolean => {
   return Math.abs(p1.x - p2.x) <= EPSILON && Math.abs(p1.y - p2.y) <= EPSILON;
 };
 
+const areSpiroMetaEqual = (
+  a?: PathContour['spiroMeta'],
+  b?: PathContour['spiroMeta']
+): boolean => {
+  if (a === b) return true;
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  if (Boolean(a.enabled) !== Boolean(b.enabled)) return false;
+  const pa = a.points || [];
+  const pb = b.points || [];
+  if (pa.length !== pb.length) return false;
+  for (let i = 0; i < pa.length; i++) {
+    const p1 = pa[i];
+    const p2 = pb[i];
+    if (p1.id !== p2.id || p1.type !== p2.type) return false;
+    if (Math.abs(p1.x - p2.x) > EPSILON || Math.abs(p1.y - p2.y) > EPSILON) return false;
+  }
+  return true;
+};
+
+const cloneSpiroMeta = (
+  spiroMeta?: PathContour['spiroMeta']
+): PathContour['spiroMeta'] => {
+  if (!spiroMeta) return undefined;
+  return {
+    ...spiroMeta,
+    points: spiroMeta.points
+      ? spiroMeta.points.map((pt) => ({ ...pt }))
+      : [],
+  };
+};
+
 export const areContoursEqual = (a: PathContour[], b: PathContour[]): boolean => {
   if (a === b) return true;
   if (!a || !b || a.length !== b.length) return false;
@@ -25,6 +57,9 @@ export const areContoursEqual = (a: PathContour[], b: PathContour[]): boolean =>
     const ca = a[i];
     const cb = b[i];
     if (ca.id !== cb.id || ca.closed !== cb.closed || ca.nodes.length !== cb.nodes.length) {
+      return false;
+    }
+    if (!areSpiroMetaEqual(ca.spiroMeta, cb.spiroMeta)) {
       return false;
     }
     for (let j = 0; j < ca.nodes.length; j++) {
@@ -88,6 +123,7 @@ export const cloneGlyph = (g: GlyphData): GlyphData => ({
   ...g,
   contours: (g.contours || []).map((c) => ({
     ...c,
+    ...(c.spiroMeta ? { spiroMeta: cloneSpiroMeta(c.spiroMeta) } : {}),
     nodes: c.nodes.map((n) => ({
       ...n,
       handleIn: n.handleIn ? { x: n.handleIn.x, y: n.handleIn.y } : null,
@@ -97,6 +133,7 @@ export const cloneGlyph = (g: GlyphData): GlyphData => ({
   vectorContoursBackup: g.vectorContoursBackup
     ? g.vectorContoursBackup.map((c) => ({
         ...c,
+        ...(c.spiroMeta ? { spiroMeta: cloneSpiroMeta(c.spiroMeta) } : {}),
         nodes: c.nodes.map((n) => ({
           ...n,
           handleIn: n.handleIn ? { x: n.handleIn.x, y: n.handleIn.y } : null,
@@ -270,7 +307,11 @@ function estimateContourListBytes(contours?: PathContour[]): number {
   if (!contours || contours.length === 0) return 0;
   let bytes = 0;
   for (let i = 0; i < contours.length; i++) {
-    bytes += 64 + contours[i].nodes.length * 96;
+    const c = contours[i];
+    bytes += 64 + c.nodes.length * 96;
+    if (c.spiroMeta?.points) {
+      bytes += 48 + c.spiroMeta.points.length * 64;
+    }
   }
   return bytes;
 }
@@ -286,6 +327,9 @@ export function estimateGlyphHistoryBytes(glyph: GlyphData): number {
   bytes += estimateContourListBytes(glyph.vectorContoursBackup);
   if (glyph.pixelData?.data) {
     bytes += 128 + glyph.pixelData.data.length * 8;
+  }
+  if (glyph.componentRefs) {
+    bytes += glyph.componentRefs.length * 160;
   }
   glyphHistoryBytesCache.set(glyph, bytes);
   return bytes;

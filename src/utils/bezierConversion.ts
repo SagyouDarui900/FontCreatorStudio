@@ -184,6 +184,7 @@ export function convertContourToQuadratic(
   return {
     ...contour,
     id: generateId(),
+    spiroMeta: undefined,
     nodes: newNodes.length > 0 ? newNodes : originalNodes,
   };
 }
@@ -215,26 +216,42 @@ function tryMergeCubicPair(
   // 角度差が大きい角点（コーナー）は統合しない
   if (dot < 0.96) return null;
 
-  // 2つのセグメントのハンドルを2倍に延長して1本の3次ベジェの候補ハンドルを算出
+  // 左右セグメントの弦長比 u で de Casteljau 分割の逆演算として候補ハンドルを算出
+  const lenLeft = Math.hypot(pMid.x - p0.x, pMid.y - p0.y);
+  const lenRight = Math.hypot(p2.x - pMid.x, p2.y - pMid.y);
+  const totalLen = lenLeft + lenRight;
+  if (totalLen < 0.01) return null;
+  const u = Math.max(0.15, Math.min(0.85, lenLeft / totalLen));
+
   const c1: Point = {
-    x: p0.x + 2 * (c1Left.x - p0.x),
-    y: p0.y + 2 * (c1Left.y - p0.y),
+    x: p0.x + (c1Left.x - p0.x) / u,
+    y: p0.y + (c1Left.y - p0.y) / u,
   };
   const c2: Point = {
-    x: p2.x + 2 * (c2Right.x - p2.x),
-    y: p2.y + 2 * (c2Right.y - p2.y),
+    x: p2.x + (c2Right.x - p2.x) / (1 - u),
+    y: p2.y + (c2Right.y - p2.y) / (1 - u),
   };
 
-  // t=0.5 での誤差チェック
-  const mergedMid: Point = {
-    x: (p0.x + 3 * c1.x + 3 * c2.x + p2.x) / 8,
-    y: (p0.y + 3 * c1.y + 3 * c2.y + p2.y) / 8,
+  const evalCubic = (a: Point, b: Point, c: Point, d: Point, t: number): Point => {
+    const mt = 1 - t;
+    return {
+      x: mt * mt * mt * a.x + 3 * mt * mt * t * b.x + 3 * mt * t * t * c.x + t * t * t * d.x,
+      y: mt * mt * mt * a.y + 3 * mt * mt * t * b.y + 3 * mt * t * t * c.y + t * t * t * d.y,
+    };
   };
-  const err = Math.hypot(mergedMid.x - pMid.x, mergedMid.y - pMid.y);
-  if (err <= tolerance) {
-    return { c1, c2 };
+
+  // u/2, u, (1+u)/2 の3点で元セグメントとの最大誤差を評価
+  const checks: [Point, Point][] = [
+    [evalCubic(p0, c1, c2, p2, u * 0.5), evalCubic(p0, c1Left, c2Left, pMid, 0.5)],
+    [evalCubic(p0, c1, c2, p2, u), pMid],
+    [evalCubic(p0, c1, c2, p2, u + (1 - u) * 0.5), evalCubic(pMid, c1Right, c2Right, p2, 0.5)],
+  ];
+  for (const [m, o] of checks) {
+    if (Math.hypot(m.x - o.x, m.y - o.y) > tolerance) {
+      return null;
+    }
   }
-  return null;
+  return { c1, c2 };
 }
 
 /**
@@ -295,6 +312,7 @@ export function convertContourToCubic(contour: PathContour, tolerance = 1.5): Pa
   return {
     ...contour,
     id: generateId(),
+    spiroMeta: undefined,
     nodes,
   };
 }

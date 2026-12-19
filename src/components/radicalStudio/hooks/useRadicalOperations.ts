@@ -20,6 +20,7 @@ import {
   slantContours,
   scaleContours,
   scaleContoursBetweenUpm,
+  transformContours,
   transformContoursForPlacement,
   getContoursBoundingBox,
   contoursHaveFiniteCoordinates,
@@ -148,6 +149,7 @@ export function useRadicalOperations({
         updatedContours.push({
           ...contour,
           nodes: remainingNodes,
+          spiroMeta: undefined,
         });
       }
     }
@@ -696,6 +698,9 @@ export function useRadicalOperations({
             p.id === def.id;
           const idx = next.findIndex(isExactDefaultMatch);
           if (idx >= 0) {
+            if (silent && typeof next[idx].updatedAt === 'number' && next[idx].updatedAt > 0) {
+              continue;
+            }
             next[idx] = {
               ...next[idx],
               contours: JSON.parse(JSON.stringify(contours)),
@@ -1023,15 +1028,9 @@ export function useRadicalOperations({
     if (bbox.width <= 0 || bbox.height <= 0) return;
     const dx = 500 - bbox.centerX;
     const dy = 500 - bbox.centerY;
-    const centered = activePart.contours.map((c) => ({
-      ...c,
-      nodes: c.nodes.map((n) => ({
-        ...n,
-        x: n.x + dx,
-        y: n.y + dy,
-        handleIn: n.handleIn ? { x: n.handleIn.x + dx, y: n.handleIn.y + dy } : null,
-        handleOut: n.handleOut ? { x: n.handleOut.x + dx, y: n.handleOut.y + dy } : null,
-      })),
+    const centered = transformContours(activePart.contours, (p) => ({
+      x: p.x + dx,
+      y: p.y + dy,
     }));
     commitPartChange(centered);
     notify('パーツをキャンバス中央に配置しました', 'info');
@@ -1051,15 +1050,9 @@ export function useRadicalOperations({
 
   const handleNudgePart = (dx: number, dy: number) => {
     if (!activePart || !activePart.contours || activePart.contours.length === 0) return;
-    const nudged = activePart.contours.map((c) => ({
-      ...c,
-      nodes: c.nodes.map((n) => ({
-        ...n,
-        x: n.x + dx,
-        y: n.y + dy,
-        handleIn: n.handleIn ? { x: n.handleIn.x + dx, y: n.handleIn.y + dy } : null,
-        handleOut: n.handleOut ? { x: n.handleOut.x + dx, y: n.handleOut.y + dy } : null,
-      })),
+    const nudged = transformContours(activePart.contours, (p) => ({
+      x: p.x + dx,
+      y: p.y + dy,
     }));
     commitPartChange(nudged);
   };

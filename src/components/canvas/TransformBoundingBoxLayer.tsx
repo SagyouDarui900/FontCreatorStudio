@@ -49,29 +49,30 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
   }
 
   const bbox = selContoursBBox;
-  const pad = 4;
+  const safeZoom = Math.max(0.1, zoom);
+  const pad = Math.min(8, 4 / safeZoom);
   const bx = bbox.minX - pad;
   const by = bbox.minY - pad;
-  const bw = Math.max(12, bbox.width + pad * 2);
-  const bh = Math.max(12, bbox.height + pad * 2);
+  const bw = Math.max(12 / safeZoom, bbox.width + pad * 2);
+  const bh = Math.max(12 / safeZoom, bbox.height + pad * 2);
   const cx = bbox.centerX;
   const cy = bbox.centerY;
 
-  const hs = Math.max(8, 10 / zoom); // handle size in canvas coordinates
-  const rotStemDist = 32 / zoom;
+  const hs = 10 / safeZoom; // constant screen-space handle size
+  const rotStemDist = 32 / safeZoom;
 
   // Bound how far resize handle hitboxes reach inside the frame so narrow
   // strokes or zoomed-out views never let 'w'/'e' hijack the contour interior
   // or the center move handle.
-  const cornerHitInX = Math.min(hs * 0.45, Math.max(2 / zoom, bw * 0.2));
-  const cornerHitInY = Math.min(hs * 0.45, Math.max(2 / zoom, bh * 0.2));
-  const edgeHitInX = Math.min(hs * 0.4, Math.max(2 / zoom, bw * 0.16));
-  const edgeHitInY = Math.min(hs * 0.4, Math.max(2 / zoom, bh * 0.16));
+  const cornerHitInX = Math.min(hs * 0.45, Math.max(2 / safeZoom, bw * 0.2));
+  const cornerHitInY = Math.min(hs * 0.45, Math.max(2 / safeZoom, bh * 0.2));
+  const edgeHitInX = Math.min(hs * 0.4, Math.max(2 / safeZoom, bw * 0.16));
+  const edgeHitInY = Math.min(hs * 0.4, Math.max(2 / safeZoom, bh * 0.16));
   const edgeSpanX = Math.max(hs * 0.8, Math.min(hs * 2, bw - hs * 1.1));
   const edgeSpanY = Math.max(hs * 0.8, Math.min(hs * 2, bh - hs * 1.1));
   const showHorizontalEdgeHandles = bw >= hs * 2.4;
   const showVerticalEdgeHandles = bh >= hs * 2.4 && bw >= hs * 1.8;
-  const centerHitRadius = Math.max(4 / zoom, Math.min(12 / zoom, Math.min(bw, bh) * 0.28));
+  const centerHitRadius = Math.max(4 / safeZoom, Math.min(12 / safeZoom, Math.min(bw, bh) * 0.28));
 
   const onHandlePointerDown = (e: React.PointerEvent, handle: TransformHandle) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -88,8 +89,8 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
         height={bh}
         fill="none"
         stroke={selectionColor}
-        strokeWidth={1 / zoom}
-        strokeDasharray="4 2"
+        strokeWidth={1 / safeZoom}
+        strokeDasharray={`${4 / safeZoom} ${2 / safeZoom}`}
         className={isGlyphLocked ? 'cursor-default' : 'cursor-move'}
         pointerEvents={isGlyphLocked ? 'none' : 'stroke'}
         onPointerDown={(e) => {

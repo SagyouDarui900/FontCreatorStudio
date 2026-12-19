@@ -657,6 +657,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     hasUpgradedDefaultsRef.current = true;
 
     const hasLowQualityDefaults = parts.some((p) => {
+      if (typeof p.updatedAt === 'number' && p.updatedAt > 0) return false;
       const isInitialPart = INITIAL_STUDIO_RADICAL_DEFS.some(
         (d) => p.name === d.name || p.id === d.id
       );

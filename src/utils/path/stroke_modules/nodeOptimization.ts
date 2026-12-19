@@ -2,6 +2,7 @@ import { BezierNode, PathContour, Point } from "../../../types";
 import { generateId } from "../id";
 import { getContourSignedArea, getContoursBoundingBox } from "../bounds";
 import { smoothStrokeContour } from "./smoothing";
+import { insertSpiroPointAt } from "./spiro";
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -83,6 +84,7 @@ export function optimizeContourNodes(contours: PathContour[]): PathContour[] {
       cleanContours.push({
         ...contour,
         id: contour.id || generateId(),
+        spiroMeta: undefined,
         nodes: mergedNodes,
       });
     }
@@ -279,10 +281,20 @@ export function insertNodeOnContourAtPoint(
   // Insert newNode after i
   newNodes.splice(i + 1, 0, newNode);
 
+  const nextSpiroMeta = contour.spiroMeta?.enabled
+    ? insertSpiroPointAt(contour.spiroMeta, contour.nodes.length, i + 1, {
+        id: newNodeId,
+        x: newNode.x,
+        y: newNode.y,
+        type: newNode.type === 'corner' ? 'corner' : 'g4',
+      })
+    : undefined;
+
   return {
     updatedContour: {
       ...contour,
       nodes: newNodes,
+      ...(nextSpiroMeta ? { spiroMeta: nextSpiroMeta } : {}),
     },
     newNodeId,
   };

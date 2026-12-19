@@ -117,8 +117,8 @@ export function simplifyContour(contour: PathContour, tolerance: number = 6): Pa
     const dNext = Math.hypot(next.x - curr.x, next.y - curr.y);
 
     if (dPrev < 0.1 || dNext < 0.1) {
-      curr.handleIn = { x: curr.x, y: curr.y };
-      curr.handleOut = { x: curr.x, y: curr.y };
+      curr.handleIn = null;
+      curr.handleOut = null;
       continue;
     }
 
@@ -518,6 +518,7 @@ export function smoothContoursPreservingShape(
 export function convertContourToCorners(contour: PathContour): PathContour {
   return {
     ...contour,
+    spiroMeta: undefined,
     nodes: contour.nodes.map((node) => ({
       ...node,
       type: 'corner',
@@ -541,8 +542,25 @@ export function convertContourToSmooth(contour: PathContour): PathContour {
   }));
 
   for (let i = 0; i < total; i++) {
-    const prev = newNodes[(i - 1 + total) % total];
     const curr = newNodes[i];
+    if (!contour.closed && i === 0) {
+      const next = newNodes[1];
+      const vx = (next.x - curr.x) * 0.28;
+      const vy = (next.y - curr.y) * 0.28;
+      curr.handleIn = null;
+      curr.handleOut = { x: Math.round(curr.x + vx), y: Math.round(curr.y + vy) };
+      continue;
+    }
+    if (!contour.closed && i === total - 1) {
+      const prev = newNodes[total - 2];
+      const vx = (curr.x - prev.x) * 0.28;
+      const vy = (curr.y - prev.y) * 0.28;
+      curr.handleIn = { x: Math.round(curr.x - vx), y: Math.round(curr.y - vy) };
+      curr.handleOut = null;
+      continue;
+    }
+
+    const prev = newNodes[(i - 1 + total) % total];
     const next = newNodes[(i + 1) % total];
 
     const vx = (next.x - prev.x) * 0.28;
@@ -554,6 +572,7 @@ export function convertContourToSmooth(contour: PathContour): PathContour {
 
   return {
     ...contour,
+    spiroMeta: undefined,
     nodes: newNodes,
   };
 }

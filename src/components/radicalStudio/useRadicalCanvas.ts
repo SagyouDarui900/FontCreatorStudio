@@ -36,6 +36,7 @@ import {
   expandStrokeContours,
   getContoursBoundingBox,
   snapToStraightAngle,
+  transformContours,
 } from '../../utils/path';
 
 export const RADICAL_MIN_ZOOM = 0.15;
@@ -672,14 +673,17 @@ export function useRadicalCanvas({
 
   // Shape Tools
   if (isShapeToolMode(toolMode)) {
+    const startSnap = e.altKey
+      ? pos
+      : snapToGuides(pos, Math.max(7, Math.round(12 / Math.max(0.1, zoom)))).point;
     selectedContourIdRef.current = null;
     setSelectedContourId(null);
     selectedNodeIdRef.current = null;
     setSelectedNodeId(null);
-    shapeStartPointRef.current = pos;
-    shapeCurrentPointRef.current = pos;
-    setShapeStartPoint(pos);
-    setShapeCurrentPoint(pos);
+    shapeStartPointRef.current = startSnap;
+    shapeCurrentPointRef.current = startSnap;
+    setShapeStartPoint(startSnap);
+    setShapeCurrentPoint(startSnap);
     setShapeDragModifiers({ shiftKey: Boolean(e.shiftKey), altKey: Boolean(e.altKey) });
     return;
   }
@@ -1313,6 +1317,7 @@ export function useRadicalCanvas({
  if (contour.id !== targetContourId) return contour;
  return {
  ...contour,
+ spiroMeta: undefined,
  nodes: contour.nodes.map((node) => {
  if (node.id !== targetNodeId) return node;
 
@@ -1379,20 +1384,7 @@ export function useRadicalCanvas({
  const sourceContours = dragCurrentContoursRef.current || activePart.contours;
  const updated = sourceContours.map((contour) => {
  if (!isMoveAllPart && contour.id !== targetContourId) return contour;
- return {
- ...contour,
- nodes: contour.nodes.map((node) => ({
- ...node,
- x: node.x + dx,
- y: node.y + dy,
- handleIn: node.handleIn
- ? { x: node.handleIn.x + dx, y: node.handleIn.y + dy }
- : null,
- handleOut: node.handleOut
- ? { x: node.handleOut.x + dx, y: node.handleOut.y + dy }
- : null,
- })),
- };
+ return transformContours([contour], (p) => ({ x: p.x + dx, y: p.y + dy }))[0];
  });
 
  dragCurrentContoursRef.current = updated;
@@ -1746,6 +1738,8 @@ export function useRadicalCanvas({
    isPanningRef.current = false;
    setIsPanning(false);
    isPenDraggingHandleRef.current = false;
+   setIsPenDraggingHandle(false);
+   penDragSessionRef.current = null;
    isDrawingStrokeRef.current = false;
    brushStrokePointsRef.current = [];
    eraserStrokePointsRef.current = [];

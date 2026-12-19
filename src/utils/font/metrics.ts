@@ -195,10 +195,16 @@ export function deriveProjectVpalMetrics(
     if (bbox.height <= 0) continue;
 
     const configuredAdvance = project.openTypeFeatures?.verticalWriting?.defaultVertAdvance;
-    const origAdv =
+    const defaultVertAdv =
       typeof configuredAdvance === 'number' && Number.isFinite(configuredAdvance) && configuredAdvance > 0
         ? configuredAdvance
         : upm;
+    const origAdv =
+      typeof g.vertAdvanceHeight === 'number' &&
+      Number.isFinite(g.vertAdvanceHeight) &&
+      g.vertAdvanceHeight > 0
+        ? g.vertAdvanceHeight
+        : defaultVertAdv;
     // Scaled outline height plus scaled optical padding on both sides,
     // clamped to the (unscaled) advance height: vpal only tightens.
     // The scale is this glyph's safeScale, not the full export scale.

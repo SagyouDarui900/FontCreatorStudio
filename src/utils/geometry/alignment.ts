@@ -1,5 +1,6 @@
 import { PathContour } from '../../types';
 import { getContoursBoundingBox, getContourBoundingBox } from '../path';
+import { transformSpiroMeta } from '../path/stroke_modules/spiro';
 
 export type AlignDirection =
   | 'left'
@@ -79,6 +80,15 @@ export function alignContours(
         handleIn: n.handleIn ? { x: Math.round(n.handleIn.x + dx), y: Math.round(n.handleIn.y + dy) } : null,
         handleOut: n.handleOut ? { x: Math.round(n.handleOut.x + dx), y: Math.round(n.handleOut.y + dy) } : null,
       })),
+      ...(c.spiroMeta?.enabled
+        ? {
+            spiroMeta: transformSpiroMeta(
+              c.spiroMeta,
+              (p) => ({ x: p.x + dx, y: p.y + dy }),
+              Math.round
+            ),
+          }
+        : {}),
     };
   });
 }
@@ -133,6 +143,11 @@ export function distributeContours(
           handleIn: n.handleIn ? { ...n.handleIn, x: n.handleIn.x + dx } : null,
           handleOut: n.handleOut ? { ...n.handleOut, x: n.handleOut.x + dx } : null,
         })),
+        ...(c.spiroMeta?.enabled
+          ? {
+              spiroMeta: transformSpiroMeta(c.spiroMeta, (p) => ({ x: p.x + dx, y: p.y })),
+            }
+          : {}),
       };
     });
   } else {
@@ -170,6 +185,11 @@ export function distributeContours(
           handleIn: n.handleIn ? { ...n.handleIn, y: n.handleIn.y + dy } : null,
           handleOut: n.handleOut ? { ...n.handleOut, y: n.handleOut.y + dy } : null,
         })),
+        ...(c.spiroMeta?.enabled
+          ? {
+              spiroMeta: transformSpiroMeta(c.spiroMeta, (p) => ({ x: p.x, y: p.y + dy })),
+            }
+          : {}),
       };
     });
   }
@@ -226,6 +246,18 @@ export function setContourExactDimensions(
           }
         : null,
     })),
+    ...(contour.spiroMeta?.enabled
+      ? {
+          spiroMeta: transformSpiroMeta(
+            contour.spiroMeta,
+            (p) => ({
+              x: originX + (p.x - originX) * scaleX,
+              y: originY + (p.y - originY) * scaleY,
+            }),
+            Math.round
+          ),
+        }
+      : {}),
   };
 }
 
@@ -299,6 +331,18 @@ export function setContoursExactDimensions(
             }
           : null,
       })),
+      ...(c.spiroMeta?.enabled
+        ? {
+            spiroMeta: transformSpiroMeta(
+              c.spiroMeta,
+              (p) => ({
+                x: originX + (p.x - originX) * scaleX,
+                y: originY + (p.y - originY) * scaleY,
+              }),
+              Math.round
+            ),
+          }
+        : {}),
     };
   });
 }

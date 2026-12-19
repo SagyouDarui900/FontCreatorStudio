@@ -19,6 +19,7 @@ import {
   sampleContourPoints,
 } from "./bounds";
 import { rdpSimplify } from "../imageVectorizer";
+import { computeEraserBitmapScale } from "./eraser";
 
 export function getLineSegmentIntersection(
   p1: Point,
@@ -655,9 +656,8 @@ export function unionContours(
     const w = Math.max(32, maxX - minX);
     const h = Math.max(32, maxY - minY);
 
-    // 超高解像度スーパーサンプリング（最大4.0倍、1600px基準）で局所合体時のエッジ精度を保持
-    const maxDim = Math.max(w, h);
-    const scale = Math.min(4.0, Math.max(2.0, 1600 / maxDim));
+    // 超高解像度スーパーサンプリング（Safari の 4096px / 16M px 上限内に収める）
+    const scale = computeEraserBitmapScale(w, h);
     const canvasW = Math.max(32, Math.round(w * scale));
     const canvasH = Math.max(32, Math.round(h * scale));
 
@@ -726,7 +726,13 @@ export function unionContours(
       // ignore parse failure
     }
 
-    const imgData = ctx.getImageData(0, 0, canvasW, canvasH);
+    let imgData: ImageData;
+    try {
+      imgData = ctx.getImageData(0, 0, canvasW, canvasH);
+    } catch {
+      resultContours.push(...cluster);
+      continue;
+    }
     const data = imgData.data;
     const binary = new Uint8Array(canvasW * canvasH);
 
@@ -922,12 +928,10 @@ export function unionContours(
       };
     });
 
-    // Direction 5: re-add the untouched structural holes bit-exact.
-    // They were excluded from the raster input above, so they are not
-    // rebuilt by the pixel tracing pass.
+    // Direction 5: re-add the untouched structural holes bit-exact while
+    // normalizing their winding together with the merged outer contours.
     resultContours.push(
-      ...normalizeGlyphContoursWinding(mergedClusterContours),
-      ...preservedHoles
+      ...normalizeGlyphContoursWinding([...mergedClusterContours, ...preservedHoles])
     );
   }
 

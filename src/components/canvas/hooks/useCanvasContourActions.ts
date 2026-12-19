@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { PathContour, RulerMeasurement, CustomPart, ToolMode } from '../../../types';
 import { createLineContour, generateId, scaleContoursBetweenUpm } from '../../../utils/path';
+import { transformSpiroMeta } from '../../../utils/path/stroke_modules/spiro';
 import { convertContourToQuadratic, convertContourToCubic } from '../../../utils/bezierConversion';
 import { loadCustomParts, saveCustomParts } from '../../../utils/customPartsStorage';
 import { makeUniquePartName } from '../../../utils/customParts';
@@ -203,6 +204,15 @@ export function useCanvasContourActions(options: UseCanvasContourActionsOptions)
                   }
                 : null,
             })),
+            ...(c.spiroMeta?.enabled
+              ? {
+                  spiroMeta: transformSpiroMeta(
+                    c.spiroMeta,
+                    (p) => ({ x: p.x + dx, y: p.y + dy }),
+                    (v) => Math.round(v * 10) / 10
+                  ),
+                }
+              : {}),
           };
         });
         const now = Date.now();

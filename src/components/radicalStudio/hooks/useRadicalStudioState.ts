@@ -118,6 +118,8 @@ export function useRadicalStudioState({
   const initialLoadDoneRef = useRef<boolean>(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveInFlightRef = useRef<boolean>(false);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const saveQueueDepthRef = useRef<number>(0);
   const pendingSaveRef = useRef<boolean>(false);
   const deletedPartRef = useRef<{ part: CustomPart; index: number } | null>(null);
   const deletedPartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -211,21 +213,30 @@ export function useRadicalStudioState({
 
   const persistParts = useCallback(
     async (nextParts: CustomPart[]) => {
+      saveQueueDepthRef.current += 1;
       saveInFlightRef.current = true;
-      try {
-        const result = await saveCustomParts(nextParts);
-        emitChangedPartUpdates(nextParts);
-        if (!result.ok) {
-          notify(
-            `カスタムパーツの保存に失敗しました（${result.fallbackDroppedCount}件を保存できませんでした）`,
-            'error'
-          );
-        } else if (result.fallbackSavedCount > 0) {
-          notify('カスタムパーツをブラウザ保存に退避しました', 'warning');
+      const run = async () => {
+        try {
+          const result = await saveCustomParts(nextParts);
+          emitChangedPartUpdates(nextParts);
+          if (!result.ok) {
+            notify(
+              `カスタムパーツの保存に失敗しました（${result.fallbackDroppedCount}件を保存できませんでした）`,
+              'error'
+            );
+          } else if (result.fallbackSavedCount > 0) {
+            notify('カスタムパーツをブラウザ保存に退避しました', 'warning');
+          }
+        } finally {
+          saveQueueDepthRef.current = Math.max(0, saveQueueDepthRef.current - 1);
+          if (saveQueueDepthRef.current === 0) {
+            saveInFlightRef.current = false;
+          }
         }
-      } finally {
-        saveInFlightRef.current = false;
-      }
+      };
+      const queued = saveQueueRef.current.then(run, run);
+      saveQueueRef.current = queued;
+      await queued;
     },
     [notify, emitChangedPartUpdates]
   );
@@ -282,7 +293,16 @@ export function useRadicalStudioState({
       // アンマウント時に未送信の変更が残っていれば即座に保存する
       if (initialLoadDoneRef.current && pendingSaveRef.current) {
         pendingSaveRef.current = false;
-        void saveCustomParts(partsRef.current);
+        const snapshot = partsRef.current;
+        const runUnmountSave = async () => {
+          try {
+            await saveCustomParts(snapshot);
+            emitChangedPartUpdates(snapshot);
+          } catch {
+            // ignore unmount save errors
+          }
+        };
+        saveQueueRef.current = saveQueueRef.current.then(runUnmountSave, runUnmountSave);
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -4,6 +4,7 @@ import {
   Point,
 } from "../../types";
 import { contoursToSvgPath, getContourSvgPath } from "./svg";
+import { reverseSpiroMeta } from "./stroke_modules/spiro";
 
 function evalCubicAt(p0: number, p1: number, p2: number, p3: number, t: number): number {
   const mt = 1 - t;
@@ -122,10 +123,12 @@ function scanContoursBounds(contours: PathContour[]): {
       const p2 = p3.handleIn || p3;
 
       for (const ex of getCubicExtremaValues(p0.x, p1.x, p2.x, p3.x)) {
+        if (!Number.isFinite(ex)) continue;
         if (ex < minX) minX = ex;
         if (ex > maxX) maxX = ex;
       }
       for (const ey of getCubicExtremaValues(p0.y, p1.y, p2.y, p3.y)) {
+        if (!Number.isFinite(ey)) continue;
         if (ey < minY) minY = ey;
         if (ey > maxY) maxY = ey;
       }
@@ -259,7 +262,10 @@ export function sampleContourPoints(contour: PathContour, samplesPerSegment: num
     const cp2 = next.handleIn || { x: next.x, y: next.y };
 
     const isStraight =
-      cp1.x === curr.x && cp1.y === curr.y && cp2.x === next.x && cp2.y === next.y;
+      Math.abs(cp1.x - curr.x) < 1e-4 &&
+      Math.abs(cp1.y - curr.y) < 1e-4 &&
+      Math.abs(cp2.x - next.x) < 1e-4 &&
+      Math.abs(cp2.y - next.y) < 1e-4;
 
     if (isStraight) {
       // Subdivide straight line if long
@@ -563,6 +569,9 @@ export function reverseContour(contour: PathContour): PathContour {
   return {
     ...contour,
     nodes: reversedNodes,
+    ...(contour.spiroMeta?.enabled
+      ? { spiroMeta: reverseSpiroMeta(contour.spiroMeta) }
+      : {}),
   };
 }
 

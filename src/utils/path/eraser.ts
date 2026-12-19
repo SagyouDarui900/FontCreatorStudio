@@ -301,7 +301,14 @@ export function subtractEraserStrokeFromClosedContours(
   }
 
   const simplified = validLoops
-    .map((loop) => rdpSimplify(loop, 0.75))
+    .map((loop) => {
+      if (loop.length <= 4) return loop;
+      const half = Math.floor(loop.length / 2);
+      const h1 = rdpSimplify(loop.slice(0, half + 1), 0.75);
+      const h2 = rdpSimplify([...loop.slice(half), loop[0]], 0.75);
+      const merged = [...h1.slice(0, -1), ...h2.slice(0, -1)];
+      return merged.length >= 3 ? merged : loop;
+    })
     .filter((l) => l.length >= 3);
 
   if (simplified.length === 0) {
@@ -534,7 +541,16 @@ export function sliceOpenContourWithEraser(
         };
       }
       if (!isCubic) {
-        return { segIndex, t0, t1, p0: pointAt(t0), p1: pointAt(t1), isCubic };
+        const p0 = pointAt(t0);
+        const p1 = pointAt(t1);
+        return {
+          segIndex,
+          t0,
+          t1,
+          p0: { x: round1(p0.x), y: round1(p0.y) },
+          p1: { x: round1(p1.x), y: round1(p1.y) },
+          isCubic,
+        };
       }
       const sub = subCubic(curr, cp1, cp2, next, t0, t1);
       return {
@@ -790,6 +806,7 @@ export function eraseContoursAtPoint(
         if (remainingNodes.length >= minNodes) {
           result.push({
             ...contour,
+            spiroMeta: undefined,
             nodes: remainingNodes,
           });
         }

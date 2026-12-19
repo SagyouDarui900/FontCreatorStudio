@@ -8,6 +8,7 @@ import {
   SnapMetrics,
 } from '../../../types';
 import { getContoursBoundingBox } from '../../../utils/path';
+import { transformSpiroMeta } from '../../../utils/path/stroke_modules/spiro';
 import {
   snapContourMovement,
   snapSinglePoint,
@@ -313,6 +314,15 @@ export function useTransformSession({
                 ? { x: Math.round(n.handleOut.x + finalDx), y: Math.round(n.handleOut.y + finalDy) }
                 : null,
             })),
+            ...(ic.spiroMeta?.enabled
+              ? {
+                  spiroMeta: transformSpiroMeta(
+                    ic.spiroMeta,
+                    (p) => ({ x: p.x + finalDx, y: p.y + finalDy }),
+                    Math.round
+                  ),
+                }
+              : {}),
           });
         }
 
@@ -362,6 +372,9 @@ export function useTransformSession({
               handleIn: n.handleIn ? rotPoint(n.handleIn) : null,
               handleOut: n.handleOut ? rotPoint(n.handleOut) : null,
             })),
+            ...(ic.spiroMeta?.enabled
+              ? { spiroMeta: transformSpiroMeta(ic.spiroMeta, rotPoint) }
+              : {}),
           });
         }
 
@@ -400,6 +413,9 @@ export function useTransformSession({
       let snapX = edgeTargetX;
       let snapY = edgeTargetY;
 
+      const isHorizontalOnly = handle === 'e' || handle === 'w';
+      const isVerticalOnly = handle === 'n' || handle === 's';
+
       if (!e.altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
         const otherContours = currentContours.filter((c) => !activeTargetIds.includes(c.id));
         const snapThreshold = getSnapThreshold(zoom, preferencesRef.current.snapThresholdPx);
@@ -414,9 +430,21 @@ export function useTransformSession({
           undefined,
           snapTargetCacheRef.current!
         );
-        snapX = snapResult.point.x;
-        snapY = snapResult.point.y;
-        pendingTransformGuidesRef.current = snapResult.activeGuides;
+        if (isHorizontalOnly) {
+          snapX = snapResult.point.x;
+          pendingTransformGuidesRef.current = snapResult.activeGuides.filter(
+            (g) => g.type === 'v'
+          );
+        } else if (isVerticalOnly) {
+          snapY = snapResult.point.y;
+          pendingTransformGuidesRef.current = snapResult.activeGuides.filter(
+            (g) => g.type === 'h'
+          );
+        } else {
+          snapX = snapResult.point.x;
+          snapY = snapResult.point.y;
+          pendingTransformGuidesRef.current = snapResult.activeGuides;
+        }
       } else {
         pendingTransformGuidesRef.current = [];
       }
@@ -567,6 +595,9 @@ export function useTransformSession({
             handleIn: n.handleIn ? transformPoint(n.handleIn) : null,
             handleOut: n.handleOut ? transformPoint(n.handleOut) : null,
           })),
+          ...(ic.spiroMeta?.enabled
+            ? { spiroMeta: transformSpiroMeta(ic.spiroMeta, transformPoint) }
+            : {}),
         });
       }
 

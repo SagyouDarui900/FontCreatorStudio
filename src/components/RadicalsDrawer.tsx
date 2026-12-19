@@ -1286,7 +1286,6 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
           allGlyphs={allGlyphs}
           onBatchInsert={(contours, chars) => {
             onBatchInsertRadical?.(contours, chars);
-            showNotice(`${chars.length}文字へ部首パーツを一括流し込みしました`);
           }}
           theme={theme}
           baselineY={baselineY}

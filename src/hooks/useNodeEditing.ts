@@ -16,6 +16,7 @@ import {
   cycleSpiroPointType,
   getSpiroPointTypeLabel,
 } from '../utils/path/stroke';
+import { insertSpiroPointAt } from '../utils/path/stroke_modules/spiro';
 import { snapSinglePoint, getSnapThreshold, createSnapTargetCache, type SnapTargetCache } from '../utils/snap';
 import { getLiveViewport } from '../components/canvas/viewportStore';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
@@ -98,6 +99,7 @@ export interface UseNodeEditingOptions {
   setActiveSnapGuides?: React.Dispatch<React.SetStateAction<SnapGuideLine[]>>;
   isGlyphLocked?: boolean;
   showTouchLoupe?: boolean;
+  nodeStyle?: 'full' | 'clean' | 'selected_only';
   registerChildPointerDown?: (e: React.PointerEvent) => boolean;
 }
 
@@ -175,6 +177,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
     setActiveSnapGuides,
     isGlyphLocked = false,
     showTouchLoupe = true,
+    nodeStyle = 'full',
     registerChildPointerDown,
   } = options;
 
@@ -378,11 +381,21 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       let foundNode = false;
       const isTouchMode = e.pointerType === 'touch';
       const liveZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
-      const handleHitDist = isTouchMode ? Math.max(30 / liveZoom, 24) : 16 / liveZoom;
-      const nodeHitDist = isTouchMode ? Math.max(32 / liveZoom, 26) : 18 / liveZoom;
+      const safeZoom = Math.max(0.1, liveZoom);
+      // Keep hit targets consistent in screen pixels across zoom levels so high zoom
+      // never bloats targets to 90-100px and swallows adjacent vertices.
+      const handleHitDist = (isTouchMode ? 28 : 16) / safeZoom;
+      const nodeHitDist = (isTouchMode ? 30 : 18) / safeZoom;
 
       const liveContours = contoursRef.current || contours;
-      for (const contour of liveContours) {
+      const selectedSet = new Set(selectedContourIdsRef.current);
+      // Search topmost contour first to match visual stacking and canvasHitTest.
+      for (let ci = liveContours.length - 1; ci >= 0; ci--) {
+        const contour = liveContours[ci];
+        const isContourSelected = selectedSet.has(contour.id);
+        // In selected_only mode, unselected contours hide handles and anchor circles;
+        // do not let invisible handles intercept empty-space clicks.
+        if (nodeStyle === 'selected_only' && !isContourSelected) continue;
         for (const node of contour.nodes) {
           // Check handleOut
           if (node.handleOut && Math.hypot(node.handleOut.x - pos.x, node.handleOut.y - pos.y) <= handleHitDist) {
@@ -502,7 +515,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       setSelectedHandleType(null);
       return false;
     },
-    [toolMode, zoom, zoomRef, contours, contoursRef, selectedNodeIds, setSelectedContourId, isGlyphLocked, showCanvasToast]
+    [toolMode, zoom, zoomRef, contours, contoursRef, selectedNodeIds, setSelectedContourId, isGlyphLocked, showCanvasToast, nodeStyle]
   );
 
   // Insert node on contour at point (node tool click on stroke)
@@ -526,7 +539,8 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       // layer. Select and start dragging that anchor instead of inserting a duplicate
       // vertex right next to it.
       if (!selectedContourIdsRef.current.includes(contour.id)) {
-        const anchorHitDist = e.pointerType === 'touch' ? Math.max(24 / liveZoom, 18) : 12 / liveZoom;
+        const safeZoom = Math.max(0.1, liveZoom);
+        const anchorHitDist = (e.pointerType === 'touch' ? 24 : 12) / safeZoom;
         let closestNode: BezierNode | null = null;
         let closestDist = anchorHitDist;
         for (const n of liveContour.nodes) {
@@ -564,7 +578,8 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
         }
       }
 
-      const insertHitDist = e.pointerType === 'touch' ? Math.max(28 / liveZoom, 22) : 16 / liveZoom;
+      const safeZoom = Math.max(0.1, liveZoom);
+      const insertHitDist = (e.pointerType === 'touch' ? 26 : 16) / safeZoom;
       const insertResult = insertNodeOnContourAtPoint(liveContour, clickPos, insertHitDist);
       if (insertResult) {
         const newContours = liveContours.map((c) => (c.id === contour.id ? insertResult.updatedContour : c));
@@ -722,24 +737,38 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
                 : null,
             };
           } else if (node.id === activeNodeId && activeHandleType === 'handleOut') {
+            const baselineNode =
+              activeSession?.initialNode?.id === node.id ? activeSession.initialNode : node;
+            let nextHandleOut = roundedHandlePos;
+            if (e.shiftKey) {
+              const sdx = nextHandleOut.x - node.x;
+              const sdy = nextHandleOut.y - node.y;
+              const dist = Math.hypot(sdx, sdy);
+              if (dist > 0.01) {
+                const snapAngle = Math.round(Math.atan2(sdy, sdx) / (Math.PI / 4)) * (Math.PI / 4);
+                nextHandleOut = {
+                  x: roundTenth(node.x + Math.cos(snapAngle) * dist),
+                  y: roundTenth(node.y + Math.sin(snapAngle) * dist),
+                };
+              }
+            }
             if (e.altKey) {
               return {
                 ...node,
-                handleOut: roundedHandlePos,
+                handleOut: nextHandleOut,
                 type: 'corner' as const,
               };
             }
-            if (node.type === 'smooth' || node.type === 'symmetric') {
-              const hdx = roundedHandlePos.x - node.x;
-              const hdy = roundedHandlePos.y - node.y;
+            const effectiveType = baselineNode.type;
+            if (effectiveType === 'smooth' || effectiveType === 'symmetric') {
+              const hdx = nextHandleOut.x - node.x;
+              const hdy = nextHandleOut.y - node.y;
               const lenOut = Math.hypot(hdx, hdy);
               let handleIn = node.handleIn;
               if (lenOut > 0.01 && handleIn) {
-                const baselineNode =
-                  activeSession?.initialNode?.id === node.id ? activeSession.initialNode : node;
                 const refIn = baselineNode.handleIn ?? handleIn;
                 const lenIn =
-                  node.type === 'symmetric'
+                  effectiveType === 'symmetric'
                     ? lenOut
                     : Math.hypot(refIn.x - baselineNode.x, refIn.y - baselineNode.y);
                 const angle = Math.atan2(hdy, hdx);
@@ -750,33 +779,48 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
               }
               return {
                 ...node,
-                handleOut: roundedHandlePos,
+                type: effectiveType,
+                handleOut: nextHandleOut,
                 handleIn,
               };
             }
             return {
               ...node,
-              handleOut: roundedHandlePos,
+              handleOut: nextHandleOut,
             };
           } else if (node.id === activeNodeId && activeHandleType === 'handleIn') {
+            const baselineNode =
+              activeSession?.initialNode?.id === node.id ? activeSession.initialNode : node;
+            let nextHandleIn = roundedHandlePos;
+            if (e.shiftKey) {
+              const sdx = nextHandleIn.x - node.x;
+              const sdy = nextHandleIn.y - node.y;
+              const dist = Math.hypot(sdx, sdy);
+              if (dist > 0.01) {
+                const snapAngle = Math.round(Math.atan2(sdy, sdx) / (Math.PI / 4)) * (Math.PI / 4);
+                nextHandleIn = {
+                  x: roundTenth(node.x + Math.cos(snapAngle) * dist),
+                  y: roundTenth(node.y + Math.sin(snapAngle) * dist),
+                };
+              }
+            }
             if (e.altKey) {
               return {
                 ...node,
-                handleIn: roundedHandlePos,
+                handleIn: nextHandleIn,
                 type: 'corner' as const,
               };
             }
-            if (node.type === 'smooth' || node.type === 'symmetric') {
-              const hdx = roundedHandlePos.x - node.x;
-              const hdy = roundedHandlePos.y - node.y;
+            const effectiveType = baselineNode.type;
+            if (effectiveType === 'smooth' || effectiveType === 'symmetric') {
+              const hdx = nextHandleIn.x - node.x;
+              const hdy = nextHandleIn.y - node.y;
               const lenIn = Math.hypot(hdx, hdy);
               let handleOut = node.handleOut;
               if (lenIn > 0.01 && handleOut) {
-                const baselineNode =
-                  activeSession?.initialNode?.id === node.id ? activeSession.initialNode : node;
                 const refOut = baselineNode.handleOut ?? handleOut;
                 const lenOut =
-                  node.type === 'symmetric'
+                  effectiveType === 'symmetric'
                     ? lenIn
                     : Math.hypot(refOut.x - baselineNode.x, refOut.y - baselineNode.y);
                 const angle = Math.atan2(hdy, hdx);
@@ -787,13 +831,14 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
               }
               return {
                 ...node,
-                handleIn: roundedHandlePos,
+                type: effectiveType,
+                handleIn: nextHandleIn,
                 handleOut,
               };
             }
             return {
               ...node,
-              handleIn: roundedHandlePos,
+              handleIn: nextHandleIn,
             };
           }
           return node;
@@ -1212,7 +1257,19 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
     }
 
     newNodes.splice(idx + 1, 0, newNode);
-    const updated = { ...target, nodes: newNodes };
+    const nextSpiroMeta = target.spiroMeta?.enabled
+      ? insertSpiroPointAt(target.spiroMeta, target.nodes.length, idx + 1, {
+          id: newNode.id,
+          x: newNode.x,
+          y: newNode.y,
+          type: newNode.type === 'corner' ? 'corner' : 'g4',
+        })
+      : undefined;
+    const updated = {
+      ...target,
+      nodes: newNodes,
+      ...(nextSpiroMeta ? { spiroMeta: nextSpiroMeta } : {}),
+    };
     const nextContours = liveContours.map((c) => (c.id === selectedContourId ? updated : c));
     onCommitHistory?.();
     contoursRef.current = nextContours;
@@ -1268,9 +1325,11 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
 
     if (anyContourCollapsed && updated.length < liveContours.length) {
       const deletedContours = liveContours.length - updated.length;
+      const survivingIds = new Set(updated.map((c) => c.id));
       onCommitHistory?.();
       contoursRef.current = updated;
       onChangeContours(updated, { skipHistory: true });
+      setSelectedContourIds((prev) => prev.filter((id) => survivingIds.has(id)));
       setSelectedNodeIds([]);
       setSelectedHandleType(null);
       showCanvasToast(
@@ -1307,23 +1366,61 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
           if (!targetIds.includes(n.id)) return n;
           changed = true;
 
-          // Handle-specific nudge
+          // Handle-specific nudge (preserve collinearity for smooth/symmetric nodes)
           if (selectedHandleType === 'handleIn' && n.handleIn) {
+            const nextHandleIn = {
+              x: roundTenth(n.handleIn.x + dx),
+              y: roundTenth(n.handleIn.y + dy),
+            };
+            let nextHandleOut = n.handleOut;
+            if ((n.type === 'smooth' || n.type === 'symmetric') && n.handleOut) {
+              const hdx = nextHandleIn.x - n.x;
+              const hdy = nextHandleIn.y - n.y;
+              const lenIn = Math.hypot(hdx, hdy);
+              if (lenIn > 0.01) {
+                const lenOut =
+                  n.type === 'symmetric'
+                    ? lenIn
+                    : Math.hypot(n.handleOut.x - n.x, n.handleOut.y - n.y);
+                const angle = Math.atan2(hdy, hdx);
+                nextHandleOut = {
+                  x: roundTenth(n.x - Math.cos(angle) * lenOut),
+                  y: roundTenth(n.y - Math.sin(angle) * lenOut),
+                };
+              }
+            }
             return {
               ...n,
-              handleIn: {
-                x: Math.round((n.handleIn.x + dx) * 10) / 10,
-                y: Math.round((n.handleIn.y + dy) * 10) / 10,
-              },
+              handleIn: nextHandleIn,
+              handleOut: nextHandleOut,
             };
           }
           if (selectedHandleType === 'handleOut' && n.handleOut) {
+            const nextHandleOut = {
+              x: roundTenth(n.handleOut.x + dx),
+              y: roundTenth(n.handleOut.y + dy),
+            };
+            let nextHandleIn = n.handleIn;
+            if ((n.type === 'smooth' || n.type === 'symmetric') && n.handleIn) {
+              const hdx = nextHandleOut.x - n.x;
+              const hdy = nextHandleOut.y - n.y;
+              const lenOut = Math.hypot(hdx, hdy);
+              if (lenOut > 0.01) {
+                const lenIn =
+                  n.type === 'symmetric'
+                    ? lenOut
+                    : Math.hypot(n.handleIn.x - n.x, n.handleIn.y - n.y);
+                const angle = Math.atan2(hdy, hdx);
+                nextHandleIn = {
+                  x: roundTenth(n.x - Math.cos(angle) * lenIn),
+                  y: roundTenth(n.y - Math.sin(angle) * lenIn),
+                };
+              }
+            }
             return {
               ...n,
-              handleOut: {
-                x: Math.round((n.handleOut.x + dx) * 10) / 10,
-                y: Math.round((n.handleOut.y + dy) * 10) / 10,
-              },
+              handleOut: nextHandleOut,
+              handleIn: nextHandleIn,
             };
           }
 

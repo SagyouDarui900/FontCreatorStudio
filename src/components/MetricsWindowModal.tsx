@@ -15,6 +15,7 @@ import { ModalShell } from './modals/ModalShell';
 import { ModalFooter } from './modals/ModalFooter';
 import { useIsTopModal } from './modals/ModalStackFrame';
 import { resolveCanvasMetrics } from '../utils/font/constants';
+import { parseKerningPairKey } from '../utils/font/validation';
 import { resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import { buildEffectiveKerningByCodePair, codePairKey } from '../utils/kerningPairs';
 import { contoursToSvgPath, getContoursBoundingBox, transformContours } from '../utils/path';
@@ -123,6 +124,8 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
   const [dragPreview, setDragPreview] = useState<MetricsDragPreview | null>(null);
 
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const projectRef = useRef<FontProject>(project);
+  projectRef.current = project;
   const glyphGeometryCacheRef = useRef<WeakMap<GlyphData, CachedGlyphGeometry>>(new WeakMap());
   const dragRafIdRef = useRef<number | null>(null);
   const pendingDragPreviewRef = useRef<MetricsDragPreview | null>(null);
@@ -360,13 +363,27 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
     [onCommitAtomicBatch, onCommitHistory]
   );
 
+  const guardEditableGlyph = useCallback(
+    (unicode: number): boolean => {
+      const existing = projectRef.current.glyphs?.[unicode];
+      if (!existing) return false;
+      if (existing.locked) {
+        onShowToast?.('このグリフは編集ロックされています', 'warning');
+        return false;
+      }
+      return true;
+    },
+    [onShowToast]
+  );
+
   const applyGlyphLsb = useCallback(
     (unicode: number, nextLsb: number, recordHistory: boolean) => {
+      if (!guardEditableGlyph(unicode)) return;
       const roundedLsb = Math.round(nextLsb);
       if (recordHistory) commitGlyphHistory(unicode);
       setProject((prev) => {
         const existing = prev.glyphs?.[unicode];
-        if (!existing) return prev;
+        if (!existing || existing.locked) return prev;
         const contours = existing.contours || [];
         let nextContours = contours;
         if (contours.length > 0) {
@@ -390,20 +407,22 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
               updatedAt: Date.now(),
             },
           },
+          updatedAt: Date.now(),
         };
       });
       onMetricsChanged?.();
     },
-    [commitGlyphHistory, onMetricsChanged, setProject]
+    [commitGlyphHistory, guardEditableGlyph, onMetricsChanged, setProject]
   );
 
   const applyGlyphAdvance = useCallback(
     (unicode: number, nextAdv: number, recordHistory: boolean) => {
+      if (!guardEditableGlyph(unicode)) return;
       const clampedAdv = Math.max(50, Math.min(upm * 3, Math.round(nextAdv)));
       if (recordHistory) commitGlyphHistory(unicode);
       setProject((prev) => {
         const existing = prev.glyphs?.[unicode];
-        if (!existing) return prev;
+        if (!existing || existing.locked) return prev;
         return {
           ...prev,
           glyphs: {
@@ -414,20 +433,22 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
               updatedAt: Date.now(),
             },
           },
+          updatedAt: Date.now(),
         };
       });
       onMetricsChanged?.();
     },
-    [commitGlyphHistory, onMetricsChanged, setProject, upm]
+    [commitGlyphHistory, guardEditableGlyph, onMetricsChanged, setProject, upm]
   );
 
   const applyGlyphVertAdvance = useCallback(
     (unicode: number, nextVertAdv: number, recordHistory: boolean) => {
+      if (!guardEditableGlyph(unicode)) return;
       const clampedAdv = Math.max(100, Math.min(upm * 3, Math.round(nextVertAdv)));
       if (recordHistory) commitGlyphHistory(unicode);
       setProject((prev) => {
         const existing = prev.glyphs?.[unicode];
-        if (!existing) return prev;
+        if (!existing || existing.locked) return prev;
         return {
           ...prev,
           glyphs: {
@@ -438,26 +459,39 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
               updatedAt: Date.now(),
             },
           },
+          updatedAt: Date.now(),
         };
       });
       onMetricsChanged?.();
     },
-    [commitGlyphHistory, onMetricsChanged, setProject, upm]
+    [commitGlyphHistory, guardEditableGlyph, onMetricsChanged, setProject, upm]
   );
 
   const applyPairKerning = useCallback(
     (leftChar: string, rightChar: string, nextVal: number, recordHistory: boolean) => {
       const rounded = Math.max(-Math.round(upm * 0.6), Math.min(Math.round(upm * 0.6), Math.round(nextVal)));
       if (recordHistory) onCommitProjectHistory?.();
-      const pairKey = `${leftChar}${rightChar}`;
       const leftU = leftChar.codePointAt(0);
       const rightU = rightChar.codePointAt(0);
+      const defaultPairKey = `${leftChar}${rightChar}`;
       setProject((prev) => {
         const nextKerning = { ...(prev.kerning || {}) };
-        if (rounded === 0) {
-          delete nextKerning[pairKey];
+        let canonicalKey = defaultPairKey;
+        if (leftU !== undefined && rightU !== undefined) {
+          for (const existingKey of Object.keys(nextKerning)) {
+            const parsed = parseKerningPairKey(existingKey);
+            if (parsed.left === leftU && parsed.right === rightU) {
+              if (canonicalKey === defaultPairKey && existingKey !== defaultPairKey) {
+                canonicalKey = existingKey;
+              }
+              delete nextKerning[existingKey];
+            }
+          }
         } else {
-          nextKerning[pairKey] = rounded;
+          delete nextKerning[defaultPairKey];
+        }
+        if (rounded !== 0) {
+          nextKerning[canonicalKey] = rounded;
         }
         let nextOtf = prev.openTypeFeatures;
         if (nextOtf?.customKerningPairs && leftU !== undefined && rightU !== undefined) {
@@ -477,8 +511,9 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
           updatedAt: Date.now(),
         };
       });
+      onMetricsChanged?.();
     },
-    [onCommitProjectHistory, setProject, upm]
+    [onCommitProjectHistory, onMetricsChanged, setProject, upm]
   );
 
   // Pointer drag handling for LSB / Advance / Kerning handles inside SVG strip (buffered locally via rAF, committed on release)
@@ -707,7 +742,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
             <div className={`hidden md:flex items-center gap-2 text-[11px] font-mono ${themeClasses.textMuted}`}>
               <Keyboard className="w-3.5 h-3.5 shrink-0" />
               <span>
-                ←/→ 文字選択 · Alt+←/→ 送り幅(±1) · Shift+Alt(±10) · Ctrl+←/→ ペアカーニング
+                ←/→ 文字選択 · Alt+←/→ 送り幅(±1) · Alt+↑/↓ LSB(±1) · Shift+Alt(±10) · Ctrl+←/→ ペアカーニング
               </span>
             </div>
           }
@@ -977,8 +1012,8 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                     {/* Interactive Drag Handles for Active Glyph */}
                     {isSelected && writingMode === 'horizontal' && (
                       <g>
-                        {/* LSB Line & Drag Handle (only meaningful when glyph exists in project) */}
-                        {item.glyph && (
+                        {/* LSB Line & Drag Handle (only meaningful when glyph exists in project and is unlocked) */}
+                        {item.glyph && !item.glyph.locked && (
                           <g
                             data-testid="metrics-drag-handle-lsb"
                             className="cursor-ew-resize"
@@ -1027,7 +1062,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                         )}
 
                         {/* Advance Width Drag Handle */}
-                        {item.glyph && (
+                        {item.glyph && !item.glyph.locked && (
                           <g
                             data-testid="metrics-drag-handle-advance"
                             className="cursor-ew-resize"
@@ -1119,7 +1154,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                     )}
 
                     {/* Vertical Advance Drag Handle */}
-                    {isSelected && writingMode === 'vertical' && item.glyph && (
+                    {isSelected && writingMode === 'vertical' && item.glyph && !item.glyph.locked && (
                       <g
                         data-testid="metrics-drag-handle-vert"
                         className="cursor-ns-resize"
@@ -1203,6 +1238,8 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                 {layouts.map((item) => {
                   const isRowActive = item.index === selectedIndex;
                   const missingGlyph = !item.glyph;
+                  const isLockedGlyph = Boolean(item.glyph?.locked);
+                  const glyphInputDisabled = missingGlyph || isLockedGlyph;
                   return (
                     <tr
                       key={`row-${item.index}-${item.unicode}`}
@@ -1221,6 +1258,9 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                         {!item.hasVector && (
                           <span className="ml-1.5 text-[10px] font-mono text-amber-500">未作字</span>
                         )}
+                        {isLockedGlyph && (
+                          <span className="ml-1.5 text-[10px] font-mono text-rose-500">ロック</span>
+                        )}
                       </td>
                       <td className={`py-1.5 px-3 ${themeClasses.textMuted}`}>
                         U+{item.unicode.toString(16).toUpperCase().padStart(4, '0')}
@@ -1228,7 +1268,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                       <td className="py-1.5 px-3" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="number"
-                          disabled={missingGlyph}
+                          disabled={glyphInputDisabled}
                           value={item.effectiveLsb}
                           onChange={(e) => {
                             const val = Number(e.target.value);
@@ -1241,7 +1281,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                         {writingMode === 'vertical' ? (
                           <input
                             type="number"
-                            disabled={missingGlyph}
+                            disabled={glyphInputDisabled}
                             value={item.vertAdvance}
                             onChange={(e) => {
                               const val = Number(e.target.value);
@@ -1252,7 +1292,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                         ) : (
                           <input
                             type="number"
-                            disabled={missingGlyph}
+                            disabled={glyphInputDisabled}
                             value={item.advanceWidth}
                             onChange={(e) => {
                               const val = Number(e.target.value);
@@ -1265,7 +1305,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                       <td className="py-1.5 px-3" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="number"
-                          disabled={missingGlyph}
+                          disabled={glyphInputDisabled}
                           value={item.rsb}
                           onChange={(e) => {
                             const val = Number(e.target.value);

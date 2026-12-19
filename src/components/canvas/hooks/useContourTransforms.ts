@@ -395,15 +395,28 @@ export function useContourTransforms({
     if (blockIfLocked()) return;
     if (selectedContourIds.length === 0) return;
     const liveContours = contoursRef?.current || contours;
+    const targets = liveContours.filter((c) => selectedContourIds.includes(c.id));
+    if (targets.length === 0) return;
+    const hasOpen = targets.some((c) => !c.closed);
+    const hasClosed = targets.some((c) => c.closed);
     const updated = liveContours.map((c) => {
       if (!selectedContourIds.includes(c.id)) return c;
       return reverseContour(c);
     });
     commitContours(updated);
-    showCanvasToast(
-      '輪郭の向き（回転方向）を反転しました',
-      '重なりが白抜き/黒塗りに反転します'
-    );
+    if (hasOpen && !hasClosed) {
+      showCanvasToast('開いたパスの始点・終点を反転しました');
+    } else if (hasOpen && hasClosed) {
+      showCanvasToast(
+        '輪郭の向きを反転しました',
+        '閉輪郭は白抜き/黒塗り、開輪郭は描画方向が反転します'
+      );
+    } else {
+      showCanvasToast(
+        '輪郭の向き（回転方向）を反転しました',
+        '重なりが白抜き/黒塗りに反転します'
+      );
+    }
   }, [blockIfLocked, contours, contoursRef, selectedContourIds, commitContours, showCanvasToast]);
 
   const defaultLevel: 'mild' | 'standard' | 'strong' =
@@ -540,11 +553,24 @@ export function useContourTransforms({
     if (blockIfLocked()) return;
     if (selectedContourIds.length === 0) return;
     const liveContours = contoursRef?.current || contours;
-    const updated = liveContours.map((c) =>
-      selectedContourIds.includes(c.id) ? { ...c, closed: !c.closed } : c
-    );
-    commitContours(updated);
-  }, [blockIfLocked, contours, contoursRef, selectedContourIds, commitContours]);
+    let skippedShortOpen = false;
+    let changed = false;
+    const updated = liveContours.map((c) => {
+      if (!selectedContourIds.includes(c.id)) return c;
+      if (!c.closed && c.nodes.length < 3) {
+        skippedShortOpen = true;
+        return c;
+      }
+      changed = true;
+      return { ...c, closed: !c.closed };
+    });
+    if (changed) {
+      commitContours(updated);
+    }
+    if (skippedShortOpen) {
+      showCanvasToast('2点以下の開いたパスは閉じられません', '3点以上の頂点を追加してから閉じてください');
+    }
+  }, [blockIfLocked, contours, contoursRef, selectedContourIds, commitContours, showCanvasToast]);
 
   const handleExpandStrokeSelected = useCallback(() => {
     if (blockIfLocked()) return;

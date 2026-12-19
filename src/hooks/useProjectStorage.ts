@@ -552,17 +552,19 @@ export function useProjectStorage({
         // and wait for the user to choose retry or discard.
         if (!isCancelled) {
           if (storedDataFound && restoreFailure) {
-            console.warn('Stored project failed validation/loading, falling back to default project:', restoreFailure);
+            console.warn('Stored project failed validation/loading; pausing auto-save until user chooses retry or discard:', restoreFailure);
             const defaultProject = createDefaultProject();
             projectRef.current = defaultProject;
             lastHydratedUpdatedAtRef.current = defaultProject.updatedAt ?? null;
             lastHydratedProjectRef.current = defaultProject;
             setProject(defaultProject);
-            isHydratedRef.current = true;
+            restoreFailedRef.current = true;
+            setRestoreFailed(true);
+            setRestoreError(restoreFailure);
             setIsStorageLoading(false);
             onShowToastRef.current(
-              `${restoreFailure} 保存データの読み込みに失敗したため、新規プロジェクトで開始しました。`,
-              'warning'
+              `${restoreFailure} 既存データを保護するため自動保存を停止しました。再試行または破棄を選択してください。`,
+              'error'
             );
             return;
           }
@@ -577,16 +579,19 @@ export function useProjectStorage({
       } catch (err) {
         console.warn('Failed to load project from storage:', err);
         if (!isCancelled) {
+          const message = '保存されたプロジェクトデータの読み込みに失敗しました。';
           const defaultProject = createDefaultProject();
           projectRef.current = defaultProject;
           lastHydratedUpdatedAtRef.current = defaultProject.updatedAt ?? null;
           lastHydratedProjectRef.current = defaultProject;
           setProject(defaultProject);
-          isHydratedRef.current = true;
+          restoreFailedRef.current = true;
+          setRestoreFailed(true);
+          setRestoreError(message);
           setIsStorageLoading(false);
           onShowToastRef.current(
-            '保存されたプロジェクトデータの読み込みに失敗したため、新規プロジェクトで開始しました。',
-            'warning'
+            `${message} 既存データを保護するため自動保存を停止しました。再試行または破棄を選択してください。`,
+            'error'
           );
         }
       }

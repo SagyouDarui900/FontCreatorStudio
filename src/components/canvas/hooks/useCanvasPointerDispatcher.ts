@@ -20,6 +20,7 @@ import {
   unionContours,
   generateId,
   solveSpiroToBezierNodes,
+  getContourBoundingBox,
 } from '../../../utils/path';
 import { usePointerMetricsDrag } from './usePointerMetricsDrag';
 import { usePointerTransformDispatch } from './usePointerTransformDispatch';
@@ -103,7 +104,7 @@ export interface UseCanvasPointerDispatcherOptions {
   toolMode: ToolMode;
   isShapeTool: boolean;
   eraserMode: 'stroke' | 'node' | 'cut' | string;
-  penMode?: 'bezier' | 'corner' | 'spiro' | 'tangent';
+  penMode?: 'bezier' | 'corner' | 'spiro';
   spiroPointType?: SpiroPointType;
 
   // Stylus & Palm Rejection
@@ -2275,14 +2276,21 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
           const capturedContourIds: string[] = [];
           for (const contour of liveContours) {
             if (contour.nodes.length === 0) continue;
-            let cMinX = Infinity, cMaxX = -Infinity, cMinY = Infinity, cMaxY = -Infinity;
-            for (const node of contour.nodes) {
-              if (node.x < cMinX) cMinX = node.x;
-              if (node.x > cMaxX) cMaxX = node.x;
-              if (node.y < cMinY) cMinY = node.y;
-              if (node.y > cMaxY) cMaxY = node.y;
+            const cBbox = getContourBoundingBox(contour);
+            if (
+              !Number.isFinite(cBbox.minX) ||
+              !Number.isFinite(cBbox.maxX) ||
+              !Number.isFinite(cBbox.minY) ||
+              !Number.isFinite(cBbox.maxY)
+            ) {
+              continue;
             }
-            const intersects = !(cMaxX < minX || cMinX > maxX || cMaxY < minY || cMinY > maxY);
+            const intersects = !(
+              cBbox.maxX < minX ||
+              cBbox.minX > maxX ||
+              cBbox.maxY < minY ||
+              cBbox.minY > maxY
+            );
             if (intersects) {
               capturedContourIds.push(contour.id);
             }
@@ -2570,6 +2578,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     // Discard in-progress interactions without committing partial work or triggering tap undo/redo
     penDragHandleSessionRef.current = null;
     penSnapGuidesActiveRef.current = false;
+    cancelScheduledPenMousePos();
+    setPenMousePos(null);
     resetPenInteractionMeta();
     // H6: cancel the node drag properly instead of just dropping the
     // session: restore the pre-drag contour, drop the pending RAF
@@ -2639,7 +2649,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     cancelTransformSession,
     setTransformSession,
     cancelMarqueeRaf,
-    schedulePenMousePos,
+    cancelScheduledPenMousePos,
   ]);
 
   return {

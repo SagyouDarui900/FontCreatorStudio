@@ -320,6 +320,7 @@ export function straightenWobblyContour(contour: PathContour, devThreshold: numb
 
   return {
     ...contour,
+    spiroMeta: undefined,
     nodes: newNodes,
   };
 }

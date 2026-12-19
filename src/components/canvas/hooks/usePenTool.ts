@@ -271,8 +271,8 @@ export function usePenTool({
               contoursRef.current = nextContours;
             }
             onChangeContours(nextContours, { skipHistory: true });
-            setSelectedContourId(null);
-            setSelectedContourIds([]);
+            setSelectedContourId(selfMerged[0]?.id ?? null);
+            setSelectedContourIds(selfMerged.map((c) => c.id));
             setActivePenContour(null);
             setPenMousePos(null);
             resetPenInteractionMeta();
@@ -297,8 +297,8 @@ export function usePenTool({
         contoursRef.current = nextContours;
       }
       onChangeContours(nextContours, { skipHistory: true });
-      setSelectedContourId(null);
-      setSelectedContourIds([]);
+      setSelectedContourId(closed ? finalized.id : null);
+      setSelectedContourIds(closed ? [finalized.id] : []);
       setActivePenContour(null);
       setPenMousePos(null);
       resetPenInteractionMeta();

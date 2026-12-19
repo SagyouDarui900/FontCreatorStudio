@@ -673,6 +673,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setActiveSnapGuides,
     isGlyphLocked,
     showTouchLoupe,
+    nodeStyle,
     registerChildPointerDown: (e: React.PointerEvent) =>
       registerChildPointerDownRef.current ? registerChildPointerDownRef.current(e) : true,
   });
@@ -1646,6 +1647,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setRulerMeasurement,
     setSelectedContourIds,
     setSelectedNodeId,
+    setSelectedHandleType,
     setIsSpacePressed,
     showCanvasToast,
     onNudgeSelection: handleNudgeSelection,

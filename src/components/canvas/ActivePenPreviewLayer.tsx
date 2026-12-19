@@ -76,14 +76,46 @@ export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React
         (!penMeta.isDraggingHandle || penMeta.isClosingPath)
     );
 
-    const hasBezierRubberband = Boolean(
-      lastNode &&
-        (lastNode.handleOut || (isNearStart && firstNode?.handleIn))
+    const hasMirroredLastOut = Boolean(
+      isNearStart &&
+        lastNode &&
+        !lastNode.handleOut &&
+        lastNode.handleIn &&
+        (lastNode.type === 'smooth' || lastNode.type === 'symmetric')
     );
-    const cp1 = lastNode?.handleOut ?? (lastNode ? { x: lastNode.x, y: lastNode.y } : { x: 0, y: 0 });
+    const hasMirroredFirstIn = Boolean(
+      isNearStart &&
+        firstNode &&
+        !firstNode.handleIn &&
+        firstNode.handleOut &&
+        (firstNode.type === 'smooth' || firstNode.type === 'symmetric')
+    );
+
+    const previewLastOut = lastNode?.handleOut
+      ? lastNode.handleOut
+      : hasMirroredLastOut && lastNode?.handleIn
+      ? {
+          x: Number((lastNode.x - (lastNode.handleIn.x - lastNode.x)).toFixed(2)),
+          y: Number((lastNode.y - (lastNode.handleIn.y - lastNode.y)).toFixed(2)),
+        }
+      : null;
+
+    const previewFirstIn = firstNode?.handleIn
+      ? firstNode.handleIn
+      : hasMirroredFirstIn && firstNode?.handleOut
+      ? {
+          x: Number((firstNode.x - (firstNode.handleOut.x - firstNode.x)).toFixed(2)),
+          y: Number((firstNode.y - (firstNode.handleOut.y - firstNode.y)).toFixed(2)),
+        }
+      : null;
+
+    const hasBezierRubberband = Boolean(
+      lastNode && (previewLastOut || (isNearStart && previewFirstIn))
+    );
+    const cp1 = previewLastOut ?? (lastNode ? { x: lastNode.x, y: lastNode.y } : { x: 0, y: 0 });
     const cp2 =
-      isNearStart && firstNode?.handleIn
-        ? firstNode.handleIn
+      isNearStart && previewFirstIn
+        ? previewFirstIn
         : (targetPoint ?? { x: 0, y: 0 });
     const curvePathD =
       lastNode && targetPoint && hasBezierRubberband
@@ -91,8 +123,10 @@ export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React
         : null;
 
     const closedPreviewD =
-      isNearStart && activePenContour.nodes.length >= 3 && firstNode && lastNode
-        ? `${penSvgPath} C ${cp1.x} ${cp1.y}, ${cp2.x} ${cp2.y}, ${firstNode.x} ${firstNode.y} Z`
+      isNearStart && activePenContour.nodes.length >= 3 && firstNode && lastNode && penSvgPath
+        ? hasBezierRubberband
+          ? `${penSvgPath} C ${cp1.x} ${cp1.y}, ${cp2.x} ${cp2.y}, ${firstNode.x} ${firstNode.y} Z`
+          : `${penSvgPath} L ${firstNode.x} ${firstNode.y} Z`
         : null;
 
     return (
