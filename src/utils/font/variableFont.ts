@@ -645,11 +645,14 @@ export interface MultiAxisVariableFontResult {
   warnings: string[];
 }
 
-const AXIS_DEFAULT_NAMES: Record<VariableAxisTag, { name: string; minLabel: string; maxLabel: string }> = {
-  wght: { name: 'Weight', minLabel: 'Light', maxLabel: 'Bold' },
-  wdth: { name: 'Width', minLabel: 'Condensed', maxLabel: 'Expanded' },
-  slnt: { name: 'Slant', minLabel: 'Italic', maxLabel: 'Oblique' },
-  opsz: { name: 'Optical Size', minLabel: 'Caption', maxLabel: 'Display' },
+const AXIS_DEFAULT_NAMES: Record<
+  VariableAxisTag,
+  { name: string; defaultLabel: string; minLabel: string; maxLabel: string }
+> = {
+  wght: { name: 'Weight', defaultLabel: 'Regular', minLabel: 'Light', maxLabel: 'Bold' },
+  wdth: { name: 'Width', defaultLabel: 'Normal', minLabel: 'Condensed', maxLabel: 'Expanded' },
+  slnt: { name: 'Slant', defaultLabel: 'Upright', minLabel: 'Italic', maxLabel: 'Oblique' },
+  opsz: { name: 'Optical Size', defaultLabel: 'Default', minLabel: 'Caption', maxLabel: 'Display' },
 };
 
 /**
@@ -1139,7 +1142,7 @@ export function compileMultiAxisVariableFont(
     });
 
     const defValNameID = nextNameID++;
-    nameAdditions.push({ nameID: defValNameID, text: 'Regular' });
+    nameAdditions.push({ nameID: defValNameID, text: metaNames.defaultLabel });
     statValues.push({ axisIndex: axisIdx, value: cfg.defaultValue, nameID: defValNameID, elidable: true });
 
     if (cfg.tag === 'wght') {
@@ -1224,33 +1227,57 @@ export function compileMultiAxisVariableFont(
         });
       }
     } else if (cfg.tag === 'slnt') {
-      const extremeAngle = Math.abs(cfg.minValue) >= Math.abs(cfg.maxValue) ? cfg.minValue : cfg.maxValue;
-      const peakCoord = extremeAngle < cfg.defaultValue ? -1.0 : 1.0;
-      const slntNameID = nextNameID++;
-      nameAdditions.push({ nameID: slntNameID, text: 'Oblique' });
-      statValues.push({ axisIndex: axisIdx, value: extremeAngle, nameID: slntNameID });
-
       const extSlnt = externalCompiledMap.get('slntExtreme');
-      tupleSpecs.push({
-        axisIndex: axisIdx,
-        peakCoord,
-        region:
-          peakCoord < 0
-            ? { startCoord: -1.0, peakCoord: -1.0, endCoord: 0 }
-            : { startCoord: 0, peakCoord: 1.0, endCoord: 1.0 },
-        getGlyphDelta: (gid, baseContours, baseAdv) => {
-          if (extSlnt) {
-            return extractCompatibleDeltasFromCompiled(extSlnt, gid, baseContours, baseAdv);
-          }
-          const basePts = flattenTrueTypePoints(baseContours);
-          const transformedPts = flattenTrueTypePoints(
-            transformTrueTypePointsAffine(baseContours, 1.0, extremeAngle - cfg.defaultValue, 0)
-          );
-          const dx = transformedPts.map((pt, i) => Math.round(pt.x - basePts[i].x)).concat([0, 0, 0, 0]);
-          const dy = transformedPts.map((pt, i) => Math.round(pt.y - basePts[i].y)).concat([0, 0, 0, 0]);
-          return { dx, dy, advDelta: 0, compatible: basePts.length > 0 };
-        },
-      });
+      const hasMin = cfg.minValue < cfg.defaultValue;
+      const hasMax = cfg.maxValue > cfg.defaultValue;
+      const extremeIsMin = Math.abs(cfg.minValue - cfg.defaultValue) >= Math.abs(cfg.maxValue - cfg.defaultValue);
+
+      if (hasMin) {
+        const slntMinNameID = nextNameID++;
+        nameAdditions.push({ nameID: slntMinNameID, text: metaNames.minLabel });
+        statValues.push({ axisIndex: axisIdx, value: cfg.minValue, nameID: slntMinNameID });
+        const angleDelta = cfg.minValue - cfg.defaultValue;
+        tupleSpecs.push({
+          axisIndex: axisIdx,
+          peakCoord: -1.0,
+          region: { startCoord: -1.0, peakCoord: -1.0, endCoord: 0 },
+          getGlyphDelta: (gid, baseContours, baseAdv) => {
+            if (extSlnt && extremeIsMin) {
+              return extractCompatibleDeltasFromCompiled(extSlnt, gid, baseContours, baseAdv);
+            }
+            const basePts = flattenTrueTypePoints(baseContours);
+            const transformedPts = flattenTrueTypePoints(
+              transformTrueTypePointsAffine(baseContours, 1.0, angleDelta, 0)
+            );
+            const dx = transformedPts.map((pt, i) => Math.round(pt.x - basePts[i].x)).concat([0, 0, 0, 0]);
+            const dy = transformedPts.map((pt, i) => Math.round(pt.y - basePts[i].y)).concat([0, 0, 0, 0]);
+            return { dx, dy, advDelta: 0, compatible: basePts.length > 0 };
+          },
+        });
+      }
+      if (hasMax) {
+        const slntMaxNameID = nextNameID++;
+        nameAdditions.push({ nameID: slntMaxNameID, text: metaNames.maxLabel });
+        statValues.push({ axisIndex: axisIdx, value: cfg.maxValue, nameID: slntMaxNameID });
+        const angleDelta = cfg.maxValue - cfg.defaultValue;
+        tupleSpecs.push({
+          axisIndex: axisIdx,
+          peakCoord: 1.0,
+          region: { startCoord: 0, peakCoord: 1.0, endCoord: 1.0 },
+          getGlyphDelta: (gid, baseContours, baseAdv) => {
+            if (extSlnt && !extremeIsMin) {
+              return extractCompatibleDeltasFromCompiled(extSlnt, gid, baseContours, baseAdv);
+            }
+            const basePts = flattenTrueTypePoints(baseContours);
+            const transformedPts = flattenTrueTypePoints(
+              transformTrueTypePointsAffine(baseContours, 1.0, angleDelta, 0)
+            );
+            const dx = transformedPts.map((pt, i) => Math.round(pt.x - basePts[i].x)).concat([0, 0, 0, 0]);
+            const dy = transformedPts.map((pt, i) => Math.round(pt.y - basePts[i].y)).concat([0, 0, 0, 0]);
+            return { dx, dy, advDelta: 0, compatible: basePts.length > 0 };
+          },
+        });
+      }
     } else if (cfg.tag === 'opsz') {
       if (cfg.maxValue > cfg.defaultValue) {
         const dispNameID = nextNameID++;

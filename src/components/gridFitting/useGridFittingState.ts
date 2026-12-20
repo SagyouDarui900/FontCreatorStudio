@@ -36,6 +36,7 @@ interface UseGridFittingStateOptions {
     targetIvsKeys?: string[],
     options?: { includeProject?: boolean; label?: string }
   ) => void;
+  commitProjectHistory?: () => void;
   persistedState?: GridFittingPersistedState;
   onPersistedStateChange?: (state: GridFittingPersistedState) => void;
   onMetricsChanged?: (reason: string) => void;
@@ -53,7 +54,12 @@ const DEFAULT_GRID_CONFIG: GridFittingConfig = {
 export const matchesScriptFilter = (unicode: number, filter: GridFittingScriptFilter): boolean => {
   if (filter === 'all') return true;
   if (filter === 'hiragana') return unicode >= 0x3041 && unicode <= 0x309f;
-  if (filter === 'katakana') return unicode >= 0x30a0 && unicode <= 0x30ff;
+  if (filter === 'katakana') {
+    return (
+      (unicode >= 0x30a0 && unicode <= 0x30ff) ||
+      (unicode >= 0xff66 && unicode <= 0xff9f)
+    );
+  }
   if (filter === 'kanji') return (unicode >= 0x4e00 && unicode <= 0x9fff) || (unicode >= 0x3400 && unicode <= 0x4dbf);
   if (filter === 'latin') return (unicode >= 0x0020 && unicode <= 0x007e) || (unicode >= 0x00a0 && unicode <= 0x024f);
   return true;
@@ -68,6 +74,7 @@ export function useGridFittingState({
   commitHistory,
   commitBatchHistory,
   commitAtomicBatch,
+  commitProjectHistory,
   persistedState,
   onPersistedStateChange,
   onMetricsChanged,
@@ -401,20 +408,20 @@ export function useGridFittingState({
     let updatedCount = 0;
     let skippedLockedCount = 0;
     let skippedPixelCount = 0;
-    const newGlyphs: Record<number, GlyphData> = { ...project.glyphs };
+    const glyphPatch: Record<number, GlyphData> = {};
     const updatedUnicodes: number[] = [];
 
-    for (const uniStr of Object.keys(newGlyphs)) {
+    for (const uniStr of Object.keys(project.glyphs)) {
       const uni = Number(uniStr);
       if (!matchesScriptFilter(uni, scriptFilter)) continue;
-      const original = newGlyphs[uni];
+      const original = project.glyphs[uni];
       if (!original) continue;
       if (original.locked) {
         skippedLockedCount++;
         continue;
       }
       if (original.contours && original.contours.length > 0) {
-        newGlyphs[uni] = applyGridFittingToGlyph(original, selectedPpem, upm, config, project.metadata);
+        glyphPatch[uni] = applyGridFittingToGlyph(original, selectedPpem, upm, config, project.metadata);
         updatedUnicodes.push(uni);
         updatedCount++;
       } else if (isPixelOnlyGlyph(original)) {
@@ -423,18 +430,17 @@ export function useGridFittingState({
     }
 
     const updatedIvsKeys: string[] = [];
-    let nextIvsVariants = project.ivsVariants;
+    const ivsPatch: Record<string, IvsGlyphVariant> = {};
     if (project.ivsVariants) {
-      nextIvsVariants = { ...project.ivsVariants };
       const now = Date.now();
-      for (const [ivsKey, variant] of Object.entries(nextIvsVariants)) {
+      for (const [ivsKey, variant] of Object.entries(project.ivsVariants)) {
         if (!variant?.glyph || !matchesScriptFilter(variant.baseUnicode, scriptFilter)) continue;
         if (variant.glyph.locked) {
           skippedLockedCount++;
           continue;
         }
         if (variant.glyph.contours && variant.glyph.contours.length > 0) {
-          nextIvsVariants[ivsKey] = {
+          ivsPatch[ivsKey] = {
             ...variant,
             glyph: applyGridFittingToGlyph(variant.glyph, selectedPpem, upm, config, project.metadata),
             updatedAt: now,
@@ -475,8 +481,10 @@ export function useGridFittingState({
 
     setProject((prev) => ({
       ...prev,
-      glyphs: newGlyphs,
-      ...(updatedIvsKeys.length > 0 && nextIvsVariants ? { ivsVariants: nextIvsVariants } : {}),
+      glyphs: { ...prev.glyphs, ...glyphPatch },
+      ...(updatedIvsKeys.length > 0
+        ? { ivsVariants: { ...(prev.ivsVariants || {}), ...ivsPatch } }
+        : {}),
       updatedAt: Date.now(),
     }));
     onMetricsChanged?.('palt');
@@ -557,6 +565,7 @@ export function useGridFittingState({
 
   const updateHintSettings = useCallback(
     (patch: Partial<HintSettingsConfig>) => {
+      commitProjectHistory?.();
       setProject((prev) => {
         const upm =
           prev.metadata.unitsPerEm && prev.metadata.unitsPerEm > 0
@@ -585,7 +594,7 @@ export function useGridFittingState({
         };
       });
     },
-    [setProject]
+    [setProject, commitProjectHistory]
   );
 
   const handleAutoAnalyzeHints = useCallback(() => {

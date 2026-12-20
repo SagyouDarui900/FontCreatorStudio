@@ -33,6 +33,7 @@ export function usePixelTrace({
   const [traceImageVersion, setTraceImageVersion] = useState<number>(0);
   const traceImageRef = useRef<HTMLImageElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const imageLoadRequestIdRef = useRef<number>(0);
 
   useEffect(() => {
     if (currentGlyph.char) {
@@ -50,11 +51,14 @@ export function usePixelTrace({
       return;
     }
 
+    const requestId = ++imageLoadRequestIdRef.current;
     const reader = new FileReader();
     reader.onerror = () => {
+      if (requestId !== imageLoadRequestIdRef.current) return;
       onShowToast('下絵画像ファイルの読み込みに失敗しました', 'error');
     };
     reader.onload = (event) => {
+      if (requestId !== imageLoadRequestIdRef.current) return;
       const src = event.target?.result;
       if (typeof src !== 'string') {
         onShowToast('下絵画像データを読み取れませんでした', 'error');
@@ -63,6 +67,7 @@ export function usePixelTrace({
 
       const img = new Image();
       img.onload = () => {
+        if (requestId !== imageLoadRequestIdRef.current) return;
         traceImageRef.current = img;
         setTraceImageSrc(src);
         setTraceSource('image');
@@ -71,6 +76,7 @@ export function usePixelTrace({
         onShowToast('下絵画像を読み込みました', 'success');
       };
       img.onerror = () => {
+        if (requestId !== imageLoadRequestIdRef.current) return;
         traceImageRef.current = null;
         onShowToast('画像をデコードできませんでした。別の画像ファイルをお試しください', 'error');
       };

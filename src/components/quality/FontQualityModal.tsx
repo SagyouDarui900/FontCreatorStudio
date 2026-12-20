@@ -270,8 +270,11 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
     }
     scanTimerRef.current = setTimeout(() => {
       scanTimerRef.current = null;
-      runScan();
-      runDiagnostics();
+      if (mainView === 'diagnostics') {
+        runDiagnostics();
+      } else {
+        runScan();
+      }
     }, 350);
 
     return () => {
@@ -280,7 +283,7 @@ export const FontQualityModal: React.FC<FontQualityModalProps> = (props) => {
         scanTimerRef.current = null;
       }
     };
-  }, [isOpen, project.updatedAt, diagScope, runScan, runDiagnostics, scanTimerRef]);
+  }, [isOpen, mainView, project.updatedAt, diagScope, runScan, runDiagnostics, scanTimerRef]);
 
   if (!isOpen) return null;
 

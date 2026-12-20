@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import { PathContour, BezierNode, ToolMode } from '../../../types';
 import {
   contoursToSvgPath,
@@ -127,6 +127,50 @@ export function usePenTool({
     setStorageItem(STORAGE_KEYS.PEN_CAP_STYLE, style);
   }, []);
 
+  useEffect(() => {
+    const syncPenPrefs = (ev?: Event) => {
+      const isResetAll =
+        ev instanceof CustomEvent && Boolean((ev.detail as { resetAll?: boolean } | undefined)?.resetAll);
+      const detail = (ev as CustomEvent<{ keys?: string[] }> | undefined)?.detail;
+      const relevantKeys: string[] = [
+        STORAGE_KEYS.PEN_STROKE_WIDTH.primary,
+        STORAGE_KEYS.PEN_CAP_STYLE.primary,
+      ];
+      if (!isResetAll && detail?.keys && !detail.keys.some((k) => relevantKeys.includes(k))) {
+        return;
+      }
+      const savedWidth = getStorageItem(STORAGE_KEYS.PEN_STROKE_WIDTH);
+      if (savedWidth !== null) {
+        const parsed = parseInt(savedWidth, 10);
+        if (!isNaN(parsed) && parsed >= 2 && parsed <= 300) {
+          setPenStrokeWidth(parsed);
+        }
+      } else if (isResetAll) {
+        setPenStrokeWidth(36);
+      }
+      const savedCap = getStorageItem(STORAGE_KEYS.PEN_CAP_STYLE);
+      if (savedCap === 'round' || savedCap === 'butt' || savedCap === 'square') {
+        setPenCapStyle(savedCap);
+      } else if (isResetAll) {
+        setPenCapStyle('round');
+      }
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (
+        e.key === STORAGE_KEYS.PEN_STROKE_WIDTH.primary ||
+        e.key === STORAGE_KEYS.PEN_CAP_STYLE.primary
+      ) {
+        syncPenPrefs();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('fcs_local_prefs_changed', syncPenPrefs);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('fcs_local_prefs_changed', syncPenPrefs);
+    };
+  }, []);
+
   const [activePenContour, setActivePenContour] = useState<PathContour | null>(null);
   const [penHudPos, setPenHudPos] = useState<{ x: number; y: number } | null>(null);
   const isDraggingPenHudRef = useRef(false);
@@ -150,6 +194,13 @@ export function usePenTool({
         remainingPoints && activePenContour.spiroMeta?.enabled
           ? solveSpiroToBezierNodes(remainingPoints, false)
           : activePenContour.nodes.slice(0, -1);
+      if (remainingNodes.length === 0) {
+        setActivePenContour(null);
+        setSelectedNodeId(null);
+        setSelectedHandleType(null);
+        showCanvasToast('パスを消去しました');
+        return;
+      }
       setActivePenContour({
         ...activePenContour,
         nodes: remainingNodes,

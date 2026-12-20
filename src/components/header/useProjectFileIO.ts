@@ -155,16 +155,17 @@ export function useProjectFileIO({
     customName?: string,
     options?: { skipAutoSnapshot?: boolean }
   ) => {
+    const currentProject = latestProjectRef.current;
     let autoSavedSnapshot = false;
-    if (!options?.skipAutoSnapshot && hasNonEmptyProjectData(project)) {
+    if (!options?.skipAutoSnapshot && hasNonEmptyProjectData(currentProject)) {
       const snapRes = createLocalSnapshot(
-        project,
+        currentProject,
         'auto',
-        `新規リセット前の自動バックアップ (${project.name || project.metadata.familyName || '名称未設定'})`
+        `新規リセット前の自動バックアップ (${currentProject.name || currentProject.metadata.familyName || '名称未設定'})`
       );
       autoSavedSnapshot = snapRes.success;
       if (!snapRes.success) {
-        void saveAutosaveBackupToIndexedDB(project, '新規リセット前');
+        void saveAutosaveBackupToIndexedDB(currentProject, '新規リセット前');
       }
     }
 
@@ -172,6 +173,7 @@ export function useProjectFileIO({
     const finalName = customName && customName.trim() ? customName.trim() : '新規手書きフォント';
     newProj.name = finalName;
     newProj.metadata.familyName = finalName;
+    linkGenerationRef.current += 1;
     localFileHandleRef.current = null;
     pendingLinkedHandleRef.current = null;
     lastSyncedUpdatedAtRef.current = null;
@@ -194,7 +196,7 @@ export function useProjectFileIO({
    */
   const handleSaveProjectJson = (): boolean => {
     try {
-      const res = exportProjectJsonFile(project);
+      const res = exportProjectJsonFile(latestProjectRef.current);
       if (res.success) {
         notify(`プロジェクトセーブデータ『${res.filename}』を保存しました`, 'success');
         return true;
@@ -217,10 +219,11 @@ export function useProjectFileIO({
    */
   const handleBackupAndResetProject = (customName?: string): boolean => {
     if (!handleSaveProjectJson()) return false;
+    const currentProject = latestProjectRef.current;
     const snapshotRes = createLocalSnapshot(
-      project,
+      currentProject,
       'manual',
-      `新規リセット前のバックアップ (${project.name || project.metadata.familyName || '名称未設定'})`
+      `新規リセット前のバックアップ (${currentProject.name || currentProject.metadata.familyName || '名称未設定'})`
     );
     if (!snapshotRes.success) {
       notify(
@@ -236,23 +239,24 @@ export function useProjectFileIO({
 
   const applyPendingProjectLoad = (backupJsonFirst: boolean): boolean => {
     if (!pendingProjectLoadData) return false;
+    const currentProject = latestProjectRef.current;
 
-    if (backupJsonFirst && hasNonEmptyProjectData(project)) {
+    if (backupJsonFirst && hasNonEmptyProjectData(currentProject)) {
       if (!handleSaveProjectJson()) {
         return false;
       }
     }
 
     let currentBackedUp = false;
-    if (hasNonEmptyProjectData(project)) {
+    if (hasNonEmptyProjectData(currentProject)) {
       const snapRes = createLocalSnapshot(
-        project,
+        currentProject,
         'auto',
-        `セーブ読込前の自動バックアップ (${project.name || project.metadata.familyName || '名称未設定'})`
+        `セーブ読込前の自動バックアップ (${currentProject.name || currentProject.metadata.familyName || '名称未設定'})`
       );
       currentBackedUp = snapRes.success;
       if (!snapRes.success) {
-        void saveAutosaveBackupToIndexedDB(project, 'セーブ読込前');
+        void saveAutosaveBackupToIndexedDB(currentProject, 'セーブ読込前');
       }
     }
 
@@ -263,6 +267,8 @@ export function useProjectFileIO({
       : false;
 
     linkGenerationRef.current += 1;
+    // Always reset auto-sync when switching projects/handles so the user must re-confirm auto-overwrite
+    setLocalFileAutoSync(false);
     if (pendingLinkedHandleRef.current) {
       localFileHandleRef.current = pendingLinkedHandleRef.current;
       setLinkedLocalFileName(pendingLinkedHandleRef.current.name);
@@ -273,7 +279,6 @@ export function useProjectFileIO({
       localFileHandleRef.current = null;
       lastSyncedUpdatedAtRef.current = null;
       setLinkedLocalFileName(null);
-      setLocalFileAutoSync(false);
       setLastLocalSyncedAt(null);
     }
 
@@ -311,6 +316,7 @@ export function useProjectFileIO({
       if (validated) {
         pendingLinkedHandleRef.current = linkedHandle;
         const removedNotice = formatRemovedDataNotice(removed, warnings, removedGlyphLabels);
+        const currentProject = latestProjectRef.current;
         setPendingProjectLoadData({
           project: validated,
           rawJson: json,
@@ -323,10 +329,10 @@ export function useProjectFileIO({
             loadedIvsCount: Object.keys(validated.ivsVariants || {}).length,
             loadedKerningCount: Object.keys(validated.kerning || {}).length,
             loadedUpm: validated.metadata?.unitsPerEm || 1000,
-            currentName: project.metadata?.familyName || project.name || '現在のプロジェクト',
-            currentGlyphCount: Object.keys(project.glyphs || {}).length,
-            currentIvsCount: Object.keys(project.ivsVariants || {}).length,
-            hasExistingData: hasNonEmptyProjectData(project),
+            currentName: currentProject.metadata?.familyName || currentProject.name || '現在のプロジェクト',
+            currentGlyphCount: Object.keys(currentProject.glyphs || {}).length,
+            currentIvsCount: Object.keys(currentProject.ivsVariants || {}).length,
+            hasExistingData: hasNonEmptyProjectData(currentProject),
             removedNotice,
           },
         });
@@ -416,7 +422,6 @@ export function useProjectFileIO({
           if (pickedName) {
             localFileHandleRef.current = targetHandle;
             setLinkedLocalFileName(pickedName);
-            linkGenerationRef.current += 1;
           }
           lastSyncedUpdatedAtRef.current = latest.updatedAt ?? Date.now();
           setLastLocalSyncedAt(Date.now());
@@ -467,6 +472,8 @@ export function useProjectFileIO({
         const latest = latestProjectRef.current;
         const latestUpdatedAt = latest.updatedAt ?? 0;
         if (lastSyncedUpdatedAtRef.current === latestUpdatedAt) return;
+        activeManualSaveCountRef.current += 1;
+        setIsLocalSyncing(true);
         try {
           const res = await writeProjectToLocalFile(activeHandle, latest);
           if (!isMountedRef.current || linkGenerationRef.current !== scheduledGen) return;
@@ -479,6 +486,11 @@ export function useProjectFileIO({
         } catch {
           if (isMountedRef.current && linkGenerationRef.current === scheduledGen) {
             notify('ローカルファイルの自動同期保存に失敗しました', 'warning');
+          }
+        } finally {
+          activeManualSaveCountRef.current = Math.max(0, activeManualSaveCountRef.current - 1);
+          if (isMountedRef.current && activeManualSaveCountRef.current === 0) {
+            setIsLocalSyncing(false);
           }
         }
       });
@@ -509,15 +521,16 @@ export function useProjectFileIO({
     const vertCount = importedOpenType?.verticalWriting?.substitutions?.length ?? 0;
     const ligCount = importedOpenType?.ligatures?.length ?? 0;
 
+    const currentProject = latestProjectRef.current;
     let importBackupQuotaSkipped = false;
-    if (hasNonEmptyProjectData(project)) {
+    if (hasNonEmptyProjectData(currentProject)) {
       const snapRes = createLocalSnapshot(
-        project,
+        currentProject,
         'auto',
-        `フォント読込前の自動バックアップ (${project.name || project.metadata.familyName || '名称未設定'})`
+        `フォント読込前の自動バックアップ (${currentProject.name || currentProject.metadata.familyName || '名称未設定'})`
       );
       if (!snapRes.success) {
-        void saveAutosaveBackupToIndexedDB(project, 'フォント読込前');
+        void saveAutosaveBackupToIndexedDB(currentProject, 'フォント読込前');
         if (snapRes.isQuotaExceeded) {
           importBackupQuotaSkipped = true;
         }
@@ -564,8 +577,17 @@ export function useProjectFileIO({
       };
     };
 
+    const importedInternalCount = importedInternalGlyphs
+      ? Object.keys(importedInternalGlyphs).length
+      : 0;
+    const hasExtraImport =
+      kerningCount > 0 || vertCount > 0 || ligCount > 0 || importedInternalCount > 0;
+
     if (mode === 'overwrite') {
-      const targetUnicodes = Object.keys(glyphs).map(Number);
+      const targetUnicodes = Object.keys(glyphs)
+        .map(Number)
+        .filter((u) => !currentProject.glyphs[u]?.locked);
+      const skippedLockedCount = Object.keys(glyphs).length - targetUnicodes.length;
       const targetIvsKeys = ivsVariants ? Object.keys(ivsVariants) : [];
       if (commitAtomicBatch) {
         commitAtomicBatch(targetUnicodes, targetIvsKeys, {
@@ -579,49 +601,55 @@ export function useProjectFileIO({
         }
       }
 
-      setProject((prev) => ({
-        ...prev,
-        metadata: {
-          ...prev.metadata,
-          ...metadata,
-        },
-        glyphs: {
-          ...prev.glyphs,
-          ...glyphs,
-        },
-        ...(ivsCount > 0
-          ? {
-              ivsVariants: {
-                ...(prev.ivsVariants || {}),
-                ...ivsVariants,
-              },
-            }
-          : {}),
-        ...(importedInternalGlyphs && Object.keys(importedInternalGlyphs).length > 0
-          ? {
-              internalGlyphs: {
-                ...(prev.internalGlyphs || {}),
-                ...importedInternalGlyphs,
-              },
-            }
-          : {}),
-        ...(kerningCount > 0
-          ? {
-              kerning: {
-                ...(prev.kerning || {}),
-                ...importedKerning,
-              },
-            }
-          : {}),
-        ...(importedOpenType
-          ? { openTypeFeatures: mergeOpenTypeFeatures(prev.openTypeFeatures, importedOpenType, true) }
-          : {}),
-        updatedAt: Date.now(),
-      }));
+      setProject((prev) => {
+        const nextGlyphs: Record<number, GlyphData> = { ...prev.glyphs };
+        for (const [k, incomingGlyph] of Object.entries(glyphs)) {
+          const u = Number(k);
+          if (nextGlyphs[u]?.locked) continue;
+          nextGlyphs[u] = incomingGlyph;
+        }
+        return {
+          ...prev,
+          metadata: {
+            ...prev.metadata,
+            ...metadata,
+          },
+          glyphs: nextGlyphs,
+          ...(ivsCount > 0
+            ? {
+                ivsVariants: {
+                  ...(prev.ivsVariants || {}),
+                  ...ivsVariants,
+                },
+              }
+            : {}),
+          ...(importedInternalGlyphs && importedInternalCount > 0
+            ? {
+                internalGlyphs: {
+                  ...(prev.internalGlyphs || {}),
+                  ...importedInternalGlyphs,
+                },
+              }
+            : {}),
+          ...(kerningCount > 0
+            ? {
+                kerning: {
+                  ...(prev.kerning || {}),
+                  ...importedKerning,
+                },
+              }
+            : {}),
+          ...(importedOpenType
+            ? { openTypeFeatures: mergeOpenTypeFeatures(prev.openTypeFeatures, importedOpenType, true) }
+            : {}),
+          updatedAt: Date.now(),
+        };
+      });
       const extrasSummary: string[] = [];
       if (ivsCount > 0) extrasSummary.push(`IVS異体字 ${ivsCount}件`);
       if (kerningCount > 0) extrasSummary.push(`カーニング ${kerningCount}件`);
       if (vertCount + ligCount > 0) extrasSummary.push(`OpenType置換 ${vertCount + ligCount}件`);
+      if (skippedLockedCount > 0) extrasSummary.push(`ロック保護により ${skippedLockedCount}文字をスキップ`);
       notify(
         `フォント「${metadata.familyName || fileName}」から ${targetUnicodes.length} 文字${extrasSummary.length > 0 ? `（${extrasSummary.join('・')}）` : ''}をインポートしました`,
         'success'
@@ -642,27 +670,30 @@ export function useProjectFileIO({
     const addedIvsKeys: string[] = [];
     for (const [k] of Object.entries(glyphs)) {
       const u = Number(k);
-      if (!project.glyphs[u]) {
+      if (!currentProject.glyphs[u]) {
         addedUnicodes.push(u);
       }
     }
     if (ivsVariants) {
       for (const [k] of Object.entries(ivsVariants)) {
-        if (!project.ivsVariants?.[k]) {
+        if (!currentProject.ivsVariants?.[k]) {
           addedIvsKeys.push(k);
         }
       }
     }
 
-    // New glyphs and IVS get a single atomic pre-import snapshot so Ctrl+Z removes all imported outlines together.
+    // New glyphs, IVS, kerning, and OpenType additions get a single atomic pre-import snapshot so Ctrl+Z removes them together.
     if (commitAtomicBatch) {
-      if (addedUnicodes.length > 0 || addedIvsKeys.length > 0) {
+      if (addedUnicodes.length > 0 || addedIvsKeys.length > 0 || hasExtraImport) {
         commitAtomicBatch(addedUnicodes, addedIvsKeys, {
-          includeProject: Boolean(kerningCount || vertCount || ligCount),
+          includeProject: hasExtraImport,
           label: `フォント未作成文字追加 (${metadata.familyName || fileName})`,
         });
       }
     } else {
+      if (hasExtraImport) {
+        commitProjectHistory?.();
+      }
       for (const u of addedUnicodes) {
         commitHistory?.(u);
       }
@@ -765,7 +796,8 @@ export function useProjectFileIO({
     const ligatureCount = report.ligaturesImported ?? 0;
     const internalGlyphCount = report.internalGlyphsImported ?? 0;
 
-    if (!hasNonEmptyProjectData(project)) {
+    const currentProject = latestProjectRef.current;
+    if (!hasNonEmptyProjectData(currentProject)) {
       commitFontImport(metadata, glyphs, 'overwrite', file.name, report, ivsVariants, {
         internalGlyphs,
         kerning,
@@ -775,7 +807,7 @@ export function useProjectFileIO({
       let overwriteCount = 0;
       let newOnlyCount = 0;
       for (const k of importedKeys) {
-        if (project.glyphs[Number(k)]) {
+        if (currentProject.glyphs[Number(k)]) {
           overwriteCount++;
         } else {
           newOnlyCount++;
@@ -784,7 +816,7 @@ export function useProjectFileIO({
       let addableIvsCount = 0;
       if (ivsVariants) {
         for (const k of Object.keys(ivsVariants)) {
-          if (!project.ivsVariants?.[k]) {
+          if (!currentProject.ivsVariants?.[k]) {
             addableIvsCount++;
           }
         }

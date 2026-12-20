@@ -16,10 +16,11 @@ import { ModalFooter } from './modals/ModalFooter';
 import { useIsTopModal } from './modals/ModalStackFrame';
 import { resolveCanvasMetrics } from '../utils/font/constants';
 import { parseKerningPairKey } from '../utils/font/validation';
-import { resolveGlyphContoursForTools } from '../utils/glyphCompletion';
+import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import { buildEffectiveKerningByCodePair, codePairKey } from '../utils/kerningPairs';
 import { contoursToSvgPath, getContoursBoundingBox, transformContours } from '../utils/path';
 import { createActiveInteractionToken } from '../utils/activeInteractionStore';
+import { formatKerningPairKey } from './kerning/kerningModalHelpers';
 
 interface MetricsWindowModalProps {
   isOpen: boolean;
@@ -379,11 +380,17 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
   const applyGlyphLsb = useCallback(
     (unicode: number, nextLsb: number, recordHistory: boolean) => {
       if (!guardEditableGlyph(unicode)) return;
+      const target = projectRef.current.glyphs?.[unicode];
+      if (!target) return;
+      if (isPixelOnlyGlyph(target)) {
+        onShowToast?.('ドット専用グリフの LSB ドラッグは未対応です', 'warning');
+        return;
+      }
       const roundedLsb = Math.round(nextLsb);
       if (recordHistory) commitGlyphHistory(unicode);
       setProject((prev) => {
         const existing = prev.glyphs?.[unicode];
-        if (!existing || existing.locked) return prev;
+        if (!existing || existing.locked || isPixelOnlyGlyph(existing)) return prev;
         const contours = existing.contours || [];
         let nextContours = contours;
         if (contours.length > 0) {
@@ -412,7 +419,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
       });
       onMetricsChanged?.();
     },
-    [commitGlyphHistory, guardEditableGlyph, onMetricsChanged, setProject]
+    [commitGlyphHistory, guardEditableGlyph, onMetricsChanged, onShowToast, setProject]
   );
 
   const applyGlyphAdvance = useCallback(
@@ -473,7 +480,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
       if (recordHistory) onCommitProjectHistory?.();
       const leftU = leftChar.codePointAt(0);
       const rightU = rightChar.codePointAt(0);
-      const defaultPairKey = `${leftChar}${rightChar}`;
+      const defaultPairKey = formatKerningPairKey(leftChar, rightChar);
       setProject((prev) => {
         const nextKerning = { ...(prev.kerning || {}) };
         let canonicalKey = defaultPairKey;
@@ -1012,8 +1019,8 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                     {/* Interactive Drag Handles for Active Glyph */}
                     {isSelected && writingMode === 'horizontal' && (
                       <g>
-                        {/* LSB Line & Drag Handle (only meaningful when glyph exists in project and is unlocked) */}
-                        {item.glyph && !item.glyph.locked && (
+                        {/* LSB Line & Drag Handle (only meaningful for unlocked vector glyphs) */}
+                        {item.glyph && !item.glyph.locked && !isPixelOnlyGlyph(item.glyph) && (
                           <g
                             data-testid="metrics-drag-handle-lsb"
                             className="cursor-ew-resize"

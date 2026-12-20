@@ -110,6 +110,12 @@ export const STORAGE_KEYS = {
   USER_PREFERENCES: {
     primary: 'fcs_user_preferences_v1',
   },
+  USER_PEN_PRESETS: {
+    primary: 'mojisaku_user_pen_presets',
+  },
+  STICKY_BRUSH_CONFIGS: {
+    primary: 'mojisaku_sticky_brush_configs',
+  },
 } as const;
 
 export function getStorageItem(keyDef: StorageKeyDefinition, defaultValue: string | null = null): string | null {

@@ -9,7 +9,7 @@ import {
 import { FontProject, GlyphData, GlyphOverlaySettings } from '../types';
 import { ThemeMode, getThemeClasses, isLightTheme } from '../utils/theme';
 import { isGlyphCompleted, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
-import { contoursToSvgPath, groupContoursForRendering } from '../utils/path';
+import { contoursToSvgPath, groupContoursForRendering, getSafeGlyphViewBox } from '../utils/path';
 import { DEFAULT_UPM, resolveCanvasMetrics } from '../utils/font';
 import { pickFallbackCompareTarget, resolveOverlayReferenceGlyph } from '../utils/glyphOverlay';
 import { useIsTopModal } from './modals/ModalStackFrame';
@@ -253,6 +253,7 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
   useEffect(() => {
     if (!isOpen || !isTopModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
       const activeTag = document.activeElement?.tagName.toLowerCase();
       const isInput = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
       if (e.key === 'Escape') {
@@ -345,6 +346,7 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
       : [];
     return {
       glyph,
+      contours,
       groups: groupContoursForRendering(contours),
     };
   }, [activeIvsKey, project.ivsVariants, resolvedActiveUni, project.glyphs, project.metadata, project.pixelFontSettings]);
@@ -356,10 +358,16 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
       : [];
     return {
       glyph: refGlyph,
+      contours,
       groups: groupContoursForRendering(contours),
       outlinePath: contours.length > 0 ? contoursToSvgPath(contours) : '',
     };
   }, [overlaySettings, project]);
+
+  const safeOverlayViewBox = useMemo(
+    () => getSafeGlyphViewBox([...activePreviewData.contours, ...refPreviewData.contours], upm),
+    [activePreviewData.contours, refPreviewData.contours, upm]
+  );
 
   const handleSelectRefChar = (char: string, unicode?: number, ivsKey?: string) => {
     onChangeOverlaySettings((prev) => ({
@@ -519,7 +527,7 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
                 </span>
               </div>
               <div className={`relative h-40 sm:h-44 rounded-lg border flex items-center justify-center overflow-hidden ${themeClasses.cardBg} ${themeClasses.border}`}>
-                <svg viewBox={`0 0 ${upm} ${upm}`} className="w-full h-full max-w-[176px] max-h-[176px]">
+                <svg viewBox={safeOverlayViewBox} className="w-full h-full max-w-[176px] max-h-[176px]">
                   <line
                     x1={0}
                     y1={resolvedMetrics.baselineY}

@@ -77,7 +77,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
   useEffect(() => {
     if (!isOpen || !isTopModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing) return;
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
       const activeTag = document.activeElement?.tagName.toLowerCase();
       const isInput =
         activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
@@ -486,6 +486,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
           {/* Status filter tabs */}
           <div className="flex items-center gap-1 overflow-x-auto max-w-full no-scrollbar whitespace-nowrap">
             <button
+              type="button"
               onClick={() => {
                 setStatusFilter('all');
                 setCurrentPage(1);
@@ -499,6 +500,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
               全文字 ({tabStatusCounts.total})
             </button>
             <button
+              type="button"
               onClick={() => {
                 setStatusFilter('missing');
                 setCurrentPage(1);
@@ -513,6 +515,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
               未作成のみ ({tabStatusCounts.missing})
             </button>
             <button
+              type="button"
               onClick={() => {
                 setStatusFilter('completed');
                 setCurrentPage(1);
@@ -527,6 +530,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
               完成済み ({tabStatusCounts.completed})
             </button>
             <button
+              type="button"
               onClick={() => {
                 setStatusFilter('needsReview');
                 setCurrentPage(1);

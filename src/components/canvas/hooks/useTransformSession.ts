@@ -651,7 +651,7 @@ export function useTransformSession({
     return true;
   }, [transformSession, contoursRef, onChangeContours, onCommitHistory, setActiveSnapGuides]);
 
-  const cancelTransformSession = useCallback(() => {
+  const cancelTransformSession = useCallback((options?: { skipRestore?: boolean }) => {
     if (transformRafRef.current != null) {
       cancelAnimationFrame(transformRafRef.current);
       transformRafRef.current = null;
@@ -665,7 +665,7 @@ export function useTransformSession({
     hasCommittedTransformHistoryRef.current = false;
     const activeSession = transformSessionRef.current || transformSession;
     transformSessionRef.current = null;
-    if (activeSession) {
+    if (activeSession && !options?.skipRestore) {
       const initialMap = new Map(activeSession.initialContours.map((c) => [c.id, c]));
       const currentContours = contoursRef?.current || contours;
       const restoredContours = currentContours.map((c) => initialMap.get(c.id) || c);

@@ -9,6 +9,7 @@ import {
   DEFAULT_PEN_PRESETS,
   DEFAULT_BRUSH_CONFIGS,
   getBrushMenuDisplayWidth,
+  loadStickyBrushConfigs,
   saveStickyBrushConfig,
   getStyleDefaultLineGap,
   getStyleDefaultDottedSpacing,
@@ -311,5 +312,116 @@ describe('M14 style default line gaps', () => {
     expect(getStyleDefaultLineGap('brush')).toBe(0);
     expect(getStyleDefaultDottedSpacing('dotted')).toBe(30);
     expect(getStyleDefaultDottedSpacing('brush')).toBe(0);
+  });
+});
+
+describe('custom pen sanitization regression tests', () => {
+  beforeEach(() => {
+    (globalThis as Record<string, unknown>).localStorage = createMemoryLocalStorage();
+  });
+
+  afterEach(() => {
+    delete (globalThis as Record<string, unknown>).localStorage;
+  });
+
+  it('fills safe defaults for minimal imported presets and marks custom presets editable', () => {
+    const { valid } = validateImportedPenPresets(
+      [{ id: 'minimal-1', name: '最小プリセット', brushWidth: 20 }],
+      new Set()
+    );
+    expect(valid).toHaveLength(1);
+    const p = valid[0];
+    expect(p.isCustom).toBe(true);
+    expect(p.brushStyle).toBe('brush');
+    expect(p.brushWidth).toBe(20);
+    expect(p.pressureSensitivity).toBe('high');
+    expect(p.autoSmoothBrush).toBe(true);
+    expect(p.smoothStrength).toBe('standard');
+    expect(p.smoothPreserveCorners).toBe(true);
+    expect(p.autoUnionBrush).toBe(false);
+  });
+
+  it('clamps extended taper, shape, jitter, dynamic, texture, and curve fields on import', () => {
+    const { valid } = validateImportedPenPresets(
+      [
+        {
+          ...makePreset('ext-1', 'Ext'),
+          brushStyle: 'not_a_real_style',
+          pressureSensitivity: 'ultra',
+          smoothStrength: 'extreme',
+          smoothingIntensity: 180,
+          taperStartLength: -10,
+          taperEndWidth: 200,
+          nibAngle: 300,
+          nibAspectRatio: -5,
+          jitterSize: 150,
+          speedWidthFactor: -250,
+          inkBleed: 120,
+          axisSlant: 90,
+          edgeRoughness: -15,
+          tipSharpness: 140,
+          pressureGamma: 9,
+          taperTipShape: 'flat',
+          pressureCurve: {
+            enabled: true,
+            p1: { x: -1, y: 2 },
+            p2: { x: 'bad', y: 0.5 },
+            minThreshold: 0.8,
+            maxThreshold: 0.2,
+            presetId: 'unknown',
+          },
+        },
+      ],
+      new Set()
+    );
+    const p = valid[0];
+    expect(p.brushStyle).toBe('brush');
+    expect(p.pressureSensitivity).toBe('high');
+    expect(p.smoothStrength).toBe('standard');
+    expect(p.smoothingIntensity).toBe(100);
+    expect(p.taperStartLength).toBe(0);
+    expect(p.taperEndWidth).toBe(100);
+    expect(p.nibAngle).toBe(180);
+    expect(p.nibAspectRatio).toBe(0);
+    expect(p.jitterSize).toBe(100);
+    expect(p.speedWidthFactor).toBe(-100);
+    expect(p.inkBleed).toBe(100);
+    expect(p.axisSlant).toBe(45);
+    expect(p.edgeRoughness).toBe(0);
+    expect(p.tipSharpness).toBe(100);
+    expect(p.pressureGamma).toBe(2.5);
+    expect(p.taperTipShape).toBe('round');
+    expect(p.pressureCurve).toEqual({
+      enabled: true,
+      p1: { x: 0, y: 1 },
+      p2: { x: 0.67, y: 0.5 },
+      minThreshold: 0.8,
+      maxThreshold: 0.8,
+      presetId: 'custom',
+    });
+  });
+
+  it('validates corrupted sticky brush configs on load', () => {
+    const storage = (globalThis as Record<string, unknown>).localStorage as {
+      setItem: (key: string, value: string) => void;
+    };
+    storage.setItem(
+      'mojisaku_sticky_brush_configs',
+      JSON.stringify({
+        brush: {
+          brushWidth: 999,
+          pressureSensitivity: 'invalid',
+          smoothStrength: 'invalid',
+          smoothingIntensity: 250,
+          autoSmoothBrush: 'yes',
+        },
+      })
+    );
+    const configs = loadStickyBrushConfigs();
+    expect(configs.brush.brushWidth).toBe(150);
+    expect(configs.brush.pressureSensitivity).toBe(DEFAULT_BRUSH_CONFIGS.brush.pressureSensitivity);
+    expect(configs.brush.smoothStrength).toBe(DEFAULT_BRUSH_CONFIGS.brush.smoothStrength);
+    expect(configs.brush.smoothingIntensity).toBe(100);
+    expect(configs.brush.autoSmoothBrush).toBe(DEFAULT_BRUSH_CONFIGS.brush.autoSmoothBrush);
   });
 });

@@ -106,6 +106,7 @@ export interface GenerateSelectedRelatedOptions {
     scale?: number;
     dakuStyle?: DakutenStyle;
     handakuStyle?: HandakutenStyle;
+    linkComponentRef?: boolean;
   };
   smallKana?: SmallKanaOptions;
   unitsPerEm?: number;
@@ -153,6 +154,7 @@ export function generateSelectedRelatedGlyphs(
       scale: options?.dakuten?.scale,
       dakuStyle: options?.dakuten?.dakuStyle,
       handakuStyle: options?.dakuten?.handakuStyle,
+      linkComponentRef: options?.dakuten?.linkComponentRef,
       unitsPerEm: upm,
       ascender: options?.ascender,
       descender: options?.descender,

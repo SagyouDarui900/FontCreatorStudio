@@ -20,6 +20,8 @@ export interface GridFittingModalProps {
     targetIvsKeys?: string[],
     options?: { includeProject?: boolean; label?: string }
   ) => void;
+  /** Commit project-level config history before modifying hint settings. */
+  commitProjectHistory?: () => void;
   /** Persisted UI settings within session. */
   persistedState?: GridFittingPersistedState;
   onPersistedStateChange?: (state: GridFittingPersistedState) => void;

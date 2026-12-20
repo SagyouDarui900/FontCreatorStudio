@@ -84,6 +84,7 @@ export interface WeightFamilyZipWorkerPayload {
   zipMergeOverlaps: boolean;
   zipBalanceSideBearings: boolean;
   adjustAdvanceWidth: boolean;
+  includePixelGlyphs?: boolean;
   emScale: number;
   upm: number;
 }

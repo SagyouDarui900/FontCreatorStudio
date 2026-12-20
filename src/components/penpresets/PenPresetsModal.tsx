@@ -21,6 +21,7 @@ import {
   isGeometricBrushStyle,
 } from '../../types';
 import {
+  DEFAULT_PEN_PRESETS,
   DEFAULT_PRESSURE_CURVES,
   saveUserPenPresets,
   validateImportedPenPresets,
@@ -45,20 +46,28 @@ import { DynamicTab } from './tabs/DynamicTab';
 import { TextureTab } from './tabs/TextureTab';
 import { SettingsTab } from './tabs/SettingsTab';
 
+const DEFAULT_PEN_PRESET_IDS = new Set(DEFAULT_PEN_PRESETS.map((p) => p.id));
+
+function isBuiltInPreset(preset?: Pick<UserPenPreset, 'id' | 'isCustom'> | null): boolean {
+  if (!preset) return false;
+  return preset.isCustom === false || DEFAULT_PEN_PRESET_IDS.has(preset.id);
+}
+
 function createCleanDefaultPreset(): UserPenPreset {
+  const std = DEFAULT_PEN_PRESETS[0];
   return {
-    id: 'default-brush',
-    name: '標準毛筆ペン',
+    id: std.id,
+    name: std.name,
     isCustom: false,
-    brushStyle: 'brush',
-    brushWidth: 38,
-    pressureSensitivity: 'high',
-    pressureCurve: DEFAULT_PRESSURE_CURVES.soft,
-    autoSmoothBrush: true,
-    smoothStrength: 'standard',
-    smoothPreserveCorners: true,
-    autoUnionBrush: false,
-    smoothingIntensity: 55,
+    brushStyle: std.brushStyle,
+    brushWidth: std.brushWidth,
+    pressureSensitivity: std.pressureSensitivity,
+    pressureCurve: std.pressureCurve || DEFAULT_PRESSURE_CURVES.soft,
+    autoSmoothBrush: std.autoSmoothBrush,
+    smoothStrength: std.smoothStrength,
+    smoothPreserveCorners: std.smoothPreserveCorners,
+    autoUnionBrush: std.autoUnionBrush,
+    smoothingIntensity: std.smoothingIntensity ?? 55,
     taperStartLength: 0,
     taperEndLength: 0,
     taperStartWidth: 100,
@@ -118,7 +127,9 @@ function buildWorkingPresetFromProps(
   const clean = createCleanDefaultPreset();
   const baseId = activePenPreset?.id || `custom-pen-${Date.now()}`;
   const baseName = activePenPreset?.name?.trim() || 'デジタルペン';
-  const baseIsCustom = activePenPreset ? activePenPreset.isCustom !== false : true;
+  const baseIsCustom = activePenPreset
+    ? !isBuiltInPreset(activePenPreset) && activePenPreset.isCustom === true
+    : true;
   const brushStyle = currentParams.brushStyle ?? activePenPreset?.brushStyle ?? clean.brushStyle;
 
   return {
@@ -250,7 +261,9 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
   const [showWireframe, setShowWireframe] = useState<boolean>(false);
 
   const isExistingCustomPreset = useMemo(() => {
-    return presets.some((p) => p.id === workingPreset.id && p.isCustom);
+    return presets.some(
+      (p) => p.id === workingPreset.id && p.isCustom === true && !DEFAULT_PEN_PRESET_IDS.has(p.id)
+    );
   }, [presets, workingPreset.id]);
 
   // Delete confirmation state. The delete itself runs only after the
@@ -293,24 +306,37 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isTopModal, pendingDeletePreset, isRenaming, onClose]);
+  }, [isOpen, isTopModal, pendingDeletePreset, isRenaming, isFullscreen, onClose]);
 
-  const isDefaultPreset = workingPreset.isCustom === false;
+  const isDefaultPreset = isBuiltInPreset(workingPreset);
 
   const handleOverwritePreset = () => {
+    if (!isExistingCustomPreset) return;
+    const clampedWidth = clampBrushWidth(workingPreset.brushWidth);
+    const trimmedName = workingPreset.name.trim();
+    const existing = presets.find((p) => p.id === workingPreset.id);
+    if (!existing) return;
+    const updatedPreset: UserPenPreset = {
+      ...workingPreset,
+      name: trimmedName || existing.name,
+      brushWidth: clampedWidth,
+      isCustom: true,
+    };
     const next = presets.map((p) =>
-      p.id === workingPreset.id ? { ...workingPreset, name: workingPreset.name.trim() || p.name } : p
+      p.id === updatedPreset.id ? updatedPreset : p
     );
     if (!saveUserPenPresets(next)) {
       showToast('プリセットの保存に失敗しました');
       return;
     }
     onUpdatePresets(next);
-    onApplyPreset(workingPreset);
-    if (workingPreset.pressureCurve) {
-      onChangePressureCurve?.(workingPreset.pressureCurve);
+    onApplyPreset(updatedPreset);
+    setWorkingPreset(updatedPreset);
+    setRenameInput(updatedPreset.name);
+    if (updatedPreset.pressureCurve) {
+      onChangePressureCurve?.(updatedPreset.pressureCurve);
     }
-    showToast(`「${workingPreset.name}」の設定を上書き保存しました`);
+    showToast(`「${updatedPreset.name}」の設定を上書き保存しました`);
   };
 
   const handleSaveAsNewPreset = () => {
@@ -362,6 +388,7 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
       ...base,
       ...p,
       name: p.name || base.name,
+      isCustom: !isBuiltInPreset(p) && p.isCustom === true,
       brushWidth: clampBrushWidth(p.brushWidth),
       pressureCurve: p.pressureCurve || base.pressureCurve,
     });

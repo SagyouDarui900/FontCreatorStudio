@@ -15,6 +15,8 @@ interface UsePixelDrawingProps {
   currentGridRef: React.MutableRefObject<Uint8Array>;
   pushHistory: (nextGrid: Uint8Array) => void;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
+  isLocked?: boolean;
+  onLockedAttempt?: () => void;
 }
 
 export function usePixelDrawing({
@@ -24,6 +26,8 @@ export function usePixelDrawing({
   currentGridRef,
   pushHistory,
   canvasRef,
+  isLocked = false,
+  onLockedAttempt,
 }: UsePixelDrawingProps) {
   const [tool, setTool] = useState<PixelDrawTool>('pencil');
   const [brushSize, setBrushSize] = useState<number>(1);
@@ -160,6 +164,10 @@ export function usePixelDrawing({
     if (typeof e.button === 'number' && e.button !== 0 && e.button !== 2) {
       return;
     }
+    if (isLocked) {
+      onLockedAttempt?.();
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     // A second finger starting while a stroke is in progress is ignored.
@@ -201,8 +209,17 @@ export function usePixelDrawing({
       const targetVal = next[pt.y * gridWidth + pt.x];
       floodFill(next, gridWidth, gridHeight, pt.x, pt.y, targetVal, currentVal);
       mirrorFilledCells(next, before, currentVal);
-      currentGridRef.current = next;
-      pushHistory(next);
+      let changed = false;
+      for (let i = 0; i < next.length; i++) {
+        if (next[i] !== before[i]) {
+          changed = true;
+          break;
+        }
+      }
+      if (changed) {
+        currentGridRef.current = next;
+        pushHistory(next);
+      }
       isDrawingRef.current = false;
       setIsDrawing(false);
       drawStartPosRef.current = null;

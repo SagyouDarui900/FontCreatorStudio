@@ -153,6 +153,7 @@ export const WorkflowPrefsTab: React.FC<WorkflowPrefsTabProps> = ({
                     <input
                       type="text"
                       value={editSetName}
+                      maxLength={40}
                       onChange={(e) => setEditSetName(e.target.value)}
                       className={`sm:col-span-4 px-2 py-1 rounded border text-xs ${themeClasses.cardBg} ${themeClasses.border}`}
                     />

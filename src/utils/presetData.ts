@@ -415,6 +415,53 @@ export const DEFAULT_BRUSH_CONFIGS: Record<BrushStyle, StickyBrushConfig> = {
   fine_brush: { brushWidth: 28, pressureSensitivity: 'high', pressureCurve: DEFAULT_PRESSURE_CURVES.delicate, autoSmoothBrush: true, smoothStrength: 'standard', smoothPreserveCorners: true, autoUnionBrush: false, smoothingIntensity: 50 },
 };
 
+const VALID_BRUSH_STYLES = new Set<string>(Object.keys(DEFAULT_BRUSH_CONFIGS));
+const VALID_PRESSURE_SENSITIVITIES = new Set<string>(['high', 'normal', 'low', 'off']);
+const VALID_SMOOTH_STRENGTHS = new Set<string>(['mild', 'standard', 'strong']);
+const VALID_CURVE_PRESET_IDS = new Set<string>(['linear', 'soft', 'hard', 's-curve', 'delicate', 'custom']);
+
+export function isValidBrushStyle(value: unknown): value is BrushStyle {
+  return typeof value === 'string' && VALID_BRUSH_STYLES.has(value);
+}
+
+export function isValidPressureSensitivity(
+  value: unknown
+): value is 'high' | 'normal' | 'low' | 'off' {
+  return typeof value === 'string' && VALID_PRESSURE_SENSITIVITIES.has(value);
+}
+
+export function isValidSmoothStrength(
+  value: unknown
+): value is 'mild' | 'standard' | 'strong' {
+  return typeof value === 'string' && VALID_SMOOTH_STRENGTHS.has(value);
+}
+
+function sanitizePressureCurve(value: unknown): PressureCurveConfig | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  const clamp01 = (v: unknown, fallback: number): number =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : fallback;
+  const sanitizePt = (pt: unknown, fallback: { x: number; y: number }): { x: number; y: number } => {
+    if (!pt || typeof pt !== 'object' || Array.isArray(pt)) return fallback;
+    const rec = pt as Record<string, unknown>;
+    return { x: clamp01(rec.x, fallback.x), y: clamp01(rec.y, fallback.y) };
+  };
+  const minThreshold = clamp01(raw.minThreshold, 0);
+  const maxThreshold = Math.max(minThreshold, clamp01(raw.maxThreshold, 1));
+  const presetId =
+    typeof raw.presetId === 'string' && VALID_CURVE_PRESET_IDS.has(raw.presetId)
+      ? (raw.presetId as PressureCurveConfig['presetId'])
+      : 'custom';
+  return {
+    enabled: raw.enabled !== false,
+    p1: sanitizePt(raw.p1, { x: 0.33, y: 0.33 }),
+    p2: sanitizePt(raw.p2, { x: 0.67, y: 0.67 }),
+    minThreshold,
+    maxThreshold,
+    presetId,
+  };
+}
+
 export function loadStickyBrushConfigs(): Record<BrushStyle, StickyBrushConfig> {
   try {
     const stored = localStorage.getItem(STICKY_BRUSH_MEMORY_KEY);
@@ -425,10 +472,30 @@ export function loadStickyBrushConfigs(): Record<BrushStyle, StickyBrushConfig> 
         for (const style of Object.keys(DEFAULT_BRUSH_CONFIGS) as BrushStyle[]) {
           const entry = parsed[style];
           if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+            const def = DEFAULT_BRUSH_CONFIGS[style];
+            const sanitizedCurve = sanitizePressureCurve(entry.pressureCurve);
             merged[style] = {
-              ...DEFAULT_BRUSH_CONFIGS[style],
-              ...entry,
-              brushWidth: clampBrushWidth(entry.brushWidth ?? DEFAULT_BRUSH_CONFIGS[style].brushWidth),
+              ...def,
+              brushWidth: clampBrushWidth(entry.brushWidth ?? def.brushWidth),
+              pressureSensitivity: isValidPressureSensitivity(entry.pressureSensitivity)
+                ? entry.pressureSensitivity
+                : def.pressureSensitivity,
+              pressureCurve: sanitizedCurve ?? def.pressureCurve,
+              autoSmoothBrush: typeof entry.autoSmoothBrush === 'boolean'
+                ? entry.autoSmoothBrush
+                : def.autoSmoothBrush,
+              smoothStrength: isValidSmoothStrength(entry.smoothStrength)
+                ? entry.smoothStrength
+                : def.smoothStrength,
+              smoothPreserveCorners: typeof entry.smoothPreserveCorners === 'boolean'
+                ? entry.smoothPreserveCorners
+                : def.smoothPreserveCorners,
+              autoUnionBrush: typeof entry.autoUnionBrush === 'boolean'
+                ? entry.autoUnionBrush
+                : def.autoUnionBrush,
+              smoothingIntensity: typeof entry.smoothingIntensity === 'number' && Number.isFinite(entry.smoothingIntensity)
+                ? Math.max(0, Math.min(100, Math.round(entry.smoothingIntensity)))
+                : def.smoothingIntensity,
             };
           }
         }
@@ -508,10 +575,36 @@ export function isValidPenPresetShape(value: unknown): value is UserPenPreset {
 
 export function sanitizeImportedPenPreset(value: unknown): UserPenPreset | null {
   if (!isValidPenPresetShape(value)) return null;
+  const brushStyle: BrushStyle = isValidBrushStyle(value.brushStyle) ? value.brushStyle : 'brush';
+  const styleDefaults = DEFAULT_BRUSH_CONFIGS[brushStyle];
   const brushWidth = typeof value.brushWidth === 'number'
     ? clampBrushWidth(value.brushWidth)
     : 38;
-  const sanitized: UserPenPreset = { ...value, brushWidth };
+  const sanitized: UserPenPreset = {
+    ...value,
+    brushStyle,
+    brushWidth,
+    pressureSensitivity: isValidPressureSensitivity(value.pressureSensitivity)
+      ? value.pressureSensitivity
+      : styleDefaults.pressureSensitivity,
+    autoSmoothBrush: typeof value.autoSmoothBrush === 'boolean'
+      ? value.autoSmoothBrush
+      : (styleDefaults.autoSmoothBrush ?? true),
+    smoothStrength: isValidSmoothStrength(value.smoothStrength)
+      ? value.smoothStrength
+      : (styleDefaults.smoothStrength ?? 'standard'),
+    smoothPreserveCorners: typeof value.smoothPreserveCorners === 'boolean'
+      ? value.smoothPreserveCorners
+      : (styleDefaults.smoothPreserveCorners ?? true),
+    autoUnionBrush: typeof value.autoUnionBrush === 'boolean'
+      ? value.autoUnionBrush
+      : false,
+  };
+  if (value.pressureCurve !== undefined) {
+    const cleanCurve = sanitizePressureCurve(value.pressureCurve);
+    if (cleanCurve) sanitized.pressureCurve = cleanCurve;
+    else delete sanitized.pressureCurve;
+  }
   // Clamp a numeric field only when it is present in the import; an
   // absent field stays absent and falls back to the modal default.
   // A non-numeric value falls back to the same default.
@@ -521,20 +614,59 @@ export function sanitizeImportedPenPreset(value: unknown): UserPenPreset | null 
       : typeof field === 'number' && Number.isFinite(field)
         ? Math.max(min, Math.min(max, field))
         : fallback;
-  const taperStartTime = clampField(value.taperStartTime, 0, 100, 100);
-  if (taperStartTime !== undefined) sanitized.taperStartTime = taperStartTime;
-  const taperEndTime = clampField(value.taperEndTime, 0, 100, 100);
-  if (taperEndTime !== undefined) sanitized.taperEndTime = taperEndTime;
-  const nibSpacing = clampField(value.nibSpacing, 1, 100, 1);
-  if (nibSpacing !== undefined) sanitized.nibSpacing = nibSpacing;
-  const jitterSpacing = clampField(value.jitterSpacing, 0, 100, 0);
-  if (jitterSpacing !== undefined) sanitized.jitterSpacing = jitterSpacing;
-  const speedOpacityFactor = clampField(value.speedOpacityFactor, -100, 100, 0);
-  if (speedOpacityFactor !== undefined) sanitized.speedOpacityFactor = speedOpacityFactor;
-  const pressureOpacityFactor = clampField(value.pressureOpacityFactor, 0, 100, 0);
-  if (pressureOpacityFactor !== undefined) sanitized.pressureOpacityFactor = pressureOpacityFactor;
-  const speedStabilization = clampField(value.speedStabilization, 0, 100, 0);
-  if (speedStabilization !== undefined) sanitized.speedStabilization = speedStabilization;
+  const setClamped = <K extends keyof UserPenPreset>(
+    key: K,
+    min: number,
+    max: number,
+    fallback: number
+  ) => {
+    const clamped = clampField(value[key], min, max, fallback);
+    if (clamped !== undefined) {
+      (sanitized as unknown as Record<string, unknown>)[key as string] = clamped;
+    }
+  };
+  // Base smoothing & taper fields
+  setClamped('smoothingIntensity', 0, 100, styleDefaults.smoothingIntensity ?? 55);
+  setClamped('taperStartLength', 0, 100, 0);
+  setClamped('taperEndLength', 0, 100, 0);
+  setClamped('taperStartWidth', 0, 100, 100);
+  setClamped('taperEndWidth', 0, 100, 100);
+  setClamped('taperStartOpacity', 0, 100, 100);
+  setClamped('taperEndOpacity', 0, 100, 100);
+  if (value.taperTipShape !== undefined) {
+    sanitized.taperTipShape = value.taperTipShape === 'sharp' ? 'sharp' : 'round';
+  }
+  // Shape, random, dynamic, texture fields
+  setClamped('nibAngle', 0, 180, 0);
+  setClamped('nibAspectRatio', 0, 100, 0);
+  setClamped('jitterPosition', 0, 100, 0);
+  setClamped('jitterSize', 0, 100, 0);
+  setClamped('jitterOpacity', 0, 100, 0);
+  setClamped('jitterAngle', 0, 100, 0);
+  setClamped('speedWidthFactor', -100, 100, 0);
+  setClamped('speedFeatherFactor', 0, 100, 0);
+  setClamped('pressureWidthFactor', 0, 100, 0);
+  setClamped('pressureFeatherFactor', 0, 100, 0);
+  setClamped('inkBleed', 0, 100, 0);
+  setClamped('axisSlant', -45, 45, 0);
+  setClamped('edgeRoughness', 0, 100, 0);
+  setClamped('tipSharpness', 0, 100, 0);
+  setClamped('pressureGamma', 0.5, 2.5, 1.0);
+  // Boolean fields (only coerced when present)
+  if (value.forceTaper !== undefined) sanitized.forceTaper = value.forceTaper === true;
+  if (value.forceTaperEnd !== undefined) sanitized.forceTaperEnd = value.forceTaperEnd === true;
+  if (value.nibFollowDirection !== undefined) sanitized.nibFollowDirection = value.nibFollowDirection === true;
+  if (value.constantWidth !== undefined) sanitized.constantWidth = value.constantWidth === true;
+  if (value.antiAlias !== undefined) sanitized.antiAlias = value.antiAlias === true;
+  if (value.jitterConstrainPerp !== undefined) sanitized.jitterConstrainPerp = value.jitterConstrainPerp === true;
+  // Round-C fields
+  setClamped('taperStartTime', 0, 100, 100);
+  setClamped('taperEndTime', 0, 100, 100);
+  setClamped('nibSpacing', 1, 100, 1);
+  setClamped('jitterSpacing', 0, 100, 0);
+  setClamped('speedOpacityFactor', -100, 100, 0);
+  setClamped('pressureOpacityFactor', 0, 100, 0);
+  setClamped('speedStabilization', 0, 100, 0);
   if (value.stabilizationMethod !== undefined) {
     sanitized.stabilizationMethod = value.stabilizationMethod === 'post' ? 'post' : 'pre';
   }
@@ -556,20 +688,13 @@ export function sanitizeImportedPenPreset(value: unknown): UserPenPreset | null 
     sanitized.taperCurve =
       value.taperCurve === 'gentle' || value.taperCurve === 'steep' ? value.taperCurve : 'linear';
   }
-  const minWidth = clampField(value.minWidth, 0, 150, 0);
-  if (minWidth !== undefined) sanitized.minWidth = minWidth;
-  const maxWidth = clampField(value.maxWidth, 0, 150, 0);
-  if (maxWidth !== undefined) sanitized.maxWidth = maxWidth;
-  const inkPooling = clampField(value.inkPooling, 0, 100, 0);
-  if (inkPooling !== undefined) sanitized.inkPooling = inkPooling;
-  const roughnessScale = clampField(value.roughnessScale, 0, 100, 50);
-  if (roughnessScale !== undefined) sanitized.roughnessScale = roughnessScale;
-  const brushFlex = clampField(value.brushFlex, 0, 100, 0);
-  if (brushFlex !== undefined) sanitized.brushFlex = brushFlex;
-  const doubleLineGap = clampField(value.doubleLineGap, 0, 100, 0);
-  if (doubleLineGap !== undefined) sanitized.doubleLineGap = doubleLineGap;
-  const dottedSpacing = clampField(value.dottedSpacing, 0, 100, 0);
-  if (dottedSpacing !== undefined) sanitized.dottedSpacing = dottedSpacing;
+  setClamped('minWidth', 0, 150, 0);
+  setClamped('maxWidth', 0, 150, 0);
+  setClamped('inkPooling', 0, 100, 0);
+  setClamped('roughnessScale', 0, 100, 50);
+  setClamped('brushFlex', 0, 100, 0);
+  setClamped('doubleLineGap', 0, 100, 0);
+  setClamped('dottedSpacing', 0, 100, 0);
   return sanitized;
 }
 
@@ -586,6 +711,7 @@ export function validateImportedPenPresets(
   let invalidCount = 0;
   let remappedCount = 0;
   if (!Array.isArray(parsed)) return { valid, invalidCount: 0, remappedCount: 0 };
+  const defaultIds = new Set(DEFAULT_PEN_PRESETS.map((p) => p.id));
   const seen = new Set<string>(existingIds);
   parsed.forEach((item, index) => {
     const preset = sanitizeImportedPenPreset(item);
@@ -596,6 +722,10 @@ export function validateImportedPenPresets(
     if (seen.has(preset.id)) {
       preset.id = `preset-imported-${Date.now()}-${index}`;
       remappedCount += 1;
+    }
+    // Ensure imported user presets are editable/deletable unless explicitly marked non-custom or matching a default id
+    if (preset.isCustom === undefined && !defaultIds.has(preset.id)) {
+      preset.isCustom = true;
     }
     seen.add(preset.id);
     valid.push(preset);

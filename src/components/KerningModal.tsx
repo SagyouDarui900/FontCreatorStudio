@@ -1022,6 +1022,13 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       return;
     }
 
+    const kerningPatch: Record<string, number> = {};
+    for (const [key, value] of Object.entries(nextKerning)) {
+      if (project.kerning?.[key] !== value) {
+        kerningPatch[key] = value;
+      }
+    }
+
     commitKerningHistory();
     updateProject((prev) => {
       const nextCustomPairs = syncCustomKerningPairAmounts(
@@ -1030,7 +1037,10 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       );
       return {
         ...prev,
-        kerning: nextKerning,
+        kerning: {
+          ...(prev.kerning || {}),
+          ...kerningPatch,
+        },
         ...(nextCustomPairs && prev.openTypeFeatures
           ? {
               openTypeFeatures: {
@@ -1159,10 +1169,22 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       }
     }
 
+    const glyphPatch: Record<number, FontProject['glyphs'][number]> = {};
+    for (const u of changedUnicodes) {
+      if (updatedGlyphs[u]) glyphPatch[u] = updatedGlyphs[u];
+    }
+    const ivsPatch: NonNullable<FontProject['ivsVariants']> = {};
+    for (const ivsKey of ivsRes.changedIvsKeys) {
+      const v = ivsRes.updatedIvsVariants[ivsKey];
+      if (v) ivsPatch[ivsKey] = v;
+    }
+
     updateProject((prev) => ({
       ...prev,
-      glyphs: updatedGlyphs,
-      ...(ivsRes.modifiedCount > 0 ? { ivsVariants: ivsRes.updatedIvsVariants } : {}),
+      glyphs: { ...prev.glyphs, ...glyphPatch },
+      ...(ivsRes.changedIvsKeys.length > 0
+        ? { ivsVariants: { ...(prev.ivsVariants || {}), ...ivsPatch } }
+        : {}),
       updatedAt: Date.now(),
     }));
     setSbLastSummary([...changedDetails, ...ivsRes.changedDetails]);

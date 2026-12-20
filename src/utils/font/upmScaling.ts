@@ -190,6 +190,21 @@ export function scaleIvsVariantForUpm(variant: IvsGlyphVariant, ratio: number, o
   };
 }
 
+/** Scale unencoded internal glyphs (vertical/ligature glyphs) with the same ratio as encoded glyphs. */
+export function scaleInternalGlyphsForUpm(
+  internalGlyphs: Record<string, GlyphData> | undefined,
+  ratio: number,
+  oldUpm: number
+): Record<string, GlyphData> | undefined {
+  if (!internalGlyphs || !Number.isFinite(ratio) || ratio <= 0) return internalGlyphs;
+  const next: Record<string, GlyphData> = {};
+  for (const [id, g] of Object.entries(internalGlyphs)) {
+    if (!g) continue;
+    next[id] = scaleGlyphForUpm(g, ratio, oldUpm);
+  }
+  return next;
+}
+
 /**
  * Scale custom guidelines for a UPM change (H1). Positions and diagonal
  * endpoints are font-unit quantities, so they scale with the same ratio

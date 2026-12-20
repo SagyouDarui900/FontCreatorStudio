@@ -488,10 +488,23 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
 
     const shouldUpdateMetadata = scope === 'all';
     const presetObj = WEIGHT_PRESETS.find((p) => p.delta === weightDelta);
-    const newStyleName = presetObj ? presetObj.styleName : project.metadata.styleName;
-    const newWeightClass = presetObj
+    const baseWeightClass = project.metadata.usWeightClass ?? 400;
+    const rawTargetWeight = presetObj
       ? presetObj.usWeightClass
       : estimateWeightClassFromDelta(weightDelta);
+    const newWeightClass =
+      baseWeightClass === 400
+        ? rawTargetWeight
+        : Math.max(100, Math.min(900, Math.round(baseWeightClass + (rawTargetWeight - 400))));
+    const matchedTargetPreset = WEIGHT_PRESETS.find((p) => p.usWeightClass === newWeightClass);
+    const newStyleName =
+      baseWeightClass === 400
+        ? presetObj
+          ? presetObj.styleName
+          : project.metadata.styleName
+        : matchedTargetPreset
+          ? matchedTargetPreset.styleName
+          : project.metadata.styleName;
 
     const changedUnicodes = targetGlyphs.map((g) => g.unicode);
     const changedIvsKeys = targetIvsVariants.map(([key]) => key);
@@ -571,19 +584,19 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       }
     }
 
-    setProject({
-      ...project,
+    setProject((prev) => ({
+      ...prev,
       metadata: shouldUpdateMetadata
         ? {
-            ...project.metadata,
+            ...prev.metadata,
             styleName: newStyleName,
             usWeightClass: newWeightClass,
           }
-        : project.metadata,
+        : prev.metadata,
       glyphs: updatedGlyphs,
-      ...(nextIvsVariants !== project.ivsVariants ? { ivsVariants: nextIvsVariants } : {}),
+      ...(nextIvsVariants !== prev.ivsVariants ? { ivsVariants: nextIvsVariants } : {}),
       updatedAt: Date.now(),
-    });
+    }));
 
     onMetricsChanged?.('palt');
 
@@ -604,16 +617,31 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   // Duplicate as New Weight Project (Step 1: open inline confirmation)
   const handleRequestNewWeightProject = () => {
     const presetObj = WEIGHT_PRESETS.find((p) => p.delta === weightDelta);
-    const newStyleName = presetObj
-      ? presetObj.styleName
-      : weightDelta === 0
-        ? 'Regular'
-        : weightDelta > 0
-          ? `Bold+${weightDelta}`
-          : `Light${weightDelta}`;
-    const newWeightClass = presetObj
+    const baseWeightClass = project.metadata.usWeightClass ?? 400;
+    const rawTargetWeight = presetObj
       ? presetObj.usWeightClass
       : estimateWeightClassFromDelta(weightDelta);
+    const newWeightClass =
+      baseWeightClass === 400
+        ? rawTargetWeight
+        : Math.max(100, Math.min(900, Math.round(baseWeightClass + (rawTargetWeight - 400))));
+    const matchedTargetPreset = WEIGHT_PRESETS.find((p) => p.usWeightClass === newWeightClass);
+    const newStyleName =
+      baseWeightClass === 400
+        ? presetObj
+          ? presetObj.styleName
+          : weightDelta === 0
+            ? 'Regular'
+            : weightDelta > 0
+              ? `Bold+${weightDelta}`
+              : `Light${weightDelta}`
+        : matchedTargetPreset
+          ? matchedTargetPreset.styleName
+          : weightDelta === 0
+            ? project.metadata.styleName || 'Regular'
+            : weightDelta > 0
+              ? `${project.metadata.styleName || 'Regular'}+${weightDelta}`
+              : `${project.metadata.styleName || 'Regular'}${weightDelta}`;
     const newProjectName = `${project.metadata.familyName || 'Font'} ${newStyleName}`;
     setPendingNewProject({
       styleName: newStyleName,
@@ -650,7 +678,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     for (const [key, rawG] of Object.entries(project.glyphs || {})) {
       const g = rawG as GlyphData;
       if (!g) continue;
-      if (g.locked) {
+      if (g.locked || (!includePixelGlyphs && isPixelOnlyGlyph(g))) {
         updatedGlyphs[Number(key)] = { ...g };
         continue;
       }
@@ -666,10 +694,15 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       const bbox = getContoursBoundingBox(adjusted);
       const shouldClearPixel =
         Boolean(g.pixelData) && (weightDelta !== 0 || !g.contours || g.contours.length === 0);
+      const nextAdvance =
+        adjustAdvanceWidth && weightDelta !== 0
+          ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledWeightDelta * 2))
+          : g.advanceWidth;
       updatedGlyphs[Number(key)] = {
         ...g,
         contours: adjusted,
         ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+        advanceWidth: nextAdvance,
         lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
         modified: true,
       };
@@ -681,7 +714,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       for (const [ivsKey, variant] of Object.entries(project.ivsVariants)) {
         if (!variant?.glyph) continue;
         const g = variant.glyph;
-        if (g.locked) {
+        if (g.locked || (!includePixelGlyphs && isPixelOnlyGlyph(g))) {
           updatedIvsVariants[ivsKey] = { ...variant };
           continue;
         }
@@ -697,12 +730,17 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
         const bbox = getContoursBoundingBox(adjusted);
         const shouldClearPixel =
           Boolean(g.pixelData) && (weightDelta !== 0 || !g.contours || g.contours.length === 0);
+        const nextAdvance =
+          adjustAdvanceWidth && weightDelta !== 0
+            ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledWeightDelta * 2))
+            : g.advanceWidth;
         updatedIvsVariants[ivsKey] = {
           ...variant,
           glyph: {
             ...g,
             contours: adjusted,
             ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+            advanceWidth: nextAdvance,
             lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
             modified: true,
           },
@@ -771,6 +809,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
             zipMergeOverlaps,
             zipBalanceSideBearings,
             adjustAdvanceWidth,
+            includePixelGlyphs,
             emScale,
             upm,
           },
@@ -828,6 +867,10 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
         for (const [key, rawG] of Object.entries(project.glyphs || {})) {
           const g = rawG as GlyphData;
           if (!g) continue;
+          if (!includePixelGlyphs && isPixelOnlyGlyph(g)) {
+            weightGlyphs[Number(key)] = { ...g };
+            continue;
+          }
           const sourceContours = resolveGlyphContours(g);
           if (sourceContours.length === 0) {
             weightGlyphs[Number(key)] = { ...g };
@@ -858,6 +901,10 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
           for (const [ivsKey, variant] of Object.entries(project.ivsVariants)) {
             if (!variant?.glyph) continue;
             const g = variant.glyph;
+            if (!includePixelGlyphs && isPixelOnlyGlyph(g)) {
+              weightIvsVariants[ivsKey] = { ...variant };
+              continue;
+            }
             const sourceContours = resolveGlyphContours(g);
             if (sourceContours.length === 0) {
               weightIvsVariants[ivsKey] = { ...variant };
@@ -958,7 +1005,8 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     vfAbortControllerRef.current = controller;
     setIsExportingVariableFont(true);
     try {
-      const boldWeightDelta = Math.max(20, Math.abs(weightDelta) || 65);
+      const isNegativeDelta = weightDelta < 0;
+      const boldWeightDelta = weightDelta > 0 ? Math.max(20, weightDelta) : 65;
       const res = isWebWorkerSupported()
         ? await runFontWorkerTask(
             'compileVariableFontPrototype',
@@ -969,9 +1017,10 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       const safeFamilyName = sanitizeFontFilenamePart(project.metadata.familyName, 'CustomFont');
       const blob = new Blob([res.buffer], { type: 'font/ttf' });
       downloadBlob(blob, `${safeFamilyName}-Variable.ttf`);
+      const negNote = isNegativeDelta ? '（単軸試作は400→700の太字方向のみのため +65px で生成。細字方向は複数軸タブを使用してください）' : '';
       onShowToast?.(
-        `バリアブル試作 (.ttf / wght ${res.minWeight}–${res.maxWeight}) を出力しました（対象 ${res.variableGlyphCount}字${res.skippedGlyphCount > 0 ? `・スキップ ${res.skippedGlyphCount}字` : ''}）`,
-        res.skippedGlyphCount > 0 ? 'warning' : 'success'
+        `バリアブル試作 (.ttf / wght ${res.minWeight}–${res.maxWeight}) を出力しました（対象 ${res.variableGlyphCount}字${res.skippedGlyphCount > 0 ? `・スキップ ${res.skippedGlyphCount}字` : ''}）${negNote}`,
+        isNegativeDelta || res.skippedGlyphCount > 0 ? 'warning' : 'success'
       );
     } catch (error) {
       if (error instanceof WorkerCancelledError) {
@@ -1271,7 +1320,9 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     />
   );
 
-  const enabledVarAxisCount = varFontAxes.filter((a) => a.enabled && a.minValue < a.maxValue).length;
+  const enabledVarAxisCount = varFontAxes.filter(
+    (a) => a.enabled && a.minValue < a.maxValue && a.minValue <= a.defaultValue && a.defaultValue <= a.maxValue
+  ).length;
 
   const varfontFooter = (
     <ModalFooter

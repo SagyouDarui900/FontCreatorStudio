@@ -25,6 +25,7 @@ import {
   Upload,
   RotateCcw,
   Sparkles,
+  Lock,
 } from 'lucide-react';
 import JSZip from 'jszip';
 import { downloadBlob, downloadUrl, reduceScaleToFitCanvasArea, fitsCanvasArea, MAX_CANVAS_AREA_PX } from '../../utils/download';
@@ -86,6 +87,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
   isLight,
   theme = isLight ? 'light' : 'dark',
   selectedUnicode,
+  activeIvsKey = null,
   onSelectGlyph,
   onShowToast,
   commitHistory,
@@ -162,11 +164,14 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     sizeResetNonce,
     handleRestoreVectorContours,
     loadGlyphPixelGrid,
+    isCurrentGlyphLocked,
+    notifyLocked,
   } = usePixelGridState({
     project,
     setProject,
     isOpen,
     selectedUnicode,
+    activeIvsKey,
     onShowToast,
     commitHistory,
     commitProjectHistory,
@@ -242,6 +247,8 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     currentGridRef,
     pushHistory,
     canvasRef,
+    isLocked: isCurrentGlyphLocked,
+    onLockedAttempt: notifyLocked,
   });
 
   const isTopModal = useIsTopModal();
@@ -1103,7 +1110,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
           <div className="flex items-center space-x-1 shrink-0">
             <button
               onClick={handleUndo}
-              disabled={historyIdx <= 0}
+              disabled={isCurrentGlyphLocked || historyIdx <= 0}
               className="p-1.5 min-w-[36px] min-h-[36px] flex items-center justify-center border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 disabled:opacity-30 transition-colors cursor-pointer"
               title="元に戻す"
             >
@@ -1111,7 +1118,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
             </button>
             <button
               onClick={handleRedo}
-              disabled={historyIdx >= history.length - 1}
+              disabled={isCurrentGlyphLocked || historyIdx >= history.length - 1}
               className="p-1.5 min-w-[36px] min-h-[36px] flex items-center justify-center border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 disabled:opacity-30 transition-colors cursor-pointer"
               title="やり直し"
             >
@@ -1196,16 +1203,16 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
               <div className="flex items-center space-x-1 shrink-0">
                 <button
                   onClick={handleUndo}
-                  disabled={historyIdx <= 0}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-200 disabled:opacity-30 transition-opacity cursor-pointer"
+                  disabled={isCurrentGlyphLocked || historyIdx <= 0}
+                  className="p-1.5 border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-200 disabled:opacity-30 transition-opacity cursor-pointer disabled:cursor-not-allowed"
                   title="元に戻す (Undo)"
                 >
                   <Undo2 className="w-3.5 h-3.5" />
                 </button>
                 <button
                   onClick={handleRedo}
-                  disabled={historyIdx >= history.length - 1}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-200 disabled:opacity-30 transition-opacity cursor-pointer"
+                  disabled={isCurrentGlyphLocked || historyIdx >= history.length - 1}
+                  className="p-1.5 border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-200 disabled:opacity-30 transition-opacity cursor-pointer disabled:cursor-not-allowed"
                   title="やり直し (Redo)"
                 >
                   <Redo2 className="w-3.5 h-3.5" />
@@ -1215,73 +1222,90 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
 
                 <button
                   onClick={() => handleShift(-1, 0)}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+                  disabled={isCurrentGlyphLocked}
+                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   title="左に1px移動"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                 </button>
                 <button
                   onClick={() => handleShift(0, -1)}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+                  disabled={isCurrentGlyphLocked}
+                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   title="上に1px移動"
                 >
                   <ArrowUp className="w-3.5 h-3.5" />
                 </button>
                 <button
                   onClick={() => handleShift(0, 1)}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+                  disabled={isCurrentGlyphLocked}
+                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   title="下に1px移動"
                 >
                   <ArrowDown className="w-3.5 h-3.5" />
                 </button>
                 <button
                   onClick={() => handleShift(1, 0)}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+                  disabled={isCurrentGlyphLocked}
+                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   title="右に1px移動"
                 >
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
 
+              {isCurrentGlyphLocked && (
+                <div className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shrink-0">
+                  <Lock className="w-3 h-3" />
+                  <span>編集ロック中</span>
+                </div>
+              )}
+
               <div className="flex items-center space-x-1 shrink-0">
                 <button
                   onClick={handleFlipH}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+                  disabled={isCurrentGlyphLocked}
+                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   title="左右反転"
                 >
                   <FlipHorizontal className="w-3.5 h-3.5" />
                 </button>
                 <button
                   onClick={handleFlipV}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+                  disabled={isCurrentGlyphLocked}
+                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   title="上下反転"
                 >
                   <FlipVertical className="w-3.5 h-3.5" />
                 </button>
                 <button
                   onClick={handleRotate90}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+                  disabled={isCurrentGlyphLocked}
+                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   title="90度回転"
                 >
                   <RotateCw className="w-3.5 h-3.5" />
                 </button>
                 <button
                   onClick={handleInvert}
-                  className="px-2 py-1 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-bold cursor-pointer"
+                  disabled={isCurrentGlyphLocked}
+                  className="px-2 py-1 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   title="階調反転"
                 >
                   反転
                 </button>
                 <button
                   onClick={handleAddOutline}
-                  className="px-2 py-1 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-bold cursor-pointer"
+                  disabled={isCurrentGlyphLocked}
+                  className="px-2 py-1 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   title="1px 輪郭を太らせる"
                 >
                   輪郭+
                 </button>
                 <button
                   onClick={handleAddShadow}
-                  className="px-2 py-1 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-bold cursor-pointer"
+                  disabled={isCurrentGlyphLocked}
+                  className="px-2 py-1 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   title="右下に1px シャドウ"
                 >
                   影+
@@ -1291,7 +1315,8 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
 
                 <button
                   onClick={handleClear}
-                  className="p-1.5 border border-red-300 dark:border-red-900 bg-red-50 dark:bg-red-950/40 text-red-600 hover:bg-red-100 transition-colors cursor-pointer"
+                  disabled={isCurrentGlyphLocked}
+                  className="p-1.5 border border-red-300 dark:border-red-900 bg-red-50 dark:bg-red-950/40 text-red-600 hover:bg-red-100 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   title="全消去"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -1398,13 +1423,18 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
                   <>
                     <span className="opacity-40">|</span>
                     <label
-                      className="flex items-center space-x-1 cursor-pointer"
+                      className={`flex items-center space-x-1 ${isCurrentGlyphLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
                       title="隣接する正方形ドットを1つの輪郭パスに最適化結合します"
                     >
                       <input
                         type="checkbox"
                         checked={mergeContours}
+                        disabled={isCurrentGlyphLocked}
                         onChange={(e) => {
+                          if (isCurrentGlyphLocked) {
+                            notifyLocked();
+                            return;
+                          }
                           const nextMerge = e.target.checked;
                           setMergeContours(nextMerge);
                           autoSaveGlyph(
@@ -1416,7 +1446,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
                             nextMerge
                           );
                         }}
-                        className="accent-emerald-600 cursor-pointer"
+                        className="accent-emerald-600 cursor-pointer disabled:cursor-not-allowed"
                       />
                       <span>輪郭結合</span>
                     </label>
@@ -1428,7 +1458,8 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
                 {currentGlyph.pixelData && currentGlyph.vectorContoursBackup && currentGlyph.vectorContoursBackup.length > 0 && (
                   <button
                     onClick={handleRestoreVectorContours}
-                    className="px-2.5 py-1 bg-stone-100 dark:bg-[#142018] hover:bg-stone-200 dark:hover:bg-[#1c2e22] text-xs font-bold flex items-center space-x-1 transition-colors border border-stone-300 dark:border-stone-700 cursor-pointer"
+                    disabled={isCurrentGlyphLocked}
+                    className="px-2.5 py-1 bg-stone-100 dark:bg-[#142018] hover:bg-stone-200 dark:hover:bg-[#1c2e22] text-xs font-bold flex items-center space-x-1 transition-colors border border-stone-300 dark:border-stone-700 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     title="ピクセル化する前のベクター輪郭に戻します"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -1684,7 +1715,8 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
 
               <button
                 onClick={handleAutoBinarizeTrace}
-                className={`w-full py-2 px-3 font-black text-xs flex items-center justify-center gap-1.5 border cursor-pointer ${themeClasses.accentBtn} ${themeClasses.accentBorder}`}
+                disabled={isCurrentGlyphLocked}
+                className={`w-full py-2 px-3 font-black text-xs flex items-center justify-center gap-1.5 border cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${themeClasses.accentBtn} ${themeClasses.accentBorder}`}
               >
                 <Sparkles className="w-4 h-4 shrink-0" />
                 <span>下絵から自動ドット化</span>

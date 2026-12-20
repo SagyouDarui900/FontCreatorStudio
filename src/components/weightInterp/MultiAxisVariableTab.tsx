@@ -58,7 +58,8 @@ function transformContoursPreview(
   slantDeg: number,
   baselineY: number
 ): PathContour[] {
-  const shear = Math.tan((slantDeg * Math.PI) / 180);
+  // Canvas Y-down coords: negative OpenType `slnt` (e.g. -12°) must lean RIGHT at the top.
+  const shear = Math.tan((-slantDeg * Math.PI) / 180);
   const transformPt = (x: number, y: number) => ({
     x: x * scaleX + (baselineY - y) * shear,
     y,
@@ -182,7 +183,39 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
   }, [previewGlyph, resolveGlyphContours, upm, axes, previewCoords, emScale, baselineY]);
 
   const updateAxis = (tag: VariableAxisTag, patch: Partial<MultiAxisConfigItem>) => {
-    onChangeAxes(axes.map((a) => (a.tag === tag ? { ...a, ...patch } : a)));
+    const meta = AXIS_LABELS[tag];
+    let nextPreviewVal: number | null = null;
+    onChangeAxes(
+      axes.map((a) => {
+        if (a.tag !== tag) return a;
+        const merged: MultiAxisConfigItem = { ...a, ...patch };
+        const clampBound = (v: number, fallback: number) =>
+          Number.isFinite(v) ? Math.max(meta.boundMin, Math.min(meta.boundMax, v)) : fallback;
+        let minValue = clampBound(merged.minValue, a.minValue);
+        let defaultValue = clampBound(merged.defaultValue, a.defaultValue);
+        let maxValue = clampBound(merged.maxValue, a.maxValue);
+        if (patch.minValue !== undefined) {
+          minValue = Math.min(minValue, defaultValue);
+        } else if (patch.maxValue !== undefined) {
+          maxValue = Math.max(maxValue, defaultValue);
+        } else if (patch.defaultValue !== undefined) {
+          defaultValue = Math.max(minValue, Math.min(maxValue, defaultValue));
+        } else {
+          if (minValue > defaultValue) minValue = defaultValue;
+          if (maxValue < defaultValue) maxValue = defaultValue;
+        }
+        nextPreviewVal = Math.max(minValue, Math.min(maxValue, previewCoords[tag]));
+        return {
+          ...merged,
+          minValue,
+          defaultValue,
+          maxValue,
+        };
+      })
+    );
+    if (nextPreviewVal !== null && nextPreviewVal !== previewCoords[tag]) {
+      setPreviewCoords((prev) => ({ ...prev, [tag]: nextPreviewVal as number }));
+    }
   };
 
   const handleUploadMasterJson = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -472,7 +505,13 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
                         min={10}
                         max={160}
                         step={5}
-                        onChange={(e) => updateAxis('wght', { weightDelta: Number(e.target.value) })}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw.trim() === '') return;
+                          const parsed = Number(raw);
+                          if (!Number.isFinite(parsed)) return;
+                          updateAxis('wght', { weightDelta: Math.max(10, Math.min(160, Math.round(parsed))) });
+                        }}
                         className={`w-20 px-2 py-0.5 rounded border font-mono tabular-nums text-xs ${themeClasses.cardBg} ${themeClasses.border}`}
                       />
                     </label>

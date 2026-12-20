@@ -650,7 +650,11 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
                   setAdvanceInput(raw);
                   const parsed = Number(raw);
                   if (raw.trim() !== '' && Number.isFinite(parsed) && parsed >= 1) {
-                    setAdvanceWidth(Math.round(parsed));
+                    const next = Math.round(parsed);
+                    if (next !== advanceWidth) {
+                      setSizePreset('custom');
+                    }
+                    setAdvanceWidth(next);
                   }
                 }}
                 onBlur={() => {
@@ -659,6 +663,9 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
                     advanceInput.trim() !== '' && Number.isFinite(parsed) && parsed >= 1
                       ? Math.round(parsed)
                       : Math.max(1, Math.round(unitsPerEm));
+                  if (next !== advanceWidth) {
+                    setSizePreset('custom');
+                  }
                   setAdvanceWidth(next);
                   setAdvanceInput(String(next));
                 }}

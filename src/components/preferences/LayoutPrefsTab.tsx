@@ -561,10 +561,21 @@ export const LayoutPrefsTab: React.FC<LayoutPrefsTabProps> = ({
                   checked={!isHidden}
                   onChange={(e) => {
                     const show = e.target.checked;
+                    if (!show) {
+                      const visiblePrimaryCount = orderedTools.filter(
+                        (id) => !preferences.hiddenTools.includes(id)
+                      ).length;
+                      if (visiblePrimaryCount <= 1) {
+                        onShowToast?.('少なくとも1つの主要ツールを表示したままにする必要があります', 'warning');
+                        return;
+                      }
+                    }
                     updatePreferences((prev) => ({
                       ...prev,
                       hiddenTools: show
                         ? prev.hiddenTools.filter((t) => t !== toolId)
+                        : prev.hiddenTools.includes(toolId)
+                        ? prev.hiddenTools
                         : [...prev.hiddenTools, toolId],
                     }));
                   }}

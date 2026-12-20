@@ -29,6 +29,13 @@ interface UseOpenTypeFeaturesStateParams {
   onClose: () => void;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   commitProjectHistory?: () => void;
+  commitHistory?: (targetUnicode?: number) => void;
+  commitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
+  commitAtomicBatch?: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
   onClearMetricsStale?: () => void;
   /** Fullscreen state (M-11): Escape exits fullscreen first instead of closing. */
   isFullscreen?: boolean;
@@ -42,6 +49,9 @@ export function useOpenTypeFeaturesState({
   onClose,
   onShowToast,
   commitProjectHistory,
+  commitHistory,
+  commitBatchHistory,
+  commitAtomicBatch,
   onClearMetricsStale,
   isFullscreen = false,
   onToggleFullscreen,
@@ -108,60 +118,67 @@ export function useOpenTypeFeaturesState({
     return completed;
   }, [project.glyphs]);
 
-  const config: OpenTypeFeaturesConfig = useMemo(() => {
-    const defaults = buildDefaultOpenTypeFeaturesConfig(
-      project.metadata.unitsPerEm || 1000,
-      resolveBaselineY(project.metadata.ascender, project.metadata.unitsPerEm || 1000)
-    );
-    if (!project.openTypeFeatures) {
-      return defaults;
-    }
-    return {
-      ...defaults,
-      ...project.openTypeFeatures,
-      verticalWriting: {
-        ...defaults.verticalWriting,
-        ...(project.openTypeFeatures.verticalWriting || {}),
-        substitutions:
-          project.openTypeFeatures.verticalWriting?.substitutions ?? defaults.verticalWriting.substitutions,
-      },
-      ligatures: project.openTypeFeatures.ligatures ?? defaults.ligatures,
-      contextualAlternates: project.openTypeFeatures.contextualAlternates ?? [],
-      stylisticSets: project.openTypeFeatures.stylisticSets ?? [],
-    };
-  }, [project.openTypeFeatures, project.metadata]);
+  const mergeEffectiveFeatures = useCallback(
+    (source: FontProject): OpenTypeFeaturesConfig => {
+      const defaults = buildDefaultOpenTypeFeaturesConfig(
+        source.metadata.unitsPerEm || 1000,
+        resolveBaselineY(source.metadata.ascender, source.metadata.unitsPerEm || 1000)
+      );
+      const raw = source.openTypeFeatures;
+      if (!raw) return defaults;
+      return {
+        ...defaults,
+        ...raw,
+        verticalWriting: {
+          ...defaults.verticalWriting,
+          ...(raw.verticalWriting || {}),
+          substitutions:
+            raw.verticalWriting?.substitutions ?? defaults.verticalWriting.substitutions,
+        },
+        ligatures: raw.ligatures ?? defaults.ligatures,
+        contextualAlternates: raw.contextualAlternates ?? [],
+        stylisticSets: raw.stylisticSets ?? [],
+      };
+    },
+    []
+  );
+
+  const config: OpenTypeFeaturesConfig = useMemo(
+    () => mergeEffectiveFeatures(project),
+    [mergeEffectiveFeatures, project]
+  );
 
   const updateFeatures = useCallback(
-    (newConfig: OpenTypeFeaturesConfig) => {
+    (updater: (current: OpenTypeFeaturesConfig) => OpenTypeFeaturesConfig) => {
       // OpenType config is project-level data: register it in the
       // project history before applying so Ctrl+Z can restore it.
       commitProjectHistory?.();
       setProject((prev) => ({
         ...prev,
-        openTypeFeatures: newConfig,
+        openTypeFeatures: updater(mergeEffectiveFeatures(prev)),
         updatedAt: Date.now(),
       }));
     },
-    [setProject, commitProjectHistory]
+    [setProject, commitProjectHistory, mergeEffectiveFeatures]
   );
 
   const toggleFeaturesGlobal = useCallback(() => {
-    const updated = { ...config, enabled: !config.enabled };
-    updateFeatures(updated);
-    onShowToast(`OpenType Featuresを${updated.enabled ? '有効化' : '無効化'}しました`, 'info');
-  }, [config, onShowToast, updateFeatures]);
+    const nextEnabled = !config.enabled;
+    updateFeatures((curr) => ({ ...curr, enabled: nextEnabled }));
+    onShowToast(`OpenType Featuresを${nextEnabled ? '有効化' : '無効化'}しました`, 'info');
+  }, [config.enabled, onShowToast, updateFeatures]);
 
   const toggleVerticalWriting = useCallback(() => {
-    const updated: OpenTypeFeaturesConfig = {
-      ...config,
+    const nextEnabled = !config.verticalWriting.enabled;
+    updateFeatures((curr) => ({
+      ...curr,
       verticalWriting: {
-        ...config.verticalWriting,
-        enabled: !config.verticalWriting.enabled,
+        ...curr.verticalWriting,
+        enabled: nextEnabled,
       },
-    };
-    updateFeatures(updated);
-    onShowToast(`縦書き ('vert') 機能: ${updated.verticalWriting.enabled ? 'ON' : 'OFF'}`, 'info');
-  }, [config, onShowToast, updateFeatures]);
+    }));
+    onShowToast(`縦書き ('vert') 機能: ${nextEnabled ? 'ON' : 'OFF'}`, 'info');
+  }, [config.verticalWriting.enabled, onShowToast, updateFeatures]);
 
   const commitVerticalMetricHistory = useCallback(() => {
     commitProjectHistory?.();
@@ -190,15 +207,17 @@ export function useOpenTypeFeaturesState({
 
   const toggleVertSub = useCallback(
     (id: string) => {
-      const subs = config.verticalWriting.substitutions.map((s) =>
-        s.id === id ? { ...s, enabled: !s.enabled } : s
-      );
-      updateFeatures({
-        ...config,
-        verticalWriting: { ...config.verticalWriting, substitutions: subs },
-      });
+      updateFeatures((curr) => ({
+        ...curr,
+        verticalWriting: {
+          ...curr.verticalWriting,
+          substitutions: curr.verticalWriting.substitutions.map((s) =>
+            s.id === id ? { ...s, enabled: !s.enabled } : s
+          ),
+        },
+      }));
     },
-    [config, updateFeatures]
+    [updateFeatures]
   );
 
   const updateVertSubParams = useCallback(
@@ -206,67 +225,70 @@ export function useOpenTypeFeaturesState({
       id: string,
       patch: { xOffset?: number; yOffset?: number; vertAdvanceHeight?: number }
     ) => {
-      const subs = config.verticalWriting.substitutions.map((s) => {
-        if (s.id !== id) return s;
-        return {
-          ...s,
-          ...(patch.xOffset !== undefined || 'xOffset' in patch
-            ? {
-                xOffset:
-                  typeof patch.xOffset === 'number' && Number.isFinite(patch.xOffset)
-                    ? Math.round(patch.xOffset)
-                    : undefined,
-              }
-            : {}),
-          ...(patch.yOffset !== undefined || 'yOffset' in patch
-            ? {
-                yOffset:
-                  typeof patch.yOffset === 'number' && Number.isFinite(patch.yOffset)
-                    ? Math.round(patch.yOffset)
-                    : undefined,
-              }
-            : {}),
-          ...(patch.vertAdvanceHeight !== undefined || 'vertAdvanceHeight' in patch
-            ? {
-                vertAdvanceHeight:
-                  typeof patch.vertAdvanceHeight === 'number' &&
-                  Number.isFinite(patch.vertAdvanceHeight) &&
-                  patch.vertAdvanceHeight > 0
-                    ? Math.round(patch.vertAdvanceHeight)
-                    : undefined,
-              }
-            : {}),
-        };
-      });
-      updateFeatures({
-        ...config,
-        verticalWriting: { ...config.verticalWriting, substitutions: subs },
-      });
+      updateFeatures((curr) => ({
+        ...curr,
+        verticalWriting: {
+          ...curr.verticalWriting,
+          substitutions: curr.verticalWriting.substitutions.map((s) => {
+            if (s.id !== id) return s;
+            return {
+              ...s,
+              ...(patch.xOffset !== undefined || 'xOffset' in patch
+                ? {
+                    xOffset:
+                      typeof patch.xOffset === 'number' && Number.isFinite(patch.xOffset)
+                        ? Math.round(patch.xOffset)
+                        : undefined,
+                  }
+                : {}),
+              ...(patch.yOffset !== undefined || 'yOffset' in patch
+                ? {
+                    yOffset:
+                      typeof patch.yOffset === 'number' && Number.isFinite(patch.yOffset)
+                        ? Math.round(patch.yOffset)
+                        : undefined,
+                  }
+                : {}),
+              ...(patch.vertAdvanceHeight !== undefined || 'vertAdvanceHeight' in patch
+                ? {
+                    vertAdvanceHeight:
+                      typeof patch.vertAdvanceHeight === 'number' &&
+                      Number.isFinite(patch.vertAdvanceHeight) &&
+                      patch.vertAdvanceHeight > 0
+                        ? Math.round(patch.vertAdvanceHeight)
+                        : undefined,
+                  }
+                : {}),
+            };
+          }),
+        },
+      }));
     },
-    [config, updateFeatures]
+    [updateFeatures]
   );
 
   const handleAutoDetectVerticalGlyphs = useCallback(() => {
     let count = 0;
 
-    const updatedSubs = config.verticalWriting.substitutions.map((sub) => {
-      if (existingUnicodes.has(sub.vertUnicode) || existingUnicodes.has(sub.sourceUnicode)) {
-        count++;
-        return { ...sub, enabled: true };
-      }
-      return sub;
-    });
-
-    updateFeatures({
-      ...config,
-      verticalWriting: { ...config.verticalWriting, substitutions: updatedSubs },
+    updateFeatures((curr) => {
+      const updatedSubs = curr.verticalWriting.substitutions.map((sub) => {
+        if (existingUnicodes.has(sub.vertUnicode) || existingUnicodes.has(sub.sourceUnicode)) {
+          count++;
+          return { ...sub, enabled: true };
+        }
+        return sub;
+      });
+      return {
+        ...curr,
+        verticalWriting: { ...curr.verticalWriting, substitutions: updatedSubs },
+      };
     });
 
     onShowToast(
       `作字済みグリフから ${count} 件の縦書き対応ルールを自動有効化しました`,
       count > 0 ? 'success' : 'info'
     );
-  }, [config, existingUnicodes, onShowToast, updateFeatures]);
+  }, [existingUnicodes, onShowToast, updateFeatures]);
 
   const suggestedPuaUnicode = useMemo(() => {
     const usedTargets = new Set<number>(existingUnicodes);
@@ -287,10 +309,12 @@ export function useOpenTypeFeaturesState({
 
   const toggleLigature = useCallback(
     (id: string) => {
-      const ligs = config.ligatures.map((l) => (l.id === id ? { ...l, enabled: !l.enabled } : l));
-      updateFeatures({ ...config, ligatures: ligs });
+      updateFeatures((curr) => ({
+        ...curr,
+        ligatures: curr.ligatures.map((l) => (l.id === id ? { ...l, enabled: !l.enabled } : l)),
+      }));
     },
-    [config, updateFeatures]
+    [updateFeatures]
   );
 
   const handleAddCustomLigature = useCallback(() => {
@@ -326,10 +350,10 @@ export function useOpenTypeFeaturesState({
       enabled: true,
     };
 
-    updateFeatures({
-      ...config,
-      ligatures: [...config.ligatures, newLig],
-    });
+    updateFeatures((curr) => ({
+      ...curr,
+      ligatures: [...curr.ligatures, newLig],
+    }));
 
     setNewLigName('');
     setNewLigInputs('');
@@ -342,15 +366,17 @@ export function useOpenTypeFeaturesState({
     } else {
       onShowToast(`合字「${newLig.name}」(${newLigType}) を追加しました`, 'success');
     }
-  }, [config, existingUnicodes, newLigInputs, newLigName, newLigTargetUnicode, newLigType, onShowToast, updateFeatures]);
+  }, [existingUnicodes, newLigInputs, newLigName, newLigTargetUnicode, newLigType, onShowToast, updateFeatures]);
 
   const handleRemoveLigature = useCallback(
     (id: string) => {
-      const filtered = config.ligatures.filter((l) => l.id !== id);
-      updateFeatures({ ...config, ligatures: filtered });
+      updateFeatures((curr) => ({
+        ...curr,
+        ligatures: curr.ligatures.filter((l) => l.id !== id),
+      }));
       onShowToast('合字ルールを削除しました', 'info');
     },
-    [config, onShowToast, updateFeatures]
+    [onShowToast, updateFeatures]
   );
 
   const handleAddContextualAlt = useCallback(
@@ -359,36 +385,36 @@ export function useOpenTypeFeaturesState({
         ...rule,
         id: `calt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       };
-      updateFeatures({
-        ...config,
-        contextualAlternates: [...(config.contextualAlternates || []), next],
-      });
+      updateFeatures((curr) => ({
+        ...curr,
+        contextualAlternates: [...(curr.contextualAlternates || []), next],
+      }));
       onShowToast(`文脈依存置換 calt「${next.name}」を追加しました`, 'success');
     },
-    [config, onShowToast, updateFeatures]
+    [onShowToast, updateFeatures]
   );
 
   const toggleContextualAlt = useCallback(
     (id: string) => {
-      updateFeatures({
-        ...config,
-        contextualAlternates: (config.contextualAlternates || []).map((r) =>
+      updateFeatures((curr) => ({
+        ...curr,
+        contextualAlternates: (curr.contextualAlternates || []).map((r) =>
           r.id === id ? { ...r, enabled: !r.enabled } : r
         ),
-      });
+      }));
     },
-    [config, updateFeatures]
+    [updateFeatures]
   );
 
   const handleRemoveContextualAlt = useCallback(
     (id: string) => {
-      updateFeatures({
-        ...config,
-        contextualAlternates: (config.contextualAlternates || []).filter((r) => r.id !== id),
-      });
+      updateFeatures((curr) => ({
+        ...curr,
+        contextualAlternates: (curr.contextualAlternates || []).filter((r) => r.id !== id),
+      }));
       onShowToast('calt ルールを削除しました', 'info');
     },
-    [config, onShowToast, updateFeatures]
+    [onShowToast, updateFeatures]
   );
 
   const handleAddStylisticSet = useCallback(
@@ -397,66 +423,68 @@ export function useOpenTypeFeaturesState({
         ...rule,
         id: `ss_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       };
-      updateFeatures({
-        ...config,
-        stylisticSets: [...(config.stylisticSets || []), next],
-      });
+      updateFeatures((curr) => ({
+        ...curr,
+        stylisticSets: [...(curr.stylisticSets || []), next],
+      }));
       onShowToast(`スタイルセット ${next.tag}「${next.name}」を追加しました`, 'success');
     },
-    [config, onShowToast, updateFeatures]
+    [onShowToast, updateFeatures]
   );
 
   const toggleStylisticSet = useCallback(
     (id: string) => {
-      updateFeatures({
-        ...config,
-        stylisticSets: (config.stylisticSets || []).map((r) =>
+      updateFeatures((curr) => ({
+        ...curr,
+        stylisticSets: (curr.stylisticSets || []).map((r) =>
           r.id === id ? { ...r, enabled: !r.enabled } : r
         ),
-      });
+      }));
     },
-    [config, updateFeatures]
+    [updateFeatures]
   );
 
   const handleRemoveStylisticSet = useCallback(
     (id: string) => {
-      updateFeatures({
-        ...config,
-        stylisticSets: (config.stylisticSets || []).filter((r) => r.id !== id),
-      });
+      updateFeatures((curr) => ({
+        ...curr,
+        stylisticSets: (curr.stylisticSets || []).filter((r) => r.id !== id),
+      }));
       onShowToast('スタイルセットルールを削除しました', 'info');
     },
-    [config, onShowToast, updateFeatures]
+    [onShowToast, updateFeatures]
   );
 
   const togglePaltGlobal = useCallback(() => {
-    const currentPalt = config.palt || {
-      enabled: false,
-      autoDerivePalt: true,
-      autoDeriveVpal: true,
-      opticalSideBearingPercent: 5,
-      paltList: [],
-      vpalList: [],
-    };
-    const updated: OpenTypeFeaturesConfig = {
-      ...config,
-      palt: {
-        ...currentPalt,
-        enabled: !currentPalt.enabled,
-      },
-    };
-    updateFeatures(updated);
+    const nextEnabled = !(config.palt?.enabled ?? false);
+    updateFeatures((curr) => {
+      const currentPalt = curr.palt || {
+        enabled: false,
+        autoDerivePalt: true,
+        autoDeriveVpal: true,
+        opticalSideBearingPercent: 5,
+        paltList: [],
+        vpalList: [],
+      };
+      return {
+        ...curr,
+        palt: {
+          ...currentPalt,
+          enabled: !currentPalt.enabled,
+        },
+      };
+    });
     onShowToast(
-      `プロポーショナルメトリクス (palt) を${updated.palt?.enabled ? '有効化' : '無効化'}しました`,
+      `プロポーショナルメトリクス (palt) を${nextEnabled ? '有効化' : '無効化'}しました`,
       'info'
     );
-  }, [config, onShowToast, updateFeatures]);
+  }, [config.palt?.enabled, onShowToast, updateFeatures]);
 
   const handleAutoDerivePalt = useCallback(() => {
     const paltList = deriveProjectPaltMetrics(project, opticalSideBearingPercent);
     const vpalList = deriveProjectVpalMetrics(project, opticalSideBearingPercent);
-    const updated: OpenTypeFeaturesConfig = {
-      ...config,
+    updateFeatures((curr) => ({
+      ...curr,
       palt: {
         enabled: true,
         autoDerivePalt: true,
@@ -465,47 +493,50 @@ export function useOpenTypeFeaturesState({
         paltList,
         vpalList,
       },
-    };
-    updateFeatures(updated);
+    }));
     onClearMetricsStale?.();
     onShowToast(
       `横書き(palt) ${paltList.length}文字・縦書き(vpal) ${vpalList.length}文字のプロポーショナルメトリクスを算出しました`,
       'success'
     );
-  }, [config, onClearMetricsStale, onShowToast, opticalSideBearingPercent, project, updateFeatures]);
+  }, [onClearMetricsStale, onShowToast, opticalSideBearingPercent, project, updateFeatures]);
 
   const togglePaltItem = useCallback(
     (unicode: number) => {
       if (!config.palt) return;
-      const updatedList = config.palt.paltList.map((p) =>
-        p.unicode === unicode ? { ...p, enabled: !p.enabled } : p
-      );
-      updateFeatures({
-        ...config,
-        palt: {
-          ...config.palt,
-          paltList: updatedList,
-        },
+      updateFeatures((curr) => {
+        if (!curr.palt) return curr;
+        return {
+          ...curr,
+          palt: {
+            ...curr.palt,
+            paltList: curr.palt.paltList.map((p) =>
+              p.unicode === unicode ? { ...p, enabled: !p.enabled } : p
+            ),
+          },
+        };
       });
     },
-    [config, updateFeatures]
+    [config.palt, updateFeatures]
   );
 
   const toggleVpalItem = useCallback(
     (unicode: number) => {
       if (!config.palt) return;
-      const updatedList = (config.palt.vpalList || []).map((v) =>
-        v.unicode === unicode ? { ...v, enabled: !v.enabled } : v
-      );
-      updateFeatures({
-        ...config,
-        palt: {
-          ...config.palt,
-          vpalList: updatedList,
-        },
+      updateFeatures((curr) => {
+        if (!curr.palt) return curr;
+        return {
+          ...curr,
+          palt: {
+            ...curr.palt,
+            vpalList: (curr.palt.vpalList || []).map((v) =>
+              v.unicode === unicode ? { ...v, enabled: !v.enabled } : v
+            ),
+          },
+        };
       });
     },
-    [config, updateFeatures]
+    [config.palt, updateFeatures]
   );
 
   const togglePreviewWritingMode = useCallback(() => {
@@ -518,22 +549,22 @@ export function useOpenTypeFeaturesState({
 
   const handleToggleCustomFea = useCallback(() => {
     const nextEnabled = config.enableCustomFea === false;
-    updateFeatures({
-      ...config,
+    updateFeatures((curr) => ({
+      ...curr,
       enableCustomFea: nextEnabled,
-    });
+    }));
     onShowToast(
       `カスタム .fea ルールを${nextEnabled ? '有効化' : '無効化'}しました`,
       'info'
     );
-  }, [config, onShowToast, updateFeatures]);
+  }, [config.enableCustomFea, onShowToast, updateFeatures]);
 
   const handleSaveCustomFea = useCallback(
     (source: string) => {
-      updateFeatures({
-        ...config,
+      updateFeatures((curr) => ({
+        ...curr,
         customFeaSource: source,
-      });
+      }));
       onShowToast(
         source.trim()
           ? 'カスタム .fea ルールを保存しました（書き出し時に反映されます）'
@@ -541,12 +572,16 @@ export function useOpenTypeFeaturesState({
         source.trim() ? 'success' : 'info'
       );
     },
-    [config, onShowToast, updateFeatures]
+    [onShowToast, updateFeatures]
   );
 
   const handleUpdateGlyphAnchors = useCallback(
     (unicode: number, anchors: GlyphAnchor[]) => {
-      commitProjectHistory?.();
+      if (commitHistory) {
+        commitHistory(unicode);
+      } else if (commitAtomicBatch) {
+        commitAtomicBatch([unicode], undefined, { label: 'glyph-anchor-edit' });
+      }
       setProject((prev) => {
         const g = prev.glyphs?.[unicode];
         if (!g) return prev;
@@ -564,13 +599,15 @@ export function useOpenTypeFeaturesState({
         };
       });
     },
-    [commitProjectHistory, setProject]
+    [commitAtomicBatch, commitHistory, setProject]
   );
 
   const handleAutoSuggestProjectAnchors = useCallback(() => {
     const upm = project.metadata?.unitsPerEm || 1000;
     let updatedCount = 0;
-    const nextGlyphs = { ...(project.glyphs || {}) };
+    const glyphPatch: Record<number, FontProject['glyphs'][number]> = {};
+    const changedUnicodes: number[] = [];
+    const nextGlyphs = project.glyphs || {};
     const markChars = new Set([0x0300, 0x0301, 0x0302, 0x0303, 0x0304, 0x0306, 0x0307, 0x0308, 0x030a, 0x030c, 0x3099, 0x309a, 0x309b, 0x309c]);
 
     for (const [keyStr, g] of Object.entries(nextGlyphs)) {
@@ -588,8 +625,9 @@ export function useOpenTypeFeaturesState({
         (g.unicode >= 0x41 && g.unicode <= 0x5a) ||
         (g.unicode >= 0x61 && g.unicode <= 0x7a);
 
+      const numKey = Number(keyStr);
       if (g.unicode === 0x3099 || g.unicode === 0x309b) {
-        nextGlyphs[Number(keyStr)] = {
+        glyphPatch[numKey] = {
           ...g,
           anchors: [
             {
@@ -602,9 +640,10 @@ export function useOpenTypeFeaturesState({
           ],
           updatedAt: Date.now(),
         };
+        changedUnicodes.push(numKey);
         updatedCount++;
       } else if (g.unicode === 0x309a || g.unicode === 0x309c) {
-        nextGlyphs[Number(keyStr)] = {
+        glyphPatch[numKey] = {
           ...g,
           anchors: [
             {
@@ -617,9 +656,10 @@ export function useOpenTypeFeaturesState({
           ],
           updatedAt: Date.now(),
         };
+        changedUnicodes.push(numKey);
         updatedCount++;
       } else if (markChars.has(g.unicode)) {
-        nextGlyphs[Number(keyStr)] = {
+        glyphPatch[numKey] = {
           ...g,
           anchors: [
             {
@@ -632,9 +672,10 @@ export function useOpenTypeFeaturesState({
           ],
           updatedAt: Date.now(),
         };
+        changedUnicodes.push(numKey);
         updatedCount++;
       } else if (isKanaBase) {
-        nextGlyphs[Number(keyStr)] = {
+        glyphPatch[numKey] = {
           ...g,
           anchors: [
             {
@@ -647,9 +688,10 @@ export function useOpenTypeFeaturesState({
           ],
           updatedAt: Date.now(),
         };
+        changedUnicodes.push(numKey);
         updatedCount++;
       } else if (isLatinBase) {
-        nextGlyphs[Number(keyStr)] = {
+        glyphPatch[numKey] = {
           ...g,
           anchors: [
             {
@@ -662,22 +704,31 @@ export function useOpenTypeFeaturesState({
           ],
           updatedAt: Date.now(),
         };
+        changedUnicodes.push(numKey);
         updatedCount++;
       }
     }
 
     if (updatedCount > 0) {
-      commitProjectHistory?.();
+      if (commitAtomicBatch) {
+        commitAtomicBatch(changedUnicodes, undefined, { label: 'glyph-anchor-auto-suggest' });
+      } else if (commitBatchHistory) {
+        commitBatchHistory(changedUnicodes);
+      } else if (commitHistory) {
+        for (const u of changedUnicodes) {
+          commitHistory(u);
+        }
+      }
       setProject((prev) => ({
         ...prev,
-        glyphs: nextGlyphs,
+        glyphs: { ...prev.glyphs, ...glyphPatch },
         updatedAt: Date.now(),
       }));
       onShowToast(`${updatedCount} 件のグリフにアンカー候補を設定しました`, 'success');
     } else {
       onShowToast('新規に提案できる対象グリフはありませんでした（既に設定済みか未作字です）', 'info');
     }
-  }, [commitProjectHistory, onShowToast, project.glyphs, project.metadata?.unitsPerEm, setProject]);
+  }, [commitAtomicBatch, commitBatchHistory, commitHistory, onShowToast, project.glyphs, project.metadata?.unitsPerEm, setProject]);
 
   return {
     activeTab,

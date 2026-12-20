@@ -166,8 +166,13 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
             id="ot-vendor-id"
             type="text"
             maxLength={4}
-            value={formData.vendorId || 'OTED'}
-            onChange={(e) => setFormData((prev) => ({ ...prev, vendorId: e.target.value.toUpperCase() }))}
+            value={formData.vendorId ?? ''}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                vendorId: e.target.value.replace(/[^\x20-\x7e]/g, '').toUpperCase().slice(0, 4),
+              }))
+            }
             placeholder="OTED"
             className={inputCls}
           />

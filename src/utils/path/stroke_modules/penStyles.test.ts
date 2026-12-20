@@ -793,4 +793,51 @@ describe('round B: new brush styles', () => {
     expect(Math.max(...startOffsets)).toBeGreaterThan(19.4);
     expect(Math.max(...endOffsets)).toBeGreaterThan(19.4);
   });
+
+  it('short strokes below jitter threshold keep customPreset options (e.g. double_line ring)', () => {
+    const tinyStroke: StrokePoint[] = [
+      { x: 500, y: 500, pressure: 0.5, time: 0 },
+      { x: 500.1, y: 500.1, pressure: 0.5, time: 16 },
+    ];
+    const ring = buildBrushContour(tinyStroke, cfg('double_line', { doubleLineGap: 30 }));
+    const solid = buildBrushContour(tinyStroke, cfg('marker'));
+    expect(ring.nodes).toHaveLength(8);
+    expect(isPointInContour({ x: 500, y: 502 }, ring)).toBe(false);
+    expect(area(ring)).toBeLessThan(area(solid));
+  });
+
+  it('sharp_round keeps bezier handles aligned with nodes under axisSlant and edgeRoughness', () => {
+    const pts = lStroke();
+    const base = buildBrushContour(pts, cfg('sharp_round'));
+    const slanted = buildBrushContour(pts, cfg('sharp_round', { axisSlant: 30 }));
+    const rough = buildBrushContour(pts, cfg('sharp_round', { edgeRoughness: 80 }));
+    expect(base.nodes.length).toBe(slanted.nodes.length);
+    expect(base.nodes.length).toBe(rough.nodes.length);
+
+    // For edgeRoughness, each node's handleIn/handleOut offset relative to its anchor must match base.
+    for (let i = 0; i < base.nodes.length; i++) {
+      const b = base.nodes[i];
+      const r = rough.nodes[i];
+      if (b.handleOut && r.handleOut) {
+        expect(r.handleOut.x - r.x).toBeCloseTo(b.handleOut.x - b.x, 1);
+        expect(r.handleOut.y - r.y).toBeCloseTo(b.handleOut.y - b.y, 1);
+      }
+      if (b.handleIn && r.handleIn) {
+        expect(r.handleIn.x - r.x).toBeCloseTo(b.handleIn.x - b.x, 1);
+        expect(r.handleIn.y - r.y).toBeCloseTo(b.handleIn.y - b.y, 1);
+      }
+    }
+
+    // For axisSlant, handles with a y offset from the anchor must shear with the anchor (not stay fixed).
+    const movedHandleCount = base.nodes.reduce((acc, b, i) => {
+      const s = slanted.nodes[i];
+      if (b.handleOut && s.handleOut && Math.abs(b.handleOut.y - b.y) > 1) {
+        const anchorDx = s.x - b.x;
+        const handleDx = s.handleOut.x - b.handleOut.x;
+        if (Math.abs(handleDx - anchorDx) > 0.2) return acc + 1;
+      }
+      return acc;
+    }, 0);
+    expect(movedHandleCount).toBeGreaterThan(0);
+  });
 });

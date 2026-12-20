@@ -570,6 +570,8 @@ export function ProjectProvider({
           } else {
             delete next.componentRefs;
           }
+          delete next.pixelData;
+          delete next.vectorContoursBackup;
         }
         return next;
       };
@@ -591,9 +593,13 @@ export function ProjectProvider({
             const existingVariant = prev.ivsVariants?.[effectiveActiveIvsKey];
             if (!existingVariant) return prev;
             const variantNextRefs = resolveNextRefs(existingVariant.glyph);
+            const clearsStalePixel =
+              field === 'contours' &&
+              (Boolean(existingVariant.glyph.pixelData) || Boolean(existingVariant.glyph.vectorContoursBackup));
             if (
               existingVariant.glyph[field] === value &&
-              variantNextRefs === existingVariant.glyph.componentRefs
+              variantNextRefs === existingVariant.glyph.componentRefs &&
+              !clearsStalePixel
             ) {
               return prev;
             }
@@ -634,7 +640,14 @@ export function ProjectProvider({
             modified: false,
           };
           const glyphNextRefs = resolveNextRefs(existing);
-          if (existing[field] === value && glyphNextRefs === existing.componentRefs) return prev;
+          const clearsStalePixel =
+            field === 'contours' &&
+            (Boolean(existing.pixelData) || Boolean(existing.vectorContoursBackup));
+          if (
+            existing[field] === value &&
+            glyphNextRefs === existing.componentRefs &&
+            !clearsStalePixel
+          ) return prev;
           return {
             ...prev,
             glyphs: {
@@ -847,6 +860,8 @@ export function ProjectProvider({
         } else {
           delete next.componentRefs;
         }
+        delete next.pixelData;
+        delete next.vectorContoursBackup;
         return next;
       };
 
@@ -871,10 +886,13 @@ export function ProjectProvider({
             const existingVariant = prev.ivsVariants?.[effectiveActiveIvsKey];
             if (!existingVariant) return prev;
             const variantNextRefs = resolveNextRefs(existingVariant.glyph);
+            const clearsStalePixel =
+              Boolean(existingVariant.glyph.pixelData) || Boolean(existingVariant.glyph.vectorContoursBackup);
             if (
               existingVariant.glyph.contours === newContours &&
               existingVariant.glyph.lsb === newLsb &&
-              variantNextRefs === existingVariant.glyph.componentRefs
+              variantNextRefs === existingVariant.glyph.componentRefs &&
+              !clearsStalePixel
             ) {
               return prev;
             }
@@ -919,10 +937,13 @@ export function ProjectProvider({
             modified: false,
           };
           const glyphNextRefs = resolveNextRefs(existing);
+          const clearsStalePixel =
+            Boolean(existing.pixelData) || Boolean(existing.vectorContoursBackup);
           if (
             existing.contours === newContours &&
             existing.lsb === newLsb &&
-            glyphNextRefs === existing.componentRefs
+            glyphNextRefs === existing.componentRefs &&
+            !clearsStalePixel
           ) {
             return prev;
           }
@@ -1047,6 +1068,7 @@ export function ProjectProvider({
     currentGlyph,
     currentGlyphRef,
     commitHistory,
+    commitBatchHistory,
     setUndoStack,
     setToolMode,
     onShowToast: showToast,

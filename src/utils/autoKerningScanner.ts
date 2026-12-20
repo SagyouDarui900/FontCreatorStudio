@@ -375,12 +375,14 @@ export function scanAutoKerningCandidates(
     if (relevantAbs < threshold && currentMinGap > 0) continue;
 
     let issue: KerningScanIssueType;
-    if (currentMinGap <= 0 || rawMinGap <= 0) {
+    if (currentMinGap <= 0) {
       issue = 'collision';
-    } else if (suggestedKern > 0 || deltaFromCurrent > 0) {
+    } else if (deltaFromCurrent > 0) {
       issue = 'too_tight';
-    } else {
+    } else if (deltaFromCurrent < 0) {
       issue = 'too_wide';
+    } else {
+      issue = rawMinGap <= 0 ? 'collision' : suggestedKern > 0 ? 'too_tight' : 'too_wide';
     }
 
     const pairKey = existingKeyByCodePair.get(cpKey) || formatPairKeySafe(leftChar, rightChar);

@@ -440,9 +440,10 @@ export function useRadicalCanvas({
  const rect = svgCanvasRef.current.getBoundingClientRect();
  const cx = clientX - rect.left;
  const cy = clientY - rect.top;
+ const currentZoom = Number.isFinite(zoomRef.current) && zoomRef.current > 0 ? zoomRef.current : 1;
  return {
-  x: (cx - pan.x) / zoom,
-  y: (cy - pan.y) / zoom,
+  x: (cx - panRef.current.x) / currentZoom,
+  y: (cy - panRef.current.y) / currentZoom,
  };
  };
 
@@ -1608,9 +1609,21 @@ export function useRadicalCanvas({
  if (selfMerged && selfMerged.length === 1) {
  strokeContour = selfMerged[0];
  } else if (selfMerged && selfMerged.length > 1) {
- commitPartChange(normalizeGlyphContoursWinding([...activePart.contours, ...selfMerged]));
+ let finalContours = normalizeGlyphContoursWinding([...activePart.contours, ...selfMerged]);
+ if (isAutoUnionMode && activePart.contours.length > 0) {
+ try {
+ const unioned = unionContours([...activePart.contours, ...selfMerged]);
+ if (unioned && unioned.length > 0) {
+ finalContours = normalizeGlyphContoursWinding(unioned);
+ }
+ } catch {
+ // fallback to un-unioned contours
+ }
+ }
+ commitPartChange(finalContours);
  isDrawingStrokeRef.current = false;
  brushStrokePointsRef.current = [];
+ mouseSpeedAnchorRef.current = null;
  if (activeBrushPathRef.current) {
  activeBrushPathRef.current.setAttribute('d', '');
  }
@@ -1822,8 +1835,10 @@ export function useRadicalCanvas({
  setSelectedContourId(resultContours[0].id);
  return;
  }
+ notify('ストロークの輪郭化に失敗したため、開いたパスのまま追加しました', 'warning');
  } catch (err) {
  console.warn('Part stroke expansion fallback:', err);
+ notify('ストロークの輪郭化に失敗したため、開いたパスのまま追加しました', 'warning');
  }
  }
 

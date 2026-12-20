@@ -18,6 +18,7 @@ import {
   WheelBehaviorMode,
 } from '../types';
 import { getStorageItem, setStorageItem, STORAGE_KEYS } from './storageKeys';
+import { sanitizeCustomGuidelines } from './customGuidelinesStore';
 import {
   isDangerousObjectKey,
   MAX_SETTINGS_JSON_FILE_BYTES,
@@ -536,6 +537,23 @@ export function matchesShortcutCombo(
   return false;
 }
 
+const BUILTIN_SHORTCUT_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  '=': ['+'],
+  '-': ['_'],
+  'shift+[': ['{', '「'],
+  'shift+]': ['}', '」'],
+  '[': ['「'],
+  ']': ['」'],
+  delete: ['backspace'],
+  'ctrl+shift+z': ['ctrl+y'],
+  'shift+o': ['alt+o', 'alt+w'],
+};
+
+function getEquivalentShortcutCombos(combo: string): string[] {
+  const aliases = BUILTIN_SHORTCUT_ALIASES[combo];
+  return aliases ? [combo, ...aliases] : [combo];
+}
+
 export function findShortcutConflict(
   prefs: Pick<UserPreferences, 'shortcutPreset' | 'customShortcuts'>,
   candidateCombo: string,
@@ -543,9 +561,13 @@ export function findShortcutConflict(
 ): ShortcutActionMeta | null {
   const normalized = normalizeShortcutCombo(candidateCombo);
   if (!normalized) return null;
+  const candidateEquivalents = new Set(getEquivalentShortcutCombos(normalized));
   for (const meta of SHORTCUT_ACTION_META) {
     if (meta.id === excludingActionId) continue;
-    if (resolveShortcutCombo(prefs, meta.id) === normalized) {
+    const resolved = resolveShortcutCombo(prefs, meta.id);
+    if (!resolved) continue;
+    const resolvedEquivalents = getEquivalentShortcutCombos(resolved);
+    if (resolvedEquivalents.some((eq) => candidateEquivalents.has(eq))) {
       return meta;
     }
   }
@@ -942,6 +964,8 @@ export const PORTABLE_LOCAL_KEY_LIST = [
   STORAGE_KEYS.NODE_STYLE,
   STORAGE_KEYS.ERASER_SIZE,
   STORAGE_KEYS.EXPORT_SETTINGS,
+  STORAGE_KEYS.USER_PEN_PRESETS,
+  STORAGE_KEYS.STICKY_BRUSH_CONFIGS,
 ] as const;
 
 export function buildPreferencesExportBundle(prefs: UserPreferences): ExportedPreferencesBundle {
@@ -1010,16 +1034,27 @@ export function parsePreferencesImportBundle(jsonText: string): {
   if (obj.localSettings && typeof obj.localSettings === 'object') {
     for (const [k, v] of Object.entries(obj.localSettings as Record<string, unknown>)) {
       if (isDangerousObjectKey(k)) continue;
-      if (
-        (allowedKeys.has(k) || k.startsWith(CUSTOM_GUIDELINES_STORAGE_PREFIX)) &&
-        typeof v === 'string'
-      ) {
+      if (typeof v !== 'string') continue;
+      if (allowedKeys.has(k)) {
         Object.defineProperty(localSettings, k, {
           value: v,
           enumerable: true,
           writable: true,
           configurable: true,
         });
+      } else if (k.startsWith(CUSTOM_GUIDELINES_STORAGE_PREFIX)) {
+        try {
+          const parsedGuides = parseJsonSafe(v);
+          const sanitizedGuides = sanitizeCustomGuidelines(parsedGuides);
+          Object.defineProperty(localSettings, k, {
+            value: JSON.stringify(sanitizedGuides),
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
+        } catch {
+          // Skip malformed custom guideline entries in imported bundles
+        }
       }
     }
   }

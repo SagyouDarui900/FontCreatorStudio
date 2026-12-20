@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { PathContour, RulerMeasurement, CustomPart, ToolMode } from '../../../types';
 import { createLineContour, generateId, scaleContoursBetweenUpm } from '../../../utils/path';
-import { transformSpiroMeta } from '../../../utils/path/stroke_modules/spiro';
+import { duplicateSpiroMeta, transformSpiroMeta } from '../../../utils/path/stroke_modules/spiro';
 import { convertContourToQuadratic, convertContourToCubic } from '../../../utils/bezierConversion';
 import { loadCustomParts, saveCustomParts } from '../../../utils/customPartsStorage';
 import { makeUniquePartName } from '../../../utils/customParts';
@@ -72,6 +72,10 @@ export function useCanvasContourActions(options: UseCanvasContourActionsOptions)
 
   const lastContourNudgeTimeRef = useRef<number>(0);
   const lastContourNudgeTargetKeyRef = useRef<string>('');
+  const isGlyphLockedRef = useRef<boolean>(isGlyphLocked);
+  isGlyphLockedRef.current = isGlyphLocked;
+  const activeCharRef = useRef<string>(activeChar);
+  activeCharRef.current = activeChar;
 
   // Draw straight stroke directly from ruler measurement line
   const handleDrawRulerAsStroke = useCallback(() => {
@@ -124,11 +128,19 @@ export function useCanvasContourActions(options: UseCanvasContourActionsOptions)
     // Destructive action: confirm before clearing, like the grid-size
     // change in the pixel font editor. Undo still restores the contours.
     const label = activeChar ? `「${activeChar}」の` : '文字の';
+    const charAtStart = activeChar;
     if (
       !(await requestConfirm(
         `${label}全パーツを消去しますか？消去した内容は Ctrl+Z で取り消せます。`
       ))
     ) {
+      return;
+    }
+    if (activeCharRef.current !== charAtStart) {
+      return;
+    }
+    if (isGlyphLockedRef.current) {
+      showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
       return;
     }
     resetBrushDrawing();
@@ -288,16 +300,22 @@ export function useCanvasContourActions(options: UseCanvasContourActionsOptions)
       `${activeChar || '字形'}パーツ`,
       existing.map((p) => p.name)
     );
-    const clonedSelected = selected.map((c) => ({
-      ...c,
-      id: generateId(),
-      nodes: c.nodes.map((n) => ({
+    const clonedSelected = selected.map((c) => {
+      const newNodes = c.nodes.map((n) => ({
         ...n,
         id: generateId(),
         handleIn: n.handleIn ? { ...n.handleIn } : null,
         handleOut: n.handleOut ? { ...n.handleOut } : null,
-      })),
-    }));
+      }));
+      return {
+        ...c,
+        id: generateId(),
+        nodes: newNodes,
+        ...(c.spiroMeta?.enabled
+          ? { spiroMeta: duplicateSpiroMeta(c.spiroMeta, newNodes, 0, 0) }
+          : { spiroMeta: undefined }),
+      };
+    });
     const newPart: CustomPart = {
       id: generateId(),
       name: partName,

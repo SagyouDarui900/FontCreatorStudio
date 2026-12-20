@@ -268,10 +268,10 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   const isUnicodeInScope = (u: number): boolean => {
     if (scope === 'all') return true;
     if (scope === 'current') return u === selectedUnicode;
-    if (scope === 'hiragana') return u >= 0x3041 && u <= 0x3096;
-    if (scope === 'katakana') return u >= 0x30a1 && u <= 0x30fa;
+    if (scope === 'hiragana') return u >= 0x3041 && u <= 0x309f;
+    if (scope === 'katakana') return (u >= 0x30a0 && u <= 0x30ff) || (u >= 0xff66 && u <= 0xff9f);
     if (scope === 'kanji') return (u >= 0x4e00 && u <= 0x9fff) || (u >= 0x3400 && u <= 0x4dbf);
-    if (scope === 'latin') return u >= 0x0020 && u <= 0x007e;
+    if (scope === 'latin') return (u >= 0x0020 && u <= 0x007e) || (u >= 0x00a0 && u <= 0x024f);
     return false;
   };
 
@@ -369,7 +369,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     if (resolvedPreviewOrigContours.length === 0) {
       return { contours: [] as PathContour[], lsb: 0, advanceWidth: previewGlyph?.advanceWidth };
     }
-    const previewKey = previewIvsKey ? `ivs:${previewIvsKey}` : `u:${previewUnicode}`;
+    const previewKey = previewIvsKey ? `ivs:${previewIvsKey}` : `u:${previewGlyph?.unicode ?? previewUnicode}`;
     const previewApplied = appliedNormalizeByKey[previewKey];
     return normalizeGlyph(resolvedPreviewOrigContours, {
       mode: scaleMode,
@@ -428,8 +428,6 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     protectSmallKanaOrNarrow,
     proportionalProtect,
   ]);
-
-  if (!isOpen) return null;
 
   const commitNormalizedBatch = useCallback(
     (
@@ -499,16 +497,20 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
 
       // Record what was just applied per glyph, so a second apply with the
       // same settings is a no-op for rotation / slant / percentage scaling.
+      // Only record scaleFactorX/Y when scalePercentage mode actually ran.
       setAppliedNormalizeByKey((prev) => {
         const next = { ...prev };
-        const applied: AppliedNormalizeAmounts = {
-          rotateDeg: safeRotateDeg,
-          slantDeg: safeSlantDeg,
-          scaleFactorX: safeScaleX,
-          scaleFactorY: safeScaleY,
+        const recordAmounts = (key: string) => {
+          const prevApplied = prev[key];
+          next[key] = {
+            rotateDeg: safeRotateDeg,
+            slantDeg: safeSlantDeg,
+            scaleFactorX: scaleMode === 'scalePercentage' ? safeScaleX : (prevApplied?.scaleFactorX ?? 1),
+            scaleFactorY: scaleMode === 'scalePercentage' ? safeScaleY : (prevApplied?.scaleFactorY ?? 1),
+          };
         };
-        for (const unicode of targetUnicodes) next[`u:${unicode}`] = applied;
-        for (const ivsKey of targetIvsKeys) next[`ivs:${ivsKey}`] = applied;
+        for (const unicode of targetUnicodes) recordAmounts(`u:${unicode}`);
+        for (const ivsKey of targetIvsKeys) recordAmounts(`ivs:${ivsKey}`);
         return next;
       });
 
@@ -530,6 +532,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       commitAtomicBatch,
       commitBatchHistory,
       setProject,
+      scaleMode,
       safeRotateDeg,
       safeSlantDeg,
       safeScaleX,
@@ -719,6 +722,8 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   const isProtectedPreview = Boolean(
     protectSmallKanaOrNarrow && isSmallKanaOrNarrowProtectedUnicode(previewGlyph?.unicode)
   );
+
+  if (!isOpen) return null;
 
   return (
     <ModalShell

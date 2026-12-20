@@ -9,7 +9,7 @@ import {
 } from '../utils/font';
 import { getContoursBoundingBox } from '../utils/path/bounds';
 import { adjustContoursWeight, normalizeGlyph } from '../utils/path/transform';
-import { resolveGlyphContoursForTools } from '../utils/glyphCompletion';
+import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import {
   batchEqualizeProjectStrokes,
   batchFixQualityIssues,
@@ -46,6 +46,7 @@ export async function runWeightFamilyZipTask(
     zipMergeOverlaps,
     zipBalanceSideBearings,
     adjustAdvanceWidth,
+    includePixelGlyphs = true,
     emScale,
     upm,
   } = payload;
@@ -73,6 +74,10 @@ export async function runWeightFamilyZipTask(
     for (const [key, rawG] of Object.entries(project.glyphs || {})) {
       const g = rawG as GlyphData;
       if (!g) continue;
+      if (!includePixelGlyphs && isPixelOnlyGlyph(g)) {
+        weightGlyphs[Number(key)] = { ...g };
+        continue;
+      }
       const sourceContours = resolveGlyphContoursForTools(
         g,
         project.metadata,
@@ -108,6 +113,10 @@ export async function runWeightFamilyZipTask(
       for (const [ivsKey, variant] of Object.entries(project.ivsVariants)) {
         if (!variant?.glyph) continue;
         const g = variant.glyph;
+        if (!includePixelGlyphs && isPixelOnlyGlyph(g)) {
+          weightIvsVariants[ivsKey] = { ...variant };
+          continue;
+        }
         const sourceContours = resolveGlyphContoursForTools(
           g,
           project.metadata,

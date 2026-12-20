@@ -14,6 +14,7 @@ import { FontMetadata, FontProject, GlyphData } from '../types';
 import { DEFAULT_ASCENDER } from '../utils/font/constants';
 import {
   scaleGlyphForUpm,
+  scaleInternalGlyphsForUpm,
   scaleIvsVariantForUpm,
   scaleKerningForUpm,
   scaleMetadataForUpm,
@@ -62,11 +63,62 @@ type ModalTab = 'info' | 'license' | 'opentype' | 'guide';
 /** The form's starting metadata: stored defaults with an inferred weight class. */
 function toFormMetadata(meta: FontMetadata): FontMetadata {
   return {
+    ...meta,
     license: meta.license !== undefined ? meta.license : 'SIL Open Font License 1.1',
     licenseUrl: meta.licenseUrl !== undefined ? meta.licenseUrl : 'https://openfontlicense.org/',
     usWeightClass: meta.usWeightClass ?? inferWeightClassFromStyleName(meta.styleName),
-    ...meta,
   };
+}
+
+function applyUpmScalingToProject(
+  base: FontProject,
+  metadata: FontMetadata,
+  oldUpm: number,
+  newUpm: number
+): FontProject {
+  const scale = newUpm / oldUpm;
+  const updatedGlyphs: Record<number, GlyphData> = {};
+  for (const [key, rawG] of Object.entries(base.glyphs || {})) {
+    const unicode = Number(key);
+    const g = rawG as GlyphData;
+    if (!g) continue;
+    updatedGlyphs[unicode] = scaleGlyphForUpm(g, scale, oldUpm);
+  }
+
+  const updatedIvsVariants = base.ivsVariants
+    ? Object.fromEntries(
+        Object.entries(base.ivsVariants).map(([key, variant]) => [
+          key,
+          scaleIvsVariantForUpm(variant, scale, oldUpm),
+        ])
+      )
+    : undefined;
+
+  const updatedInternalGlyphs = scaleInternalGlyphsForUpm(base.internalGlyphs, scale, oldUpm);
+
+  return {
+    ...base,
+    metadata: {
+      ...metadata,
+    },
+    glyphs: updatedGlyphs,
+    ...(updatedIvsVariants !== undefined ? { ivsVariants: updatedIvsVariants } : {}),
+    ...(updatedInternalGlyphs !== undefined ? { internalGlyphs: updatedInternalGlyphs } : {}),
+    kerning: scaleKerningForUpm(base.kerning, scale),
+    openTypeFeatures: scaleOpenTypeFeaturesForUpm(base.openTypeFeatures, scale),
+    updatedAt: Date.now(),
+  };
+}
+
+function stableStringify(obj: Record<string, unknown>): string {
+  const keys = Object.keys(obj).sort();
+  const ordered: Record<string, unknown> = {};
+  for (const k of keys) {
+    if (obj[k] !== undefined) {
+      ordered[k] = obj[k];
+    }
+  }
+  return JSON.stringify(ordered);
 }
 
 const STYLE_PRESET_CHIPS: { styleName: string; usWeightClass: number }[] = [
@@ -118,7 +170,9 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
     []
   );
   const isFormDirty = useCallback(
-    () => JSON.stringify(formDataRef.current) !== JSON.stringify(savedMetadataRef.current),
+    () =>
+      stableStringify(formDataRef.current as unknown as Record<string, unknown>) !==
+      stableStringify(savedMetadataRef.current as unknown as Record<string, unknown>),
     []
   );
   const handleRequestClose = useCallback(() => {
@@ -203,7 +257,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
 
     if (presetId === 'custom') {
       const currentPreset = detectSelectedLicensePresetId(formData);
-      setFormData((prev) => ({
+      handleNonUpmFormDataChange((prev) => ({
         ...prev,
         license: currentPreset === 'custom' ? (prev.license ?? '') : '',
         licenseUrl: currentPreset === 'custom' ? (prev.licenseUrl ?? '') : '',
@@ -214,7 +268,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
       return;
     }
 
-    setFormData((prev) => ({
+    handleNonUpmFormDataChange((prev) => ({
       ...prev,
       license: p.license,
       licenseUrl: p.licenseUrl,
@@ -229,14 +283,20 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
 
   const handleDownloadJsonBackup = () => {
     try {
-      const exportProject: FontProject = {
-        ...project,
-        metadata: {
-          ...project.metadata,
-          ...formData,
-        },
-        updatedAt: Date.now(),
+      const mergedMeta: FontMetadata = {
+        ...project.metadata,
+        ...formData,
       };
+      const oldUpm = clampUnitsPerEm(project.metadata.unitsPerEm);
+      const newUpm = clampUnitsPerEm(mergedMeta.unitsPerEm);
+      const shouldScaleBackup = scaleGlyphsOnResize && oldUpm !== newUpm && oldUpm > 0 && newUpm > 0;
+      const exportProject: FontProject = shouldScaleBackup
+        ? applyUpmScalingToProject(project, { ...mergedMeta, unitsPerEm: newUpm }, oldUpm, newUpm)
+        : {
+            ...project,
+            metadata: mergedMeta,
+            updatedAt: Date.now(),
+          };
 
       const res = exportProjectJsonFile(exportProject);
 
@@ -340,10 +400,31 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
       copyright: (formData.copyright ?? '').trim(),
       license: formData.license !== undefined ? formData.license.trim() : undefined,
       licenseUrl: formData.licenseUrl !== undefined ? formData.licenseUrl.trim() : undefined,
-      vendorId: formData.vendorId !== undefined ? formData.vendorId.trim().toUpperCase().slice(0, 4) : undefined,
+      vendorId:
+        formData.vendorId !== undefined
+          ? formData.vendorId.replace(/[^\x20-\x7e]/g, '').trim().toUpperCase().slice(0, 4)
+          : undefined,
       unitsPerEm: newUpm,
       ascender: Math.round(asc),
       descender: Math.round(desc),
+      ...(formData.capHeight !== undefined && Number.isFinite(formData.capHeight)
+        ? { capHeight: Math.round(formData.capHeight) }
+        : {}),
+      ...(formData.xHeight !== undefined && Number.isFinite(formData.xHeight)
+        ? { xHeight: Math.round(formData.xHeight) }
+        : {}),
+      ...(formData.lineGap !== undefined && Number.isFinite(formData.lineGap)
+        ? { lineGap: Math.round(formData.lineGap) }
+        : {}),
+      ...(formData.typoAscender !== undefined && Number.isFinite(formData.typoAscender)
+        ? { typoAscender: Math.round(formData.typoAscender) }
+        : {}),
+      ...(formData.typoDescender !== undefined && Number.isFinite(formData.typoDescender)
+        ? { typoDescender: Math.round(formData.typoDescender) }
+        : {}),
+      ...(formData.typoLineGap !== undefined && Number.isFinite(formData.typoLineGap)
+        ? { typoLineGap: Math.round(formData.typoLineGap) }
+        : {}),
       ...(formData.winAscent !== undefined && Number.isFinite(formData.winAscent)
         ? { winAscent: Math.max(0, Math.round(formData.winAscent)) }
         : {}),
@@ -356,7 +437,6 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
     };
 
     const shouldScale = scaleGlyphsOnResize && oldUpm !== newUpm && oldUpm > 0 && newUpm > 0;
-    const scale = shouldScale ? newUpm / oldUpm : 1;
 
     // Metadata changes are undoable via the project-level history.
     // H4: the project entry is committed first, then one glyph entry per
@@ -394,38 +474,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
         };
       }
 
-      const updatedGlyphs: Record<number, GlyphData> = {};
-      for (const [key, rawG] of Object.entries(prev.glyphs || {})) {
-        const unicode = Number(key);
-        const g = rawG as GlyphData;
-        if (!g) continue;
-        updatedGlyphs[unicode] = scaleGlyphForUpm(g, scale, oldUpm);
-      }
-
-      // M3: scale the same ratio through the values handleSubmit used to
-      // leave behind: IVS variant glyphs, kerning amounts and the
-      // OpenType vertical / custom-kerning / palt / vpal values. The
-      // metadata itself is already scaled in formData by handleUpmChange.
-      const updatedIvsVariants = prev.ivsVariants
-        ? Object.fromEntries(
-            Object.entries(prev.ivsVariants).map(([key, variant]) => [
-              key,
-              scaleIvsVariantForUpm(variant, scale, oldUpm),
-            ])
-          )
-        : undefined;
-
-      return {
-        ...prev,
-        metadata: {
-          ...sanitizedFormData,
-        },
-        glyphs: updatedGlyphs,
-        ...(updatedIvsVariants !== undefined ? { ivsVariants: updatedIvsVariants } : {}),
-        kerning: scaleKerningForUpm(prev.kerning, scale),
-        openTypeFeatures: scaleOpenTypeFeaturesForUpm(prev.openTypeFeatures, scale),
-        updatedAt: Date.now(),
-      };
+      return applyUpmScalingToProject(prev, sanitizedFormData, oldUpm, newUpm);
     });
 
     if (onShowToast) {
@@ -607,7 +656,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
                       type="text"
                       required
                       value={formData.familyName || ''}
-                      onChange={(e) => setFormData({ ...formData, familyName: e.target.value })}
+                      onChange={(e) => handleNonUpmFormDataChange((prev) => ({ ...prev, familyName: e.target.value }))}
                       placeholder="例: MyCustomFont"
                       className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-current/30 ${themeClasses.cardBg} ${themeClasses.border}`}
                     />
@@ -630,7 +679,15 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
                       required
                       value={formData.styleName || ''}
                       onChange={(e) => {
-                        setFormData({ ...formData, styleName: e.target.value });
+                        const nextStyleName = e.target.value;
+                        const matchedChip = STYLE_PRESET_CHIPS.find(
+                          (c) => c.styleName.toLowerCase() === nextStyleName.trim().toLowerCase()
+                        );
+                        handleNonUpmFormDataChange((prev) => ({
+                          ...prev,
+                          styleName: nextStyleName,
+                          ...(matchedChip ? { usWeightClass: matchedChip.usWeightClass } : {}),
+                        }));
                       }}
                       placeholder="Regular, Bold, Medium など"
                       className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-current/30 ${themeClasses.cardBg} ${themeClasses.border}`}
@@ -646,11 +703,11 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
                         key={preset.styleName}
                         type="button"
                         onClick={() =>
-                          setFormData({
-                            ...formData,
+                          handleNonUpmFormDataChange((prev) => ({
+                            ...prev,
                             styleName: preset.styleName,
                             usWeightClass: preset.usWeightClass,
-                          })
+                          }))
                         }
                         className={`px-2 py-1 min-h-[36px] sm:min-h-0 rounded border text-[10px] font-medium transition-colors cursor-pointer ${
                           isActive
@@ -673,7 +730,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
                       id="font-designer"
                       type="text"
                       value={formData.designer || ''}
-                      onChange={(e) => setFormData({ ...formData, designer: e.target.value })}
+                      onChange={(e) => handleNonUpmFormDataChange((prev) => ({ ...prev, designer: e.target.value }))}
                       placeholder="あなたのペンネーム / 組織名"
                       className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-current/30 ${themeClasses.cardBg} ${themeClasses.border}`}
                     />
@@ -687,7 +744,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
                       id="font-version"
                       type="text"
                       value={formData.version || ''}
-                      onChange={(e) => setFormData({ ...formData, version: e.target.value })}
+                      onChange={(e) => handleNonUpmFormDataChange((prev) => ({ ...prev, version: e.target.value }))}
                       placeholder="1.000"
                       className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-current/30 ${themeClasses.cardBg} ${themeClasses.border}`}
                     />
@@ -703,7 +760,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
                       id="font-designer-url"
                       type="text"
                       value={formData.designerUrl || ''}
-                      onChange={(e) => setFormData({ ...formData, designerUrl: e.target.value })}
+                      onChange={(e) => handleNonUpmFormDataChange((prev) => ({ ...prev, designerUrl: e.target.value }))}
                       placeholder="https://..."
                       className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-current/30 ${themeClasses.cardBg} ${themeClasses.border}`}
                     />
@@ -717,7 +774,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
                       id="font-description"
                       type="text"
                       value={formData.description || ''}
-                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                      onChange={(e) => handleNonUpmFormDataChange((prev) => ({ ...prev, description: e.target.value }))}
                       placeholder="自作の日本語手書き風フォントです"
                       className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-current/30 ${themeClasses.cardBg} ${themeClasses.border}`}
                     />
@@ -774,7 +831,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
                     id="font-copyright"
                     type="text"
                     value={formData.copyright || ''}
-                    onChange={(e) => setFormData({ ...formData, copyright: e.target.value })}
+                    onChange={(e) => handleNonUpmFormDataChange((prev) => ({ ...prev, copyright: e.target.value }))}
                     placeholder={`Copyright (c) ${new Date().getFullYear()} by ${formData.designer || 'Your Name'}. All rights reserved.`}
                     className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-current/30 break-all ${themeClasses.cardBg} ${themeClasses.border}`}
                   />
@@ -788,7 +845,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
                     id="font-license"
                     rows={6}
                     value={formData.license || ''}
-                    onChange={(e) => setFormData({ ...formData, license: e.target.value })}
+                    onChange={(e) => handleNonUpmFormDataChange((prev) => ({ ...prev, license: e.target.value }))}
                     placeholder="フォントの利用規約文・配布条件を入力..."
                     className={`w-full border rounded-lg p-2.5 focus:outline-none focus:ring-1 focus:ring-current/30 font-mono text-[11px] sm:text-xs leading-relaxed break-all resize-y min-h-[120px] ${themeClasses.cardBg} ${themeClasses.border}`}
                   />
@@ -802,7 +859,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
                     id="font-license-url"
                     type="text"
                     value={formData.licenseUrl || ''}
-                    onChange={(e) => setFormData({ ...formData, licenseUrl: e.target.value })}
+                    onChange={(e) => handleNonUpmFormDataChange((prev) => ({ ...prev, licenseUrl: e.target.value }))}
                     placeholder="https://..."
                     className={`w-full border rounded-lg px-3 py-2 sm:py-1.5 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-current/30 break-all ${themeClasses.cardBg} ${themeClasses.border}`}
                   />

@@ -305,7 +305,8 @@ describe('useQualityActions intersection fix confirmation (finding 10)', () => {
     expect(message).toContain('0.1');
     expect(message).toContain('ベジェハンドル');
     expect(setProject).toHaveBeenCalledTimes(1);
-    const updated = setProject.mock.calls[0][0] as FontProject;
+    const arg = setProject.mock.calls[0][0] as FontProject | ((prev: FontProject) => FontProject);
+    const updated = typeof arg === 'function' ? arg(project) : arg;
     expect(updated.glyphs[0x3042].contours).toHaveLength(1);
   });
 

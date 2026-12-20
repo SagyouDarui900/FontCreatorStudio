@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KANA_PAIRS } from '../../data/unicodeTables';
-import { FontProject } from '../../types';
+import { FontProject, GlyphData } from '../../types';
 import {
   DAKUTEN_MAPPINGS,
   DakutenStyle,
@@ -223,6 +223,7 @@ export function useGlyphSynthesisState({
   useEffect(() => {
     if (!isOpen || !isTopModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
       const activeTag = document.activeElement?.tagName.toLowerCase();
       const isInput = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
       if (e.key === 'Escape') {
@@ -700,9 +701,14 @@ export function useGlyphSynthesisState({
         );
       }
 
+      const glyphPatch: Record<number, GlyphData> = {};
+      for (const u of changedUnicodes) {
+        if (updatedGlyphs[u]) glyphPatch[u] = updatedGlyphs[u];
+      }
+
       updateProject((prev) => ({
         ...prev,
-        glyphs: { ...prev.glyphs, ...updatedGlyphs },
+        glyphs: { ...prev.glyphs, ...glyphPatch },
         updatedAt: Date.now(),
       }));
 
@@ -816,9 +822,14 @@ export function useGlyphSynthesisState({
         );
       }
 
+      const glyphPatch: Record<number, GlyphData> = {};
+      for (const u of changedUnicodes) {
+        if (updatedGlyphs[u]) glyphPatch[u] = updatedGlyphs[u];
+      }
+
       updateProject((prev) => ({
         ...prev,
-        glyphs: { ...prev.glyphs, ...updatedGlyphs },
+        glyphs: { ...prev.glyphs, ...glyphPatch },
         updatedAt: Date.now(),
       }));
 
@@ -934,6 +945,7 @@ export function useGlyphSynthesisState({
         scale: dakuScale,
         dakuStyle,
         handakuStyle,
+        linkComponentRef: dakuLinkComponentRef,
       },
       smallKana: {
         scale: smallScale,
@@ -953,6 +965,7 @@ export function useGlyphSynthesisState({
       dakuScale,
       dakuStyle,
       handakuStyle,
+      dakuLinkComponentRef,
       smallScale,
       smallPlacement,
       smallOffsetX,
@@ -1000,9 +1013,14 @@ export function useGlyphSynthesisState({
         );
       }
 
+      const glyphPatch: Record<number, GlyphData> = {};
+      for (const u of changedUnicodes) {
+        if (updatedGlyphs[u]) glyphPatch[u] = updatedGlyphs[u];
+      }
+
       updateProject((prev) => ({
         ...prev,
-        glyphs: { ...prev.glyphs, ...updatedGlyphs },
+        glyphs: { ...prev.glyphs, ...glyphPatch },
         updatedAt: Date.now(),
       }));
 

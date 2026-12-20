@@ -627,5 +627,74 @@ describe('Medium-severity fixes verification', () => {
     });
     container.remove();
   });
-});
 
+  it('PenPresetsModal prevents renaming built-in defaults, exits fullscreen on Escape, and resets to DEFAULT_PEN_PRESETS[0]', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const onClose = vi.fn();
+    const onApplyPreset = vi.fn();
+
+    act(() => {
+      root.render(
+        <ModalProvider>
+          <PenPresetsModal
+            isOpen
+            onClose={onClose}
+            currentParams={{
+              brushStyle: 'brush',
+              brushWidth: 42,
+              pressureSensitivity: 'high',
+              autoSmoothBrush: true,
+              smoothStrength: 'standard',
+              smoothPreserveCorners: true,
+              autoUnionBrush: false,
+            }}
+            activePenPreset={DEFAULT_PEN_PRESETS[0]}
+            onApplyPreset={onApplyPreset}
+            presets={DEFAULT_PEN_PRESETS}
+            onUpdatePresets={vi.fn()}
+            theme="dark"
+          />
+        </ModalProvider>
+      );
+    });
+
+    // Built-in default preset has isCustom === undefined and must NOT show rename button
+    expect(container.querySelector('button[title="ブラシ名を変更"]')).toBeNull();
+
+    // Enter fullscreen, then press Escape: should exit fullscreen instead of closing the modal
+    const fullscreenBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('全画面')
+    );
+    expect(fullscreenBtn).toBeDefined();
+    act(() => {
+      fullscreenBtn!.click();
+    });
+    expect(container.textContent).toContain('通常');
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('全画面');
+
+    // Reset button should apply DEFAULT_PEN_PRESETS[0] id and width (42)
+    const resetBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('初期値に戻す')
+    );
+    expect(resetBtn).toBeDefined();
+    act(() => {
+      resetBtn!.click();
+    });
+    expect(onApplyPreset).toHaveBeenCalled();
+    const resetApplied: UserPenPreset = onApplyPreset.mock.calls[0][0];
+    expect(resetApplied.id).toBe(DEFAULT_PEN_PRESETS[0].id);
+    expect(resetApplied.brushWidth).toBe(DEFAULT_PEN_PRESETS[0].brushWidth);
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+});

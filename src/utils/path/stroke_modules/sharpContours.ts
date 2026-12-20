@@ -354,6 +354,12 @@ function applySharpOutlineEffects(nodes: BezierNode[], cp?: Partial<UserPenPrese
     cy /= Math.max(1, nodes.length);
     for (const p of nodes) {
       p.x = Number((p.x + (cy - p.y) * tanSlant).toFixed(2));
+      if (p.handleIn) {
+        p.handleIn.x = Number((p.handleIn.x + (cy - p.handleIn.y) * tanSlant).toFixed(2));
+      }
+      if (p.handleOut) {
+        p.handleOut.x = Number((p.handleOut.x + (cy - p.handleOut.y) * tanSlant).toFixed(2));
+      }
     }
   }
   if (cp.edgeRoughness && cp.edgeRoughness > 0) {
@@ -366,8 +372,19 @@ function applySharpOutlineEffects(nodes: BezierNode[], cp?: Partial<UserPenPrese
       const n2 = Math.sin(i * 78.233 * grainFreq) * 12543.21;
       const r1 = n1 - Math.floor(n1) - 0.5;
       const r2 = n2 - Math.floor(n2) - 0.5;
-      nodes[i].x = Number((nodes[i].x + r1 * 2 * amp).toFixed(2));
-      nodes[i].y = Number((nodes[i].y + r2 * 2 * amp).toFixed(2));
+      const dx = r1 * 2 * amp;
+      const dy = r2 * 2 * amp;
+      const node = nodes[i];
+      node.x = Number((node.x + dx).toFixed(2));
+      node.y = Number((node.y + dy).toFixed(2));
+      if (node.handleIn) {
+        node.handleIn.x = Number((node.handleIn.x + dx).toFixed(2));
+        node.handleIn.y = Number((node.handleIn.y + dy).toFixed(2));
+      }
+      if (node.handleOut) {
+        node.handleOut.x = Number((node.handleOut.x + dx).toFixed(2));
+        node.handleOut.y = Number((node.handleOut.y + dy).toFixed(2));
+      }
     }
   }
 }

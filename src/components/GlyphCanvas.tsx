@@ -122,6 +122,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   traceSettings,
   onChangeTraceSettings,
   selectedUnicode,
+  activeIvsKey = null,
   gridSettings,
   onChangeGridSettings,
   customGuidelines: customGuidelinesProp,
@@ -379,7 +380,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setDragPreviewMetrics(null);
     draggingMetricRef.current = null;
     isTransformSessionActiveRef.current = false;
-  }, [selectedUnicode]);
+  }, [selectedUnicode, activeIvsKey]);
 
   const handleNodeDragChangeContours = useCallback(
     (nextContours: PathContour[], options?: { skipHistory?: boolean }) => {
@@ -1448,6 +1449,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   const { handleLostPointerCapture } = useToolModeCleanup({
     toolMode,
     selectedUnicode,
+    activeIvsKey,
     gridSettingsShowRulers: gridSettings?.showRulers,
     setShowMobilePartSheet,
     setMarqueeSelection,
@@ -2337,6 +2339,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   if (prev.showGridDrawer !== next.showGridDrawer) return false;
   if (prev.showMetricsDrawer !== next.showMetricsDrawer) return false;
   if (prev.showRadicals !== next.showRadicals) return false;
+  if (prev.activeIvsKey !== next.activeIvsKey) return false;
   if (prev.showSubToolbar !== next.showSubToolbar) return false;
   if (prev.onToggleSubToolbar !== next.onToggleSubToolbar) return false;
   if (prev.isZenMode !== next.isZenMode) return false;

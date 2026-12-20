@@ -226,6 +226,8 @@ export function checkFontQuality(
     });
   }
 
+  let checkedGlyphCount = 0;
+
   // ================= 各グリフ（基底 + IVS異体字）の詳細検査 =================
   checkTargets.forEach((target) => {
     const { glyph: g, unicode, ivsKey, rawChar, char, glyphName, idSuffix } = target;
@@ -236,6 +238,7 @@ export function checkFontQuality(
     if (contours.length === 0) {
       return;
     }
+    checkedGlyphCount++;
 
     // ベクター専用幾何チェック（ピクセル専用グリフは矩形階段変換による誤検知を抑止）
     if (!isPixelOnly) {
@@ -355,7 +358,14 @@ export function checkFontQuality(
         });
       }
 
-      if (bbox.maxY > px(1030)) {
+      const overflowBottomLimitY = Math.max(px(1030), baselineY + px(230));
+      const fullwidthFloatLimitY = baselineY - px(120);
+      const fullwidthDropLimitY = baselineY + px(120);
+      const latinDescenderFloatLimitY = baselineY - px(40);
+      const latinFloatLimitY = baselineY - px(120);
+      const latinDropLimitY = baselineY + px(70);
+
+      if (bbox.maxY > overflowBottomLimitY) {
         issues.push({
           id: `bound-btm-${idSuffix}`,
           unicode,
@@ -379,7 +389,7 @@ export function checkFontQuality(
       }
 
       if (isFullwidth && !isSmallKana && !isExcludedFloat && bbox.height > px(120)) {
-        if (bbox.maxY < px(680)) {
+        if (bbox.maxY < fullwidthFloatLimitY) {
           issues.push({
             id: `base-float-${idSuffix}`,
             unicode,
@@ -389,7 +399,7 @@ export function checkFontQuality(
             type: 'baseline_deviation',
             severity: 'warning',
             title: '文字がベースラインから浮いています',
-            description: `文字「${char}」の下端が Y=${Math.round(bbox.maxY)} の位置にあり、基準下端（標準目安: ${px(780)}〜${px(840)}）より上方に配置されています。`,
+            description: `文字「${char}」の下端が Y=${Math.round(bbox.maxY)} の位置にあり、基準下端（標準目安: ${Math.round(baselineY - px(20))}〜${Math.round(baselineY + px(40))}）より上方に配置されています。`,
             recommendation: '「自動整列」でベースライン基準位置に移動するか、キャンバスで配置を調整してください。',
             details: {
               currentBaselineY: Math.round(bbox.maxY),
@@ -400,7 +410,7 @@ export function checkFontQuality(
             canAutoFix: !isPixelOnly,
             autoFixType: 'align_baseline',
           });
-        } else if (bbox.maxY > px(920)) {
+        } else if (bbox.maxY > fullwidthDropLimitY) {
           issues.push({
             id: `base-drop-${idSuffix}`,
             unicode,
@@ -426,7 +436,7 @@ export function checkFontQuality(
 
       if (isAscii && rawChar.match(/[a-zA-Z0-9]/)) {
         if (isDescenderChar) {
-          if (bbox.maxY < px(760)) {
+          if (bbox.maxY < latinDescenderFloatLimitY) {
             issues.push({
               id: `base-desc-float-${idSuffix}`,
               unicode,
@@ -440,15 +450,15 @@ export function checkFontQuality(
               recommendation: `ベースライン (Y=${baselineY}) を適度に下回るように作図してください。`,
               details: {
                 currentBaselineY: Math.round(bbox.maxY),
-                targetBaselineY: px(920),
-                deviationPx: Math.round(px(920) - bbox.maxY),
+                targetBaselineY: baselineY + px(120),
+                deviationPx: Math.round(baselineY + px(120) - bbox.maxY),
                 deviationType: 'floating',
               },
               canAutoFix: false,
             });
           }
         } else {
-          if (bbox.maxY < px(680)) {
+          if (bbox.maxY < latinFloatLimitY) {
             issues.push({
               id: `base-latin-float-${idSuffix}`,
               unicode,
@@ -469,7 +479,7 @@ export function checkFontQuality(
               canAutoFix: !isPixelOnly,
               autoFixType: 'align_baseline',
             });
-          } else if (bbox.maxY > px(870)) {
+          } else if (bbox.maxY > latinDropLimitY) {
             issues.push({
               id: `base-latin-drop-${idSuffix}`,
               unicode,
@@ -542,7 +552,7 @@ export function checkFontQuality(
         }
 
         // 6. ベジェ曲線の極点（Extrema）チェック
-        const extremaAnalysis = analyzeGlyphExtrema(contours, 6);
+        const extremaAnalysis = analyzeGlyphExtrema(contours, Math.max(3, px(6)));
         if (extremaAnalysis.missingExtremaCount > 0) {
           issues.push({
             id: `extrema-${idSuffix}`,
@@ -596,8 +606,8 @@ export function checkFontQuality(
     }
   });
 
-  // 品質スコア計算 (100点満点)
-  const totalGlyphsChecked = checkTargets.length;
+  // 品質スコア計算 (100点満点) — スキップした空グリフは分母から除外する
+  const totalGlyphsChecked = checkedGlyphCount;
   let score = 100;
   if (totalGlyphsChecked > 0) {
     const penalty = (errorCount * 12 + warningCount * 4 + infoCount * 1) / Math.max(1, totalGlyphsChecked * 0.4);

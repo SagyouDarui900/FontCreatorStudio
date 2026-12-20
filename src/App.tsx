@@ -41,6 +41,7 @@ import {
 } from './utils/storageKeys';
 import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from './utils/gridDefaults';
 import {
+  getCustomGuidelinesStorageKey,
   loadCustomGuidelines,
   saveCustomGuidelines,
 } from './utils/customGuidelinesStore';
@@ -526,12 +527,33 @@ function AppMain({
     loadCustomGuidelines(project.id)
   );
   const [guidelinesProjectId, setGuidelinesProjectId] = useState(project.id);
+  const skipNextGuidelineSaveRef = useRef(false);
   if (guidelinesProjectId !== project.id) {
     setGuidelinesProjectId(project.id);
     setCustomGuidelines(loadCustomGuidelines(project.id));
   }
 
   useEffect(() => {
+    const handleGuidelinesSync = (ev?: Event) => {
+      const isResetAll =
+        ev instanceof CustomEvent && Boolean((ev.detail as { resetAll?: boolean } | undefined)?.resetAll);
+      const detail = (ev as CustomEvent<{ keys?: string[] }> | undefined)?.detail;
+      const projectKey = getCustomGuidelinesStorageKey(project.id);
+      if (!isResetAll && detail?.keys && !detail.keys.includes(projectKey)) {
+        return;
+      }
+      skipNextGuidelineSaveRef.current = true;
+      setCustomGuidelines(loadCustomGuidelines(project.id));
+    };
+    window.addEventListener('fcs_local_prefs_changed', handleGuidelinesSync);
+    return () => window.removeEventListener('fcs_local_prefs_changed', handleGuidelinesSync);
+  }, [project.id]);
+
+  useEffect(() => {
+    if (skipNextGuidelineSaveRef.current) {
+      skipNextGuidelineSaveRef.current = false;
+      return;
+    }
     saveCustomGuidelines(project.id, customGuidelines);
   }, [project.id, customGuidelines]);
 
@@ -1093,6 +1115,7 @@ function AppMain({
               traceSettings={traceSettings}
               onChangeTraceSettings={setTraceSettings}
               selectedUnicode={selectedUnicode}
+              activeIvsKey={activeIvsKey}
               activeChar={selectedChar}
               gridSettings={gridSettings}
               onChangeGridSettings={setGridSettings}

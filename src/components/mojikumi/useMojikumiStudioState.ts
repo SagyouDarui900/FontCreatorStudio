@@ -15,6 +15,7 @@ import { createPreviewFontHandle } from '../../utils/font/previewFontLoader';
 import { MAX_SETTINGS_JSON_FILE_BYTES, parseJsonSafe } from '../../utils/jsonSafety';
 import { resolveBaselineY } from '../../utils/font/constants';
 import { isGlyphCompleted } from '../../utils/glyphCompletion';
+import { buildEffectiveKerningByCodePair } from '../../utils/kerningPairs';
 import {
   MOJIKUMI_PRESETS,
   PRESET_BETA,
@@ -51,16 +52,6 @@ export { createDefaultMojikumiPersistedState, type MojikumiPersistedState };
 export interface TypesettingAdvanceOptions {
   advances: Record<string, number>;
   kerningEm: Record<string, number>;
-}
-
-function parseKerningTokenToChar(token: string | undefined): string | null {
-  if (!token) return null;
-  if (token.startsWith('U+') || token.startsWith('0x')) {
-    const code = parseInt(token.replace(/^U\+|^0x/, ''), 16);
-    return Number.isFinite(code) ? String.fromCodePoint(code) : null;
-  }
-  const code = token.codePointAt(0);
-  return code === undefined ? null : String.fromCodePoint(code);
 }
 
 export function buildTypesettingAdvanceOptions(
@@ -106,34 +97,23 @@ export function buildTypesettingAdvanceOptions(
   }
 
   const kerningEm: Record<string, number> = {};
-  for (const [key, value] of Object.entries(project.kerning || {})) {
-    if (typeof value !== 'number' || !Number.isFinite(value)) continue;
-    let left: string | null = null;
-    let right: string | null = null;
-    if (key.includes(',')) {
-      const parts = key.split(',');
-      left = parseKerningTokenToChar(parts[0]);
-      right = parseKerningTokenToChar(parts[1]);
-    } else {
-      const chars = [...key];
-      if (chars.length === 2) {
-        left = chars[0];
-        right = chars[1];
-      }
-    }
+  const effectiveKerning = buildEffectiveKerningByCodePair(
+    project.kerning,
+    project.openTypeFeatures?.customKerningPairs,
+    project.openTypeFeatures?.enabled !== false,
+    project.kerningGroups,
+    project.kerningClassPairs
+  );
+  for (const [pairKey, value] of effectiveKerning.entries()) {
+    if (!Number.isFinite(value)) continue;
+    const sep = pairKey.indexOf(':');
+    if (sep <= 0) continue;
+    const leftCode = Number(pairKey.slice(0, sep));
+    const rightCode = Number(pairKey.slice(sep + 1));
+    const left = charFromCodePoint(leftCode);
+    const right = charFromCodePoint(rightCode);
     if (left === null || right === null) continue;
     kerningEm[`${left},${right}`] = value / upm;
-  }
-  // Enabled OpenType customKerningPairs overwrite project.kerning for the
-  // same code pair (M25), the same priority the compiler uses.
-  if (project.openTypeFeatures?.enabled !== false) {
-    for (const pair of project.openTypeFeatures?.customKerningPairs || []) {
-      if (!pair.enabled || !Number.isFinite(pair.amount)) continue;
-      const left = charFromCodePoint(pair.firstUnicode);
-      const right = charFromCodePoint(pair.secondUnicode);
-      if (left === null || right === null) continue;
-      kerningEm[`${left},${right}`] = pair.amount / upm;
-    }
   }
   return { advances, kerningEm };
 }
@@ -525,7 +505,7 @@ export function useMojikumiStudioState({
         AOZORA_TEXTS.find((w) => w.id === selectedWorkId)?.text ?? AOZORA_TEXTS[0].text;
       setIsCustomText(text !== workText);
     },
-    [selectedWorkId]
+    [selectedWorkId, setCustomText, setIsCustomText]
   );
 
   const applyWorkSelection = useCallback(
@@ -787,10 +767,15 @@ export function useMojikumiStudioState({
               typeof candidate.max === 'number' &&
               Number.isFinite(candidate.max)
             ) {
+              const rawMin = Math.max(0, Math.min(100, candidate.min));
+              const rawMax = Math.max(0, Math.min(100, candidate.max));
+              const minVal = Math.min(rawMin, rawMax);
+              const maxVal = Math.max(rawMin, rawMax);
+              const optimalVal = Math.max(minVal, Math.min(maxVal, Math.max(0, Math.min(100, candidate.optimal))));
               importedTable[key] = {
-                min: Math.max(0, Math.min(100, candidate.min)),
-                optimal: Math.max(0, Math.min(100, candidate.optimal)),
-                max: Math.max(0, Math.min(100, candidate.max)),
+                min: minVal,
+                optimal: optimalVal,
+                max: maxVal,
                 priority:
                   typeof candidate.priority === 'number' && Number.isFinite(candidate.priority)
                     ? Math.max(0, Math.min(9, Math.round(candidate.priority)))

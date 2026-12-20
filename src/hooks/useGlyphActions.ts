@@ -12,6 +12,7 @@ import {
 import { createSmallKanaContours, generateId, simplifyGlyphContours, contoursHaveFiniteCoordinates, getContoursBoundingBox } from '../utils/path';
 import { cloneContours, synthesizeDakutenContours } from '../utils/dakutenHelper';
 import { buildGlyphComponentRef } from '../utils/componentRefs';
+import { duplicateSpiroMeta } from '../utils/path/stroke_modules/spiro';
 import { calculateOptimalSpacing, AutoSpacingPreset } from '../utils/metricsHelper';
 import { batchOptimizeProjectNodes } from '../utils/quality/nodeOptimizer';
 import { KANA_PAIRS } from '../data/unicodeTables';
@@ -39,16 +40,22 @@ function hasCopiedPixelData(entry: GlyphClipboard): boolean {
 
 /** Give pasted contours fresh contour and node ids so pasted outlines never share ids with the source or with an earlier paste. */
 export function regenerateContourIds(contours: PathContour[]): PathContour[] {
-  return contours.map((c) => ({
-    ...c,
-    id: generateId(),
-    nodes: c.nodes.map((n) => ({
+  return contours.map((c) => {
+    const newNodes = c.nodes.map((n) => ({
       ...n,
       id: generateId(),
       handleIn: n.handleIn ? { ...n.handleIn } : null,
       handleOut: n.handleOut ? { ...n.handleOut } : null,
-    })),
-  }));
+    }));
+    return {
+      ...c,
+      id: generateId(),
+      nodes: newNodes,
+      spiroMeta: c.spiroMeta?.enabled
+        ? duplicateSpiroMeta(c.spiroMeta, newNodes, 0, 0)
+        : undefined,
+    };
+  });
 }
 
 interface UseGlyphActionsOptions {
@@ -65,6 +72,7 @@ interface UseGlyphActionsOptions {
   currentGlyph: GlyphData;
   currentGlyphRef: React.MutableRefObject<GlyphData>;
   commitHistory: (targetUnicode?: number) => void;
+  commitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
   setUndoStack: React.Dispatch<React.SetStateAction<GlyphData[]>>;
   setToolMode: (mode: ToolMode) => void;
   onShowToast: (message: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
@@ -92,6 +100,7 @@ export function useGlyphActions({
   currentGlyph,
   currentGlyphRef,
   commitHistory,
+  commitBatchHistory,
   setToolMode,
   onShowToast,
   handleUpdateContours,
@@ -347,8 +356,20 @@ export function useGlyphActions({
         return;
       }
 
+      const optimizedGlyph = res.updatedProject.glyphs[unicode];
+      if (!optimizedGlyph) return;
       commitHistory(unicode);
-      setProject(res.updatedProject);
+      setProject((prev) => {
+        if (prev.glyphs[unicode]?.locked) return prev;
+        return {
+          ...prev,
+          glyphs: {
+            ...prev.glyphs,
+            [unicode]: optimizedGlyph,
+          },
+          updatedAt: Date.now(),
+        };
+      });
       onShowToast(
         `文字「${ch}」のパスを最適化しました（${res.totalOriginalNodes}頂点 → ${res.totalOptimizedNodes}頂点） (Ctrl+Zで復元可能)`,
         'success'
@@ -675,8 +696,17 @@ export function useGlyphActions({
         }
       }
       const latestProj = latestProjectRef.current;
+      const latestSourceGlyph = latestProj.glyphs[sourceUnicode];
+      if (!latestSourceGlyph || !latestSourceGlyph.contours || latestSourceGlyph.contours.length === 0) {
+        onShowToast(`「${sourceChar}」の字形が見つからなかったため中止しました`, 'warning');
+        return;
+      }
+      if (latestProj.glyphs[targetUnicode]?.locked) {
+        onShowToast(`小文字「${pair.smallChar}」は編集ロックされています`, 'warning');
+        return;
+      }
       const upm = latestProj.metadata?.unitsPerEm || 1000;
-      const smallContours = createSmallKanaContours(sourceGlyph.contours, {
+      const smallContours = createSmallKanaContours(latestSourceGlyph.contours, {
         scale: 0.72,
         placement: 'bottom-left',
         weightDelta: 4,
@@ -755,6 +785,10 @@ export function useGlyphActions({
       }
 
       const latestProj = latestProjectRef.current;
+      if (latestProj.glyphs[targetUnicode]?.locked) {
+        onShowToast(`生成先「${targetChar}」は編集ロックされています`, 'warning');
+        return;
+      }
       const sourceGlyph = sourceChar
         ? latestProj.glyphs[sourceChar.codePointAt(0) || 0]
         : undefined;
@@ -856,16 +890,7 @@ export function useGlyphActions({
       }
       commitHistory();
       const base = currentGlyphRef.current?.contours || [];
-      const uniqueRadicals = radicalContours.map((c) => ({
-        ...c,
-        id: generateId(),
-        nodes: c.nodes.map((n) => ({
-          ...n,
-          id: generateId(),
-          handleIn: n.handleIn ? { ...n.handleIn } : null,
-          handleOut: n.handleOut ? { ...n.handleOut } : null,
-        })),
-      }));
+      const uniqueRadicals = regenerateContourIds(radicalContours);
       const insertedIds = uniqueRadicals.map((c) => c.id);
 
       let nextComponentRefs: GlyphComponentRef[] | undefined;
@@ -938,10 +963,14 @@ export function useGlyphActions({
         onShowToast('選択された対象文字はすべて編集ロックされています', 'warning');
         return;
       }
-      unlockedChars.forEach((char) => {
-        const unicode = char.codePointAt(0);
-        if (unicode) commitHistory(unicode);
-      });
+      const unlockedUnicodes = unlockedChars
+        .map((char) => char.codePointAt(0) || 0)
+        .filter((u) => u > 0);
+      if (commitBatchHistory) {
+        commitBatchHistory(unlockedUnicodes);
+      } else {
+        unlockedUnicodes.forEach((unicode) => commitHistory(unicode));
+      }
       setProject((prev) => {
         const currentUpm = prev.metadata?.unitsPerEm || 1000;
         const defaultLsb = Math.round(50 * (currentUpm / 1000));
@@ -958,20 +987,13 @@ export function useGlyphActions({
             lsb: defaultLsb,
           };
 
-          const clonedRadical = radicalContours.map((c) => ({
-            ...c,
-            id: generateId(),
-            nodes: c.nodes.map((n) => ({
-              ...n,
-              id: generateId(),
-              handleIn: n.handleIn ? { ...n.handleIn } : null,
-              handleOut: n.handleOut ? { ...n.handleOut } : null,
-            })),
-          }));
+          const clonedRadical = regenerateContourIds(radicalContours);
 
           updatedGlyphs[unicode] = {
             ...existingGlyph,
             contours: [...(existingGlyph.contours || []), ...clonedRadical],
+            pixelData: undefined,
+            vectorContoursBackup: undefined,
             modified: true,
             updatedAt: Date.now(),
           };
@@ -987,7 +1009,7 @@ export function useGlyphActions({
         onShowToast(`${unlockedChars.length}文字の字形に部首パーツを一括挿入しました`, 'success');
       }
     },
-    [latestProjectRef, commitHistory, setProject, onShowToast]
+    [latestProjectRef, commitHistory, commitBatchHistory, setProject, onShowToast]
   );
 
   return useMemo(

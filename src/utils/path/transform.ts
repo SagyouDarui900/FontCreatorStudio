@@ -1496,6 +1496,14 @@ export function scaleContoursBetweenUpm(
         handleIn: n.handleIn ? { ...n.handleIn } : null,
         handleOut: n.handleOut ? { ...n.handleOut } : null,
       })),
+      ...(c.spiroMeta
+        ? {
+            spiroMeta: {
+              ...c.spiroMeta,
+              points: c.spiroMeta.points?.map((pt) => ({ ...pt })),
+            },
+          }
+        : {}),
     }));
   }
   const factor = to / from;

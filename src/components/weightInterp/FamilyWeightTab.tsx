@@ -454,7 +454,7 @@ export const FamilyWeightTab: React.FC<FamilyWeightTabProps> = ({
               }}
               className="flex-1 text-center text-[11px] hover:underline cursor-pointer min-h-[44px] sm:min-h-0 flex items-center justify-center"
             >
-              標準 (0px リセット / 線幅変化 ≈ {weightDelta * 2 > 0 ? `+${weightDelta * 2}` : weightDelta * 2}px)
+              標準 (0px リセット / 線幅変化 ≈ {Math.round(weightDelta * 2 * emScale) > 0 ? `+${Math.round(weightDelta * 2 * emScale)}` : Math.round(weightDelta * 2 * emScale)}px)
             </button>
             <button
               type="button"

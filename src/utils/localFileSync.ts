@@ -5,6 +5,7 @@ import { MAX_PROJECT_JSON_FILE_BYTES } from './jsonSafety';
 export interface LocalFileWritableStream {
   write: (data: string | Blob | ArrayBuffer | Uint8Array) => Promise<void>;
   close: () => Promise<void>;
+  abort?: (reason?: unknown) => Promise<void>;
 }
 
 export interface LocalFileSyncHandle {
@@ -156,8 +157,19 @@ export async function writeProjectToLocalFile(
     const jsonStr = JSON.stringify(project);
     const sizeBytes = new Blob([jsonStr]).size;
     const writable = await handle.createWritable();
-    await writable.write(jsonStr);
-    await writable.close();
+    try {
+      await writable.write(jsonStr);
+      await writable.close();
+    } catch (writeErr) {
+      if (typeof writable.abort === 'function') {
+        try {
+          await writable.abort(writeErr);
+        } catch {
+          // Ignore secondary abort failures and surface original write error
+        }
+      }
+      throw writeErr;
+    }
 
     setLastBackupTimestamp(Date.now());
     return {

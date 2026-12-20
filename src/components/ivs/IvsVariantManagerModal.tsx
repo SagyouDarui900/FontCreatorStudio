@@ -70,6 +70,15 @@ function cloneGlyphData(glyph: GlyphData, fallbackName: string, upm: number): Gl
     advanceWidth: glyph.advanceWidth ?? upm,
     lsb: glyph.lsb ?? Math.round(50 * (upm / 1000)),
     contours: JSON.parse(JSON.stringify(glyph.contours || [])),
+    ...(glyph.vertAdvanceHeight !== undefined
+      ? { vertAdvanceHeight: glyph.vertAdvanceHeight }
+      : {}),
+    ...(glyph.vertOriginY !== undefined ? { vertOriginY: glyph.vertOriginY } : {}),
+    ...(glyph.vectorContoursBackup
+      ? {
+          vectorContoursBackup: JSON.parse(JSON.stringify(glyph.vectorContoursBackup)),
+        }
+      : {}),
     ...(glyph.pixelData
       ? {
           pixelData: {
@@ -230,7 +239,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
   useEffect(() => {
     if (!isOpen || !isTopModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing) return;
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
       const activeTag = document.activeElement?.tagName.toLowerCase();
       const isInput =
         activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';

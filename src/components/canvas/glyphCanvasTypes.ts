@@ -56,6 +56,7 @@ export interface GlyphCanvasProps {
   traceSettings: TraceSettings;
   onChangeTraceSettings?: React.Dispatch<React.SetStateAction<TraceSettings>>;
   selectedUnicode: number;
+  activeIvsKey?: string | null;
   gridSettings: GridSettings;
   onChangeGridSettings?: React.Dispatch<React.SetStateAction<GridSettings>>;
   /**

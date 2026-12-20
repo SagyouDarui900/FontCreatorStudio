@@ -189,20 +189,20 @@ describe('Phase 2 customization schema, export/reset, shortcuts, and UI persiste
     localStorage.setItem(STORAGE_KEYS.THEME_MODE.primary, 'nord');
     localStorage.setItem(STORAGE_KEYS.PEN_MODE.primary, 'corner');
     localStorage.setItem(STORAGE_KEYS.ERASER_SIZE.primary, '64');
-    localStorage.setItem(`${CUSTOM_GUIDELINES_STORAGE_PREFIX}proj_1`, '[{"id":"g1"}]');
+    localStorage.setItem(`${CUSTOM_GUIDELINES_STORAGE_PREFIX}proj_1`, '[{"id":"g1","type":"h","position":250}]');
 
     const bundle = buildPreferencesExportBundle(DEFAULT_USER_PREFERENCES);
     expect(PORTABLE_LOCAL_KEY_LIST.length).toBeGreaterThanOrEqual(27);
     expect(bundle.localSettings?.[STORAGE_KEYS.THEME_MODE.primary]).toBe('nord');
     expect(bundle.localSettings?.[STORAGE_KEYS.PEN_MODE.primary]).toBe('corner');
     expect(bundle.localSettings?.[STORAGE_KEYS.ERASER_SIZE.primary]).toBe('64');
-    expect(bundle.localSettings?.[`${CUSTOM_GUIDELINES_STORAGE_PREFIX}proj_1`]).toBe('[{"id":"g1"}]');
+    expect(bundle.localSettings?.[`${CUSTOM_GUIDELINES_STORAGE_PREFIX}proj_1`]).toBe('[{"id":"g1","type":"h","position":250}]');
 
     localStorage.clear();
     const parsed = parsePreferencesImportBundle(JSON.stringify(bundle));
     applyPortableLocalSettings(parsed.localSettings);
     expect(localStorage.getItem(STORAGE_KEYS.THEME_MODE.primary)).toBe('nord');
-    expect(localStorage.getItem(`${CUSTOM_GUIDELINES_STORAGE_PREFIX}proj_1`)).toBe('[{"id":"g1"}]');
+    expect(localStorage.getItem(`${CUSTOM_GUIDELINES_STORAGE_PREFIX}proj_1`)).toBe('[{"id":"g1","type":"h","position":250}]');
 
     clearPortableLocalSettings();
     expect(localStorage.getItem(STORAGE_KEYS.THEME_MODE.primary)).toBeNull();
@@ -651,6 +651,163 @@ describe('Phase 2 customization schema, export/reset, shortcuts, and UI persiste
     expect(document.body.textContent).toContain('環境設定のみ初期値に戻す');
     expect(document.body.textContent).toContain('すべてのローカル設定を初期化');
     expect(document.body.textContent).toContain('プロジェクトの自動保存を有効にする');
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
+
+  it('exports, imports, and clears user pen presets and sticky brush configs, and sanitizes imported custom guidelines', () => {
+    localStorage.setItem(STORAGE_KEYS.USER_PEN_PRESETS.primary, '[{"id":"u1","name":"Custom"}]');
+    localStorage.setItem(STORAGE_KEYS.STICKY_BRUSH_CONFIGS.primary, '{"brush":{"brushWidth":48}}');
+    localStorage.setItem(
+      `${CUSTOM_GUIDELINES_STORAGE_PREFIX}p1`,
+      '[{"id":"g1","type":"h","position":250},{"bad":true}]'
+    );
+
+    const bundle = buildPreferencesExportBundle(DEFAULT_USER_PREFERENCES);
+    expect(bundle.localSettings?.[STORAGE_KEYS.USER_PEN_PRESETS.primary]).toBe(
+      '[{"id":"u1","name":"Custom"}]'
+    );
+    expect(bundle.localSettings?.[STORAGE_KEYS.STICKY_BRUSH_CONFIGS.primary]).toBe(
+      '{"brush":{"brushWidth":48}}'
+    );
+
+    // Malformed custom guideline entry is dropped while valid entries are sanitized
+    bundle.localSettings![`${CUSTOM_GUIDELINES_STORAGE_PREFIX}bad`] = '{not-json';
+    const parsed = parsePreferencesImportBundle(JSON.stringify(bundle));
+    expect(parsed.localSettings[`${CUSTOM_GUIDELINES_STORAGE_PREFIX}bad`]).toBeUndefined();
+    expect(JSON.parse(parsed.localSettings[`${CUSTOM_GUIDELINES_STORAGE_PREFIX}p1`])).toEqual([
+      { id: 'g1', type: 'h', position: 250 },
+    ]);
+
+    localStorage.clear();
+    applyPortableLocalSettings(parsed.localSettings);
+    expect(localStorage.getItem(STORAGE_KEYS.USER_PEN_PRESETS.primary)).toBe(
+      '[{"id":"u1","name":"Custom"}]'
+    );
+    expect(localStorage.getItem(STORAGE_KEYS.STICKY_BRUSH_CONFIGS.primary)).toBe(
+      '{"brush":{"brushWidth":48}}'
+    );
+
+    clearPortableLocalSettings();
+    expect(localStorage.getItem(STORAGE_KEYS.USER_PEN_PRESETS.primary)).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEYS.STICKY_BRUSH_CONFIGS.primary)).toBeNull();
+    expect(localStorage.getItem(`${CUSTOM_GUIDELINES_STORAGE_PREFIX}p1`)).toBeNull();
+  });
+
+  it('detects shortcut conflicts against built-in aliases', () => {
+    const defaultPrefs = sanitizeUserPreferences({ shortcutPreset: 'default' });
+    expect(findShortcutConflict(defaultPrefs, 'backspace', 'tool_brush')?.id).toBe('delete_selected');
+    expect(findShortcutConflict(defaultPrefs, 'ctrl+y', 'tool_brush')?.id).toBe('redo');
+    expect(findShortcutConflict(defaultPrefs, 'alt+o', 'tool_brush')?.id).toBe('toggle_outline');
+    expect(findShortcutConflict(defaultPrefs, '+', 'tool_brush')?.id).toBe('zoom_in');
+    // Remapping the same action to its own alias does not self-conflict
+    expect(findShortcutConflict(defaultPrefs, 'ctrl+y', 'redo')).toBeNull();
+  });
+
+  it('syncs outline mode, guide assist, bottom bar collapse, and auto-resolve overlap on fcs_local_prefs_changed', () => {
+    const onChangeOutlineOnly = vi.fn();
+    let localPrefs!: ReturnType<typeof useCanvasLocalPrefs>;
+
+    function Harness() {
+      localPrefs = useCanvasLocalPrefs({ onChangeOutlineOnly });
+      return null;
+    }
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => {
+      root.render(
+        <UserPreferencesProvider>
+          <Harness />
+        </UserPreferencesProvider>
+      );
+    });
+
+    localStorage.setItem(STORAGE_KEYS.OUTLINE_MODE.primary, 'true');
+    localStorage.setItem(STORAGE_KEYS.GUIDE_ASSIST_OPEN.primary, 'true');
+    localStorage.setItem(STORAGE_KEYS.BOTTOM_BAR_COLLAPSED.primary, 'true');
+    localStorage.setItem(STORAGE_KEYS.AUTO_RESOLVE_BRUSH_OVERLAP.primary, 'false');
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('fcs_local_prefs_changed'));
+    });
+
+    expect(localPrefs.isOutlineMode).toBe(true);
+    expect(onChangeOutlineOnly).toHaveBeenCalledWith(true);
+    expect(localPrefs.showGuideAssist).toBe(true);
+    expect(localPrefs.isBottomBarCollapsed).toBe(true);
+    expect(localPrefs.autoResolveBrushOverlap).toBe(false);
+
+    localStorage.clear();
+    act(() => {
+      window.dispatchEvent(new CustomEvent('fcs_local_prefs_changed', { detail: { resetAll: true } }));
+    });
+    expect(localPrefs.isOutlineMode).toBe(false);
+    expect(onChangeOutlineOnly).toHaveBeenLastCalledWith(false);
+    expect(localPrefs.showGuideAssist).toBe(false);
+    expect(localPrefs.isBottomBarCollapsed).toBe(false);
+    expect(localPrefs.autoResolveBrushOverlap).toBe(true);
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
+
+  it('prevents hiding the last visible primary tool in LayoutPrefsTab', () => {
+    const onShowToast = vi.fn();
+    localStorage.setItem(
+      STORAGE_KEYS.USER_PREFERENCES.primary,
+      JSON.stringify(
+        sanitizeUserPreferences({
+          hiddenTools: ['node', 'pen', 'brush', 'eraser', 'shape', 'ruler', 'hand'],
+        })
+      )
+    );
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => {
+      root.render(
+        <UserPreferencesProvider>
+          <ModalProvider>
+            <PreferencesModal
+              isOpen={true}
+              onClose={vi.fn()}
+              theme="light"
+              onChangeTheme={vi.fn()}
+              onShowToast={onShowToast}
+              toolbarPosition="top"
+              onChangeToolbarPosition={vi.fn()}
+            />
+          </ModalProvider>
+        </UserPreferencesProvider>
+      );
+    });
+
+    // The remaining visible primary tool checkbox is '選択'
+    const checkboxes = Array.from(document.body.querySelectorAll('input[type="checkbox"]')) as HTMLInputElement[];
+    const selectCheckbox = checkboxes.find((cb) => cb.closest('label')?.textContent?.includes('選択'));
+    expect(selectCheckbox).toBeDefined();
+    expect(selectCheckbox!.checked).toBe(true);
+
+    act(() => {
+      selectCheckbox!.click();
+    });
+
+    expect(onShowToast).toHaveBeenCalledWith(
+      '少なくとも1つの主要ツールを表示したままにする必要があります',
+      'warning'
+    );
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEYS.USER_PREFERENCES.primary) ?? '{}') as {
+      hiddenTools?: string[];
+    };
+    expect(stored.hiddenTools).not.toContain('select');
 
     act(() => {
       root.unmount();

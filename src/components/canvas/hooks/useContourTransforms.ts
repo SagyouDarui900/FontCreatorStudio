@@ -589,6 +589,8 @@ export function useContourTransforms({
         `選択パスを太さ ${penStrokeWidth}px の線輪郭に変換しました`,
         `${expanded.length} 個の輪郭 (端点: ${penCapStyle === 'round' ? '丸' : penCapStyle === 'butt' ? '平' : '角'})`
       );
+    } else {
+      showCanvasToast('線輪郭に変換できませんでした', '対象のパス形状や太さを確認してください');
     }
   }, [
     blockIfLocked,

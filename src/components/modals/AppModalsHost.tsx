@@ -910,6 +910,9 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             theme={theme}
             onShowToast={showToast}
             commitProjectHistory={commitProjectHistory}
+            commitHistory={commitHistory}
+            commitBatchHistory={commitBatchHistory}
+            commitAtomicBatch={commitAtomicBatch}
             exportScaleFactor={exportScaleFactor}
             onOpenKerning={() => openModal('kerning')}
             metricsStaleNotice={metricsStaleNotice}
@@ -930,6 +933,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             commitHistory={commitHistory}
             commitBatchHistory={commitBatchHistory}
             commitAtomicBatch={commitAtomicBatch}
+            commitProjectHistory={commitProjectHistory}
             persistedState={gridFittingPersisted}
             onPersistedStateChange={setGridFittingPersisted}
             onMetricsChanged={handleMetricsChanged}
@@ -946,6 +950,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             isLight={isLight}
             theme={theme}
             selectedUnicode={selectedUnicode}
+            activeIvsKey={activeIvsKey}
             onSelectGlyph={(u) => onSelectGlyph(u)}
             onShowToast={showToast}
             commitHistory={commitHistory}

@@ -5,6 +5,7 @@ import { FontProject } from '../../types';
 import { ThemeMode, getThemeClasses } from '../../utils/theme';
 import { useDialogFocusTrap } from '../modals/ModalStackFrame';
 import { useExternalModalPresence } from '../../contexts/ModalContext';
+import { hasNonEmptyProjectData } from '../../utils/storageManager';
 
 interface NewProjectModalProps {
   isOpen: boolean;
@@ -39,9 +40,11 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
   const resolvedTheme: ThemeMode = theme ?? (isLight ? 'light' : 'dark');
   const themeClasses = getThemeClasses(resolvedTheme);
 
+  const hasExistingData = hasNonEmptyProjectData(project) || glyphCount > 0;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (glyphCount > 0) {
+    if (hasExistingData) {
       onSaveAndReset();
     } else {
       onResetWithoutSave();
@@ -121,8 +124,8 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
           <div className={`space-y-2 pt-2 border-t ${themeClasses.border}`}>
             {/* Primary: Backup JSON & Reset */}
             <button
-              type={glyphCount > 0 ? 'submit' : 'button'}
-              onClick={glyphCount > 0 ? undefined : onSaveAndReset}
+              type={hasExistingData ? 'submit' : 'button'}
+              onClick={hasExistingData ? undefined : onSaveAndReset}
               className={`w-full min-h-[44px] sm:min-h-0 py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center space-x-2 transition-colors active:scale-98 cursor-pointer ${themeClasses.accentBtn}`}
             >
               <Save className="w-4 h-4 shrink-0" />
@@ -139,8 +142,8 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
               </button>
 
               <button
-                type={glyphCount > 0 ? 'button' : 'submit'}
-                onClick={glyphCount > 0 ? onResetWithoutSave : undefined}
+                type={hasExistingData ? 'button' : 'submit'}
+                onClick={hasExistingData ? onResetWithoutSave : undefined}
                 className="flex-1 min-h-[44px] sm:min-h-0 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition-colors active:scale-98 flex items-center justify-center space-x-1 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5 shrink-0" />

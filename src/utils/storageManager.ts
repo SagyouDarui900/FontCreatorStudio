@@ -765,12 +765,31 @@ export function clearAllSnapshots(): { success: boolean; freedBytes: number; del
     let freedBytes = 0;
     let deletedCount = 0;
 
+    const removedKeys = new Set<string>();
     for (const snap of snapshots) {
       const dataKey = `${SNAPSHOT_DATA_PREFIX}${snap.id}`;
       const raw = localStorage.getItem(dataKey);
-      if (raw) {
+      if (raw !== null) {
         freedBytes += getStringSizeBytes(dataKey) + getStringSizeBytes(raw);
         localStorage.removeItem(dataKey);
+        removedKeys.add(dataKey);
+        deletedCount++;
+      }
+    }
+
+    // Also clean up any orphaned snapshot data blobs missing from the index
+    const orphanKeys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(SNAPSHOT_DATA_PREFIX) && !removedKeys.has(key)) {
+        orphanKeys.push(key);
+      }
+    }
+    for (const orphanKey of orphanKeys) {
+      const raw = localStorage.getItem(orphanKey);
+      if (raw !== null) {
+        freedBytes += getStringSizeBytes(orphanKey) + getStringSizeBytes(raw);
+        localStorage.removeItem(orphanKey);
         deletedCount++;
       }
     }
@@ -905,7 +924,7 @@ export function exportProjectJsonFile(
   extraSuffix?: string
 ): { success: boolean; filename: string; sizeBytes: number } {
   try {
-    const jsonStr = JSON.stringify(project, null, 2);
+    const jsonStr = JSON.stringify(project);
     const blob = new Blob([jsonStr], { type: 'application/json' });
     const sizeBytes = blob.size;
     const url = URL.createObjectURL(blob);
@@ -1058,7 +1077,16 @@ export function hasNonEmptyProjectData(project: FontProject | null | undefined):
   if (!project) return false;
   if (Object.keys(project.glyphs || {}).length > 0) return true;
   if (Object.keys(project.ivsVariants || {}).length > 0) return true;
+  if (Object.keys(project.internalGlyphs || {}).length > 0) return true;
   if (Object.keys(project.kerning || {}).length > 0) return true;
+  const ot = project.openTypeFeatures;
+  if (ot) {
+    if ((ot.verticalWriting?.substitutions?.length ?? 0) > 0) return true;
+    if ((ot.ligatures?.length ?? 0) > 0) return true;
+    if ((ot.customKerningPairs?.length ?? 0) > 0) return true;
+    if ((ot.palt?.paltList?.length ?? 0) > 0) return true;
+    if ((ot.palt?.vpalList?.length ?? 0) > 0) return true;
+  }
   return false;
 }
 

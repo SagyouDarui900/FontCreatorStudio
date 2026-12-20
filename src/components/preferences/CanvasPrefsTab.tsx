@@ -443,17 +443,34 @@ export const CanvasPrefsTab: React.FC<CanvasPrefsTabProps> = ({
           ] as const
         ).map((item) => {
           const val = preferences[item.key];
+          const colorInputValue = (() => {
+            const trimmed = val.trim();
+            if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed;
+            const shortHex = /^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/.exec(trimmed);
+            if (shortHex) {
+              return `#${shortHex[1]}${shortHex[1]}${shortHex[2]}${shortHex[2]}${shortHex[3]}${shortHex[3]}`;
+            }
+            return item.fallback;
+          })();
+          const isNonHexOverride = Boolean(val.trim()) && !/^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(val.trim());
           return (
             <div
               key={item.key}
               className={`flex items-center justify-between gap-2 p-2 rounded-lg border ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
             >
-              <span className="font-bold truncate">{item.label}</span>
+              <div className="min-w-0">
+                <span className="font-bold truncate block">{item.label}</span>
+                {isNonHexOverride && (
+                  <span className={`text-[10px] font-mono truncate block ${themeClasses.textMuted}`}>
+                    {val}
+                  </span>
+                )}
+              </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <input
                   type="color"
                   aria-label={item.label}
-                  value={val || item.fallback}
+                  value={colorInputValue}
                   onChange={(e) => updatePreferences({ [item.key]: e.target.value })}
                   className="w-8 h-7 rounded border cursor-pointer"
                 />

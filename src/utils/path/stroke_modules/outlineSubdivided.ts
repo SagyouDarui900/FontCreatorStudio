@@ -366,7 +366,7 @@ export function strokePointsToOutline(
 
   if (rawPts.length < 2) {
     const p = rawPts[0] || { x: 500, y: 500, pressure: 0.5 };
-    return strokePointsToOutline([p], strokeWidth, style, roundCap, pressureSensitivity, pressureCurve, smoothingIntensity);
+    return strokePointsToOutline([p], strokeWidth, style, roundCap, pressureSensitivity, pressureCurve, smoothingIntensity, options);
   }
 
   const numRaw = rawPts.length;
@@ -682,7 +682,7 @@ export function strokePointsToOutline(
 
   const n = resampled.length;
   if (n < 2) {
-    return strokePointsToOutline([resampled[0]], strokeWidth, style, roundCap, pressureSensitivity, pressureCurve);
+    return strokePointsToOutline([resampled[0]], strokeWidth, style, roundCap, pressureSensitivity, pressureCurve, smoothingIntensity, options);
   }
 
   // jitterPosition: deterministic centreline offset. When

@@ -294,6 +294,40 @@ export function useQualityActions({
     setBatchProgress,
   ]);
 
+  const applyChangedGlyphPatch = useCallback(
+    (beforeProject: FontProject, afterProject: FontProject) => {
+      const beforeGlyphs = beforeProject.glyphs || {};
+      const afterGlyphs = afterProject.glyphs || {};
+      const glyphPatch: FontProject['glyphs'] = {};
+      let hasGlyphChange = false;
+      for (const [key, glyph] of Object.entries(afterGlyphs)) {
+        const u = Number(key);
+        if (Number.isFinite(u) && glyph !== beforeGlyphs[u]) {
+          glyphPatch[u] = glyph;
+          hasGlyphChange = true;
+        }
+      }
+      const beforeIvs = beforeProject.ivsVariants || {};
+      const afterIvs = afterProject.ivsVariants || {};
+      const ivsPatch: NonNullable<FontProject['ivsVariants']> = {};
+      let hasIvsChange = false;
+      for (const [key, variant] of Object.entries(afterIvs)) {
+        if (variant !== beforeIvs[key]) {
+          ivsPatch[key] = variant;
+          hasIvsChange = true;
+        }
+      }
+      if (!hasGlyphChange && !hasIvsChange) return;
+      setProject((prev) => ({
+        ...prev,
+        ...(hasGlyphChange ? { glyphs: { ...prev.glyphs, ...glyphPatch } } : {}),
+        ...(hasIvsChange ? { ivsVariants: { ...(prev.ivsVariants || {}), ...ivsPatch } } : {}),
+        updatedAt: Date.now(),
+      }));
+    },
+    [setProject]
+  );
+
   const commitBatchGlyphChanges = useCallback(
     (beforeProject: FontProject, afterProject: FontProject, label: string) => {
       const beforeGlyphs = beforeProject.glyphs || {};
@@ -460,12 +494,12 @@ export function useQualityActions({
   // Single Fix
   const handleFixIssue = useCallback(
     async (issue: QualityIssue) => {
-      const currentProject = projectRef.current;
+      const initialProject = projectRef.current;
       // Intersection fixes run a boolean union that may fall back to
       // rasterization (irreversible: coordinates rounded, nodes
       // regenerated). Show what will change and confirm first.
       if (issue.autoFixType === 'merge_intersection') {
-        const summary = collectIntersectionFixTargets(currentProject, [issue]);
+        const summary = collectIntersectionFixTargets(initialProject, [issue]);
         if (summary.targets.length > 0) {
           const ok = await requestConfirm(buildIntersectionFixMessage(summary, 'single'), {
             confirmLabel: '修正する',
@@ -476,6 +510,7 @@ export function useQualityActions({
           }
         }
       }
+      const currentProject = projectRef.current;
       const res = fixQualityIssue(currentProject, issue);
       if (res.success) {
         if (res.updatedProject !== currentProject) {
@@ -488,7 +523,7 @@ export function useQualityActions({
           } else if (commitHistory) {
             commitHistory(issue.unicode);
           }
-          setProject(res.updatedProject);
+          applyChangedGlyphPatch(currentProject, res.updatedProject);
           onMetricsChanged?.('palt');
           runScan(res.updatedProject);
         }
@@ -497,7 +532,7 @@ export function useQualityActions({
         notify(res.message, res.lockedSkipped || res.pixelSkipped ? 'warning' : 'error');
       }
     },
-    [commitAtomicBatch, commitBatchHistory, commitHistory, setProject, onMetricsChanged, notify, runScan]
+    [applyChangedGlyphPatch, commitAtomicBatch, commitBatchHistory, commitHistory, onMetricsChanged, notify, runScan]
   );
 
   // Batch Fix by Type
@@ -506,12 +541,12 @@ export function useQualityActions({
       if (isBatchFixing) return;
       const activeReport = reportRef.current;
       if (!activeReport) return;
-      const currentProject = projectRef.current;
+      const initialProject = projectRef.current;
       // A batch fix includes intersection fixes when it covers all
       // types or the path_intersection category. Confirm the
       // intersection part before applying anything.
       if (!type || type === 'path_intersection') {
-        const summary = collectIntersectionFixTargets(currentProject, activeReport.issues);
+        const summary = collectIntersectionFixTargets(initialProject, activeReport.issues);
         if (summary.targets.length > 0) {
           const ok = await requestConfirm(buildIntersectionFixMessage(summary, 'batch'), {
             confirmLabel: '一括修正する',
@@ -522,6 +557,7 @@ export function useQualityActions({
           }
         }
       }
+      const currentProject = projectRef.current;
 
       const applyBatchFixResult = (res: ReturnType<typeof batchFixQualityIssues>) => {
         const skipNote = buildSkipNote(res.lockedSkippedCount, res.pixelSkippedCount);
@@ -531,7 +567,7 @@ export function useQualityActions({
             res.updatedProject,
             `quality-batch-fix-${type || 'all'}`
           );
-          setProject(res.updatedProject);
+          applyChangedGlyphPatch(currentProject, res.updatedProject);
           onMetricsChanged?.('palt');
           notify(`${res.fixedCount} 件の問題を一括修正しました${skipNote}`, 'success');
           runScan(res.updatedProject);
@@ -599,11 +635,11 @@ export function useQualityActions({
       applyBatchFixResult(res);
     },
     [
+      applyChangedGlyphPatch,
       isBatchFixing,
       setIsBatchFixing,
       setBatchProgress,
       commitBatchGlyphChanges,
-      setProject,
       onMetricsChanged,
       notify,
       runScan,
@@ -661,7 +697,7 @@ export function useQualityActions({
 
         if (res.totalReducedNodes > 0) {
           commitBatchGlyphChanges(currentProject, res.updatedProject, 'quality-node-optimize');
-          setProject(res.updatedProject);
+          applyChangedGlyphPatch(currentProject, res.updatedProject);
           onMetricsChanged?.('palt');
           notify(
             `${res.optimizedGlyphsCount} 文字の直線冗長ノード ${res.totalReducedNodes} 個を間引き、パスを滑らかに最適化しました（削減率: ${res.reductionPercentage}%）${skipNote}`,
@@ -751,8 +787,8 @@ export function useQualityActions({
     optScope,
     optLevel,
     setLastOptimizationResult,
+    applyChangedGlyphPatch,
     commitBatchGlyphChanges,
-    setProject,
     onMetricsChanged,
     notify,
     runScan,
@@ -844,7 +880,7 @@ export function useQualityActions({
 
         if (res.equalizedGlyphsCount > 0) {
           commitBatchGlyphChanges(currentProject, res.updatedProject, 'quality-stroke-equalize');
-          setProject(res.updatedProject);
+          applyChangedGlyphPatch(currentProject, res.updatedProject);
           onMetricsChanged?.('palt');
           notify(
             `${res.equalizedGlyphsCount} 文字のストローク線幅を均一化しました (細線補強: ${res.totalThinFixed}箇所, 太線調整: ${res.totalThickFixed}箇所)${skipNote}`,
@@ -932,8 +968,8 @@ export function useQualityActions({
     eqMode,
     eqStrength,
     setLastEqualizationResult,
+    applyChangedGlyphPatch,
     commitBatchGlyphChanges,
-    setProject,
     onMetricsChanged,
     notify,
     runScan,
@@ -1025,7 +1061,7 @@ export function useQualityActions({
 
         if (res.optimizedGlyphsCount > 0) {
           commitBatchGlyphChanges(currentProject, res.updatedProject, 'quality-extrema-optimize');
-          setProject(res.updatedProject);
+          applyChangedGlyphPatch(currentProject, res.updatedProject);
           onMetricsChanged?.('palt');
           notify(
             `${res.optimizedGlyphsCount} 文字のベジェ曲線極点に合計 ${res.totalNodesAdded} 個のノードを追加・最適化しました${skipNote}`,
@@ -1117,8 +1153,8 @@ export function useQualityActions({
     extSensitivity,
     extAlignAxis,
     setLastExtremaResult,
+    applyChangedGlyphPatch,
     commitBatchGlyphChanges,
-    setProject,
     onMetricsChanged,
     notify,
     runScan,

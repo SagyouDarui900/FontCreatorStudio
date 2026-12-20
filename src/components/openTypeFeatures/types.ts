@@ -12,6 +12,16 @@ export interface OpenTypeFeaturesModalProps {
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   /** Commit project-level config history before feature changes. */
   commitProjectHistory?: () => void;
+  /** Commit glyph-level history before updating anchors on a single glyph. */
+  commitHistory?: (targetUnicode?: number) => void;
+  /** Commit batched glyph history before auto-suggesting anchors across glyphs. */
+  commitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
+  /** Atomic batched history commit across multiple glyphs with shared batchId. */
+  commitAtomicBatch?: (
+    targetUnicodes: number[],
+    targetIvsKeys?: string[],
+    options?: { includeProject?: boolean; label?: string }
+  ) => void;
   /**
    * The export scale factor the ExportModal writes with (1.0 for raw,
    * 1.35 for standard_jp, the custom value otherwise). The palt/vpal

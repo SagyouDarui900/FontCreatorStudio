@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CustomInputProfileConfig,
   InputDeviceProfile,
@@ -23,6 +23,89 @@ const SHORTCUT_CATEGORIES: { id: 'all' | 'tools' | 'edit' | 'drawing' | 'view' |
   { id: 'view', label: '表示・ズーム' },
   { id: 'nav', label: '移動・ヘルプ' },
 ];
+
+interface NudgeStepInputProps {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onCommit: (val: number) => void;
+  className: string;
+  labelClassName: string;
+}
+
+const NudgeStepInput: React.FC<NudgeStepInputProps> = ({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onCommit,
+  className,
+  labelClassName,
+}) => {
+  const [draft, setDraft] = useState<string>(String(value));
+  const [isFocused, setIsFocused] = useState(false);
+
+  useEffect(() => {
+    if (!isFocused) {
+      setDraft(String(value));
+    }
+  }, [value, isFocused]);
+
+  const commitDraft = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setDraft(String(value));
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      setDraft(String(value));
+      return;
+    }
+    const clamped = Math.max(min, Math.min(max, parsed));
+    setDraft(String(clamped));
+    if (clamped !== value) {
+      onCommit(clamped);
+    }
+  };
+
+  return (
+    <div>
+      <label className={labelClassName}>{label}</label>
+      <input
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={draft}
+        onFocus={() => setIsFocused(true)}
+        onChange={(e) => {
+          const next = e.target.value;
+          setDraft(next);
+          if (next.trim() === '') return;
+          const parsed = Number(next);
+          if (Number.isFinite(parsed) && parsed >= min && parsed <= max) {
+            onCommit(parsed);
+          }
+        }}
+        onBlur={() => {
+          setIsFocused(false);
+          commitDraft(draft);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            commitDraft(draft);
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+        className={className}
+      />
+    </div>
+  );
+};
 
 export interface InputPrefsTabProps {
   preferences: UserPreferences;
@@ -327,42 +410,36 @@ export const InputPrefsTab: React.FC<InputPrefsTabProps> = ({
       </div>
 
       <div className="grid grid-cols-3 gap-2 pt-1">
-        <div>
-          <label className={`block font-bold mb-1 ${themeClasses.textMuted}`}>矢印キー移動 (unit)</label>
-          <input
-            type="number"
-            min={0.1}
-            max={100}
-            step={0.5}
-            value={preferences.nudgeStep}
-            onChange={(e) => updatePreferences({ nudgeStep: Number(e.target.value) })}
-            className={`w-full px-2 py-1.5 rounded-lg border font-mono tabular-nums text-xs ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
-          />
-        </div>
-        <div>
-          <label className={`block font-bold mb-1 ${themeClasses.textMuted}`}>Shift + 矢印 (unit)</label>
-          <input
-            type="number"
-            min={1}
-            max={200}
-            step={1}
-            value={preferences.nudgeShiftStep}
-            onChange={(e) => updatePreferences({ nudgeShiftStep: Number(e.target.value) })}
-            className={`w-full px-2 py-1.5 rounded-lg border font-mono tabular-nums text-xs ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
-          />
-        </div>
-        <div>
-          <label className={`block font-bold mb-1 ${themeClasses.textMuted}`}>Alt + 矢印 (unit)</label>
-          <input
-            type="number"
-            min={0.05}
-            max={10}
-            step={0.05}
-            value={preferences.nudgeAltStep}
-            onChange={(e) => updatePreferences({ nudgeAltStep: Number(e.target.value) })}
-            className={`w-full px-2 py-1.5 rounded-lg border font-mono tabular-nums text-xs ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
-          />
-        </div>
+        <NudgeStepInput
+          label="矢印キー移動 (unit)"
+          value={preferences.nudgeStep}
+          min={0.1}
+          max={100}
+          step={0.5}
+          onCommit={(val) => updatePreferences({ nudgeStep: val })}
+          labelClassName={`block font-bold mb-1 ${themeClasses.textMuted}`}
+          className={`w-full px-2 py-1.5 rounded-lg border font-mono tabular-nums text-xs ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+        />
+        <NudgeStepInput
+          label="Shift + 矢印 (unit)"
+          value={preferences.nudgeShiftStep}
+          min={1}
+          max={200}
+          step={1}
+          onCommit={(val) => updatePreferences({ nudgeShiftStep: val })}
+          labelClassName={`block font-bold mb-1 ${themeClasses.textMuted}`}
+          className={`w-full px-2 py-1.5 rounded-lg border font-mono tabular-nums text-xs ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+        />
+        <NudgeStepInput
+          label="Alt + 矢印 (unit)"
+          value={preferences.nudgeAltStep}
+          min={0.05}
+          max={10}
+          step={0.05}
+          onCommit={(val) => updatePreferences({ nudgeAltStep: val })}
+          labelClassName={`block font-bold mb-1 ${themeClasses.textMuted}`}
+          className={`w-full px-2 py-1.5 rounded-lg border font-mono tabular-nums text-xs ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+        />
       </div>
     </div>
 

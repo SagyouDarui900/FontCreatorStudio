@@ -751,6 +751,22 @@ async function readV2Project(
       glyphsReq.onsuccess = () => {
         glyphRecords = (glyphsReq.result || []) as IndexedDBGlyphRecord[];
         const assembled = reassembleProjectFromV2(metaResult!, glyphRecords);
+        const expectedGlyphs = metaResult!.glyphUnicodes?.length ?? 0;
+        const expectedIvs = metaResult!.ivsKeys?.length ?? 0;
+        const expectedInternal = metaResult!.internalIds?.length ?? 0;
+        const actualGlyphs = Object.keys(assembled.glyphs || {}).length;
+        const actualIvs = Object.keys(assembled.ivsVariants || {}).length;
+        const actualInternal = Object.keys(assembled.internalGlyphs || {}).length;
+        const expectsAny = expectedGlyphs > 0 || expectedIvs > 0 || expectedInternal > 0;
+        const assembledAny = actualGlyphs > 0 || actualIvs > 0 || actualInternal > 0;
+        if (expectsAny && !assembledAny) {
+          fail(
+            new Error(
+              `IndexedDB v2 partial corruption: metadata expected ${expectedGlyphs} glyphs / ${expectedIvs} IVS / ${expectedInternal} internal glyphs, but none were found in ${STORE_GLYPHS}.`
+            )
+          );
+          return;
+        }
         const recordUpdatedAt =
           typeof metaResult!.updatedAt === 'number' && Number.isFinite(metaResult!.updatedAt) && metaResult!.updatedAt > 0
             ? metaResult!.updatedAt

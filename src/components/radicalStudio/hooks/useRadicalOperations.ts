@@ -113,6 +113,8 @@ export function useRadicalOperations({
   onClose,
   project,
 }: UseRadicalOperationsProps) {
+  const activePartIdRef = useRef<string | null>(activePart?.id ?? null);
+  activePartIdRef.current = activePart?.id ?? null;
   // Baseline from the project ascender; placement and extraction never
   // extend contours below it.
   const baselineY = resolveBaselineY(project.metadata?.ascender, project.metadata?.unitsPerEm);
@@ -164,6 +166,7 @@ export function useRadicalOperations({
       if (contour.id !== selectedContourId) return contour;
       return {
         ...contour,
+        spiroMeta: undefined,
         nodes: contour.nodes.map((node) => {
           if (node.id !== selectedNodeId) return node;
           if (node.type === 'smooth' || node.type === 'symmetric') {
@@ -886,11 +889,15 @@ export function useRadicalOperations({
       notify('SVGファイルサイズが大きすぎます（15MB以下を選択してください）', 'error');
       return;
     }
+    const targetPartId = activePart.id;
     const reader = new FileReader();
     reader.onerror = () => {
       notify('SVGファイルの読み込みに失敗しました', 'error');
     };
     reader.onload = (event) => {
+      if (activePartIdRef.current !== targetPartId) {
+        return;
+      }
       try {
         const text = event.target?.result as string;
         const res = parseSvgStringToContours(text, true, { unitsPerEm: 1000 });

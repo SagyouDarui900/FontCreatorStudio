@@ -134,7 +134,15 @@ export function fixQualityIssue(
           deltaY = Math.max(0, bottomLimit - bbox.maxY);
         }
       } else if (issue.details?.deviationType === 'overflow_bottom') {
-        deltaY = overflowBottomTarget - bbox.maxY; // 下端が床を突き抜けているため上へ移動
+        const isNonDescenderLatin =
+          issue.unicode >= 0x0020 &&
+          issue.unicode <= 0x007e &&
+          /[a-zA-Z0-9]/.test(issue.char) &&
+          !new Set(['g', 'j', 'p', 'q', 'y', 'ç']).has(issue.char);
+        const safeTargetY = isNonDescenderLatin
+          ? Math.min(overflowBottomTarget, targetBaselineY)
+          : overflowBottomTarget;
+        deltaY = safeTargetY - bbox.maxY; // 下端が床を突き抜けているため上へ移動
         if (bbox.minY + deltaY < topLimit) {
           deltaY = topLimit - bbox.minY;
         }
@@ -197,9 +205,15 @@ export function fixQualityIssue(
     }
 
     case 'optimize_extrema': {
+      const upm =
+        typeof project.metadata?.unitsPerEm === 'number' &&
+        Number.isFinite(project.metadata.unitsPerEm) &&
+        project.metadata.unitsPerEm > 0
+          ? project.metadata.unitsPerEm
+          : 1000;
       const extResult = optimizeContoursExtrema(newContours, {
         alignHandlesToAxis: true,
-        minDistanceThreshold: 5,
+        minDistanceThreshold: Math.max(2, Math.round(5 * (upm / 1000))),
       });
       newContours = extResult.contours;
       successMessage = `文字「${issue.char}」のベジェ曲線極点にノードを ${extResult.addedNodesCount} 箇所追加し、軸整列を完了しました`;

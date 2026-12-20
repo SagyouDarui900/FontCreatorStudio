@@ -355,8 +355,9 @@ export function applyGridFittingToGlyph(
     );
   }
 
+  const { pixelData: _pixelData, vectorContoursBackup: _vectorContoursBackup, ...glyphRest } = glyph;
   return {
-    ...glyph,
+    ...glyphRest,
     contours: newContours,
     advanceWidth: nextAdvanceWidth,
     lsb: computeLsbFromContours(newContours, glyph.lsb ?? 0),

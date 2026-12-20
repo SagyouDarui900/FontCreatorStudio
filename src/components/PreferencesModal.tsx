@@ -117,6 +117,9 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   } = useUserPreferences();
 
   const [activeTab, setActiveTab] = useState<PreferencesTabId>(initialTab);
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
   const [capturingActionId, setCapturingActionId] = useState<ShortcutActionId | null>(null);
   const [shortcutConflictMsg, setShortcutConflictMsg] = useState<string | null>(null);
   const [shortcutCategory, setShortcutCategory] = useState<'all' | 'tools' | 'edit' | 'drawing' | 'view' | 'nav'>('all');
@@ -218,6 +221,31 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
     window.addEventListener('fcs_local_prefs_changed', syncWidths);
     return () => window.removeEventListener('fcs_local_prefs_changed', syncWidths);
   }, []);
+
+  const handleClose = useCallback(() => {
+    if (
+      preferences.useCustomAccentColor &&
+      accentColorDraftRef.current &&
+      accentColorDraftRef.current !== preferences.customAccentColor
+    ) {
+      commitAccentColorRef.current(accentColorDraftRef.current);
+    }
+    setCapturingActionId(null);
+    setShortcutConflictMsg(null);
+    onClose();
+  }, [preferences.useCustomAccentColor, preferences.customAccentColor, onClose]);
+
+  const handleDeleteCustomCharSet = useCallback(
+    (id: string) => {
+      if (editingSetId === id) {
+        setEditingSetId(null);
+        setEditSetName('');
+        setEditSetChars('');
+      }
+      deleteCustomCharSet(id);
+    },
+    [editingSetId, deleteCustomCharSet]
+  );
 
   if (!isOpen) return null;
 
@@ -470,7 +498,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
       theme={theme}
       themeClasses={themeClasses}
       maxWidth="4xl"
-      onClose={onClose}
+      onClose={handleClose}
       ariaLabel="環境設定・カスタマイズ"
       headerExtra={
         <div className="flex items-center gap-1 border-t border-black/5 dark:border-white/5 pt-2 mt-1 overflow-x-auto no-scrollbar">
@@ -503,7 +531,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
       footer={
         <ModalFooter
           primaryLabel="閉じる"
-          onPrimary={onClose}
+          onPrimary={handleClose}
           theme={theme}
           themeClasses={themeClasses}
           leftInfo={
@@ -613,7 +641,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             editSetChars={editSetChars}
             setEditSetChars={setEditSetChars}
             onSaveEditCharSet={handleSaveEditCharSet}
-            onDeleteCustomCharSet={deleteCustomCharSet}
+            onDeleteCustomCharSet={handleDeleteCustomCharSet}
             onDeleteBatchPreset={deleteBatchPreset}
           />
         )}

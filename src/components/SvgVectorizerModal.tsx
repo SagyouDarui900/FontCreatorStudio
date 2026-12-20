@@ -177,11 +177,11 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
   }, [rawImageSrc, threshold, smoothing, contrast, brightness, invert, minArea, resolvedUnitsPerEm, onShowToast]);
 
   useEffect(() => {
-    if (rawImageSrc) {
+    if (isOpen && rawImageSrc) {
       const timer = setTimeout(runVectorize, 100);
       return () => clearTimeout(timer);
     }
-  }, [rawImageSrc, runVectorize]);
+  }, [isOpen, rawImageSrc, runVectorize]);
 
   // Parse SVG text with the current fit settings. Called from the debounced
   // effect below, so toggling the fit checkbox or fit mode always re-parses
@@ -599,7 +599,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                         onApplyContours(vectorContours, false);
                         onClose();
                       }}
-                      disabled={vectorContours.length === 0}
+                      disabled={isProcessing || vectorContours.length === 0}
                       className={`w-full py-2.5 px-3 min-h-[44px] sm:min-h-0 rounded-xl font-bold flex items-center justify-center space-x-1.5 transition-colors border border-transparent cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${themeClasses.accentBtn}`}
                     >
                       <Check className="w-4 h-4 shrink-0" />
@@ -613,7 +613,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                           onApplyContours(vectorContours, true);
                           onClose();
                         }}
-                        disabled={vectorContours.length === 0}
+                        disabled={isProcessing || vectorContours.length === 0}
                         className={`py-2 px-2.5 min-h-[40px] sm:min-h-0 rounded-xl border flex items-center justify-center space-x-1 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.accentBorder} ${themeClasses.accentText} ${themeClasses.activeToolHover}`}
                       >
                         <Plus className="w-3.5 h-3.5 shrink-0" />
@@ -623,7 +623,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                       <button
                         type="button"
                         onClick={handleDownloadSvg}
-                        disabled={!generatedSvgString}
+                        disabled={isProcessing || !generatedSvgString}
                         className={`py-2 px-2.5 min-h-[40px] sm:min-h-0 rounded-xl border flex items-center justify-center space-x-1 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
                       >
                         <Download className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />

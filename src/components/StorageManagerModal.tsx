@@ -152,7 +152,19 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  } else {
  onClose();
  }
- } else if (!isInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
+ } else if (
+ !isInput &&
+ !e.ctrlKey &&
+ !e.metaKey &&
+ !e.altKey &&
+ !confirmRestoreId &&
+ !confirmRestoreAutosave &&
+ !confirmDeleteId &&
+ !confirmDeleteBreakdownItem &&
+ !confirmCleanCache &&
+ !confirmClearAll &&
+ !isCreatingSnapshot
+ ) {
  if (e.key === 'f' || e.key === 'F') {
  e.preventDefault();
  setIsFullscreen((prev) => !prev);

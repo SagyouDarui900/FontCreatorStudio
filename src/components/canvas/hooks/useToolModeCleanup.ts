@@ -9,13 +9,14 @@ export type { TouchLoupeState };
 export interface UseToolModeCleanupOptions {
   toolMode: ToolMode;
   selectedUnicode: number;
+  activeIvsKey?: string | null;
   gridSettingsShowRulers?: boolean;
   setShowMobilePartSheet: (open: boolean) => void;
   setMarqueeSelection: (val: { start: Point; current: Point } | null) => void;
   resetShapeCreation: () => void;
   resetEraserVisuals: () => void;
   setRulerMeasurement: (val: any) => void;
-  cancelTransformSession: () => void;
+  cancelTransformSession: (options?: { skipRestore?: boolean }) => void;
   setActiveSnapGuides: React.Dispatch<React.SetStateAction<SnapGuideLine[]>>;
   setTouchLoupeState: React.Dispatch<React.SetStateAction<TouchLoupeState>>;
   resetBrushDrawing: () => void;
@@ -58,7 +59,7 @@ export interface UseToolModeCleanupOptions {
 }
 
 export function useToolModeCleanup(options: UseToolModeCleanupOptions) {
-  const { toolMode, selectedUnicode, gridSettingsShowRulers } = options;
+  const { toolMode, selectedUnicode, activeIvsKey = null, gridSettingsShowRulers } = options;
   const optionsRef = useRef(options);
   optionsRef.current = options;
 
@@ -139,7 +140,7 @@ export function useToolModeCleanup(options: UseToolModeCleanupOptions) {
     opts.setShapeStartPoint(null);
     opts.setShapeCurrentPoint(null);
     opts.setMarqueeSelection(null);
-    opts.setTransformSession(null);
+    opts.cancelTransformSession({ skipRestore: true });
     opts.setSelectedContourIds((prev) => (prev.length === 0 ? prev : []));
     opts.setSelectedNodeId(null);
     opts.setSelectedHandleType(null);
@@ -173,7 +174,7 @@ export function useToolModeCleanup(options: UseToolModeCleanupOptions) {
     }
     opts.pendingTransformContoursRef.current = null;
     opts.activeBrushSvgDRef.current = '';
-  }, [selectedUnicode]);
+  }, [selectedUnicode, activeIvsKey]);
 
   // 3. Pointer capture loss handler
   const handleLostPointerCapture = useCallback((e?: React.PointerEvent<SVGSVGElement>) => {

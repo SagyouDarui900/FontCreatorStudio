@@ -649,11 +649,16 @@ export function useProjectStorage({
           'error'
         );
       }
+      // Only write the fresh project if the user has not already replaced or edited it while clearing.
+      if (projectRef.current !== defaultProject) {
+        return;
+      }
       // Force-save the fresh project now: the auto-save effect skips this
       // project because its updatedAt matches the hydrated value, so
       // without this the corrupt data would linger until the next edit.
       try {
         localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(defaultProject));
+        lastLocalSavedProjectRef.current = defaultProject;
         setLastAutoSaveTimestamp(Date.now());
       } catch (e) {
         console.warn('Failed to write fresh project to LocalStorage:', e);
@@ -818,6 +823,7 @@ export function useProjectStorage({
       if (!mirrorCheck.skip) {
         try {
           localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(currentProject));
+          lastLocalSavedProjectRef.current = currentProject;
           setLastAutoSaveTimestamp(Date.now());
         } catch (error) {
           if (isQuotaExceededError(error)) {
@@ -853,6 +859,7 @@ export function useProjectStorage({
           if (!mirrorCheck.skip) {
             try {
               localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(snapshot));
+              lastLocalSavedProjectRef.current = snapshot;
               setLastAutoSaveTimestamp(Date.now());
               localSaved = true;
             } catch (error) {

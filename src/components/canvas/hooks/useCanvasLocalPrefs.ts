@@ -309,17 +309,21 @@ export function useCanvasLocalPrefs({
   // 'fcs_local_prefs_changed' event after writing (see
   // PreferencesModal.handleSelectInputProfile).
   useEffect(() => {
+    const relevantKeys: string[] = [
+      STORAGE_KEYS.PALM_REJECTION_MODE.primary,
+      STORAGE_KEYS.SHOW_TOUCH_LOUPE.primary,
+      STORAGE_KEYS.PEN_MODE.primary,
+      STORAGE_KEYS.SHOW_NODES.primary,
+      STORAGE_KEYS.NODE_STYLE.primary,
+      STORAGE_KEYS.OUTLINE_MODE.primary,
+      STORAGE_KEYS.GUIDE_ASSIST_OPEN.primary,
+      STORAGE_KEYS.BOTTOM_BAR_COLLAPSED.primary,
+      STORAGE_KEYS.AUTO_RESOLVE_BRUSH_OVERLAP.primary,
+    ];
     const syncFromStorage = (ev?: Event) => {
       const isResetAll =
         ev instanceof CustomEvent && Boolean((ev.detail as { resetAll?: boolean } | undefined)?.resetAll);
       const detail = (ev as CustomEvent<{ keys?: string[] }> | undefined)?.detail;
-      const relevantKeys: string[] = [
-        STORAGE_KEYS.PALM_REJECTION_MODE.primary,
-        STORAGE_KEYS.SHOW_TOUCH_LOUPE.primary,
-        STORAGE_KEYS.PEN_MODE.primary,
-        STORAGE_KEYS.SHOW_NODES.primary,
-        STORAGE_KEYS.NODE_STYLE.primary,
-      ];
       if (
         !isResetAll &&
         detail?.keys &&
@@ -355,15 +359,40 @@ export function useCanvasLocalPrefs({
       } else if (isResetAll) {
         setNodeStyleState(DEFAULT_USER_PREFERENCES.defaultNodeStyle);
       }
+
+      const savedOutline = getStorageItem(STORAGE_KEYS.OUTLINE_MODE);
+      if (savedOutline === 'true' || savedOutline === 'false') {
+        const nextOutline = savedOutline === 'true';
+        setInternalOutlineOnly(nextOutline);
+        onChangeOutlineOnly?.(nextOutline);
+      } else if (isResetAll) {
+        setInternalOutlineOnly(false);
+        onChangeOutlineOnly?.(false);
+      }
+
+      const savedGuideAssist = getStorageItem(STORAGE_KEYS.GUIDE_ASSIST_OPEN);
+      if (savedGuideAssist === 'true' || savedGuideAssist === 'false') {
+        setShowGuideAssist(savedGuideAssist === 'true');
+      } else if (isResetAll) {
+        setShowGuideAssist(false);
+      }
+
+      const savedBottomBar = getStorageItem(STORAGE_KEYS.BOTTOM_BAR_COLLAPSED);
+      if (savedBottomBar === 'true' || savedBottomBar === 'false') {
+        setIsBottomBarCollapsed(savedBottomBar === 'true');
+      } else if (isResetAll) {
+        setIsBottomBarCollapsed(false);
+      }
+
+      const savedAutoResolve = getStorageItem(STORAGE_KEYS.AUTO_RESOLVE_BRUSH_OVERLAP);
+      if (savedAutoResolve === 'true' || savedAutoResolve === 'false') {
+        setAutoResolveBrushOverlap(savedAutoResolve === 'true');
+      } else if (isResetAll) {
+        setAutoResolveBrushOverlap(true);
+      }
     };
     const onStorage = (e: StorageEvent) => {
-      if (
-        e.key === STORAGE_KEYS.PALM_REJECTION_MODE.primary ||
-        e.key === STORAGE_KEYS.SHOW_TOUCH_LOUPE.primary ||
-        e.key === STORAGE_KEYS.PEN_MODE.primary ||
-        e.key === STORAGE_KEYS.SHOW_NODES.primary ||
-        e.key === STORAGE_KEYS.NODE_STYLE.primary
-      ) {
+      if (e.key && relevantKeys.includes(e.key)) {
         syncFromStorage();
       }
     };
@@ -373,7 +402,7 @@ export function useCanvasLocalPrefs({
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('fcs_local_prefs_changed', syncFromStorage);
     };
-  }, []);
+  }, [onChangeOutlineOnly]);
 
   // Mobile UI View Modes & Bottom Action Sheets
   const [isMobileFocusMode, setIsMobileFocusMode] = useState<boolean>(false);
