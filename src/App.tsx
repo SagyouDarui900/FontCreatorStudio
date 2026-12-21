@@ -152,7 +152,40 @@ const DEFAULT_OVERLAY_SETTINGS: GlyphOverlaySettings = {
 function loadPersistedOverlaySettings(): GlyphOverlaySettings {
   try {
     const saved = getStorageItem(STORAGE_KEYS.GLYPH_OVERLAY);
-    if (saved) return JSON.parse(saved);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const record = parsed as Partial<Record<keyof GlyphOverlaySettings, unknown>>;
+        return {
+          ...DEFAULT_OVERLAY_SETTINGS,
+          ...(typeof record.enabled === 'boolean' ? { enabled: record.enabled } : {}),
+          ...(typeof record.referenceChar === 'string' ? { referenceChar: record.referenceChar } : {}),
+          ...(typeof record.referenceUnicode === 'number' && Number.isFinite(record.referenceUnicode)
+            ? { referenceUnicode: record.referenceUnicode }
+            : {}),
+          ...(typeof record.opacity === 'number' && Number.isFinite(record.opacity)
+            ? { opacity: Math.max(0, Math.min(1, record.opacity)) }
+            : {}),
+          ...(typeof record.color === 'string' ? { color: record.color } : {}),
+          ...(record.renderMode === 'outline' || record.renderMode === 'fill' || record.renderMode === 'difference'
+            ? { renderMode: record.renderMode }
+            : {}),
+          ...(typeof record.referenceIvsKey === 'string'
+            ? { referenceIvsKey: record.referenceIvsKey }
+            : {}),
+          ...(typeof record.offsetX === 'number' && Number.isFinite(record.offsetX)
+            ? { offsetX: record.offsetX }
+            : {}),
+          ...(typeof record.offsetY === 'number' && Number.isFinite(record.offsetY)
+            ? { offsetY: record.offsetY }
+            : {}),
+          ...(typeof record.scale === 'number' && Number.isFinite(record.scale)
+            ? { scale: Math.max(0.05, Math.min(10, record.scale)) }
+            : {}),
+          ...(typeof record.showMetrics === 'boolean' ? { showMetrics: record.showMetrics } : {}),
+        };
+      }
+    }
   } catch {
     // ignore corrupt storage
   }

@@ -5,14 +5,23 @@ import { createRoot } from 'react-dom/client';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { KangxiRadicalsTab } from './KangxiRadicalsTab';
 import { FontExtractionTab } from './FontExtractionTab';
+import { PlacementSelector } from './PlacementSelector';
+import { PresetRadicalsTab } from './PresetRadicalsTab';
+import { RadicalsDrawer } from '../RadicalsDrawer';
+import { ModalProvider } from '../../contexts/ModalContext';
+import { KANJI_RADICALS } from '../../data/kanjiRadicals';
 import { RADICAL_FONT_OPTIONS, FontStyleOption } from '../../utils/radicalExtractor';
 import * as radicalExtractor from '../../utils/radicalExtractor';
+import { STORAGE_KEYS } from '../../utils/storageKeys';
 import type { PathContour } from '../../types';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
 afterEach(() => {
   vi.restoreAllMocks();
+  localStorage.removeItem(STORAGE_KEYS.RADICALS_FONT_STYLE_EXPANDED.primary);
+  localStorage.removeItem(STORAGE_KEYS.RADICALS_PLACEMENT_EXPANDED.primary);
+  localStorage.removeItem(STORAGE_KEYS.RADICALS_FILTERS_EXPANDED.primary);
 });
 
 describe('KangxiRadicalsTab fixes', () => {
@@ -66,6 +75,53 @@ describe('KangxiRadicalsTab fixes', () => {
       const maxX = Math.max(...insertedContours.flatMap((c) => c.nodes.map((n) => n.x)));
       // Preset contours are stored in 1000 UPM space; when scaled to 2048, bounds stay proportional (e.g. sanzui > 450)
       expect(maxX).toBeGreaterThan(450);
+    } finally {
+      act(() => {
+        root.unmount();
+      });
+      host.remove();
+    }
+  });
+
+  it('toggles Kangxi category & stroke filter rows while keeping search accessible', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    try {
+      act(() => {
+        root.render(
+          <KangxiRadicalsTab
+            isLight
+            kangxiSearch=""
+            setKangxiSearch={() => {}}
+            selectedFontStyle={RADICAL_FONT_OPTIONS[0]}
+            extractingKangxiNum={null}
+            setExtractingKangxiNum={() => {}}
+            onInsertWithPlacement={() => {}}
+            setExtractChar={() => {}}
+            setActiveTab={() => {}}
+            showNotice={() => {}}
+          />
+        );
+      });
+
+      const filterToggle = host.querySelector('button[aria-controls="kangxi-radicals-filters"]') as HTMLButtonElement | null;
+      expect(filterToggle).not.toBeNull();
+      expect(filterToggle!.getAttribute('aria-expanded')).toBe('true');
+      expect(host.querySelector('#kangxi-radicals-filters')).not.toBeNull();
+
+      act(() => {
+        filterToggle!.click();
+      });
+      expect(filterToggle!.getAttribute('aria-expanded')).toBe('false');
+      expect(host.querySelector('#kangxi-radicals-filters')).toBeNull();
+
+      act(() => {
+        filterToggle!.click();
+      });
+      expect(filterToggle!.getAttribute('aria-expanded')).toBe('true');
+      expect(host.querySelector('#kangxi-radicals-filters')).not.toBeNull();
     } finally {
       act(() => {
         root.unmount();
@@ -157,6 +213,185 @@ describe('FontExtractionTab font sync & SemiBold weight', () => {
       act(() => {
         root.unmount();
       });
+      host.remove();
+    }
+  });
+});
+
+describe('RadicalsDrawer & PlacementSelector collapsible controls', () => {
+  it('collapses and expands PlacementSelector while preserving active placement & link badges', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    try {
+      act(() => {
+        root.render(
+          <PlacementSelector
+            placement="hen"
+            setPlacement={() => {}}
+            isLight
+            linkAsComponent
+            onChangeLinkAsComponent={() => {}}
+            canLinkCurrentTab
+          />
+        );
+      });
+
+      const toggleBtn = host.querySelector('button[aria-controls="radicals-placement-panel"]') as HTMLButtonElement | null;
+      expect(toggleBtn).not.toBeNull();
+      expect(toggleBtn!.getAttribute('aria-expanded')).toBe('true');
+      expect(host.querySelector('#radicals-placement-panel')).not.toBeNull();
+      expect(toggleBtn!.textContent).toContain('偏（左35%）');
+      expect(toggleBtn!.textContent).toContain('リンク');
+
+      act(() => {
+        toggleBtn!.click();
+      });
+      expect(toggleBtn!.getAttribute('aria-expanded')).toBe('false');
+      expect(host.querySelector('#radicals-placement-panel')).toBeNull();
+      expect(toggleBtn!.textContent).toContain('偏（左35%）');
+
+      act(() => {
+        toggleBtn!.click();
+      });
+      expect(toggleBtn!.getAttribute('aria-expanded')).toBe('true');
+      expect(host.querySelector('#radicals-placement-panel')).not.toBeNull();
+    } finally {
+      act(() => {
+        root.unmount();
+      });
+      host.remove();
+    }
+  });
+
+  it('collapses PresetRadicalsTab category chips while retaining active category label on toggle', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    try {
+      act(() => {
+        root.render(
+          <PresetRadicalsTab
+            isLight
+            presetSearch=""
+            setPresetSearch={() => {}}
+            categoryFilter="hen"
+            setCategoryFilter={() => {}}
+            filteredRadicals={KANJI_RADICALS.slice(0, 4)}
+            selectedFontStyle={RADICAL_FONT_OPTIONS[0]}
+            onInsertPresetRadical={() => {}}
+            onImportAllPresetRadicals={() => {}}
+          />
+        );
+      });
+
+      const toggleBtn = host.querySelector('button[aria-controls="preset-radicals-filters"]') as HTMLButtonElement | null;
+      expect(toggleBtn).not.toBeNull();
+      expect(toggleBtn!.getAttribute('aria-expanded')).toBe('true');
+      expect(host.querySelector('#preset-radicals-filters')).not.toBeNull();
+
+      act(() => {
+        toggleBtn!.click();
+      });
+      expect(toggleBtn!.getAttribute('aria-expanded')).toBe('false');
+      expect(host.querySelector('#preset-radicals-filters')).toBeNull();
+      expect(toggleBtn!.textContent).toContain('偏');
+    } finally {
+      act(() => {
+        root.unmount();
+      });
+      host.remove();
+    }
+  });
+
+  it('supports one-tap master collapse & independent Font Style collapse in RadicalsDrawer with persistence', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    try {
+      act(() => {
+        root.render(
+          <ModalProvider>
+            <RadicalsDrawer
+              isOpen
+              onClose={() => {}}
+              onInsertRadical={() => {}}
+              currentContours={[]}
+              selectedChar=""
+              allGlyphs={{}}
+              theme="light"
+            />
+          </ModalProvider>
+        );
+      });
+
+      const masterToggle = Array.from(host.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('書体・配置を畳む')
+      );
+      expect(masterToggle).toBeDefined();
+      expect(host.querySelector('#radicals-font-style-panel')).not.toBeNull();
+      expect(host.querySelector('#radicals-placement-panel')).not.toBeNull();
+
+      // Master collapse folds both Font Style & Placement panels and persists to localStorage
+      act(() => {
+        masterToggle!.click();
+      });
+      expect(host.querySelector('#radicals-font-style-panel')).toBeNull();
+      expect(host.querySelector('#radicals-placement-panel')).toBeNull();
+      expect(localStorage.getItem(STORAGE_KEYS.RADICALS_FONT_STYLE_EXPANDED.primary)).toBe('false');
+      expect(localStorage.getItem(STORAGE_KEYS.RADICALS_PLACEMENT_EXPANDED.primary)).toBe('false');
+
+      // License button stays accessible even when Font Style panel is collapsed
+      const licenseBtn = Array.from(host.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('OFL 1.1 ライセンス一覧')
+      );
+      expect(licenseBtn).toBeDefined();
+
+      // Expand Font Style independently
+      const fontToggle = host.querySelector('button[aria-controls="radicals-font-style-panel"]') as HTMLButtonElement | null;
+      expect(fontToggle).not.toBeNull();
+      act(() => {
+        fontToggle!.click();
+      });
+      expect(host.querySelector('#radicals-font-style-panel')).not.toBeNull();
+      expect(host.querySelector('#radicals-placement-panel')).toBeNull();
+      expect(localStorage.getItem(STORAGE_KEYS.RADICALS_FONT_STYLE_EXPANDED.primary)).toBe('true');
+
+      // Remounting preserves persisted collapsed state
+      act(() => {
+        root.unmount();
+      });
+      const host2 = document.createElement('div');
+      document.body.appendChild(host2);
+      const root2 = createRoot(host2);
+      try {
+        act(() => {
+          root2.render(
+            <ModalProvider>
+              <RadicalsDrawer
+                isOpen
+                onClose={() => {}}
+                onInsertRadical={() => {}}
+                currentContours={[]}
+                selectedChar=""
+                allGlyphs={{}}
+                theme="light"
+              />
+            </ModalProvider>
+          );
+        });
+        expect(host2.querySelector('#radicals-font-style-panel')).not.toBeNull();
+        expect(host2.querySelector('#radicals-placement-panel')).toBeNull();
+      } finally {
+        act(() => {
+          root2.unmount();
+        });
+        host2.remove();
+      }
+    } finally {
       host.remove();
     }
   });

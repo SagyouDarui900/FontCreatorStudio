@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { PathContour, BezierNode, Point, ToolMode, SpiroPointType } from '../../types';
 import { contoursToSvgPath } from '../../utils/path';
+import { getContourPrecompute } from '../../utils/path/bounds';
 import { getHoverCanvasPos, subscribeHoverCanvasPos } from './hoverStore';
 import { getLiveViewport, INITIAL_LIVE_ZOOM, subscribeLiveZoom } from './viewportStore';
 import { useUserPreferences } from '../../contexts/UserPreferencesContext';
@@ -9,6 +10,15 @@ import { isGpuCssTransformActive } from './hooks/gpuSvgTransform';
 
 const NOOP_UNSUB = () => () => {};
 const NULL_POS = (): Point | null => null;
+
+const HANDLE_LINE_STYLE_CLEAN: React.CSSProperties = {
+  strokeWidth: 'calc(var(--bezier-node-scale, 1) * 1px)',
+  strokeDasharray: 'calc(var(--bezier-node-scale, 1) * 3px) calc(var(--bezier-node-scale, 1) * 2px)',
+};
+
+const HANDLE_LINE_STYLE_FULL: React.CSSProperties = {
+  strokeWidth: 'calc(var(--bezier-node-scale, 1) * 1px)',
+};
 
 /**
  * Quantized 1/zoom, rounded in log space to 2% steps. Applied once on the
@@ -153,29 +163,29 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
     }
 
     if (!isContourActive) {
-      // Unselected contour: render crisp, tiny unobtrusive dot with generous invisible hit area
+      // Unselected contour: render crisp, tiny unobtrusive dot with generous invisible hit area when interactive
       const dotRadius = nodeStyle === 'full' ? 2.2 : 1.6;
       return (
         <g transform={`translate(${node.x}, ${node.y})`}>
           <g className="bezier-node-scale">
-            {/* Invisible expanded hit area for touch/mouse ease */}
-            <circle
-              cx={0}
-              cy={0}
-              r={10}
-              fill="transparent"
-              className={isNodeInteractive ? 'cursor-pointer' : 'pointer-events-none'}
-              pointerEvents={isNodeInteractive ? 'all' : 'none'}
-              onPointerDown={(e) => {
-                if (!isNodeInteractive || (e.pointerType === 'mouse' && e.button !== 0)) return;
-                dragRef.current(e, contourId, node, 'node');
-              }}
-              onDoubleClick={(e) => {
-                if (!isNodeInteractive) return;
-                e.stopPropagation();
-                toggleRef.current(contourId, node.id);
-              }}
-            />
+            {isNodeInteractive && (
+              <circle
+                cx={0}
+                cy={0}
+                r={10}
+                fill="transparent"
+                className="cursor-pointer"
+                pointerEvents="all"
+                onPointerDown={(e) => {
+                  if (e.pointerType === 'mouse' && e.button !== 0) return;
+                  dragRef.current(e, contourId, node, 'node');
+                }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  toggleRef.current(contourId, node.id);
+                }}
+              />
+            )}
             {/* Visual small anchor dot with subtle white border */}
             <circle
               cx={0}
@@ -207,31 +217,33 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
     const ringRadius = anchorRadius + (isClean ? 2.0 : 2.2);
     const handleDotRadius = isClean ? 2.1 : 2.8;
     const anchorStrokeWidth = isClean ? 1.0 : 1.2;
+    const handleLineStyle = isClean ? HANDLE_LINE_STYLE_CLEAN : HANDLE_LINE_STYLE_FULL;
 
     return (
       <g>
         {/* Anchor Node: Invisible generous hit box rendered underneath handle hit boxes so short handles remain grabbable */}
-        <g transform={`translate(${node.x}, ${node.y})`}>
-          <g className="bezier-node-scale">
-            <circle
-              cx={0}
-              cy={0}
-              r={14}
-              fill="transparent"
-              className={isNodeInteractive ? 'cursor-pointer' : 'pointer-events-none'}
-              pointerEvents={isNodeInteractive ? 'all' : 'none'}
-              onPointerDown={(e) => {
-                if (!isNodeInteractive || (e.pointerType === 'mouse' && e.button !== 0)) return;
-                dragRef.current(e, contourId, node, 'node');
-              }}
-              onDoubleClick={(e) => {
-                if (!isNodeInteractive) return;
-                e.stopPropagation();
-                toggleRef.current(contourId, node.id);
-              }}
-            />
+        {isNodeInteractive && (
+          <g transform={`translate(${node.x}, ${node.y})`}>
+            <g className="bezier-node-scale">
+              <circle
+                cx={0}
+                cy={0}
+                r={14}
+                fill="transparent"
+                className="cursor-pointer"
+                pointerEvents="all"
+                onPointerDown={(e) => {
+                  if (e.pointerType === 'mouse' && e.button !== 0) return;
+                  dragRef.current(e, contourId, node, 'node');
+                }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  toggleRef.current(contourId, node.id);
+                }}
+              />
+            </g>
           </g>
-        </g>
+        )}
 
         {/* Control Handle Lines (handles shown if showHandles, or in node tool, or node is selected) */}
         {showHandles && (
@@ -252,29 +264,26 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                   // vector-effect the width is in canvas units and is
                   // scaled by the viewport zoom exactly like the circles'
                   // counter-scale, so the variable must be applied here.
-                  style={{
-                    strokeWidth: 'calc(var(--bezier-node-scale, 1) * 1px)',
-                    strokeDasharray: isClean
-                      ? 'calc(var(--bezier-node-scale, 1) * 3px) calc(var(--bezier-node-scale, 1) * 2px)'
-                      : undefined,
-                  }}
+                  style={handleLineStyle}
                   strokeOpacity={isSelected ? 0.9 : 0.6}
                 />
                 <g transform={`translate(${node.handleIn.x}, ${node.handleIn.y})`}>
                   <g className="bezier-node-scale">
                     {/* HandleIn Touch target */}
-                    <circle
-                      cx={0}
-                      cy={0}
-                      r={12}
-                      fill="transparent"
-                      className={isHandleInteractive ? (isGlyphLocked ? 'cursor-default' : 'cursor-move') : 'pointer-events-none'}
-                      pointerEvents={isHandleInteractive ? 'all' : 'none'}
-                      onPointerDown={(e) => {
-                        if (!isHandleInteractive || (e.pointerType === 'mouse' && e.button !== 0)) return;
-                        dragRef.current(e, contourId, node, 'handleIn');
-                      }}
-                    />
+                    {isHandleInteractive && (
+                      <circle
+                        cx={0}
+                        cy={0}
+                        r={12}
+                        fill="transparent"
+                        className={isGlyphLocked ? 'cursor-default' : 'cursor-move'}
+                        pointerEvents="all"
+                        onPointerDown={(e) => {
+                          if (e.pointerType === 'mouse' && e.button !== 0) return;
+                          dragRef.current(e, contourId, node, 'handleIn');
+                        }}
+                      />
+                    )}
                     {/* HandleIn Circle dot */}
                     <circle
                       cx={0}
@@ -299,29 +308,26 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
                   stroke={isSelected ? palette.handleLineSelected : palette.handleLine}
                   // Same --bezier-node-scale sizing as the handleIn line
                   // above: width and dashes track the node circles.
-                  style={{
-                    strokeWidth: 'calc(var(--bezier-node-scale, 1) * 1px)',
-                    strokeDasharray: isClean
-                      ? 'calc(var(--bezier-node-scale, 1) * 3px) calc(var(--bezier-node-scale, 1) * 2px)'
-                      : undefined,
-                  }}
+                  style={handleLineStyle}
                   strokeOpacity={isSelected ? 0.9 : 0.6}
                 />
                 <g transform={`translate(${node.handleOut.x}, ${node.handleOut.y})`}>
                   <g className="bezier-node-scale">
                     {/* HandleOut Touch target */}
-                    <circle
-                      cx={0}
-                      cy={0}
-                      r={12}
-                      fill="transparent"
-                      className={isHandleInteractive ? (isGlyphLocked ? 'cursor-default' : 'cursor-move') : 'pointer-events-none'}
-                      pointerEvents={isHandleInteractive ? 'all' : 'none'}
-                      onPointerDown={(e) => {
-                        if (!isHandleInteractive || (e.pointerType === 'mouse' && e.button !== 0)) return;
-                        dragRef.current(e, contourId, node, 'handleOut');
-                      }}
-                    />
+                    {isHandleInteractive && (
+                      <circle
+                        cx={0}
+                        cy={0}
+                        r={12}
+                        fill="transparent"
+                        className={isGlyphLocked ? 'cursor-default' : 'cursor-move'}
+                        pointerEvents="all"
+                        onPointerDown={(e) => {
+                          if (e.pointerType === 'mouse' && e.button !== 0) return;
+                          dragRef.current(e, contourId, node, 'handleOut');
+                        }}
+                      />
+                    )}
                     {/* HandleOut Circle dot */}
                     <circle
                       cx={0}
@@ -450,6 +456,84 @@ const NodeControls: React.FC<NodeControlsProps> = React.memo(
   }
 );
 
+interface ContourNodesGroupProps {
+  contour: PathContour;
+  isContourActive: boolean;
+  isEraserNodeMode: boolean;
+  eraserHoverPos: Point | null;
+  eraserRadius: number;
+  isNodeInteractive: boolean;
+  isHandleInteractive: boolean;
+  nodeStyle: 'clean' | 'full' | 'selected_only';
+  isGlyphLocked: boolean;
+  contourSelectedNodeId: string | null;
+  contourSelectedNodeIdSet: Set<string> | null;
+  dragRef: React.MutableRefObject<StartNodeOrHandleDragByContourId>;
+  toggleRef: React.MutableRefObject<HandleToggleNodeType>;
+  palette: AnchorPalette;
+}
+
+const ContourNodesGroup: React.FC<ContourNodesGroupProps> = React.memo(
+  ({
+    contour,
+    isContourActive,
+    isEraserNodeMode,
+    eraserHoverPos,
+    eraserRadius,
+    isNodeInteractive,
+    isHandleInteractive,
+    nodeStyle,
+    isGlyphLocked,
+    contourSelectedNodeId,
+    contourSelectedNodeIdSet,
+    dragRef,
+    toggleRef,
+    palette,
+  }) => {
+    const hasSpiro =
+      Boolean(contour.spiroMeta?.enabled) &&
+      contour.spiroMeta!.points.length === contour.nodes.length;
+
+    return (
+      <g>
+        {contour.nodes.map((node, nodeIdx) => {
+          const isSelected = contourSelectedNodeIdSet
+            ? contourSelectedNodeIdSet.has(node.id)
+            : contourSelectedNodeId === node.id;
+
+          const isInsideEraser =
+            isEraserNodeMode &&
+            eraserHoverPos !== null &&
+            Math.hypot(node.x - eraserHoverPos.x, node.y - eraserHoverPos.y) <= eraserRadius;
+
+          const spiroType = hasSpiro ? contour.spiroMeta!.points[nodeIdx]?.type : undefined;
+
+          return (
+            <NodeControls
+              key={node.id}
+              node={node}
+              contourId={contour.id}
+              isSelected={isSelected}
+              isContourActive={isContourActive}
+              isEraserNodeMode={isEraserNodeMode}
+              isInsideEraser={isInsideEraser}
+              isNodeInteractive={isNodeInteractive}
+              isHandleInteractive={isHandleInteractive}
+              nodeStyle={nodeStyle}
+              showHandles
+              isGlyphLocked={isGlyphLocked}
+              dragRef={dragRef}
+              toggleRef={toggleRef}
+              palette={palette}
+              spiroType={spiroType}
+            />
+          );
+        })}
+      </g>
+    );
+  }
+);
+
 export interface BezierNodeControlsLayerProps {
   showNodes?: boolean;
   contours: PathContour[];
@@ -554,8 +638,12 @@ const BezierNodeControlsInner: React.FC<
   // identity never breaks the memo; handlers read the latest callback.
   const dragRef = useRef(startNodeOrHandleDrag);
   dragRef.current = startNodeOrHandleDrag;
-  const contoursByIdRef = useRef<Map<string, PathContour>>(new Map());
-  contoursByIdRef.current = new Map(contours.map((c) => [c.id, c]));
+  const contoursById = useMemo(
+    () => new Map(contours.map((c) => [c.id, c])),
+    [contours]
+  );
+  const contoursByIdRef = useRef<Map<string, PathContour>>(contoursById);
+  contoursByIdRef.current = contoursById;
   const dragByContourIdRef = useRef<StartNodeOrHandleDragByContourId>(
     (e, contourId, node, handleType) => {
       const liveContour = contoursByIdRef.current.get(contourId);
@@ -567,14 +655,23 @@ const BezierNodeControlsInner: React.FC<
   const toggleRef = useRef(handleToggleNodeType);
   toggleRef.current = handleToggleNodeType;
 
+  const isEraserNodeMode = toolMode === 'eraser' && eraserMode === 'node';
+  const eraserRadius = Math.max(2, eraserSize / 2);
+  const isNodeInteractive = toolMode === 'select' || toolMode === 'node';
+  const isHandleInteractive = toolMode === 'select' || toolMode === 'node' || toolMode === 'pen';
+  const groupStyle = useMemo(
+    () => ({ '--bezier-node-scale': String(currentNodeScale) }) as React.CSSProperties,
+    [currentNodeScale]
+  );
+
   return (
     <g
       ref={controlsGroupRef}
       className="bezier-controls select-none"
-      style={{ '--bezier-node-scale': String(currentNodeScale) } as React.CSSProperties}
+      style={groupStyle}
     >
         {/* When in Anchor Point Eraser Mode, render high-contrast path trajectory guide lines connecting all nodes */}
-        {toolMode === 'eraser' && eraserMode === 'node' && (
+        {isEraserNodeMode && (
           <g className="eraser-path-trajectory-guides pointer-events-none">
             {contours.map((contour) => {
               const pathD = contourSvgMap.get(contour.id) || contoursToSvgPath([contour]);
@@ -598,58 +695,52 @@ const BezierNodeControlsInner: React.FC<
           const isContourActive = selectedContourIdSet
             ? selectedContourIdSet.has(contour.id)
             : contour.id === selectedContourId;
-          const isEraserNodeMode = toolMode === 'eraser' && eraserMode === 'node';
 
           // When in selected_only style, skip unselected contours entirely (unless in eraser node mode where all nodes must be visible for deletion)
           if (nodeStyle === 'selected_only' && !isContourActive && !isEraserNodeMode) {
             return null;
           }
 
-          // Node points and handles are always shown: the former
-          // showPoints / showHandles settings had no UI and were fixed
-          // to true, so they were removed from GridSettings.
-          const isNodeInteractive = toolMode === 'select' || toolMode === 'node';
-          const isHandleInteractive = toolMode === 'select' || toolMode === 'node' || toolMode === 'pen';
+          let contourEraserHoverPos: Point | null = null;
+          if (isEraserNodeMode && hoverCanvasPos) {
+            const bbox = getContourPrecompute(contour).bbox;
+            if (
+              hoverCanvasPos.x >= bbox.minX - eraserRadius &&
+              hoverCanvasPos.x <= bbox.maxX + eraserRadius &&
+              hoverCanvasPos.y >= bbox.minY - eraserRadius &&
+              hoverCanvasPos.y <= bbox.maxY + eraserRadius
+            ) {
+              contourEraserHoverPos = hoverCanvasPos;
+            }
+          }
+
+          const contourSelectedNodeIdSet =
+            selectedNodeIdSet && contour.nodes.some((n) => selectedNodeIdSet.has(n.id))
+              ? selectedNodeIdSet
+              : null;
+          const contourSelectedNodeId =
+            !selectedNodeIdSet && selectedNodeId && contour.nodes.some((n) => n.id === selectedNodeId)
+              ? selectedNodeId
+              : null;
 
           return (
-            <g key={contour.id}>
-              {contour.nodes.map((node, nodeIdx) => {
-                const isSelected = selectedNodeIdSet ? selectedNodeIdSet.has(node.id) : selectedNodeId === node.id;
-
-                // In Anchor Eraser Mode: Check if node falls inside the eraser sweep circle
-                const isInsideEraser =
-                  isEraserNodeMode &&
-                  hoverCanvasPos &&
-                  Math.hypot(node.x - hoverCanvasPos.x, node.y - hoverCanvasPos.y) <= Math.max(2, eraserSize / 2);
-
-                const spiroType =
-                  contour.spiroMeta?.enabled &&
-                  contour.spiroMeta.points.length === contour.nodes.length
-                    ? contour.spiroMeta.points[nodeIdx]?.type
-                    : undefined;
-
-                return (
-                  <NodeControls
-                    key={node.id}
-                    node={node}
-                    contourId={contour.id}
-                    isSelected={isSelected}
-                    isContourActive={isContourActive}
-                    isEraserNodeMode={isEraserNodeMode}
-                    isInsideEraser={Boolean(isInsideEraser)}
-                    isNodeInteractive={isNodeInteractive}
-                    isHandleInteractive={isHandleInteractive}
-                    nodeStyle={nodeStyle}
-                    showHandles
-                    isGlyphLocked={isGlyphLocked}
-                    dragRef={dragByContourIdRef}
-                    toggleRef={toggleRef}
-                    palette={anchorPalette}
-                    spiroType={spiroType}
-                  />
-                );
-              })}
-            </g>
+            <ContourNodesGroup
+              key={contour.id}
+              contour={contour}
+              isContourActive={isContourActive}
+              isEraserNodeMode={isEraserNodeMode}
+              eraserHoverPos={contourEraserHoverPos}
+              eraserRadius={eraserRadius}
+              isNodeInteractive={isNodeInteractive}
+              isHandleInteractive={isHandleInteractive}
+              nodeStyle={nodeStyle}
+              isGlyphLocked={isGlyphLocked}
+              contourSelectedNodeId={contourSelectedNodeId}
+              contourSelectedNodeIdSet={contourSelectedNodeIdSet}
+              dragRef={dragByContourIdRef}
+              toggleRef={toggleRef}
+              palette={anchorPalette}
+            />
           );
         })}
       </g>

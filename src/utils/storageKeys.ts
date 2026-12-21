@@ -89,6 +89,15 @@ export const STORAGE_KEYS = {
   RADICALS_DENSITY: {
     primary: 'fcs_radicals_density',
   },
+  RADICALS_FONT_STYLE_EXPANDED: {
+    primary: 'fcs_radicals_font_style_expanded',
+  },
+  RADICALS_PLACEMENT_EXPANDED: {
+    primary: 'fcs_radicals_placement_expanded',
+  },
+  RADICALS_FILTERS_EXPANDED: {
+    primary: 'fcs_radicals_filters_expanded',
+  },
   GRID_SETTINGS: {
     primary: 'fcs_grid_settings',
   },

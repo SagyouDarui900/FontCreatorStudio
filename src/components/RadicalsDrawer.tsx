@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { X, Type, ShieldCheck, Layers, SlidersHorizontal } from 'lucide-react';
+import { X, Type, ShieldCheck, Layers, SlidersHorizontal, ChevronDown, ChevronUp } from 'lucide-react';
 import { BundledFontsModal } from './BundledFontsModal';
 import { BatchRadicalModal } from './radicalStudio/BatchRadicalModal';
 import { KANJI_RADICALS } from '../data/kanjiRadicals';
@@ -27,6 +27,11 @@ import {
 } from '../utils/customPartsStorage';
 import { resolveBaselineY } from '../utils/font/constants';
 import { makeUniquePartName } from '../utils/customParts';
+import {
+  STORAGE_KEYS,
+  getBooleanStorageItem,
+  setBooleanStorageItem,
+} from '../utils/storageKeys';
 import {
   RadicalsDrawerProps,
   DrawerTab,
@@ -93,6 +98,49 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
   const [extractSmoothing, setExtractSmoothing] = useState<number>(0.5);
   const [isExtracting, setIsExtracting] = useState<boolean>(false);
   const [extractedContours, setExtractedContours] = useState<PathContour[]>([]);
+
+  const [isFontStyleExpanded, setIsFontStyleExpanded] = useState<boolean>(() =>
+    getBooleanStorageItem(STORAGE_KEYS.RADICALS_FONT_STYLE_EXPANDED, true)
+  );
+  const [isPlacementExpanded, setIsPlacementExpanded] = useState<boolean>(() =>
+    getBooleanStorageItem(STORAGE_KEYS.RADICALS_PLACEMENT_EXPANDED, true)
+  );
+  const [isFiltersExpanded, setIsFiltersExpanded] = useState<boolean>(() =>
+    getBooleanStorageItem(STORAGE_KEYS.RADICALS_FILTERS_EXPANDED, true)
+  );
+
+  const toggleFontStyleExpanded = useCallback(() => {
+    setIsFontStyleExpanded((prev) => {
+      const next = !prev;
+      setBooleanStorageItem(STORAGE_KEYS.RADICALS_FONT_STYLE_EXPANDED, next);
+      return next;
+    });
+  }, []);
+
+  const togglePlacementExpanded = useCallback(() => {
+    setIsPlacementExpanded((prev) => {
+      const next = !prev;
+      setBooleanStorageItem(STORAGE_KEYS.RADICALS_PLACEMENT_EXPANDED, next);
+      return next;
+    });
+  }, []);
+
+  const toggleFiltersExpanded = useCallback(() => {
+    setIsFiltersExpanded((prev) => {
+      const next = !prev;
+      setBooleanStorageItem(STORAGE_KEYS.RADICALS_FILTERS_EXPANDED, next);
+      return next;
+    });
+  }, []);
+
+  const hasExpandedTopOptions = isFontStyleExpanded || isPlacementExpanded;
+  const toggleAllTopOptions = useCallback(() => {
+    const next = !(isFontStyleExpanded || isPlacementExpanded);
+    setIsFontStyleExpanded(next);
+    setIsPlacementExpanded(next);
+    setBooleanStorageItem(STORAGE_KEYS.RADICALS_FONT_STYLE_EXPANDED, next);
+    setBooleanStorageItem(STORAGE_KEYS.RADICALS_PLACEMENT_EXPANDED, next);
+  }, [isFontStyleExpanded, isPlacementExpanded]);
 
   const handleSelectFontStyle = (opt: FontStyleOption) => {
     setSelectedFontStyle(opt);
@@ -874,7 +922,35 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 ml-auto">
+            <button
+              type="button"
+              onClick={toggleAllTopOptions}
+              aria-expanded={hasExpandedTopOptions}
+              className={`px-2 py-0.5 rounded border font-bold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap min-w-0 ${
+                hasExpandedTopOptions
+                  ? `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
+                  : `${themeClasses.accentBadge}`
+              }`}
+              title={
+                hasExpandedTopOptions
+                  ? '書体・挿入配置パネルを折りたたんで部首一覧を広く表示'
+                  : '書体・挿入配置パネルを展開'
+              }
+            >
+              {hasExpandedTopOptions ? (
+                <>
+                  <ChevronUp className="w-3 h-3 shrink-0" />
+                  <span className="truncate">書体・配置を畳む</span>
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="w-3 h-3 shrink-0" />
+                  <span className="truncate">書体・配置を展開</span>
+                </>
+              )}
+            </button>
+
+            <div className="flex items-center gap-1.5 ml-auto shrink-0">
               <span className={`text-[10px] ${themeClasses.textMuted}`}>カード:</span>
               <div
                 className={`flex items-center p-0.5 rounded border ${themeClasses.cardBg} ${themeClasses.border}`}
@@ -1038,44 +1114,76 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
 
         {/* Font Style Selector for Radicals */}
         <div
-          className={`px-2.5 py-1.5 border-b space-y-1 shrink-0 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+          className={`px-2.5 py-1.5 border-b shrink-0 ${
+            isFontStyleExpanded ? 'space-y-1' : ''
+          } ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
-            <span className={`font-bold flex items-center space-x-1 min-w-0 ${themeClasses.textPrimary}`}>
-              <Type className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
-              <span className="truncate">部首書体スタイル (プレビュー＆抽出):</span>
-            </span>
+          <div className="flex items-center justify-between gap-1.5 text-[11px] min-w-0">
+            <button
+              type="button"
+              onClick={toggleFontStyleExpanded}
+              aria-expanded={isFontStyleExpanded}
+              aria-controls="radicals-font-style-panel"
+              className={`flex-1 min-w-0 flex items-center justify-between gap-1.5 rounded py-0.5 -ml-1 px-1 text-left transition-colors cursor-pointer ${
+                isLight ? 'hover:bg-emerald-50/70' : 'hover:bg-white/5'
+              }`}
+              title={
+                isFontStyleExpanded
+                  ? '部首書体スタイルを折りたたむ'
+                  : '部首書体スタイルを展開'
+              }
+            >
+              <span className={`font-bold flex items-center space-x-1 min-w-0 ${themeClasses.textPrimary}`}>
+                <Type className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
+                <span className="truncate">部首書体スタイル</span>
+              </span>
+              <span className="flex items-center gap-1 shrink-0">
+                <span
+                  className={`text-[10px] font-medium px-1.5 py-0.5 rounded border whitespace-nowrap ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted}`}
+                >
+                  {selectedFontStyle.label}
+                </span>
+                {isFontStyleExpanded ? (
+                  <ChevronUp className={`w-3.5 h-3.5 shrink-0 ${themeClasses.textMuted}`} />
+                ) : (
+                  <ChevronDown className={`w-3.5 h-3.5 shrink-0 ${themeClasses.textMuted}`} />
+                )}
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => setIsLicenseModalOpen(true)}
               className={`inline-flex items-center gap-1 text-[10px] font-medium hover:underline cursor-pointer whitespace-nowrap shrink-0 ${themeClasses.accentText}`}
             >
               <ShieldCheck className="w-3 h-3 shrink-0" />
-              <span>OFL 1.1 ライセンス一覧</span>
+              <span className="hidden sm:inline">OFL 1.1 ライセンス一覧</span>
+              <span className="sm:hidden">ライセンス</span>
             </button>
           </div>
-          <div className="grid grid-cols-3 gap-1.5 text-[10.5px] sm:text-[11px]">
-            {RADICAL_FONT_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => handleSelectFontStyle(opt)}
-                className={`min-w-0 py-1 px-1 rounded border text-center transition-colors flex items-center justify-center overflow-hidden cursor-pointer ${
-                  extractFontFamily === opt.fontFamily && extractWeight === opt.fontWeight
-                    ? themeClasses.accentBtn
-                    : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`
-                }`}
-                title={`${opt.label} (${opt.subLabel})`}
-              >
-                <span
-                  className="truncate w-full text-center whitespace-nowrap"
-                  style={{ fontFamily: opt.fontFamily, fontWeight: opt.fontWeight }}
+          {isFontStyleExpanded && (
+            <div id="radicals-font-style-panel" className="grid grid-cols-3 gap-1.5 text-[10.5px] sm:text-[11px]">
+              {RADICAL_FONT_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleSelectFontStyle(opt)}
+                  className={`min-w-0 py-1 px-1 rounded border text-center transition-colors flex items-center justify-center overflow-hidden cursor-pointer ${
+                    extractFontFamily === opt.fontFamily && extractWeight === opt.fontWeight
+                      ? themeClasses.accentBtn
+                      : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`
+                  }`}
+                  title={`${opt.label} (${opt.subLabel})`}
                 >
-                  {opt.label}
-                </span>
-              </button>
-            ))}
-          </div>
+                  <span
+                    className="truncate w-full text-center whitespace-nowrap"
+                    style={{ fontFamily: opt.fontFamily, fontWeight: opt.fontWeight }}
+                  >
+                    {opt.label}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Placement Selector */}
@@ -1086,6 +1194,8 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
           linkAsComponent={linkAsComponent}
           onChangeLinkAsComponent={setLinkAsComponent}
           canLinkCurrentTab={activeTab === 'custom' || activeTab === 'from_glyph'}
+          isExpanded={isPlacementExpanded}
+          onToggleExpanded={togglePlacementExpanded}
         />
 
         {/* TAB 1: PRESET RADICALS */}
@@ -1099,6 +1209,8 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
             filteredRadicals={filteredRadicals}
             selectedFontStyle={selectedFontStyle}
             gridDensity={gridDensity}
+            isFiltersExpanded={isFiltersExpanded}
+            onToggleFiltersExpanded={toggleFiltersExpanded}
             onInsertPresetRadical={handleInsertPresetRadical}
             onImportAllPresetRadicals={handleImportAllPresetRadicals}
             onBatchInsertPresetRadical={handleOpenBatchModalForPreset}
@@ -1140,6 +1252,8 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
             setKangxiSearch={setKangxiSearch}
             selectedFontStyle={selectedFontStyle}
             gridDensity={gridDensity}
+            isFiltersExpanded={isFiltersExpanded}
+            onToggleFiltersExpanded={toggleFiltersExpanded}
             extractingKangxiNum={extractingKangxiNum}
             setExtractingKangxiNum={setExtractingKangxiNum}
             onInsertWithPlacement={handleInsertWithPlacement}

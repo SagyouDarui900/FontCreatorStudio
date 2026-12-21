@@ -15,6 +15,17 @@ if (import.meta.env.DEV && typeof navigator !== 'undefined' && 'serviceWorker' i
     .catch(() => {});
 }
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('unhandledrejection', (event) => {
+    console.error('Unhandled promise rejection:', event.reason);
+  });
+  window.addEventListener('error', (event) => {
+    if (event.error) {
+      console.error('Unhandled runtime error:', event.error);
+    }
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>

@@ -124,6 +124,47 @@ export function useCanvasEraser({
   // on pointerup.
   const pendingEraseRef = useRef<{ pos: Point; prevPos: Point } | null>(null);
   const eraseRafRef = useRef<number | null>(null);
+  const pendingCutPreviewRef = useRef<{ mainD: string; guideD: string | null } | null>(null);
+  const cutPreviewRafRef = useRef<number | null>(null);
+
+  const flushCutPreviewDom = useCallback(() => {
+    const pending = pendingCutPreviewRef.current;
+    pendingCutPreviewRef.current = null;
+    if (!pending || !isErasingRef.current) return;
+    if (activeEraserPathRef.current) {
+      activeEraserPathRef.current.setAttribute('d', pending.mainD);
+    }
+    if (pending.guideD !== null && activeEraserGuideRef.current) {
+      activeEraserGuideRef.current.setAttribute('d', pending.guideD);
+    }
+  }, []);
+
+  const scheduleCutPreviewDom = useCallback(
+    (mainD: string, guideD: string | null) => {
+      pendingCutPreviewRef.current = { mainD, guideD };
+      if (cutPreviewRafRef.current === null) {
+        let didRunSync = false;
+        const rafId = requestAnimationFrame(() => {
+          didRunSync = true;
+          cutPreviewRafRef.current = null;
+          flushCutPreviewDom();
+        });
+        if (!didRunSync) {
+          cutPreviewRafRef.current = rafId;
+          flushCutPreviewDom();
+        }
+      }
+    },
+    [flushCutPreviewDom]
+  );
+
+  const cancelCutPreviewDom = useCallback(() => {
+    if (cutPreviewRafRef.current !== null) {
+      cancelAnimationFrame(cutPreviewRafRef.current);
+      cutPreviewRafRef.current = null;
+    }
+    pendingCutPreviewRef.current = null;
+  }, []);
 
   const applyPendingErase = useCallback(() => {
     const pending = pendingEraseRef.current;
@@ -182,6 +223,11 @@ export function useCanvasEraser({
         eraseRafRef.current = null;
       }
       pendingEraseRef.current = null;
+      if (cutPreviewRafRef.current !== null) {
+        cancelAnimationFrame(cutPreviewRafRef.current);
+        cutPreviewRafRef.current = null;
+      }
+      pendingCutPreviewRef.current = null;
     };
   }, []);
 
@@ -195,6 +241,7 @@ export function useCanvasEraser({
     // Apply the last move's erase before tearing the session down, so
     // a tool switch mid-stroke does not drop it.
     flushPendingErase();
+    cancelCutPreviewDom();
     isErasingRef.current = false;
     lastErasePosRef.current = null;
     eraserStartPosRef.current = null;
@@ -212,7 +259,7 @@ export function useCanvasEraser({
     eraserStrokePointsRef.current = [];
     erasedAnyInSessionRef.current = false;
     preSessionSelectionRef.current = null;
-  }, [flushPendingErase]);
+  }, [cancelCutPreviewDom, flushPendingErase]);
 
   const handleEraserPointerDown = useCallback(
     (pos: Point, e: React.PointerEvent<SVGSVGElement>) => {
@@ -319,12 +366,7 @@ export function useCanvasEraser({
           activeEraserGuideNeedsClearRef.current = true;
           const d = `M ${startPos.x} ${startPos.y} L ${endPos.x} ${endPos.y}`;
           activeEraserSvgDRef.current = d;
-          if (activeEraserPathRef.current) {
-            activeEraserPathRef.current.setAttribute('d', d);
-          }
-          if (activeEraserGuideRef.current) {
-            activeEraserGuideRef.current.setAttribute('d', d);
-          }
+          scheduleCutPreviewDom(d, d);
         } else {
           const pts = eraserStrokePointsRef.current;
           const prevAdded = pts[pts.length - 1];
@@ -344,13 +386,12 @@ export function useCanvasEraser({
           }
           const d = activeEraserFreehandDRef.current;
           activeEraserSvgDRef.current = d;
-          if (activeEraserPathRef.current) {
-            activeEraserPathRef.current.setAttribute('d', d);
-          }
-          if (activeEraserGuideNeedsClearRef.current && activeEraserGuideRef.current) {
+          let guideD: string | null = null;
+          if (activeEraserGuideNeedsClearRef.current) {
             activeEraserGuideNeedsClearRef.current = false;
-            activeEraserGuideRef.current.setAttribute('d', '');
+            guideD = '';
           }
+          scheduleCutPreviewDom(d, guideD);
         }
       } else {
         // Stroke / node mode: record the move and apply at most one
@@ -395,6 +436,7 @@ export function useCanvasEraser({
       // the final segment is not lost when pointerup arrives within
       // the same frame as the last move.
       flushPendingErase();
+      cancelCutPreviewDom();
 
       try {
         if (e && (e.currentTarget as Element).hasPointerCapture?.(e.pointerId)) {
@@ -487,6 +529,7 @@ export function useCanvasEraser({
       eraserMode,
       eraserSize,
       eraserStraightMode,
+      cancelCutPreviewDom,
       flushPendingErase,
       onChangeContours,
       onCommitHistory,

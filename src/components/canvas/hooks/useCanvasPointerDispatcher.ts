@@ -548,6 +548,142 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   const activePenContourRef = useRef<PathContour | null>(activePenContour);
   activePenContourRef.current = activePenContour;
 
+  const pendingPenHandleMoveRef = useRef<{
+    pos: Point;
+    shiftKey: boolean;
+    altKey: boolean;
+    pointerType: string;
+    clientX: number;
+    clientY: number;
+  } | null>(null);
+  const penHandleMoveRafRef = useRef<number | null>(null);
+
+  const applyPenHandleMove = useCallback(
+    (move: {
+      pos: Point;
+      shiftKey: boolean;
+      altKey: boolean;
+      pointerType: string;
+      clientX: number;
+      clientY: number;
+    }) => {
+      const currentContour = activePenContourRef.current;
+      const session = penDragHandleSessionRef.current;
+      if (!session || !currentContour) return;
+
+      if (showTouchLoupe && move.pointerType === 'touch') {
+        setTouchLoupeState({
+          visible: true,
+          screenX: move.clientX,
+          screenY: move.clientY,
+          canvasPos: move.pos,
+        });
+      }
+      if (penMode === 'corner' || penMode === 'spiro' || currentContour.spiroMeta?.enabled) {
+        return;
+      }
+
+      let dx = move.pos.x - session.startPos.x;
+      let dy = move.pos.y - session.startPos.y;
+      const dist = Math.hypot(dx, dy);
+
+      // 3px drag threshold in screen pixels (3 / zoom)
+      const threshold = 3 / zoomRef.current;
+      if (dist >= threshold) {
+        session.isDraggingHandle = true;
+        setPenInteractionMeta({
+          isDraggingHandle: true,
+          isClosingPath: Boolean(session.isClosingPath),
+          pointerType: move.pointerType || 'mouse',
+          isShiftLocked: move.shiftKey,
+        });
+
+        // Shift key: 45° angle snapping for handle pull
+        if (move.shiftKey) {
+          const angle = Math.atan2(dy, dx);
+          const snappedAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+          dx = dist * Math.cos(snappedAngle);
+          dy = dist * Math.sin(snappedAngle);
+        }
+
+        // Drag direction defines handleOut
+        const handleOut: Point = {
+          x: Number((session.startPos.x + dx).toFixed(2)),
+          y: Number((session.startPos.y + dy).toFixed(2)),
+        };
+
+        const oppositeHandle: Point = {
+          x: Number((session.startPos.x - dx).toFixed(2)),
+          y: Number((session.startPos.y - dy).toFixed(2)),
+        };
+
+        const isAlt = move.altKey;
+
+        const updatedNodes = currentContour.nodes.map((node) => {
+          if (node.id !== session.nodeId) return node;
+
+          if (session.isClosingPath) {
+            const keepExistingOut = isAlt && session.originalStartNode?.handleOut;
+            return {
+              ...node,
+              type: isAlt ? ('corner' as const) : ('smooth' as const),
+              handleIn: oppositeHandle,
+              handleOut: keepExistingOut ? session.originalStartNode!.handleOut! : handleOut,
+            };
+          }
+
+          if (session.isReEditingLast) {
+            return {
+              ...node,
+              type: session.lockedHandleIn ? ('corner' as const) : ('smooth' as const),
+              handleOut,
+              handleIn: session.lockedHandleIn ?? null,
+            };
+          }
+
+          if (!isAlt) {
+            session.lockedHandleIn = oppositeHandle;
+          }
+          return {
+            ...node,
+            type: isAlt ? ('corner' as const) : ('smooth' as const),
+            handleOut,
+            handleIn: isAlt ? (session.lockedHandleIn ?? null) : oppositeHandle,
+          };
+        });
+
+        const updatedContour = {
+          ...currentContour,
+          nodes: updatedNodes,
+        };
+        activePenContourRef.current = updatedContour;
+        setActivePenContour(updatedContour);
+        setSelectedHandleType(session.isClosingPath ? 'handleIn' : 'handleOut');
+      }
+    },
+    [penMode, setActivePenContour, setSelectedHandleType, setTouchLoupeState, showTouchLoupe, zoomRef]
+  );
+
+  const flushPendingPenHandleMove = useCallback(() => {
+    if (penHandleMoveRafRef.current !== null) {
+      cancelAnimationFrame(penHandleMoveRafRef.current);
+      penHandleMoveRafRef.current = null;
+    }
+    const pending = pendingPenHandleMoveRef.current;
+    pendingPenHandleMoveRef.current = null;
+    if (pending) {
+      applyPenHandleMove(pending);
+    }
+  }, [applyPenHandleMove]);
+
+  const cancelPendingPenHandleMove = useCallback(() => {
+    if (penHandleMoveRafRef.current !== null) {
+      cancelAnimationFrame(penHandleMoveRafRef.current);
+      penHandleMoveRafRef.current = null;
+    }
+    pendingPenHandleMoveRef.current = null;
+  }, []);
+
   const contoursLatestRef = useRef<PathContour[]>(contours);
   contoursLatestRef.current = contours;
   const selectedContourIdsRef = useRef<string[]>(selectedContourIds);
@@ -579,6 +715,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   useEffect(() => {
     penDragHandleSessionRef.current = null;
     penSnapGuidesActiveRef.current = false;
+    cancelPendingPenHandleMove();
     resetPenInteractionMeta();
     cancelMarqueeRaf();
     // Commit the pinch to React state as well as the DOM: without
@@ -604,7 +741,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     activeTwoFingerIdsRef.current = null;
     isPenDrawingRef.current = false;
     interactionTokenRef.current.setActive(false);
-  }, [toolMode, setSvgGesturing, commitDirectPinchToDom, cancelMarqueeRaf]);
+  }, [toolMode, setSvgGesturing, commitDirectPinchToDom, cancelMarqueeRaf, cancelPendingPenHandleMove]);
 
   // Clean up any pending RAFs on unmount
   useEffect(() => {
@@ -612,6 +749,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     return () => {
       token.setActive(false);
       cancelMarqueeRaf();
+      cancelPendingPenHandleMove();
       commitDirectPinchToDom();
       if (pressureRafIdRef.current !== null) {
         cancelAnimationFrame(pressureRafIdRef.current);
@@ -628,7 +766,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       pendingPenMousePosRef.current = null;
       setSvgGesturing(false);
     };
-  }, [setSvgGesturing, commitDirectPinchToDom, cancelMarqueeRaf]);
+  }, [setSvgGesturing, commitDirectPinchToDom, cancelMarqueeRaf, cancelPendingPenHandleMove]);
 
   const isDrawingTool = toolMode === 'brush' || toolMode === 'pen' || toolMode === 'eraser' || isShapeTool;
 
@@ -1824,95 +1962,35 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
       if (session && currentContour) {
         schedulePenMousePos(pos);
-        if (showTouchLoupe && e.pointerType === 'touch') {
-          setTouchLoupeState({
-            visible: true,
-            screenX: e.clientX,
-            screenY: e.clientY,
-            canvasPos: pos,
+        pendingPenHandleMoveRef.current = {
+          pos,
+          shiftKey: Boolean(e.shiftKey),
+          altKey: Boolean(e.altKey),
+          pointerType: e.pointerType || 'mouse',
+          clientX: e.clientX,
+          clientY: e.clientY,
+        };
+        if (penHandleMoveRafRef.current === null) {
+          // Leading-edge synchronous commit + same-frame rAF coalescing
+          let didRunSync = false;
+          const rafId = requestAnimationFrame(() => {
+            didRunSync = true;
+            penHandleMoveRafRef.current = null;
+            const pending = pendingPenHandleMoveRef.current;
+            pendingPenHandleMoveRef.current = null;
+            if (pending) {
+              applyPenHandleMove(pending);
+            }
           });
-        }
-        if (penMode === 'corner' || penMode === 'spiro' || currentContour.spiroMeta?.enabled) {
-          return;
-        }
-        let dx = pos.x - session.startPos.x;
-        let dy = pos.y - session.startPos.y;
-        const dist = Math.hypot(dx, dy);
-
-        // 3px drag threshold in screen pixels (3 / zoom)
-        const threshold = 3 / zoomRef.current;
-        if (dist >= threshold) {
-          session.isDraggingHandle = true;
-          setPenInteractionMeta({
-            isDraggingHandle: true,
-            isClosingPath: Boolean(session.isClosingPath),
-            pointerType: e.pointerType || 'mouse',
-            isShiftLocked: Boolean(e.shiftKey),
-          });
-
-          // Shift key: 45° angle snapping for handle pull
-          if (e.shiftKey) {
-            const angle = Math.atan2(dy, dx);
-            const snappedAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
-            dx = dist * Math.cos(snappedAngle);
-            dy = dist * Math.sin(snappedAngle);
+          if (!didRunSync) {
+            penHandleMoveRafRef.current = rafId;
+            const pending = pendingPenHandleMoveRef.current;
+            pendingPenHandleMoveRef.current = null;
+            if (pending) {
+              applyPenHandleMove(pending);
+            }
           }
-
-          // Drag direction defines handleOut
-          const handleOut: Point = {
-            x: Number((session.startPos.x + dx).toFixed(2)),
-            y: Number((session.startPos.y + dy).toFixed(2)),
-          };
-
-          const oppositeHandle: Point = {
-            x: Number((session.startPos.x - dx).toFixed(2)),
-            y: Number((session.startPos.y - dy).toFixed(2)),
-          };
-
-          const isAlt = e.altKey;
-
-          const updatedNodes = currentContour.nodes.map((node) => {
-            if (node.id !== session.nodeId) return node;
-
-            if (session.isClosingPath) {
-              const keepExistingOut = isAlt && session.originalStartNode?.handleOut;
-              return {
-                ...node,
-                type: isAlt ? ('corner' as const) : ('smooth' as const),
-                handleIn: oppositeHandle,
-                handleOut: keepExistingOut ? session.originalStartNode!.handleOut! : handleOut,
-              };
-            }
-
-            if (session.isReEditingLast) {
-              return {
-                ...node,
-                type: session.lockedHandleIn ? ('corner' as const) : ('smooth' as const),
-                handleOut,
-                handleIn: session.lockedHandleIn ?? null,
-              };
-            }
-
-            if (!isAlt) {
-              session.lockedHandleIn = oppositeHandle;
-            }
-            return {
-              ...node,
-              type: isAlt ? ('corner' as const) : ('smooth' as const),
-              handleOut,
-              handleIn: isAlt ? (session.lockedHandleIn ?? null) : oppositeHandle,
-            };
-          });
-
-          const updatedContour = {
-            ...currentContour,
-            nodes: updatedNodes,
-          };
-          activePenContourRef.current = updatedContour;
-          setActivePenContour(updatedContour);
-          setSelectedHandleType(session.isClosingPath ? 'handleIn' : 'handleOut');
         }
-
         return;
       }
 
@@ -2025,6 +2103,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     eraserReticleRef,
     drawingReticleRef,
     generalCrosshairRef,
+    schedulePenMousePos,
+    applyPenHandleMove,
     penMode,
     setActivePenContour,
     setSelectedHandleType,
@@ -2312,6 +2392,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
     // Finish Pen Tool Drag/Click determination
     if (toolMode === 'pen') {
+      flushPendingPenHandleMove();
       setPenInteractionMeta({
         isDraggingHandle: false,
         isClosingPath: false,
@@ -2511,6 +2592,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     penMode,
     cancelMarqueeRaf,
     cancelScheduledPenMousePos,
+    flushPendingPenHandleMove,
   ]);
 
   const handlePointerCancel = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
@@ -2578,6 +2660,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     // Discard in-progress interactions without committing partial work or triggering tap undo/redo
     penDragHandleSessionRef.current = null;
     penSnapGuidesActiveRef.current = false;
+    cancelPendingPenHandleMove();
     cancelScheduledPenMousePos();
     setPenMousePos(null);
     resetPenInteractionMeta();
@@ -2650,6 +2733,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     setTransformSession,
     cancelMarqueeRaf,
     cancelScheduledPenMousePos,
+    cancelPendingPenHandleMove,
   ]);
 
   return {

@@ -2211,4 +2211,398 @@ describe('Selection, Transform, Node & ContextMenu remediation tests', () => {
     });
     container.remove();
   });
+
+  it('InteractiveContourHitLayer and BezierNodeControlsLayer omit invisible hit elements during non-interactive drawing tools', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const contour: PathContour = {
+      id: 'c1',
+      closed: true,
+      nodes: [
+        {
+          id: 'n1',
+          x: 100,
+          y: 100,
+          type: 'smooth',
+          handleIn: { x: 80, y: 100 },
+          handleOut: { x: 120, y: 100 },
+        },
+        { id: 'n2', x: 200, y: 100, type: 'corner' },
+        { id: 'n3', x: 200, y: 200, type: 'corner' },
+      ],
+    };
+    const svgMap = new Map([['c1', 'M 100 100 L 200 100 L 200 200 Z']]);
+
+    act(() => {
+      root.render(
+        <svg>
+          <InteractiveContourHitLayer
+            contours={[contour]}
+            selectedContourIds={[]}
+            contourSvgMap={svgMap}
+            selectionColor="#10b981"
+            toolMode="brush"
+            screenToCanvas={(x, y) => ({ x, y })}
+            onChangeContours={vi.fn()}
+            setSelectedContourId={vi.fn()}
+            setSelectedContourIds={vi.fn()}
+            setSelectedNodeId={vi.fn()}
+            setSelectedHandleType={vi.fn()}
+            nodeDragSessionRef={{ current: null }}
+            showCanvasToast={vi.fn()}
+            handleTransformPointerDown={vi.fn()}
+          />
+          <BezierNodeControlsLayer
+            showNodes={true}
+            contours={[contour]}
+            contourSvgMap={svgMap}
+            toolMode="brush"
+            eraserMode="stroke"
+            eraserSize={20}
+            selectedContourId="c1"
+            selectedContourIds={['c1']}
+            selectedNodeId={null}
+            nodeStyle="clean"
+            isLight={true}
+            startNodeOrHandleDrag={vi.fn()}
+            handleToggleNodeType={vi.fn()}
+          />
+        </svg>
+      );
+    });
+
+    expect(container.querySelectorAll('path[stroke="transparent"]')).toHaveLength(0);
+    expect(container.querySelectorAll('circle[fill="transparent"]')).toHaveLength(0);
+
+    // Switching back to node tool restores interactive hit circles and hit path
+    act(() => {
+      root.render(
+        <svg>
+          <InteractiveContourHitLayer
+            contours={[contour]}
+            selectedContourIds={['c1']}
+            contourSvgMap={svgMap}
+            selectionColor="#10b981"
+            toolMode="node"
+            screenToCanvas={(x, y) => ({ x, y })}
+            onChangeContours={vi.fn()}
+            setSelectedContourId={vi.fn()}
+            setSelectedContourIds={vi.fn()}
+            setSelectedNodeId={vi.fn()}
+            setSelectedHandleType={vi.fn()}
+            nodeDragSessionRef={{ current: null }}
+            showCanvasToast={vi.fn()}
+            handleTransformPointerDown={vi.fn()}
+          />
+          <BezierNodeControlsLayer
+            showNodes={true}
+            contours={[contour]}
+            contourSvgMap={svgMap}
+            toolMode="node"
+            eraserMode="stroke"
+            eraserSize={20}
+            selectedContourId="c1"
+            selectedContourIds={['c1']}
+            selectedNodeId={null}
+            nodeStyle="clean"
+            isLight={true}
+            startNodeOrHandleDrag={vi.fn()}
+            handleToggleNodeType={vi.fn()}
+          />
+        </svg>
+      );
+    });
+
+    expect(container.querySelectorAll('path[stroke="transparent"]')).toHaveLength(1);
+    expect(container.querySelectorAll('circle[fill="transparent"]').length).toBeGreaterThan(0);
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('useNodeEditing and useTransformSession coalesce multiple same-frame pointermoves and flush latest coordinates on rAF/end', () => {
+    const origRaf = window.requestAnimationFrame;
+    const origCancelRaf = window.cancelAnimationFrame;
+    const rafQueue: Array<{ id: number; cb: FrameRequestCallback }> = [];
+    let nextRafId = 1;
+    window.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafQueue.push({ id, cb });
+      return id;
+    });
+    window.cancelAnimationFrame = vi.fn((id: number) => {
+      const idx = rafQueue.findIndex((item) => item.id === id);
+      if (idx !== -1) rafQueue.splice(idx, 1);
+    });
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      const rect: PathContour = {
+        id: 'c1',
+        closed: true,
+        nodes: [
+          { id: 'n1', x: 100, y: 100, type: 'corner' },
+          { id: 'n2', x: 200, y: 100, type: 'corner' },
+          { id: 'n3', x: 200, y: 200, type: 'corner' },
+          { id: 'n4', x: 100, y: 200, type: 'corner' },
+        ],
+      };
+      const contoursRef = { current: [rect] } as React.MutableRefObject<PathContour[]>;
+      const onChangeContours = vi.fn((next: PathContour[]) => {
+        contoursRef.current = next;
+      });
+      const onCommitHistory = vi.fn();
+      let nodeApi!: ReturnType<typeof useNodeEditing>;
+      let transformApi!: ReturnType<typeof useTransformSession>;
+
+      function Harness() {
+        nodeApi = useNodeEditing({
+          toolMode: 'node',
+          zoom: 1,
+          contours: [rect],
+          contoursRef,
+          onChangeContours,
+          onCommitHistory,
+          screenToCanvas: (x, y) => ({ x, y }),
+          gridSettings: {
+            showGrid: false,
+            gridSize: 50,
+            snapToGrid: false,
+            snapToGuides: false,
+            showMetrics: false,
+          },
+          snapMetrics: {
+            lsb: 50,
+            advanceWidth: 1000,
+            baseline: 800,
+            ascender: 800,
+            capHeight: 700,
+            xHeight: 500,
+            descender: 1000,
+          },
+          customGuidelines: [],
+          showCanvasToast: vi.fn(),
+        });
+        transformApi = useTransformSession({
+          contours: [rect],
+          contoursRef,
+          selectedContourIds: ['c1'],
+          screenToCanvas: (x, y) => ({ x, y }),
+          onChangeContours,
+          onCommitHistory,
+          gridSettings: {
+            showGrid: false,
+            gridSize: 50,
+            snapToGrid: false,
+            snapToGuides: false,
+            showMetrics: false,
+          },
+          snapMetrics: {
+            lsb: 50,
+            advanceWidth: 1000,
+            baseline: 800,
+            ascender: 800,
+            capHeight: 700,
+            xHeight: 500,
+            descender: 1000,
+          },
+          customGuidelines: [],
+          zoom: 1,
+          setActiveSnapGuides: vi.fn(),
+        });
+        return null;
+      }
+
+      act(() => {
+        root.render(<Harness />);
+      });
+
+      const downEv = {
+        pointerType: 'mouse',
+        button: 0,
+        buttons: 1,
+        clientX: 100,
+        clientY: 100,
+        pointerId: 1,
+        stopPropagation: vi.fn(),
+        currentTarget: { setPointerCapture: vi.fn() },
+      } as unknown as React.PointerEvent;
+      const moveEv = {
+        pointerType: 'mouse',
+        buttons: 1,
+        pointerId: 1,
+        altKey: true,
+        shiftKey: false,
+      } as unknown as React.PointerEvent<SVGSVGElement>;
+
+      // 3 same-frame node moves should schedule only 1 rAF and commit the final (3rd) coordinate
+      act(() => {
+        nodeApi.startNodeOrHandleDrag(downEv, rect, rect.nodes[0], 'node');
+        nodeApi.handleNodeDragMove(moveEv, { x: 110, y: 100 });
+        nodeApi.handleNodeDragMove(moveEv, { x: 125, y: 100 });
+        nodeApi.handleNodeDragMove(moveEv, { x: 160, y: 140 });
+      });
+      expect(rafQueue).toHaveLength(1);
+      expect(onChangeContours).not.toHaveBeenCalled();
+
+      act(() => {
+        const frame = rafQueue.shift()!;
+        frame.cb(16);
+      });
+      expect(onChangeContours).toHaveBeenCalledTimes(1);
+      expect(contoursRef.current[0].nodes[0].x).toBe(160);
+      expect(contoursRef.current[0].nodes[0].y).toBe(140);
+
+      // Additional coalesced move immediately followed by pointerup flushes final position synchronously
+      act(() => {
+        nodeApi.handleNodeDragMove(moveEv, { x: 175, y: 155 });
+        nodeApi.handleNodeDragMove(moveEv, { x: 185, y: 165 });
+        nodeApi.handleNodeDragEnd();
+      });
+      expect(contoursRef.current[0].nodes[0].x).toBe(185);
+      expect(contoursRef.current[0].nodes[0].y).toBe(165);
+
+      // Same-frame transform move coalescing + pointerup flush
+      onChangeContours.mockClear();
+      contoursRef.current = [rect];
+      act(() => {
+        transformApi.handleTransformPointerDown(downEv, 'move', ['c1']);
+        transformApi.handleTransformPointerMove({ x: 110, y: 100 }, moveEv);
+        transformApi.handleTransformPointerMove({ x: 125, y: 115 }, moveEv);
+        transformApi.handleTransformPointerMove({ x: 150, y: 130 }, moveEv);
+      });
+      expect(rafQueue).toHaveLength(1);
+      act(() => {
+        transformApi.handleTransformPointerUp();
+      });
+      expect(onChangeContours).toHaveBeenCalledTimes(1);
+      expect(contoursRef.current[0].nodes[0].x).toBe(150);
+      expect(contoursRef.current[0].nodes[0].y).toBe(130);
+    } finally {
+      window.requestAnimationFrame = origRaf;
+      window.cancelAnimationFrame = origCancelRaf;
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it('batches cut-mode eraser SVG preview DOM updates to once per frame while preserving all cut points', () => {
+    const origRaf = window.requestAnimationFrame;
+    const origCancelRaf = window.cancelAnimationFrame;
+    const rafQueue: Array<{ id: number; cb: FrameRequestCallback }> = [];
+    let nextRafId = 1;
+    window.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafQueue.push({ id, cb });
+      return id;
+    }) as typeof window.requestAnimationFrame;
+    window.cancelAnimationFrame = ((id: number) => {
+      const idx = rafQueue.findIndex((item) => item.id === id);
+      if (idx !== -1) rafQueue.splice(idx, 1);
+    }) as typeof window.cancelAnimationFrame;
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const rect: PathContour = {
+      id: 'c1',
+      closed: true,
+      nodes: [
+        { id: 'n1', x: 100, y: 100, type: 'corner' },
+        { id: 'n2', x: 200, y: 100, type: 'corner' },
+        { id: 'n3', x: 200, y: 200, type: 'corner' },
+        { id: 'n4', x: 100, y: 200, type: 'corner' },
+      ],
+    };
+    const contoursRef = { current: [rect] } as React.MutableRefObject<PathContour[]>;
+    const setAttrSpy = vi.fn();
+    let eraserApi!: ReturnType<typeof useCanvasEraser>;
+
+    function Harness() {
+      eraserApi = useCanvasEraser({
+        toolMode: 'eraser',
+        contours: contoursRef.current,
+        contoursRef,
+        onChangeContours: (next) => {
+          contoursRef.current = next;
+        },
+        onCommitHistory: vi.fn(),
+        onUndo: vi.fn(),
+        showCanvasToast: vi.fn(),
+        selectedContourIds: [],
+        selectedContourId: null,
+        selectedNodeId: null,
+        setSelectedContourIds: vi.fn(),
+        setSelectedContourId: vi.fn(),
+        setSelectedNodeId: vi.fn(),
+      });
+      return null;
+    }
+
+    try {
+      act(() => {
+        root.render(<Harness />);
+      });
+      eraserApi.activeEraserPathRef.current = {
+        setAttribute: setAttrSpy,
+      } as unknown as SVGPathElement;
+
+      act(() => {
+        eraserApi.setEraserMode('cut');
+      });
+
+      const downEv = {
+        pointerType: 'mouse',
+        pointerId: 1,
+        button: 0,
+        buttons: 1,
+        shiftKey: false,
+        currentTarget: {},
+      } as unknown as React.PointerEvent<SVGSVGElement>;
+
+      act(() => {
+        eraserApi.handleEraserPointerDown({ x: 150, y: 80 }, downEv);
+      });
+      setAttrSpy.mockClear();
+
+      // Leading move writes DOM synchronously; burst moves before next rAF coalesce
+      act(() => {
+        eraserApi.handleEraserPointerMove({ x: 150, y: 110 }, downEv);
+        eraserApi.handleEraserPointerMove({ x: 150, y: 150 }, downEv);
+        eraserApi.handleEraserPointerMove({ x: 150, y: 220 }, downEv);
+      });
+      expect(setAttrSpy).toHaveBeenCalledTimes(1);
+      expect(rafQueue).toHaveLength(1);
+      expect(eraserApi.eraserStrokePointsRef.current).toHaveLength(4);
+
+      act(() => {
+        const frame = rafQueue.shift()!;
+        frame.cb(16);
+      });
+      expect(setAttrSpy).toHaveBeenCalledTimes(2);
+      expect(setAttrSpy).toHaveBeenLastCalledWith('d', 'M 150 80 L 150 110 L 150 150 L 150 220');
+
+      act(() => {
+        eraserApi.handleEraserPointerUp(downEv);
+      });
+      expect(contoursRef.current.length).toBe(2);
+    } finally {
+      window.requestAnimationFrame = origRaf;
+      window.cancelAnimationFrame = origCancelRaf;
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  });
 });

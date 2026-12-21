@@ -74,12 +74,19 @@ export function useTheme(options?: UseThemeOptions) {
     }
 
     // Force instantaneous style recalculation then remove switching guard on next frame
-    const rafId = requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
+    let innerRafId: number | null = null;
+    const outerRafId = requestAnimationFrame(() => {
+      innerRafId = requestAnimationFrame(() => {
+        innerRafId = null;
         document.documentElement.removeAttribute('data-theme-switching');
       });
     });
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(outerRafId);
+      if (innerRafId !== null) {
+        cancelAnimationFrame(innerRafId);
+      }
+    };
   }, [theme, systemDark, onSaveError]);
 
   const resolvedMode = resolveThemeMode(theme, systemDark);

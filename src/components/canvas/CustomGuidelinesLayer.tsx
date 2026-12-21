@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { CustomGuideline } from '../../types';
-import { useLiveViewportZoom } from './viewportStore';
+import { liveDashCalc, liveInvZoomCalc } from './viewportStore';
 
 interface CustomGuidelinesLayerProps {
   customGuidelines: CustomGuideline[];
@@ -25,8 +25,6 @@ export const CustomGuidelinesLayer: React.FC<CustomGuidelinesLayerProps> = React
     onDeleteGuide,
   }) => {
     const [hoveredGuideId, setHoveredGuideId] = useState<string | null>(null);
-    const liveZoom = useLiveViewportZoom();
-    const zoom = liveZoom && liveZoom > 0 ? liveZoom : 1;
 
     if (customGuidelines.length === 0) return null;
 
@@ -89,6 +87,7 @@ export const CustomGuidelinesLayer: React.FC<CustomGuidelinesLayerProps> = React
             : isHovered
             ? '#22d3ee' // Bright cyan on hover
             : guide.color || '#06b6d4'; // Cyan default
+          const lineStrokePx = isHovered ? 2 : 1.5;
 
           if (guide.type === 'diagonal') {
             const diag = getDiagonalLineEndpoints(guide);
@@ -109,7 +108,7 @@ export const CustomGuidelinesLayer: React.FC<CustomGuidelinesLayerProps> = React
                     x2={diag.x2}
                     y2={diag.y2}
                     stroke="transparent"
-                    strokeWidth={18 / zoom}
+                    style={{ strokeWidth: liveInvZoomCalc(18) }}
                     className={isGuideEraserActive ? 'cursor-not-allowed' : 'cursor-move'}
                   />
                 )}
@@ -120,78 +119,85 @@ export const CustomGuidelinesLayer: React.FC<CustomGuidelinesLayerProps> = React
                   x2={diag.x2}
                   y2={diag.y2}
                   stroke={strokeColor}
-                  strokeWidth={(isHovered ? 2 : 1.5) / zoom}
-                  strokeDasharray={`${6 / zoom} ${3 / zoom}`}
+                  style={{
+                    strokeWidth: liveInvZoomCalc(lineStrokePx),
+                    strokeDasharray: liveDashCalc(6, 3),
+                  }}
                   className="transition-colors"
                 />
 
-                {/* Angle badge & quick delete badge.
-                    L4: the badge also shows the diagonal's origin (p1)
-                    coordinates, like the H/V badges show their position.
-                    There is still no angle editor (out of scope). */}
+                {/* Angle badge & quick delete badge. */}
                 <g
                   transform={`translate(${diag.originX}, ${diag.originY})`}
                   className="pointer-events-auto"
                 >
-                  <rect
-                    x={-48 / zoom}
-                    y={-18 / zoom}
-                    width={96 / zoom}
-                    height={16 / zoom}
-                    rx={3 / zoom}
-                    fill={isGuideEraserActive && isHovered ? '#ef4444' : '#0f172a'}
-                    stroke={strokeColor}
-                    strokeWidth={1 / zoom}
-                    opacity={0.92}
-                  />
-                  <text
-                    x={0}
-                    y={-7 / zoom}
-                    fill={isGuideEraserActive && isHovered ? '#ffffff' : '#38bdf8'}
-                    fontSize={9 / zoom}
-                    fontWeight="bold"
-                    fontFamily="monospace"
-                    textAnchor="middle"
-                    className="select-none pointer-events-none"
-                  >
-                    {isGuideEraserActive && isHovered
-                      ? '削除'
-                      : `${diag.angleDeg}° (${Math.round(diag.originX)}, ${Math.round(diag.originY)})`}
-                  </text>
+                  <g style={{ transform: `translate(0px, ${liveInvZoomCalc(-10)})` }}>
+                    <g className="fcs-live-scale">
+                      <rect
+                        x={-48}
+                        y={-8}
+                        width={96}
+                        height={16}
+                        rx={3}
+                        fill={isGuideEraserActive && isHovered ? '#ef4444' : '#0f172a'}
+                        stroke={strokeColor}
+                        strokeWidth={1}
+                        opacity={0.92}
+                      />
+                      <text
+                        x={0}
+                        y={3}
+                        fill={isGuideEraserActive && isHovered ? '#ffffff' : '#38bdf8'}
+                        fontSize={9}
+                        fontWeight="bold"
+                        fontFamily="monospace"
+                        textAnchor="middle"
+                        className="select-none pointer-events-none"
+                      >
+                        {isGuideEraserActive && isHovered
+                          ? '削除'
+                          : `${diag.angleDeg}° (${Math.round(diag.originX)}, ${Math.round(diag.originY)})`}
+                      </text>
+                    </g>
+                  </g>
 
                   {/* Individual delete 'x' button when hovered and not in mass eraser mode */}
                   {canInteract && isHovered && !isGuideEraserActive && onDeleteGuide && (
                     <g
-                      transform={`translate(${54 / zoom}, ${-10 / zoom})`}
+                      style={{ transform: `translate(${liveInvZoomCalc(54)}, ${liveInvZoomCalc(-10)})` }}
                       className="cursor-pointer"
                       onClick={(e) => {
                         e.stopPropagation();
                         onDeleteGuide(guide.id);
                       }}
                     >
-                      <circle
-                        r={7 / zoom}
-                        fill="#ef4444"
-                        stroke="#ffffff"
-                        strokeWidth={1 / zoom}
-                      />
-                      <text
-                        x={0}
-                        y={2.5 / zoom}
-                        fill="#ffffff"
-                        fontSize={8 / zoom}
-                        fontWeight="bold"
-                        textAnchor="middle"
-                        className="select-none"
-                      >
-                        ×
-                      </text>
+                      <g className="fcs-live-scale">
+                        <circle
+                          r={7}
+                          fill="#ef4444"
+                          stroke="#ffffff"
+                          strokeWidth={1}
+                        />
+                        <text
+                          x={0}
+                          y={2.5}
+                          fill="#ffffff"
+                          fontSize={8}
+                          fontWeight="bold"
+                          textAnchor="middle"
+                          className="select-none"
+                        >
+                          ×
+                        </text>
+                      </g>
                     </g>
                   )}
                 </g>
               </g>
             );
           }
+
+          const hvBadgeW = isGuideEraserActive && isHovered ? 40 : 54;
 
           return (
             <g
@@ -212,7 +218,7 @@ export const CustomGuidelinesLayer: React.FC<CustomGuidelinesLayerProps> = React
                       x2={spanEnd}
                       y2={guide.position}
                       stroke="transparent"
-                      strokeWidth={18 / zoom}
+                      style={{ strokeWidth: liveInvZoomCalc(18) }}
                       className={isGuideEraserActive ? 'cursor-not-allowed' : 'cursor-ns-resize'}
                     />
                   )}
@@ -223,66 +229,71 @@ export const CustomGuidelinesLayer: React.FC<CustomGuidelinesLayerProps> = React
                     x2={spanEnd}
                     y2={guide.position}
                     stroke={strokeColor}
-                    strokeWidth={(isHovered ? 2 : 1.5) / zoom}
-                    strokeDasharray={`${5 / zoom} ${3 / zoom}`}
+                    style={{
+                      strokeWidth: liveInvZoomCalc(lineStrokePx),
+                      strokeDasharray: liveDashCalc(5, 3),
+                    }}
                     className="transition-colors"
                   />
-                  {/* Label badge.
-                      L5: the offset is /zoom so the badge stays the same
-                      screen distance from the line at any zoom (the badge
-                      size itself was already /zoom). */}
-                  <g transform={`translate(${-50 / zoom}, ${guide.position})`}>
-                    <rect
-                      x={-5 / zoom}
-                      y={-14 / zoom}
-                      width={(isGuideEraserActive && isHovered ? 40 : 54) / zoom}
-                      height={14 / zoom}
-                      rx={2 / zoom}
-                      fill={isGuideEraserActive && isHovered ? '#ef4444' : '#0f172a'}
-                      stroke={strokeColor}
-                      strokeWidth={1 / zoom}
-                      opacity={0.9}
-                    />
-                    <text
-                      x={((isGuideEraserActive && isHovered ? 40 : 54) / 2 - 5) / zoom}
-                      y={-3 / zoom}
-                      fill={isGuideEraserActive && isHovered ? '#ffffff' : strokeColor}
-                      fontSize={9 / zoom}
-                      fontFamily="monospace"
-                      fontWeight="bold"
-                      textAnchor="middle"
-                      className="select-none pointer-events-none"
-                    >
-                      {isGuideEraserActive && isHovered ? '削除' : `Y: ${Math.round(guide.position)}`}
-                    </text>
+                  {/* Label badge */}
+                  <g transform={`translate(0, ${guide.position})`}>
+                    <g style={{ transform: `translate(${liveInvZoomCalc(hvBadgeW / 2 - 55)}, ${liveInvZoomCalc(-7)})` }}>
+                      <g className="fcs-live-scale">
+                        <rect
+                          x={-hvBadgeW / 2}
+                          y={-7}
+                          width={hvBadgeW}
+                          height={14}
+                          rx={2}
+                          fill={isGuideEraserActive && isHovered ? '#ef4444' : '#0f172a'}
+                          stroke={strokeColor}
+                          strokeWidth={1}
+                          opacity={0.9}
+                        />
+                        <text
+                          x={0}
+                          y={3.5}
+                          fill={isGuideEraserActive && isHovered ? '#ffffff' : strokeColor}
+                          fontSize={9}
+                          fontFamily="monospace"
+                          fontWeight="bold"
+                          textAnchor="middle"
+                          className="select-none pointer-events-none"
+                        >
+                          {isGuideEraserActive && isHovered ? '削除' : `Y: ${Math.round(guide.position)}`}
+                        </text>
+                      </g>
+                    </g>
 
                     {/* Quick delete 'x' button on hover */}
                     {canInteract && isHovered && !isGuideEraserActive && onDeleteGuide && (
                       <g
-                        transform={`translate(${55 / zoom}, ${-7 / zoom})`}
+                        style={{ transform: `translate(${liveInvZoomCalc(5)}, ${liveInvZoomCalc(-7)})` }}
                         className="cursor-pointer"
                         onClick={(e) => {
                           e.stopPropagation();
                           onDeleteGuide(guide.id);
                         }}
                       >
-                        <circle
-                          r={6 / zoom}
-                          fill="#ef4444"
-                          stroke="#ffffff"
-                          strokeWidth={1 / zoom}
-                        />
-                        <text
-                          x={0}
-                          y={2.2 / zoom}
-                          fill="#ffffff"
-                          fontSize={7.5 / zoom}
-                          fontWeight="bold"
-                          textAnchor="middle"
-                          className="select-none"
-                        >
-                          ×
-                        </text>
+                        <g className="fcs-live-scale">
+                          <circle
+                            r={6}
+                            fill="#ef4444"
+                            stroke="#ffffff"
+                            strokeWidth={1}
+                          />
+                          <text
+                            x={0}
+                            y={2.2}
+                            fill="#ffffff"
+                            fontSize={7.5}
+                            fontWeight="bold"
+                            textAnchor="middle"
+                            className="select-none"
+                          >
+                            ×
+                          </text>
+                        </g>
                       </g>
                     )}
                   </g>
@@ -297,7 +308,7 @@ export const CustomGuidelinesLayer: React.FC<CustomGuidelinesLayerProps> = React
                       x2={guide.position}
                       y2={spanEnd}
                       stroke="transparent"
-                      strokeWidth={18 / zoom}
+                      style={{ strokeWidth: liveInvZoomCalc(18) }}
                       className={isGuideEraserActive ? 'cursor-not-allowed' : 'cursor-ew-resize'}
                     />
                   )}
@@ -308,63 +319,71 @@ export const CustomGuidelinesLayer: React.FC<CustomGuidelinesLayerProps> = React
                     x2={guide.position}
                     y2={spanEnd}
                     stroke={strokeColor}
-                    strokeWidth={(isHovered ? 2 : 1.5) / zoom}
-                    strokeDasharray={`${5 / zoom} ${3 / zoom}`}
+                    style={{
+                      strokeWidth: liveInvZoomCalc(lineStrokePx),
+                      strokeDasharray: liveDashCalc(5, 3),
+                    }}
                     className="transition-colors"
                   />
-                  {/* Label badge. L5: the offset is /zoom, as above. */}
-                  <g transform={`translate(${guide.position}, ${-20 / zoom})`}>
-                    <rect
-                      x={-24 / zoom}
-                      y={-14 / zoom}
-                      width={(isGuideEraserActive && isHovered ? 40 : 54) / zoom}
-                      height={14 / zoom}
-                      rx={2 / zoom}
-                      fill={isGuideEraserActive && isHovered ? '#ef4444' : '#0f172a'}
-                      stroke={strokeColor}
-                      strokeWidth={1 / zoom}
-                      opacity={0.9}
-                    />
-                    <text
-                      x={((isGuideEraserActive && isHovered ? 40 : 54) / 2 - 24) / zoom}
-                      y={-3 / zoom}
-                      fill={isGuideEraserActive && isHovered ? '#ffffff' : strokeColor}
-                      fontSize={9 / zoom}
-                      fontFamily="monospace"
-                      fontWeight="bold"
-                      textAnchor="middle"
-                      className="select-none pointer-events-none"
-                    >
-                      {isGuideEraserActive && isHovered ? '削除' : `X: ${Math.round(guide.position)}`}
-                    </text>
+                  {/* Label badge */}
+                  <g transform={`translate(${guide.position}, 0)`}>
+                    <g style={{ transform: `translate(${liveInvZoomCalc(hvBadgeW / 2 - 24)}, ${liveInvZoomCalc(-27)})` }}>
+                      <g className="fcs-live-scale">
+                        <rect
+                          x={-hvBadgeW / 2}
+                          y={-7}
+                          width={hvBadgeW}
+                          height={14}
+                          rx={2}
+                          fill={isGuideEraserActive && isHovered ? '#ef4444' : '#0f172a'}
+                          stroke={strokeColor}
+                          strokeWidth={1}
+                          opacity={0.9}
+                        />
+                        <text
+                          x={0}
+                          y={3.5}
+                          fill={isGuideEraserActive && isHovered ? '#ffffff' : strokeColor}
+                          fontSize={9}
+                          fontFamily="monospace"
+                          fontWeight="bold"
+                          textAnchor="middle"
+                          className="select-none pointer-events-none"
+                        >
+                          {isGuideEraserActive && isHovered ? '削除' : `X: ${Math.round(guide.position)}`}
+                        </text>
+                      </g>
+                    </g>
 
                     {/* Quick delete 'x' button on hover */}
                     {canInteract && isHovered && !isGuideEraserActive && onDeleteGuide && (
                       <g
-                        transform={`translate(${35 / zoom}, ${-7 / zoom})`}
+                        style={{ transform: `translate(${liveInvZoomCalc(35)}, ${liveInvZoomCalc(-27)})` }}
                         className="cursor-pointer"
                         onClick={(e) => {
                           e.stopPropagation();
                           onDeleteGuide(guide.id);
                         }}
                       >
-                        <circle
-                          r={6 / zoom}
-                          fill="#ef4444"
-                          stroke="#ffffff"
-                          strokeWidth={1 / zoom}
-                        />
-                        <text
-                          x={0}
-                          y={2.2 / zoom}
-                          fill="#ffffff"
-                          fontSize={7.5 / zoom}
-                          fontWeight="bold"
-                          textAnchor="middle"
-                          className="select-none"
-                        >
-                          ×
-                        </text>
+                        <g className="fcs-live-scale">
+                          <circle
+                            r={6}
+                            fill="#ef4444"
+                            stroke="#ffffff"
+                            strokeWidth={1}
+                          />
+                          <text
+                            x={0}
+                            y={2.2}
+                            fill="#ffffff"
+                            fontSize={7.5}
+                            fontWeight="bold"
+                            textAnchor="middle"
+                            className="select-none"
+                          >
+                            ×
+                          </text>
+                        </g>
                       </g>
                     )}
                   </g>
@@ -378,3 +397,4 @@ export const CustomGuidelinesLayer: React.FC<CustomGuidelinesLayerProps> = React
   }
 );
 CustomGuidelinesLayer.displayName = 'CustomGuidelinesLayer';
+

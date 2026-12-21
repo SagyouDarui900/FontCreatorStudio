@@ -33,8 +33,7 @@ export interface TransformBoundingBoxLayerProps {
   isGlyphLocked?: boolean;
 }
 
-export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps> = React.memo(({
-  toolMode,
+const TransformBoundingBoxInner: React.FC<TransformBoundingBoxLayerProps> = React.memo(({
   selectedContourIds,
   selContoursBBox,
   selectionColor,
@@ -44,11 +43,7 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
 }) => {
   // M6: keep the selection frame handles a constant screen size during pinch zoom.
   const zoom = useLiveViewportZoom();
-  if (toolMode !== 'select' || selectedContourIds.length === 0 || !selContoursBBox) {
-    return null;
-  }
-
-  const bbox = selContoursBBox;
+  const bbox = selContoursBBox!;
   const safeZoom = Math.max(0.1, zoom);
   const pad = Math.min(8, 4 / safeZoom);
   const bx = bbox.minX - pad;
@@ -74,10 +69,26 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
   const showVerticalEdgeHandles = bh >= hs * 2.4 && bw >= hs * 1.8;
   const centerHitRadius = Math.max(4 / safeZoom, Math.min(12 / safeZoom, Math.min(bw, bh) * 0.28));
 
-  const onHandlePointerDown = (e: React.PointerEvent, handle: TransformHandle) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    handleTransformPointerDown(e, handle);
-  };
+  const handleBorderMovePointerDown = React.useCallback(
+    (e: React.PointerEvent) => {
+      if (isGlyphLocked || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      handleTransformPointerDown(e, 'move');
+    },
+    [handleTransformPointerDown, isGlyphLocked]
+  );
+
+  const handleControlPointerDown = React.useCallback(
+    (e: React.PointerEvent<SVGGElement>) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const handle = e.currentTarget.getAttribute('data-transform-handle') as TransformHandle | null;
+      if (!handle) return;
+      if (handle === 'move' && isGlyphLocked) return;
+      handleTransformPointerDown(e, handle);
+    },
+    [handleTransformPointerDown, isGlyphLocked]
+  );
+
+  if (selectedContourIds.length === 0) return null;
 
   return (
     <g className="transform-bounding-box select-none">
@@ -93,10 +104,7 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
         strokeDasharray={`${4 / safeZoom} ${2 / safeZoom}`}
         className={isGlyphLocked ? 'cursor-default' : 'cursor-move'}
         pointerEvents={isGlyphLocked ? 'none' : 'stroke'}
-        onPointerDown={(e) => {
-          if (isGlyphLocked) return;
-          onHandlePointerDown(e, 'move');
-        }}
+        onPointerDown={handleBorderMovePointerDown}
       />
 
       {!isGlyphLocked && (
@@ -117,7 +125,7 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
           <g
             data-transform-handle="rotate"
             className="cursor-grab active:cursor-grabbing"
-            onPointerDown={(e) => onHandlePointerDown(e, 'rotate')}
+            onPointerDown={handleControlPointerDown}
           >
             {/* Larger invisible hit area for touch/mouse */}
             <circle
@@ -148,7 +156,7 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
 
       {/* 8 Resize Handles (Corner & Edge) */}
       {/* NW (Top-Left) */}
-      <g data-transform-handle="nw" onPointerDown={(e) => onHandlePointerDown(e, 'nw')} className="cursor-nwse-resize">
+      <g data-transform-handle="nw" onPointerDown={handleControlPointerDown} className="cursor-nwse-resize">
         <rect x={bx - hs} y={by - hs} width={hs + cornerHitInX} height={hs + cornerHitInY} fill="transparent" />
         <rect
           x={bx - hs / 2}
@@ -164,7 +172,7 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
 
       {/* N (Top-Center) */}
       {showHorizontalEdgeHandles && (
-        <g data-transform-handle="n" onPointerDown={(e) => onHandlePointerDown(e, 'n')} className="cursor-ns-resize">
+        <g data-transform-handle="n" onPointerDown={handleControlPointerDown} className="cursor-ns-resize">
           <rect x={bx + bw / 2 - edgeSpanX / 2} y={by - hs} width={edgeSpanX} height={hs + edgeHitInY} fill="transparent" />
           <rect
             x={bx + bw / 2 - hs / 2}
@@ -180,7 +188,7 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
       )}
 
       {/* NE (Top-Right) */}
-      <g data-transform-handle="ne" onPointerDown={(e) => onHandlePointerDown(e, 'ne')} className="cursor-nesw-resize">
+      <g data-transform-handle="ne" onPointerDown={handleControlPointerDown} className="cursor-nesw-resize">
         <rect x={bx + bw - cornerHitInX} y={by - hs} width={hs + cornerHitInX} height={hs + cornerHitInY} fill="transparent" />
         <rect
           x={bx + bw - hs / 2}
@@ -196,7 +204,7 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
 
       {/* E (Middle-Right) */}
       {showVerticalEdgeHandles && (
-        <g data-transform-handle="e" onPointerDown={(e) => onHandlePointerDown(e, 'e')} className="cursor-ew-resize">
+        <g data-transform-handle="e" onPointerDown={handleControlPointerDown} className="cursor-ew-resize">
           <rect x={bx + bw - edgeHitInX} y={by + bh / 2 - edgeSpanY / 2} width={hs + edgeHitInX} height={edgeSpanY} fill="transparent" />
           <rect
             x={bx + bw - hs / 2}
@@ -212,7 +220,7 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
       )}
 
       {/* SE (Bottom-Right) */}
-      <g data-transform-handle="se" onPointerDown={(e) => onHandlePointerDown(e, 'se')} className="cursor-nwse-resize">
+      <g data-transform-handle="se" onPointerDown={handleControlPointerDown} className="cursor-nwse-resize">
         <rect x={bx + bw - cornerHitInX} y={by + bh - cornerHitInY} width={hs + cornerHitInX} height={hs + cornerHitInY} fill="transparent" />
         <rect
           x={bx + bw - hs / 2}
@@ -228,7 +236,7 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
 
       {/* S (Bottom-Center) */}
       {showHorizontalEdgeHandles && (
-        <g data-transform-handle="s" onPointerDown={(e) => onHandlePointerDown(e, 's')} className="cursor-ns-resize">
+        <g data-transform-handle="s" onPointerDown={handleControlPointerDown} className="cursor-ns-resize">
           <rect x={bx + bw / 2 - edgeSpanX / 2} y={by + bh - edgeHitInY} width={edgeSpanX} height={hs + edgeHitInY} fill="transparent" />
           <rect
             x={bx + bw / 2 - hs / 2}
@@ -244,7 +252,7 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
       )}
 
       {/* SW (Bottom-Left) */}
-      <g data-transform-handle="sw" onPointerDown={(e) => onHandlePointerDown(e, 'sw')} className="cursor-nesw-resize">
+      <g data-transform-handle="sw" onPointerDown={handleControlPointerDown} className="cursor-nesw-resize">
         <rect x={bx - hs} y={by + bh - cornerHitInY} width={hs + cornerHitInX} height={hs + cornerHitInY} fill="transparent" />
         <rect
           x={bx - hs / 2}
@@ -260,7 +268,7 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
 
       {/* W (Middle-Left) */}
       {showVerticalEdgeHandles && (
-        <g data-transform-handle="w" onPointerDown={(e) => onHandlePointerDown(e, 'w')} className="cursor-ew-resize">
+        <g data-transform-handle="w" onPointerDown={handleControlPointerDown} className="cursor-ew-resize">
           <rect x={bx - hs} y={by + bh / 2 - edgeSpanY / 2} width={hs + edgeHitInX} height={edgeSpanY} fill="transparent" />
           <rect
             x={bx - hs / 2}
@@ -281,10 +289,7 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
       <g
         data-transform-handle="move"
         className={isGlyphLocked ? 'cursor-default' : 'cursor-move group'}
-        onPointerDown={(e) => {
-          if (isGlyphLocked) return;
-          onHandlePointerDown(e, 'move');
-        }}
+        onPointerDown={handleControlPointerDown}
       >
         {!isGlyphLocked && (
           <circle cx={cx} cy={cy} r={centerHitRadius} fill="transparent" />
@@ -319,6 +324,15 @@ export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps>
       </g>
     </g>
   );
+});
+
+TransformBoundingBoxInner.displayName = 'TransformBoundingBoxInner';
+
+export const TransformBoundingBoxLayer: React.FC<TransformBoundingBoxLayerProps> = React.memo((props) => {
+  if (props.toolMode !== 'select' || props.selectedContourIds.length === 0 || !props.selContoursBBox) {
+    return null;
+  }
+  return <TransformBoundingBoxInner {...props} />;
 });
 
 TransformBoundingBoxLayer.displayName = 'TransformBoundingBoxLayer';

@@ -1,5 +1,12 @@
-import React, { type ReactNode } from 'react';
-import { AlertCircle, AlertTriangle, CheckCircle2, Info } from 'lucide-react';
+import React, { useState, type ReactNode } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Info,
+} from 'lucide-react';
 import {
   isLightTheme,
   type ThemeMode,
@@ -72,6 +79,10 @@ export interface ModalAlertProps {
   /** 箇条書きで出す場合の項目。children と併用できる。 */
   items?: string[];
   theme?: ThemeMode;
+  /** true のときヘッダークリックで詳細（children / items）を折りたためる。 */
+  collapsible?: boolean;
+  /** collapsible 時の初期展開状態（既定: true）。 */
+  defaultOpen?: boolean;
 }
 
 export const ModalAlert: React.FC<ModalAlertProps> = ({
@@ -80,9 +91,16 @@ export const ModalAlert: React.FC<ModalAlertProps> = ({
   children,
   items,
   theme = 'light',
+  collapsible = false,
+  defaultOpen = true,
 }) => {
+  const [isOpen, setIsOpen] = useState<boolean>(defaultOpen);
   const toneClasses = getToneClasses(tone, isLightTheme(theme));
   const Icon = TONE_ICONS[tone];
+  const hasDetails = Boolean(children) || Boolean(items && items.length > 0);
+  const canCollapse = collapsible && hasDetails;
+  const showDetails = !canCollapse || isOpen;
+
   return (
     <div
       role={tone === 'error' ? 'alert' : undefined}
@@ -90,12 +108,35 @@ export const ModalAlert: React.FC<ModalAlertProps> = ({
     >
       <Icon className={`w-4 h-4 shrink-0 mt-0.5 ${toneClasses.icon}`} />
       <div className="min-w-0 flex-1">
-        <p className="font-bold">{title}</p>
-        {children && (
-          <div className="text-[11px] leading-relaxed jp-wrap">{children}</div>
+        {canCollapse ? (
+          <button
+            type="button"
+            aria-expanded={isOpen}
+            onClick={() => setIsOpen((prev) => !prev)}
+            className="w-full flex items-center justify-between gap-2 text-left font-bold cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-current rounded"
+          >
+            <span className="min-w-0 flex-1">{title}</span>
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold opacity-80 shrink-0 whitespace-nowrap">
+              <span>{isOpen ? '折りたたむ' : '詳細を表示'}</span>
+              {isOpen ? (
+                <ChevronUp className="w-4 h-4 shrink-0" />
+              ) : (
+                <ChevronDown className="w-4 h-4 shrink-0" />
+              )}
+            </span>
+          </button>
+        ) : (
+          <p className="font-bold">{title}</p>
         )}
-        {items && items.length > 0 && (
-          <ul className="mt-1 list-disc pl-4 space-y-0.5 text-[11px] leading-relaxed jp-wrap">
+        {showDetails && children && (
+          <div className="text-[11px] leading-relaxed jp-wrap mt-1">{children}</div>
+        )}
+        {showDetails && items && items.length > 0 && (
+          <ul
+            className={`mt-1.5 list-disc pl-4 space-y-0.5 text-[11px] leading-relaxed jp-wrap ${
+              canCollapse ? 'max-h-48 overflow-y-auto pr-1' : ''
+            }`}
+          >
             {items.map((item) => (
               <li key={item}>{item}</li>
             ))}

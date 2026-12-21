@@ -78,19 +78,33 @@ export function isPixelDataLengthValid(p: {
  * Bresenham Line Drawing Algorithm
  */
 export function getBresenhamLine(x0: number, y0: number, x1: number, y1: number): Point[] {
+  if (
+    !Number.isFinite(x0) ||
+    !Number.isFinite(y0) ||
+    !Number.isFinite(x1) ||
+    !Number.isFinite(y1)
+  ) {
+    return [];
+  }
+  const ix0 = Math.round(x0);
+  const iy0 = Math.round(y0);
+  const ix1 = Math.round(x1);
+  const iy1 = Math.round(y1);
+
   const points: Point[] = [];
-  const dx = Math.abs(x1 - x0);
-  const dy = Math.abs(y1 - y0);
-  const sx = x0 < x1 ? 1 : -1;
-  const sy = y0 < y1 ? 1 : -1;
+  const dx = Math.abs(ix1 - ix0);
+  const dy = Math.abs(iy1 - iy0);
+  const sx = ix0 < ix1 ? 1 : -1;
+  const sy = iy0 < iy1 ? 1 : -1;
   let err = dx - dy;
 
-  let cx = x0;
-  let cy = y0;
+  let cx = ix0;
+  let cy = iy0;
+  const maxSteps = dx + dy + 2;
 
-  while (true) {
+  for (let step = 0; step < maxSteps; step++) {
     points.push({ x: cx, y: cy });
-    if (cx === x1 && cy === y1) break;
+    if (cx === ix1 && cy === iy1) break;
     const e2 = 2 * err;
     if (e2 > -dy) {
       err -= dy;

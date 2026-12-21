@@ -9,6 +9,7 @@ import {
   parseIvsVariantKey,
 } from '../types';
 import { areComponentRefsEqual, cloneComponentRef } from '../utils/componentRefs';
+import { safeFromCodePoint } from '../utils/font/compilerHelpers';
 
 const EPSILON = 1e-4;
 
@@ -495,7 +496,7 @@ export function useUndoRedo({
       const parts: string[] = [];
       for (const unicode of missing.missingUnicodes) {
         const glyph = projectRef.current.glyphs[unicode];
-        parts.push(glyph?.char || String.fromCodePoint(unicode));
+        parts.push(glyph?.char || safeFromCodePoint(unicode) || '');
       }
       for (const ivsKey of missing.missingIvsKeys) {
         parts.push(`IVS:${ivsKey}`);
@@ -556,7 +557,7 @@ export function useUndoRedo({
         // on screen, nor are the other variants.
         for (const unicode of recorded.unicodes) {
           const glyph = projectRef.current.glyphs[unicode];
-          parts.push(`${glyph?.char || String.fromCodePoint(unicode)}（基底グリフ）`);
+          parts.push(`${glyph?.char || safeFromCodePoint(unicode) || ''}（基底グリフ）`);
         }
         for (const ivsKey of recorded.ivsKeys) {
           if (ivsKey !== activeIvsKey) parts.push(`IVS:${ivsKey}`);
@@ -907,7 +908,7 @@ export function useUndoRedo({
       const glyphExists = Boolean(projectRef.current.glyphs[unicode]);
       const existingGlyph = projectRef.current.glyphs[unicode] || {
         unicode,
-        char: unicode === selectedUnicode ? selectedChar : String.fromCodePoint(unicode),
+        char: unicode === selectedUnicode ? selectedChar : safeFromCodePoint(unicode) || '',
         advanceWidth: projectRef.current.metadata?.unitsPerEm || 1000,
         lsb: 50,
         contours: [],
@@ -1014,7 +1015,7 @@ export function useUndoRedo({
           const glyphExists = Boolean(projectRef.current.glyphs[unicode]);
           const existingGlyph = projectRef.current.glyphs[unicode] || {
             unicode,
-            char: String.fromCodePoint(unicode),
+            char: safeFromCodePoint(unicode) || '',
             advanceWidth: projectRef.current.metadata?.unitsPerEm || 1000,
             lsb: 50,
             contours: [],
@@ -1232,7 +1233,7 @@ export function useUndoRedo({
         const glyphExists = Boolean(projectRef.current.glyphs[unicode]);
         const existingGlyph = projectRef.current.glyphs[unicode] || {
           unicode,
-          char: String.fromCodePoint(unicode),
+          char: safeFromCodePoint(unicode) || '',
           advanceWidth: projectRef.current.metadata?.unitsPerEm || 1000,
           lsb: 50,
           contours: [],
@@ -1528,7 +1529,7 @@ export function useUndoRedo({
         if (isSelected) {
           currentGlyphRef.current = {
             unicode,
-            char: currentGlyph?.char || String.fromCodePoint(unicode),
+            char: currentGlyph?.char || safeFromCodePoint(unicode) || '',
             name: `uni${unicode.toString(16).toUpperCase().padStart(4, '0')}`,
             advanceWidth: projectRef.current.metadata?.unitsPerEm || 1000,
             lsb: 50,
@@ -1868,7 +1869,7 @@ export function useUndoRedo({
           if (isSelected) {
             currentGlyphRef.current = {
               unicode,
-              char: currentGlyph?.char || String.fromCodePoint(unicode),
+              char: currentGlyph?.char || safeFromCodePoint(unicode) || '',
               name: `uni${unicode.toString(16).toUpperCase().padStart(4, '0')}`,
               advanceWidth: projectRef.current.metadata?.unitsPerEm || 1000,
               lsb: 50,
@@ -2167,7 +2168,7 @@ export function useUndoRedo({
           ? currentGlyphRef.current
           : projectRef.current.glyphs[unicode]) || {
           unicode,
-          char: String.fromCodePoint(unicode),
+          char: safeFromCodePoint(unicode) || '',
           name: `uni${unicode.toString(16).toUpperCase().padStart(4, '0')}`,
           advanceWidth: projectRef.current.metadata?.unitsPerEm || 1000,
           lsb: 50,
@@ -2449,7 +2450,7 @@ export function useUndoRedo({
         const currentGlyph =
           (isSelected ? currentGlyphRef.current : projectRef.current.glyphs[unicode]) || {
             unicode,
-            char: String.fromCodePoint(unicode),
+            char: safeFromCodePoint(unicode) || '',
             name: `uni${unicode.toString(16).toUpperCase().padStart(4, '0')}`,
             advanceWidth: projectRef.current.metadata?.unitsPerEm || 1000,
             lsb: 50,

@@ -207,6 +207,8 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
   }, []);
 
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  const selectedNodeIdsRef = useRef<string[]>(selectedNodeIds);
+  selectedNodeIdsRef.current = selectedNodeIds;
   const selectedNodeId = selectedNodeIds.length > 0 ? selectedNodeIds[selectedNodeIds.length - 1] : null;
   const setSelectedNodeId = useCallback((idOrUpdater: React.SetStateAction<string | null>) => {
     setSelectedNodeIds((prev) => {
@@ -239,6 +241,18 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
   // Drag Session Refs & Throttled RAF for 60fps dragging
   const nodeDragRafRef = useRef<number | null>(null);
   const pendingContoursRef = useRef<PathContour[] | null>(null);
+  const pendingDragMoveRef = useRef<{
+    pos: Point;
+    shiftKey: boolean;
+    altKey: boolean;
+    pointerType: string;
+    clientX: number;
+    clientY: number;
+  } | null>(null);
+  const baselineNodeMapsCacheRef = useRef<{
+    session: NodeDragSession | null;
+    maps: Map<string, Map<string, BezierNode>>;
+  }>({ session: null, maps: new Map() });
   const pendingLoupeStateRef = useRef<{
     visible: boolean;
     screenX: number;
@@ -622,36 +636,46 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
     [toolMode, isGlyphLocked, screenToCanvas, zoom, zoomRef, contours, contoursRef, onChangeContours, setSelectedContourId, setSelectedNodeId, onCommitHistory, showCanvasToast, registerChildPointerDown]
   );
 
-  // Synchronous ref-accelerated 0ms latency node and handle dragging
-  const handleNodeDragMove = useCallback(
-    (e: React.PointerEvent, pos: Point): boolean => {
-      if (isGlyphLocked) return false;
-      const activeSession = nodeDragSessionRef.current;
-      if (!activeSession) return false;
-
-      // H6: without a pressed mouse button, a move must not drag the node.
-      if (e.pointerType === 'mouse' && typeof e.buttons === 'number' && (e.buttons & 1) === 0) {
-        return false;
-      }
-
+  const computeNodeDragFrame = useCallback(
+    (
+      move: {
+        pos: Point;
+        shiftKey: boolean;
+        altKey: boolean;
+        pointerType: string;
+        clientX: number;
+        clientY: number;
+      },
+      activeSession: NodeDragSession
+    ) => {
+      const { pos, shiftKey, altKey, pointerType, clientX, clientY } = move;
       const activeContourId = activeSession.contourId;
       const activeNodeId = activeSession.nodeId;
       const activeHandleType = activeSession.handleType;
       const sessionNodeIds = activeSession.selectedNodeIds;
+      const currentSelectedNodeIds = selectedNodeIdsRef.current;
       const multiNodeIds =
         sessionNodeIds && sessionNodeIds.length > 0 && sessionNodeIds.includes(activeNodeId)
           ? sessionNodeIds
-          : selectedNodeIds.length > 0 && selectedNodeIds.includes(activeNodeId)
-          ? selectedNodeIds
+          : currentSelectedNodeIds.length > 0 && currentSelectedNodeIds.includes(activeNodeId)
+          ? currentSelectedNodeIds
           : [activeNodeId];
+      const multiNodeIdSet = new Set(multiNodeIds);
 
       const currentContours: PathContour[] = (contoursRef.current as PathContour[]) || contours;
       let snapPos = pos;
 
       let nextSnapGuides: SnapGuideLine[] | null = null;
-      if (activeHandleType === 'node' && !e.altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
-        const otherContours = currentContours.filter((c) => c.id !== activeContourId);
-        const activeContour = currentContours.find((c) => c.id === activeContourId);
+      if (activeHandleType === 'node' && !altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
+        const otherContours: PathContour[] = [];
+        let activeContour: PathContour | undefined;
+        for (const c of currentContours) {
+          if (c.id === activeContourId) {
+            activeContour = c;
+          } else {
+            otherContours.push(c);
+          }
+        }
         const currentContourNodes = activeContour ? activeContour.nodes : undefined;
         const liveZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
         const snapThreshold = getSnapThreshold(liveZoom, preferencesRef.current.snapThresholdPx);
@@ -672,11 +696,11 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
         nextSnapGuides = [];
       }
 
-      if (showTouchLoupe && e.pointerType === 'touch') {
+      if (showTouchLoupe && pointerType === 'touch') {
         pendingLoupeStateRef.current = {
           visible: true,
-          screenX: e.clientX,
-          screenY: e.clientY,
+          screenX: clientX,
+          screenY: clientY,
           canvasPos: snapPos,
         };
       }
@@ -704,26 +728,33 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
         totalDy = primaryNode ? snapPos.y - primaryNode.y : 0;
       }
 
+      if (baselineNodeMapsCacheRef.current.session !== activeSession) {
+        baselineNodeMapsCacheRef.current = { session: activeSession, maps: new Map() };
+      }
+      const sessionBaselineMaps = baselineNodeMapsCacheRef.current.maps;
+
       const roundedHandlePos = { x: roundTenth(pos.x), y: roundTenth(pos.y) };
 
       const updatedContours = currentContours.map((contour: PathContour) => {
         if (activeHandleType !== 'node' && contour.id !== activeContourId) return contour;
-        const hasMatchingNodes = contour.nodes.some((n) => multiNodeIds.includes(n.id));
+        const hasMatchingNodes = contour.nodes.some((n) => multiNodeIdSet.has(n.id));
         if (activeHandleType === 'node' && !hasMatchingNodes) return contour;
 
-        const baselineContour =
-          activeHandleType === 'node'
-            ? activeSession?.initialContoursById?.[contour.id] ??
-              (contour.id === activeSession?.initialContour.id ? activeSession.initialContour : contour)
-            : contour;
-        const baselineByNodeId =
-          activeHandleType === 'node'
-            ? new Map(baselineContour.nodes.map((bn) => [bn.id, bn]))
-            : null;
+        let baselineByNodeId: Map<string, BezierNode> | null = null;
+        if (activeHandleType === 'node') {
+          baselineByNodeId = sessionBaselineMaps.get(contour.id) ?? null;
+          if (!baselineByNodeId) {
+            const baselineContour =
+              activeSession?.initialContoursById?.[contour.id] ??
+              (contour.id === activeSession?.initialContour.id ? activeSession.initialContour : contour);
+            baselineByNodeId = new Map(baselineContour.nodes.map((bn) => [bn.id, bn]));
+            sessionBaselineMaps.set(contour.id, baselineByNodeId);
+          }
+        }
 
         const movedNodes = contour.nodes.map((node: BezierNode) => {
           if (activeHandleType === 'node') {
-            if (!multiNodeIds.includes(node.id)) return node;
+            if (!multiNodeIdSet.has(node.id)) return node;
             const baseNode = baselineByNodeId?.get(node.id) ?? node;
             return {
               ...node,
@@ -740,7 +771,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
             const baselineNode =
               activeSession?.initialNode?.id === node.id ? activeSession.initialNode : node;
             let nextHandleOut = roundedHandlePos;
-            if (e.shiftKey) {
+            if (shiftKey) {
               const sdx = nextHandleOut.x - node.x;
               const sdy = nextHandleOut.y - node.y;
               const dist = Math.hypot(sdx, sdy);
@@ -752,7 +783,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
                 };
               }
             }
-            if (e.altKey) {
+            if (altKey) {
               return {
                 ...node,
                 handleOut: nextHandleOut,
@@ -792,7 +823,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
             const baselineNode =
               activeSession?.initialNode?.id === node.id ? activeSession.initialNode : node;
             let nextHandleIn = roundedHandlePos;
-            if (e.shiftKey) {
+            if (shiftKey) {
               const sdx = nextHandleIn.x - node.x;
               const sdy = nextHandleIn.y - node.y;
               const dist = Math.hypot(sdx, sdy);
@@ -804,7 +835,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
                 };
               }
             }
-            if (e.altKey) {
+            if (altKey) {
               return {
                 ...node,
                 handleIn: nextHandleIn,
@@ -872,9 +903,54 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
 
       contoursRef.current = updatedContours;
       pendingContoursRef.current = updatedContours;
+    },
+    [
+      gridSettings,
+      contours,
+      zoom,
+      zoomRef,
+      snapMetrics,
+      customGuidelines,
+      contoursRef,
+      setActiveSnapGuides,
+      showTouchLoupe,
+    ]
+  );
+
+  // Leading-edge synchronous ref update + same-frame RAF coalescing for 60fps dragging
+  const handleNodeDragMove = useCallback(
+    (e: React.PointerEvent, pos: Point): boolean => {
+      if (isGlyphLocked) return false;
+      const activeSession = nodeDragSessionRef.current;
+      if (!activeSession) return false;
+
+      // H6: without a pressed mouse button, a move must not drag the node.
+      if (e.pointerType === 'mouse' && typeof e.buttons === 'number' && (e.buttons & 1) === 0) {
+        return false;
+      }
+
+      const movePayload = {
+        pos,
+        shiftKey: e.shiftKey,
+        altKey: e.altKey,
+        pointerType: e.pointerType,
+        clientX: e.clientX,
+        clientY: e.clientY,
+      };
+
       if (nodeDragRafRef.current == null) {
-        nodeDragRafRef.current = requestAnimationFrame(() => {
+        pendingDragMoveRef.current = null;
+        computeNodeDragFrame(movePayload, activeSession);
+        let didRunSync = false;
+        const rafId = requestAnimationFrame(() => {
+          didRunSync = true;
           nodeDragRafRef.current = null;
+          const pendingMove = pendingDragMoveRef.current;
+          const liveSession = nodeDragSessionRef.current;
+          if (pendingMove && liveSession) {
+            pendingDragMoveRef.current = null;
+            computeNodeDragFrame(pendingMove, liveSession);
+          }
           if (pendingLoupeStateRef.current) {
             setTouchLoupeState(pendingLoupeStateRef.current);
             pendingLoupeStateRef.current = null;
@@ -897,33 +973,41 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
             onChangeContours(pendingContoursRef.current, { skipHistory: true });
           }
         });
+        if (!didRunSync) {
+          nodeDragRafRef.current = rafId;
+        }
+      } else {
+        // Additional pointermove events arriving before the scheduled rAF
+        // coalesce here and skip redundant snap/contour/Spiro work.
+        pendingDragMoveRef.current = movePayload;
       }
       return true;
     },
     [
       isGlyphLocked,
-      selectedNodeIds,
-      gridSettings,
-      contours,
-      zoom,
-      zoomRef,
-      snapMetrics,
-      customGuidelines,
-      contoursRef,
+      computeNodeDragFrame,
       onChangeContours,
       onCommitHistory,
       setActiveSnapGuides,
-      showTouchLoupe,
     ]
   );
 
   // Finalize node/handle drag
   const handleNodeDragEnd = useCallback((): boolean => {
-    const hadSession = Boolean(nodeDragSessionRef.current || pendingContoursRef.current);
+    const hadSession = Boolean(
+      nodeDragSessionRef.current || pendingContoursRef.current || pendingDragMoveRef.current
+    );
     if (hadSession) {
       if (nodeDragRafRef.current != null) {
         cancelAnimationFrame(nodeDragRafRef.current);
         nodeDragRafRef.current = null;
+      }
+      if (pendingDragMoveRef.current && nodeDragSessionRef.current) {
+        const pendingMove = pendingDragMoveRef.current;
+        pendingDragMoveRef.current = null;
+        computeNodeDragFrame(pendingMove, nodeDragSessionRef.current);
+      } else {
+        pendingDragMoveRef.current = null;
       }
       pendingLoupeStateRef.current = null;
       pendingSnapGuidesRef.current = null;
@@ -943,11 +1027,12 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       setActiveSnapGuides?.((prev) => (prev.length === 0 ? prev : []));
       return true;
     }
+    pendingDragMoveRef.current = null;
     pendingLoupeStateRef.current = null;
     pendingSnapGuidesRef.current = null;
     hasCommittedDragHistoryRef.current = false;
     return false;
-  }, [toolMode, onChangeContours, onCommitHistory, setActiveSnapGuides]);
+  }, [toolMode, computeNodeDragFrame, onChangeContours, onCommitHistory, setActiveSnapGuides]);
 
   // Cancel an in-progress node/handle drag (pointercancel, Escape, glyph
   // switch): drop the pending RAF update, restore the contour captured
@@ -962,6 +1047,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       cancelAnimationFrame(nodeDragRafRef.current);
       nodeDragRafRef.current = null;
     }
+    pendingDragMoveRef.current = null;
     pendingLoupeStateRef.current = null;
     pendingSnapGuidesRef.current = null;
     pendingContoursRef.current = null;

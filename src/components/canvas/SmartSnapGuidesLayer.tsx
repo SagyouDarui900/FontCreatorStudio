@@ -1,6 +1,6 @@
 import React from 'react';
 import { SnapGuideLine } from '../../types';
-import { useLiveViewportZoom } from './viewportStore';
+import { liveDashCalc, liveInvZoomCalc } from './viewportStore';
 
 export interface SmartSnapGuidesLayerProps {
   activeSnapGuides: SnapGuideLine[];
@@ -8,10 +8,12 @@ export interface SmartSnapGuidesLayerProps {
   unitsPerEm?: number;
 }
 
+const SNAP_MARKER_RADIUS = 8;
+const SNAP_DOT_RADIUS = 4.5;
+const SNAP_CROSS_ARM = 12;
+
 export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.memo(
   ({ activeSnapGuides, selectionColor, unitsPerEm = 1000 }) => {
-    const liveZoom = useLiveViewportZoom();
-    const zoom = liveZoom && liveZoom > 0 ? liveZoom : 1;
     if (!activeSnapGuides || activeSnapGuides.length === 0) return null;
 
     const upm = unitsPerEm && unitsPerEm > 0 ? unitsPerEm : 1000;
@@ -28,7 +30,9 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
           const isBaseline = guide.targetType === 'baseline';
           const isLsb = guide.targetType === 'lsb';
           const lineColor = guide.color || (isBaseline ? '#ef4444' : isLsb ? selectionColor : '#06b6d4');
-          const strokeW = (isBaseline || isLsb ? 2.5 : 2) / zoom;
+          const baseStrokePx = isBaseline || isLsb ? 2.5 : 2;
+          const badgeW = guide.targetName.length * 11 + 28;
+          const badgeH = 18;
 
           return (
             <g key={guide.id}>
@@ -57,6 +61,8 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
                   const x2 = origin.x + ux * span;
                   const y2 = origin.y + uy * span;
                   const badgeAnchor = guide.snapPoint || origin;
+                  const anchorX = Math.max(30, Math.min(badgeMaxX, badgeAnchor.x));
+                  const anchorY = Math.max(30, Math.min(badgeMaxY, badgeAnchor.y));
 
                   return (
                     <>
@@ -66,8 +72,8 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
                         x2={x2}
                         y2={y2}
                         stroke={lineColor}
-                        strokeWidth={strokeW * 3}
                         strokeOpacity={0.35}
+                        style={{ strokeWidth: liveInvZoomCalc(baseStrokePx * 3) }}
                       />
                       <line
                         x1={x1}
@@ -75,43 +81,53 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
                         x2={x2}
                         y2={y2}
                         stroke={lineColor}
-                        strokeWidth={strokeW}
-                        strokeDasharray={`${6 / zoom} ${4 / zoom}`}
+                        style={{
+                          strokeWidth: liveInvZoomCalc(baseStrokePx),
+                          strokeDasharray: liveDashCalc(6, 4),
+                        }}
                       />
                       {guide.snapPoint && (
                         <g transform={`translate(${guide.snapPoint.x}, ${guide.snapPoint.y})`}>
-                          <circle r={8 / zoom} fill={lineColor} fillOpacity={0.35} />
-                          <circle r={4.5 / zoom} fill="#ffffff" stroke={lineColor} strokeWidth={2 / zoom} />
-                          <line x1={-12 / zoom} y1={0} x2={12 / zoom} y2={0} stroke={lineColor} strokeWidth={1.8 / zoom} />
-                          <line x1={0} y1={-12 / zoom} x2={0} y2={12 / zoom} stroke={lineColor} strokeWidth={1.8 / zoom} />
+                          <g className="fcs-live-scale">
+                            <circle r={SNAP_MARKER_RADIUS} fill={lineColor} fillOpacity={0.35} />
+                            <circle r={SNAP_DOT_RADIUS} fill="#ffffff" stroke={lineColor} strokeWidth={2} />
+                            <line x1={-SNAP_CROSS_ARM} y1={0} x2={SNAP_CROSS_ARM} y2={0} stroke={lineColor} strokeWidth={1.8} />
+                            <line x1={0} y1={-SNAP_CROSS_ARM} x2={0} y2={SNAP_CROSS_ARM} stroke={lineColor} strokeWidth={1.8} />
+                          </g>
                         </g>
                       )}
-                      <g
-                        transform={`translate(${
-                          Math.max(30, Math.min(badgeMaxX, badgeAnchor.x + 10 / zoom))
-                        }, ${Math.max(30, Math.min(badgeMaxY, badgeAnchor.y - 16 / zoom))})`}
-                      >
-                        <rect
-                          x={-4 / zoom}
-                          y={-12 / zoom}
-                          width={(guide.targetName.length * 11 + 28) / zoom}
-                          height={18 / zoom}
-                          rx={4 / zoom}
-                          fill="#082f49"
-                          fillOpacity={0.94}
-                          stroke={lineColor}
-                          strokeWidth={1.2 / zoom}
-                        />
-                        <text
-                          x={5 / zoom}
-                          y={1 / zoom}
-                          fill="#7dd3fc"
-                          fontSize={10.5 / zoom}
-                          fontFamily="monospace"
-                          fontWeight="bold"
+                      <g transform={`translate(${anchorX}, ${anchorY})`}>
+                        <g
+                          style={{
+                            transform: `translate(${liveInvZoomCalc(10 + badgeW / 2 - 4)}, ${liveInvZoomCalc(-19)})`,
+                          }}
                         >
-                          {guide.targetName}
-                        </text>
+                          <g className="fcs-live-scale">
+                            <rect
+                              x={-badgeW / 2}
+                              y={-badgeH / 2}
+                              width={badgeW}
+                              height={badgeH}
+                              rx={4}
+                              fill="#082f49"
+                              fillOpacity={0.94}
+                              stroke={lineColor}
+                              strokeWidth={1.2}
+                            />
+                            <text
+                              x={0}
+                              y={1}
+                              fill="#7dd3fc"
+                              fontSize={10.5}
+                              fontFamily="monospace"
+                              fontWeight="bold"
+                              textAnchor="middle"
+                              dominantBaseline="central"
+                            >
+                              {guide.targetName}
+                            </text>
+                          </g>
+                        </g>
                       </g>
                     </>
                   );
@@ -125,8 +141,8 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
                     x2={spanEnd}
                     y2={guide.position}
                     stroke={lineColor}
-                    strokeWidth={strokeW * 3}
                     strokeOpacity={0.35}
+                    style={{ strokeWidth: liveInvZoomCalc(baseStrokePx * 3) }}
                   />
                   {/* Main Crisp Snap Line */}
                   <line
@@ -135,47 +151,61 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
                     x2={spanEnd}
                     y2={guide.position}
                     stroke={lineColor}
-                    strokeWidth={strokeW}
-                    strokeDasharray={isBaseline ? undefined : `${6 / zoom} ${4 / zoom}`}
+                    style={{
+                      strokeWidth: liveInvZoomCalc(baseStrokePx),
+                      strokeDasharray: isBaseline ? undefined : liveDashCalc(6, 4),
+                    }}
                   />
                   {/* Snap Target Contact Marker */}
                   {guide.snapPoint && (
                     <g transform={`translate(${guide.snapPoint.x}, ${guide.position})`}>
-                      <circle r={8 / zoom} fill={lineColor} fillOpacity={0.35} />
-                      <circle r={4.5 / zoom} fill="#ffffff" stroke={lineColor} strokeWidth={2 / zoom} />
-                      <line x1={-12 / zoom} y1={0} x2={12 / zoom} y2={0} stroke={lineColor} strokeWidth={1.8 / zoom} />
-                      <line x1={0} y1={-12 / zoom} x2={0} y2={12 / zoom} stroke={lineColor} strokeWidth={1.8 / zoom} />
+                      <g className="fcs-live-scale">
+                        <circle r={SNAP_MARKER_RADIUS} fill={lineColor} fillOpacity={0.35} />
+                        <circle r={SNAP_DOT_RADIUS} fill="#ffffff" stroke={lineColor} strokeWidth={2} />
+                        <line x1={-SNAP_CROSS_ARM} y1={0} x2={SNAP_CROSS_ARM} y2={0} stroke={lineColor} strokeWidth={1.8} />
+                        <line x1={0} y1={-SNAP_CROSS_ARM} x2={0} y2={SNAP_CROSS_ARM} stroke={lineColor} strokeWidth={1.8} />
+                      </g>
                     </g>
                   )}
                   {/* HUD Label Badge */}
                   <g
                     transform={`translate(${
-                      guide.snapPoint
-                        ? Math.max(30, Math.min(badgeMaxX, guide.snapPoint.x - (guide.targetName.length * 5) / zoom))
-                        : 40
-                    }, ${guide.position - 16 / zoom})`}
+                      guide.snapPoint ? Math.max(30, Math.min(badgeMaxX, guide.snapPoint.x)) : 40
+                    }, ${guide.position})`}
                   >
-                    <rect
-                      x={-6 / zoom}
-                      y={-12 / zoom}
-                      width={(guide.targetName.length * 11 + 28) / zoom}
-                      height={18 / zoom}
-                      rx={4 / zoom}
-                      fill={isBaseline ? '#450a0a' : isLsb ? '#022c22' : '#082f49'}
-                      fillOpacity={0.94}
-                      stroke={lineColor}
-                      strokeWidth={1.2 / zoom}
-                    />
-                    <text
-                      x={3 / zoom}
-                      y={1 / zoom}
-                      fill={isBaseline ? '#fca5a5' : isLsb ? '#6ee7b7' : '#7dd3fc'}
-                      fontSize={10.5 / zoom}
-                      fontFamily="monospace"
-                      fontWeight="bold"
+                    <g
+                      style={{
+                        transform: `translate(${liveInvZoomCalc(
+                          guide.snapPoint ? badgeW / 2 - guide.targetName.length * 5 - 6 : badgeW / 2 - 6
+                        )}, ${liveInvZoomCalc(-19)})`,
+                      }}
                     >
-                      {guide.targetName}
-                    </text>
+                      <g className="fcs-live-scale">
+                        <rect
+                          x={-badgeW / 2}
+                          y={-badgeH / 2}
+                          width={badgeW}
+                          height={badgeH}
+                          rx={4}
+                          fill={isBaseline ? '#450a0a' : isLsb ? '#022c22' : '#082f49'}
+                          fillOpacity={0.94}
+                          stroke={lineColor}
+                          strokeWidth={1.2}
+                        />
+                        <text
+                          x={0}
+                          y={1}
+                          fill={isBaseline ? '#fca5a5' : isLsb ? '#6ee7b7' : '#7dd3fc'}
+                          fontSize={10.5}
+                          fontFamily="monospace"
+                          fontWeight="bold"
+                          textAnchor="middle"
+                          dominantBaseline="central"
+                        >
+                          {guide.targetName}
+                        </text>
+                      </g>
+                    </g>
                   </g>
                 </>
               ) : (
@@ -187,8 +217,8 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
                     x2={guide.position}
                     y2={spanEnd}
                     stroke={lineColor}
-                    strokeWidth={strokeW * 3}
                     strokeOpacity={0.35}
+                    style={{ strokeWidth: liveInvZoomCalc(baseStrokePx * 3) }}
                   />
                   {/* Main Crisp Snap Line */}
                   <line
@@ -197,45 +227,59 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
                     x2={guide.position}
                     y2={spanEnd}
                     stroke={lineColor}
-                    strokeWidth={strokeW}
-                    strokeDasharray={isLsb ? undefined : `${6 / zoom} ${4 / zoom}`}
+                    style={{
+                      strokeWidth: liveInvZoomCalc(baseStrokePx),
+                      strokeDasharray: isLsb ? undefined : liveDashCalc(6, 4),
+                    }}
                   />
                   {/* Snap Target Contact Marker */}
                   {guide.snapPoint && (
                     <g transform={`translate(${guide.position}, ${guide.snapPoint.y})`}>
-                      <circle r={8 / zoom} fill={lineColor} fillOpacity={0.35} />
-                      <circle r={4.5 / zoom} fill="#ffffff" stroke={lineColor} strokeWidth={2 / zoom} />
-                      <line x1={-12 / zoom} y1={0} x2={12 / zoom} y2={0} stroke={lineColor} strokeWidth={1.8 / zoom} />
-                      <line x1={0} y1={-12 / zoom} x2={0} y2={12 / zoom} stroke={lineColor} strokeWidth={1.8 / zoom} />
+                      <g className="fcs-live-scale">
+                        <circle r={SNAP_MARKER_RADIUS} fill={lineColor} fillOpacity={0.35} />
+                        <circle r={SNAP_DOT_RADIUS} fill="#ffffff" stroke={lineColor} strokeWidth={2} />
+                        <line x1={-SNAP_CROSS_ARM} y1={0} x2={SNAP_CROSS_ARM} y2={0} stroke={lineColor} strokeWidth={1.8} />
+                        <line x1={0} y1={-SNAP_CROSS_ARM} x2={0} y2={SNAP_CROSS_ARM} stroke={lineColor} strokeWidth={1.8} />
+                      </g>
                     </g>
                   )}
                   {/* HUD Label Badge */}
                   <g
-                    transform={`translate(${guide.position + 10 / zoom}, ${
-                      guide.snapPoint ? Math.max(30, Math.min(badgeMaxY, guide.snapPoint.y - 10 / zoom)) : 60
+                    transform={`translate(${guide.position}, ${
+                      guide.snapPoint ? Math.max(30, Math.min(badgeMaxY, guide.snapPoint.y)) : 60
                     })`}
                   >
-                    <rect
-                      x={-4 / zoom}
-                      y={-12 / zoom}
-                      width={(guide.targetName.length * 11 + 28) / zoom}
-                      height={18 / zoom}
-                      rx={4 / zoom}
-                      fill={isLsb ? '#022c22' : '#082f49'}
-                      fillOpacity={0.94}
-                      stroke={lineColor}
-                      strokeWidth={1.2 / zoom}
-                    />
-                    <text
-                      x={5 / zoom}
-                      y={1 / zoom}
-                      fill={isLsb ? '#6ee7b7' : '#7dd3fc'}
-                      fontSize={10.5 / zoom}
-                      fontFamily="monospace"
-                      fontWeight="bold"
+                    <g
+                      style={{
+                        transform: `translate(${liveInvZoomCalc(10 + badgeW / 2 - 4)}, ${liveInvZoomCalc(-13)})`,
+                      }}
                     >
-                      {guide.targetName}
-                    </text>
+                      <g className="fcs-live-scale">
+                        <rect
+                          x={-badgeW / 2}
+                          y={-badgeH / 2}
+                          width={badgeW}
+                          height={badgeH}
+                          rx={4}
+                          fill={isLsb ? '#022c22' : '#082f49'}
+                          fillOpacity={0.94}
+                          stroke={lineColor}
+                          strokeWidth={1.2}
+                        />
+                        <text
+                          x={0}
+                          y={1}
+                          fill={isLsb ? '#6ee7b7' : '#7dd3fc'}
+                          fontSize={10.5}
+                          fontFamily="monospace"
+                          fontWeight="bold"
+                          textAnchor="middle"
+                          dominantBaseline="central"
+                        >
+                          {guide.targetName}
+                        </text>
+                      </g>
+                    </g>
                   </g>
                 </>
               )}
@@ -246,3 +290,4 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
     );
   }
 );
+

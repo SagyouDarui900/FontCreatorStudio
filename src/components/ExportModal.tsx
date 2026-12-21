@@ -818,6 +818,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               title={`書き出し前の検証でエラーが検出されました（${validation.errors.length}件）`}
               items={validation.errors}
               theme={theme}
+              collapsible
             />
           )}
 
@@ -827,6 +828,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               title={`書き出し前の検証で警告が検出されました（${allWarnings.length}件）`}
               items={allWarnings}
               theme={theme}
+              collapsible
             />
           )}
 

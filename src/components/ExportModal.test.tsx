@@ -132,6 +132,27 @@ describe('ExportModal validation is memoized (L1)', () => {
 
       expect(validateCalls.count).toBe(1);
       expect(h.container.textContent).toContain('作成されたグリフがまだありません');
+
+      // Export warnings banner can be collapsed and expanded again.
+      const warningToggle = Array.from(
+        h.container.querySelectorAll('button[aria-expanded]')
+      ).find((b) => b.textContent?.includes('書き出し前の検証で警告が検出されました')) as
+        | HTMLButtonElement
+        | undefined;
+      expect(warningToggle).toBeDefined();
+      expect(warningToggle!.getAttribute('aria-expanded')).toBe('true');
+
+      act(() => {
+        warningToggle!.click();
+      });
+      expect(warningToggle!.getAttribute('aria-expanded')).toBe('false');
+      expect(h.container.textContent).not.toContain('作成されたグリフがまだありません');
+
+      act(() => {
+        warningToggle!.click();
+      });
+      expect(warningToggle!.getAttribute('aria-expanded')).toBe('true');
+      expect(h.container.textContent).toContain('作成されたグリフがまだありません');
     } finally {
       h.unmount();
     }

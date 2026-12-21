@@ -17,6 +17,7 @@ import { calculateOptimalSpacing, AutoSpacingPreset } from '../utils/metricsHelp
 import { batchOptimizeProjectNodes } from '../utils/quality/nodeOptimizer';
 import { KANA_PAIRS } from '../data/unicodeTables';
 import { requestConfirm } from '../components/modals/ConfirmDialog';
+import { safeFromCodePoint } from '../utils/font/compilerHelpers';
 
 /** What a clipboard entry holds, and how it must be pasted. */
 export interface GlyphClipboard {
@@ -304,7 +305,7 @@ export function useGlyphActions({
         };
       });
 
-      const ch = targetGlyph.char || String.fromCodePoint(unicode);
+      const ch = targetGlyph.char || safeFromCodePoint(unicode) || '';
       if (unicode !== selectedUnicode || activeIvsKey) {
         if (onSelectGlyph) {
           onSelectGlyph(unicode, ch);
@@ -350,7 +351,7 @@ export function useGlyphActions({
         maxBboxDeviation: 1.5,
       });
 
-      const ch = targetGlyph.char || String.fromCodePoint(unicode);
+      const ch = targetGlyph.char || safeFromCodePoint(unicode) || '';
       if (res.totalReducedNodes <= 0) {
         onShowToast(`文字「${ch}」のパスに削減できる頂点はありませんでした`, 'info');
         return;
@@ -404,7 +405,7 @@ export function useGlyphActions({
             : undefined,
           notes: glyph.notes,
         });
-        const ch = glyph.char || String.fromCodePoint(unicode);
+        const ch = glyph.char || safeFromCodePoint(unicode) || '';
         onShowToast(
           contours.length > 0
             ? `文字「${ch}」の字形 (${contours.length}パス) をコピーしました`
@@ -489,7 +490,7 @@ export function useGlyphActions({
         const prevUpm = prev.metadata?.unitsPerEm || upm;
         const existing = prev.glyphs[unicode] || {
           unicode,
-          char: String.fromCodePoint(unicode),
+          char: safeFromCodePoint(unicode) || '',
           name: `uni${unicode.toString(16).toUpperCase().padStart(4, '0')}`,
           advanceWidth: entry.advanceWidth ?? prevUpm,
           lsb: entry.lsb ?? Math.round(50 * (prevUpm / 1000)),
@@ -540,7 +541,7 @@ export function useGlyphActions({
         const prevUpm = prev.metadata?.unitsPerEm || 1000;
         const existing = prev.glyphs[unicode] || {
           unicode,
-          char: String.fromCodePoint(unicode),
+          char: safeFromCodePoint(unicode) || '',
           name: `uni${unicode.toString(16).toUpperCase().padStart(4, '0')}`,
           advanceWidth: prevUpm,
           lsb: Math.round(50 * (prevUpm / 1000)),
@@ -595,7 +596,7 @@ export function useGlyphActions({
       pasteReplaceGlyph(unicode, clipboard);
       const targetChar = isTargetIvs
         ? currentProj.ivsVariants?.[activeIvsKey!]?.glyph?.char || selectedChar
-        : String.fromCodePoint(unicode);
+        : safeFromCodePoint(unicode) || '';
       onShowToast(`「${targetChar}」に字形を貼り付けました`, 'success');
     },
     [
@@ -672,12 +673,12 @@ export function useGlyphActions({
       const initialProj = latestProjectRef.current;
       const sourceGlyph = initialProj.glyphs[sourceUnicode];
       if (!sourceGlyph || !sourceGlyph.contours || sourceGlyph.contours.length === 0) {
-        const fallbackChar = sourceGlyph?.char || String.fromCodePoint(sourceUnicode);
+        const fallbackChar = sourceGlyph?.char || safeFromCodePoint(sourceUnicode) || '';
         onShowToast(`「${fallbackChar}」にはまだ字形が作図されていません`, 'warning');
         return;
       }
 
-      const sourceChar = sourceGlyph.char || String.fromCodePoint(sourceUnicode);
+      const sourceChar = sourceGlyph.char || safeFromCodePoint(sourceUnicode) || '';
       const pair = KANA_PAIRS[sourceChar];
       if (!pair) return;
 

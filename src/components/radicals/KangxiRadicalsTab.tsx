@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Search, MousePointerClick, Layers, X } from 'lucide-react';
+import { Search, MousePointerClick, Layers, X, SlidersHorizontal, ChevronDown, ChevronUp } from 'lucide-react';
 import { KANJI_RADICALS } from '../../data/kanjiRadicals';
 import { KANGXI_214_RADICALS, KangxiRadicalFullEntry } from '../../data/kangxi214Radicals';
 import { toHiragana } from '../../utils/kana';
@@ -17,6 +17,8 @@ interface KangxiRadicalsTabProps {
   setKangxiSearch: (s: string) => void;
   selectedFontStyle: FontStyleOption;
   gridDensity?: RadicalsDensity;
+  isFiltersExpanded?: boolean;
+  onToggleFiltersExpanded?: () => void;
   extractingKangxiNum: number | null;
   setExtractingKangxiNum: (n: number | null) => void;
   onInsertWithPlacement: (contours: PathContour[], name?: string, category?: string) => void;
@@ -86,6 +88,8 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = ({
   setKangxiSearch,
   selectedFontStyle,
   gridDensity = 'medium',
+  isFiltersExpanded: controlledFiltersExpanded,
+  onToggleFiltersExpanded,
   extractingKangxiNum,
   setExtractingKangxiNum,
   onInsertWithPlacement,
@@ -96,6 +100,16 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = ({
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedStrokeRange, setSelectedStrokeRange] = useState<string>('all');
+  const [uncontrolledFiltersExpanded, setUncontrolledFiltersExpanded] = useState(true);
+  const isFiltersExpanded = controlledFiltersExpanded ?? uncontrolledFiltersExpanded;
+  const handleToggleFilters = () => {
+    if (onToggleFiltersExpanded) {
+      onToggleFiltersExpanded();
+    } else {
+      setUncontrolledFiltersExpanded((prev) => !prev);
+    }
+  };
+  const hasActiveFilter = selectedCategory !== 'all' || selectedStrokeRange !== 'all';
 
   const filteredRadicals = useMemo(() => {
     const q = kangxiSearch.trim().toLowerCase();
@@ -175,81 +189,111 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = ({
           isLight ? 'bg-[#f4f8f5] border-[#d8e6df]' : 'bg-[#141d17] border-[#25362b]'
         }`}
       >
-        {/* Search Input */}
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-stone-400" />
-          <input
-            type="text"
-            value={kangxiSearch}
-            onChange={(e) => setKangxiSearch(e.target.value)}
-            placeholder="部首名・読み・漢字で瞬時検索 (例: さんずい, 氵, 海, 木)..."
-            className={`w-full pl-8 pr-3 py-1.5 rounded-md border text-xs ${
-              isLight
-                ? 'bg-white border-stone-300 text-stone-800 focus:border-emerald-600'
-                : 'bg-[#1a261f] border-[#25362b] text-emerald-100 focus:border-emerald-500'
+        {/* Search Input + Filter Collapse Toggle */}
+        <div className="flex items-center gap-1.5 min-w-0">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-stone-400" />
+            <input
+              type="text"
+              value={kangxiSearch}
+              onChange={(e) => setKangxiSearch(e.target.value)}
+              placeholder="部首名・読み・漢字で瞬時検索 (例: さんずい, 氵, 海, 木)..."
+              className={`w-full pl-8 pr-7 py-1.5 rounded-md border text-xs ${
+                isLight
+                  ? 'bg-white border-stone-300 text-stone-800 focus:border-emerald-600'
+                  : 'bg-[#1a261f] border-[#25362b] text-emerald-100 focus:border-emerald-500'
+              }`}
+            />
+            {kangxiSearch && (
+              <button
+                type="button"
+                onClick={() => setKangxiSearch('')}
+                aria-label="検索をクリア"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-stone-400 hover:text-stone-600 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={handleToggleFilters}
+            aria-expanded={isFiltersExpanded}
+            aria-controls="kangxi-radicals-filters"
+            className={`shrink-0 px-2 py-1.5 rounded-md border text-[10.5px] font-bold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+              hasActiveFilter
+                ? isLight
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                  : 'bg-[#14251b] border-emerald-700 text-emerald-200'
+                : isLight
+                  ? 'bg-white border-stone-300 text-stone-700 hover:bg-emerald-50'
+                  : 'bg-[#1a261f] border-[#25362b] text-stone-300 hover:bg-[#223127]'
             }`}
-          />
-          {kangxiSearch && (
-            <button
-              type="button"
-              onClick={() => setKangxiSearch('')}
-              aria-label="検索をクリア"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-stone-400 hover:text-stone-600 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
+            title={isFiltersExpanded ? '分類・画数フィルターを折りたたむ' : '分類・画数フィルターを展開'}
+          >
+            <SlidersHorizontal className="w-3 h-3 shrink-0" />
+            <span>絞り込み</span>
+            {isFiltersExpanded ? (
+              <ChevronUp className="w-3 h-3 shrink-0" />
+            ) : (
+              <ChevronDown className="w-3 h-3 shrink-0" />
+            )}
+          </button>
         </div>
 
-        {/* Category Filter Pills */}
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar touch-scroll-x text-[10px] pb-0.5">
-          {CATEGORY_ITEMS.map((cat) => {
-            const isSelected = selectedCategory === cat.id;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setSelectedCategory(cat.id)}
-                className={`shrink-0 px-2 py-0.5 rounded whitespace-nowrap transition-colors cursor-pointer ${
-                  isSelected
-                    ? isLight
-                      ? 'bg-emerald-800 text-white font-bold'
-                      : 'bg-emerald-600 text-white font-bold'
-                    : isLight
-                    ? 'bg-white text-stone-700 border border-stone-200 hover:bg-emerald-50'
-                    : 'bg-[#1a261f] text-stone-300 border border-[#25362b] hover:bg-[#202d24]'
-                }`}
-              >
-                {cat.label}
-              </button>
-            );
-          })}
-        </div>
+        {isFiltersExpanded && (
+          <div id="kangxi-radicals-filters" className="space-y-1.5">
+            {/* Category Filter Pills */}
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar touch-scroll-x text-[10px] pb-0.5">
+              {CATEGORY_ITEMS.map((cat) => {
+                const isSelected = selectedCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat.id)}
+                    className={`shrink-0 px-2 py-0.5 rounded whitespace-nowrap transition-colors cursor-pointer ${
+                      isSelected
+                        ? isLight
+                          ? 'bg-emerald-800 text-white font-bold'
+                          : 'bg-emerald-600 text-white font-bold'
+                        : isLight
+                        ? 'bg-white text-stone-700 border border-stone-200 hover:bg-emerald-50'
+                        : 'bg-[#1a261f] text-stone-300 border border-[#25362b] hover:bg-[#202d24]'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
 
-        {/* Stroke Count Range Filter */}
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar touch-scroll-x text-[10px]">
-          {STROKE_RANGES.map((rng) => {
-            const isSelected = selectedStrokeRange === rng.id;
-            return (
-              <button
-                key={rng.id}
-                type="button"
-                onClick={() => setSelectedStrokeRange(rng.id)}
-                className={`shrink-0 px-2 py-0.5 rounded whitespace-nowrap transition-colors cursor-pointer ${
-                  isSelected
-                    ? isLight
-                      ? 'bg-emerald-900 text-white font-bold'
-                      : 'bg-emerald-500 text-stone-950 font-bold'
-                    : isLight
-                    ? 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-100'
-                    : 'bg-[#1c2920] text-stone-400 border border-[#28392d] hover:bg-[#223126]'
-                }`}
-              >
-                {rng.label}
-              </button>
-            );
-          })}
-        </div>
+            {/* Stroke Count Range Filter */}
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar touch-scroll-x text-[10px]">
+              {STROKE_RANGES.map((rng) => {
+                const isSelected = selectedStrokeRange === rng.id;
+                return (
+                  <button
+                    key={rng.id}
+                    type="button"
+                    onClick={() => setSelectedStrokeRange(rng.id)}
+                    className={`shrink-0 px-2 py-0.5 rounded whitespace-nowrap transition-colors cursor-pointer ${
+                      isSelected
+                        ? isLight
+                          ? 'bg-emerald-900 text-white font-bold'
+                          : 'bg-emerald-500 text-stone-950 font-bold'
+                        : isLight
+                        ? 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-100'
+                        : 'bg-[#1c2920] text-stone-400 border border-[#28392d] hover:bg-[#223126]'
+                    }`}
+                  >
+                    {rng.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Count summary */}
         <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-stone-500 dark:text-stone-400 pt-0.5">

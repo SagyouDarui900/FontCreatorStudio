@@ -20,6 +20,10 @@ import { RulerMeasurementLayer } from './RulerMeasurementLayer';
 import { InteractiveContourHitLayer } from './InteractiveContourHitLayer';
 import { TraceReferenceLayer } from './TraceReferenceLayer';
 import { CursorReticleOverlay } from './overlays/CursorReticleOverlay';
+import { SmartSnapGuidesLayer } from './SmartSnapGuidesLayer';
+import { CustomGuidelinesLayer } from './CustomGuidelinesLayer';
+import { AnchorsLayer } from './AnchorsLayer';
+import { TransformBoundingBoxLayer } from './TransformBoundingBoxLayer';
 import type { GridSettings, PathContour } from '../../types';
 
 const LIVE_INV_ZOOM = 'var(--fcs-live-inv-zoom, 1)';
@@ -457,3 +461,67 @@ describe('ActivePenPreviewLayer live zoom without a zoom prop (cause 5)', () => 
     expect(t.getLayerUpdates()).toBe(0);
     t.cleanup();
   });
+
+  it('SmartSnapGuidesLayer, CustomGuidelinesLayer, AnchorsLayer, and idle TransformBoundingBoxLayer do not re-render on live zoom change', () => {
+    clearLiveViewport();
+    setLiveViewport(1, { x: 0, y: 0 });
+    const t = renderLayerWithProfiler(
+      <>
+        <SmartSnapGuidesLayer
+          selectionColor="#0284c7"
+          activeSnapGuides={[
+            {
+              id: 'snap-h',
+              type: 'h',
+              position: 200,
+              targetType: 'baseline',
+              targetName: 'Baseline',
+              snapPoint: { x: 300, y: 200 },
+            },
+          ]}
+        />
+        <CustomGuidelinesLayer
+          customGuidelines={[{ id: 'g-v', type: 'v', position: 400 }]}
+          interactive={true}
+          locked={false}
+          onPointerDownGuide={vi.fn()}
+          onDoubleClickGuide={vi.fn()}
+        />
+        <AnchorsLayer
+          anchors={[{ id: 'a1', name: 'top', role: 'base', x: 500, y: 120 }]}
+          showAnchors={true}
+          isLight={true}
+          screenToCanvas={(x, y) => ({ x, y })}
+        />
+        <TransformBoundingBoxLayer
+          toolMode="select"
+          selectedContourIds={[]}
+          selContoursBBox={null}
+          selectionColor="#10b981"
+          rotateDisplayAngle={null}
+          handleTransformPointerDown={vi.fn()}
+        />
+      </>
+    );
+
+    const snapLines = Array.from(t.container.querySelectorAll<SVGLineElement>('.smart-snap-guidelines line'));
+    expect(snapLines.length).toBeGreaterThan(0);
+    expect(snapLines[0].style.strokeWidth).toContain(LIVE_INV_ZOOM);
+    expect(t.container.querySelectorAll('.smart-snap-guidelines g.fcs-live-scale').length).toBeGreaterThanOrEqual(2);
+
+    const guideLines = Array.from(t.container.querySelectorAll<SVGLineElement>('.custom-guidelines-layer line'));
+    expect(guideLines.length).toBeGreaterThan(0);
+    expect(guideLines[0].style.strokeWidth).toContain(LIVE_INV_ZOOM);
+    expect(t.container.querySelectorAll('.custom-guidelines-layer g.fcs-live-scale').length).toBeGreaterThanOrEqual(1);
+
+    expect(t.container.querySelectorAll('#glyph-anchors-layer g.fcs-live-scale').length).toBeGreaterThanOrEqual(2);
+
+    const controlBefore = t.getControlRenders();
+    act(() => {
+      setLiveViewport(2.5, { x: 0, y: 0 });
+    });
+    expect(t.getControlRenders()).toBeGreaterThan(controlBefore);
+    expect(t.getLayerUpdates()).toBe(0);
+    t.cleanup();
+  });
+

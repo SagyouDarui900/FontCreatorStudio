@@ -103,6 +103,12 @@ export function useTransformSession({
   const pendingTransformContoursRef = useRef<PathContour[] | null>(null);
   const pendingTransformGuidesRef = useRef<SnapGuideLine[] | null>(null);
   const pendingRotateAngleRef = useRef<number | null>(null);
+  const pendingTransformMoveRef = useRef<{
+    pos: Point;
+    altKey: boolean;
+    shiftKey: boolean;
+    targetIds: string[];
+  } | null>(null);
   const transformRafRef = useRef<number | null>(null);
   const hasCommittedTransformHistoryRef = useRef<boolean>(false);
 
@@ -144,7 +150,8 @@ export function useTransformSession({
       const targetIds = overrideTargetIds || selectedContourIds;
       if (targetIds.length === 0) return false;
       const currentContours = contoursRef?.current || contours;
-      const targetContours = currentContours.filter((c) => targetIds.includes(c.id));
+      const targetIdSet = new Set(targetIds);
+      const targetContours = currentContours.filter((c) => targetIdSet.has(c.id));
       if (targetContours.length === 0) return false;
 
       try {
@@ -176,108 +183,25 @@ export function useTransformSession({
     [isGlyphLocked, showCanvasToast, selectedContourIds, contours, contoursRef, screenToCanvas]
   );
 
-  const handleTransformPointerMove = useCallback(
-    (pos: Point, e: React.PointerEvent<SVGSVGElement>): boolean => {
-      const activeSession = transformSessionRef.current || transformSession;
-      const activeTargetIds =
-        activeSession?.targetIds && activeSession.targetIds.length > 0
-          ? activeSession.targetIds
-          : selectedContourIds;
-      if (!activeSession || activeTargetIds.length === 0) {
-        return false;
-      }
-
-      if (
-        activeSession.pointerId != null &&
-        typeof e.pointerId === 'number' &&
-        activeSession.pointerId !== e.pointerId
-      ) {
-        return false;
-      }
-
-      // If pointerup happened outside the canvas/iframe, a subsequent mouse
-      // hover with buttons === 0 must end the stale transform instead of
-      // continuing to stretch or move on hover.
-      if (
-        e.pointerType === 'mouse' &&
-        typeof e.buttons === 'number' &&
-        (e.buttons & 1) === 0
-      ) {
-        if (transformRafRef.current != null) {
-          cancelAnimationFrame(transformRafRef.current);
-          transformRafRef.current = null;
-        }
-        pendingTransformGuidesRef.current = null;
-        pendingRotateAngleRef.current = null;
-        if (pendingTransformContoursRef.current) {
-          if (!hasCommittedTransformHistoryRef.current) {
-            onCommitHistory?.();
-            hasCommittedTransformHistoryRef.current = true;
-          }
-          if (contoursRef) {
-            contoursRef.current = pendingTransformContoursRef.current;
-          }
-          onChangeContours(pendingTransformContoursRef.current, { skipHistory: true });
-          pendingTransformContoursRef.current = null;
-        }
-        hasCommittedTransformHistoryRef.current = false;
-        transformSessionRef.current = null;
-        setTransformSession(null);
-        setRotateDisplayAngle((prev) => (prev === null ? prev : null));
-        setActiveSnapGuides((prev) => (prev.length === 0 ? prev : []));
-        return false;
-      }
-
+  const computeTransformFrame = useCallback(
+    (
+      move: { pos: Point; altKey: boolean; shiftKey: boolean; targetIds: string[] },
+      activeSession: TransformSessionData
+    ) => {
+      const { pos, altKey, shiftKey, targetIds: activeTargetIds } = move;
+      const activeTargetIdSet = new Set(activeTargetIds);
       const currentContours = contoursRef?.current || contours;
       const { handle, startPoint, initialBBox, initialContours, allInitialNodes: precomputedNodes } =
         activeSession;
       const rawDx = pos.x - startPoint.x;
       const rawDy = pos.y - startPoint.y;
 
-      // Require a small screen-space drag threshold (3px) before mutating or
-      // snapping so clicks, touch jitter, or immediate pinch transitions never
-      // jump onto a nearby snap guide.
-      if (!activeSession.hasActivated) {
-        const dragThreshold = 3 / Math.max(0.1, zoom);
-        if (Math.hypot(rawDx, rawDy) < dragThreshold) {
-          return true;
-        }
-        activeSession.hasActivated = true;
-      }
-
-      const scheduleTransformFrame = () => {
-        if (transformRafRef.current == null) {
-          transformRafRef.current = requestAnimationFrame(() => {
-            transformRafRef.current = null;
-            if (pendingTransformGuidesRef.current !== null) {
-              const guidesToApply = pendingTransformGuidesRef.current;
-              pendingTransformGuidesRef.current = null;
-              setActiveSnapGuides((prev) =>
-                areSnapGuidesEqual(prev, guidesToApply) ? prev : guidesToApply
-              );
-            }
-            if (pendingRotateAngleRef.current !== null) {
-              const degToApply = pendingRotateAngleRef.current;
-              pendingRotateAngleRef.current = null;
-              setRotateDisplayAngle((prev) => (prev === degToApply ? prev : degToApply));
-            }
-            if (pendingTransformContoursRef.current) {
-              if (!hasCommittedTransformHistoryRef.current) {
-                onCommitHistory?.();
-                hasCommittedTransformHistoryRef.current = true;
-              }
-              onChangeContours(pendingTransformContoursRef.current, { skipHistory: true });
-            }
-          });
-        }
-      };
-
       if (handle === 'move') {
         let finalDx = rawDx;
         let finalDy = rawDy;
 
-        if (!e.altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
-          const otherContours = currentContours.filter((c) => !activeTargetIds.includes(c.id));
+        if (!altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
+          const otherContours = currentContours.filter((c) => !activeTargetIdSet.has(c.id));
           const snapThreshold = getSnapThreshold(zoom, preferencesRef.current.snapThresholdPx);
           const allInitialNodes = precomputedNodes || initialContours.flatMap((c) => c.nodes);
           const snapResult = snapContourMovement(
@@ -331,8 +255,7 @@ export function useTransformSession({
           contoursRef.current = nextContours;
         }
         pendingTransformContoursRef.current = nextContours;
-        scheduleTransformFrame();
-        return true;
+        return;
       }
 
       if (handle === 'rotate') {
@@ -342,7 +265,7 @@ export function useTransformSession({
         const currAngle = Math.atan2(pos.y - centerY, pos.x - centerX);
         let delta = currAngle - startAngle;
 
-        if (e.shiftKey) {
+        if (shiftKey) {
           const step = (15 * Math.PI) / 180;
           delta = Math.round(delta / step) * step;
         }
@@ -383,8 +306,7 @@ export function useTransformSession({
           contoursRef.current = nextContours;
         }
         pendingTransformContoursRef.current = nextContours;
-        scheduleTransformFrame();
-        return true;
+        return;
       }
 
       // Handle Resizing (8 Handles: nw, n, ne, e, se, s, sw, w)
@@ -416,8 +338,8 @@ export function useTransformSession({
       const isHorizontalOnly = handle === 'e' || handle === 'w';
       const isVerticalOnly = handle === 'n' || handle === 's';
 
-      if (!e.altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
-        const otherContours = currentContours.filter((c) => !activeTargetIds.includes(c.id));
+      if (!altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
+        const otherContours = currentContours.filter((c) => !activeTargetIdSet.has(c.id));
         const snapThreshold = getSnapThreshold(zoom, preferencesRef.current.snapThresholdPx);
         const snapResult = snapSinglePoint(
           { x: edgeTargetX, y: edgeTargetY },
@@ -454,7 +376,7 @@ export function useTransformSession({
       let anchorX = minX;
       let anchorY = minY;
 
-      const isPreserveAspect = e.shiftKey;
+      const isPreserveAspect = shiftKey;
 
       const computeAspectScale = (newW: number, newH: number): number => {
         const minScale =
@@ -606,18 +528,138 @@ export function useTransformSession({
         contoursRef.current = nextContours;
       }
       pendingTransformContoursRef.current = nextContours;
-      scheduleTransformFrame();
+    },
+    [gridSettings, contours, contoursRef, zoom, snapMetrics, customGuidelines]
+  );
+
+  const handleTransformPointerMove = useCallback(
+    (pos: Point, e: React.PointerEvent<SVGSVGElement>): boolean => {
+      const activeSession = transformSessionRef.current || transformSession;
+      const activeTargetIds =
+        activeSession?.targetIds && activeSession.targetIds.length > 0
+          ? activeSession.targetIds
+          : selectedContourIds;
+      if (!activeSession || activeTargetIds.length === 0) {
+        return false;
+      }
+
+      if (
+        activeSession.pointerId != null &&
+        typeof e.pointerId === 'number' &&
+        activeSession.pointerId !== e.pointerId
+      ) {
+        return false;
+      }
+
+      // If pointerup happened outside the canvas/iframe, a subsequent mouse
+      // hover with buttons === 0 must end the stale transform instead of
+      // continuing to stretch or move on hover.
+      if (
+        e.pointerType === 'mouse' &&
+        typeof e.buttons === 'number' &&
+        (e.buttons & 1) === 0
+      ) {
+        if (transformRafRef.current != null) {
+          cancelAnimationFrame(transformRafRef.current);
+          transformRafRef.current = null;
+        }
+        if (pendingTransformMoveRef.current) {
+          const pendingMove = pendingTransformMoveRef.current;
+          pendingTransformMoveRef.current = null;
+          computeTransformFrame(pendingMove, activeSession);
+        }
+        pendingTransformGuidesRef.current = null;
+        pendingRotateAngleRef.current = null;
+        if (pendingTransformContoursRef.current) {
+          if (!hasCommittedTransformHistoryRef.current) {
+            onCommitHistory?.();
+            hasCommittedTransformHistoryRef.current = true;
+          }
+          if (contoursRef) {
+            contoursRef.current = pendingTransformContoursRef.current;
+          }
+          onChangeContours(pendingTransformContoursRef.current, { skipHistory: true });
+          pendingTransformContoursRef.current = null;
+        }
+        hasCommittedTransformHistoryRef.current = false;
+        transformSessionRef.current = null;
+        setTransformSession(null);
+        setRotateDisplayAngle((prev) => (prev === null ? prev : null));
+        setActiveSnapGuides((prev) => (prev.length === 0 ? prev : []));
+        return false;
+      }
+
+      const { startPoint } = activeSession;
+      const rawDx = pos.x - startPoint.x;
+      const rawDy = pos.y - startPoint.y;
+
+      // Require a small screen-space drag threshold (3px) before mutating or
+      // snapping so clicks, touch jitter, or immediate pinch transitions never
+      // jump onto a nearby snap guide.
+      if (!activeSession.hasActivated) {
+        const dragThreshold = 3 / Math.max(0.1, zoom);
+        if (Math.hypot(rawDx, rawDy) < dragThreshold) {
+          return true;
+        }
+        activeSession.hasActivated = true;
+      }
+
+      const movePayload = {
+        pos,
+        altKey: e.altKey,
+        shiftKey: e.shiftKey,
+        targetIds: activeTargetIds,
+      };
+
+      if (transformRafRef.current == null) {
+        pendingTransformMoveRef.current = null;
+        computeTransformFrame(movePayload, activeSession);
+        let didRunSync = false;
+        const rafId = requestAnimationFrame(() => {
+          didRunSync = true;
+          transformRafRef.current = null;
+          const pendingMove = pendingTransformMoveRef.current;
+          const liveSession = transformSessionRef.current || transformSession;
+          if (pendingMove && liveSession) {
+            pendingTransformMoveRef.current = null;
+            computeTransformFrame(pendingMove, liveSession);
+          }
+          if (pendingTransformGuidesRef.current !== null) {
+            const guidesToApply = pendingTransformGuidesRef.current;
+            pendingTransformGuidesRef.current = null;
+            setActiveSnapGuides((prev) =>
+              areSnapGuidesEqual(prev, guidesToApply) ? prev : guidesToApply
+            );
+          }
+          if (pendingRotateAngleRef.current !== null) {
+            const degToApply = pendingRotateAngleRef.current;
+            pendingRotateAngleRef.current = null;
+            setRotateDisplayAngle((prev) => (prev === degToApply ? prev : degToApply));
+          }
+          if (pendingTransformContoursRef.current) {
+            if (!hasCommittedTransformHistoryRef.current) {
+              onCommitHistory?.();
+              hasCommittedTransformHistoryRef.current = true;
+            }
+            onChangeContours(pendingTransformContoursRef.current, { skipHistory: true });
+          }
+        });
+        if (!didRunSync) {
+          transformRafRef.current = rafId;
+        }
+      } else {
+        // Additional pointermove events arriving before the scheduled rAF
+        // coalesce here and skip redundant snap/transform work.
+        pendingTransformMoveRef.current = movePayload;
+      }
       return true;
     },
     [
       transformSession,
       selectedContourIds,
-      gridSettings,
-      contours,
-      contoursRef,
       zoom,
-      snapMetrics,
-      customGuidelines,
+      contoursRef,
+      computeTransformFrame,
       setActiveSnapGuides,
       onChangeContours,
       onCommitHistory,
@@ -625,10 +667,16 @@ export function useTransformSession({
   );
 
   const handleTransformPointerUp = useCallback((): boolean => {
-    if (!transformSessionRef.current && !transformSession) return false;
+    const activeSession = transformSessionRef.current || transformSession;
+    if (!activeSession) return false;
     if (transformRafRef.current != null) {
       cancelAnimationFrame(transformRafRef.current);
       transformRafRef.current = null;
+    }
+    if (pendingTransformMoveRef.current) {
+      const pendingMove = pendingTransformMoveRef.current;
+      pendingTransformMoveRef.current = null;
+      computeTransformFrame(pendingMove, activeSession);
     }
     pendingTransformGuidesRef.current = null;
     pendingRotateAngleRef.current = null;
@@ -649,13 +697,14 @@ export function useTransformSession({
     setRotateDisplayAngle((prev) => (prev === null ? prev : null));
     setActiveSnapGuides([]);
     return true;
-  }, [transformSession, contoursRef, onChangeContours, onCommitHistory, setActiveSnapGuides]);
+  }, [transformSession, computeTransformFrame, contoursRef, onChangeContours, onCommitHistory, setActiveSnapGuides]);
 
   const cancelTransformSession = useCallback((options?: { skipRestore?: boolean }) => {
     if (transformRafRef.current != null) {
       cancelAnimationFrame(transformRafRef.current);
       transformRafRef.current = null;
     }
+    pendingTransformMoveRef.current = null;
     pendingTransformGuidesRef.current = null;
     pendingRotateAngleRef.current = null;
     pendingTransformContoursRef.current = null;

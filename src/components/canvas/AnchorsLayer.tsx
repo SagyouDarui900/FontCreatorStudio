@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { GlyphAnchor, Point } from '../../types';
+import { liveInvZoomCalc } from './viewportStore';
 
 interface AnchorsLayerProps {
   anchors?: GlyphAnchor[];
   showAnchors: boolean;
-  zoom: number;
+  zoom?: number;
   isLight: boolean;
   isGlyphLocked?: boolean;
   screenToCanvas: (x: number, y: number) => Point;
@@ -18,7 +19,6 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
   ({
     anchors = [],
     showAnchors,
-    zoom,
     isLight,
     isGlyphLocked = false,
     screenToCanvas,
@@ -48,9 +48,20 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
       startAnchor: Point;
       historyCommitted: boolean;
     } | null>(null);
+    const pendingDragPosRef = useRef<{ id: string; x: number; y: number } | null>(null);
+    const dragRafRef = useRef<number | null>(null);
 
     useEffect(() => {
       if (!draggingState) return;
+      const flushDragPos = () => {
+        const pending = pendingDragPosRef.current;
+        pendingDragPosRef.current = null;
+        if (pending) {
+          setDraggingState(pending);
+        }
+        return pending;
+      };
+
       const handleMove = (ev: PointerEvent) => {
         const sess = dragSessionRef.current;
         if (!sess) return;
@@ -63,10 +74,30 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
           onCommitHistoryRef.current?.();
           sess.historyCommitted = true;
         }
-        setDraggingState({ id: sess.id, x: nextX, y: nextY });
+        const next = { id: sess.id, x: nextX, y: nextY };
+        pendingDragPosRef.current = next;
+        if (dragRafRef.current === null) {
+          // Leading-edge synchronous commit + same-frame rAF coalescing
+          let didRunSync = false;
+          const rafId = requestAnimationFrame(() => {
+            didRunSync = true;
+            dragRafRef.current = null;
+            flushDragPos();
+          });
+          if (!didRunSync) {
+            dragRafRef.current = rafId;
+            flushDragPos();
+          }
+        }
       };
 
       const handleUp = () => {
+        if (dragRafRef.current !== null) {
+          cancelAnimationFrame(dragRafRef.current);
+          dragRafRef.current = null;
+        }
+        const pendingFinal = pendingDragPosRef.current;
+        pendingDragPosRef.current = null;
         const sess = dragSessionRef.current;
         if (!sess) {
           setDraggingState(null);
@@ -74,9 +105,10 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
         }
         dragSessionRef.current = null;
         setDraggingState((latest) => {
-          if (latest && sess.historyCommitted && onChangeAnchorsRef.current) {
+          const finalPos = pendingFinal ?? latest;
+          if (finalPos && sess.historyCommitted && onChangeAnchorsRef.current) {
             const next = anchorsRef.current.map((a) =>
-              a.id === latest.id ? { ...a, x: latest.x, y: latest.y } : a
+              a.id === finalPos.id ? { ...a, x: finalPos.x, y: finalPos.y } : a
             );
             onChangeAnchorsRef.current(next, { skipHistory: true });
           }
@@ -88,6 +120,11 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
       window.addEventListener('pointerup', handleUp);
       window.addEventListener('pointercancel', handleUp);
       return () => {
+        if (dragRafRef.current !== null) {
+          cancelAnimationFrame(dragRafRef.current);
+          dragRafRef.current = null;
+        }
+        pendingDragPosRef.current = null;
         window.removeEventListener('pointermove', handleMove);
         window.removeEventListener('pointerup', handleUp);
         window.removeEventListener('pointercancel', handleUp);
@@ -95,8 +132,6 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
     }, [draggingState !== null]);
 
     if (!showAnchors || anchors.length === 0) return null;
-
-    const invZoom = 1 / Math.max(0.2, zoom || 1);
 
     return (
       <g id="glyph-anchors-layer" className="select-none">
@@ -117,9 +152,11 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
 
           const x = draggingState?.id === anchor.id ? draggingState.x : anchor.x;
           const y = draggingState?.id === anchor.id ? draggingState.y : anchor.y;
-          const r = 6 * invZoom;
-          const arm = 10 * invZoom;
-          const sw = 1.6 * invZoom;
+          const r = 6;
+          const arm = 10;
+          const sw = 1.6;
+          const labelW = Math.max(28, (anchor.name.length + 2) * 6.5);
+          const labelH = 13;
 
           return (
             <g
@@ -144,57 +181,64 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
                 setDraggingState({ id: anchor.id, x: anchor.x, y: anchor.y });
               }}
             >
-              {/* Generous invisible hit area */}
-              <circle cx={0} cy={0} r={16 * invZoom} fill="transparent" />
+              {/* Constant screen-size centered marker */}
+              <g className="fcs-live-scale">
+                {/* Generous invisible hit area */}
+                <circle cx={0} cy={0} r={16} fill="transparent" />
 
-              {/* Crosshair */}
-              <line x1={-arm} y1={0} x2={arm} y2={0} stroke={color} strokeWidth={sw} strokeOpacity={0.8} />
-              <line x1={0} y1={-arm} x2={0} y2={arm} stroke={color} strokeWidth={sw} strokeOpacity={0.8} />
+                {/* Crosshair */}
+                <line x1={-arm} y1={0} x2={arm} y2={0} stroke={color} strokeWidth={sw} strokeOpacity={0.8} />
+                <line x1={0} y1={-arm} x2={0} y2={arm} stroke={color} strokeWidth={sw} strokeOpacity={0.8} />
 
-              {/* Marker shape: diamond for base, circle for mark */}
-              {isBase ? (
-                <polygon
-                  points={`0,${-r} ${r},0 0,${r} ${-r},0`}
-                  fill={color}
-                  fillOpacity={0.25}
-                  stroke={color}
-                  strokeWidth={sw}
-                />
-              ) : (
-                <circle
-                  cx={0}
-                  cy={0}
-                  r={r}
-                  fill={color}
-                  fillOpacity={0.25}
-                  stroke={color}
-                  strokeWidth={sw}
-                />
-              )}
+                {/* Marker shape: diamond for base, circle for mark */}
+                {isBase ? (
+                  <polygon
+                    points={`0,${-r} ${r},0 0,${r} ${-r},0`}
+                    fill={color}
+                    fillOpacity={0.25}
+                    stroke={color}
+                    strokeWidth={sw}
+                  />
+                ) : (
+                  <circle
+                    cx={0}
+                    cy={0}
+                    r={r}
+                    fill={color}
+                    fillOpacity={0.25}
+                    stroke={color}
+                    strokeWidth={sw}
+                  />
+                )}
+              </g>
 
               {/* Compact label */}
-              <g transform={`translate(${10 * invZoom}, ${-8 * invZoom})`}>
-                <rect
-                  x={-2 * invZoom}
-                  y={-9 * invZoom}
-                  width={Math.max(28, (anchor.name.length + 2) * 6.5) * invZoom}
-                  height={13 * invZoom}
-                  rx={3 * invZoom}
-                  fill={isLight ? '#ffffff' : '#0f1713'}
-                  fillOpacity={0.92}
-                  stroke={color}
-                  strokeWidth={0.9 * invZoom}
-                />
-                <text
-                  x={3 * invZoom}
-                  y={1 * invZoom}
-                  fontSize={9.5 * invZoom}
-                  fontWeight={700}
-                  fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                  fill={color}
-                >
-                  {anchor.role && anchor.role !== 'base' ? `_${anchor.name}` : anchor.name}
-                </text>
+              <g style={{ transform: `translate(${liveInvZoomCalc(8 + labelW / 2)}, ${liveInvZoomCalc(-10.5)})` }}>
+                <g className="fcs-live-scale">
+                  <rect
+                    x={-labelW / 2}
+                    y={-labelH / 2}
+                    width={labelW}
+                    height={labelH}
+                    rx={3}
+                    fill={isLight ? '#ffffff' : '#0f1713'}
+                    fillOpacity={0.92}
+                    stroke={color}
+                    strokeWidth={0.9}
+                  />
+                  <text
+                    x={0}
+                    y={0.5}
+                    fontSize={9.5}
+                    fontWeight={700}
+                    fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                    fill={color}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                  >
+                    {anchor.role && anchor.role !== 'base' ? `_${anchor.name}` : anchor.name}
+                  </text>
+                </g>
               </g>
             </g>
           );
@@ -205,3 +249,4 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
 );
 
 AnchorsLayer.displayName = 'AnchorsLayer';
+

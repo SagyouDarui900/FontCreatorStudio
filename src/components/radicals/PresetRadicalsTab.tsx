@@ -1,5 +1,5 @@
-import React from 'react';
-import { Search, Layers } from 'lucide-react';
+import React, { useState } from 'react';
+import { Search, Layers, SlidersHorizontal, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { KANJI_RADICALS } from '../../data/kanjiRadicals';
 import { FontStyleOption } from '../../utils/radicalExtractor';
 import { RadicalsDensity } from './types';
@@ -13,10 +13,23 @@ interface PresetRadicalsTabProps {
   filteredRadicals: (typeof KANJI_RADICALS);
   selectedFontStyle: FontStyleOption;
   gridDensity?: RadicalsDensity;
+  isFiltersExpanded?: boolean;
+  onToggleFiltersExpanded?: () => void;
   onInsertPresetRadical: (radical: (typeof KANJI_RADICALS)[0]) => void;
   onImportAllPresetRadicals: () => void;
   onBatchInsertPresetRadical?: (radical: (typeof KANJI_RADICALS)[0]) => void;
 }
+
+const PRESET_CATEGORY_CHIPS = [
+  { id: 'all', label: 'すべて' },
+  { id: 'hen', label: '偏 (へん)' },
+  { id: 'tsukuri', label: '旁 (つくり)' },
+  { id: 'kanmuri', label: '冠 (かんむり)' },
+  { id: 'ashi', label: '脚 (あし)' },
+  { id: 'kamae', label: '構え' },
+  { id: 'nyo', label: '繞 (にょう)' },
+  { id: 'tare', label: '垂れ' },
+];
 
 export const PresetRadicalsTab: React.FC<PresetRadicalsTabProps> = ({
   isLight,
@@ -27,59 +40,104 @@ export const PresetRadicalsTab: React.FC<PresetRadicalsTabProps> = ({
   filteredRadicals,
   selectedFontStyle,
   gridDensity = 'medium',
+  isFiltersExpanded: controlledFiltersExpanded,
+  onToggleFiltersExpanded,
   onInsertPresetRadical,
   onImportAllPresetRadicals,
   onBatchInsertPresetRadical,
 }) => {
+  const [uncontrolledFiltersExpanded, setUncontrolledFiltersExpanded] = useState(true);
+  const isFiltersExpanded = controlledFiltersExpanded ?? uncontrolledFiltersExpanded;
+  const handleToggleFilters = () => {
+    if (onToggleFiltersExpanded) {
+      onToggleFiltersExpanded();
+    } else {
+      setUncontrolledFiltersExpanded((prev) => !prev);
+    }
+  };
+  const activeCatLabel = PRESET_CATEGORY_CHIPS.find((c) => c.id === categoryFilter)?.label;
+
   return (
     <div className="flex-1 flex flex-col min-h-0">
       {/* Search & Action Bar */}
       <div className={`p-2 border-b space-y-1.5 shrink-0 ${isLight ? 'bg-[#f4f8f5]' : 'bg-[#141d17]'}`}>
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-stone-400" />
-          <input
-            type="text"
-            value={presetSearch}
-            onChange={(e) => setPresetSearch(e.target.value)}
-            placeholder="部首名・漢字で検索 (例: さんずい, 木, 氵, 門)..."
-            className={`w-full pl-8 pr-3 py-1.5 rounded-md border text-xs ${
-              isLight
-                ? 'bg-white border-stone-300 text-stone-800 focus:border-emerald-600'
-                : 'bg-[#1a261f] border-[#25362b] text-emerald-100 focus:border-emerald-500'
+        <div className="flex items-center gap-1.5 min-w-0">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-stone-400" />
+            <input
+              type="text"
+              value={presetSearch}
+              onChange={(e) => setPresetSearch(e.target.value)}
+              placeholder="部首名・漢字で検索 (例: さんずい, 木, 氵, 門)..."
+              className={`w-full pl-8 pr-7 py-1.5 rounded-md border text-xs ${
+                isLight
+                  ? 'bg-white border-stone-300 text-stone-800 focus:border-emerald-600'
+                  : 'bg-[#1a261f] border-[#25362b] text-emerald-100 focus:border-emerald-500'
+              }`}
+            />
+            {presetSearch && (
+              <button
+                type="button"
+                onClick={() => setPresetSearch('')}
+                aria-label="検索をクリア"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-stone-400 hover:text-stone-600 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={handleToggleFilters}
+            aria-expanded={isFiltersExpanded}
+            aria-controls="preset-radicals-filters"
+            className={`shrink-0 px-2 py-1.5 rounded-md border text-[10.5px] font-bold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+              categoryFilter !== 'all'
+                ? isLight
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                  : 'bg-[#14251b] border-emerald-700 text-emerald-200'
+                : isLight
+                  ? 'bg-white border-stone-300 text-stone-700 hover:bg-emerald-50'
+                  : 'bg-[#1a261f] border-[#25362b] text-stone-300 hover:bg-[#223127]'
             }`}
-          />
+            title={isFiltersExpanded ? '分類フィルターを折りたたむ' : '分類フィルターを展開'}
+          >
+            <SlidersHorizontal className="w-3 h-3 shrink-0" />
+            <span>{categoryFilter !== 'all' && !isFiltersExpanded ? activeCatLabel?.split(' ')[0] : '分類'}</span>
+            {isFiltersExpanded ? (
+              <ChevronUp className="w-3 h-3 shrink-0" />
+            ) : (
+              <ChevronDown className="w-3 h-3 shrink-0" />
+            )}
+          </button>
         </div>
 
         {/* Category Filter Chips */}
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar touch-scroll-x text-[10px] pb-0.5">
-          {[
-            { id: 'all', label: 'すべて' },
-            { id: 'hen', label: '偏 (へん)' },
-            { id: 'tsukuri', label: '旁 (つくり)' },
-            { id: 'kanmuri', label: '冠 (かんむり)' },
-            { id: 'ashi', label: '脚 (あし)' },
-            { id: 'kamae', label: '構え' },
-            { id: 'nyo', label: '繞 (にょう)' },
-            { id: 'tare', label: '垂れ' },
-          ].map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => setCategoryFilter(cat.id)}
-              className={`shrink-0 px-2.5 py-1 rounded-md whitespace-nowrap text-[10px] transition-colors cursor-pointer ${
-                categoryFilter === cat.id
-                  ? isLight
-                    ? 'bg-emerald-800 text-white font-bold'
-                    : 'bg-emerald-600 text-white font-bold'
-                  : isLight
-                  ? 'bg-white text-stone-700 hover:bg-emerald-100 border border-stone-200'
-                  : 'bg-[#1a261f] text-stone-300 hover:bg-[#25362b] border border-[#25362b]'
-              }`}
-            >
-              {cat.label}
-            </button>
-          ))}
-        </div>
+        {isFiltersExpanded && (
+          <div
+            id="preset-radicals-filters"
+            className="flex items-center gap-1 overflow-x-auto no-scrollbar touch-scroll-x text-[10px] pb-0.5"
+          >
+            {PRESET_CATEGORY_CHIPS.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setCategoryFilter(cat.id)}
+                className={`shrink-0 px-2.5 py-1 rounded-md whitespace-nowrap text-[10px] transition-colors cursor-pointer ${
+                  categoryFilter === cat.id
+                    ? isLight
+                      ? 'bg-emerald-800 text-white font-bold'
+                      : 'bg-emerald-600 text-white font-bold'
+                    : isLight
+                    ? 'bg-white text-stone-700 hover:bg-emerald-100 border border-stone-200'
+                    : 'bg-[#1a261f] text-stone-300 hover:bg-[#25362b] border border-[#25362b]'
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Grid of Typographic Radicals */}

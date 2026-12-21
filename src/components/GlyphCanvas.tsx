@@ -631,6 +631,14 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     onPressureUpdate: setLiveStylusPressure,
   });
 
+  const handleNodeEditingDeleteContour = useCallback(() => {
+    handleDeleteSelectedRef.current();
+  }, []);
+
+  const handleNodeEditingRegisterChildPointerDown = useCallback((e: React.PointerEvent) => {
+    return registerChildPointerDownRef.current ? registerChildPointerDownRef.current(e) : true;
+  }, []);
+
   const {
     selectedContourIds,
     setSelectedContourIds,
@@ -670,13 +678,12 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     snapMetrics,
     customGuidelines,
     showCanvasToast,
-    onDeleteSelectedContour: () => handleDeleteSelectedRef.current(),
+    onDeleteSelectedContour: handleNodeEditingDeleteContour,
     setActiveSnapGuides,
     isGlyphLocked,
     showTouchLoupe,
     nodeStyle,
-    registerChildPointerDown: (e: React.PointerEvent) =>
-      registerChildPointerDownRef.current ? registerChildPointerDownRef.current(e) : true,
+    registerChildPointerDown: handleNodeEditingRegisterChildPointerDown,
   });
 
   activeNodeDragSessionRef.current = nodeDragSessionRef;
@@ -1035,15 +1042,20 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
       return;
     }
 
-    const validContourIds = new Set(contours.map((c) => c.id));
-    const validNodeIds = new Set(contours.flatMap((c) => c.nodes.map((n) => n.id)));
     setSelectedContourIds((prev) => {
       if (prev.length === 0) return prev;
+      const validContourIds = new Set(contours.map((c) => c.id));
       const next = prev.filter((id) => validContourIds.has(id));
       return next.length === prev.length ? prev : next;
     });
     setSelectedNodeIds((prev) => {
       if (prev.length === 0) return prev;
+      const validNodeIds = new Set<string>();
+      for (const c of contours) {
+        for (const n of c.nodes) {
+          validNodeIds.add(n.id);
+        }
+      }
       const next = prev.filter((id) => validNodeIds.has(id));
       return next.length === prev.length ? prev : next;
     });

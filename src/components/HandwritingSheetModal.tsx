@@ -86,6 +86,7 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
   const [smoothing, setSmoothing] = useState<number>(1.8);
   const [cropInsetPct, setCropInsetPct] = useState<number>(4);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const [isExportingHtml, setIsExportingHtml] = useState<boolean>(false);
 
   // Review step state
   const [slicedCells, setSlicedCells] = useState<SlicedHandwritingCell[]>([]);
@@ -138,30 +139,53 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
     onShowToast(`シート (${safePageIdx + 1}/${pages.length}) のPNGを保存しました`, 'success');
   };
 
-  const handleDownloadPrintableHtml = () => {
-    if (pages.length === 0) return;
-    const dataUrls = pages.map((pageChars, idx) =>
-      renderHandwritingSheetCanvas(pageChars, {
-        title: sheetTitle,
-        pageIndex: idx,
-        totalPages: pages.length,
-      }).toDataURL('image/png')
-    );
-    const html = buildPrintableHandwritingHtmlSafe(dataUrls, sheetTitle);
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${sheetTitle.replace(/\s+/g, '_')}_print.html`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    onShowToast(`印刷用HTML（全${pages.length}ページ）を保存しました。ブラウザで開いて印刷できます`, 'success');
+  const handleDownloadPrintableHtml = async () => {
+    if (pages.length === 0 || isExportingHtml) return;
+    setIsExportingHtml(true);
+    try {
+      const dataUrls: string[] = [];
+      for (let idx = 0; idx < pages.length; idx++) {
+        // Yield between pages so multi-page canvas rendering keeps the UI responsive.
+        if (idx > 0) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        }
+        dataUrls.push(
+          renderHandwritingSheetCanvas(pages[idx], {
+            title: sheetTitle,
+            pageIndex: idx,
+            totalPages: pages.length,
+          }).toDataURL('image/png')
+        );
+      }
+      const html = buildPrintableHandwritingHtmlSafe(dataUrls, sheetTitle);
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${sheetTitle.replace(/\s+/g, '_')}_print.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      onShowToast(`印刷用HTML（全${pages.length}ページ）を保存しました。ブラウザで開いて印刷できます`, 'success');
+    } catch {
+      onShowToast('印刷用HTMLの生成に失敗しました。ページ数を減らして再度お試しください', 'error');
+    } finally {
+      setIsExportingHtml(false);
+    }
   };
 
+  const MAX_SCAN_FILE_BYTES = 20 * 1024 * 1024;
+
   const handleLoadScanFile = (file: File) => {
+    if (file.size > MAX_SCAN_FILE_BYTES) {
+      onShowToast('画像ファイルが大きすぎます（最大 20MB まで）', 'warning');
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => {
+      onShowToast('画像ファイルの読み込みに失敗しました', 'error');
+    };
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
@@ -174,7 +198,10 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
         canvas.width = cw;
         canvas.height = ch;
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) return;
+        if (!ctx) {
+          onShowToast('画像の解析コンテキストを作成できませんでした', 'error');
+          return;
+        }
         ctx.drawImage(img, 0, 0, cw, ch);
         const imgData = ctx.getImageData(0, 0, cw, ch);
         const detected = detectCornerMarkers(imgData);
@@ -194,6 +221,8 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
       };
       if (typeof reader.result === 'string') {
         img.src = reader.result;
+      } else {
+        onShowToast('画像データを読み取れませんでした', 'error');
       }
     };
     reader.readAsDataURL(file);
@@ -446,12 +475,18 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
                 <div className="pt-1 space-y-2">
                   <button
                     type="button"
-                    disabled={pages.length === 0}
-                    onClick={handleDownloadPrintableHtml}
+                    disabled={pages.length === 0 || isExportingHtml}
+                    onClick={() => {
+                      void handleDownloadPrintableHtml();
+                    }}
                     className={`w-full py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 ${themeClasses.accentBtn}`}
                   >
                     <Printer className="w-4 h-4 shrink-0" />
-                    <span>印刷用A4 HTMLを保存（全{Math.max(1, pages.length)}枚）</span>
+                    <span>
+                      {isExportingHtml
+                        ? '印刷用HTMLを生成中...'
+                        : `印刷用A4 HTMLを保存（全${Math.max(1, pages.length)}枚）`}
+                    </span>
                   </button>
                   <button
                     type="button"

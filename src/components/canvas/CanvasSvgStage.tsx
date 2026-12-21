@@ -701,7 +701,6 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
         <AnchorsLayer
           anchors={anchors}
           showAnchors={showAnchors}
-          zoom={zoom}
           isLight={isLight}
           isGlyphLocked={isGlyphLocked}
           screenToCanvas={screenToCanvas}

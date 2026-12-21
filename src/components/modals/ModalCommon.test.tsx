@@ -181,6 +181,35 @@ describe('ModalAlert', () => {
     expect(items[1].textContent).toBe('名前が未設定です');
     cleanup();
   });
+
+  it('collapses and expands items when collapsible is enabled', () => {
+    const { container, cleanup } = render(
+      <ModalAlert
+        tone="warning"
+        title="警告（2件）"
+        items={['警告1', '警告2']}
+        collapsible
+      />
+    );
+    const toggle = container.querySelector('button[aria-expanded]') as HTMLButtonElement;
+    expect(toggle).not.toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelectorAll('li')).toHaveLength(2);
+
+    act(() => {
+      toggle.click();
+    });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelectorAll('li')).toHaveLength(0);
+    expect(container.textContent).toContain('警告（2件）');
+
+    act(() => {
+      toggle.click();
+    });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelectorAll('li')).toHaveLength(2);
+    cleanup();
+  });
 });
 
 describe('SliderRow', () => {
