@@ -10,6 +10,8 @@ import {
   Sparkles,
   FileImage,
   AlertCircle,
+  RotateCw,
+  Crosshair,
 } from 'lucide-react';
 import { FontProject, GlyphData } from '../types';
 import { ThemeMode, getThemeClasses } from '../utils/theme';
@@ -21,13 +23,17 @@ import {
   SheetQuad,
   SlicedHandwritingCell,
   buildPrintableSheetHtml,
+  computeHandwritingSheetLayout,
   detectCornerMarkers,
+  mapQuadPoint,
   normalizeSheetChars,
   renderHandwritingSheetCanvas,
+  rotateCanvas90Clockwise,
   sliceAndVectorizeSheet,
   splitCharsIntoPages,
 } from '../utils/handwritingSheet';
 import { contoursToSvgPath } from '../utils/path';
+import { resolveBaselineY } from '../utils/font/constants';
 import { useIsTopModal } from './modals/ModalStackFrame';
 
 interface HandwritingSheetModalProps {
@@ -45,6 +51,12 @@ interface HandwritingSheetModalProps {
 }
 
 type WizardStep = 'export' | 'scan' | 'review';
+type QuadCornerKey = keyof SheetQuad;
+
+function sanitizeSheetFilename(raw: string): string {
+  const cleaned = raw.trim().replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '');
+  return cleaned || '手書きフォント_原稿シート';
+}
 
 function downloadDataUrl(dataUrl: string, filename: string) {
   const a = document.createElement('a');
@@ -67,6 +79,7 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
   const themeClasses = getThemeClasses(theme);
   const isTopModal = useIsTopModal();
   const upm = project.metadata?.unitsPerEm || 1000;
+  const baselineY = resolveBaselineY(project.metadata?.ascender, upm);
 
   const [step, setStep] = useState<WizardStep>('export');
   const [selectedPresetId, setSelectedPresetId] = useState<string>('hiragana_basic');
@@ -78,14 +91,18 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
 
   // Scan step state
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const scanSvgRef = useRef<SVGSVGElement>(null);
+  const dragCornerRef = useRef<QuadCornerKey | null>(null);
   const [scanCanvas, setScanCanvas] = useState<HTMLCanvasElement | null>(null);
   const [scanPreviewUrl, setScanPreviewUrl] = useState<string | null>(null);
   const [markerQuad, setMarkerQuad] = useState<SheetQuad | null>(null);
   const [markerDetected, setMarkerDetected] = useState<boolean>(false);
+  const [markerManuallyAdjusted, setMarkerManuallyAdjusted] = useState<boolean>(false);
   const [threshold, setThreshold] = useState<number>(160);
   const [smoothing, setSmoothing] = useState<number>(1.8);
   const [cropInsetPct, setCropInsetPct] = useState<number>(4);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const [sliceProgress, setSliceProgress] = useState<{ done: number; total: number } | null>(null);
   const [isExportingHtml, setIsExportingHtml] = useState<boolean>(false);
 
   // Review step state
@@ -110,6 +127,17 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
   const pages = useMemo(() => splitCharsIntoPages(chars, CELLS_PER_SHEET), [chars]);
   const safePageIdx = Math.min(selectedPageIdx, Math.max(0, pages.length - 1));
   const activePageChars = pages[safePageIdx] ?? [];
+  const activePageCharsKey = activePageChars.join('');
+  const sheetLayout = useMemo(
+    () => computeHandwritingSheetLayout(DEFAULT_SHEET_COLS, DEFAULT_SHEET_ROWS),
+    []
+  );
+
+  // Clear stale sliced cells when active page or target character list changes
+  useEffect(() => {
+    setSlicedCells([]);
+    setSelectedIndices(new Set());
+  }, [activePageCharsKey]);
 
   const previewSheetUrl = useMemo(() => {
     if (!isOpen || step !== 'export' || activePageChars.length === 0) return null;
@@ -135,7 +163,7 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
 
   const handleDownloadCurrentPng = () => {
     if (!previewSheetUrl) return;
-    downloadDataUrl(previewSheetUrl, `${sheetTitle.replace(/\s+/g, '_')}_p${safePageIdx + 1}.png`);
+    downloadDataUrl(previewSheetUrl, `${sanitizeSheetFilename(sheetTitle)}_p${safePageIdx + 1}.png`);
     onShowToast(`シート (${safePageIdx + 1}/${pages.length}) のPNGを保存しました`, 'success');
   };
 
@@ -162,7 +190,7 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${sheetTitle.replace(/\s+/g, '_')}_print.html`;
+      a.download = `${sanitizeSheetFilename(sheetTitle)}_print.html`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -209,10 +237,13 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
         setScanPreviewUrl(canvas.toDataURL('image/jpeg', 0.86));
         setMarkerQuad(detected.quad);
         setMarkerDetected(detected.detected);
+        setMarkerManuallyAdjusted(false);
+        setSlicedCells([]);
+        setSelectedIndices(new Set());
         onShowToast(
           detected.detected
             ? '四隅の黒マーカーを自動検出しました'
-            : '四隅のマーカーが見つからなかったため既定枠を使用します',
+            : '四隅のマーカーが見つからなかったため既定枠を使用します（四隅をドラッグして調整できます）',
           detected.detected ? 'success' : 'warning'
         );
       };
@@ -228,15 +259,95 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
     reader.readAsDataURL(file);
   };
 
+  const handleRotateScan = () => {
+    if (!scanCanvas) return;
+    const rotated = rotateCanvas90Clockwise(scanCanvas);
+    const ctx = rotated.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+    const imgData = ctx.getImageData(0, 0, rotated.width, rotated.height);
+    const detected = detectCornerMarkers(imgData);
+    setScanCanvas(rotated);
+    setScanPreviewUrl(rotated.toDataURL('image/jpeg', 0.86));
+    setMarkerQuad(detected.quad);
+    setMarkerDetected(detected.detected);
+    setMarkerManuallyAdjusted(false);
+    setSlicedCells([]);
+    setSelectedIndices(new Set());
+  };
+
+  const handleRedetectMarkers = () => {
+    if (!scanCanvas) return;
+    const ctx = scanCanvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+    const imgData = ctx.getImageData(0, 0, scanCanvas.width, scanCanvas.height);
+    const detected = detectCornerMarkers(imgData);
+    setMarkerQuad(detected.quad);
+    setMarkerDetected(detected.detected);
+    setMarkerManuallyAdjusted(false);
+    setSlicedCells([]);
+    setSelectedIndices(new Set());
+    onShowToast(
+      detected.detected
+        ? '四隅のマーカーを再検出しました'
+        : 'マーカーが見つかりませんでした。四隅ハンドルをドラッグして調整してください',
+      detected.detected ? 'success' : 'warning'
+    );
+  };
+
+  const updateQuadCornerFromClientPos = (corner: QuadCornerKey, clientX: number, clientY: number) => {
+    if (!scanSvgRef.current || !scanCanvas) return;
+    const rect = scanSvgRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = Math.max(0, Math.min(scanCanvas.width, ((clientX - rect.left) / rect.width) * scanCanvas.width));
+    const y = Math.max(0, Math.min(scanCanvas.height, ((clientY - rect.top) / rect.height) * scanCanvas.height));
+    setMarkerQuad((prev) => (prev ? { ...prev, [corner]: { x, y } } : prev));
+    setMarkerManuallyAdjusted(true);
+  };
+
+  const handleCornerPointerDown = (corner: QuadCornerKey, e: React.PointerEvent<SVGGElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCornerRef.current = corner;
+    setSlicedCells((prev) => (prev.length > 0 ? [] : prev));
+    setSelectedIndices((prev) => (prev.size > 0 ? new Set() : prev));
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if unsupported in environment
+    }
+    updateQuadCornerFromClientPos(corner, e.clientX, e.clientY);
+  };
+
+  const handleCornerPointerMove = (e: React.PointerEvent<SVGGElement>) => {
+    if (!dragCornerRef.current) return;
+    e.preventDefault();
+    updateQuadCornerFromClientPos(dragCornerRef.current, e.clientX, e.clientY);
+  };
+
+  const handleCornerPointerUp = (e: React.PointerEvent<SVGGElement>) => {
+    if (!dragCornerRef.current) return;
+    dragCornerRef.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   const handleRunSlice = async () => {
     if (!scanCanvas || !markerQuad || activePageChars.length === 0) return;
     setIsProcessing(true);
+    setSliceProgress({ done: 0, total: activePageChars.length });
     try {
       const cells = await sliceAndVectorizeSheet(scanCanvas, markerQuad, activePageChars, {
         threshold,
         smoothness: smoothing,
         unitsPerEm: upm,
+        ascender: project.metadata?.ascender,
         cropInsetPct: cropInsetPct / 100,
+        onProgress: (done, total) => setSliceProgress({ done, total }),
       });
       setSlicedCells(cells);
       const nonEmpty = new Set<number>();
@@ -252,6 +363,7 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
       onShowToast('シートの切り出し処理に失敗しました', 'error');
     } finally {
       setIsProcessing(false);
+      setSliceProgress(null);
     }
   };
 
@@ -577,21 +689,46 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
 
                 {scanCanvas && (
                   <div className="space-y-3 pt-1">
-                    <div className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center gap-1.5 ${
-                      markerDetected
+                    <div className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 ${
+                      markerManuallyAdjusted
+                        ? 'border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300'
+                        : markerDetected
                         ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                         : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
                     }`}>
-                      {markerDetected ? (
-                        <Check className="w-3.5 h-3.5 shrink-0" />
-                      ) : (
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                      <span>
-                        {markerDetected
-                          ? '四隅の基準マーカーを検出済み'
-                          : 'マーカー未検出（枠の内側トリミングで調整可）'}
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        {markerDetected || markerManuallyAdjusted ? (
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span className="truncate">
+                          {markerManuallyAdjusted
+                            ? '四隅の枠を手動調整済み'
+                            : markerDetected
+                            ? '四隅の基準マーカーを検出済み'
+                            : 'マーカー未検出（右図の四隅ハンドルで調整可）'}
+                        </span>
                       </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleRedetectMarkers}
+                        className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                      >
+                        <Crosshair className="w-3.5 h-3.5 shrink-0" />
+                        <span>マーカー再検出</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRotateScan}
+                        className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                      >
+                        <RotateCw className="w-3.5 h-3.5 shrink-0" />
+                        <span>90°回転</span>
+                      </button>
                     </div>
 
                     <label className="block space-y-1 text-xs">
@@ -647,29 +784,99 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
                       className={`w-full py-2.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${themeClasses.accentBtn}`}
                     >
                       <Sparkles className="w-4 h-4 shrink-0" />
-                      <span>{isProcessing ? '切り出し・ベクター化中...' : '全マスを切り出してベクター化'}</span>
+                      <span>
+                        {isProcessing
+                          ? sliceProgress
+                            ? `切り出し中... (${sliceProgress.done}/${sliceProgress.total})`
+                            : '切り出し・ベクター化中...'
+                          : '全マスを切り出してベクター化'}
+                      </span>
                     </button>
                   </div>
                 )}
               </div>
 
-              <div className="lg:col-span-7 flex flex-col items-center justify-center">
+              <div className="lg:col-span-7 flex flex-col items-center justify-center gap-2">
                 {scanPreviewUrl && markerQuad && scanCanvas ? (
-                  <div className="relative w-full max-w-md rounded-xl border border-stone-300 dark:border-stone-700 overflow-hidden bg-stone-100 dark:bg-stone-900">
-                    <img src={scanPreviewUrl} alt="スキャン画像プレビュー" className="w-full h-auto block" />
-                    <svg
-                      viewBox={`0 0 ${scanCanvas.width} ${scanCanvas.height}`}
-                      className="absolute inset-0 w-full h-full pointer-events-none"
-                    >
-                      <polygon
-                        points={`${markerQuad.tl.x},${markerQuad.tl.y} ${markerQuad.tr.x},${markerQuad.tr.y} ${markerQuad.br.x},${markerQuad.br.y} ${markerQuad.bl.x},${markerQuad.bl.y}`}
-                        fill="none"
-                        stroke="#10b981"
-                        strokeWidth={Math.max(3, scanCanvas.width * 0.005)}
-                        strokeDasharray="12 8"
-                      />
-                    </svg>
-                  </div>
+                  <>
+                    <div className="relative w-full max-w-md rounded-xl border border-stone-300 dark:border-stone-700 overflow-hidden bg-stone-100 dark:bg-stone-900 select-none">
+                      <img src={scanPreviewUrl} alt="スキャン画像プレビュー" className="w-full h-auto block pointer-events-none" />
+                      <svg
+                        ref={scanSvgRef}
+                        viewBox={`0 0 ${scanCanvas.width} ${scanCanvas.height}`}
+                        className="absolute inset-0 w-full h-full touch-none"
+                      >
+                        {/* Active cell overlay boxes so alignment is visibly verifiable */}
+                        {sheetLayout.cells.map((cell) => {
+                          if (!activePageChars[cell.index]) return null;
+                          const c1 = mapQuadPoint(markerQuad, cell.nx, cell.ny);
+                          const c2 = mapQuadPoint(markerQuad, cell.nx + cell.nw, cell.ny);
+                          const c3 = mapQuadPoint(markerQuad, cell.nx + cell.nw, cell.ny + cell.nh);
+                          const c4 = mapQuadPoint(markerQuad, cell.nx, cell.ny + cell.nh);
+                          return (
+                            <polygon
+                              key={cell.index}
+                              points={`${c1.x},${c1.y} ${c2.x},${c2.y} ${c3.x},${c3.y} ${c4.x},${c4.y}`}
+                              fill="rgba(16, 185, 129, 0.06)"
+                              stroke="#10b981"
+                              strokeOpacity={0.55}
+                              strokeWidth={Math.max(1.5, scanCanvas.width * 0.002)}
+                              className="pointer-events-none"
+                            />
+                          );
+                        })}
+
+                        <polygon
+                          points={`${markerQuad.tl.x},${markerQuad.tl.y} ${markerQuad.tr.x},${markerQuad.tr.y} ${markerQuad.br.x},${markerQuad.br.y} ${markerQuad.bl.x},${markerQuad.bl.y}`}
+                          fill="none"
+                          stroke="#10b981"
+                          strokeWidth={Math.max(3, scanCanvas.width * 0.0045)}
+                          strokeDasharray="12 8"
+                          className="pointer-events-none"
+                        />
+
+                        {(
+                          [
+                            ['tl', '左上'],
+                            ['tr', '右上'],
+                            ['br', '右下'],
+                            ['bl', '左下'],
+                          ] as const
+                        ).map(([key, label]) => {
+                          const pt = markerQuad[key];
+                          const rVis = Math.max(12, scanCanvas.width * 0.015);
+                          const rHit = Math.max(32, scanCanvas.width * 0.042);
+                          return (
+                            <g
+                              key={key}
+                              role="slider"
+                              aria-label={`${label}マーカー位置調整`}
+                              aria-valuetext={`${Math.round(pt.x)}, ${Math.round(pt.y)}`}
+                              onPointerDown={(e) => handleCornerPointerDown(key, e)}
+                              onPointerMove={handleCornerPointerMove}
+                              onPointerUp={handleCornerPointerUp}
+                              onPointerCancel={handleCornerPointerUp}
+                              className="cursor-grab active:cursor-grabbing"
+                            >
+                              <circle cx={pt.x} cy={pt.y} r={rHit} fill="transparent" />
+                              <circle
+                                cx={pt.x}
+                                cy={pt.y}
+                                r={rVis}
+                                fill="#10b981"
+                                fillOpacity={0.88}
+                                stroke="#ffffff"
+                                strokeWidth={Math.max(2.5, scanCanvas.width * 0.004)}
+                              />
+                            </g>
+                          );
+                        })}
+                      </svg>
+                    </div>
+                    <p className={`text-[11px] text-center ${themeClasses.textMuted}`}>
+                      緑色の四隅丸ハンドルをドラッグすると、黒四角の中心と各マス枠を手動調整できます
+                    </p>
+                  </>
                 ) : (
                   <div className={`p-12 rounded-xl border border-dashed text-center text-xs ${themeClasses.border} ${themeClasses.textMuted}`}>
                     左のボタンからスキャンまたは撮影した原稿画像を読み込んでください。
@@ -759,6 +966,15 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
                       <div className="aspect-square rounded border border-stone-200 dark:border-stone-700 bg-white flex items-center justify-center overflow-hidden">
                         {d ? (
                           <svg viewBox={`0 0 ${upm} ${upm}`} className="w-full h-full text-stone-900">
+                            <line
+                              x1={0}
+                              y1={baselineY}
+                              x2={upm}
+                              y2={baselineY}
+                              stroke="#93c5fd"
+                              strokeWidth={Math.max(4, upm * 0.005)}
+                              strokeDasharray={`${Math.round(upm * 0.025)} ${Math.round(upm * 0.025)}`}
+                            />
                             <path d={d} fill="currentColor" fillRule="nonzero" />
                           </svg>
                         ) : (

@@ -12,6 +12,17 @@ export interface VectorizeOptions {
   minArea?: number; // minimum contour point count to filter noise (default: 8)
   fitMargin?: number; // margin inside the EM box (default: 80)
   unitsPerEm?: number; // EM square size the contours and SVG viewBox are fitted to (default: 1000)
+  /**
+   * Optional target rectangle in EM coordinates matching the full source canvas bounds
+   * `(0, 0) .. (canvasW, canvasH)`. When set, contours preserve their original size and
+   * position inside the cell instead of stretching each glyph's tight bbox to fill the EM box.
+   */
+  fitCanvasRect?: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
 }
 
 export interface VectorizeResult {
@@ -243,17 +254,28 @@ export async function vectorizeImage(
     };
   }
 
-  const bbox = getContoursBoundingBox(rawContours);
-  const targetSize = unitsPerEm - opts.fitMargin * 2;
-  const scale = Math.min(targetSize / (bbox.width || 1), targetSize / (bbox.height || 1));
+  let fittedContours: PathContour[];
+  if (opts.fitCanvasRect && canvasW > 0 && canvasH > 0) {
+    const rect = opts.fitCanvasRect;
+    const scaleX = rect.width / canvasW;
+    const scaleY = rect.height / canvasH;
+    fittedContours = transformContours(rawContours, (p) => ({
+      x: Math.round(rect.x + p.x * scaleX),
+      y: Math.round(rect.y + p.y * scaleY),
+    }));
+  } else {
+    const bbox = getContoursBoundingBox(rawContours);
+    const targetSize = unitsPerEm - opts.fitMargin * 2;
+    const scale = Math.min(targetSize / (bbox.width || 1), targetSize / (bbox.height || 1));
 
-  const targetX = opts.fitMargin + (targetSize - bbox.width * scale) / 2;
-  const targetY = opts.fitMargin + (targetSize - bbox.height * scale) / 2;
+    const targetX = opts.fitMargin + (targetSize - bbox.width * scale) / 2;
+    const targetY = opts.fitMargin + (targetSize - bbox.height * scale) / 2;
 
-  const fittedContours = transformContours(rawContours, (p) => ({
-    x: Math.round(targetX + (p.x - bbox.minX) * scale),
-    y: Math.round(targetY + (p.y - bbox.minY) * scale),
-  }));
+    fittedContours = transformContours(rawContours, (p) => ({
+      x: Math.round(targetX + (p.x - bbox.minX) * scale),
+      y: Math.round(targetY + (p.y - bbox.minY) * scale),
+    }));
+  }
 
   // Generate SVG string
   const svgPathData = fittedContours

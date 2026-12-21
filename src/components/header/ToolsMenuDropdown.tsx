@@ -434,6 +434,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                       onOpenSvgModal();
                       onClose();
                     }}
+                    span={2}
                     theme={theme}
                     themeClasses={themeClasses}
                   />
