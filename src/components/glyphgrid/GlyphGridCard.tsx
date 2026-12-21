@@ -1,8 +1,9 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef } from 'react';
-import { Lock, MoreHorizontal } from 'lucide-react';
+import { Lock, MoreHorizontal, StickyNote } from 'lucide-react';
 import { GlyphData } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
 import { isGlyphCompleted } from '../../utils/glyphCompletion';
+import { getGlyphColorLabelMeta, getGlyphStatusMeta } from '../../utils/glyphStatus';
 import { groupContoursForRendering, getSafeGlyphViewBox } from '../../utils/path';
 import { DAKUTEN_MAPPINGS } from '../../utils/dakutenHelper';
 import { KANA_PAIRS } from '../../data/unicodeTables';
@@ -55,6 +56,9 @@ export const GlyphGridCard = memo(
 
     const pair = KANA_PAIRS[item.char];
     const dakutenInfo = DAKUTEN_MAPPINGS[item.char];
+    const statusMeta = getGlyphStatusMeta(glyphData?.status);
+    const colorLabelMeta = getGlyphColorLabelMeta(glyphData?.colorLabel);
+    const hasNotes = Boolean(glyphData?.notes && glyphData.notes.trim().length > 0);
 
     // Explicit card height and font sizing to prevent CSS Grid row track collapse and overlapping
     const cardDimensionClass =
@@ -167,6 +171,8 @@ export const GlyphGridCard = memo(
         onTouchCancel={clearLongPress}
         title={`「${item.char}」 U+${item.code.toString(16).toUpperCase().padStart(4, '0')} (${item.code})${
           hasContours ? ` · 作成済 (${strokeCount}画)` : hasPixel ? ' · 作成済 (ドット)' : ' · 未作成'
+        }${statusMeta ? ` · ${statusMeta.label}` : ''}${colorLabelMeta ? ` · ラベル:${colorLabelMeta.label}` : ''}${
+          hasNotes ? ` · メモ: ${glyphData?.notes?.trim()}` : ''
         } - 右クリック・長押しでメニュー`}
         className={`group relative flex flex-col items-center justify-between p-1 rounded-lg border w-full ${cardDimensionClass} cursor-pointer transition-colors duration-150 select-none overflow-hidden focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 ${
           isSelected
@@ -182,6 +188,12 @@ export const GlyphGridCard = memo(
             : `bg-stone-900/30 ${themeClasses?.border || 'border-[#1a251e]'} ${themeClasses?.textMuted || 'text-stone-500'} opacity-75 hover:opacity-100 hover:bg-[#18231c] hover:border-emerald-500/40`
         }`}
       >
+        {colorLabelMeta && (
+          <div
+            className={`absolute top-0 inset-x-0 h-[3px] pointer-events-none z-20 ${colorLabelMeta.swatchClass}`}
+            aria-hidden="true"
+          />
+        )}
         {/* Subtle Manuscript Guide Crosshairs */}
         <div className="absolute inset-0 pointer-events-none opacity-10">
           <div className="absolute left-1/2 top-0 bottom-0 w-px border-r border-dashed border-current" />
@@ -218,10 +230,23 @@ export const GlyphGridCard = memo(
           </div>
 
           {/* Status Indicator */}
-          <div className="flex items-center space-x-1 shrink-0">
+          <div className="flex items-center space-x-0.5 shrink-0">
+            {hasNotes && (
+              <span title={`メモ: ${glyphData?.notes?.trim()}`}>
+                <StickyNote className="w-2.5 h-2.5 text-sky-500 shrink-0" />
+              </span>
+            )}
             {glyphData?.locked && (
               <span title="編集ロック中">
                 <Lock className="w-2.5 h-2.5 text-amber-500 shrink-0" />
+              </span>
+            )}
+            {statusMeta && statusMeta.id !== 'todo' && (
+              <span
+                className={`text-[8px] font-bold leading-none px-0.5 rounded ${statusMeta.textClass}`}
+                title={`進捗: ${statusMeta.label}`}
+              >
+                {statusMeta.shortLabel}
               </span>
             )}
             {isCompleted ? (
@@ -364,6 +389,9 @@ export const GlyphGridCard = memo(
       prevProps.themeClasses === nextProps.themeClasses &&
       prevProps.glyphData === nextProps.glyphData &&
       prevProps.glyphData?.locked === nextProps.glyphData?.locked &&
+      prevProps.glyphData?.status === nextProps.glyphData?.status &&
+      prevProps.glyphData?.colorLabel === nextProps.glyphData?.colorLabel &&
+      prevProps.glyphData?.notes === nextProps.glyphData?.notes &&
       prevProps.glyphData?.contours?.length === nextProps.glyphData?.contours?.length &&
       prevProps.onSelectGlyph === nextProps.onSelectGlyph &&
       prevProps.onContextMenu === nextProps.onContextMenu

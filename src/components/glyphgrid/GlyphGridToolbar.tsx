@@ -14,8 +14,10 @@ import {
   Wand2,
   ArrowLeftRight,
   ShieldCheck,
-  Award,
+  BarChart3,
 } from 'lucide-react';
+import { GlyphColorLabel, GlyphStatus } from '../../types';
+import { GLYPH_COLOR_LABEL_OPTIONS, GLYPH_STATUS_OPTIONS } from '../../utils/glyphStatus';
 import { GridDensity } from './types';
 import { ThemeClasses, getThemeClasses } from '../../utils/theme';
 import { useModalContext } from '../../contexts/ModalContext';
@@ -54,6 +56,11 @@ export interface GlyphGridToolbarProps {
   setIsFilterExpanded: React.Dispatch<React.SetStateAction<boolean>>;
   statusFilter: 'all' | 'completed' | 'pending';
   setStatusFilter: (f: 'all' | 'completed' | 'pending') => void;
+  workflowStatusFilter?: 'all' | GlyphStatus;
+  setWorkflowStatusFilter?: (f: 'all' | GlyphStatus) => void;
+  colorLabelFilter?: 'all' | GlyphColorLabel;
+  setColorLabelFilter?: (f: 'all' | GlyphColorLabel) => void;
+  workflowStatusCounts?: Record<GlyphStatus, number>;
   rawCategoryListLength: number;
   onOpenGlyphSynthesisModal?: () => void;
   onOpenKerningModal?: () => void;
@@ -90,6 +97,11 @@ export const GlyphGridToolbar: React.FC<GlyphGridToolbarProps> = React.memo(({
   setIsFilterExpanded,
   statusFilter,
   setStatusFilter,
+  workflowStatusFilter = 'all',
+  setWorkflowStatusFilter,
+  colorLabelFilter = 'all',
+  setColorLabelFilter,
+  workflowStatusCounts,
   rawCategoryListLength,
   onOpenGlyphSynthesisModal,
   onOpenKerningModal,
@@ -497,7 +509,7 @@ export const GlyphGridToolbar: React.FC<GlyphGridToolbarProps> = React.memo(({
               className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors flex items-center gap-0.5 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
               title="常用漢字・JIS第1・第2水準の進捗ダッシュボードを開く"
             >
-              <Award className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <BarChart3 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span className="sm:hidden">進捗</span>
               <span className="hidden sm:inline">JIS進捗</span>
             </button>
@@ -579,6 +591,76 @@ export const GlyphGridToolbar: React.FC<GlyphGridToolbarProps> = React.memo(({
             <span className="truncate">未 ({categoryStats.total - categoryStats.completed})</span>
           </button>
         </div>
+
+        {/* Compact Workflow Status & Color Label Filter Row */}
+        {(setWorkflowStatusFilter || setColorLabelFilter) && (
+          <div className="flex flex-wrap items-center justify-between gap-1 text-[10px]">
+            {setWorkflowStatusFilter && (
+              <div className="flex items-center gap-0.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWorkflowStatusFilter('all');
+                    setCurrentPage(1);
+                  }}
+                  className={`px-1.5 py-0.5 rounded border font-semibold cursor-pointer ${
+                    workflowStatusFilter === 'all'
+                      ? themeClasses.activeTool
+                      : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted}`
+                  }`}
+                  title="全ステータスを表示"
+                >
+                  全
+                </button>
+                {GLYPH_STATUS_OPTIONS.map((st) => {
+                  const active = workflowStatusFilter === st.id;
+                  const count = workflowStatusCounts?.[st.id] ?? 0;
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => {
+                        setWorkflowStatusFilter(active ? 'all' : st.id);
+                        setCurrentPage(1);
+                      }}
+                      className={`px-1.5 py-0.5 rounded border font-semibold cursor-pointer tabular-nums ${
+                        active
+                          ? isLight ? st.lightBadgeClass : st.darkBadgeClass
+                          : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
+                      }`}
+                      title={`進捗「${st.label}」で絞り込み (${count}字)`}
+                    >
+                      {st.shortLabel} {count}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {setColorLabelFilter && (
+              <div className="flex items-center gap-1" role="group" aria-label="カラーラベル絞り込み">
+                {GLYPH_COLOR_LABEL_OPTIONS.map((cl) => {
+                  const active = colorLabelFilter === cl.id;
+                  return (
+                    <button
+                      key={cl.id}
+                      type="button"
+                      onClick={() => {
+                        setColorLabelFilter(active ? 'all' : cl.id);
+                        setCurrentPage(1);
+                      }}
+                      aria-label={`ラベル「${cl.label}」で絞り込み`}
+                      aria-pressed={active}
+                      title={`ラベル「${cl.label}」${active ? '（解除）' : 'で絞り込み'}`}
+                      className={`w-3.5 h-3.5 rounded-full border cursor-pointer transition-transform ${cl.swatchClass} ${
+                        active ? 'ring-2 ring-offset-1 ring-current scale-110 border-white' : 'border-black/20 opacity-75 hover:opacity-100'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Collapsible Quick Batch Studios Action Buttons */}
         {isFilterExpanded && (onOpenGlyphSynthesisModal || onOpenKerningModal || onOpenQualityModal) && (

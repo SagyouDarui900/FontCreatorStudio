@@ -176,7 +176,10 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
         setShowShapeMenu(false);
         setShowBrushMenu(false);
         setShowGridMenu(false);

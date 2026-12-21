@@ -84,7 +84,10 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
         setContextMenu(null);
       }
     };
@@ -118,6 +121,11 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
     setSearchQuery,
     statusFilter,
     setStatusFilter,
+    workflowStatusFilter,
+    setWorkflowStatusFilter,
+    colorLabelFilter,
+    setColorLabelFilter,
+    workflowStatusCounts,
     customCharInput,
     setCustomCharInput,
     setCurrentPage,
@@ -460,6 +468,11 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
           setIsFilterExpanded={setIsFilterExpanded}
           statusFilter={statusFilter}
           setStatusFilter={setStatusFilter}
+          workflowStatusFilter={workflowStatusFilter}
+          setWorkflowStatusFilter={setWorkflowStatusFilter}
+          colorLabelFilter={colorLabelFilter}
+          setColorLabelFilter={setColorLabelFilter}
+          workflowStatusCounts={workflowStatusCounts}
           rawCategoryListLength={rawCategoryList.length}
           onOpenGlyphSynthesisModal={onOpenGlyphSynthesisModal}
           onOpenKerningModal={onOpenKerningModal}

@@ -357,7 +357,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
                   : 'hover:bg-emerald-500/10 cursor-pointer'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Layers className="w-3.5 h-3.5" />
               <span>部首パーツに登録</span>
             </button>
           )}

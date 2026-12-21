@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback, useRef } from 'react';
 import { useDialogFocusTrap } from '../modals/ModalStackFrame';
-import { Sparkles, AlertCircle } from 'lucide-react';
+import { Layers, AlertCircle } from 'lucide-react';
 import { PathContour, RadicalPlacement, GlyphData } from '../../types';
 import { transformContoursForPlacement, contoursToSvgPath } from '../../utils/path';
 import { getThemeClasses, ThemeMode } from '../../utils/theme';
@@ -163,7 +163,7 @@ export const BatchRadicalModal: React.FC<BatchRadicalModalProps> = ({
       footer={
         <ModalFooter
           primaryLabel={`選択した ${selectedChars.size} 文字へ一括流し込み`}
-          primaryIcon={<Sparkles className="w-3.5 h-3.5" />}
+          primaryIcon={<Layers className="w-3.5 h-3.5" />}
           onPrimary={handleExecuteBatch}
           primaryDisabled={selectedChars.size === 0}
           onCancel={onClose}

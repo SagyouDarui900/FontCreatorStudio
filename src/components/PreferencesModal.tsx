@@ -369,6 +369,12 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
   const handleCaptureKeyDown = (e: React.KeyboardEvent, actionId: ShortcutActionId) => {
     if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+    if (e.key === 'Tab') {
+      // Preserve keyboard navigation instead of capturing Tab as a shortcut.
+      setCapturingActionId(null);
+      setShortcutConflictMsg(null);
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     if (e.key === 'Escape') {
@@ -376,8 +382,19 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
       setShortcutConflictMsg(null);
       return;
     }
+    if (/^F([1-9]|1[0-2])$/.test(e.key) || e.key === 'CapsLock' || e.key === 'NumLock' || e.key === 'ScrollLock') {
+      setShortcutConflictMsg('ファンクションキーやロックキーは割り当てられません');
+      return;
+    }
     const combo = keyboardEventToCombo(e.nativeEvent);
     if (!combo) return;
+
+    if (['ctrl+r', 'ctrl+w', 'ctrl+t', 'ctrl+n', 'ctrl+q', 'ctrl+shift+r'].includes(combo)) {
+      setShortcutConflictMsg(
+        `「${formatShortcutComboText(combo)}」はブラウザ操作用のため割り当てられません`
+      );
+      return;
+    }
 
     const conflict = findShortcutConflict(preferences, combo, actionId);
     if (conflict) {

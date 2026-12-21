@@ -17,6 +17,11 @@ import { GlyphCanvas } from './components/GlyphCanvas';
 import { MetricsPanel } from './components/MetricsPanel';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import { ModalErrorBoundary } from './components/modals/ModalErrorBoundary';
+import {
+  findReverseComponentReferences,
+  detachSingleComponentRef,
+  resyncSingleComponentRef,
+} from './utils/componentRefs';
 const RadicalsDrawer = lazyWithRetry(() => import('./components/RadicalsDrawer'));
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { Toast, ToastMessage, ToastAction } from './components/Toast';
@@ -252,6 +257,7 @@ function AppMain({
     handleUpdateVerticalMetrics,
     handleUpdateAnchors,
     handleUpdateDraftLayers,
+    handleUpdateGlyphMeta,
     handleToggleLockGlyph,
     isGlyphLocked,
     canUndo,
@@ -1276,6 +1282,55 @@ function AppMain({
               anchors={currentGlyph.anchors}
               onChangeVerticalMetrics={handleUpdateVerticalMetrics}
               onChangeAnchors={handleUpdateAnchors}
+              status={currentGlyph.status}
+              colorLabel={currentGlyph.colorLabel}
+              notes={currentGlyph.notes}
+              onChangeGlyphMeta={handleUpdateGlyphMeta}
+              reverseComponentRefs={
+                activeIvsKey
+                  ? []
+                  : findReverseComponentReferences(project, 'glyph', String(selectedUnicode))
+              }
+              onSelectGlyphByUnicode={(u) => handleSelectGlyph(u)}
+              onDetachComponentRef={(refId) => {
+                if (isGlyphLocked) {
+                  showToast('編集ロック中の文字は解除できません', 'warning');
+                  return;
+                }
+                const nextRefs = detachSingleComponentRef(currentGlyph.componentRefs, refId);
+                commitHistory();
+                handleUpdateContours(currentGlyph.contours || EMPTY_CONTOURS, {
+                  skipHistory: true,
+                  componentRefs: nextRefs ?? [],
+                });
+                showToast('部品リンクを解除し独立化しました', 'info');
+              }}
+              onResyncComponentRef={(refId) => {
+                if (isGlyphLocked) {
+                  showToast('編集ロック中の文字は更新できません', 'warning');
+                  return;
+                }
+                const target = currentGlyph.componentRefs?.find((r) => r.id === refId);
+                if (!target || target.sourceType !== 'glyph') return;
+                const srcGlyph = project.glyphs?.[Number(target.sourceId)];
+                if (!srcGlyph?.contours?.length) {
+                  showToast('参照元の文字に輪郭がありません', 'warning');
+                  return;
+                }
+                const synced = resyncSingleComponentRef(
+                  currentGlyph.contours || EMPTY_CONTOURS,
+                  currentGlyph.componentRefs,
+                  refId,
+                  srcGlyph.contours
+                );
+                if (!synced) return;
+                commitHistory();
+                handleUpdateContours(synced.contours, {
+                  skipHistory: true,
+                  componentRefs: synced.componentRefs ?? [],
+                });
+                showToast(`「${srcGlyph.char || target.sourceId}」の最新形状に再同期しました`, 'success');
+              }}
             />
           </div>
         )}

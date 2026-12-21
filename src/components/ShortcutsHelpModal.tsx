@@ -24,7 +24,7 @@ interface ShortcutItem {
   description: string;
   category: ShortcutCategoryId;
   actionId?: ShortcutActionId;
-  dynamicId?: 'nudge' | 'pan_hold';
+  dynamicId?: 'nudge' | 'pan_hold' | 'shift_confirm' | 'redo_alt';
 }
 
 const BASE_SHORTCUTS: ShortcutItem[] = [
@@ -63,7 +63,7 @@ const BASE_SHORTCUTS: ShortcutItem[] = [
   { keys: ['Shift', '+', '['], actionId: 'eraser_shrink', description: '消しゴムサイズを縮小（消しゴムツール時）', category: 'drawing' },
   { keys: ['Shift', '+', ']'], actionId: 'eraser_grow', description: '消しゴムサイズを拡大（消しゴムツール時）', category: 'drawing' },
   { keys: ['Enter'], actionId: 'confirm_action', description: 'ペン描画中は開いたパスとして確定 / 定規計測中は計測線をストローク化 / 通常時は次の文字へ移動', category: 'drawing' },
-  { keys: ['Shift', '+', 'Enter'], description: 'ペン描画中はパスを閉じて確定（3点以上） / 通常時は前の文字に移動', category: 'nav' },
+  { keys: ['Shift', '+', 'Enter'], dynamicId: 'shift_confirm', description: 'ペン描画中はパスを閉じて確定（3点以上） / 通常時は前の文字に移動', category: 'nav' },
   { keys: ['Backspace', '/', 'Delete'], actionId: 'delete_selected', description: 'ペン描画中は直前の1点を削除 / 通常時は選択要素を削除', category: 'drawing' },
 
   // 表示・ズーム
@@ -79,26 +79,30 @@ const BASE_SHORTCUTS: ShortcutItem[] = [
   { keys: ['H'], actionId: 'toggle_crosshair', description: '照準ポインター・十字線の表示を切り替え', category: 'view' },
 
   // 文字移動
-  { keys: ['Alt', '+', '→'], actionId: 'next_glyph', description: '次の文字に移動（輪郭・ノードの選択中は微調整ナッジ）', category: 'nav' },
-  { keys: ['Alt', '+', '←'], actionId: 'prev_glyph', description: '前の文字に移動（輪郭・ノードの選択中は微調整ナッジ）', category: 'nav' },
+  { keys: ['Alt', '+', '→'], actionId: 'next_glyph', description: '次の文字に移動（選択中は微調整ナッジ / 文字一覧フォーカス時はページ送り）', category: 'nav' },
+  { keys: ['Alt', '+', '←'], actionId: 'prev_glyph', description: '前の文字に移動（選択中は微調整ナッジ / 文字一覧フォーカス時はページ送り）', category: 'nav' },
+  { keys: ['?'], actionId: 'open_help', description: '操作ガイド・ショートカットを開く', category: 'nav' },
 
   // 履歴・保存
   { keys: ['Ctrl / ⌘', '+', 'Z'], actionId: 'undo', description: '元に戻す（ペン描画中は直前の1点を取り消し）', category: 'edit' },
   { keys: ['Ctrl / ⌘', '+', 'Shift', '+', 'Z'], actionId: 'redo', description: 'やり直す', category: 'edit' },
-  { keys: ['Ctrl / ⌘', '+', 'Y'], description: 'やり直す（代替キー）', category: 'edit' },
+  { keys: ['Ctrl / ⌘', '+', 'Y'], dynamicId: 'redo_alt', description: 'やり直す（代替キー）', category: 'edit' },
   { keys: ['Ctrl / ⌘', '+', 'S'], actionId: 'save_glyph', description: '現在の作業をブラウザに保存（ファイルのダウンロードはしない）', category: 'edit' },
   { keys: ['Esc'], actionId: 'cancel_action', description: 'ペン描画の中止 / 選択解除 / モーダルを閉じる', category: 'edit' },
-  { keys: ['?'], actionId: 'open_help', description: '操作ガイド・ショートカットを開く', category: 'edit' },
 
   // 各モーダル内ショートカット
   { keys: ['R'], description: '品質チェック・診断: 再スキャンを実行 / 保存・バックアップ管理: 一覧を再読込', category: 'modal' },
   { keys: ['D'], description: '品質チェック・診断: 品質問題一覧とプロジェクト診断を切り替え', category: 'modal' },
-  { keys: ['H'], description: '品質チェック・診断・密度ヒートマップ: 密度ヒートマップの表示を切り替え', category: 'modal' },
+  { keys: ['H'], description: '品質チェック・診断: 過密グリフがあればヒートマップを開く', category: 'modal' },
   { keys: ['/'], description: '品質チェック・診断: 検索入力欄にフォーカス', category: 'modal' },
   { keys: ['1 ~ 7'], description: '品質チェック・診断: 検査カテゴリを切り替え', category: 'modal' },
+  { keys: ['1 ~ 5'], description: '保存・バックアップ管理: タブを切り替え（F で全画面切替）', category: 'modal' },
   { keys: ['Enter'], description: '密度ヒートマップ: 過密な輪郭を一括単純化', category: 'modal' },
   { keys: ['1 / 2 / 3'], description: '密度ヒートマップ: 単純化強度（2px / 3.5px / 5px）を切り替え', category: 'modal' },
-  { keys: ['P'], description: '密度ヒートマップ: アンカー密集度ドットの表示を切り替え', category: 'modal' },
+  { keys: ['P / H / M'], description: '密度ヒートマップ: 密集度ドット / ホットスポット / 基準線の表示を切り替え', category: 'modal' },
+  { keys: ['+ / - / 0 / ← / →'], description: '密度ヒートマップ: 拡大・縮小・等倍 / 前後の過密文字へ移動（Ctrl+Z で元に戻す・F で全画面）', category: 'modal' },
+  { keys: ['← / → / Alt+矢印 / Ctrl+矢印'], description: 'メトリクス画面: 文字選択 / 送り幅・LSB調整 / ペアカーニング調整（Shift で 10単位）', category: 'modal' },
+  { keys: ['F / Z'], description: 'テストプレビュー: 全画面切替 / サイドバー・上部操作欄の収納切替', category: 'modal' },
 ];
 
 const SHORTCUT_CATEGORIES: { id: 'all' | ShortcutCategoryId; label: string }[] = [
@@ -253,7 +257,14 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
   }, [isOpen, isTopModal]);
 
   const resolvedShortcuts = useMemo<ShortcutItem[]>(() => {
-    return BASE_SHORTCUTS.map((item) => {
+    const confirmCombo = resolveShortcutCombo(preferences, 'confirm_action');
+    const redoCombo = resolveShortcutCombo(preferences, 'redo');
+
+    return BASE_SHORTCUTS.filter((item) => {
+      if (item.dynamicId === 'shift_confirm') return confirmCombo === 'enter';
+      if (item.dynamicId === 'redo_alt') return redoCombo === 'ctrl+shift+z';
+      return true;
+    }).map((item) => {
       if (!item.actionId) {
         switch (item.dynamicId) {
           case 'nudge':

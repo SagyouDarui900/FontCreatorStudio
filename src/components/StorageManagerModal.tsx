@@ -53,7 +53,9 @@ import {
  Database,
  Maximize2,
  Minimize2,
+ GitCompare,
 } from 'lucide-react';
+import { SnapshotDiffPanel } from './storage/SnapshotDiffPanel';
 
 interface StorageManagerModalProps {
  isOpen: boolean;
@@ -76,7 +78,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
 }) => {
  const themeClasses = getThemeClasses(theme);
 
- const [activeTab, setActiveTab] = useState<'snapshots' | 'autosave' | 'breakdown' | 'guide'>('snapshots');
+ const [activeTab, setActiveTab] = useState<'snapshots' | 'autosave' | 'diff' | 'breakdown' | 'guide'>('snapshots');
  const [breakdown, setBreakdown] = useState<StorageUsageBreakdown>(getStorageUsageBreakdown());
  const [snapshots, setSnapshots] = useState<ProjectBackupSnapshot[]>(listSnapshots());
  const [autosaveEntries, setAutosaveEntries] = useState<IndexedDBAutoSaveEntry[]>([]);
@@ -176,8 +178,11 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  setActiveTab('autosave');
  } else if (e.key === '3') {
  e.preventDefault();
- setActiveTab('breakdown');
+ setActiveTab('diff');
  } else if (e.key === '4') {
+ e.preventDefault();
+ setActiveTab('breakdown');
+ } else if (e.key === '5') {
  e.preventDefault();
  setActiveTab('guide');
  } else if (e.key.toLowerCase() === 'r') {
@@ -590,6 +595,18 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  </button>
 
  <button
+ onClick={() => setActiveTab('diff')}
+ className={`shrink-0 whitespace-nowrap px-3 max-sm:px-2.5 py-2.5 text-xs font-bold border-b-2 -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
+ activeTab === 'diff'
+ ? `${themeClasses.accentText} border-current`
+ : `border-transparent ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
+ }`}
+ >
+ <GitCompare className="w-3.5 h-3.5 shrink-0" />
+ <span>差分比較・部分復元</span>
+ </button>
+
+ <button
  onClick={() => setActiveTab('breakdown')}
  className={`shrink-0 whitespace-nowrap px-3 max-sm:px-2.5 py-2.5 text-xs font-bold border-b-2 -mb-px flex items-center space-x-1.5 transition-colors cursor-pointer ${
  activeTab === 'breakdown'
@@ -900,6 +917,19 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  </ul>
  </div>
  </div>
+ )}
+
+ {/* TAB: SNAPSHOT DIFF & SELECTIVE RESTORE */}
+ {activeTab === 'diff' && (
+   <SnapshotDiffPanel
+     currentProject={project}
+     snapshots={snapshots}
+     setProject={setProject}
+     onProjectReplaced={onProjectReplaced}
+     onRefresh={refreshStorageData}
+     themeClasses={themeClasses}
+     onShowToast={onShowToast}
+   />
  )}
 
  {/* MODAL FOOTER */}

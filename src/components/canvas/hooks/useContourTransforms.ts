@@ -28,6 +28,7 @@ import {
 import {
   tryBooleanSubtractContours,
   tryBooleanIntersectContours,
+  tryBooleanExcludeContours,
 } from '../../../utils/vectorBoolean';
 import {
   alignContours,
@@ -390,6 +391,45 @@ export function useContourTransforms({
     showCanvasToast,
   ]);
 
+  // Boolean Exclude (排他 / XOR): Keep non-overlapping regions only
+  const handleExcludeSelectedContours = useCallback(() => {
+    if (blockIfLocked()) return;
+    if (selectedContourIds.length < 2) {
+      showCanvasToast('排他には2つ以上のパスを選択してください');
+      return;
+    }
+    const liveContours = contoursRef?.current || contours;
+    const selected = liveContours.filter((c) => selectedContourIds.includes(c.id));
+    const base = [selected[0]];
+    const cutters = selected.slice(1);
+    const result = tryBooleanExcludeContours(base, cutters);
+    if (!result.ok) {
+      showCanvasToast('排他の計算に失敗しました');
+      return;
+    }
+    if (result.contours.length === 0) {
+      showCanvasToast('排他結果が空になりました');
+      return;
+    }
+    const other = liveContours.filter((c) => !selectedContourIds.includes(c.id));
+    const updated = [...other, ...result.contours];
+    commitContours(updated);
+    setSelectedContourIds(result.contours.map((r) => r.id));
+    setSelectedNodeId(null);
+    setSelectedHandleType(null);
+    showCanvasToast('パスの重なりを除いた領域（排他）を作成しました');
+  }, [
+    blockIfLocked,
+    contours,
+    contoursRef,
+    selectedContourIds,
+    commitContours,
+    setSelectedContourIds,
+    setSelectedNodeId,
+    setSelectedHandleType,
+    showCanvasToast,
+  ]);
+
   // Reverse / Flip Winding Order (時計回り ⇄ 反時計回り) to fix transparent overlaps or create holes
   const handleReverseWindingSelected = useCallback(() => {
     if (blockIfLocked()) return;
@@ -652,6 +692,7 @@ export function useContourTransforms({
     handleMergeSelectedContours,
     handleSubtractSelectedContours,
     handleIntersectSelectedContours,
+    handleExcludeSelectedContours,
     handleReverseWindingSelected,
     handleSmoothStrokeAll,
     handleSmoothStrokeSelected,

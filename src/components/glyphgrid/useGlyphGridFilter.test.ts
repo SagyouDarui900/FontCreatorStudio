@@ -14,4 +14,17 @@ describe('creation grid categories (M27)', () => {
     const tabs = buildQuickCategoryTabs(0);
     expect(tabs).toContainEqual({ id: 'ligature_forms', label: '合字' });
   });
+
+  it('includes 記号1 through 記号4 in category groups and quick tabs', () => {
+    const groups = buildCategoryGroups(0);
+    const latinSymbols = groups.find((g) => g.groupName === '英数・記号')!;
+    expect(latinSymbols.items.map((item) => item.id)).toEqual(
+      expect.arrayContaining(['symbols', 'symbols_2', 'symbols_3', 'symbols_4'])
+    );
+    const tabs = buildQuickCategoryTabs(0);
+    expect(tabs).toContainEqual({ id: 'symbols', label: '記号1' });
+    expect(tabs).toContainEqual({ id: 'symbols_2', label: '記号2' });
+    expect(tabs).toContainEqual({ id: 'symbols_3', label: '記号3' });
+    expect(tabs).toContainEqual({ id: 'symbols_4', label: '記号4' });
+  });
 });

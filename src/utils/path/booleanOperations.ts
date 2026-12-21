@@ -948,4 +948,12 @@ export function resolveContourOverlaps(
   return unionContours(contours, options?.smoothing ?? 1.2, options?.forceProcessSingle ?? true);
 }
 
-export { booleanSubtractContours, booleanIntersectContours } from "../vectorBoolean";
+export {
+  booleanSubtractContours,
+  booleanIntersectContours,
+  booleanExcludeContours,
+  tryBooleanExcludeContours,
+  applyContourBooleanOp,
+  type ContourBooleanOp,
+} from "../vectorBoolean";
+

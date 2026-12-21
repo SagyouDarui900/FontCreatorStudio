@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { FontProject, GlyphData } from '../../types';
+import { FontProject, GlyphColorLabel, GlyphData, GlyphStatus } from '../../types';
 import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTables';
 import { getImmutableCompletedUnicodeSet, isGlyphCompleted } from '../../utils/glyphCompletion';
+import { resolveGlyphStatusForFilter } from '../../utils/glyphStatus';
 import { STORAGE_KEYS, getStorageItem, setStorageItem } from '../../utils/storageKeys';
 import { GridDensity } from './types';
 import { useUserPreferences } from '../../contexts/UserPreferencesContext';
@@ -51,7 +52,10 @@ export function buildCategoryGroups(modifiedCount: number) {
         { id: 'basic_latin_alnum', name: '半角英数', count: formatCategoryCount('basic_latin_alnum') },
         { id: 'ascii_symbols', name: '半角記号', count: formatCategoryCount('ascii_symbols') },
         { id: 'fullwidth_alnum', name: '全角英数', count: formatCategoryCount('fullwidth_alnum') },
-        { id: 'symbols', name: '和文約物・全角記号', count: formatCategoryCount('symbols') },
+        { id: 'symbols', name: '記号1：和文約物・全角記号', count: formatCategoryCount('symbols') },
+        { id: 'symbols_2', name: '記号2：拡張約物・数学・矢印・単位', count: formatCategoryCount('symbols_2') },
+        { id: 'symbols_3', name: '記号3：囲み・ローマ・ギリシャ・キリル', count: formatCategoryCount('symbols_3') },
+        { id: 'symbols_4', name: '記号4：罫線・ブロック・分数・上下付き', count: formatCategoryCount('symbols_4') },
         { id: 'vertical_forms', name: '縦書き約物・記号', count: formatCategoryCount('vertical_forms') },
         { id: 'ligature_forms', name: '合字・リガチャー', count: formatCategoryCount('ligature_forms') },
       ],
@@ -94,7 +98,10 @@ export function buildQuickCategoryTabs(modifiedCount: number) {
     { id: 'hiragana', label: 'ひらがな' },
     { id: 'katakana', label: 'カタカナ' },
     { id: 'basic_latin_alnum', label: '半角英数' },
-    { id: 'symbols', label: '記号' },
+    { id: 'symbols', label: '記号1' },
+    { id: 'symbols_2', label: '記号2' },
+    { id: 'symbols_3', label: '記号3' },
+    { id: 'symbols_4', label: '記号4' },
     { id: 'vertical_forms', label: '縦書記号' },
     { id: 'ligature_forms', label: '合字' },
     { id: 'grade1', label: '小1' },
@@ -135,6 +142,8 @@ export function useGlyphGridFilter({
   const [activeCategoryId, setActiveCategoryId] = useState<string>('hiragana');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'pending'>('all');
+  const [workflowStatusFilter, setWorkflowStatusFilter] = useState<'all' | GlyphStatus>('all');
+  const [colorLabelFilter, setColorLabelFilter] = useState<'all' | GlyphColorLabel>('all');
   const [customCharInput, setCustomCharInput] = useState<string>('');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const { preferences } = useUserPreferences();
@@ -150,7 +159,7 @@ export function useGlyphGridFilter({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeCategoryId, searchQuery, statusFilter, gridDensity]);
+  }, [activeCategoryId, searchQuery, statusFilter, workflowStatusFilter, colorLabelFilter, gridDensity]);
 
   // Close custom category dropdown on outside pointerdown or Escape
   useEffect(() => {
@@ -160,7 +169,10 @@ export function useGlyphGridFilter({
       }
     };
     const handleDropdownKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
         setIsCategoryDropdownOpen(false);
       }
     };
@@ -345,7 +357,15 @@ export function useGlyphGridFilter({
     return { total, completed, percent };
   }, [rawCategoryList, completedSet]);
 
-  // Filtered by search & status
+  const workflowStatusCounts = useMemo(() => {
+    const counts: Record<GlyphStatus, number> = { todo: 0, draft: 0, review: 0, done: 0 };
+    for (const item of rawCategoryList) {
+      counts[resolveGlyphStatusForFilter(project.glyphs[item.code])]++;
+    }
+    return counts;
+  }, [rawCategoryList, project.glyphs]);
+
+  // Filtered by search, completion, workflow status & color label
   const charList = useMemo(() => {
     let list = rawCategoryList;
 
@@ -353,6 +373,16 @@ export function useGlyphGridFilter({
       list = list.filter((item) => completedSet.has(item.code));
     } else if (statusFilter === 'pending') {
       list = list.filter((item) => !completedSet.has(item.code));
+    }
+
+    if (workflowStatusFilter !== 'all') {
+      list = list.filter(
+        (item) => resolveGlyphStatusForFilter(project.glyphs[item.code]) === workflowStatusFilter
+      );
+    }
+
+    if (colorLabelFilter !== 'all') {
+      list = list.filter((item) => project.glyphs[item.code]?.colorLabel === colorLabelFilter);
     }
 
     if (!searchQuery.trim()) {
@@ -369,6 +399,7 @@ export function useGlyphGridFilter({
       const oxHexPadded = `0x${hexPadded}`;
       const char = item.char.toLowerCase();
       const name = (item.name || '').toLowerCase();
+      const notes = (project.glyphs[item.code]?.notes || '').toLowerCase();
       return (
         char.includes(query) ||
         hex.includes(query) ||
@@ -378,12 +409,13 @@ export function useGlyphGridFilter({
         oxHex.includes(query) ||
         oxHexPadded.includes(query) ||
         name.includes(query) ||
+        notes.includes(query) ||
         (query === '全角' && (item.code === 0x3000 || (item.code >= 0xff01 && item.code <= 0xff5e))) ||
         (query === '空白' && (item.code === 0x3000 || item.code === 0x0020)) ||
         (query === 'スペース' && (item.code === 0x3000 || item.code === 0x0020))
       );
     });
-  }, [rawCategoryList, statusFilter, searchQuery, completedSet]);
+  }, [rawCategoryList, statusFilter, workflowStatusFilter, colorLabelFilter, searchQuery, completedSet, project.glyphs]);
 
   const pageSize = useMemo(() => {
     if (charList.length <= 120) {
@@ -442,7 +474,10 @@ export function useGlyphGridFilter({
     if (found.id === 'basic_latin_alnum') return `半角英数 (${formatCategoryCount('basic_latin_alnum')})`;
     if (found.id === 'ascii_symbols') return `半角記号 (${formatCategoryCount('ascii_symbols')})`;
     if (found.id === 'fullwidth_alnum') return `全角英数 (${formatCategoryCount('fullwidth_alnum')})`;
-    if (found.id === 'symbols') return `和文約物・記号 (${formatCategoryCount('symbols')})`;
+    if (found.id === 'symbols') return `記号1：和文約物・記号 (${formatCategoryCount('symbols')})`;
+    if (found.id === 'symbols_2') return `記号2：拡張記号 (${formatCategoryCount('symbols_2')})`;
+    if (found.id === 'symbols_3') return `記号3：囲み・欧文拡張 (${formatCategoryCount('symbols_3')})`;
+    if (found.id === 'symbols_4') return `記号4：罫線・分数等 (${formatCategoryCount('symbols_4')})`;
     if (found.id === 'vertical_forms') return `縦書き約物 (${formatCategoryCount('vertical_forms')})`;
     if (found.id === 'ligature_forms') return `合字・リガチャー (${formatCategoryCount('ligature_forms')})`;
     if (found.id === 'grade1') return `小学1年漢字 (${formatCategoryCount('grade1')})`;
@@ -473,6 +508,11 @@ export function useGlyphGridFilter({
     setSearchQuery,
     statusFilter,
     setStatusFilter,
+    workflowStatusFilter,
+    setWorkflowStatusFilter,
+    colorLabelFilter,
+    setColorLabelFilter,
+    workflowStatusCounts,
     customCharInput,
     setCustomCharInput,
     currentPage,

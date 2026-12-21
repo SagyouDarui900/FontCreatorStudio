@@ -836,6 +836,7 @@ const [testText, setTestText] = usePersistedField(
     if (!isOpen || !isTopModal) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
       // Shortcuts must not fire while a form control has focus (L4):
       // typing in a select would otherwise toggle fullscreen / panels
       // with f / z, and Escape would close the modal while editing.

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileJson, RotateCcw, Trash2 } from 'lucide-react';
-import { FontProject, GlyphData, PathContour } from '../../types';
+import { AlertTriangle, CheckCircle2, FileJson, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { FontProject, FontProjectMaster, GlyphData, PathContour } from '../../types';
+import { autoAlignContoursForInterpolation } from '../../utils/font/interpolationAlign';
 import { ThemeClasses, ThemeMode } from '../../utils/theme';
 import {
   adjustContoursWeight,
@@ -34,6 +35,7 @@ export interface MultiAxisVariableTabProps {
   onChangeAxes: (next: MultiAxisConfigItem[]) => void;
   masterProjects: Partial<Record<ExternalMasterSlot, FontProject>>;
   onChangeMasterProjects: (next: Partial<Record<ExternalMasterSlot, FontProject>>) => void;
+  setProject?: React.Dispatch<React.SetStateAction<FontProject>>;
   onShowToast?: (text: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
 }
 
@@ -95,8 +97,12 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
   onChangeAxes,
   masterProjects,
   onChangeMasterProjects,
+  setProject,
   onShowToast,
 }) => {
+  const [allowResample, setAllowResample] = useState(false);
+  const [newMasterName, setNewMasterName] = useState('');
+  const [targetMasterSlot, setTargetMasterSlot] = useState<ExternalMasterSlot>('wghtMax');
   const [previewCharUnicode, setPreviewCharUnicode] = useState<number>(
     () => nonEmptyGlyphs[0]?.unicode ?? 0x3042
   );
@@ -416,6 +422,70 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
                 • {issue}
               </p>
             ))}
+            {Object.keys(masterProjects).length > 0 && (
+              <div className="pt-2 border-t border-stone-200 dark:border-stone-700/80 space-y-1.5">
+                <label className={`flex items-center gap-1.5 text-[10.5px] cursor-pointer ${themeClasses.textMuted}`}>
+                  <input
+                    type="checkbox"
+                    checked={allowResample}
+                    onChange={(e) => setAllowResample(e.target.checked)}
+                    className="accent-emerald-600 rounded"
+                  />
+                  <span>頂点数不一致時に均等リサンプリングして揃える</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextMasters: Partial<Record<ExternalMasterSlot, FontProject>> = {};
+                    let alignedGlyphs = 0;
+                    let flipped = 0;
+                    let rotated = 0;
+                    let resampled = 0;
+                    for (const [slotKey, mProj] of Object.entries(masterProjects)) {
+                      if (!mProj) continue;
+                      const slot = slotKey as ExternalMasterSlot;
+                      const nextGlyphs = { ...(mProj.glyphs || {}) };
+                      for (const [uk, g] of Object.entries(nextGlyphs)) {
+                        const u = Number(uk);
+                        const baseG = project.glyphs?.[u];
+                        if (!baseG?.contours?.length || !g?.contours?.length) continue;
+                        const res = autoAlignContoursForInterpolation(
+                          baseG.contours,
+                          g.contours,
+                          { allowResample }
+                        );
+                        if (
+                          res.reordered ||
+                          res.windingFlippedCount > 0 ||
+                          res.startRotatedCount > 0 ||
+                          res.resampledCount > 0
+                        ) {
+                          nextGlyphs[u] = { ...g, contours: res.contours };
+                          alignedGlyphs++;
+                          flipped += res.windingFlippedCount;
+                          rotated += res.startRotatedCount;
+                          resampled += res.resampledCount;
+                        }
+                      }
+                      nextMasters[slot] = { ...mProj, glyphs: nextGlyphs };
+                    }
+                    onChangeMasterProjects(nextMasters);
+                    if (alignedGlyphs > 0) {
+                      onShowToast?.(
+                        `${alignedGlyphs}字を整列しました（向き反転${flipped}・開始点調整${rotated}${resampled > 0 ? `・再分割${resampled}` : ''}）`,
+                        'success'
+                      );
+                    } else {
+                      onShowToast?.('変更が必要な輪郭はありませんでした', 'info');
+                    }
+                  }}
+                  className={`w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer ${themeClasses.accentBtn}`}
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>読込済み外部マスターを自動整列</span>
+                </button>
+              </div>
+            )}
           </div>
         </ModalSection>
       </div>
@@ -579,6 +649,125 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
                 );
               })}
             </div>
+
+            {setProject && (
+              <div className="pt-2.5 mt-1 border-t border-stone-200 dark:border-stone-700/80 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold">
+                    アプリ内マスター管理 ({project.masters?.length ?? 0}件)
+                  </span>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-1.5">
+                  <input
+                    type="text"
+                    value={newMasterName}
+                    onChange={(e) => setNewMasterName(e.target.value)}
+                    placeholder="マスター名 (例: Bold 700)"
+                    className={`flex-1 px-2.5 py-1.5 rounded-lg border text-xs ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const label = newMasterName.trim() || `マスター ${(project.masters?.length ?? 0) + 1}`;
+                      const snapshotGlyphs: Record<number, GlyphData> = {};
+                      for (const [k, g] of Object.entries(project.glyphs || {})) {
+                        const u = Number(k);
+                        if (!g || !Number.isFinite(u) || !(g.contours?.length)) continue;
+                        snapshotGlyphs[u] = structuredClone(g);
+                      }
+                      const entry: FontProjectMaster = {
+                        id: `master_${Date.now()}`,
+                        name: label,
+                        axisTag: 'wght',
+                        axisValue: previewCoords.wght,
+                        glyphs: snapshotGlyphs,
+                        updatedAt: Date.now(),
+                      };
+                      setProject((prev) => ({
+                        ...prev,
+                        masters: [...(prev.masters ?? []), entry],
+                        updatedAt: Date.now(),
+                      }));
+                      setNewMasterName('');
+                      onShowToast?.(`現在の作字データをマスター「${label}」として保存しました`, 'success');
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${themeClasses.accentBtn}`}
+                  >
+                    <Plus className="w-3.5 h-3.5 shrink-0" />
+                    <span>現在状態を保存</span>
+                  </button>
+                </div>
+
+                {(project.masters?.length ?? 0) > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5 text-[10.5px]">
+                      <span className={themeClasses.textMuted}>割当先スロット:</span>
+                      <select
+                        value={targetMasterSlot}
+                        onChange={(e) => setTargetMasterSlot(e.target.value as ExternalMasterSlot)}
+                        className={`px-2 py-0.5 rounded border text-[10.5px] ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                      >
+                        {MASTER_SLOT_META.map((m) => (
+                          <option key={m.slot} value={m.slot}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {(project.masters ?? []).map((m) => (
+                        <div
+                          key={m.id}
+                          className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 text-[11px] ${themeClasses.cardBg} ${themeClasses.border}`}
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold truncate">{m.name}</div>
+                            <div className={`text-[10px] font-mono tabular-nums ${themeClasses.textMuted}`}>
+                              {Object.keys(m.glyphs || {}).length}字
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const synthProject: FontProject = {
+                                  ...project,
+                                  name: m.name,
+                                  glyphs: structuredClone(m.glyphs),
+                                };
+                                onChangeMasterProjects({
+                                  ...masterProjects,
+                                  [targetMasterSlot]: synthProject,
+                                });
+                                onShowToast?.(`「${m.name}」を ${targetMasterSlot} に割り当てました`, 'info');
+                              }}
+                              className={`px-2 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.accentText}`}
+                            >
+                              適用
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setProject((prev) => ({
+                                  ...prev,
+                                  masters: (prev.masters ?? []).filter((item) => item.id !== m.id),
+                                  updatedAt: Date.now(),
+                                }));
+                                onShowToast?.(`マスター「${m.name}」を削除しました`, 'info');
+                              }}
+                              className="p-1 rounded text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                              title="マスターを削除"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </ModalSection>
       </div>

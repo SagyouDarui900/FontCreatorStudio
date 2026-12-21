@@ -393,7 +393,7 @@ export const CursorReticleOverlay: React.FC<CursorReticleOverlayProps> = React.m
                       fontWeight="bold"
                       fontFamily="system-ui, -apple-system, sans-serif"
                     >
-                      ⌖ アンカー消去 ({eraserSize}px)
+                      アンカー消去 ({eraserSize}px)
                     </text>
                   </g>
                 </g>

@@ -22,10 +22,12 @@ import {
   BookOpen,
   Palette,
   FilePlus,
-  Award,
+  BarChart3,
+  ArrowRight,
   Maximize,
   Minimize,
   Settings,
+  ScanLine,
 } from 'lucide-react';
 import { ThemeMode, getThemePreset, getThemeClasses } from '../../utils/theme';
 import { useModalContext, useExternalModalPresence } from '../../contexts/ModalContext';
@@ -258,8 +260,9 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   </div>
                 </div>
               </div>
-              <span className={`text-xs font-bold pr-1 shrink-0 ${themeClasses.accentText}`}>
-                出力 ➔
+              <span className={`text-xs font-bold pr-1 shrink-0 inline-flex items-center gap-1 ${themeClasses.accentText}`}>
+                <span>出力</span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
               </span>
             </button>
 
@@ -296,11 +299,18 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                       </div>
                     </div>
                     <span
-                      className={`text-xs font-bold shrink-0 ${
+                      className={`text-xs font-bold shrink-0 inline-flex items-center gap-1 ${
                         showMetricsDrawer ? 'text-current' : themeClasses.accentText
                       }`}
                     >
-                      {showMetricsDrawer ? '閉じる' : '開く ➔'}
+                      {showMetricsDrawer ? (
+                        '閉じる'
+                      ) : (
+                        <>
+                          <span>開く</span>
+                          <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                        </>
+                      )}
                     </span>
                   </button>
                 )}
@@ -334,11 +344,18 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                       </div>
                     </div>
                     <span
-                      className={`text-xs font-bold shrink-0 ${
+                      className={`text-xs font-bold shrink-0 inline-flex items-center gap-1 ${
                         showRadicals ? 'text-current' : themeClasses.accentText
                       }`}
                     >
-                      {showRadicals ? '閉じる' : '開く ➔'}
+                      {showRadicals ? (
+                        '閉じる'
+                      ) : (
+                        <>
+                          <span>開く</span>
+                          <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                        </>
+                      )}
                     </span>
                   </button>
                 )}
@@ -417,11 +434,23 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                       onOpenSvgModal();
                       onClose();
                     }}
-                    span={2}
                     theme={theme}
                     themeClasses={themeClasses}
                   />
                 )}
+
+                {/* Handwriting Sheet Export & Batch Scan Import */}
+                <ToolMenuCard
+                  icon={<ScanLine className="w-4 h-4" />}
+                  title="手書きシート出力 & 一括取込"
+                  description="A4原稿を印刷しスキャンから一括切り出し"
+                  onClick={() => {
+                    openModal('handwritingSheet');
+                    onClose();
+                  }}
+                  theme={theme}
+                  themeClasses={themeClasses}
+                />
               </div>
             </div>
 
@@ -583,7 +612,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
 
                 {/* JIS Progress Dashboard */}
                 <ToolMenuCard
-                  icon={<Award className="w-4 h-4" />}
+                  icon={<BarChart3 className="w-4 h-4" />}
                   title="JIS規格・制作進捗"
                   description="常用・JIS第1・第2水準の達成率メーター"
                   onClick={() => {

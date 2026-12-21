@@ -135,6 +135,7 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
   handleExpandStrokeSelected,
   handleSubtractSelectedContours,
   handleIntersectSelectedContours,
+  handleExcludeSelectedContours,
   handleSlantSelected,
   handleReverseWindingSelected,
   handleConvertToSmoothSelected,
@@ -476,6 +477,7 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
             handleMergeSelectedContours={handleMergeSelectedContours}
             handleSubtractSelectedContours={handleSubtractSelectedContours}
             handleIntersectSelectedContours={handleIntersectSelectedContours}
+            handleExcludeSelectedContours={handleExcludeSelectedContours}
             handleSmoothStrokeSelected={handleSmoothStrokeSelected}
             handleConvertToCornersSelected={handleConvertToCornersSelected}
             handleConvertToSmoothSelected={handleConvertToSmoothSelected}

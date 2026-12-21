@@ -46,6 +46,10 @@ export interface DraftLayer {
   contours: PathContour[];
 }
 
+export type GlyphStatus = 'todo' | 'draft' | 'review' | 'done';
+
+export type GlyphColorLabel = 'red' | 'orange' | 'amber' | 'green' | 'blue' | 'purple' | 'gray';
+
 export interface GlyphData {
   unicode: number;
   char: string;
@@ -63,6 +67,8 @@ export interface GlyphData {
   draftLayers?: DraftLayer[];
   modified?: boolean;
   notes?: string;
+  status?: GlyphStatus;
+  colorLabel?: GlyphColorLabel;
   locked?: boolean;
   updatedAt?: number;
 }

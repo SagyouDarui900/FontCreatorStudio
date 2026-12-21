@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookmarkPlus, Plus, Trash2, Sparkles, Layers, Search, Undo2 } from 'lucide-react';
+import { BookmarkPlus, Plus, Trash2, Layers, Search, Undo2 } from 'lucide-react';
 import { CustomPart, PartCategory, PathContour } from '../../types';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
 import { RadicalsDensity } from './types';
@@ -178,7 +178,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = ({
           }`}
         >
           <div className="font-bold flex items-center gap-1.5 mb-0.5">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <Layers className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             <span>メインキャンバス連動型マイパーツ</span>
           </div>
           <p className="text-[10px] text-stone-600 dark:text-stone-300">
@@ -193,7 +193,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = ({
               : 'bg-[#142319] border-[#223d2b] text-emerald-200'
           }`}
         >
-          <Sparkles className="w-3 h-3 text-emerald-600 shrink-0" />
+          <Layers className="w-3 h-3 text-emerald-600 shrink-0" />
           <span className="truncate">ツールバーの「部首パーツに登録」からも即時追加可能</span>
         </div>
       )}

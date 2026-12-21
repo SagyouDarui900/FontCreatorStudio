@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import {
+  Power,
   Sparkles,
-  Zap,
 } from 'lucide-react';
 import { getThemeClasses } from '../utils/theme';
 import { countDistinctKerningPairs } from '../utils/kerningPairs';
@@ -207,7 +207,7 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
                 : `${themeClasses.cardBg} ${themeClasses.textMuted} ${themeClasses.border} ${themeClasses.activeToolHover}`
             }`}
           >
-            <Zap className="w-3.5 h-3.5" />
+            <Power className="w-3.5 h-3.5" />
             <span>{config.enabled ? '有効' : '無効'}</span>
           </button>
         </div>

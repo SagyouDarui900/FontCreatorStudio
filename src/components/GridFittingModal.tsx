@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Zap, Sparkles, Check, Monitor, Maximize2, Minimize2 } from 'lucide-react';
+import { X, Eye, EyeOff, Sparkles, Check, Monitor, Maximize2, Minimize2 } from 'lucide-react';
 import { getThemeClasses } from '../utils/theme';
 import { useIsTopModal } from './modals/ModalStackFrame';
 import { ModalFooter } from './modals/ModalFooter';
@@ -281,7 +281,7 @@ export const GridFittingModal: React.FC<GridFittingModalProps> = ({
                   : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
               }`}
             >
-              <Zap className="w-3 h-3" />
+              {enablePreview ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
               <span>{enablePreview ? 'ON (整列後)' : 'OFF (元パス)'}</span>
             </button>
           </div>

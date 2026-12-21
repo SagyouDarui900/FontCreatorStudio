@@ -1,5 +1,5 @@
 import React from 'react';
-import { Maximize2, Minimize2 } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Maximize2, Minimize2 } from 'lucide-react';
 import { FontProject } from '../../types';
 import { TestPreviewState, GLYPH_MARGIN_BALANCE_THRESHOLD } from './hooks/useTestPreviewState';
 
@@ -64,17 +64,17 @@ export const PreviewFooter: React.FC<PreviewFooterProps> = ({
             >
               {Math.abs(hoveredGlyphInfo.diff) <= GLYPH_MARGIN_BALANCE_THRESHOLD ? (
                 <>
-                  <span className="text-emerald-700 dark:text-emerald-400">✓</span>
+                  <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400 shrink-0" />
                   <span>均等</span>
                 </>
               ) : hoveredGlyphInfo.diff < 0 ? (
                 <>
-                  <span className="text-amber-700 dark:text-amber-400">◀</span>
+                  <ChevronLeft className="w-3 h-3 text-amber-700 dark:text-amber-400 shrink-0" />
                   <span>左寄 ({Math.abs(Math.round(hoveredGlyphInfo.diff / 2))}px)</span>
                 </>
               ) : (
                 <>
-                  <span className="text-amber-700 dark:text-amber-400">▶</span>
+                  <ChevronRight className="w-3 h-3 text-amber-700 dark:text-amber-400 shrink-0" />
                   <span>右寄 ({Math.round(hoveredGlyphInfo.diff / 2)}px)</span>
                 </>
               )}

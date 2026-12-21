@@ -17,7 +17,6 @@ import {
   AlignStartVertical,
   AlignCenterVertical,
   AlignEndVertical,
-  Star,
   Sparkles,
 } from 'lucide-react';
 import { ToolMode, PathContour } from '../../../types';
@@ -34,6 +33,7 @@ interface SelectionSubToolbarProps {
   handleMergeSelectedContours: () => void;
   handleSubtractSelectedContours: () => void;
   handleIntersectSelectedContours: () => void;
+  handleExcludeSelectedContours?: () => void;
   handleSmoothStrokeSelected: (strength?: 'mild' | 'standard' | 'strong', keepShape?: boolean) => void;
   handleConvertToCornersSelected: () => void;
   handleConvertToSmoothSelected: () => void;
@@ -68,6 +68,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
   handleMergeSelectedContours,
   handleSubtractSelectedContours,
   handleIntersectSelectedContours,
+  handleExcludeSelectedContours,
   handleSmoothStrokeSelected,
   handleConvertToCornersSelected,
   handleConvertToSmoothSelected,
@@ -131,7 +132,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
           className={`px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-stone-950 text-[10px] font-bold flex items-center space-x-1 mr-1 ${lockBtnClass}`}
           title="選択した輪郭を「マイ部首パーツ」として1クリック登録（他の文字で再利用可能）"
         >
-          <Star className="w-2.5 h-2.5 fill-stone-950 text-stone-950" />
+          <Layers className="w-2.5 h-2.5 text-stone-950" />
           <span>部首登録</span>
         </button>
       )}
@@ -179,6 +180,21 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
       >
         <span>交差</span>
       </button>
+      {handleExcludeSelectedContours && (
+        <button
+          type="button"
+          disabled={needTwoDisabled}
+          onClick={handleExcludeSelectedContours}
+          className={`px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-white text-[10px] font-bold flex items-center space-x-1 mr-1 ${twoOrMoreBtnClass}`}
+          title={
+            twoOrMore
+              ? '重なった部分をくり抜く（排他 / XOR）'
+              : '排他には2つ以上のパスを選択してください'
+          }
+        >
+          <span>排他</span>
+        </button>
+      )}
 
       {selectedContourIds.length >= 1 && handleAlignSelected && (
         <div className="flex items-center space-x-0.5 border-l border-stone-300 dark:border-stone-600 pl-1 mr-1">

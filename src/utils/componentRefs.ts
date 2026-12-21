@@ -492,3 +492,110 @@ export function propagateComponentRefUpdates(
     lockedSkippedLabels,
   };
 }
+
+export interface ReverseComponentReferenceEntry {
+  key: string;
+  kind: 'glyph' | 'ivs';
+  unicode?: number;
+  ivsKey?: string;
+  label: string;
+  locked: boolean;
+  refCount: number;
+}
+
+/**
+ * List all glyphs and IVS variants referencing a given source component (glyph or custom part).
+ */
+export function findReverseComponentReferences(
+  project: FontProject,
+  sourceType: 'customPart' | 'glyph',
+  sourceId: string
+): ReverseComponentReferenceEntry[] {
+  const results: ReverseComponentReferenceEntry[] = [];
+
+  for (const [key, glyph] of Object.entries(project.glyphs || {})) {
+    const unicode = Number(key);
+    if (!glyph || !Number.isFinite(unicode)) continue;
+    if (sourceType === 'glyph' && String(unicode) === sourceId) continue;
+    const count =
+      glyph.componentRefs?.filter(
+        (r) => r.sourceType === sourceType && r.sourceId === sourceId
+      ).length ?? 0;
+    if (count === 0) continue;
+    results.push({
+      key: `g:${unicode}`,
+      kind: 'glyph',
+      unicode,
+      label: glyph.char || `U+${unicode.toString(16).toUpperCase().padStart(4, '0')}`,
+      locked: Boolean(glyph.locked),
+      refCount: count,
+    });
+  }
+
+  for (const [ivsKey, variant] of Object.entries(project.ivsVariants || {})) {
+    if (!variant?.glyph) continue;
+    const count =
+      variant.glyph.componentRefs?.filter(
+        (r) => r.sourceType === sourceType && r.sourceId === sourceId
+      ).length ?? 0;
+    if (count === 0) continue;
+    results.push({
+      key: `i:${ivsKey}`,
+      kind: 'ivs',
+      ivsKey,
+      label: `${variant.glyph.char || 'IVS'}(IVS)`,
+      locked: Boolean(variant.glyph.locked),
+      refCount: count,
+    });
+  }
+
+  results.sort((a, b) => (a.unicode ?? Infinity) - (b.unicode ?? Infinity));
+  return results;
+}
+
+/**
+ * Detach a single componentRef entry while preserving the placed contours as independent paths.
+ */
+export function detachSingleComponentRef(
+  refs: GlyphComponentRef[] | undefined,
+  refId: string
+): GlyphComponentRef[] | undefined {
+  if (!refs || refs.length === 0) return undefined;
+  const next = refs.filter((r) => r.id !== refId);
+  return next.length > 0 ? next : undefined;
+}
+
+/**
+ * Resync a single componentRef entry against updated source contours, keeping layer position intact.
+ */
+export function resyncSingleComponentRef(
+  contours: PathContour[],
+  refs: GlyphComponentRef[] | undefined,
+  refId: string,
+  sourceContours: PathContour[]
+): { contours: PathContour[]; componentRefs: GlyphComponentRef[] | undefined } | null {
+  if (!refs || refs.length === 0 || !sourceContours || sourceContours.length === 0) {
+    return null;
+  }
+  const target = refs.find((r) => r.id === refId);
+  if (!target) return null;
+
+  const oldIds = new Set(target.contourIds);
+  const replacementContours = applyComponentRefTransform(sourceContours, target);
+  const firstOldIdx = contours.findIndex((c) => oldIds.has(c.id));
+  const filtered = contours.filter((c) => !oldIds.has(c.id));
+  if (firstOldIdx >= 0) {
+    filtered.splice(Math.min(firstOldIdx, filtered.length), 0, ...replacementContours);
+  } else {
+    filtered.push(...replacementContours);
+  }
+
+  const nextRefs = refs.map((r) =>
+    r.id === refId
+      ? { ...r, contourIds: replacementContours.map((c) => c.id) }
+      : r
+  );
+
+  return { contours: filtered, componentRefs: nextRefs };
+}
+

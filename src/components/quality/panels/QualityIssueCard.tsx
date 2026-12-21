@@ -5,6 +5,7 @@ import {
   Sparkles,
   Wand2,
   Flame,
+  CircleDot,
   ExternalLink,
 } from 'lucide-react';
 import { FontProject, Point } from '../../../types';
@@ -308,7 +309,7 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
                   : 'bg-amber-950/40 border-amber-800/80 text-amber-200'
               }`}
             >
-              <Flame className="w-3 h-3 text-amber-500" />
+              <CircleDot className="w-3 h-3 text-amber-500" />
               <span>総アンカー: <strong>{issue.details.nodeCount || 0}個</strong></span>
               <span className="text-stone-300 dark:text-stone-600">/</span>
               <span>

@@ -113,16 +113,22 @@ export function useRadicalStudioState({
   // 最新の parts を常に参照するための ref（遅延保存と閉じる時の即時保存で使う）
   const partsRef = useRef<CustomPart[]>(parts);
   const lastSavedStudioJsonRef = useRef<string>('');
+  // Track the JSON already queued/attempted by the debounce effect so a failed
+  // save does not spin in a tight loop, while still letting manual flush retry.
+  const lastScheduledJsonRef = useRef<string>('');
   // 初回読み込みが終わるまで保存を行わないためのフラグ。
   // 読み込み前に既定パーツで IndexedDB を上書きしないようにする。
   const initialLoadDoneRef = useRef<boolean>(false);
+  const [initialLoadDone, setInitialLoadDone] = useState<boolean>(false);
+  const selfDispatchDepthRef = useRef<number>(0);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveInFlightRef = useRef<boolean>(false);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const saveQueueDepthRef = useRef<number>(0);
   const pendingSaveRef = useRef<boolean>(false);
-  const deletedPartRef = useRef<{ part: CustomPart; index: number } | null>(null);
-  const deletedPartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const deletedPartsMapRef = useRef<
+    Map<string, { part: CustomPart; index: number; timer: ReturnType<typeof setTimeout> }>
+  >(new Map());
 
   useEffect(() => {
     partsRef.current = parts;
@@ -169,7 +175,9 @@ export function useRadicalStudioState({
         return;
       }
       if (Array.isArray(loaded) && loaded.length > 0) {
-        lastSavedStudioJsonRef.current = JSON.stringify(loaded);
+        const loadedJson = JSON.stringify(loaded);
+        lastSavedStudioJsonRef.current = loadedJson;
+        lastScheduledJsonRef.current = loadedJson;
         seedContoursSignatures(loaded);
         setParts(loaded);
         setSelectedPartId((curr) =>
@@ -178,19 +186,23 @@ export function useRadicalStudioState({
       } else if (isCustomPartsInitialized()) {
         // ユーザーが全件削除した状態。既定パーツを復元しない。
         lastSavedStudioJsonRef.current = '[]';
+        lastScheduledJsonRef.current = '[]';
         lastEmittedContoursSigRef.current = {};
         setParts([]);
         setSelectedPartId('');
       } else {
         // 初回起動。現在の表示内容（既定パーツ）を保存済みとみなし、
         // 読み込み直後の不要な書き戻しを行わない。
-        lastSavedStudioJsonRef.current = JSON.stringify(partsRef.current);
+        const initialJson = JSON.stringify(partsRef.current);
+        lastSavedStudioJsonRef.current = initialJson;
+        lastScheduledJsonRef.current = initialJson;
         seedContoursSignatures(partsRef.current);
       }
     } catch {
       // ignore
     } finally {
       initialLoadDoneRef.current = true;
+      setInitialLoadDone(true);
     }
   }, [seedContoursSignatures]);
 
@@ -200,7 +212,10 @@ export function useRadicalStudioState({
 
   // Reload when custom parts change elsewhere (drawer, canvas toolbar)
   useEffect(() => {
-    const handleSync = () => {
+    const handleSync = (event: Event) => {
+      if (event.type === 'font_custom_parts_updated' && selfDispatchDepthRef.current > 0) {
+        return;
+      }
       loadPartsFromStorage();
     };
     window.addEventListener('font_custom_parts_updated', handleSync);
@@ -213,19 +228,32 @@ export function useRadicalStudioState({
 
   const persistParts = useCallback(
     async (nextParts: CustomPart[]) => {
+      const nextJson = JSON.stringify(nextParts);
       saveQueueDepthRef.current += 1;
       saveInFlightRef.current = true;
       const run = async () => {
         try {
-          const result = await saveCustomParts(nextParts);
-          emitChangedPartUpdates(nextParts);
-          if (!result.ok) {
+          selfDispatchDepthRef.current += 1;
+          let result;
+          try {
+            result = await saveCustomParts(nextParts);
+          } finally {
+            selfDispatchDepthRef.current = Math.max(0, selfDispatchDepthRef.current - 1);
+          }
+          if (result.ok) {
+            lastSavedStudioJsonRef.current = nextJson;
+            lastScheduledJsonRef.current = nextJson;
+            emitChangedPartUpdates(nextParts);
+            if (result.fallbackSavedCount > 0) {
+              notify('カスタムパーツをブラウザ保存に退避しました', 'warning');
+            }
+          } else {
+            // Keep pendingSaveRef true so closing or manual flush (Ctrl+S) retries.
+            pendingSaveRef.current = true;
             notify(
               `カスタムパーツの保存に失敗しました（${result.fallbackDroppedCount}件を保存できませんでした）`,
               'error'
             );
-          } else if (result.fallbackSavedCount > 0) {
-            notify('カスタムパーツをブラウザ保存に退避しました', 'warning');
           }
         } finally {
           saveQueueDepthRef.current = Math.max(0, saveQueueDepthRef.current - 1);
@@ -245,8 +273,8 @@ export function useRadicalStudioState({
   useEffect(() => {
     if (!initialLoadDoneRef.current) return;
     const json = JSON.stringify(parts);
-    if (json === lastSavedStudioJsonRef.current) return;
-    lastSavedStudioJsonRef.current = json;
+    if (json === lastSavedStudioJsonRef.current || json === lastScheduledJsonRef.current) return;
+    lastScheduledJsonRef.current = json;
     pendingSaveRef.current = true;
     if (saveTimerRef.current !== null) {
       clearTimeout(saveTimerRef.current);
@@ -254,7 +282,7 @@ export function useRadicalStudioState({
     saveTimerRef.current = setTimeout(() => {
       saveTimerRef.current = null;
       pendingSaveRef.current = false;
-      void persistParts(parts);
+      void persistParts(partsRef.current);
     }, 500);
     return () => {
       if (saveTimerRef.current !== null) {
@@ -265,18 +293,22 @@ export function useRadicalStudioState({
   }, [parts, persistParts]);
 
   // Save immediately, cancelling any pending debounced save.
-  // Called when the modal closes.
-  const flushSaveParts = useCallback(async () => {
+  // Called when the modal closes or on Ctrl+S.
+  const flushSaveParts = useCallback(async (force: boolean = false) => {
     if (!initialLoadDoneRef.current) return;
-    const hasPending = pendingSaveRef.current || saveTimerRef.current !== null;
+    const current = partsRef.current;
+    const currentJson = JSON.stringify(current);
+    const hasPending =
+      pendingSaveRef.current ||
+      saveTimerRef.current !== null ||
+      (force && currentJson !== lastSavedStudioJsonRef.current);
     if (saveTimerRef.current !== null) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
     if (!hasPending) return;
     pendingSaveRef.current = false;
-    const current = partsRef.current;
-    lastSavedStudioJsonRef.current = JSON.stringify(current);
+    lastScheduledJsonRef.current = currentJson;
     await persistParts(current);
   }, [persistParts]);
 
@@ -286,18 +318,20 @@ export function useRadicalStudioState({
         clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
       }
-      if (deletedPartTimerRef.current !== null) {
-        clearTimeout(deletedPartTimerRef.current);
-        deletedPartTimerRef.current = null;
-      }
+      deletedPartsMapRef.current.forEach((entry) => {
+        clearTimeout(entry.timer);
+      });
+      deletedPartsMapRef.current.clear();
       // アンマウント時に未送信の変更が残っていれば即座に保存する
       if (initialLoadDoneRef.current && pendingSaveRef.current) {
         pendingSaveRef.current = false;
         const snapshot = partsRef.current;
         const runUnmountSave = async () => {
           try {
-            await saveCustomParts(snapshot);
-            emitChangedPartUpdates(snapshot);
+            const result = await saveCustomParts(snapshot);
+            if (result.ok) {
+              emitChangedPartUpdates(snapshot);
+            }
           } catch {
             // ignore unmount save errors
           }
@@ -644,12 +678,39 @@ export function useRadicalStudioState({
   const [mobileSheetSnap, setMobileSheetSnap] = useState<MobileSheetSnap>('peek');
   const [mobileSheetTab, setMobileSheetTab] = useState<MobileSheetTab>('radicals');
 
+  // Helper to clear dangling selection IDs after undo/redo restores contours
+  const pruneSelectionForContours = useCallback((restoredContours: PathContour[]) => {
+    setSelectedContourId((currContourId) => {
+      if (!currContourId) return null;
+      const found = restoredContours.find((c) => c.id === currContourId);
+      if (!found) {
+        setSelectedNodeId(null);
+        return null;
+      }
+      setSelectedNodeId((currNodeId) =>
+        currNodeId && found.nodes.some((n) => n.id === currNodeId) ? currNodeId : null
+      );
+      return currContourId;
+    });
+  }, []);
+
   // History management (isolated per part)
   const commitPartChange = useCallback(
     (newContours: PathContour[]) => {
-      if (!activePart) return;
-      const partId = activePart.id;
-      const prevSnapshot = activePart.contours;
+      const currentParts = partsRef.current;
+      const target =
+        currentParts.find((p) => p && p.id === selectedPartIdRef.current) ||
+        currentParts[0] ||
+        null;
+      if (!target) return;
+      const partId = target.id;
+      const prevSnapshot = Array.isArray(target.contours) ? target.contours : [];
+      const nextParts = currentParts.map((p) =>
+        p.id === partId
+          ? { ...p, contours: newContours, updatedAt: Date.now() }
+          : p
+      );
+      partsRef.current = nextParts;
       setPartHistoryMap((prev) => {
         const entry = prev[partId] ?? { undo: [], redo: [] };
         return {
@@ -660,22 +721,23 @@ export function useRadicalStudioState({
           },
         };
       });
-      setParts((prev) =>
-        prev.map((p) =>
-          p.id === partId
-            ? { ...p, contours: newContours, updatedAt: Date.now() }
-            : p
-        )
-      );
+      setParts(nextParts);
     },
-    [activePart]
+    []
   );
 
   const handleUndo = useCallback(() => {
     if (!activePart || undoStack.length === 0) return;
     const partId = activePart.id;
     const prevContours = undoStack[undoStack.length - 1];
-    const currentContours = activePart.contours;
+    const latestPart = partsRef.current.find((p) => p.id === partId) ?? activePart;
+    const currentContours = Array.isArray(latestPart.contours) ? latestPart.contours : [];
+    const nextParts = partsRef.current.map((p) =>
+      p.id === partId
+        ? { ...p, contours: prevContours, updatedAt: Date.now() }
+        : p
+    );
+    partsRef.current = nextParts;
     setPartHistoryMap((prev) => {
       const entry = prev[partId] ?? { undo: [], redo: [] };
       if (entry.undo.length === 0) return prev;
@@ -683,43 +745,40 @@ export function useRadicalStudioState({
         ...prev,
         [partId]: {
           undo: entry.undo.slice(0, entry.undo.length - 1),
-          redo: [...entry.redo, currentContours],
+          redo: [...entry.redo.slice(-25), currentContours],
         },
       };
     });
-    setParts((prev) =>
-      prev.map((p) =>
-        p.id === partId
-          ? { ...p, contours: prevContours, updatedAt: Date.now() }
-          : p
-      )
-    );
-  }, [activePart, undoStack]);
+    setParts(nextParts);
+    pruneSelectionForContours(prevContours);
+  }, [activePart, undoStack, pruneSelectionForContours]);
 
   const handleRedo = useCallback(() => {
     if (!activePart || redoStack.length === 0) return;
     const partId = activePart.id;
     const nextContours = redoStack[redoStack.length - 1];
-    const currentContours = activePart.contours;
+    const latestPart = partsRef.current.find((p) => p.id === partId) ?? activePart;
+    const currentContours = Array.isArray(latestPart.contours) ? latestPart.contours : [];
+    const nextParts = partsRef.current.map((p) =>
+      p.id === partId
+        ? { ...p, contours: nextContours, updatedAt: Date.now() }
+        : p
+    );
+    partsRef.current = nextParts;
     setPartHistoryMap((prev) => {
       const entry = prev[partId] ?? { undo: [], redo: [] };
       if (entry.redo.length === 0) return prev;
       return {
         ...prev,
         [partId]: {
-          undo: [...entry.undo, currentContours],
+          undo: [...entry.undo.slice(-25), currentContours],
           redo: entry.redo.slice(0, entry.redo.length - 1),
         },
       };
     });
-    setParts((prev) =>
-      prev.map((p) =>
-        p.id === partId
-          ? { ...p, contours: nextContours, updatedAt: Date.now() }
-          : p
-      )
-    );
-  }, [activePart, redoStack]);
+    setParts(nextParts);
+    pruneSelectionForContours(nextContours);
+  }, [activePart, redoStack, pruneSelectionForContours]);
 
   // Create New Part
   const handleCreateNewPart = useCallback((category: PartCategory = 'hen') => {
@@ -777,18 +836,16 @@ export function useRadicalStudioState({
   // Part pending deletion confirmation (shown in a confirm dialog by the modal)
   const [pendingDeletePart, setPendingDeletePart] = useState<CustomPart | null>(null);
 
-  const restoreDeletedPart = useCallback(() => {
-    const deleted = deletedPartRef.current;
+  const restoreDeletedPart = useCallback((partId: string) => {
+    const deleted = deletedPartsMapRef.current.get(partId);
     if (!deleted) return;
-    deletedPartRef.current = null;
-    if (deletedPartTimerRef.current !== null) {
-      clearTimeout(deletedPartTimerRef.current);
-      deletedPartTimerRef.current = null;
-    }
+    clearTimeout(deleted.timer);
+    deletedPartsMapRef.current.delete(partId);
     setParts((prev) => {
       if (prev.some((p) => p.id === deleted.part.id)) return prev;
       const next = [...prev];
       next.splice(Math.min(deleted.index, next.length), 0, deleted.part);
+      partsRef.current = next;
       return next;
     });
     setSelectedPartId(deleted.part.id);
@@ -798,10 +855,10 @@ export function useRadicalStudioState({
   // Request Part deletion: show a confirmation dialog instead of deleting immediately.
   const handleDeletePart = useCallback((id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    const target = parts.find((p) => p.id === id);
+    const target = partsRef.current.find((p) => p.id === id);
     if (!target) return;
     setPendingDeletePart(target);
-  }, [parts]);
+  }, []);
 
   const cancelDeletePart = useCallback(() => {
     setPendingDeletePart(null);
@@ -812,20 +869,21 @@ export function useRadicalStudioState({
     const target = pendingDeletePart;
     if (!target) return;
     setPendingDeletePart(null);
-    const index = parts.findIndex((p) => p.id === target.id);
-    const removedIndex = index >= 0 ? index : 0;
-    const remaining = parts.filter((p) => p.id !== target.id);
+    const currentParts = partsRef.current;
+    const index = currentParts.findIndex((p) => p.id === target.id);
+    if (index < 0) return;
+    const remaining = currentParts.filter((p) => p.id !== target.id);
+    partsRef.current = remaining;
     setParts(remaining);
-    if (selectedPartId === target.id) {
+    if (selectedPartIdRef.current === target.id) {
       setSelectedPartId(remaining[0]?.id || '');
     }
-    deletedPartRef.current = { part: target, index: removedIndex };
-    if (deletedPartTimerRef.current !== null) {
-      clearTimeout(deletedPartTimerRef.current);
+    const existingEntry = deletedPartsMapRef.current.get(target.id);
+    if (existingEntry) {
+      clearTimeout(existingEntry.timer);
     }
-    deletedPartTimerRef.current = setTimeout(() => {
-      deletedPartRef.current = null;
-      deletedPartTimerRef.current = null;
+    const timer = setTimeout(() => {
+      deletedPartsMapRef.current.delete(target.id);
       setPartHistoryMap((prev) => {
         if (!(target.id in prev)) return prev;
         const next = { ...prev };
@@ -833,11 +891,12 @@ export function useRadicalStudioState({
         return next;
       });
     }, 5000);
+    deletedPartsMapRef.current.set(target.id, { part: target, index, timer });
     notify(`「${target.name}」を削除しました`, 'info', {
       label: '取り消す',
-      onAction: () => restoreDeletedPart(),
+      onAction: () => restoreDeletedPart(target.id),
     });
-  }, [pendingDeletePart, parts, selectedPartId, notify, restoreDeletedPart]);
+  }, [pendingDeletePart, notify, restoreDeletedPart]);
 
   // NOTE (L19): the magnetic guide & grid snapping helper used to be
   // duplicated here and in useRadicalCanvas. The copy here was unused
@@ -982,5 +1041,6 @@ export function useRadicalStudioState({
     confirmDeletePart,
     cancelDeletePart,
     flushSaveParts,
+    initialLoadDone,
   };
 }

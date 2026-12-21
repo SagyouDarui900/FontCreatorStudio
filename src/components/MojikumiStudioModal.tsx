@@ -10,7 +10,7 @@ import {
   Grid,
   Play,
   Save,
-  Sparkles,
+  Type,
   X,
   ZoomIn,
   ZoomOut,
@@ -133,7 +133,7 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
                 className={`hidden md:flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors duration-150 cursor-pointer whitespace-nowrap ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
                 title="縦書き・合字・palt設定モーダルを開く"
               >
-                <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <Type className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>縦書き・合字設定</span>
               </button>
             )}

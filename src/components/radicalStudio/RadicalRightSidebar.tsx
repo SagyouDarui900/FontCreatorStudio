@@ -2,6 +2,8 @@ import React, { useMemo } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  ChevronDown,
   Sliders,
   Layers,
   RefreshCw,
@@ -216,6 +218,7 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  ID: {activePart.id.slice(0, 8)}
  </span>
  </div>
+ </div>
 
  <div>
  <label className="text-[11px] font-semibold block text-stone-500 mb-1">
@@ -284,7 +287,6 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  : 'bg-[#101712] border-[#25362b] text-emerald-100'
  }`}
  />
- </div>
  </div>
  </div>
 
@@ -375,16 +377,18 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  onClick={() => handleNudgePart(0, -25)}
  className="w-16 py-1 rounded border text-xs flex justify-center hover:bg-emerald-50 dark:hover:bg-[#203025]"
  title="上に移動"
+ aria-label="上に移動"
  >
- ▲
+ <ChevronUp className="w-3.5 h-3.5" />
  </button>
  <div className="flex items-center space-x-2">
  <button
  onClick={() => handleNudgePart(-25, 0)}
  className="w-14 py-1 rounded border text-xs flex justify-center hover:bg-emerald-50 dark:hover:bg-[#203025]"
  title="左に移動"
+ aria-label="左に移動"
  >
- ◀
+ <ChevronLeft className="w-3.5 h-3.5" />
  </button>
  <button
  onClick={handleCenterPartInCanvas}
@@ -397,16 +401,18 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  onClick={() => handleNudgePart(25, 0)}
  className="w-14 py-1 rounded border text-xs flex justify-center hover:bg-emerald-50 dark:hover:bg-[#203025]"
  title="右に移動"
+ aria-label="右に移動"
  >
- ▶
+ <ChevronRight className="w-3.5 h-3.5" />
  </button>
  </div>
  <button
  onClick={() => handleNudgePart(0, 25)}
  className="w-16 py-1 rounded border text-xs flex justify-center hover:bg-emerald-50 dark:hover:bg-[#203025]"
  title="下に移動"
+ aria-label="下に移動"
  >
- ▼
+ <ChevronDown className="w-3.5 h-3.5" />
  </button>
  </div>
  </div>

@@ -30,6 +30,7 @@ import {
   flipMultipleContoursH,
   flipMultipleContoursV,
   getSafeGlyphViewBox,
+  groupContoursForRendering,
 } from '../../../utils/path';
 import { downloadBlob, downloadUrl } from '../../../utils/download';
 import { parseSvgStringToContours } from '../../../utils/svgParser';
@@ -77,7 +78,7 @@ interface UseRadicalOperationsProps {
   setShowExtractModal: (val: boolean) => void;
   setLeftSidebarTab: (tab: 'presets' | 'kanji_db' | 'custom') => void;
   onInsertToCurrentGlyph: (contours: PathContour[], linkSource?: RadicalLinkSource) => void;
-  onBatchInsertToGlyphs?: (contours: PathContour[], targetChars: string[]) => void;
+  onBatchInsertToGlyphs?: (contours: PathContour[], targetChars: string[], linkSource?: RadicalLinkSource) => void;
   onClose: () => void;
   project: FontProject;
 }
@@ -167,7 +168,7 @@ export function useRadicalOperations({
       return {
         ...contour,
         spiroMeta: undefined,
-        nodes: contour.nodes.map((node) => {
+        nodes: contour.nodes.map((node, idx, arr) => {
           if (node.id !== selectedNodeId) return node;
           if (node.type === 'smooth' || node.type === 'symmetric') {
             return {
@@ -178,11 +179,34 @@ export function useRadicalOperations({
             };
           } else {
             const handleLength = 40;
+            const prevNode = idx > 0 ? arr[idx - 1] : contour.closed ? arr[arr.length - 1] : null;
+            const nextNode = idx < arr.length - 1 ? arr[idx + 1] : contour.closed ? arr[0] : null;
+            let dx = 1;
+            let dy = 0;
+            if (prevNode && nextNode && prevNode.id !== node.id && nextNode.id !== node.id) {
+              dx = nextNode.x - prevNode.x;
+              dy = nextNode.y - prevNode.y;
+            } else if (nextNode && nextNode.id !== node.id) {
+              dx = nextNode.x - node.x;
+              dy = nextNode.y - node.y;
+            } else if (prevNode && prevNode.id !== node.id) {
+              dx = node.x - prevNode.x;
+              dy = node.y - prevNode.y;
+            }
+            const len = Math.hypot(dx, dy);
+            const ux = len > 0.001 ? dx / len : 1;
+            const uy = len > 0.001 ? dy / len : 0;
             return {
               ...node,
               type: 'smooth' as const,
-              handleIn: { x: node.x - handleLength, y: node.y },
-              handleOut: { x: node.x + handleLength, y: node.y },
+              handleIn: {
+                x: Math.round((node.x - ux * handleLength) * 100) / 100,
+                y: Math.round((node.y - uy * handleLength) * 100) / 100,
+              },
+              handleOut: {
+                x: Math.round((node.x + ux * handleLength) * 100) / 100,
+                y: Math.round((node.y + uy * handleLength) * 100) / 100,
+              },
             };
           }
         }),
@@ -360,12 +384,25 @@ export function useRadicalOperations({
     );
 
     const positioned = transformContoursForPlacement(cloned, insertPlacement, activePart.category, { baselineY, unitsPerEm });
+    const linkSource: RadicalLinkSource | undefined = linkAsComponent
+      ? {
+          sourceType: 'customPart',
+          sourceId: activePart.id,
+          sourceContours: activePart.contours,
+          name: activePart.name,
+        }
+      : undefined;
 
     if (onBatchInsertToGlyphs) {
-      onBatchInsertToGlyphs(positioned, allTargetChars);
-      notify(`「${activePart.name}」を ${allTargetChars.length} 文字 (${allTargetChars.slice(0, 6).join('')}${allTargetChars.length > 6 ? '…' : ''}) に一括挿入しました`, 'success');
+      onBatchInsertToGlyphs(positioned, allTargetChars, linkSource);
+      notify(
+        linkSource
+          ? `「${activePart.name}」を ${allTargetChars.length} 文字 (${allTargetChars.slice(0, 6).join('')}${allTargetChars.length > 6 ? '…' : ''}) にリンク一括挿入しました`
+          : `「${activePart.name}」を ${allTargetChars.length} 文字 (${allTargetChars.slice(0, 6).join('')}${allTargetChars.length > 6 ? '…' : ''}) に一括挿入しました`,
+        'success'
+      );
     } else {
-      onInsertToCurrentGlyph(positioned);
+      onInsertToCurrentGlyph(positioned, linkSource);
       notify(`一括挿入先が未接続のため、「${activePart.name}」を現在編集中文字「${selectedChar}」に挿入しました`, 'info');
     }
     if (closeAfter) {
@@ -451,16 +488,30 @@ export function useRadicalOperations({
       { baselineY, unitsPerEm }
     );
 
+    const linkSource: RadicalLinkSource | undefined =
+      linkAsComponent && matchesActivePart && activePart
+        ? {
+            sourceType: 'customPart',
+            sourceId: activePart.id,
+            sourceContours: activePart.contours,
+            name: activePart.name,
+          }
+        : undefined;
+
     if (onBatchInsertToGlyphs) {
-      onBatchInsertToGlyphs(positioned, radical.kanjiList);
+      onBatchInsertToGlyphs(positioned, radical.kanjiList, linkSource);
       notify(
-        `部首「${radical.name}」を収録漢字 ${radical.kanjiList.length} 文字（${radical.kanjiList.slice(0, 6).join('')}${
-          radical.kanjiList.length > 6 ? '…' : ''
-        }）に一括配置しました（既存文字は輪郭を追加合成）`,
+        linkSource
+          ? `部首「${radical.name}」を収録漢字 ${radical.kanjiList.length} 文字（${radical.kanjiList.slice(0, 6).join('')}${
+              radical.kanjiList.length > 6 ? '…' : ''
+            }）にリンク一括配置しました`
+          : `部首「${radical.name}」を収録漢字 ${radical.kanjiList.length} 文字（${radical.kanjiList.slice(0, 6).join('')}${
+              radical.kanjiList.length > 6 ? '…' : ''
+            }）に一括配置しました（既存文字は輪郭を追加合成）`,
         'success'
       );
     } else {
-      onInsertToCurrentGlyph(positioned);
+      onInsertToCurrentGlyph(positioned, linkSource);
       notify(`一括挿入先が未接続のため、部首「${radical.name}」を現在編集中文字「${selectedChar}」に配置しました`, 'info');
     }
   };
@@ -871,9 +922,12 @@ export function useRadicalOperations({
 
   const handleExportPartSvg = () => {
     if (!activePart) return;
-    const svgPath = contoursToSvgPath(activePart.contours);
+    const groups = groupContoursForRendering(activePart.contours);
+    const pathsXml = groups
+      .map((g) => `  <path d="${g.d}" fill="#000000" fill-rule="${g.fillRule}" />`)
+      .join('\n');
     const viewBox = getSafeGlyphViewBox(activePart.contours, 1000);
-    const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">\n  <path d="${svgPath}" fill="#000000" fill-rule="evenodd" />\n</svg>`;
+    const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">\n${pathsXml}\n</svg>`;
     downloadBlob(
       new Blob([svgContent], { type: 'image/svg+xml' }),
       `${activePart.name.replace(/[^a-zA-Z0-9_\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff-]/g, '_')}.svg`
@@ -1057,10 +1111,16 @@ export function useRadicalOperations({
 
   const handleNudgePart = (dx: number, dy: number) => {
     if (!activePart || !activePart.contours || activePart.contours.length === 0) return;
-    const nudged = transformContours(activePart.contours, (p) => ({
-      x: p.x + dx,
-      y: p.y + dy,
-    }));
+    const nudged = selectedContourId
+      ? activePart.contours.map((c) =>
+          c.id === selectedContourId
+            ? transformContours([c], (p) => ({ x: p.x + dx, y: p.y + dy }))[0]
+            : c
+        )
+      : transformContours(activePart.contours, (p) => ({
+          x: p.x + dx,
+          y: p.y + dy,
+        }));
     commitPartChange(nudged);
   };
 

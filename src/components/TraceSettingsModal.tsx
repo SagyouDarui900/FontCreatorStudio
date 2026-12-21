@@ -7,7 +7,7 @@ import {
   RotateCw,
   RefreshCw,
   Eye,
-  Sparkles,
+  ClipboardPaste,
 } from 'lucide-react';
 import { TraceSettings } from '../types';
 import { ThemeMode, getThemeClasses } from '../utils/theme';
@@ -398,7 +398,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                     title={isClipboardReadSupported ? undefined : 'お使いのブラウザはクリップボードの読み取りに非対応です'}
                     className={`py-2 px-2.5 rounded-lg border flex items-center justify-center space-x-1.5 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover} disabled:opacity-50 disabled:cursor-not-allowed`}
                   >
-                    <Sparkles className={`w-3.5 h-3.5 ${themeClasses.accentText}`} />
+                    <ClipboardPaste className={`w-3.5 h-3.5 ${themeClasses.accentText}`} />
                     <span className="font-semibold text-[11px]">クリップボード貼付</span>
                   </button>
                   {!isClipboardReadSupported && (

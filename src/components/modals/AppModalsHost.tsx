@@ -107,6 +107,9 @@ const PreferencesModal = lazyWithRetry(() =>
 const MetricsWindowModal = lazyWithRetry(() =>
   import('../MetricsWindowModal').then((module) => ({ default: module.MetricsWindowModal }))
 );
+const HandwritingSheetModal = lazyWithRetry(() =>
+  import('../HandwritingSheetModal').then((module) => ({ default: module.HandwritingSheetModal }))
+);
 
 export interface AppModalsHostProps {
   project: FontProject;
@@ -142,7 +145,7 @@ export interface AppModalsHostProps {
   setOverlaySettings: React.Dispatch<React.SetStateAction<GlyphOverlaySettings>>;
   onApplySvgContours: (contours: PathContour[], append: boolean) => void;
   onInsertRadical: (radicalContours: PathContour[], linkSource?: RadicalLinkSource) => void;
-  onBatchInsertRadical: (radicalContours: PathContour[], targetChars: string[]) => void;
+  onBatchInsertRadical: (radicalContours: PathContour[], targetChars: string[], linkSource?: RadicalLinkSource) => void;
 
   // Pen preset parameters
   brushStyle: BrushStyle;
@@ -878,6 +881,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onShowToast={showToast}
             onRequestNewProject={onRequestNewProject}
             onOpenQualityModal={() => openModal('quality')}
+            onSelectGlyph={onSelectGlyph}
+            onOpenAuditModal={(id) => openModal(id)}
             format={exportFormat}
             onFormatChange={setExportFormat}
             subsetMode={exportSubsetMode}
@@ -1100,6 +1105,19 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onToggleSubToolbar={onToggleSubToolbar}
             onApplyInputDeviceProfile={onApplyInputDeviceProfile}
             onOpenShortcutsModal={() => openModal('shortcuts')}
+          />
+        );
+
+      case 'handwritingSheet':
+        return (
+          <HandwritingSheetModal
+            isOpen
+            onClose={closeThis}
+            project={project}
+            setProject={setProject}
+            commitAtomicBatch={commitAtomicBatch}
+            theme={theme}
+            onShowToast={showToast}
           />
         );
     }

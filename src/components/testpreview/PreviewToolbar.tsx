@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   Type,
-  Sparkles,
+  AlignCenter,
   Info,
   Columns,
   Rows,
@@ -158,7 +158,7 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
               }`}
               title="フォント内の全文字の左右余白を中央に整列してプロジェクトに反映します (※小文字・記号は自動保護)"
             >
-              <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              <AlignCenter className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               <span>全文字中央整列</span>
             </button>
           )}

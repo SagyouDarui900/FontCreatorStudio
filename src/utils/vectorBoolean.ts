@@ -1174,3 +1174,90 @@ export function tryBooleanIntersectContours(
   const result = booleanIntersectContoursOrNull(subjectContours, cutterContours);
   return result === null ? { ok: false, contours: [] } : { ok: true, contours: result };
 }
+
+/**
+ * High-precision vector Boolean Exclude (XOR: keep non-overlapping regions only)
+ * Returns null when the operation fails.
+ */
+function booleanExcludeContoursOrNull(
+  subjectContours: PathContour[],
+  cutterContours: PathContour[]
+): PathContour[] | null {
+  if (!subjectContours || subjectContours.length === 0) return cutterContours || [];
+  if (!cutterContours || cutterContours.length === 0) return subjectContours;
+
+  const scope = getPaperScope();
+
+  try {
+    const subjectItem = booleanUnionContoursOrNull(subjectContours);
+    const cutterItem = booleanUnionContoursOrNull(cutterContours);
+    if (subjectItem === null || cutterItem === null) return null;
+
+    const paperSubject = contoursToCompoundPath(scope, subjectItem);
+    const paperCutter = contoursToCompoundPath(scope, cutterItem);
+
+    const result = paperSubject.exclude(paperCutter);
+    paperSubject.remove();
+    paperCutter.remove();
+
+    const contours = paperItemToContours(result);
+    if (result) result.remove();
+
+    return contours;
+  } catch (err) {
+    console.error('Boolean exclude error:', err);
+    return null;
+  } finally {
+    try {
+      scope.project?.clear();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function booleanExcludeContours(
+  subjectContours: PathContour[],
+  cutterContours: PathContour[]
+): PathContour[] {
+  return booleanExcludeContoursOrNull(subjectContours, cutterContours) ?? subjectContours;
+}
+
+export function tryBooleanExcludeContours(
+  subjectContours: PathContour[],
+  cutterContours: PathContour[]
+): BooleanOperationResult {
+  const result = booleanExcludeContoursOrNull(subjectContours, cutterContours);
+  return result === null ? { ok: false, contours: subjectContours } : { ok: true, contours: result };
+}
+
+export type ContourBooleanOp = 'union' | 'subtract' | 'intersect' | 'exclude';
+
+/**
+ * Unified entry point for applying a boolean operation across a selection of contours.
+ */
+export function applyContourBooleanOp(
+  op: ContourBooleanOp,
+  selectedContours: PathContour[]
+): BooleanOperationResult {
+  if (!selectedContours || selectedContours.length === 0) {
+    return { ok: false, contours: [] };
+  }
+  if (op === 'union') {
+    return tryBooleanUnionContours(selectedContours);
+  }
+  if (selectedContours.length < 2) {
+    return { ok: false, contours: selectedContours };
+  }
+  const base = [selectedContours[0]];
+  const cutters = selectedContours.slice(1);
+  switch (op) {
+    case 'subtract':
+      return tryBooleanSubtractContours(base, cutters);
+    case 'intersect':
+      return tryBooleanIntersectContours(base, cutters);
+    case 'exclude':
+      return tryBooleanExcludeContours(base, cutters);
+  }
+}
+

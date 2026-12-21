@@ -30,6 +30,7 @@ import {
   writeProjectToLocalFile,
 } from '../../utils/localFileSync';
 import { MAX_PROJECT_JSON_FILE_BYTES, parseJsonSafe } from '../../utils/jsonSafety';
+import { importProjectFromUfoZip } from '../../utils/font/ufoIO';
 
 interface UseProjectFileIOProps {
   project: FontProject;
@@ -352,6 +353,23 @@ export function useProjectFileIO({
     if (!file) return;
     if (file.size > MAX_PROJECT_JSON_FILE_BYTES) {
       notify('セーブデータファイルが大きすぎます（最大 100MB まで）', 'error');
+      return;
+    }
+    if (file.name.toLowerCase().endsWith('.zip')) {
+      void (async () => {
+        try {
+          const imported = await importProjectFromUfoZip(file);
+          if (imported.glyphCount === 0) {
+            notify('UFOアーカイブ内に読み込めるグリフ (.glif) が見つかりませんでした', 'warning');
+            return;
+          }
+          queueParsedProjectJson(JSON.stringify(imported.project), file.name, null);
+          notify(`UFO v3 (${imported.glyphCount}字) を読み込みました。確認して反映してください`, 'info');
+        } catch (err) {
+          console.error('Failed to import UFO zip:', err);
+          notify('UFO (.ufo.zip) の読み込みに失敗しました', 'error');
+        }
+      })();
       return;
     }
     const reader = new FileReader();

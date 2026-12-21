@@ -4,6 +4,7 @@ import { JIS_LEVEL_2_KANJI } from './jisLevel2';
 import { JIS_LEVEL_3_KANJI } from './jisLevel3';
 import { JIS_LEVEL_4_KANJI } from './jisLevel4';
 import { JOUYOU_KANJI_2136 } from './jisKanjiSets';
+import { SYMBOLS_2_LIST, SYMBOLS_3_LIST, SYMBOLS_4_LIST } from './symbolSets';
 
 // 小学校各学年の配当漢字 (計1026字)
 export const ELEMENTARY_GRADE_KANJI = {
@@ -244,9 +245,27 @@ export const UNICODE_CATEGORIES: CharCategory[] = [
   },
   {
     id: 'symbols',
-    name: '和文約物・記号 (全角空白等)',
+    name: '記号1：和文約物・記号 (全角空白等)',
     nameEn: 'Japanese Symbols & Fullwidth Space',
     chars: JAPANESE_SYMBOLS,
+  },
+  {
+    id: 'symbols_2',
+    name: '記号2：拡張約物・数学・矢印・単位・図形',
+    nameEn: 'Extended Symbols, Math, Arrows, Units & Shapes',
+    charList: SYMBOLS_2_LIST,
+  },
+  {
+    id: 'symbols_3',
+    name: '記号3：囲み文字・ローマ数字・ギリシャ・キリル',
+    nameEn: 'Enclosed Alphanumerics, Roman, Greek & Cyrillic',
+    charList: SYMBOLS_3_LIST,
+  },
+  {
+    id: 'symbols_4',
+    name: '記号4：罫線・ブロック・分数・上付き下付き',
+    nameEn: 'Box Drawing, Blocks, Fractions & Sub/Superscripts',
+    charList: SYMBOLS_4_LIST,
   },
   {
     id: 'vertical_forms',

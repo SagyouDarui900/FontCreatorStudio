@@ -105,6 +105,7 @@ export interface CanvasSubToolbarProps {
   handleExpandStrokeSelected: () => void;
   handleSubtractSelectedContours: () => void;
   handleIntersectSelectedContours: () => void;
+  handleExcludeSelectedContours?: () => void;
   handleSlantSelected: (deg: number) => void;
   handleReverseWindingSelected: () => void;
   handleConvertToSmoothSelected: () => void;

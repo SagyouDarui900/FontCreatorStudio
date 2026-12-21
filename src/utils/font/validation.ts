@@ -3,6 +3,7 @@ import {
   GlyphAnchor,
   GlyphAnchorRole,
   GlyphComponentRef,
+  GlyphData,
   IvsGlyphVariant,
   KerningClassPair,
   KerningGroup,
@@ -14,6 +15,7 @@ import { normalizePixelDataValues, isPixelDataLengthValid } from '../pixelFontUt
 import { getContoursBoundingBox, hasContourIntersections } from '../path';
 import { clampUnitsPerEm } from './metrics';
 import { copySafeOwnProperties, isDangerousObjectKey } from '../jsonSafety';
+import { sanitizeGlyphColorLabel, sanitizeGlyphStatus } from '../glyphStatus';
 
 /** 検証や復元で除外・置き換えた件数。 */
 export interface RemovedValidationCounts {
@@ -1092,6 +1094,9 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
     const validVertAdvanceHeight = sanitizeOptionalPositiveInt(g.vertAdvanceHeight);
     const validVertTopSideBearing = sanitizeOptionalInt(g.vertTopSideBearing);
     const validVertOriginY = sanitizeOptionalInt(g.vertOriginY);
+    const validStatus = sanitizeGlyphStatus(g.status);
+    const validColorLabel = sanitizeGlyphColorLabel(g.colorLabel);
+    const validNotes = typeof g.notes === 'string' && g.notes.length > 0 ? g.notes.slice(0, 2000) : undefined;
 
     validatedGlyphs[unicodeNum] = {
       ...copySafeOwnProperties(g),
@@ -1107,6 +1112,9 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
       ...(validVertAdvanceHeight !== undefined ? { vertAdvanceHeight: validVertAdvanceHeight } : {}),
       ...(validVertTopSideBearing !== undefined ? { vertTopSideBearing: validVertTopSideBearing } : {}),
       ...(validVertOriginY !== undefined ? { vertOriginY: validVertOriginY } : {}),
+      ...(validStatus ? { status: validStatus } : {}),
+      ...(validColorLabel ? { colorLabel: validColorLabel } : {}),
+      ...(validNotes !== undefined ? { notes: validNotes } : {}),
     };
     if (!validComponentRefs && 'componentRefs' in validatedGlyphs[unicodeNum]) {
       delete validatedGlyphs[unicodeNum].componentRefs;
@@ -1122,6 +1130,15 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
     }
     if (validVertOriginY === undefined && 'vertOriginY' in validatedGlyphs[unicodeNum]) {
       delete validatedGlyphs[unicodeNum].vertOriginY;
+    }
+    if (!validStatus && 'status' in validatedGlyphs[unicodeNum]) {
+      delete validatedGlyphs[unicodeNum].status;
+    }
+    if (!validColorLabel && 'colorLabel' in validatedGlyphs[unicodeNum]) {
+      delete validatedGlyphs[unicodeNum].colorLabel;
+    }
+    if (validNotes === undefined && 'notes' in validatedGlyphs[unicodeNum]) {
+      delete validatedGlyphs[unicodeNum].notes;
     }
   }
 
@@ -1248,6 +1265,59 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
 
   const sanitizedTraceSettings = sanitizeStoredTraceSettings(proj.traceSettings);
 
+  let sanitizedMasters: FontProject['masters'] | undefined;
+  if (Array.isArray(proj.masters) && proj.masters.length > 0) {
+    const validMasters: NonNullable<FontProject['masters']> = [];
+    for (let mi = 0; mi < proj.masters.length; mi++) {
+      const m = proj.masters[mi];
+      if (!m || typeof m !== 'object' || Array.isArray(m)) continue;
+      const raw = m as Record<string, unknown>;
+      const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : `master_${mi}`;
+      const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : `マスター ${mi + 1}`;
+      const rawAxes = raw.axes && typeof raw.axes === 'object' && !Array.isArray(raw.axes)
+        ? (raw.axes as Record<string, unknown>)
+        : {};
+      const axes: Record<string, number> = {};
+      for (const [ak, av] of Object.entries(rawAxes)) {
+        if (typeof av === 'number' && Number.isFinite(av)) axes[ak] = av;
+      }
+      const rawMGlyphs = raw.glyphs && typeof raw.glyphs === 'object' && !Array.isArray(raw.glyphs)
+        ? (raw.glyphs as Record<string, unknown>)
+        : {};
+      const mGlyphs: Record<number, GlyphData> = {};
+      const dummyRemoved = createEmptyRemovedCounts();
+      for (const [gk, gv] of Object.entries(rawMGlyphs)) {
+        const u = Number(gk);
+        if (!Number.isFinite(u) || u < 0 || !gv || typeof gv !== 'object' || Array.isArray(gv)) continue;
+        const gObj = gv as Record<string, unknown>;
+        const contours = validateContourList(gObj.contours, dummyRemoved);
+        mGlyphs[u] = {
+          unicode: u,
+          char: typeof gObj.char === 'string' ? gObj.char : '',
+          name: typeof gObj.name === 'string' && gObj.name ? gObj.name : `uni${u.toString(16).toUpperCase().padStart(4, '0')}`,
+          advanceWidth: typeof gObj.advanceWidth === 'number' && Number.isFinite(gObj.advanceWidth) ? gObj.advanceWidth : sanitizedUpm,
+          lsb: typeof gObj.lsb === 'number' && Number.isFinite(gObj.lsb) ? gObj.lsb : Math.round(sanitizedUpm * 0.05),
+          modified: Boolean(gObj.modified),
+          contours,
+        };
+      }
+      const axisTag =
+        raw.axisTag === 'wght' || raw.axisTag === 'wdth' || raw.axisTag === 'slnt' || raw.axisTag === 'opsz'
+          ? raw.axisTag
+          : undefined;
+      const axisValue = typeof raw.axisValue === 'number' && Number.isFinite(raw.axisValue) ? raw.axisValue : undefined;
+      validMasters.push({
+        id,
+        name,
+        ...(axisTag ? { axisTag } : {}),
+        ...(axisValue !== undefined ? { axisValue } : {}),
+        glyphs: mGlyphs,
+        updatedAt: typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : Date.now(),
+      });
+    }
+    if (validMasters.length > 0) sanitizedMasters = validMasters;
+  }
+
   const project = {
     ...copySafeOwnProperties(proj),
     metadata: sanitizedMetadata,
@@ -1257,6 +1327,7 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
     ...(sanitizedKerning !== undefined ? { kerning: sanitizedKerning } : {}),
     ...(sanitizedKerningGroups !== undefined ? { kerningGroups: sanitizedKerningGroups } : {}),
     ...(sanitizedKerningClassPairs !== undefined ? { kerningClassPairs: sanitizedKerningClassPairs } : {}),
+    ...(sanitizedMasters !== undefined ? { masters: sanitizedMasters } : {}),
     // Trace settings: keep the image-free settings, drop any stored image
     // data URLs and sanitize the values.
     ...(sanitizedTraceSettings !== undefined ? { traceSettings: sanitizedTraceSettings } : {}),

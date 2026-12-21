@@ -1479,6 +1479,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
           onChangeAxes={setVarFontAxes}
           masterProjects={varMasterProjects}
           onChangeMasterProjects={setVarMasterProjects}
+          setProject={setProject}
           onShowToast={onShowToast}
         />
       )}

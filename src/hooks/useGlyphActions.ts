@@ -944,7 +944,7 @@ export function useGlyphActions({
 
   // Batch Insert Radical Contours to multiple kanji glyphs
   const handleBatchInsertRadical = useCallback(
-    (radicalContours: PathContour[], targetChars: string[]) => {
+    (radicalContours: PathContour[], targetChars: string[], linkSource?: RadicalLinkSource) => {
       if (!radicalContours || radicalContours.length === 0) {
         onShowToast('挿入する輪郭データがありません', 'warning');
         return;
@@ -988,10 +988,24 @@ export function useGlyphActions({
           };
 
           const clonedRadical = regenerateContourIds(radicalContours);
+          const isSelfGlyphLink =
+            linkSource?.sourceType === 'glyph' && String(unicode) === linkSource.sourceId;
+
+          let nextComponentRefs = existingGlyph.componentRefs;
+          if (linkSource && !isSelfGlyphLink && linkSource.sourceContours.length > 0) {
+            const ref = buildGlyphComponentRef(
+              linkSource.sourceType,
+              linkSource.sourceId,
+              linkSource.sourceContours,
+              clonedRadical
+            );
+            nextComponentRefs = [...(existingGlyph.componentRefs || []), ref];
+          }
 
           updatedGlyphs[unicode] = {
             ...existingGlyph,
             contours: [...(existingGlyph.contours || []), ...clonedRadical],
+            ...(nextComponentRefs !== undefined ? { componentRefs: nextComponentRefs } : {}),
             pixelData: undefined,
             vectorContoursBackup: undefined,
             modified: true,
@@ -1006,7 +1020,12 @@ export function useGlyphActions({
           'info'
         );
       } else {
-        onShowToast(`${unlockedChars.length}文字の字形に部首パーツを一括挿入しました`, 'success');
+        onShowToast(
+          linkSource
+            ? `${unlockedChars.length}文字に部首パーツをリンク一括配置しました`
+            : `${unlockedChars.length}文字の字形に部首パーツを一括挿入しました`,
+          'success'
+        );
       }
     },
     [latestProjectRef, commitHistory, commitBatchHistory, setProject, onShowToast]

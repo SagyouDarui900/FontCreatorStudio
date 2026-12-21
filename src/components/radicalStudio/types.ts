@@ -127,7 +127,7 @@ export interface RadicalStudioModalProps {
   selectedChar: string;
   selectedUnicode: number;
   onInsertToCurrentGlyph: (contours: PathContour[], linkSource?: RadicalLinkSource) => void;
-  onBatchInsertToGlyphs?: (contours: PathContour[], targetChars: string[]) => void;
+  onBatchInsertToGlyphs?: (contours: PathContour[], targetChars: string[], linkSource?: RadicalLinkSource) => void;
   theme: ThemeMode;
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error', action?: ToastAction) => void;
   // Shared brush settings from the main canvas (M1). When omitted, the
@@ -147,6 +147,7 @@ export const CATEGORY_TABS: { id: PartCategory; label: string; icon?: string }[]
   { id: 'kanmuri', label: '冠 (かんむり)' },
   { id: 'ashi', label: '脚 (あし)' },
   { id: 'tare', label: '垂 (たれ)' },
+  { id: 'nyo', label: '繞 (にょう)' },
   { id: 'kamae', label: '構 (かまえ)' },
   { id: 'stroke', label: '筆画・点・払い' },
   { id: 'geometric', label: '幾何学パーツ' },
@@ -160,6 +161,7 @@ export const KANJI_PRESETS_BY_CATEGORY: Record<string, string[]> = {
   kanmuri: ['苗', '花', '草', '茶', '華', '薬', '空', '穴', '究', '突', '窃', '窮', '家', '安', '守', '宅', '密', '富', '寛'],
   ashi: ['照', '魚', '黒', '点', '烈', '煮', '熊', '焦', '無', '燕', '兄', '先', '光', '充', '兆', '児', '見', '規'],
   tare: ['庁', '広', '庄', '府', '庫', '庭', '康', '摩', '病', '痛', '疲', '疾', '症', '療'],
+  nyo: ['近', '通', '進', '道', '週', '運', '選', '遠', '迎', '返', '追', '送', '建', '延', '起', '超', '越'],
   kamae: ['国', '園', '囲', '図', '固', '圏', '岡', '風', '鳳', '問', '間', '閣', '関', '門'],
   stroke: ['一', '二', '三', '十', '大', '小', '中', '人', '日', '月', '年', '本'],
   other: ['愛', '和', '光', '福', '幸', '夢', '心', '創', '美', '知', '新', '生'],

@@ -1574,6 +1574,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     handleMergeSelectedContours,
     handleSubtractSelectedContours,
     handleIntersectSelectedContours,
+    handleExcludeSelectedContours,
     handleReverseWindingSelected,
     handleSmoothStrokeSelected,
     handleStraightenWobblySelected,
@@ -1921,6 +1922,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
         handleExpandStrokeSelected={handleExpandStrokeSelected}
         handleSubtractSelectedContours={handleSubtractSelectedContours}
         handleIntersectSelectedContours={handleIntersectSelectedContours}
+        handleExcludeSelectedContours={handleExcludeSelectedContours}
         handleSlantSelected={handleSlantSelected}
         handleReverseWindingSelected={handleReverseWindingSelected}
         handleConvertToSmoothSelected={handleConvertToSmoothSelected}

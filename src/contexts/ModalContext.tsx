@@ -26,7 +26,8 @@ export type ModalId =
   | 'ivsManager'
   | 'radicalStudio'
   | 'preferences'
-  | 'metricsWindow';
+  | 'metricsWindow'
+  | 'handwritingSheet';
 
 export interface ModalContextType {
   // Modal stack & active (top) modal ID state & direct controllers

@@ -540,8 +540,8 @@ export function matchesShortcutCombo(
 const BUILTIN_SHORTCUT_ALIASES: Readonly<Record<string, readonly string[]>> = {
   '=': ['+'],
   '-': ['_'],
-  'shift+[': ['{', '「'],
-  'shift+]': ['}', '」'],
+  'shift+[': ['{', 'shift+「'],
+  'shift+]': ['}', 'shift+」'],
   '[': ['「'],
   ']': ['」'],
   delete: ['backspace'],

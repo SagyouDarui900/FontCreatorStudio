@@ -558,7 +558,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  </div>
 
  <div className="flex items-center space-x-2 text-[11px] text-stone-400">
- <span>キー: [V]選択 [P]ペン [B]ブラシ [E]消しゴム [Space]移動 [Ctrl+Z]元に戻す</span>
+ <span>キー: [V]選択 [P]ペン [B]ブラシ [E]消しゴム [H / Space]移動 [Del]削除 [Ctrl+A]全選択 [Ctrl+S]保存 [Ctrl+Z / Y]履歴</span>
  </div>
  </div>
  )}

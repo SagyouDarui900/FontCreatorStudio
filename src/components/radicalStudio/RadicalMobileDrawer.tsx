@@ -73,6 +73,8 @@ export interface RadicalMobileDrawerProps {
   onClickImportSvg?: () => void;
   kanjiDbCategory?: string;
   setKanjiDbCategory?: (cat: string) => void;
+  kanjiDbSearch?: string;
+  setKanjiDbSearch?: (search: string) => void;
   setActiveCategory?: (cat: PartCategory) => void;
   onBatchInsertRadicalEntry?: (radical: RadicalEntry) => void | Promise<void>;
   insertPlacement?: RadicalPlacement;
@@ -121,6 +123,8 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
   onClickImportSvg,
   kanjiDbCategory = 'all',
   setKanjiDbCategory,
+  kanjiDbSearch,
+  setKanjiDbSearch,
   setActiveCategory,
   onBatchInsertRadicalEntry,
   insertPlacement = 'original',
@@ -132,13 +136,15 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
   const didSwipeRef = useRef(false);
   const [mobileDbLimit, setMobileDbLimit] = useState<number>(40);
 
+  const effectiveDbQuery = setKanjiDbSearch ? (kanjiDbSearch ?? '') : searchQuery;
+
   useEffect(() => {
     setMobileDbLimit(40);
-  }, [searchQuery, kanjiDbCategory]);
+  }, [effectiveDbQuery, kanjiDbCategory]);
 
   const filteredDbEntries = useMemo(() => {
-    return searchRadicalDatabase(searchQuery, kanjiDbCategory || 'all');
-  }, [searchQuery, kanjiDbCategory]);
+    return searchRadicalDatabase(effectiveDbQuery, kanjiDbCategory || 'all');
+  }, [effectiveDbQuery, kanjiDbCategory]);
 
   const filteredCustomParts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -378,19 +384,31 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  <Search className="w-4 h-4 absolute left-3 top-2.5 text-stone-400" />
  <input
  type="text"
- value={searchQuery}
- onChange={(e) => setSearchQuery(e.target.value)}
- placeholder="部首名・読み・漢字で検索..."
+ value={leftSidebarTab === 'kanji_db' && setKanjiDbSearch ? (kanjiDbSearch ?? '') : searchQuery}
+ onChange={(e) => {
+   if (leftSidebarTab === 'kanji_db' && setKanjiDbSearch) {
+     setKanjiDbSearch(e.target.value);
+   } else {
+     setSearchQuery(e.target.value);
+   }
+ }}
+ placeholder={leftSidebarTab === 'kanji_db' ? '部首名・読み・漢字で検索...' : '部首名・パーツ名で検索...'}
  className={`w-full pl-9 pr-8 py-2 rounded-xl text-xs font-bold border outline-hidden ${
  isLight
  ? 'bg-stone-50 border-stone-300 text-stone-800'
  : 'bg-[#18241c] border-stone-700 text-emerald-100'
  }`}
  />
- {searchQuery && (
+ {(leftSidebarTab === 'kanji_db' && setKanjiDbSearch ? (kanjiDbSearch ?? '') : searchQuery) && (
  <button
  type="button"
- onClick={() => setSearchQuery('')}
+ onClick={() => {
+   if (leftSidebarTab === 'kanji_db' && setKanjiDbSearch) {
+     setKanjiDbSearch('');
+   } else {
+     setSearchQuery('');
+   }
+ }}
  className="absolute right-2.5 top-2.5 text-stone-400 hover:text-stone-600"
  >
  <X className="w-4 h-4" />
@@ -455,9 +473,11 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  : isLight ? 'bg-stone-50/80 border-stone-200' : 'bg-[#18261e] border-stone-800'
  }`}
  >
- <div
+ <button
+ type="button"
+ aria-expanded={isExpanded}
  onClick={() => setSelectedRadicalDbId(isExpanded ? '' : radical.id)}
- className="p-2.5 flex items-center justify-between cursor-pointer"
+ className="w-full p-2.5 flex items-center justify-between text-left cursor-pointer"
  >
  <div className="flex items-center space-x-2">
  <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-700 text-white font-bold text-sm shrink-0 font-serif">
@@ -473,7 +493,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  </div>
  </div>
  <ChevronDown className={`w-4 h-4 text-stone-400 transition-transform ${isExpanded ? 'rotate-180 text-emerald-600' : ''}`} />
- </div>
+ </button>
 
  {isExpanded && (
  <div className="p-2.5 pt-0 border-t border-inherit space-y-2">
@@ -874,7 +894,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  className="w-full py-3 rounded-xl font-bold text-sm bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white flex items-center justify-center space-x-2 min-h-[48px]"
  >
  <Check className="w-4 h-4" />
- <span>「{selectedChar}」にパーツを保存・反映</span>
+ <span>「{selectedChar}」に挿入して閉じる</span>
  </button>
  </div>
  )}

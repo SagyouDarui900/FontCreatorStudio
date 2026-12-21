@@ -119,7 +119,7 @@ afterEach(() => {
 });
 
 describe('characterListData', () => {
-  it('has the eight expected groups', () => {
+  it('has the expected groups including expanded symbol sets (記号1〜記号4)', () => {
     expect(CHARACTER_LIST_GROUPS.map((g) => g.id)).toEqual([
       'hiragana',
       'katakana',
@@ -127,24 +127,54 @@ describe('characterListData', () => {
       'fullwidth_alnum',
       'ascii_symbols',
       'symbols',
+      'symbols_2',
+      'symbols_3',
+      'symbols_4',
       'joyo',
       'radical',
     ]);
   });
 
-  it('returns the documented character counts', () => {
+  it('returns the documented character counts and deduplicated symbol sets', () => {
     expect(getCharacterListChars('hiragana')).toHaveLength(86);
     expect(getCharacterListChars('katakana')).toHaveLength(90);
     expect(getCharacterListChars('alphabet')).toHaveLength(62);
     expect(getCharacterListChars('fullwidth_alnum')).toHaveLength(62);
     expect(getCharacterListChars('ascii_symbols')).toHaveLength(33);
     expect(getCharacterListChars('symbols')).toHaveLength(85);
+    expect(getCharacterListChars('symbols_2')).toHaveLength(374);
+    expect(getCharacterListChars('symbols_3')).toHaveLength(459);
+    expect(getCharacterListChars('symbols_4')).toHaveLength(140);
     expect(getCharacterListChars('joyo')).toHaveLength(2136);
     expect(getCharacterListChars('hiragana')[0].char).toBe('ぁ');
     expect(getCharacterListChars('alphabet')[0].char).toBe('0');
     expect(getCharacterListChars('fullwidth_alnum')[0].char).toBe('０');
     expect(getCharacterListChars('symbols')[1].char).toBe('、');
     expect(getCharacterListChars('joyo')[0].char).toBe('亜');
+
+    // No duplicate code points across all symbol groups
+    const allSymbolCodes = [
+      ...getCharacterListChars('ascii_symbols'),
+      ...getCharacterListChars('symbols'),
+      ...getCharacterListChars('symbols_2'),
+      ...getCharacterListChars('symbols_3'),
+      ...getCharacterListChars('symbols_4'),
+    ].map((c) => c.code);
+    expect(new Set(allSymbolCodes).size).toBe(allSymbolCodes.length);
+
+    // Japanese name search works for expanded symbol sets
+    expect(
+      filterCharacterListChars(getCharacterListChars('symbols_2'), '著作権').map((c) => c.char)
+    ).toContain('©');
+    expect(
+      filterCharacterListChars(getCharacterListChars('symbols_3'), 'ローマ数字').length
+    ).toBe(32);
+    expect(
+      filterCharacterListChars(getCharacterListChars('symbols_3'), '秘').map((c) => c.char)
+    ).toContain('㊙');
+    expect(
+      filterCharacterListChars(getCharacterListChars('symbols_4'), '罫線').length
+    ).toBeGreaterThan(40);
   });
 
   it('radical sections cover every JIS level 1 / 2 kanji exactly once', () => {

@@ -42,9 +42,10 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229) return;
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         handleToggleGuideAssist(false);
       }
     };
@@ -171,8 +172,8 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
           </div>
           <div className="flex items-center justify-between">
             <span className="flex items-center space-x-2">
-              <span className="w-3.5 h-3.5 flex items-center justify-center shrink-0 text-red-500 font-bold text-[11px] leading-none">
-                ▶─
+              <span className="w-3.5 h-3.5 flex items-center justify-center shrink-0" aria-hidden="true">
+                <span className="w-3.5 h-0.5 bg-red-500 rounded-full" />
               </span>
               <span className="font-medium">Baseline (欧文底線・実線)</span>
             </span>

@@ -6,7 +6,7 @@ import {
   AlignStartVertical,
   AlignCenterVertical,
   AlignEndVertical,
-  Sparkles,
+  Spline,
   Move,
   Sliders,
   Split,
@@ -775,7 +775,7 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
           title={lockedTitle('選択パスを均一線幅でアウトライン化')}
           className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed shadow-xs transition-colors"
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          <Spline className="w-3.5 h-3.5" />
           <span>選択パスを均一線幅でアウトライン化</span>
         </button>
       </div>

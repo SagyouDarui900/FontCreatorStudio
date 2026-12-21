@@ -273,15 +273,18 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
         if (e.repeat) return;
         e.preventDefault();
         e.stopPropagation();
-        // Commit an in-progress stroke first so it is not lost.
         if (isDrawing) {
           commitCurrentStroke();
+        }
+        if (isFullscreen) {
+          setIsFullscreen(false);
+          return;
         }
         onClose();
         return;
       }
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         e.stopPropagation();
         if (e.shiftKey) {
@@ -292,7 +295,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
         return;
       }
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         e.stopPropagation();
         handleRedo();
@@ -301,7 +304,12 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
 
       if (!e.ctrlKey && !e.metaKey && !e.altKey) {
         const key = e.key.toLowerCase();
-        if (key === 'b' || key === 'p') {
+        if (key === 'f' && !e.repeat) {
+          e.preventDefault();
+          e.stopPropagation();
+          setIsFullscreen((prev) => !prev);
+          return;
+        } else if (key === 'b' || key === 'p') {
           e.preventDefault();
           e.stopPropagation();
           setTool('pencil');
@@ -309,7 +317,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
           e.preventDefault();
           e.stopPropagation();
           setTool('eraser');
-        } else if (key === 'g' || key === 'f') {
+        } else if (key === 'g') {
           e.preventDefault();
           e.stopPropagation();
           setTool('bucket');
@@ -337,24 +345,13 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
         else if (e.key === 'ArrowRight') handleShift(1, 0);
         return;
       }
-
-      if (
-        e.code === 'Space' ||
-        e.key === ' ' ||
-        e.key === 'Delete' ||
-        e.key === 'Backspace' ||
-        ((e.ctrlKey || e.metaKey) && ['a', 'c', 'v', 'x', 'd'].includes(e.key.toLowerCase())) ||
-        (!e.ctrlKey && !e.metaKey && !e.altKey && ['g', 's', 'f', 'z', 't', 'q'].includes(e.key.toLowerCase()))
-      ) {
-        e.stopPropagation();
-      }
     };
 
     window.addEventListener('keydown', handleStudioKeyDown, true);
     return () => {
       window.removeEventListener('keydown', handleStudioKeyDown, true);
     };
-  }, [isOpen, isTopModal, pendingGridSizeChange, handleUndo, handleRedo, onClose, handleShift, setTool, isDrawing, commitCurrentStroke]);
+  }, [isOpen, isTopModal, pendingGridSizeChange, isFullscreen, handleUndo, handleRedo, onClose, handleShift, setTool, isDrawing, commitCurrentStroke]);
 
   // Project Glyphs & Categories
   const projectGlyphUnicodes = useMemo(() => {

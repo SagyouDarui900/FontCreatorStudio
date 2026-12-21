@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { KANA_PAIRS } from '../../../data/unicodeTables';
 import { DAKUTEN_MAPPINGS } from '../../../utils/dakutenHelper';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
+import { formatShortcutComboText, resolveShortcutCombo } from '../../../utils/userPreferences';
 
 interface ViewControlsSubToolbarProps {
   onSelectPrevGlyph?: () => void;
@@ -61,6 +63,7 @@ export const ViewControlsSubToolbar: React.FC<ViewControlsSubToolbarProps> = ({
   onToggleAnchors,
   onQuickAddAnchor,
 }) => {
+  const { preferences } = useUserPreferences();
   const dInfo = DAKUTEN_MAPPINGS[activeChar];
   const smallPair = KANA_PAIRS[activeChar];
 
@@ -206,11 +209,16 @@ export const ViewControlsSubToolbar: React.FC<ViewControlsSubToolbarProps> = ({
                 : 'bg-sky-950 border-sky-600 text-sky-200'
               : 'border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
           }`}
-          title={
-            isOutlineMode
-              ? '輪郭モードON（クリックで塗りつぶし表示に戻す）[Shift+O / Alt+O]'
-              : '輪郭モード（ワイヤーフレーム：パスの重なりや曲線の形を確認）[Shift+O / Alt+O]'
-          }
+          title={(() => {
+            const combo = resolveShortcutCombo(preferences, 'toggle_outline');
+            const shortcutHint =
+              combo === 'shift+o'
+                ? 'Shift+O / Alt+O / Alt+W'
+                : formatShortcutComboText(combo);
+            return isOutlineMode
+              ? `輪郭モードON（クリックで塗りつぶし表示に戻す）[${shortcutHint}]`
+              : `輪郭モード（ワイヤーフレーム：パスの重なりや曲線の形を確認）[${shortcutHint}]`;
+          })()}
         >
           {isOutlineMode ? (
             <Square className="w-3.5 h-3.5 shrink-0 stroke-[2.5] text-sky-500 fill-none" />

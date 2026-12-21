@@ -67,7 +67,10 @@ export const ToolbarPositionMenu: React.FC<ToolbarPositionMenuProps> = ({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
         onClose();
       }
     };

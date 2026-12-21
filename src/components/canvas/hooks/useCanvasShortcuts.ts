@@ -175,6 +175,10 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           e.preventDefault();
           e.stopPropagation();
           e.stopImmediatePropagation();
+          if (isGlyphLocked) {
+            showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
+            return;
+          }
           if (e.shiftKey && activePenContour.nodes.length >= 3) {
             handleFinishPenContour(true);
           } else {
@@ -185,7 +189,10 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
       }
 
       // Illustrator-style Arrow Key Nudging for selected nodes and contours
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      if (
+        !(toolMode === 'pen' && activePenContour) &&
+        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)
+      ) {
         if (selectedNodeId || (selectedNodeIds && selectedNodeIds.length > 0) || selectedContourIds.length > 0) {
           e.preventDefault();
           // Stop the separate window keydown listener in useAppShortcuts so that
@@ -343,11 +350,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
 
       // Tool Operation Shortcuts
       if (matches('cancel_action')) {
-        if (toolMode === 'pen' && activePenContour) {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          handleResetPenContour();
-        } else if (isShapeDragging && handleCancelShapeCreation) {
+        if (isShapeDragging && handleCancelShapeCreation) {
           e.preventDefault();
           e.stopImmediatePropagation();
           handleCancelShapeCreation();
@@ -376,10 +379,6 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           e.preventDefault();
           e.stopImmediatePropagation();
           showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
-        } else if (toolMode === 'pen' && activePenContour) {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          handleUndoPenNode();
         } else if (selectedNodeId || (selectedNodeIds && selectedNodeIds.length > 0)) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -404,6 +403,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           );
         }
       } else if (!e.repeat && matches('toggle_nodes')) {
+        e.preventDefault();
         e.stopImmediatePropagation();
         setShowNodes((prev) => !prev);
       } else if (!e.repeat && matches('toggle_outline')) {
@@ -459,16 +459,6 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           handleDrawRulerAsStroke();
           return;
         }
-        if (toolMode === 'pen' && activePenContour) {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          if (isGlyphLocked) {
-            showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
-            return;
-          }
-          handleFinishPenContour(false);
-          return;
-        }
         const isInteractiveButtonFocused = Boolean(
           activeEl instanceof HTMLElement &&
             activeEl.closest('button, a[href], [role="button"], [role="menuitem"], [role="tab"]')
@@ -487,14 +477,17 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      const panCombo = getShortcutComboMap(prefsRef.current).get('pan_hold');
-      const parts = panCombo ? panCombo.split('+') : [];
+      const panCombo = getShortcutComboMap(prefsRef.current).get('pan_hold') || 'space';
+      const parts = panCombo.split('+');
       const panKey = parts[parts.length - 1];
-      if (
-        e.code === 'Space' ||
-        e.key === ' ' ||
-        (panKey && e.key.toLowerCase() === panKey)
-      ) {
+      const releasedKey = e.key === ' ' ? 'space' : e.key.toLowerCase();
+      const isDefaultSpace = panCombo === 'space' && (e.code === 'Space' || e.key === ' ');
+      const isPanKeyReleased = panKey && releasedKey === panKey;
+      const isPanModifierReleased =
+        (panKey === 'alt' && e.key === 'Alt') ||
+        (panKey === 'shift' && e.key === 'Shift') ||
+        (panKey === 'ctrl' && (e.key === 'Control' || e.key === 'Meta'));
+      if (isDefaultSpace || isPanKeyReleased || isPanModifierReleased) {
         propsRef.current.setIsSpacePressed(false);
       }
     };

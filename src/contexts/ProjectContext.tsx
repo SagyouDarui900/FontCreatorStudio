@@ -3,8 +3,10 @@ import {
   DraftLayer,
   FontProject,
   GlyphAnchor,
+  GlyphColorLabel,
   GlyphComponentRef,
   GlyphData,
+  GlyphStatus,
   IvsGlyphVariant,
   PathContour,
   RadicalLinkSource,
@@ -93,6 +95,10 @@ export interface ProjectContextType {
   ) => void;
   handleUpdateDraftLayers: (
     draftLayers: DraftLayer[],
+    options?: { skipHistory?: boolean }
+  ) => void;
+  handleUpdateGlyphMeta: (
+    patch: { status?: GlyphStatus; colorLabel?: GlyphColorLabel | null; notes?: string },
     options?: { skipHistory?: boolean }
   ) => void;
   handleToggleLockGlyph: () => void;
@@ -820,6 +826,41 @@ export function ProjectProvider({
     [patchCurrentGlyphWithFields]
   );
 
+  const handleUpdateGlyphMeta = useCallback(
+    (
+      patch: { status?: GlyphStatus; colorLabel?: GlyphColorLabel | null; notes?: string },
+      options?: { skipHistory?: boolean }
+    ) => {
+      patchCurrentGlyphWithFields((prevGlyph) => {
+        const next: GlyphData = { ...prevGlyph, modified: true };
+        if ('status' in patch) {
+          if (patch.status) {
+            next.status = patch.status;
+          } else {
+            delete next.status;
+          }
+        }
+        if ('colorLabel' in patch) {
+          if (patch.colorLabel) {
+            next.colorLabel = patch.colorLabel;
+          } else {
+            delete next.colorLabel;
+          }
+        }
+        if ('notes' in patch) {
+          const trimmed = typeof patch.notes === 'string' ? patch.notes.slice(0, 2000) : '';
+          if (trimmed.length > 0) {
+            next.notes = trimmed;
+          } else {
+            delete next.notes;
+          }
+        }
+        return next;
+      }, options);
+    },
+    [patchCurrentGlyphWithFields]
+  );
+
   // Low3 remainder: update contours and lsb in a single setProject (and a
   // single history commit) instead of two updateCurrentGlyphField calls.
   // Callers that change both at once (MetricsPanel transforms + lsb sync)
@@ -1113,6 +1154,7 @@ export function ProjectProvider({
       handleUpdateVerticalMetrics,
       handleUpdateAnchors,
       handleUpdateDraftLayers,
+      handleUpdateGlyphMeta,
       handleToggleLockGlyph,
       isGlyphLocked,
       undoStack,
@@ -1171,6 +1213,7 @@ export function ProjectProvider({
       handleUpdateVerticalMetrics,
       handleUpdateAnchors,
       handleUpdateDraftLayers,
+      handleUpdateGlyphMeta,
       handleToggleLockGlyph,
       isGlyphLocked,
       undoStack,

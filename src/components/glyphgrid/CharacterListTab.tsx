@@ -52,6 +52,7 @@ const CharacterCell = memo(
   ({ item, glyph, unitsPerEm, isSelected, onSelect, onContextMenu, themeClasses }: CharacterCellProps) => {
     const written = isGlyphWritten(glyph);
     const codeLabel = `U+${item.code.toString(16).toUpperCase().padStart(4, '0')}`;
+    const nameSuffix = item.name ? ` ${item.name}` : '';
     return (
       <button
         type="button"
@@ -62,8 +63,8 @@ const CharacterCell = memo(
             onContextMenu(e, item);
           }
         }}
-        title={written ? `${item.char} ${codeLabel}` : `${item.char} ${codeLabel}（未作成）`}
-        aria-label={written ? `${item.char} ${codeLabel}` : `${item.char} ${codeLabel} 未作成`}
+        title={written ? `${item.char} ${codeLabel}${nameSuffix}` : `${item.char} ${codeLabel}${nameSuffix}（未作成）`}
+        aria-label={written ? `${item.char} ${codeLabel}${nameSuffix}` : `${item.char} ${codeLabel}${nameSuffix} 未作成`}
         aria-pressed={isSelected}
         className={`relative w-full aspect-square min-w-0 rounded flex items-center justify-center cursor-pointer border transition-colors ${
           isSelected

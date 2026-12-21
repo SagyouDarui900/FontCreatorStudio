@@ -152,10 +152,19 @@ export function sanitizeCustomParts(rawParts: unknown): CustomPart[] {
           });
         }
         if (nodes.length === 0) continue;
+        const validSpiroMeta =
+          c.spiroMeta &&
+          typeof c.spiroMeta === 'object' &&
+          !Array.isArray(c.spiroMeta) &&
+          typeof (c.spiroMeta as Record<string, unknown>).enabled === 'boolean' &&
+          Array.isArray((c.spiroMeta as Record<string, unknown>).controlPoints)
+            ? (c.spiroMeta as CustomPart['contours'][number]['spiroMeta'])
+            : undefined;
         contours.push({
           id: uniqueId(c.id),
           closed: Boolean(c.closed),
           nodes,
+          ...(validSpiroMeta ? { spiroMeta: validSpiroMeta } : {}),
         });
       }
     }

@@ -7,6 +7,7 @@ import {
   Printer,
   FileText,
   X,
+  FolderArchive,
 } from 'lucide-react';
 import { FontProject } from '../types';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
@@ -16,6 +17,8 @@ import {
   ExportCssSection,
   TtcExportCard,
 } from './export';
+import { ReleaseAuditSection } from './export/ReleaseAuditSection';
+import { exportProjectToUfoZip } from '../utils/font/ufoIO';
 import {
   compileFont,
   downloadFontArtifact,
@@ -62,6 +65,8 @@ interface ExportModalProps {
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   onRequestNewProject?: () => void;
   onOpenQualityModal?: () => void;
+  onSelectGlyph?: (unicode: number) => void;
+  onOpenAuditModal?: (modalId: 'fontInfo' | 'kerning' | 'quality') => void;
   // Export settings controlled by the caller (AppModalsHost) so the values
   // survive closing and reopening the modal. When omitted, the modal keeps
   // its own internal state as before.
@@ -93,6 +98,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onShowToast,
   onRequestNewProject,
   onOpenQualityModal,
+  onSelectGlyph,
+  onOpenAuditModal,
   format: controlledFormat,
   onFormatChange,
   subsetMode: controlledSubsetMode,
@@ -113,6 +120,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onBalanceSideBearingsChange,
 }) => {
   const { preferences } = useUserPreferences();
+  const [isExportingUfo, setIsExportingUfo] = useState(false);
   const [internalFormat, setInternalFormat] = useState<ExportOutputFormat>('otf');
   const format = controlledFormat ?? internalFormat;
   const setFormat = (next: ExportOutputFormat) => {
@@ -822,6 +830,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             />
           )}
 
+          <ReleaseAuditSection
+            project={project}
+            themeClasses={themeClasses}
+            onJumpToGlyph={onSelectGlyph}
+            onOpenModal={onOpenAuditModal}
+            onCloseExportModal={onClose}
+          />
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             {/* Left Column: Format, Subsetting, Scale & Export Options */}
             <div className="lg:col-span-5 space-y-3">
@@ -903,6 +919,47 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   </button>
                 </div>
               )}
+
+              {/* Simplified UFO v3 (.ufo.zip) Export */}
+              <div
+                className={`p-3 rounded-xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+              >
+                <div className="flex items-start space-x-2.5 min-w-0">
+                  <FolderArchive className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 mt-0.5 ${themeClasses.accentText}`} />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold">UFO v3 ソース書き出し (.ufo.zip)</div>
+                    <div className={`text-[11px] leading-relaxed mt-0.5 ${themeClasses.textMuted}`}>
+                      他ソフト連携・Git差分管理向けの標準ソース形式（再読込も対応）
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isExportingUfo}
+                  onClick={async () => {
+                    setIsExportingUfo(true);
+                    try {
+                      const res = await exportProjectToUfoZip(project);
+                      const url = URL.createObjectURL(res.blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = res.filename;
+                      document.body.appendChild(a);
+                      a.click();
+                      document.body.removeChild(a);
+                      setTimeout(() => URL.revokeObjectURL(url), 1000);
+                      onShowToast?.(`${res.filename}（${res.glyphCount}字）を書き出しました`, 'success');
+                    } catch {
+                      onShowToast?.('UFO v3 の書き出しに失敗しました', 'error');
+                    } finally {
+                      setIsExportingUfo(false);
+                    }
+                  }}
+                  className={`w-full sm:w-auto min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold border shrink-0 text-center cursor-pointer disabled:opacity-50 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                >
+                  {isExportingUfo ? '生成中...' : '.ufo.zip 保存'}
+                </button>
+              </div>
 
               {/* Specimen Sheet (PDF Print / HTML) */}
               <div

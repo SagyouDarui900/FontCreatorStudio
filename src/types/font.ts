@@ -161,6 +161,15 @@ export interface KerningClassPair {
   enabled: boolean;
 }
 
+export interface FontProjectMaster {
+  id: string;
+  name: string;
+  axisTag?: 'wght' | 'wdth' | 'slnt' | 'opsz';
+  axisValue?: number;
+  glyphs: Record<number, GlyphData>;
+  updatedAt: number;
+}
+
 export interface FontProject {
   id: string;
   name: string;
@@ -179,6 +188,8 @@ export interface FontProject {
   pixelFontSettings?: PixelFontProjectSettings;
   /** Trace underdrawing settings, without image data (see StoredTraceSettings). */
   traceSettings?: StoredTraceSettings;
+  /** Lightweight in-app interpolation masters stored within the project */
+  masters?: FontProjectMaster[];
   /** @deprecated Read-only alias for backwards compatibility; prefer openTypeFeatures.mojikumi. New saves write to openTypeFeatures.mojikumi and drop this field. */
   mojikumiSettings?: MojikumiConfig;
   createdAt: number;

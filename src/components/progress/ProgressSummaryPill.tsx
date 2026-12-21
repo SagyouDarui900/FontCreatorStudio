@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Award, ChevronRight } from 'lucide-react';
+import { BarChart3, ChevronRight } from 'lucide-react';
 import { FontProject } from '../../types';
 import { calculateJisProgressFromChars } from '../../data/jisKanjiSets';
 import { getImmutableCompletedGlyphStats } from '../../utils/glyphCompletion';
@@ -57,7 +57,7 @@ const ProgressSummaryPillBase: React.FC<ProgressSummaryPillProps> = ({
       title={summaryTitle}
     >
       <div className="flex items-center gap-1 shrink-0">
-        <Award className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+        <BarChart3 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
         <span className="font-bold hidden sm:inline">進捗</span>
       </div>
 

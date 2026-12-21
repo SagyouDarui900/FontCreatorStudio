@@ -16,6 +16,7 @@ export { toHiragana };
 export interface CharacterListItem {
   char: string;
   code: number;
+  name?: string;
 }
 
 export type CharacterListGroupId =
@@ -25,6 +26,9 @@ export type CharacterListGroupId =
   | 'fullwidth_alnum'
   | 'ascii_symbols'
   | 'symbols'
+  | 'symbols_2'
+  | 'symbols_3'
+  | 'symbols_4'
   | 'joyo'
   | 'radical';
 
@@ -38,7 +42,10 @@ export const CHARACTER_LIST_GROUPS: {
   { id: 'alphabet', label: 'アルファベット', hint: 'A-Z a-z 0-9' },
   { id: 'fullwidth_alnum', label: '全角英数字', hint: '62字' },
   { id: 'ascii_symbols', label: '半角記号', hint: '33字' },
-  { id: 'symbols', label: '和文約物', hint: '85字' },
+  { id: 'symbols', label: '記号1', hint: '和文約物・基本記号 85字' },
+  { id: 'symbols_2', label: '記号2', hint: '拡張約物・数学・矢印・単位・図形 374字' },
+  { id: 'symbols_3', label: '記号3', hint: '囲み文字・ローマ数字・ギリシャ・キリル 459字' },
+  { id: 'symbols_4', label: '記号4', hint: '罫線・ブロック・分数・上付き下付き 140字' },
   { id: 'joyo', label: '漢字（常用）', hint: '2,136字' },
   { id: 'radical', label: '漢字（部首別）', hint: 'JIS第1〜第4水準' },
 ];
@@ -46,7 +53,11 @@ export const CHARACTER_LIST_GROUPS: {
 function categoryChars(categoryId: string): CharacterListItem[] {
   const category = UNICODE_CATEGORIES.find((c) => c.id === categoryId);
   if (!category) return [];
-  return getCategoryCharList(category).map(({ char, code }) => ({ char, code }));
+  return getCategoryCharList(category).map(({ char, code, name }) => ({
+    char,
+    code,
+    ...(name && !name.startsWith('U+') ? { name } : {}),
+  }));
 }
 
 /**
@@ -70,6 +81,12 @@ export function getCharacterListChars(
       return categoryChars('ascii_symbols');
     case 'symbols':
       return categoryChars('symbols');
+    case 'symbols_2':
+      return categoryChars('symbols_2');
+    case 'symbols_3':
+      return categoryChars('symbols_3');
+    case 'symbols_4':
+      return categoryChars('symbols_4');
     case 'joyo':
       return JOUYOU_KANJI_2136.map((char) => ({
         char,

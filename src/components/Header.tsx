@@ -17,6 +17,8 @@ import { useViewportWidth } from '../utils/viewportLayout';
 import { PWAInstallButton } from './PWAInstallButton';
 import { useFullscreen } from '../hooks/useFullscreen';
 import { useModalContext } from '../contexts/ModalContext';
+import { useUserPreferences } from '../contexts/UserPreferencesContext';
+import { formatShortcutComboText, resolveShortcutCombo } from '../utils/userPreferences';
 import { ProgressSummaryPill } from './progress/ProgressSummaryPill';
 import {
   HeaderProps,
@@ -89,6 +91,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   const themePanelRef = useRef<HTMLDivElement>(null);
 
   const { openModal } = useModalContext();
+  const { preferences } = useUserPreferences();
+  const undoShortcutLabel = formatShortcutComboText(resolveShortcutCombo(preferences, 'undo'));
+  const redoShortcutLabel = formatShortcutComboText(resolveShortcutCombo(preferences, 'redo'));
   const handleOpenJisProgress = useCallback(() => openModal('jisProgress'), [openModal]);
 
   const { isFullscreen, toggleFullscreen } = useFullscreen(
@@ -190,7 +195,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       <input
         ref={projectInputRef}
         type="file"
-        accept=".json"
+        accept=".json,.zip"
         className="hidden"
         onChange={handleLoadProjectJson}
       />
@@ -287,8 +292,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 ? `${themeClasses.activeToolHover} cursor-pointer`
                 : 'opacity-30 cursor-not-allowed'
             }`}
-            title="元に戻す (Ctrl+Z)"
-            aria-label="元に戻す (Ctrl+Z)"
+            title={`元に戻す (${undoShortcutLabel})`}
+            aria-label={`元に戻す (${undoShortcutLabel})`}
           >
             <Undo2 className="w-3.5 h-3.5 shrink-0" />
           </button>
@@ -300,8 +305,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 ? `${themeClasses.activeToolHover} cursor-pointer`
                 : 'opacity-30 cursor-not-allowed'
             }`}
-            title="やり直す (Ctrl+Y)"
-            aria-label="やり直す (Ctrl+Y)"
+            title={`やり直す (${redoShortcutLabel})`}
+            aria-label={`やり直す (${redoShortcutLabel})`}
           >
             <Redo2 className="w-3.5 h-3.5 shrink-0" />
           </button>

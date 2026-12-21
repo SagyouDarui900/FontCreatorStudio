@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Search, Sparkles, Layers } from 'lucide-react';
+import { Search, MousePointerClick, Layers, X } from 'lucide-react';
 import { KANJI_RADICALS } from '../../data/kanjiRadicals';
 import { KANGXI_214_RADICALS, KangxiRadicalFullEntry } from '../../data/kangxi214Radicals';
 import { toHiragana } from '../../utils/kana';
@@ -193,9 +193,10 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = ({
             <button
               type="button"
               onClick={() => setKangxiSearch('')}
-              className="absolute right-2.5 top-2 text-stone-400 hover:text-stone-600 text-xs cursor-pointer"
+              aria-label="検索をクリア"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-stone-400 hover:text-stone-600 cursor-pointer"
             >
-              ✕
+              <X className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
@@ -254,7 +255,7 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-stone-500 dark:text-stone-400 pt-0.5">
           <span>該当部首: {filteredRadicals.length} / 214部首</span>
           <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium whitespace-nowrap">
-            <Sparkles className="w-3 h-3 shrink-0" />
+            <MousePointerClick className="w-3 h-3 shrink-0" />
             <span>タイルクリックで即時挿入</span>
           </span>
         </div>

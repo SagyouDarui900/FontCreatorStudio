@@ -629,7 +629,7 @@ export function useRadicalCanvas({
  if (toolMode === 'hand' || e.button === 1 || isSpacePressed) {
  isPanningRef.current = true;
  setIsPanning(true);
- const nextPanStart = { x: e.clientX - pan.x, y: e.clientY - pan.y };
+ const nextPanStart = { x: e.clientX - panRef.current.x, y: e.clientY - panRef.current.y };
  panStartRef.current = nextPanStart;
       return;
     }
@@ -640,9 +640,6 @@ export function useRadicalCanvas({
 
  // Brush Tool
  if (toolMode === 'brush') {
- try {
- (e.target as Element).setPointerCapture?.(e.pointerId);
- } catch {}
  const isPen = e.pointerType === 'pen';
  let initialPressure = 0.5;
  if (pressureSensitivity === 'off') {
@@ -691,9 +688,6 @@ export function useRadicalCanvas({
 
  // Eraser Tool with pointer capture & live modes
  if (toolMode === 'eraser') {
- try {
- (e.target as Element).setPointerCapture?.(e.pointerId);
- } catch {}
  isErasingRef.current = true;
  eraserStartPosRef.current = pos;
  eraserStraightSessionRef.current = eraserMode === 'cut' && (isEraserStraightMode || Boolean(e.shiftKey));
@@ -1325,8 +1319,12 @@ export function useRadicalCanvas({
  if (handleType === 'handleIn') {
  const newHandleIn = { x: pos.x, y: pos.y };
  let newHandleOut = node.handleOut;
- if (node.type === 'smooth' && node.handleOut) {
- const lenOut = Math.hypot(node.handleOut.x - node.x, node.handleOut.y - node.y);
+ if ((node.type === 'smooth' || node.type === 'symmetric') && node.handleOut) {
+ const lenIn = Math.hypot(newHandleIn.x - node.x, newHandleIn.y - node.y);
+ const lenOut =
+ node.type === 'symmetric'
+ ? lenIn
+ : Math.hypot(node.handleOut.x - node.x, node.handleOut.y - node.y);
  const angleIn = Math.atan2(newHandleIn.y - node.y, newHandleIn.x - node.x);
  const angleOut = angleIn + Math.PI;
  newHandleOut = {
@@ -1340,8 +1338,12 @@ export function useRadicalCanvas({
  if (handleType === 'handleOut') {
  const newHandleOut = { x: pos.x, y: pos.y };
  let newHandleIn = node.handleIn;
- if (node.type === 'smooth' && node.handleIn) {
- const lenIn = Math.hypot(node.handleIn.x - node.x, node.handleIn.y - node.y);
+ if ((node.type === 'smooth' || node.type === 'symmetric') && node.handleIn) {
+ const lenOut = Math.hypot(newHandleOut.x - node.x, newHandleOut.y - node.y);
+ const lenIn =
+ node.type === 'symmetric'
+ ? lenOut
+ : Math.hypot(node.handleIn.x - node.x, node.handleIn.y - node.y);
  const angleOut = Math.atan2(newHandleOut.y - node.y, newHandleOut.x - node.x);
  const angleIn = angleOut + Math.PI;
  newHandleIn = {
@@ -1424,9 +1426,6 @@ export function useRadicalCanvas({
 
  // Finalize Eraser Tool
  if (isErasingRef.current && toolMode === 'eraser') {
- try {
- (e.target as Element).releasePointerCapture?.(e.pointerId);
- } catch {}
  const usedStraight = eraserStraightSessionRef.current || isEraserStraightMode;
  isErasingRef.current = false;
  eraserStartPosRef.current = null;
@@ -1645,7 +1644,7 @@ export function useRadicalCanvas({
  commitPartChange([...activePart.contours, strokeContour]);
  }
  } else {
- commitPartChange([...activePart.contours, strokeContour]);
+ commitPartChange(normalizeGlyphContoursWinding([...activePart.contours, strokeContour]));
  }
  }
  }

@@ -181,6 +181,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     confirmDeletePart,
     cancelDeletePart,
     flushSaveParts,
+    initialLoadDone,
   } = useRadicalStudioState({
     selectedChar,
     onShowToast,
@@ -393,7 +394,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     setSelectedContourId((prev) => (prev === null ? prev : null));
     setSelectedNodeId((prev) => (prev === null ? prev : null));
     setActivePenContour((prev) => (prev === null ? prev : null));
-  }, [selectedPartId, setSelectedContourId, setSelectedNodeId, setActivePenContour]);
+    setIsMoveAllPart(false);
+  }, [selectedPartId, setSelectedContourId, setSelectedNodeId, setActivePenContour, setIsMoveAllPart]);
 
   // Related Kanji list whose primary radical is the current radical,
   // for the watermark tracing guide picker
@@ -432,7 +434,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     handleFinishPartPenContour,
     handleDeleteSelectedNode,
     handleDeleteSelectedContour,
-    handleExportLibraryJson,
+    handleClearCanvas,
+    flushSaveParts,
     handleNudgePart,
     setIsMoveAllPart,
     isMoveAllPart,
@@ -461,7 +464,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     handleFinishPartPenContour,
     handleDeleteSelectedNode,
     handleDeleteSelectedContour,
-    handleExportLibraryJson,
+    handleClearCanvas,
+    flushSaveParts,
     handleNudgePart,
     setIsMoveAllPart,
     isMoveAllPart,
@@ -496,7 +500,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
         handleFinishPartPenContour: finishPenContour,
         handleDeleteSelectedNode: deleteSelectedNode,
         handleDeleteSelectedContour: deleteSelectedContour,
-        handleExportLibraryJson: exportLibraryJson,
+        handleClearCanvas: clearCanvas,
+        flushSaveParts: savePartsNow,
         handleNudgePart: nudgePart,
         setIsMoveAllPart: setMoveAllPart,
         isMoveAllPart: moveAllPart,
@@ -529,7 +534,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
       // Undo / Redo
       const isZ = e.code === 'KeyZ' || e.key === 'z' || e.key === 'Z';
       const isY = e.code === 'KeyY' || e.key === 'y' || e.key === 'Y';
-      if ((e.ctrlKey || e.metaKey) && isZ) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && isZ) {
         e.preventDefault();
         if (e.shiftKey) {
           redo();
@@ -540,13 +545,13 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
         }
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && isY) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && isY) {
         e.preventDefault();
         redo();
         return;
       }
 
-      if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyA' || e.key === 'a' || e.key === 'A')) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyA' || e.key === 'a' || e.key === 'A')) {
         e.preventDefault();
         setMoveAllPart(true);
         selectContourId(null);
@@ -555,9 +560,11 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
         return;
       }
 
-      if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyS' || e.key === 's' || e.key === 'S')) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyS' || e.key === 's' || e.key === 'S')) {
         e.preventDefault();
-        exportLibraryJson();
+        void savePartsNow(true).then(() => {
+          showNotice('カスタムパーツを保存しました', 'success');
+        });
         return;
       }
 
@@ -605,11 +612,18 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
             deleteSelectedNode();
           } else if (contourId) {
             deleteSelectedContour();
+          } else if (moveAllPart) {
+            clearCanvas();
+            setMoveAllPart(false);
           }
         } else if (e.key === 'Enter') {
-          e.preventDefault();
-          if (penContour && penContour.nodes.length >= 2) {
-            finishPenContour(true);
+          if (penContour) {
+            e.preventDefault();
+            if (penContour.nodes.length >= 3) {
+              finishPenContour(true);
+            } else if (penContour.nodes.length === 2) {
+              showNotice('パスを閉じるには3点以上が必要です（開いた線は「線で確定」を使用してください）', 'info');
+            }
           }
         } else if (e.key === 'Escape') {
           e.preventDefault();
@@ -653,7 +667,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
   const hasUpgradedDefaultsRef = useRef(false);
 
   useEffect(() => {
-    if (!isOpen || hasUpgradedDefaultsRef.current) return;
+    if (!isOpen || !initialLoadDone || hasUpgradedDefaultsRef.current) return;
     hasUpgradedDefaultsRef.current = true;
 
     const hasLowQualityDefaults = parts.some((p) => {
@@ -672,7 +686,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     if (hasLowQualityDefaults) {
       handleUpgradeDefaultParts(selectedFontStyle, true);
     }
-  }, [isOpen, parts, selectedFontStyle, handleUpgradeDefaultParts]);
+  }, [isOpen, initialLoadDone, parts, selectedFontStyle, handleUpgradeDefaultParts]);
 
   const filteredPresets = useMemo(() => {
     return STUDIO_RADICAL_PRESETS.filter((radical) => {
@@ -1130,6 +1144,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
           onClickImportSvg={() => svgFileInputRef.current?.click()}
           kanjiDbCategory={kanjiDbCategory}
           setKanjiDbCategory={setKanjiDbCategory}
+          kanjiDbSearch={kanjiDbSearch}
+          setKanjiDbSearch={setKanjiDbSearch}
           setActiveCategory={setActiveCategory}
           onBatchInsertRadicalEntry={handleBatchInsertRadicalEntry}
           insertPlacement={insertPlacement}

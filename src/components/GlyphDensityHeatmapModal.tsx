@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { useDialogFocusTrap } from './modals/ModalStackFrame';
+import { useDialogFocusTrap, useIsTopModal } from './modals/ModalStackFrame';
 import {
   X,
   ChevronLeft,
@@ -53,7 +53,8 @@ export const GlyphDensityHeatmapModal: React.FC<GlyphDensityHeatmapModalProps> =
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
   const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogFocusTrap(dialogRef, isOpen && unicode !== null);
+  const isTopModal = useIsTopModal();
+  useDialogFocusTrap(dialogRef, isOpen && unicode !== null && isTopModal);
 
   // Interaction State
   const [tolerance, setTolerance] = useState<number>(3.5);
@@ -309,10 +310,10 @@ export const GlyphDensityHeatmapModal: React.FC<GlyphDensityHeatmapModalProps> =
   };
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !isTopModal) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229) return;
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
       const {
         selectedNode: nodeSel,
         isFullscreen: fullscreen,
@@ -325,10 +326,20 @@ export const GlyphDensityHeatmapModal: React.FC<GlyphDensityHeatmapModalProps> =
         handleNextGlyph: goNext,
       } = shortcutsRef.current;
 
-      const activeTag = document.activeElement?.tagName.toLowerCase();
-      const isInput = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
+      const activeEl = document.activeElement;
+      const activeTag = activeEl?.tagName.toLowerCase();
+      const isInput =
+        activeTag === 'input' ||
+        activeTag === 'textarea' ||
+        activeTag === 'select' ||
+        Boolean(activeEl instanceof HTMLElement && activeEl.isContentEditable);
+      const isInteractiveButton = Boolean(
+        activeEl instanceof HTMLElement &&
+          activeEl.closest('button, a[href], [role="button"], [role="menuitem"], [role="tab"]')
+      );
 
       if (e.key === 'Escape') {
+        if (e.repeat) return;
         e.preventDefault();
         if (nodeSel) {
           setSelectedNode(null);
@@ -340,19 +351,20 @@ export const GlyphDensityHeatmapModal: React.FC<GlyphDensityHeatmapModalProps> =
         return;
       }
 
-      if ((e.key === 'f' || e.key === 'F') && !isInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if ((e.key === 'f' || e.key === 'F') && !isInput && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         setIsFullscreen((prev) => !prev);
         return;
       }
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z') {
+        if (isInput) return;
         e.preventDefault();
         undo();
         return;
       }
 
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !isInput && !isInteractiveButton && !e.repeat) {
         e.preventDefault();
         simplifyAllDense();
         return;
@@ -405,7 +417,7 @@ export const GlyphDensityHeatmapModal: React.FC<GlyphDensityHeatmapModalProps> =
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen]);
+  }, [isOpen, isTopModal]);
 
   if (!isOpen || unicode === null) return null;
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { X, Type, ShieldCheck, Sparkles, Layers, SlidersHorizontal } from 'lucide-react';
+import { X, Type, ShieldCheck, Layers, SlidersHorizontal } from 'lucide-react';
 import { BundledFontsModal } from './BundledFontsModal';
 import { BatchRadicalModal } from './radicalStudio/BatchRadicalModal';
 import { KANJI_RADICALS } from '../data/kanjiRadicals';
@@ -937,7 +937,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
             }`}
           >
             <div className="flex items-center gap-1 font-bold text-[11px] shrink-0">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <Layers className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               <span className="whitespace-nowrap">「{selectedChar}」の推奨部首:</span>
             </div>
             <div className="flex items-center gap-1 overflow-x-auto no-scrollbar touch-scroll-x min-w-0">

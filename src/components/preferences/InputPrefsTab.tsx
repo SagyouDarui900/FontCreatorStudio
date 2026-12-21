@@ -511,33 +511,54 @@ export const InputPrefsTab: React.FC<InputPrefsTabProps> = ({
         {visibleShortcuts.map((meta) => {
           const combo = resolveShortcutCombo(preferences, meta.id);
           const isCapturing = capturingActionId === meta.id;
+          const isCustomized = Boolean(preferences.customShortcuts?.[meta.id] && combo !== meta.defaultCombo);
           return (
             <div
               key={meta.id}
               className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
             >
               <span className="font-medium truncate">{meta.label}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setShortcutConflictMsg(null);
-                  setCapturingActionId(isCapturing ? null : meta.id);
-                }}
-                onKeyDown={(e) => {
-                  if (isCapturing) onCaptureKeyDown(e, meta.id);
-                }}
-                onBlur={() => {
-                  if (isCapturing) setCapturingActionId(null);
-                }}
-                className={`px-2 py-1 rounded border font-mono font-bold text-[11px] whitespace-nowrap shrink-0 cursor-pointer ${
-                  isCapturing
-                    ? 'bg-amber-500 text-stone-950 border-amber-600'
-                    : `${themeClasses.cardBg} ${themeClasses.border}`
-                }`}
-                title="クリックして変更（Escでキャンセル）"
-              >
-                {isCapturing ? 'キーを入力...' : formatShortcutComboText(combo)}
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                {isCustomized && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShortcutConflictMsg(null);
+                      updatePreferences((prev) => {
+                        const nextCustom = { ...prev.customShortcuts };
+                        delete nextCustom[meta.id];
+                        return { ...prev, customShortcuts: nextCustom };
+                      });
+                    }}
+                    className={`px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
+                    title={`既定値 (${formatShortcutComboText(meta.defaultCombo)}) に戻す`}
+                    aria-label={`${meta.label}を既定値に戻す`}
+                  >
+                    戻す
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShortcutConflictMsg(null);
+                    setCapturingActionId(isCapturing ? null : meta.id);
+                  }}
+                  onKeyDown={(e) => {
+                    if (isCapturing) onCaptureKeyDown(e, meta.id);
+                  }}
+                  onBlur={() => {
+                    if (isCapturing) setCapturingActionId(null);
+                  }}
+                  className={`px-2 py-1 rounded border font-mono font-bold text-[11px] whitespace-nowrap shrink-0 cursor-pointer ${
+                    isCapturing
+                      ? 'bg-amber-500 text-stone-950 border-amber-600'
+                      : `${themeClasses.cardBg} ${themeClasses.border}`
+                  }`}
+                  title="クリックして変更（Escでキャンセル）"
+                >
+                  {isCapturing ? 'キーを入力...' : formatShortcutComboText(combo)}
+                </button>
+              </div>
             </div>
           );
         })}
