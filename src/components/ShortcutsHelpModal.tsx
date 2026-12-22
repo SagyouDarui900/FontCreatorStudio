@@ -46,6 +46,7 @@ const BASE_SHORTCUTS: ShortcutItem[] = [
   { keys: ['V'], actionId: 'tool_select', description: '選択ツール（移動・変形）に切り替え', category: 'tools' },
   { keys: ['A'], actionId: 'tool_node', description: 'ノード編集ツールに切り替え', category: 'tools' },
   { keys: ['E'], actionId: 'tool_eraser', description: '消しゴムツールに切り替え', category: 'tools' },
+  { keys: ['K'], actionId: 'tool_fill', description: '塗りつぶしツール（バケツ）に切り替え', category: 'tools' },
   { keys: ['R'], actionId: 'tool_rect', description: '長方形ツールに切り替え（下絵調整中は位置リセット）', category: 'tools' },
   { keys: ['O'], actionId: 'tool_ellipse', description: '楕円ツールに切り替え', category: 'tools' },
   { keys: ['M'], actionId: 'tool_ruler', description: '定規ツール（距離計測）に切り替え', category: 'tools' },

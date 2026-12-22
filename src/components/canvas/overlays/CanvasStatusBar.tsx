@@ -513,6 +513,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
               {toolMode === 'pen' && 'クリック: 頂点 / ドラッグ: ハンドル / 始点: 閉じる'}
               {toolMode === 'brush' && 'ドラッグ描画 (Shift: 水平垂直直線)'}
               {toolMode === 'eraser' && 'ドラッグ消去'}
+              {toolMode === 'fill' && '閉じた白い隙間・穴をクリックで塗りつぶし'}
               {toolMode === 'hand' && 'ドラッグで表示領域を移動 (Space+ドラッグ)'}
               {isShapeTool && 'ドラッグ作成 (Shift: 正比率 / Alt: 中心基準)'}
             </div>

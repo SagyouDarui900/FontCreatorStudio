@@ -7,6 +7,7 @@ import { useToolModeCleanup } from './hooks/useToolModeCleanup';
 import { useCanvasEraser } from './hooks/useCanvasEraser';
 import { useCanvasContourActions } from './hooks/useCanvasContourActions';
 import { SmartSnapGuidesLayer } from './SmartSnapGuidesLayer';
+import { AnchorsLayer } from './AnchorsLayer';
 import { useCanvasPointerDispatcher } from './hooks/useCanvasPointerDispatcher';
 import { useNodeEditing } from '../../hooks/useNodeEditing';
 import { useTransformSession } from './hooks/useTransformSession';
@@ -2604,5 +2605,194 @@ describe('Selection, Transform, Node & ContextMenu remediation tests', () => {
       });
       container.remove();
     }
+  });
+
+  it('AnchorsLayer commits moved anchor cleanly on pointerup and cancels active drag if hidden or switched', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const onChangeAnchors = vi.fn();
+    const onCommitHistory = vi.fn();
+    const anchors = [{ id: 'a1', name: 'top', x: 100, y: 200, role: 'base' as const }];
+
+    act(() => {
+      root.render(
+        <svg>
+          <AnchorsLayer
+            anchors={anchors}
+            showAnchors={true}
+            isLight={true}
+            screenToCanvas={(x, y) => ({ x, y })}
+            onChangeAnchors={onChangeAnchors}
+            onCommitHistory={onCommitHistory}
+          />
+        </svg>
+      );
+    });
+
+    const anchorGroup = container.querySelector('#glyph-anchors-layer > g') as SVGGElement;
+    expect(anchorGroup).not.toBeNull();
+
+    const downEv = new Event('pointerdown', { bubbles: true }) as unknown as PointerEvent;
+    Object.defineProperty(downEv, 'pointerType', { value: 'mouse' });
+    Object.defineProperty(downEv, 'button', { value: 0 });
+    Object.defineProperty(downEv, 'pointerId', { value: 1 });
+    Object.defineProperty(downEv, 'clientX', { value: 100 });
+    Object.defineProperty(downEv, 'clientY', { value: 200 });
+    act(() => {
+      anchorGroup.dispatchEvent(downEv);
+    });
+
+    const moveEv = new Event('pointermove') as unknown as PointerEvent;
+    Object.defineProperty(moveEv, 'pointerId', { value: 1 });
+    Object.defineProperty(moveEv, 'clientX', { value: 130 });
+    Object.defineProperty(moveEv, 'clientY', { value: 215 });
+    act(() => {
+      window.dispatchEvent(moveEv);
+    });
+    expect(onCommitHistory).toHaveBeenCalledTimes(1);
+
+    const upEv = new Event('pointerup') as unknown as PointerEvent;
+    Object.defineProperty(upEv, 'pointerId', { value: 1 });
+    act(() => {
+      window.dispatchEvent(upEv);
+    });
+    expect(onChangeAnchors).toHaveBeenCalledWith(
+      [{ id: 'a1', name: 'top', x: 130, y: 215, role: 'base' }],
+      { skipHistory: true }
+    );
+
+    // Start second drag then hide anchors (glyph switch / toggle off) -> active session cancels without leaking commit
+    onChangeAnchors.mockClear();
+    act(() => {
+      anchorGroup.dispatchEvent(downEv);
+      window.dispatchEvent(moveEv);
+    });
+    act(() => {
+      root.render(
+        <svg>
+          <AnchorsLayer
+            anchors={anchors}
+            showAnchors={false}
+            isLight={true}
+            screenToCanvas={(x, y) => ({ x, y })}
+            onChangeAnchors={onChangeAnchors}
+            onCommitHistory={onCommitHistory}
+          />
+        </svg>
+      );
+    });
+    act(() => {
+      window.dispatchEvent(upEv);
+    });
+    expect(onChangeAnchors).not.toHaveBeenCalled();
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('useCanvasEraser preserves surviving multi-contour and multi-node selection when erasing a third contour', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const c1: PathContour = {
+      id: 'c1',
+      closed: true,
+      nodes: [
+        { id: 'c1n1', x: 100, y: 100, type: 'corner' },
+        { id: 'c1n2', x: 150, y: 100, type: 'corner' },
+        { id: 'c1n3', x: 150, y: 150, type: 'corner' },
+      ],
+    };
+    const c2: PathContour = {
+      id: 'c2',
+      closed: true,
+      nodes: [
+        { id: 'c2n1', x: 300, y: 100, type: 'corner' },
+        { id: 'c2n2', x: 350, y: 100, type: 'corner' },
+        { id: 'c2n3', x: 350, y: 150, type: 'corner' },
+      ],
+    };
+    const c3: PathContour = {
+      id: 'c3',
+      closed: true,
+      nodes: [
+        { id: 'c3n1', x: 500, y: 500, type: 'corner' },
+        { id: 'c3n2', x: 550, y: 500, type: 'corner' },
+        { id: 'c3n3', x: 550, y: 550, type: 'corner' },
+      ],
+    };
+
+    let selectedContourIdsState = ['c1', 'c2', 'c3'];
+    let selectedNodeIdsState = ['c1n1', 'c2n1', 'c3n1'];
+    const contoursRef = { current: [c1, c2, c3] } as React.MutableRefObject<PathContour[]>;
+    let eraserApi!: ReturnType<typeof useCanvasEraser>;
+
+    function Harness() {
+      const [selectedContourIds, setSelectedContourIds] = React.useState(selectedContourIdsState);
+      const [selectedNodeIds, setSelectedNodeIds] = React.useState(selectedNodeIdsState);
+      selectedContourIdsState = selectedContourIds;
+      selectedNodeIdsState = selectedNodeIds;
+      const setSelectedContourId = React.useCallback((idOrUpdater: React.SetStateAction<string | null>) => {
+        setSelectedContourIds((prev) => {
+          const cur = prev[0] ?? null;
+          const next = typeof idOrUpdater === 'function' ? idOrUpdater(cur) : idOrUpdater;
+          return next ? [next] : [];
+        });
+      }, []);
+      const setSelectedNodeId = React.useCallback((idOrUpdater: React.SetStateAction<string | null>) => {
+        setSelectedNodeIds((prev) => {
+          const cur = prev[prev.length - 1] ?? null;
+          const next = typeof idOrUpdater === 'function' ? idOrUpdater(cur) : idOrUpdater;
+          return next ? [next] : [];
+        });
+      }, []);
+      eraserApi = useCanvasEraser({
+        toolMode: 'eraser',
+        contours: contoursRef.current,
+        contoursRef,
+        onChangeContours: (next) => {
+          contoursRef.current = next;
+        },
+        onCommitHistory: vi.fn(),
+        showCanvasToast: vi.fn(),
+        selectedContourIds,
+        selectedContourId: selectedContourIds[0] ?? null,
+        selectedNodeIds,
+        selectedNodeId: selectedNodeIds[selectedNodeIds.length - 1] ?? null,
+        setSelectedContourIds,
+        setSelectedContourId,
+        setSelectedNodeIds,
+        setSelectedNodeId,
+      });
+      return null;
+    }
+
+    act(() => {
+      root.render(<Harness />);
+    });
+    const downEv = {
+      pointerType: 'mouse',
+      pointerId: 1,
+      button: 0,
+      buttons: 1,
+      currentTarget: {},
+    } as unknown as React.PointerEvent<SVGSVGElement>;
+
+    act(() => {
+      eraserApi.handleEraserPointerDown({ x: 525, y: 525 }, downEv);
+      eraserApi.handleEraserPointerUp(downEv);
+    });
+
+    expect(selectedContourIdsState).toEqual(['c1', 'c2']);
+    expect(selectedNodeIdsState).toEqual(['c1n1', 'c2n1']);
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
   });
 });

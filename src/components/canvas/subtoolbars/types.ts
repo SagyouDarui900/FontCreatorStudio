@@ -74,6 +74,8 @@ export interface CanvasSubToolbarProps {
   setEraserStraightMode?: React.Dispatch<React.SetStateAction<boolean>>;
   eraserSize: number;
   setEraserSize: React.Dispatch<React.SetStateAction<number>>;
+  fillMode?: 'merge' | 'separate';
+  setFillMode?: (mode: 'merge' | 'separate') => void;
   isShapeTool: boolean;
   rulerMeasurement: RulerMeasurement | null;
   handleDrawRulerAsStroke: () => void;

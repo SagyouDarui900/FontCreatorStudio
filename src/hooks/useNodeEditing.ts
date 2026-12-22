@@ -326,19 +326,14 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (registerChildPointerDown?.(e) === false) return;
       e.stopPropagation();
-      try {
-        const el = e.currentTarget as Element;
-        (el.closest?.('svg') || el).setPointerCapture?.(e.pointerId);
-      } catch {
-        // Ignored
-      }
       const canvasPos = screenToCanvas(e.clientX, e.clientY);
-
       let nextSelectedIds: string[];
+      let wasShiftDeselected = false;
       if (handleType === 'node') {
         if (e.shiftKey) {
           if (selectedNodeIds.includes(node.id)) {
             nextSelectedIds = selectedNodeIds.filter((id) => id !== node.id);
+            wasShiftDeselected = true;
           } else {
             nextSelectedIds = [...selectedNodeIds, node.id];
           }
@@ -363,11 +358,22 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
           : [];
       setSelectedContourIds([contour.id, ...otherContourIds]);
       setSelectedNodeIds(nextSelectedIds);
+      if (wasShiftDeselected) {
+        setSelectedHandleType(null);
+        nodeDragSessionRef.current = null;
+        return;
+      }
       if (isGlyphLocked) {
         setSelectedHandleType(null);
         nodeDragSessionRef.current = null;
         showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
         return;
+      }
+      try {
+        const el = e.currentTarget as Element;
+        (el.closest?.('svg') || el).setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignored
       }
       setSelectedHandleType(handleType);
       hasCommittedDragHistoryRef.current = false;
@@ -468,9 +474,11 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
           // Check node anchor
           if (Math.hypot(node.x - pos.x, node.y - pos.y) <= nodeHitDist) {
             let nextSelectedIds: string[];
+            let wasShiftDeselected = false;
             if (e.shiftKey) {
               if (selectedNodeIds.includes(node.id)) {
                 nextSelectedIds = selectedNodeIds.filter((id) => id !== node.id);
+                wasShiftDeselected = true;
               } else {
                 nextSelectedIds = [...selectedNodeIds, node.id];
               }
@@ -490,7 +498,10 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
                 : [];
             setSelectedContourIds([contour.id, ...otherContourIds]);
             setSelectedNodeIds(nextSelectedIds);
-            if (isGlyphLocked) {
+            if (wasShiftDeselected) {
+              setSelectedHandleType(null);
+              nodeDragSessionRef.current = null;
+            } else if (isGlyphLocked) {
               setSelectedHandleType(null);
               nodeDragSessionRef.current = null;
               showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
@@ -653,6 +664,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       const activeNodeId = activeSession.nodeId;
       const activeHandleType = activeSession.handleType;
       const sessionNodeIds = activeSession.selectedNodeIds;
+      if (sessionNodeIds && sessionNodeIds.length === 0) return;
       const currentSelectedNodeIds = selectedNodeIdsRef.current;
       const multiNodeIds =
         sessionNodeIds && sessionNodeIds.length > 0 && sessionNodeIds.includes(activeNodeId)

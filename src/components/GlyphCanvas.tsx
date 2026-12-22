@@ -55,6 +55,7 @@ import {
   useRulerMeasure,
   usePenTool,
   useCanvasEraser,
+  useCanvasFill,
   useCustomGuidelines,
   useTraceTransform,
   useCanvasPointerDispatcher,
@@ -73,6 +74,7 @@ import {
   HIGH_CONTRAST_NODE_CURSOR,
   HIGH_CONTRAST_ANCHOR_ERASER_CURSOR,
   HIGH_CONTRAST_ERASER_CURSOR,
+  HIGH_CONTRAST_FILL_CURSOR,
   HIGH_CONTRAST_CROSSHAIR_CURSOR,
 } from './canvas/cursors';
 import { GlyphCanvasProps } from './canvas/glyphCanvasTypes';
@@ -803,9 +805,11 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     showCanvasToast,
     selectedContourIds,
     selectedContourId,
+    selectedNodeIds,
     selectedNodeId,
     setSelectedContourIds,
     setSelectedContourId,
+    setSelectedNodeIds,
     setSelectedNodeId,
     explicitlyReleasedPointersRef,
   });
@@ -839,6 +843,15 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     },
     [rawHandleEraserPointerCancel]
   );
+
+  // ---------------- FILL TOOL HOOK ----------------
+  const { fillMode, setFillMode, handleFillPointerDown } = useCanvasFill({
+    contours,
+    contoursRef,
+    onChangeContours,
+    onCommitHistory,
+    showCanvasToast,
+  });
 
   // ---------------- SHAPE CREATION HOOK ----------------
   const {
@@ -892,6 +905,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     snapMetrics,
     customGuidelines,
     zoom,
+    zoomRef,
     setActiveSnapGuides,
     isGlyphLocked,
     showCanvasToast,
@@ -927,12 +941,15 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     return ended;
   }, [rawHandleTransformPointerUp]);
 
-  const cancelTransformSession = useCallback(() => {
-    isTransformSessionActiveRef.current = false;
-    dragPreviewContoursRef.current = null;
-    setDragPreviewContours(null);
-    rawCancelTransformSession();
-  }, [rawCancelTransformSession]);
+  const cancelTransformSession = useCallback(
+    (options?: { skipRestore?: boolean }) => {
+      isTransformSessionActiveRef.current = false;
+      dragPreviewContoursRef.current = null;
+      setDragPreviewContours(null);
+      rawCancelTransformSession(options);
+    },
+    [rawCancelTransformSession]
+  );
 
   const {
     handleDrawRulerAsStroke,
@@ -1089,6 +1106,9 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
       }
       return isHighContrast ? HIGH_CONTRAST_ERASER_CURSOR : 'crosshair';
     }
+    if (toolMode === 'fill') {
+      return isHighContrast ? HIGH_CONTRAST_FILL_CURSOR : 'crosshair';
+    }
     if (isShapeTool || toolMode === 'ruler') {
       return isHighContrast ? HIGH_CONTRAST_CROSSHAIR_CURSOR : 'crosshair';
     }
@@ -1228,6 +1248,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     isTwoFingerGestureRef,
     twoFingerCooldownUntilRef,
     activeDrawingPointerIdRef,
+    activePanPointerIdRef,
   } = useCanvasPointerDispatcher({
     zoom,
     pan,
@@ -1303,6 +1324,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     handleEraserPointerMove,
     handleEraserPointerUp,
     handleEraserPointerCancel,
+    handleFillPointerDown,
     eraserReticleRef,
     drawingReticleRef,
     generalCrosshairRef,
@@ -1572,6 +1594,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     onWindowPointerEndRef: handleWindowPointerEndRef,
     onWindowPointerCancelRef: handleWindowPointerCancelRef,
     handledNativePointerEventsRef,
+    activeDrawingPointerIdRef,
+    activePanPointerIdRef,
   });
 
   // Transform operations for active selection
@@ -1707,6 +1731,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
 
   const [showDraftLayersDrawer, setShowDraftLayersDrawer] = useState(false);
   const [showAnchors, setShowAnchors] = useState<boolean>(() => Boolean(anchors && anchors.length > 0));
+  const anchorsManualOverrideRef = useRef<boolean | null>(null);
   const [simplifyPreviewState, setSimplifyPreviewState] = useState<{
     open: boolean;
     tolerance: number;
@@ -1715,7 +1740,13 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
 
   useEffect(() => {
     setSimplifyPreviewState((prev) => (prev.open ? { open: false, tolerance: 4, targetIds: [] } : prev));
-  }, [selectedUnicode]);
+  }, [selectedUnicode, activeIvsKey]);
+
+  useEffect(() => {
+    if (anchorsManualOverrideRef.current === null && anchors && anchors.length > 0) {
+      setShowAnchors(true);
+    }
+  }, [selectedUnicode, activeIvsKey, anchors]);
 
   const simplifySummary = useMemo(() => {
     if (!simplifyPreviewState.open) return null;
@@ -1829,7 +1860,11 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setShowDraftLayersDrawer(false);
   }, []);
   const handleToggleAnchors = useCallback(() => {
-    setShowAnchors((v) => !v);
+    setShowAnchors((v) => {
+      const next = !v;
+      anchorsManualOverrideRef.current = next;
+      return next;
+    });
   }, []);
   const handleChangeSimplifyTolerance = useCallback((tolerance: number) => {
     setSimplifyPreviewState((prev) => ({ ...prev, tolerance }));
@@ -1903,6 +1938,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
         setEraserStraightMode={setEraserStraightMode}
         eraserSize={eraserSize}
         setEraserSize={setEraserSize}
+        fillMode={fillMode}
+        setFillMode={setFillMode}
         isShapeTool={isShapeTool}
         rulerMeasurement={rulerMeasurement}
         handleDrawRulerAsStroke={handleDrawRulerAsStroke}

@@ -979,4 +979,96 @@ describe('useCanvasNativeGestures wheel preferences (wheelBehavior / invertZoomD
     clearLiveViewport();
     host.remove();
   });
+
+  it('accumulates consecutive rapid Alt+wheel brush width steps and ignores unrelated window pointerups outside containerRef', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const onChangeBrushWidth = vi.fn();
+    const onWindowPointerEnd = vi.fn();
+    const containerRef: React.RefObject<HTMLDivElement | null> = { current: null };
+    const activeDrawingPointerIdRef = { current: 7 as number | null };
+    const activePanPointerIdRef = { current: null as number | null };
+
+    function Harness() {
+      useCanvasNativeGestures({
+        containerRef,
+        canvasGroupRef: { current: null },
+        getContainerRectFast: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+        upm: 1000,
+        isAnyModalOpenRef: { current: false },
+        toolModeRef: { current: 'brush' as ToolMode },
+        brushWidthRef: { current: 40 },
+        eraserSizeRef: { current: 20 },
+        onChangeBrushWidthRef: { current: onChangeBrushWidth },
+        onChangeTraceSettingsRef: { current: undefined },
+        setEraserSize: vi.fn(),
+        setZoom: vi.fn(),
+        setPan: vi.fn(),
+        zoomRef: { current: 1 },
+        panRef: { current: { x: 0, y: 0 } },
+        clampPan: (p) => p,
+        showCanvasToast: vi.fn(),
+        setTouchLoupeState: vi.fn(),
+        isErasingRef: { current: false },
+        resetEraserVisuals: vi.fn(),
+        touchPointersRef: { current: new Map() },
+        pointerTypesRef: { current: new Map() },
+        isTwoFingerGestureRef: { current: false },
+        twoFingerCooldownUntilRef: { current: 0 },
+        isPenDrawingRef: { current: false },
+        lastPenActiveTimeRef: { current: 0 },
+        onWindowPointerEndRef: { current: onWindowPointerEnd },
+        activeDrawingPointerIdRef,
+        activePanPointerIdRef,
+      });
+      return React.createElement('div', {
+        ref: (el: HTMLDivElement | null) => {
+          containerRef.current = el;
+        },
+      });
+    }
+
+    act(() => {
+      root.render(React.createElement(Harness));
+    });
+
+    const target = containerRef.current as HTMLDivElement;
+    // Rapid consecutive Alt+wheel ticks before React commits should step 40 -> 42 -> 44
+    act(() => {
+      target.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, altKey: true, cancelable: true, bubbles: true }));
+      target.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, altKey: true, cancelable: true, bubbles: true }));
+    });
+    expect(onChangeBrushWidth.mock.calls.map((c) => c[0])).toEqual([42, 44]);
+
+    // Register canvas pointerdown for pointerId = 7
+    const canvasDown = new Event('pointerdown', { bubbles: true }) as unknown as PointerEvent;
+    Object.defineProperty(canvasDown, 'pointerId', { value: 7 });
+    act(() => {
+      target.dispatchEvent(canvasDown);
+    });
+
+    // Unrelated UI pointerup (pointerId = 99) must NOT trigger window fallback end while pointer 7 is active
+    const unrelatedUp = new Event('pointerup', { bubbles: true }) as unknown as PointerEvent;
+    Object.defineProperty(unrelatedUp, 'pointerType', { value: 'mouse' });
+    Object.defineProperty(unrelatedUp, 'pointerId', { value: 99 });
+    act(() => {
+      window.dispatchEvent(unrelatedUp);
+    });
+    expect(onWindowPointerEnd).not.toHaveBeenCalled();
+
+    // Outside release of pointerId = 7 DOES trigger fallback end
+    const activeUp = new Event('pointerup', { bubbles: true }) as unknown as PointerEvent;
+    Object.defineProperty(activeUp, 'pointerType', { value: 'mouse' });
+    Object.defineProperty(activeUp, 'pointerId', { value: 7 });
+    act(() => {
+      window.dispatchEvent(activeUp);
+    });
+    expect(onWindowPointerEnd).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
 });

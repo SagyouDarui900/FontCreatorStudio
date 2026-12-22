@@ -203,8 +203,7 @@ export async function exportProjectToUfoZip(project: FontProject): Promise<UfoEx
       if (!Number.isFinite(unicode) || !glyph) return false;
       const hasContours = (glyph.contours?.length ?? 0) > 0;
       const hasNotes = Boolean(glyph.notes?.trim());
-      const isSpacingGlyph = unicode === 0x0020 || unicode === 0x3000;
-      return hasContours || hasNotes || isSpacingGlyph || Boolean(glyph.modified);
+      return hasContours || hasNotes || Boolean(glyph.modified);
     })
     .sort((a, b) => a.unicode - b.unicode);
 

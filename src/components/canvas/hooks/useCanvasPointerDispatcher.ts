@@ -171,6 +171,7 @@ export interface UseCanvasPointerDispatcherOptions {
   handleEraserPointerMove: (pos: Point, e?: React.PointerEvent<SVGSVGElement>) => void;
   handleEraserPointerUp: (e?: React.PointerEvent<SVGSVGElement>) => boolean | void;
   handleEraserPointerCancel?: (e?: React.PointerEvent<SVGSVGElement>) => boolean | void;
+  handleFillPointerDown?: (pos: Point, e?: React.PointerEvent<SVGSVGElement>) => boolean | void;
   eraserReticleRef: React.RefObject<SVGGElement | null>;
   drawingReticleRef: React.RefObject<SVGGElement | null>;
   generalCrosshairRef?: React.RefObject<SVGGElement | null>;
@@ -298,6 +299,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     handleEraserPointerMove,
     handleEraserPointerUp,
     handleEraserPointerCancel,
+    handleFillPointerDown,
     eraserReticleRef,
     drawingReticleRef,
     generalCrosshairRef,
@@ -768,7 +770,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     };
   }, [setSvgGesturing, commitDirectPinchToDom, cancelMarqueeRaf, cancelPendingPenHandleMove]);
 
-  const isDrawingTool = toolMode === 'brush' || toolMode === 'pen' || toolMode === 'eraser' || isShapeTool;
+  const isDrawingTool =
+    toolMode === 'brush' || toolMode === 'pen' || toolMode === 'eraser' || toolMode === 'fill' || isShapeTool;
 
   // Sub-hook delegations
   const {
@@ -1206,7 +1209,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     }
 
     // Guard drawing tools when glyph is locked
-    if (isGlyphLocked && (toolMode === 'pen' || toolMode === 'brush' || toolMode === 'eraser' || isShapeTool)) {
+    if (isGlyphLocked && (toolMode === 'pen' || toolMode === 'brush' || toolMode === 'eraser' || toolMode === 'fill' || isShapeTool)) {
       showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
       return;
     }
@@ -1524,6 +1527,12 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       return;
     }
 
+    // FILL TOOL
+    if (toolMode === 'fill') {
+      handleFillPointerDown?.(pos, e);
+      return;
+    }
+
     // BRUSH TOOL
     if (toolMode === 'brush') {
       handleBrushPointerDown(e, pos);
@@ -1596,6 +1605,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     handleShapePointerUp,
     handleEraserPointerDown,
     handleEraserPointerUp,
+    handleFillPointerDown,
     handleBrushPointerDown,
     handleBrushPointerUp,
     handleNodePointerDownOnCanvas,
@@ -2536,6 +2546,12 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       return;
     }
 
+    // Finish Fill
+    if (toolMode === 'fill') {
+      interactionTokenRef.current.setActive(false);
+      return;
+    }
+
     // Finish Shape
     if (isShapeTool && shapeStartPointRef.current) {
       handleShapePointerUp(e);
@@ -2752,5 +2768,6 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     isTwoFingerGestureRef,
     twoFingerCooldownUntilRef,
     activeDrawingPointerIdRef,
+    activePanPointerIdRef,
   };
 }

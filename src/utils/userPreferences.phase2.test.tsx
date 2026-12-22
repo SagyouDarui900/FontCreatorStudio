@@ -764,7 +764,7 @@ describe('Phase 2 customization schema, export/reset, shortcuts, and UI persiste
       STORAGE_KEYS.USER_PREFERENCES.primary,
       JSON.stringify(
         sanitizeUserPreferences({
-          hiddenTools: ['node', 'pen', 'brush', 'eraser', 'shape', 'ruler', 'hand'],
+          hiddenTools: ['node', 'pen', 'brush', 'eraser', 'fill', 'shape', 'ruler', 'hand'],
         })
       )
     );

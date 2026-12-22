@@ -25,12 +25,20 @@ export const HIGH_CONTRAST_NODE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" w
   <circle cx="18" cy="18" r="1.8" fill="#10b981"/>
 </svg>`;
 
+export const HIGH_CONTRAST_BUCKET_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">
+  <path d="M5 17 L13 9 L21 17 L13 25 Z" fill="#0f172a" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M10 12 L10 6 C10 4 14 4 14 6 L14 9" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M10 12 L10 6 C10 4 14 4 14 6 L14 9" fill="none" stroke="#047857" stroke-width="1.4" stroke-linecap="round"/>
+  <circle cx="4" cy="23" r="3" fill="#10b981" stroke="#ffffff" stroke-width="1.5"/>
+</svg>`;
+
 export const HIGH_CONTRAST_GRAB_CURSOR = 'grab';
 export const HIGH_CONTRAST_GRABBING_CURSOR = 'grabbing';
 export const HIGH_CONTRAST_PEN_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(HIGH_CONTRAST_RETICLE_SVG)}") 16 16, crosshair`;
 export const HIGH_CONTRAST_NODE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(HIGH_CONTRAST_NODE_SVG)}") 4 2, default`;
 export const HIGH_CONTRAST_ANCHOR_ERASER_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(HIGH_CONTRAST_RETICLE_SVG)}") 16 16, crosshair`;
 export const HIGH_CONTRAST_ERASER_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(HIGH_CONTRAST_RETICLE_SVG)}") 16 16, crosshair`;
+export const HIGH_CONTRAST_FILL_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(HIGH_CONTRAST_BUCKET_SVG)}") 4 23, crosshair`;
 export const HIGH_CONTRAST_CROSSHAIR_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(HIGH_CONTRAST_RETICLE_SVG)}") 16 16, crosshair`;
 
 export const CONTOUR_SVG_CACHE_MAX_ENTRIES = 500;

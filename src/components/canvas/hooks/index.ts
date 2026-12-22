@@ -6,6 +6,7 @@ export * from './useShapeCreation';
 export * from './useRulerMeasure';
 export * from './usePenTool';
 export * from './useCanvasEraser';
+export * from './useCanvasFill';
 export * from './useCustomGuidelines';
 export * from './useTraceTransform';
 export * from './useCanvasPointerDispatcher';

@@ -16,7 +16,7 @@ export type StartupZoomMode = 'fit' | '100%' | 'width';
 
 export type ToolbarButtonSize = 'compact' | 'standard' | 'large';
 
-export type PrimaryToolId = 'select' | 'node' | 'pen' | 'brush' | 'eraser' | 'shape' | 'ruler' | 'hand';
+export type PrimaryToolId = 'select' | 'node' | 'pen' | 'brush' | 'eraser' | 'fill' | 'shape' | 'ruler' | 'hand';
 
 export interface CustomInputProfileConfig {
   pressureSensitivity: 'high' | 'normal' | 'low' | 'off';
@@ -34,6 +34,7 @@ export type ShortcutActionId =
   | 'tool_pen'
   | 'tool_brush'
   | 'tool_eraser'
+  | 'tool_fill'
   | 'tool_rect'
   | 'tool_ellipse'
   | 'tool_ruler'

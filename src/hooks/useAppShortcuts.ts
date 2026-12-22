@@ -33,6 +33,7 @@ const TOOL_SHORTCUT_ACTIONS: readonly { actionId: ShortcutActionId; mode: ToolMo
   { actionId: 'tool_pen', mode: 'pen' },
   { actionId: 'tool_brush', mode: 'brush' },
   { actionId: 'tool_eraser', mode: 'eraser' },
+  { actionId: 'tool_fill', mode: 'fill' },
   { actionId: 'tool_rect', mode: 'rect' },
   { actionId: 'tool_ellipse', mode: 'ellipse' },
   { actionId: 'tool_ruler', mode: 'ruler' },

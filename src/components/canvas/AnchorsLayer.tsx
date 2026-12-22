@@ -44,12 +44,35 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
 
     const dragSessionRef = useRef<{
       id: string;
+      pointerId: number;
       startMouse: Point;
       startAnchor: Point;
       historyCommitted: boolean;
     } | null>(null);
     const pendingDragPosRef = useRef<{ id: string; x: number; y: number } | null>(null);
+    const latestDragPosRef = useRef<{ id: string; x: number; y: number } | null>(null);
     const dragRafRef = useRef<number | null>(null);
+
+    const cancelActiveDrag = useRef(() => {});
+    cancelActiveDrag.current = () => {
+      if (dragRafRef.current !== null) {
+        cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = null;
+      }
+      pendingDragPosRef.current = null;
+      latestDragPosRef.current = null;
+      dragSessionRef.current = null;
+      setDraggingState(null);
+    };
+
+    useEffect(() => {
+      if (!draggingState) return;
+      const stillValid =
+        showAnchors && !isGlyphLocked && anchors.some((a) => a.id === draggingState.id);
+      if (!stillValid) {
+        cancelActiveDrag.current();
+      }
+    }, [showAnchors, isGlyphLocked, anchors, draggingState]);
 
     useEffect(() => {
       if (!draggingState) return;
@@ -57,6 +80,7 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
         const pending = pendingDragPosRef.current;
         pendingDragPosRef.current = null;
         if (pending) {
+          latestDragPosRef.current = pending;
           setDraggingState(pending);
         }
         return pending;
@@ -64,7 +88,7 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
 
       const handleMove = (ev: PointerEvent) => {
         const sess = dragSessionRef.current;
-        if (!sess) return;
+        if (!sess || sess.pointerId !== ev.pointerId) return;
         const curr = screenToCanvasRef.current(ev.clientX, ev.clientY);
         const dx = curr.x - sess.startMouse.x;
         const dy = curr.y - sess.startMouse.y;
@@ -76,6 +100,7 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
         }
         const next = { id: sess.id, x: nextX, y: nextY };
         pendingDragPosRef.current = next;
+        latestDragPosRef.current = next;
         if (dragRafRef.current === null) {
           // Leading-edge synchronous commit + same-frame rAF coalescing
           let didRunSync = false;
@@ -91,29 +116,28 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
         }
       };
 
-      const handleUp = () => {
+      const handleUp = (ev: PointerEvent) => {
+        const sess = dragSessionRef.current;
+        if (sess && sess.pointerId !== ev.pointerId) return;
         if (dragRafRef.current !== null) {
           cancelAnimationFrame(dragRafRef.current);
           dragRafRef.current = null;
         }
         const pendingFinal = pendingDragPosRef.current;
         pendingDragPosRef.current = null;
-        const sess = dragSessionRef.current;
+        const finalPos = pendingFinal ?? latestDragPosRef.current;
+        latestDragPosRef.current = null;
+        dragSessionRef.current = null;
+        setDraggingState(null);
         if (!sess) {
-          setDraggingState(null);
           return;
         }
-        dragSessionRef.current = null;
-        setDraggingState((latest) => {
-          const finalPos = pendingFinal ?? latest;
-          if (finalPos && sess.historyCommitted && onChangeAnchorsRef.current) {
-            const next = anchorsRef.current.map((a) =>
-              a.id === finalPos.id ? { ...a, x: finalPos.x, y: finalPos.y } : a
-            );
-            onChangeAnchorsRef.current(next, { skipHistory: true });
-          }
-          return null;
-        });
+        if (finalPos && sess.historyCommitted && onChangeAnchorsRef.current) {
+          const next = anchorsRef.current.map((a) =>
+            a.id === finalPos.id ? { ...a, x: finalPos.x, y: finalPos.y } : a
+          );
+          onChangeAnchorsRef.current(next, { skipHistory: true });
+        }
       };
 
       window.addEventListener('pointermove', handleMove);
@@ -172,13 +196,16 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
                   return;
                 }
                 const startMouse = screenToCanvas(e.clientX, e.clientY);
+                const initPos = { id: anchor.id, x: anchor.x, y: anchor.y };
+                latestDragPosRef.current = initPos;
                 dragSessionRef.current = {
                   id: anchor.id,
+                  pointerId: e.pointerId,
                   startMouse,
                   startAnchor: { x: anchor.x, y: anchor.y },
                   historyCommitted: false,
                 };
-                setDraggingState({ id: anchor.id, x: anchor.x, y: anchor.y });
+                setDraggingState(initPos);
               }}
             >
               {/* Constant screen-size centered marker */}

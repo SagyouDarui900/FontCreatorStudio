@@ -47,6 +47,8 @@ export interface UseCanvasNativeGesturesProps {
   onWindowPointerEndRef?: React.RefObject<(() => void) | undefined>;
   onWindowPointerCancelRef?: React.RefObject<(() => void) | undefined>;
   handledNativePointerEventsRef?: React.RefObject<WeakSet<Event>>;
+  activeDrawingPointerIdRef?: React.RefObject<number | null>;
+  activePanPointerIdRef?: React.RefObject<number | null>;
 }
 
 export function useCanvasNativeGestures({
@@ -79,6 +81,8 @@ export function useCanvasNativeGestures({
   onWindowPointerEndRef,
   onWindowPointerCancelRef,
   handledNativePointerEventsRef,
+  activeDrawingPointerIdRef,
+  activePanPointerIdRef,
 }: UseCanvasNativeGesturesProps) {
   // Wheel preferences (wheelBehavior / invertZoomDirection /
   // zoomSensitivity) are read through a ref so the native wheel listener
@@ -224,6 +228,15 @@ export function useCanvasNativeGestures({
     let lastAltWheelAt = 0;
     let lastAltToastMsg = '';
     let lastAltToastAt = 0;
+    let lastSyncedBrushWidth = brushWidthRef.current || 28;
+    let optimisticBrushWidth = lastSyncedBrushWidth;
+    const knownContainerPointerIds = new Set<number>();
+
+    const handleContainerPointerDown = (e: PointerEvent) => {
+      if (typeof e.pointerId === 'number') {
+        knownContainerPointerIds.add(e.pointerId);
+      }
+    };
 
     const handleWheelNative = (e: WheelEvent) => {
       if (shouldBypassNativePreventDefault(e.target)) return;
@@ -261,8 +274,14 @@ export function useCanvasNativeGestures({
       // 2. Alt + Wheel: Quick Brush / Eraser Size adjustment
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
         const now = Date.now();
+        const propBrushW = brushWidthRef.current || 28;
         if (now - lastAltWheelAt > 300) {
           altWheelDeltaAccum = 0;
+          lastSyncedBrushWidth = propBrushW;
+          optimisticBrushWidth = propBrushW;
+        } else if (propBrushW !== lastSyncedBrushWidth) {
+          lastSyncedBrushWidth = propBrushW;
+          optimisticBrushWidth = propBrushW;
         }
         lastAltWheelAt = now;
         altWheelDeltaAccum += deltaY;
@@ -288,8 +307,8 @@ export function useCanvasNativeGestures({
           });
         } else {
           if (onChangeBrushWidthRef.current) {
-            const currentW = brushWidthRef.current || 28;
-            const nextW = clampBrushWidth(currentW + sizeDelta);
+            const nextW = clampBrushWidth(optimisticBrushWidth + sizeDelta);
+            optimisticBrushWidth = nextW;
             onChangeBrushWidthRef.current(nextW);
             emitAltToast(`筆太さ: ${nextW}px`);
           }
@@ -380,6 +399,7 @@ export function useCanvasNativeGestures({
       scheduleWheelTransform();
     };
 
+    el.addEventListener('pointerdown', handleContainerPointerDown, { capture: true });
     el.addEventListener('gesturestart', preventAll, { passive: false });
     el.addEventListener('gesturechange', preventAll, { passive: false });
     el.addEventListener('gestureend', preventAll, { passive: false });
@@ -391,8 +411,33 @@ export function useCanvasNativeGestures({
     const handleWindowPointerUpOrCancel = (e: PointerEvent) => {
       const wasTwoFinger = isTwoFingerGestureRef.current;
       const alreadyHandledOnSvg = Boolean(handledNativePointerEventsRef?.current?.has(e));
-      setTouchLoupeState((prev) => (prev.visible ? { ...prev, visible: false } : prev));
-      if (e.type === 'pointercancel' && isErasingRef.current) {
+      const pointerId = typeof e.pointerId === 'number' ? e.pointerId : null;
+      const originatedOnContainer =
+        pointerId !== null ? knownContainerPointerIds.delete(pointerId) : false;
+      const hasPointerIsolation = Boolean(activeDrawingPointerIdRef || activePanPointerIdRef);
+      const activeDrawId = activeDrawingPointerIdRef?.current ?? null;
+      const activePanId = activePanPointerIdRef?.current ?? null;
+      const isForeignToActiveGesture =
+        hasPointerIsolation &&
+        pointerId !== null &&
+        ((activeDrawId !== null && activeDrawId !== pointerId) ||
+          (activePanId !== null && activePanId !== pointerId));
+
+      if (isForeignToActiveGesture) {
+        return;
+      }
+
+      const shouldFireWindowEndFallback =
+        !wasTwoFinger &&
+        !alreadyHandledOnSvg &&
+        (!hasPointerIsolation ||
+          originatedOnContainer ||
+          (pointerId !== null && (activeDrawId === pointerId || activePanId === pointerId)));
+
+      if (!hasPointerIsolation || originatedOnContainer || wasTwoFinger) {
+        setTouchLoupeState((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      }
+      if (e.type === 'pointercancel' && isErasingRef.current && shouldFireWindowEndFallback) {
         resetEraserVisuals();
       }
       if (e.pointerType === 'touch') {
@@ -424,18 +469,18 @@ export function useCanvasNativeGestures({
           }
           isTwoFingerGestureRef.current = false;
         }
-      } else if (e.pointerType === 'pen') {
+      } else if (e.pointerType === 'pen' && shouldFireWindowEndFallback) {
         isPenDrawingRef.current = false;
         lastPenActiveTimeRef.current = Date.now();
       }
-      if (!wasTwoFinger && !alreadyHandledOnSvg) {
+      if (shouldFireWindowEndFallback) {
         if (e.type === 'pointercancel' && onWindowPointerCancelRef?.current) {
           onWindowPointerCancelRef.current();
         } else {
           onWindowPointerEndRef?.current?.();
         }
       }
-      if (isErasingRef.current) {
+      if (isErasingRef.current && shouldFireWindowEndFallback) {
         resetEraserVisuals();
       }
     };
@@ -450,6 +495,7 @@ export function useCanvasNativeGestures({
       stopWheelPan();
       clearSvgOverscan(canvasGroupRef.current?.ownerSVGElement);
       setSvgGesturing(false);
+      el.removeEventListener('pointerdown', handleContainerPointerDown, { capture: true });
       el.removeEventListener('gesturestart', preventAll);
       el.removeEventListener('gesturechange', preventAll);
       el.removeEventListener('gestureend', preventAll);

@@ -743,4 +743,52 @@ describe('useNodeEditing (Round 3)', () => {
       cleanup();
     }
   });
+
+  it('does not start a drag session or move a node after Shift+clicking to deselect it', async () => {
+    const { store, cleanup } = renderNodeEditing([rectContour()]);
+    try {
+      const contour = store.contours![0];
+      act(() => {
+        store.current.setSelectedContourIds(['c1']);
+        store.current.setSelectedNodeIds(['n1', 'n2']);
+      });
+
+      // Shift+click n1 via startNodeOrHandleDrag -> deselects n1 without dragging it
+      act(() => {
+        store.current.startNodeOrHandleDrag(
+          fakePointerEvent({ shiftKey: true, clientX: 100, clientY: 100 }),
+          contour,
+          contour.nodes[0],
+          'node'
+        );
+      });
+      expect(store.current.selectedNodeIds).toEqual(['n2']);
+      expect(store.current.selectedHandleType).toBeNull();
+      expect(store.current.nodeDragSessionRef.current).toBeNull();
+
+      let moved = true;
+      act(() => {
+        moved = store.current.handleNodeDragMove(
+          fakePointerEvent({ clientX: 150, clientY: 150, buttons: 1 }),
+          { x: 150, y: 150 }
+        );
+      });
+      await flushRaf();
+      expect(moved).toBe(false);
+      expect(store.contours![0].nodes[0]).toEqual(expect.objectContaining({ x: 100, y: 100 }));
+
+      // Shift+click remaining selected node n2 via handleNodePointerDownOnCanvas -> deselects n2 cleanly
+      act(() => {
+        store.current.handleNodePointerDownOnCanvas(
+          { x: 200, y: 100 },
+          fakePointerEvent({ shiftKey: true, clientX: 200, clientY: 100 })
+        );
+      });
+      expect(store.current.selectedNodeIds).toEqual([]);
+      expect(store.current.selectedHandleType).toBeNull();
+      expect(store.current.nodeDragSessionRef.current).toBeNull();
+    } finally {
+      cleanup();
+    }
+  });
 });

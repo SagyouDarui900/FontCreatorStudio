@@ -622,7 +622,6 @@ export function useContourTransforms({
     if (expanded && expanded.length > 0) {
       commitContours([...nonTargetContours, ...expanded]);
       setSelectedContourIds(expanded.map((e) => e.id));
-      setSelectedContourId(expanded[0].id);
       setSelectedNodeId(null);
       setSelectedHandleType(null);
       showCanvasToast(
@@ -641,7 +640,6 @@ export function useContourTransforms({
     penCapStyle,
     commitContours,
     setSelectedContourIds,
-    setSelectedContourId,
     setSelectedNodeId,
     setSelectedHandleType,
     showCanvasToast,

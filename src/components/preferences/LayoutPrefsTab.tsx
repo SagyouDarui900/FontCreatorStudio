@@ -21,6 +21,7 @@ const PRIMARY_TOOL_LABELS: Record<PrimaryToolId, string> = {
   pen: 'ペンツール',
   brush: '筆ブラシ',
   eraser: '消しゴム',
+  fill: '塗りつぶし（バケツ）',
   shape: '図形（シェイプ）',
   ruler: '定規ツール',
   hand: '手のひら',

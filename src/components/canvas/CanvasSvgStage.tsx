@@ -361,8 +361,16 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
         if (isAnyModalOpen || e.button !== 0 || toolMode !== 'select') return;
         const clickPos = screenToCanvas(e.clientX, e.clientY);
         const currentZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
+        const safeDblZoom = Math.max(0.1, currentZoom);
+        const hitDist = 12 / safeDblZoom;
         const liveContours = contoursRef?.current || contours;
-        const hitContour = liveContours.find((c) => isPointNearContour(clickPos, c, 12 / currentZoom));
+        let hitContour = undefined;
+        for (let i = liveContours.length - 1; i >= 0; i--) {
+          if (isPointNearContour(clickPos, liveContours[i], hitDist)) {
+            hitContour = liveContours[i];
+            break;
+          }
+        }
         if (hitContour) {
           if (onSetToolMode) {
             onSetToolMode('node');
@@ -479,6 +487,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
             toolMode === 'brush' ||
             toolMode === 'pen' ||
             toolMode === 'eraser' ||
+            toolMode === 'fill' ||
             isShapeTool
           }
           interactive={isGuideEraserActive || (!lockGuidelines && (toolMode === 'select' || toolMode === 'ruler'))}
@@ -576,7 +585,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
             height={Math.abs(marqueeSelection.current.y - marqueeSelection.start.y)}
             fill="rgba(16, 185, 129, 0.14)"
             stroke={selectionColor}
-            strokeWidth={1.5 / zoom}
+            strokeWidth={1.5 / Math.max(0.1, zoom)}
             strokeDasharray="4 2"
             pointerEvents="none"
           />

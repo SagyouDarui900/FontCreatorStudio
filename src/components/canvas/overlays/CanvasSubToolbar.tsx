@@ -14,6 +14,7 @@ import {
   BrushSubToolbar,
   PenSubToolbar,
   EraserSubToolbar,
+  FillSubToolbar,
   RulerSubToolbar,
   NodeAndShapeSubToolbar,
   SelectionSubToolbar,
@@ -27,6 +28,7 @@ const TOOL_LABELS: Partial<Record<ToolMode, string>> = {
   pen: 'ペン',
   brush: '筆ブラシ',
   eraser: '消去',
+  fill: '塗りつぶし',
   ruler: '定規',
   hand: '手のひら',
   rect: '四角形',
@@ -108,6 +110,8 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
   setEraserStraightMode,
   eraserSize,
   setEraserSize,
+  fillMode = 'merge',
+  setFillMode,
   isShapeTool,
   rulerMeasurement,
   handleDrawRulerAsStroke,
@@ -297,6 +301,10 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
         : eraserMode === 'node'
         ? '頂点'
         : '標準'
+      : toolMode === 'fill'
+      ? fillMode === 'separate'
+        ? '新規'
+        : '結合'
       : toolMode === 'brush' && brushStraightMode
       ? '直線'
       : toolMode === 'ruler' && isGuideEraserActive
@@ -416,6 +424,15 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
               eraserSize={eraserSize}
               setEraserSize={setEraserSize}
               handleClearAll={handleClearAll}
+              showCanvasToast={showCanvasToast}
+            />
+          )}
+
+          {/* Fill Tool Options */}
+          {toolMode === 'fill' && setFillMode && (
+            <FillSubToolbar
+              fillMode={fillMode}
+              setFillMode={setFillMode}
               showCanvasToast={showCanvasToast}
             />
           )}

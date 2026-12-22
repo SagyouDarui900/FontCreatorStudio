@@ -16,6 +16,7 @@ import {
   createSnapTargetCache,
   type SnapTargetCache,
 } from '../../../utils/snap';
+import { getLiveViewport } from '../viewportStore';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 
 function areSnapGuidesEqual(a: SnapGuideLine[], b: SnapGuideLine[]): boolean {
@@ -76,6 +77,7 @@ export interface UseTransformSessionOptions {
   snapMetrics: SnapMetrics;
   customGuidelines: CustomGuideline[];
   zoom: number;
+  zoomRef?: React.MutableRefObject<number>;
   setActiveSnapGuides: React.Dispatch<React.SetStateAction<SnapGuideLine[]>>;
   isGlyphLocked?: boolean;
   showCanvasToast?: (title: string, desc?: string) => void;
@@ -93,6 +95,7 @@ export function useTransformSession({
   snapMetrics,
   customGuidelines,
   zoom,
+  zoomRef,
   setActiveSnapGuides,
   isGlyphLocked = false,
   showCanvasToast,
@@ -202,7 +205,8 @@ export function useTransformSession({
 
         if (!altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
           const otherContours = currentContours.filter((c) => !activeTargetIdSet.has(c.id));
-          const snapThreshold = getSnapThreshold(zoom, preferencesRef.current.snapThresholdPx);
+          const liveZoom = Math.max(0.1, zoomRef?.current || getLiveViewport()?.zoom || zoom || 1);
+          const snapThreshold = getSnapThreshold(liveZoom, preferencesRef.current.snapThresholdPx);
           const allInitialNodes = precomputedNodes || initialContours.flatMap((c) => c.nodes);
           const snapResult = snapContourMovement(
             initialBBox,
@@ -311,6 +315,8 @@ export function useTransformSession({
 
       // Handle Resizing (8 Handles: nw, n, ne, e, se, s, sw, w)
       const { minX, minY, maxX, maxY, width, height } = initialBBox;
+      const hasWidth = width >= 1e-3;
+      const hasHeight = height >= 1e-3;
       const safeW = Math.max(1, width);
       const safeH = Math.max(1, height);
       const minW = Math.min(8, safeW);
@@ -337,10 +343,18 @@ export function useTransformSession({
 
       const isHorizontalOnly = handle === 'e' || handle === 'w';
       const isVerticalOnly = handle === 'n' || handle === 's';
+      let activeResizeGuides: SnapGuideLine[] = [];
 
-      if (!altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
+      if (
+        !altKey &&
+        (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid)) &&
+        !(isHorizontalOnly && !hasWidth) &&
+        !(isVerticalOnly && !hasHeight) &&
+        (hasWidth || hasHeight)
+      ) {
         const otherContours = currentContours.filter((c) => !activeTargetIdSet.has(c.id));
-        const snapThreshold = getSnapThreshold(zoom, preferencesRef.current.snapThresholdPx);
+        const liveZoom = Math.max(0.1, zoomRef?.current || getLiveViewport()?.zoom || zoom || 1);
+        const snapThreshold = getSnapThreshold(liveZoom, preferencesRef.current.snapThresholdPx);
         const snapResult = snapSinglePoint(
           { x: edgeTargetX, y: edgeTargetY },
           otherContours,
@@ -354,21 +368,17 @@ export function useTransformSession({
         );
         if (isHorizontalOnly) {
           snapX = snapResult.point.x;
-          pendingTransformGuidesRef.current = snapResult.activeGuides.filter(
-            (g) => g.type === 'v'
-          );
+          activeResizeGuides = snapResult.activeGuides.filter((g) => g.type === 'v');
         } else if (isVerticalOnly) {
           snapY = snapResult.point.y;
-          pendingTransformGuidesRef.current = snapResult.activeGuides.filter(
-            (g) => g.type === 'h'
-          );
+          activeResizeGuides = snapResult.activeGuides.filter((g) => g.type === 'h');
         } else {
           snapX = snapResult.point.x;
           snapY = snapResult.point.y;
-          pendingTransformGuidesRef.current = snapResult.activeGuides;
+          activeResizeGuides = snapResult.activeGuides.filter((g) =>
+            g.type === 'v' ? hasWidth : hasHeight
+          );
         }
-      } else {
-        pendingTransformGuidesRef.current = [];
       }
 
       let scaleX = 1;
@@ -378,20 +388,41 @@ export function useTransformSession({
 
       const isPreserveAspect = shiftKey;
 
-      const computeAspectScale = (newW: number, newH: number): number => {
+      const computeAspectScale = (
+        newW: number,
+        newH: number
+      ): { scale: number; axis: 'x' | 'y' } => {
         const minScale =
-          width < 1e-3
+          !hasWidth
             ? minH / safeH
-            : height < 1e-3
+            : !hasHeight
             ? minW / safeW
             : Math.min(minW / safeW, minH / safeH);
         const clampedMin = Math.min(1, minScale);
-        if (width < 1e-3) return Math.max(clampedMin, newH / safeH);
-        if (height < 1e-3) return Math.max(clampedMin, newW / safeW);
+        if (!hasWidth) {
+          return { scale: Math.max(clampedMin, newH / safeH), axis: 'y' };
+        }
+        if (!hasHeight) {
+          return { scale: Math.max(clampedMin, newW / safeW), axis: 'x' };
+        }
         const sx = newW / safeW;
         const sy = newH / safeH;
-        const chosen = Math.abs(sx - 1) >= Math.abs(sy - 1) ? sx : sy;
-        return Math.max(clampedMin, chosen);
+        const useX = Math.abs(sx - 1) >= Math.abs(sy - 1);
+        return { scale: Math.max(clampedMin, useX ? sx : sy), axis: useX ? 'x' : 'y' };
+      };
+
+      const applyCornerScale = (newW: number, newH: number) => {
+        if (isPreserveAspect) {
+          const { scale, axis } = computeAspectScale(newW, newH);
+          scaleX = hasWidth ? scale : 1;
+          scaleY = hasHeight ? scale : 1;
+          activeResizeGuides = activeResizeGuides.filter((g) =>
+            axis === 'x' ? g.type === 'v' : g.type === 'h'
+          );
+        } else {
+          scaleX = hasWidth ? newW / safeW : 1;
+          scaleY = hasHeight ? newH / safeH : 1;
+        }
       };
 
       switch (handle) {
@@ -400,14 +431,7 @@ export function useTransformSession({
           anchorY = minY;
           const newW = Math.max(minW, snapX - minX);
           const newH = Math.max(minH, snapY - minY);
-          if (isPreserveAspect) {
-            const s = computeAspectScale(newW, newH);
-            scaleX = s;
-            scaleY = s;
-          } else {
-            scaleX = newW / safeW;
-            scaleY = newH / safeH;
-          }
+          applyCornerScale(newW, newH);
           break;
         }
         case 'nw': {
@@ -415,14 +439,7 @@ export function useTransformSession({
           anchorY = maxY;
           const newW = Math.max(minW, maxX - snapX);
           const newH = Math.max(minH, maxY - snapY);
-          if (isPreserveAspect) {
-            const s = computeAspectScale(newW, newH);
-            scaleX = s;
-            scaleY = s;
-          } else {
-            scaleX = newW / safeW;
-            scaleY = newH / safeH;
-          }
+          applyCornerScale(newW, newH);
           break;
         }
         case 'ne': {
@@ -430,14 +447,7 @@ export function useTransformSession({
           anchorY = maxY;
           const newW = Math.max(minW, snapX - minX);
           const newH = Math.max(minH, maxY - snapY);
-          if (isPreserveAspect) {
-            const s = computeAspectScale(newW, newH);
-            scaleX = s;
-            scaleY = s;
-          } else {
-            scaleX = newW / safeW;
-            scaleY = newH / safeH;
-          }
+          applyCornerScale(newW, newH);
           break;
         }
         case 'sw': {
@@ -445,21 +455,14 @@ export function useTransformSession({
           anchorY = minY;
           const newW = Math.max(minW, maxX - snapX);
           const newH = Math.max(minH, snapY - minY);
-          if (isPreserveAspect) {
-            const s = computeAspectScale(newW, newH);
-            scaleX = s;
-            scaleY = s;
-          } else {
-            scaleX = newW / safeW;
-            scaleY = newH / safeH;
-          }
+          applyCornerScale(newW, newH);
           break;
         }
         case 'e': {
           anchorX = minX;
           anchorY = minY;
           const newW = Math.max(minW, snapX - minX);
-          scaleX = newW / safeW;
+          scaleX = hasWidth ? newW / safeW : 1;
           scaleY = 1;
           break;
         }
@@ -467,7 +470,7 @@ export function useTransformSession({
           anchorX = maxX;
           anchorY = minY;
           const newW = Math.max(minW, maxX - snapX);
-          scaleX = newW / safeW;
+          scaleX = hasWidth ? newW / safeW : 1;
           scaleY = 1;
           break;
         }
@@ -476,7 +479,7 @@ export function useTransformSession({
           anchorY = minY;
           const newH = Math.max(minH, snapY - minY);
           scaleX = 1;
-          scaleY = newH / safeH;
+          scaleY = hasHeight ? newH / safeH : 1;
           break;
         }
         case 'n': {
@@ -484,10 +487,12 @@ export function useTransformSession({
           anchorY = maxY;
           const newH = Math.max(minH, maxY - snapY);
           scaleX = 1;
-          scaleY = newH / safeH;
+          scaleY = hasHeight ? newH / safeH : 1;
           break;
         }
       }
+
+      pendingTransformGuidesRef.current = activeResizeGuides;
 
       const transformPoint = (p: Point): Point => {
         let nx = p.x;
@@ -529,7 +534,7 @@ export function useTransformSession({
       }
       pendingTransformContoursRef.current = nextContours;
     },
-    [gridSettings, contours, contoursRef, zoom, snapMetrics, customGuidelines]
+    [gridSettings, contours, contoursRef, zoom, zoomRef, snapMetrics, customGuidelines]
   );
 
   const handleTransformPointerMove = useCallback(
@@ -597,7 +602,8 @@ export function useTransformSession({
       // snapping so clicks, touch jitter, or immediate pinch transitions never
       // jump onto a nearby snap guide.
       if (!activeSession.hasActivated) {
-        const dragThreshold = 3 / Math.max(0.1, zoom);
+        const liveZoom = Math.max(0.1, zoomRef?.current || getLiveViewport()?.zoom || zoom || 1);
+        const dragThreshold = 3 / liveZoom;
         if (Math.hypot(rawDx, rawDy) < dragThreshold) {
           return true;
         }
@@ -658,6 +664,7 @@ export function useTransformSession({
       transformSession,
       selectedContourIds,
       zoom,
+      zoomRef,
       contoursRef,
       computeTransformFrame,
       setActiveSnapGuides,

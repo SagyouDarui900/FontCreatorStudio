@@ -6,6 +6,7 @@ export type ToolMode =
   | 'pen'
   | 'brush'
   | 'eraser'
+  | 'fill'
   | 'ruler'
   | 'rect'
   | 'square'

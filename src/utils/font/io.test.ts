@@ -150,6 +150,7 @@ describe('loadFontFromFile & export I/O safety', () => {
         updatedAt: 0,
       },
     };
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-font');
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     const shared = await shareOrDownloadFont(project, 'otf', { skipBlobUrl: true });
     expect(shared.warnings.length).toBeGreaterThan(0);
@@ -286,6 +287,7 @@ describe('loadFontFromFile & export I/O safety', () => {
     expect(buildWebFontFaceCss(project, { format: 'woff2' })).toContain(
       "src: url('CssFont-Regular.woff2') format('woff2');"
     );
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-font');
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     const res = await downloadFontArtifact(project, 'woff2', {
       scaleFactor: 1.0,

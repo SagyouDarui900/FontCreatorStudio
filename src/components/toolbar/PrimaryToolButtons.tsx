@@ -4,6 +4,7 @@ import {
   MousePointer,
   PenTool,
   Eraser,
+  PaintBucket,
   Ruler,
   Hand,
   Grid,
@@ -113,6 +114,7 @@ export const PrimaryToolButtons: React.FC<PrimaryToolButtonsProps> = React.memo(
   const penCombo = resolveShortcutCombo(preferences, 'tool_pen');
   const brushCombo = resolveShortcutCombo(preferences, 'tool_brush');
   const eraserCombo = resolveShortcutCombo(preferences, 'tool_eraser');
+  const fillCombo = resolveShortcutCombo(preferences, 'tool_fill');
   const rectCombo = resolveShortcutCombo(preferences, 'tool_rect');
   const ellipseCombo = resolveShortcutCombo(preferences, 'tool_ellipse');
   const rulerCombo = resolveShortcutCombo(preferences, 'tool_ruler');
@@ -314,6 +316,25 @@ export const PrimaryToolButtons: React.FC<PrimaryToolButtonsProps> = React.memo(
             <Eraser className={iconSizeClass} />
             <span className="hidden sm:block absolute bottom-0.5 right-0.5 text-[6.5px] font-mono font-bold opacity-60 leading-none pointer-events-none">
               {getCompactShortcutBadge(eraserCombo)}
+            </span>
+          </button>
+        );
+
+      case 'fill':
+        return (
+          <button
+            key="fill"
+            onClick={() => setToolMode('fill')}
+            className={`group ${buttonSizeClass} rounded-lg flex items-center justify-center relative shrink-0 cursor-pointer ${
+              toolMode === 'fill'
+                ? themeClasses.activeTool
+                : themeClasses.activeToolHover
+            }`}
+            title={`塗りつぶしツール（バケツ） (${formatShortcutComboText(fillCombo)}) - 厳密に閉じた領域や既存の穴をクリックで塗りつぶし`}
+          >
+            <PaintBucket className={iconSizeClass} />
+            <span className="hidden sm:block absolute bottom-0.5 right-0.5 text-[6.5px] font-mono font-bold opacity-60 leading-none pointer-events-none">
+              {getCompactShortcutBadge(fillCombo)}
             </span>
           </button>
         );

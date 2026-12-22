@@ -119,6 +119,7 @@ export function useCustomGuidelines({
         toolMode === 'brush' ||
         toolMode === 'pen' ||
         toolMode === 'eraser' ||
+        toolMode === 'fill' ||
         isShapeTool
       ) {
         return;
@@ -140,6 +141,7 @@ export function useCustomGuidelines({
         toolMode === 'brush' ||
         toolMode === 'pen' ||
         toolMode === 'eraser' ||
+        toolMode === 'fill' ||
         isShapeTool
       ) {
         return;

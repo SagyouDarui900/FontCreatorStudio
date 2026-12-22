@@ -585,4 +585,120 @@ describe('horizontal stretch regressions: TransformBoundingBoxLayer & useTransfo
     });
     container.remove();
   });
+
+  it('filters Shift aspect-lock corner snap guides to the governing axis, guards 0-width axes, and reads live zoomRef', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const square: PathContour = {
+      id: 'sq',
+      closed: true,
+      nodes: [
+        { id: 's1', x: 100, y: 100, type: 'corner' },
+        { id: 's2', x: 200, y: 100, type: 'corner' },
+        { id: 's3', x: 200, y: 200, type: 'corner' },
+        { id: 's4', x: 100, y: 200, type: 'corner' },
+      ],
+    };
+    const verticalLine: PathContour = {
+      id: 'vl',
+      closed: false,
+      nodes: [
+        { id: 'v1', x: 300, y: 100, type: 'corner' },
+        { id: 'v2', x: 300, y: 200, type: 'corner' },
+      ],
+    };
+    const contoursRef = { current: [square, verticalLine] } as React.MutableRefObject<PathContour[]>;
+    let activeGuides: Array<{ type: string; id: string; position: number }> = [];
+    const setActiveSnapGuides = vi.fn((updater) => {
+      activeGuides = typeof updater === 'function' ? updater(activeGuides) : updater;
+    });
+    const zoomRef = { current: 4 };
+    let api!: ReturnType<typeof useTransformSession>;
+
+    function Harness() {
+      api = useTransformSession({
+        contours: contoursRef.current,
+        contoursRef,
+        selectedContourIds: ['sq'],
+        screenToCanvas: (x, y) => ({ x, y }),
+        onChangeContours: (next) => {
+          contoursRef.current = next;
+        },
+        gridSettings: { showGrid: false, gridSize: 50, snapToGrid: false, snapToGuides: true, showMetrics: true },
+        snapMetrics: BASE_SNAP_METRICS,
+        customGuidelines: [
+          { id: 'gv', type: 'v', position: 260 },
+          { id: 'gh', type: 'h', position: 215 },
+        ],
+        zoom: 1,
+        zoomRef,
+        setActiveSnapGuides: setActiveSnapGuides as any,
+      });
+      return null;
+    }
+
+    act(() => {
+      root.render(<Harness />);
+    });
+
+    // At zoomRef = 4 (vs stale prop zoom = 1), dragThreshold is 3 / 4 = 0.75px,
+    // so a 1.5px move activates immediately, and Shift+corner drag dominated by X
+    // keeps only the vertical snap guide instead of both 'v' and 'h'.
+    const downEv = {
+      pointerType: 'mouse',
+      button: 0,
+      buttons: 1,
+      clientX: 200,
+      clientY: 200,
+      pointerId: 10,
+      stopPropagation: vi.fn(),
+      currentTarget: { setPointerCapture: vi.fn() },
+    } as unknown as React.PointerEvent;
+
+    act(() => {
+      api.handleTransformPointerDown(downEv, 'se', ['sq']);
+      api.handleTransformPointerMove(
+        { x: 201.5, y: 200 },
+        { pointerType: 'mouse', buttons: 1, pointerId: 10, shiftKey: true, altKey: false } as unknown as React.PointerEvent<SVGSVGElement>
+      );
+    });
+    expect(contoursRef.current[0].nodes[2].x).toBe(202);
+
+    act(() => {
+      api.handleTransformPointerMove(
+        { x: 258, y: 214 },
+        { pointerType: 'mouse', buttons: 1, pointerId: 10, shiftKey: true, altKey: false } as unknown as React.PointerEvent<SVGSVGElement>
+      );
+    });
+    expect(activeGuides.map((g) => g.type)).toEqual(['v']);
+    act(() => {
+      api.handleTransformPointerUp();
+    });
+
+    // Zero-width vertical line resize should not emit horizontal ('v') snap guides
+    setActiveSnapGuides.mockClear();
+    activeGuides = [];
+    act(() => {
+      api.handleTransformPointerDown(
+        { ...downEv, clientX: 300, clientY: 200, pointerId: 11 } as unknown as React.PointerEvent,
+        'se',
+        ['vl']
+      );
+      api.handleTransformPointerMove(
+        { x: 260, y: 215 },
+        { pointerType: 'mouse', buttons: 1, pointerId: 11, shiftKey: false, altKey: false } as unknown as React.PointerEvent<SVGSVGElement>
+      );
+    });
+    expect(activeGuides.some((g) => g.type === 'v')).toBe(false);
+    act(() => {
+      api.handleTransformPointerUp();
+    });
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });

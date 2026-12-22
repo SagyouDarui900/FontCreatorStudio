@@ -116,7 +116,7 @@ const TransformBoundingBoxInner: React.FC<TransformBoundingBoxLayerProps> = Reac
             x2={cx}
             y2={by - rotStemDist}
             stroke={selectionColor}
-            strokeWidth={1.5 / zoom}
+            strokeWidth={1.5 / safeZoom}
             strokeDasharray="3 2"
             pointerEvents="none"
           />
@@ -131,25 +131,25 @@ const TransformBoundingBoxInner: React.FC<TransformBoundingBoxLayerProps> = Reac
             <circle
               cx={cx}
               cy={by - rotStemDist}
-              r={14 / zoom}
+              r={14 / safeZoom}
               fill="transparent"
             />
             <circle
               cx={cx}
               cy={by - rotStemDist}
-              r={7 / zoom}
+              r={7 / safeZoom}
               fill={selectionColor}
               stroke="#ffffff"
-              strokeWidth={1.8 / zoom}
+              strokeWidth={1.8 / safeZoom}
             />
             {/* Inner rotation ring indicator */}
             <circle
               cx={cx}
               cy={by - rotStemDist}
-              r={3.5 / zoom}
+              r={3.5 / safeZoom}
               fill="none"
               stroke="#ffffff"
-              strokeWidth={1.2 / zoom}
+              strokeWidth={1.2 / safeZoom}
               strokeDasharray="4 2"
             />
           </g>
@@ -165,8 +165,8 @@ const TransformBoundingBoxInner: React.FC<TransformBoundingBoxLayerProps> = Reac
           height={hs}
           fill="#ffffff"
           stroke={selectionColor}
-          strokeWidth={1.8 / zoom}
-          rx={1.5 / zoom}
+          strokeWidth={1.8 / safeZoom}
+          rx={1.5 / safeZoom}
         />
       </g>
 
@@ -181,8 +181,8 @@ const TransformBoundingBoxInner: React.FC<TransformBoundingBoxLayerProps> = Reac
             height={hs}
             fill="#ffffff"
             stroke={selectionColor}
-            strokeWidth={1.8 / zoom}
-            rx={1.5 / zoom}
+            strokeWidth={1.8 / safeZoom}
+            rx={1.5 / safeZoom}
           />
         </g>
       )}
@@ -197,8 +197,8 @@ const TransformBoundingBoxInner: React.FC<TransformBoundingBoxLayerProps> = Reac
           height={hs}
           fill="#ffffff"
           stroke={selectionColor}
-          strokeWidth={1.8 / zoom}
-          rx={1.5 / zoom}
+          strokeWidth={1.8 / safeZoom}
+          rx={1.5 / safeZoom}
         />
       </g>
 
@@ -213,8 +213,8 @@ const TransformBoundingBoxInner: React.FC<TransformBoundingBoxLayerProps> = Reac
             height={hs}
             fill="#ffffff"
             stroke={selectionColor}
-            strokeWidth={1.8 / zoom}
-            rx={1.5 / zoom}
+            strokeWidth={1.8 / safeZoom}
+            rx={1.5 / safeZoom}
           />
         </g>
       )}
@@ -229,8 +229,8 @@ const TransformBoundingBoxInner: React.FC<TransformBoundingBoxLayerProps> = Reac
           height={hs}
           fill="#ffffff"
           stroke={selectionColor}
-          strokeWidth={1.8 / zoom}
-          rx={1.5 / zoom}
+          strokeWidth={1.8 / safeZoom}
+          rx={1.5 / safeZoom}
         />
       </g>
 
@@ -245,8 +245,8 @@ const TransformBoundingBoxInner: React.FC<TransformBoundingBoxLayerProps> = Reac
             height={hs}
             fill="#ffffff"
             stroke={selectionColor}
-            strokeWidth={1.8 / zoom}
-            rx={1.5 / zoom}
+            strokeWidth={1.8 / safeZoom}
+            rx={1.5 / safeZoom}
           />
         </g>
       )}
@@ -261,8 +261,8 @@ const TransformBoundingBoxInner: React.FC<TransformBoundingBoxLayerProps> = Reac
           height={hs}
           fill="#ffffff"
           stroke={selectionColor}
-          strokeWidth={1.8 / zoom}
-          rx={1.5 / zoom}
+          strokeWidth={1.8 / safeZoom}
+          rx={1.5 / safeZoom}
         />
       </g>
 
@@ -277,8 +277,8 @@ const TransformBoundingBoxInner: React.FC<TransformBoundingBoxLayerProps> = Reac
             height={hs}
             fill="#ffffff"
             stroke={selectionColor}
-            strokeWidth={1.8 / zoom}
-            rx={1.5 / zoom}
+            strokeWidth={1.8 / safeZoom}
+            rx={1.5 / safeZoom}
           />
         </g>
       )}
@@ -294,27 +294,27 @@ const TransformBoundingBoxInner: React.FC<TransformBoundingBoxLayerProps> = Reac
         {!isGlyphLocked && (
           <circle cx={cx} cy={cy} r={centerHitRadius} fill="transparent" />
         )}
-        <circle cx={cx} cy={cy} r={4 / zoom} fill={selectionColor} stroke="#ffffff" strokeWidth={1 / zoom} />
-        <line x1={cx - 5 / zoom} y1={cy} x2={cx + 5 / zoom} y2={cy} stroke={selectionColor} strokeWidth={1 / zoom} />
-        <line x1={cx} y1={cy - 5 / zoom} x2={cx} y2={cy + 5 / zoom} stroke={selectionColor} strokeWidth={1 / zoom} />
+        <circle cx={cx} cy={cy} r={4 / safeZoom} fill={selectionColor} stroke="#ffffff" strokeWidth={1 / safeZoom} />
+        <line x1={cx - 5 / safeZoom} y1={cy} x2={cx + 5 / safeZoom} y2={cy} stroke={selectionColor} strokeWidth={1 / safeZoom} />
+        <line x1={cx} y1={cy - 5 / safeZoom} x2={cx} y2={cy + 5 / safeZoom} stroke={selectionColor} strokeWidth={1 / safeZoom} />
       </g>
 
       {/* HUD Dimension Tooltip (Width x Height, Rotation Angle) */}
-      <g transform={`translate(${bx}, ${by + bh + 16 / zoom})`} className="pointer-events-none">
+      <g transform={`translate(${bx}, ${by + bh + 16 / safeZoom})`} className="pointer-events-none">
         <rect
           x={0}
           y={0}
-          width={(rotateDisplayAngle !== null ? 156 : 108) / zoom}
-          height={18 / zoom}
-          rx={4 / zoom}
+          width={(rotateDisplayAngle !== null ? 156 : 108) / safeZoom}
+          height={18 / safeZoom}
+          rx={4 / safeZoom}
           fill="#0f172a"
           fillOpacity={0.85}
         />
         <text
-          x={6 / zoom}
-          y={12.5 / zoom}
+          x={6 / safeZoom}
+          y={12.5 / safeZoom}
           fill="#34d399"
-          fontSize={10 / zoom}
+          fontSize={10 / safeZoom}
           fontFamily="monospace"
           fontWeight="bold"
         >

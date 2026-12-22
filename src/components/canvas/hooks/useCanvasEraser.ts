@@ -19,9 +19,11 @@ interface UseCanvasEraserOptions {
   showCanvasToast: (message: string, subText?: string) => void;
   selectedContourIds?: string[];
   selectedContourId?: string | null;
+  selectedNodeIds?: string[];
   selectedNodeId?: string | null;
   setSelectedContourIds: React.Dispatch<React.SetStateAction<string[]>>;
   setSelectedContourId: React.Dispatch<React.SetStateAction<string | null>>;
+  setSelectedNodeIds?: React.Dispatch<React.SetStateAction<string[]>>;
   setSelectedNodeId: React.Dispatch<React.SetStateAction<string | null>>;
   explicitlyReleasedPointersRef?: React.MutableRefObject<Map<number, number>>;
 }
@@ -36,9 +38,11 @@ export function useCanvasEraser({
   showCanvasToast,
   selectedContourIds,
   selectedContourId,
+  selectedNodeIds,
   selectedNodeId,
   setSelectedContourIds,
   setSelectedContourId,
+  setSelectedNodeIds,
   setSelectedNodeId,
   explicitlyReleasedPointersRef,
 }: UseCanvasEraserOptions) {
@@ -166,6 +170,45 @@ export function useCanvasEraser({
     pendingCutPreviewRef.current = null;
   }, []);
 
+  const selectedContourIdsRef = useRef(selectedContourIds);
+  selectedContourIdsRef.current = selectedContourIds;
+
+  const filterSurvivingSelection = useCallback(
+    (survivingContours: PathContour[]) => {
+      const validContourIds = new Set(survivingContours.map((c) => c.id));
+      setSelectedContourIds((prev) => {
+        const next = prev.filter((id) => validContourIds.has(id));
+        return next.length === prev.length ? prev : next;
+      });
+      const currentSelectedIds = selectedContourIdsRef.current;
+      const survivingIds = currentSelectedIds
+        ? currentSelectedIds.filter((id) => validContourIds.has(id))
+        : null;
+      if (survivingIds === null || survivingIds.length <= 1) {
+        const fallbackId = survivingIds?.[0] ?? null;
+        setSelectedContourId((prev) => (prev && validContourIds.has(prev) ? prev : fallbackId));
+      }
+      if (setSelectedNodeIds) {
+        const validNodeIds = new Set<string>();
+        for (const c of survivingContours) {
+          for (const n of c.nodes) {
+            validNodeIds.add(n.id);
+          }
+        }
+        setSelectedNodeIds((prev) => {
+          const next = prev.filter((id) => validNodeIds.has(id));
+          return next.length === prev.length ? prev : next;
+        });
+      } else {
+        setSelectedNodeId((prev) => {
+          if (!prev) return null;
+          return survivingContours.some((c) => c.nodes.some((n) => n.id === prev)) ? prev : null;
+        });
+      }
+    },
+    [setSelectedContourId, setSelectedContourIds, setSelectedNodeId, setSelectedNodeIds]
+  );
+
   const applyPendingErase = useCallback(() => {
     const pending = pendingEraseRef.current;
     pendingEraseRef.current = null;
@@ -187,22 +230,15 @@ export function useCanvasEraser({
       }
       contoursRef.current = updatedContours;
       onChangeContours(updatedContours, { skipHistory: true });
-      setSelectedContourIds((prev) => prev.filter((id) => updatedContours.some((c) => c.id === id)));
-      setSelectedContourId((prev) => (prev && updatedContours.some((c) => c.id === prev) ? prev : null));
-      setSelectedNodeId((prev) => {
-        if (!prev) return null;
-        return updatedContours.some((c) => c.nodes.some((n) => n.id === prev)) ? prev : null;
-      });
+      filterSurvivingSelection(updatedContours);
     }
   }, [
     contoursRef,
     eraserMode,
     eraserSize,
+    filterSurvivingSelection,
     onChangeContours,
     onCommitHistory,
-    setSelectedContourId,
-    setSelectedContourIds,
-    setSelectedNodeId,
   ]);
 
   // Apply any pending erase synchronously: pointerup / cancel / reset
@@ -234,6 +270,7 @@ export function useCanvasEraser({
   const preSessionSelectionRef = useRef<{
     contourIds: string[];
     contourId: string | null;
+    nodeIds: string[];
     nodeId: string | null;
   } | null>(null);
 
@@ -275,6 +312,7 @@ export function useCanvasEraser({
       preSessionSelectionRef.current = {
         contourIds: selectedContourIds ?? [],
         contourId: selectedContourId ?? null,
+        nodeIds: selectedNodeIds ?? [],
         nodeId: selectedNodeId ?? null,
       };
       lastErasePosRef.current = pos;
@@ -307,12 +345,7 @@ export function useCanvasEraser({
           erasedAnyInSessionRef.current = true;
           contoursRef.current = updatedContours;
           onChangeContours(updatedContours, { skipHistory: true });
-          setSelectedContourIds((prev) => prev.filter((id) => updatedContours.some((c) => c.id === id)));
-          setSelectedContourId((prev) => (prev && updatedContours.some((c) => c.id === prev) ? prev : null));
-          setSelectedNodeId((prev) => {
-            if (!prev) return null;
-            return updatedContours.some((c) => c.nodes.some((n) => n.id === prev)) ? prev : null;
-          });
+          filterSurvivingSelection(updatedContours);
         }
       }
       return true;
@@ -322,14 +355,13 @@ export function useCanvasEraser({
       eraserMode,
       eraserSize,
       eraserStraightMode,
+      filterSurvivingSelection,
       onChangeContours,
       onCommitHistory,
       selectedContourId,
       selectedContourIds,
       selectedNodeId,
-      setSelectedContourId,
-      setSelectedContourIds,
-      setSelectedNodeId,
+      selectedNodeIds,
       explicitlyReleasedPointersRef,
     ]
   );
@@ -416,15 +448,9 @@ export function useCanvasEraser({
     },
     [
       applyPendingErase,
-      contoursRef,
       eraserMode,
-      eraserSize,
       eraserStraightMode,
-      onChangeContours,
-      onCommitHistory,
-      setSelectedContourId,
-      setSelectedContourIds,
-      setSelectedNodeId,
+      scheduleCutPreviewDom,
     ]
   );
 
@@ -499,26 +525,12 @@ export function useCanvasEraser({
           // against the surviving ids like the stroke/node modes do.
           // Otherwise the selection keeps pointing at ids that no longer
           // exist and transform handles / Delete stop working.
-          setSelectedContourIds((prev) => prev.filter((id) => updated.some((c) => c.id === id)));
-          setSelectedContourId((prev) => (prev && updated.some((c) => c.id === prev) ? prev : null));
-          setSelectedNodeId((prev) => {
-            if (!prev) return null;
-            return updated.some((c) => c.nodes.some((n) => n.id === prev)) ? prev : null;
-          });
+          filterSurvivingSelection(updated);
           showCanvasToast(usedStraight && hasDragSegment ? '直線でパスを切断・削り取りました' : 'パスを削り・分割しました');
         }
       } else if (erasedAnyInSessionRef.current) {
         erasedAnyInSessionRef.current = false;
-        setSelectedContourIds((prev) =>
-          prev.filter((id) => (contoursRef.current || []).some((c) => c.id === id))
-        );
-        setSelectedContourId((prev) =>
-          prev && (contoursRef.current || []).some((c) => c.id === prev) ? prev : null
-        );
-        setSelectedNodeId((prev) => {
-          if (!prev) return null;
-          return (contoursRef.current || []).some((c) => c.nodes.some((n) => n.id === prev)) ? prev : null;
-        });
+        filterSurvivingSelection(contoursRef.current || []);
       }
       eraserStrokePointsRef.current = [];
       preSessionSelectionRef.current = null;
@@ -530,12 +542,10 @@ export function useCanvasEraser({
       eraserSize,
       eraserStraightMode,
       cancelCutPreviewDom,
+      filterSurvivingSelection,
       flushPendingErase,
       onChangeContours,
       onCommitHistory,
-      setSelectedContourId,
-      setSelectedContourIds,
-      setSelectedNodeId,
       showCanvasToast,
       explicitlyReleasedPointersRef,
     ]
@@ -563,14 +573,25 @@ export function useCanvasEraser({
       if (hadCommitted) {
         onUndo?.();
         if (prevSelection) {
-          setSelectedContourIds(prevSelection.contourIds);
-          setSelectedContourId(prevSelection.contourId);
-          setSelectedNodeId(prevSelection.nodeId);
+          if (prevSelection.contourIds.length > 0) {
+            setSelectedContourIds(prevSelection.contourIds);
+          } else {
+            setSelectedContourId(prevSelection.contourId);
+          }
+          if (setSelectedNodeIds) {
+            if (prevSelection.nodeIds.length > 0) {
+              setSelectedNodeIds(prevSelection.nodeIds);
+            } else {
+              setSelectedNodeId(prevSelection.nodeId);
+            }
+          } else {
+            setSelectedNodeId(prevSelection.nodeId);
+          }
         }
       }
       return true;
     },
-    [flushPendingErase, onUndo, resetEraserVisuals, setSelectedContourId, setSelectedContourIds, setSelectedNodeId, explicitlyReleasedPointersRef]
+    [flushPendingErase, onUndo, resetEraserVisuals, setSelectedContourId, setSelectedContourIds, setSelectedNodeId, setSelectedNodeIds, explicitlyReleasedPointersRef]
   );
 
   return {
