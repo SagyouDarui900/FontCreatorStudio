@@ -61,15 +61,13 @@ describe('mojikumiVertical', () => {
     const vertChoon = getVerticalGlyphStyle('ー', true);
     expect(vertChoon.transform).toContain('rotate(90deg)');
 
-    // Vertical mode: '「' rotated 90deg and translated
+    // Vertical mode: '「' shifted toward top then rotated 90deg clockwise
     const vertOpenBracket = getVerticalGlyphStyle('「', true);
-    expect(vertOpenBracket.transform).toContain('rotate(90deg)');
-    expect(vertOpenBracket.transform).toContain('translateY(-8%)');
+    expect(vertOpenBracket.transform).toBe('translateY(-8%) rotate(90deg)');
 
-    // Vertical mode: '」' rotated 90deg and translated
+    // Vertical mode: '」' shifted toward bottom then rotated 90deg clockwise
     const vertCloseBracket = getVerticalGlyphStyle('」', true);
-    expect(vertCloseBracket.transform).toContain('rotate(90deg)');
-    expect(vertCloseBracket.transform).toContain('translateY(8%)');
+    expect(vertCloseBracket.transform).toBe('translateY(8%) rotate(90deg)');
 
     // Vertical mode: '。' translated to top-right corner
     const vertKuten = getVerticalGlyphStyle('。', true);

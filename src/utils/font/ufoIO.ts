@@ -91,8 +91,9 @@ function buildGlifXml(glyph: GlyphData, glyphName: string, upm: number, ascender
         const curr = nodes[i];
         const prev = i === 0 ? (contour.closed ? nodes[nodes.length - 1] : null) : nodes[i - 1];
 
-        // Emit incoming cubic off-curve points for the segment prev -> curr
-        if (prev && (prev.handleOut || curr.handleIn)) {
+        // Emit incoming cubic off-curve points for the segment prev -> curr.
+        // For closed contours, the closing segment (last -> first) is emitted once after the loop below.
+        if (i > 0 && prev && (prev.handleOut || curr.handleIn)) {
           const cp1 = prev.handleOut ?? { x: prev.x, y: prev.y };
           const cp2 = curr.handleIn ?? { x: curr.x, y: curr.y };
           pointLines.push(`      <point x="${round1(cp1.x)}" y="${toUfoY(cp1.y)}"/>`);
@@ -155,8 +156,9 @@ export async function exportProjectToUfoZip(project: FontProject): Promise<UfoEx
   const descender = typeof meta?.descender === 'number' ? meta.descender : -Math.round(upm * 0.2);
   const safeBase = (meta?.familyName || 'HandwritingFont')
     .trim()
-    .replace(/[\\/:*?"<>|]+/g, '_')
-    .replace(/\s+/g, '_') || 'HandwritingFont';
+    .replace(/[\x00-\x1f\\/:*?"<>|]+/g, '_')
+    .replace(/\s+/g, '_')
+    .replace(/[. ]+$/, '') || 'HandwritingFont';
   const rootDir = `${safeBase}.ufo`;
 
   zip.file(
@@ -197,7 +199,13 @@ export async function exportProjectToUfoZip(project: FontProject): Promise<UfoEx
 
   const sortedEntries = Object.entries(project.glyphs || {})
     .map(([k, g]) => ({ unicode: Number(k), glyph: g }))
-    .filter(({ unicode, glyph }) => Number.isFinite(unicode) && glyph && ((glyph.contours?.length ?? 0) > 0 || Boolean(glyph.notes?.trim())))
+    .filter(({ unicode, glyph }) => {
+      if (!Number.isFinite(unicode) || !glyph) return false;
+      const hasContours = (glyph.contours?.length ?? 0) > 0;
+      const hasNotes = Boolean(glyph.notes?.trim());
+      const isSpacingGlyph = unicode === 0x0020 || unicode === 0x3000;
+      return hasContours || hasNotes || isSpacingGlyph || Boolean(glyph.modified);
+    })
     .sort((a, b) => a.unicode - b.unicode);
 
   for (const { unicode, glyph } of sortedEntries) {
@@ -268,7 +276,7 @@ function parseGlifXml(xml: string, fallbackName: string, upm: number, ascender: 
   if (unicode === null || !Number.isFinite(unicode) || unicode < 0) return null;
 
   const advMatch = /<advance\s+[^>]*width="([-+]?\d+(?:\.\d+)?)"/.exec(xml);
-  const advanceWidth = advMatch ? Math.max(50, Math.round(Number(advMatch[1]))) : upm;
+  const advanceWidth = advMatch ? Math.max(0, Math.round(Number(advMatch[1]))) : upm;
   const noteMatch = /<note>([\s\S]*?)<\/note>/.exec(xml);
   const notes = noteMatch ? unescapeXml(noteMatch[1]).trim() : undefined;
 
@@ -366,14 +374,22 @@ function parseGlifXml(xml: string, fallbackName: string, upm: number, ascender: 
     char = '';
   }
 
+  let minX: number | null = null;
+  for (const c of contours) {
+    for (const n of c.nodes) {
+      if (minX === null || n.x < minX) minX = n.x;
+    }
+  }
+  const lsb = minX !== null ? Math.round(minX) : contours.length === 0 && advanceWidth === 0 ? 0 : 50;
+
   return {
     unicode,
     char,
     name: fallbackName || unicodeToUfoGlyphName(unicode),
     contours,
     advanceWidth,
-    lsb: 50,
-    modified: contours.length > 0 || Boolean(notes),
+    lsb,
+    modified: contours.length > 0 || Boolean(notes) || unicode === 0x0020 || unicode === 0x3000,
     ...(notes ? { notes: notes.slice(0, 2000) } : {}),
   };
 }
@@ -401,6 +417,7 @@ export interface UfoImportResult {
   project: FontProject;
   glyphCount: number;
   kerningCount: number;
+  duplicateUnicodeCount: number;
 }
 
 interface UncompressedBudget {
@@ -551,7 +568,9 @@ export async function importProjectFromUfoZip(
     );
   }
 
-  const paths = allEntryNames.filter((p) => !zip.files[p].dir);
+  const paths = allEntryNames.filter(
+    (p) => !zip.files[p].dir && !p.startsWith('__MACOSX/') && !p.includes('/__MACOSX/') && !/(?:^|\/)\._/.test(p)
+  );
   const fontInfoPath = paths.find((p) => /(?:^|\/)fontinfo\.plist$/i.test(p));
   const prefix = fontInfoPath ? fontInfoPath.replace(/fontinfo\.plist$/i, '') : '';
 
@@ -609,6 +628,7 @@ export async function importProjectFromUfoZip(
 
   const glyphs: Record<number, GlyphData> = {};
   let glyphCount = 0;
+  let duplicateUnicodeCount = 0;
 
   for (const gp of glifPaths) {
     const xml = await readZipEntryTextWithLimit(
@@ -621,6 +641,10 @@ export async function importProjectFromUfoZip(
     const fallbackName = nameMatch?.[1] || gp.split('/').pop()?.replace(/\.glif$/i, '') || '';
     const parsed = parseGlifXml(xml, fallbackName, upm, ascender);
     if (!parsed) continue;
+    if (Object.prototype.hasOwnProperty.call(glyphs, parsed.unicode)) {
+      duplicateUnicodeCount++;
+      continue;
+    }
     glyphs[parsed.unicode] = parsed;
     glyphCount++;
   }
@@ -661,5 +685,6 @@ export async function importProjectFromUfoZip(
     project: baseProject,
     glyphCount,
     kerningCount,
+    duplicateUnicodeCount,
   };
 }

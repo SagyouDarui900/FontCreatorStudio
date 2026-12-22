@@ -31,6 +31,13 @@ import {
 } from '../../utils/localFileSync';
 import { MAX_PROJECT_JSON_FILE_BYTES, parseJsonSafe } from '../../utils/jsonSafety';
 import { importProjectFromUfoZip, UfoImportLimitError } from '../../utils/font/ufoIO';
+import {
+  scaleGlyphForUpm,
+  scaleInternalGlyphsForUpm,
+  scaleIvsVariantForUpm,
+  scaleKerningForUpm,
+  scaleOpenTypeFeaturesForUpm,
+} from '../../utils/font/upmScaling';
 
 interface UseProjectFileIOProps {
   project: FontProject;
@@ -263,9 +270,20 @@ export function useProjectFileIO({
 
     // Data dropped by validation would otherwise be lost when auto-save
     // overwrites storage with the sanitized project: preserve raw file data too.
-    const preserved = pendingProjectLoadData.removed
-      ? preservePreRestoreSnapshot(pendingProjectLoadData.rawJson)
-      : false;
+    let preserved = false;
+    let preserveFailed = false;
+    if (pendingProjectLoadData.removed) {
+      preserved = preservePreRestoreSnapshot(pendingProjectLoadData.rawJson);
+      if (!preserved) {
+        preserveFailed = true;
+        if (pendingProjectLoadData.rawJson && typeof pendingProjectLoadData.rawJson === 'object') {
+          void saveAutosaveBackupToIndexedDB(
+            pendingProjectLoadData.rawJson as FontProject,
+            '読込検証前の生データ'
+          );
+        }
+      }
+    }
 
     linkGenerationRef.current += 1;
     // Always reset auto-sync when switching projects/handles so the user must re-confirm auto-overwrite
@@ -294,6 +312,12 @@ export function useProjectFileIO({
     }
     if (currentBackedUp || preserved) {
       notify('読み込み前のデータはスナップショットに保護しました（保存管理から復元できます）', 'info');
+    }
+    if (preserveFailed) {
+      notify(
+        'ローカル容量上限のため除外前の生データをLocalStorageスナップショットに保存できませんでした（IndexedDBへの退避を試みました）',
+        'warning'
+      );
     }
     setPendingProjectLoadData(null);
     return true;
@@ -376,8 +400,13 @@ export function useProjectFileIO({
             notify('UFOアーカイブ内に読み込めるグリフ (.glif) が見つかりませんでした', 'warning');
             return;
           }
-          queueParsedProjectObject(imported.project, file.name, null);
-          notify(`UFO v3 (${imported.glyphCount}字) を読み込みました。確認して反映してください`, 'info');
+          if (queueParsedProjectObject(imported.project, file.name, null)) {
+            const dupNotice =
+              imported.duplicateUnicodeCount > 0
+                ? `（重複Unicode ${imported.duplicateUnicodeCount}件を除外）`
+                : '';
+            notify(`UFO v3 (${imported.glyphCount}字) を読み込みました${dupNotice}。確認して反映してください`, 'info');
+          }
         } catch (err) {
           console.error('Failed to import UFO zip:', err);
           notify(
@@ -619,12 +648,43 @@ export function useProjectFileIO({
     const hasExtraImport =
       kerningCount > 0 || vertCount > 0 || ligCount > 0 || importedInternalCount > 0;
 
+    const hasExistingData = hasNonEmptyProjectData(currentProject);
+    const prevUpm =
+      typeof currentProject.metadata?.unitsPerEm === 'number' && currentProject.metadata.unitsPerEm > 0
+        ? currentProject.metadata.unitsPerEm
+        : 1000;
+    const incomingUpm =
+      typeof metadata.unitsPerEm === 'number' && metadata.unitsPerEm > 0 ? metadata.unitsPerEm : 1000;
+    const shouldScaleIncoming = hasExistingData && prevUpm !== incomingUpm;
+    const upmScale = shouldScaleIncoming ? prevUpm / incomingUpm : 1;
+
+    const scaledGlyphs: Record<number, GlyphData> = shouldScaleIncoming
+      ? Object.fromEntries(
+          Object.entries(glyphs).map(([k, g]) => [k, scaleGlyphForUpm(g, upmScale, incomingUpm)])
+        )
+      : glyphs;
+    const scaledIvsVariants: Record<string, IvsGlyphVariant> | undefined =
+      shouldScaleIncoming && ivsVariants
+        ? Object.fromEntries(
+            Object.entries(ivsVariants).map(([k, v]) => [k, scaleIvsVariantForUpm(v, upmScale, incomingUpm)])
+          )
+        : ivsVariants;
+    const scaledInternalGlyphs: Record<string, GlyphData> | undefined = shouldScaleIncoming
+      ? scaleInternalGlyphsForUpm(importedInternalGlyphs, upmScale, incomingUpm)
+      : importedInternalGlyphs;
+    const scaledKerning: Record<string, number> | undefined = shouldScaleIncoming
+      ? scaleKerningForUpm(importedKerning, upmScale)
+      : importedKerning;
+    const scaledOpenType: OpenTypeFeaturesConfig | undefined = shouldScaleIncoming
+      ? scaleOpenTypeFeaturesForUpm(importedOpenType, upmScale)
+      : importedOpenType;
+
     if (mode === 'overwrite') {
-      const targetUnicodes = Object.keys(glyphs)
+      const targetUnicodes = Object.keys(scaledGlyphs)
         .map(Number)
         .filter((u) => !currentProject.glyphs[u]?.locked);
-      const skippedLockedCount = Object.keys(glyphs).length - targetUnicodes.length;
-      const targetIvsKeys = ivsVariants ? Object.keys(ivsVariants) : [];
+      const skippedLockedCount = Object.keys(scaledGlyphs).length - targetUnicodes.length;
+      const targetIvsKeys = scaledIvsVariants ? Object.keys(scaledIvsVariants) : [];
       if (commitAtomicBatch) {
         commitAtomicBatch(targetUnicodes, targetIvsKeys, {
           includeProject: true,
@@ -639,44 +699,63 @@ export function useProjectFileIO({
 
       setProject((prev) => {
         const nextGlyphs: Record<number, GlyphData> = { ...prev.glyphs };
-        for (const [k, incomingGlyph] of Object.entries(glyphs)) {
+        for (const [k, incomingGlyph] of Object.entries(scaledGlyphs)) {
           const u = Number(k);
           if (nextGlyphs[u]?.locked) continue;
           nextGlyphs[u] = incomingGlyph;
         }
+        const nextMetadata: FontMetadata = shouldScaleIncoming
+          ? {
+              ...prev.metadata,
+              familyName: metadata.familyName ?? prev.metadata.familyName,
+              styleName: metadata.styleName ?? prev.metadata.styleName,
+              designer: metadata.designer ?? prev.metadata.designer,
+              copyright: metadata.copyright ?? prev.metadata.copyright,
+              license: metadata.license ?? prev.metadata.license,
+              licenseUrl: metadata.licenseUrl ?? prev.metadata.licenseUrl,
+              version: metadata.version ?? prev.metadata.version,
+              manufacturer: metadata.manufacturer ?? prev.metadata.manufacturer,
+              description: metadata.description ?? prev.metadata.description,
+              usWeightClass: metadata.usWeightClass ?? prev.metadata.usWeightClass,
+              usWidthClass: metadata.usWidthClass ?? prev.metadata.usWidthClass,
+              vendorId: metadata.vendorId ?? prev.metadata.vendorId,
+              italicAngle: metadata.italicAngle ?? prev.metadata.italicAngle,
+              isFixedPitch: metadata.isFixedPitch ?? prev.metadata.isFixedPitch,
+            }
+          : {
+              ...prev.metadata,
+              ...metadata,
+            };
         return {
           ...prev,
-          metadata: {
-            ...prev.metadata,
-            ...metadata,
-          },
+          metadata: nextMetadata,
           glyphs: nextGlyphs,
-          ...(ivsCount > 0
+          ...(ivsCount > 0 && scaledIvsVariants
             ? {
                 ivsVariants: {
                   ...(prev.ivsVariants || {}),
-                  ...ivsVariants,
+                  ...scaledIvsVariants,
                 },
               }
             : {}),
-          ...(importedInternalGlyphs && importedInternalCount > 0
+          ...(scaledInternalGlyphs && importedInternalCount > 0
             ? {
                 internalGlyphs: {
                   ...(prev.internalGlyphs || {}),
-                  ...importedInternalGlyphs,
+                  ...scaledInternalGlyphs,
                 },
               }
             : {}),
-          ...(kerningCount > 0
+          ...(kerningCount > 0 && scaledKerning
             ? {
                 kerning: {
                   ...(prev.kerning || {}),
-                  ...importedKerning,
+                  ...scaledKerning,
                 },
               }
             : {}),
-          ...(importedOpenType
-            ? { openTypeFeatures: mergeOpenTypeFeatures(prev.openTypeFeatures, importedOpenType, true) }
+          ...(scaledOpenType
+            ? { openTypeFeatures: mergeOpenTypeFeatures(prev.openTypeFeatures, scaledOpenType, true) }
             : {}),
           updatedAt: Date.now(),
         };
@@ -737,7 +816,7 @@ export function useProjectFileIO({
 
     setProject((prev) => {
       const nextGlyphs: Record<number, GlyphData> = { ...prev.glyphs };
-      for (const [k, glyph] of Object.entries(glyphs)) {
+      for (const [k, glyph] of Object.entries(scaledGlyphs)) {
         const u = Number(k);
         if (!nextGlyphs[u]) {
           nextGlyphs[u] = glyph;
@@ -745,8 +824,8 @@ export function useProjectFileIO({
         }
       }
       const nextIvs: Record<string, IvsGlyphVariant> = { ...(prev.ivsVariants || {}) };
-      if (ivsVariants) {
-        for (const [k, variant] of Object.entries(ivsVariants)) {
+      if (scaledIvsVariants) {
+        for (const [k, variant] of Object.entries(scaledIvsVariants)) {
           if (!nextIvs[k]) {
             nextIvs[k] = variant;
             addedIvsCount++;
@@ -754,14 +833,14 @@ export function useProjectFileIO({
         }
       }
       const nextInternal: Record<string, GlyphData> = { ...(prev.internalGlyphs || {}) };
-      if (importedInternalGlyphs) {
-        for (const [id, ig] of Object.entries(importedInternalGlyphs)) {
+      if (scaledInternalGlyphs) {
+        for (const [id, ig] of Object.entries(scaledInternalGlyphs)) {
           if (!nextInternal[id]) nextInternal[id] = ig;
         }
       }
       const nextKerning: Record<string, number> = { ...(prev.kerning || {}) };
-      if (importedKerning) {
-        for (const [pairKey, val] of Object.entries(importedKerning)) {
+      if (scaledKerning) {
+        for (const [pairKey, val] of Object.entries(scaledKerning)) {
           if (nextKerning[pairKey] === undefined) {
             nextKerning[pairKey] = val;
           }
@@ -773,8 +852,8 @@ export function useProjectFileIO({
         ...(Object.keys(nextIvs).length > 0 ? { ivsVariants: nextIvs } : {}),
         ...(Object.keys(nextInternal).length > 0 ? { internalGlyphs: nextInternal } : {}),
         ...(Object.keys(nextKerning).length > 0 ? { kerning: nextKerning } : {}),
-        ...(importedOpenType
-          ? { openTypeFeatures: mergeOpenTypeFeatures(prev.openTypeFeatures, importedOpenType, false) }
+        ...(scaledOpenType
+          ? { openTypeFeatures: mergeOpenTypeFeatures(prev.openTypeFeatures, scaledOpenType, false) }
           : {}),
         updatedAt: Date.now(),
       };

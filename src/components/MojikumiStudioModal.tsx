@@ -513,6 +513,7 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
                   lineFeedH={state.lineFeedH}
                   showGrid={state.showBodyGrid}
                   useVert={state.isVertical && state.useVert}
+                  burasagariMode={state.currentConfig.burasagari}
                   missingHighlightSet={
                     state.fontSource === 'custom' && state.highlightMissingGlyphs
                       ? state.drawnCharsSet

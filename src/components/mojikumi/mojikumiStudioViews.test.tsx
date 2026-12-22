@@ -708,4 +708,123 @@ describe('Low findings L13 / L14 / L15 / L16 / L18 / L21 / L23', () => {
     expect(main!.className).toContain('touch-pan-both');
     expect(main!.style.touchAction).toBe('pan-x pan-y');
   });
+
+  it('styles consecutive hanging punctuation characters individually in vertical ManuscriptView and respects burasagariMode=none', () => {
+    const layout = makeLayout([['あ', '。', '」']]);
+    layout.lines[0].glyphs[1].isHanging = true;
+    layout.lines[0].glyphs[2].isHanging = true;
+    const viewProps = {
+      title: 'テスト',
+      author: '作者',
+      isLight: true,
+      fontFamily: 'serif',
+      fontSizeQ: 14,
+      zoom: 1,
+      lineFeedH: 24,
+      showGrid: true,
+    };
+    const { container } = renderIntoDom(
+      <ManuscriptView layout={layout} {...viewProps} isVertical={true} />
+    );
+    const hangContainer = container.querySelector('[title="ぶら下がり約物「。」」"]');
+    expect(hangContainer).not.toBeNull();
+    const charSpans = Array.from(hangContainer!.querySelectorAll('span')) as HTMLElement[];
+    expect(charSpans.map((s) => s.textContent)).toEqual(['。', '」']);
+    expect(charSpans[0].style.transform).toBe('translate(28%, -28%)');
+    expect(charSpans[1].style.transform).toBe('translateY(8%) rotate(90deg)');
+
+    // With burasagariMode="none", a 21st punctuation glyph is NOT force-hung in vertical mode
+    const longLine = makeLayout([Array.from('あいうえおかきくけこさしすせそたちつてと。')]);
+    const noHang = renderIntoDom(
+      <ManuscriptView
+        layout={longLine}
+        {...viewProps}
+        isVertical={true}
+        burasagariMode="none"
+      />
+    );
+    expect(noHang.container.querySelector('[title*="ぶら下がり約物"]')).toBeNull();
+  });
+
+  it('exposes all mid-line/line-end rules with priority inputs and buffers mid-typing edits in MojikumiSidebar', () => {
+    const onUpdateCustomRule = vi.fn();
+    const dimensions = {
+      fontSizeQ: 14,
+      fontSizePt: 9.9,
+      lineFeedH: 24,
+      lineFeedPt: 17,
+      lineGapH: 10,
+      lineGapMm: 2.5,
+      charsPerLine: 20,
+      lineCount: 14,
+      widthMm: 70,
+      heightMm: 81.5,
+    };
+    const { container } = renderIntoDom(
+      <MojikumiSidebar
+        isLight={true}
+        themeClasses={getThemeClasses('light')}
+        mobileTab="settings"
+        onChangeMobileTab={vi.fn()}
+        sidebarTab="mojikumi"
+        onChangeSidebarTab={vi.fn()}
+        selectedWorkId="wagahai"
+        onSelectWork={vi.fn()}
+        customText="あ"
+        onChangeCustomText={vi.fn()}
+        fontSizeQ={14}
+        onChangeFontSizeQ={vi.fn()}
+        lineFeedH={24}
+        onChangeLineFeedH={vi.fn()}
+        charsPerLine={20}
+        onChangeCharsPerLine={vi.fn()}
+        lineCount={14}
+        onChangeLineCount={vi.fn()}
+        dimensions={dimensions}
+        currentConfig={{
+          preset: 'beta',
+          table: {
+            ...PRESET_BETA,
+            kuten_to_nonYakumono: { min: 12.5, optimal: 25, max: 50, priority: 4 },
+          },
+          kinsoku: 'weak_v2',
+          kinsokuAdjust: 'push_out',
+          burasagari: 'standard',
+          paragraphIndent: 'visual_half',
+        }}
+        onSelectPreset={vi.fn()}
+        onChangeKinsoku={vi.fn()}
+        onChangeBurasagari={vi.fn()}
+        onChangeParagraphIndent={vi.fn()}
+        onChangeKinsokuAdjust={vi.fn()}
+        onUpdateCustomRule={onUpdateCustomRule}
+      />
+    );
+    expect(container.textContent).toContain('句点＋始め括弧 (。「)');
+    expect(container.textContent).toContain('行末の中点 (・)');
+    expect(container.textContent).toContain('優先度');
+
+    // Simulate typing "2" then "5" into max% of 句点の後 (min=12.5, optimal=25, max=50)
+    const kutenTitle = Array.from(container.querySelectorAll('div')).find(
+      (d) => d.textContent === '句点の後 (。あ)'
+    )!;
+    const kutenCard = kutenTitle.parentElement!;
+    const inputs = Array.from(kutenCard.querySelectorAll('input')) as HTMLInputElement[];
+    expect(inputs).toHaveLength(4);
+    const maxInput = inputs[2];
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      maxInput.focus();
+      setter.call(maxInput, '2');
+      maxInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    // Out-of-range intermediate digit must NOT clobber sibling min/optimal
+    expect(onUpdateCustomRule).not.toHaveBeenCalled();
+    act(() => {
+      setter.call(maxInput, '25');
+      maxInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(onUpdateCustomRule).toHaveBeenCalledWith('kuten_to_nonYakumono', 'max', 25);
+  });
 });
+

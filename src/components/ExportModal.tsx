@@ -19,6 +19,7 @@ import {
 } from './export';
 import { ReleaseAuditSection } from './export/ReleaseAuditSection';
 import { exportProjectToUfoZip } from '../utils/font/ufoIO';
+import { downloadBlob } from '../utils/download';
 import {
   compileFont,
   downloadFontArtifact,
@@ -941,15 +942,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   onClick={async () => {
                     setIsExportingUfo(true);
                     try {
-                      const res = await exportProjectToUfoZip(project);
-                      const url = URL.createObjectURL(res.blob);
-                      const a = document.createElement('a');
-                      a.href = url;
-                      a.download = res.filename;
-                      document.body.appendChild(a);
-                      a.click();
-                      document.body.removeChild(a);
-                      setTimeout(() => URL.revokeObjectURL(url), 1000);
+                      const res = await exportProjectToUfoZip(exportProjectBase);
+                      downloadBlob(res.blob, res.filename);
                       onShowToast?.(`${res.filename}（${res.glyphCount}字）を書き出しました`, 'success');
                     } catch {
                       onShowToast?.('UFO v3 の書き出しに失敗しました', 'error');

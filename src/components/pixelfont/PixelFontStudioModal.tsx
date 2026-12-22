@@ -157,6 +157,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     handleAddShadow,
     autoSaveGlyph,
     commitCurrentGlyphEdits,
+    isCurrentGridDirty,
     requestGridSizeChange,
     pendingGridSizeChange,
     confirmGridSizeChange,
@@ -165,6 +166,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     handleRestoreVectorContours,
     loadGlyphPixelGrid,
     isCurrentGlyphLocked,
+    isEditingIvs,
     notifyLocked,
   } = usePixelGridState({
     project,
@@ -204,6 +206,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     traceImageRef,
     fileInputRef,
     handleImageUpload,
+    clearTraceImage,
     handleAutoBinarizeTrace,
   } = usePixelTrace({
     currentGlyph,
@@ -480,55 +483,85 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     }
   };
 
-  // Build up-to-date glyph map including live current grid edits
-  const buildEffectiveGlyphs = (): Record<number, GlyphData> => {
+  // Build up-to-date glyph & IVS maps including live current grid edits
+  const buildEffectiveGlyphs = (): {
+    glyphs: Record<number, GlyphData>;
+    ivsVariants: FontProject['ivsVariants'];
+  } => {
     const activeGrid = currentGridRef.current || grid;
     const upm = project.metadata.unitsPerEm || 1000;
     const asc = project.metadata.ascender ?? 800;
     const desc = project.metadata.descender ?? -200;
     const updatedGlyphs: Record<number, GlyphData> = { ...project.glyphs };
+    const updatedIvsVariants = project.ivsVariants ? { ...project.ivsVariants } : undefined;
     const isCurrentActive = activeGrid.some((p) => p === 1);
 
-    if (isCurrentActive) {
-      const currentContours = pixelGridToContours(
-        activeGrid,
-        gridWidth,
-        gridHeight,
-        upm,
-        asc,
-        desc,
-        currentGlyph.advanceWidth || upm,
-        dotShape,
-        mergeContours
-      );
-      updatedGlyphs[currentUnicode] = {
-        ...currentGlyph,
-        unicode: currentUnicode,
-        char: currentGlyph.char || (currentUnicode ? charFromCodePoint(currentUnicode) : ''),
-        contours: currentContours,
-        pixelData: {
-          width: gridWidth,
-          height: gridHeight,
-          data: Array.from(activeGrid),
-          shape: dotShape,
-        },
-        modified: true,
-      };
-    } else if (updatedGlyphs[currentUnicode]) {
-      updatedGlyphs[currentUnicode] = {
-        ...updatedGlyphs[currentUnicode],
-        contours: [],
-        pixelData: {
-          width: gridWidth,
-          height: gridHeight,
-          data: Array.from(activeGrid),
-          shape: dotShape,
-        },
-        modified: true,
-      };
+    const buildUpdatedGlyph = (base: GlyphData, includeContours: boolean): GlyphData => ({
+      ...base,
+      unicode: currentUnicode,
+      char: base.char || (currentUnicode ? charFromCodePoint(currentUnicode) : ''),
+      contours: includeContours
+        ? pixelGridToContours(
+            activeGrid,
+            gridWidth,
+            gridHeight,
+            upm,
+            asc,
+            desc,
+            base.advanceWidth || upm,
+            dotShape,
+            mergeContours
+          )
+        : [],
+      pixelData: {
+        width: gridWidth,
+        height: gridHeight,
+        data: Array.from(activeGrid),
+        shape: dotShape,
+      },
+      modified: true,
+    });
+
+    const targetBase =
+      isEditingIvs && activeIvsKey && updatedIvsVariants?.[activeIvsKey]
+        ? updatedIvsVariants[activeIvsKey].glyph
+        : updatedGlyphs[currentUnicode];
+    const hasMismatchedResolution = Boolean(
+      targetBase?.pixelData &&
+        targetBase.pixelData.width &&
+        targetBase.pixelData.height &&
+        (targetBase.pixelData.width !== gridWidth || targetBase.pixelData.height !== gridHeight)
+    );
+    // Keep the stored glyph at its original resolution when viewing a display-only resample without edits.
+    if (hasMismatchedResolution && !isCurrentGridDirty()) {
+      return { glyphs: updatedGlyphs, ivsVariants: updatedIvsVariants };
     }
 
-    return updatedGlyphs;
+    if (isEditingIvs && activeIvsKey && updatedIvsVariants?.[activeIvsKey]) {
+      const ivsEntry = updatedIvsVariants[activeIvsKey];
+      if (isCurrentActive) {
+        updatedIvsVariants[activeIvsKey] = {
+          ...ivsEntry,
+          glyph: buildUpdatedGlyph(ivsEntry.glyph, true),
+          updatedAt: Date.now(),
+        };
+      } else {
+        updatedIvsVariants[activeIvsKey] = {
+          ...ivsEntry,
+          glyph: buildUpdatedGlyph(ivsEntry.glyph, false),
+          updatedAt: Date.now(),
+        };
+      }
+      return { glyphs: updatedGlyphs, ivsVariants: updatedIvsVariants };
+    }
+
+    if (isCurrentActive) {
+      updatedGlyphs[currentUnicode] = buildUpdatedGlyph(currentGlyph, true);
+    } else if (updatedGlyphs[currentUnicode]) {
+      updatedGlyphs[currentUnicode] = buildUpdatedGlyph(updatedGlyphs[currentUnicode], false);
+    }
+
+    return { glyphs: updatedGlyphs, ivsVariants: updatedIvsVariants };
   };
 
   const handleCancelExport = () => {
@@ -543,19 +576,29 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
   // Unified font export handler supporting OTF, TTF, WOFF2, and WebFont Kit ZIP
   // through the shared compileExport worker / io.ts pipeline.
   const handleExportFontFile = async (format: ExportOutputFormat = exportFormat) => {
-    const activeGrid = currentGridRef.current || grid;
-    autoSaveGlyph(activeGrid, currentUnicode);
+    // Save only when the live grid actually differs from the saved snapshot so
+    // exporting while viewing another glyph at a mismatched grid size does not
+    // overwrite its original resolution pixelData.
+    commitCurrentGlyphEdits();
 
     const upm = project.metadata.unitsPerEm || 1000;
     const asc = project.metadata.ascender ?? 800;
     const desc = project.metadata.descender ?? -200;
-    const updatedGlyphs = buildEffectiveGlyphs();
+    const { glyphs: updatedGlyphs, ivsVariants: updatedIvsVariants } = buildEffectiveGlyphs();
 
     const hasAnyGlyphs = Object.values(updatedGlyphs).some(
       (g) => (g.pixelData && g.pixelData.data && g.pixelData.data.some((d) => d === 1)) || (g.contours && g.contours.length > 0)
     );
+    const hasAnyIvs = Boolean(
+      updatedIvsVariants &&
+        Object.values(updatedIvsVariants).some(
+          (v) =>
+            (v.glyph.pixelData?.data && v.glyph.pixelData.data.some((d) => d === 1)) ||
+            (v.glyph.contours && v.glyph.contours.length > 0)
+        )
+    );
 
-    if (!hasAnyGlyphs) {
+    if (!hasAnyGlyphs && !hasAnyIvs) {
       onShowToast('作成済みのドット文字がありません。先に文字を描画してください。', 'warning');
       return;
     }
@@ -584,6 +627,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     const projectToExport: FontProject = {
       ...project,
       glyphs: updatedGlyphs,
+      ...(updatedIvsVariants ? { ivsVariants: updatedIvsVariants } : {}),
       pixelFontSettings: {
         isPixelFontProject: true,
         defaultWidth: gridWidth,
@@ -742,9 +786,8 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
   };
 
   const handleExportSpritesheet = async () => {
-    const activeGrid = currentGridRef.current || grid;
-    autoSaveGlyph(activeGrid, currentUnicode);
-    const effectiveGlyphs = buildEffectiveGlyphs();
+    commitCurrentGlyphEdits();
+    const { glyphs: effectiveGlyphs } = buildEffectiveGlyphs();
     const entries = (Object.entries(effectiveGlyphs) as [string, GlyphData][])
       .filter(
         ([_, g]) => (g.pixelData && g.pixelData.data.some((d) => d === 1)) || (g.contours && g.contours.length > 0)
@@ -792,7 +835,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
       const startY = row * cellBoxH;
 
       const gGrid = getGlyphBitmapAtStudioSize(g);
-      const glyphShape = dotShape === 'square' ? (g.pixelData?.shape || 'square') : dotShape;
+      const glyphShape = g.pixelData?.shape || dotShape;
 
       sCtx.fillStyle = '#ffffff';
       for (let gy = 0; gy < gridHeight; gy++) {
@@ -855,9 +898,8 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
   };
 
   const handleExportCHeader = () => {
-    const activeGrid = currentGridRef.current || grid;
-    autoSaveGlyph(activeGrid, currentUnicode);
-    const effectiveGlyphs = buildEffectiveGlyphs();
+    commitCurrentGlyphEdits();
+    const { glyphs: effectiveGlyphs } = buildEffectiveGlyphs();
     const entries = (Object.entries(effectiveGlyphs) as [string, GlyphData][])
       .filter(
         ([_, g]) => (g.pixelData && g.pixelData.data.some((d) => d === 1)) || (g.contours && g.contours.length > 0)
@@ -886,10 +928,12 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
 
     entries.forEach(([uStr, g]) => {
       const u = parseInt(uStr, 10);
-      const uHex = u.toString(16).toUpperCase().padStart(4, '0');
+      const safeU = Number.isInteger(u) && u >= 0 ? u : 0;
+      const uHex = safeU.toString(16).toUpperCase().padStart(4, '0');
       const gGrid = getGlyphBitmapAtStudioSize(g);
+      const commentChar = (g.char || charFromCodePoint(u) || codePointFallbackLabel(u)).replace(/[\r\n]/g, ' ');
 
-      code += `// Character: '${g.char}' (U+${uHex})\n`;
+      code += `// Character: '${commentChar}' (U+${uHex})\n`;
       code += `const uint8_t glyph_0x${uHex}[] = {\n`;
 
       const bytesPerRow = Math.ceil(gridWidth / 8);
@@ -1597,8 +1641,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
                     {traceImageSrc && (
                       <button
                         onClick={() => {
-                          setTraceImageSrc(null);
-                          traceImageRef.current = null;
+                          clearTraceImage();
                           onShowToast('下絵画像をクリアしました', 'info');
                         }}
                         className="px-2 py-1.5 text-xs font-bold border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 cursor-pointer"
@@ -1769,6 +1812,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
               setTraceFontFamily={setTraceFontFamily}
               traceImageSrc={traceImageSrc}
               setTraceImageSrc={setTraceImageSrc}
+              onClearTraceImage={clearTraceImage}
               traceOpacity={traceOpacity}
               setTraceOpacity={setTraceOpacity}
               traceScale={traceScale}

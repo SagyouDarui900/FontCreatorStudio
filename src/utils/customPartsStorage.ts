@@ -1,6 +1,7 @@
 import { CustomPart, NodeType, PartCategory } from '../types';
 import { KANJI_RADICALS } from '../data/kanjiRadicals';
 import { generateId } from './path';
+import { parseJsonSafe } from './jsonSafety';
 
 const DB_NAME = 'FontEditorPartsDB';
 const DB_VERSION = 1;
@@ -152,13 +153,39 @@ export function sanitizeCustomParts(rawParts: unknown): CustomPart[] {
           });
         }
         if (nodes.length === 0) continue;
+        const rawSpiro = c.spiroMeta as Record<string, unknown> | undefined;
+        const validSpiroPoints =
+          rawSpiro &&
+          typeof rawSpiro === 'object' &&
+          !Array.isArray(rawSpiro) &&
+          typeof rawSpiro.enabled === 'boolean' &&
+          Array.isArray(rawSpiro.points)
+            ? rawSpiro.points.flatMap((pt): NonNullable<CustomPart['contours'][number]['spiroMeta']>['points'] => {
+                if (!pt || typeof pt !== 'object' || Array.isArray(pt)) return [];
+                const cp = pt as Record<string, unknown>;
+                if (typeof cp.x !== 'number' || !Number.isFinite(cp.x) || typeof cp.y !== 'number' || !Number.isFinite(cp.y)) {
+                  return [];
+                }
+                const ptType =
+                  cp.type === 'corner' || cp.type === 'g2' || cp.type === 'g4' || cp.type === 'left' || cp.type === 'right'
+                    ? cp.type
+                    : 'corner';
+                return [
+                  {
+                    ...(typeof cp.id === 'string' && cp.id.length > 0 ? { id: cp.id } : {}),
+                    x: cp.x,
+                    y: cp.y,
+                    type: ptType,
+                  },
+                ];
+              })
+            : null;
         const validSpiroMeta =
-          c.spiroMeta &&
-          typeof c.spiroMeta === 'object' &&
-          !Array.isArray(c.spiroMeta) &&
-          typeof (c.spiroMeta as Record<string, unknown>).enabled === 'boolean' &&
-          Array.isArray((c.spiroMeta as Record<string, unknown>).controlPoints)
-            ? (c.spiroMeta as CustomPart['contours'][number]['spiroMeta'])
+          rawSpiro && validSpiroPoints && validSpiroPoints.length > 0
+            ? {
+                enabled: Boolean(rawSpiro.enabled),
+                points: validSpiroPoints,
+              }
             : undefined;
         contours.push({
           id: uniqueId(c.id),
@@ -168,9 +195,10 @@ export function sanitizeCustomParts(rawParts: unknown): CustomPart[] {
         });
       }
     }
+    const trimmedName = typeof p.name === 'string' ? p.name.trim() : '';
     sanitized.push({
       id: uniqueId(p.id),
-      name: typeof p.name === 'string' && p.name.length > 0 ? p.name : 'パーツ',
+      name: trimmedName.length > 0 ? trimmedName : 'パーツ',
       char: typeof p.char === 'string' ? p.char : undefined,
       category: VALID_PART_CATEGORIES.includes(p.category as PartCategory)
         ? (p.category as PartCategory)
@@ -332,7 +360,7 @@ export async function loadCustomParts(): Promise<CustomPart[]> {
   try {
     const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
     if (saved) {
-      const parsed: CustomPart[] = JSON.parse(saved);
+      const parsed = parseJsonSafe(saved) as CustomPart[];
       if (Array.isArray(parsed) && parsed.length > 0) {
         const sanitized = sanitizeCustomParts(parsed);
         if (sanitized.length === 0) return [];
@@ -423,29 +451,28 @@ export async function saveCustomParts(
 
   try {
     const db = await getDB();
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
-
-    const existingKeys = await new Promise<IDBValidKey[]>((resolve, reject) => {
-      const keysReq = store.getAllKeys();
-      keysReq.onsuccess = () => resolve(keysReq.result);
-      keysReq.onerror = () => reject(keysReq.error);
-    });
-    const nextIds = new Set(compacted.map((item) => item.id));
-    for (const key of existingKeys) {
-      if (typeof key === 'string' && !nextIds.has(key)) {
-        store.delete(key);
-      }
-    }
-
-    for (const item of compacted) {
-      store.put(item);
-    }
-
     await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const nextIds = new Set(compacted.map((item) => item.id));
+
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error || new Error('IndexedDB save transaction was aborted.'));
+
+      const keysReq = store.getAllKeys();
+      keysReq.onsuccess = () => {
+        const existingKeys = keysReq.result;
+        for (const key of existingKeys) {
+          if (typeof key === 'string' && !nextIds.has(key)) {
+            store.delete(key);
+          }
+        }
+        for (const item of compacted) {
+          store.put(item);
+        }
+      };
+      keysReq.onerror = () => reject(keysReq.error);
     });
 
     markCustomPartsInitialized();
@@ -481,6 +508,7 @@ export async function saveCustomParts(
  * the default parts again.
  */
 export async function deleteCustomParts(): Promise<boolean> {
+  let idbOk = true;
   try {
     const db = await getDB();
     await new Promise<void>((resolve, reject) => {
@@ -491,6 +519,7 @@ export async function deleteCustomParts(): Promise<boolean> {
       tx.onabort = () => reject(tx.error || new Error('Custom parts clear was aborted.'));
     });
   } catch (err) {
+    idbOk = false;
     console.warn('Failed to clear custom parts from IndexedDB:', err);
   }
   try {
@@ -499,5 +528,5 @@ export async function deleteCustomParts(): Promise<boolean> {
     // ignore
   }
   dispatchCustomPartsUpdated();
-  return true;
+  return idbOk;
 }

@@ -241,6 +241,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  const { project: loaded, removed, warnings, removedGlyphLabels } = loadProjectFromSnapshotWithReport(snap.id);
  if (loaded) {
  let autoBackedUp = false;
+ let backupQuotaWarn = false;
  if (hasNonEmptyProjectData(project)) {
  const res = createLocalSnapshot(
  project,
@@ -249,7 +250,8 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  );
  autoBackedUp = res.success;
  if (!res.success) {
-   void saveAutosaveBackupToIndexedDB(project, 'スナップショット復元前');
+ backupQuotaWarn = true;
+ void saveAutosaveBackupToIndexedDB(project, 'スナップショット復元前');
  }
  }
  setProject(loaded);
@@ -258,6 +260,12 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  `スナップショット「${snap.formattedDate}」をキャンバスに復元しました${autoBackedUp ? '（復元前の作業データは自動バックアップしました）' : ''}`,
  'success'
  );
+ if (backupQuotaWarn) {
+ onShowToast(
+ 'ローカル容量上限のため復元前のLocalStorageスナップショットは省略されました（IndexedDBへの退避を試みました）',
+ 'warning'
+ );
+ }
  const removedNotice = formatRemovedDataNotice(removed, warnings, removedGlyphLabels);
  if (removedNotice) {
  onShowToast(removedNotice, 'warning');
@@ -277,6 +285,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  const { project: validated, removed, warnings, removedGlyphLabels } = normalizeValidatedProject(validateStoredFontProjectWithReport(entry.project));
  if (validated) {
  let autoBackedUp = false;
+ let backupQuotaWarn = false;
  if (hasNonEmptyProjectData(project)) {
  const res = createLocalSnapshot(
  project,
@@ -285,16 +294,27 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  );
  autoBackedUp = res.success;
  if (!res.success) {
-   void saveAutosaveBackupToIndexedDB(project, '自動保存復元前');
+ backupQuotaWarn = true;
+ void saveAutosaveBackupToIndexedDB(project, '自動保存復元前');
  }
  }
- if (removed) preservePreRestoreSnapshot(entry.project);
+ let rawPreserveWarn = false;
+ if (removed && !preservePreRestoreSnapshot(entry.project)) {
+ rawPreserveWarn = true;
+ void saveAutosaveBackupToIndexedDB(entry.project, '自動保存復元前の生データ');
+ }
  setProject(validated);
  onProjectReplaced?.();
  onShowToast(
  `IndexedDB自動バックアップ「${formatDateTime(entry.timestamp)}」を復元しました${autoBackedUp ? '（復元前の作業データは自動バックアップしました）' : ''}`,
  'success'
  );
+ if (backupQuotaWarn || rawPreserveWarn) {
+ onShowToast(
+ 'ローカル容量上限のため復元前のLocalStorage退避は一部省略されました（IndexedDBへの退避を試みました）',
+ 'warning'
+ );
+ }
  const removedNotice = formatRemovedDataNotice(removed, warnings, removedGlyphLabels);
  if (removedNotice) {
  onShowToast(removedNotice, 'warning');

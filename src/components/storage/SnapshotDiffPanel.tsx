@@ -6,9 +6,11 @@ import {
   formatDateTime,
   loadProjectFromSnapshotWithReport,
   preservePreRestoreSnapshot,
+  saveAutosaveBackupToIndexedDB,
 } from '../../utils/storageManager';
 import { contoursToSvgPath } from '../../utils/path';
 import { diffFontProjects, GlyphDiffEntry } from '../../utils/snapshotDiff';
+import { scaleGlyphForUpm } from '../../utils/font/upmScaling';
 
 interface SnapshotDiffPanelProps {
   currentProject: FontProject;
@@ -134,22 +136,48 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
     if (!baseResolved.project || selectedUnicodes.size === 0) return;
     const baseProj = baseResolved.project;
 
-    preservePreRestoreSnapshot(currentProject);
+    const preserved = preservePreRestoreSnapshot(currentProject);
+    if (!preserved) {
+      void saveAutosaveBackupToIndexedDB(currentProject, '選択復元前');
+      onShowToast(
+        'ローカル容量上限のため復元前スナップショットを保存できませんでした（IndexedDBへの退避を試みました）',
+        'warning'
+      );
+    }
 
-    let restoredCount = 0;
-    let deletedCount = 0;
+    const srcUpm =
+      typeof baseProj.metadata?.unitsPerEm === 'number' && baseProj.metadata.unitsPerEm > 0
+        ? baseProj.metadata.unitsPerEm
+        : 1000;
+    const dstUpm =
+      typeof currentProject.metadata?.unitsPerEm === 'number' && currentProject.metadata.unitsPerEm > 0
+        ? currentProject.metadata.unitsPerEm
+        : 1000;
+    const needsScale = srcUpm !== dstUpm;
+    const ratio = needsScale ? dstUpm / srcUpm : 1;
+
+    const toRestore: Record<number, GlyphData> = {};
+    const toDelete: number[] = [];
+    for (const unicode of selectedUnicodes) {
+      const srcGlyph = baseProj.glyphs?.[unicode];
+      if (srcGlyph) {
+        const cloned = structuredClone(srcGlyph);
+        toRestore[unicode] = needsScale ? scaleGlyphForUpm(cloned, ratio, srcUpm) : cloned;
+      } else if (currentProject.glyphs && unicode in currentProject.glyphs) {
+        toDelete.push(unicode);
+      }
+    }
+
+    const restoredCount = Object.keys(toRestore).length;
+    const deletedCount = toDelete.length;
 
     setProject((prev) => {
       const nextGlyphs = { ...(prev.glyphs || {}) };
-      for (const unicode of selectedUnicodes) {
-        const srcGlyph = baseProj.glyphs?.[unicode];
-        if (srcGlyph) {
-          nextGlyphs[unicode] = structuredClone(srcGlyph);
-          restoredCount++;
-        } else if (unicode in nextGlyphs) {
-          delete nextGlyphs[unicode];
-          deletedCount++;
-        }
+      for (const [k, glyph] of Object.entries(toRestore)) {
+        nextGlyphs[Number(k)] = glyph;
+      }
+      for (const unicode of toDelete) {
+        delete nextGlyphs[unicode];
       }
       return {
         ...prev,

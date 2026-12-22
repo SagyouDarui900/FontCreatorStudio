@@ -13,7 +13,7 @@ import {
 import { PathContour } from '../types';
 import { downloadBlob } from '../utils/download';
 import { parseSvgStringToContours, SvgFitMode } from '../utils/svgParser';
-import { vectorizeImage } from '../utils/imageVectorizer';
+import { vectorizeImage, VectorizeFitMapping } from '../utils/imageVectorizer';
 import { contoursToSvgPath, getSafeGlyphViewBox } from '../utils/path';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
 import { useIsTopModal } from './modals/ModalStackFrame';
@@ -88,6 +88,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
   const [svgParseError, setSvgParseError] = useState<string | null>(null);
   const [svgWarnings, setSvgWarnings] = useState<string[]>([]);
   const [svgFileWarning, setSvgFileWarning] = useState<string | null>(null);
+  const [isSvgParsing, setIsSvgParsing] = useState<boolean>(false);
   const [fitToEm, setFitToEm] = useState<boolean>(true);
   const [fitMode, setFitMode] = useState<SvgFitMode>('center');
 
@@ -95,8 +96,10 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
   const imgFileInputRef = useRef<HTMLInputElement>(null);
   const [rawImageSrc, setRawImageSrc] = useState<string | null>(null);
   const [vectorContours, setVectorContours] = useState<PathContour[]>([]);
+  const [vectorFitMapping, setVectorFitMapping] = useState<VectorizeFitMapping | null>(null);
   const [generatedSvgString, setGeneratedSvgString] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const [isVectorizePending, setIsVectorizePending] = useState<boolean>(false);
   const [showOriginalOverlay, setShowOriginalOverlay] = useState<boolean>(true);
   // True when the latest vectorization finished with zero contours.
   const [vectorizeEmpty, setVectorizeEmpty] = useState<boolean>(false);
@@ -160,28 +163,33 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
       // Discard results from an older request that finished after a newer one started.
       if (requestId !== vectorizeRequestIdRef.current) return;
       setVectorContours(result.contours);
+      setVectorFitMapping(result.fitMapping ?? null);
       setGeneratedSvgString(result.svgString);
       setVectorizeEmpty(result.contours.length === 0);
     } catch (err: any) {
       if (requestId !== vectorizeRequestIdRef.current) return;
       console.error('Vectorization error:', err);
       setVectorContours([]);
+      setVectorFitMapping(null);
       setGeneratedSvgString('');
       setVectorizeEmpty(false);
       onShowToast?.('ベクター化に失敗しました。画像を確認して再度お試しください', 'error');
     } finally {
       if (requestId === vectorizeRequestIdRef.current) {
         setIsProcessing(false);
+        setIsVectorizePending(false);
       }
     }
   }, [rawImageSrc, threshold, smoothing, contrast, brightness, invert, minArea, resolvedUnitsPerEm, onShowToast]);
 
   useEffect(() => {
-    if (isOpen && rawImageSrc) {
+    if (isOpen && activeTab === 'vectorizer' && rawImageSrc) {
+      setIsVectorizePending(true);
       const timer = setTimeout(runVectorize, 100);
       return () => clearTimeout(timer);
     }
-  }, [isOpen, rawImageSrc, runVectorize]);
+    setIsVectorizePending(false);
+  }, [isOpen, activeTab, rawImageSrc, runVectorize]);
 
   // Parse SVG text with the current fit settings. Called from the debounced
   // effect below, so toggling the fit checkbox or fit mode always re-parses
@@ -191,12 +199,14 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
       setSvgParsedContours([]);
       setSvgParseError(null);
       setSvgWarnings([]);
+      setIsSvgParsing(false);
       return;
     }
     if (new TextEncoder().encode(text).length > SVG_TEXT_MAX_BYTES) {
       setSvgParseError('SVGテキストが 1MB を超えているため解析しませんでした。');
       setSvgParsedContours([]);
       setSvgWarnings([]);
+      setIsSvgParsing(false);
       return;
     }
     try {
@@ -213,15 +223,25 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
       setSvgParseError(e.message || 'SVGの解析に失敗しました。');
       setSvgParsedContours([]);
       setSvgWarnings([]);
+    } finally {
+      setIsSvgParsing(false);
     }
   }, [resolvedUnitsPerEm]);
 
   // Debounced SVG parsing (300ms) so every keystroke does not re-parse.
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || activeTab !== 'svg_import') {
+      setIsSvgParsing(false);
+      return;
+    }
+    if (!svgText.trim()) {
+      parseSvgText(svgText, fitToEm, fitMode);
+      return;
+    }
+    setIsSvgParsing(true);
     const timer = setTimeout(() => parseSvgText(svgText, fitToEm, fitMode), 300);
     return () => clearTimeout(timer);
-  }, [svgText, fitToEm, fitMode, isOpen, parseSvgText]);
+  }, [svgText, fitToEm, fitMode, isOpen, activeTab, parseSvgText]);
 
   if (!isOpen) return null;
 
@@ -479,8 +499,8 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                     }}
                   />
 
-                  {/* Original Image Overlay */}
-                  {showOriginalOverlay && rawImageSrc && (
+                  {/* Original Image Overlay (fallback when fitMapping is unavailable) */}
+                  {showOriginalOverlay && rawImageSrc && !vectorFitMapping && (
                     <img
                       src={rawImageSrc}
                       alt="Source"
@@ -488,12 +508,26 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                     />
                   )}
 
-                  {/* Generated Vector Contours */}
+                  {/* Generated Vector Contours + aligned source overlay */}
                   <svg viewBox={getSafeGlyphViewBox(vectorContours, resolvedUnitsPerEm)} className="w-full h-full z-10 p-2">
+                    {showOriginalOverlay && rawImageSrc && vectorFitMapping && (
+                      <image
+                        href={rawImageSrc}
+                        x={vectorFitMapping.imageX}
+                        y={vectorFitMapping.imageY}
+                        width={vectorFitMapping.imageWidth}
+                        height={vectorFitMapping.imageHeight}
+                        opacity={0.35}
+                        preserveAspectRatio="none"
+                        className="pointer-events-none"
+                        style={{ filter: 'grayscale(100%)' }}
+                      />
+                    )}
                     <path
                       d={contoursToSvgPath(vectorContours)}
                       fill={isLight ? '#064e3b' : '#34d399'}
                       fillOpacity={0.85}
+                      fillRule="evenodd"
                       stroke={isLight ? '#047857' : '#6ee7b7'}
                       strokeWidth={3}
                     />
@@ -599,7 +633,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                         onApplyContours(vectorContours, false);
                         onClose();
                       }}
-                      disabled={isProcessing || vectorContours.length === 0}
+                      disabled={isProcessing || isVectorizePending || vectorContours.length === 0}
                       className={`w-full py-2.5 px-3 min-h-[44px] sm:min-h-0 rounded-xl font-bold flex items-center justify-center space-x-1.5 transition-colors border border-transparent cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${themeClasses.accentBtn}`}
                     >
                       <Check className="w-4 h-4 shrink-0" />
@@ -613,7 +647,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                           onApplyContours(vectorContours, true);
                           onClose();
                         }}
-                        disabled={isProcessing || vectorContours.length === 0}
+                        disabled={isProcessing || isVectorizePending || vectorContours.length === 0}
                         className={`py-2 px-2.5 min-h-[40px] sm:min-h-0 rounded-xl border flex items-center justify-center space-x-1 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.accentBorder} ${themeClasses.accentText} ${themeClasses.activeToolHover}`}
                       >
                         <Plus className="w-3.5 h-3.5 shrink-0" />
@@ -623,7 +657,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                       <button
                         type="button"
                         onClick={handleDownloadSvg}
-                        disabled={isProcessing || !generatedSvgString}
+                        disabled={isProcessing || isVectorizePending || !generatedSvgString}
                         className={`py-2 px-2.5 min-h-[40px] sm:min-h-0 rounded-xl border flex items-center justify-center space-x-1 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
                       >
                         <Download className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
@@ -754,6 +788,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                         d={contoursToSvgPath(svgParsedContours)}
                         fill={isLight ? '#064e3b' : '#34d399'}
                         fillOpacity={0.9}
+                        fillRule="evenodd"
                       />
                     </svg>
                   ) : (
@@ -771,7 +806,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                       onApplyContours(svgParsedContours, false);
                       onClose();
                     }}
-                    disabled={svgParsedContours.length === 0}
+                    disabled={isSvgParsing || svgParsedContours.length === 0}
                     className={`py-2.5 px-3 min-h-[44px] sm:min-h-0 rounded-xl font-bold flex items-center justify-center space-x-1.5 transition-colors border border-transparent cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${themeClasses.accentBtn}`}
                   >
                     <Check className="w-4 h-4 shrink-0" />
@@ -784,7 +819,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                       onApplyContours(svgParsedContours, true);
                       onClose();
                     }}
-                    disabled={svgParsedContours.length === 0}
+                    disabled={isSvgParsing || svgParsedContours.length === 0}
                     className={`py-2.5 px-3 min-h-[42px] sm:min-h-0 rounded-xl border flex items-center justify-center space-x-1 font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.accentBorder} ${themeClasses.accentText} ${themeClasses.activeToolHover}`}
                   >
                     <Plus className="w-3.5 h-3.5 shrink-0" />

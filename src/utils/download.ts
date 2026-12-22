@@ -45,12 +45,7 @@ export function downloadUrl(url: string, filename: string): void {
 
 /** Download a Blob as a file, via a temporary object URL. */
 export function downloadBlob(blob: Blob, filename: string): void {
-  let url: string;
-  try {
-    url = URL.createObjectURL(blob);
-  } catch (_err) {
-    url = `blob:fallback-${filename}`;
-  }
+  const url = URL.createObjectURL(blob);
   downloadUrl(url, filename);
 }
 

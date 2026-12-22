@@ -30,6 +30,9 @@ interface UsePixelGridStateProps {
   commitProjectHistory?: () => void;
 }
 
+const safeCodePointChar = (cp: number, fallback: string = 'A'): string =>
+  Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : fallback;
+
 export function usePixelGridState({
   project,
   setProject,
@@ -168,7 +171,7 @@ export function usePixelGridState({
     return (
       project.glyphs[currentUnicode] || {
         unicode: currentUnicode,
-        char: String.fromCodePoint(currentUnicode || 65),
+        char: safeCodePointChar(currentUnicode || 65, 'A'),
         name: `uni${(currentUnicode || 65).toString(16).toUpperCase().padStart(4, '0')}`,
         advanceWidth: project.metadata.unitsPerEm || 1000,
         lsb: 50,
@@ -253,7 +256,7 @@ export function usePixelGridState({
         if (prevIvsVariant?.glyph.locked) return prev;
         if (!prevIvsVariant && prev.glyphs[uCode]?.locked) return prev;
         const existing = prevIvsVariant ? prevIvsVariant.glyph : prev.glyphs[uCode];
-        const fallbackChar = uCode > 0 ? String.fromCodePoint(uCode) : 'A';
+        const fallbackChar = safeCodePointChar(uCode > 0 ? uCode : 65, 'A');
         const g: GlyphData = existing || {
           unicode: uCode,
           char: fallbackChar,

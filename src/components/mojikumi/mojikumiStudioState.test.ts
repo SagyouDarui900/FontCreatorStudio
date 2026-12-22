@@ -196,4 +196,46 @@ describe('buildTypesettingAdvanceOptions vertical writing & vpal support', () =>
     expect(vertical.advances?.['。']).toBeCloseTo(0.65, 5);
     expect(vertical.advances?.['あ']).toBeCloseTo(0.82, 5);
   });
+
+  it('applies paltList proportional advance in horizontal mode and respects usePalt=false override', () => {
+    const project = makeProject();
+    project.openTypeFeatures = {
+      enabled: true,
+      ligatures: [],
+      customKerningPairs: [],
+      verticalWriting: {
+        enabled: true,
+        defaultVertAdvance: 1000,
+        vertOriginY: 880,
+        substitutions: [],
+      },
+      palt: {
+        enabled: true,
+        autoDerivePalt: false,
+        autoDeriveVpal: false,
+        opticalSideBearingPercent: 5,
+        paltList: [
+          {
+            unicode: 0x3042,
+            char: 'あ',
+            proportionalAdvance: 760,
+            originalAdvance: 1000,
+            xPlacement: 0,
+            deltaAdvance: -240,
+            opticalMarginLeft: 0,
+            opticalMarginRight: 0,
+            enabled: true,
+          },
+        ],
+        vpalList: [],
+      },
+    };
+
+    const horizPalt = buildTypesettingAdvanceOptions(project, { isVertical: false });
+    expect(horizPalt.advances?.['あ']).toBeCloseTo(0.76, 5);
+
+    const horizSolid = buildTypesettingAdvanceOptions(project, { isVertical: false, usePalt: false });
+    expect(horizSolid.advances?.['あ']).toBe(1);
+  });
 });
+

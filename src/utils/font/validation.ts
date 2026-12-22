@@ -1274,13 +1274,6 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
       const raw = m as Record<string, unknown>;
       const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : `master_${mi}`;
       const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : `マスター ${mi + 1}`;
-      const rawAxes = raw.axes && typeof raw.axes === 'object' && !Array.isArray(raw.axes)
-        ? (raw.axes as Record<string, unknown>)
-        : {};
-      const axes: Record<string, number> = {};
-      for (const [ak, av] of Object.entries(rawAxes)) {
-        if (typeof av === 'number' && Number.isFinite(av)) axes[ak] = av;
-      }
       const rawMGlyphs = raw.glyphs && typeof raw.glyphs === 'object' && !Array.isArray(raw.glyphs)
         ? (raw.glyphs as Record<string, unknown>)
         : {};

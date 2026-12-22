@@ -145,7 +145,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
 
       for (let i = 0; i < chars.length; i++) {
         const ch = chars[i];
-        const code = ch.codePointAt(0) || ch.charCodeAt(0);
+        const code = ch.codePointAt(0) ?? 0;
         const isSelected = selectedCharInfo && selectedCharInfo.unicode === code;
 
         if (ch === '　') {
@@ -498,8 +498,8 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
             dir={writingMode === 'vertical' ? 'rtl' : undefined}
             className={`transition-colors rounded-lg shadow-sm border p-4 sm:p-12 mx-auto ${
               writingMode === 'vertical'
-                ? 'min-w-[280px] sm:min-w-[360px] max-w-full overflow-x-auto overscroll-contain min-h-[calc(100dvh-260px)] md:min-h-[calc(100vh-220px)]'
-                : 'w-full max-w-3xl lg:max-w-4xl min-h-[calc(100dvh-260px)] md:min-h-[calc(100vh-220px)]'
+                ? 'min-w-[280px] sm:min-w-[360px] max-w-full overflow-x-auto overscroll-contain min-h-[calc(100dvh-260px)] md:min-h-[calc(100dvh-220px)]'
+                : 'w-full max-w-3xl lg:max-w-4xl min-h-[calc(100dvh-260px)] md:min-h-[calc(100dvh-220px)]'
             } ${
               isLight
                 ? 'bg-white border-[#d8e6df]'

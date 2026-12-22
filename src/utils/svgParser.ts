@@ -241,22 +241,34 @@ function hasDisplayNoneInChain(el: Element): boolean {
   return false;
 }
 
+function hasZeroOpacityInChain(el: Element): boolean {
+  let current: Element | null = el;
+  while (current) {
+    const val = getOwnPresentationAttr(current, 'opacity');
+    if (val !== null) {
+      const parsed = parseFloat(val);
+      if (Number.isFinite(parsed) && parsed <= 0) return true;
+    }
+    current = current.parentElement;
+  }
+  return false;
+}
+
 /**
  * Effective presentation attribute, following SVG inheritance: the element
- * itself first, then its ancestors. `fallbackEl` (the <use> element that
- * references this element) is consulted after the element's own chain.
+ * itself first, then its ancestors. Inline `style` overrides presentation
+ * attributes per the CSS/SVG specification. `fallbackEl` (the <use> element
+ * that references this element) is consulted after the element's own chain.
  */
 function getEffectivePresentationAttr(
   el: Element,
-  name: 'fill' | 'stroke' | 'visibility',
+  name: 'fill' | 'stroke' | 'visibility' | 'fill-opacity',
   fallbackEl?: Element | null
 ): string | null {
   let current: Element | null = el;
   while (current) {
-    const attr = current.getAttribute(name);
-    if (attr !== null && attr.trim() !== '') return attr.trim();
-    const fromStyle = parseStyleDeclarations(current.getAttribute('style'))[name];
-    if (fromStyle !== undefined && fromStyle !== '') return fromStyle;
+    const own = getOwnPresentationAttr(current, name);
+    if (own !== null) return own;
     current = current.parentElement;
   }
   if (fallbackEl) {
@@ -268,6 +280,8 @@ function getEffectivePresentationAttr(
 function isElementHidden(el: Element, useEl?: Element | null): boolean {
   if (hasDisplayNoneInChain(el)) return true;
   if (useEl && hasDisplayNoneInChain(useEl)) return true;
+  if (hasZeroOpacityInChain(el)) return true;
+  if (useEl && hasZeroOpacityInChain(useEl)) return true;
   const visibility = getEffectivePresentationAttr(el, 'visibility', useEl);
   if (visibility !== null) {
     const v = visibility.toLowerCase();
@@ -278,6 +292,36 @@ function isElementHidden(el: Element, useEl?: Element | null): boolean {
 
 function isNoneValue(value: string | null): boolean {
   return value !== null && value.toLowerCase() === 'none';
+}
+
+function isTransparentPaint(value: string | null): boolean {
+  if (value === null) return false;
+  const v = value.trim().toLowerCase();
+  if (v === 'transparent') return true;
+  const rgbaMatch = v.match(/^(?:rgba|hsla)\([^,]+,[^,]+,[^,]+,\s*([+-]?(?:\d+\.?\d*|\.\d+)(%)?)\s*\)$/);
+  if (rgbaMatch) {
+    const alpha = parseFloat(rgbaMatch[1]);
+    if (Number.isFinite(alpha) && alpha <= 0) return true;
+  }
+  return false;
+}
+
+function parseSvgLengthPx(raw: string | null, fallback: number): number {
+  if (!raw) return fallback;
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(px|pt|pc|in|cm|mm)?$/i);
+  if (!match) return fallback;
+  const value = parseFloat(match[1]);
+  if (!Number.isFinite(value) || value <= 0) return fallback;
+  const unit = (match[2] || 'px').toLowerCase();
+  switch (unit) {
+    case 'pt': return (value * 96) / 72;
+    case 'pc': return value * 16;
+    case 'in': return value * 96;
+    case 'cm': return (value * 96) / 2.54;
+    case 'mm': return (value * 96) / 25.4;
+    default: return value;
+  }
 }
 
 /** Removes the DOCTYPE declaration before parsing, so external DTDs are never fetched. */
@@ -335,8 +379,8 @@ export function parseSvgStringToContours(
         viewBoxH = parts[3];
       }
     } else {
-      const w = parseFloat(svgEl.getAttribute('width') || '1000');
-      const h = parseFloat(svgEl.getAttribute('height') || '1000');
+      const w = parseSvgLengthPx(svgEl.getAttribute('width'), 1000);
+      const h = parseSvgLengthPx(svgEl.getAttribute('height'), 1000);
       if (Number.isFinite(w) && w > 0) viewBoxW = w;
       if (Number.isFinite(h) && h > 0) viewBoxH = h;
     }
@@ -354,14 +398,20 @@ export function parseSvgStringToContours(
       return;
     }
     const fill = getEffectivePresentationAttr(el, 'fill', useEl);
-    if (isNoneValue(fill)) {
+    const fillOpacityAttr = getEffectivePresentationAttr(el, 'fill-opacity', useEl);
+    const fillOpacity = fillOpacityAttr !== null ? parseFloat(fillOpacityAttr) : 1;
+    const isUnfilled =
+      isNoneValue(fill) ||
+      isTransparentPaint(fill) ||
+      (Number.isFinite(fillOpacity) && fillOpacity <= 0);
+    if (isUnfilled) {
       const stroke = getEffectivePresentationAttr(el, 'stroke', useEl);
-      if (stroke !== null && !isNoneValue(stroke)) {
+      if (stroke !== null && !isNoneValue(stroke) && !isTransparentPaint(stroke)) {
         // Stroke-only shape: converting a stroke outline is not supported,
         // so it is excluded with a notice instead of becoming a filled shape.
         strokeOnlySkipped += 1;
       }
-      // fill="none" without a stroke is invisible in SVG; skip silently.
+      // fill="none" / transparent without a visible stroke is invisible in SVG; skip silently.
       return;
     }
     const parsed = parseShapeElement(el, warnings);
@@ -460,7 +510,24 @@ export function parseSvgStringToContours(
     );
     const targetTag = target.tagName.toLowerCase();
     if (targetTag === 'g' || targetTag === 'svg' || targetTag === 'symbol') {
-      collectFromSubtree(target, combined, useEl, depth + 1);
+      let targetMatrix = combined;
+      if (targetTag === 'symbol') {
+        const vbAttr = target.getAttribute('viewBox');
+        if (vbAttr) {
+          const vb = vbAttr.trim().split(/[\s,]+/).map(Number);
+          if (vb.length === 4 && vb.every((v) => Number.isFinite(v)) && vb[2] > 0 && vb[3] > 0) {
+            const symW = parseSvgLengthPx(useEl.getAttribute('width'), parseSvgLengthPx(target.getAttribute('width'), vb[2]));
+            const symH = parseSvgLengthPx(useEl.getAttribute('height'), parseSvgLengthPx(target.getAttribute('height'), vb[3]));
+            const sx = symW / vb[2];
+            const sy = symH / vb[3];
+            const scale = Math.min(sx, sy);
+            const tx = (symW - vb[2] * scale) / 2 - vb[0] * scale;
+            const ty = (symH - vb[3] * scale) / 2 - vb[1] * scale;
+            targetMatrix = multiplyMatrices(combined, [scale, 0, 0, scale, tx, ty] as SvgMatrix);
+          }
+        }
+      }
+      collectFromSubtree(target, targetMatrix, useEl, depth + 1);
       return;
     }
     if (targetTag === 'use') {
@@ -760,7 +827,7 @@ export function mergeClosedContourEndpoints(
   threshold: number
 ): PathContour[] {
   return contours.map((contour) => {
-    if (!contour.closed || contour.nodes.length <= 1) return contour;
+    if (!contour.closed || contour.nodes.length <= 2) return contour;
     const first = contour.nodes[0];
     const last = contour.nodes[contour.nodes.length - 1];
     if (Math.hypot(first.x - last.x, first.y - last.y) < threshold) {

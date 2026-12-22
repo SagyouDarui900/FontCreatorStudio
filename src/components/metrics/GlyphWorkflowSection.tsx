@@ -75,28 +75,30 @@ export const GlyphWorkflowSection: React.FC<GlyphWorkflowSectionProps> = React.m
       </div>
 
       {/* Status chips */}
-      <div className="grid grid-cols-4 gap-1" role="group" aria-label="グリフ進捗ステータス">
-        {GLYPH_STATUS_OPTIONS.map((opt) => {
-          const active = effectiveStatus === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              disabled={isGlyphLocked}
-              aria-pressed={active}
-              onClick={() => onChangeGlyphMeta({ status: opt.id })}
-              className={`py-1 px-1 rounded-md border text-[10px] font-bold transition-colors whitespace-nowrap disabled:opacity-45 cursor-pointer flex items-center justify-center gap-1 ${
-                active
-                  ? themeClasses.accentBadge
-                  : `${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textMuted} hover:opacity-90`
-              }`}
-              title={`進捗を「${opt.label}」に変更`}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${opt.barClass}`} />
-              <span>{opt.label}</span>
-            </button>
-          );
-        })}
+      <div className="@container">
+        <div className="grid grid-cols-2 @[260px]:grid-cols-4 gap-1" role="group" aria-label="グリフ進捗ステータス">
+          {GLYPH_STATUS_OPTIONS.map((opt) => {
+            const active = effectiveStatus === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={isGlyphLocked}
+                aria-pressed={active}
+                onClick={() => onChangeGlyphMeta({ status: opt.id })}
+                className={`py-1 px-1.5 rounded-md border text-[10px] font-bold transition-colors min-w-0 disabled:opacity-45 cursor-pointer flex items-center justify-center gap-1 ${
+                  active
+                    ? themeClasses.accentBadge
+                    : `${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textMuted} hover:opacity-90`
+                }`}
+                title={`進捗を「${opt.label}」に変更`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${opt.barClass}`} />
+                <span className="truncate">{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Color label swatches */}

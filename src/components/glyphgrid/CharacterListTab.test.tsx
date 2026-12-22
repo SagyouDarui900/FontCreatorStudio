@@ -2,10 +2,11 @@
 import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CHARACTER_LIST_CELL_MIN_WIDTH,
   CHARACTER_LIST_GRID_GAP,
+  CHARACTER_LIST_HENTAIGANA_CELL_MIN_WIDTH,
   CHARACTER_LIST_LIST_PADDING,
   CHARACTER_LIST_OVERSCAN_ROWS,
   CHARACTER_LIST_SECTION_GAP,
@@ -24,6 +25,8 @@ import {
   getCharacterListChars,
   getRadicalSections,
   isGlyphWritten,
+  loadHentaiganaChars,
+  loadRadicalSections,
   matchesCharacterListItem,
   matchesRadicalSection,
   toHiragana,
@@ -118,7 +121,17 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+beforeAll(async () => {
+  await Promise.all([loadRadicalSections(), loadHentaiganaChars()]);
+});
+
 describe('characterListData', () => {
+  it('memoizes getRadicalSections at module level', () => {
+    const first = getRadicalSections();
+    const second = getRadicalSections();
+    expect(first.length).toBeGreaterThan(200);
+    expect(second).toBe(first);
+  });
   it('has the expected groups including expanded symbol, JIS, Jinmeiyo, and extended sets', () => {
     expect(CHARACTER_LIST_GROUPS.map((g) => g.id)).toEqual([
       'hiragana',
@@ -827,6 +840,29 @@ describe('CharacterListTab', () => {
       expect(container.textContent).toContain('作成済み 0 / 290字');
       expect(container.textContent).toContain('あ・安');
       expect(container.querySelector('button[aria-label*="U+1B002"]')).not.toBeNull();
+      // Hentaigana uses wider cells matching computeVirtualLayout.
+      const grid = container.querySelector('.grid.gap-1.content-start') as HTMLElement | null;
+      expect(grid?.style.gridTemplateColumns).toBe(
+        `repeat(auto-fill, minmax(${CHARACTER_LIST_HENTAIGANA_CELL_MIN_WIDTH}px, 1fr))`
+      );
+      const layoutDefault = computeVirtualLayout(
+        [{ id: 'h', header: null, chars: getCharacterListChars('hentaigana') }],
+        400
+      );
+      const layoutHentaigana = computeVirtualLayout(
+        [{ id: 'h', header: null, chars: getCharacterListChars('hentaigana') }],
+        400,
+        CHARACTER_LIST_HENTAIGANA_CELL_MIN_WIDTH
+      );
+      expect(layoutHentaigana.columns).toBeLessThan(layoutDefault.columns);
+      expect(layoutHentaigana.cellWidth).toBeGreaterThanOrEqual(
+        CHARACTER_LIST_HENTAIGANA_CELL_MIN_WIDTH
+      );
+      // Tab rows scroll horizontally and section headers are not rigidly locked to 24px.
+      const tablist = container.querySelector('[role="tablist"]')!;
+      expect(tablist.querySelectorAll('.overflow-x-auto')).toHaveLength(3);
+      expect(tablist.innerHTML).toContain('min-w-[1.75rem]');
+      expect(tablist.innerHTML).not.toContain('w-6 ');
     } finally {
       unmount();
     }

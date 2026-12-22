@@ -621,7 +621,9 @@ export const LayoutPrefsTab: React.FC<LayoutPrefsTabProps> = ({
               ...prev,
               hiddenTools: show
                 ? prev.hiddenTools.filter((t) => t !== 'grid')
-                : [...prev.hiddenTools, 'grid'],
+                : prev.hiddenTools.includes('grid')
+                  ? prev.hiddenTools
+                  : [...prev.hiddenTools, 'grid'],
             }));
           }}
           className="accent-emerald-600"

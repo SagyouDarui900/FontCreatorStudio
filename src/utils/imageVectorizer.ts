@@ -25,11 +25,21 @@ export interface VectorizeOptions {
   };
 }
 
+export interface VectorizeFitMapping {
+  /** Fitted rectangle inside the EM square corresponding to the full source canvas (0,0)-(width,height). */
+  imageX: number;
+  imageY: number;
+  imageWidth: number;
+  imageHeight: number;
+}
+
 export interface VectorizeResult {
   contours: PathContour[];
   svgString: string;
   width: number;
   height: number;
+  /** Mapping of the full source image rect into EM coordinates so UI overlays align with fitted contours. */
+  fitMapping?: VectorizeFitMapping;
 }
 
 /**
@@ -147,6 +157,14 @@ export async function vectorizeImage(
       continue;
     }
 
+    // Composite semi-transparent anti-aliased edge pixels onto white background
+    if (a < 255) {
+      const alpha = a / 255;
+      r = r * alpha + 255 * (1 - alpha);
+      g = g * alpha + 255 * (1 - alpha);
+      b = b * alpha + 255 * (1 - alpha);
+    }
+
     // Apply brightness & contrast
     if (opts.brightness !== 0) {
       r = Math.min(255, Math.max(0, r + opts.brightness));
@@ -224,13 +242,43 @@ export async function vectorizeImage(
   // 4. Trace closed loops from edges
   const loops = traceClosedBoundaryLoops(edgeMap, canvasW, canvasH, opts.minArea);
 
-  // 5. Pre-filter loops with sub-pixel Laplacian anti-aliasing to eliminate 1px raster staircases
-  // 5. Pre-filter loops with corner-preserving sub-pixel Laplacian anti-aliasing to eliminate 1px raster staircases
-  const preSmoothedLoops = loops.map((loop) => smoothPolygonLoop(loop, 1));
+  // 5. Strip duplicate closing vertex so cyclic smoothing/snapping have no zero-length seam edge
+  const openCyclicLoops = loops.map((loop) => {
+    if (loop.length >= 2) {
+      const first = loop[0];
+      const last = loop[loop.length - 1];
+      if (first.x === last.x && first.y === last.y) {
+        return loop.slice(0, -1);
+      }
+    }
+    return loop;
+  });
 
-  // 6. Simplify loops with Ramer-Douglas-Peucker (RDP) algorithm with tight tolerance
+  // 5b. Pre-filter loops with corner-preserving sub-pixel Laplacian anti-aliasing to eliminate 1px raster staircases
+  const preSmoothedLoops = openCyclicLoops.map((loop) => smoothPolygonLoop(loop, 1));
+
+  // 6. Simplify closed loops with Ramer-Douglas-Peucker (RDP) algorithm (split at farthest point to avoid seam bias)
+  const simplifyClosedLoop = (loop: Point[], epsilon: number): Point[] => {
+    if (loop.length <= 3) return loop;
+    const anchor = loop[0];
+    let farIdx = 1;
+    let maxDistSq = -1;
+    for (let i = 1; i < loop.length; i++) {
+      const dx = loop[i].x - anchor.x;
+      const dy = loop[i].y - anchor.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq > maxDistSq) {
+        maxDistSq = dSq;
+        farIdx = i;
+      }
+    }
+    const halfA = rdpSimplify(loop.slice(0, farIdx + 1), epsilon);
+    const halfB = rdpSimplify(loop.slice(farIdx).concat(anchor), epsilon);
+    return halfA.slice(0, -1).concat(halfB.slice(0, -1));
+  };
+
   const simplifiedLoops = preSmoothedLoops
-    .map((loop) => rdpSimplify(loop, opts.smoothing))
+    .map((loop) => simplifyClosedLoop(loop, opts.smoothing))
     .map(snapCollinearAndAxisAlignedSegments)
     .filter((loop) => loop.length >= 3);
 
@@ -255,6 +303,7 @@ export async function vectorizeImage(
   }
 
   let fittedContours: PathContour[];
+  let fitMapping: VectorizeFitMapping;
   if (opts.fitCanvasRect && canvasW > 0 && canvasH > 0) {
     const rect = opts.fitCanvasRect;
     const scaleX = rect.width / canvasW;
@@ -263,6 +312,12 @@ export async function vectorizeImage(
       x: Math.round(rect.x + p.x * scaleX),
       y: Math.round(rect.y + p.y * scaleY),
     }));
+    fitMapping = {
+      imageX: rect.x,
+      imageY: rect.y,
+      imageWidth: rect.width,
+      imageHeight: rect.height,
+    };
   } else {
     const bbox = getContoursBoundingBox(rawContours);
     const targetSize = unitsPerEm - opts.fitMargin * 2;
@@ -275,6 +330,12 @@ export async function vectorizeImage(
       x: Math.round(targetX + (p.x - bbox.minX) * scale),
       y: Math.round(targetY + (p.y - bbox.minY) * scale),
     }));
+    fitMapping = {
+      imageX: targetX - bbox.minX * scale,
+      imageY: targetY - bbox.minY * scale,
+      imageWidth: canvasW * scale,
+      imageHeight: canvasH * scale,
+    };
   }
 
   // Generate SVG string
@@ -301,6 +362,7 @@ export async function vectorizeImage(
     svgString,
     width: canvasW,
     height: canvasH,
+    fitMapping,
   };
 }
 
@@ -347,16 +409,31 @@ export function traceClosedBoundaryLoops(
 
         if (!outList || outList.length === 0) break;
 
-        let nextIdx = 0;
+        const prevPt = loop[loop.length - 2];
+        const currPt = loop[loop.length - 1];
+        const curDx = currPt.x - prevPt.x;
+        const curDy = currPt.y - prevPt.y;
+
+        let nextIdx = -1;
         let chosen: number | null = null;
+        let maxTurn = -Infinity;
 
         for (let i = 0; i < outList.length; i++) {
           const cand = outList[i];
           const k = curr * vertexCount + cand;
-          if (!visitedEdges.has(k)) {
+          if (visitedEdges.has(k)) continue;
+          const candPt = decode(cand);
+          const candDx = candPt.x - currPt.x;
+          const candDy = candPt.y - currPt.y;
+          // At 4-way diagonal checkerboard vertices, turn as sharply RIGHT
+          // (clockwise in screen space) to hug the filled pixel and prevent figure-8 crossings.
+          const cross = curDx * candDy - curDy * candDx;
+          const dot = curDx * candDx + curDy * candDy;
+          const angle = Math.atan2(cross, dot);
+          if (chosen === null || angle > maxTurn) {
+            maxTurn = angle;
             chosen = cand;
             nextIdx = i;
-            break;
           }
         }
 

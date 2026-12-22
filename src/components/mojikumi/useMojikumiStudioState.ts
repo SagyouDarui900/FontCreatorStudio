@@ -56,7 +56,7 @@ export interface TypesettingAdvanceOptions {
 
 export function buildTypesettingAdvanceOptions(
   project: FontProject,
-  options?: { isVertical?: boolean }
+  options?: { isVertical?: boolean; usePalt?: boolean }
 ): TypesettingAdvanceOptions {
   const upm = project.metadata?.unitsPerEm || 1000;
   const advances: Record<string, number> = {};
@@ -64,6 +64,8 @@ export function buildTypesettingAdvanceOptions(
     if (!glyph?.char || !(glyph.advanceWidth > 0)) continue;
     advances[glyph.char] = glyph.advanceWidth / upm;
   }
+
+  const applyPalt = options?.usePalt ?? resolveMojikumiPaltEnabled(project);
 
   if (options?.isVertical && project.openTypeFeatures?.enabled !== false) {
     if (project.openTypeFeatures?.verticalWriting?.enabled !== false) {
@@ -86,13 +88,20 @@ export function buildTypesettingAdvanceOptions(
       }
     }
 
-    if (resolveMojikumiPaltEnabled(project)) {
+    if (applyPalt) {
       for (const metric of project.openTypeFeatures?.palt?.vpalList || []) {
         if (!metric.enabled || !(metric.proportionalAdvance > 0)) continue;
         const ch = metric.char || charFromCodePoint(metric.unicode);
         if (!ch) continue;
         advances[ch] = metric.proportionalAdvance / upm;
       }
+    }
+  } else if (!options?.isVertical && project.openTypeFeatures?.enabled !== false && applyPalt) {
+    for (const metric of project.openTypeFeatures?.palt?.paltList || []) {
+      if (!metric.enabled || !(metric.proportionalAdvance > 0)) continue;
+      const ch = metric.char || charFromCodePoint(metric.unicode);
+      if (!ch) continue;
+      advances[ch] = metric.proportionalAdvance / upm;
     }
   }
 
@@ -641,6 +650,25 @@ export function useMojikumiStudioState({
     });
   }, [deferredCustomText, effectiveCharsPerLine, currentConfig, isVertical, advanceOptions, previewUsePalt]);
 
+  // In 3様式比較 mode, each column represents its own documented typography style:
+  // ベタ組み = full-width solid (palt OFF), ツメ組み = proportional (palt ON),
+  // アケ組み = solid with +0.15em tracking.
+  const compareSolidAdvanceOptions = useMemo(
+    () =>
+      layoutMode === 'compare3' && fontSource === 'custom'
+        ? buildTypesettingAdvanceOptions(project, { isVertical, usePalt: false })
+        : undefined,
+    [layoutMode, fontSource, project, isVertical]
+  );
+
+  const compareTsumeAdvanceOptions = useMemo(
+    () =>
+      layoutMode === 'compare3' && fontSource === 'custom'
+        ? buildTypesettingAdvanceOptions(project, { isVertical, usePalt: true })
+        : undefined,
+    [layoutMode, fontSource, project, isVertical]
+  );
+
   const betaLayout = useMemo(() => {
     if (layoutMode !== 'compare3') return currentLayout;
     const betaConfig: MojikumiConfig = {
@@ -650,11 +678,11 @@ export function useMojikumiStudioState({
     };
     return simulateTypesetting(deferredCustomText, charsPerLine, betaConfig, {
       isVertical,
-      usePalt: previewUsePalt,
+      usePalt: false,
       trackingEm: 0,
-      ...advanceOptions,
+      ...compareSolidAdvanceOptions,
     });
-  }, [layoutMode, currentLayout, deferredCustomText, charsPerLine, currentConfig, isVertical, advanceOptions, previewUsePalt]);
+  }, [layoutMode, currentLayout, deferredCustomText, charsPerLine, currentConfig, isVertical, compareSolidAdvanceOptions]);
 
   const tsumeLayout = useMemo(() => {
     if (layoutMode !== 'compare3') return currentLayout;
@@ -665,11 +693,11 @@ export function useMojikumiStudioState({
     };
     return simulateTypesetting(deferredCustomText, charsPerLine, tsumeConfig, {
       isVertical,
-      usePalt: previewUsePalt,
+      usePalt: true,
       trackingEm: 0,
-      ...advanceOptions,
+      ...compareTsumeAdvanceOptions,
     });
-  }, [layoutMode, currentLayout, deferredCustomText, charsPerLine, currentConfig, isVertical, advanceOptions, previewUsePalt]);
+  }, [layoutMode, currentLayout, deferredCustomText, charsPerLine, currentConfig, isVertical, compareTsumeAdvanceOptions]);
 
   const akeLayout = useMemo(() => {
     if (layoutMode !== 'compare3') return currentLayout;
@@ -680,11 +708,11 @@ export function useMojikumiStudioState({
     };
     return simulateTypesetting(deferredCustomText, charsPerLine, akeConfig, {
       isVertical,
-      usePalt: previewUsePalt,
+      usePalt: false,
       trackingEm: 0.15,
-      ...advanceOptions,
+      ...compareSolidAdvanceOptions,
     });
-  }, [layoutMode, currentLayout, deferredCustomText, charsPerLine, currentConfig, isVertical, advanceOptions, previewUsePalt]);
+  }, [layoutMode, currentLayout, deferredCustomText, charsPerLine, currentConfig, isVertical, compareSolidAdvanceOptions]);
 
   const handleSaveToProject = useCallback(() => {
     // Mojikumi config is project-level data: register it in the project

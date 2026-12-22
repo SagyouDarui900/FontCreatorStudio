@@ -213,3 +213,111 @@ describe('vectorizeImage input guards (3-1)', () => {
     await expect(vectorizeImage(img)).rejects.toThrow();
   });
 });
+
+describe('imageVectorizer regression fixes', () => {
+  const v = (x: number, y: number) => y * 21 + x;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('splits a 4-way diagonal checkerboard vertex into two 5-point loops instead of a figure-8', () => {
+    const edgeMap = new Map<number, number[]>();
+    // Square 1: (0,0)-(1,1)
+    edgeMap.set(v(0, 0), [v(1, 0)]);
+    edgeMap.set(v(1, 0), [v(1, 1)]);
+    edgeMap.set(v(1, 1), [v(0, 1), v(2, 1)]);
+    edgeMap.set(v(0, 1), [v(0, 0)]);
+    // Square 2: (1,1)-(2,2)
+    edgeMap.set(v(2, 1), [v(2, 2)]);
+    edgeMap.set(v(2, 2), [v(1, 2)]);
+    edgeMap.set(v(1, 2), [v(1, 1)]);
+
+    const loops = traceClosedBoundaryLoops(edgeMap, 20, 20, 2);
+    expect(loops).toHaveLength(2);
+    for (const loop of loops) {
+      expect(loop).toHaveLength(5);
+      expect(loop[0]).toEqual(loop[loop.length - 1]);
+    }
+  });
+
+  it('composites semi-transparent dark pixels onto white before thresholding', async () => {
+    const size = 10;
+    const data = new Uint8ClampedArray(size * size * 4);
+    for (let i = 0; i < data.length; i += 4) {
+      // rgba(0, 0, 0, 100) over white -> luminance ~155 > default threshold 128
+      data[i] = 0;
+      data[i + 1] = 0;
+      data[i + 2] = 0;
+      data[i + 3] = 100;
+    }
+    const stubCtx = {
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => ({ data, width: size, height: size })),
+    };
+    const docCanvas = { width: 0, height: 0, getContext: () => stubCtx };
+    vi.stubGlobal('document', { createElement: vi.fn(() => docCanvas) });
+    const sourceCanvas = {
+      width: size,
+      height: size,
+      getContext: () => stubCtx,
+    } as unknown as HTMLCanvasElement;
+
+    const result = await vectorizeImage(sourceCanvas, { threshold: 128 });
+    expect(result.contours).toHaveLength(0);
+  });
+
+  it('returns fitMapping matching the full source canvas rect mapped into EM coordinates', async () => {
+    const size = 20;
+    const data = new Uint8ClampedArray(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const i = (y * size + x) * 4;
+        const isDark = x >= 6 && x < 14 && y >= 6 && y < 14;
+        const c = isDark ? 0 : 255;
+        data[i] = c;
+        data[i + 1] = c;
+        data[i + 2] = c;
+        data[i + 3] = 255;
+      }
+    }
+    const stubCtx = {
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => ({ data, width: size, height: size })),
+    };
+    const docCanvas = { width: 0, height: 0, getContext: () => stubCtx };
+    vi.stubGlobal('document', { createElement: vi.fn(() => docCanvas) });
+    const sourceCanvas = {
+      width: size,
+      height: size,
+      getContext: () => stubCtx,
+    } as unknown as HTMLCanvasElement;
+
+    const tightResult = await vectorizeImage(sourceCanvas, { unitsPerEm: 1000 });
+    expect(tightResult.fitMapping).toBeDefined();
+    expect(tightResult.fitMapping!.imageWidth).toBeCloseTo(tightResult.fitMapping!.imageHeight, 3);
+    expect(tightResult.fitMapping!.imageWidth).toBeGreaterThan(0);
+    expect(tightResult.fitMapping!.imageX).toBeCloseTo(
+      (1000 - tightResult.fitMapping!.imageWidth) / 2,
+      1
+    );
+    expect(tightResult.fitMapping!.imageY).toBeCloseTo(
+      (1000 - tightResult.fitMapping!.imageHeight) / 2,
+      1
+    );
+
+    const rectResult = await vectorizeImage(sourceCanvas, {
+      unitsPerEm: 1000,
+      fitCanvasRect: { x: 100, y: 120, width: 800, height: 600 },
+    });
+    expect(rectResult.fitMapping).toEqual({
+      imageX: 100,
+      imageY: 120,
+      imageWidth: 800,
+      imageHeight: 600,
+    });
+  });
+});
+
+

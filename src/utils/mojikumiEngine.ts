@@ -272,8 +272,8 @@ export const KINSOKU_CHARS = {
   kuten: '。．.',
   touten: '、，,',
   // 括弧類
-  startBrackets: '「『（(〔［{【〈《«‹“‘',
-  endBrackets: '」』）)〕］}】〉》»›”’',
+  startBrackets: '「『（(〔［[｛{【〈《«‹“‘｟',
+  endBrackets: '」』）)〕］]｝}】〉》»›”’｠',
   // 中点類
   middleDots: '・:;：；',
   // 分離禁止文字
@@ -529,6 +529,10 @@ export function getPairSpacingRange(
       );
     }
     if (isParagraphStart) {
+      // 段落先頭が既に全角スペースの場合は二重字下げを避ける
+      if (rightKind === 'full_space') {
+        return ZERO_SPACING_RANGE;
+      }
       // M26: 段落先頭の字下げは非約物だけでなく、半角英数字・半角スペース・
       // 句読点など段落先頭に来るすべての文字種に付ける
       return toSpacingRange(table.paraStart_to_nonYakumono, 'paraStart_to_nonYakumono');
@@ -779,14 +783,14 @@ interface CompressibleGap {
 
 /**
  * 行内のアキを指定量だけ圧縮する (H3 追い込み)。
- * priority の降順 (9→1、0 は最後) に各アキを min まで縮める。
+ * priority の昇順 (1→9、0 は最後) に各アキを min まで縮める。
  * 必要量を満たせない場合は何も変更せず false を返す。
  */
 function tryCompressGaps(gaps: CompressibleGap[], amountEm: number): boolean {
   const sorted = [...gaps].sort((a, b) => {
-    const pa = a.priority === 0 ? -1 : a.priority;
-    const pb = b.priority === 0 ? -1 : b.priority;
-    if (pb !== pa) return pb - pa;
+    const pa = a.priority === 0 ? Number.POSITIVE_INFINITY : a.priority;
+    const pb = b.priority === 0 ? Number.POSITIVE_INFINITY : b.priority;
+    if (pa !== pb) return pa - pb;
     return a.order - b.order;
   });
   let remaining = amountEm;
@@ -835,6 +839,8 @@ function justifyLine(
     if (g.isHanging) continue;
     const prev = lineGlyphs[i - 1];
     if (prev.isHanging) continue;
+    // 縦中横単位の内部文字間は個別送り幅を持たないため対象外
+    if (g.tateChuYoko && prev.tateChuYoko && g.baseAdvanceEm === 0) continue;
     const range = getPairSpacingRange(prev.kind, g.kind, table, false, false);
     if (range.maxEm - range.optimalEm <= 1e-9) continue;
     const kern = getKerningEm(kerningEm, prev.char, g.char);
@@ -1000,6 +1006,8 @@ export function simulateTypesetting(
           if (g.isHanging) continue;
           const prev = currentLineGlyphs[i - 1];
           if (prev.isHanging) continue;
+          // 縦中横単位の内部文字間は個別送り幅を持たないため対象外
+          if (g.tateChuYoko && prev.tateChuYoko && g.baseAdvanceEm === 0) continue;
           const range = getPairSpacingRange(prev.kind, g.kind, table, false, false);
           const kern = getKerningEm(ctx.kerningEm, prev.char, g.char);
           gaps.push({
@@ -1085,10 +1093,12 @@ export function simulateTypesetting(
           continue;
         }
 
-        // 行長判定 (2単位目以降で判定)
+        // 行長判定 (2単位目以降で判定)。既にぶら下がり字がある場合は、
+        // 連続するぶら下がり対象 (例: 。」) 以外は狭い文字でも同じ行に続けない。
         const wouldExceed = currentAdvanceEm + adv.totalEm > safeCharsPerLine + 0.05;
+        const mustEndAfterHang = lineBurasagari > 0;
 
-        if (wouldExceed) {
+        if (wouldExceed || mustEndAfterHang) {
           // ぶら下がり判定 (H4, M25 standard)。半角混在やツメ組みでも正確に
           // なるよう送り幅で判定する。ぶら下がった後は行を終えず次の単位を
           // 処理し、連続するぶら下がり対象 (例: 。」) もまとめてぶら下げる。
@@ -1118,10 +1128,11 @@ export function simulateTypesetting(
           }
 
           // 禁則処理: 追い込みを試み、だめなら追い出す
+          // (既にぶら下がり済みの行へは追い込まない)
           let pushInSucceeded = false;
           const isEndProhibitedUnit = isSingleCharUnit && endProhibited.has(unit.chars[0]);
           const isStartProhibitedUnit = isSingleCharUnit && startProhibited.has(unit.chars[0]);
-          if (config.kinsoku !== 'none' && config.kinsokuAdjust === 'push_in') {
+          if (!mustEndAfterHang && config.kinsoku !== 'none' && config.kinsokuAdjust === 'push_in') {
             if (isEndProhibitedUnit) {
               const nextUnit = units[unitCursor + 1];
               if (nextUnit) {

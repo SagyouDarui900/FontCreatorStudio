@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { RADICAL_KANJI_DATABASE, searchRadicalDatabase } from './kanjiRadicalDatabase';
-import { getRadicalSections } from '../components/glyphgrid/characterListData';
+import { getRadicalSections, loadRadicalSections } from '../components/glyphgrid/characterListData';
 import { JIS_LEVEL_1_KANJI } from './jisLevel1';
 import { JIS_LEVEL_2_KANJI } from './jisLevel2';
 import { JIS_LEVEL_3_KANJI } from './jisLevel3';
@@ -10,6 +10,9 @@ import { JIS_LEVEL_4_KANJI } from './jisLevel4';
 // radical". The database holds one entry per radical (214), each kanji
 // appears in exactly one list, and no kanji outside the JIS sets is listed.
 describe('RADICAL_KANJI_DATABASE (M24)', () => {
+  beforeAll(async () => {
+    await loadRadicalSections();
+  });
   it('has exactly one entry per Kangxi radical', () => {
     expect(RADICAL_KANJI_DATABASE).toHaveLength(214);
     const ids = RADICAL_KANJI_DATABASE.map((e) => e.id);

@@ -12,18 +12,33 @@ export function resamplePixelGrid(
   dstW: number,
   dstH: number
 ): Uint8Array {
-  const result = new Uint8Array(dstW * dstH);
-  if (srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0 || !sourceGrid || sourceGrid.length === 0) {
+  if (
+    !Number.isFinite(srcW) ||
+    !Number.isFinite(srcH) ||
+    !Number.isFinite(dstW) ||
+    !Number.isFinite(dstH)
+  ) {
+    return new Uint8Array(0);
+  }
+  const sW = Math.floor(srcW);
+  const sH = Math.floor(srcH);
+  const dW = Math.floor(dstW);
+  const dH = Math.floor(dstH);
+  if (dW <= 0 || dH <= 0) {
+    return new Uint8Array(0);
+  }
+  const result = new Uint8Array(dW * dH);
+  if (sW <= 0 || sH <= 0 || !sourceGrid || sourceGrid.length === 0) {
     return result;
   }
 
-  for (let dy = 0; dy < dstH; dy++) {
-    const sy = Math.min(srcH - 1, Math.floor((dy / dstH) * srcH));
-    for (let dx = 0; dx < dstW; dx++) {
-      const sx = Math.min(srcW - 1, Math.floor((dx / dstW) * srcW));
-      const srcIdx = sy * srcW + sx;
+  for (let dy = 0; dy < dH; dy++) {
+    const sy = Math.min(sH - 1, Math.floor((dy / dH) * sH));
+    for (let dx = 0; dx < dW; dx++) {
+      const sx = Math.min(sW - 1, Math.floor((dx / dW) * sW));
+      const srcIdx = sy * sW + sx;
       if (srcIdx < sourceGrid.length) {
-        result[dy * dstW + dx] = sourceGrid[srcIdx] ? 1 : 0;
+        result[dy * dW + dx] = sourceGrid[srcIdx] ? 1 : 0;
       }
     }
   }
@@ -127,6 +142,13 @@ export function getMidpointCircle(
   radius: number,
   filled: boolean = false
 ): Point[] {
+  if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(radius)) {
+    return [];
+  }
+  const icx = Math.round(cx);
+  const icy = Math.round(cy);
+  const ir = Math.round(radius);
+
   const points: Point[] = [];
   const visited = new Set<string>();
 
@@ -138,34 +160,34 @@ export function getMidpointCircle(
     }
   };
 
-  if (radius <= 0) {
-    addPt(cx, cy);
+  if (ir <= 0) {
+    addPt(icx, icy);
     return points;
   }
 
-  let x = radius;
+  let x = ir;
   let y = 0;
-  let p = 1 - radius;
+  let p = 1 - ir;
 
-  const plotSymmetric = (x: number, y: number) => {
+  const plotSymmetric = (px: number, py: number) => {
     if (filled) {
-      for (let ix = cx - x; ix <= cx + x; ix++) {
-        addPt(ix, cy + y);
-        addPt(ix, cy - y);
+      for (let ix = icx - px; ix <= icx + px; ix++) {
+        addPt(ix, icy + py);
+        addPt(ix, icy - py);
       }
-      for (let ix = cx - y; ix <= cx + y; ix++) {
-        addPt(ix, cy + x);
-        addPt(ix, cy - x);
+      for (let ix = icx - py; ix <= icx + py; ix++) {
+        addPt(ix, icy + px);
+        addPt(ix, icy - px);
       }
     } else {
-      addPt(cx + x, cy + y);
-      addPt(cx - x, cy + y);
-      addPt(cx + x, cy - y);
-      addPt(cx - x, cy - y);
-      addPt(cx + y, cy + x);
-      addPt(cx - y, cy + x);
-      addPt(cx + y, cy - x);
-      addPt(cx - y, cy - x);
+      addPt(icx + px, icy + py);
+      addPt(icx - px, icy + py);
+      addPt(icx + px, icy - py);
+      addPt(icx - px, icy - py);
+      addPt(icx + py, icy + px);
+      addPt(icx - py, icy + px);
+      addPt(icx + py, icy - px);
+      addPt(icx - py, icy - px);
     }
   };
 
@@ -705,13 +727,13 @@ export function drawPixelDotShape(
 ): void {
   if (shape === 'round') {
     ctx.beginPath();
-    ctx.arc(px + cellW / 2, py + cellH / 2, Math.min(cellW, cellH) * 0.46, 0, Math.PI * 2);
+    ctx.arc(px + cellW / 2, py + cellH / 2, Math.min(cellW, cellH) * 0.5, 0, Math.PI * 2);
     ctx.fill();
   } else if (shape === 'squircle') {
     const inset = Math.min(cellW, cellH) * 0.04;
-    const cr = Math.min(cellW, cellH) * 0.25;
     const rw = Math.max(1, cellW - inset * 2);
     const rh = Math.max(1, cellH - inset * 2);
+    const cr = Math.min(rw, rh) * 0.28;
     ctx.beginPath();
     if (typeof ctx.roundRect === 'function') {
       ctx.roundRect(px + inset, py + inset, rw, rh, cr);

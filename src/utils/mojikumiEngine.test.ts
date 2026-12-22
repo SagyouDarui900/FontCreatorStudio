@@ -246,7 +246,9 @@ describe('mojikumiEngine push-in / burasagari runs / tate-chu-yoko / justificati
     expect(standard.lines.map((l) => l.text)).toEqual(['あいうえ。', 'か']);
     expect(standard.lines[0].burasagariCount).toBe(0);
     const forced = simulateTypesetting(text, 5, { ...baseConfig, burasagari: 'forced' });
-    expect(forced.lines.map((l) => l.text)).toEqual(['あいうえ。か']);
+    // Line-final '。' hangs even though it fits; 'か' starts the next line
+    // instead of being placed after the hanging punctuation mark.
+    expect(forced.lines.map((l) => l.text)).toEqual(['あいうえ。', 'か']);
     expect(forced.lines[0].burasagariCount).toBe(1);
     expect(forced.lines[0].glyphs[4].isHanging).toBe(true);
   });
@@ -421,4 +423,81 @@ describe('mojikumiEngine low-priority review fixes (L19, L22, L24-L29, L31, L33,
     expect(pushIn.lines[0].text).toBe('あい「う」');
     expect(pushIn.lines[1].text).toBe('え');
   });
+
+  it('compresses gaps in ascending priority order (1 before 4, 0 last) during push_in', () => {
+    // Line width 7 with burasagari off and startProhibited '」':
+    //   あ(1) + 0.5(p1) + ・(1) + 0.5(p1) + い(1) + 。(1) + 0.5(p4) + う(1) = 6.5em;
+    //   adding '」'(1) = 7.5em (deficit 0.45em).
+    // Ascending priority compresses the first middleDot gap (p=1) to 0.05em
+    // while leaving kuten_to_nonYakumono (p=4) untouched at 0.5em.
+    const customTable = {
+      ...PRESET_BETA,
+      middleDot_around: { min: 0, optimal: 50, max: 50, priority: 1 },
+      kuten_to_nonYakumono: { min: 0, optimal: 50, max: 50, priority: 4 },
+    };
+    const res = simulateTypesetting('あ・い。う」', 7, {
+      ...baseConfig,
+      table: customTable,
+      kinsokuAdjust: 'push_in',
+      burasagari: 'none',
+    });
+    expect(res.lines.map((l) => l.text)).toEqual(['あ・い。う」']);
+    const beforeMiddleDot = res.lines[0].glyphs[1];
+    const afterKuten = res.lines[0].glyphs[4];
+    expect(beforeMiddleDot.char).toBe('・');
+    expect(beforeMiddleDot.spacingBeforeEm).toBeCloseTo(0.05, 5);
+    expect(afterKuten.char).toBe('う');
+    expect(afterKuten.spacingBeforeEm).toBeCloseTo(0.5, 5);
+  });
+
+  it('does not double-indent a paragraph that already starts with a fullwidth space', () => {
+    const indented = { ...baseConfig, paragraphIndent: 'visual_half' as const };
+    const res = simulateTypesetting('　吾輩は猫である。', 20, indented);
+    expect(res.lines[0].glyphs[0].char).toBe('　');
+    expect(res.lines[0].glyphs[0].baseAdvanceEm).toBe(1.0);
+    expect(res.lines[0].glyphs[0].spacingBeforeEm).toBe(0);
+    // Regular text without leading fullwidth space still gets the 1em indent
+    const plain = simulateTypesetting('吾輩は猫である。', 20, indented);
+    expect(plain.lines[0].glyphs[0].spacingBeforeEm).toBe(1.0);
+  });
+
+  it('does not place a narrow non-hanging character after a hanging punctuation mark on the same line', () => {
+    // 5em line: 'あいうえ'(4.0em) + '。'(1.0em, wait: 4.0+1.0=5.0 fits!)
+    // Use 4.5em? charsPerLine is floored to int, so use 'あいうえお。a' with tracking or wide glyph:
+    //   'あ'(1.2) + 'い'(1) + 'う'(1) + 'え'(1) = 4.2em on 5em line (4.2 >= 3.5 -> eligible for standard hang).
+    //   '。'(1.0) -> 5.2 > 5.05 -> hangs! currentAdvanceEm stays 4.2.
+    //   'a'(0.5) -> 4.2 + 0.5 = 4.7 <= 5.05, previously placed AFTER hanging '。' on line 1!
+    const res = simulateTypesetting('あいうえ。a', 5, baseConfig, {
+      advances: { あ: 1.2 },
+    });
+    expect(res.lines.map((l) => l.text)).toEqual(['あいうえ。', 'a']);
+    expect(res.lines[0].glyphs[4].isHanging).toBe(true);
+    expect(res.lines[1].glyphs[0].char).toBe('a');
+    expect(res.lines[1].glyphs[0].isHanging).toBe(false);
+  });
+
+  it('classifies ASCII brackets and fullwidth braces/white parens consistently with vertical helpers', () => {
+    expect(getCharKind('[')).toBe('start_bracket');
+    expect(getCharKind(']')).toBe('end_bracket');
+    expect(getCharKind('｛')).toBe('start_bracket');
+    expect(getCharKind('｝')).toBe('end_bracket');
+    expect(getCharKind('｟')).toBe('start_bracket');
+    expect(getCharKind('｠')).toBe('end_bracket');
+  });
+
+  it('does not compress internal character pairs of a tate-chu-yoko unit during push_in', () => {
+    // Negative kerning between '2' and '0' must not be treated as a compressible
+    // inter-unit gap inside the single tate-chu-yoko cell '20'.
+    const res = simulateTypesetting('20あいう。', 4, {
+      ...baseConfig,
+      kinsokuAdjust: 'push_in',
+      burasagari: 'none',
+    }, {
+      isVertical: true,
+      kerningEm: { '2,0': -0.5 },
+    });
+    const zeroGlyph = res.lines[0].glyphs.find((g) => g.char === '0');
+    expect(zeroGlyph?.spacingBeforeEm).toBe(0);
+  });
 });
+

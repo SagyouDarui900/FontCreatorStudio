@@ -165,7 +165,7 @@ export class ErrorBoundary extends Component<Props, State> {
       const isLight = isLightTheme(resolvedTheme);
 
       return (
-        <div className={`min-h-screen w-full flex items-center justify-center p-6 font-sans ${themeClasses.appBg}`}>
+        <div className={`min-h-dvh w-full flex items-center justify-center p-6 font-sans ${themeClasses.appBg}`}>
           <div className={`max-w-md w-full p-6 border flex flex-col items-center text-center shadow-xl ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}>
             <div className="w-12 h-12 bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-500 mb-4">
               <AlertTriangle className="w-6 h-6" />

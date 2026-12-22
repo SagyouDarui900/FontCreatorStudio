@@ -76,16 +76,16 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
           </span>
         }
       >
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 max-[380px]:grid-cols-1 gap-2">
           <button
             type="button"
             onClick={() => setFormat('otf')}
-            className={`p-2.5 rounded-xl border text-left min-h-[48px] w-full cursor-pointer ${
+            className={`p-2.5 rounded-xl border text-left min-h-[48px] w-full min-w-0 cursor-pointer ${
               format === 'otf' ? selectedOption : unselectedOption
             }`}
           >
-            <div className="flex items-center justify-between gap-1">
-              <span className="font-bold text-xs sm:text-sm whitespace-nowrap">.OTF (OpenType)</span>
+            <div className="flex items-center justify-between gap-1 min-w-0">
+              <span className="font-bold text-xs sm:text-sm min-w-0 truncate">.OTF (OpenType)</span>
               {format === 'otf' && <Check className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />}
             </div>
             <p className="mt-0.5 text-[10.5px] sm:text-[11px] opacity-75 leading-snug jp-wrap">
@@ -96,12 +96,12 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
           <button
             type="button"
             onClick={() => setFormat('ttf')}
-            className={`p-2.5 rounded-xl border text-left min-h-[48px] w-full cursor-pointer ${
+            className={`p-2.5 rounded-xl border text-left min-h-[48px] w-full min-w-0 cursor-pointer ${
               format === 'ttf' ? selectedOption : unselectedOption
             }`}
           >
-            <div className="flex items-center justify-between gap-1">
-              <span className="font-bold text-xs sm:text-sm whitespace-nowrap">.TTF (TrueType)</span>
+            <div className="flex items-center justify-between gap-1 min-w-0">
+              <span className="font-bold text-xs sm:text-sm min-w-0 truncate">.TTF (TrueType)</span>
               {format === 'ttf' && <Check className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />}
             </div>
             <p className="mt-0.5 text-[10.5px] sm:text-[11px] opacity-75 leading-snug jp-wrap">
@@ -112,12 +112,12 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
           <button
             type="button"
             onClick={() => setFormat('woff2')}
-            className={`p-2.5 rounded-xl border text-left min-h-[48px] w-full cursor-pointer ${
+            className={`p-2.5 rounded-xl border text-left min-h-[48px] w-full min-w-0 cursor-pointer ${
               format === 'woff2' ? selectedOption : unselectedOption
             }`}
           >
-            <div className="flex items-center justify-between gap-1">
-              <span className="font-bold text-xs sm:text-sm whitespace-nowrap">.WOFF2 (Web)</span>
+            <div className="flex items-center justify-between gap-1 min-w-0">
+              <span className="font-bold text-xs sm:text-sm min-w-0 truncate">.WOFF2 (Web)</span>
               {format === 'woff2' && <Check className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />}
             </div>
             <p className="mt-0.5 text-[10.5px] sm:text-[11px] opacity-75 leading-snug jp-wrap">
@@ -128,12 +128,12 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
           <button
             type="button"
             onClick={() => setFormat('web_kit_zip')}
-            className={`p-2.5 rounded-xl border text-left min-h-[48px] w-full cursor-pointer ${
+            className={`p-2.5 rounded-xl border text-left min-h-[48px] w-full min-w-0 cursor-pointer ${
               format === 'web_kit_zip' ? selectedOption : unselectedOption
             }`}
           >
-            <div className="flex items-center justify-between gap-1">
-              <span className="font-bold text-xs sm:text-sm whitespace-nowrap">Web一式 (.ZIP)</span>
+            <div className="flex items-center justify-between gap-1 min-w-0">
+              <span className="font-bold text-xs sm:text-sm min-w-0 truncate">Web一式 (.ZIP)</span>
               {format === 'web_kit_zip' && <Check className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />}
             </div>
             <p className="mt-0.5 text-[10.5px] sm:text-[11px] opacity-75 leading-snug jp-wrap">

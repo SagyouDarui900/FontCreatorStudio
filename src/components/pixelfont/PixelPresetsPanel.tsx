@@ -51,6 +51,7 @@ interface PixelPresetsPanelProps {
   setTraceFontFamily?: (f: string) => void;
   traceImageSrc?: string | null;
   setTraceImageSrc?: (s: string | null) => void;
+  onClearTraceImage?: () => void;
   traceOpacity?: number;
   setTraceOpacity?: (val: number) => void;
   traceScale?: number;
@@ -148,6 +149,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = ({
   setTraceFontFamily,
   traceImageSrc = null,
   setTraceImageSrc,
+  onClearTraceImage,
   traceOpacity = 35,
   setTraceOpacity,
   traceScale = 100,
@@ -505,11 +507,15 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = ({
                       <Upload className="w-3.5 h-3.5" />
                       <span>画像を変更・再選択</span>
                     </button>
-                    {traceImageSrc && setTraceImageSrc && (
+                    {traceImageSrc && (onClearTraceImage || setTraceImageSrc) && (
                       <button
                         onClick={() => {
-                          setTraceImageSrc(null);
-                          if (traceImageRef) traceImageRef.current = null;
+                          if (onClearTraceImage) {
+                            onClearTraceImage();
+                          } else {
+                            setTraceImageSrc?.(null);
+                            if (traceImageRef) traceImageRef.current = null;
+                          }
                           onShowToast('下絵画像をクリアしました', 'info');
                         }}
                         className="px-2.5 py-1.5 text-xs font-bold border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-none active:scale-95 cursor-pointer"

@@ -998,6 +998,64 @@ export function buildPreferencesExportBundle(prefs: UserPreferences): ExportedPr
   };
 }
 
+const KNOWN_PREFERENCE_KEYS: ReadonlySet<string> = new Set(Object.keys(DEFAULT_USER_PREFERENCES));
+
+function isValidPortableLocalSettingValue(key: string, value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return false;
+  switch (key) {
+    case STORAGE_KEYS.THEME_MODE.primary:
+      return ['light', 'dark', 'system', 'sepia', 'nord', 'midnight', 'contrast', 'warm', 'paper', 'matcha'].includes(trimmed) || trimmed.length <= 32;
+    case STORAGE_KEYS.TOOLBAR_POSITION.primary:
+      return trimmed === 'top' || trimmed === 'bottom' || trimmed === 'left' || trimmed === 'right';
+    case STORAGE_KEYS.PALM_REJECTION_MODE.primary:
+      return trimmed === 'auto' || trimmed === 'stylusOnly' || trimmed === 'off' || trimmed === 'smart';
+    case STORAGE_KEYS.SHOW_SUBTOOLBAR.primary:
+    case STORAGE_KEYS.SHOW_TOUCH_LOUPE.primary:
+    case STORAGE_KEYS.AUTO_SMOOTH_BRUSH.primary:
+    case STORAGE_KEYS.SMOOTH_PRESERVE_CORNERS.primary:
+    case STORAGE_KEYS.AUTO_UNION_BRUSH.primary:
+    case STORAGE_KEYS.AUTO_RESOLVE_BRUSH_OVERLAP.primary:
+    case STORAGE_KEYS.OUTLINE_MODE.primary:
+    case STORAGE_KEYS.GUIDE_ASSIST_OPEN.primary:
+    case STORAGE_KEYS.BOTTOM_BAR_COLLAPSED.primary:
+    case STORAGE_KEYS.SHOW_NODES.primary:
+      return trimmed === 'true' || trimmed === 'false';
+    case STORAGE_KEYS.SIDEBAR_WIDTH.primary:
+    case STORAGE_KEYS.RADICALS_WIDTH.primary:
+    case STORAGE_KEYS.SMOOTH_STRENGTH.primary:
+    case STORAGE_KEYS.PEN_STROKE_WIDTH.primary:
+    case STORAGE_KEYS.ERASER_SIZE.primary: {
+      const n = Number(trimmed);
+      return Number.isFinite(n) && n >= 0 && n <= 2000;
+    }
+    case STORAGE_KEYS.RADICALS_DENSITY.primary:
+      return trimmed === 'compact' || trimmed === 'normal' || trimmed === 'comfortable';
+    case STORAGE_KEYS.PEN_CAP_STYLE.primary:
+      return trimmed === 'round' || trimmed === 'butt' || trimmed === 'square';
+    case STORAGE_KEYS.PEN_MODE.primary:
+    case STORAGE_KEYS.NODE_STYLE.primary:
+    case STORAGE_KEYS.BRUSH_STYLE.primary:
+    case STORAGE_KEYS.ACTIVE_PEN_PRESET_ID.primary:
+      return trimmed.length <= 64 && !/[\x00-\x1f]/.test(trimmed);
+    case STORAGE_KEYS.ACTIVE_PEN_PRESET.primary:
+    case STORAGE_KEYS.GRID_SETTINGS.primary:
+    case STORAGE_KEYS.GLYPH_OVERLAY.primary:
+    case STORAGE_KEYS.EXPORT_SETTINGS.primary:
+    case STORAGE_KEYS.USER_PEN_PRESETS.primary:
+    case STORAGE_KEYS.STICKY_BRUSH_CONFIGS.primary: {
+      try {
+        const parsed = parseJsonSafe(trimmed);
+        return parsed !== null && typeof parsed === 'object';
+      } catch {
+        return false;
+      }
+    }
+    default:
+      return false;
+  }
+}
+
 export function parsePreferencesImportBundle(jsonText: string): {
   preferences: UserPreferences;
   localSettings: Record<string, string>;
@@ -1015,27 +1073,44 @@ export function parsePreferencesImportBundle(jsonText: string): {
   } catch {
     throw new Error('JSONの解析に失敗しました。正しい設定ファイルを選択してください。');
   }
-  if (!parsed || typeof parsed !== 'object') {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('設定ファイルの形式が正しくありません。');
   }
   const obj = parsed as Record<string, unknown>;
-  // Accept either full bundle or bare UserPreferences object
-  const rawPrefs =
-    obj.format === 'fontcreator-preferences-v1' && obj.preferences
-      ? obj.preferences
-      : obj.preferences ?? obj;
+  const isTaggedBundle = obj.format === 'fontcreator-preferences-v1';
 
-  if (!rawPrefs || typeof rawPrefs !== 'object') {
+  if (obj.format !== undefined && !isTaggedBundle) {
+    throw new Error('対応していない設定ファイル形式です。');
+  }
+  if (!isTaggedBundle && 'metadata' in obj && 'glyphs' in obj) {
+    throw new Error('フォントプロジェクトファイルは環境設定として読み込めません。');
+  }
+
+  // Accept either tagged bundle or bare UserPreferences object containing at least one known key
+  const rawPrefs = isTaggedBundle ? obj.preferences : obj.preferences ?? obj;
+
+  if (!rawPrefs || typeof rawPrefs !== 'object' || Array.isArray(rawPrefs)) {
     throw new Error('設定データが見つかりませんでした。');
+  }
+  const rawPrefsObj = rawPrefs as Record<string, unknown>;
+  const hasKnownPrefKey = Object.keys(rawPrefsObj).some((k) => KNOWN_PREFERENCE_KEYS.has(k));
+  const hasLocalSettings =
+    Boolean(obj.localSettings) &&
+    typeof obj.localSettings === 'object' &&
+    !Array.isArray(obj.localSettings) &&
+    Object.keys(obj.localSettings as Record<string, unknown>).length > 0;
+  if (!isTaggedBundle && !hasKnownPrefKey && !hasLocalSettings) {
+    throw new Error('有効な設定項目が見つかりませんでした。正しい設定ファイルを選択してください。');
   }
 
   const allowedKeys = new Set<string>(PORTABLE_LOCAL_KEY_LIST.map((k) => k.primary));
   const localSettings: Record<string, string> = {};
-  if (obj.localSettings && typeof obj.localSettings === 'object') {
+  if (obj.localSettings && typeof obj.localSettings === 'object' && !Array.isArray(obj.localSettings)) {
     for (const [k, v] of Object.entries(obj.localSettings as Record<string, unknown>)) {
       if (isDangerousObjectKey(k)) continue;
       if (typeof v !== 'string') continue;
       if (allowedKeys.has(k)) {
+        if (!isValidPortableLocalSettingValue(k, v)) continue;
         Object.defineProperty(localSettings, k, {
           value: v,
           enumerable: true,
@@ -1070,14 +1145,17 @@ export function applyPortableLocalSettings(localSettings: Record<string, string>
     PORTABLE_LOCAL_KEY_LIST.map((k) => [k.primary, k])
   );
   for (const [k, v] of Object.entries(localSettings)) {
+    if (typeof v !== 'string') continue;
     const def = keyMap.get(k);
     if (def) {
+      if (!isValidPortableLocalSettingValue(k, v)) continue;
       setStorageItem(def, v);
     } else if (k.startsWith(CUSTOM_GUIDELINES_STORAGE_PREFIX)) {
       try {
-        localStorage.setItem(k, v);
+        const sanitizedGuides = sanitizeCustomGuidelines(parseJsonSafe(v));
+        localStorage.setItem(k, JSON.stringify(sanitizedGuides));
       } catch {
-        // quota or private browsing
+        // quota, private browsing, or invalid JSON
       }
     }
   }

@@ -505,3 +505,69 @@ describe('parseSvgStringToContours compact numbers, hidden elements, containers,
   });
 });
 
+describe('parseSvgStringToContours regression fixes (style, opacity, units, symbol viewBox, 2-node close)', () => {
+  it('lets inline style override presentation attributes', () => {
+    const res = parseSvgStringToContours(
+      wrap(
+        '<path d="M0 0 L10 0 L10 10 Z" fill="black" style="fill: none"/>' +
+          '<rect x="0" y="0" width="10" height="10" visibility="visible" style="visibility: hidden"/>'
+      ),
+      false
+    );
+    expect(res.contours).toHaveLength(0);
+  });
+
+  it('excludes transparent, rgba(...,0), fill-opacity=0, and opacity=0 shapes and warns on stroke-only transparent fill', () => {
+    const res = parseSvgStringToContours(
+      wrap(
+        '<path d="M0 0 L10 0 L10 10 Z" fill="transparent" stroke="black"/>' +
+          '<rect x="0" y="0" width="10" height="10" fill="rgba(0,0,0,0)"/>' +
+          '<rect x="20" y="0" width="10" height="10" fill="black" fill-opacity="0"/>' +
+          '<g opacity="0"><rect x="40" y="0" width="10" height="10" fill="black"/></g>'
+      ),
+      false
+    );
+    expect(res.contours).toHaveLength(0);
+    expect(res.warnings.length).toBeGreaterThan(0);
+  });
+
+  it('normalizes CSS length units on root svg width and height to px for viewbox fit', () => {
+    const res = parseSvgStringToContours(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="2.54cm" height="1in"><rect x="0" y="0" width="96" height="96"/></svg>`,
+      true,
+      { fitMode: 'viewbox', unitsPerEm: 1000 }
+    );
+    expect(res.contours).toHaveLength(1);
+    const bbox = getContoursBoundingBox(res.contours);
+    expect(bbox.minX).toBe(80);
+    expect(bbox.minY).toBe(80);
+    expect(bbox.width).toBe(840);
+    expect(bbox.height).toBe(840);
+  });
+
+  it('applies symbol viewBox scaling when referenced by use with width and height', () => {
+    const res = parseSvgStringToContours(
+      wrap(
+        '<symbol id="s" viewBox="0 0 10 10"><rect x="1" y="2" width="4" height="5"/></symbol>' +
+          '<use href="#s" width="100" height="100"/>'
+      ),
+      false
+    );
+    expect(res.contours).toHaveLength(1);
+    const bbox = getContoursBoundingBox(res.contours);
+    expect(bbox.minX).toBeCloseTo(10, 5);
+    expect(bbox.minY).toBeCloseTo(20, 5);
+    expect(bbox.width).toBeCloseTo(40, 5);
+    expect(bbox.height).toBeCloseTo(50, 5);
+  });
+
+  it('preserves a 2-node closed curved contour without collapsing it to 1 node', () => {
+    const res = parseSvgStringToContours(
+      wrap('<path d="M0 0 C50 -50 50 -50 100 0 C50 50 50 50 0 0 Z"/>'),
+      false
+    );
+    expect(res.contours).toHaveLength(1);
+    expect(res.contours[0].closed).toBe(true);
+    expect(res.contours[0].nodes).toHaveLength(2);
+  });
+});

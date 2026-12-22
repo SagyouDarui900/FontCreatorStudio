@@ -767,6 +767,18 @@ async function readV2Project(
           );
           return;
         }
+        if (
+          actualGlyphs < expectedGlyphs ||
+          actualIvs < expectedIvs ||
+          actualInternal < expectedInternal
+        ) {
+          fail(
+            new Error(
+              `IndexedDB v2 partial corruption: metadata expected ${expectedGlyphs} glyphs / ${expectedIvs} IVS / ${expectedInternal} internal glyphs, but found ${actualGlyphs} / ${actualIvs} / ${actualInternal} in ${STORE_GLYPHS}.`
+            )
+          );
+          return;
+        }
         const recordUpdatedAt =
           typeof metaResult!.updatedAt === 'number' && Number.isFinite(metaResult!.updatedAt) && metaResult!.updatedAt > 0
             ? metaResult!.updatedAt

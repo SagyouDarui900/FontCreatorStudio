@@ -85,6 +85,13 @@ export function usePixelTrace({
     reader.readAsDataURL(file);
   };
 
+  const clearTraceImage = useCallback(() => {
+    imageLoadRequestIdRef.current++;
+    traceImageRef.current = null;
+    setTraceImageSrc(null);
+    setTraceImageVersion((v) => v + 1);
+  }, []);
+
   const handleAutoBinarizeTrace = useCallback(() => {
     if (traceSource === 'image' && !traceImageRef.current) {
       onShowToast('先に下絵画像ファイルを選択してください', 'warning');
@@ -181,6 +188,7 @@ export function usePixelTrace({
     traceImageRef,
     fileInputRef,
     handleImageUpload,
+    clearTraceImage,
     handleAutoBinarizeTrace,
   };
 }

@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Bookmark, Check, Sparkles, Upload } from 'lucide-react';
 import {
   BurasagariMode,
@@ -16,17 +16,99 @@ import { AOZORA_TEXTS, AozoraWork } from './aozoraTexts';
 import { MojikumiMobileTab, MojikumiSidebarTab } from './types';
 
 const EDITABLE_MOJIKUMI_RULES: { key: keyof MojikumiTable; label: string }[] = [
+  // 行中設定
   { key: 'kuten_to_nonYakumono', label: '句点の後 (。あ)' },
+  { key: 'kuten_to_startBracket', label: '句点＋始め括弧 (。「)' },
   { key: 'touten_to_nonYakumono', label: '読点の後 (、あ)' },
+  { key: 'touten_to_startBracket', label: '読点＋始め括弧 (、「)' },
   { key: 'nonYakumono_to_startBracket', label: '始め括弧の前 (あ「)' },
   { key: 'endBracket_to_nonYakumono', label: '終わり括弧の後 (」あ)' },
+  { key: 'endBracket_to_startBracket', label: '終わり括弧＋始め括弧 (」「)' },
   { key: 'middleDot_around', label: '中点の前後 (・)' },
+  // 和欧・和数字
   { key: 'halfLatin_around_nonYakumono', label: '和欧文間 (あA / Aあ)' },
   { key: 'halfDigit_around_nonYakumono', label: '和数字間 (あ1 / 1あ)' },
+  // 行末設定
   { key: 'kuten_to_lineEnd', label: '行末の句点 (。)' },
   { key: 'touten_to_lineEnd', label: '行末の読点 (、)' },
   { key: 'endBracket_to_lineEnd', label: '行末の終わり括弧 (」)' },
+  { key: 'middleDot_to_lineEnd', label: '行末の中点 (・)' },
 ];
+
+interface RuleNumberInputProps {
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  isRangeValid: (candidate: number) => boolean;
+  onCommit: (value: number) => void;
+  className?: string;
+}
+
+/**
+ * Draft-buffered numeric input so users can type multi-digit values or clear
+ * the field without immediate cross-field min/optimal/max clamping clobbering
+ * sibling values mid-keystroke.
+ */
+const RuleNumberInput: React.FC<RuleNumberInputProps> = ({
+  value,
+  min,
+  max,
+  step,
+  isRangeValid,
+  onCommit,
+  className,
+}) => {
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => {
+    if (!focused) {
+      setDraft(String(value));
+    }
+  }, [value, focused]);
+
+  return (
+    <input
+      type="number"
+      min={min}
+      max={max}
+      step={step}
+      value={focused ? draft : value}
+      onFocus={() => {
+        setFocused(true);
+        setDraft(String(value));
+      }}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        if (raw.trim() === '') return;
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed) && parsed >= min && parsed <= max && isRangeValid(parsed)) {
+          onCommit(parsed);
+        }
+      }}
+      onBlur={() => {
+        setFocused(false);
+        const raw = draft.trim();
+        if (raw !== '') {
+          const parsed = Number(raw);
+          if (Number.isFinite(parsed)) {
+            onCommit(parsed);
+            return;
+          }
+        }
+        setDraft(String(value));
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          (e.currentTarget as HTMLInputElement).blur();
+        }
+      }}
+      className={className}
+    />
+  );
+};
 
 interface MojikumiSidebarProps {
   isLight: boolean;
@@ -561,26 +643,43 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
                         className={`p-2 rounded-lg border space-y-1.5 ${themeClasses.cardBg} ${themeClasses.border}`}
                       >
                         <div className="text-[11px] font-bold truncate">{label}</div>
-                        <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+                        <div className="grid grid-cols-4 gap-1.5 text-[10px]">
                           {(['min', 'optimal', 'max'] as const).map((field) => (
                             <label key={field} className="flex flex-col gap-0.5">
                               <span className={themeClasses.textMuted}>
                                 {field === 'min' ? '最小%' : field === 'optimal' ? '最適%' : '最大%'}
                               </span>
-                              <input
-                                type="number"
+                              <RuleNumberInput
                                 min={0}
                                 max={100}
                                 step={2.5}
                                 value={rule[field]}
-                                onChange={(e) => {
-                                  const v = Number(e.target.value);
-                                  if (Number.isFinite(v)) onUpdateCustomRule(key, field, v);
-                                }}
+                                isRangeValid={(v) =>
+                                  field === 'min'
+                                    ? v <= rule.optimal && v <= rule.max
+                                    : field === 'optimal'
+                                      ? v >= rule.min && v <= rule.max
+                                      : v >= rule.min && v >= rule.optimal
+                                }
+                                onCommit={(v) => onUpdateCustomRule(key, field, v)}
                                 className={`w-full px-1.5 py-1 rounded border font-mono tabular-nums text-[11px] ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
                               />
                             </label>
                           ))}
+                          <label className="flex flex-col gap-0.5">
+                            <span className={themeClasses.textMuted} title="1〜9を昇順で処理し、0は最後に処理">
+                              優先度
+                            </span>
+                            <RuleNumberInput
+                              min={0}
+                              max={9}
+                              step={1}
+                              value={rule.priority}
+                              isRangeValid={() => true}
+                              onCommit={(v) => onUpdateCustomRule(key, 'priority', v)}
+                              className={`w-full px-1.5 py-1 rounded border font-mono tabular-nums text-[11px] ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                            />
+                          </label>
                         </div>
                       </div>
                     );

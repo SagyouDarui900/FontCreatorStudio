@@ -942,6 +942,17 @@ function AppMain({
     [handleCopyGlyph]
   );
 
+  const reverseComponentRefs = useMemo(() => {
+    if (activeIvsKey) return [];
+    return findReverseComponentReferences(
+      { glyphs: project.glyphs, ivsVariants: project.ivsVariants } as typeof project,
+      'glyph',
+      String(selectedUnicode)
+    );
+  }, [project.glyphs, project.ivsVariants, selectedUnicode, activeIvsKey]);
+
+  const dependentComponentCount = reverseComponentRefs.length;
+
   // Global Keyboard Shortcuts
   useAppShortcuts({
     isAnyModalOpen,
@@ -1278,26 +1289,7 @@ function AppMain({
               projectGlyphs={project.glyphs}
               onApplyExtractedStyle={handleApplyExtractedStyle}
               componentRefs={currentGlyph.componentRefs}
-              dependentComponentCount={(() => {
-                if (activeIvsKey) return 0;
-                const sid = String(selectedUnicode);
-                let count = 0;
-                for (const g of Object.values(project.glyphs || {})) {
-                  if (
-                    g &&
-                    g.unicode !== selectedUnicode &&
-                    g.componentRefs?.some((r) => r.sourceType === 'glyph' && r.sourceId === sid)
-                  ) {
-                    count++;
-                  }
-                }
-                for (const v of Object.values(project.ivsVariants || {})) {
-                  if (v?.glyph?.componentRefs?.some((r) => r.sourceType === 'glyph' && r.sourceId === sid)) {
-                    count++;
-                  }
-                }
-                return count;
-              })()}
+              dependentComponentCount={dependentComponentCount}
               onPropagateComponentUpdates={() => {
                 propagateComponentUpdates(
                   'glyph',
@@ -1319,11 +1311,7 @@ function AppMain({
               colorLabel={currentGlyph.colorLabel}
               notes={currentGlyph.notes}
               onChangeGlyphMeta={handleUpdateGlyphMeta}
-              reverseComponentRefs={
-                activeIvsKey
-                  ? []
-                  : findReverseComponentReferences(project, 'glyph', String(selectedUnicode))
-              }
+              reverseComponentRefs={reverseComponentRefs}
               onSelectGlyphByUnicode={(u) => handleSelectGlyph(u)}
               onDetachComponentRef={(refId) => {
                 if (isGlyphLocked) {
@@ -1576,8 +1564,12 @@ function AppContent() {
   }, []);
 
   // Theme Mode
+  const handleThemeSaveError = useCallback(
+    () => showToast('テーマ設定の保存に失敗しました', 'error'),
+    [showToast]
+  );
   const { theme, resolvedTheme, changeTheme, isLight, themeClasses } = useTheme({
-    onSaveError: () => showToast('テーマ設定の保存に失敗しました', 'error'),
+    onSaveError: handleThemeSaveError,
   });
 
   // Project Storage Manager

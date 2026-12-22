@@ -10,6 +10,7 @@ import { ThemeClasses } from '../../utils/theme';
 import {
   INPUT_PROFILE_CONFIGS,
   SHORTCUT_ACTION_META,
+  SHORTCUT_PRESET_MAPS,
   formatShortcutComboText,
   resolveShortcutCombo,
 } from '../../utils/userPreferences';
@@ -526,7 +527,15 @@ export const InputPrefsTab: React.FC<InputPrefsTabProps> = ({
                       setShortcutConflictMsg(null);
                       updatePreferences((prev) => {
                         const nextCustom = { ...prev.customShortcuts };
-                        delete nextCustom[meta.id];
+                        const hasPresetMapping =
+                          prev.shortcutPreset !== 'default' &&
+                          prev.shortcutPreset !== 'custom' &&
+                          Boolean(SHORTCUT_PRESET_MAPS[prev.shortcutPreset]?.[meta.id]);
+                        if (hasPresetMapping && meta.defaultCombo) {
+                          nextCustom[meta.id] = meta.defaultCombo;
+                        } else {
+                          delete nextCustom[meta.id];
+                        }
                         return { ...prev, customShortcuts: nextCustom };
                       });
                     }}

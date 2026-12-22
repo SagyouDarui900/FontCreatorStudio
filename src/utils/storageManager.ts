@@ -1,7 +1,8 @@
 import { FontProject } from '../types';
 import { validateStoredFontProjectWithReport } from './font/validation';
-import { deleteCustomParts } from './customPartsStorage';
+import { deleteCustomParts, LOCAL_STORAGE_KEY as CUSTOM_PARTS_LOCAL_KEY, CUSTOM_PARTS_INITIALIZED_KEY } from './customPartsStorage';
 import { isQuotaExceededError } from './indexedDBStorage';
+import { parseJsonSafe } from './jsonSafety';
 export * from './indexedDBStorage';
 
 export const LOCAL_STORAGE_PROJECT_KEY = 'font_editor_project_data_v2';
@@ -145,17 +146,26 @@ export function getStorageUsageBreakdown(): StorageUsageBreakdown {
         label = key === SNAPSHOTS_INDEX_KEY ? 'スナップショット目録' : `スナップショット (${key.replace(SNAPSHOT_DATA_PREFIX, '')})`;
         snapshotsBytes += sizeBytes;
         removable = true;
-      } else if (key.includes('custom_parts') || key.includes('Radical')) {
+      } else if (key === CUSTOM_PARTS_LOCAL_KEY || key === CUSTOM_PARTS_INITIALIZED_KEY || key.includes('Radical')) {
         category = 'parts';
-        label = '部首・カスタムパーツライブラリ';
+        label =
+          key === CUSTOM_PARTS_INITIALIZED_KEY
+            ? 'カスタムパーツ初期化フラグ'
+            : '部首・カスタムパーツライブラリ';
         customPartsBytes += sizeBytes;
-        removable = true;
-      } else if (key.includes('preset') || key.includes('brush')) {
+        removable = key !== CUSTOM_PARTS_INITIALIZED_KEY;
+      } else if (key.includes('preset') || key.includes('brush') || key.includes('pen_mode') || key.includes('pen_stroke') || key.includes('pen_cap')) {
         category = 'presets';
         label = 'カスタムペン・ブラシ設定';
         presetsBytes += sizeBytes;
         removable = true;
-      } else if (key.includes('theme') || key.includes('guide') || key.includes('width') || key.includes('overlay')) {
+      } else if (
+        key.startsWith('fcs_') ||
+        key.includes('theme') ||
+        key.includes('guide') ||
+        key.includes('width') ||
+        key.includes('overlay')
+      ) {
         category = 'settings';
         label = 'エディタ設定・UI環境設定';
         settingsBytes += sizeBytes;
@@ -643,7 +653,7 @@ export function loadProjectFromSnapshotWithReport(snapshotId: string): {
     const dataKey = `${SNAPSHOT_DATA_PREFIX}${snapshotId}`;
     const raw = localStorage.getItem(dataKey);
     if (!raw) return { project: null, removed: null, warnings: [], removedGlyphLabels: [] };
-    const parsed = JSON.parse(raw);
+    const parsed = parseJsonSafe(raw);
     const normalized = normalizeValidatedProject(validateStoredFontProjectWithReport(parsed));
     if (!normalized.project) {
       console.warn('Snapshot project data failed validation and was rejected:', snapshotId);
@@ -703,7 +713,7 @@ export function deleteStorageBreakdownItem(key: string): {
       try {
         const rawIndex = localStorage.getItem(SNAPSHOTS_INDEX_KEY);
         if (rawIndex) {
-          const parsed: unknown = JSON.parse(rawIndex);
+          const parsed: unknown = parseJsonSafe(rawIndex);
           if (Array.isArray(parsed)) {
             const updated = parsed.filter((s: unknown) => {
               return !s || typeof s !== 'object' || (s as { id?: unknown }).id !== snapshotId;
@@ -718,7 +728,7 @@ export function deleteStorageBreakdownItem(key: string): {
       }
     } else {
       removeKey(key);
-      if (key.includes('custom_parts')) {
+      if (key === CUSTOM_PARTS_LOCAL_KEY) {
         // The LocalStorage key holds only the fallback copy: the parts
         // themselves live in IndexedDB. Clear that store as well, or
         // the deleted parts would come back on the next load.
@@ -896,7 +906,7 @@ export function generateSaveFileName(
   if (rawVer.startsWith('(') && rawVer.endsWith(')')) {
     rawVer = rawVer.slice(1, -1).trim();
   }
-  let cleanVer = rawVer.replace(/[/\\?%*:|"<>]/g, '');
+  let cleanVer = rawVer.replace(/[\x00-\x1f/\\?%*:|"<>]/g, '').replace(/[. ]+$/, '');
   if (!cleanVer) {
     cleanVer = '1.0';
   }
@@ -906,10 +916,14 @@ export function generateSaveFileName(
 
   // Safe project name
   const rawProjectName = (projectName || '手書きフォント').trim();
-  const safeProject = rawProjectName.replace(/[/\\?%*:|"<>]/g, '_') || '手書きフォント';
+  const safeProject =
+    rawProjectName.replace(/[\x00-\x1f/\\?%*:|"<>]/g, '_').replace(/[. ]+$/, '') || '手書きフォント';
 
   // Suffix handling
-  const safeSuffix = extraSuffix ? `_${extraSuffix.trim().replace(/[/\\?%*:|"<>]/g, '_')}` : '';
+  const cleanSuffix = extraSuffix
+    ? extraSuffix.trim().replace(/[\x00-\x1f/\\?%*:|"<>]/g, '_').replace(/[. ]+$/, '')
+    : '';
+  const safeSuffix = cleanSuffix ? `_${cleanSuffix}` : '';
 
   return `${dateStr}(${cleanVer})-${safeProject}${safeSuffix}.${extension}`;
 }

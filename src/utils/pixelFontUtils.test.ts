@@ -269,5 +269,29 @@ describe('Pixel font dotShape PNG helper & fitRectWithAspect', () => {
     expect(fitted.x).toBeCloseTo(0, 5);
     expect(fitted.y).toBeCloseTo(250, 5);
   });
-});
 
+  it('guards resamplePixelGrid against non-finite, negative, and fractional dimensions', () => {
+    const src = new Uint8Array([1, 0, 0, 1]);
+    expect(resamplePixelGrid(src, NaN, 2, 4, 4)).toHaveLength(0);
+    expect(resamplePixelGrid(src, 2, 2, -2, 4)).toHaveLength(0);
+    expect(resamplePixelGrid(src, 2, 2, Infinity, 4)).toHaveLength(0);
+    const frac = resamplePixelGrid(src, 2.9, 2.1, 4.7, 4.2);
+    expect(frac).toHaveLength(16);
+    expect(Array.from(frac)).toEqual([
+      1, 1, 0, 0,
+      1, 1, 0, 0,
+      0, 0, 1, 1,
+      0, 0, 1, 1,
+    ]);
+  });
+
+  it('guards getMidpointCircle against non-finite and fractional inputs', () => {
+    expect(getMidpointCircle(NaN, 5, 2, true)).toEqual([]);
+    expect(getMidpointCircle(5, Infinity, 2, false)).toEqual([]);
+    expect(getMidpointCircle(5, 5, NaN, true)).toEqual([]);
+    const pts = getMidpointCircle(5.4, 4.6, 2.2, true);
+    expect(pts.length).toBeGreaterThan(0);
+    expect(pts.every((p) => Number.isInteger(p.x) && Number.isInteger(p.y))).toBe(true);
+    expect(pts.some((p) => p.x === 5 && p.y === 5)).toBe(true);
+  });
+});

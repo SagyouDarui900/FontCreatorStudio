@@ -14,6 +14,7 @@ import {
   ToolbarPosition,
 } from '../types';
 import { downloadBlob } from '../utils/download';
+import { MAX_SETTINGS_JSON_FILE_BYTES } from '../utils/jsonSafety';
 import { ThemeClasses, ThemeMode, getThemeClasses, isLightTheme } from '../utils/theme';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
 import {
@@ -118,8 +119,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
   const [activeTab, setActiveTab] = useState<PreferencesTabId>(initialTab);
   useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab]);
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
   const [capturingActionId, setCapturingActionId] = useState<ShortcutActionId | null>(null);
   const [shortcutConflictMsg, setShortcutConflictMsg] = useState<string | null>(null);
   const [shortcutCategory, setShortcutCategory] = useState<'all' | 'tools' | 'edit' | 'drawing' | 'view' | 'nav'>('all');
@@ -456,6 +459,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (file.size > MAX_SETTINGS_JSON_FILE_BYTES) {
+      onShowToast?.('設定ファイルのサイズが大きすぎます（上限 5MB）。', 'error');
+      return;
+    }
     try {
       const text = await file.text();
       const { preferences: importedPrefs, localSettings } = parsePreferencesImportBundle(text);
@@ -470,6 +477,18 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
         const pos = localSettings[STORAGE_KEYS.TOOLBAR_POSITION.primary];
         if (pos === 'top' || pos === 'bottom' || pos === 'left' || pos === 'right') {
           onChangeToolbarPosition?.(pos);
+        }
+      }
+      if (onApplyInputDeviceProfile) {
+        if (importedPrefs.inputProfile === 'custom') {
+          onApplyInputDeviceProfile(importedPrefs.customInputProfile);
+        } else {
+          const matchedProfile = INPUT_PROFILE_CONFIGS.find(
+            (c) => c.id === importedPrefs.inputProfile
+          );
+          if (matchedProfile) {
+            onApplyInputDeviceProfile(matchedProfile);
+          }
         }
       }
       onShowToast?.('設定ファイルを読み込み、テーマ・配置・表示設定を反映しました', 'success');

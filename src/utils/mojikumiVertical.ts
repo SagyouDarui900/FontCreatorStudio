@@ -136,20 +136,20 @@ export function getVerticalGlyphStyle(
     };
   }
 
-  // 2. Opening brackets: rotate 90 deg clockwise (faces downward) and align to top of em-box
+  // 2. Opening brackets: rotate 90 deg clockwise (faces downward) and shift toward top of em-box
   if (VERTICAL_OPENING_BRACKETS.has(char)) {
     return {
       display: 'inline-block',
-      transform: 'rotate(90deg) translateY(-8%)',
+      transform: 'translateY(-8%) rotate(90deg)',
       transformOrigin: 'center center',
     };
   }
 
-  // 3. Closing brackets: rotate 90 deg clockwise (faces upward) and align to bottom of em-box
+  // 3. Closing brackets: rotate 90 deg clockwise (faces upward) and shift toward bottom of em-box
   if (VERTICAL_CLOSING_BRACKETS.has(char)) {
     return {
       display: 'inline-block',
-      transform: 'rotate(90deg) translateY(8%)',
+      transform: 'translateY(8%) rotate(90deg)',
       transformOrigin: 'center center',
     };
   }

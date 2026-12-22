@@ -271,6 +271,8 @@ describe('SVG Import UI & Mobile-Optimized Studio Modals', () => {
     expect(container.textContent).toContain('エラーが発生しました');
     const roundedElements = container.querySelectorAll('[class*="rounded-"]');
     expect(roundedElements.length).toBe(0);
+    expect(container.firstElementChild?.className).toContain('min-h-dvh');
+    expect(container.firstElementChild?.className).not.toContain('min-h-screen');
 
     consoleErr.mockRestore();
     unmount();

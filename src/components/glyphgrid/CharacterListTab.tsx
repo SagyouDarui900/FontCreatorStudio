@@ -1,4 +1,4 @@
-import React, { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Lock } from 'lucide-react';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
 import { getThemeClasses, type ThemeMode } from '../../utils/theme';
@@ -13,11 +13,14 @@ import {
   getCharacterListChars,
   getRadicalSections,
   isGlyphWritten,
+  loadHentaiganaChars,
+  loadRadicalSections,
   matchesRadicalSection,
   normalizeCharacterSearchQuery,
   uniqueChars,
   type CharacterListGroupId,
   type CharacterListItem,
+  type RadicalSection,
 } from './characterListData';
 
 export interface CharacterListTabProps {
@@ -90,9 +93,9 @@ const CharacterCell = memo(
             className="w-full h-full p-[3px]"
           />
         ) : hentaiganaCue ? (
-          <span className="flex flex-col items-center justify-center leading-none select-none w-full px-0.5">
-            <span className="opacity-40 text-[15px] leading-none">{item.char}</span>
-            <span className={`text-[8px] leading-tight mt-0.5 truncate max-w-full ${themeClasses.textMuted}`}>
+          <span className="flex flex-col items-center justify-center leading-none select-none w-full px-0.5 min-w-0">
+            <span className="opacity-40 text-[18px] leading-none">{item.char}</span>
+            <span className={`text-[10px] leading-tight mt-0.5 truncate max-w-full ${themeClasses.textMuted}`}>
               {hentaiganaCue}
             </span>
           </span>
@@ -114,6 +117,7 @@ function CharacterCells({
   onSelect,
   onContextMenu,
   themeClasses,
+  minCellWidth = CHARACTER_LIST_CELL_MIN_WIDTH,
 }: {
   chars: CharacterListItem[];
   glyphs: Record<number, GlyphData>;
@@ -122,11 +126,12 @@ function CharacterCells({
   onSelect: (code: number, char: string) => void;
   onContextMenu?: (e: React.MouseEvent, item: CharacterListItem) => void;
   themeClasses: ThemeClasses;
+  minCellWidth?: number;
 }) {
   return (
     <div
       className="grid gap-1 content-start"
-      style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(36px, 1fr))' }}
+      style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${minCellWidth}px, 1fr))` }}
     >
       {chars.map((item) => (
         <CharacterCell
@@ -162,6 +167,7 @@ function CharacterCells({
  * rendered, so the list stays usable without a measurable layout.
  */
 export const CHARACTER_LIST_CELL_MIN_WIDTH = 36;
+export const CHARACTER_LIST_HENTAIGANA_CELL_MIN_WIDTH = 48;
 export const CHARACTER_LIST_GRID_GAP = 4;
 export const CHARACTER_LIST_LIST_PADDING = 8;
 export const CHARACTER_LIST_SECTION_HEADER_HEIGHT = 28;
@@ -206,13 +212,14 @@ export interface VirtualLayout {
  */
 export function computeVirtualLayout(
   sections: VirtualListSection[],
-  innerWidth: number
+  innerWidth: number,
+  minCellWidth: number = CHARACTER_LIST_CELL_MIN_WIDTH
 ): VirtualLayout {
   const columns = Math.max(
     1,
     Math.floor(
       (innerWidth + CHARACTER_LIST_GRID_GAP) /
-        (CHARACTER_LIST_CELL_MIN_WIDTH + CHARACTER_LIST_GRID_GAP)
+        (minCellWidth + CHARACTER_LIST_GRID_GAP)
     )
   );
   const cellWidth =
@@ -344,13 +351,54 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
   const unitsPerEm = project.metadata?.unitsPerEm || 1000;
   const glyphs = project.glyphs || {};
 
-  const flatChars = useMemo(
-    () => (activeGroup === 'radical' ? [] : getCharacterListChars(activeGroup)),
-    [activeGroup]
+  const [loadedRadicalSections, setLoadedRadicalSections] = useState<RadicalSection[]>(() =>
+    getRadicalSections()
   );
+  const [loadedHentaigana, setLoadedHentaigana] = useState<CharacterListItem[]>(() =>
+    getCharacterListChars('hentaigana')
+  );
+  const [isLazyLoading, setIsLazyLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (activeGroup === 'radical' && loadedRadicalSections.length === 0) {
+      setIsLazyLoading(true);
+      void loadRadicalSections()
+        .then((sections) => {
+          if (!cancelled) setLoadedRadicalSections(sections);
+        })
+        .finally(() => {
+          if (!cancelled) setIsLazyLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (activeGroup === 'hentaigana' && loadedHentaigana.length === 0) {
+      setIsLazyLoading(true);
+      void loadHentaiganaChars()
+        .then((items) => {
+          if (!cancelled) setLoadedHentaigana(items);
+        })
+        .finally(() => {
+          if (!cancelled) setIsLazyLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+    setIsLazyLoading(false);
+    return undefined;
+  }, [activeGroup, loadedRadicalSections.length, loadedHentaigana.length]);
+
+  const flatChars = useMemo(() => {
+    if (activeGroup === 'radical') return [];
+    if (activeGroup === 'hentaigana') return loadedHentaigana;
+    return getCharacterListChars(activeGroup);
+  }, [activeGroup, loadedHentaigana]);
   const radicalSections = useMemo(
-    () => (activeGroup === 'radical' ? getRadicalSections() : []),
-    [activeGroup]
+    () => (activeGroup === 'radical' ? loadedRadicalSections : []),
+    [activeGroup, loadedRadicalSections]
   );
   const isSearching = searchQuery.trim() !== '';
   // Filtering happens before the layout calculation. In the radical
@@ -451,9 +499,14 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
     setScrollTop(0);
   }, [activeGroup, searchQuery]);
 
+  const cellMinWidth =
+    activeGroup === 'hentaigana'
+      ? CHARACTER_LIST_HENTAIGANA_CELL_MIN_WIDTH
+      : CHARACTER_LIST_CELL_MIN_WIDTH;
+
   const layout = useMemo(
-    () => computeVirtualLayout(sections, containerSize.width),
-    [sections, containerSize.width]
+    () => computeVirtualLayout(sections, containerSize.width, cellMinWidth),
+    [sections, containerSize.width, cellMinWidth]
   );
   const visibleRange = virtualized
     ? getVisibleRowRange(layout.rows, scrollTop, containerSize.height)
@@ -484,14 +537,14 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
         {CHARACTER_LIST_SECTIONS.map((section) => {
           const sectionGroups = CHARACTER_LIST_GROUPS.filter((g) => g.section === section.id);
           return (
-            <div key={section.id} className="flex items-start gap-1">
+            <div key={section.id} className="flex items-center gap-1.5 min-w-0">
               <span
-                className={`text-[9.5px] font-bold shrink-0 w-6 pt-[3px] select-none ${themeClasses.textMuted}`}
+                className={`text-[9.5px] font-bold shrink-0 w-auto min-w-[1.75rem] whitespace-nowrap select-none ${themeClasses.textMuted}`}
                 aria-hidden="true"
               >
                 {section.label}
               </span>
-              <div className="flex flex-wrap gap-1 min-w-0 flex-1">
+              <div className="flex flex-nowrap overflow-x-auto overscroll-x-contain gap-1 min-w-0 flex-1 pb-0.5 [scrollbar-width:thin]">
                 {sectionGroups.map((group) => (
                   <button
                     key={group.id}
@@ -500,7 +553,7 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
                     aria-selected={activeGroup === group.id}
                     onClick={() => setActiveGroup(group.id)}
                     title={`${group.label}（${group.hint}）`}
-                    className={`px-1.5 py-0.5 rounded text-[11px] font-bold cursor-pointer border transition-colors ${
+                    className={`shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded text-[11px] font-bold cursor-pointer border transition-colors ${
                       activeGroup === group.id
                         ? themeClasses.activeTool
                         : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
@@ -538,20 +591,23 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
           )}
         </div>
 
-        <div className={`flex items-center justify-between gap-2 text-[11px] ${themeClasses.textMuted}`}>
-          <span className="tabular-nums truncate">
+        <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] ${themeClasses.textMuted}`}>
+          <span className="tabular-nums min-w-0 truncate">
             作成済み {writtenCount} / {totalCount}字
           </span>
           <div className="flex items-center gap-2 shrink-0 tabular-nums">
             {isSearching && (
               <span className={`font-semibold ${themeClasses.accentText}`}>
-                {activeGroup === 'radical' && radicalNameMatched
-                  ? `一致 ${matchCount}件（部首に一致したセクションの全文字を含む）`
-                  : `一致 ${matchCount}件`}
+                一致 {matchCount}件
               </span>
             )}
             <span>{progressPercent}%</span>
           </div>
+          {isSearching && activeGroup === 'radical' && radicalNameMatched && (
+            <span className={`w-full text-[10px] leading-snug break-words ${themeClasses.textMuted}`}>
+              （部首に一致したセクションの全文字を含む）
+            </span>
+          )}
         </div>
         <div
           className={`h-[3px] rounded-xs overflow-hidden ${themeClasses.canvasOuterBg}`}
@@ -606,7 +662,13 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
         onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
         className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${themeClasses.canvasOuterBg}`}
       >
-        {isEmptySearch ? (
+        {isLazyLoading ? (
+          <div
+            className={`flex items-center justify-center px-3 py-8 text-xs ${themeClasses.textMuted}`}
+          >
+            読み込み中...
+          </div>
+        ) : isEmptySearch ? (
           <div
             className={`flex items-center justify-center px-3 py-8 text-sm ${themeClasses.textMuted}`}
           >
@@ -688,6 +750,7 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
                     onSelect={onSelectGlyph}
                     onContextMenu={onContextMenu}
                     themeClasses={themeClasses}
+                    minCellWidth={cellMinWidth}
                   />
                 </div>
               ))
@@ -700,6 +763,7 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
                 onSelect={onSelectGlyph}
                 onContextMenu={onContextMenu}
                 themeClasses={themeClasses}
+                minCellWidth={cellMinWidth}
               />
             )}
           </div>

@@ -1,12 +1,8 @@
 import { JOUYOU_KANJI_2136 } from '../../data/jisKanjiSets';
 import { JINMEIYO_KANJI_863 } from '../../data/jinmeiyoKanji';
-import { HENTAIGANA_LIST } from '../../data/hentaigana';
 import { JIS_LEVEL_1_KANJI } from '../../data/jisLevel1';
 import { JIS_LEVEL_2_KANJI } from '../../data/jisLevel2';
-import { JIS_LEVEL_3_KANJI } from '../../data/jisLevel3';
-import { JIS_LEVEL_4_KANJI } from '../../data/jisLevel4';
 import { KANGXI_214_RADICALS } from '../../data/kangxi214Radicals';
-import { getKangxiRadicalForKanji } from '../../data/kanjiKangxiRadicals';
 import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTables';
 import { isGlyphCompleted } from '../../utils/glyphCompletion';
 import { toHiragana } from '../../utils/kana';
@@ -151,13 +147,7 @@ export function getCharacterListChars(
     case 'ligature_forms':
       return categoryChars('ligature_forms');
     case 'hentaigana':
-      return HENTAIGANA_LIST.map(({ char, code, name, reading, jibo }) => ({
-        char,
-        code,
-        name,
-        reading,
-        jibo,
-      }));
+      return cachedHentaiganaItems ?? [];
     case 'gaiji':
       return categoryChars('gaiji');
     case 'radical':
@@ -178,51 +168,102 @@ export interface RadicalSection {
   chars: CharacterListItem[];
 }
 
+let cachedRadicalSections: RadicalSection[] | null = null;
+let radicalSectionsPromise: Promise<RadicalSection[]> | null = null;
+let cachedHentaiganaItems: CharacterListItem[] | null = null;
+let hentaiganaPromise: Promise<CharacterListItem[]> | null = null;
+
 /**
- * Kanji grouped by Kangxi radical (214 sections, in radical-number order).
- * Every JIS X 0208 level 1 / level 2 and JIS X 0213 level 3 / level 4
- * kanji (10,050) appears in exactly one section, assigned by its
- * kRSUnicode primary radical from the Unicode Unihan database (see
- * src/data/kanjiKangxiRadicals.ts). Sections with no JIS kanji are
- * dropped. Within a section, kanji are in JIS order (level 1, then
- * level 2, then level 3, then level 4).
+ * Lazily load and cache the hentaigana list so heavy BMP-out metadata stays
+ * out of the initial character-list chunk until the tab is opened.
+ */
+export function loadHentaiganaChars(): Promise<CharacterListItem[]> {
+  if (cachedHentaiganaItems) return Promise.resolve(cachedHentaiganaItems);
+  if (!hentaiganaPromise) {
+    hentaiganaPromise = import('../../data/hentaigana')
+      .then(({ HENTAIGANA_LIST }) => {
+        cachedHentaiganaItems = HENTAIGANA_LIST.map(({ char, code, name, reading, jibo }) => ({
+          char,
+          code,
+          name,
+          reading,
+          jibo,
+        }));
+        return cachedHentaiganaItems;
+      })
+      .catch((err) => {
+        hentaiganaPromise = null;
+        throw err;
+      });
+  }
+  return hentaiganaPromise;
+}
+
+/**
+ * Lazily load, build, and module-cache the 214 Kangxi radical sections
+ * (dynamically importing kanjiKangxiRadicals + JIS level 3/4).
+ */
+export function loadRadicalSections(): Promise<RadicalSection[]> {
+  if (cachedRadicalSections) return Promise.resolve(cachedRadicalSections);
+  if (!radicalSectionsPromise) {
+    radicalSectionsPromise = Promise.all([
+      import('../../data/kanjiKangxiRadicals'),
+      import('../../data/jisLevel3'),
+      import('../../data/jisLevel4'),
+    ])
+      .then(([{ getKangxiRadicalForKanji }, { JIS_LEVEL_3_KANJI }, { JIS_LEVEL_4_KANJI }]) => {
+        const byRadical = new Map<number, CharacterListItem[]>();
+        const seenCodes = new Set<number>();
+        for (const char of [
+          ...JIS_LEVEL_1_KANJI,
+          ...JIS_LEVEL_2_KANJI,
+          ...JIS_LEVEL_3_KANJI,
+          ...JIS_LEVEL_4_KANJI,
+        ]) {
+          const code = char.codePointAt(0);
+          const radical = getKangxiRadicalForKanji(char);
+          if (!code || radical === undefined) continue;
+          if (seenCodes.has(code)) continue;
+          seenCodes.add(code);
+          const list = byRadical.get(radical);
+          if (list) {
+            list.push({ char, code });
+          } else {
+            byRadical.set(radical, [{ char, code }]);
+          }
+        }
+        const sections: RadicalSection[] = [];
+        for (const entry of KANGXI_214_RADICALS) {
+          const chars = byRadical.get(entry.number);
+          if (!chars || chars.length === 0) continue;
+          sections.push({
+            id: `kangxi_${entry.number}`,
+            char: entry.char,
+            displayChar: entry.displayChar,
+            altChars: entry.altChars,
+            name: entry.name,
+            reading: entry.reading,
+            strokes: entry.strokes,
+            chars,
+          });
+        }
+        cachedRadicalSections = sections;
+        return sections;
+      })
+      .catch((err) => {
+        radicalSectionsPromise = null;
+        throw err;
+      });
+  }
+  return radicalSectionsPromise;
+}
+
+/**
+ * Returns the cached Kangxi radical sections (call loadRadicalSections() first
+ * to populate the cache lazily). Returns an empty array while unloaded.
  */
 export function getRadicalSections(): RadicalSection[] {
-  const byRadical = new Map<number, CharacterListItem[]>();
-  // One Set for the whole pass: each kanji belongs to exactly one radical
-  // section, so a global seen-set keeps first-seen (JIS) order. The
-  // previous per-section Array.some scan was O(n^2) over 10,050 kanji and
-  // took seconds on every switch to the radical view.
-  const seenCodes = new Set<number>();
-  for (const char of [...JIS_LEVEL_1_KANJI, ...JIS_LEVEL_2_KANJI, ...JIS_LEVEL_3_KANJI, ...JIS_LEVEL_4_KANJI]) {
-    const code = char.codePointAt(0);
-    const radical = getKangxiRadicalForKanji(char);
-    if (!code || radical === undefined) continue;
-    if (seenCodes.has(code)) continue;
-    seenCodes.add(code);
-    const list = byRadical.get(radical);
-    if (list) {
-      list.push({ char, code });
-    } else {
-      byRadical.set(radical, [{ char, code }]);
-    }
-  }
-  const sections: RadicalSection[] = [];
-  for (const entry of KANGXI_214_RADICALS) {
-    const chars = byRadical.get(entry.number);
-    if (!chars || chars.length === 0) continue;
-    sections.push({
-      id: `kangxi_${entry.number}`,
-      char: entry.char,
-      displayChar: entry.displayChar,
-      altChars: entry.altChars,
-      name: entry.name,
-      reading: entry.reading,
-      strokes: entry.strokes,
-      chars,
-    });
-  }
-  return sections;
+  return cachedRadicalSections ?? [];
 }
 
 /**

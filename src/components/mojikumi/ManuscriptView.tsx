@@ -21,6 +21,7 @@ interface ManuscriptViewProps {
   lineFeedH: number;
   showGrid: boolean;
   useVert?: boolean;
+  burasagariMode?: 'none' | 'standard' | 'forced';
   missingHighlightSet?: Set<string>;
   /** M20: changes when the layout, work or text switches; resets the sheet position. */
   pageResetKey?: string;
@@ -80,7 +81,8 @@ function lineUnits(
  */
 function buildManuscriptSheets(
   layout: FormattedLayoutResult,
-  isVertical: boolean
+  isVertical: boolean,
+  burasagariMode: 'none' | 'standard' | 'forced' = 'standard'
 ): ManuscriptCell[][][] {
   if (!isVertical) {
     const rows: ManuscriptCell[][] = [];
@@ -150,6 +152,7 @@ function buildManuscriptSheets(
       if (row >= ROWS) {
         // Hanging punctuation fits at the bottom margin of the 20th cell
         if (
+          burasagariMode !== 'none' &&
           unit.text.length === 1 &&
           isBurasagariChar(unit.text)
         ) {
@@ -193,6 +196,7 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
   lineFeedH,
   showGrid,
   useVert = false,
+  burasagariMode = 'standard',
   missingHighlightSet,
   pageResetKey,
 }) => {
@@ -204,7 +208,10 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
     setSheetIdx(0);
   }, [pageResetKey]);
 
-  const sheets = useMemo(() => buildManuscriptSheets(layout, isVertical), [layout, isVertical]);
+  const sheets = useMemo(
+    () => buildManuscriptSheets(layout, isVertical, burasagariMode),
+    [layout, isVertical, burasagariMode]
+  );
   const safeSheetIdx = Math.min(sheetIdx, Math.max(0, sheets.length - 1));
   const gridCells = sheets[safeSheetIdx];
 
@@ -235,7 +242,7 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
           style={{
             width: '100%',
             height: '100%',
-            fontSize: `${(cellSizePx * 0.78) / len}px`,
+            fontSize: `${Math.max(6, (cellSizePx * 0.78) / len)}px`,
           }}
         >
           {Array.from(cell.char).map((ch, i) => (
@@ -274,10 +281,6 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
   };
 
   const renderCell = (cell: ManuscriptCell, key: number | string) => {
-    const hangingVertStyle =
-      cell.hangingChar && !useVert
-        ? getVerticalGlyphStyle(cell.hangingChar, isVertical)
-        : undefined;
     return (
       <div
         key={key}
@@ -291,16 +294,22 @@ export const ManuscriptView: React.FC<ManuscriptViewProps> = ({
         {renderCellContent(cell)}
 
         {/* Hanging punctuation rendered below the cell in vertical mode,
-            or to the right of the cell in horizontal mode (L21) */}
+            or to the right of the cell in horizontal mode (L21).
+            Each character is styled individually so consecutive marks (e.g. 。」)
+            each receive the proper vertical rotation/position. */}
         {cell.hangingChar && (
           <span
-            className={`absolute leading-none text-amber-600 dark:text-amber-400 font-bold pointer-events-none ${
-              isVertical ? '-bottom-3 right-0' : '-right-3 top-1/2 -translate-y-1/2'
+            className={`absolute leading-none text-amber-600 dark:text-amber-400 font-bold pointer-events-none flex items-center justify-center ${
+              isVertical ? 'flex-col -bottom-3 right-0' : 'flex-row -right-3 top-1/2 -translate-y-1/2'
             }`}
             style={{ fontSize: `${Math.max(10, cellSizePx * 0.55)}px` }}
             title={`ぶら下がり約物「${cell.hangingChar}」`}
           >
-            <span style={hangingVertStyle}>{cell.hangingChar}</span>
+            {Array.from(cell.hangingChar).map((ch, idx) => (
+              <span key={idx} style={useVert ? undefined : getVerticalGlyphStyle(ch, isVertical)}>
+                {ch}
+              </span>
+            ))}
           </span>
         )}
 

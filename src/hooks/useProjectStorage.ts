@@ -314,6 +314,7 @@ export function useProjectStorage({
   } | null>(null);
   const lastUnloadSavedProjectRef = useRef<FontProject | null>(null);
   const lastLocalSavedProjectRef = useRef<FontProject | null>(null);
+  const localSaveSeqRef = useRef<number>(0);
   const cancelIdleAutoSaveRef = useRef<(() => void) | null>(null);
   const lastLocalStorageQuotaBypassRef = useRef<{
     projectId: string;
@@ -659,6 +660,7 @@ export function useProjectStorage({
       try {
         localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(defaultProject));
         lastLocalSavedProjectRef.current = defaultProject;
+        localSaveSeqRef.current += 1;
         setLastAutoSaveTimestamp(Date.now());
       } catch (e) {
         console.warn('Failed to write fresh project to LocalStorage:', e);
@@ -710,12 +712,16 @@ export function useProjectStorage({
       }
 
       const targetProject = projectRef.current;
+      const saveSeqBeforeIdb = localSaveSeqRef.current;
 
       // 1. Write to IndexedDB (Primary Source of Truth, no 5MB quota constraint).
       // Wait for the result before reporting anything about the save (1-6).
       const indexedDbSaved = await saveProjectToIndexedDbWhenIdle(targetProject);
 
-      if (lastLocalSavedProjectRef.current === targetProject) {
+      if (
+        lastLocalSavedProjectRef.current === targetProject ||
+        localSaveSeqRef.current !== saveSeqBeforeIdb
+      ) {
         if (indexedDbSaved) {
           setLastAutoSaveTimestamp(Date.now());
         }
@@ -748,6 +754,7 @@ export function useProjectStorage({
       try {
         localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(targetProject));
         lastLocalSavedProjectRef.current = targetProject;
+        localSaveSeqRef.current += 1;
         setLastAutoSaveTimestamp(Date.now());
       } catch (e: unknown) {
         const isQuota = isQuotaExceededError(e);
@@ -824,6 +831,7 @@ export function useProjectStorage({
         try {
           localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(currentProject));
           lastLocalSavedProjectRef.current = currentProject;
+          localSaveSeqRef.current += 1;
           setLastAutoSaveTimestamp(Date.now());
         } catch (error) {
           if (isQuotaExceededError(error)) {
@@ -860,6 +868,7 @@ export function useProjectStorage({
             try {
               localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(snapshot));
               lastLocalSavedProjectRef.current = snapshot;
+              localSaveSeqRef.current += 1;
               setLastAutoSaveTimestamp(Date.now());
               localSaved = true;
             } catch (error) {
