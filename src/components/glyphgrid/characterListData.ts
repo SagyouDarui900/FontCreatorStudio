@@ -1,4 +1,6 @@
 import { JOUYOU_KANJI_2136 } from '../../data/jisKanjiSets';
+import { JINMEIYO_KANJI_863 } from '../../data/jinmeiyoKanji';
+import { HENTAIGANA_LIST } from '../../data/hentaigana';
 import { JIS_LEVEL_1_KANJI } from '../../data/jisLevel1';
 import { JIS_LEVEL_2_KANJI } from '../../data/jisLevel2';
 import { JIS_LEVEL_3_KANJI } from '../../data/jisLevel3';
@@ -17,7 +19,22 @@ export interface CharacterListItem {
   char: string;
   code: number;
   name?: string;
+  /** Reading cue (e.g. 'あ') for hentaigana cells that may render as tofu. */
+  reading?: string;
+  /** Source kanji (字母, e.g. '安') for hentaigana cells. */
+  jibo?: string;
 }
+
+export type CharacterListSectionId = 'basic' | 'kanji' | 'extended';
+
+export const CHARACTER_LIST_SECTIONS: {
+  id: CharacterListSectionId;
+  label: string;
+}[] = [
+  { id: 'basic', label: '基本' },
+  { id: 'kanji', label: '漢字' },
+  { id: 'extended', label: '拡張' },
+];
 
 export type CharacterListGroupId =
   | 'hiragana'
@@ -30,24 +47,44 @@ export type CharacterListGroupId =
   | 'symbols_3'
   | 'symbols_4'
   | 'joyo'
-  | 'radical';
+  | 'jinmeiyo'
+  | 'jis_1'
+  | 'jis_2'
+  | 'radical'
+  | 'halfwidth'
+  | 'vertical_forms'
+  | 'ligature_forms'
+  | 'hentaigana'
+  | 'gaiji';
 
 export const CHARACTER_LIST_GROUPS: {
   id: CharacterListGroupId;
   label: string;
   hint: string;
+  section: CharacterListSectionId;
 }[] = [
-  { id: 'hiragana', label: 'ひらがな', hint: '86字' },
-  { id: 'katakana', label: 'カタカナ', hint: '90字' },
-  { id: 'alphabet', label: 'アルファベット', hint: 'A-Z a-z 0-9' },
-  { id: 'fullwidth_alnum', label: '全角英数字', hint: '62字' },
-  { id: 'ascii_symbols', label: '半角記号', hint: '33字' },
-  { id: 'symbols', label: '記号1', hint: '和文約物・基本記号 85字' },
-  { id: 'symbols_2', label: '記号2', hint: '拡張約物・数学・矢印・単位・図形 374字' },
-  { id: 'symbols_3', label: '記号3', hint: '囲み文字・ローマ数字・ギリシャ・キリル 459字' },
-  { id: 'symbols_4', label: '記号4', hint: '罫線・ブロック・分数・上付き下付き 140字' },
-  { id: 'joyo', label: '漢字（常用）', hint: '2,136字' },
-  { id: 'radical', label: '漢字（部首別）', hint: 'JIS第1〜第4水準' },
+  // 基本
+  { id: 'hiragana', label: 'ひらがな', hint: '86字', section: 'basic' },
+  { id: 'katakana', label: 'カタカナ', hint: '90字', section: 'basic' },
+  { id: 'alphabet', label: 'アルファベット', hint: 'A-Z a-z 0-9', section: 'basic' },
+  { id: 'fullwidth_alnum', label: '全角英数字', hint: '62字', section: 'basic' },
+  { id: 'ascii_symbols', label: '半角記号', hint: '33字', section: 'basic' },
+  { id: 'symbols', label: '記号1', hint: '和文約物・基本記号 85字', section: 'basic' },
+  { id: 'symbols_2', label: '記号2', hint: '拡張約物・数学・矢印・単位・図形 506字', section: 'basic' },
+  { id: 'symbols_3', label: '記号3', hint: '囲み文字・ローマ数字・ギリシャ・キリル 459字', section: 'basic' },
+  { id: 'symbols_4', label: '記号4', hint: '罫線・ブロック・分数・上付き下付き 140字', section: 'basic' },
+  // 漢字
+  { id: 'joyo', label: '漢字（常用）', hint: '2,136字', section: 'kanji' },
+  { id: 'jinmeiyo', label: '人名用漢字', hint: '863字', section: 'kanji' },
+  { id: 'jis_1', label: 'JIS第1水準', hint: '2,965字', section: 'kanji' },
+  { id: 'jis_2', label: 'JIS第2水準', hint: '3,390字', section: 'kanji' },
+  { id: 'radical', label: '漢字（部首別）', hint: 'JIS第1〜第4水準', section: 'kanji' },
+  // 拡張
+  { id: 'halfwidth', label: '半角カタカナ', hint: '63字', section: 'extended' },
+  { id: 'vertical_forms', label: '縦書き用約物', hint: 'vert/vrt2 27字', section: 'extended' },
+  { id: 'ligature_forms', label: '合字', hint: 'liga/dlig 6字', section: 'extended' },
+  { id: 'hentaigana', label: '変体仮名', hint: '古典かな 290字', section: 'extended' },
+  { id: 'gaiji', label: '外字', hint: '私用領域 64字', section: 'extended' },
 ];
 
 function categoryChars(categoryId: string): CharacterListItem[] {
@@ -92,6 +129,37 @@ export function getCharacterListChars(
         char,
         code: char.codePointAt(0) || 0,
       }));
+    case 'jinmeiyo':
+      return JINMEIYO_KANJI_863.map((char) => ({
+        char,
+        code: char.codePointAt(0) || 0,
+      }));
+    case 'jis_1':
+      return JIS_LEVEL_1_KANJI.map((char) => ({
+        char,
+        code: char.codePointAt(0) || 0,
+      }));
+    case 'jis_2':
+      return JIS_LEVEL_2_KANJI.map((char) => ({
+        char,
+        code: char.codePointAt(0) || 0,
+      }));
+    case 'halfwidth':
+      return categoryChars('halfwidth');
+    case 'vertical_forms':
+      return categoryChars('vertical_forms');
+    case 'ligature_forms':
+      return categoryChars('ligature_forms');
+    case 'hentaigana':
+      return HENTAIGANA_LIST.map(({ char, code, name, reading, jibo }) => ({
+        char,
+        code,
+        name,
+        reading,
+        jibo,
+      }));
+    case 'gaiji':
+      return categoryChars('gaiji');
     case 'radical':
       return getRadicalSections().flatMap((section) => section.chars);
   }
@@ -239,6 +307,7 @@ export function matchesCharacterListItem(
   const query = normalizedQuery;
   const hex = item.code.toString(16).toLowerCase();
   const hexPadded = hex.padStart(4, '0');
+  const queryHira = toHiragana(query);
   return (
     item.char.toLowerCase().includes(query) ||
     hex.includes(query) ||
@@ -247,13 +316,15 @@ export function matchesCharacterListItem(
     `u+${hexPadded}`.includes(query) ||
     `0x${hex}`.includes(query) ||
     `0x${hexPadded}`.includes(query) ||
+    Boolean(item.reading && toHiragana(item.reading.toLowerCase()).includes(queryHira)) ||
+    Boolean(item.jibo && item.jibo.toLowerCase().includes(query)) ||
     getCharacterNames(item.code).some((name) =>
       name.toLowerCase().includes(query)
     ) ||
     (query === '全角' &&
       (item.code === 0x3000 || (item.code >= 0xff01 && item.code <= 0xff5e))) ||
-    (query === '空白' && (item.code === 0x3000 || item.code === 0x0020)) ||
-    (query === 'スペース' && (item.code === 0x3000 || item.code === 0x0020))
+    (query === '空白' && (item.code === 0x3000 || item.code === 0x0020 || item.code === 0x00a0 || item.code === 0x2002 || item.code === 0x2003)) ||
+    (query === 'スペース' && (item.code === 0x3000 || item.code === 0x0020 || item.code === 0x00a0 || item.code === 0x2002 || item.code === 0x2003))
   );
 }
 

@@ -891,13 +891,15 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
           />
 
           <div className="flex-1 flex flex-col min-w-0 min-h-0 relative overflow-hidden pb-14 md:pb-0">
-            <RadicalTopRibbon
-              isLight={isLight}
-              selectedChar={selectedChar}
-              activePart={activePart}
-              handleQuickInsertPlacement={handleQuickInsertPlacement}
-              handleExtractFromCurrentGlyph={handleExtractFromCurrentGlyph}
-            />
+            <div className="hidden md:flex flex-col shrink-0">
+              <RadicalTopRibbon
+                isLight={isLight}
+                selectedChar={selectedChar}
+                activePart={activePart}
+                handleQuickInsertPlacement={handleQuickInsertPlacement}
+                handleExtractFromCurrentGlyph={handleExtractFromCurrentGlyph}
+              />
+            </div>
 
             <RadicalCanvasToolbar
               toolMode={toolMode}
@@ -948,42 +950,44 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
               activePart={activePart}
             />
 
-            <RadicalToolSettingsBar
-              toolMode={toolMode}
-              isLight={isLight}
-              brushStyle={brushStyle}
-              setBrushStyle={setBrushStyle}
-              isAutoUnionMode={isAutoUnionMode}
-              setIsAutoUnionMode={setIsAutoUnionMode}
-              brushWidth={brushWidth}
-              setBrushWidth={setBrushWidth}
-              pressureSensitivity={pressureSensitivity}
-              setPressureSensitivity={setPressureSensitivity}
-              isStraightMode={isStraightMode}
-              setIsStraightMode={setIsStraightMode}
-              showPenShortcutsHelp={showPenShortcutsHelp}
-              setShowPenShortcutsHelp={setShowPenShortcutsHelp}
-              eraserMode={eraserMode}
-              setEraserMode={setEraserMode}
-              eraserRadius={eraserRadius}
-              setEraserRadius={setEraserRadius}
-              isEraserStraightMode={isEraserStraightMode}
-              setIsEraserStraightMode={setIsEraserStraightMode}
-              selectedNodeId={selectedNodeId}
-              selectedContourId={selectedContourId}
-              handleToggleSelectedNodeType={handleToggleSelectedNodeType}
-              handleDeleteSelectedNode={handleDeleteSelectedNode}
-              handleDuplicateSelectedContour={handleDuplicateSelectedContour}
-              handleDeleteSelectedContour={handleDeleteSelectedContour}
-              activePart={activePart}
-              handleUnionPart={handleUnionPart}
-              activePenContour={activePenContour}
-              isPenNearFirstNode={isPenNearFirstNode}
-              isShapeShiftLockRatio={isShapeShiftLockRatio}
-              setIsShapeShiftLockRatio={setIsShapeShiftLockRatio}
-              isShapeAltFromCenter={isShapeAltFromCenter}
-              setIsShapeAltFromCenter={setIsShapeAltFromCenter}
-            />
+            <div className="hidden md:flex flex-col shrink-0">
+              <RadicalToolSettingsBar
+                toolMode={toolMode}
+                isLight={isLight}
+                brushStyle={brushStyle}
+                setBrushStyle={setBrushStyle}
+                isAutoUnionMode={isAutoUnionMode}
+                setIsAutoUnionMode={setIsAutoUnionMode}
+                brushWidth={brushWidth}
+                setBrushWidth={setBrushWidth}
+                pressureSensitivity={pressureSensitivity}
+                setPressureSensitivity={setPressureSensitivity}
+                isStraightMode={isStraightMode}
+                setIsStraightMode={setIsStraightMode}
+                showPenShortcutsHelp={showPenShortcutsHelp}
+                setShowPenShortcutsHelp={setShowPenShortcutsHelp}
+                eraserMode={eraserMode}
+                setEraserMode={setEraserMode}
+                eraserRadius={eraserRadius}
+                setEraserRadius={setEraserRadius}
+                isEraserStraightMode={isEraserStraightMode}
+                setIsEraserStraightMode={setIsEraserStraightMode}
+                selectedNodeId={selectedNodeId}
+                selectedContourId={selectedContourId}
+                handleToggleSelectedNodeType={handleToggleSelectedNodeType}
+                handleDeleteSelectedNode={handleDeleteSelectedNode}
+                handleDuplicateSelectedContour={handleDuplicateSelectedContour}
+                handleDeleteSelectedContour={handleDeleteSelectedContour}
+                activePart={activePart}
+                handleUnionPart={handleUnionPart}
+                activePenContour={activePenContour}
+                isPenNearFirstNode={isPenNearFirstNode}
+                isShapeShiftLockRatio={isShapeShiftLockRatio}
+                setIsShapeShiftLockRatio={setIsShapeShiftLockRatio}
+                isShapeAltFromCenter={isShapeAltFromCenter}
+                setIsShapeAltFromCenter={setIsShapeAltFromCenter}
+              />
+            </div>
 
             <RadicalCanvasArea
               canvasContainerRef={canvasContainerRef}

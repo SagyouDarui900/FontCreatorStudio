@@ -249,30 +249,35 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
 
   const handleOpenPositionMenu = useCallback(
     (rect: DOMRect) => {
-      const vw = window.visualViewport?.width || window.innerWidth;
-      const vh = window.visualViewport?.height || window.innerHeight;
-      if (effectivePosition === 'top') {
+      setShowPositionMenu((prev) => {
+        if (prev) return false;
+        const vw = window.visualViewport?.width || window.innerWidth;
+        const vh = window.visualViewport?.height || window.innerHeight;
+        const popupWidth = 260;
+        const popupHeight = 230;
+        let top = rect.bottom + 4;
+        let left = Math.max(8, Math.min(vw - popupWidth - 8, rect.left));
+
+        if (effectivePosition === 'top') {
+          top = Math.max(40, Math.min(rect.bottom + 4, vh - popupHeight - 20));
+          left = Math.max(8, Math.min(vw - popupWidth - 8, rect.left - 100));
+        } else if (effectivePosition === 'bottom') {
+          top = Math.max(40, Math.min(rect.top - popupHeight - 4, vh - popupHeight - 20));
+          left = Math.max(8, Math.min(vw - popupWidth - 8, rect.left - 100));
+        } else if (effectivePosition === 'left') {
+          top = Math.max(40, Math.min(rect.top, vh - popupHeight - 20));
+          left = Math.max(8, Math.min(vw - popupWidth - 8, rect.right + 6));
+        } else {
+          top = Math.max(40, Math.min(rect.top, vh - popupHeight - 20));
+          left = Math.max(8, rect.left - popupWidth - 6);
+        }
+
         setPositionMenuAnchorStyle({
-          top: `${Math.max(40, Math.min(rect.bottom + 4, Math.max(40, vh - 200)))}px`,
-          left: `${Math.max(8, Math.min(vw - 270, rect.left - 100))}px`,
+          top: `${top}px`,
+          left: `${left}px`,
         });
-      } else if (effectivePosition === 'bottom') {
-        setPositionMenuAnchorStyle({
-          top: `${Math.max(12, Math.min(rect.top - 220, Math.max(12, vh - 240)))}px`,
-          left: `${Math.max(8, Math.min(vw - 270, rect.left - 100))}px`,
-        });
-      } else if (effectivePosition === 'left') {
-        setPositionMenuAnchorStyle({
-          top: `${Math.max(12, Math.min(rect.top - 40, Math.max(12, vh - 200)))}px`,
-          left: `${rect.right + 6}px`,
-        });
-      } else {
-        setPositionMenuAnchorStyle({
-          top: `${Math.max(12, Math.min(rect.top - 40, Math.max(12, vh - 200)))}px`,
-          right: `${Math.max(8, vw - rect.left + 6)}px`,
-        });
-      }
-      setShowPositionMenu(true);
+        return true;
+      });
     },
     [effectivePosition]
   );

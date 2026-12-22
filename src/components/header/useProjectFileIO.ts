@@ -30,7 +30,7 @@ import {
   writeProjectToLocalFile,
 } from '../../utils/localFileSync';
 import { MAX_PROJECT_JSON_FILE_BYTES, parseJsonSafe } from '../../utils/jsonSafety';
-import { importProjectFromUfoZip } from '../../utils/font/ufoIO';
+import { importProjectFromUfoZip, UfoImportLimitError } from '../../utils/font/ufoIO';
 
 interface UseProjectFileIOProps {
   project: FontProject;
@@ -304,13 +304,12 @@ export function useProjectFileIO({
     setPendingProjectLoadData(null);
   };
 
-  const queueParsedProjectJson = (
-    rawText: string,
+  const queueParsedProjectObject = (
+    json: unknown,
     fileName: string,
     linkedHandle: LocalFileSyncHandle | null = null
   ): boolean => {
     try {
-      const json = parseJsonSafe(rawText);
       const { project: validated, removed, warnings, removedGlyphLabels } = normalizeValidatedProject(
         validateStoredFontProjectWithReport(json)
       );
@@ -347,6 +346,20 @@ export function useProjectFileIO({
     }
   };
 
+  const queueParsedProjectJson = (
+    rawText: string,
+    fileName: string,
+    linkedHandle: LocalFileSyncHandle | null = null
+  ): boolean => {
+    try {
+      const json = parseJsonSafe(rawText);
+      return queueParsedProjectObject(json, fileName, linkedHandle);
+    } catch {
+      notify('セーブデータファイルの読み込みに失敗しました', 'error');
+      return false;
+    }
+  };
+
   const handleLoadProjectJson = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -363,11 +376,16 @@ export function useProjectFileIO({
             notify('UFOアーカイブ内に読み込めるグリフ (.glif) が見つかりませんでした', 'warning');
             return;
           }
-          queueParsedProjectJson(JSON.stringify(imported.project), file.name, null);
+          queueParsedProjectObject(imported.project, file.name, null);
           notify(`UFO v3 (${imported.glyphCount}字) を読み込みました。確認して反映してください`, 'info');
         } catch (err) {
           console.error('Failed to import UFO zip:', err);
-          notify('UFO (.ufo.zip) の読み込みに失敗しました', 'error');
+          notify(
+            err instanceof UfoImportLimitError
+              ? err.message
+              : 'UFO (.ufo.zip) の読み込みに失敗しました',
+            'error'
+          );
         }
       })();
       return;

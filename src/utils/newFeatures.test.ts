@@ -7,9 +7,11 @@ import {
 } from './glyphStatus';
 import { diffFontProjects } from './snapshotDiff';
 import { runReleaseAudit } from './font/releaseAudit';
+import JSZip from 'jszip';
 import {
   exportProjectToUfoZip,
   importProjectFromUfoZip,
+  UfoImportLimitError,
   ufoGlyphNameToUnicode,
   unicodeToUfoGlyphName,
 } from './font/ufoIO';
@@ -199,6 +201,33 @@ describe('ufoIO roundtrip', () => {
     expect(imported.project.glyphs[0x3042]?.advanceWidth).toBe(960);
     expect(imported.project.glyphs[0x3042]?.notes).toBe('メモ <テスト> & 確認');
     expect(imported.project.kerning?.['12354_12354']).toBe(-40);
+  });
+
+  it('rejects archives exceeding entry count, glif count, single-file, or total uncompressed limits', async () => {
+    const zip = new JSZip();
+    zip.file('Test.ufo/fontinfo.plist', '<plist><dict><key>familyName</key><string>Bomb</string></dict></plist>');
+    zip.file(
+      'Test.ufo/glyphs/uni0041.glif',
+      `<glyph name="uni0041" format="2"><unicode hex="0041"/><note>${'A'.repeat(2048)}</note></glyph>`
+    );
+    zip.file(
+      'Test.ufo/glyphs/uni0042.glif',
+      `<glyph name="uni0042" format="2"><unicode hex="0042"/><note>${'B'.repeat(2048)}</note></glyph>`
+    );
+    const buf = await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
+
+    await expect(importProjectFromUfoZip(buf, { maxEntries: 2 })).rejects.toBeInstanceOf(
+      UfoImportLimitError
+    );
+    await expect(importProjectFromUfoZip(buf, { maxGlifs: 1 })).rejects.toBeInstanceOf(
+      UfoImportLimitError
+    );
+    await expect(importProjectFromUfoZip(buf, { maxSingleFileBytes: 512 })).rejects.toBeInstanceOf(
+      UfoImportLimitError
+    );
+    await expect(
+      importProjectFromUfoZip(buf, { maxTotalUncompressedBytes: 3000 })
+    ).rejects.toBeInstanceOf(UfoImportLimitError);
   });
 });
 

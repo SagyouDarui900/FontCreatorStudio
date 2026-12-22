@@ -6,6 +6,7 @@ import { useViewportWidth } from '../../utils/viewportLayout';
 import type { FontProject, GlyphData } from '../../types';
 import {
   CHARACTER_LIST_GROUPS,
+  CHARACTER_LIST_SECTIONS,
   countWritten,
   filterCharacterListChars,
   filterRadicalSections,
@@ -53,6 +54,10 @@ const CharacterCell = memo(
     const written = isGlyphWritten(glyph);
     const codeLabel = `U+${item.code.toString(16).toUpperCase().padStart(4, '0')}`;
     const nameSuffix = item.name ? ` ${item.name}` : '';
+    const hentaiganaCue =
+      item.reading && item.jibo
+        ? `${item.reading}・${item.jibo}`
+        : item.reading || item.jibo || '';
     return (
       <button
         type="button"
@@ -66,7 +71,7 @@ const CharacterCell = memo(
         title={written ? `${item.char} ${codeLabel}${nameSuffix}` : `${item.char} ${codeLabel}${nameSuffix}（未作成）`}
         aria-label={written ? `${item.char} ${codeLabel}${nameSuffix}` : `${item.char} ${codeLabel}${nameSuffix} 未作成`}
         aria-pressed={isSelected}
-        className={`relative w-full aspect-square min-w-0 rounded flex items-center justify-center cursor-pointer border transition-colors ${
+        className={`relative w-full aspect-square min-w-0 rounded flex items-center justify-center cursor-pointer border transition-colors overflow-hidden ${
           isSelected
             ? `${themeClasses.accentBadge} border-current`
             : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
@@ -84,6 +89,13 @@ const CharacterCell = memo(
             unitsPerEm={unitsPerEm}
             className="w-full h-full p-[3px]"
           />
+        ) : hentaiganaCue ? (
+          <span className="flex flex-col items-center justify-center leading-none select-none w-full px-0.5">
+            <span className="opacity-40 text-[15px] leading-none">{item.char}</span>
+            <span className={`text-[8px] leading-tight mt-0.5 truncate max-w-full ${themeClasses.textMuted}`}>
+              {hentaiganaCue}
+            </span>
+          </span>
         ) : (
           <span className="opacity-30 text-[20px] leading-none select-none">
             {item.char}
@@ -463,29 +475,44 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      {/* Group selector */}
+      {/* Group selector (grouped into 基本 / 漢字 / 拡張) */}
       <div
-        className={`flex flex-wrap gap-1 px-2 py-1.5 border-b shrink-0 ${themeClasses.border}`}
+        className={`flex flex-col gap-1 px-2 py-1.5 border-b shrink-0 ${themeClasses.border}`}
         role="tablist"
         aria-label="文字の種類"
       >
-        {CHARACTER_LIST_GROUPS.map((group) => (
-          <button
-            key={group.id}
-            type="button"
-            role="tab"
-            aria-selected={activeGroup === group.id}
-            onClick={() => setActiveGroup(group.id)}
-            title={`${group.label}（${group.hint}）`}
-            className={`px-1.5 py-0.5 rounded text-[11px] font-bold cursor-pointer border transition-colors ${
-              activeGroup === group.id
-                ? themeClasses.activeTool
-                : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
-            }`}
-          >
-            {group.label}
-          </button>
-        ))}
+        {CHARACTER_LIST_SECTIONS.map((section) => {
+          const sectionGroups = CHARACTER_LIST_GROUPS.filter((g) => g.section === section.id);
+          return (
+            <div key={section.id} className="flex items-start gap-1">
+              <span
+                className={`text-[9.5px] font-bold shrink-0 w-6 pt-[3px] select-none ${themeClasses.textMuted}`}
+                aria-hidden="true"
+              >
+                {section.label}
+              </span>
+              <div className="flex flex-wrap gap-1 min-w-0 flex-1">
+                {sectionGroups.map((group) => (
+                  <button
+                    key={group.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeGroup === group.id}
+                    onClick={() => setActiveGroup(group.id)}
+                    title={`${group.label}（${group.hint}）`}
+                    className={`px-1.5 py-0.5 rounded text-[11px] font-bold cursor-pointer border transition-colors ${
+                      activeGroup === group.id
+                        ? themeClasses.activeTool
+                        : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
+                    }`}
+                  >
+                    {group.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       {/* Search & Progress */}

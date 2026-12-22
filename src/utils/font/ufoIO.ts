@@ -378,27 +378,201 @@ function parseGlifXml(xml: string, fallbackName: string, upm: number, ascender: 
   };
 }
 
+export const MAX_UFO_ZIP_ENTRIES = 50_000;
+export const MAX_UFO_GLIF_COUNT = 30_000;
+export const MAX_UFO_SINGLE_FILE_BYTES = 5 * 1024 * 1024; // 5 MB uncompressed per file
+export const MAX_UFO_TOTAL_UNCOMPRESSED_BYTES = 250 * 1024 * 1024; // 250 MB cumulative
+
+export interface UfoImportLimits {
+  maxEntries?: number;
+  maxGlifs?: number;
+  maxSingleFileBytes?: number;
+  maxTotalUncompressedBytes?: number;
+}
+
+export class UfoImportLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'UfoImportLimitError';
+  }
+}
+
 export interface UfoImportResult {
   project: FontProject;
   glyphCount: number;
   kerningCount: number;
 }
 
+interface UncompressedBudget {
+  used: number;
+  maxTotal: number;
+}
+
+const utf8Decoder = new TextDecoder('utf-8', { fatal: false });
+
+interface JSZipStreamHelper {
+  on(event: 'data', callback: (chunk: Uint8Array) => void): this;
+  on(event: 'error', callback: (err: unknown) => void): this;
+  on(event: 'end', callback: () => void): this;
+  pause(): this;
+  resume(): this;
+}
+
+type StreamableJSZipObject = JSZip.JSZipObject & {
+  internalStream?: (type: 'uint8array') => JSZipStreamHelper;
+  _data?: { uncompressedSize?: number };
+};
+
 /**
- * Import a `.ufo.zip` archive into a FontProject.
+ * Read a JSZip entry as UTF-8 text while enforcing per-file and cumulative
+ * uncompressed byte limits against the actual decompressed stream (not just
+ * header metadata, which malicious archives can spoof).
+ */
+async function readZipEntryTextWithLimit(
+  entry: JSZip.JSZipObject,
+  maxSingleFileBytes: number,
+  budget: UncompressedBudget,
+  label: string
+): Promise<string> {
+  const streamable = entry as StreamableJSZipObject;
+  // Fast-fail if declared header size is already over limit; still enforce real byte counts below.
+  const declaredSize = streamable._data?.uncompressedSize;
+  if (typeof declaredSize === 'number' && Number.isFinite(declaredSize) && declaredSize > 0) {
+    if (declaredSize > maxSingleFileBytes) {
+      throw new UfoImportLimitError(
+        `UFO内のファイルが大きすぎます (${label}: 上限 ${Math.round(maxSingleFileBytes / 1024 / 1024)}MB)`
+      );
+    }
+    if (budget.used + declaredSize > budget.maxTotal) {
+      throw new UfoImportLimitError(
+        `UFOの展開合計サイズが上限 (${Math.round(budget.maxTotal / 1024 / 1024)}MB) を超えています`
+      );
+    }
+  }
+
+  if (typeof streamable.internalStream !== 'function') {
+    const bytes = await entry.async('uint8array');
+    const size = bytes.byteLength;
+    budget.used += size;
+    if (size > maxSingleFileBytes) {
+      throw new UfoImportLimitError(
+        `UFO内のファイルが大きすぎます (${label}: 上限 ${Math.round(maxSingleFileBytes / 1024 / 1024)}MB)`
+      );
+    }
+    if (budget.used > budget.maxTotal) {
+      throw new UfoImportLimitError(
+        `UFOの展開合計サイズが上限 (${Math.round(budget.maxTotal / 1024 / 1024)}MB) を超えています`
+      );
+    }
+    return utf8Decoder.decode(bytes);
+  }
+
+  const stream = streamable.internalStream('uint8array');
+  const chunks = await new Promise<Uint8Array[]>((resolve, reject) => {
+    const collected: Uint8Array[] = [];
+    let entryBytes = 0;
+    let settled = false;
+
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      try {
+        stream.pause();
+      } catch {
+        // Ignore pause errors on already-closed streams
+      }
+      reject(err);
+    };
+
+    stream
+      .on('data', (chunk: Uint8Array) => {
+        if (settled) return;
+        const size = chunk.byteLength;
+        entryBytes += size;
+        budget.used += size;
+        if (entryBytes > maxSingleFileBytes) {
+          fail(
+            new UfoImportLimitError(
+              `UFO内のファイルが大きすぎます (${label}: 上限 ${Math.round(maxSingleFileBytes / 1024 / 1024)}MB)`
+            )
+          );
+          return;
+        }
+        if (budget.used > budget.maxTotal) {
+          fail(
+            new UfoImportLimitError(
+              `UFOの展開合計サイズが上限 (${Math.round(budget.maxTotal / 1024 / 1024)}MB) を超えています`
+            )
+          );
+          return;
+        }
+        collected.push(chunk);
+      })
+      .on('error', (err: unknown) => {
+        fail(err instanceof Error ? err : new Error(String(err)));
+      })
+      .on('end', () => {
+        if (settled) return;
+        settled = true;
+        resolve(collected);
+      })
+      .resume();
+  });
+
+  let totalLength = 0;
+  for (const c of chunks) totalLength += c.byteLength;
+  const merged = new Uint8Array(totalLength);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  return utf8Decoder.decode(merged);
+}
+
+/**
+ * Import a `.ufo.zip` archive into a FontProject with decompression size and entry limits.
  */
 export async function importProjectFromUfoZip(
-  input: ArrayBuffer | Uint8Array | Blob
+  input: ArrayBuffer | Uint8Array | Blob,
+  limits?: UfoImportLimits
 ): Promise<UfoImportResult> {
-  const zip = await JSZip.loadAsync(input);
-  const paths = Object.keys(zip.files).filter((p) => !zip.files[p].dir);
+  const maxEntries = limits?.maxEntries ?? MAX_UFO_ZIP_ENTRIES;
+  const maxGlifs = limits?.maxGlifs ?? MAX_UFO_GLIF_COUNT;
+  const maxSingleFileBytes = limits?.maxSingleFileBytes ?? MAX_UFO_SINGLE_FILE_BYTES;
+  const maxTotalUncompressedBytes =
+    limits?.maxTotalUncompressedBytes ?? MAX_UFO_TOTAL_UNCOMPRESSED_BYTES;
 
+  const zip = await JSZip.loadAsync(input);
+  const allEntryNames = Object.keys(zip.files);
+  if (allEntryNames.length > maxEntries) {
+    throw new UfoImportLimitError(
+      `UFOアーカイブのエントリ数が多すぎます (${allEntryNames.length}件 / 上限 ${maxEntries}件)`
+    );
+  }
+
+  const paths = allEntryNames.filter((p) => !zip.files[p].dir);
   const fontInfoPath = paths.find((p) => /(?:^|\/)fontinfo\.plist$/i.test(p));
   const prefix = fontInfoPath ? fontInfoPath.replace(/fontinfo\.plist$/i, '') : '';
 
+  const glifPaths = paths.filter(
+    (p) => (!prefix || p.startsWith(prefix)) && /\.glif$/i.test(p)
+  );
+  if (glifPaths.length > maxGlifs) {
+    throw new UfoImportLimitError(
+      `UFOアーカイブ内のグリフ数 (.glif) が多すぎます (${glifPaths.length}件 / 上限 ${maxGlifs}件)`
+    );
+  }
+
+  const budget: UncompressedBudget = { used: 0, maxTotal: maxTotalUncompressedBytes };
   const baseProject = createDefaultProject();
   if (fontInfoPath) {
-    const infoXml = await zip.files[fontInfoPath].async('string');
+    const infoXml = await readZipEntryTextWithLimit(
+      zip.files[fontInfoPath],
+      maxSingleFileBytes,
+      budget,
+      'fontinfo.plist'
+    );
     const dict = parsePlistFlatDict(infoXml);
     if (typeof dict.familyName === 'string' && dict.familyName.trim()) {
       baseProject.metadata.familyName = dict.familyName.trim();
@@ -433,14 +607,16 @@ export async function importProjectFromUfoZip(
   const upm = baseProject.metadata.unitsPerEm || 1000;
   const ascender = baseProject.metadata.ascender ?? Math.round(upm * 0.8);
 
-  const glifPaths = paths.filter(
-    (p) => (!prefix || p.startsWith(prefix)) && /\.glif$/i.test(p)
-  );
   const glyphs: Record<number, GlyphData> = {};
   let glyphCount = 0;
 
   for (const gp of glifPaths) {
-    const xml = await zip.files[gp].async('string');
+    const xml = await readZipEntryTextWithLimit(
+      zip.files[gp],
+      maxSingleFileBytes,
+      budget,
+      gp.split('/').pop() || gp
+    );
     const nameMatch = /<glyph\s+[^>]*name="([^"]+)"/.exec(xml);
     const fallbackName = nameMatch?.[1] || gp.split('/').pop()?.replace(/\.glif$/i, '') || '';
     const parsed = parseGlifXml(xml, fallbackName, upm, ascender);
@@ -456,7 +632,12 @@ export async function importProjectFromUfoZip(
   );
   const kerning: Record<string, number> = {};
   if (kerningPath) {
-    const kernXml = await zip.files[kerningPath].async('string');
+    const kernXml = await readZipEntryTextWithLimit(
+      zip.files[kerningPath],
+      maxSingleFileBytes,
+      budget,
+      'kerning.plist'
+    );
     const outerRegex = /<key>([\s\S]*?)<\/key>\s*<dict>([\s\S]*?)<\/dict>/g;
     let om: RegExpExecArray | null;
     while ((om = outerRegex.exec(kernXml)) !== null) {

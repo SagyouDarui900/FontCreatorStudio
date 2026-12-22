@@ -4,6 +4,8 @@ import { JIS_LEVEL_2_KANJI } from './jisLevel2';
 import { JIS_LEVEL_3_KANJI } from './jisLevel3';
 import { JIS_LEVEL_4_KANJI } from './jisLevel4';
 import { JOUYOU_KANJI_2136 } from './jisKanjiSets';
+import { JINMEIYO_KANJI_863 } from './jinmeiyoKanji';
+import { HENTAIGANA_LIST } from './hentaigana';
 import { SYMBOLS_2_LIST, SYMBOLS_3_LIST, SYMBOLS_4_LIST } from './symbolSets';
 
 // 小学校各学年の配当漢字 (計1026字)
@@ -324,6 +326,12 @@ export const UNICODE_CATEGORIES: CharCategory[] = [
     chars: JOUYOU_KANJI_2136,
   },
   {
+    id: 'jinmeiyo',
+    name: '人名用漢字 (863字)',
+    nameEn: 'Jinmeiyo Kanji (863 chars)',
+    chars: JINMEIYO_KANJI_863,
+  },
+  {
     id: 'jis_1',
     name: 'JIS第1水準 (2,965字 全字)',
     nameEn: 'JIS Level 1 Kanji (2,965 chars)',
@@ -352,6 +360,12 @@ export const UNICODE_CATEGORIES: CharCategory[] = [
     name: '半角カタカナ',
     nameEn: 'Half-width Katakana',
     range: [0xff61, 0xff9f],
+  },
+  {
+    id: 'hentaigana',
+    name: '変体仮名・古形仮名 (290字)',
+    nameEn: 'Hentaigana & Archaic Kana (290 chars)',
+    charList: HENTAIGANA_LIST,
   },
   {
     id: 'gaiji',

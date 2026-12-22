@@ -425,20 +425,18 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 />
 
                 {/* SVG Vectorizer Import */}
-                {!isSimpleUi && (
-                  <ToolMenuCard
-                    icon={<FileCode className="w-4 h-4" />}
-                    title="SVGインポート & 画像ベクター化"
-                    description="SVGパス取り込み・画像のベクター変換"
-                    onClick={() => {
-                      onOpenSvgModal();
-                      onClose();
-                    }}
-                    span={2}
-                    theme={theme}
-                    themeClasses={themeClasses}
-                  />
-                )}
+                <ToolMenuCard
+                  icon={<FileCode className="w-4 h-4" />}
+                  title="SVGインポート & 画像ベクター化"
+                  description="SVGパス取り込み・画像のベクター変換"
+                  onClick={() => {
+                    onOpenSvgModal();
+                    onClose();
+                  }}
+                  span={2}
+                  theme={theme}
+                  themeClasses={themeClasses}
+                />
 
                 {/* Handwriting Sheet Export & Batch Scan Import */}
                 <ToolMenuCard
@@ -449,6 +447,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                     openModal('handwritingSheet');
                     onClose();
                   }}
+                  span={2}
                   theme={theme}
                   themeClasses={themeClasses}
                 />

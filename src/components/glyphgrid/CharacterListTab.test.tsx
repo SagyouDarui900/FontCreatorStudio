@@ -119,7 +119,7 @@ afterEach(() => {
 });
 
 describe('characterListData', () => {
-  it('has the expected groups including expanded symbol sets (記号1〜記号4)', () => {
+  it('has the expected groups including expanded symbol, JIS, Jinmeiyo, and extended sets', () => {
     expect(CHARACTER_LIST_GROUPS.map((g) => g.id)).toEqual([
       'hiragana',
       'katakana',
@@ -131,7 +131,15 @@ describe('characterListData', () => {
       'symbols_3',
       'symbols_4',
       'joyo',
+      'jinmeiyo',
+      'jis_1',
+      'jis_2',
       'radical',
+      'halfwidth',
+      'vertical_forms',
+      'ligature_forms',
+      'hentaigana',
+      'gaiji',
     ]);
   });
 
@@ -142,10 +150,18 @@ describe('characterListData', () => {
     expect(getCharacterListChars('fullwidth_alnum')).toHaveLength(62);
     expect(getCharacterListChars('ascii_symbols')).toHaveLength(33);
     expect(getCharacterListChars('symbols')).toHaveLength(85);
-    expect(getCharacterListChars('symbols_2')).toHaveLength(374);
+    expect(getCharacterListChars('symbols_2')).toHaveLength(506);
     expect(getCharacterListChars('symbols_3')).toHaveLength(459);
     expect(getCharacterListChars('symbols_4')).toHaveLength(140);
     expect(getCharacterListChars('joyo')).toHaveLength(2136);
+    expect(getCharacterListChars('jinmeiyo')).toHaveLength(863);
+    expect(getCharacterListChars('jis_1')).toHaveLength(2965);
+    expect(getCharacterListChars('jis_2')).toHaveLength(3390);
+    expect(getCharacterListChars('halfwidth')).toHaveLength(63);
+    expect(getCharacterListChars('vertical_forms')).toHaveLength(27);
+    expect(getCharacterListChars('ligature_forms')).toHaveLength(6);
+    expect(getCharacterListChars('hentaigana')).toHaveLength(290);
+    expect(getCharacterListChars('gaiji')).toHaveLength(64);
     expect(getCharacterListChars('hiragana')[0].char).toBe('ぁ');
     expect(getCharacterListChars('alphabet')[0].char).toBe('0');
     expect(getCharacterListChars('fullwidth_alnum')[0].char).toBe('０');
@@ -162,6 +178,17 @@ describe('characterListData', () => {
     ].map((c) => c.code);
     expect(new Set(allSymbolCodes).size).toBe(allSymbolCodes.length);
 
+    // Newly added basic/practical characters are present
+    const sym2Codes = new Set(getCharacterListChars('symbols_2').map((c) => c.code));
+    for (const cp of [
+      0x309b, 0x309c, 0x3099, 0x309a, 0x309f, 0x30ff,
+      0x203c, 0x2047, 0x2048, 0x2049, 0x3030, 0x30a0, 0x303d, 0x3004,
+      0x3033, 0x3034, 0x3035, 0x00a0, 0x2002, 0x2003,
+      0x3349, 0x3314, 0x3357, 0x31f0, 0x1b150, 0x1b167,
+    ]) {
+      expect(sym2Codes.has(cp)).toBe(true);
+    }
+
     // Japanese name search works for expanded symbol sets
     expect(
       filterCharacterListChars(getCharacterListChars('symbols_2'), '著作権').map((c) => c.char)
@@ -172,9 +199,24 @@ describe('characterListData', () => {
     expect(
       filterCharacterListChars(getCharacterListChars('symbols_3'), '秘').map((c) => c.char)
     ).toContain('㊙');
+    // Cyrillic lowercase labels reference lowercase names (not CYRILLIC_UPPER_NAMES)
+    const cyrLowerA = getCharacterListChars('symbols_3').find((c) => c.code === 0x0430);
+    expect(cyrLowerA?.name).toBe('キリル小文字 а(ア)');
     expect(
       filterCharacterListChars(getCharacterListChars('symbols_4'), '罫線').length
     ).toBeGreaterThan(40);
+
+    // Hentaigana BMP-out search by code, reading, and jibo
+    const hentaigana = getCharacterListChars('hentaigana');
+    expect(
+      filterCharacterListChars(hentaigana, 'U+1B002').map((c) => c.code)
+    ).toEqual([0x1b002]);
+    expect(
+      filterCharacterListChars(hentaigana, '安').map((c) => c.code)
+    ).toContain(0x1b002);
+    expect(
+      filterCharacterListChars(hentaigana, 'あ').map((c) => c.code)
+    ).toContain(0x1b002);
   });
 
   it('radical sections cover every JIS level 1 / 2 kanji exactly once', () => {
@@ -768,6 +810,25 @@ describe('CharacterListTab', () => {
     } finally {
       unmount();
       delete (Element.prototype as unknown as Record<string, unknown>).scrollIntoView;
+    }
+  });
+
+  it('switches to Jinmeiyo, JIS flat, and Hentaigana tabs and shows reading/jibo cues', () => {
+    const project = createProject();
+    const { container, unmount } = renderTab(project);
+    try {
+      clickButton(container, '人名用漢字');
+      expect(container.textContent).toContain('作成済み 0 / 863字');
+      clickButton(container, 'JIS第1水準');
+      expect(container.textContent).toContain('作成済み 0 / 2965字');
+      clickButton(container, 'JIS第2水準');
+      expect(container.textContent).toContain('作成済み 0 / 3390字');
+      clickButton(container, '変体仮名');
+      expect(container.textContent).toContain('作成済み 0 / 290字');
+      expect(container.textContent).toContain('あ・安');
+      expect(container.querySelector('button[aria-label*="U+1B002"]')).not.toBeNull();
+    } finally {
+      unmount();
     }
   });
 });
