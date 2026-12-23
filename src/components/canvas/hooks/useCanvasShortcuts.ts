@@ -54,6 +54,10 @@ export interface UseCanvasShortcutsProps {
   isTransformActive?: boolean;
   isShapeDragging?: boolean;
   handleCancelShapeCreation?: () => void;
+  draggingGuidelineId?: string | null;
+  cancelGuidelineDrag?: () => void;
+  draggingMetric?: 'lsb' | 'rsb' | null;
+  handleCancelMetricsDrag?: () => void;
   setSelectedHandleType?: (t: 'node' | 'handleIn' | 'handleOut' | null) => void;
 }
 
@@ -115,6 +119,10 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
         isTransformActive,
         isShapeDragging,
         handleCancelShapeCreation,
+        draggingGuidelineId,
+        cancelGuidelineDrag,
+        draggingMetric,
+        handleCancelMetricsDrag,
       } = propsRef.current;
 
       const activeEl = document.activeElement;
@@ -354,6 +362,18 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           e.preventDefault();
           e.stopImmediatePropagation();
           handleCancelShapeCreation();
+        } else if (draggingGuidelineId && cancelGuidelineDrag) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          cancelGuidelineDrag();
+        } else if (draggingMetric && handleCancelMetricsDrag) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          handleCancelMetricsDrag();
+        } else if (rulerMeasurement) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          setRulerMeasurement(null);
         } else if (marqueeSelection) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -426,7 +446,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
             showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
             return;
           }
-          handleFinishPenContour(true);
+          handleFinishPenContour(activePenContour.nodes.length >= 3);
         } else if (selectedNodeId || (selectedNodeIds && selectedNodeIds.length > 0)) {
           e.preventDefault();
           e.stopImmediatePropagation();

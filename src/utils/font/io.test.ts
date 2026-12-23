@@ -355,4 +355,40 @@ describe('loadFontFromFile & export I/O safety', () => {
     expect(() => prewarmWebFontExport('woff2')).not.toThrow();
     expect(() => prewarmWebFontExport('web_kit_zip')).not.toThrow();
   });
+
+  it('filters glyphs cleanly for joyo, jis1, and jis2 subset presets', () => {
+    const project = makeMinimalProject('KanjiSubset', 'Regular');
+    const box = project.glyphs[65].contours;
+    // 'あ' (U+3042 - kana), '亜' (U+4E9C - Joyo & JIS1), '曖' (U+66D6 - Joyo & JIS2 / not JIS1), '𠮟' or rare CJK '朤' (U+6724 - not Joyo/JIS1/JIS2)
+    for (const [uni, ch] of [
+      [0x3042, 'あ'],
+      [0x4e9c, '亜'],
+      [0x66d6, '曖'],
+      [0x6724, '朤'],
+    ] as const) {
+      project.glyphs[uni] = {
+        unicode: uni,
+        char: ch,
+        name: `uni${uni.toString(16).toUpperCase()}`,
+        advanceWidth: 1000,
+        lsb: 50,
+        contours: JSON.parse(JSON.stringify(box)),
+      };
+    }
+
+    const joyoProj = buildFontSubsetProject(project, 'joyo');
+    expect(joyoProj.glyphs[0x3042]).toBeDefined();
+    expect(joyoProj.glyphs[0x4e9c]).toBeDefined();
+    expect(joyoProj.glyphs[0x6724]).toBeUndefined();
+
+    const jis1Proj = buildFontSubsetProject(project, 'jis1');
+    expect(jis1Proj.glyphs[0x4e9c]).toBeDefined();
+    expect(jis1Proj.glyphs[0x66d6]).toBeUndefined();
+    expect(jis1Proj.glyphs[0x6724]).toBeUndefined();
+
+    const jis2Proj = buildFontSubsetProject(project, 'jis2');
+    expect(jis2Proj.glyphs[0x4e9c]).toBeDefined();
+    expect(jis2Proj.glyphs[0x66d6]).toBeDefined();
+    expect(jis2Proj.glyphs[0x6724]).toBeUndefined();
+  });
 });

@@ -10,6 +10,7 @@ import {
   VariableFontPrototypeResult,
 } from '../utils/font';
 import { GlyphNormalizeConfig } from '../utils/path';
+import type { StyleFilterConfig } from '../utils/path/styleFilters';
 import {
   BatchExtremaOptimizationResult,
   BatchNodeOptimizationResult,
@@ -112,6 +113,7 @@ export interface BatchNormalizeWorkerPayload {
       scaleFactorY?: number;
     }
   >;
+  styleFilterConfig?: Partial<StyleFilterConfig>;
 }
 
 export interface BatchNormalizeWorkerResult {

@@ -216,6 +216,58 @@ export function estimateProjectStorageBytes(project: FontProject): number {
       }
     }
   }
+  if (project.internalGlyphs) {
+    for (const internalId in project.internalGlyphs) {
+      if (!Object.prototype.hasOwnProperty.call(project.internalGlyphs, internalId)) continue;
+      const g = project.internalGlyphs[internalId];
+      if (!g) continue;
+      bytes += 180;
+      bytes += estimateContourArrayStorageBytes(g.contours);
+      bytes += estimateContourArrayStorageBytes(g.vectorContoursBackup);
+      if (g.pixelData?.data) {
+        bytes += 128 + g.pixelData.data.length * 2.2;
+      }
+    }
+  }
+  if (project.kerningGroups?.length) {
+    for (const group of project.kerningGroups) {
+      bytes += 96 + (group?.glyphUnicodes?.length ?? 0) * 8;
+    }
+  }
+  if (project.kerningClassPairs?.length) {
+    bytes += project.kerningClassPairs.length * 96;
+  }
+  if (project.openTypeFeatures) {
+    const ot = project.openTypeFeatures;
+    bytes += 256;
+    bytes += (ot.verticalWriting?.substitutions?.length ?? 0) * 140;
+    bytes += (ot.ligatures?.length ?? 0) * 180;
+    bytes += (ot.contextualAlternates?.length ?? 0) * 200;
+    bytes += (ot.stylisticSets?.length ?? 0) * 160;
+    bytes += (ot.customKerningPairs?.length ?? 0) * 120;
+    bytes += (ot.palt?.paltList?.length ?? 0) * 140;
+    bytes += (ot.palt?.vpalList?.length ?? 0) * 140;
+    if (ot.customFeaSource) {
+      bytes += ot.customFeaSource.length * 2;
+    }
+  }
+  if (project.mojikumiSettings) {
+    bytes += 1024;
+  }
+  if (project.masters?.length) {
+    for (const master of project.masters) {
+      bytes += 160;
+      const mGlyphs = master?.glyphs;
+      if (!mGlyphs) continue;
+      for (const mk in mGlyphs) {
+        if (!Object.prototype.hasOwnProperty.call(mGlyphs, mk)) continue;
+        const mg = mGlyphs[mk as unknown as number];
+        if (!mg) continue;
+        bytes += 160;
+        bytes += estimateContourArrayStorageBytes(mg.contours);
+      }
+    }
+  }
   return Math.ceil(bytes);
 }
 

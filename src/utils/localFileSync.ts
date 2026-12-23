@@ -57,6 +57,7 @@ export async function ensureReadWritePermission(handle: LocalFileSyncHandle): Pr
     if (typeof handle.queryPermission === 'function') {
       const current = await handle.queryPermission({ mode: 'readwrite' });
       if (current === 'granted') return true;
+      if (current === 'denied') return false;
     }
     if (typeof handle.requestPermission === 'function') {
       const requested = await handle.requestPermission({ mode: 'readwrite' });

@@ -410,6 +410,8 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         nodeStyle={nodeStyle}
         activePenContour={activePenContour}
         penSvgPath={penSvgPath}
+        upm={upm}
+        gridSize={gridSettings.gridSize}
       />
 
       {/* Toast Notification */}

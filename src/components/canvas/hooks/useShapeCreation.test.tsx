@@ -229,6 +229,8 @@ describe('useShapeCreation (M12/M13: start-point snap and Alt)', () => {
     snapToGrid: false,
     snapToGuides: true,
     showMetrics: false,
+    showBodyFrame: false,
+    showKanaFrame: false,
   };
   const hGuide100: CustomGuideline[] = [{ id: 'g1', type: 'h', position: 100 }];
 
@@ -312,6 +314,32 @@ describe('useShapeCreation (M12/M13: start-point snap and Alt)', () => {
         store.current.handleShapePointerMove({ x: 200, y: 102 }, { shiftKey: false, altKey: false } as any);
       });
       expect(store.current.shapeCurrentPoint).toEqual({ x: 200, y: 100 });
+    } finally {
+      rafSpy.mockRestore();
+      cleanup();
+    }
+  });
+
+  it('uses latest tracked key modifiers on pointerup instead of stale pointerup event flags', () => {
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return undefined as unknown as number;
+    });
+    const { store, cleanup } = renderShape(1, 'rect');
+    try {
+      act(() => {
+        store.current.handleShapePointerDown({ x: 200, y: 200 }, { shiftKey: false, altKey: false } as any);
+      });
+      act(() => {
+        store.current.handleShapePointerMove({ x: 320, y: 240 }, { shiftKey: true, altKey: false } as any);
+      });
+      act(() => {
+        // Stale pointerup modifiers (false/false) must not drop the Shift constraint tracked during move
+        store.current.handleShapePointerUp({ shiftKey: false, altKey: false } as any);
+      });
+      expect(store.created).toHaveLength(1);
+      expect(bboxWidth(store.created!)).toBe(120);
+      expect(bboxHeight(store.created!)).toBe(120);
     } finally {
       rafSpy.mockRestore();
       cleanup();

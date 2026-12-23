@@ -49,4 +49,9 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
     mode: 'horizontal',
     text: 'The quick brown fox jumps over the lazy dog. 0123456789\nPACK MY BOX WITH FIVE DOZEN LIQUOR JUGS.\n「こんにちは！」『ありがとう！』（C）2026 ￥1,980 [50% OFF] 100km/h 3.14159±0.05',
   },
+  {
+    name: '【ルビ・混植】振り仮名と和欧混植',
+    mode: 'horizontal',
+    text: '日本語(にほんご)の書体(しょたい)とLatin文字の｜混植《こんしょく》プレビュー。\n{漢字|かんじ}にルビを振り、2026年のOpenType・Type Designを確認します。',
+  },
 ];

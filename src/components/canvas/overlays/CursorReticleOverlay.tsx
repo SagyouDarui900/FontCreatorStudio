@@ -45,7 +45,11 @@ export const CursorReticleOverlay: React.FC<CursorReticleOverlayProps> = React.m
   return (
     <>
       {/* ---------------- HARDWARE-ACCELERATED GENERAL CURSOR CROSSHAIR (0ms DIRECT GPU DOM TRACKING) ---------------- */}
-      {gridSettings.showCursorCrosshair && toolMode !== 'brush' && toolMode !== 'eraser' && (
+      {gridSettings.showCursorCrosshair &&
+        toolMode !== 'brush' &&
+        toolMode !== 'eraser' &&
+        toolMode !== 'hand' &&
+        toolMode !== 'trace_adjust' && (
         <g
           ref={generalCrosshairRef}
           id="live-general-crosshair"
@@ -233,7 +237,7 @@ export const CursorReticleOverlay: React.FC<CursorReticleOverlayProps> = React.m
                     fontWeight="bold"
                     fontFamily="system-ui, -apple-system, sans-serif"
                   >
-                    {brushWidth}px
+                    {brushWidth} unit
                   </text>
                 </g>
               </g>
@@ -373,9 +377,9 @@ export const CursorReticleOverlay: React.FC<CursorReticleOverlayProps> = React.m
                 >
                   <g className="fcs-live-scale">
                     <rect
-                      x={-58}
+                      x={-66}
                       y={-10}
-                      width={116}
+                      width={132}
                       height={18}
                       rx={9}
                       fill="#0f172a"
@@ -393,7 +397,7 @@ export const CursorReticleOverlay: React.FC<CursorReticleOverlayProps> = React.m
                       fontWeight="bold"
                       fontFamily="system-ui, -apple-system, sans-serif"
                     >
-                      アンカー消去 ({eraserSize}px)
+                      アンカー消去 ({eraserSize} unit)
                     </text>
                   </g>
                 </g>

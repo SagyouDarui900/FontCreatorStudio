@@ -18,7 +18,8 @@ import { MetricsPanel } from './components/MetricsPanel';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import { ModalErrorBoundary } from './components/modals/ModalErrorBoundary';
 import {
-  findReverseComponentReferences,
+  buildReverseGlyphReferencesMap,
+  ReverseComponentReferenceEntry,
   detachSingleComponentRef,
   resyncSingleComponentRef,
 } from './utils/componentRefs';
@@ -59,6 +60,8 @@ import { AppModalsHost } from './components/modals/AppModalsHost';
 import { toStoredTraceSettings, areStoredTraceSettingsEqual } from './utils/traceSettings';
 
 const EMPTY_CONTOURS: PathContour[] = [];
+const EMPTY_REVERSE_REFS: ReverseComponentReferenceEntry[] = [];
+const EMPTY_REVERSE_REFS_MAP = new Map<number, ReverseComponentReferenceEntry[]>();
 
 const DEFAULT_TRACE_SETTINGS: TraceSettings = {
   enabled: true,
@@ -546,7 +549,7 @@ function AppMain({
         ...(profile.recommendedKanaFrameRatio !== null ? { showKanaFrame: true } : {}),
         ...(profile.recommendedKanjiFrameRatio !== null ? { showBodyFrame: true } : {}),
       }));
-      const parts = [`ペン太さ: ${profile.recommendedBrushWidth}px`];
+      const parts = [`ペン太さ: ${profile.recommendedBrushWidth}unit`];
       if (profile.kanaFaceRatioPct !== null) parts.push(`かな枠: ${Math.round((profile.recommendedKanaFrameRatio ?? 0.78) * 100)}%`);
       if (profile.kanjiFaceRatioPct !== null) parts.push(`漢字枠: ${Math.round((profile.recommendedKanjiFrameRatio ?? 0.85) * 100)}%`);
       showToast(`抽出スタイルを反映しました（${parts.join(' / ')}）`, 'success');
@@ -942,14 +945,15 @@ function AppMain({
     [handleCopyGlyph]
   );
 
+  const reverseGlyphRefsMap = useMemo(() => {
+    if (!showMetricsDrawer) return EMPTY_REVERSE_REFS_MAP;
+    return buildReverseGlyphReferencesMap(project.glyphs, project.ivsVariants);
+  }, [showMetricsDrawer, project.glyphs, project.ivsVariants]);
+
   const reverseComponentRefs = useMemo(() => {
-    if (activeIvsKey) return [];
-    return findReverseComponentReferences(
-      { glyphs: project.glyphs, ivsVariants: project.ivsVariants } as typeof project,
-      'glyph',
-      String(selectedUnicode)
-    );
-  }, [project.glyphs, project.ivsVariants, selectedUnicode, activeIvsKey]);
+    if (!showMetricsDrawer || activeIvsKey) return EMPTY_REVERSE_REFS;
+    return reverseGlyphRefsMap.get(selectedUnicode) ?? EMPTY_REVERSE_REFS;
+  }, [showMetricsDrawer, activeIvsKey, reverseGlyphRefsMap, selectedUnicode]);
 
   const dependentComponentCount = reverseComponentRefs.length;
 
@@ -1310,8 +1314,11 @@ function AppMain({
               status={currentGlyph.status}
               colorLabel={currentGlyph.colorLabel}
               notes={currentGlyph.notes}
+              tags={currentGlyph.tags}
               onChangeGlyphMeta={handleUpdateGlyphMeta}
               reverseComponentRefs={reverseComponentRefs}
+              allGlyphs={project.glyphs}
+              allIvsVariants={project.ivsVariants}
               onSelectGlyphByUnicode={(u) => handleSelectGlyph(u)}
               onDetachComponentRef={(refId) => {
                 if (isGlyphLocked) {
@@ -1560,6 +1567,12 @@ function AppContent() {
       clearTimeout(timerId);
       toastTimersRef.current.delete(id);
     }
+    for (const [text, mappedId] of toastTextToIdRef.current.entries()) {
+      if (mappedId === id) {
+        toastTextToIdRef.current.delete(text);
+        break;
+      }
+    }
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
@@ -1608,6 +1621,7 @@ function AppContent() {
       saveProjectToIndexedDbWhenIdle={saveProjectToIndexedDbWhenIdle}
       showToast={showToast}
       setToolMode={proxySetToolMode}
+      restoreFailed={restoreFailed}
     >
       <AppMain
         theme={theme}

@@ -18,6 +18,7 @@ import { getThemeClasses, ThemeMode } from '../../../utils/theme';
 import { requestConfirm } from '../../modals/ConfirmDialog';
 import { useDialogFocusTrap } from '../../modals/ModalStackFrame';
 import { GRID_PURPOSE_PRESETS } from '../../toolbar/toolbarConstants';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 
 export const JAPANESE_GUIDE_OPTIONS: { id: JapaneseGuidePattern; label: string; sub: string }[] = [
   { id: 'none', label: 'なし', sub: '非表示' },
@@ -84,6 +85,9 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocusTrap(dialogRef, isOpen, onClose);
   const themeClasses = getThemeClasses(theme || (isLight ? 'light' : 'dark'));
+  const { preferences } = useUserPreferences();
+  const kanjiPct = Math.round(preferences.kanjiFrameRatio * 100);
+  const kanaPct = Math.round(preferences.kanaFrameRatio * 100);
 
   // M4: draft grid-size input, committed on blur/Enter like
   // DesktopGridMenuPopover (typing "25" must not clamp "2" to 5 mid-typing).
@@ -307,18 +311,18 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                 onClick={() =>
                   onChangeGridSettings?.((prev) => ({
                     ...prev,
-                    showMetrics: !prev.showMetrics,
+                    showMetrics: prev.showMetrics === false ? true : false,
                   }))
                 }
                 className={`py-2 px-2.5 rounded-lg border font-bold flex items-center justify-between transition-colors ${
-                  gridSettings.showMetrics
+                  gridSettings.showMetrics !== false
                     ? 'bg-emerald-600 text-white border-emerald-600'
                     : 'bg-white dark:bg-stone-850 border-stone-300 dark:border-stone-700 text-stone-600 dark:text-stone-300'
                 }`}
               >
                 <span>メトリクス表示</span>
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/20 font-mono font-bold">
-                  {gridSettings.showMetrics ? 'ON' : 'OFF'}
+                  {gridSettings.showMetrics !== false ? 'ON' : 'OFF'}
                 </span>
               </button>
               <button
@@ -611,7 +615,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                     : 'bg-stone-50 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-500'
                 }`}
               >
-                <span className="text-xs">漢字枠 (85%)</span>
+                <span className="text-xs">漢字枠 ({kanjiPct}%)</span>
                 <span className="font-mono text-[9px] mt-0.5 px-1 rounded bg-black/10 dark:bg-white/10">
                   {gridSettings.showBodyFrame !== false ? 'ON' : 'OFF'}
                 </span>
@@ -631,7 +635,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                     : 'bg-stone-50 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-500'
                 }`}
               >
-                <span className="text-xs">仮名枠 (78%)</span>
+                <span className="text-xs">仮名枠 ({kanaPct}%)</span>
                 <span className="font-mono text-[9px] mt-0.5 px-1 rounded bg-black/10 dark:bg-white/10">
                   {gridSettings.showKanaFrame !== false ? 'ON' : 'OFF'}
                 </span>
@@ -758,12 +762,13 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
             </div>
           </div>
 
-          {/* L2: add a custom guideline by number. Guides are kept only in
-              memory (not saved with the project); at most 100 in total. */}
+          {/* L2: add a custom guideline by number. Guides are persisted per
+              project in localStorage (not included in project backup files);
+              at most 100 in total. */}
           <div>
             <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5 flex items-center justify-between">
               <span>ガイド線を数値で追加 ({customGuidelines.length}/{MAX_CUSTOM_GUIDELINES}本)</span>
-              <span className="text-[10px] text-stone-400 font-normal">保存されません</span>
+              <span className="text-[10px] text-stone-400 font-normal">ローカル保存（バックアップ非対象）</span>
             </div>
             <div className="flex items-center gap-1.5">
               <div className="grid grid-cols-2 gap-1 shrink-0">

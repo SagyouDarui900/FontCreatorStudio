@@ -208,7 +208,7 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
     return (
       <g
         className="japanese-guides-layer pointer-events-none select-none font-mono"
-        opacity={Math.min(0.85, 0.65 * opacityScale)}
+        opacity={Math.min(0.95, opacityScale * 1.15)}
       >
         {/* 1. Dedicated Vertical Guideline System */}
         {(verticalGuidePath || verticalGuide === 'center') && (
@@ -220,7 +220,7 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
                 style={dashStyle(5, 3)}
                 strokeWidth={1.1}
                 vectorEffect="non-scaling-stroke"
-                opacity={0.55}
+                opacity={0.78}
               />
             )}
             {verticalGuide === 'center' && (
@@ -249,7 +249,7 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
 
         {/* 2. 和文目安ガイド */}
         {(guideType === 'cross' || guideType === 'tian') && (
-          <g opacity={0.52}>
+          <g opacity={0.78}>
             <path
               d={paths.cross}
               stroke={primaryColor}
@@ -275,7 +275,7 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
         )}
 
         {guideType === 'jiugong' && (
-          <g opacity={0.45}>
+          <g opacity={0.72}>
             <path
               d={paths.jiugong}
               stroke={primaryColor}
@@ -289,13 +289,13 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
               style={dashStyle(4, 4)}
               strokeWidth={0.9}
               vectorEffect="non-scaling-stroke"
-              opacity={0.45}
+              opacity={0.62}
             />
           </g>
         )}
 
         {guideType === 'sixteen' && (
-          <g opacity={0.45}>
+          <g opacity={0.72}>
             <path
               d={paths.sixteen}
               stroke={primaryColor}
@@ -308,7 +308,7 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
               stroke={secondaryColor}
               strokeWidth={1}
               vectorEffect="non-scaling-stroke"
-              opacity={0.65}
+              opacity={0.78}
             />
             <path
               d={paths.mi}
@@ -316,13 +316,13 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
               style={dashStyle(4, 4)}
               strokeWidth={0.8}
               vectorEffect="non-scaling-stroke"
-              opacity={0.4}
+              opacity={0.6}
             />
           </g>
         )}
 
         {guideType === 'mi' && (
-          <g opacity={0.48}>
+          <g opacity={0.75}>
             <path
               d={paths.mi}
               stroke={primaryColor}
@@ -347,7 +347,7 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
 
         {/* 3. 漢字字面枠 (85%) — sharp 90° corners + non-colliding top-left border label */}
         {showBodyFrame && (
-          <g opacity={0.7}>
+          <g opacity={0.85}>
             <rect
               x={bodyInset}
               y={bodyInset}
@@ -387,7 +387,7 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
 
         {/* 4. 仮名字面枠 — sharp 90° corners + top-right border label (never collides with 漢字枠) */}
         {showKanaFrame && (
-          <g opacity={0.7}>
+          <g opacity={0.85}>
             <rect
               x={kanaInset}
               y={kanaInset}

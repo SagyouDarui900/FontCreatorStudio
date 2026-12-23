@@ -32,6 +32,8 @@ export interface InteractiveContourHitLayerProps {
   onSetToolMode?: (mode: ToolMode) => void;
   isGlyphLocked?: boolean;
   registerChildPointerDown?: (e: React.PointerEvent) => boolean;
+  onTryNodePointerDown?: (pos: Point, e: React.PointerEvent) => boolean;
+  onTryNodeDoubleClick?: (pos: Point, e: React.MouseEvent) => boolean;
 }
 
 interface ContourHitItemProps {
@@ -108,6 +110,8 @@ export const InteractiveContourHitLayer: React.FC<InteractiveContourHitLayerProp
   onSetToolMode,
   isGlyphLocked = false,
   registerChildPointerDown,
+  onTryNodePointerDown,
+  onTryNodeDoubleClick,
 }) => {
   const interactionMode: 'select' | 'node' | 'none' =
     toolMode === 'select' ? 'select' : toolMode === 'node' ? 'node' : 'none';
@@ -121,6 +125,14 @@ export const InteractiveContourHitLayer: React.FC<InteractiveContourHitLayerProp
   onPointerDownRef.current = (e: React.PointerEvent, contour: PathContour) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (toolMode === 'node') {
+      if (onTryNodePointerDown) {
+        if (registerChildPointerDown?.(e) === false) return;
+        const hitPos = screenToCanvas(e.clientX, e.clientY);
+        if (onTryNodePointerDown(hitPos, e)) {
+          e.stopPropagation();
+          return;
+        }
+      }
       if (handleInsertNodeOnContour) {
         handleInsertNodeOnContour(e, contour);
         return;
@@ -180,6 +192,14 @@ export const InteractiveContourHitLayer: React.FC<InteractiveContourHitLayerProp
       return;
     }
     if (toolMode === 'select') {
+      if (onTryNodePointerDown) {
+        if (registerChildPointerDown?.(e) === false) return;
+        const hitPos = screenToCanvas(e.clientX, e.clientY);
+        if (onTryNodePointerDown(hitPos, e)) {
+          e.stopPropagation();
+          return;
+        }
+      }
       if (e.shiftKey) {
         if (registerChildPointerDown?.(e) === false) return;
         e.stopPropagation();
@@ -212,7 +232,17 @@ export const InteractiveContourHitLayer: React.FC<InteractiveContourHitLayerProp
 
   const onDoubleClickRef = useRef<(e: React.MouseEvent, contour: PathContour) => void>(() => {});
   onDoubleClickRef.current = (e: React.MouseEvent, contour: PathContour) => {
-    if (toolMode !== 'select' || e.button !== 0) return;
+    if (e.button !== 0) return;
+    if (toolMode === 'node') {
+      if (onTryNodeDoubleClick) {
+        const clickPos = screenToCanvas(e.clientX, e.clientY);
+        if (onTryNodeDoubleClick(clickPos, e)) {
+          e.stopPropagation();
+        }
+      }
+      return;
+    }
+    if (toolMode !== 'select') return;
     e.stopPropagation();
     if (onSetToolMode) {
       onSetToolMode('node');

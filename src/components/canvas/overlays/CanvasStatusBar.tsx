@@ -107,6 +107,7 @@ export interface CanvasStatusBarProps {
   handleResetPenContour?: () => void;
   advanceWidth?: number;
   lsb?: number;
+  unitsPerEm?: number;
 }
 
 const TOOL_LABELS: Partial<Record<ToolMode, string>> = {
@@ -115,6 +116,7 @@ const TOOL_LABELS: Partial<Record<ToolMode, string>> = {
   pen: 'ペン',
   brush: '筆ブラシ',
   eraser: '消去',
+  fill: '塗りつぶし',
   ruler: '定規',
   hand: '手のひら',
   rect: '四角形',
@@ -199,6 +201,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
   handleResetPenContour,
   advanceWidth,
   lsb,
+  unitsPerEm,
 }) => {
   const { preferences } = useUserPreferences();
   const isDetailedUi = preferences.uiComplexity === 'detailed';
@@ -260,6 +263,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
           onSetToolMode={onSetToolMode}
           onChangeTraceSettings={onChangeTraceSettings}
           showCanvasToast={showCanvasToast}
+          upm={unitsPerEm}
         />
       )}
 

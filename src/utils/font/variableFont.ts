@@ -1084,6 +1084,22 @@ export function compileMultiAxisVariableFont(
   }
 
   const tupleSpecs: AxisExtremeTupleSpec[] = [];
+  const targetGlyphMapCache = new Map<
+    ReturnType<typeof compileFont>,
+    Map<string, opentype.Glyph>
+  >();
+  const getTargetGlyphByNameMap = (compiled: ReturnType<typeof compileFont>) => {
+    let map = targetGlyphMapCache.get(compiled);
+    if (!map) {
+      map = new Map<string, opentype.Glyph>();
+      for (let i = 0; i < compiled.font.glyphs.length; i++) {
+        const g = compiled.font.glyphs.get(i);
+        if (g?.name) map.set(g.name, g);
+      }
+      targetGlyphMapCache.set(compiled, map);
+    }
+    return map;
+  };
 
   const extractCompatibleDeltasFromCompiled = (
     targetCompiled: ReturnType<typeof compileFont>,
@@ -1093,11 +1109,7 @@ export function compileMultiAxisVariableFont(
   ) => {
     const gBase = baseCompiled.font.glyphs.get(gid);
     const gTarget =
-      (gBase?.name
-        ? Array.from({ length: targetCompiled.font.glyphs.length }, (_, idx) =>
-            targetCompiled.font.glyphs.get(idx)
-          ).find((cg) => cg?.name === gBase.name)
-        : undefined) ??
+      (gBase?.name ? getTargetGlyphByNameMap(targetCompiled).get(gBase.name) : undefined) ??
       (gid < targetCompiled.font.glyphs.length ? targetCompiled.font.glyphs.get(gid) : undefined);
 
     if (!gTarget) return { dx: [], dy: [], advDelta: 0, compatible: false };

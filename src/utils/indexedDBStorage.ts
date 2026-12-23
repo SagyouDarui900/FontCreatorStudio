@@ -17,7 +17,8 @@ export interface IndexedDBAutoSaveEntry {
   timestamp: number;
   projectName: string;
   glyphCount: number;
-  project: FontProject;
+  /** Omitted by listAutosaveHistoryFromIndexedDB() to avoid retaining all full snapshots in memory. Load via loadAutosaveEntryFromIndexedDB(id). */
+  project?: FontProject;
 }
 
 export interface IndexedDBLoadResult {
@@ -898,7 +899,8 @@ export async function loadProjectFromIndexedDB(): Promise<IndexedDBLoadResult> {
 }
 
 /**
- * List rolling autosave history entries from IndexedDB
+ * List rolling autosave history entry metadata from IndexedDB without retaining
+ * full FontProject payloads simultaneously in memory.
  */
 export async function listAutosaveHistoryFromIndexedDB(): Promise<IndexedDBAutoSaveEntry[]> {
   try {
@@ -907,10 +909,38 @@ export async function listAutosaveHistoryFromIndexedDB(): Promise<IndexedDBAutoS
       const tx = db.transaction(STORE_AUTOSAVE, 'readonly');
       const store = tx.objectStore(STORE_AUTOSAVE);
       const index = store.index('timestamp');
-      const request = index.getAll();
+      const toMeta = (row: IndexedDBAutoSaveEntry): IndexedDBAutoSaveEntry => ({
+        id: row.id,
+        timestamp: row.timestamp,
+        projectName: row.projectName,
+        glyphCount: row.glyphCount,
+      });
 
+      if (typeof index.openCursor === 'function') {
+        const results: IndexedDBAutoSaveEntry[] = [];
+        const request = index.openCursor(null, 'prev');
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (cursor) {
+            const val = cursor.value as IndexedDBAutoSaveEntry | undefined;
+            if (val && typeof val.id === 'string') {
+              results.push(toMeta(val));
+            }
+            cursor.continue();
+          } else {
+            resolve(results);
+          }
+        };
+        request.onerror = () => resolve([]);
+        tx.onerror = () => resolve([]);
+        tx.onabort = () => resolve([]);
+        return;
+      }
+
+      const request = index.getAll();
       request.onsuccess = () => {
-        const results: IndexedDBAutoSaveEntry[] = request.result || [];
+        const raw: IndexedDBAutoSaveEntry[] = request.result || [];
+        const results = raw.map(toMeta);
         results.sort((a, b) => b.timestamp - a.timestamp);
         resolve(results);
       };

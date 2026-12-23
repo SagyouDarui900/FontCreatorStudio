@@ -44,6 +44,11 @@ import { AnchorsLayer } from './AnchorsLayer';
 import { InteractiveContourHitLayer } from './InteractiveContourHitLayer';
 import { TransformBoundingBoxLayer } from './TransformBoundingBoxLayer';
 import { BezierNodeControlsLayer } from './BezierNodeControlsLayer';
+import {
+  BezierNodeCanvasOverlay,
+  HIGH_DENSITY_NODE_THRESHOLD,
+  countVisibleBezierNodes,
+} from './BezierNodeCanvasOverlay';
 import { ActivePenPreviewLayer } from './ActivePenPreviewLayer';
 import { CursorReticleOverlay } from './overlays/CursorReticleOverlay';
 import { SmartSnapGuidesLayer } from './SmartSnapGuidesLayer';
@@ -144,6 +149,12 @@ export interface CanvasSvgStageProps {
     handleType: 'node' | 'handleIn' | 'handleOut'
   ) => void;
   handleToggleNodeType: (contourId: string, nodeId: string) => void;
+  handleNodePointerDownOnCanvas?: (
+    pos: Point,
+    e: React.PointerEvent,
+    options?: { skipDeselectOnMiss?: boolean }
+  ) => boolean;
+  handleNodeDoubleClickOnCanvas?: (pos: Point, e?: React.MouseEvent) => boolean;
   activePenContour: PathContour | null;
   penSvgPath: string;
   penStrokeWidth: number;
@@ -238,6 +249,8 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   nodeStyle,
   startNodeOrHandleDrag,
   handleToggleNodeType,
+  handleNodePointerDownOnCanvas,
+  handleNodeDoubleClickOnCanvas,
   activePenContour,
   penSvgPath,
   penStrokeWidth,
@@ -279,6 +292,36 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   const selContoursBBox = useMemo(
     () => (selContours.length > 0 ? getContoursBoundingBox(selContours) : null),
     [selContours]
+  );
+
+  const isHighDensityNodes = useMemo(
+    () =>
+      countVisibleBezierNodes(contours, {
+        showNodes,
+        toolMode,
+        eraserMode,
+        nodeStyle,
+        selectedContourId,
+        selectedContourIds,
+      }) > HIGH_DENSITY_NODE_THRESHOLD,
+    [contours, showNodes, toolMode, eraserMode, nodeStyle, selectedContourId, selectedContourIds]
+  );
+
+  const handleTryCanvasNodePointerDown = useMemo(
+    () =>
+      isHighDensityNodes && handleNodePointerDownOnCanvas
+        ? (pos: Point, e: React.PointerEvent) =>
+            handleNodePointerDownOnCanvas(pos, e, { skipDeselectOnMiss: true })
+        : undefined,
+    [isHighDensityNodes, handleNodePointerDownOnCanvas]
+  );
+
+  const handleTryCanvasNodeDoubleClick = useMemo(
+    () =>
+      isHighDensityNodes && handleNodeDoubleClickOnCanvas
+        ? handleNodeDoubleClickOnCanvas
+        : undefined,
+    [isHighDensityNodes, handleNodeDoubleClickOnCanvas]
   );
 
   // Viewport size for the rulers, which live outside the panning/zooming
@@ -347,7 +390,13 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
         } else if (toolMode === 'eraser' && eraserReticleRef.current) {
           eraserReticleRef.current.setAttribute('transform', `translate(${pos.x}, ${pos.y})`);
           eraserReticleRef.current.style.display = '';
-        } else if (generalCrosshairRef?.current && toolMode !== 'brush' && toolMode !== 'eraser') {
+        } else if (
+          generalCrosshairRef?.current &&
+          toolMode !== 'brush' &&
+          toolMode !== 'eraser' &&
+          toolMode !== 'hand' &&
+          toolMode !== 'trace_adjust'
+        ) {
           generalCrosshairRef.current.setAttribute('transform', `translate(${pos.x}, ${pos.y})`);
           generalCrosshairRef.current.style.display = '';
         }
@@ -358,7 +407,17 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
       onPointerLeave={handlePointerLeave}
       onLostPointerCapture={handleLostPointerCapture}
       onDoubleClick={(e) => {
-        if (isAnyModalOpen || e.button !== 0 || toolMode !== 'select') return;
+        if (isAnyModalOpen || e.button !== 0) return;
+        if (toolMode === 'node') {
+          if (isHighDensityNodes && handleNodeDoubleClickOnCanvas) {
+            const clickPos = screenToCanvas(e.clientX, e.clientY);
+            if (handleNodeDoubleClickOnCanvas(clickPos, e)) {
+              e.stopPropagation();
+            }
+          }
+          return;
+        }
+        if (toolMode !== 'select') return;
         const clickPos = screenToCanvas(e.clientX, e.clientY);
         const currentZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
         const safeDblZoom = Math.max(0.1, currentZoom);
@@ -411,8 +470,8 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
         <JapaneseGuidesLayer
           guideType={gridSettings.japaneseGuide}
           verticalGuide={gridSettings.verticalGuide}
-          showBodyFrame={gridSettings.showBodyFrame}
-          showKanaFrame={gridSettings.showKanaFrame}
+          showBodyFrame={gridSettings.showBodyFrame !== false}
+          showKanaFrame={gridSettings.showKanaFrame !== false}
           isLight={isLight}
           theme={theme}
           activeChar={activeChar}
@@ -458,7 +517,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
 
         {/* 6. Typography Metrics Guidelines */}
         <MetricsGuidesLayer
-          showMetrics={!!gridSettings.showMetrics}
+          showMetrics={gridSettings.showMetrics !== false}
           lsb={lsb}
           advanceWidth={advanceWidth}
           activeChar={activeChar}
@@ -574,6 +633,8 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
           onSetToolMode={onSetToolMode}
           isGlyphLocked={isGlyphLocked}
           registerChildPointerDown={registerChildPointerDown}
+          onTryNodePointerDown={handleTryCanvasNodePointerDown}
+          onTryNodeDoubleClick={handleTryCanvasNodeDoubleClick}
         />
 
         {/* Marquee Selection Box */}
@@ -672,6 +733,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
           startNodeOrHandleDrag={startNodeOrHandleDrag}
           handleToggleNodeType={handleToggleNodeType}
           isGlyphLocked={isGlyphLocked}
+          forceCanvasMode={isHighDensityNodes}
         />
 
         {/* Active Pen Contour Path & Rubber-band */}
@@ -720,6 +782,25 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
         />
       </g>
     </svg>
+
+      {/* High-density Bezier nodes & handles rendered onto a hardware-accelerated 2D canvas */}
+      <BezierNodeCanvasOverlay
+        enabled={isHighDensityNodes}
+        width={viewportSize.width}
+        height={viewportSize.height}
+        zoom={zoom}
+        pan={pan}
+        contours={contours}
+        toolMode={toolMode}
+        eraserMode={eraserMode}
+        eraserSize={eraserSize}
+        selectedContourId={selectedContourId}
+        selectedContourIds={selectedContourIds}
+        selectedNodeId={selectedNodeId}
+        selectedNodeIds={selectedNodeIds}
+        nodeStyle={nodeStyle}
+        isLight={isLight}
+      />
 
       {/* Top & Left Ruler Scales — in a dedicated pointer-events-none sibling
           SVG so CSS GPU compositing transforms on the main vector SVG never

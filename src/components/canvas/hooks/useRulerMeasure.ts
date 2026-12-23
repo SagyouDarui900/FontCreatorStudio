@@ -17,8 +17,14 @@ interface UseRulerMeasureOptions {
   setCustomGuidelines: React.Dispatch<React.SetStateAction<CustomGuideline[]>>;
   gridSettings: GridSettings;
   zoom: number;
+  upm?: number;
   setActiveSnapGuides: (guides: SnapGuideLine[]) => void;
   showCanvasToast: (message: string, subText?: string) => void;
+}
+
+const GUIDE_MIN = -300;
+function clampGuideCoord(val: number, upm: number): number {
+  return Math.max(GUIDE_MIN, Math.min(upm + 300, Math.round(val)));
 }
 
 export function useRulerMeasure({
@@ -29,6 +35,7 @@ export function useRulerMeasure({
   setCustomGuidelines,
   gridSettings,
   zoom,
+  upm = 1000,
   setActiveSnapGuides,
   showCanvasToast,
 }: UseRulerMeasureOptions) {
@@ -210,13 +217,18 @@ export function useRulerMeasure({
       const finalType: 'h' | 'v' | 'diagonal' = direction;
 
       if (finalType === 'diagonal') {
+        const len = Math.hypot(dx, dy);
+        if (len < RULER_MIN_MEASUREMENT) {
+          showCanvasToast('長さが短すぎるため斜めガイド線を作成できません');
+          return;
+        }
         const angle = Math.round(((Math.atan2(dy, dx) * 180) / Math.PI) * 10) / 10;
         const newGuide: CustomGuideline = {
           id: generateId(),
           type: 'diagonal',
           position: 0,
-          p1: { x: Math.round(start.x), y: Math.round(start.y) },
-          p2: { x: Math.round(end.x), y: Math.round(end.y) },
+          p1: { x: clampGuideCoord(start.x, upm), y: clampGuideCoord(start.y, upm) },
+          p2: { x: clampGuideCoord(end.x, upm), y: clampGuideCoord(end.y, upm) },
           angle: angle,
           label: `斜め (${angle}°)`,
         };
@@ -225,7 +237,7 @@ export function useRulerMeasure({
         setRulerMeasurement(null);
         showCanvasToast(
           '斜めガイド線を作成しました',
-          `角度: ${angle}° / 長さ: ${Math.round(Math.hypot(dx, dy))} unit`
+          `角度: ${angle}° / 長さ: ${Math.round(len)} unit`
         );
       } else {
         const isHorizontal = finalType === 'h';
@@ -234,7 +246,7 @@ export function useRulerMeasure({
         const newGuide: CustomGuideline = {
           id: generateId(),
           type: isHorizontal ? 'h' : 'v',
-          position: isHorizontal ? Math.round(start.y) : Math.round(start.x),
+          position: clampGuideCoord(isHorizontal ? start.y : start.x, upm),
         };
         setCustomGuidelines((prev) => [...prev, newGuide]);
         rulerMeasurementRef.current = null;
@@ -245,7 +257,7 @@ export function useRulerMeasure({
         );
       }
     },
-    [customGuidelines.length, setCustomGuidelines, showCanvasToast]
+    [customGuidelines.length, setCustomGuidelines, showCanvasToast, upm]
   );
 
   return {

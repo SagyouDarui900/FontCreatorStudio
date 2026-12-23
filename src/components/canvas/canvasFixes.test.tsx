@@ -1384,11 +1384,11 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
       );
     });
 
-    expect(container.querySelector('#topRulerClip')).not.toBeNull();
-    expect(container.querySelector('#leftRulerClip')).not.toBeNull();
+    expect(container.querySelector('[id$="-topRulerClip"]')).not.toBeNull();
+    expect(container.querySelector('[id$="-leftRulerClip"]')).not.toBeNull();
     // At zoom 0.5, smallest candidate >= 56px is step=200 (0.5 * 200 = 100 >= 56)
     const topTextsAtHalf = Array.from(
-      container.querySelectorAll('g[clip-path="url(#topRulerClip)"] text')
+      container.querySelectorAll('g[clip-path$="-topRulerClip)"] text')
     ).map((t) => Number(t.textContent));
     expect(topTextsAtHalf).toContain(0);
     expect(topTextsAtHalf).toContain(200);
@@ -1398,7 +1398,7 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
     act(() => {
       setHoverCanvasPos({ x: 200, y: 300 });
     });
-    const topRedLine = container.querySelector('g[clip-path="url(#topRulerClip)"] line[stroke="#ef4444"]');
+    const topRedLine = container.querySelector('g[clip-path$="-topRulerClip)"] line[stroke="#ef4444"]');
     expect(topRedLine?.getAttribute('x1')).toBe('140'); // 40 + 200 * 0.5
     expect((topRedLine as SVGLineElement | null)?.style.display).not.toBe('none');
 
@@ -1407,7 +1407,7 @@ describe('Wave 3 canvas, pointer & geometry remediation tests', () => {
       setLiveViewport(2, { x: 40, y: 40 });
     });
     const topTextsAtTwo = Array.from(
-      container.querySelectorAll('g[clip-path="url(#topRulerClip)"] text')
+      container.querySelectorAll('g[clip-path$="-topRulerClip)"] text')
     ).map((t) => Number(t.textContent));
     // At zoom 2, step=50 (2 * 50 = 100 >= 56)
     expect(topTextsAtTwo).toContain(50);

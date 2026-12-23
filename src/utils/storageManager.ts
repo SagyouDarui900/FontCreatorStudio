@@ -3,6 +3,8 @@ import { validateStoredFontProjectWithReport } from './font/validation';
 import { deleteCustomParts, LOCAL_STORAGE_KEY as CUSTOM_PARTS_LOCAL_KEY, CUSTOM_PARTS_INITIALIZED_KEY } from './customPartsStorage';
 import { isQuotaExceededError } from './indexedDBStorage';
 import { parseJsonSafe } from './jsonSafety';
+import { downloadBlob } from './download';
+import { STORAGE_KEYS } from './storageKeys';
 export * from './indexedDBStorage';
 
 export const LOCAL_STORAGE_PROJECT_KEY = 'font_editor_project_data_v2';
@@ -137,6 +139,30 @@ export function getStorageUsageBreakdown(): StorageUsageBreakdown {
       let label = key;
       let removable = false;
 
+      const presetKeySet = new Set<string>([
+        STORAGE_KEYS.USER_PEN_PRESETS.primary,
+        STORAGE_KEYS.STICKY_BRUSH_CONFIGS.primary,
+        STORAGE_KEYS.ACTIVE_PEN_PRESET.primary,
+        STORAGE_KEYS.ACTIVE_PEN_PRESET_ID.primary,
+        STORAGE_KEYS.BRUSH_STYLE.primary,
+        STORAGE_KEYS.PEN_MODE.primary,
+        STORAGE_KEYS.PEN_STROKE_WIDTH.primary,
+        ...(STORAGE_KEYS.PEN_STROKE_WIDTH.legacy ?? []),
+        STORAGE_KEYS.PEN_CAP_STYLE.primary,
+        ...(STORAGE_KEYS.PEN_CAP_STYLE.legacy ?? []),
+        STORAGE_KEYS.AUTO_SMOOTH_BRUSH.primary,
+        STORAGE_KEYS.AUTO_UNION_BRUSH.primary,
+        ...(STORAGE_KEYS.AUTO_UNION_BRUSH.legacy ?? []),
+        STORAGE_KEYS.AUTO_RESOLVE_BRUSH_OVERLAP.primary,
+        ...(STORAGE_KEYS.AUTO_RESOLVE_BRUSH_OVERLAP.legacy ?? []),
+      ]);
+      const isKnownAppSettingKey =
+        key.startsWith('fcs_') ||
+        key.startsWith('mojisaku_') ||
+        key.startsWith('fontforge_') ||
+        key.startsWith('font_editor_') ||
+        key.startsWith('glyph_');
+
       if (key === LOCAL_STORAGE_PROJECT_KEY) {
         category = 'project';
         label = '現在の作業中フォントデータ';
@@ -146,7 +172,7 @@ export function getStorageUsageBreakdown(): StorageUsageBreakdown {
         label = key === SNAPSHOTS_INDEX_KEY ? 'スナップショット目録' : `スナップショット (${key.replace(SNAPSHOT_DATA_PREFIX, '')})`;
         snapshotsBytes += sizeBytes;
         removable = true;
-      } else if (key === CUSTOM_PARTS_LOCAL_KEY || key === CUSTOM_PARTS_INITIALIZED_KEY || key.includes('Radical')) {
+      } else if (key === CUSTOM_PARTS_LOCAL_KEY || key === CUSTOM_PARTS_INITIALIZED_KEY) {
         category = 'parts';
         label =
           key === CUSTOM_PARTS_INITIALIZED_KEY
@@ -154,18 +180,12 @@ export function getStorageUsageBreakdown(): StorageUsageBreakdown {
             : '部首・カスタムパーツライブラリ';
         customPartsBytes += sizeBytes;
         removable = key !== CUSTOM_PARTS_INITIALIZED_KEY;
-      } else if (key.includes('preset') || key.includes('brush') || key.includes('pen_mode') || key.includes('pen_stroke') || key.includes('pen_cap')) {
+      } else if (presetKeySet.has(key)) {
         category = 'presets';
         label = 'カスタムペン・ブラシ設定';
         presetsBytes += sizeBytes;
         removable = true;
-      } else if (
-        key.startsWith('fcs_') ||
-        key.includes('theme') ||
-        key.includes('guide') ||
-        key.includes('width') ||
-        key.includes('overlay')
-      ) {
+      } else if (isKnownAppSettingKey) {
         category = 'settings';
         label = 'エディタ設定・UI環境設定';
         settingsBytes += sizeBytes;
@@ -174,7 +194,7 @@ export function getStorageUsageBreakdown(): StorageUsageBreakdown {
         category = 'other';
         label = `その他キャッシュ (${key})`;
         otherBytes += sizeBytes;
-        removable = true;
+        removable = false;
       }
 
       items.push({
@@ -941,25 +961,12 @@ export function exportProjectJsonFile(
     const jsonStr = JSON.stringify(project);
     const blob = new Blob([jsonStr], { type: 'application/json' });
     const sizeBytes = blob.size;
-    const url = URL.createObjectURL(blob);
-    const downloadAnchor = document.createElement('a');
 
     const projectName = customFilename || project.metadata?.familyName || project.name || '手書きフォント';
     const version = project.metadata?.version || (project as any).version || '1.0';
     const finalFilename = generateSaveFileName(projectName, version, extraSuffix, 'fontproj.json');
 
-    downloadAnchor.href = url;
-    downloadAnchor.download = finalFilename;
-    downloadAnchor.rel = 'noopener noreferrer';
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-
-    setTimeout(() => {
-      try {
-        document.body.removeChild(downloadAnchor);
-        URL.revokeObjectURL(url);
-      } catch (_) {}
-    }, 60000);
+    downloadBlob(blob, finalFilename);
 
     // Update backup timestamp
     const now = Date.now();
@@ -995,21 +1002,7 @@ export function downloadSnapshotJsonFile(snapshot: ProjectBackupSnapshot): boole
 
     const jsonStr = JSON.stringify(project, null, 2);
     const blob = new Blob([jsonStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const downloadAnchor = document.createElement('a');
-
-    downloadAnchor.href = url;
-    downloadAnchor.download = finalFilename;
-    downloadAnchor.rel = 'noopener noreferrer';
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-
-    setTimeout(() => {
-      try {
-        document.body.removeChild(downloadAnchor);
-        URL.revokeObjectURL(url);
-      } catch (_) {}
-    }, 60000);
+    downloadBlob(blob, finalFilename);
 
     setLastBackupTimestamp(Date.now());
     return true;
@@ -1051,11 +1044,12 @@ export function exportGlyphJsonFile(
     const jsonStr = JSON.stringify(data, null, 2);
     const blob = new Blob([jsonStr], { type: 'application/json' });
     const sizeBytes = blob.size;
-    const url = URL.createObjectURL(blob);
-    const downloadAnchor = document.createElement('a');
 
     const hexCode = unicode.toString(16).toUpperCase().padStart(4, '0');
-    const safeChar = (char || 'glyph').replace(/[/\\?%*:|"<>]/g, '_');
+    const safeChar =
+      (char || 'glyph')
+        .replace(/[\x00-\x1f/\\?%*:|"<>]/g, '_')
+        .replace(/[. ]+$/, '') || 'glyph';
     const finalFilename = generateSaveFileName(
       projectName,
       version,
@@ -1063,18 +1057,7 @@ export function exportGlyphJsonFile(
       'glyph.json'
     );
 
-    downloadAnchor.href = url;
-    downloadAnchor.download = finalFilename;
-    downloadAnchor.rel = 'noopener noreferrer';
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-
-    setTimeout(() => {
-      try {
-        document.body.removeChild(downloadAnchor);
-        URL.revokeObjectURL(url);
-      } catch (_) {}
-    }, 60000);
+    downloadBlob(blob, finalFilename);
 
     return { success: true, filename: finalFilename, sizeBytes };
   } catch (err) {

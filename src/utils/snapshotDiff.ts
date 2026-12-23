@@ -161,6 +161,9 @@ export function diffFontProjects(
     if ((b?.notes ?? '') !== (t?.notes ?? '')) {
       changedFields.push('メモ');
     }
+    if (JSON.stringify(b?.tags ?? []) !== JSON.stringify(t?.tags ?? [])) {
+      changedFields.push('タグ');
+    }
     if (Boolean(b?.locked) !== Boolean(t?.locked)) {
       changedFields.push('ロック');
     }

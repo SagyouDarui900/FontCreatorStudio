@@ -24,6 +24,7 @@ export interface UseCanvasNativeGesturesProps {
   upm: number;
   isAnyModalOpenRef: React.RefObject<boolean>;
   toolModeRef: React.RefObject<ToolMode>;
+  traceEnabledRef?: React.RefObject<boolean>;
   brushWidthRef: React.RefObject<number>;
   eraserSizeRef: React.RefObject<number>;
   onChangeBrushWidthRef: React.RefObject<((w: number) => void) | undefined>;
@@ -58,6 +59,7 @@ export function useCanvasNativeGestures({
   upm,
   isAnyModalOpenRef,
   toolModeRef,
+  traceEnabledRef,
   brushWidthRef,
   eraserSizeRef,
   onChangeBrushWidthRef,
@@ -260,8 +262,14 @@ export function useCanvasNativeGestures({
         deltaY *= 400;
       }
 
-      // 1. Trace Adjust Mode (when not holding Ctrl / Cmd)
-      if (toolModeRef.current === 'trace_adjust' && onChangeTraceSettingsRef.current && !e.ctrlKey && !e.metaKey) {
+      // 1. Trace Adjust Mode (when not holding Ctrl / Cmd and trace image is enabled)
+      if (
+        toolModeRef.current === 'trace_adjust' &&
+        traceEnabledRef?.current !== false &&
+        onChangeTraceSettingsRef.current &&
+        !e.ctrlKey &&
+        !e.metaKey
+      ) {
         const delta = -Math.sign(deltaY) * 0.05;
         onChangeTraceSettingsRef.current((prev) => {
           const currentScale = prev.scale ?? 1;
@@ -418,6 +426,7 @@ export function useCanvasNativeGestures({
       const activeDrawId = activeDrawingPointerIdRef?.current ?? null;
       const activePanId = activePanPointerIdRef?.current ?? null;
       const isForeignToActiveGesture =
+        !wasTwoFinger &&
         hasPointerIsolation &&
         pointerId !== null &&
         ((activeDrawId !== null && activeDrawId !== pointerId) ||
@@ -535,5 +544,8 @@ export function useCanvasNativeGestures({
     onWindowPointerEndRef,
     onWindowPointerCancelRef,
     handledNativePointerEventsRef,
+    activeDrawingPointerIdRef,
+    activePanPointerIdRef,
+    traceEnabledRef,
   ]);
 }

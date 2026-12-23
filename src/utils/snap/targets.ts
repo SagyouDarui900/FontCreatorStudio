@@ -111,7 +111,7 @@ export function getHorizontalSnapTargets(
   const upm = metrics.upm ?? 1000;
   // M3: metrics lines are only snap targets when they are drawn, i.e.
   // when showMetrics is ON (MetricsGuidesLayer returns null otherwise).
-  const showMetrics = gridSettings?.showMetrics === true;
+  const showMetrics = gridSettings?.showMetrics !== false;
 
   // 1. Baseline (Highest priority)
   if (showMetrics) {
@@ -174,27 +174,26 @@ export function getHorizontalSnapTargets(
   const third2 = Number(((upm * 2) / 3).toFixed(1));
   const quarter1 = upm / 4;
   const quarter3 = (upm * 3) / 4;
-  const bodyTop = upm * 0.075;
-  const bodyBottom = upm * 0.925;
-  const kanaTop = upm * 0.11;
-  const kanaBottom = upm * 0.89;
+  const roundFrame = (v: number) => Math.round(v * 100) / 100;
+  const kanjiRatio = metrics.kanjiFrameRatio ?? 0.85;
+  const kanaRatio = metrics.kanaFrameRatio ?? 0.78;
+  const bodyTop = roundFrame((upm * (1 - kanjiRatio)) / 2);
+  const bodyBottom = roundFrame(bodyTop + upm * kanjiRatio);
+  const kanaTop = roundFrame((upm * (1 - kanaRatio)) / 2);
+  const kanaBottom = roundFrame(kanaTop + upm * kanaRatio);
 
   targets.push(
     { position: 0, name: 'ボディ枠上端 (Y: 0)', type: 'metric', color: '#10b981', priority: 8 },
     { position: upm, name: `ボディ枠下端 (Y: ${upm})`, type: 'metric', color: '#10b981', priority: 8 }
   );
 
-  // 4. Canvas Center (十字格中央ガイド)
-  // M3: only a snap target when the center line is shown. The center line
-  // is drawn either by MetricsGuidesLayer (showVerticalCenter) or by
-  // JapaneseGuidesLayer (cross/tian/sixteen/mi, or center/quarters/eighths
-  // vertical guides), so any of those keeps the target.
+  // 4. Horizontal Canvas Center (Y = upm / 2)
+  // Only a snap target when a horizontal center line is actually drawn
+  // (cross / tian / sixteen / mi Japanese guides). showVerticalCenter and
+  // verticalGuide only draw vertical (X) lines.
   if (
-    gridSettings?.showVerticalCenter !== false ||
-    (gridSettings?.japaneseGuide !== undefined &&
-      ['cross', 'tian', 'sixteen', 'mi'].includes(gridSettings.japaneseGuide)) ||
-    (gridSettings?.verticalGuide !== undefined &&
-      ['center', 'quarters', 'eighths'].includes(gridSettings.verticalGuide))
+    gridSettings?.japaneseGuide !== undefined &&
+    ['cross', 'tian', 'sixteen', 'mi'].includes(gridSettings.japaneseGuide)
   ) {
     targets.push({
       position: half,
@@ -221,13 +220,13 @@ export function getHorizontalSnapTargets(
       { position: quarter3, name: `十六宮格 (Y: ${quarter3})`, type: 'metric', color: '#0284c7', priority: 6 }
     );
   }
-  if (gridSettings?.showBodyFrame) {
+  if (gridSettings?.showBodyFrame !== false) {
     targets.push(
       { position: bodyTop, name: `漢字字面枠上端 (Y: ${bodyTop})`, type: 'metric', color: '#059669', priority: 6 },
       { position: bodyBottom, name: `漢字字面枠下端 (Y: ${bodyBottom})`, type: 'metric', color: '#059669', priority: 6 }
     );
   }
-  if (gridSettings?.showKanaFrame) {
+  if (gridSettings?.showKanaFrame !== false) {
     targets.push(
       { position: kanaTop, name: `仮名枠上端 (Y: ${kanaTop})`, type: 'metric', color: '#d97706', priority: 6 },
       { position: kanaBottom, name: `仮名枠下端 (Y: ${kanaBottom})`, type: 'metric', color: '#d97706', priority: 6 }
@@ -301,13 +300,16 @@ export function getVerticalSnapTargets(
   const third2 = Number(((upm * 2) / 3).toFixed(1));
   const quarter1 = upm / 4;
   const quarter3 = (upm * 3) / 4;
-  const bodyLeft = upm * 0.075;
-  const bodyRight = upm * 0.925;
-  const kanaLeft = upm * 0.11;
-  const kanaRight = upm * 0.89;
+  const roundFrame = (v: number) => Math.round(v * 100) / 100;
+  const kanjiRatio = metrics.kanjiFrameRatio ?? 0.85;
+  const kanaRatio = metrics.kanaFrameRatio ?? 0.78;
+  const bodyLeft = roundFrame((upm * (1 - kanjiRatio)) / 2);
+  const bodyRight = roundFrame(bodyLeft + upm * kanjiRatio);
+  const kanaLeft = roundFrame((upm * (1 - kanaRatio)) / 2);
+  const kanaRight = roundFrame(kanaLeft + upm * kanaRatio);
   // M3: metrics lines are only snap targets when they are drawn, i.e.
   // when showMetrics is ON (MetricsGuidesLayer returns null otherwise).
-  const showMetrics = gridSettings?.showMetrics === true;
+  const showMetrics = gridSettings?.showMetrics !== false;
 
   // 1. LSB (Left Side Bearing - Highest priority for X)
   if (showMetrics) {
@@ -343,7 +345,7 @@ export function getVerticalSnapTargets(
   // JapaneseGuidesLayer (cross/tian/sixteen/mi, or center/quarters/eighths
   // vertical guides), so any of those keeps the target.
   if (
-    gridSettings?.showVerticalCenter !== false ||
+    (showMetrics && gridSettings?.showVerticalCenter !== false) ||
     (gridSettings?.japaneseGuide !== undefined &&
       ['cross', 'tian', 'sixteen', 'mi'].includes(gridSettings.japaneseGuide)) ||
     (gridSettings?.verticalGuide !== undefined &&
@@ -390,13 +392,13 @@ export function getVerticalSnapTargets(
       { position: e7, name: `8分割 (X: ${e7})`, type: 'metric', color: '#7c3aed', priority: 5 }
     );
   }
-  if (gridSettings?.showBodyFrame) {
+  if (gridSettings?.showBodyFrame !== false) {
     targets.push(
       { position: bodyLeft, name: `漢字字面枠左端 (X: ${bodyLeft})`, type: 'metric', color: '#059669', priority: 6 },
       { position: bodyRight, name: `漢字字面枠右端 (X: ${bodyRight})`, type: 'metric', color: '#059669', priority: 6 }
     );
   }
-  if (gridSettings?.showKanaFrame) {
+  if (gridSettings?.showKanaFrame !== false) {
     targets.push(
       { position: kanaLeft, name: `仮名枠左端 (X: ${kanaLeft})`, type: 'metric', color: '#d97706', priority: 6 },
       { position: kanaRight, name: `仮名枠右端 (X: ${kanaRight})`, type: 'metric', color: '#d97706', priority: 6 }

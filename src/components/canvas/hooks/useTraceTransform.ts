@@ -40,6 +40,7 @@ export function useTraceTransform({
     initOffsetY: 0,
   });
 
+  const tracePointerIdRef = useRef<number | null>(null);
   const traceRafRef = useRef<number | null>(null);
   const pendingTraceUpdateRef = useRef<
     | { type: 'drag'; offsetX: number; offsetY: number }
@@ -81,6 +82,7 @@ export function useTraceTransform({
       } catch {
         // Ignored
       }
+      tracePointerIdRef.current = e.pointerId;
       setIsDraggingTrace(true);
       traceDragStartRef.current = {
         clientX: e.clientX,
@@ -103,6 +105,7 @@ export function useTraceTransform({
       } catch {
         // Ignored
       }
+      tracePointerIdRef.current = e.pointerId;
       setIsResizingTrace(true);
       const rect = containerRef.current?.getBoundingClientRect();
       const currentZoom = zoom;
@@ -152,6 +155,13 @@ export function useTraceTransform({
 
   const handleTracePointerMove = useCallback(
     (e: React.PointerEvent): boolean => {
+      if (
+        (isDraggingTrace || isResizingTrace) &&
+        tracePointerIdRef.current !== null &&
+        e.pointerId !== tracePointerIdRef.current
+      ) {
+        return false;
+      }
       if (isDraggingTrace && onChangeTraceSettings) {
         const deltaX = (e.clientX - traceDragStartRef.current.clientX) / zoom;
         const deltaY = (e.clientY - traceDragStartRef.current.clientY) / zoom;
@@ -199,12 +209,14 @@ export function useTraceTransform({
     [isDraggingTrace, isResizingTrace, onChangeTraceSettings, zoom]
   );
 
-  const resetTraceDragState = useCallback(() => {
+  const resetTraceDragState = useCallback((options?: { flush?: boolean }) => {
+    const shouldFlush = options?.flush !== false;
+    tracePointerIdRef.current = null;
     if (traceRafRef.current !== null) {
       cancelAnimationFrame(traceRafRef.current);
       traceRafRef.current = null;
     }
-    if (pendingTraceUpdateRef.current && onChangeTraceSettings) {
+    if (shouldFlush && pendingTraceUpdateRef.current && onChangeTraceSettings) {
       const pending = pendingTraceUpdateRef.current;
       pendingTraceUpdateRef.current = null;
       if (pending.type === 'drag') {
@@ -219,6 +231,8 @@ export function useTraceTransform({
           scale: pending.scale,
         }));
       }
+    } else {
+      pendingTraceUpdateRef.current = null;
     }
     setIsDraggingTrace(false);
     setIsResizingTrace(false);

@@ -120,6 +120,7 @@ export function useProjectFileIO({
   const lastSyncedUpdatedAtRef = useRef<number | null>(null);
   const isMountedRef = useRef<boolean>(true);
   const linkGenerationRef = useRef<number>(0);
+  const ufoLoadGenerationRef = useRef<number>(0);
   const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
   const activeManualSaveCountRef = useRef<number>(0);
 
@@ -128,6 +129,7 @@ export function useProjectFileIO({
     return () => {
       isMountedRef.current = false;
       linkGenerationRef.current += 1;
+      ufoLoadGenerationRef.current += 1;
     };
   }, []);
 
@@ -182,6 +184,7 @@ export function useProjectFileIO({
     newProj.name = finalName;
     newProj.metadata.familyName = finalName;
     linkGenerationRef.current += 1;
+    ufoLoadGenerationRef.current += 1;
     localFileHandleRef.current = null;
     pendingLinkedHandleRef.current = null;
     lastSyncedUpdatedAtRef.current = null;
@@ -286,6 +289,7 @@ export function useProjectFileIO({
     }
 
     linkGenerationRef.current += 1;
+    ufoLoadGenerationRef.current += 1;
     // Always reset auto-sync when switching projects/handles so the user must re-confirm auto-overwrite
     setLocalFileAutoSync(false);
     if (pendingLinkedHandleRef.current) {
@@ -324,6 +328,7 @@ export function useProjectFileIO({
   };
 
   const cancelPendingProjectLoad = () => {
+    ufoLoadGenerationRef.current += 1;
     pendingLinkedHandleRef.current = null;
     setPendingProjectLoadData(null);
   };
@@ -392,10 +397,12 @@ export function useProjectFileIO({
       notify('セーブデータファイルが大きすぎます（最大 100MB まで）', 'error');
       return;
     }
+    const loadGen = ++ufoLoadGenerationRef.current;
     if (file.name.toLowerCase().endsWith('.zip')) {
       void (async () => {
         try {
           const imported = await importProjectFromUfoZip(file);
+          if (!isMountedRef.current || ufoLoadGenerationRef.current !== loadGen) return;
           if (imported.glyphCount === 0) {
             notify('UFOアーカイブ内に読み込めるグリフ (.glif) が見つかりませんでした', 'warning');
             return;
@@ -408,6 +415,7 @@ export function useProjectFileIO({
             notify(`UFO v3 (${imported.glyphCount}字) を読み込みました${dupNotice}。確認して反映してください`, 'info');
           }
         } catch (err) {
+          if (!isMountedRef.current || ufoLoadGenerationRef.current !== loadGen) return;
           console.error('Failed to import UFO zip:', err);
           notify(
             err instanceof UfoImportLimitError
@@ -630,6 +638,47 @@ export function useProjectFileIO({
         }
       }
 
+      const prevCustomKern = base.customKerningPairs || [];
+      const incCustomKern = incoming.customKerningPairs || [];
+      const nextCustomKernMap = new Map<string, (typeof prevCustomKern)[number]>();
+      for (const p of prevCustomKern) nextCustomKernMap.set(`${p.firstUnicode}_${p.secondUnicode}`, p);
+      for (const p of incCustomKern) {
+        const key = `${p.firstUnicode}_${p.secondUnicode}`;
+        if (preferIncoming || !nextCustomKernMap.has(key)) {
+          nextCustomKernMap.set(key, p);
+        }
+      }
+
+      const prevPalt = base.palt;
+      const incPalt = incoming.palt;
+      const nextPalt = incPalt
+        ? (() => {
+            const paltMap = new Map<number, (typeof incPalt.paltList)[number]>();
+            for (const item of prevPalt?.paltList ?? []) paltMap.set(item.unicode, item);
+            for (const item of incPalt.paltList ?? []) {
+              if (preferIncoming || !paltMap.has(item.unicode)) {
+                paltMap.set(item.unicode, item);
+              }
+            }
+            const vpalMap = new Map<number, (typeof incPalt.vpalList)[number]>();
+            for (const item of prevPalt?.vpalList ?? []) vpalMap.set(item.unicode, item);
+            for (const item of incPalt.vpalList ?? []) {
+              if (preferIncoming || !vpalMap.has(item.unicode)) {
+                vpalMap.set(item.unicode, item);
+              }
+            }
+            return {
+              ...(prevPalt ?? incPalt),
+              ...(preferIncoming ? incPalt : {}),
+              enabled: Boolean(prevPalt?.enabled || incPalt.enabled),
+              autoDerivePalt: Boolean(prevPalt?.autoDerivePalt || incPalt.autoDerivePalt),
+              autoDeriveVpal: Boolean(prevPalt?.autoDeriveVpal || incPalt.autoDeriveVpal),
+              paltList: Array.from(paltMap.values()),
+              vpalList: Array.from(vpalMap.values()),
+            };
+          })()
+        : prevPalt;
+
       return {
         ...base,
         enabled: base.enabled || incoming.enabled,
@@ -639,6 +688,8 @@ export function useProjectFileIO({
           substitutions: Array.from(nextVertMap.values()),
         },
         ligatures: Array.from(nextLigMap.values()),
+        customKerningPairs: Array.from(nextCustomKernMap.values()),
+        ...(nextPalt !== undefined ? { palt: nextPalt } : {}),
       };
     };
 
@@ -779,23 +830,23 @@ export function useProjectFileIO({
       return;
     }
 
-    let addedCount = 0;
-    let addedIvsCount = 0;
     const addedUnicodes: number[] = [];
     const addedIvsKeys: string[] = [];
-    for (const [k] of Object.entries(glyphs)) {
+    for (const [k] of Object.entries(scaledGlyphs)) {
       const u = Number(k);
       if (!currentProject.glyphs[u]) {
         addedUnicodes.push(u);
       }
     }
-    if (ivsVariants) {
-      for (const [k] of Object.entries(ivsVariants)) {
+    if (scaledIvsVariants) {
+      for (const [k] of Object.entries(scaledIvsVariants)) {
         if (!currentProject.ivsVariants?.[k]) {
           addedIvsKeys.push(k);
         }
       }
     }
+    const addedCount = addedUnicodes.length;
+    const addedIvsCount = addedIvsKeys.length;
 
     // New glyphs, IVS, kerning, and OpenType additions get a single atomic pre-import snapshot so Ctrl+Z removes them together.
     if (commitAtomicBatch) {
@@ -820,7 +871,6 @@ export function useProjectFileIO({
         const u = Number(k);
         if (!nextGlyphs[u]) {
           nextGlyphs[u] = glyph;
-          addedCount++;
         }
       }
       const nextIvs: Record<string, IvsGlyphVariant> = { ...(prev.ivsVariants || {}) };
@@ -828,7 +878,6 @@ export function useProjectFileIO({
         for (const [k, variant] of Object.entries(scaledIvsVariants)) {
           if (!nextIvs[k]) {
             nextIvs[k] = variant;
-            addedIvsCount++;
           }
         }
       }

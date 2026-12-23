@@ -541,6 +541,7 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
           themeClasses={themeClasses}
           isLight={isLight}
           popoverRef={desktopGridPopoverRef}
+          upm={unitsPerEm}
         />
       )}
 
@@ -593,6 +594,7 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
         onOpenPixelStudio={onOpenPixelStudio}
         onQuickSaveGlyph={onQuickSaveGlyph}
         onOpenExportModal={onOpenExportModal}
+        upm={unitsPerEm}
       />
     </div>
   );

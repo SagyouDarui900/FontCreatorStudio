@@ -19,6 +19,9 @@ function CleanupHarness({
   activePenContour,
   finalizePenContour,
   handleNodeDragCancel,
+  finishDraggingGuideline,
+  cancelDraggingGuideline,
+  resetTraceDragState,
 }: {
   toolMode: ToolMode;
   selectedUnicode: number;
@@ -29,6 +32,9 @@ function CleanupHarness({
   activePenContour?: any;
   finalizePenContour?: () => void;
   handleNodeDragCancel?: () => boolean;
+  finishDraggingGuideline?: () => boolean;
+  cancelDraggingGuideline?: () => void;
+  resetTraceDragState?: (options?: { flush?: boolean }) => void;
 }) {
   const emptyRef = React.useRef<any>(null);
   const falseRef = React.useRef<boolean>(false);
@@ -64,7 +70,7 @@ function CleanupHarness({
     isPenDrawingRef: falseRef,
     isTwoFingerGestureRef: falseRef,
     setIsPanning: vi.fn(),
-    resetTraceDragState: vi.fn(),
+    resetTraceDragState: resetTraceDragState ?? vi.fn(),
     nodeDragSessionRef: emptyRef,
     drawingReticleRef: emptyRef,
     isErasingRef: falseRef,
@@ -76,6 +82,8 @@ function CleanupHarness({
     setIsGuideEraserActive,
     activePenContour,
     finalizePenContour,
+    finishDraggingGuideline,
+    cancelDraggingGuideline,
   });
 
   return null;
@@ -429,6 +437,144 @@ describe('useToolModeCleanup & modal render loop guards', () => {
       lostHandler({ pointerId: 9 } as unknown as React.PointerEvent<SVGSVGElement>);
     });
     expect(handleNodeDragEnd).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('finishes guideline drag on tool switch and cancels guideline/trace without flushing on glyph switch', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const finishDraggingGuideline = vi.fn(() => false);
+    const cancelDraggingGuideline = vi.fn();
+    const resetTraceDragState = vi.fn();
+
+    act(() => {
+      root.render(
+        <CleanupHarness
+          toolMode="select"
+          selectedUnicode={0x3042}
+          handleNodeDragEnd={vi.fn(() => false)}
+          finalizeBrushDrawing={vi.fn(() => false)}
+          setActiveSnapGuides={vi.fn()}
+          finishDraggingGuideline={finishDraggingGuideline}
+          cancelDraggingGuideline={cancelDraggingGuideline}
+          resetTraceDragState={resetTraceDragState}
+        />
+      );
+    });
+    finishDraggingGuideline.mockClear();
+    cancelDraggingGuideline.mockClear();
+    resetTraceDragState.mockClear();
+
+    act(() => {
+      root.render(
+        <CleanupHarness
+          toolMode="pen"
+          selectedUnicode={0x3042}
+          handleNodeDragEnd={vi.fn(() => false)}
+          finalizeBrushDrawing={vi.fn(() => false)}
+          setActiveSnapGuides={vi.fn()}
+          finishDraggingGuideline={finishDraggingGuideline}
+          cancelDraggingGuideline={cancelDraggingGuideline}
+          resetTraceDragState={resetTraceDragState}
+        />
+      );
+    });
+    expect(finishDraggingGuideline).toHaveBeenCalledTimes(1);
+    expect(cancelDraggingGuideline).not.toHaveBeenCalled();
+
+    finishDraggingGuideline.mockClear();
+    resetTraceDragState.mockClear();
+
+    act(() => {
+      root.render(
+        <CleanupHarness
+          toolMode="pen"
+          selectedUnicode={0x3044}
+          handleNodeDragEnd={vi.fn(() => false)}
+          finalizeBrushDrawing={vi.fn(() => false)}
+          setActiveSnapGuides={vi.fn()}
+          finishDraggingGuideline={finishDraggingGuideline}
+          cancelDraggingGuideline={cancelDraggingGuideline}
+          resetTraceDragState={resetTraceDragState}
+        />
+      );
+    });
+    expect(cancelDraggingGuideline).toHaveBeenCalledTimes(1);
+    expect(resetTraceDragState).toHaveBeenCalledWith({ flush: false });
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('finishes guideline drag on tool switch and cancels guideline/trace without flushing on glyph switch', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const finishDraggingGuideline = vi.fn(() => false);
+    const cancelDraggingGuideline = vi.fn();
+    const resetTraceDragState = vi.fn();
+
+    act(() => {
+      root.render(
+        <CleanupHarness
+          toolMode="select"
+          selectedUnicode={0x3042}
+          handleNodeDragEnd={vi.fn(() => false)}
+          finalizeBrushDrawing={vi.fn(() => false)}
+          setActiveSnapGuides={vi.fn()}
+          finishDraggingGuideline={finishDraggingGuideline}
+          cancelDraggingGuideline={cancelDraggingGuideline}
+          resetTraceDragState={resetTraceDragState}
+        />
+      );
+    });
+    finishDraggingGuideline.mockClear();
+    cancelDraggingGuideline.mockClear();
+    resetTraceDragState.mockClear();
+
+    act(() => {
+      root.render(
+        <CleanupHarness
+          toolMode="pen"
+          selectedUnicode={0x3042}
+          handleNodeDragEnd={vi.fn(() => false)}
+          finalizeBrushDrawing={vi.fn(() => false)}
+          setActiveSnapGuides={vi.fn()}
+          finishDraggingGuideline={finishDraggingGuideline}
+          cancelDraggingGuideline={cancelDraggingGuideline}
+          resetTraceDragState={resetTraceDragState}
+        />
+      );
+    });
+    expect(finishDraggingGuideline).toHaveBeenCalledTimes(1);
+    expect(cancelDraggingGuideline).not.toHaveBeenCalled();
+
+    finishDraggingGuideline.mockClear();
+    resetTraceDragState.mockClear();
+
+    act(() => {
+      root.render(
+        <CleanupHarness
+          toolMode="pen"
+          selectedUnicode={0x3044}
+          handleNodeDragEnd={vi.fn(() => false)}
+          finalizeBrushDrawing={vi.fn(() => false)}
+          setActiveSnapGuides={vi.fn()}
+          finishDraggingGuideline={finishDraggingGuideline}
+          cancelDraggingGuideline={cancelDraggingGuideline}
+          resetTraceDragState={resetTraceDragState}
+        />
+      );
+    });
+    expect(cancelDraggingGuideline).toHaveBeenCalledTimes(1);
+    expect(resetTraceDragState).toHaveBeenCalledWith({ flush: false });
 
     act(() => {
       root.unmount();

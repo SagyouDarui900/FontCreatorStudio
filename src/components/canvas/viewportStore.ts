@@ -130,6 +130,10 @@ export function subscribeLiveZoom(listener: () => void): () => void {
   return subscribeZoom(listener);
 }
 
+export function subscribeLiveViewport(listener: () => void): () => void {
+  return subscribeViewport(listener);
+}
+
 // During a 2-finger pinch (`isGpuCssTransformActive() === true`),
 // setLiveViewport updates `liveViewport` and `lastNotifiedZoom` on every rAF
 // frame while `--bezier-node-scale` and `--fcs-live-inv-zoom` intentionally skip

@@ -294,28 +294,44 @@ export function compactCustomParts(parts: CustomPart[]): CustomPart[] {
   return parts.map((p) => ({
     ...p,
     contours: (p.contours || [])
-      .map((c) => ({
-        ...c,
-        nodes: (c.nodes || []).filter((n) => Number.isFinite(n.x) && Number.isFinite(n.y)).map((n) => ({
-          ...n,
-          x: Math.round(n.x * 100) / 100,
-          y: Math.round(n.y * 100) / 100,
-          handleIn:
-            n.handleIn && Number.isFinite(n.handleIn.x) && Number.isFinite(n.handleIn.y)
-              ? {
-                  x: Math.round(n.handleIn.x * 100) / 100,
-                  y: Math.round(n.handleIn.y * 100) / 100,
-                }
-              : null,
-          handleOut:
-            n.handleOut && Number.isFinite(n.handleOut.x) && Number.isFinite(n.handleOut.y)
-              ? {
-                  x: Math.round(n.handleOut.x * 100) / 100,
-                  y: Math.round(n.handleOut.y * 100) / 100,
-                }
-              : null,
-        })),
-      }))
+      .map((c) => {
+        const compactedSpiroMeta =
+          c.spiroMeta && Array.isArray(c.spiroMeta.points)
+            ? {
+                ...c.spiroMeta,
+                points: c.spiroMeta.points
+                  .filter((pt) => pt && Number.isFinite(pt.x) && Number.isFinite(pt.y))
+                  .map((pt) => ({
+                    ...pt,
+                    x: Math.round(pt.x * 100) / 100,
+                    y: Math.round(pt.y * 100) / 100,
+                  })),
+              }
+            : c.spiroMeta;
+        return {
+          ...c,
+          ...(compactedSpiroMeta !== undefined ? { spiroMeta: compactedSpiroMeta } : {}),
+          nodes: (c.nodes || []).filter((n) => Number.isFinite(n.x) && Number.isFinite(n.y)).map((n) => ({
+            ...n,
+            x: Math.round(n.x * 100) / 100,
+            y: Math.round(n.y * 100) / 100,
+            handleIn:
+              n.handleIn && Number.isFinite(n.handleIn.x) && Number.isFinite(n.handleIn.y)
+                ? {
+                    x: Math.round(n.handleIn.x * 100) / 100,
+                    y: Math.round(n.handleIn.y * 100) / 100,
+                  }
+                : null,
+            handleOut:
+              n.handleOut && Number.isFinite(n.handleOut.x) && Number.isFinite(n.handleOut.y)
+                ? {
+                    x: Math.round(n.handleOut.x * 100) / 100,
+                    y: Math.round(n.handleOut.y * 100) / 100,
+                  }
+                : null,
+          })),
+        };
+      })
       .filter((c) => c.nodes.length > 0),
   }));
 }
@@ -439,65 +455,79 @@ function saveToLocalStorageFallback(
   };
 }
 
+let customPartsWriteQueue: Promise<unknown> = Promise.resolve();
+
+function enqueueCustomPartsWrite<T>(task: () => Promise<T>): Promise<T> {
+  const run = customPartsWriteQueue.then(task, task);
+  customPartsWriteQueue = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
 /**
- * Save custom parts asynchronously to IndexedDB (bypasses 5MB localStorage limit)
+ * Save custom parts asynchronously to IndexedDB (bypasses 5MB localStorage limit).
+ * Concurrent writes are serialized to avoid interleaved getAllKeys()/delete/put races.
  */
 export async function saveCustomParts(
   parts: CustomPart[],
   options?: { silent?: boolean }
 ): Promise<SaveCustomPartsResult> {
-  const silent = Boolean(options?.silent);
-  const compacted = compactCustomParts(parts);
+  return enqueueCustomPartsWrite(async () => {
+    const silent = Boolean(options?.silent);
+    const compacted = compactCustomParts(parts);
 
-  try {
-    const db = await getDB();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      const nextIds = new Set(compacted.map((item) => item.id));
+    try {
+      const db = await getDB();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        const nextIds = new Set(compacted.map((item) => item.id));
 
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error || new Error('IndexedDB save transaction was aborted.'));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error || new Error('IndexedDB save transaction was aborted.'));
 
-      const keysReq = store.getAllKeys();
-      keysReq.onsuccess = () => {
-        const existingKeys = keysReq.result;
-        for (const key of existingKeys) {
-          if (typeof key === 'string' && !nextIds.has(key)) {
-            store.delete(key);
+        const keysReq = store.getAllKeys();
+        keysReq.onsuccess = () => {
+          const existingKeys = keysReq.result;
+          for (const key of existingKeys) {
+            if (typeof key === 'string' && !nextIds.has(key)) {
+              store.delete(key);
+            }
           }
-        }
-        for (const item of compacted) {
-          store.put(item);
-        }
-      };
-      keysReq.onerror = () => reject(keysReq.error);
-    });
+          for (const item of compacted) {
+            store.put(item);
+          }
+        };
+        keysReq.onerror = () => reject(keysReq.error);
+      });
 
-    markCustomPartsInitialized();
-    // A copy written to LocalStorage as a fallback while IndexedDB
-    // saving failed must not remain after a later successful save.
-    try {
-      localStorage.removeItem(LOCAL_STORAGE_KEY);
-    } catch {
-      // ignore
-    }
-    if (!silent) {
-      dispatchCustomPartsUpdated();
-    }
-    return { ok: true, fallbackSavedCount: 0, fallbackDroppedCount: 0 };
-  } catch (err) {
-    console.error('Failed to save to IndexedDB:', err);
+      markCustomPartsInitialized();
+      // A copy written to LocalStorage as a fallback while IndexedDB
+      // saving failed must not remain after a later successful save.
+      try {
+        localStorage.removeItem(LOCAL_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      if (!silent) {
+        dispatchCustomPartsUpdated();
+      }
+      return { ok: true, fallbackSavedCount: 0, fallbackDroppedCount: 0 };
+    } catch (err) {
+      console.error('Failed to save to IndexedDB:', err);
 
-    // Emergency fallback to localStorage: write all parts, dropping the oldest
-    // first when the quota is exceeded. The dropped count is reported to the caller.
-    try {
-      return saveToLocalStorageFallback(compacted, silent);
-    } catch {
-      return { ok: false, fallbackSavedCount: 0, fallbackDroppedCount: compacted.length };
+      // Emergency fallback to localStorage: write all parts, dropping the oldest
+      // first when the quota is exceeded. The dropped count is reported to the caller.
+      try {
+        return saveToLocalStorageFallback(compacted, silent);
+      } catch {
+        return { ok: false, fallbackSavedCount: 0, fallbackDroppedCount: compacted.length };
+      }
     }
-  }
+  });
 }
 
 /**
@@ -508,25 +538,27 @@ export async function saveCustomParts(
  * the default parts again.
  */
 export async function deleteCustomParts(): Promise<boolean> {
-  let idbOk = true;
-  try {
-    const db = await getDB();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).clear();
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error || new Error('Custom parts clear was aborted.'));
-    });
-  } catch (err) {
-    idbOk = false;
-    console.warn('Failed to clear custom parts from IndexedDB:', err);
-  }
-  try {
-    localStorage.removeItem(LOCAL_STORAGE_KEY);
-  } catch {
-    // ignore
-  }
-  dispatchCustomPartsUpdated();
-  return idbOk;
+  return enqueueCustomPartsWrite(async () => {
+    let idbOk = true;
+    try {
+      const db = await getDB();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error || new Error('Custom parts clear was aborted.'));
+      });
+    } catch (err) {
+      idbOk = false;
+      console.warn('Failed to clear custom parts from IndexedDB:', err);
+    }
+    try {
+      localStorage.removeItem(LOCAL_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    dispatchCustomPartsUpdated();
+    return idbOk;
+  });
 }

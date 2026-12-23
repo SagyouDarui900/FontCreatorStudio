@@ -448,7 +448,7 @@ describe('ActivePenPreviewLayer live zoom without a zoom prop (cause 5)', () => 
     expect(tickGroups.length).toBeGreaterThanOrEqual(4);
     const badge = reticle!.querySelector('text');
     expect(badge).not.toBeNull();
-    expect(badge!.textContent).toBe('24px');
+    expect(badge!.textContent).toBe('24 unit');
     const badgeOffset = badge!.closest('g[style]') as SVGGElement | null;
     expect(badgeOffset).not.toBeNull();
     expect(badgeOffset!.style.transform).toContain(LIVE_INV_ZOOM);

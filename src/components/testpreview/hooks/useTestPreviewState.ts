@@ -7,6 +7,11 @@ import { pixelGridToContours, normalizePixelGrid } from '../../../utils/pixelFon
 import { getContoursBoundingBox } from '../../../utils/path';
 import { commitChangedGlyphHistory } from '../../../utils/historyHelper';
 import { isLightTheme } from '../../../utils/theme';
+import {
+  WorkerCancelledError,
+  isWebWorkerSupported,
+  runFontWorkerTask,
+} from '../../../workers/fontWorkerClient';
 import { TestPreviewModalProps } from '../types';
 import { transformGlyphContours } from '../previewUtils';
 import { useIsTopModal } from '../../modals/ModalStackFrame';
@@ -520,6 +525,42 @@ const [testText, setTestText] = usePersistedField(
     'isShapedText',
     persistedDefaults.isShapedText
   );
+  const [showRuby, setShowRuby] = usePersistedField(
+    persistedState,
+    onPersistedStateChange,
+    'showRuby',
+    persistedDefaults.showRuby
+  );
+  const [rubyScale, setRubyScale] = usePersistedField(
+    persistedState,
+    onPersistedStateChange,
+    'rubyScale',
+    persistedDefaults.rubyScale
+  );
+  const [enableMixedFont, setEnableMixedFont] = usePersistedField(
+    persistedState,
+    onPersistedStateChange,
+    'enableMixedFont',
+    persistedDefaults.enableMixedFont
+  );
+  const [mixedLatinFontFamily, setMixedLatinFontFamily] = usePersistedField(
+    persistedState,
+    onPersistedStateChange,
+    'mixedLatinFontFamily',
+    persistedDefaults.mixedLatinFontFamily
+  );
+  const [mixedLatinScale, setMixedLatinScale] = usePersistedField(
+    persistedState,
+    onPersistedStateChange,
+    'mixedLatinScale',
+    persistedDefaults.mixedLatinScale
+  );
+  const [mixedLatinBaselineOffset, setMixedLatinBaselineOffset] = usePersistedField(
+    persistedState,
+    onPersistedStateChange,
+    'mixedLatinBaselineOffset',
+    persistedDefaults.mixedLatinBaselineOffset
+  );
   // Pixel projects compile with scaleFactor fixed to 1.0 and
   // balanceSideBearings fixed to false (see the compile effect below),
   // so the two toggles must show that they are fixed instead of looking
@@ -732,6 +773,7 @@ const [testText, setTestText] = usePersistedField(
   const previewFontHandleRef = useRef(createPreviewFontHandle('dynamic-preview-font-face'));
   const fontVersionRef = useRef<number>(0);
   const compileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const compileAbortRef = useRef<AbortController | null>(null);
 
   // Clamp a floating-panel position into the main container (L5). The
   // panel is absolutely positioned inside the container, so its
@@ -881,6 +923,8 @@ const [testText, setTestText] = usePersistedField(
       clearTimeout(compileTimerRef.current);
       compileTimerRef.current = null;
     }
+    compileAbortRef.current?.abort();
+    compileAbortRef.current = null;
     previewFontHandleRef.current.release();
   }, []);
 
@@ -927,7 +971,7 @@ const [testText, setTestText] = usePersistedField(
   }
   const previewProject = previewProjectState.preview;
 
-  // Compile font dynamically and create @font-face style rule with FontFace API
+  // Compile font dynamically in a Web Worker (with sync fallback) and register via FontFace API
   useEffect(() => {
     if (!isOpen) {
       cleanupActivePreviewFont();
@@ -940,34 +984,44 @@ const [testText, setTestText] = usePersistedField(
 
     const compileVersion = ++fontVersionRef.current;
     // Set when the effect is cleaned up (modal closed or deps changed) so a
-    // FontFace load that resolves afterwards is discarded instead of being
-    // added to document.fonts and leaking its blob URL and style tag.
+    // FontFace load or worker compile that resolves afterwards is discarded
+    // instead of leaking its blob URL and style tag.
     let cancelled = false;
     compileTimerRef.current = setTimeout(() => {
       compileTimerRef.current = null;
-      let pendingBlobUrl: string | null = null;
-      try {
-        // Pixel projects preview at 1.0 with no centering or overlap
-        // merging, matching the pixel studio export. Broken pixelData is
-        // stripped first so one broken glyph does not stop the preview.
-        // Only the glyphs in `previewProject` (the preview text plus its
-        // shaping dependencies) are compiled; see buildPreviewProject.
-        const isPixelProject = Boolean(previewProject.pixelFontSettings?.isPixelFontProject);
-        const previewProjectCleaned = stripInvalidPixelData(previewProject).project;
-        const validation = validateFontProject(previewProjectCleaned);
-        if (!validation.valid) {
-          throw new Error(`フォントの検証に失敗しました: ${validation.errors.join(' / ')}`);
-        }
-        const { blobUrl } = compileFont(previewProjectCleaned, {
-          scaleFactor: isPixelProject ? 1.0 : fontScaleMultiplier,
-          balanceSideBearings: isPixelProject ? false : autoBalanceMargins,
-          mergeOverlaps: isPixelProject ? false : true,
-          normalizeWinding: true,
-        });
-        pendingBlobUrl = blobUrl;
-        const newFontName = `CustomTestFont_v${compileVersion}_${Date.now()}`;
-        const isCancelled = () => cancelled || compileVersion !== fontVersionRef.current;
+      compileAbortRef.current?.abort();
+      const controller = new AbortController();
+      compileAbortRef.current = controller;
 
+      const isCancelled = () =>
+        cancelled || controller.signal.aborted || compileVersion !== fontVersionRef.current;
+
+      const handleCompileFailure = (err: unknown, pendingBlobUrl: string | null) => {
+        if (pendingBlobUrl) {
+          try {
+            URL.revokeObjectURL(pendingBlobUrl);
+          } catch {}
+        }
+        if (err instanceof WorkerCancelledError || isCancelled()) {
+          return;
+        }
+        console.error('Error compiling test font:', err);
+        cleanupActivePreviewFont();
+        setErrorMsg(
+          err instanceof Error && err.message
+            ? err.message
+            : 'フォントの生成中にエラーが発生しました。パスの構造を確認してください。'
+        );
+      };
+
+      const applyCompiledBlob = (blobUrl: string) => {
+        if (isCancelled()) {
+          try {
+            URL.revokeObjectURL(blobUrl);
+          } catch {}
+          return;
+        }
+        const newFontName = `CustomTestFont_v${compileVersion}_${Date.now()}`;
         void previewFontHandleRef.current
           .loadFromBlobUrl(blobUrl, newFontName, isCancelled, {
             format: 'opentype',
@@ -982,21 +1036,66 @@ const [testText, setTestText] = usePersistedField(
               setErrorMsg('プレビュー用フォントの読み込みに失敗しました。');
             }
           });
-      } catch (err) {
-        if (pendingBlobUrl) {
+      };
+
+      const isPixelProject = Boolean(previewProject.pixelFontSettings?.isPixelFontProject);
+      const compileOptions = {
+        scaleFactor: isPixelProject ? 1.0 : fontScaleMultiplier,
+        balanceSideBearings: isPixelProject ? false : autoBalanceMargins,
+        mergeOverlaps: isPixelProject ? false : true,
+        normalizeWinding: true,
+      };
+
+      if (isWebWorkerSupported()) {
+        void (async () => {
+          let pendingBlobUrl: string | null = null;
           try {
-            URL.revokeObjectURL(pendingBlobUrl);
-          } catch {}
+            const previewProjectCleaned = stripInvalidPixelData(previewProject).project;
+            const validation = validateFontProject(previewProjectCleaned);
+            if (!validation.valid) {
+              throw new Error(`フォントの検証に失敗しました: ${validation.errors.join(' / ')}`);
+            }
+            const compiled = await runFontWorkerTask(
+              'compilePreview',
+              {
+                project: previewProjectCleaned,
+                options: {
+                  ...compileOptions,
+                  format: 'otf',
+                  skipBlobUrl: true,
+                },
+              },
+              { signal: controller.signal }
+            );
+            if (isCancelled()) return;
+            pendingBlobUrl = URL.createObjectURL(new Blob([compiled.buffer], { type: 'font/otf' }));
+            applyCompiledBlob(pendingBlobUrl);
+          } catch (err) {
+            handleCompileFailure(err, pendingBlobUrl);
+          } finally {
+            if (compileAbortRef.current === controller) {
+              compileAbortRef.current = null;
+            }
+          }
+        })();
+      } else {
+        let pendingBlobUrl: string | null = null;
+        try {
+          const previewProjectCleaned = stripInvalidPixelData(previewProject).project;
+          const validation = validateFontProject(previewProjectCleaned);
+          if (!validation.valid) {
+            throw new Error(`フォントの検証に失敗しました: ${validation.errors.join(' / ')}`);
+          }
+          const { blobUrl } = compileFont(previewProjectCleaned, compileOptions);
+          pendingBlobUrl = blobUrl;
+          applyCompiledBlob(blobUrl);
+        } catch (err) {
+          handleCompileFailure(err, pendingBlobUrl);
+        } finally {
+          if (compileAbortRef.current === controller) {
+            compileAbortRef.current = null;
+          }
         }
-        console.error('Error compiling test font:', err);
-        // Remove the previous preview font so a failed compile never leaves
-        // stale glyphs on screen.
-        cleanupActivePreviewFont();
-        setErrorMsg(
-          err instanceof Error && err.message
-            ? err.message
-            : 'フォントの生成中にエラーが発生しました。パスの構造を確認してください。'
-        );
       }
     }, 250);
 
@@ -1006,6 +1105,8 @@ const [testText, setTestText] = usePersistedField(
         clearTimeout(compileTimerRef.current);
         compileTimerRef.current = null;
       }
+      compileAbortRef.current?.abort();
+      compileAbortRef.current = null;
     };
   }, [isOpen, previewProject, autoBalanceMargins, fontScaleMultiplier, cleanupActivePreviewFont]);
 
@@ -1345,6 +1446,18 @@ const [testText, setTestText] = usePersistedField(
     setIsWaterfall,
     isShapedText,
     setIsShapedText,
+    showRuby,
+    setShowRuby,
+    rubyScale,
+    setRubyScale,
+    enableMixedFont,
+    setEnableMixedFont,
+    mixedLatinFontFamily,
+    setMixedLatinFontFamily,
+    mixedLatinScale,
+    setMixedLatinScale,
+    mixedLatinBaselineOffset,
+    setMixedLatinBaselineOffset,
     isPixelProject,
     fontFamilyName,
     errorMsg,

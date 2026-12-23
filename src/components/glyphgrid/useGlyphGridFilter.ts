@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useDeferredValue } from 'react';
 import { FontProject, GlyphColorLabel, GlyphData, GlyphStatus } from '../../types';
 import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTables';
 import { getImmutableCompletedUnicodeSet, isGlyphCompleted } from '../../utils/glyphCompletion';
@@ -22,6 +22,10 @@ const CATEGORY_COUNT_MAP: Record<string, number> = (() => {
   }
   return map;
 })();
+
+const EMPTY_CATEGORY_ITEMS: Array<{ char: string; code: number; name: string }> = [];
+const JA_COLLATOR = new Intl.Collator('ja');
+const HEX_QUERY_PATTERN = /^[0-9a-fx+]+$/i;
 
 const formatCategoryCount = (id: string): string =>
   `${(CATEGORY_COUNT_MAP[id] ?? 0).toLocaleString()}字`;
@@ -144,6 +148,7 @@ export function useGlyphGridFilter({
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'pending'>('all');
   const [workflowStatusFilter, setWorkflowStatusFilter] = useState<'all' | GlyphStatus>('all');
   const [colorLabelFilter, setColorLabelFilter] = useState<'all' | GlyphColorLabel>('all');
+  const [tagFilter, setTagFilter] = useState<string>('all');
   const [customCharInput, setCustomCharInput] = useState<string>('');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const { preferences } = useUserPreferences();
@@ -159,7 +164,7 @@ export function useGlyphGridFilter({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeCategoryId, searchQuery, statusFilter, workflowStatusFilter, colorLabelFilter, gridDensity]);
+  }, [activeCategoryId, searchQuery, statusFilter, workflowStatusFilter, colorLabelFilter, tagFilter, gridDensity]);
 
   // Close custom category dropdown on outside pointerdown or Escape
   useEffect(() => {
@@ -313,30 +318,39 @@ export function useGlyphGridFilter({
     return UNICODE_CATEGORIES.find((c) => c.id === activeCategoryId) || UNICODE_CATEGORIES[0];
   }, [activeCategoryId]);
 
-  // Compute character list for current category
+  const deferredGlyphs = useDeferredValue(project.glyphs);
+
+  const modifiedCategoryList = useMemo(() => {
+    if (activeCategoryId !== 'modified') {
+      return EMPTY_CATEGORY_ITEMS;
+    }
+    const glyphs = (Object.values(project.glyphs) as GlyphData[])
+      .filter((g) => isGlyphCompleted(g))
+      .sort((a, b) => a.unicode - b.unicode);
+    return glyphs.map((g) => {
+      let displayChar = g.char;
+      if (!displayChar) {
+        try {
+          displayChar = g.unicode > 0 && g.unicode <= 0x10ffff ? String.fromCodePoint(g.unicode) : '';
+        } catch {
+          displayChar = '';
+        }
+      }
+      return {
+        char: displayChar,
+        code: g.unicode,
+        name: `U+${g.unicode.toString(16).toUpperCase().padStart(4, '0')}`,
+      };
+    });
+  }, [activeCategoryId, project.glyphs]);
+
+  // Compute character list for current category without invalidating static Unicode categories on glyph edits
   const rawCategoryList = useMemo(() => {
     if (activeCategoryId === 'modified') {
-      const glyphs = (Object.values(project.glyphs) as GlyphData[])
-        .filter((g) => isGlyphCompleted(g))
-        .sort((a, b) => a.unicode - b.unicode);
-      return glyphs.map((g) => {
-        let displayChar = g.char;
-        if (!displayChar) {
-          try {
-            displayChar = g.unicode > 0 && g.unicode <= 0x10ffff ? String.fromCodePoint(g.unicode) : '';
-          } catch {
-            displayChar = '';
-          }
-        }
-        return {
-          char: displayChar,
-          code: g.unicode,
-          name: `U+${g.unicode.toString(16).toUpperCase().padStart(4, '0')}`,
-        };
-      });
+      return modifiedCategoryList;
     }
     return getCategoryCharList(activeCategory);
-  }, [activeCategory, activeCategoryId, project.glyphs]);
+  }, [activeCategory, activeCategoryId, modifiedCategoryList]);
 
   // Stable Set representing which glyphs are completed (shared cache across canvas, grid, and progress pill)
   const completedSet = useMemo(
@@ -360,12 +374,38 @@ export function useGlyphGridFilter({
   const workflowStatusCounts = useMemo(() => {
     const counts: Record<GlyphStatus, number> = { todo: 0, draft: 0, review: 0, done: 0 };
     for (const item of rawCategoryList) {
-      counts[resolveGlyphStatusForFilter(project.glyphs[item.code])]++;
+      const g = deferredGlyphs[item.code];
+      if (!g) {
+        counts.todo++;
+      } else {
+        counts[resolveGlyphStatusForFilter(g)]++;
+      }
     }
     return counts;
-  }, [rawCategoryList, project.glyphs]);
+  }, [rawCategoryList, deferredGlyphs]);
 
-  // Filtered by search, completion, workflow status & color label
+  const availableTags = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const key in deferredGlyphs) {
+      const g = deferredGlyphs[key as unknown as number];
+      if (!g?.tags?.length) continue;
+      for (const tag of g.tags) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    if (counts.size === 0) return [];
+    return Array.from(counts.entries())
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count || JA_COLLATOR.compare(a.tag, b.tag));
+  }, [deferredGlyphs]);
+
+  useEffect(() => {
+    if (tagFilter !== 'all' && !availableTags.some((t) => t.tag === tagFilter)) {
+      setTagFilter('all');
+    }
+  }, [tagFilter, availableTags]);
+
+  // Filtered by search, completion, workflow status, color label & tag
   const charList = useMemo(() => {
     let list = rawCategoryList;
 
@@ -385,37 +425,59 @@ export function useGlyphGridFilter({
       list = list.filter((item) => project.glyphs[item.code]?.colorLabel === colorLabelFilter);
     }
 
-    if (!searchQuery.trim()) {
+    if (tagFilter !== 'all') {
+      list = list.filter((item) => project.glyphs[item.code]?.tags?.includes(tagFilter));
+    }
+
+    const trimmedQuery = searchQuery.trim();
+    if (!trimmedQuery) {
       return list;
     }
 
-    const query = searchQuery.trim().toLowerCase();
+    const query = trimmedQuery.toLowerCase();
+    const tagQuery = query.startsWith('#') ? query.slice(1) : query;
+    const mightMatchHex = HEX_QUERY_PATTERN.test(query);
+    const isFullwidthQuery = query === '全角';
+    const isSpaceQuery = query === '空白' || query === 'スペース';
+
     return list.filter((item) => {
-      const hex = item.code.toString(16).toLowerCase();
-      const hexPadded = hex.padStart(4, '0');
-      const uHex = `u+${hex}`;
-      const uHexPadded = `u+${hexPadded}`;
-      const oxHex = `0x${hex}`;
-      const oxHexPadded = `0x${hexPadded}`;
-      const char = item.char.toLowerCase();
-      const name = (item.name || '').toLowerCase();
-      const notes = (project.glyphs[item.code]?.notes || '').toLowerCase();
-      return (
-        char.includes(query) ||
-        hex.includes(query) ||
-        hexPadded.includes(query) ||
-        uHex.includes(query) ||
-        uHexPadded.includes(query) ||
-        oxHex.includes(query) ||
-        oxHexPadded.includes(query) ||
-        name.includes(query) ||
-        notes.includes(query) ||
-        (query === '全角' && (item.code === 0x3000 || (item.code >= 0xff01 && item.code <= 0xff5e))) ||
-        (query === '空白' && (item.code === 0x3000 || item.code === 0x0020)) ||
-        (query === 'スペース' && (item.code === 0x3000 || item.code === 0x0020))
-      );
+      if (item.char.toLowerCase().includes(query)) return true;
+      if (item.name && item.name.toLowerCase().includes(query)) return true;
+
+      if (mightMatchHex) {
+        const hex = item.code.toString(16);
+        const hexPadded = hex.length < 4 ? hex.padStart(4, '0') : hex;
+        if (
+          hex.includes(query) ||
+          hexPadded.includes(query) ||
+          `u+${hex}`.includes(query) ||
+          `u+${hexPadded}`.includes(query) ||
+          `0x${hex}`.includes(query) ||
+          `0x${hexPadded}`.includes(query)
+        ) {
+          return true;
+        }
+      }
+
+      if (isFullwidthQuery && (item.code === 0x3000 || (item.code >= 0xff01 && item.code <= 0xff5e))) {
+        return true;
+      }
+      if (isSpaceQuery && (item.code === 0x3000 || item.code === 0x0020)) {
+        return true;
+      }
+
+      const glyph = project.glyphs[item.code];
+      if (!glyph) return false;
+      if (glyph.notes && glyph.notes.toLowerCase().includes(query)) return true;
+      if (
+        tagQuery.length > 0 &&
+        glyph.tags?.some((t) => t.toLowerCase().includes(tagQuery))
+      ) {
+        return true;
+      }
+      return false;
     });
-  }, [rawCategoryList, statusFilter, workflowStatusFilter, colorLabelFilter, searchQuery, completedSet, project.glyphs]);
+  }, [rawCategoryList, statusFilter, workflowStatusFilter, colorLabelFilter, tagFilter, searchQuery, completedSet, project.glyphs]);
 
   const pageSize = useMemo(() => {
     if (charList.length <= 120) {
@@ -512,6 +574,9 @@ export function useGlyphGridFilter({
     setWorkflowStatusFilter,
     colorLabelFilter,
     setColorLabelFilter,
+    tagFilter,
+    setTagFilter,
+    availableTags,
     workflowStatusCounts,
     customCharInput,
     setCustomCharInput,

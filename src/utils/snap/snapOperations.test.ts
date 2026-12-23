@@ -96,25 +96,122 @@ describe('M3: snap targets follow what is drawn', () => {
     expect(res.activeGuides.some((g) => g.targetType === 'baseline')).toBe(true);
   });
 
-  it('snaps to the center line only when showVerticalCenter is ON', () => {
+  it('snaps vertical center (X) only when metrics or a vertical center guide is visible', () => {
     const on = snapSinglePoint(
-      { x: 500, y: 503 },
+      { x: 503, y: 200 },
       [],
       metricsBase,
       [],
       8,
-      snapSettings({ showMetrics: false, showVerticalCenter: true })
+      snapSettings({ showMetrics: true, showVerticalCenter: true })
     );
-    expect(on.point).toEqual({ x: 500, y: 500 });
-    const off = snapSinglePoint(
+    expect(on.point).toEqual({ x: 500, y: 200 });
+
+    const metricsOff = snapSinglePoint(
+      { x: 503, y: 200 },
+      [],
+      metricsBase,
+      [],
+      8,
+      snapSettings({ showMetrics: false, showVerticalCenter: true, japaneseGuide: 'none', verticalGuide: 'none' })
+    );
+    expect(metricsOff.point).toEqual({ x: 503, y: 200 });
+
+    const centerOff = snapSinglePoint(
+      { x: 503, y: 200 },
+      [],
+      metricsBase,
+      [],
+      8,
+      snapSettings({ showMetrics: true, showVerticalCenter: false, japaneseGuide: 'none', verticalGuide: 'none' })
+    );
+    expect(centerOff.point).toEqual({ x: 503, y: 200 });
+  });
+
+  it('snaps horizontal center (Y) only when a Japanese guide with a horizontal center line is active', () => {
+    const crossOn = snapSinglePoint(
+      { x: 200, y: 503 },
+      [],
+      metricsBase,
+      [],
+      8,
+      snapSettings({ showMetrics: false, showVerticalCenter: false, japaneseGuide: 'cross' })
+    );
+    expect(crossOn.point).toEqual({ x: 200, y: 500 });
+
+    const verticalOnly = snapSinglePoint(
+      { x: 200, y: 503 },
+      [],
+      metricsBase,
+      [],
+      8,
+      snapSettings({ showMetrics: true, showVerticalCenter: true, verticalGuide: 'center', japaneseGuide: 'none' })
+    );
+    expect(verticalOnly.point).toEqual({ x: 200, y: 503 });
+  });
+
+  it('respects custom kanjiFrameRatio and kanaFrameRatio from metrics', () => {
+    const metricsCustom = {
+      ...metricsBase,
+      upm: 1000,
+      kanjiFrameRatio: 0.9,
+      kanaFrameRatio: 0.7,
+    };
+    const kanji = snapSinglePoint(
+      { x: 52, y: 948 },
+      [],
+      metricsCustom,
+      [],
+      8,
+      snapSettings({ showMetrics: false, showBodyFrame: true, showKanaFrame: false })
+    );
+    expect(kanji.point).toEqual({ x: 50, y: 950 });
+
+    const kana = snapSinglePoint(
+      { x: 152, y: 848 },
+      [],
+      metricsCustom,
+      [],
+      8,
+      snapSettings({ showMetrics: false, showBodyFrame: false, showKanaFrame: true })
+    );
+    expect(kana.point).toEqual({ x: 150, y: 850 });
+  });
+
+  it('treats omitted showMetrics, showBodyFrame, and showKanaFrame as ON', () => {
+    const settings = {
+      showGrid: false,
+      gridSize: 50,
+      snapToGrid: false,
+      snapToGuides: true,
+      japaneseGuide: 'none',
+    } as GridSettings;
+    const baseline = snapSinglePoint({ x: 200, y: 798 }, [], metricsBase, [], 8, settings);
+    expect(baseline.point).toEqual({ x: 200, y: 800 });
+
+    const body = snapSinglePoint({ x: 77, y: 923 }, [], metricsBase, [], 8, settings);
+    expect(body.point).toEqual({ x: 75, y: 925 });
+
+    const kana = snapSinglePoint({ x: 112, y: 888 }, [], metricsBase, [], 8, settings);
+    expect(kana.point).toEqual({ x: 110, y: 890 });
+  });
+
+  it('anchors center-aligned grid snap to upm/2 instead of descender', () => {
+    const metricsWithDifferentDescender = {
+      lsb: 100,
+      advanceWidth: 900,
+      upm: 1000,
+      descender: 900,
+    };
+    const res = snapSinglePoint(
       { x: 503, y: 503 },
       [],
-      metricsBase,
+      metricsWithDifferentDescender,
       [],
       8,
-      snapSettings({ showMetrics: false, showVerticalCenter: false })
+      { ...baseGridSettings, gridSize: 128, showGrid: true }
     );
-    expect(off.point).toEqual({ x: 503, y: 503 });
+    expect(res.point).toEqual({ x: 500, y: 500 });
   });
 });
 
@@ -440,5 +537,40 @@ describe('B-new-3: session snap target cache', () => {
       metricsBase, [], 8, settings, [], undefined, cache
     );
     expect(moved.point).toEqual({ x: 150, y: 303 });
+  });
+
+  it('snapSinglePoint with cache matches uncached behavior on dense contours with close rounded coordinates', () => {
+    const cache = createSnapTargetCache();
+    const other = [createRectContour(100, 300, 200, 400)];
+    const settings = snapSettings();
+    const nodes = [
+      { id: 'n1', x: 150.1, y: 300.1 },
+      { id: 'n2', x: 150.4, y: 300.4 },
+      ...Array.from({ length: 180 }, (_, idx) => ({
+        id: `extra-${idx}`,
+        x: 500 + (idx % 20) * 15,
+        y: 200 + Math.floor(idx / 20) * 40,
+      })),
+    ];
+    for (const pos of [
+      { x: 151, y: 302 },
+      { x: 516, y: 242 },
+      { x: 350, y: 799 },
+    ]) {
+      const cached = snapSinglePoint(pos, [...other], metricsBase, [], 4, settings, nodes, 'extra-0', cache);
+      const plain = snapSinglePoint(pos, [...other], metricsBase, [], 4, settings, nodes, 'extra-0');
+      expect(cached).toEqual(plain);
+    }
+  });
+
+  it('snapContourMovement snaps reliably even when moving dense >120-node contours', () => {
+    const bbox = { minX: 0, minY: 0, maxX: 100, maxY: 100, centerX: 50, centerY: 50 };
+    const denseNodes = Array.from({ length: 240 }, (_, idx) => ({
+      x: (idx % 20) * 5,
+      y: Math.floor(idx / 20) * 8,
+    }));
+    // Moving down by 698 puts maxY (100 + 698 = 798) within 2 units of baseline Y=800 -> snaps to dy=700
+    const res = snapContourMovement(bbox, 0, 698, [], metricsBase, [], 8, denseNodes, snapSettings());
+    expect(res.dy).toBe(700);
   });
 });

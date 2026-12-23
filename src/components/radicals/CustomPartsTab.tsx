@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookmarkPlus, Plus, Trash2, Layers, Search, Undo2 } from 'lucide-react';
-import { CustomPart, PartCategory, PathContour } from '../../types';
+import { BookmarkPlus, Plus, Trash2, Layers, Search, Undo2, Link2 } from 'lucide-react';
+import { CustomPart, GlyphData, PartCategory, PathContour } from '../../types';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
+import { ComponentImpactModal } from '../metrics/ComponentImpactModal';
+import {
+  buildReverseCustomPartReferencesMap,
+  ReverseComponentReferenceEntry,
+} from '../../utils/componentRefs';
+import { getThemeClasses } from '../../utils/theme';
 import { RadicalsDensity } from './types';
 import { useExternalModalPresence } from '../../contexts/ModalContext';
 import { useDialogFocusTrap } from '../modals/ModalStackFrame';
@@ -57,6 +63,8 @@ interface CustomPartsTabProps {
     linkMeta?: { sourceType: 'customPart' | 'glyph'; sourceId: string }
   ) => void;
   onBatchInsertCustomPart?: (part: CustomPart) => void;
+  allGlyphs?: Record<number, GlyphData>;
+  unitsPerEm?: number;
   showNotice: (msg: string) => void;
 }
 
@@ -79,11 +87,17 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = ({
   handleSaveContoursAsPart,
   handleInsertWithPlacement,
   onBatchInsertCustomPart,
+  allGlyphs,
+  unitsPerEm = 1000,
   showNotice,
 }) => {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortKey, setSortKey] = useState<CustomPartsSortKey>('updated');
   const [pendingDelete, setPendingDelete] = useState<CustomPart | null>(null);
+  const [impactTarget, setImpactTarget] = useState<{
+    part: CustomPart;
+    entries: ReverseComponentReferenceEntry[];
+  } | null>(null);
   const [deletedPart, setDeletedPart] = useState<{ part: CustomPart; index: number } | null>(null);
   const deletedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deleteDialogRef = useRef<HTMLDivElement>(null);
@@ -131,6 +145,11 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = ({
     }
     return matched;
   }, [customParts, searchQuery, sortKey]);
+
+  const customPartRefsMap = useMemo(
+    () => buildReverseCustomPartReferencesMap(allGlyphs),
+    [allGlyphs]
+  );
 
   const handlePartCategoryChange = (part: CustomPart, category: PartCategory) => {
     setCustomParts((prev) =>
@@ -469,6 +488,29 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = ({
                     </span>
                   )}
 
+                  {(() => {
+                    const refs = customPartRefsMap.get(part.id);
+                    if (!refs || refs.length === 0) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setImpactTarget({ part, entries: refs });
+                        }}
+                        className={`px-1 py-0.5 rounded border text-[9px] font-mono font-bold flex items-center gap-0.5 cursor-pointer shrink-0 ${
+                          isLight
+                            ? 'bg-sky-50 border-sky-300 text-sky-800 hover:bg-sky-100'
+                            : 'bg-sky-950/60 border-sky-700 text-sky-200 hover:bg-sky-900'
+                        }`}
+                        title={`この部品をリンク参照中の ${refs.length} 文字を確認`}
+                      >
+                        <Link2 className="w-2.5 h-2.5 shrink-0" />
+                        <span>{refs.length}</span>
+                      </button>
+                    );
+                  })()}
+
                   <button
                     type="button"
                     onClick={(e) => {
@@ -611,6 +653,18 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {impactTarget && (
+        <ComponentImpactModal
+          isOpen
+          onClose={() => setImpactTarget(null)}
+          sourceLabel={impactTarget.part.name}
+          entries={impactTarget.entries}
+          glyphs={allGlyphs}
+          upm={unitsPerEm}
+          themeClasses={getThemeClasses(isLight ? 'light' : 'dark')}
+        />
       )}
     </div>
   );

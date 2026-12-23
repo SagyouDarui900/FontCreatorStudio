@@ -7,6 +7,7 @@ import { GridSettings, ThemeClasses } from '../../types';
 import { VERTICAL_GUIDES, JAPANESE_GUIDES } from '../ToolBar';
 import { GRID_PURPOSE_PRESETS } from './toolbarConstants';
 import { useDialogFocusTrap } from '../modals/ModalStackFrame';
+import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 
 export interface MobileGridMenuSheetProps {
   isOpen: boolean;
@@ -20,6 +21,7 @@ export interface MobileGridMenuSheetProps {
   onOpenPixelStudio?: () => void;
   onQuickSaveGlyph?: () => void;
   onOpenExportModal?: () => void;
+  upm?: number;
 }
 
 export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.memo(({
@@ -34,7 +36,12 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
   onOpenPixelStudio,
   onQuickSaveGlyph,
   onOpenExportModal,
+  upm = 1000,
 }) => {
+  const { preferences } = useUserPreferences();
+  const resolvedUpm = upm || 1000;
+  const kanjiPct = Math.round(preferences.kanjiFrameRatio * 100);
+  const kanaPct = Math.round(preferences.kanaFrameRatio * 100);
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocusTrap(dialogRef, isOpen, onClose);
 
@@ -432,10 +439,15 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  <div className="grid grid-cols-3 gap-1.5 mb-3 shrink-0">
  <button
  type="button"
- aria-pressed={Boolean(gridSettings.showMetrics)}
- onClick={() => setGridSettings((s) => ({ ...s, showMetrics: !s.showMetrics }))}
+ aria-pressed={gridSettings.showMetrics !== false}
+ onClick={() =>
+ setGridSettings((s) => ({
+ ...s,
+ showMetrics: s.showMetrics === false ? true : false,
+ }))
+ }
  className={`p-2.5 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 ${
- gridSettings.showMetrics
+ gridSettings.showMetrics !== false
  ? 'bg-emerald-600 text-white border-emerald-600'
  : isLight
  ? 'bg-stone-50 border-stone-200 text-stone-600'
@@ -526,7 +538,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  : 'bg-stone-900 border-stone-800 text-stone-400'
  }`}
  >
- <span>漢字枠 (85%)</span>
+ <span>漢字枠 ({kanjiPct}%)</span>
  <span className="text-[10px] font-mono">{gridSettings.showBodyFrame !== false ? 'ON' : 'OFF'}</span>
  </button>
  <button
@@ -546,7 +558,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  : 'bg-stone-900 border-stone-800 text-stone-400'
  }`}
  >
- <span>仮名枠 (78%)</span>
+ <span>仮名枠 ({kanaPct}%)</span>
  <span className="text-[10px] font-mono">{gridSettings.showKanaFrame !== false ? 'ON' : 'OFF'}</span>
  </button>
  <button
@@ -571,7 +583,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  title={
  gridSettings.showMetrics === false
  ? 'メトリクス表示がOFFのため無効です'
- : '左右中心線'
+ : `左右中心線 (X=${resolvedUpm / 2})`
  }
  >
  <span>中心線</span>

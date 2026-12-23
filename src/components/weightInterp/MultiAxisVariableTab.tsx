@@ -188,6 +188,11 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
     };
   }, [previewGlyph, resolveGlyphContours, upm, axes, previewCoords, emScale, baselineY]);
 
+  const previewRenderGroups = useMemo(
+    () => (previewData.contours.length > 0 ? groupContoursForRendering(previewData.contours) : []),
+    [previewData.contours]
+  );
+
   const updateAxis = (tag: VariableAxisTag, patch: Partial<MultiAxisConfigItem>) => {
     const meta = AXIS_LABELS[tag];
     let nextPreviewVal: number | null = null;
@@ -330,8 +335,7 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
                   strokeWidth={3 * emScale}
                   opacity={0.55}
                 />
-                {previewData.contours.length > 0 &&
-                  groupContoursForRendering(previewData.contours).map((group) => (
+                {previewRenderGroups.map((group) => (
                     <path
                       key={group.id}
                       d={group.d}

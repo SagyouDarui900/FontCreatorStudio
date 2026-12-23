@@ -3,7 +3,8 @@ import { AlertTriangle, RotateCcw, Download } from 'lucide-react';
 import { loadProjectFromIndexedDB, LOCAL_STORAGE_PROJECT_KEY } from '../utils/storageManager';
 import { clearIndexedDBStorage } from '../utils/indexedDBStorage';
 import { STORAGE_KEYS, getStorageItem } from '../utils/storageKeys';
-import { ThemeMode, getThemeClasses, isLightTheme } from '../utils/theme';
+import { ThemeMode, THEME_PRESETS, getThemeClasses, isLightTheme } from '../utils/theme';
+import { downloadBlob } from '../utils/download';
 
 interface Props {
   children: ReactNode;
@@ -93,19 +94,7 @@ export class ErrorBoundary extends Component<Props, State> {
       }
 
       const blob = new Blob([jsonString], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `font_rescue_backup_${Date.now()}.fontproj.json`;
-      a.rel = 'noopener noreferrer';
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => {
-        try {
-          a.remove();
-          URL.revokeObjectURL(url);
-        } catch {}
-      }, 60000);
+      downloadBlob(blob, `font_rescue_backup_${Date.now()}.fontproj.json`);
       this.setState({ hasSavedBackup: true });
     } catch (e) {
       console.error('Failed to export rescue backup:', e);
@@ -152,7 +141,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public render() {
     if (this.state.hasError) {
-      const validThemes: ThemeMode[] = ['light', 'dark', 'sepia', 'warm', 'nord', 'monochrome'];
+      const validThemes: ThemeMode[] = THEME_PRESETS.map((p) => p.id);
       const rawSaved = getStorageItem(STORAGE_KEYS.THEME_MODE);
       const fallbackDomDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
       const resolvedTheme: ThemeMode =

@@ -35,7 +35,7 @@ export const CustomGuidelinesLayer: React.FC<CustomGuidelinesLayerProps> = React
 
     // Helper to calculate infinite line points for diagonal guideline
     const getDiagonalLineEndpoints = (guide: CustomGuideline) => {
-      const p1 = guide.p1 || { x: 500, y: 500 };
+      const p1 = guide.p1 || { x: upm / 2, y: upm / 2 };
       let dx = 1;
       let dy = 0;
 
@@ -129,7 +129,7 @@ export const CustomGuidelinesLayer: React.FC<CustomGuidelinesLayerProps> = React
                 {/* Angle badge & quick delete badge. */}
                 <g
                   transform={`translate(${diag.originX}, ${diag.originY})`}
-                  className="pointer-events-auto"
+                  className={canInteract ? 'pointer-events-auto' : 'pointer-events-none'}
                 >
                   <g style={{ transform: `translate(0px, ${liveInvZoomCalc(-10)})` }}>
                     <g className="fcs-live-scale">

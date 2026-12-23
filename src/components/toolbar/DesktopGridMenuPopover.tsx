@@ -6,6 +6,7 @@ import { Grid, X } from 'lucide-react';
 import { GridSettings } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
 import { VERTICAL_GUIDES, JAPANESE_GUIDES, GRID_PURPOSE_PRESETS } from './toolbarConstants';
+import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 
 export interface DesktopGridMenuPopoverProps {
   isOpen: boolean;
@@ -18,6 +19,7 @@ export interface DesktopGridMenuPopoverProps {
   themeClasses: ThemeClasses;
   isLight: boolean;
   popoverRef?: React.RefObject<HTMLDivElement | null>;
+  upm?: number;
 }
 
 export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = React.memo(({
@@ -31,7 +33,14 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
   themeClasses,
   isLight,
   popoverRef,
+  upm = 1000,
 }) => {
+  const { preferences } = useUserPreferences();
+  const resolvedUpm = upm || 1000;
+  const kanjiPct = Math.round(preferences.kanjiFrameRatio * 100);
+  const kanaPct = Math.round(preferences.kanaFrameRatio * 100);
+  const kanjiDim = Math.round(resolvedUpm * preferences.kanjiFrameRatio);
+  const kanaDim = Math.round(resolvedUpm * preferences.kanaFrameRatio);
   const [draftGridSize, setDraftGridSize] = useState<string>(String(gridSettings.gridSize || DEFAULT_GRID_SIZE));
 
   useEffect(() => {
@@ -170,16 +179,21 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
       <div className="grid grid-cols-2 gap-1.5 mb-3">
         <button
           type="button"
-          aria-pressed={Boolean(gridSettings.showMetrics)}
-          onClick={() => setGridSettings((s) => ({ ...s, showMetrics: !s.showMetrics }))}
+          aria-pressed={gridSettings.showMetrics !== false}
+          onClick={() =>
+            setGridSettings((s) => ({
+              ...s,
+              showMetrics: s.showMetrics === false ? true : false,
+            }))
+          }
           className={`p-1.5 rounded-lg border text-xs font-bold flex items-center justify-between cursor-pointer ${
-            gridSettings.showMetrics
+            gridSettings.showMetrics !== false
               ? 'bg-emerald-600 text-white border-emerald-600'
               : 'bg-stone-50 dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-400'
           }`}
         >
           <span>メトリクス表示</span>
-          <span className="text-[10px] font-mono">{gridSettings.showMetrics ? 'ON' : 'OFF'}</span>
+          <span className="text-[10px] font-mono">{gridSettings.showMetrics !== false ? 'ON' : 'OFF'}</span>
         </button>
         <button
           type="button"
@@ -446,7 +460,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
               ? 'bg-emerald-100 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200'
               : 'bg-stone-50 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-500'
           }`}
-          title="漢字字面枠 85% (850x850)"
+          title={`漢字字面枠 ${kanjiPct}% (${kanjiDim}x${kanjiDim})`}
         >
           漢字枠 {gridSettings.showBodyFrame !== false ? 'ON' : 'OFF'}
         </button>
@@ -464,7 +478,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
               ? 'bg-amber-100 dark:bg-amber-950 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200'
               : 'bg-stone-50 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-500'
           }`}
-          title="仮名字面枠 78% (780x780)"
+          title={`仮名字面枠 ${kanaPct}% (${kanaDim}x${kanaDim})`}
         >
           仮名枠 {gridSettings.showKanaFrame !== false ? 'ON' : 'OFF'}
         </button>
@@ -488,7 +502,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
           title={
             gridSettings.showMetrics === false
               ? 'メトリクス表示がOFFのため無効です（左右中心線はメトリクスガイド内に描かれます）'
-              : '左右中心線 (X=500)'
+              : `左右中心線 (X=${resolvedUpm / 2})`
           }
         >
           中心線{' '}

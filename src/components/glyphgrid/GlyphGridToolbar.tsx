@@ -60,6 +60,9 @@ export interface GlyphGridToolbarProps {
   setWorkflowStatusFilter?: (f: 'all' | GlyphStatus) => void;
   colorLabelFilter?: 'all' | GlyphColorLabel;
   setColorLabelFilter?: (f: 'all' | GlyphColorLabel) => void;
+  tagFilter?: string;
+  setTagFilter?: (tag: string) => void;
+  availableTags?: Array<{ tag: string; count: number }>;
   workflowStatusCounts?: Record<GlyphStatus, number>;
   rawCategoryListLength: number;
   onOpenGlyphSynthesisModal?: () => void;
@@ -101,6 +104,9 @@ export const GlyphGridToolbar: React.FC<GlyphGridToolbarProps> = React.memo(({
   setWorkflowStatusFilter,
   colorLabelFilter = 'all',
   setColorLabelFilter,
+  tagFilter = 'all',
+  setTagFilter,
+  availableTags,
   workflowStatusCounts,
   rawCategoryListLength,
   onOpenGlyphSynthesisModal,
@@ -659,6 +665,46 @@ export const GlyphGridToolbar: React.FC<GlyphGridToolbarProps> = React.memo(({
                 })}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Tag Filter Chips (shown only when project has tags) */}
+        {setTagFilter && availableTags && availableTags.length > 0 && (
+          <div className="flex items-center gap-1 overflow-x-auto pb-0.5 text-[10px]">
+            <button
+              type="button"
+              onClick={() => {
+                setTagFilter('all');
+                setCurrentPage(1);
+              }}
+              className={`px-1.5 py-0.5 rounded border font-semibold shrink-0 cursor-pointer ${
+                tagFilter === 'all'
+                  ? themeClasses.activeTool
+                  : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted}`
+              }`}
+            >
+              全タグ
+            </button>
+            {availableTags.slice(0, 12).map(({ tag, count }) => {
+              const active = tagFilter === tag;
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => {
+                    setTagFilter(active ? 'all' : tag);
+                    setCurrentPage(1);
+                  }}
+                  className={`px-1.5 py-0.5 rounded border font-semibold shrink-0 cursor-pointer tabular-nums ${
+                    active
+                      ? themeClasses.accentBadge
+                      : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
+                  }`}
+                >
+                  #{tag} ({count})
+                </button>
+              );
+            })}
           </div>
         )}
 

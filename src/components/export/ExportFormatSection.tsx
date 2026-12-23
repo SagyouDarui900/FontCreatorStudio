@@ -181,6 +181,9 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
               [
                 { id: 'all', title: '全文字', desc: 'プロジェクト全体' },
                 { id: 'kana_alnum', title: 'かな・英数', desc: '軽量Web配信向け' },
+                { id: 'joyo', title: '常用漢字', desc: 'かな英数＋常用2136字' },
+                { id: 'jis1', title: 'JIS第1水準', desc: 'かな英数＋第1水準' },
+                { id: 'jis2', title: 'JIS第1・2', desc: 'かな英数＋第1・2水準' },
                 { id: 'custom_text', title: '指定文字', desc: '使用文字だけ抽出' },
               ] as const
             ).map((opt) => (

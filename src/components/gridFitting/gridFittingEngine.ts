@@ -519,16 +519,13 @@ export function renderRasterPreviewToCanvas(
 
   ctx.strokeStyle = isLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)';
   ctx.lineWidth = 1;
+  ctx.beginPath();
   for (let i = 0; i <= selectedPpem; i++) {
     const p = Math.round(i * cellSize) + 0.5;
-    ctx.beginPath();
     ctx.moveTo(p, 0);
     ctx.lineTo(p, height);
-    ctx.stroke();
-
-    ctx.beginPath();
     ctx.moveTo(0, p);
     ctx.lineTo(width, p);
-    ctx.stroke();
   }
+  ctx.stroke();
 }

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { SAMPLE_PRESETS } from './SamplePresets';
 import { TestPreviewState } from './hooks/useTestPreviewState';
+import { MIXED_LATIN_FONT_PRESETS } from './rubyAndMixedUtils';
 
 interface TextControlsPanelProps {
   state: TestPreviewState;
@@ -45,6 +46,18 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
     isPixelProject,
     isShapedText,
     setIsShapedText,
+    showRuby,
+    setShowRuby,
+    rubyScale,
+    setRubyScale,
+    enableMixedFont,
+    setEnableMixedFont,
+    mixedLatinFontFamily,
+    setMixedLatinFontFamily,
+    mixedLatinScale,
+    setMixedLatinScale,
+    mixedLatinBaselineOffset,
+    setMixedLatinBaselineOffset,
     isLight,
   } = state;
 
@@ -570,7 +583,140 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
             <span className="text-[11px] truncate">整形表示</span>
             <span className="text-[10px] font-mono mt-0.5 opacity-80">{isShapedText ? 'ON (行単位)' : 'OFF (文字単位)'}</span>
           </button>
+
+          {/* ルビ（ふりがな）表示 */}
+          <button
+            type="button"
+            onClick={() => setShowRuby(!showRuby)}
+            className={`p-2 h-14 rounded-lg border text-left transition-colors flex flex-col justify-between cursor-pointer ${
+              showRuby
+                ? isLight
+                  ? 'bg-emerald-800 text-white border-emerald-900 font-bold'
+                  : 'bg-emerald-500 text-stone-950 font-bold border-emerald-400'
+                : isLight
+                ? 'bg-white border-[#d8e6df] text-stone-600 hover:bg-emerald-50'
+                : 'bg-[#18231c] border-[#25362b] text-emerald-400 hover:bg-[#202d24]'
+            }`}
+            title="漢字(かんじ)・｜漢字《かんじ》・{漢字|かんじ} 記法をふりがな付きで組版プレビューします"
+          >
+            <span className="text-[11px] truncate">ルビ (ふりがな)</span>
+            <span className="text-[10px] font-mono mt-0.5 opacity-80">
+              {showRuby ? `ON (${Math.round(rubyScale * 100)}%)` : 'OFF'}
+            </span>
+          </button>
+
+          {/* 和欧混植シミュレーション */}
+          <button
+            type="button"
+            onClick={() => setEnableMixedFont(!enableMixedFont)}
+            className={`col-span-2 p-2 h-14 rounded-lg border text-left transition-colors flex flex-col justify-between cursor-pointer ${
+              enableMixedFont
+                ? isLight
+                  ? 'bg-emerald-800 text-white border-emerald-900 font-bold'
+                  : 'bg-emerald-500 text-stone-950 font-bold border-emerald-400'
+                : isLight
+                ? 'bg-white border-[#d8e6df] text-stone-600 hover:bg-emerald-50'
+                : 'bg-[#18231c] border-[#25362b] text-emerald-400 hover:bg-[#202d24]'
+            }`}
+            title="自作の和文フォントと欧文フォントを組み合わせて混植バランス（サイズ比率・ベースライン高さ）を検証します"
+          >
+            <span className="text-[11px] truncate">和欧混植シミュレーション (欧文フォント併用)</span>
+            <span className="text-[10px] font-mono mt-0.5 opacity-80 truncate">
+              {enableMixedFont
+                ? `ON (${MIXED_LATIN_FONT_PRESETS.find((p) => p.id === mixedLatinFontFamily)?.label ?? mixedLatinFontFamily})`
+                : 'OFF (全文字を自作/標準フォールバック)'}
+            </span>
+          </button>
         </div>
+
+        {/* Ruby Sub-controls */}
+        {showRuby && (
+          <div
+            className={`p-2.5 rounded-lg border space-y-1.5 text-[11px] ${
+              isLight ? 'bg-white border-[#d8e6df] text-stone-700' : 'bg-[#18231c] border-[#25362b] text-emerald-200'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-bold">ルビ文字サイズ比率</span>
+              <span className="font-mono font-bold">{Math.round(rubyScale * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              min={0.3}
+              max={0.7}
+              step={0.05}
+              value={rubyScale}
+              onChange={(e) => setRubyScale(Number(e.target.value))}
+              className="w-full accent-emerald-600 h-2.5 touch-none"
+            />
+            <div className="text-[10px] opacity-75 leading-snug">
+              記法: <code>漢字(かな)</code> / <code>｜親《ルビ》</code> / <code>{'{親|ルビ}'}</code>
+            </div>
+          </div>
+        )}
+
+        {/* Mixed-Font Sub-controls */}
+        {enableMixedFont && (
+          <div
+            className={`p-2.5 rounded-lg border space-y-2 text-[11px] ${
+              isLight ? 'bg-white border-[#d8e6df] text-stone-700' : 'bg-[#18231c] border-[#25362b] text-emerald-200'
+            }`}
+          >
+            <div className="space-y-1">
+              <span className="font-bold block">組み合わせ欧文フォント</span>
+              <select
+                value={mixedLatinFontFamily}
+                onChange={(e) => setMixedLatinFontFamily(e.target.value)}
+                aria-label="組み合わせ欧文フォント"
+                className={`w-full text-xs p-1.5 rounded border ${
+                  isLight ? 'bg-[#f6faf7] border-[#c8ded3] text-stone-800' : 'bg-[#101712] border-[#2b3d30] text-emerald-100'
+                }`}
+              >
+                {MIXED_LATIN_FONT_PRESETS.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-0.5">
+              <div className="flex items-center justify-between">
+                <span>欧文サイズ比率</span>
+                <span className="font-mono font-bold">{Math.round(mixedLatinScale * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.7}
+                max={1.4}
+                step={0.05}
+                value={mixedLatinScale}
+                onChange={(e) => setMixedLatinScale(Number(e.target.value))}
+                className="w-full accent-emerald-600 h-2.5 touch-none"
+              />
+            </div>
+
+            <div className="space-y-0.5">
+              <div className="flex items-center justify-between">
+                <span>欧文ベースライン上下補正</span>
+                <span className="font-mono font-bold">
+                  {mixedLatinBaselineOffset >= 0
+                    ? `+${mixedLatinBaselineOffset.toFixed(2)}`
+                    : mixedLatinBaselineOffset.toFixed(2)}em
+                </span>
+              </div>
+              <input
+                type="range"
+                min={-0.2}
+                max={0.2}
+                step={0.02}
+                value={mixedLatinBaselineOffset}
+                onChange={(e) => setMixedLatinBaselineOffset(Number(e.target.value))}
+                className="w-full accent-emerald-600 h-2.5 touch-none"
+              />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

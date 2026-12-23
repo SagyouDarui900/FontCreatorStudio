@@ -12,16 +12,65 @@ const SNAP_MARKER_RADIUS = 8;
 const SNAP_DOT_RADIUS = 4.5;
 const SNAP_CROSS_ARM = 12;
 
+const estimateBadgeWidth = (text: string): number => {
+  let width = 0;
+  for (const ch of text) {
+    width += ch.charCodeAt(0) > 127 ? 11.5 : 6.8;
+  }
+  return Math.ceil(width + 16);
+};
+
 export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.memo(
   ({ activeSnapGuides, selectionColor, unitsPerEm = 1000 }) => {
     if (!activeSnapGuides || activeSnapGuides.length === 0) return null;
 
     const upm = unitsPerEm && unitsPerEm > 0 ? unitsPerEm : 1000;
-    const spanStart = -Math.round(upm * 0.3);
-    const spanEnd = Math.round(upm * 1.3);
-    const diagonalSpan = Math.max(2000, upm * 2);
-    const badgeMaxX = Math.max(30, upm - 150);
-    const badgeMaxY = Math.max(30, upm - 60);
+    const pad = Math.round(upm * 0.2);
+    let spanMinX = -Math.round(upm * 0.3);
+    let spanMaxX = Math.round(upm * 1.3);
+    let spanMinY = -Math.round(upm * 0.3);
+    let spanMaxY = Math.round(upm * 1.3);
+    for (const guide of activeSnapGuides) {
+      if (guide.type === 'h') {
+        spanMinY = Math.min(spanMinY, guide.position - pad);
+        spanMaxY = Math.max(spanMaxY, guide.position + pad);
+        if (guide.snapPoint) {
+          spanMinX = Math.min(spanMinX, guide.snapPoint.x - pad);
+          spanMaxX = Math.max(spanMaxX, guide.snapPoint.x + pad);
+        }
+      } else if (guide.type === 'v') {
+        spanMinX = Math.min(spanMinX, guide.position - pad);
+        spanMaxX = Math.max(spanMaxX, guide.position + pad);
+        if (guide.snapPoint) {
+          spanMinY = Math.min(spanMinY, guide.snapPoint.y - pad);
+          spanMaxY = Math.max(spanMaxY, guide.snapPoint.y + pad);
+        }
+      } else if (guide.type === 'diagonal') {
+        if (guide.snapPoint) {
+          spanMinX = Math.min(spanMinX, guide.snapPoint.x - pad);
+          spanMaxX = Math.max(spanMaxX, guide.snapPoint.x + pad);
+          spanMinY = Math.min(spanMinY, guide.snapPoint.y - pad);
+          spanMaxY = Math.max(spanMaxY, guide.snapPoint.y + pad);
+        }
+        if (guide.p1) {
+          spanMinX = Math.min(spanMinX, guide.p1.x - pad);
+          spanMaxX = Math.max(spanMaxX, guide.p1.x + pad);
+          spanMinY = Math.min(spanMinY, guide.p1.y - pad);
+          spanMaxY = Math.max(spanMaxY, guide.p1.y + pad);
+        }
+        if (guide.p2) {
+          spanMinX = Math.min(spanMinX, guide.p2.x - pad);
+          spanMaxX = Math.max(spanMaxX, guide.p2.x + pad);
+          spanMinY = Math.min(spanMinY, guide.p2.y - pad);
+          spanMaxY = Math.max(spanMaxY, guide.p2.y + pad);
+        }
+      }
+    }
+    const diagonalSpan = Math.max(2000, upm * 2, spanMaxX - spanMinX, spanMaxY - spanMinY);
+    const badgeMinX = spanMinX + 40;
+    const badgeMaxX = Math.max(badgeMinX, spanMaxX - 40);
+    const badgeMinY = spanMinY + 30;
+    const badgeMaxY = Math.max(badgeMinY, spanMaxY - 30);
     const halfUpm = upm / 2;
 
     return (
@@ -31,7 +80,7 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
           const isLsb = guide.targetType === 'lsb';
           const lineColor = guide.color || (isBaseline ? '#ef4444' : isLsb ? selectionColor : '#06b6d4');
           const baseStrokePx = isBaseline || isLsb ? 2.5 : 2;
-          const badgeW = guide.targetName.length * 11 + 28;
+          const badgeW = estimateBadgeWidth(guide.targetName);
           const badgeH = 18;
 
           return (
@@ -61,8 +110,8 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
                   const x2 = origin.x + ux * span;
                   const y2 = origin.y + uy * span;
                   const badgeAnchor = guide.snapPoint || origin;
-                  const anchorX = Math.max(30, Math.min(badgeMaxX, badgeAnchor.x));
-                  const anchorY = Math.max(30, Math.min(badgeMaxY, badgeAnchor.y));
+                  const anchorX = Math.max(badgeMinX, Math.min(badgeMaxX, badgeAnchor.x));
+                  const anchorY = Math.max(badgeMinY, Math.min(badgeMaxY, badgeAnchor.y));
 
                   return (
                     <>
@@ -99,7 +148,7 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
                       <g transform={`translate(${anchorX}, ${anchorY})`}>
                         <g
                           style={{
-                            transform: `translate(${liveInvZoomCalc(10 + badgeW / 2 - 4)}, ${liveInvZoomCalc(-19)})`,
+                            transform: `translate(${liveInvZoomCalc(badgeW / 2 + 10)}, ${liveInvZoomCalc(-19)})`,
                           }}
                         >
                           <g className="fcs-live-scale">
@@ -136,9 +185,9 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
                 <>
                   {/* Outer Glow line */}
                   <line
-                    x1={spanStart}
+                    x1={spanMinX}
                     y1={guide.position}
-                    x2={spanEnd}
+                    x2={spanMaxX}
                     y2={guide.position}
                     stroke={lineColor}
                     strokeOpacity={0.35}
@@ -146,9 +195,9 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
                   />
                   {/* Main Crisp Snap Line */}
                   <line
-                    x1={spanStart}
+                    x1={spanMinX}
                     y1={guide.position}
-                    x2={spanEnd}
+                    x2={spanMaxX}
                     y2={guide.position}
                     stroke={lineColor}
                     style={{
@@ -170,14 +219,12 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
                   {/* HUD Label Badge */}
                   <g
                     transform={`translate(${
-                      guide.snapPoint ? Math.max(30, Math.min(badgeMaxX, guide.snapPoint.x)) : 40
+                      guide.snapPoint ? Math.max(badgeMinX, Math.min(badgeMaxX, guide.snapPoint.x)) : 40
                     }, ${guide.position})`}
                   >
                     <g
                       style={{
-                        transform: `translate(${liveInvZoomCalc(
-                          guide.snapPoint ? badgeW / 2 - guide.targetName.length * 5 - 6 : badgeW / 2 - 6
-                        )}, ${liveInvZoomCalc(-19)})`,
+                        transform: `translate(0px, ${liveInvZoomCalc(-19)})`,
                       }}
                     >
                       <g className="fcs-live-scale">
@@ -213,9 +260,9 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
                   {/* Outer Glow line */}
                   <line
                     x1={guide.position}
-                    y1={spanStart}
+                    y1={spanMinY}
                     x2={guide.position}
-                    y2={spanEnd}
+                    y2={spanMaxY}
                     stroke={lineColor}
                     strokeOpacity={0.35}
                     style={{ strokeWidth: liveInvZoomCalc(baseStrokePx * 3) }}
@@ -223,9 +270,9 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
                   {/* Main Crisp Snap Line */}
                   <line
                     x1={guide.position}
-                    y1={spanStart}
+                    y1={spanMinY}
                     x2={guide.position}
-                    y2={spanEnd}
+                    y2={spanMaxY}
                     stroke={lineColor}
                     style={{
                       strokeWidth: liveInvZoomCalc(baseStrokePx),
@@ -246,12 +293,12 @@ export const SmartSnapGuidesLayer: React.FC<SmartSnapGuidesLayerProps> = React.m
                   {/* HUD Label Badge */}
                   <g
                     transform={`translate(${guide.position}, ${
-                      guide.snapPoint ? Math.max(30, Math.min(badgeMaxY, guide.snapPoint.y)) : 60
+                      guide.snapPoint ? Math.max(badgeMinY, Math.min(badgeMaxY, guide.snapPoint.y)) : 60
                     })`}
                   >
                     <g
                       style={{
-                        transform: `translate(${liveInvZoomCalc(10 + badgeW / 2 - 4)}, ${liveInvZoomCalc(-13)})`,
+                        transform: `translate(${liveInvZoomCalc(badgeW / 2 + 10)}, ${liveInvZoomCalc(-13)})`,
                       }}
                     >
                       <g className="fcs-live-scale">

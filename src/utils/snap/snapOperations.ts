@@ -5,8 +5,6 @@ import {
   buildContourBBoxCache,
   getHorizontalSnapTargets,
   getVerticalSnapTargets,
-  getSameContourNodeHTargets,
-  getSameContourNodeVTargets,
 } from './targets';
 
 /**
@@ -276,10 +274,21 @@ export function snapContourMovement(
     { pos: curCenterY, name: '中央', priority: 1 },
   ];
 
-  // L15: all nodes of the moved contour are snap sources, not just the
-  // first 10. A node past the 10th can be the one closest to a target.
-  if (activeContourNodes && activeContourNodes.length > 0) {
-    for (const node of activeContourNodes) {
+  const sampledContourNodes =
+    activeContourNodes && activeContourNodes.length > 120
+      ? (() => {
+          const stride = Math.ceil(activeContourNodes.length / 64);
+          const sampled: { x: number; y: number }[] = [];
+          for (let i = 0; i < activeContourNodes.length; i += stride) {
+            sampled.push(activeContourNodes[i]);
+          }
+          return sampled;
+        })()
+      : activeContourNodes;
+
+  // L15: all nodes of the moved contour are snap sources (evenly sampled on very dense paths).
+  if (sampledContourNodes && sampledContourNodes.length > 0) {
+    for (const node of sampledContourNodes) {
       ySources.push({ pos: node.y + rawDy, name: 'アンカー', priority: 2 });
     }
   }
@@ -308,7 +317,7 @@ export function snapContourMovement(
   }
 
   // Check magnetic grid snap candidate
-  const gridCenterOrigin = (metrics.upm ?? metrics.descender ?? 1000) / 2;
+  const gridCenterOrigin = (metrics.upm ?? 1000) / 2;
   let bestGridSnapY: { delta: number; nearestGridY: number; source: typeof ySources[0]; diff: number } | null = null;
   if (allowGridSnap && (gridSettings?.gridSize ?? 0) > 1) {
     const step = gridSettings!.gridSize;
@@ -346,8 +355,8 @@ export function snapContourMovement(
     { pos: curMaxX, name: '右端', priority: 2 },
   ];
 
-  if (activeContourNodes && activeContourNodes.length > 0) {
-    for (const node of activeContourNodes) {
+  if (sampledContourNodes && sampledContourNodes.length > 0) {
+    for (const node of sampledContourNodes) {
       xSources.push({ pos: node.x + rawDx, name: 'アンカー', priority: 2 });
     }
   }
@@ -416,8 +425,8 @@ export function snapContourMovement(
       { x: curMaxX, y: curMaxY },
       { x: curCenterX, y: curCenterY },
     ];
-    if (activeContourNodes) {
-      for (const node of activeContourNodes) {
+    if (sampledContourNodes) {
+      for (const node of sampledContourNodes) {
         movedPoints.push({ x: node.x + rawDx, y: node.y + rawDy });
       }
     }
@@ -537,37 +546,28 @@ export function snapSinglePoint(
     return { point: { x: Math.round(rawPos.x), y: Math.round(rawPos.y) }, activeGuides: [] };
   }
 
-  let hTargets: SnapTarget[];
-  let vTargets: SnapTarget[];
+  let baseHTargets: SnapTarget[] = [];
+  let baseVTargets: SnapTarget[] = [];
+  let hNodeInsertIndex = 0;
+  let vNodeInsertIndex = 0;
+  let scanSameContourInline = false;
+
   if (snapTargetCache && allowGuideSnap) {
     // Session cache for the metric / guide / other-contour targets;
-    // only the same-contour node targets (which move with the drag)
-    // are rebuilt per call and spliced in at their section position.
+    // same-contour node targets are scanned directly in-place at their
+    // exact section index with zero per-frame array/string/Set allocations.
     const base = snapTargetCache.getBaseTargets(otherContours, metrics, customGuides, gridSettings);
-    const hNodes = getSameContourNodeHTargets(currentContourNodes, excludeNodeId);
-    const vNodes = getSameContourNodeVTargets(currentContourNodes, excludeNodeId);
-    hTargets =
-      hNodes.length > 0
-        ? [
-            ...base.hTargets.slice(0, base.hNodeInsertIndex),
-            ...hNodes,
-            ...base.hTargets.slice(base.hNodeInsertIndex),
-          ]
-        : base.hTargets;
-    vTargets =
-      vNodes.length > 0
-        ? [
-            ...base.vTargets.slice(0, base.vNodeInsertIndex),
-            ...vNodes,
-            ...base.vTargets.slice(base.vNodeInsertIndex),
-          ]
-        : base.vTargets;
+    baseHTargets = base.hTargets;
+    baseVTargets = base.vTargets;
+    hNodeInsertIndex = base.hNodeInsertIndex;
+    vNodeInsertIndex = base.vNodeInsertIndex;
+    scanSameContourInline = true;
   } else {
     const bboxCache = buildContourBBoxCache(otherContours);
-    hTargets = allowGuideSnap
+    baseHTargets = allowGuideSnap
       ? getHorizontalSnapTargets(metrics, otherContours, customGuides, gridSettings, currentContourNodes, excludeNodeId, bboxCache)
       : [];
-    vTargets = allowGuideSnap
+    baseVTargets = allowGuideSnap
       ? getVerticalSnapTargets(metrics, otherContours, customGuides, gridSettings, currentContourNodes, excludeNodeId, bboxCache)
       : [];
   }
@@ -579,7 +579,7 @@ export function snapSinglePoint(
   let bestGuideDiffY: number | null = null;
   let bestScoreY = Number.POSITIVE_INFINITY;
 
-  for (const target of hTargets) {
+  const evalTargetY = (target: SnapTarget) => {
     const diff = Math.abs(rawPos.y - target.position);
     if (diff <= threshold) {
       const score = targetScore(diff, target.priority);
@@ -589,10 +589,60 @@ export function snapSinglePoint(
         bestScoreY = score;
       }
     }
+  };
+
+  if (scanSameContourInline) {
+    const hSplit = Math.min(hNodeInsertIndex, baseHTargets.length);
+    for (let i = 0; i < hSplit; i++) {
+      evalTargetY(baseHTargets[i]);
+    }
+    if (currentContourNodes && currentContourNodes.length > 0) {
+      const bandThreshold = threshold + 1;
+      let seenY: Set<number> | null = null;
+      let bestSameNodeY: { pos: number; rounded: number } | null = null;
+      for (let i = 0; i < currentContourNodes.length; i++) {
+        const node = currentContourNodes[i];
+        if (node.id && node.id === excludeNodeId) continue;
+        const diff = Math.abs(rawPos.y - node.y);
+        if (diff > bandThreshold) continue;
+        const rounded = Math.round(node.y);
+        if (seenY === null) {
+          seenY = new Set<number>();
+        } else if (seenY.has(rounded)) {
+          continue;
+        }
+        seenY.add(rounded);
+        if (diff <= threshold) {
+          const score = targetScore(diff, 8);
+          if (score < bestScoreY) {
+            bestScoreY = score;
+            bestGuideDiffY = diff;
+            bestSameNodeY = { pos: node.y, rounded };
+            bestTargetY = null;
+          }
+        }
+      }
+      if (bestSameNodeY !== null) {
+        bestTargetY = {
+          position: bestSameNodeY.pos,
+          name: `同パス頂点 (Y: ${bestSameNodeY.rounded})`,
+          type: 'node',
+          color: '#06b6d4',
+          priority: 8,
+        };
+      }
+    }
+    for (let i = hSplit; i < baseHTargets.length; i++) {
+      evalTargetY(baseHTargets[i]);
+    }
+  } else {
+    for (let i = 0; i < baseHTargets.length; i++) {
+      evalTargetY(baseHTargets[i]);
+    }
   }
 
   // Evaluate grid snap for Y
-  const gridCenterOrigin = (metrics.upm ?? metrics.descender ?? 1000) / 2;
+  const gridCenterOrigin = (metrics.upm ?? 1000) / 2;
   let gridSnapY: number | null = null;
   let gridDiffY: number | null = null;
   if (allowGridSnap && (gridSettings?.gridSize ?? 0) > 1) {
@@ -626,7 +676,7 @@ export function snapSinglePoint(
   let bestGuideDiffX: number | null = null;
   let bestScoreX = Number.POSITIVE_INFINITY;
 
-  for (const target of vTargets) {
+  const evalTargetX = (target: SnapTarget) => {
     const diff = Math.abs(rawPos.x - target.position);
     if (diff <= threshold) {
       const score = targetScore(diff, target.priority);
@@ -635,6 +685,56 @@ export function snapSinglePoint(
         bestGuideDiffX = diff;
         bestScoreX = score;
       }
+    }
+  };
+
+  if (scanSameContourInline) {
+    const vSplit = Math.min(vNodeInsertIndex, baseVTargets.length);
+    for (let i = 0; i < vSplit; i++) {
+      evalTargetX(baseVTargets[i]);
+    }
+    if (currentContourNodes && currentContourNodes.length > 0) {
+      const bandThreshold = threshold + 1;
+      let seenX: Set<number> | null = null;
+      let bestSameNodeX: { pos: number; rounded: number } | null = null;
+      for (let i = 0; i < currentContourNodes.length; i++) {
+        const node = currentContourNodes[i];
+        if (node.id && node.id === excludeNodeId) continue;
+        const diff = Math.abs(rawPos.x - node.x);
+        if (diff > bandThreshold) continue;
+        const rounded = Math.round(node.x);
+        if (seenX === null) {
+          seenX = new Set<number>();
+        } else if (seenX.has(rounded)) {
+          continue;
+        }
+        seenX.add(rounded);
+        if (diff <= threshold) {
+          const score = targetScore(diff, 8);
+          if (score < bestScoreX) {
+            bestScoreX = score;
+            bestGuideDiffX = diff;
+            bestSameNodeX = { pos: node.x, rounded };
+            bestTargetX = null;
+          }
+        }
+      }
+      if (bestSameNodeX !== null) {
+        bestTargetX = {
+          position: bestSameNodeX.pos,
+          name: `同パス頂点 (X: ${bestSameNodeX.rounded})`,
+          type: 'node',
+          color: '#06b6d4',
+          priority: 8,
+        };
+      }
+    }
+    for (let i = vSplit; i < baseVTargets.length; i++) {
+      evalTargetX(baseVTargets[i]);
+    }
+  } else {
+    for (let i = 0; i < baseVTargets.length; i++) {
+      evalTargetX(baseVTargets[i]);
     }
   }
 

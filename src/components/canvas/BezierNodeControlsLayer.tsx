@@ -7,6 +7,7 @@ import { getLiveViewport, INITIAL_LIVE_ZOOM, subscribeLiveZoom } from './viewpor
 import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 import { getAnchorColorPalette, type AnchorPalette } from '../../utils/userPreferences';
 import { isGpuCssTransformActive } from './hooks/gpuSvgTransform';
+import { HIGH_DENSITY_NODE_THRESHOLD, countVisibleBezierNodes } from './BezierNodeCanvasOverlay';
 
 const NOOP_UNSUB = () => () => {};
 const NULL_POS = (): Point | null => null;
@@ -520,7 +521,7 @@ const ContourNodesGroup: React.FC<ContourNodesGroupProps> = React.memo(
               isNodeInteractive={isNodeInteractive}
               isHandleInteractive={isHandleInteractive}
               nodeStyle={nodeStyle}
-              showHandles
+              showHandles={isHandleInteractive}
               isGlyphLocked={isGlyphLocked}
               dragRef={dragRef}
               toggleRef={toggleRef}
@@ -550,6 +551,7 @@ export interface BezierNodeControlsLayerProps {
   startNodeOrHandleDrag: StartNodeOrHandleDrag;
   handleToggleNodeType: HandleToggleNodeType;
   isGlyphLocked?: boolean;
+  forceCanvasMode?: boolean;
 }
 
 const BezierNodeControlsInner: React.FC<
@@ -569,6 +571,7 @@ const BezierNodeControlsInner: React.FC<
   startNodeOrHandleDrag,
   handleToggleNodeType,
   isGlyphLocked = false,
+  forceCanvasMode,
   isEraserNodeActive,
 }) => {
   const hoverCanvasPos = useSyncExternalStore(
@@ -664,10 +667,25 @@ const BezierNodeControlsInner: React.FC<
     [currentNodeScale]
   );
 
+  const isHighDensityMode = useMemo(() => {
+    if (forceCanvasMode !== undefined) return forceCanvasMode;
+    return (
+      countVisibleBezierNodes(contours, {
+        showNodes: true,
+        toolMode,
+        eraserMode,
+        nodeStyle,
+        selectedContourId,
+        selectedContourIds,
+      }) > HIGH_DENSITY_NODE_THRESHOLD
+    );
+  }, [forceCanvasMode, contours, toolMode, eraserMode, nodeStyle, selectedContourId, selectedContourIds]);
+
   return (
     <g
       ref={controlsGroupRef}
       className="bezier-controls select-none"
+      data-render-mode={isHighDensityMode ? 'canvas' : 'svg'}
       style={groupStyle}
     >
         {/* When in Anchor Point Eraser Mode, render high-contrast path trajectory guide lines connecting all nodes */}
@@ -691,7 +709,7 @@ const BezierNodeControlsInner: React.FC<
           </g>
         )}
 
-        {contours.map((contour) => {
+        {!isHighDensityMode && contours.map((contour) => {
           const isContourActive = selectedContourIdSet
             ? selectedContourIdSet.has(contour.id)
             : contour.id === selectedContourId;

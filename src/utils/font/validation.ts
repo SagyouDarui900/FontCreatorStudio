@@ -96,6 +96,18 @@ export function parseKerningPairKey(pairKey: string): { left: number | null; rig
     if (parts.length !== 2) return { left: null, right: null };
     return { left: parseToken(parts[0]), right: parseToken(parts[1]) };
   }
+  const underscoreMatch = /^(\d+)_(\d+)$/.exec(pairKey);
+  if (underscoreMatch) {
+    const left = parseInt(underscoreMatch[1], 10);
+    const right = parseInt(underscoreMatch[2], 10);
+    if (
+      Number.isInteger(left) && left > 0 && left <= 0x10ffff &&
+      Number.isInteger(right) && right > 0 && right <= 0x10ffff
+    ) {
+      return { left, right };
+    }
+    return { left: null, right: null };
+  }
   const chars = [...pairKey];
   if (chars.length === 2) {
     return { left: parseToken(chars[0]), right: parseToken(chars[1]) };
@@ -292,10 +304,10 @@ export function validateFontProject(project: FontProject): FontValidationResult 
       const p = g.pixelData;
       const sizeValid =
         typeof p.width === 'number' &&
-        Number.isFinite(p.width) &&
+        Number.isInteger(p.width) &&
         p.width > 0 &&
         typeof p.height === 'number' &&
-        Number.isFinite(p.height) &&
+        Number.isInteger(p.height) &&
         p.height > 0;
       if (!sizeValid || !Array.isArray(p.data)) {
         errors.push(`文字「${label}」のピクセルデータが無効です。`);
@@ -1055,7 +1067,7 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
     const lsbValid = typeof g.lsb === 'number' && Number.isFinite(g.lsb);
     if (!advValid) removed.replacedAdvanceWidth++;
     if (!lsbValid) removed.replacedLsb++;
-    const advWidth = advValid ? g.advanceWidth : upm;
+    const advWidth = advValid ? g.advanceWidth : sanitizedUpm;
     // The lsb fallback scales with the project UPM (0.05 em), as in
     // the compiler's .notdef margin, instead of the fixed 50 of a
     // 1000-UPM project.
@@ -1070,10 +1082,10 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
       const p = g.pixelData;
       if (
         typeof p.width === 'number' &&
-        Number.isFinite(p.width) &&
+        Number.isInteger(p.width) &&
         p.width > 0 &&
         typeof p.height === 'number' &&
-        Number.isFinite(p.height) &&
+        Number.isInteger(p.height) &&
         p.height > 0 &&
         Array.isArray(p.data) &&
         p.data.length === p.width * p.height
@@ -1097,6 +1109,16 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
     const validStatus = sanitizeGlyphStatus(g.status);
     const validColorLabel = sanitizeGlyphColorLabel(g.colorLabel);
     const validNotes = typeof g.notes === 'string' && g.notes.length > 0 ? g.notes.slice(0, 2000) : undefined;
+    const validTags = Array.isArray(g.tags)
+      ? Array.from(
+          new Set(
+            g.tags
+              .filter((t: unknown): t is string => typeof t === 'string')
+              .map((t) => t.trim().slice(0, 24))
+              .filter((t) => t.length > 0)
+          )
+        ).slice(0, 20)
+      : undefined;
 
     validatedGlyphs[unicodeNum] = {
       ...copySafeOwnProperties(g),
@@ -1115,6 +1137,7 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
       ...(validStatus ? { status: validStatus } : {}),
       ...(validColorLabel ? { colorLabel: validColorLabel } : {}),
       ...(validNotes !== undefined ? { notes: validNotes } : {}),
+      ...(validTags && validTags.length > 0 ? { tags: validTags } : {}),
     };
     if (!validComponentRefs && 'componentRefs' in validatedGlyphs[unicodeNum]) {
       delete validatedGlyphs[unicodeNum].componentRefs;
@@ -1139,6 +1162,9 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
     }
     if (validNotes === undefined && 'notes' in validatedGlyphs[unicodeNum]) {
       delete validatedGlyphs[unicodeNum].notes;
+    }
+    if ((!validTags || validTags.length === 0) && 'tags' in validatedGlyphs[unicodeNum]) {
+      delete validatedGlyphs[unicodeNum].tags;
     }
   }
 
@@ -1169,8 +1195,8 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
       if (g.pixelData && typeof g.pixelData === 'object' && !Array.isArray(g.pixelData)) {
         const p = g.pixelData;
         if (
-          typeof p.width === 'number' && Number.isFinite(p.width) && p.width > 0 &&
-          typeof p.height === 'number' && Number.isFinite(p.height) && p.height > 0 &&
+          typeof p.width === 'number' && Number.isInteger(p.width) && p.width > 0 &&
+          typeof p.height === 'number' && Number.isInteger(p.height) && p.height > 0 &&
           Array.isArray(p.data) && p.data.length === p.width * p.height
         ) {
           validPixelData = {
@@ -1191,6 +1217,18 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
       const validIvsVertAdv = sanitizeOptionalPositiveInt(g.vertAdvanceHeight);
       const validIvsVertTsb = sanitizeOptionalInt(g.vertTopSideBearing);
       const validIvsVertOrigY = sanitizeOptionalInt(g.vertOriginY);
+      const validIvsStatus = sanitizeGlyphStatus(g.status);
+      const validIvsColorLabel = sanitizeGlyphColorLabel(g.colorLabel);
+      const validIvsTags = Array.isArray(g.tags)
+        ? Array.from(
+            new Set(
+              g.tags
+                .filter((t: unknown): t is string => typeof t === 'string')
+                .map((t) => t.trim().slice(0, 24))
+                .filter((t) => t.length > 0)
+            )
+          ).slice(0, 20)
+        : undefined;
 
       sanitizedIvsVariants[normalizedKey] = {
         id: normalizedKey,
@@ -1203,7 +1241,7 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
           unicode: v.baseUnicode,
           char: typeof g.char === 'string' ? g.char : String.fromCodePoint(v.baseUnicode),
           name: typeof g.name === 'string' ? g.name : `uni${baseHex}.u${selHex}`,
-          advanceWidth: advValid ? g.advanceWidth : upm,
+          advanceWidth: advValid ? g.advanceWidth : sanitizedUpm,
           lsb: lsbValid ? g.lsb : Math.round(sanitizedUpm * 0.05),
           contours: validContours,
           // M7: an IVS glyph keeps the same fields as a base glyph.
@@ -1219,6 +1257,9 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
           ...(validIvsVertAdv !== undefined ? { vertAdvanceHeight: validIvsVertAdv } : {}),
           ...(validIvsVertTsb !== undefined ? { vertTopSideBearing: validIvsVertTsb } : {}),
           ...(validIvsVertOrigY !== undefined ? { vertOriginY: validIvsVertOrigY } : {}),
+          ...(validIvsStatus ? { status: validIvsStatus } : {}),
+          ...(validIvsColorLabel ? { colorLabel: validIvsColorLabel } : {}),
+          ...(validIvsTags && validIvsTags.length > 0 ? { tags: validIvsTags } : {}),
           modified: g.modified !== undefined ? Boolean(g.modified) : validContours.length > 0,
           ...(typeof g.locked === 'boolean' ? { locked: g.locked } : {}),
         },
@@ -1252,7 +1293,7 @@ export function validateStoredFontProjectWithReport(data: unknown): StoredValida
           unicode: typeof g.unicode === 'number' && Number.isFinite(g.unicode) ? g.unicode : 0,
           char: typeof g.char === 'string' ? g.char : '',
           name: typeof g.name === 'string' && g.name ? g.name : internalId,
-          advanceWidth: advValid ? g.advanceWidth : upm,
+          advanceWidth: advValid ? g.advanceWidth : sanitizedUpm,
           lsb: lsbValid ? g.lsb : Math.round(sanitizedUpm * 0.05),
           contours: validContours,
         },

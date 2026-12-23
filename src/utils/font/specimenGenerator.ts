@@ -96,9 +96,13 @@ export function buildTypeSpecimenHtml(
     .filter((g) => g && typeof g.unicode === 'number' && Number.isFinite(g.unicode))
     .sort((a, b) => a.unicode - b.unicode);
 
-  const drawnGlyphs = sortedGlyphs.filter(
-    (g) => resolveGlyphContoursForTools(g, meta, project.pixelFontSettings).length > 0
-  );
+  const drawnEntries = sortedGlyphs
+    .map((glyph) => ({
+      glyph,
+      contours: resolveGlyphContoursForTools(glyph, meta, project.pixelFontSettings),
+    }))
+    .filter((entry) => entry.contours.length > 0);
+  const drawnGlyphs = drawnEntries.map((entry) => entry.glyph);
 
   const defaultSampleChars = drawnGlyphs
     .map((g) => g.char)
@@ -149,10 +153,9 @@ export function buildTypeSpecimenHtml(
     )
     .join('\n');
 
-  const glyphCellsHtml = drawnGlyphs
+  const glyphCellsHtml = drawnEntries
     .slice(0, 400)
-    .map((g) => {
-      const contours = resolveGlyphContoursForTools(g, meta, project.pixelFontSettings);
+    .map(({ glyph: g, contours }) => {
       const advWidth = typeof g.advanceWidth === 'number' && Number.isFinite(g.advanceWidth) && g.advanceWidth > 0 ? g.advanceWidth : upm;
       const bbox = contours.length > 0 ? getContoursBoundingBox(contours) : null;
       const padX = Math.round(upm * 0.1);

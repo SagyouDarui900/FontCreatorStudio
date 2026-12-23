@@ -55,6 +55,11 @@ export function useShapeCreation({
     shiftKey: false,
     altKey: false,
   });
+  const dragKeyModifiersRef = useRef<{ shiftKey: boolean; altKey: boolean }>({
+    shiftKey: false,
+    altKey: false,
+  });
+  dragKeyModifiersRef.current = dragKeyModifiers;
 
   useEffect(() => {
     return () => {
@@ -68,15 +73,17 @@ export function useShapeCreation({
   useEffect(() => {
     if (!isShapeTool || !shapeStartPoint) return;
     const syncModifiers = (e: KeyboardEvent) => {
+      const next = { shiftKey: e.shiftKey, altKey: e.altKey };
+      dragKeyModifiersRef.current = next;
       setDragKeyModifiers((prev) =>
-        prev.shiftKey === e.shiftKey && prev.altKey === e.altKey
-          ? prev
-          : { shiftKey: e.shiftKey, altKey: e.altKey }
+        prev.shiftKey === next.shiftKey && prev.altKey === next.altKey ? prev : next
       );
     };
     const clearModifiers = () => {
+      const next = { shiftKey: false, altKey: false };
+      dragKeyModifiersRef.current = next;
       setDragKeyModifiers((prev) =>
-        !prev.shiftKey && !prev.altKey ? prev : { shiftKey: false, altKey: false }
+        !prev.shiftKey && !prev.altKey ? prev : next
       );
     };
     window.addEventListener('keydown', syncModifiers);
@@ -130,7 +137,9 @@ export function useShapeCreation({
     latestShapePointRef.current = startPos;
     setShapeStartPoint(startPos);
     setShapeCurrentPoint(startPos);
-    setDragKeyModifiers({ shiftKey: e.shiftKey, altKey: e.altKey });
+    const nextMods = { shiftKey: e.shiftKey, altKey: e.altKey };
+    dragKeyModifiersRef.current = nextMods;
+    setDragKeyModifiers(nextMods);
     return true;
   }, [contours, contoursRef, customGuidelines, gridSettings, isShapeTool, setActiveSnapGuides, snapMetrics, zoom]);
 
@@ -138,17 +147,17 @@ export function useShapeCreation({
     (pos: Point, e: React.PointerEvent) => {
       if (!isShapeTool || !shapeStartPoint) return false;
 
+      const nextMods = { shiftKey: e.shiftKey, altKey: e.altKey };
+      dragKeyModifiersRef.current = nextMods;
       setDragKeyModifiers((prev) =>
-        prev.shiftKey === e.shiftKey && prev.altKey === e.altKey
-          ? prev
-          : { shiftKey: e.shiftKey, altKey: e.altKey }
+        prev.shiftKey === nextMods.shiftKey && prev.altKey === nextMods.altKey ? prev : nextMods
       );
       let snapPos = pos;
       // M13: Alt disables snapping here too. Alt keeps its other role
       // (draw from center, via isAltFromCenter/dragKeyModifiers), so
       // both behaviors coexist: Alt + drag draws from the center
       // without snapping.
-      if (!e.altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
+      if (!e.altKey && (gridSettings.snapToGuides === true || gridSettings.snapToGrid === true)) {
         const currentContours = contoursRef.current || contours;
         const snapResult = snapSinglePoint(
           pos,
@@ -203,9 +212,10 @@ export function useShapeCreation({
           : { x: shapeStartPoint.x + 90, y: shapeStartPoint.y + 90 }
         : endPoint;
 
+      const committedMods = dragKeyModifiersRef.current;
       const newContours = getShapeContoursFromPoints(toolMode, p1, p2, {
-        shiftKey: e.shiftKey,
-        altKey: e.altKey,
+        shiftKey: committedMods.shiftKey,
+        altKey: committedMods.altKey,
         ignoreCenterMode: isClickCreate,
       });
       const currentContours = contoursRef.current || [];
@@ -218,6 +228,7 @@ export function useShapeCreation({
       latestShapePointRef.current = null;
       setShapeStartPoint(null);
       setShapeCurrentPoint(null);
+      dragKeyModifiersRef.current = { shiftKey: false, altKey: false };
       setDragKeyModifiers({ shiftKey: false, altKey: false });
       setActiveSnapGuides([]);
       return true;
@@ -248,6 +259,7 @@ export function useShapeCreation({
     latestShapePointRef.current = null;
     setShapeStartPoint(null);
     setShapeCurrentPoint(null);
+    dragKeyModifiersRef.current = { shiftKey: false, altKey: false };
     setDragKeyModifiers({ shiftKey: false, altKey: false });
     setActiveSnapGuides([]);
     if (shapeRafRef.current != null) {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { FontProject } from '../types';
 import { ThemeMode, getThemeClasses } from '../utils/theme';
 import { validateStoredFontProjectWithReport } from '../utils/font/validation';
@@ -14,6 +14,7 @@ import {
  getBackupStatusInfo,
  listSnapshots,
  listAutosaveHistoryFromIndexedDB,
+ loadAutosaveEntryFromIndexedDB,
  createLocalSnapshot,
  loadProjectFromSnapshotWithReport,
  deleteSnapshot,
@@ -79,8 +80,24 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  const themeClasses = getThemeClasses(theme);
 
  const [activeTab, setActiveTab] = useState<'snapshots' | 'autosave' | 'diff' | 'breakdown' | 'guide'>('snapshots');
- const [breakdown, setBreakdown] = useState<StorageUsageBreakdown>(getStorageUsageBreakdown());
- const [snapshots, setSnapshots] = useState<ProjectBackupSnapshot[]>(listSnapshots());
+ const [breakdown, setBreakdown] = useState<StorageUsageBreakdown>(() =>
+ isOpen
+ ? getStorageUsageBreakdown()
+ : {
+ totalUsedBytes: 0,
+ estimatedLimitBytes: 5 * 1024 * 1024,
+ usedPercentage: 0,
+ projectBytes: 0,
+ snapshotsBytes: 0,
+ customPartsBytes: 0,
+ presetsBytes: 0,
+ settingsBytes: 0,
+ otherBytes: 0,
+ items: [],
+ status: 'safe',
+ }
+ );
+ const [snapshots, setSnapshots] = useState<ProjectBackupSnapshot[]>(() => (isOpen ? listSnapshots() : []));
  const [autosaveEntries, setAutosaveEntries] = useState<IndexedDBAutoSaveEntry[]>([]);
  const [lastBackupTime, setLastBackupTime] = useState<number | null>(null);
 
@@ -97,21 +114,35 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  const [confirmCleanCache, setConfirmCleanCache] = useState(false);
  const [isFullscreen, setIsFullscreen] = useState(false);
  const [browserQuota, setBrowserQuota] = useState<{ usageBytes: number; quotaBytes: number } | null>(null);
+ const isMountedRef = useRef(true);
+ const refreshGenRef = useRef(0);
+
+ useEffect(() => {
+ isMountedRef.current = true;
+ return () => {
+ isMountedRef.current = false;
+ refreshGenRef.current += 1;
+ };
+ }, []);
 
  // Refresh storage data
  const refreshStorageData = useCallback(() => {
+ const gen = ++refreshGenRef.current;
  setBreakdown(getStorageUsageBreakdown());
  setSnapshots(listSnapshots());
  const status = getBackupStatusInfo();
  setLastBackupTime(status.lastBackupTimestamp);
 
  listAutosaveHistoryFromIndexedDB().then((history) => {
+ if (!isMountedRef.current || refreshGenRef.current !== gen) return;
  setAutosaveEntries(history);
  }).catch(() => {
+ if (!isMountedRef.current || refreshGenRef.current !== gen) return;
  setAutosaveEntries([]);
  });
 
  void estimateBrowserStorageQuota().then((est) => {
+ if (!isMountedRef.current || refreshGenRef.current !== gen) return;
  setBrowserQuota(est);
  });
  }, []);
@@ -124,14 +155,23 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
 
  const isTopModal = useIsTopModal();
 
- // Keyboard shortcut listener: Escape, Tabs (1/2/3/4), Refresh (R)
+ // Keyboard shortcut listener: Escape, Tabs (1/2/3/4/5), Refresh (R)
  useEffect(() => {
  if (!isOpen || !isTopModal) return;
 
  const handleKeyDown = (e: KeyboardEvent) => {
  if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
- const activeTag = document.activeElement?.tagName.toLowerCase();
- const isInput = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
+ const activeEl = document.activeElement;
+ const activeTag = activeEl?.tagName.toLowerCase();
+ const ce = activeEl?.getAttribute('contenteditable');
+ const isInput =
+ activeTag === 'input' ||
+ activeTag === 'textarea' ||
+ activeTag === 'select' ||
+ Boolean((activeEl as HTMLElement | null)?.isContentEditable) ||
+ ce === '' ||
+ ce === 'true' ||
+ ce === 'plaintext-only';
 
  if (e.key === 'Escape') {
  e.preventDefault();
@@ -279,10 +319,12 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  };
 
  // Handle restoring project from IndexedDB autosave history entry
- const handleRestoreAutosaveEntry = (entry: IndexedDBAutoSaveEntry) => {
+ const handleRestoreAutosaveEntry = async (entry: IndexedDBAutoSaveEntry) => {
  setConfirmRestoreAutosave(null);
- if (entry.project) {
- const { project: validated, removed, warnings, removedGlyphLabels } = normalizeValidatedProject(validateStoredFontProjectWithReport(entry.project));
+ const rawProject = entry.project ?? (await loadAutosaveEntryFromIndexedDB(entry.id));
+ if (!isMountedRef.current) return;
+ if (rawProject) {
+ const { project: validated, removed, warnings, removedGlyphLabels } = normalizeValidatedProject(validateStoredFontProjectWithReport(rawProject));
  if (validated) {
  let autoBackedUp = false;
  let backupQuotaWarn = false;
@@ -299,9 +341,9 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  }
  }
  let rawPreserveWarn = false;
- if (removed && !preservePreRestoreSnapshot(entry.project)) {
+ if (removed && !preservePreRestoreSnapshot(rawProject)) {
  rawPreserveWarn = true;
- void saveAutosaveBackupToIndexedDB(entry.project, '自動保存復元前の生データ');
+ void saveAutosaveBackupToIndexedDB(rawProject, '自動保存復元前の生データ');
  }
  setProject(validated);
  onProjectReplaced?.();

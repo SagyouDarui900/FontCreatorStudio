@@ -8,3 +8,4 @@ export * from "./boolean";
 export * from "./stroke";
 export * from "./masterCompatibility";
 export * from "./fillRegion";
+export * from "./styleFilters";

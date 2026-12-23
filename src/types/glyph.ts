@@ -67,6 +67,7 @@ export interface GlyphData {
   draftLayers?: DraftLayer[];
   modified?: boolean;
   notes?: string;
+  tags?: string[];
   status?: GlyphStatus;
   colorLabel?: GlyphColorLabel;
   locked?: boolean;

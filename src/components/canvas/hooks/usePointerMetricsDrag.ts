@@ -13,6 +13,9 @@ export interface UsePointerMetricsDragOptions {
   draggingMetric: 'lsb' | 'rsb' | null;
   setDraggingMetric: (m: 'lsb' | 'rsb' | null) => void;
   lockGuidelines: boolean;
+  showMetrics?: boolean;
+  isGlyphLocked?: boolean;
+  descenderY?: number;
   toolMode: ToolMode;
   isDrawingTool: boolean;
   upm?: number;
@@ -31,6 +34,9 @@ export function usePointerMetricsDrag({
   draggingMetric,
   setDraggingMetric,
   lockGuidelines,
+  showMetrics = true,
+  isGlyphLocked = false,
+  descenderY,
   toolMode,
   isDrawingTool,
   upm = 1000,
@@ -48,40 +54,59 @@ export function usePointerMetricsDrag({
   // metric drag (M18).
   const handleMetricsPointerDown = useCallback(
     (pos: Point, e: React.PointerEvent<SVGSVGElement>): boolean => {
+      if (!showMetrics) return false;
       const isTouch = e.pointerType === 'touch';
       const metricHitDist = isTouch ? Math.max(30 / zoom, 26) : 18 / zoom;
       // Ruler mode is excluded here (M18): the dispatcher calls this
       // before the ruler handler, so a click near an LSB/Adv line in
       // ruler mode used to drag the metric instead of starting a
       // measurement. Metrics are still draggable in select mode.
-      const isMetricDragAllowed = !lockGuidelines && !isDrawingTool && toolMode === 'select';
+      const isMetricDragAllowed =
+        !lockGuidelines && !isGlyphLocked && !isDrawingTool && toolMode === 'select';
       const metricTopY = -metricHitDist;
-      const metricBottomY = upm + Math.round(upm * 0.25);
+      const metricBottomY = Math.max(
+        upm + Math.round(upm * 0.25),
+        descenderY !== undefined ? descenderY + metricHitDist : 0
+      );
       const isWithinLineYRange = pos.y >= metricTopY && pos.y <= metricBottomY;
+      const lsbDist = Math.abs(pos.x - lsb);
+      const advDist = Math.abs(pos.x - advanceWidth);
+      const hitLsb = lsbDist <= metricHitDist;
+      const hitAdv = advDist <= metricHitDist;
 
-      if (isMetricDragAllowed && isWithinLineYRange) {
-        if (Math.abs(pos.x - lsb) <= metricHitDist) {
-          hasCommittedMetricHistoryRef.current = false;
-          setDraggingMetric('lsb');
-          return true;
-        }
-        if (Math.abs(pos.x - advanceWidth) <= metricHitDist) {
-          hasCommittedMetricHistoryRef.current = false;
-          setDraggingMetric('rsb');
-          return true;
-        }
+      if (isMetricDragAllowed && isWithinLineYRange && (hitLsb || hitAdv)) {
+        hasCommittedMetricHistoryRef.current = false;
+        const target: 'lsb' | 'rsb' = hitLsb && (!hitAdv || lsbDist <= advDist) ? 'lsb' : 'rsb';
+        setDraggingMetric(target);
+        return true;
       } else if (
-        lockGuidelines &&
         toolMode === 'select' &&
         isWithinLineYRange &&
-        (Math.abs(pos.x - lsb) <= metricHitDist || Math.abs(pos.x - advanceWidth) <= metricHitDist)
+        (hitLsb || hitAdv)
       ) {
-        showCanvasToast('ガイド・文字幅線はロックされています', 'ヘッダーの鍵アイコンでロック解除できます');
+        if (isGlyphLocked) {
+          showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
+        } else if (lockGuidelines) {
+          showCanvasToast('ガイド・文字幅線はロックされています', 'ヘッダーの鍵アイコンでロック解除できます');
+        }
       }
 
       return false;
     },
-    [zoom, lsb, advanceWidth, lockGuidelines, isDrawingTool, toolMode, upm, setDraggingMetric, showCanvasToast]
+    [
+      zoom,
+      lsb,
+      advanceWidth,
+      lockGuidelines,
+      showMetrics,
+      isGlyphLocked,
+      descenderY,
+      isDrawingTool,
+      toolMode,
+      upm,
+      setDraggingMetric,
+      showCanvasToast,
+    ]
   );
 
   // Update LSB or RSB position while dragging
@@ -95,7 +120,7 @@ export function usePointerMetricsDrag({
           onCommitHistory?.();
           hasCommittedMetricHistoryRef.current = true;
         }
-        onChangeLsb(Math.max(minLsb, Math.min(roundedX, advanceWidth - 50)), { skipHistory: true });
+        onChangeLsb(Math.max(minLsb, Math.min(roundedX, advanceWidth)), { skipHistory: true });
         return true;
       }
       if (draggingMetric === 'rsb') {
@@ -103,7 +128,7 @@ export function usePointerMetricsDrag({
           onCommitHistory?.();
           hasCommittedMetricHistoryRef.current = true;
         }
-        onChangeAdvanceWidth(Math.max(50, Math.max(lsb + 50, Math.min(maxAdv, roundedX))), { skipHistory: true });
+        onChangeAdvanceWidth(Math.max(0, Math.max(lsb, Math.min(maxAdv, roundedX))), { skipHistory: true });
         return true;
       }
       return false;
@@ -113,10 +138,13 @@ export function usePointerMetricsDrag({
 
   // Terminate metric drag on pointer up
   const handleMetricsPointerUp = useCallback(() => {
+    if (draggingMetric === null && !hasCommittedMetricHistoryRef.current) {
+      return;
+    }
     hasCommittedMetricHistoryRef.current = false;
     setDraggingMetric(null);
     onCommitMetricsDrag?.();
-  }, [setDraggingMetric, onCommitMetricsDrag]);
+  }, [draggingMetric, setDraggingMetric, onCommitMetricsDrag]);
 
   const handleMetricsPointerCancel = useCallback(() => {
     const hadCommitted = hasCommittedMetricHistoryRef.current;

@@ -18,6 +18,7 @@ import {
   WheelBehaviorMode,
 } from '../types';
 import { getStorageItem, setStorageItem, STORAGE_KEYS } from './storageKeys';
+import { THEME_PRESETS } from './theme';
 import { sanitizeCustomGuidelines } from './customGuidelinesStore';
 import {
   isDangerousObjectKey,
@@ -1009,7 +1010,7 @@ function isValidPortableLocalSettingValue(key: string, value: string): boolean {
   if (trimmed.length === 0) return false;
   switch (key) {
     case STORAGE_KEYS.THEME_MODE.primary:
-      return ['light', 'dark', 'system', 'sepia', 'nord', 'midnight', 'contrast', 'warm', 'paper', 'matcha'].includes(trimmed) || trimmed.length <= 32;
+      return THEME_PRESETS.some((p) => p.id === trimmed);
     case STORAGE_KEYS.TOOLBAR_POSITION.primary:
       return trimmed === 'top' || trimmed === 'bottom' || trimmed === 'left' || trimmed === 'right';
     case STORAGE_KEYS.PALM_REJECTION_MODE.primary:

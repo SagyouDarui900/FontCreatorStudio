@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import { BezierNode, FontProject, GlyphData, PathContour } from '../../types';
 import { createDefaultProject } from './projectDefaults';
 import { generateId } from '../path/id';
+import { parseKerningPairKey } from './validation';
 
 function escapeXml(text: string): string {
   return text
@@ -220,12 +221,9 @@ export async function exportProjectToUfoZip(project: FontProject): Promise<UfoEx
   // Optional kerning.plist
   const kerningMap = new Map<string, Array<{ second: string; value: number }>>();
   for (const [pairKey, value] of Object.entries(project.kerning || {})) {
-    if (typeof value !== 'number' || value === 0) continue;
-    const parts = pairKey.split('_');
-    if (parts.length !== 2) continue;
-    const u1 = Number(parts[0]);
-    const u2 = Number(parts[1]);
-    if (!Number.isFinite(u1) || !Number.isFinite(u2)) continue;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) continue;
+    const { left: u1, right: u2 } = parseKerningPairKey(pairKey);
+    if (u1 === null || u2 === null) continue;
     const g1 = unicodeToUfoGlyphName(u1);
     const g2 = unicodeToUfoGlyphName(u2);
     const list = kerningMap.get(g1) ?? [];

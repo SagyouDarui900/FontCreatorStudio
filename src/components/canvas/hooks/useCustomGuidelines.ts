@@ -1,6 +1,8 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { CustomGuideline, GridSettings, Point, SnapMetrics, ToolMode } from '../../../types';
 import { MAX_CUSTOM_GUIDELINES } from '../../../utils/customGuidelinesStore';
+import { getSnapThreshold } from '../../../utils/snap';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 import { requestConfirm } from '../../modals/ConfirmDialog';
 
 interface UseCustomGuidelinesOptions {
@@ -18,7 +20,7 @@ interface UseCustomGuidelinesOptions {
   /** Grid settings and snap metrics for the drag-end snap (M6/L17). */
   gridSettings?: GridSettings;
   snapMetrics?: SnapMetrics;
-  /** Zoom for the snap threshold (same Math.max(7, 12/zoom) as other snaps). */
+  /** Zoom for the snap threshold (delegates to shared getSnapThreshold). */
   zoom?: number;
 }
 
@@ -53,6 +55,9 @@ export function useCustomGuidelines({
   gridSettingsRef.current = gridSettings;
   const snapMetricsRef = useRef(snapMetrics);
   snapMetricsRef.current = snapMetrics;
+  const { preferences } = useUserPreferences();
+  const snapThresholdPxRef = useRef(preferences.snapThresholdPx);
+  snapThresholdPxRef.current = preferences.snapThresholdPx;
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
 
@@ -125,6 +130,13 @@ export function useCustomGuidelines({
         return;
       }
       e.stopPropagation();
+      try {
+        const target = e.currentTarget as Element | null;
+        const captureTarget = target?.closest?.('svg') || target;
+        captureTarget?.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable (e.g. synthetic events/tests)
+      }
       // M5/M7: anchor the drag delta here so the first move after grab
       // does not jump by a stale delta.
       lastGuidelineDragIdRef.current = guideId;
@@ -184,7 +196,7 @@ export function useCustomGuidelines({
             // Translate p1/p2 by the pointer delta instead, keeping the
             // angle. L4: the delta is clamped so BOTH p1 and p2 stay in
             // the drawable span (clamping p1 alone let p2 leave it).
-            const p1 = g.p1 ?? { x: 500, y: 500 };
+            const p1 = g.p1 ?? { x: upm / 2, y: upm / 2 };
             const p2 = g.p2 ?? { x: p1.x + 1, y: p1.y };
             const cdx = Math.max(
               GUIDE_MIN - Math.min(p1.x, p2.x),
@@ -234,9 +246,10 @@ export function useCustomGuidelines({
     if (!target) return false;
     const settings = gridSettingsRef.current;
     const metrics = snapMetricsRef.current;
-    const threshold = Math.max(7, Math.round(12 / (zoomRef.current || 1)));
-    const snapToGrid = settings?.snapToGrid === true;
+    const threshold = getSnapThreshold(zoomRef.current, snapThresholdPxRef.current);
+    const snapToGrid = settings?.snapToGrid === true && settings?.showGrid === true;
     const snapToGuides = settings?.snapToGuides === true;
+    const showMetrics = settings?.showMetrics !== false;
     const gridSize =
       settings?.gridSize && settings.gridSize > 1 ? settings.gridSize : 0;
 
@@ -263,7 +276,7 @@ export function useCustomGuidelines({
       return out;
     };
     const metricCandidatesY = (): number[] => {
-      if (!snapToGuides || !metrics) return [];
+      if (!snapToGuides || !showMetrics || !metrics) return [];
       return [
         metrics.baseline,
         metrics.ascender,
@@ -276,12 +289,12 @@ export function useCustomGuidelines({
       ];
     };
     const metricCandidatesX = (): number[] => {
-      if (!snapToGuides || !metrics) return [];
+      if (!snapToGuides || !showMetrics || !metrics) return [];
       return [metrics.lsb, metrics.advanceWidth, 0, upm, upm / 2];
     };
 
     if (target.type === 'diagonal') {
-      const p1 = target.p1 ?? { x: 500, y: 500 };
+      const p1 = target.p1 ?? { x: upm / 2, y: upm / 2 };
       const p2 = target.p2 ?? { x: p1.x + 1, y: p1.y };
       const snappedX =
         nearestIn(p1.x, [
@@ -352,6 +365,12 @@ export function useCustomGuidelines({
     return true;
   }, [draggingGuidelineId, upm, setCustomGuidelines]);
 
+  const cancelDraggingGuideline = useCallback(() => {
+    lastGuidelineDragIdRef.current = null;
+    lastGuidelineDragPosRef.current = null;
+    setDraggingGuidelineId(null);
+  }, []);
+
   return {
     customGuidelines,
     setCustomGuidelines,
@@ -367,5 +386,6 @@ export function useCustomGuidelines({
     handleDoubleClickGuide,
     updateDraggingGuideline,
     finishDraggingGuideline,
+    cancelDraggingGuideline,
   };
 }

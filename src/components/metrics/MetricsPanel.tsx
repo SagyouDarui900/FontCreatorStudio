@@ -3,6 +3,7 @@ import { Sliders, X, Layers, Lock, Sparkles, Check, Link2, RefreshCw, Unlink2, A
 import { GlyphAnchor, GlyphColorLabel, GlyphComponentRef, GlyphData, GlyphStatus, PathContour, ThemeClasses } from '../../types';
 import type { ReverseComponentReferenceEntry } from '../../utils/componentRefs';
 import { GlyphWorkflowSection } from './GlyphWorkflowSection';
+import { ComponentImpactModal } from './ComponentImpactModal';
 import { PrecisionInspector } from '../precision/PrecisionInspector';
 import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 import {
@@ -92,12 +93,16 @@ export interface MetricsPanelProps {
   status?: GlyphStatus;
   colorLabel?: GlyphColorLabel;
   notes?: string;
+  tags?: string[];
   onChangeGlyphMeta?: (patch: {
     status?: GlyphStatus;
     colorLabel?: GlyphColorLabel | null;
     notes?: string;
+    tags?: string[];
   }) => void;
   reverseComponentRefs?: ReverseComponentReferenceEntry[];
+  allGlyphs?: Record<number, GlyphData>;
+  allIvsVariants?: Record<string, import('../../types').IvsGlyphVariant>;
   onSelectGlyphByUnicode?: (unicode: number) => void;
   onDetachComponentRef?: (refId: string) => void;
   onResyncComponentRef?: (refId: string) => void;
@@ -147,8 +152,11 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
   status,
   colorLabel,
   notes,
+  tags,
   onChangeGlyphMeta,
   reverseComponentRefs,
+  allGlyphs,
+  allIvsVariants,
   onSelectGlyphByUnicode,
   onDetachComponentRef,
   onResyncComponentRef,
@@ -157,6 +165,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
   const { preferences } = useUserPreferences();
   const isDetailedUi = preferences.uiComplexity === 'detailed';
   const [activeTab, setActiveTab] = useState<'metrics' | 'precision'>('metrics');
+  const [isImpactModalOpen, setIsImpactModalOpen] = useState<boolean>(false);
   const [strokeOutlineWidth, setStrokeOutlineWidth] = useState<number>(60);
   const [isConfirmingClear, setIsConfirmingClear] = useState<boolean>(false);
   const [simplifyLevel, setSimplifyLevel] = useState<'mild' | 'normal' | 'strong'>('normal');
@@ -688,6 +697,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
               status={status}
               colorLabel={colorLabel}
               notes={notes}
+              tags={tags}
               selectedUnicode={selectedUnicode}
               hasContours={contours.length > 0}
               isGlyphLocked={isGlyphLocked}
@@ -706,18 +716,30 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
                         参照中の文字: {reverseComponentRefs?.length ?? dependentComponentCount}字
                       </span>
                     </span>
-                    {onPropagateComponentUpdates && (
-                      <button
-                        type="button"
-                        onClick={onPropagateComponentUpdates}
-                        disabled={contours.length === 0}
-                        className={`px-2 py-1 rounded text-[10.5px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50 ${themeClasses.accentBtn}`}
-                        title="この文字の変更をリンク参照中の全グリフへ即時追従更新します"
-                      >
-                        <RefreshCw className="w-3 h-3 shrink-0" />
-                        <span>一括追従</span>
-                      </button>
-                    )}
+                    <div className="flex items-center gap-1 shrink-0">
+                      {reverseComponentRefs && reverseComponentRefs.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setIsImpactModalOpen(true)}
+                          className={`px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.accentText}`}
+                          title="参照中の全グリフをサムネイル一覧で確認"
+                        >
+                          全件・影響確認
+                        </button>
+                      )}
+                      {onPropagateComponentUpdates && (
+                        <button
+                          type="button"
+                          onClick={onPropagateComponentUpdates}
+                          disabled={contours.length === 0}
+                          className={`px-2 py-1 rounded text-[10.5px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50 ${themeClasses.accentBtn}`}
+                          title="この文字の変更をリンク参照中の全グリフへ即時追従更新します"
+                        >
+                          <RefreshCw className="w-3 h-3 shrink-0" />
+                          <span>一括追従</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {reverseComponentRefs && reverseComponentRefs.length > 0 && (
                     <div className="flex flex-wrap gap-1">
@@ -743,11 +765,30 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
                         </button>
                       ))}
                       {reverseComponentRefs.length > 16 && (
-                        <span className={`px-1.5 py-0.5 text-[10px] font-mono tabular-nums ${themeClasses.textMuted}`}>
-                          +{reverseComponentRefs.length - 16}字
-                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setIsImpactModalOpen(true)}
+                          className={`px-1.5 py-0.5 text-[10px] font-mono tabular-nums underline cursor-pointer ${themeClasses.accentText}`}
+                        >
+                          +{reverseComponentRefs.length - 16}字を表示
+                        </button>
                       )}
                     </div>
+                  )}
+                  {reverseComponentRefs && (
+                    <ComponentImpactModal
+                      isOpen={isImpactModalOpen}
+                      onClose={() => setIsImpactModalOpen(false)}
+                      sourceLabel={selectedChar}
+                      entries={reverseComponentRefs}
+                      glyphs={allGlyphs}
+                      ivsVariants={allIvsVariants}
+                      upm={upm}
+                      themeClasses={themeClasses}
+                      onSelectGlyphByUnicode={onSelectGlyphByUnicode}
+                      onPropagate={onPropagateComponentUpdates}
+                      propagateDisabled={contours.length === 0}
+                    />
                   )}
                 </div>
               )}

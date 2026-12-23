@@ -1312,6 +1312,8 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
               handleInsertWithPlacement(contours, name, category, linkMeta, { sourceSpace: 'studio' })
             }
             onBatchInsertCustomPart={handleOpenBatchModalForCustomPart}
+            allGlyphs={allGlyphs}
+            unitsPerEm={unitsPerEm}
             showNotice={showNotice}
           />
         )}

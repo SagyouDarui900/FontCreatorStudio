@@ -177,7 +177,7 @@ export const GRID_PURPOSE_PRESETS: GridPurposePreset[] = [
   {
     id: 'kanji',
     label: '漢字作字',
-    desc: '100 unit + 田字格 + 85%枠',
+    desc: '100 unit + 田字格 + 漢字枠',
     settings: {
       showGrid: true,
       gridSize: 100,
@@ -193,7 +193,7 @@ export const GRID_PURPOSE_PRESETS: GridPurposePreset[] = [
   {
     id: 'kana',
     label: 'かな・バランス',
-    desc: '100 unit + 十字 + 78%枠',
+    desc: '100 unit + 十字 + かな枠',
     settings: {
       showGrid: true,
       gridSize: 100,

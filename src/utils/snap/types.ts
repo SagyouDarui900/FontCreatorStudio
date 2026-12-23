@@ -9,6 +9,8 @@ export interface MetricsTargets {
   xHeight?: number; // 300
   descender?: number; // 1000
   upm?: number; // 1000
+  kanjiFrameRatio?: number; // default 0.85
+  kanaFrameRatio?: number; // default 0.78
 }
 
 export interface CustomGuideTarget {

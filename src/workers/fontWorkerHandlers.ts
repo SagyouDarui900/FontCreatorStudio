@@ -9,6 +9,7 @@ import {
 } from '../utils/font';
 import { getContoursBoundingBox } from '../utils/path/bounds';
 import { adjustContoursWeight, normalizeGlyph } from '../utils/path/transform';
+import { applyStyleFilters, hasActiveStyleFilter } from '../utils/path/styleFilters';
 import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import {
   batchEqualizeProjectStrokes,
@@ -307,9 +308,18 @@ export async function executeFontWorkerTask(
     }
 
     case 'batchNormalize': {
-      const { project, targetUnicodes, targetIvsKeys, baseConfig, appliedByKey } = request.payload;
+      const {
+        project,
+        targetUnicodes,
+        targetIvsKeys,
+        baseConfig,
+        appliedByKey,
+        styleFilterConfig,
+      } = request.payload;
       const total = Math.max(1, targetUnicodes.length + targetIvsKeys.length);
       const step = Math.max(1, Math.floor(total / 25));
+      const filtersActive = hasActiveStyleFilter(styleFilterConfig);
+      const upm = project.metadata?.unitsPerEm || 1000;
       let done = 0;
 
       const normalizedGlyphs: BatchNormalizeWorkerResult['normalizedGlyphs'] = [];
@@ -331,9 +341,12 @@ export async function executeFontWorkerTask(
               appliedScaleFactorY: applied?.scaleFactorY,
               unicode: g.unicode,
             });
+            const finalContours = filtersActive
+              ? applyStyleFilters(normResult.contours, styleFilterConfig, upm)
+              : normResult.contours;
             normalizedGlyphs.push({
               unicode,
-              contours: normResult.contours,
+              contours: finalContours,
               advanceWidth: normResult.advanceWidth,
               lsb: normResult.lsb,
             });
@@ -370,9 +383,12 @@ export async function executeFontWorkerTask(
               appliedScaleFactorY: applied?.scaleFactorY,
               unicode: variant.baseUnicode,
             });
+            const finalContours = filtersActive
+              ? applyStyleFilters(normResult.contours, styleFilterConfig, upm)
+              : normResult.contours;
             normalizedIvs.push({
               ivsKey,
-              contours: normResult.contours,
+              contours: finalContours,
               advanceWidth: normResult.advanceWidth,
               lsb: normResult.lsb,
             });

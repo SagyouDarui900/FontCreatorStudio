@@ -27,8 +27,13 @@ describe('usePointerMetricsDrag hit-test Y range and ruler mode (M18)', () => {
   function renderHarness(props: {
     toolMode: 'select' | 'ruler';
     lockGuidelines: boolean;
+    showMetrics?: boolean;
+    isGlyphLocked?: boolean;
+    lsb?: number;
+    advanceWidth?: number;
     showCanvasToast?: (msg: string, desc?: string) => void;
     onChangeLsb?: (val: number, opts?: { skipHistory?: boolean }) => void;
+    onChangeAdvanceWidth?: (val: number, opts?: { skipHistory?: boolean }) => void;
     onCommitHistory?: () => void;
     onCommitMetricsDrag?: () => void;
     onCancelMetricsDrag?: (hadCommittedHistory: boolean) => void;
@@ -40,16 +45,18 @@ describe('usePointerMetricsDrag hit-test Y range and ruler mode (M18)', () => {
       latestDraggingMetric = draggingMetric;
       hookApi = usePointerMetricsDrag({
         zoom: 1,
-        lsb: 50,
-        advanceWidth: 1000,
+        lsb: props.lsb ?? 50,
+        advanceWidth: props.advanceWidth ?? 1000,
         onChangeLsb: props.onChangeLsb ?? vi.fn(),
-        onChangeAdvanceWidth: vi.fn(),
+        onChangeAdvanceWidth: props.onChangeAdvanceWidth ?? vi.fn(),
         onCommitHistory: props.onCommitHistory ?? vi.fn(),
         onCommitMetricsDrag: props.onCommitMetricsDrag,
         onCancelMetricsDrag: props.onCancelMetricsDrag,
         draggingMetric,
         setDraggingMetric: setDraggingMetricState,
         lockGuidelines: props.lockGuidelines,
+        showMetrics: props.showMetrics,
+        isGlyphLocked: props.isGlyphLocked,
         toolMode: props.toolMode,
         isDrawingTool: false,
         upm: 1000,
@@ -188,5 +195,66 @@ describe('usePointerMetricsDrag hit-test Y range and ruler mode (M18)', () => {
     });
     expect(onCancelMetricsDrag).toHaveBeenCalledWith(true);
     expect(h.draggingMetric).toBe(null);
+  });
+
+  it('does not start dragging metrics when showMetrics is false', () => {
+    const h = renderHarness({ toolMode: 'select', lockGuidelines: false, showMetrics: false });
+    let started = false;
+    act(() => {
+      started = h.pointerDown(50, 500);
+    });
+    expect(started).toBe(false);
+    expect(h.draggingMetric).toBe(null);
+  });
+
+  it('blocks dragging and shows lock toast when isGlyphLocked is true', () => {
+    const showCanvasToast = vi.fn();
+    const h = renderHarness({
+      toolMode: 'select',
+      lockGuidelines: false,
+      isGlyphLocked: true,
+      showCanvasToast,
+    });
+    let started = false;
+    act(() => {
+      started = h.pointerDown(50, 500);
+    });
+    expect(started).toBe(false);
+    expect(h.draggingMetric).toBe(null);
+    expect(showCanvasToast).toHaveBeenCalledWith(
+      '編集ロック中です',
+      'ヘッダーの鍵アイコンで解除できます'
+    );
+  });
+
+  it('allows dragging advance width down to zero width (adv = lsb = 0)', () => {
+    const onChangeAdvanceWidth = vi.fn();
+    const h = renderHarness({
+      toolMode: 'select',
+      lockGuidelines: false,
+      lsb: 0,
+      advanceWidth: 50,
+      onChangeAdvanceWidth,
+    });
+    act(() => {
+      h.pointerDown(50, 500);
+    });
+    act(() => {
+      h.pointerMove(0, 500);
+    });
+    expect(onChangeAdvanceWidth).toHaveBeenCalledWith(0, { skipHistory: true });
+  });
+
+  it('does nothing on idle pointerUp when no metric drag is active', () => {
+    const onCommitMetricsDrag = vi.fn();
+    const h = renderHarness({
+      toolMode: 'select',
+      lockGuidelines: false,
+      onCommitMetricsDrag,
+    });
+    act(() => {
+      h.pointerUp();
+    });
+    expect(onCommitMetricsDrag).not.toHaveBeenCalled();
   });
 });

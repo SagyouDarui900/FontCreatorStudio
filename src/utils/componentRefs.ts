@@ -554,6 +554,143 @@ export function findReverseComponentReferences(
 }
 
 /**
+ * Build a Map from customPart ID to its sorted reverse reference entries in a single O(glyphs) pass.
+ */
+export function buildReverseCustomPartReferencesMap(
+  glyphs?: Record<number, GlyphData>,
+  ivsVariants?: Record<string, IvsGlyphVariant>
+): Map<string, ReverseComponentReferenceEntry[]> {
+  const byPartId = new Map<string, ReverseComponentReferenceEntry[]>();
+  if (!glyphs && !ivsVariants) return byPartId;
+
+  const accumulate = (
+    refs: GlyphComponentRef[] | undefined,
+    entryFactory: (count: number) => ReverseComponentReferenceEntry
+  ) => {
+    if (!refs || refs.length === 0) return;
+    const counts = new Map<string, number>();
+    for (const r of refs) {
+      if (r.sourceType !== 'customPart') continue;
+      counts.set(r.sourceId, (counts.get(r.sourceId) ?? 0) + 1);
+    }
+    for (const [partId, count] of counts) {
+      let list = byPartId.get(partId);
+      if (!list) {
+        list = [];
+        byPartId.set(partId, list);
+      }
+      list.push(entryFactory(count));
+    }
+  };
+
+  for (const [key, glyph] of Object.entries(glyphs || {})) {
+    const unicode = Number(key);
+    if (!glyph || !Number.isFinite(unicode)) continue;
+    accumulate(glyph.componentRefs, (refCount) => ({
+      key: `g:${unicode}`,
+      kind: 'glyph',
+      unicode,
+      label: glyph.char || `U+${unicode.toString(16).toUpperCase().padStart(4, '0')}`,
+      locked: Boolean(glyph.locked),
+      refCount,
+    }));
+  }
+
+  for (const [ivsKey, variant] of Object.entries(ivsVariants || {})) {
+    if (!variant?.glyph) continue;
+    accumulate(variant.glyph.componentRefs, (refCount) => ({
+      key: `i:${ivsKey}`,
+      kind: 'ivs',
+      ivsKey,
+      label: `${variant.glyph.char || 'IVS'}(IVS)`,
+      locked: Boolean(variant.glyph.locked),
+      refCount,
+    }));
+  }
+
+  for (const list of byPartId.values()) {
+    list.sort((a, b) => (a.unicode ?? Infinity) - (b.unicode ?? Infinity));
+  }
+  return byPartId;
+}
+
+/**
+ * Build a Map from source glyph Unicode to its sorted reverse reference entries in a single O(glyphs) pass.
+ */
+export function buildReverseGlyphReferencesMap(
+  glyphs?: Record<number, GlyphData>,
+  ivsVariants?: Record<string, IvsGlyphVariant>
+): Map<number, ReverseComponentReferenceEntry[]> {
+  const bySourceUnicode = new Map<number, ReverseComponentReferenceEntry[]>();
+  if (!glyphs && !ivsVariants) return bySourceUnicode;
+
+  const accumulate = (
+    refs: GlyphComponentRef[] | undefined,
+    selfUnicode: number | null,
+    entryFactory: (count: number) => ReverseComponentReferenceEntry
+  ) => {
+    if (!refs || refs.length === 0) return;
+    let counts: Map<number, number> | null = null;
+    for (const r of refs) {
+      if (r.sourceType !== 'glyph') continue;
+      const sourceUnicode = Number(r.sourceId);
+      if (!Number.isFinite(sourceUnicode)) continue;
+      if (selfUnicode !== null && sourceUnicode === selfUnicode) continue;
+      if (!counts) counts = new Map<number, number>();
+      counts.set(sourceUnicode, (counts.get(sourceUnicode) ?? 0) + 1);
+    }
+    if (!counts) return;
+    for (const [sourceUnicode, count] of counts) {
+      let list = bySourceUnicode.get(sourceUnicode);
+      if (!list) {
+        list = [];
+        bySourceUnicode.set(sourceUnicode, list);
+      }
+      list.push(entryFactory(count));
+    }
+  };
+
+  if (glyphs) {
+    for (const key in glyphs) {
+      const glyph = glyphs[key as unknown as number];
+      if (!glyph || !glyph.componentRefs?.length) continue;
+      const unicode = Number(key);
+      if (!Number.isFinite(unicode)) continue;
+      accumulate(glyph.componentRefs, unicode, (refCount) => ({
+        key: `g:${unicode}`,
+        kind: 'glyph',
+        unicode,
+        label: glyph.char || `U+${unicode.toString(16).toUpperCase().padStart(4, '0')}`,
+        locked: Boolean(glyph.locked),
+        refCount,
+      }));
+    }
+  }
+
+  if (ivsVariants) {
+    for (const ivsKey in ivsVariants) {
+      const variant = ivsVariants[ivsKey];
+      if (!variant?.glyph || !variant.glyph.componentRefs?.length) continue;
+      accumulate(variant.glyph.componentRefs, null, (refCount) => ({
+        key: `i:${ivsKey}`,
+        kind: 'ivs',
+        ivsKey,
+        label: `${variant.glyph.char || 'IVS'}(IVS)`,
+        locked: Boolean(variant.glyph.locked),
+        refCount,
+      }));
+    }
+  }
+
+  for (const list of bySourceUnicode.values()) {
+    if (list.length > 1) {
+      list.sort((a, b) => (a.unicode ?? Infinity) - (b.unicode ?? Infinity));
+    }
+  }
+  return bySourceUnicode;
+}
+
+/**
  * Detach a single componentRef entry while preserving the placed contours as independent paths.
  */
 export function detachSingleComponentRef(

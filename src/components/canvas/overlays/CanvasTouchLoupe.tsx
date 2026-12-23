@@ -26,6 +26,8 @@ export interface CanvasTouchLoupeProps {
   nodeStyle?: 'clean' | 'full' | 'selected_only';
   activePenContour?: PathContour | null;
   penSvgPath?: string;
+  upm?: number;
+  gridSize?: number;
 }
 
 export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
@@ -41,6 +43,8 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
     nodeStyle = 'clean',
     activePenContour = null,
     penSvgPath = '',
+    upm = 1000,
+    gridSize = 10,
   }) => {
     const { preferences } = useUserPreferences();
     const liveZoom = useLiveViewportZoom();
@@ -69,14 +73,22 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
 
     const cx = touchLoupeState.canvasPos.x;
     const cy = touchLoupeState.canvasPos.y;
-    const minX = cx - 30;
-    const minY = cy - 30;
-    const gridStartX = Math.floor(minX / 10) * 10;
-    const gridStartY = Math.floor(minY / 10) * 10;
+    const safeUpm = upm && upm > 0 ? upm : 1000;
+    const halfView = Math.max(15, Math.round(30 * (safeUpm / 1000)));
+    const viewSpan = halfView * 2;
+    const safeGridSize = gridSize && gridSize > 0 ? gridSize : 10;
+    const loupeGridStep =
+      safeGridSize <= viewSpan / 2 ? Math.max(5, safeGridSize) : Math.max(5, Math.round(viewSpan / 6));
+    const minX = cx - halfView;
+    const minY = cy - halfView;
+    const maxX = cx + halfView;
+    const maxY = cy + halfView;
+    const gridStartX = Math.floor(minX / loupeGridStep) * loupeGridStep;
+    const gridStartY = Math.floor(minY / loupeGridStep) * loupeGridStep;
     const gridLinesX: number[] = [];
     const gridLinesY: number[] = [];
-    for (let x = gridStartX; x <= cx + 30; x += 10) gridLinesX.push(x);
-    for (let y = gridStartY; y <= cy + 30; y += 10) gridLinesY.push(y);
+    for (let x = gridStartX; x <= maxX; x += loupeGridStep) gridLinesX.push(x);
+    for (let y = gridStartY; y <= maxY; y += loupeGridStep) gridLinesY.push(y);
 
     const visibleNodeContours =
       selectedContourIds.length > 0
@@ -156,17 +168,17 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
         <svg
           width={loupeSize}
           height={loupeSize}
-          viewBox={`${minX} ${minY} 60 60`}
+          viewBox={`${minX} ${minY} ${viewSpan} ${viewSpan}`}
           className={`w-full h-full ${isLight ? 'bg-[#fafdfb]' : 'bg-stone-950'}`}
         >
-          {/* Subtle 10-unit reference grid */}
+          {/* Subtle reference grid scaled to UPM / gridSize */}
           {gridLinesX.map((gx) => (
             <line
               key={`lgx-${gx}`}
               x1={gx}
               y1={minY}
               x2={gx}
-              y2={cy + 30}
+              y2={maxY}
               stroke={isLight ? 'rgba(16,185,129,0.14)' : 'rgba(52,211,153,0.14)'}
               strokeWidth="0.4"
             />
@@ -176,7 +188,7 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
               key={`lgy-${gy}`}
               x1={minX}
               y1={gy}
-              x2={cx + 30}
+              x2={maxX}
               y2={gy}
               stroke={isLight ? 'rgba(16,185,129,0.14)' : 'rgba(52,211,153,0.14)'}
               strokeWidth="0.4"
@@ -193,7 +205,7 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
           {/* Active Bezier Nodes & Handles */}
           {visibleNodeContours.map((contour) =>
             contour.nodes.map((node) => {
-              if (Math.abs(node.x - cx) > 45 || Math.abs(node.y - cy) > 45) return null;
+              if (Math.abs(node.x - cx) > halfView * 1.5 || Math.abs(node.y - cy) > halfView * 1.5) return null;
               const isSelected = selectedNodeIdSet
                 ? selectedNodeIdSet.has(node.id)
                 : node.id === selectedNodeId;
@@ -379,9 +391,9 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
 
           {/* Precision Crosshairs */}
           <line
-            x1={cx - 25}
+            x1={cx - halfView * 0.83}
             y1={cy}
-            x2={cx + 25}
+            x2={cx + halfView * 0.83}
             y2={cy}
             stroke="#10b981"
             strokeWidth="0.75"
@@ -389,9 +401,9 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
           />
           <line
             x1={cx}
-            y1={cy - 25}
+            y1={cy - halfView * 0.83}
             x2={cx}
-            y2={cy + 25}
+            y2={cy + halfView * 0.83}
             stroke="#10b981"
             strokeWidth="0.75"
             strokeDasharray="2 1"

@@ -10,6 +10,7 @@ import { MAX_CUSTOM_GUIDELINES } from '../../../utils/customGuidelinesStore';
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
 interface HarnessOptions {
+  upm?: number;
   gridSettings?: GridSettings;
   snapMetrics?: SnapMetrics;
   zoom?: number;
@@ -20,7 +21,7 @@ interface HarnessOptions {
 
 function GuidelinesHarness({ store, options }: { store: { current: any }; options?: HarnessOptions }) {
   const api = useCustomGuidelines({
-    upm: 1000,
+    upm: options?.upm ?? 1000,
     toolMode: 'select',
     isShapeTool: false,
     showCanvasToast: options?.showCanvasToast ?? vi.fn(),
@@ -164,9 +165,9 @@ describe('useCustomGuidelines (Round 3)', () => {
     }
   });
 
-  it('M6/L17: finishing a drag snaps a horizontal guide to the nearest grid line', () => {
+  it('M6/L17: finishing a drag snaps a horizontal guide to the nearest grid line when showGrid is ON', () => {
     const { store, cleanup } = renderGuidelines({
-      gridSettings: { snapToGrid: true, gridSize: 50 } as GridSettings,
+      gridSettings: { showGrid: true, snapToGrid: true, gridSize: 50 } as GridSettings,
       zoom: 1,
     });
     try {
@@ -181,6 +182,27 @@ describe('useCustomGuidelines (Round 3)', () => {
       });
       // Grid lines are at 500 + k*50; 548 is 2 away from 550.
       expect(store.current.customGuidelines[0].position).toBe(550);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('does not snap a dragged guide to the grid when showGrid is OFF', () => {
+    const { store, cleanup } = renderGuidelines({
+      gridSettings: { showGrid: false, snapToGrid: true, gridSize: 50 } as GridSettings,
+      zoom: 1,
+    });
+    try {
+      act(() => {
+        store.current.setCustomGuidelines([{ id: 'h1', type: 'h', position: 500 }]);
+      });
+      startDrag(store, 'h1');
+      dragTo(store, { x: 0, y: 500 });
+      dragTo(store, { x: 0, y: 548 });
+      act(() => {
+        store.current.finishDraggingGuideline();
+      });
+      expect(store.current.customGuidelines[0].position).toBe(548);
     } finally {
       cleanup();
     }
@@ -203,6 +225,72 @@ describe('useCustomGuidelines (Round 3)', () => {
         store.current.finishDraggingGuideline();
       });
       expect(store.current.customGuidelines[0].position).toBe(800);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('does not snap a dragged guide to metrics when showMetrics is OFF', () => {
+    const { store, cleanup } = renderGuidelines({
+      gridSettings: { snapToGuides: true, showMetrics: false } as GridSettings,
+      snapMetrics: fullSnapMetrics,
+      zoom: 1,
+    });
+    try {
+      act(() => {
+        store.current.setCustomGuidelines([{ id: 'h1', type: 'h', position: 700 }]);
+      });
+      startDrag(store, 'h1');
+      dragTo(store, { x: 0, y: 700 });
+      dragTo(store, { x: 0, y: 803 });
+      act(() => {
+        store.current.finishDraggingGuideline();
+      });
+      expect(store.current.customGuidelines[0].position).toBe(803);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('captures the pointer on the host SVG when dragging a guide starts', () => {
+    const { store, cleanup } = renderGuidelines();
+    try {
+      act(() => {
+        store.current.setLockGuidelines(false);
+        store.current.setCustomGuidelines([hGuide]);
+      });
+      const setPointerCapture = vi.fn();
+      const fakeSvg = { setPointerCapture };
+      const fakeTarget = { closest: () => fakeSvg };
+      act(() => {
+        store.current.handlePointerDownGuide(
+          {
+            pointerId: 7,
+            stopPropagation: vi.fn(),
+            currentTarget: fakeTarget,
+          } as unknown as React.PointerEvent,
+          'h1'
+        );
+      });
+      expect(setPointerCapture).toHaveBeenCalledWith(7);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('uses upm / 2 as fallback origin for diagonal guides missing p1', () => {
+    const { store, cleanup } = renderGuidelines({ upm: 2048 });
+    try {
+      act(() => {
+        store.current.setCustomGuidelines([
+          { id: 'd1', type: 'diagonal', position: 0 },
+        ]);
+      });
+      startDrag(store, 'd1');
+      dragTo(store, { x: 0, y: 0 });
+      dragTo(store, { x: 10, y: -20 });
+      expect(store.current.customGuidelines[0].p1).toEqual({ x: 1034, y: 1004 });
+      expect(store.current.customGuidelines[0].p2).toEqual({ x: 1035, y: 1004 });
     } finally {
       cleanup();
     }

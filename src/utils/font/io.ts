@@ -21,11 +21,14 @@ import { SCREEN_BASELINE_Y, resolveBaselineY } from './constants';
 import { isIOSDevice } from '../platform';
 import { downloadBlob } from '../download';
 import { extractSfntFromTtc, isTtcBuffer } from './ttcWriter';
+import { JOUYOU_KANJI_2136 } from '../../data/jisKanjiSets';
+import { JIS_LEVEL_1_KANJI } from '../../data/jisLevel1';
+import { JIS_LEVEL_2_KANJI } from '../../data/jisLevel2';
 
 export const MAX_IMPORT_FONT_BYTES = 30 * 1024 * 1024; // 30 MB
 
 export type ExportOutputFormat = 'otf' | 'ttf' | 'woff2' | 'web_kit_zip';
-export type FontSubsetMode = 'all' | 'kana_alnum' | 'custom_text';
+export type FontSubsetMode = 'all' | 'kana_alnum' | 'joyo' | 'jis1' | 'jis2' | 'custom_text';
 
 interface OpentypeLocalizedEntry {
   ja?: string;
@@ -180,6 +183,41 @@ function isKanaOrAlnumSubsetCodepoint(code: number): boolean {
   return false;
 }
 
+let cachedJoyoSet: Set<number> | null = null;
+let cachedJis1Set: Set<number> | null = null;
+let cachedJis2Set: Set<number> | null = null;
+
+function buildKanjiCodeSet(chars: string[]): Set<number> {
+  const set = new Set<number>();
+  for (const ch of chars) {
+    const code = ch.codePointAt(0);
+    if (code !== undefined) set.add(code);
+  }
+  return set;
+}
+
+function getJoyoSet(): Set<number> {
+  if (!cachedJoyoSet) cachedJoyoSet = buildKanjiCodeSet(JOUYOU_KANJI_2136);
+  return cachedJoyoSet;
+}
+
+function getJis1Set(): Set<number> {
+  if (!cachedJis1Set) cachedJis1Set = buildKanjiCodeSet(JIS_LEVEL_1_KANJI);
+  return cachedJis1Set;
+}
+
+function getJis2Set(): Set<number> {
+  if (!cachedJis2Set) {
+    const set = buildKanjiCodeSet(JIS_LEVEL_1_KANJI);
+    for (const ch of JIS_LEVEL_2_KANJI) {
+      const code = ch.codePointAt(0);
+      if (code !== undefined) set.add(code);
+    }
+    cachedJis2Set = set;
+  }
+  return cachedJis2Set;
+}
+
 /**
  * Collect the set of Unicode codepoints retained for a given subset mode.
  */
@@ -200,6 +238,21 @@ export function collectSubsetGlyphUnicodes(
   if (subsetMode === 'kana_alnum') {
     for (const u of glyphUnicodes) {
       if (isKanaOrAlnumSubsetCodepoint(u)) needed.add(u);
+    }
+  } else if (subsetMode === 'joyo') {
+    const kanji = getJoyoSet();
+    for (const u of glyphUnicodes) {
+      if (isKanaOrAlnumSubsetCodepoint(u) || kanji.has(u)) needed.add(u);
+    }
+  } else if (subsetMode === 'jis1') {
+    const kanji = getJis1Set();
+    for (const u of glyphUnicodes) {
+      if (isKanaOrAlnumSubsetCodepoint(u) || kanji.has(u)) needed.add(u);
+    }
+  } else if (subsetMode === 'jis2') {
+    const kanji = getJis2Set();
+    for (const u of glyphUnicodes) {
+      if (isKanaOrAlnumSubsetCodepoint(u) || kanji.has(u)) needed.add(u);
     }
   } else {
     for (const ch of Array.from(customText)) {

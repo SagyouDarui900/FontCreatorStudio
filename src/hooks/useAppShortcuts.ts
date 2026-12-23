@@ -74,12 +74,17 @@ export function useAppShortcuts(options: UseAppShortcutsOptions) {
       } = optionsRef.current;
 
       const activeElement = document.activeElement;
-      const isInput =
-        activeElement &&
-        (activeElement.tagName === 'INPUT' ||
-          activeElement.tagName === 'TEXTAREA' ||
-          activeElement.tagName === 'SELECT' ||
-          activeElement.getAttribute('contenteditable') === 'true');
+      const isEditableElement = (el: Element | null): boolean => {
+        if (!el) return false;
+        if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
+          return true;
+        }
+        if ((el as HTMLElement).isContentEditable) return true;
+        const ce = el.getAttribute('contenteditable');
+        if (ce === '' || ce === 'true' || ce === 'plaintext-only') return true;
+        return Boolean(el.closest?.('[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]'));
+      };
+      const isInput = isEditableElement(activeElement);
 
       if (isInput) return;
       if (isAnyModalOpen) return;
@@ -105,25 +110,25 @@ export function useAppShortcuts(options: UseAppShortcutsOptions) {
         return;
       }
 
-      if (matches('save_glyph')) {
+      if (!e.repeat && matches('save_glyph')) {
         e.preventDefault();
         handleQuickSaveCurrentGlyph();
         return;
       }
 
-      if (matches('auto_space')) {
+      if (!e.repeat && matches('auto_space')) {
         e.preventDefault();
         handleAutoSpaceCurrentGlyph?.();
         return;
       }
 
-      if (matches('simplify_path')) {
+      if (!e.repeat && matches('simplify_path')) {
         e.preventDefault();
         handleSimplifyCurrentGlyph?.();
         return;
       }
 
-      if (matches('copy_glyph')) {
+      if (!e.repeat && matches('copy_glyph')) {
         const hasPixelData = currentGlyph.pixelData?.data?.some((d) => d !== 0);
         if ((currentGlyph.contours && currentGlyph.contours.length > 0) || hasPixelData) {
           e.preventDefault();
@@ -132,7 +137,7 @@ export function useAppShortcuts(options: UseAppShortcutsOptions) {
         return;
       }
 
-      if (matches('paste_glyph')) {
+      if (!e.repeat && matches('paste_glyph')) {
         const hasAnyClipboard = hasClipboard ?? (clipboardContours && clipboardContours.length > 0);
         if (hasAnyClipboard) {
           e.preventDefault();

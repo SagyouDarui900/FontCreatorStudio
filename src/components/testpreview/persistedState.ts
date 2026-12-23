@@ -31,6 +31,14 @@ export interface TestPreviewPersistedState {
   isAspectLocked: boolean;
   // Vector-outline live preview box (L8): open by default.
   showLivePreviewBox: boolean;
+  // Ruby (ふりがな) preview settings
+  showRuby: boolean;
+  rubyScale: number;
+  // Mixed-font (和欧混植) simulation settings
+  enableMixedFont: boolean;
+  mixedLatinFontFamily: string;
+  mixedLatinScale: number;
+  mixedLatinBaselineOffset: number;
   // Unicodes that have existed in the project while the preview was open
   // (L10). Lets the panel tell a deleted glyph apart from one that was
   // never created. Only grows with unicodes actually seen in the
@@ -63,6 +71,12 @@ export function createDefaultTestPreviewPersistedState(): TestPreviewPersistedSt
     adjustScaleY: 100,
     isAspectLocked: true,
     showLivePreviewBox: true,
+    showRuby: false,
+    rubyScale: 0.45,
+    enableMixedFont: false,
+    mixedLatinFontFamily: 'sans-serif',
+    mixedLatinScale: 1.0,
+    mixedLatinBaselineOffset: 0,
     knownGlyphUnicodes: [],
   };
 }

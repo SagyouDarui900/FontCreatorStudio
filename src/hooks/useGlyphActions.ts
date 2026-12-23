@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import {
   FontProject,
   GlyphComponentRef,
@@ -37,6 +37,13 @@ export interface GlyphClipboard {
 /** Whether a clipboard entry carries filled pixel data (a pixel-only glyph copy has no contours). */
 function hasCopiedPixelData(entry: GlyphClipboard): boolean {
   return Boolean(entry.pixelData?.data?.some((d) => d !== 0));
+}
+
+function clonePixelData(pixelData: PixelGlyphData): PixelGlyphData {
+  return {
+    ...pixelData,
+    data: Array.isArray(pixelData.data) ? pixelData.data.slice() : [],
+  };
 }
 
 /** Give pasted contours fresh contour and node ids so pasted outlines never share ids with the source or with an earlier paste. */
@@ -109,6 +116,16 @@ export function useGlyphActions({
   const internalProjectRef = useRef<FontProject>(project);
   internalProjectRef.current = project;
   const latestProjectRef = projectRef ?? internalProjectRef;
+  const selectInsertedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (selectInsertedTimerRef.current !== null) {
+        clearTimeout(selectInsertedTimerRef.current);
+        selectInsertedTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const [clipboard, setClipboard] = useState<GlyphClipboard | null>(null);
   // The contours alone, for callers (shortcuts, grid) that only need to
@@ -265,7 +282,7 @@ export function useGlyphActions({
           : '欧文プロポーショナル';
 
       onShowToast(
-        `オートスペーシング適用 [${presetLabel}]: 送り幅 ${res.advanceWidth}px, 左余白 ${res.lsb}px`,
+        `オートスペーシング適用 [${presetLabel}]: 送り幅 ${res.advanceWidth}unit, 左余白 ${res.lsb}unit`,
         'success'
       );
     },
@@ -286,7 +303,48 @@ export function useGlyphActions({
   // Clear Glyph
   const handleClearGlyph = useCallback(
     (unicode: number) => {
-      const targetGlyph = latestProjectRef.current.glyphs[unicode];
+      const currentProj = latestProjectRef.current;
+      const isTargetIvs = Boolean(
+        activeIvsKey && unicode === selectedUnicode && currentProj.ivsVariants?.[activeIvsKey]
+      );
+
+      if (isTargetIvs && activeIvsKey) {
+        const targetVariant = currentProj.ivsVariants?.[activeIvsKey];
+        if (!targetVariant) return;
+        if (targetVariant.glyph.locked) {
+          onShowToast('このIVS異体字は編集ロックされています', 'warning');
+          return;
+        }
+        commitHistory();
+        setProject((prev) => {
+          const existing = prev.ivsVariants?.[activeIvsKey];
+          if (!existing || existing.glyph.locked) return prev;
+          return {
+            ...prev,
+            ivsVariants: {
+              ...prev.ivsVariants,
+              [activeIvsKey]: {
+                ...existing,
+                glyph: {
+                  ...existing.glyph,
+                  contours: [],
+                  componentRefs: undefined,
+                  pixelData: undefined,
+                  vectorContoursBackup: undefined,
+                  modified: false,
+                },
+                updatedAt: Date.now(),
+              },
+            },
+            updatedAt: Date.now(),
+          };
+        });
+        const ch = targetVariant.glyph.char || safeFromCodePoint(unicode) || '';
+        onShowToast(`IVS異体字「${ch}」の字形を消去しました (Ctrl+Zで復元可能)`, 'info');
+        return;
+      }
+
+      const targetGlyph = currentProj.glyphs[unicode];
       if (!targetGlyph) return;
       if (targetGlyph.locked) {
         onShowToast('この文字は編集ロックされています', 'warning');
@@ -396,12 +454,12 @@ export function useGlyphActions({
         setClipboard({
           kind: 'glyph',
           sourceProjectId: currentProj.id,
-          contours: JSON.parse(JSON.stringify(contours)),
+          contours: cloneContours(contours),
           advanceWidth: glyph.advanceWidth,
           lsb: glyph.lsb,
-          pixelData: glyph.pixelData ? JSON.parse(JSON.stringify(glyph.pixelData)) : undefined,
+          pixelData: glyph.pixelData ? clonePixelData(glyph.pixelData) : undefined,
           vectorContoursBackup: glyph.vectorContoursBackup
-            ? JSON.parse(JSON.stringify(glyph.vectorContoursBackup))
+            ? cloneContours(glyph.vectorContoursBackup)
             : undefined,
           notes: glyph.notes,
         });
@@ -437,9 +495,9 @@ export function useGlyphActions({
       const upm = currentProj.metadata?.unitsPerEm || 1000;
       const defaultLsb = Math.round(50 * (upm / 1000));
       const freshContours = regenerateContourIds(entry.contours);
-      const nextPixelData = entry.pixelData ? JSON.parse(JSON.stringify(entry.pixelData)) : undefined;
+      const nextPixelData = entry.pixelData ? clonePixelData(entry.pixelData) : undefined;
       const nextVectorBackup = entry.vectorContoursBackup
-        ? JSON.parse(JSON.stringify(entry.vectorContoursBackup))
+        ? cloneContours(entry.vectorContoursBackup)
         : undefined;
 
       if (isTargetIvs && activeIvsKey) {
@@ -532,7 +590,8 @@ export function useGlyphActions({
       }
       const freshContours = regenerateContourIds(entry.contours);
       if (unicode === selectedUnicode) {
-        handleUpdateContours([...(currentGlyph.contours || []), ...freshContours], {
+        const latestBase = currentGlyphRef.current?.contours || currentGlyph.contours || [];
+        handleUpdateContours([...latestBase, ...freshContours], {
           skipHistory: true,
         });
         return;
@@ -561,7 +620,7 @@ export function useGlyphActions({
         };
       });
     },
-    [activeIvsKey, selectedUnicode, latestProjectRef, commitHistory, currentGlyph, handleUpdateContours, setProject]
+    [activeIvsKey, selectedUnicode, latestProjectRef, commitHistory, currentGlyph, currentGlyphRef, handleUpdateContours, setProject]
   );
 
   // Paste into a glyph. The behaviour is fixed by how the clipboard was
@@ -627,7 +686,7 @@ export function useGlyphActions({
       setClipboard({
         kind: 'contours',
         sourceProjectId: latestProjectRef.current.id,
-        contours: JSON.parse(JSON.stringify(selected)),
+        contours: cloneContours(selected),
       });
       onShowToast(
         `選択した輪郭 (${selected.length}パス) をコピーしました`,
@@ -710,7 +769,7 @@ export function useGlyphActions({
       const smallContours = createSmallKanaContours(latestSourceGlyph.contours, {
         scale: 0.72,
         placement: 'bottom-left',
-        weightDelta: 4,
+        weightDelta: Math.round(4 * (upm / 1000)),
         unitsPerEm: upm,
       });
       const bbox = getContoursBoundingBox(smallContours);
@@ -721,7 +780,7 @@ export function useGlyphActions({
           unicode: targetUnicode,
           char: pair.smallChar,
           name: `uni${targetUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
-          advanceWidth: sourceGlyph.advanceWidth || upm,
+          advanceWidth: latestSourceGlyph.advanceWidth || upm,
           lsb: Math.max(0, Math.round(bbox.minX)),
         };
 
@@ -731,7 +790,7 @@ export function useGlyphActions({
             ...prev.glyphs,
             [targetUnicode]: {
               ...existing,
-              advanceWidth: sourceGlyph.advanceWidth || existing.advanceWidth || upm,
+              advanceWidth: latestSourceGlyph.advanceWidth || existing.advanceWidth || upm,
               lsb: Math.max(0, Math.round(bbox.minX)),
               contours: smallContours,
               // The new contours replace any pixel-only drawing, so the
@@ -918,7 +977,11 @@ export function useGlyphActions({
           : { preserveComponentRefs: true }),
       });
       setToolMode('select');
-      setTimeout(() => {
+      if (selectInsertedTimerRef.current !== null) {
+        clearTimeout(selectInsertedTimerRef.current);
+      }
+      selectInsertedTimerRef.current = setTimeout(() => {
+        selectInsertedTimerRef.current = null;
         if (typeof window === 'undefined') return;
         window.dispatchEvent(
           new CustomEvent('font_editor_select_contours', { detail: { ids: insertedIds } })

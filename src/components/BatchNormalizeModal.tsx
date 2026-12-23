@@ -8,6 +8,8 @@ import {
   contoursToSvgPath,
   normalizeGlyphContoursWinding,
   isSmallKanaOrNarrowProtectedUnicode,
+  applyStyleFilters,
+  hasActiveStyleFilter,
 } from '../utils/path';
 import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import { resolveBaselineY } from '../utils/font/constants';
@@ -119,6 +121,10 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   const [includePixelGlyphs, setIncludePixelGlyphs] = useState<boolean>(
     persistedState?.includePixelGlyphs ?? false
   );
+  const [cornerRadius, setCornerRadius] = useState<number>(persistedState?.cornerRadius ?? 0);
+  const [outlineThickness, setOutlineThickness] = useState<number>(persistedState?.outlineThickness ?? 0);
+  const [roughenAmount, setRoughenAmount] = useState<number>(persistedState?.roughenAmount ?? 0);
+  const [roughenSeed, setRoughenSeed] = useState<number>(persistedState?.roughenSeed ?? 1);
   // Amounts already applied via this modal, keyed by `u:<unicode>` /
   // `ivs:<ivsKey>`. Kept in the persisted state so a second apply with
   // the same settings stays a no-op after the modal is reopened.
@@ -164,6 +170,10 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       protectSmallKanaOrNarrow,
       proportionalProtect,
       includePixelGlyphs,
+      cornerRadius,
+      outlineThickness,
+      roughenAmount,
+      roughenSeed,
       appliedNormalizeByKey,
     });
   }, [
@@ -190,6 +200,10 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     protectSmallKanaOrNarrow,
     proportionalProtect,
     includePixelGlyphs,
+    cornerRadius,
+    outlineThickness,
+    roughenAmount,
+    roughenSeed,
     appliedNormalizeByKey,
   ]);
 
@@ -362,6 +376,11 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   const safeSlantDeg = Number.isFinite(slantDeg) ? slantDeg : 0;
   const scaledWeightDelta = weightDelta * (upm / 1000);
 
+  const styleFilterConfig = useMemo(
+    () => ({ cornerRadius, outlineThickness, roughenAmount, roughenSeed }),
+    [cornerRadius, outlineThickness, roughenAmount, roughenSeed]
+  );
+
   // Normalized preview contours (from the preview glyph's current
   // contours, with the amounts already applied to it taken into account
   // so the preview shows what an apply would actually do now)
@@ -371,7 +390,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     }
     const previewKey = previewIvsKey ? `ivs:${previewIvsKey}` : `u:${previewGlyph?.unicode ?? previewUnicode}`;
     const previewApplied = appliedNormalizeByKey[previewKey];
-    return normalizeGlyph(resolvedPreviewOrigContours, {
+    const baseNormalized = normalizeGlyph(resolvedPreviewOrigContours, {
       mode: scaleMode,
       targetWidth: safeTargetWidth,
       targetHeight: safeTargetHeight,
@@ -399,6 +418,13 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       proportionalProtect,
       unicode: previewIvsVariant?.baseUnicode ?? previewGlyph?.unicode,
     });
+    if (!hasActiveStyleFilter(styleFilterConfig)) {
+      return baseNormalized;
+    }
+    return {
+      ...baseNormalized,
+      contours: applyStyleFilters(baseNormalized.contours, styleFilterConfig, upm),
+    };
   }, [
     resolvedPreviewOrigContours,
     previewIvsVariant?.baseUnicode,
@@ -427,6 +453,8 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     normalizeWinding,
     protectSmallKanaOrNarrow,
     proportionalProtect,
+    styleFilterConfig,
+    upm,
   ]);
 
   const commitNormalizedBatch = useCallback(
@@ -604,6 +632,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
           targetIvsKeys,
           baseConfig,
           appliedByKey,
+          styleFilterConfig,
         },
         {
           signal: controller.signal,
@@ -670,6 +699,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       { contours: PathContour[]; advanceWidth?: number; lsb?: number }
     >();
 
+    const filtersActive = hasActiveStyleFilter(styleFilterConfig);
     for (const g of unlockedTargetGlyphs) {
       const sourceContours = resolveGlyphContoursForTools(
         g,
@@ -678,8 +708,11 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       );
       if (sourceContours.length === 0) continue;
       const normResult = normalizeGlyph(sourceContours, buildConfig(g.unicode, `u:${g.unicode}`));
+      const finalContours = filtersActive
+        ? applyStyleFilters(normResult.contours, styleFilterConfig, upm)
+        : normResult.contours;
       normalizedByUnicode.set(g.unicode, {
-        contours: normResult.contours,
+        contours: finalContours,
         advanceWidth: normResult.advanceWidth,
         lsb: normResult.lsb,
       });
@@ -699,8 +732,11 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       );
       if (sourceContours.length === 0) continue;
       const normResult = normalizeGlyph(sourceContours, buildConfig(variant.baseUnicode, `ivs:${ivsKey}`));
+      const finalContours = filtersActive
+        ? applyStyleFilters(normResult.contours, styleFilterConfig, upm)
+        : normResult.contours;
       normalizedByIvsKey.set(ivsKey, {
-        contours: normResult.contours,
+        contours: finalContours,
         advanceWidth: normResult.advanceWidth,
         lsb: normResult.lsb,
       });
@@ -887,6 +923,14 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
                 includePixelGlyphs={includePixelGlyphs}
                 setIncludePixelGlyphs={setIncludePixelGlyphs}
                 pixelGlyphCount={pixelGlyphCount}
+                cornerRadius={cornerRadius}
+                setCornerRadius={setCornerRadius}
+                outlineThickness={outlineThickness}
+                setOutlineThickness={setOutlineThickness}
+                roughenAmount={roughenAmount}
+                setRoughenAmount={setRoughenAmount}
+                roughenSeed={roughenSeed}
+                setRoughenSeed={setRoughenSeed}
               />
             </div>
           </div>

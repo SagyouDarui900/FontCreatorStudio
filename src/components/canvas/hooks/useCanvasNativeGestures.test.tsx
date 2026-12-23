@@ -295,6 +295,137 @@ describe('useCanvasNativeGestures Alt+wheel size changes (M19/M20)', () => {
     });
     host.remove();
   });
+
+  it('skips wheel scaling in trace_adjust when traceEnabledRef is false', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const onChangeTraceSettings = vi.fn();
+    const setPan = vi.fn();
+    const containerRef: React.RefObject<HTMLDivElement | null> = { current: null };
+
+    function Harness() {
+      useCanvasNativeGestures({
+        containerRef,
+        canvasGroupRef: { current: null },
+        getContainerRectFast: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+        upm: 1000,
+        isAnyModalOpenRef: { current: false },
+        toolModeRef: { current: 'trace_adjust' as ToolMode },
+        traceEnabledRef: { current: false },
+        brushWidthRef: { current: 40 },
+        eraserSizeRef: { current: 20 },
+        onChangeBrushWidthRef: { current: undefined },
+        onChangeTraceSettingsRef: { current: onChangeTraceSettings },
+        setEraserSize: vi.fn(),
+        setZoom: vi.fn(),
+        setPan,
+        zoomRef: { current: 1 },
+        panRef: { current: { x: 0, y: 0 } },
+        clampPan: (p) => p,
+        showCanvasToast: vi.fn(),
+        setTouchLoupeState: vi.fn(),
+        isErasingRef: { current: false },
+        resetEraserVisuals: vi.fn(),
+        touchPointersRef: { current: new Map() },
+        pointerTypesRef: { current: new Map() },
+        isTwoFingerGestureRef: { current: false },
+        twoFingerCooldownUntilRef: { current: 0 },
+        isPenDrawingRef: { current: false },
+        lastPenActiveTimeRef: { current: 0 },
+      });
+      return React.createElement('div', {
+        ref: (el: HTMLDivElement | null) => {
+          containerRef.current = el;
+        },
+      });
+    }
+
+    act(() => {
+      root.render(React.createElement(Harness));
+    });
+
+    const target = containerRef.current as HTMLDivElement;
+    act(() => {
+      target.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, cancelable: true, bubbles: true }));
+    });
+    expect(onChangeTraceSettings).not.toHaveBeenCalled();
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
+
+  it('clears 2-finger gesture state on outside touch release without firing fallback end for a stale foreign pointerId', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const onWindowPointerEnd = vi.fn();
+    const containerRef: React.RefObject<HTMLDivElement | null> = { current: null };
+    const touchPointersRef = { current: new Map<number, { x: number; y: number }>([[1, { x: 50, y: 50 }]]) };
+    const pointerTypesRef = { current: new Map<number, string>([[1, 'touch']]) };
+    const isTwoFingerGestureRef = { current: true };
+    const activeDrawingPointerIdRef = { current: 99 as number | null };
+
+    function Harness() {
+      useCanvasNativeGestures({
+        containerRef,
+        canvasGroupRef: { current: null },
+        getContainerRectFast: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+        upm: 1000,
+        isAnyModalOpenRef: { current: false },
+        toolModeRef: { current: 'select' as ToolMode },
+        brushWidthRef: { current: 40 },
+        eraserSizeRef: { current: 20 },
+        onChangeBrushWidthRef: { current: undefined },
+        onChangeTraceSettingsRef: { current: undefined },
+        setEraserSize: vi.fn(),
+        setZoom: vi.fn(),
+        setPan: vi.fn(),
+        zoomRef: { current: 1 },
+        panRef: { current: { x: 0, y: 0 } },
+        clampPan: (p) => p,
+        showCanvasToast: vi.fn(),
+        setTouchLoupeState: vi.fn(),
+        isErasingRef: { current: false },
+        resetEraserVisuals: vi.fn(),
+        touchPointersRef,
+        pointerTypesRef,
+        isTwoFingerGestureRef,
+        twoFingerCooldownUntilRef: { current: 0 },
+        isPenDrawingRef: { current: false },
+        lastPenActiveTimeRef: { current: 0 },
+        onWindowPointerEndRef: { current: onWindowPointerEnd },
+        activeDrawingPointerIdRef,
+      });
+      return React.createElement('div', {
+        ref: (el: HTMLDivElement | null) => {
+          containerRef.current = el;
+        },
+      });
+    }
+
+    act(() => {
+      root.render(React.createElement(Harness));
+    });
+
+    const touchUp = new Event('pointerup', { bubbles: true }) as unknown as PointerEvent;
+    Object.defineProperty(touchUp, 'pointerType', { value: 'touch' });
+    Object.defineProperty(touchUp, 'pointerId', { value: 1 });
+    act(() => {
+      window.dispatchEvent(touchUp);
+    });
+
+    expect(isTwoFingerGestureRef.current).toBe(false);
+    expect(touchPointersRef.current.size).toBe(0);
+    expect(onWindowPointerEnd).not.toHaveBeenCalled();
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
 });
 
 describe('useCanvasNativeGestures Ctrl+Wheel zoom flicker-free direct <g transform> updates', () => {
@@ -1065,6 +1196,137 @@ describe('useCanvasNativeGestures wheel preferences (wheelBehavior / invertZoomD
       window.dispatchEvent(activeUp);
     });
     expect(onWindowPointerEnd).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
+
+  it('skips wheel scaling in trace_adjust when traceEnabledRef is false', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const onChangeTraceSettings = vi.fn();
+    const setPan = vi.fn();
+    const containerRef: React.RefObject<HTMLDivElement | null> = { current: null };
+
+    function Harness() {
+      useCanvasNativeGestures({
+        containerRef,
+        canvasGroupRef: { current: null },
+        getContainerRectFast: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+        upm: 1000,
+        isAnyModalOpenRef: { current: false },
+        toolModeRef: { current: 'trace_adjust' as ToolMode },
+        traceEnabledRef: { current: false },
+        brushWidthRef: { current: 40 },
+        eraserSizeRef: { current: 20 },
+        onChangeBrushWidthRef: { current: undefined },
+        onChangeTraceSettingsRef: { current: onChangeTraceSettings },
+        setEraserSize: vi.fn(),
+        setZoom: vi.fn(),
+        setPan,
+        zoomRef: { current: 1 },
+        panRef: { current: { x: 0, y: 0 } },
+        clampPan: (p) => p,
+        showCanvasToast: vi.fn(),
+        setTouchLoupeState: vi.fn(),
+        isErasingRef: { current: false },
+        resetEraserVisuals: vi.fn(),
+        touchPointersRef: { current: new Map() },
+        pointerTypesRef: { current: new Map() },
+        isTwoFingerGestureRef: { current: false },
+        twoFingerCooldownUntilRef: { current: 0 },
+        isPenDrawingRef: { current: false },
+        lastPenActiveTimeRef: { current: 0 },
+      });
+      return React.createElement('div', {
+        ref: (el: HTMLDivElement | null) => {
+          containerRef.current = el;
+        },
+      });
+    }
+
+    act(() => {
+      root.render(React.createElement(Harness));
+    });
+
+    const target = containerRef.current as HTMLDivElement;
+    act(() => {
+      target.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, cancelable: true, bubbles: true }));
+    });
+    expect(onChangeTraceSettings).not.toHaveBeenCalled();
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
+
+  it('clears 2-finger gesture state on outside touch release without firing fallback end for a stale foreign pointerId', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const onWindowPointerEnd = vi.fn();
+    const containerRef: React.RefObject<HTMLDivElement | null> = { current: null };
+    const touchPointersRef = { current: new Map<number, { x: number; y: number }>([[1, { x: 50, y: 50 }]]) };
+    const pointerTypesRef = { current: new Map<number, string>([[1, 'touch']]) };
+    const isTwoFingerGestureRef = { current: true };
+    const activeDrawingPointerIdRef = { current: 99 as number | null };
+
+    function Harness() {
+      useCanvasNativeGestures({
+        containerRef,
+        canvasGroupRef: { current: null },
+        getContainerRectFast: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+        upm: 1000,
+        isAnyModalOpenRef: { current: false },
+        toolModeRef: { current: 'select' as ToolMode },
+        brushWidthRef: { current: 40 },
+        eraserSizeRef: { current: 20 },
+        onChangeBrushWidthRef: { current: undefined },
+        onChangeTraceSettingsRef: { current: undefined },
+        setEraserSize: vi.fn(),
+        setZoom: vi.fn(),
+        setPan: vi.fn(),
+        zoomRef: { current: 1 },
+        panRef: { current: { x: 0, y: 0 } },
+        clampPan: (p) => p,
+        showCanvasToast: vi.fn(),
+        setTouchLoupeState: vi.fn(),
+        isErasingRef: { current: false },
+        resetEraserVisuals: vi.fn(),
+        touchPointersRef,
+        pointerTypesRef,
+        isTwoFingerGestureRef,
+        twoFingerCooldownUntilRef: { current: 0 },
+        isPenDrawingRef: { current: false },
+        lastPenActiveTimeRef: { current: 0 },
+        onWindowPointerEndRef: { current: onWindowPointerEnd },
+        activeDrawingPointerIdRef,
+      });
+      return React.createElement('div', {
+        ref: (el: HTMLDivElement | null) => {
+          containerRef.current = el;
+        },
+      });
+    }
+
+    act(() => {
+      root.render(React.createElement(Harness));
+    });
+
+    const touchUp = new Event('pointerup', { bubbles: true }) as unknown as PointerEvent;
+    Object.defineProperty(touchUp, 'pointerType', { value: 'touch' });
+    Object.defineProperty(touchUp, 'pointerId', { value: 1 });
+    act(() => {
+      window.dispatchEvent(touchUp);
+    });
+
+    expect(isTwoFingerGestureRef.current).toBe(false);
+    expect(touchPointersRef.current.size).toBe(0);
+    expect(onWindowPointerEnd).not.toHaveBeenCalled();
 
     act(() => {
       root.unmount();

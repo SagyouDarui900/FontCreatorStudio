@@ -3,6 +3,7 @@ import { HelpCircle, X, RotateCcw, Move } from 'lucide-react';
 import { ToolMode, TraceSettings } from '../../../types';
 import { isKanaChar } from '../../../utils/gridGuideHelpers';
 import { getThemeClasses, ThemeMode } from '../../../utils/theme';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 
 export interface GuideAssistOverlayProps {
   showGuideAssist: boolean;
@@ -15,6 +16,7 @@ export interface GuideAssistOverlayProps {
   onSetToolMode?: (mode: ToolMode) => void;
   onChangeTraceSettings?: React.Dispatch<React.SetStateAction<TraceSettings>>;
   showCanvasToast: (msg: string, sub?: string) => void;
+  upm?: number;
 }
 
 export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(({
@@ -28,7 +30,12 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
   onSetToolMode,
   onChangeTraceSettings,
   showCanvasToast,
+  upm = 1000,
 }) => {
+  const { preferences } = useUserPreferences();
+  const resolvedUpm = upm || 1000;
+  const kanjiPct = Math.round(preferences.kanjiFrameRatio * 100);
+  const kanaPct = Math.round(preferences.kanaFrameRatio * 100);
   const overlayRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -126,7 +133,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
                 現在の文字: 「{activeChar}」（和文仮名）
               </div>
               <div>
-                オレンジ色の<strong>仮名字面枠 (78%)</strong>の内側に収まるよう作図します。欧文底線（赤線）ではなく、<strong>マスの中央</strong>を基準として配置してください。
+                オレンジ色の<strong>仮名字面枠 ({kanaPct}%)</strong>の内側に収まるよう作図します。欧文底線（赤線）ではなく、<strong>マスの中央</strong>を基準として配置してください。
               </div>
             </>
           ) : /[\u4e00-\u9faf\u3400-\u4dbf]/.test(activeChar) ? (
@@ -135,7 +142,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
                 現在の文字: 「{activeChar}」（漢字）
               </div>
               <div>
-                緑色の<strong>漢字字面枠 (85%)</strong>の内側に収まるよう作図します。外枠（1000UPM）いっぱいまで描かず周囲に余白を残すことで、組版時の字間バランスが保たれます。
+                緑色の<strong>漢字字面枠 ({kanjiPct}%)</strong>の内側に収まるよう作図します。外枠（{resolvedUpm}UPM）いっぱいまで描かず周囲に余白を残すことで、組版時の字間バランスが保たれます。
               </div>
             </>
           ) : (
@@ -157,7 +164,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
               <span className="w-3.5 h-3.5 border-2 border-dotted border-amber-500 bg-amber-500/20 rounded-xs flex items-center justify-center shrink-0">
                 <span className="w-1 h-1 bg-amber-600 rounded-xs" />
               </span>
-              <span className="font-medium">仮名字面枠 (78%・点線)</span>
+              <span className="font-medium">仮名字面枠 ({kanaPct}%・点線)</span>
             </span>
             <span className="text-stone-500 dark:text-stone-400 text-[11px]">かな用</span>
           </div>
@@ -166,7 +173,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
               <span className="w-3.5 h-3.5 border-2 border-dashed border-emerald-600 bg-emerald-500/20 rounded-xs flex items-center justify-center shrink-0">
                 <span className="w-1.5 h-0.5 bg-emerald-600" />
               </span>
-              <span className="font-medium">漢字字面枠 (85%・破線)</span>
+              <span className="font-medium">漢字字面枠 ({kanjiPct}%・破線)</span>
             </span>
             <span className="text-stone-500 dark:text-stone-400 text-[11px]">漢字推奨</span>
           </div>

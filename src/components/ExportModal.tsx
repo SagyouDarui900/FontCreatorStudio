@@ -8,6 +8,7 @@ import {
   FileText,
   X,
   FolderArchive,
+  Sliders,
 } from 'lucide-react';
 import { FontProject } from '../types';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
@@ -16,6 +17,7 @@ import {
   ExportFormatSection,
   ExportCssSection,
   TtcExportCard,
+  ReleaseKitSection,
 } from './export';
 import { ReleaseAuditSection } from './export/ReleaseAuditSection';
 import { exportProjectToUfoZip } from '../utils/font/ufoIO';
@@ -66,6 +68,7 @@ interface ExportModalProps {
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   onRequestNewProject?: () => void;
   onOpenQualityModal?: () => void;
+  onOpenVariableFontModal?: () => void;
   onSelectGlyph?: (unicode: number) => void;
   onOpenAuditModal?: (modalId: 'fontInfo' | 'kerning' | 'quality') => void;
   // Export settings controlled by the caller (AppModalsHost) so the values
@@ -89,6 +92,8 @@ interface ExportModalProps {
   onMergeOverlapsChange?: (merge: boolean) => void;
   balanceSideBearings?: boolean;
   onBalanceSideBearingsChange?: (balance: boolean) => void;
+  webKitFallbackFormat?: 'otf' | 'ttf';
+  onWebKitFallbackFormatChange?: (format: 'otf' | 'ttf') => void;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({
@@ -99,6 +104,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onShowToast,
   onRequestNewProject,
   onOpenQualityModal,
+  onOpenVariableFontModal,
   onSelectGlyph,
   onOpenAuditModal,
   format: controlledFormat,
@@ -119,6 +125,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onMergeOverlapsChange,
   balanceSideBearings: controlledBalanceSideBearings,
   onBalanceSideBearingsChange,
+  webKitFallbackFormat: controlledWebKitFallbackFormat,
+  onWebKitFallbackFormatChange,
 }) => {
   const { preferences } = useUserPreferences();
   const [isExportingUfo, setIsExportingUfo] = useState(false);
@@ -140,7 +148,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     if (onSubsetCustomTextChange) onSubsetCustomTextChange(next);
     else setInternalSubsetCustomText(next);
   };
-  const [webKitFallbackFormat, setWebKitFallbackFormat] = useState<'otf' | 'ttf'>('ttf');
+  const [internalWebKitFallbackFormat, setInternalWebKitFallbackFormat] = useState<'otf' | 'ttf'>('ttf');
+  const webKitFallbackFormat = controlledWebKitFallbackFormat ?? internalWebKitFallbackFormat;
+  const setWebKitFallbackFormat = (next: 'otf' | 'ttf') => {
+    if (onWebKitFallbackFormatChange) onWebKitFallbackFormatChange(next);
+    else setInternalWebKitFallbackFormat(next);
+  };
 
   // Size Optimization: 'raw' (1.0x キャンバス・下絵通り推奨), 'standard_jp' (1.35x), 'custom'
   const [internalSizePreset, setInternalSizePreset] = useState<'raw' | 'standard_jp' | 'custom'>('raw');
@@ -190,8 +203,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [exportProgress, setExportProgress] = useState<FontWorkerProgress | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
   const previewAbortRef = useRef<AbortController | null>(null);
+  const specimenAbortRef = useRef<AbortController | null>(null);
+  const copiedCssTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [copiedCss, setCopiedCss] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      specimenAbortRef.current?.abort();
+      specimenAbortRef.current = null;
+      if (copiedCssTimerRef.current !== null) {
+        clearTimeout(copiedCssTimerRef.current);
+        copiedCssTimerRef.current = null;
+      }
+    };
+  }, []);
   // Non-fatal compile warnings (dropped kern pairs, excluded empty
   // IVS variants) from the preview compile below, shown next to the
   // validation warnings so they reach the user instead of being
@@ -225,10 +251,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const effectiveSpecimenCustomText = hasEditedSpecimenCustomText
     ? specimenCustomText
     : specimenCustomText || previewText;
-  const resolvedSpecimenSampleText = resolveSpecimenSampleText(
-    specimenPattern,
-    effectiveSpecimenCustomText,
-    previewText
+  const resolvedSpecimenSampleText = useMemo(
+    () =>
+      resolveSpecimenSampleText(
+        specimenPattern,
+        effectiveSpecimenCustomText,
+        previewText
+      ),
+    [specimenPattern, effectiveSpecimenCustomText, previewText]
   );
 
   const isLight = isLightTheme(theme);
@@ -240,8 +270,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     if (!isOpen || !isTopModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
-      const activeTag = document.activeElement?.tagName.toLowerCase();
-      const isInput = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
+      const activeEl = document.activeElement;
+      const activeTag = activeEl?.tagName.toLowerCase();
+      const ce = activeEl?.getAttribute('contenteditable');
+      const isInput =
+        activeTag === 'input' ||
+        activeTag === 'textarea' ||
+        activeTag === 'select' ||
+        Boolean((activeEl as HTMLElement | null)?.isContentEditable) ||
+        ce === '' ||
+        ce === 'true' ||
+        ce === 'plaintext-only';
       if (e.key === 'Escape') {
         e.preventDefault();
         if (isFullscreen) {
@@ -526,6 +565,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             onProgress: (p) => setExportProgress(p),
           }
         );
+        if (controller.signal.aborted) {
+          onShowToast?.('フォントの書き出しを中断しました', 'info');
+          return;
+        }
         const blob = new Blob([compiled.buffer], { type: compiled.mimeType });
         const delivery = await deliverCompiledFontBlob(
           blob,
@@ -596,11 +639,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     }
   };
 
-  const cssSnippet = buildWebFontFaceCss(exportProject, {
-    format,
-    fallbackFormat: webKitFallbackFormat,
-    filenamePattern: preferences.exportFilenamePattern,
-  });
+  const cssSnippet = useMemo(
+    () =>
+      buildWebFontFaceCss(exportProject, {
+        format,
+        fallbackFormat: webKitFallbackFormat,
+        filenamePattern: preferences.exportFilenamePattern,
+      }),
+    [exportProject, format, webKitFallbackFormat, preferences.exportFilenamePattern]
+  );
 
   const handleCopyCss = async () => {
     try {
@@ -610,7 +657,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         if (onShowToast) {
           onShowToast('CSSコードをクリップボードにコピーしました', 'info');
         }
-        setTimeout(() => setCopiedCss(false), 2000);
+        if (copiedCssTimerRef.current !== null) {
+          clearTimeout(copiedCssTimerRef.current);
+        }
+        copiedCssTimerRef.current = setTimeout(() => {
+          copiedCssTimerRef.current = null;
+          setCopiedCss(false);
+        }, 2000);
       } else {
         throw new Error('Copy returned false');
       }
@@ -623,20 +676,28 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const buildSpecimenBuffer = async (): Promise<ArrayBuffer | undefined> => {
     if (!validation.valid) return undefined;
+    specimenAbortRef.current?.abort();
+    const controller = new AbortController();
+    specimenAbortRef.current = controller;
     try {
       const specimenFormat: 'otf' | 'ttf' = sfntOutlineFormat;
       if (isWebWorkerSupported()) {
-        const compiled = await runFontWorkerTask('compilePreview', {
-          project: exportProject,
-          options: {
-            scaleFactor: compileOptions.scaleFactor,
-            mergeOverlaps: compileOptions.mergeOverlaps,
-            balanceSideBearings: compileOptions.balanceSideBearings,
-            normalizeWinding: compileOptions.normalizeWinding,
-            format: specimenFormat,
-            skipBlobUrl: true,
+        const compiled = await runFontWorkerTask(
+          'compilePreview',
+          {
+            project: exportProject,
+            options: {
+              scaleFactor: compileOptions.scaleFactor,
+              mergeOverlaps: compileOptions.mergeOverlaps,
+              balanceSideBearings: compileOptions.balanceSideBearings,
+              normalizeWinding: compileOptions.normalizeWinding,
+              format: specimenFormat,
+              skipBlobUrl: true,
+            },
           },
-        });
+          { signal: controller.signal }
+        );
+        if (controller.signal.aborted) return undefined;
         return compiled.buffer;
       }
       const compiled = compileFont(exportProject, {
@@ -644,9 +705,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         format: specimenFormat,
         skipBlobUrl: true,
       });
+      if (controller.signal.aborted) return undefined;
       return compiled.buffer;
-    } catch {
+    } catch (err) {
+      if (err instanceof WorkerCancelledError || controller.signal.aborted) {
+        return undefined;
+      }
+      onShowToast?.(
+        `見本帳用のフォント埋め込みに失敗したため、代替フォントで出力します: ${formatFontCompileError(err)}`,
+        'warning'
+      );
       return undefined;
+    } finally {
+      if (specimenAbortRef.current === controller) {
+        specimenAbortRef.current = null;
+      }
     }
   };
 
@@ -942,11 +1015,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   onClick={async () => {
                     setIsExportingUfo(true);
                     try {
-                      const res = await exportProjectToUfoZip(exportProjectBase);
+                      const res = await exportProjectToUfoZip(exportProject);
                       downloadBlob(res.blob, res.filename);
                       onShowToast?.(`${res.filename}（${res.glyphCount}字）を書き出しました`, 'success');
-                    } catch {
-                      onShowToast?.('UFO v3 の書き出しに失敗しました', 'error');
+                    } catch (err) {
+                      const detail = err instanceof Error && err.message ? `: ${err.message}` : '';
+                      onShowToast?.(`UFO v3 の書き出しに失敗しました${detail}`, 'error');
                     } finally {
                       setIsExportingUfo(false);
                     }
@@ -1077,6 +1151,48 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 balanceSideBearings={isPixelProject ? false : balanceSideBearings}
                 onShowToast={onShowToast}
               />
+
+              {/* Release Distribution Kit Wizard */}
+              <ReleaseKitSection
+                project={exportProject}
+                themeClasses={themeClasses}
+                disabled={isExporting || !validation.valid}
+                effectiveScale={effectiveScale}
+                mergeOverlaps={isPixelProject ? false : mergeOverlaps}
+                balanceSideBearings={isPixelProject ? false : balanceSideBearings}
+                onShowToast={onShowToast}
+              />
+
+              {/* Variable Font & Multi-Axis Master Launcher */}
+              {onOpenVariableFontModal && (
+                <div
+                  className={`p-3 rounded-xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+                >
+                  <div className="flex items-start space-x-2.5 min-w-0">
+                    <Sliders className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 mt-0.5 ${themeClasses.accentText}`} />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold flex items-center gap-1.5 flex-wrap">
+                        <span>Variable Font (.ttf) / 複数軸マスター管理</span>
+                        {(project.masters?.length ?? 0) > 0 && (
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${themeClasses.accentBadge}`}>
+                            {project.masters!.length} マスター
+                          </span>
+                        )}
+                      </div>
+                      <div className={`text-[11px] leading-relaxed mt-0.5 ${themeClasses.textMuted}`}>
+                        wght / wdth / slnt / opsz 軸の設定・外部マスター登録・gvar/HVAR/STAT バリアブル書き出し
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenVariableFontModal}
+                    className={`w-full sm:w-auto min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold border shrink-0 text-center cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                  >
+                    VF / マスターを開く
+                  </button>
+                </div>
+              )}
 
               {/* Apple Touch Device Specific Advice */}
               {isAppleTouch && (

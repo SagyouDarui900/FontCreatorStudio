@@ -24,9 +24,16 @@ export const RulerMeasurementLayer: React.FC<RulerMeasurementLayerProps> = React
     if (dist < RULER_MIN_MEASUREMENT) return null;
     // M16: y-down angle, the same convention as guide creation, so the
     // angle shown while measuring matches the angle of the created guide.
-    const angleDeg = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
-    const positiveAngle = (angleDeg % 360 + 360) % 360;
+    const rawAngleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const positiveAngle = Math.round((((rawAngleDeg % 360) + 360) % 360) * 10) / 10;
+    const angleLabel = Number.isInteger(positiveAngle) ? `${positiveAngle}` : positiveAngle.toFixed(1);
     const isOrthogonal = classifyRulerDirection(dx, dy) !== 'diagonal';
+    const readoutText = `${Math.round(dist)} unit ${angleLabel}°${isOrthogonal ? '・直' : ''}`;
+    let readoutWidth = 14;
+    for (const ch of readoutText) {
+      readoutWidth += ch.charCodeAt(0) > 127 ? 10 : 6;
+    }
+    const badgeW = Math.max(88, Math.ceil(readoutWidth));
     const midX = (start.x + end.x) / 2;
     const midY = (start.y + end.y) / 2;
     // Offset compact readout label perpendicular to the ruler line so it stays clear of measured strokes
@@ -130,7 +137,7 @@ export const RulerMeasurementLayer: React.FC<RulerMeasurementLayerProps> = React
             }}
           >
             <g className="fcs-live-scale">
-              <rect x={-48} y={-9} width={96} height={18} rx={4} fill="#0f172a" fillOpacity={0.85} />
+              <rect x={-badgeW / 2} y={-9} width={badgeW} height={18} rx={4} fill="#0f172a" fillOpacity={0.85} />
               <text
                 x={0}
                 y={0.5}
@@ -141,7 +148,7 @@ export const RulerMeasurementLayer: React.FC<RulerMeasurementLayerProps> = React
                 textAnchor="middle"
                 dominantBaseline="middle"
               >
-                {Math.round(dist)} unit {positiveAngle}°{isOrthogonal ? '・直' : ''}
+                {readoutText}
               </text>
             </g>
           </g>

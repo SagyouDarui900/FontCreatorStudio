@@ -125,6 +125,9 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
     setWorkflowStatusFilter,
     colorLabelFilter,
     setColorLabelFilter,
+    tagFilter,
+    setTagFilter,
+    availableTags,
     workflowStatusCounts,
     customCharInput,
     setCustomCharInput,
@@ -472,6 +475,9 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
           setWorkflowStatusFilter={setWorkflowStatusFilter}
           colorLabelFilter={colorLabelFilter}
           setColorLabelFilter={setColorLabelFilter}
+          tagFilter={tagFilter}
+          setTagFilter={setTagFilter}
+          availableTags={availableTags}
           workflowStatusCounts={workflowStatusCounts}
           rawCategoryListLength={rawCategoryList.length}
           onOpenGlyphSynthesisModal={onOpenGlyphSynthesisModal}

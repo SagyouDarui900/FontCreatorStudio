@@ -263,6 +263,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
     previewFontSize?: number;
     mergeOverlaps?: boolean;
     balanceSideBearings?: boolean;
+    webKitFallbackFormat?: 'otf' | 'ttf';
   }>(() => {
     try {
       const raw = getStorageItem(STORAGE_KEYS.EXPORT_SETTINGS);
@@ -281,9 +282,15 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
       ? initialExportSettings.format
       : 'otf'
   );
+  const isValidSubsetMode = (v: unknown): v is FontSubsetMode =>
+    v === 'all' ||
+    v === 'kana_alnum' ||
+    v === 'joyo' ||
+    v === 'jis1' ||
+    v === 'jis2' ||
+    v === 'custom_text';
   const [exportSubsetMode, setExportSubsetMode] = useState<FontSubsetMode>(() =>
-    initialExportSettings.subsetMode === 'kana_alnum' ||
-    initialExportSettings.subsetMode === 'custom_text'
+    isValidSubsetMode(initialExportSettings.subsetMode)
       ? initialExportSettings.subsetMode
       : 'all'
   );
@@ -324,6 +331,9 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
       ? initialExportSettings.balanceSideBearings
       : !project.pixelFontSettings?.isPixelFontProject
   );
+  const [exportWebKitFallbackFormat, setExportWebKitFallbackFormat] = useState<'otf' | 'ttf'>(() =>
+    initialExportSettings.webKitFallbackFormat === 'otf' ? 'otf' : 'ttf'
+  );
 
   useEffect(() => {
     try {
@@ -339,6 +349,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
           previewFontSize: exportPreviewFontSize,
           mergeOverlaps: exportMergeOverlaps,
           balanceSideBearings: exportBalanceSideBearings,
+          webKitFallbackFormat: exportWebKitFallbackFormat,
         })
       );
     } catch {
@@ -354,6 +365,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
     exportPreviewFontSize,
     exportMergeOverlaps,
     exportBalanceSideBearings,
+    exportWebKitFallbackFormat,
   ]);
 
   useEffect(() => {
@@ -378,6 +390,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             setExportPreviewFontSize(28);
             setExportMergeOverlaps(!isPixel);
             setExportBalanceSideBearings(!isPixel);
+            setExportWebKitFallbackFormat('ttf');
           }
           return;
         }
@@ -394,6 +407,9 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
         if (
           parsed.subsetMode === 'all' ||
           parsed.subsetMode === 'kana_alnum' ||
+          parsed.subsetMode === 'joyo' ||
+          parsed.subsetMode === 'jis1' ||
+          parsed.subsetMode === 'jis2' ||
           parsed.subsetMode === 'custom_text'
         ) {
           setExportSubsetMode(parsed.subsetMode);
@@ -413,6 +429,9 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
         }
         if (typeof parsed.mergeOverlaps === 'boolean') setExportMergeOverlaps(parsed.mergeOverlaps);
         if (typeof parsed.balanceSideBearings === 'boolean') setExportBalanceSideBearings(parsed.balanceSideBearings);
+        if (parsed.webKitFallbackFormat === 'otf' || parsed.webKitFallbackFormat === 'ttf') {
+          setExportWebKitFallbackFormat(parsed.webKitFallbackFormat);
+        }
       } catch {
         // ignore invalid json
       }
@@ -450,6 +469,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
     GridFittingPersistedState | undefined
   >(undefined);
   const [metricsStaleNotice, setMetricsStaleNotice] = useState<boolean>(false);
+  const [weightModalInitialTab, setWeightModalInitialTab] = useState<'family' | 'master' | 'varfont' | undefined>(undefined);
   const [compareTargetOverride, setCompareTargetOverride] = useState<{
     unicode?: number;
     char?: string;
@@ -732,11 +752,15 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
         return (
           <WeightInterpolationModal
             isOpen
-            onClose={closeThis}
+            onClose={() => {
+              setWeightModalInitialTab(undefined);
+              closeThis();
+            }}
             project={project}
             setProject={setProject}
             selectedUnicode={selectedUnicode}
             activeIvsKey={activeIvsKey}
+            initialTab={weightModalInitialTab}
             theme={theme}
             onShowToast={showToast}
             onCommitHistory={commitHistory}
@@ -881,6 +905,10 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onShowToast={showToast}
             onRequestNewProject={onRequestNewProject}
             onOpenQualityModal={() => openModal('quality')}
+            onOpenVariableFontModal={() => {
+              setWeightModalInitialTab('varfont');
+              openModal('weightInterp');
+            }}
             onSelectGlyph={onSelectGlyph}
             onOpenAuditModal={(id) => openModal(id)}
             format={exportFormat}
@@ -901,6 +929,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onMergeOverlapsChange={setExportMergeOverlaps}
             balanceSideBearings={exportBalanceSideBearings}
             onBalanceSideBearingsChange={setExportBalanceSideBearings}
+            webKitFallbackFormat={exportWebKitFallbackFormat}
+            onWebKitFallbackFormatChange={setExportWebKitFallbackFormat}
           />
         );
 

@@ -1472,6 +1472,8 @@ describe('two-finger pinch GPU compositing & live-zoom fast path', () => {
           snapToGrid: true,
           snapToGuides: true,
           showMetrics: false,
+          showBodyFrame: false,
+          showKanaFrame: false,
         },
         snapMetrics: { ascender: 800, capHeight: 700, xHeight: 500, baseline: 800, descender: 1000, advanceWidth: 1000, lsb: 50 },
         customGuidelines: [],

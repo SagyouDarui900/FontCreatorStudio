@@ -50,8 +50,8 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
     // L10: linear in gridOpacity, the same mapping as the grid layer.
     const opacityScale = gridGuideOpacityScale(gridOpacity);
 
-    // When drafting Japanese characters, keep Western-specific metrics very subtle and suppress Latin text clutter inside/near the glyph
-    const latinMetricsOpacity = (isJapanese ? 0.2 : 0.58) * opacityScale;
+    // When drafting Japanese characters, keep Western-specific metrics subtle yet legible and suppress Latin text clutter inside/near the glyph
+    const latinMetricsOpacity = Math.min(1, (isJapanese ? 0.42 : 0.78) * opacityScale);
 
     const centerX = upm / 2;
     const maxLineX = Math.max(upm, advanceWidth);
@@ -170,7 +170,7 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
         </g>
 
         {/* Baseline */}
-        <g opacity={(isJapanese ? 0.38 : 0.8) * opacityScale}>
+        <g opacity={Math.min(1, (isJapanese ? 0.65 : 0.95) * opacityScale)}>
           <line
             x1={0}
             y1={baselineY}
@@ -226,7 +226,7 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
 
         {/* Vertical Center Axis (suppressed when JapaneseGuidesLayer already renders center line) */}
         {showVerticalCenter && !suppressCenterLine && (
-          <g opacity={0.55 * opacityScale}>
+          <g opacity={Math.min(1, 0.75 * opacityScale)}>
             <line
               x1={centerX}
               y1={verticalTopY}
@@ -246,7 +246,7 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
         )}
 
         {/* LSB (Left Side Bearing) */}
-        <g opacity={Math.min(0.9, 0.7 * opacityScale)}>
+        <g opacity={Math.min(0.95, 0.88 * opacityScale)}>
           <line
             x1={lsb}
             y1={verticalTopY}
@@ -277,7 +277,7 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
         </g>
 
         {/* RSB / Advance Width */}
-        <g opacity={Math.min(0.9, 0.7 * opacityScale)}>
+        <g opacity={Math.min(0.95, 0.88 * opacityScale)}>
           <line
             x1={advanceWidth}
             y1={verticalTopY}

@@ -535,6 +535,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
       xHeight: resolved.xHeightY,
       descender: resolved.descenderY,
       upm: resolved.upm,
+      kanjiFrameRatio: preferences.kanjiFrameRatio,
+      kanaFrameRatio: preferences.kanaFrameRatio,
     };
   }, [
     stageLsb,
@@ -544,6 +546,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     project?.metadata?.descender,
     project?.metadata?.capHeight,
     project?.metadata?.xHeight,
+    preferences.kanjiFrameRatio,
+    preferences.kanaFrameRatio,
   ]);
 
   // Custom Guidelines Hook. H1: when App passes the list, it owns the
@@ -564,6 +568,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     handleDoubleClickGuide,
     updateDraggingGuideline,
     finishDraggingGuideline,
+    cancelDraggingGuideline,
   } = useCustomGuidelines({
     upm,
     toolMode,
@@ -575,6 +580,9 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     snapMetrics,
     zoom,
   });
+
+  const traceEnabledRef = useRef<boolean>(Boolean(traceSettings.enabled));
+  traceEnabledRef.current = Boolean(traceSettings.enabled);
 
   const {
     rulerMeasurement,
@@ -593,6 +601,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setCustomGuidelines,
     gridSettings,
     zoom,
+    upm,
     setActiveSnapGuides,
     showCanvasToast,
   });
@@ -657,6 +666,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     nodeDragSessionRef,
     startNodeOrHandleDrag,
     handleNodePointerDownOnCanvas,
+    handleNodeDoubleClickOnCanvas,
     handleInsertNodeOnContour,
     handleNodeDragMove,
     handleNodeDragEnd: rawHandleNodeDragEnd,
@@ -1109,6 +1119,9 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     if (toolMode === 'fill') {
       return isHighContrast ? HIGH_CONTRAST_FILL_CURSOR : 'crosshair';
     }
+    if (toolMode === 'trace_adjust') {
+      return 'move';
+    }
     if (isShapeTool || toolMode === 'ruler') {
       return isHighContrast ? HIGH_CONTRAST_CROSSHAIR_CURSOR : 'crosshair';
     }
@@ -1138,7 +1151,11 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
       cancelTransformSession();
       setMarqueeSelection(null);
       if (activePenContour) {
-        handleResetPenContour();
+        if (activePenContour.nodes.length >= 2) {
+          handleFinishPenContour(false);
+        } else {
+          handleResetPenContour();
+        }
       }
 
       const pos = screenToCanvas(e.clientX, e.clientY);
@@ -1522,6 +1539,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     handleRulerPointerUp,
     handleMetricsPointerUp,
     handleMetricsPointerCancel,
+    finishDraggingGuideline,
+    cancelDraggingGuideline,
     // H9: the guide-eraser mode is reset when the tool or glyph changes.
     setIsGuideEraserActive,
     // L13: finalize the uncommitted pen path on tool switch instead of
@@ -1557,7 +1576,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setIsPanning(false);
     resetTraceDragState();
     handleMetricsPointerCancel();
-    setDraggingGuidelineId(null);
+    cancelDraggingGuideline();
     setMarqueeSelection(null);
     setActiveSnapGuides((prev) => (prev.length === 0 ? prev : []));
     setTouchLoupeState((prev) => (prev.visible ? { ...prev, visible: false } : prev));
@@ -1571,6 +1590,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     upm,
     isAnyModalOpenRef,
     toolModeRef,
+    traceEnabledRef,
     brushWidthRef,
     eraserSizeRef,
     onChangeBrushWidthRef,
@@ -1700,6 +1720,10 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     isTransformActive: Boolean(transformSession),
     isShapeDragging: Boolean(shapeStartPoint),
     handleCancelShapeCreation: resetShapeCreation,
+    draggingGuidelineId,
+    cancelGuidelineDrag: cancelDraggingGuideline,
+    draggingMetric,
+    handleCancelMetricsDrag: handleMetricsPointerCancel,
   });
 
   const lastNotifiedSelectionRef = useRef<{
@@ -2115,6 +2139,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           nodeStyle={nodeStyle}
           startNodeOrHandleDrag={startNodeOrHandleDrag}
           handleToggleNodeType={handleToggleNodeType}
+          handleNodePointerDownOnCanvas={handleNodePointerDownOnCanvas}
+          handleNodeDoubleClickOnCanvas={handleNodeDoubleClickOnCanvas}
           activePenContour={activePenContour}
           penSvgPath={penSvgPath}
           penStrokeWidth={penStrokeWidth}
@@ -2361,6 +2387,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
         handleResetPenContour={handleResetPenContour}
         advanceWidth={stageAdvanceWidth}
         lsb={stageLsb}
+        unitsPerEm={upm}
       />
     </div>
   );

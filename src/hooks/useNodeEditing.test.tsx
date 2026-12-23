@@ -791,4 +791,30 @@ describe('useNodeEditing (Round 3)', () => {
       cleanup();
     }
   });
+
+  it('toggles node type via handleNodeDoubleClickOnCanvas and ignores faraway clicks without selecting', () => {
+    const { store, cleanup } = renderNodeEditing([rectContour()]);
+    try {
+      expect(store.contours![0].nodes[0].type).toBe('corner');
+
+      let toggled = false;
+      act(() => {
+        toggled = store.current.handleNodeDoubleClickOnCanvas({ x: 102, y: 101 });
+      });
+      expect(toggled).toBe(true);
+      expect(store.contours![0].nodes[0].type).toBe('smooth');
+
+      // Far away click outside contour bbox misses quickly without starting drag
+      let hit = true;
+      act(() => {
+        hit = store.current.handleNodePointerDownOnCanvas(
+          { x: 650, y: 650 },
+          fakePointerEvent({ clientX: 650, clientY: 650 })
+        );
+      });
+      expect(hit).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
 });

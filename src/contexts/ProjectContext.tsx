@@ -98,7 +98,7 @@ export interface ProjectContextType {
     options?: { skipHistory?: boolean }
   ) => void;
   handleUpdateGlyphMeta: (
-    patch: { status?: GlyphStatus; colorLabel?: GlyphColorLabel | null; notes?: string },
+    patch: { status?: GlyphStatus; colorLabel?: GlyphColorLabel | null; notes?: string; tags?: string[] },
     options?: { skipHistory?: boolean }
   ) => void;
   handleToggleLockGlyph: () => void;
@@ -160,6 +160,7 @@ interface ProjectProviderProps {
   saveProjectToIndexedDbWhenIdle: (p: FontProject) => Promise<boolean>;
   showToast: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   setToolMode?: (mode: ToolMode) => void;
+  restoreFailed?: boolean;
   children: React.ReactNode;
 }
 
@@ -173,8 +174,11 @@ export function ProjectProvider({
   saveProjectToIndexedDbWhenIdle,
   showToast,
   setToolMode = NOOP_SET_TOOL_MODE,
+  restoreFailed = false,
   children,
 }: ProjectProviderProps) {
+  const restoreFailedRef = useRef(restoreFailed);
+  restoreFailedRef.current = restoreFailed;
   const { preferences } = useUserPreferences();
   const [selectedUnicode, setSelectedUnicode] = useState<number>(12354); // 'あ' (U+3042)
   const [activeIvsKey, setActiveIvsKey] = useState<string | null>(null);
@@ -205,11 +209,14 @@ export function ProjectProvider({
 
   // selectedChar is derived from selectedUnicode (see the useMemo above),
   // so selecting a char means selecting its code point. This mirrors
-  // handleSelectGlyph: the IVS variant selection is cleared, because the
-  // char belongs to the base glyph.
+  // handleSelectGlyph: pending parent glyph propagation is flushed via ref
+  // and the IVS variant selection is cleared, because the char belongs to
+  // the base glyph.
+  const flushPendingGlyphPropagationRef = useRef<() => void>(() => {});
   const setSelectedChar = useCallback((char: string) => {
     const unicode = char.codePointAt(0);
     if (unicode === undefined) return;
+    flushPendingGlyphPropagationRef.current();
     setActiveIvsKey(null);
     setSelectedUnicode(unicode);
   }, []);
@@ -348,6 +355,7 @@ export function ProjectProvider({
     if (!g?.contours || g.contours.length === 0) return;
     propagateComponentUpdates('glyph', String(pending.unicode), g.contours, g.char || pending.char);
   }, [clearPendingGlyphPropagation, projectRef, propagateComponentUpdates]);
+  flushPendingGlyphPropagationRef.current = flushPendingGlyphPropagation;
 
   const scheduleParentGlyphPropagation = useCallback(
     (unicode: number, charLabel: string) => {
@@ -828,7 +836,7 @@ export function ProjectProvider({
 
   const handleUpdateGlyphMeta = useCallback(
     (
-      patch: { status?: GlyphStatus; colorLabel?: GlyphColorLabel | null; notes?: string },
+      patch: { status?: GlyphStatus; colorLabel?: GlyphColorLabel | null; notes?: string; tags?: string[] },
       options?: { skipHistory?: boolean }
     ) => {
       patchCurrentGlyphWithFields((prevGlyph) => {
@@ -853,6 +861,22 @@ export function ProjectProvider({
             next.notes = trimmed;
           } else {
             delete next.notes;
+          }
+        }
+        if ('tags' in patch) {
+          const cleaned = Array.isArray(patch.tags)
+            ? Array.from(
+                new Set(
+                  patch.tags
+                    .map((t) => (typeof t === 'string' ? t.trim().slice(0, 24) : ''))
+                    .filter((t) => t.length > 0)
+                )
+              ).slice(0, 20)
+            : [];
+          if (cleaned.length > 0) {
+            next.tags = cleaned;
+          } else {
+            delete next.tags;
           }
         }
         return next;
@@ -1020,6 +1044,13 @@ export function ProjectProvider({
   // It no longer downloads a single-glyph JSON file; that download is
   // available separately via handleExportCurrentGlyphJson.
   const handleQuickSaveCurrentGlyph = useCallback(() => {
+    if (restoreFailedRef.current) {
+      showToast(
+        '保存データの復元に失敗しているため、上書きを防ぐために保存を停止しています。上部の警告から復元または破棄を選択してください。',
+        'warning'
+      );
+      return;
+    }
     void (async () => {
       const targetProject = projectRef.current;
       const estimatedBytes = estimateProjectStorageBytes(targetProject);
@@ -1077,17 +1108,29 @@ export function ProjectProvider({
         anchors: [],
       };
 
+    const ivsSelector = effectiveActiveIvsKey
+      ? parseIvsVariantKey(effectiveActiveIvsKey)?.selectorCode ?? null
+      : null;
+    const labelSuffix =
+      ivsSelector !== null
+        ? `_U+${ivsSelector.toString(16).toUpperCase().padStart(4, '0')}`
+        : '';
+
     const res = exportGlyphJsonFile(
       g,
       selectedUnicode,
-      selectedChar,
+      `${selectedChar}${labelSuffix}`,
       projectRef.current.metadata?.familyName || projectRef.current.name || '手書きフォント',
       projectRef.current.metadata?.version || '1.0'
     );
 
     if (res.success) {
+      const ivsNote =
+        ivsSelector !== null
+          ? ` + U+${ivsSelector.toString(16).toUpperCase().padStart(4, '0')}`
+          : '';
       showToast(
-        `文字「${selectedChar}」(U+${selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}) のJSONファイル『${res.filename}』をダウンロードしました`,
+        `文字「${selectedChar}」(U+${selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}${ivsNote}) のJSONファイル『${res.filename}』をダウンロードしました`,
         'success'
       );
     } else {

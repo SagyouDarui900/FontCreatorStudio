@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useId, useMemo, useRef } from 'react';
 import { getHoverCanvasPos, subscribeHoverCanvasPos } from './hoverStore';
 import { useLiveRulerViewport } from './viewportStore';
 
@@ -12,7 +12,7 @@ interface CanvasRulersLayerProps {
 }
 
 const RULER_SIZE = 28;
-const STEP_CANDIDATES = [10, 20, 25, 50, 100, 200, 250, 500, 1000];
+const STEP_CANDIDATES = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
 
 export interface RulerTick {
   value: number;
@@ -62,9 +62,11 @@ export function buildRulerTickPaths(
  * triggers React re-renders.
  */
 export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
-  ({ showRulers, isLight, unitsPerEm = 1000, width, height }) => {
+  ({ showRulers, isLight, width, height }) => {
+    const clipIdPrefix = useId().replace(/:/g, '');
+    const topClipId = `${clipIdPrefix}-topRulerClip`;
+    const leftClipId = `${clipIdPrefix}-leftRulerClip`;
     const { zoom, pan } = useLiveRulerViewport();
-    const upm = unitsPerEm || 1000;
     const safeZoom = zoom && zoom > 0 ? zoom : 1;
 
     const hoverXLineRef = useRef<SVGLineElement | null>(null);
@@ -120,30 +122,36 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
     }, []);
 
     const step = useMemo(() => {
-      return STEP_CANDIDATES.find((c) => c * safeZoom >= 56) ?? 1000;
+      const candidate = STEP_CANDIDATES.find((c) => c * safeZoom >= 56);
+      if (candidate !== undefined) return candidate;
+      let fallback = STEP_CANDIDATES[STEP_CANDIDATES.length - 1];
+      while (fallback * safeZoom < 56 && fallback < 1_000_000) {
+        fallback *= 2;
+      }
+      return fallback;
     }, [safeZoom]);
 
     const xTicks = useMemo(() => {
       if (!showRulers || width <= 0) return [];
-      const minCanvas = Math.max(-upm, Math.floor((RULER_SIZE - pan.x) / safeZoom / step) * step - step);
-      const maxCanvas = Math.min(upm * 2, Math.ceil((width - pan.x) / safeZoom / step) * step + step);
+      const minCanvas = Math.floor((RULER_SIZE - pan.x) / safeZoom / step) * step - step;
+      const maxCanvas = Math.ceil((width - pan.x) / safeZoom / step) * step + step;
       const ticks: { value: number; minor: number }[] = [];
       for (let v = minCanvas; v <= maxCanvas; v += step) {
         ticks.push({ value: v, minor: v + step / 2 });
       }
       return ticks;
-    }, [showRulers, width, pan.x, safeZoom, step, upm]);
+    }, [showRulers, width, pan.x, safeZoom, step]);
 
     const yTicks = useMemo(() => {
       if (!showRulers || height <= 0) return [];
-      const minCanvas = Math.max(-upm, Math.floor((RULER_SIZE - pan.y) / safeZoom / step) * step - step);
-      const maxCanvas = Math.min(upm * 2, Math.ceil((height - pan.y) / safeZoom / step) * step + step);
+      const minCanvas = Math.floor((RULER_SIZE - pan.y) / safeZoom / step) * step - step;
+      const maxCanvas = Math.ceil((height - pan.y) / safeZoom / step) * step + step;
       const ticks: { value: number; minor: number }[] = [];
       for (let v = minCanvas; v <= maxCanvas; v += step) {
         ticks.push({ value: v, minor: v + step / 2 });
       }
       return ticks;
-    }, [showRulers, height, pan.y, safeZoom, step, upm]);
+    }, [showRulers, height, pan.y, safeZoom, step]);
 
     // Tick lines as two path strings per axis (major/minor) so a ruler
     // re-render reconciles 2 <path> elements instead of one <g> per tick.
@@ -167,10 +175,10 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
     return (
       <g className="canvas-rulers-layer select-none font-mono pointer-events-none">
         <defs>
-          <clipPath id="topRulerClip">
+          <clipPath id={topClipId}>
             <rect x={RULER_SIZE} y={0} width={Math.max(0, width - RULER_SIZE)} height={RULER_SIZE} />
           </clipPath>
-          <clipPath id="leftRulerClip">
+          <clipPath id={leftClipId}>
             <rect x={0} y={RULER_SIZE} width={RULER_SIZE} height={Math.max(0, height - RULER_SIZE)} />
           </clipPath>
         </defs>
@@ -181,7 +189,7 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
         <rect x={0} y={RULER_SIZE} width={RULER_SIZE} height={Math.max(0, height - RULER_SIZE)} fill={barFill} stroke={barStroke} strokeWidth={1} />
 
         {/* Top Ruler Ticks & Numbers */}
-        <g clipPath="url(#topRulerClip)">
+        <g clipPath={`url(#${topClipId})`}>
           <path d={xTickPaths.major} fill="none" stroke={strokePrimary} strokeWidth={1} />
           <path d={xTickPaths.minor} fill="none" stroke={strokeMinor} strokeWidth={1} />
           {xTicks.map(({ value: x }) => {
@@ -205,7 +213,7 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
         </g>
 
         {/* Left Ruler Ticks & Numbers */}
-        <g clipPath="url(#leftRulerClip)">
+        <g clipPath={`url(#${leftClipId})`}>
           <path d={yTickPaths.major} fill="none" stroke={strokePrimary} strokeWidth={1} />
           <path d={yTickPaths.minor} fill="none" stroke={strokeMinor} strokeWidth={1} />
           {yTicks.map(({ value: y }) => {

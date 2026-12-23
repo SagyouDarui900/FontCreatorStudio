@@ -64,7 +64,7 @@ describe('CanvasRulersLayer tick paths', () => {
       );
     });
 
-    const topPaths = Array.from(container.querySelectorAll('g[clip-path="url(#topRulerClip)"] path'));
+    const topPaths = Array.from(container.querySelectorAll('g[clip-path$="-topRulerClip)"] path'));
     expect(topPaths.length).toBe(2);
     // Value 0 -> sx 40, value 200 -> sx 140 (40 + 200 * 0.5).
     expect(topPaths[0].getAttribute('d')).toContain('M40 18V28');
@@ -74,17 +74,17 @@ describe('CanvasRulersLayer tick paths', () => {
     expect(topPaths[1].getAttribute('d')).toContain('M90 23V28');
     expect(topPaths[1].getAttribute('stroke')).toBe('#cbd5e1');
 
-    const leftPaths = Array.from(container.querySelectorAll('g[clip-path="url(#leftRulerClip)"] path'));
+    const leftPaths = Array.from(container.querySelectorAll('g[clip-path$="-leftRulerClip)"] path'));
     expect(leftPaths.length).toBe(2);
 
     // No per-tick <g> wrappers or <line> tick elements remain; the only
     // <line> in each clip group is the hover indicator.
-    const topLines = container.querySelectorAll('g[clip-path="url(#topRulerClip)"] line');
+    const topLines = container.querySelectorAll('g[clip-path$="-topRulerClip)"] line');
     expect(topLines.length).toBe(1);
     expect(topLines[0].getAttribute('stroke')).toBe('#ef4444');
 
     // Number labels are still text elements with the same values.
-    const topTexts = Array.from(container.querySelectorAll('g[clip-path="url(#topRulerClip)"] text')).map((t) =>
+    const topTexts = Array.from(container.querySelectorAll('g[clip-path$="-topRulerClip)"] text')).map((t) =>
       Number(t.textContent)
     );
     expect(topTexts).toContain(0);
@@ -115,7 +115,7 @@ describe('CanvasRulersLayer hover subscription (cause 6)', () => {
     });
 
     const hoverXLine = () =>
-      container.querySelector('g[clip-path="url(#topRulerClip)"] line') as SVGLineElement | null;
+      container.querySelector('g[clip-path$="-topRulerClip)"] line') as SVGLineElement | null;
 
     // Move the viewport (pan/zoom change) after mount: the hover effect
     // no longer re-runs on pan/zoom, so the single subscription from

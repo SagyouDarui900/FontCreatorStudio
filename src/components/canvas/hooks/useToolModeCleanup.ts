@@ -36,7 +36,7 @@ export interface UseToolModeCleanupOptions {
   isPenDrawingRef: React.MutableRefObject<boolean>;
   isTwoFingerGestureRef: React.MutableRefObject<boolean>;
   setIsPanning: (panning: boolean) => void;
-  resetTraceDragState: () => void;
+  resetTraceDragState: (options?: { flush?: boolean }) => void;
   nodeDragSessionRef: React.MutableRefObject<any>;
   drawingReticleRef: React.RefObject<SVGGElement | null>;
   isErasingRef: React.MutableRefObject<boolean>;
@@ -48,6 +48,8 @@ export interface UseToolModeCleanupOptions {
   handleRulerPointerUp?: (e?: any) => boolean | void;
   handleMetricsPointerUp?: () => void;
   handleMetricsPointerCancel?: () => void;
+  finishDraggingGuideline?: () => boolean;
+  cancelDraggingGuideline?: () => void;
   // H9: reset the guide-eraser mode when the tool changes, so it cannot
   // survive into another tool and delete guides on click there.
   setIsGuideEraserActive?: (active: boolean) => void;
@@ -111,7 +113,13 @@ export function useToolModeCleanup(options: UseToolModeCleanupOptions) {
     } else {
       opts.setDraggingMetric(null);
     }
-    opts.setDraggingGuidelineId(null);
+    if (opts.finishDraggingGuideline) {
+      opts.finishDraggingGuideline();
+    } else if (opts.cancelDraggingGuideline) {
+      opts.cancelDraggingGuideline();
+    } else {
+      opts.setDraggingGuidelineId(null);
+    }
     opts.setIsPanning(false);
     opts.resetTraceDragState();
     opts.setActiveSnapGuides((prev) => (prev.length === 0 ? prev : []));
@@ -149,9 +157,13 @@ export function useToolModeCleanup(options: UseToolModeCleanupOptions) {
     } else {
       opts.setDraggingMetric(null);
     }
-    opts.setDraggingGuidelineId(null);
+    if (opts.cancelDraggingGuideline) {
+      opts.cancelDraggingGuideline();
+    } else {
+      opts.setDraggingGuidelineId(null);
+    }
     opts.setIsPanning(false);
-    opts.resetTraceDragState();
+    opts.resetTraceDragState({ flush: false });
     opts.setRulerMeasurement(null);
     opts.setActiveSnapGuides((prev) => (prev.length === 0 ? prev : []));
     opts.setTouchLoupeState((prev) =>
@@ -212,7 +224,13 @@ export function useToolModeCleanup(options: UseToolModeCleanupOptions) {
     } else {
       opts.setDraggingMetric(null);
     }
-    opts.setDraggingGuidelineId(null);
+    if (opts.finishDraggingGuideline) {
+      opts.finishDraggingGuideline();
+    } else if (opts.cancelDraggingGuideline) {
+      opts.cancelDraggingGuideline();
+    } else {
+      opts.setDraggingGuidelineId(null);
+    }
     opts.setMarqueeSelection(null);
     opts.setActiveSnapGuides((prev) => (prev.length === 0 ? prev : []));
     opts.setTouchLoupeState((prev: TouchLoupeState) => (prev.visible ? { ...prev, visible: false } : prev));

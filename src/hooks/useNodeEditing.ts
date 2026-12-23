@@ -18,6 +18,7 @@ import {
 } from '../utils/path/stroke';
 import { insertSpiroPointAt } from '../utils/path/stroke_modules/spiro';
 import { snapSinglePoint, getSnapThreshold, createSnapTargetCache, type SnapTargetCache } from '../utils/snap';
+import { getContourPrecompute } from '../utils/path/bounds';
 import { getLiveViewport } from '../components/canvas/viewportStore';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
 
@@ -143,7 +144,12 @@ export interface UseNodeEditingReturn {
     node: BezierNode,
     handleType: 'node' | 'handleIn' | 'handleOut'
   ) => void;
-  handleNodePointerDownOnCanvas: (pos: Point, e: React.PointerEvent) => boolean;
+  handleNodePointerDownOnCanvas: (
+    pos: Point,
+    e: React.PointerEvent,
+    options?: { skipDeselectOnMiss?: boolean }
+  ) => boolean;
+  handleNodeDoubleClickOnCanvas: (pos: Point, e?: React.MouseEvent) => boolean;
   handleInsertNodeOnContour: (e: React.PointerEvent, contour: PathContour) => boolean;
   handleNodeDragMove: (e: React.PointerEvent, pos: Point) => boolean;
   handleNodeDragEnd: () => boolean;
@@ -394,11 +400,16 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
 
   // Check if clicking existing handle or node on main canvas pointer down
   const handleNodePointerDownOnCanvas = useCallback(
-    (pos: Point, e: React.PointerEvent): boolean => {
+    (
+      pos: Point,
+      e: React.PointerEvent,
+      hitOptions?: { skipDeselectOnMiss?: boolean }
+    ): boolean => {
       if (toolMode !== 'select' && toolMode !== 'node') return false;
       if (e.pointerType === 'mouse' && e.button !== 0) return false;
 
       let foundNode = false;
+      let startedDrag = false;
       const isTouchMode = e.pointerType === 'touch';
       const liveZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
       const safeZoom = Math.max(0.1, liveZoom);
@@ -412,13 +423,33 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       // Search topmost contour first to match visual stacking and canvasHitTest.
       for (let ci = liveContours.length - 1; ci >= 0; ci--) {
         const contour = liveContours[ci];
+        if (contour.nodes.length === 0) continue;
         const isContourSelected = selectedSet.has(contour.id);
         // In selected_only mode, unselected contours hide handles and anchor circles;
         // do not let invisible handles intercept empty-space clicks.
         if (nodeStyle === 'selected_only' && !isContourSelected) continue;
+
+        // Unselected contours do not render Bezier handles, so their node positions
+        // are always bounded by the contour bbox. Skip faraway contours in O(1).
+        if (!isContourSelected) {
+          const bbox = getContourPrecompute(contour).bbox;
+          if (
+            pos.x < bbox.minX - nodeHitDist ||
+            pos.x > bbox.maxX + nodeHitDist ||
+            pos.y < bbox.minY - nodeHitDist ||
+            pos.y > bbox.maxY + nodeHitDist
+          ) {
+            continue;
+          }
+        }
+
         for (const node of contour.nodes) {
-          // Check handleOut
-          if (node.handleOut && Math.hypot(node.handleOut.x - pos.x, node.handleOut.y - pos.y) <= handleHitDist) {
+          // Check handleOut (only shown / interactive on selected contours)
+          if (
+            isContourSelected &&
+            node.handleOut &&
+            Math.hypot(node.handleOut.x - pos.x, node.handleOut.y - pos.y) <= handleHitDist
+          ) {
             setSelectedContourId(contour.id);
             setSelectedContourIds([contour.id]);
             setSelectedNodeIds([node.id]);
@@ -440,12 +471,17 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
                 initialContoursById: { [contour.id]: { ...contour } },
                 hasCommittedHistory: false,
               };
+              startedDrag = true;
             }
             foundNode = true;
             break;
           }
-          // Check handleIn
-          if (node.handleIn && Math.hypot(node.handleIn.x - pos.x, node.handleIn.y - pos.y) <= handleHitDist) {
+          // Check handleIn (only shown / interactive on selected contours)
+          if (
+            isContourSelected &&
+            node.handleIn &&
+            Math.hypot(node.handleIn.x - pos.x, node.handleIn.y - pos.y) <= handleHitDist
+          ) {
             setSelectedContourId(contour.id);
             setSelectedContourIds([contour.id]);
             setSelectedNodeIds([node.id]);
@@ -467,6 +503,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
                 initialContoursById: { [contour.id]: { ...contour } },
                 hasCommittedHistory: false,
               };
+              startedDrag = true;
             }
             foundNode = true;
             break;
@@ -519,6 +556,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
                 initialContoursById: buildInitialContoursMap(liveContours, nextSelectedIds, contour),
                 hasCommittedHistory: false,
               };
+              startedDrag = true;
             }
             foundNode = true;
             break;
@@ -528,16 +566,26 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       }
 
       if (foundNode) {
+        if (startedDrag) {
+          try {
+            const el = e.currentTarget as Element;
+            (el.closest?.('svg') || el).setPointerCapture?.(e.pointerId);
+          } catch {
+            // Ignored
+          }
+        }
         return true;
       }
 
-      // Deselect if clicked empty canvas area (unless Shift is pressed)
-      if (!e.shiftKey) {
-        setSelectedContourIds([]);
-        setSelectedContourId(null);
-        setSelectedNodeIds([]);
+      if (!hitOptions?.skipDeselectOnMiss) {
+        // Deselect if clicked empty canvas area (unless Shift is pressed)
+        if (!e.shiftKey) {
+          setSelectedContourIds([]);
+          setSelectedContourId(null);
+          setSelectedNodeIds([]);
+        }
+        setSelectedHandleType(null);
       }
-      setSelectedHandleType(null);
       return false;
     },
     [toolMode, zoom, zoomRef, contours, contoursRef, selectedNodeIds, setSelectedContourId, isGlyphLocked, showCanvasToast, nodeStyle]
@@ -1596,6 +1644,53 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
     setSelectedHandleType((prev) => (prev === null ? prev : null));
   }, []);
 
+  const handleNodeDoubleClickOnCanvas = useCallback(
+    (pos: Point, e?: React.MouseEvent): boolean => {
+      if (toolMode !== 'node') return false;
+      if (e && e.button !== 0) return false;
+      const liveZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
+      const safeZoom = Math.max(0.1, liveZoom);
+      const nodeHitDist = 18 / safeZoom;
+
+      const liveContours = contoursRef.current || contours;
+      const selectedSet = new Set(selectedContourIdsRef.current);
+      let bestContourId: string | null = null;
+      let bestNodeId: string | null = null;
+      let bestDist = nodeHitDist;
+
+      for (let ci = liveContours.length - 1; ci >= 0; ci--) {
+        const contour = liveContours[ci];
+        if (contour.nodes.length === 0) continue;
+        const isContourSelected = selectedSet.has(contour.id);
+        if (nodeStyle === 'selected_only' && !isContourSelected) continue;
+        const bbox = getContourPrecompute(contour).bbox;
+        if (
+          pos.x < bbox.minX - nodeHitDist ||
+          pos.x > bbox.maxX + nodeHitDist ||
+          pos.y < bbox.minY - nodeHitDist ||
+          pos.y > bbox.maxY + nodeHitDist
+        ) {
+          continue;
+        }
+        for (const node of contour.nodes) {
+          const dist = Math.hypot(node.x - pos.x, node.y - pos.y);
+          if (dist <= bestDist) {
+            bestDist = dist;
+            bestContourId = contour.id;
+            bestNodeId = node.id;
+          }
+        }
+      }
+
+      if (bestContourId && bestNodeId) {
+        handleToggleNodeType(bestContourId, bestNodeId);
+        return true;
+      }
+      return false;
+    },
+    [toolMode, zoom, zoomRef, contours, contoursRef, nodeStyle, handleToggleNodeType]
+  );
+
   return {
     selectedContourIds,
     setSelectedContourIds,
@@ -1613,6 +1708,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
     pendingContoursRef,
     startNodeOrHandleDrag,
     handleNodePointerDownOnCanvas,
+    handleNodeDoubleClickOnCanvas,
     handleInsertNodeOnContour,
     handleNodeDragMove,
     handleNodeDragEnd,

@@ -63,6 +63,14 @@ export interface BatchOptionsSectionProps {
   includePixelGlyphs?: boolean;
   setIncludePixelGlyphs?: (i: boolean) => void;
   pixelGlyphCount?: number;
+  cornerRadius?: number;
+  setCornerRadius?: (r: number) => void;
+  outlineThickness?: number;
+  setOutlineThickness?: (t: number) => void;
+  roughenAmount?: number;
+  setRoughenAmount?: (a: number) => void;
+  roughenSeed?: number;
+  setRoughenSeed?: (s: number) => void;
 }
 
 export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.memo(({
@@ -117,6 +125,14 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
   includePixelGlyphs = false,
   setIncludePixelGlyphs,
   pixelGlyphCount = 0,
+  cornerRadius = 0,
+  setCornerRadius,
+  outlineThickness = 0,
+  setOutlineThickness,
+  roughenAmount = 0,
+  setRoughenAmount,
+  roughenSeed = 1,
+  setRoughenSeed,
 }) => {
   const themeClasses = propThemeClasses || getThemeClasses(isLight ? 'light' : 'dark');
   const maxOffsetAbs = Math.max(250, Math.round(unitsPerEm * 0.5));
@@ -723,6 +739,106 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
           </label>
         </div>
       </ModalSection>
+
+      {/* 6. Style Filter Effects */}
+      {(setCornerRadius || setOutlineThickness || setRoughenAmount) && (
+        <ModalSection
+          title="スタイル変換フィルター（角丸・縁取り・ラフ化）"
+          step={6}
+          themeClasses={themeClasses}
+          badge={
+            cornerRadius > 0 || outlineThickness > 0 || roughenAmount > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setCornerRadius?.(0);
+                  setOutlineThickness?.(0);
+                  setRoughenAmount?.(0);
+                }}
+                className={`text-[10px] font-bold hover:underline cursor-pointer ${themeClasses.accentText}`}
+              >
+                フィルター解除
+              </button>
+            ) : undefined
+          }
+        >
+          <div className="space-y-2">
+            {setCornerRadius && (
+              <div className={`p-2 rounded-xl border ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                <SliderRow
+                  label="角丸化 (Corner Radius)"
+                  value={cornerRadius}
+                  min={0}
+                  max={60}
+                  step={2}
+                  unit="u"
+                  showNumberInput
+                  onChange={setCornerRadius}
+                  hint="鋭い角ノードを滑らかな丸ゴシック風の曲線に丸めます"
+                  themeClasses={themeClasses}
+                />
+              </div>
+            )}
+            {setOutlineThickness && (
+              <div className={`p-2 rounded-xl border ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                <SliderRow
+                  label="縁取り・袋文字 (Hollow Outline)"
+                  value={outlineThickness}
+                  min={0}
+                  max={50}
+                  step={2}
+                  unit="u"
+                  showNumberInput
+                  onChange={setOutlineThickness}
+                  hint="内側に反転輪郭を生成し、白抜きの袋文字・縁取り文字にします"
+                  themeClasses={themeClasses}
+                />
+              </div>
+            )}
+            {setRoughenAmount && (
+              <div className={`p-2 rounded-xl border space-y-1.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                <SliderRow
+                  label="ラフ化・かすれ (Roughen)"
+                  value={roughenAmount}
+                  min={0}
+                  max={25}
+                  step={1}
+                  unit="u"
+                  showNumberInput
+                  onChange={setRoughenAmount}
+                  hint="輪郭法線方向にランダム揺らぎを加えて手書き・版画風の質感にします"
+                  themeClasses={themeClasses}
+                />
+                {roughenAmount > 0 && setRoughenSeed && (
+                  <div className="flex items-center justify-between text-[10.5px]">
+                    <span className={themeClasses.textMuted}>揺らぎパターン（シード値）</span>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        min={1}
+                        max={999}
+                        value={roughenSeed}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isFinite(v)) setRoughenSeed(Math.max(1, Math.min(999, Math.round(v))));
+                        }}
+                        className={`w-16 px-1.5 py-0.5 rounded border font-mono text-right text-[11px] ${themeClasses.cardBg} ${themeClasses.border}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setRoughenSeed(((roughenSeed + 7) % 999) + 1)}
+                        className={`px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                      >
+                        別案
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </ModalSection>
+      )}
     </div>
   );
 });

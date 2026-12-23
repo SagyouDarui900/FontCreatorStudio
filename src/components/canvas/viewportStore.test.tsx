@@ -16,6 +16,12 @@ import {
 } from './viewportStore';
 import { BezierNodeControlsLayer, quantizeInverseZoom } from './BezierNodeControlsLayer';
 import {
+  BezierNodeCanvasOverlay,
+  HIGH_DENSITY_NODE_THRESHOLD,
+  countVisibleBezierNodes,
+} from './BezierNodeCanvasOverlay';
+import { InteractiveContourHitLayer } from './InteractiveContourHitLayer';
+import {
   beginGpuSvgGestureTransform,
   commitGpuSvgGestureTransform,
   GpuSvgTransformState,
@@ -518,6 +524,193 @@ describe('viewportStore ruler-only channel', () => {
       root.unmount();
     });
     clearLiveViewport();
+    container.remove();
+  });
+
+  it('switches BezierNodeControlsLayer to canvas mode when visible nodes exceed threshold and mounts BezierNodeCanvasOverlay', () => {
+    clearLiveViewport();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const makeContour = (id: string, count: number): PathContour => ({
+      id,
+      closed: true,
+      nodes: Array.from({ length: count }, (_, idx) => ({
+        id: `${id}-n-${idx}`,
+        x: 50 + idx * 4,
+        y: 100 + (idx % 5) * 10,
+        type: 'smooth' as const,
+        handleIn: { x: 45 + idx * 4, y: 100 },
+        handleOut: { x: 55 + idx * 4, y: 100 },
+      })),
+    });
+
+    const normalContour = makeContour('c-normal', HIGH_DENSITY_NODE_THRESHOLD);
+    const denseContour = makeContour('c-dense', HIGH_DENSITY_NODE_THRESHOLD + 25);
+    expect(
+      countVisibleBezierNodes([normalContour], {
+        showNodes: true,
+        toolMode: 'node',
+        eraserMode: 'stroke',
+        nodeStyle: 'full',
+        selectedContourId: 'c-normal',
+      })
+    ).toBe(HIGH_DENSITY_NODE_THRESHOLD);
+
+    const svgMap = new Map([
+      ['c-normal', 'M 50 100 Z'],
+      ['c-dense', 'M 50 100 Z'],
+    ]);
+
+    act(() => {
+      root.render(
+        <div style={{ position: 'relative', width: 800, height: 600 }}>
+          <svg>
+            <BezierNodeControlsLayer
+              showNodes
+              contours={[normalContour]}
+              contourSvgMap={svgMap}
+              toolMode="node"
+              eraserMode="stroke"
+              eraserSize={20}
+              selectedContourId="c-normal"
+              selectedContourIds={['c-normal']}
+              selectedNodeId={null}
+              nodeStyle="full"
+              isLight
+              startNodeOrHandleDrag={() => {}}
+              handleToggleNodeType={() => {}}
+            />
+          </svg>
+        </div>
+      );
+    });
+
+    expect(container.querySelector('.bezier-controls')?.getAttribute('data-render-mode')).toBe('svg');
+    expect(container.querySelectorAll('.bezier-controls circle').length).toBeGreaterThan(0);
+
+    // Above threshold: SVG node DOM is omitted and canvas overlay renders
+    act(() => {
+      root.render(
+        <div style={{ position: 'relative', width: 800, height: 600 }}>
+          <svg>
+            <BezierNodeControlsLayer
+              showNodes
+              contours={[denseContour]}
+              contourSvgMap={svgMap}
+              toolMode="node"
+              eraserMode="stroke"
+              eraserSize={20}
+              selectedContourId="c-dense"
+              selectedContourIds={['c-dense']}
+              selectedNodeId={null}
+              nodeStyle="full"
+              isLight
+              startNodeOrHandleDrag={() => {}}
+              handleToggleNodeType={() => {}}
+            />
+          </svg>
+          <BezierNodeCanvasOverlay
+            enabled
+            width={800}
+            height={600}
+            zoom={1}
+            pan={{ x: 0, y: 0 }}
+            contours={[denseContour]}
+            toolMode="node"
+            eraserMode="stroke"
+            eraserSize={20}
+            selectedContourId="c-dense"
+            selectedContourIds={['c-dense']}
+            selectedNodeId={null}
+            nodeStyle="full"
+            isLight
+          />
+        </div>
+      );
+    });
+
+    expect(container.querySelector('.bezier-controls')?.getAttribute('data-render-mode')).toBe('canvas');
+    expect(container.querySelectorAll('.bezier-controls circle')).toHaveLength(0);
+    expect(container.querySelector('[data-testid="bezier-node-canvas-overlay"]')).not.toBeNull();
+
+    act(() => {
+      root.unmount();
+    });
+    clearLiveViewport();
+    container.remove();
+  });
+
+  it('routes high-density InteractiveContourHitLayer pointer/double-click through node hit callbacks before stroke insert', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const contour: PathContour = {
+      id: 'c1',
+      closed: true,
+      nodes: [
+        { id: 'n1', x: 100, y: 100, type: 'corner' },
+        { id: 'n2', x: 200, y: 100, type: 'corner' },
+        { id: 'n3', x: 200, y: 200, type: 'corner' },
+      ],
+    };
+    const svgMap = new Map([['c1', 'M 100 100 L 200 100 L 200 200 Z']]);
+    let insertCalls = 0;
+    let tryDownCalls = 0;
+    let tryDblCalls = 0;
+
+    act(() => {
+      root.render(
+        <svg>
+          <InteractiveContourHitLayer
+            contours={[contour]}
+            selectedContourIds={['c1']}
+            contourSvgMap={svgMap}
+            selectionColor="#10b981"
+            toolMode="node"
+            screenToCanvas={(x, y) => ({ x, y })}
+            onChangeContours={() => {}}
+            setSelectedContourId={() => {}}
+            setSelectedContourIds={() => {}}
+            setSelectedNodeId={() => {}}
+            setSelectedHandleType={() => {}}
+            nodeDragSessionRef={{ current: null }}
+            handleInsertNodeOnContour={() => {
+              insertCalls++;
+              return true;
+            }}
+            showCanvasToast={() => {}}
+            handleTransformPointerDown={() => {}}
+            onTryNodePointerDown={() => {
+              tryDownCalls++;
+              return true;
+            }}
+            onTryNodeDoubleClick={() => {
+              tryDblCalls++;
+              return true;
+            }}
+          />
+        </svg>
+      );
+    });
+
+    const hitPath = container.querySelector('path[stroke="transparent"]') as SVGPathElement;
+    expect(hitPath).not.toBeNull();
+
+    act(() => {
+      hitPath.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 100, clientY: 100 }));
+      hitPath.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, button: 0, clientX: 100, clientY: 100 }));
+    });
+
+    expect(tryDownCalls).toBe(1);
+    expect(insertCalls).toBe(0);
+    expect(tryDblCalls).toBe(1);
+
+    act(() => {
+      root.unmount();
+    });
     container.remove();
   });
 });

@@ -73,6 +73,7 @@ interface WeightInterpolationModalProps {
   onMetricsChanged?: (reason: string) => void;
   onSelectGlyphForEdit?: (unicode: number) => void;
   activeIvsKey?: string | null;
+  initialTab?: 'family' | 'master' | 'varfont';
 }
 
 
@@ -92,6 +93,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   onMetricsChanged,
   onSelectGlyphForEdit,
   activeIvsKey,
+  initialTab,
 }) => {
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
@@ -103,7 +105,12 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   const baselineY = resolveBaselineY(project.metadata?.ascender, upm);
 
   // Mode: 'family', 'master', or 'varfont'
-  const [activeTab, setActiveTab] = useState<'family' | 'master' | 'varfont'>('family');
+  const [activeTab, setActiveTab] = useState<'family' | 'master' | 'varfont'>(initialTab ?? 'family');
+  useEffect(() => {
+    if (isOpen && initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
   const [varFontAxes, setVarFontAxes] = useState<MultiAxisConfigItem[]>([
     { tag: 'wght', enabled: true, minValue: 300, defaultValue: 400, maxValue: 700, weightDelta: 65 },
     { tag: 'wdth', enabled: true, minValue: 75, defaultValue: 100, maxValue: 125 },

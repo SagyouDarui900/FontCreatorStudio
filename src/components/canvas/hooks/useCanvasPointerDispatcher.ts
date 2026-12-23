@@ -791,6 +791,9 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     draggingMetric,
     setDraggingMetric,
     lockGuidelines,
+    showMetrics: gridSettings.showMetrics !== false,
+    isGlyphLocked,
+    descenderY: snapMetrics.descender,
     toolMode,
     isDrawingTool,
     upm: opts.upm,
@@ -1070,7 +1073,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         handleMetricsPointerUp();
       }
       if (draggingGuidelineIdRef.current !== null) {
-        setDraggingGuidelineId(null);
+        handleGuidelinePointerUp();
       }
       if (isDraggingTraceRef.current || isResizingTraceRef.current) {
         resetTraceDragState();
@@ -1601,6 +1604,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     onChangeContours,
     opts.contoursRef,
     handleMetricsPointerDown,
+    handleGuidelinePointerUp,
     handleShapePointerDown,
     handleShapePointerUp,
     handleEraserPointerDown,
@@ -1851,7 +1855,15 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
     // General Crosshair direct DOM positioning (0ms latency, zero drift)
     if (generalCrosshairRef?.current) {
-      if (!gridSettingsRef.current.showCursorCrosshair || isSpacePressed || isPanningRef.current || toolMode === 'brush' || toolMode === 'eraser') {
+      if (
+        !gridSettingsRef.current.showCursorCrosshair ||
+        isSpacePressed ||
+        isPanningRef.current ||
+        toolMode === 'brush' ||
+        toolMode === 'eraser' ||
+        toolMode === 'hand' ||
+        toolMode === 'trace_adjust'
+      ) {
         if (generalCrosshairRef.current.style.display !== 'none') {
           generalCrosshairRef.current.style.display = 'none';
         }

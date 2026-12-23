@@ -27,6 +27,10 @@ export interface BatchNormalizePersistedState {
   protectSmallKanaOrNarrow: boolean;
   proportionalProtect?: boolean;
   includePixelGlyphs: boolean;
+  cornerRadius?: number;
+  outlineThickness?: number;
+  roughenAmount?: number;
+  roughenSeed?: number;
   /**
    * Amounts of rotation / slant / percentage scaling already applied via
    * this modal, keyed by `u:<unicode>` for base glyphs and `ivs:<ivsKey>`

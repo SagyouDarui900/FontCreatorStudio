@@ -1,5 +1,5 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import { GitCompare, RotateCcw, CheckSquare, Square, AlertCircle } from 'lucide-react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
+import { GitCompare, RotateCcw, CheckSquare, Square, AlertCircle, Layers, Maximize2, X } from 'lucide-react';
 import { FontProject, GlyphData, ThemeClasses } from '../../types';
 import {
   ProjectBackupSnapshot,
@@ -11,6 +11,8 @@ import {
 import { contoursToSvgPath } from '../../utils/path';
 import { diffFontProjects, GlyphDiffEntry } from '../../utils/snapshotDiff';
 import { scaleGlyphForUpm } from '../../utils/font/upmScaling';
+import { useExternalModalPresence } from '../../contexts/ModalContext';
+import { useDialogFocusTrap } from '../modals/ModalStackFrame';
 
 interface SnapshotDiffPanelProps {
   currentProject: FontProject;
@@ -23,6 +25,18 @@ interface SnapshotDiffPanelProps {
 }
 
 const CURRENT_ID = '__current__';
+const DIFF_PAGE_LIMIT = 80;
+
+function loadSnapshotProject(
+  id: string,
+  snapshots: ProjectBackupSnapshot[]
+): { project: FontProject | null; error?: string } {
+  const snap = snapshots.find((s) => s.id === id);
+  if (!snap) return { project: null, error: '選択したスナップショットが見つかりません' };
+  const loaded = loadProjectFromSnapshotWithReport(snap.id);
+  if (!loaded.project) return { project: null, error: 'スナップショットの読み込みに失敗しました' };
+  return { project: loaded.project };
+}
 
 const GlyphMiniPreview: React.FC<{ glyph?: GlyphData; upm: number; className?: string }> = ({
   glyph,
@@ -55,6 +69,54 @@ const GlyphMiniPreview: React.FC<{ glyph?: GlyphData; upm: number; className?: s
   );
 };
 
+const GlyphOverlayPreview: React.FC<{
+  baseGlyph?: GlyphData;
+  targetGlyph?: GlyphData;
+  baseUpm: number;
+  targetUpm: number;
+  baseOpacity?: number;
+  sizeClass?: string;
+}> = ({
+  baseGlyph,
+  targetGlyph,
+  baseUpm,
+  targetUpm,
+  baseOpacity = 0.55,
+  sizeClass = 'w-14 h-14',
+}) => {
+  const maxUpm = Math.max(baseUpm || 1000, targetUpm || 1000);
+  const baseScale = baseUpm > 0 ? maxUpm / baseUpm : 1;
+  const targetScale = targetUpm > 0 ? maxUpm / targetUpm : 1;
+  const basePath = useMemo(
+    () => (baseGlyph?.contours?.length ? contoursToSvgPath(baseGlyph.contours) : ''),
+    [baseGlyph?.contours]
+  );
+  const targetPath = useMemo(
+    () => (targetGlyph?.contours?.length ? contoursToSvgPath(targetGlyph.contours) : ''),
+    [targetGlyph?.contours]
+  );
+
+  return (
+    <svg
+      viewBox={`0 0 ${maxUpm} ${maxUpm}`}
+      className={`${sizeClass} rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 shrink-0`}
+      aria-hidden="true"
+    >
+      <line x1={0} y1={maxUpm * 0.8} x2={maxUpm} y2={maxUpm * 0.8} stroke="#94a3b8" strokeWidth={maxUpm * 0.008} strokeDasharray={`${maxUpm * 0.025} ${maxUpm * 0.02}`} opacity={0.45} />
+      {basePath && (
+        <g transform={baseScale !== 1 ? `scale(${baseScale})` : undefined}>
+          <path d={basePath} fill="#e11d48" fillOpacity={baseOpacity} fillRule="nonzero" />
+        </g>
+      )}
+      {targetPath && (
+        <g transform={targetScale !== 1 ? `scale(${targetScale})` : undefined}>
+          <path d={targetPath} fill="#059669" fillOpacity={0.68} fillRule="nonzero" />
+        </g>
+      )}
+    </svg>
+  );
+};
+
 export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
   currentProject,
   snapshots,
@@ -68,6 +130,27 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
   const [targetId, setTargetId] = useState<string>(CURRENT_ID);
   const [selectedUnicodes, setSelectedUnicodes] = useState<Set<number>>(new Set());
   const [kindFilter, setKindFilter] = useState<'all' | 'added' | 'removed' | 'modified'>('all');
+  const [compareMode, setCompareMode] = useState<'sideBySide' | 'overlay'>('overlay');
+  const [overlayOpacity, setOverlayOpacity] = useState<number>(55);
+  const [zoomEntry, setZoomEntry] = useState<GlyphDiffEntry | null>(null);
+  const [displayLimit, setDisplayLimit] = useState<number>(DIFF_PAGE_LIMIT);
+  const zoomModalRef = useRef<HTMLDivElement>(null);
+
+  useExternalModalPresence(Boolean(zoomEntry));
+  useDialogFocusTrap(zoomModalRef, Boolean(zoomEntry));
+
+  useEffect(() => {
+    if (!zoomEntry || typeof window === 'undefined') return;
+    const onKeyDownCapture = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        e.stopPropagation();
+        setZoomEntry(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDownCapture, true);
+    return () => window.removeEventListener('keydown', onKeyDownCapture, true);
+  }, [zoomEntry]);
 
   useEffect(() => {
     if (baseId !== CURRENT_ID && !snapshots.some((s) => s.id === baseId)) {
@@ -78,17 +161,20 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
     }
   }, [snapshots, baseId, targetId]);
 
-  const resolveProject = (id: string): { project: FontProject | null; error?: string } => {
-    if (id === CURRENT_ID) return { project: currentProject };
-    const snap = snapshots.find((s) => s.id === id);
-    if (!snap) return { project: null, error: '選択したスナップショットが見つかりません' };
-    const loaded = loadProjectFromSnapshotWithReport(snap.id);
-    if (!loaded.project) return { project: null, error: 'スナップショットの読み込みに失敗しました' };
-    return { project: loaded.project };
-  };
+  const baseSnapshotResolved = useMemo(() => {
+    if (baseId === CURRENT_ID) return null;
+    return loadSnapshotProject(baseId, snapshots);
+  }, [baseId, snapshots]);
 
-  const baseResolved = useMemo(() => resolveProject(baseId), [baseId, snapshots, currentProject]);
-  const targetResolved = useMemo(() => resolveProject(targetId), [targetId, snapshots, currentProject]);
+  const targetSnapshotResolved = useMemo(() => {
+    if (targetId === CURRENT_ID) return null;
+    return loadSnapshotProject(targetId, snapshots);
+  }, [targetId, snapshots]);
+
+  const baseResolved: { project: FontProject | null; error?: string } =
+    baseId === CURRENT_ID ? { project: currentProject } : baseSnapshotResolved ?? { project: null };
+  const targetResolved: { project: FontProject | null; error?: string } =
+    targetId === CURRENT_ID ? { project: currentProject } : targetSnapshotResolved ?? { project: null };
 
   const diff = useMemo(() => {
     if (!baseResolved.project || !targetResolved.project) return null;
@@ -99,11 +185,20 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
     setSelectedUnicodes(new Set());
   }, [baseId, targetId]);
 
+  useEffect(() => {
+    setDisplayLimit(DIFF_PAGE_LIMIT);
+  }, [baseId, targetId, kindFilter]);
+
   const filteredEntries = useMemo(() => {
     if (!diff) return [];
     if (kindFilter === 'all') return diff.entries;
     return diff.entries.filter((e) => e.kind === kindFilter);
   }, [diff, kindFilter]);
+
+  const visibleEntries = useMemo(
+    () => filteredEntries.slice(0, displayLimit),
+    [filteredEntries, displayLimit]
+  );
 
   const toggleUnicode = (u: number) => {
     setSelectedUnicodes((prev) => {
@@ -312,6 +407,45 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
             )}
           </div>
 
+          <div className="flex items-center gap-1.5 text-[10.5px]">
+            <div className={`flex items-center p-0.5 rounded-md border ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+              <button
+                type="button"
+                onClick={() => setCompareMode('overlay')}
+                className={`px-2 py-0.5 rounded font-bold flex items-center gap-1 cursor-pointer ${
+                  compareMode === 'overlay' ? themeClasses.accentBtn : themeClasses.textMuted
+                }`}
+                title="Before(赤)とAfter(緑)を重ねて差分を確認"
+              >
+                <Layers className="w-3 h-3" />
+                <span>重ね合わせ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCompareMode('sideBySide')}
+                className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                  compareMode === 'sideBySide' ? themeClasses.accentBtn : themeClasses.textMuted
+                }`}
+              >
+                並列
+              </button>
+            </div>
+            {compareMode === 'overlay' && (
+              <label className={`flex items-center gap-1 ${themeClasses.textMuted}`}>
+                <span className="text-[10px]">Before濃さ</span>
+                <input
+                  type="range"
+                  min={15}
+                  max={95}
+                  step={5}
+                  value={overlayOpacity}
+                  onChange={(e) => setOverlayOpacity(Number(e.target.value))}
+                  className="w-16 accent-rose-500"
+                />
+              </label>
+            )}
+          </div>
+
           <div className="flex items-center gap-2">
             {filteredEntries.length > 0 && (
               <button
@@ -357,49 +491,160 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
                 : '該当するグリフ差分はありません。'}
             </div>
           ) : (
-            filteredEntries.map((entry) => {
-              const checked = selectedUnicodes.has(entry.unicode);
-              return (
-                <label
-                  key={entry.unicode}
-                  className={`flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors ${
-                    checked
-                      ? themeClasses.accentBadge
-                      : 'hover:bg-stone-50 dark:hover:bg-white/[0.03]'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleUnicode(entry.unicode)}
-                    className="w-4 h-4 accent-emerald-600 shrink-0"
-                  />
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <GlyphMiniPreview glyph={entry.baseGlyph} upm={baseUpm} className={themeClasses.textPrimary} />
-                    <span className={`text-[10px] ${themeClasses.textMuted}`}>→</span>
-                    <GlyphMiniPreview glyph={entry.targetGlyph} upm={targetUpm} className={themeClasses.textPrimary} />
+            <>
+              {visibleEntries.map((entry) => {
+                const checked = selectedUnicodes.has(entry.unicode);
+                return (
+                  <div
+                    key={entry.unicode}
+                    className={`flex items-center gap-2 px-3 py-2 transition-colors ${
+                      checked
+                        ? themeClasses.accentBadge
+                        : 'hover:bg-stone-50 dark:hover:bg-white/[0.03]'
+                    }`}
+                  >
+                    <label className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleUnicode(entry.unicode)}
+                        className="w-4 h-4 accent-emerald-600 shrink-0"
+                      />
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {compareMode === 'overlay' ? (
+                          <GlyphOverlayPreview
+                            baseGlyph={entry.baseGlyph}
+                            targetGlyph={entry.targetGlyph}
+                            baseUpm={baseUpm}
+                            targetUpm={targetUpm}
+                            baseOpacity={overlayOpacity / 100}
+                          />
+                        ) : (
+                          <>
+                            <GlyphMiniPreview glyph={entry.baseGlyph} upm={baseUpm} className={themeClasses.textPrimary} />
+                            <span className={`text-[10px] ${themeClasses.textMuted}`}>→</span>
+                            <GlyphMiniPreview glyph={entry.targetGlyph} upm={targetUpm} className={themeClasses.textPrimary} />
+                          </>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className={`text-sm font-bold ${themeClasses.textPrimary}`}>
+                            {entry.char}
+                          </span>
+                          <span className={`text-[10.5px] font-mono tabular-nums ${themeClasses.textMuted}`}>
+                            U+{entry.unicode.toString(16).toUpperCase().padStart(4, '0')}
+                          </span>
+                          {kindBadge(entry)}
+                          <span className={`text-[10.5px] ${themeClasses.textMuted}`}>
+                            {entry.changedFields.join('・')}
+                          </span>
+                        </div>
+                        <div className={`text-[10.5px] font-mono tabular-nums mt-0.5 ${themeClasses.textMuted}`}>
+                          頂点: {entry.baseNodeCount} → {entry.targetNodeCount} · 送り幅: {entry.baseAdvanceWidth} → {entry.targetAdvanceWidth}
+                        </div>
+                      </div>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setZoomEntry(entry)}
+                      className={`p-1.5 rounded-lg border shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                      title="拡大重ね合わせ比較を開く"
+                      aria-label={`${entry.char}の拡大比較`}
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className={`text-sm font-bold ${themeClasses.textPrimary}`}>
-                        {entry.char}
-                      </span>
-                      <span className={`text-[10.5px] font-mono tabular-nums ${themeClasses.textMuted}`}>
-                        U+{entry.unicode.toString(16).toUpperCase().padStart(4, '0')}
-                      </span>
-                      {kindBadge(entry)}
-                      <span className={`text-[10.5px] ${themeClasses.textMuted}`}>
-                        {entry.changedFields.join('・')}
-                      </span>
-                    </div>
-                    <div className={`text-[10.5px] font-mono tabular-nums mt-0.5 ${themeClasses.textMuted}`}>
-                      頂点: {entry.baseNodeCount} → {entry.targetNodeCount} · 送り幅: {entry.baseAdvanceWidth} → {entry.targetAdvanceWidth}
-                    </div>
-                  </div>
-                </label>
-              );
-            })
+                );
+              })}
+              {filteredEntries.length > visibleEntries.length && (
+                <div className="p-2.5 flex justify-center bg-stone-50/60 dark:bg-white/[0.02]">
+                  <button
+                    type="button"
+                    onClick={() => setDisplayLimit((prev) => prev + DIFF_PAGE_LIMIT)}
+                    className={`px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                  >
+                    さらに表示（残り {filteredEntries.length - visibleEntries.length} 字）
+                  </button>
+                </div>
+              )}
+            </>
           )}
+        </div>
+      )}
+
+      {zoomEntry && (
+        <div
+          className="fixed inset-0 z-[120] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setZoomEntry(null)}
+        >
+          <div
+            ref={zoomModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${zoomEntry.char}の拡大比較`}
+            tabIndex={-1}
+            className={`w-full max-w-2xl rounded-2xl border shadow-2xl p-4 space-y-3 ${themeClasses.modalBg} ${themeClasses.border}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className={`text-lg font-bold ${themeClasses.textPrimary}`}>{zoomEntry.char}</span>
+                <span className={`text-xs font-mono ${themeClasses.textMuted}`}>
+                  U+{zoomEntry.unicode.toString(16).toUpperCase().padStart(4, '0')}
+                </span>
+                {kindBadge(zoomEntry)}
+                <span className={`text-xs ${themeClasses.textMuted}`}>{zoomEntry.changedFields.join('・')}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setZoomEntry(null)}
+                className={`p-1.5 rounded-lg cursor-pointer ${themeClasses.activeToolHover}`}
+                aria-label="拡大比較を閉じる"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1 text-center">
+                <div className="text-[11px] font-bold text-rose-600 dark:text-rose-400">Before（比較元）</div>
+                <GlyphMiniPreview glyph={zoomEntry.baseGlyph} upm={baseUpm} className="w-full h-44 text-rose-600 dark:text-rose-400" />
+              </div>
+              <div className="space-y-1 text-center">
+                <div className={`text-[11px] font-bold ${themeClasses.textPrimary}`}>重ね合わせ（赤=前 / 緑=後）</div>
+                <GlyphOverlayPreview
+                  baseGlyph={zoomEntry.baseGlyph}
+                  targetGlyph={zoomEntry.targetGlyph}
+                  baseUpm={baseUpm}
+                  targetUpm={targetUpm}
+                  baseOpacity={overlayOpacity / 100}
+                  sizeClass="w-full h-44"
+                />
+              </div>
+              <div className="space-y-1 text-center">
+                <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">After（比較先）</div>
+                <GlyphMiniPreview glyph={zoomEntry.targetGlyph} upm={targetUpm} className="w-full h-44 text-emerald-600 dark:text-emerald-400" />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+              <label className={`flex items-center gap-2 ${themeClasses.textMuted}`}>
+                <span>Before 透明度</span>
+                <input
+                  type="range"
+                  min={10}
+                  max={100}
+                  step={5}
+                  value={overlayOpacity}
+                  onChange={(e) => setOverlayOpacity(Number(e.target.value))}
+                  className="w-36 accent-rose-500"
+                />
+                <span className="font-mono tabular-nums">{overlayOpacity}%</span>
+              </label>
+              <span className={`font-mono tabular-nums text-[11px] ${themeClasses.textMuted}`}>
+                頂点: {zoomEntry.baseNodeCount} → {zoomEntry.targetNodeCount} · 送り幅: {zoomEntry.baseAdvanceWidth} → {zoomEntry.targetAdvanceWidth}
+              </span>
+            </div>
+          </div>
         </div>
       )}
     </div>
