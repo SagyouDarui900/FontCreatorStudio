@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CanvasStatusBar } from './CanvasStatusBar';
 import { PathContour } from '../../../types';
 import { setHoverCanvasPos } from '../hoverStore';
+import { clearLiveViewport, setLiveViewport } from '../viewportStore';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -233,6 +234,50 @@ describe('CanvasStatusBar workspace controls & rightmost legend', () => {
 
     act(() => {
       setHoverCanvasPos(null);
+      root.unmount();
+    });
+  });
+
+  it('tracks live viewport zoom % updates during gestures and falls back to zoom prop when cleared', () => {
+    clearLiveViewport();
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(
+        <CanvasStatusBar
+          isLight={true}
+          toolMode="select"
+          isSpacePressed={false}
+          setIsMobileAuxMenuOpen={vi.fn()}
+          resetView={vi.fn()}
+          handleZoomStep={vi.fn()}
+          zoom={0.75}
+          showCanvasToast={vi.fn()}
+          palmRejectionMode="auto"
+          handleSetPalmRejectionMode={vi.fn()}
+          traceSettings={baseTraceSettings}
+          handleResetTracePosition={vi.fn()}
+          isOutlineMode={false}
+          setOutlineOnly={vi.fn()}
+          showGuideAssist={false}
+          handleToggleGuideAssist={vi.fn()}
+        />
+      );
+    });
+
+    expect(container.textContent).toContain('75%');
+
+    act(() => {
+      setLiveViewport(1.64, { x: 20, y: 30 });
+    });
+    expect(container.textContent).toContain('164%');
+
+    act(() => {
+      clearLiveViewport();
+    });
+    expect(container.textContent).toContain('75%');
+
+    act(() => {
       root.unmount();
     });
   });

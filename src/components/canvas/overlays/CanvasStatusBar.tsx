@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import {
   X,
   ChevronLeft,
@@ -39,6 +39,7 @@ import {
 } from '../../../types';
 import { GuideAssistOverlay } from './GuideAssistOverlay';
 import { useHoverCanvasPos } from '../hoverStore';
+import { getLiveViewport, subscribeLiveZoom } from '../viewportStore';
 import { isShapeToolMode } from '../hooks/useShapeCreation';
 import { getThemeClasses, ThemeClasses, ThemeMode } from '../../../utils/theme';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
@@ -789,7 +790,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
               title="等倍 100% [1]"
               className={`h-6 px-1.5 rounded font-mono tabular-nums text-[10.5px] font-bold transition-colors ${iconBtnClass}`}
             >
-              {Math.round(zoom * 100)}%
+              <StatusZoomPercent zoom={zoom} />
             </button>
             <button
               type="button"
@@ -983,7 +984,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
             onClick={() => resetView('100%')}
             className={`h-8 px-1.5 rounded font-mono tabular-nums text-[10.5px] font-bold ${iconBtnClass}`}
           >
-            {Math.round(zoom * 100)}%
+            <StatusZoomPercent zoom={zoom} />
           </button>
           <button
             type="button"
@@ -1022,6 +1023,14 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
       </div>
     </div>
   );
+});
+
+const getLiveZoomOrNull = () => getLiveViewport()?.zoom ?? null;
+
+const StatusZoomPercent: React.FC<{ zoom: number }> = React.memo(({ zoom }) => {
+  const liveZoom = useSyncExternalStore(subscribeLiveZoom, getLiveZoomOrNull);
+  const resolved = liveZoom !== null && Number.isFinite(liveZoom) && liveZoom > 0 ? liveZoom : zoom;
+  return <>{Math.round(resolved * 100)}%</>;
 });
 
 const StatusHoverCoordinates: React.FC = React.memo(() => {

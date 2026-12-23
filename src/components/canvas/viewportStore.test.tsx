@@ -713,4 +713,88 @@ describe('viewportStore ruler-only channel', () => {
     });
     container.remove();
   });
+
+  it('redraws BezierNodeCanvasOverlay synchronously on setLiveViewport without a 1-frame rAF delay', () => {
+    clearLiveViewport();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const drawCalls: Array<{ x: number; y: number }> = [];
+    const mockCtx = {
+      setTransform: () => {},
+      clearRect: () => {},
+      save: () => {},
+      restore: () => {},
+      beginPath: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      quadraticCurveTo: () => {},
+      closePath: () => {},
+      arc: (x: number, y: number) => {
+        drawCalls.push({ x, y });
+      },
+      rect: () => {},
+      fill: () => {},
+      stroke: () => {},
+      setLineDash: () => {},
+      globalAlpha: 1,
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineCap: 'butt',
+    } as unknown as CanvasRenderingContext2D;
+
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function () {
+      return mockCtx;
+    } as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+    const contour: PathContour = {
+      id: 'c-sync',
+      closed: true,
+      nodes: [{ id: 'n1', x: 100, y: 100, type: 'smooth', handleIn: null, handleOut: null }],
+    };
+
+    try {
+      act(() => {
+        setLiveViewport(1, { x: 0, y: 0 });
+        root.render(
+          <BezierNodeCanvasOverlay
+            enabled
+            width={800}
+            height={600}
+            zoom={1}
+            pan={{ x: 0, y: 0 }}
+            contours={[contour]}
+            toolMode="node"
+            eraserMode="stroke"
+            eraserSize={20}
+            selectedContourId="c-sync"
+            selectedContourIds={['c-sync']}
+            selectedNodeId={null}
+            nodeStyle="full"
+            isLight
+          />
+        );
+      });
+
+      expect(drawCalls.some((p) => p.x === 100 && p.y === 100)).toBe(true);
+      drawCalls.length = 0;
+
+      // Updating live viewport inside an existing animation frame must redraw
+      // immediately in that same frame instead of deferring to a nested rAF.
+      act(() => {
+        setLiveViewport(2, { x: 50, y: 25 });
+      });
+      expect(drawCalls.some((p) => p.x === 250 && p.y === 225)).toBe(true);
+    } finally {
+      HTMLCanvasElement.prototype.getContext = origGetContext;
+      act(() => {
+        root.unmount();
+      });
+      clearLiveViewport();
+      container.remove();
+    }
+  });
 });

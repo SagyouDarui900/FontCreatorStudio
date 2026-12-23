@@ -178,8 +178,9 @@ export const BezierNodeCanvasOverlay: React.FC<BezierNodeCanvasOverlayProps> = R
         canvas.height = targetH;
       }
 
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, targetW, targetH);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, cssW, cssH);
 
       const liveView = getLiveViewport();
       const vZoom = liveView?.zoom && Number.isFinite(liveView.zoom) && liveView.zoom > 0
@@ -493,19 +494,16 @@ export const BezierNodeCanvasOverlay: React.FC<BezierNodeCanvasOverlayProps> = R
       if (!enabled) return;
       drawOverlay.current();
 
-      let rafId: number | null = null;
-      const scheduleDraw = () => {
-        if (rafId !== null) return;
-        rafId = requestAnimationFrame(() => {
-          rafId = null;
-          drawOverlay.current();
-        });
+      // Live viewport & hover updates are already rAF-batched at the gesture
+      // source right alongside <g>/<svg> DOM mutations; drawing synchronously
+      // here keeps the 2D canvas overlay locked to the exact same frame.
+      const handleLiveUpdate = () => {
+        drawOverlay.current();
       };
 
-      const unsubViewport = subscribeLiveViewport(scheduleDraw);
-      const unsubHover = isEraserNodeMode ? subscribeHoverCanvasPos(scheduleDraw) : undefined;
+      const unsubViewport = subscribeLiveViewport(handleLiveUpdate);
+      const unsubHover = isEraserNodeMode ? subscribeHoverCanvasPos(handleLiveUpdate) : undefined;
       return () => {
-        if (rafId !== null) cancelAnimationFrame(rafId);
         unsubViewport();
         unsubHover?.();
       };
