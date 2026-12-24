@@ -1,5 +1,6 @@
 import React from 'react';
 import { FontProject } from '../../types';
+import type { DakutenStyle, HandakutenStyle } from '../../utils/dakutenHelper';
 import { ThemeMode } from '../../utils/theme';
 
 export type SynthesisTab = 'dakuten' | 'smallKana' | 'missingWizard';
@@ -8,8 +9,8 @@ export type KanaScope = 'all' | 'hiragana' | 'katakana';
 export interface GlyphSynthesisPersistedState {
   activeTab: SynthesisTab;
   dakuScope: KanaScope;
-  dakuStyle: 'standard' | 'brush' | 'round' | 'square';
-  handakuStyle: 'standard' | 'brush' | 'solid';
+  dakuStyle: DakutenStyle;
+  handakuStyle: HandakutenStyle;
   dakuOffsetX: number;
   dakuOffsetY: number;
   dakuBaseOffsetX?: number;

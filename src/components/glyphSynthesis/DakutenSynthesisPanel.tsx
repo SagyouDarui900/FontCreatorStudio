@@ -52,6 +52,7 @@ const SCOPE_OPTIONS: { id: KanaScope; label: string }[] = [
 ];
 
 const DAKUTEN_STYLES: { id: DakutenStyle; name: string }[] = [
+  { id: 'none', name: '追加しない（親文字のみ）' },
   { id: 'standard', name: '標準' },
   { id: 'brush', name: '毛筆' },
   { id: 'round', name: '丸' },
@@ -59,6 +60,7 @@ const DAKUTEN_STYLES: { id: DakutenStyle; name: string }[] = [
 ];
 
 const HANDAKUTEN_STYLES: { id: HandakutenStyle; name: string }[] = [
+  { id: 'none', name: '追加しない（親文字のみ）' },
   { id: 'standard', name: '標準' },
   { id: 'brush', name: '手書き' },
   { id: 'solid', name: '塗り丸' },
@@ -105,6 +107,8 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
   const previewTargetChar = isHandakuPreview
     ? previewMapping?.handaku || ''
     : previewMapping?.daku || previewMapping?.handaku || '';
+  const isCopyOnlyMode = dakuStyle === 'none' && handakuStyle === 'none';
+  const isPreviewCopyOnly = isHandakuPreview ? handakuStyle === 'none' : dakuStyle === 'none';
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4">
@@ -194,7 +198,7 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
                     type="button"
                     key={st.id}
                     onClick={() => onChangeDakuStyle(st.id)}
-                    className={`p-2 sm:p-1.5 text-[11px] rounded border font-medium text-center transition-colors cursor-pointer ${
+                    className={`${st.id === 'none' ? 'col-span-2 ' : ''}p-2 sm:p-1.5 text-[11px] rounded border font-medium text-center transition-colors cursor-pointer ${
                       dakuStyle === st.id
                         ? `${themeClasses.accentBadge} font-bold`
                         : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`
@@ -216,7 +220,7 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
                     type="button"
                     key={st.id}
                     onClick={() => onChangeHandakuStyle(st.id)}
-                    className={`p-2 sm:p-1.5 text-[11px] rounded border font-medium text-center transition-colors cursor-pointer ${
+                    className={`${st.id === 'none' ? 'col-span-3 ' : ''}p-2 sm:p-1.5 text-[11px] rounded border font-medium text-center transition-colors cursor-pointer ${
                       handakuStyle === st.id
                         ? `${themeClasses.accentBadge} font-bold`
                         : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`
@@ -238,47 +242,53 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
               ]
                 .filter(Boolean)
                 .join(' / ')}
-              ）が作成されているため、対応する記号は手描き字形を優先使用します（倍率・位置調整は有効）。
+              ）が作成されています。{isCopyOnlyMode ? '「追加しない」以外のスタイルを選ぶと、手描き字形を優先使用します。' : '対応する記号は手描き字形を優先使用します（倍率・位置調整は有効）。'}
             </div>
           )}
 
           {/* Position Fine Tuning */}
           <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t text-xs ${themeClasses.border}`}>
-            <SliderRow
-              label="左右位置 (X)"
-              value={dakuOffsetX}
-              min={-150}
-              max={150}
-              step={5}
-              unit="U"
-              formatValue={(v) => (v > 0 ? `+${v}` : String(v))}
-              onChange={onChangeDakuOffsetX}
-              themeClasses={themeClasses}
-            />
+            <div className={isCopyOnlyMode ? 'opacity-50 transition-opacity' : ''}>
+              <SliderRow
+                label="左右位置 (X)"
+                value={dakuOffsetX}
+                min={-150}
+                max={150}
+                step={5}
+                unit="U"
+                formatValue={(v) => (v > 0 ? `+${v}` : String(v))}
+                onChange={onChangeDakuOffsetX}
+                themeClasses={themeClasses}
+              />
+            </div>
 
-            <SliderRow
-              label="上下位置 (Y)"
-              value={dakuOffsetY}
-              min={-150}
-              max={150}
-              step={5}
-              unit="U"
-              formatValue={(v) => (v > 0 ? `+${v}` : String(v))}
-              onChange={onChangeDakuOffsetY}
-              themeClasses={themeClasses}
-            />
+            <div className={isCopyOnlyMode ? 'opacity-50 transition-opacity' : ''}>
+              <SliderRow
+                label="上下位置 (Y)"
+                value={dakuOffsetY}
+                min={-150}
+                max={150}
+                step={5}
+                unit="U"
+                formatValue={(v) => (v > 0 ? `+${v}` : String(v))}
+                onChange={onChangeDakuOffsetY}
+                themeClasses={themeClasses}
+              />
+            </div>
 
-            <SliderRow
-              label="濁点サイズ"
-              value={dakuScale}
-              min={0.6}
-              max={1.5}
-              step={0.05}
-              unit="%"
-              formatValue={(v) => String(Math.round(v * 100))}
-              onChange={onChangeDakuScale}
-              themeClasses={themeClasses}
-            />
+            <div className={isCopyOnlyMode ? 'opacity-50 transition-opacity' : ''}>
+              <SliderRow
+                label="濁点サイズ"
+                value={dakuScale}
+                min={0.6}
+                max={1.5}
+                step={0.05}
+                unit="%"
+                formatValue={(v) => String(Math.round(v * 100))}
+                onChange={onChangeDakuScale}
+                themeClasses={themeClasses}
+              />
+            </div>
 
             {onChangeDakuBaseOffsetX && (
               <SliderRow
@@ -290,7 +300,11 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
                 unit="U"
                 formatValue={(v) => (v > 0 ? `+${v}` : String(v))}
                 onChange={onChangeDakuBaseOffsetX}
-                hint="左へ寄せて濁点の右はみ出しを抑制"
+                hint={
+                  isCopyOnlyMode
+                    ? '左へ寄せて直接書き込む余白を確保（既定 -40U）'
+                    : '左へ寄せて濁点の右はみ出しを抑制'
+                }
                 themeClasses={themeClasses}
               />
             )}
@@ -441,7 +455,11 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
 
           <div className={`mt-2 text-[11px] text-center flex items-center gap-1.5 ${themeClasses.textMuted}`}>
             <Info className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
-            <span>親文字に選択した濁点・半濁点を合成します</span>
+            <span>
+              {isPreviewCopyOnly
+                ? '親文字をコピーして位置のみ調整します（作成後に濁点・半濁点を直接描画できます）'
+                : '親文字に選択した濁点・半濁点を合成します'}
+            </span>
           </div>
           </div>
         </ModalSection>

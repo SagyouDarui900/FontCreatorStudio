@@ -303,9 +303,10 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
     expect(commitHistory).toHaveBeenCalledWith('ぱ'.codePointAt(0)!);
     expect(commitHistory).toHaveBeenCalledWith('づ'.codePointAt(0)!);
     expect(setProject).toHaveBeenCalledTimes(1);
-    expect(project.glyphs['ば'.codePointAt(0)!]?.contours.length).toBe(3);
-    expect(project.glyphs['ぱ'.codePointAt(0)!]?.contours.length).toBe(3);
-    expect(project.glyphs['づ'.codePointAt(0)!]?.contours.length).toBe(3);
+    expect(project.glyphs['ば'.codePointAt(0)!]?.contours.length).toBe(1);
+    expect(project.glyphs['ば'.codePointAt(0)!]?.contours[0].nodes[0].x).toBe(160);
+    expect(project.glyphs['ぱ'.codePointAt(0)!]?.contours.length).toBe(1);
+    expect(project.glyphs['づ'.codePointAt(0)!]?.contours.length).toBe(1);
     expect(onClose).toHaveBeenCalledTimes(1);
 
     // Switch to Small Kana tab and execute batch
@@ -332,9 +333,9 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
 
     // H1: the second batch run in the same mount keeps the first
     // batch's results (glyphs are merged, not replaced).
-    expect(project.glyphs['ば'.codePointAt(0)!]?.contours.length).toBe(3);
-    expect(project.glyphs['ぱ'.codePointAt(0)!]?.contours.length).toBe(3);
-    expect(project.glyphs['づ'.codePointAt(0)!]?.contours.length).toBe(3);
+    expect(project.glyphs['ば'.codePointAt(0)!]?.contours.length).toBe(1);
+    expect(project.glyphs['ぱ'.codePointAt(0)!]?.contours.length).toBe(1);
+    expect(project.glyphs['づ'.codePointAt(0)!]?.contours.length).toBe(1);
 
     act(() => {
       root.unmount();
@@ -520,7 +521,7 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
     // is registered: the old entry held a snapshot equal to the current
     // config and the first Undo after a batch changed nothing.
     expect(commitProjectHistory).not.toHaveBeenCalled();
-    expect(project.glyphs['ば'.codePointAt(0)!]?.contours.length).toBe(3);
+    expect(project.glyphs['ば'.codePointAt(0)!]?.contours.length).toBe(1);
 
     act(() => {
       root.unmount();
@@ -610,8 +611,8 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
     act(() => {
       executeDakuBtn!.click();
     });
-    expect(project.glyphs['が'.codePointAt(0)!]?.contours.length).toBe(3);
-    expect(project.glyphs['づ'.codePointAt(0)!]?.contours.length).toBe(3);
+    expect(project.glyphs['が'.codePointAt(0)!]?.contours.length).toBe(1);
+    expect(project.glyphs['づ'.codePointAt(0)!]?.contours.length).toBe(1);
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('2 文字'), 'success');
 
     // The pixel-only つ and か also count for small kana: 2 targets
@@ -893,10 +894,10 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
       resetBtn!.click();
     });
     expect(container.textContent).not.toContain('+50U');
-    const standardBtn = Array.from(container.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === '標準'
+    const noneBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === '追加しない（親文字のみ）'
     );
-    expect(standardBtn!.className).toContain(accentBadge);
+    expect(noneBtn!.className).toContain(accentBadge);
     expect(roundBtn!.className).not.toContain(accentBadge);
 
     act(() => {
@@ -1169,7 +1170,8 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
     await flush();
     expect(setProject).toHaveBeenCalledTimes(1);
     const target = project.glyphs[dakuCode];
-    expect(target?.contours.length).toBe(3);
+    expect(target?.contours.length).toBe(1);
+    expect(target?.contours[0].nodes[0].x).toBe(160);
     expect(target?.pixelData).toBeUndefined();
     expect(target?.vectorContoursBackup).toBeUndefined();
 
@@ -1235,7 +1237,8 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
     expect(commitHistory).toHaveBeenCalledTimes(1);
     expect(commitHistory).toHaveBeenCalledWith(paCode);
     expect(commitHistory).not.toHaveBeenCalledWith(baCode);
-    expect(project.glyphs[paCode]?.contours.length).toBe(3);
+    expect(project.glyphs[paCode]?.contours.length).toBe(1);
+    expect(project.glyphs[paCode]?.contours[0].nodes[0].x).toBe(160);
     expect(project.glyphs[paCode]?.modified).toBe(true);
     expect(project.glyphs[baCode]?.contours[0].id).toBe('ba-locked');
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('1 文字'), 'success');
@@ -1366,10 +1369,10 @@ describe('GlyphSynthesisModal & kana UI entry points', () => {
     // Offset and style are back to defaults and the tab is back to dakuten.
     expect(container.textContent).not.toContain('+50U');
     const accentBadge = getThemeClasses('light').accentBadge;
-    const standardBtn = Array.from(container.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === '標準'
+    const noneBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === '追加しない（親文字のみ）'
     );
-    expect(standardBtn!.className).toContain(accentBadge);
+    expect(noneBtn!.className).toContain(accentBadge);
     expect(
       Array.from(container.querySelectorAll('button')).some((b) =>
         b.textContent?.includes('小書き文字を一括生成')

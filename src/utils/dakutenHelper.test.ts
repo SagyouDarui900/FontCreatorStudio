@@ -543,4 +543,54 @@ describe('baseOffsetX parent shift option', () => {
     const shiftedAccentBox = getContoursBoundingBox(shifted.slice(1));
     expect(shiftedAccentBox.maxX - normalAccentBox.maxX).toBeCloseTo(-60, 1);
   });
+
+  it("copy-only ('none') mode copies and shifts base contours without appending accent marks", () => {
+    const kaCode = 'か'.codePointAt(0)!;
+    const gaCode = 'が'.codePointAt(0)!;
+    const haCode = 'は'.codePointAt(0)!;
+    const paCode = 'ぱ'.codePointAt(0)!;
+    const glyphs: Record<number, GlyphData> = {
+      [kaCode]: {
+        unicode: kaCode,
+        char: 'か',
+        name: 'uni304B',
+        advanceWidth: 1000,
+        lsb: 150,
+        contours: [makeRectContour('ka', 150, 200, 700, 800)],
+      },
+      [haCode]: {
+        unicode: haCode,
+        char: 'は',
+        name: 'uni306F',
+        advanceWidth: 1000,
+        lsb: 160,
+        contours: [makeRectContour('ha', 160, 200, 680, 800)],
+      },
+      [0x309b]: {
+        unicode: 0x309b,
+        char: '゛',
+        name: 'uni309B',
+        advanceWidth: 1000,
+        lsb: 0,
+        contours: [makeRectContour('standalone-daku', 700, 100, 800, 200)],
+      },
+    };
+
+    const res = batchSynthesizeDakuten(glyphs, {
+      scope: 'hiragana',
+      overwriteExisting: true,
+      dakuStyle: 'none',
+      handakuStyle: 'none',
+      baseOffsetX: -40,
+      linkComponentRef: true,
+    });
+
+    expect(res.generatedCount).toBe(3); // が, ば, ぱ
+    expect(res.linkedCount).toBe(0);
+    expect(res.updatedGlyphs[gaCode].contours).toHaveLength(1);
+    expect(res.updatedGlyphs[gaCode].lsb).toBe(110);
+    expect(res.updatedGlyphs[gaCode].componentRefs).toBeUndefined();
+    expect(res.updatedGlyphs[paCode].contours).toHaveLength(1);
+    expect(res.updatedGlyphs[paCode].lsb).toBe(120);
+  });
 });

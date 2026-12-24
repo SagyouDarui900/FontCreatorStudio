@@ -10,7 +10,8 @@ import {
   ToolMode,
 } from '../types';
 import { createSmallKanaContours, generateId, simplifyGlyphContours, contoursHaveFiniteCoordinates, getContoursBoundingBox } from '../utils/path';
-import { cloneContours, synthesizeDakutenContours } from '../utils/dakutenHelper';
+import { cloneContours, resolveSourceContours, synthesizeDakutenContours } from '../utils/dakutenHelper';
+import { computeLsbFromContours } from '../utils/glyphCompletion';
 import { buildGlyphComponentRef } from '../utils/componentRefs';
 import { duplicateSpiroMeta } from '../utils/path/stroke_modules/spiro';
 import { calculateOptimalSpacing, AutoSpacingPreset } from '../utils/metricsHelper';
@@ -862,20 +863,39 @@ export function useGlyphActions({
       }
       const upm = latestProj.metadata?.unitsPerEm || 1000;
       const defaultLsb = Math.round(50 * (upm / 1000));
+      const standaloneCode = isHandakuten ? 0x309c : 0x309b;
+      const standaloneGlyph = latestProj.glyphs[standaloneCode];
+      const standaloneAccent = standaloneGlyph
+        ? resolveSourceContours(
+            standaloneGlyph,
+            upm,
+            latestProj.metadata?.ascender,
+            latestProj.metadata?.descender,
+            latestProj.pixelFontSettings
+          )
+        : [];
+      const hasStandalone = standaloneAccent.length > 0;
       const combinedContours = synthesizeDakutenContours(baseContours, Boolean(isHandakuten), {
         unitsPerEm: upm,
+        baseOffsetX: -40,
+        dakuStyle: hasStandalone ? 'standard' : 'none',
+        handakuStyle: hasStandalone ? 'standard' : 'none',
+        standaloneAccentContours: hasStandalone ? standaloneAccent : undefined,
       });
+      const computedLsb = computeLsbFromContours(
+        combinedContours,
+        baseGlyph.lsb ?? existingTarget?.lsb ?? defaultLsb
+      );
 
       commitHistory(targetUnicode);
       setProject((prev) => {
         const currentUpm = prev.metadata?.unitsPerEm || upm;
-        const fallbackLsb = Math.round(50 * (currentUpm / 1000));
         const existing = prev.glyphs[targetUnicode] || {
           unicode: targetUnicode,
           char: targetChar,
           name: `uni${targetUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
           advanceWidth: baseGlyph.advanceWidth || currentUpm,
-          lsb: baseGlyph.lsb ?? fallbackLsb,
+          lsb: computedLsb,
         };
 
         return {
@@ -886,7 +906,7 @@ export function useGlyphActions({
               ...existing,
               contours: combinedContours,
               advanceWidth: baseGlyph.advanceWidth || existing.advanceWidth || currentUpm,
-              lsb: baseGlyph.lsb ?? existing.lsb ?? defaultLsb,
+              lsb: computedLsb,
               // The new contours replace any pixel-only drawing, so the
               // old pixel data and its vector backup must not survive.
               pixelData: undefined,
@@ -905,7 +925,9 @@ export function useGlyphActions({
         setSelectedChar(targetChar);
       }
       onShowToast(
-        `「${baseChar}」から${isHandakuten ? '半濁音' : '濁音'}「${targetChar}」を自動生成しました！`,
+        hasStandalone
+          ? `「${baseChar}」と手描き記号から${isHandakuten ? '半濁音' : '濁音'}「${targetChar}」を生成しました`
+          : `「${baseChar}」をコピーして左へ移動し「${targetChar}」を作成しました（${isHandakuten ? '半濁点' : '濁点'}を直接描いてください）`,
         'success'
       );
     },

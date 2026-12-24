@@ -386,7 +386,7 @@ describe('ModalFooter', () => {
     const buttons = container.querySelectorAll('button');
     expect(buttons).toHaveLength(1);
     expect((buttons[0] as HTMLButtonElement).disabled).toBe(true);
-    expect(buttons[0].className).toContain('bg-emerald-600');
+    expect(buttons[0].className).toContain('bg-emerald-700');
     cleanup();
   });
 });

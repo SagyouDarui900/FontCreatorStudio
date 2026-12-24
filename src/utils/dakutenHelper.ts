@@ -134,8 +134,8 @@ export const DAKUTEN_MAPPINGS: Record<string, { daku?: string; handaku?: string;
   'ポ': { seion: 'ホ', type: 'handaku' },
 };
 
-export type DakutenStyle = 'standard' | 'brush' | 'round' | 'square';
-export type HandakutenStyle = 'standard' | 'brush' | 'solid';
+export type DakutenStyle = 'none' | 'standard' | 'brush' | 'round' | 'square';
+export type HandakutenStyle = 'none' | 'standard' | 'brush' | 'solid';
 
 /**
  * 標準濁点「゛」の2本ストローク輪郭を生成 (全スタイルでスケール・オフセット対応)
@@ -147,6 +147,7 @@ export function createDakutenContours(
   scale = 1,
   unitsPerEm = 1000
 ): PathContour[] {
+  if (style === 'none') return [];
   const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
   const upm = Number.isFinite(unitsPerEm) && unitsPerEm > 0 ? unitsPerEm : 1000;
   const emScale = upm / 1000;
@@ -283,6 +284,7 @@ export function createHandakutenContours(
   scale = 1,
   unitsPerEm = 1000
 ): PathContour[] {
+  if (style === 'none') return [];
   const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
   const upm = Number.isFinite(unitsPerEm) && unitsPerEm > 0 ? unitsPerEm : 1000;
   const emScale = upm / 1000;
@@ -553,6 +555,18 @@ export function synthesizeDakutenContoursWithAccent(
     }));
   };
 
+  const dakuStyle = options?.dakuStyle ?? 'standard';
+  const handakuStyle = options?.handakuStyle ?? 'standard';
+  const activeStyle = isHandakuten ? handakuStyle : dakuStyle;
+
+  if (activeStyle === 'none') {
+    return {
+      combined: normalizedBase,
+      accentContours: [],
+      usedStandalone: false,
+    };
+  }
+
   const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
   const standalone = options?.standaloneAccentContours;
   const usedStandalone = Boolean(standalone && standalone.length > 0);
@@ -560,8 +574,8 @@ export function synthesizeDakutenContoursWithAccent(
     usedStandalone && standalone
       ? scaleContoursAroundCenter(normalizeGlyphContoursWinding(cloneContours(standalone)), safeScale)
       : isHandakuten
-        ? createHandakutenContours(0, 0, options?.handakuStyle ?? 'standard', safeScale, unitsPerEm)
-        : createDakutenContours(0, 0, options?.dakuStyle ?? 'standard', safeScale, unitsPerEm);
+        ? createHandakutenContours(0, 0, handakuStyle, safeScale, unitsPerEm)
+        : createDakutenContours(0, 0, dakuStyle, safeScale, unitsPerEm);
 
   const placedAccent = placeAccentNearParentTopRight(accent, baseBbox, unitsPerEm);
   const offsetAccent = clampToEmBox(

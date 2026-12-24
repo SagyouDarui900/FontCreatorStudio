@@ -36,11 +36,11 @@ import { useIsTopModal } from '../modals/ModalStackFrame';
 export const DEFAULT_SYNTHESIS_PERSISTED_STATE: GlyphSynthesisPersistedState = {
   activeTab: 'dakuten',
   dakuScope: 'all',
-  dakuStyle: 'standard',
-  handakuStyle: 'standard',
+  dakuStyle: 'none',
+  handakuStyle: 'none',
   dakuOffsetX: 0,
   dakuOffsetY: 0,
-  dakuBaseOffsetX: 0,
+  dakuBaseOffsetX: -40,
   dakuScale: 1.0,
   dakuOverwrite: false,
   dakuLinkComponentRef: false,
@@ -317,11 +317,11 @@ export function useGlyphSynthesisState({
     if (hasPersistence) return;
     setActiveTab('dakuten');
     setDakuScope('all');
-    setDakuStyle('standard');
-    setHandakuStyle('standard');
+    setDakuStyle('none');
+    setHandakuStyle('none');
     setDakuOffsetX(0);
     setDakuOffsetY(0);
-    setDakuBaseOffsetX(0);
+    setDakuBaseOffsetX(-40);
     setDakuScale(1.0);
     setDakuOverwrite(false);
     setDakuPreviewChar('か');
@@ -654,10 +654,10 @@ export function useGlyphSynthesisState({
   const resetDakutenOffsets = useCallback(() => {
     setDakuOffsetX(0);
     setDakuOffsetY(0);
-    setDakuBaseOffsetX(0);
+    setDakuBaseOffsetX(-40);
     setDakuScale(1.0);
-    setDakuStyle('standard');
-    setHandakuStyle('standard');
+    setDakuStyle('none');
+    setHandakuStyle('none');
   }, []);
 
   const resetSmallKanaOffsets = useCallback(() => {
