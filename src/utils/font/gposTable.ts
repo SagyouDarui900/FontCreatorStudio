@@ -646,25 +646,34 @@ export function buildGposTableBytes(
     .sort((a, b) => a[0] - b[0])
     .map(([glyphIndex, xAdvance]) => ({ glyphIndex, xAdvance }));
 
+  const preparedClassKern = prepareClassKernTable(classKernRules);
+
   const dedupedKern = new Map<number, GposKernPair>();
   for (const pair of kernPairs) {
     const leftGlyph = Math.round(pair.leftGlyph);
     const rightGlyph = Math.round(pair.rightGlyph);
     const value = clampInt16(pair.value);
-    if (
-      leftGlyph <= 0 || leftGlyph > 0xffff ||
-      rightGlyph <= 0 || rightGlyph > 0xffff ||
-      value === 0
-    ) {
+    if (leftGlyph <= 0 || leftGlyph > 0xffff || rightGlyph <= 0 || rightGlyph > 0xffff) {
       continue;
     }
-    dedupedKern.set(leftGlyph * 65536 + rightGlyph, { leftGlyph, rightGlyph, value });
+    const key = leftGlyph * 65536 + rightGlyph;
+    if (value === 0) {
+      const c1 = preparedClassKern?.classDef1.get(leftGlyph) ?? 0;
+      const c2 = preparedClassKern?.classDef2.get(rightGlyph) ?? 0;
+      const classValue =
+        c1 > 0 && c2 > 0 ? preparedClassKern!.matrix[c1]?.[c2] ?? 0 : 0;
+      if (classValue !== 0) {
+        dedupedKern.set(key, { leftGlyph, rightGlyph, value: 0 });
+      } else {
+        dedupedKern.delete(key);
+      }
+      continue;
+    }
+    dedupedKern.set(key, { leftGlyph, rightGlyph, value });
   }
   const sortedKern = Array.from(dedupedKern.values()).sort(
     (a, b) => a.leftGlyph - b.leftGlyph || a.rightGlyph - b.rightGlyph
   );
-
-  const preparedClassKern = prepareClassKernTable(classKernRules);
 
   const dedupedVpal = new Map<number, GposVpalEntry>();
   for (const entry of vpalEntries) {

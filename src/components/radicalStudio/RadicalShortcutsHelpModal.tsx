@@ -15,7 +15,7 @@ const RADICAL_SHORTCUTS = [
   { key: 'B', label: '筆ツール' },
   { key: 'E', label: '消しゴム' },
   { key: 'Space / H', label: '画面移動' },
-  { key: '矢印 / Shift+矢印', label: '選択要素を微移動 (1 / 10単位)' },
+  { key: '矢印 / Shift+矢印', label: '選択要素を微移動（1 / 10 単位）' },
   { key: 'Delete / Backspace', label: '選択要素削除 / ペン直前点取消' },
   { key: 'Ctrl + A', label: '全ストロークを選択（全体移動）' },
   { key: 'Ctrl + S', label: 'カスタムパーツを保存' },
@@ -65,20 +65,20 @@ export const RadicalShortcutsHelpModal: React.FC<RadicalShortcutsHelpModalProps>
           <section className="space-y-1.5">
             <h4 className={`font-bold ${headingText}`}>ペンツール (P)</h4>
             <ul className="space-y-1 list-disc list-inside leading-relaxed">
-              <li>クリック: コーナー点（角）を追加</li>
-              <li>ドラッグ: ハンドル付きスムーズ点（曲線）を追加</li>
-              <li>始点クリック / Enter: パスを閉じて確定（3点以上）</li>
-              <li>Backspace / Delete: 直前の頂点を取り消し</li>
-              <li>Esc: 作成中のパスを破棄</li>
+              <li>クリックでコーナー点（角）を追加します。</li>
+              <li>ドラッグでハンドル付きスムーズ点（曲線）を追加します。</li>
+              <li>始点クリック / Enter でパスを閉じて確定します（3 点以上）。</li>
+              <li>Backspace / Delete で直前の頂点を取り消します。</li>
+              <li>Esc で作成中のパスを破棄します。</li>
             </ul>
           </section>
 
           <section className={`pt-4 border-t ${dividerClass} space-y-1.5`}>
             <h4 className={`font-bold ${headingText}`}>筆ツール (B)</h4>
             <ul className="space-y-1 list-disc list-inside leading-relaxed">
-              <li>筆圧と移動速度に応じて線幅を変化させます</li>
-              <li>Shift + ドラッグ: 直線ストロークを描画</li>
-              <li>既存の輪郭と重なる場合、設定に応じて外周を統合します</li>
+              <li>筆圧と移動速度に応じて線幅を変化させます。</li>
+              <li>Shift + ドラッグで直線ストロークを描画します。</li>
+              <li>既存の輪郭と重なる場合、設定に応じて外周を統合します。</li>
             </ul>
           </section>
 

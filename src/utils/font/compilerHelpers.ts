@@ -71,6 +71,17 @@ export interface CompileFontOptions {
    */
   format?: 'otf' | 'ttf';
   /**
+   * Cubic-to-quadratic curve conversion error tolerance in FUnits for TTF / WOFF2.
+   * Smaller values yield higher precision with more points; larger values reduce file size.
+   * Default: 0.5
+   */
+  ttfTolerance?: number;
+  /**
+   * Emit legacy SFNT `kern` table alongside OpenType GPOS kerning when kerning pairs exist.
+   * Default: true
+   */
+  includeLegacyKern?: boolean;
+  /**
    * Optional progress callback invoked during compilation (0..100).
    */
   onProgress?: (progress: { percent: number; stage: string }) => void;

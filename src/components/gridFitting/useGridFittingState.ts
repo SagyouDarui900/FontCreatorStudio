@@ -44,6 +44,7 @@ interface UseGridFittingStateOptions {
 
 const DEFAULT_GRID_CONFIG: GridFittingConfig = {
   snapStrength: 1.0,
+  snapTolerance: 1.0,
   minStemWidthPx: 1.0,
   snapVertical: true,
   snapHorizontal: true,
@@ -523,6 +524,7 @@ export function useGridFittingState({
       if (presetType === 'retro') {
         setConfig({
           snapStrength: 1.0,
+          snapTolerance: 1.0,
           minStemWidthPx: 1.0,
           snapVertical: true,
           snapHorizontal: true,
@@ -534,6 +536,7 @@ export function useGridFittingState({
       } else if (presetType === 'web_ui') {
         setConfig({
           snapStrength: 0.85,
+          snapTolerance: 0.9,
           minStemWidthPx: 1.0,
           snapVertical: true,
           snapHorizontal: true,
@@ -545,6 +548,7 @@ export function useGridFittingState({
       } else {
         setConfig({
           snapStrength: 0.5,
+          snapTolerance: 0.6,
           minStemWidthPx: 0,
           snapVertical: true,
           snapHorizontal: true,

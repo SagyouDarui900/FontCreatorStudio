@@ -137,4 +137,92 @@ describe('BatchNormalizeModal expanded geometric transforms', () => {
     });
     container.remove();
   });
+
+  it('re-applies percentage scaling after Undo restores original contours despite persistedState', () => {
+    const initialProject = makeTestProject();
+    let project = initialProject;
+    let persisted: Record<string, unknown> | undefined;
+    const setProject: React.Dispatch<React.SetStateAction<FontProject>> = (updater) => {
+      project = typeof updater === 'function' ? updater(project) : updater;
+    };
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const renderModal = (proj: FontProject) => {
+      act(() => {
+        root.render(
+          <ModalProvider>
+            <BatchNormalizeModal
+              isOpen
+              onClose={vi.fn()}
+              project={proj}
+              setProject={setProject}
+              selectedUnicode={0x3042}
+              persistedState={persisted as never}
+              onPersistedStateChange={(next) => {
+                persisted = next as unknown as Record<string, unknown>;
+              }}
+              theme="light"
+            />
+          </ModalProvider>
+        );
+      });
+    };
+
+    renderModal(project);
+
+    // Switch to scalePercentage and pick 120%, then apply
+    const scaleModeBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('相対変倍')
+    );
+    act(() => scaleModeBtn!.click());
+    const btn120 = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === '120%'
+    );
+    act(() => btn120!.click());
+    const applyBtn1 = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('文字に一括適用')
+    );
+    act(() => applyBtn1!.click());
+
+    const xsAfterFirst = project.glyphs[0x3042].contours[0].nodes.map((n) => n.x);
+    expect(Math.max(...xsAfterFirst) - Math.min(...xsAfterFirst)).toBe(480);
+
+    // Unmount and re-open with original (undone) project while keeping persistedState
+    act(() => root.unmount());
+    project = makeTestProject();
+    const root2 = createRoot(container);
+    act(() => {
+      root2.render(
+        <ModalProvider>
+          <BatchNormalizeModal
+            isOpen
+            onClose={vi.fn()}
+            project={project}
+            setProject={setProject}
+            selectedUnicode={0x3042}
+            persistedState={persisted as never}
+            onPersistedStateChange={(next) => {
+              persisted = next as unknown as Record<string, unknown>;
+            }}
+            theme="light"
+          />
+        </ModalProvider>
+      );
+    });
+
+    const applyBtn2 = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('文字に一括適用')
+    );
+    act(() => applyBtn2!.click());
+
+    const xsAfterUndoReapply = project.glyphs[0x3042].contours[0].nodes.map((n) => n.x);
+    expect(Math.max(...xsAfterUndoReapply) - Math.min(...xsAfterUndoReapply)).toBe(480);
+
+    act(() => root2.unmount());
+    container.remove();
+  });
 });
+

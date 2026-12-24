@@ -8,6 +8,8 @@ export interface AutoSpaceSectionProps {
   upm: number;
   spacingPreset: AutoSpacingPreset;
   setSpacingPreset: (preset: AutoSpacingPreset) => void;
+  marginScale?: number;
+  setMarginScale?: (scale: number) => void;
   onExecuteAutoSpacing: (preset?: AutoSpacingPreset) => void;
   isExpanded: boolean;
   onToggle: () => void;
@@ -20,6 +22,8 @@ export const AutoSpaceSection: React.FC<AutoSpaceSectionProps> = ({
   upm,
   spacingPreset,
   setSpacingPreset,
+  marginScale = 1.0,
+  setMarginScale,
   onExecuteAutoSpacing,
   isExpanded,
   onToggle,
@@ -92,6 +96,27 @@ export const AutoSpaceSection: React.FC<AutoSpaceSectionProps> = ({
               );
             })}
           </div>
+
+          {setMarginScale && spacingPreset !== 'japanese-fullwidth' && (
+            <div className={`p-2 rounded-lg border space-y-1 text-[11px] ${themeClasses.toolbarBg} ${themeClasses.border}`}>
+              <div className="flex items-center justify-between font-bold">
+                <span className={themeClasses.textPrimary}>プロポーショナル余白倍率</span>
+                <span className={`font-mono tabular-nums ${themeClasses.accentText}`}>
+                  {Math.round(marginScale * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                aria-label="プロポーショナル余白倍率"
+                min={60}
+                max={160}
+                step={10}
+                value={Math.round(marginScale * 100)}
+                onChange={(e) => setMarginScale(Number(e.target.value) / 100)}
+                className="w-full accent-emerald-600 cursor-pointer"
+              />
+            </div>
+          )}
 
           {/* Quick Trigger Button */}
           <button

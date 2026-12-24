@@ -14,7 +14,7 @@ import {
   generateSelectedRelatedGlyphs,
   GenerateSelectedRelatedOptions,
 } from '../../utils/relatedGlyphGenerator';
-import { isGlyphCompleted, resolveSourceContours } from '../../utils/glyphCompletion';
+import { computeLsbFromContours, isGlyphCompleted, resolveSourceContours } from '../../utils/glyphCompletion';
 import {
   SmallKanaOptions,
   contoursToSvgPath,
@@ -40,6 +40,7 @@ export const DEFAULT_SYNTHESIS_PERSISTED_STATE: GlyphSynthesisPersistedState = {
   handakuStyle: 'standard',
   dakuOffsetX: 0,
   dakuOffsetY: 0,
+  dakuBaseOffsetX: 0,
   dakuScale: 1.0,
   dakuOverwrite: false,
   dakuLinkComponentRef: false,
@@ -50,6 +51,7 @@ export const DEFAULT_SYNTHESIS_PERSISTED_STATE: GlyphSynthesisPersistedState = {
   smallOffsetY: 0,
   smallWeightBoost: 4,
   smallOverwrite: false,
+  smallShrinkAdvanceWidth: false,
 };
 
 interface UseGlyphSynthesisStateParams {
@@ -120,6 +122,9 @@ export function useGlyphSynthesisState({
   const [dakuOffsetY, setDakuOffsetY] = useState<number>(
     persistedState?.dakuOffsetY ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.dakuOffsetY
   );
+  const [dakuBaseOffsetX, setDakuBaseOffsetX] = useState<number>(
+    persistedState?.dakuBaseOffsetX ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.dakuBaseOffsetX ?? 0
+  );
   const [dakuScale, setDakuScale] = useState<number>(
     persistedState?.dakuScale ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.dakuScale
   );
@@ -154,6 +159,10 @@ export function useGlyphSynthesisState({
   const [smallOverwrite, setSmallOverwrite] = useState<boolean>(
     persistedState?.smallOverwrite ?? DEFAULT_SYNTHESIS_PERSISTED_STATE.smallOverwrite
   );
+  const [smallShrinkAdvanceWidth, setSmallShrinkAdvanceWidth] = useState<boolean>(
+    persistedState?.smallShrinkAdvanceWidth ??
+      Boolean(DEFAULT_SYNTHESIS_PERSISTED_STATE.smallShrinkAdvanceWidth)
+  );
   const [smallPreviewChar, setSmallPreviewChar] = useState<string>('つ');
 
   // Missing Related Glyph Wizard State
@@ -169,6 +178,7 @@ export function useGlyphSynthesisState({
       handakuStyle,
       dakuOffsetX,
       dakuOffsetY,
+      dakuBaseOffsetX,
       dakuScale,
       dakuOverwrite,
       dakuLinkComponentRef,
@@ -179,6 +189,7 @@ export function useGlyphSynthesisState({
       smallOffsetY,
       smallWeightBoost,
       smallOverwrite,
+      smallShrinkAdvanceWidth,
     });
   }, [
     onPersistedStateChange,
@@ -188,6 +199,7 @@ export function useGlyphSynthesisState({
     handakuStyle,
     dakuOffsetX,
     dakuOffsetY,
+    dakuBaseOffsetX,
     dakuScale,
     dakuOverwrite,
     dakuLinkComponentRef,
@@ -198,6 +210,7 @@ export function useGlyphSynthesisState({
     smallOffsetY,
     smallWeightBoost,
     smallOverwrite,
+    smallShrinkAdvanceWidth,
   ]);
 
   const updateProject = useMemo<(updater: (prev: FontProject) => FontProject) => void>(() => {
@@ -308,6 +321,7 @@ export function useGlyphSynthesisState({
     setHandakuStyle('standard');
     setDakuOffsetX(0);
     setDakuOffsetY(0);
+    setDakuBaseOffsetX(0);
     setDakuScale(1.0);
     setDakuOverwrite(false);
     setDakuPreviewChar('か');
@@ -319,6 +333,7 @@ export function useGlyphSynthesisState({
     setSmallOffsetY(0);
     setSmallWeightBoost(4);
     setSmallOverwrite(false);
+    setSmallShrinkAdvanceWidth(false);
     setSmallPreviewChar('つ');
     setMissingKindFilter('all');
     setMissingScopeFilter('all');
@@ -451,6 +466,7 @@ export function useGlyphSynthesisState({
     const synthesized = synthesizeDakutenContours(baseContours, isHandaku, {
       offsetX: dakuOffsetX,
       offsetY: dakuOffsetY,
+      baseOffsetX: dakuBaseOffsetX,
       scale: dakuScale,
       dakuStyle,
       handakuStyle,
@@ -491,6 +507,7 @@ export function useGlyphSynthesisState({
     unitsPerEm,
     dakuOffsetX,
     dakuOffsetY,
+    dakuBaseOffsetX,
     dakuScale,
     dakuStyle,
     handakuStyle,
@@ -530,6 +547,22 @@ export function useGlyphSynthesisState({
 
     const normalizedSmall = normalizeGlyphContoursWinding(smallContours);
     const smallBbox = getContoursBoundingBox(normalizedSmall);
+    const lsb = computeLsbFromContours(normalizedSmall, 0);
+    const targetUnicode = KANA_PAIRS[smallPreviewChar]?.smallUnicode;
+    const existingTarget = targetUnicode ? project.glyphs[targetUnicode] : undefined;
+    const baseAdvance = glyph?.advanceWidth || existingTarget?.advanceWidth || unitsPerEm;
+    let previewAdvance = baseAdvance;
+    if (smallShrinkAdvanceWidth) {
+      const safeScale = smallScale > 0 ? smallScale : 0.72;
+      const minAdvFromBounds = Math.round(smallBbox.maxX + Math.max(0, lsb));
+      const proportionalAdv = Math.round(baseAdvance * Math.min(1, Math.max(0.55, safeScale + 0.1)));
+      previewAdvance = Math.max(
+        Math.round(unitsPerEm * 0.25),
+        minAdvFromBounds,
+        Math.min(baseAdvance, proportionalAdv)
+      );
+    }
+
     const overflowsUpm =
       smallBbox.minX < 0 ||
       smallBbox.maxX > unitsPerEm ||
@@ -545,6 +578,9 @@ export function useGlyphSynthesisState({
         overflowsUpm,
         maxX: Math.round(smallBbox.maxX),
         maxY: Math.round(smallBbox.maxY),
+        baseAdvance,
+        previewAdvance,
+        advanceShrunk: previewAdvance < baseAdvance,
       },
     };
   }, [
@@ -559,6 +595,7 @@ export function useGlyphSynthesisState({
     smallOffsetX,
     smallOffsetY,
     smallWeightBoost,
+    smallShrinkAdvanceWidth,
   ]);
 
   const { dakutenTargetCount, dakutenOverwriteCount, dakutenLockedCount } = useMemo(() => {
@@ -617,6 +654,7 @@ export function useGlyphSynthesisState({
   const resetDakutenOffsets = useCallback(() => {
     setDakuOffsetX(0);
     setDakuOffsetY(0);
+    setDakuBaseOffsetX(0);
     setDakuScale(1.0);
     setDakuStyle('standard');
     setHandakuStyle('standard');
@@ -628,6 +666,7 @@ export function useGlyphSynthesisState({
     setSmallPlacement('bottom-left');
     setSmallOffsetX(0);
     setSmallOffsetY(0);
+    setSmallShrinkAdvanceWidth(false);
   }, []);
 
   const handleExecuteDakutenBatch = useCallback(() => {
@@ -642,6 +681,7 @@ export function useGlyphSynthesisState({
         handakuStyle,
         offsetX: dakuOffsetX,
         offsetY: dakuOffsetY,
+        baseOffsetX: dakuBaseOffsetX,
         scale: dakuScale,
         unitsPerEm,
         ascender: project.metadata?.ascender,
@@ -740,6 +780,7 @@ export function useGlyphSynthesisState({
     dakuLinkComponentRef,
     dakuOffsetX,
     dakuOffsetY,
+    dakuBaseOffsetX,
     dakuOverwrite,
     dakuScale,
     dakuScope,
@@ -770,6 +811,7 @@ export function useGlyphSynthesisState({
         offsetX: smallOffsetX,
         offsetY: smallOffsetY,
         weightDelta: smallWeightBoost,
+        shrinkAdvanceWidth: smallShrinkAdvanceWidth,
         unitsPerEm,
         ascender: project.metadata?.ascender,
         descender: project.metadata?.descender,
@@ -872,6 +914,7 @@ export function useGlyphSynthesisState({
     smallPlacement,
     smallScale,
     smallScope,
+    smallShrinkAdvanceWidth,
     smallWeightBoost,
     unitsPerEm,
     updateProject,
@@ -942,6 +985,7 @@ export function useGlyphSynthesisState({
       dakuten: {
         offsetX: dakuOffsetX,
         offsetY: dakuOffsetY,
+        baseOffsetX: dakuBaseOffsetX,
         scale: dakuScale,
         dakuStyle,
         handakuStyle,
@@ -953,6 +997,7 @@ export function useGlyphSynthesisState({
         offsetX: smallOffsetX,
         offsetY: smallOffsetY,
         weightDelta: smallWeightBoost,
+        shrinkAdvanceWidth: smallShrinkAdvanceWidth,
       },
       unitsPerEm,
       ascender: project.metadata?.ascender,
@@ -962,6 +1007,7 @@ export function useGlyphSynthesisState({
     [
       dakuOffsetX,
       dakuOffsetY,
+      dakuBaseOffsetX,
       dakuScale,
       dakuStyle,
       handakuStyle,
@@ -971,6 +1017,7 @@ export function useGlyphSynthesisState({
       smallOffsetX,
       smallOffsetY,
       smallWeightBoost,
+      smallShrinkAdvanceWidth,
       unitsPerEm,
       project.metadata?.ascender,
       project.metadata?.descender,
@@ -1072,6 +1119,8 @@ export function useGlyphSynthesisState({
     setDakuOffsetX,
     dakuOffsetY,
     setDakuOffsetY,
+    dakuBaseOffsetX,
+    setDakuBaseOffsetX,
     dakuScale,
     setDakuScale,
     dakuOverwrite,
@@ -1109,6 +1158,8 @@ export function useGlyphSynthesisState({
     setSmallWeightBoost,
     smallOverwrite,
     setSmallOverwrite,
+    smallShrinkAdvanceWidth,
+    setSmallShrinkAdvanceWidth,
     smallPreviewChar,
     setSmallPreviewChar: handleSelectSmallPreviewChar,
     availableSmallSources,

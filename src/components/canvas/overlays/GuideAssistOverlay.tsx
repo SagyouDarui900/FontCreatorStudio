@@ -74,7 +74,9 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
       ref={overlayRef}
       role="region"
       aria-label="作図基準ガイド（凡例）"
-      className="absolute bottom-full mb-1.5 right-0 sm:right-2 z-50 pointer-events-auto select-none anim-pop"
+      className={`absolute bottom-full mb-1.5 ${
+        preferences.swapSidebars ? 'left-0 sm:left-2' : 'right-0 sm:right-2'
+      } z-50 pointer-events-auto select-none anim-pop`}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
@@ -133,7 +135,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
                 現在の文字: 「{activeChar}」（和文仮名）
               </div>
               <div>
-                オレンジ色の<strong>仮名字面枠 ({kanaPct}%)</strong>の内側に収まるよう作図します。欧文底線（赤線）ではなく、<strong>マスの中央</strong>を基準として配置してください。
+                オレンジ色の<strong>点線・仮名字面枠 ({kanaPct}%)</strong>の内側に収まるよう作図します。欧文底線（矢印付きの横線）ではなく、<strong>マスの中央</strong>を基準として配置してください。
               </div>
             </>
           ) : /[\u4e00-\u9faf\u3400-\u4dbf]/.test(activeChar) ? (
@@ -142,7 +144,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
                 現在の文字: 「{activeChar}」（漢字）
               </div>
               <div>
-                緑色の<strong>漢字字面枠 ({kanjiPct}%)</strong>の内側に収まるよう作図します。外枠（{resolvedUpm}UPM）いっぱいまで描かず周囲に余白を残すことで、組版時の字間バランスが保たれます。
+                緑色の<strong>破線・漢字字面枠 ({kanjiPct}%)</strong>の内側に収まるよう作図します。外枠（{resolvedUpm}UPM）いっぱいまで描かず周囲に余白を残すことで、組版時の字間バランスが保たれます。
               </div>
             </>
           ) : (
@@ -151,7 +153,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
                 現在の文字: 「{activeChar}」（欧文 / 記号）
               </div>
               <div>
-                赤色の<strong>Baseline (底線)</strong>の上に文字の底部を揃えて作図します。大文字はCap Height、小文字はx-Heightを目安にしてください。
+                左端に矢印のある<strong>Baseline (底線・赤実線)</strong>の上に文字の底部を揃えて作図します。大文字はCap Height、小文字はx-Heightを目安にしてください。
               </div>
             </>
           )}

@@ -103,12 +103,15 @@ export interface GenerateSelectedRelatedOptions {
   dakuten?: {
     offsetX?: number;
     offsetY?: number;
+    baseOffsetX?: number;
     scale?: number;
     dakuStyle?: DakutenStyle;
     handakuStyle?: HandakutenStyle;
     linkComponentRef?: boolean;
   };
-  smallKana?: SmallKanaOptions;
+  smallKana?: SmallKanaOptions & {
+    shrinkAdvanceWidth?: boolean;
+  };
   unitsPerEm?: number;
   ascender?: number;
   descender?: number;
@@ -151,6 +154,7 @@ export function generateSelectedRelatedGlyphs(
       scope: 'all',
       offsetX: options?.dakuten?.offsetX,
       offsetY: options?.dakuten?.offsetY,
+      baseOffsetX: options?.dakuten?.baseOffsetX,
       scale: options?.dakuten?.scale,
       dakuStyle: options?.dakuten?.dakuStyle,
       handakuStyle: options?.dakuten?.handakuStyle,
@@ -180,6 +184,7 @@ export function generateSelectedRelatedGlyphs(
       offsetX: options?.smallKana?.offsetX,
       offsetY: options?.smallKana?.offsetY,
       weightDelta: options?.smallKana?.weightDelta,
+      shrinkAdvanceWidth: options?.smallKana?.shrinkAdvanceWidth,
       unitsPerEm: upm,
       ascender: options?.ascender,
       descender: options?.descender,

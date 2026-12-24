@@ -326,50 +326,159 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
             const isBalanced = !isLeftLeaning && !isRightLeaning;
 
             return (
-              <div
-                className={`p-2.5 rounded-lg border space-y-2 ${themeClasses.toolbarBg} ${themeClasses.border}`}
-              >
-                <div className="flex items-center justify-between text-xs font-bold">
-                  <span className={themeClasses.textPrimary}>余白バランス</span>
-                  <span
-                    className={`text-[10px] px-2 py-0.5 rounded font-bold tabular-nums border ${
-                      isBalanced
-                        ? themeClasses.accentBadge
-                        : isLeftLeaning
-                        ? 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800'
-                        : 'bg-indigo-100 text-indigo-900 border-indigo-300 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800'
-                    }`}
-                  >
-                    {isBalanced ? '左右均等' : isLeftLeaning ? `左寄り (${Math.abs(Math.round(diff / 2))}px)` : `右寄り (${Math.round(diff / 2)}px)`}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-1.5 text-xs font-mono">
-                  <div className={`p-2 rounded-md border ${themeClasses.cardBg} ${themeClasses.border}`}>
-                    <div className={`text-[10px] ${themeClasses.textMuted}`}>実測 LSB (左余白)</div>
-                    <div className={`font-bold text-sm ${themeClasses.accentText}`}>{actualLsb} px</div>
-                  </div>
-                  <div className={`p-2 rounded-md border ${themeClasses.cardBg} ${themeClasses.border}`}>
-                    <div className={`text-[10px] ${themeClasses.textMuted}`}>実測 RSB (右余白)</div>
-                    <div className={`font-bold text-sm ${themeClasses.accentText}`}>{actualRsb} px</div>
-                  </div>
-                </div>
-
-                {/* 1-Tap Horizontal Center Button */}
-                <button
-                  type="button"
-                  onClick={onCenterWithinAdvance}
-                  className={`w-full min-h-[38px] py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 border transition-colors active:scale-95 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
-                  title="送り幅の中で文字を左右中央にセンタリングして余白を均等化"
-                >
-                  <MoveHorizontal className="w-3.5 h-3.5" />
-                  <span>左右中央に自動センタリング</span>
-                </button>
-              </div>
+              <RsbMarginBalanceCard
+                actualLsb={actualLsb}
+                actualRsb={actualRsb}
+                diff={diff}
+                isBalanced={isBalanced}
+                isLeftLeaning={isLeftLeaning}
+                bboxMaxX={bbox.maxX}
+                effectiveAdv={effectiveAdv}
+                isGlyphLocked={isGlyphLocked}
+                selectedUnicode={selectedUnicode}
+                themeClasses={themeClasses}
+                onChangeAdvanceWidth={onChangeAdvanceWidth}
+                onCenterWithinAdvance={onCenterWithinAdvance}
+              />
             );
           })()}
         </div>
       )}
+    </div>
+  );
+};
+
+interface RsbMarginBalanceCardProps {
+  actualLsb: number;
+  actualRsb: number;
+  diff: number;
+  isBalanced: boolean;
+  isLeftLeaning: boolean;
+  bboxMaxX: number;
+  effectiveAdv: number;
+  isGlyphLocked: boolean;
+  selectedUnicode?: number;
+  themeClasses: ThemeClasses;
+  onChangeAdvanceWidth: (val: number) => void;
+  onCenterWithinAdvance: () => void;
+}
+
+const RsbMarginBalanceCard: React.FC<RsbMarginBalanceCardProps> = ({
+  actualLsb,
+  actualRsb,
+  diff,
+  isBalanced,
+  isLeftLeaning,
+  bboxMaxX,
+  effectiveAdv,
+  isGlyphLocked,
+  selectedUnicode,
+  themeClasses,
+  onChangeAdvanceWidth,
+  onCenterWithinAdvance,
+}) => {
+  const [rsbDraft, setRsbDraft] = useState<string>(String(actualRsb));
+
+  useEffect(() => {
+    setRsbDraft(String(actualRsb));
+  }, [actualRsb, selectedUnicode]);
+
+  const applyRsbValue = (nextRsb: number) => {
+    const nextAdv = Math.max(50, Math.round(bboxMaxX + nextRsb));
+    if (nextAdv !== effectiveAdv) {
+      onChangeAdvanceWidth(nextAdv);
+    }
+  };
+
+  const commitRsbDraft = () => {
+    const trimmed = rsbDraft.trim();
+    if (!trimmed || trimmed === '-') {
+      setRsbDraft(String(actualRsb));
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      setRsbDraft(String(actualRsb));
+      return;
+    }
+    const rounded = Math.round(parsed);
+    setRsbDraft(String(rounded));
+    if (rounded !== actualRsb) {
+      applyRsbValue(rounded);
+    }
+  };
+
+  return (
+    <div
+      className={`p-2.5 rounded-lg border space-y-2 ${themeClasses.toolbarBg} ${themeClasses.border}`}
+    >
+      <div className="flex items-center justify-between text-xs font-bold">
+        <span className={themeClasses.textPrimary}>余白バランス</span>
+        <span
+          className={`text-[10px] px-2 py-0.5 rounded font-bold tabular-nums border ${
+            isBalanced
+              ? themeClasses.accentBadge
+              : isLeftLeaning
+              ? 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800'
+              : 'bg-indigo-100 text-indigo-900 border-indigo-300 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800'
+          }`}
+        >
+          {isBalanced ? '左右均等' : isLeftLeaning ? `左寄り (${Math.abs(Math.round(diff / 2))}px)` : `右寄り (${Math.round(diff / 2)}px)`}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-2 gap-1.5 text-xs font-mono">
+        <div className={`p-2 rounded-md border ${themeClasses.cardBg} ${themeClasses.border}`}>
+          <div className={`text-[10px] ${themeClasses.textMuted}`}>実測 LSB (左余白)</div>
+          <div className={`font-bold text-sm mt-0.5 ${themeClasses.accentText}`}>{actualLsb} px</div>
+        </div>
+        <div className={`p-2 rounded-md border ${themeClasses.cardBg} ${themeClasses.border}`}>
+          <label htmlFor="metrics-rsb-input" className={`block text-[10px] ${themeClasses.textMuted}`}>
+            右余白 RSB (編集可)
+          </label>
+          <div className="relative flex items-center mt-0.5">
+            <input
+              id="metrics-rsb-input"
+              type="text"
+              inputMode="numeric"
+              aria-label="右余白 (RSB)"
+              readOnly={isGlyphLocked}
+              value={rsbDraft}
+              onChange={(e) => setRsbDraft(e.target.value)}
+              onBlur={commitRsbDraft}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.currentTarget.blur();
+                } else if (e.key === 'Escape') {
+                  setRsbDraft(String(actualRsb));
+                  e.currentTarget.blur();
+                } else if (e.key === 'ArrowUp' && !isGlyphLocked) {
+                  e.preventDefault();
+                  applyRsbValue(actualRsb + (e.shiftKey ? 20 : 5));
+                } else if (e.key === 'ArrowDown' && !isGlyphLocked) {
+                  e.preventDefault();
+                  applyRsbValue(actualRsb - (e.shiftKey ? 20 : 5));
+                }
+              }}
+              className={`w-full border rounded px-1.5 py-0.5 pr-6 text-sm font-mono tabular-nums font-bold focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.accentText}`}
+            />
+            <span className={`absolute right-1.5 text-[10px] font-mono pointer-events-none ${themeClasses.textMuted}`}>
+              px
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* 1-Tap Horizontal Center Button */}
+      <button
+        type="button"
+        onClick={onCenterWithinAdvance}
+        className={`w-full min-h-[38px] py-1.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 border transition-colors active:scale-95 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+        title="送り幅の中で文字を左右中央にセンタリングして余白を均等化"
+      >
+        <MoveHorizontal className="w-3.5 h-3.5" />
+        <span>左右中央に自動センタリング</span>
+      </button>
     </div>
   );
 };

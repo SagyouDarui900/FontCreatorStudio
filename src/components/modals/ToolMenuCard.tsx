@@ -1,4 +1,5 @@
 import React, { type ReactNode } from 'react';
+import { ChevronRight } from 'lucide-react';
 import {
   getThemeClasses,
   isLightTheme,
@@ -91,21 +92,27 @@ export const ToolMenuCard: React.FC<ToolMenuCardProps> = ({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`btn-card text-left p-2 rounded-xl border flex items-start space-x-2 h-full w-full group cursor-pointer disabled:opacity-50 ${
+      className={`btn-card text-left px-2.5 py-2 rounded-xl border flex items-center gap-2.5 h-full w-full group cursor-pointer disabled:opacity-50 ${
         span === 2 ? 'col-span-1 sm:col-span-2' : ''
       } ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
     >
       <div
-        className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 ${accentClasses}`}
+        className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${accentClasses}`}
       >
         {icon}
       </div>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 flex flex-col justify-center gap-0.5">
         <div className="text-xs font-bold leading-snug">{title}</div>
         <div className={`text-[10.5px] leading-snug jp-wrap ${themeClasses.textMuted}`}>
           {description}
         </div>
       </div>
+      {span === 2 && (
+        <ChevronRight
+          className={`w-3.5 h-3.5 shrink-0 opacity-45 group-hover:opacity-80 transition-opacity ${themeClasses.textMuted}`}
+          aria-hidden="true"
+        />
+      )}
     </button>
   );
 };

@@ -513,3 +513,44 @@ describe('M16 pixel parents use the project pixel-font settings', () => {
     expect(res.updatedGlyphs[smallACode].contours).toHaveLength(2);
   });
 });
+
+describe('shrinkAdvanceWidth option', () => {
+  it('shrinks small kana advanceWidth proportionally when shrinkAdvanceWidth is enabled', () => {
+    const tsuCode = 'つ'.codePointAt(0)!;
+    const smallTsuCode = 'っ'.codePointAt(0)!;
+    const glyphs: Record<number, GlyphData> = {
+      [tsuCode]: {
+        unicode: tsuCode,
+        char: 'つ',
+        name: 'uni3064',
+        advanceWidth: 1000,
+        lsb: 100,
+        contours: [makeRectContour('tsu', 100, 150, 850, 800)],
+      },
+    };
+
+    const fullAdvance = batchGenerateSmallKana(glyphs, {
+      scope: 'hiragana',
+      scale: 0.65,
+      weightDelta: 0,
+      placement: 'bottom-left',
+      unitsPerEm: 1000,
+      shrinkAdvanceWidth: false,
+    });
+    const shrunk = batchGenerateSmallKana(glyphs, {
+      scope: 'hiragana',
+      scale: 0.65,
+      weightDelta: 0,
+      placement: 'bottom-left',
+      unitsPerEm: 1000,
+      shrinkAdvanceWidth: true,
+    });
+
+    expect(fullAdvance.updatedGlyphs[smallTsuCode].advanceWidth).toBe(1000);
+    expect(shrunk.updatedGlyphs[smallTsuCode].advanceWidth).toBeLessThan(1000);
+    const bbox = getContoursBoundingBox(shrunk.updatedGlyphs[smallTsuCode].contours);
+    expect(shrunk.updatedGlyphs[smallTsuCode].advanceWidth).toBeGreaterThanOrEqual(
+      Math.round(bbox.maxX)
+    );
+  });
+});

@@ -341,4 +341,40 @@ describe('gridFittingEngine', () => {
     // ppem=10, upm=1000 -> pixel step 100 -> 970 rounds to 1000
     expect(fitted.advanceWidth).toBe(1000);
   });
+
+  it('respects snapTolerance so mid-grid nodes stay untouched while near-grid nodes snap', () => {
+    // At ppem=10, upm=1000 -> pixelSizeInUnits=100, halfGrid=50.
+    // With snapTolerance=0.4, maxSnapDist = 20.
+    // Node n1 at x=112 (distance 12 <= 20) snaps to 100.
+    // Node n2 at x=142 (distance 42 > 20) stays at 142.
+    const glyph: GlyphData = {
+      unicode: 0x3042,
+      char: 'あ',
+      name: 'uni3042',
+      advanceWidth: 1000,
+      lsb: 100,
+      contours: [
+        {
+          id: 'tol-test',
+          closed: false,
+          nodes: [
+            { id: 'n1', x: 112, y: 108, type: 'corner' },
+            { id: 'n2', x: 142, y: 142, type: 'corner' },
+          ],
+        },
+      ],
+    };
+
+    const fitted = applyGridFittingToGlyph(glyph, 10, 1000, {
+      ...DEFAULT_CONFIG,
+      snapTolerance: 0.4,
+      snapMetrics: false,
+      minStemWidthPx: 0,
+    });
+
+    expect(fitted.contours[0].nodes[0].x).toBe(100);
+    expect(fitted.contours[0].nodes[0].y).toBe(100);
+    expect(fitted.contours[0].nodes[1].x).toBe(142);
+    expect(fitted.contours[0].nodes[1].y).toBe(142);
+  });
 });

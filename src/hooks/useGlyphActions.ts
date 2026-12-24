@@ -194,7 +194,7 @@ export function useGlyphActions({
 
   // Auto-Spacing
   const handleAutoSpaceCurrentGlyph = useCallback(
-    (preset: AutoSpacingPreset = 'smart') => {
+    (preset: AutoSpacingPreset = 'smart', options?: { marginScale?: number }) => {
       if (currentGlyph.locked) {
         onShowToast('この文字は編集ロックされています', 'warning');
         return;
@@ -209,7 +209,8 @@ export function useGlyphActions({
         selectedUnicode,
         contours,
         preset,
-        project.metadata.unitsPerEm
+        project.metadata.unitsPerEm,
+        options
       );
 
       const baseGlyph = activeIvsKey

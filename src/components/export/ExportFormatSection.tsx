@@ -27,6 +27,10 @@ export interface ExportFormatSectionProps {
   setBalanceSideBearings: (balance: boolean) => void;
   mergeOverlaps: boolean;
   setMergeOverlaps: (merge: boolean) => void;
+  ttfTolerance?: number;
+  setTtfTolerance?: (tolerance: number) => void;
+  includeLegacyKern?: boolean;
+  setIncludeLegacyKern?: (include: boolean) => void;
 }
 
 export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.memo(({
@@ -51,10 +55,18 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
   setBalanceSideBearings,
   mergeOverlaps,
   setMergeOverlaps,
+  ttfTolerance = 0.5,
+  setTtfTolerance,
+  includeLegacyKern = true,
+  setIncludeLegacyKern,
 }) => {
   const themeClasses = propThemeClasses || getThemeClasses(isLight ? 'light' : 'dark');
   const selectedOption = `${themeClasses.accentBorder} ${themeClasses.accentBadge} font-bold`;
   const unselectedOption = `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`;
+  const usesTrueTypeOutlines =
+    format === 'ttf' ||
+    format === 'woff2' ||
+    (format === 'web_kit_zip' && webKitFallbackFormat === 'ttf');
 
   const formatBadgeText =
     format === 'ttf'
@@ -327,6 +339,66 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = React.mem
               </span>
             </div>
           </label>
+
+          {setIncludeLegacyKern && (
+            <label className={`flex items-start gap-2.5 p-2 sm:py-1.5 rounded-lg cursor-pointer min-h-[44px] sm:min-h-0 ${themeClasses.activeToolHover}`}>
+              <input
+                type="checkbox"
+                checked={includeLegacyKern}
+                onChange={(e) => setIncludeLegacyKern(e.target.checked)}
+                className="w-4 h-4 mt-0.5 rounded accent-emerald-600 cursor-pointer shrink-0"
+              />
+              <div className="flex flex-col min-w-0">
+                <span className={`text-[11px] font-bold leading-snug jp-wrap ${themeClasses.textPrimary}`}>
+                  旧仕様 kern テーブルも併記（一部動画・レガシーソフト互換）
+                </span>
+                <span className={`text-[10px] leading-snug mt-0.5 jp-wrap ${themeClasses.textMuted}`}>
+                  標準の GPOS カーニングに加え、旧来の kern テーブルも同時に埋め込みます
+                </span>
+              </div>
+            </label>
+          )}
+
+          {usesTrueTypeOutlines && setTtfTolerance && (
+            <div className={`mt-1 pt-2 border-t space-y-2 ${themeClasses.border}`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-[11px] font-bold ${themeClasses.textPrimary}`}>
+                  TTF/WOFF2 曲線変換精度
+                </span>
+                <div className="flex items-center gap-1">
+                  {[
+                    { label: '精細', value: 0.25 },
+                    { label: '標準', value: 0.5 },
+                    { label: '軽量', value: 1.5 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setTtfTolerance(preset.value)}
+                      className={`px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${
+                        Math.abs(ttfTolerance - preset.value) < 0.05
+                          ? selectedOption
+                          : unselectedOption
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <SliderRow
+                label="変換許容誤差 (FUnit)"
+                value={ttfTolerance}
+                min={0.1}
+                max={2.5}
+                step={0.1}
+                formatValue={(v) => v.toFixed(1)}
+                onChange={setTtfTolerance}
+                hint="小さいほど曲線再現度が向上し、大きいほどファイル容量が軽くなります"
+                themeClasses={themeClasses}
+              />
+            </div>
+          )}
         </div>
       </ModalSection>
     </div>

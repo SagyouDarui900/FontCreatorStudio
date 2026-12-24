@@ -170,7 +170,8 @@ export const BezierNodeCanvasOverlay: React.FC<BezierNodeCanvasOverlayProps> = R
       }
       if (!ctx) return;
 
-      const dpr = typeof window !== 'undefined' && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
+      const rawDpr = typeof window !== 'undefined' && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
+      const dpr = Math.min(rawDpr, 2);
       const targetW = Math.round(cssW * dpr);
       const targetH = Math.round(cssH * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {

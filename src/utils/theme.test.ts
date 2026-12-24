@@ -21,7 +21,7 @@ describe('getThemeClasses', () => {
     expect(getThemeClasses('dark').accentHex).toBe('#10b981');
     expect(getThemeClasses('dark').canvasBgHex).toBe('#0a110d');
     expect(getThemeClasses('sepia').accentHex).toBe('#854d0e');
-    expect(getThemeClasses('warm').accentHex).toBe('#ea580c');
+    expect(getThemeClasses('warm').accentHex).toBe('#c2410c');
     expect(getThemeClasses('nord').accentHex).toBe('#88c0d0');
     expect(getThemeClasses('monochrome').accentHex).toBe('#18181b');
   });

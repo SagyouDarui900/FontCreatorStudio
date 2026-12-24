@@ -480,6 +480,7 @@ describe('buildVmtxTableBytes / buildVheaTableBytes', () => {
       },
       kerning: {
         'O,A': -115, // Explicit override wins over class pair (-45)
+        'O,V': 0, // Explicit zero override cancels class pair (-45)
       },
       kerningGroups: [
         { id: 'lg-round', name: 'L Round', side: 'left', glyphUnicodes: [0x4f, 0x51] },
@@ -497,7 +498,8 @@ describe('buildVmtxTableBytes / buildVheaTableBytes', () => {
     const kernLookup = gpos.lookups.find((l: any) => l.lookupType === 2);
     expect(kernLookup).toBeDefined();
     // Subtable 0: Format 1 explicit pair, Subtable 1: Format 2 class pair
-    expect(kernLookup.subtables.some((s: any) => s.posFormat === 1)).toBe(true);
+    const fmt1 = kernLookup.subtables.find((s: any) => s.posFormat === 1);
+    expect(fmt1).toBeDefined();
     const fmt2 = kernLookup.subtables.find((s: any) => s.posFormat === 2);
     expect(fmt2).toBeDefined();
     expect(fmt2.class1Count).toBe(2);
@@ -509,7 +511,22 @@ describe('buildVmtxTableBytes / buildVheaTableBytes', () => {
     const gA = reparsed.charToGlyph('A');
     const gV = reparsed.charToGlyph('V');
     expect(reparsed.getKerningValue(gO, gA)).toBe(-115);
+    expect(reparsed.getKerningValue(gO, gV)).toBe(0);
     expect(reparsed.getKerningValue(gQ, gV)).toBe(-45);
+
+    // Legacy kern table must also exclude the explicitly zeroed pair
+    const kernBytes = readSfntTable(compiled.buffer, 'kern');
+    expect(kernBytes).not.toBeNull();
+    const kv = new DataView(kernBytes!.buffer, kernBytes!.byteOffset, kernBytes!.byteLength);
+    const nPairs = kv.getUint16(10, false);
+    const legacyPairs = new Map<string, number>();
+    for (let i = 0; i < nPairs; i++) {
+      const base = 18 + i * 6;
+      legacyPairs.set(`${kv.getUint16(base, false)},${kv.getUint16(base + 2, false)}`, kv.getInt16(base + 4, false));
+    }
+    expect(legacyPairs.get(`${gO.index},${gV.index}`)).toBeUndefined();
+    expect(legacyPairs.get(`${gO.index},${gA.index}`)).toBe(-115);
+    expect(legacyPairs.get(`${gQ.index},${gV.index}`)).toBe(-45);
   });
 });
 

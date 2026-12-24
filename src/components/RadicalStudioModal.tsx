@@ -450,6 +450,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     showPenShortcutsHelp,
     showExtractModal,
     isLicenseModalOpen,
+    isFullscreen,
+    setIsFullscreen,
   });
   shortcutsRef.current = {
     activePenContour,
@@ -480,6 +482,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     showPenShortcutsHelp,
     showExtractModal,
     isLicenseModalOpen,
+    isFullscreen,
+    setIsFullscreen,
   };
 
   useEffect(() => {
@@ -516,6 +520,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
         showPenShortcutsHelp: penHelpOpen,
         showExtractModal: extractModalOpen,
         isLicenseModalOpen: licenseModalOpen,
+        isFullscreen: fullscreen,
+        setIsFullscreen: setFullscreen,
       } = shortcutsRef.current;
 
       if (penHelpOpen || extractModalOpen || licenseModalOpen) return;
@@ -625,6 +631,11 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
               showNotice('パスを閉じるには3点以上が必要です（開いた線は「線で確定」を使用してください）', 'info');
             }
           }
+        } else if (e.code === 'KeyF' || e.key === 'f' || e.key === 'F') {
+          if (!e.repeat) {
+            e.preventDefault();
+            setFullscreen((prev) => !prev);
+          }
         } else if (e.key === 'Escape') {
           e.preventDefault();
           if (pendingDelete) {
@@ -637,6 +648,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
             selectNodeId(null);
             selectContourId(null);
             setMoveAllPart(false);
+          } else if (fullscreen) {
+            setFullscreen(false);
           } else {
             closeStudio();
           }

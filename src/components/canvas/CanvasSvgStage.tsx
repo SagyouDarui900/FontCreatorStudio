@@ -16,6 +16,7 @@ import {
   GlyphAnchor,
 } from '../../types';
 import { ThemeMode } from '../../utils/theme';
+import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 import {
   contoursToSvgPath,
   getContourSvgPath,
@@ -265,6 +266,8 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   showAnchors = false,
   onChangeAnchors,
 }) => {
+  const { preferences } = useUserPreferences();
+  const verticalRulerSide = preferences.swapSidebars ? 'right' : 'left';
   // Per-contour path strings, cached by contour object identity (see
   // getContourSvgPath in utils/path/svg.ts): a drag frame hands out a
   // new contours array, but unchanged contours keep their identity, so
@@ -816,6 +819,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
             unitsPerEm={upm}
             width={viewportSize.width}
             height={viewportSize.height}
+            verticalRulerSide={verticalRulerSide}
           />
         </svg>
       )}

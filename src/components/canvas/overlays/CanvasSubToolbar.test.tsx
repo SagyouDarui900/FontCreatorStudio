@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CanvasSubToolbar } from './CanvasSubToolbar';
 import { PenSubToolbar } from '../subtoolbars/PenSubToolbar';
 import { CanvasTouchLoupe } from './CanvasTouchLoupe';
+import * as viewportStore from '../viewportStore';
 import { getThemeClasses } from '../../../utils/theme';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -499,6 +500,41 @@ describe('CanvasSubToolbar ResizeObserver scheduling', () => {
     expect(offBtn).toBeTruthy();
     expect(offBtn?.getAttribute('aria-pressed')).toBe('false');
     expect(container.textContent).toContain('X:250 Y:250');
+
+    act(() => {
+      root.unmount();
+    });
+  });
+
+  it('does not subscribe to live viewport updates while CanvasTouchLoupe is hidden', () => {
+    const root = createRoot(container);
+    const zoomHookSpy = vi.spyOn(viewportStore, 'useLiveViewportZoom');
+
+    act(() => {
+      root.render(
+        <CanvasTouchLoupe
+          enabled={true}
+          touchLoupeState={{ visible: false, screenX: 0, screenY: 0, canvasPos: null }}
+          contours={[]}
+          theme="light"
+          isOutlineMode={false}
+        />
+      );
+    });
+    expect(zoomHookSpy).not.toHaveBeenCalled();
+
+    act(() => {
+      root.render(
+        <CanvasTouchLoupe
+          enabled={true}
+          touchLoupeState={{ visible: true, screenX: 120, screenY: 200, canvasPos: { x: 250, y: 250 } }}
+          contours={[]}
+          theme="light"
+          isOutlineMode={false}
+        />
+      );
+    });
+    expect(zoomHookSpy).toHaveBeenCalledTimes(1);
 
     act(() => {
       root.unmount();

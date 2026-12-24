@@ -1195,14 +1195,16 @@ export function normalizeGlyph(
   );
 
   if (config.mode === 'fitBox') {
-    let scale = config.proportionalProtect
-      ? Math.min(targetH / bbox.height, targetW / bbox.width)
-      : Math.min(targetW / bbox.width, targetH / bbox.height);
-    if (config.proportionalProtect && isNarrowAspect && bbox.height >= targetH * 0.5) {
+    const isExplicitlyProtected = isSmallKanaOrNarrowProtectedUnicode(config.unicode);
+    const useProportionalTallNarrow = Boolean(
+      config.proportionalProtect && isNarrowAspect && bbox.height >= targetH * 0.5
+    );
+    let scale = Math.min(targetW / bbox.width, targetH / bbox.height);
+    if (useProportionalTallNarrow) {
       // Narrow tall glyphs keep height-aligned scale without horizontal bloat
       scale = Math.min(targetH / bbox.height, 1.05);
     }
-    if (isProtected) {
+    if (isProtected && (!useProportionalTallNarrow || isExplicitlyProtected)) {
       scale = Math.min(scale, 1.0);
     }
     scaleX = scale;
@@ -1255,7 +1257,9 @@ export function normalizeGlyph(
       finalCX = targetCX;
     }
 
-    if (config.alignVertical === 'center' && !preservePunctY) {
+    if (preservePunctY) {
+      finalCY = bbox.centerY;
+    } else if (config.alignVertical === 'center') {
       finalCY = targetCY;
     } else if (config.alignVertical === 'baseline') {
       finalCY = baselineY - newHeight / 2;
@@ -1292,7 +1296,9 @@ export function normalizeGlyph(
     if (config.alignHorizontal === 'center') {
       finalCX = targetCX;
     }
-    if (config.alignVertical === 'center' && !preservePunctY) {
+    if (preservePunctY) {
+      finalCY = bbox.centerY;
+    } else if (config.alignVertical === 'center') {
       finalCY = targetCY;
     } else if (config.alignVertical === 'baseline') {
       finalCY = baselineY - postBbox.height / 2;

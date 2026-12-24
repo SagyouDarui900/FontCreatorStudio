@@ -251,7 +251,7 @@ describe('ExportModal UI unification (M-01 / M-02 / M-03 / M-06 / M-09 / M-10)',
     const primary = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('.OTF をダウンロード')
     ) as HTMLButtonElement;
-    expect(primary.className).toContain('bg-emerald-600');
+    expect(primary.className).toContain('bg-emerald-700');
     expect(primary.className).not.toContain('bg-amber-400');
     expect(primary.className).toContain('min-h-[44px]');
     const cancel = Array.from(container.querySelectorAll('button')).find(

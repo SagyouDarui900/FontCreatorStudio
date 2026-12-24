@@ -482,6 +482,9 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
             </button>
             <span>+20px (ボールド化)</span>
           </div>
+          <p className={`text-[10.5px] leading-snug ${themeClasses.textMuted}`}>
+            ※ 全文字へ一律に太さオフセットを加算／減算します（再適用すると累積します）。開いた線（未クローズ輪郭）は変更されません。
+          </p>
         </div>
       </ModalSection>
 
@@ -763,6 +766,9 @@ export const BatchOptionsSection: React.FC<BatchOptionsSectionProps> = React.mem
           }
         >
           <div className="space-y-2">
+            <p className={`text-[10.5px] leading-snug ${themeClasses.textMuted}`}>
+              ※ フィルター値（u）は UPM 1000 基準で換算されます。再適用すると現在の輪郭へ重ねて適用されます。
+            </p>
             {setCornerRadius && (
               <div className={`p-2 rounded-xl border ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
                 <SliderRow

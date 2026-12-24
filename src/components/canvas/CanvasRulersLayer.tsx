@@ -9,6 +9,8 @@ interface CanvasRulersLayerProps {
   /** Viewport size in screen pixels. */
   width: number;
   height: number;
+  /** Side for the vertical ruler ('right' keeps it uncovered for left-handed drawing). */
+  verticalRulerSide?: 'left' | 'right';
 }
 
 const RULER_SIZE = 28;
@@ -32,7 +34,8 @@ export function buildRulerTickPaths(
   pan: number,
   zoom: number,
   vertical: boolean,
-  limit: number
+  limit: number,
+  verticalRulerSide: 'left' | 'right' = 'left'
 ): { major: string; minor: string } {
   const majorSegs: string[] = [];
   const minorSegs: string[] = [];
@@ -40,13 +43,21 @@ export function buildRulerTickPaths(
     const s = pan + value * zoom;
     const ms = pan + minor * zoom;
     if (vertical) {
-      majorSegs.push(`M${RULER_SIZE - 10} ${s}H${RULER_SIZE}`);
-      if (ms >= RULER_SIZE && ms <= limit) {
-        minorSegs.push(`M${RULER_SIZE - 5} ${ms}H${RULER_SIZE}`);
+      if (verticalRulerSide === 'right') {
+        majorSegs.push(`M0 ${s}H10`);
+        if (ms >= RULER_SIZE && ms <= limit) {
+          minorSegs.push(`M0 ${ms}H5`);
+        }
+      } else {
+        majorSegs.push(`M${RULER_SIZE - 10} ${s}H${RULER_SIZE}`);
+        if (ms >= RULER_SIZE && ms <= limit) {
+          minorSegs.push(`M${RULER_SIZE - 5} ${ms}H${RULER_SIZE}`);
+        }
       }
     } else {
+      const minStart = verticalRulerSide === 'right' ? 0 : RULER_SIZE;
       majorSegs.push(`M${s} ${RULER_SIZE - 10}V${RULER_SIZE}`);
-      if (ms >= RULER_SIZE && ms <= limit) {
+      if (ms >= minStart && ms <= limit) {
         minorSegs.push(`M${ms} ${RULER_SIZE - 5}V${RULER_SIZE}`);
       }
     }
@@ -55,14 +66,15 @@ export function buildRulerTickPaths(
 }
 
 /**
- * Top and left ruler scales, drawn in screen space.
+ * Top and left (or right) ruler scales, drawn in screen space.
  *
  * Subscribes to liveViewport so ticks track wheel/pinch zoom at 60fps.
  * Hover cursor marks update directly via DOM refs so pointer movement never
  * triggers React re-renders.
  */
 export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
-  ({ showRulers, isLight, width, height }) => {
+  ({ showRulers, isLight, width, height, verticalRulerSide = 'left' }) => {
+    const isRight = verticalRulerSide === 'right';
     const clipIdPrefix = useId().replace(/:/g, '');
     const topClipId = `${clipIdPrefix}-topRulerClip`;
     const leftClipId = `${clipIdPrefix}-leftRulerClip`;
@@ -71,8 +83,8 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
 
     const hoverXLineRef = useRef<SVGLineElement | null>(null);
     const hoverYLineRef = useRef<SVGLineElement | null>(null);
-    const viewRef = useRef({ showRulers, pan, safeZoom, width, height });
-    viewRef.current = { showRulers, pan, safeZoom, width, height };
+    const viewRef = useRef({ showRulers, pan, safeZoom, width, height, isRight });
+    viewRef.current = { showRulers, pan, safeZoom, width, height, isRight };
 
     // The hover markers read the current viewport from viewRef, so this
     // effect subscribes once: re-running it on every pan/zoom frame
@@ -80,14 +92,16 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
     // subscription on every frame of a wheel/pinch gesture.
     useEffect(() => {
       const updateHoverMarkers = () => {
-        const { showRulers: shown, pan: p, safeZoom: z, width: w, height: h } = viewRef.current;
+        const { showRulers: shown, pan: p, safeZoom: z, width: w, height: h, isRight: rightSide } = viewRef.current;
         const pos = shown ? getHoverCanvasPos() : null;
 
         const xLine = hoverXLineRef.current;
         if (xLine) {
           if (pos) {
             const sx = p.x + pos.x * z;
-            if (sx >= RULER_SIZE && sx <= w) {
+            const minX = rightSide ? 0 : RULER_SIZE;
+            const maxX = rightSide ? w - RULER_SIZE : w;
+            if (sx >= minX && sx <= maxX) {
               xLine.setAttribute('x1', String(sx));
               xLine.setAttribute('x2', String(sx));
               xLine.style.display = '';
@@ -133,14 +147,16 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
 
     const xTicks = useMemo(() => {
       if (!showRulers || width <= 0) return [];
-      const minCanvas = Math.floor((RULER_SIZE - pan.x) / safeZoom / step) * step - step;
-      const maxCanvas = Math.ceil((width - pan.x) / safeZoom / step) * step + step;
+      const minScreenX = isRight ? 0 : RULER_SIZE;
+      const maxScreenX = isRight ? width - RULER_SIZE : width;
+      const minCanvas = Math.floor((minScreenX - pan.x) / safeZoom / step) * step - step;
+      const maxCanvas = Math.ceil((maxScreenX - pan.x) / safeZoom / step) * step + step;
       const ticks: { value: number; minor: number }[] = [];
       for (let v = minCanvas; v <= maxCanvas; v += step) {
         ticks.push({ value: v, minor: v + step / 2 });
       }
       return ticks;
-    }, [showRulers, width, pan.x, safeZoom, step]);
+    }, [showRulers, width, pan.x, safeZoom, step, isRight]);
 
     const yTicks = useMemo(() => {
       if (!showRulers || height <= 0) return [];
@@ -156,12 +172,12 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
     // Tick lines as two path strings per axis (major/minor) so a ruler
     // re-render reconciles 2 <path> elements instead of one <g> per tick.
     const xTickPaths = useMemo(
-      () => buildRulerTickPaths(xTicks, pan.x, safeZoom, false, width),
-      [xTicks, pan.x, safeZoom, width]
+      () => buildRulerTickPaths(xTicks, pan.x, safeZoom, false, isRight ? width - RULER_SIZE : width, verticalRulerSide),
+      [xTicks, pan.x, safeZoom, width, isRight, verticalRulerSide]
     );
     const yTickPaths = useMemo(
-      () => buildRulerTickPaths(yTicks, pan.y, safeZoom, true, height),
-      [yTicks, pan.y, safeZoom, height]
+      () => buildRulerTickPaths(yTicks, pan.y, safeZoom, true, height, verticalRulerSide),
+      [yTicks, pan.y, safeZoom, height, verticalRulerSide]
     );
 
     if (!showRulers) return null;
@@ -171,12 +187,15 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
     const strokeMinor = isLight ? '#cbd5e1' : '#334155';
     const barFill = isLight ? '#f4f6f5' : '#111a15';
     const barStroke = isLight ? '#d5ddd9' : '#233329';
+    const topBarX = isRight ? 0 : RULER_SIZE;
+    const topBarW = Math.max(0, width - RULER_SIZE);
+    const vertBarX = isRight ? Math.max(0, width - RULER_SIZE) : 0;
 
     return (
       <g className="canvas-rulers-layer select-none font-mono pointer-events-none">
         <defs>
           <clipPath id={topClipId}>
-            <rect x={RULER_SIZE} y={0} width={Math.max(0, width - RULER_SIZE)} height={RULER_SIZE} />
+            <rect x={topBarX} y={0} width={topBarW} height={RULER_SIZE} />
           </clipPath>
           <clipPath id={leftClipId}>
             <rect x={0} y={RULER_SIZE} width={RULER_SIZE} height={Math.max(0, height - RULER_SIZE)} />
@@ -184,9 +203,9 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
         </defs>
 
         {/* Top Ruler Bar Background */}
-        <rect x={RULER_SIZE} y={0} width={Math.max(0, width - RULER_SIZE)} height={RULER_SIZE} fill={barFill} stroke={barStroke} strokeWidth={1} />
-        {/* Left Ruler Bar Background */}
-        <rect x={0} y={RULER_SIZE} width={RULER_SIZE} height={Math.max(0, height - RULER_SIZE)} fill={barFill} stroke={barStroke} strokeWidth={1} />
+        <rect x={topBarX} y={0} width={topBarW} height={RULER_SIZE} fill={barFill} stroke={barStroke} strokeWidth={1} />
+        {/* Vertical Ruler Bar Background */}
+        <rect x={vertBarX} y={RULER_SIZE} width={RULER_SIZE} height={Math.max(0, height - RULER_SIZE)} fill={barFill} stroke={barStroke} strokeWidth={1} />
 
         {/* Top Ruler Ticks & Numbers */}
         <g clipPath={`url(#${topClipId})`}>
@@ -212,32 +231,41 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
           />
         </g>
 
-        {/* Left Ruler Ticks & Numbers */}
-        <g clipPath={`url(#${leftClipId})`}>
-          <path d={yTickPaths.major} fill="none" stroke={strokePrimary} strokeWidth={1} />
-          <path d={yTickPaths.minor} fill="none" stroke={strokeMinor} strokeWidth={1} />
-          {yTicks.map(({ value: y }) => {
-            const sy = pan.y + y * safeZoom;
-            return (
-              <text key={`left-num-${y}`} x={3} y={sy - 3} fill={fillText} fontSize={8.5}>
-                {y}
-              </text>
-            );
-          })}
-          <line
-            ref={hoverYLineRef}
-            x1={0}
-            y1={0}
-            x2={RULER_SIZE}
-            y2={0}
-            stroke="#ef4444"
-            strokeWidth={1.5}
-            style={{ display: 'none' }}
-          />
+        {/* Vertical Ruler Ticks & Numbers */}
+        <g transform={isRight ? `translate(${vertBarX}, 0)` : undefined}>
+          <g clipPath={`url(#${leftClipId})`}>
+            <path d={yTickPaths.major} fill="none" stroke={strokePrimary} strokeWidth={1} />
+            <path d={yTickPaths.minor} fill="none" stroke={strokeMinor} strokeWidth={1} />
+            {yTicks.map(({ value: y }) => {
+              const sy = pan.y + y * safeZoom;
+              return (
+                <text
+                  key={`left-num-${y}`}
+                  x={isRight ? RULER_SIZE - 3 : 3}
+                  y={sy - 3}
+                  textAnchor={isRight ? 'end' : 'start'}
+                  fill={fillText}
+                  fontSize={8.5}
+                >
+                  {y}
+                </text>
+              );
+            })}
+            <line
+              ref={hoverYLineRef}
+              x1={0}
+              y1={0}
+              x2={RULER_SIZE}
+              y2={0}
+              stroke="#ef4444"
+              strokeWidth={1.5}
+              style={{ display: 'none' }}
+            />
+          </g>
         </g>
 
-        {/* Top-Left Corner Intersection Cap */}
-        <rect x={0} y={0} width={RULER_SIZE} height={RULER_SIZE} fill={barFill} stroke={barStroke} strokeWidth={1} />
+        {/* Corner Intersection Cap */}
+        <rect x={vertBarX} y={0} width={RULER_SIZE} height={RULER_SIZE} fill={barFill} stroke={barStroke} strokeWidth={1} />
       </g>
     );
   }

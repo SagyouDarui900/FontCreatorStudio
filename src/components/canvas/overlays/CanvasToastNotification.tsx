@@ -4,16 +4,22 @@ import { Check } from 'lucide-react';
 export interface CanvasToastNotificationProps {
   canvasToast: { message: string; subText?: string } | null;
   isLight: boolean;
+  side?: 'left' | 'right';
 }
 
 export const CanvasToastNotification: React.FC<CanvasToastNotificationProps> = React.memo(({
   canvasToast,
   isLight,
+  side = 'right',
 }) => {
   if (!canvasToast) return null;
 
   return (
-    <div className="absolute bottom-12 sm:bottom-12 right-2 sm:right-3 z-30 pointer-events-none max-w-[calc(100vw-24px)] sm:max-w-sm">
+    <div
+      className={`absolute bottom-12 sm:bottom-12 ${
+        side === 'left' ? 'left-2 sm:left-3' : 'right-2 sm:right-3'
+      } z-30 pointer-events-none max-w-[calc(100vw-24px)] sm:max-w-sm`}
+    >
       <div
         className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full sm:rounded-lg border shadow-md flex items-center gap-1.5 sm:gap-2 anim-pop transition-colors ${
           isLight

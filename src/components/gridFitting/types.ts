@@ -40,6 +40,7 @@ export interface StemInfo {
 
 export interface GridFittingConfig {
   snapStrength: number;
+  snapTolerance?: number;
   minStemWidthPx: number;
   snapVertical: boolean;
   snapHorizontal: boolean;

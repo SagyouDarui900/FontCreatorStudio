@@ -18,7 +18,7 @@ export interface GlyphPreviewSvgProps {
  * on overlapping/intersecting strokes while correctly maintaining transparency for
  * character counter-holes (日, 口, 目, O, あ, etc.).
  */
-export const GlyphPreviewSvg: React.FC<GlyphPreviewSvgProps> = ({
+export const GlyphPreviewSvg: React.FC<GlyphPreviewSvgProps> = React.memo(({
   contours,
   unitsPerEm = 1000,
   className = 'w-full h-full',
@@ -57,4 +57,4 @@ export const GlyphPreviewSvg: React.FC<GlyphPreviewSvgProps> = ({
       ))}
     </svg>
   );
-};
+});

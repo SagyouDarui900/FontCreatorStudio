@@ -27,14 +27,23 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
   const effectiveUpm = formData.unitsPerEm ?? 1000;
   const effectiveAsc = formData.ascender ?? 800;
   const effectiveDesc = formData.descender ?? -200;
+  const effectiveCapHeight = formData.capHeight ?? Math.round(effectiveUpm * 0.7);
+  const effectiveXHeight = formData.xHeight ?? Math.round(effectiveUpm * 0.5);
+  const effectiveLineGap = formData.lineGap ?? 0;
 
   const [upmDraft, setUpmDraft] = useState<string>(String(effectiveUpm));
   const [ascDraft, setAscDraft] = useState<string>(String(effectiveAsc));
   const [descDraft, setDescDraft] = useState<string>(String(effectiveDesc));
+  const [capHeightDraft, setCapHeightDraft] = useState<string>(String(effectiveCapHeight));
+  const [xHeightDraft, setXHeightDraft] = useState<string>(String(effectiveXHeight));
+  const [lineGapDraft, setLineGapDraft] = useState<string>(String(effectiveLineGap));
 
   const upmInputRef = useRef<HTMLInputElement>(null);
   const ascInputRef = useRef<HTMLInputElement>(null);
   const descInputRef = useRef<HTMLInputElement>(null);
+  const capHeightInputRef = useRef<HTMLInputElement>(null);
+  const xHeightInputRef = useRef<HTMLInputElement>(null);
+  const lineGapInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (document.activeElement !== upmInputRef.current) {
@@ -53,6 +62,24 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
       setDescDraft(String(effectiveDesc));
     }
   }, [effectiveDesc]);
+
+  useEffect(() => {
+    if (document.activeElement !== capHeightInputRef.current) {
+      setCapHeightDraft(String(effectiveCapHeight));
+    }
+  }, [effectiveCapHeight]);
+
+  useEffect(() => {
+    if (document.activeElement !== xHeightInputRef.current) {
+      setXHeightDraft(String(effectiveXHeight));
+    }
+  }, [effectiveXHeight]);
+
+  useEffect(() => {
+    if (document.activeElement !== lineGapInputRef.current) {
+      setLineGapDraft(String(effectiveLineGap));
+    }
+  }, [effectiveLineGap]);
 
   const handleUpmInputChange = (raw: string) => {
     setUpmDraft(raw);
@@ -86,7 +113,7 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
   };
 
   const handleMetricFieldChange = (
-    field: 'ascender' | 'descender',
+    field: 'ascender' | 'descender' | 'capHeight' | 'xHeight' | 'lineGap',
     raw: string,
     setDraft: React.Dispatch<React.SetStateAction<string>>
   ) => {
@@ -95,7 +122,9 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
     if (!trimmed || trimmed === '-' || trimmed === '+') return;
     const parsed = Number(trimmed);
     if (Number.isFinite(parsed)) {
-      const rounded = Math.round(parsed);
+      const rounded = field === 'capHeight' || field === 'xHeight' || field === 'lineGap'
+        ? Math.max(0, Math.round(parsed))
+        : Math.round(parsed);
       setFormData((prev) => ({ ...prev, [field]: rounded }));
     }
   };
@@ -103,7 +132,8 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
   const commitMetricBlur = (
     draft: string,
     fallback: number,
-    setDraft: React.Dispatch<React.SetStateAction<string>>
+    setDraft: React.Dispatch<React.SetStateAction<string>>,
+    minZero = false
   ) => {
     const trimmed = draft.trim();
     if (!trimmed || trimmed === '-' || trimmed === '+') {
@@ -115,7 +145,8 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
       setDraft(String(fallback));
       return;
     }
-    setDraft(String(Math.round(parsed)));
+    const normalized = minZero ? Math.max(0, Math.round(parsed)) : Math.round(parsed);
+    setDraft(String(normalized));
   };
 
   const borderCls = themeClasses ? themeClasses.border : isLight ? 'border-[#d8e6df]' : 'border-[#25362b]';
@@ -218,6 +249,59 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
             value={descDraft}
             onChange={(e) => handleMetricFieldChange('descender', e.target.value, setDescDraft)}
             onBlur={() => commitMetricBlur(descDraft, effectiveDesc, setDescDraft)}
+            className={inputCls}
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 mt-2.5">
+        <div className="flex flex-col space-y-1">
+          <label htmlFor="font-info-cap-height" className={labelCls}>
+            キャップハイト (CapHeight)
+          </label>
+          <input
+            ref={capHeightInputRef}
+            id="font-info-cap-height"
+            type="text"
+            inputMode="numeric"
+            aria-label="キャップハイト (CapHeight)"
+            value={capHeightDraft}
+            onChange={(e) => handleMetricFieldChange('capHeight', e.target.value, setCapHeightDraft)}
+            onBlur={() => commitMetricBlur(capHeightDraft, effectiveCapHeight, setCapHeightDraft, true)}
+            className={inputCls}
+          />
+        </div>
+
+        <div className="flex flex-col space-y-1">
+          <label htmlFor="font-info-x-height" className={labelCls}>
+            エックスハイト (xHeight)
+          </label>
+          <input
+            ref={xHeightInputRef}
+            id="font-info-x-height"
+            type="text"
+            inputMode="numeric"
+            aria-label="エックスハイト (xHeight)"
+            value={xHeightDraft}
+            onChange={(e) => handleMetricFieldChange('xHeight', e.target.value, setXHeightDraft)}
+            onBlur={() => commitMetricBlur(xHeightDraft, effectiveXHeight, setXHeightDraft, true)}
+            className={inputCls}
+          />
+        </div>
+
+        <div className="flex flex-col space-y-1">
+          <label htmlFor="font-info-line-gap" className={labelCls}>
+            行間ギャップ (LineGap)
+          </label>
+          <input
+            ref={lineGapInputRef}
+            id="font-info-line-gap"
+            type="text"
+            inputMode="numeric"
+            aria-label="行間ギャップ (LineGap)"
+            value={lineGapDraft}
+            onChange={(e) => handleMetricFieldChange('lineGap', e.target.value, setLineGapDraft)}
+            onBlur={() => commitMetricBlur(lineGapDraft, effectiveLineGap, setLineGapDraft, true)}
             className={inputCls}
           />
         </div>

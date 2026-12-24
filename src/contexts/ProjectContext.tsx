@@ -131,7 +131,7 @@ export interface ProjectContextType {
 
   // Glyph actions
   handleSimplifyCurrentGlyph: (level?: 'mild' | 'normal' | 'strong') => void;
-  handleAutoSpaceCurrentGlyph: (preset?: any) => void;
+  handleAutoSpaceCurrentGlyph: (preset?: any, options?: { marginScale?: number }) => void;
   handleClearGlyph: (unicode: number) => void;
   handleOptimizeGlyph: (unicode: number) => void;
   handleCopyGlyph: (unicode: number) => void;

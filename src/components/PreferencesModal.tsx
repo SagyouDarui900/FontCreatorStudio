@@ -32,6 +32,7 @@ import {
 } from '../utils/userPreferences';
 import { ModalShell } from './modals/ModalShell';
 import { ModalFooter } from './modals/ModalFooter';
+import { useIsTopModal } from './modals/ModalStackFrame';
 import { requestConfirm } from './modals/ConfirmDialog';
 import {
   STORAGE_KEYS,
@@ -127,6 +128,40 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   const [shortcutConflictMsg, setShortcutConflictMsg] = useState<string | null>(null);
   const [shortcutCategory, setShortcutCategory] = useState<'all' | 'tools' | 'edit' | 'drawing' | 'view' | 'nav'>('all');
   const [showShapeVisibilityPanel, setShowShapeVisibilityPanel] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const isTopModal = useIsTopModal();
+
+  useEffect(() => {
+    if (!isOpen) setIsFullscreen(false);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !isTopModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
+      if (capturingActionId !== null) return;
+      const target = document.activeElement as HTMLElement | null;
+      const tag = target?.tagName.toLowerCase();
+      const isInput =
+        tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(target?.isContentEditable);
+      if (e.key === 'Escape' && isFullscreen) {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsFullscreen(false);
+      } else if (
+        (e.key === 'f' || e.key === 'F') &&
+        !isInput &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
+        e.preventDefault();
+        setIsFullscreen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
+  }, [isOpen, isTopModal, isFullscreen, capturingActionId]);
 
   const [sidebarWidthDraft, setSidebarWidthDraft] = useState<number>(() =>
     readStoredWidth(STORAGE_KEYS.SIDEBAR_WIDTH, 220, 800, DEFAULT_SIDEBAR_WIDTH)
@@ -534,6 +569,8 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
       theme={theme}
       themeClasses={themeClasses}
       maxWidth="4xl"
+      isFullscreen={isFullscreen}
+      onToggleFullscreen={() => setIsFullscreen((v) => !v)}
       onClose={handleClose}
       ariaLabel="環境設定・カスタマイズ"
       headerExtra={

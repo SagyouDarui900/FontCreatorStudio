@@ -94,6 +94,10 @@ interface ExportModalProps {
   onBalanceSideBearingsChange?: (balance: boolean) => void;
   webKitFallbackFormat?: 'otf' | 'ttf';
   onWebKitFallbackFormatChange?: (format: 'otf' | 'ttf') => void;
+  ttfTolerance?: number;
+  onTtfToleranceChange?: (tolerance: number) => void;
+  includeLegacyKern?: boolean;
+  onIncludeLegacyKernChange?: (include: boolean) => void;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({
@@ -127,6 +131,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onBalanceSideBearingsChange,
   webKitFallbackFormat: controlledWebKitFallbackFormat,
   onWebKitFallbackFormatChange,
+  ttfTolerance: controlledTtfTolerance,
+  onTtfToleranceChange,
+  includeLegacyKern: controlledIncludeLegacyKern,
+  onIncludeLegacyKernChange,
 }) => {
   const { preferences } = useUserPreferences();
   const [isExportingUfo, setIsExportingUfo] = useState(false);
@@ -197,6 +205,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const setBalanceSideBearings = (next: boolean) => {
     if (onBalanceSideBearingsChange) onBalanceSideBearingsChange(next);
     else setInternalBalanceSideBearings(next);
+  };
+  const [internalTtfTolerance, setInternalTtfTolerance] = useState<number>(0.5);
+  const ttfTolerance = controlledTtfTolerance ?? internalTtfTolerance;
+  const setTtfTolerance = (next: number) => {
+    if (onTtfToleranceChange) onTtfToleranceChange(next);
+    else setInternalTtfTolerance(next);
+  };
+  const [internalIncludeLegacyKern, setInternalIncludeLegacyKern] = useState<boolean>(true);
+  const includeLegacyKern = controlledIncludeLegacyKern ?? internalIncludeLegacyKern;
+  const setIncludeLegacyKern = (next: boolean) => {
+    if (onIncludeLegacyKernChange) onIncludeLegacyKernChange(next);
+    else setInternalIncludeLegacyKern(next);
   };
   const [isExporting, setIsExporting] = useState(false);
   const [isSpecimenBusy, setIsSpecimenBusy] = useState(false);
@@ -319,8 +339,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       mergeOverlaps: isPixelProject ? false : mergeOverlaps,
       balanceSideBearings: isPixelProject ? false : balanceSideBearings,
       format: sfntOutlineFormat,
+      ttfTolerance,
+      includeLegacyKern,
     }),
-    [effectiveScale, mergeOverlaps, balanceSideBearings, isPixelProject, sfntOutlineFormat]
+    [effectiveScale, mergeOverlaps, balanceSideBearings, isPixelProject, sfntOutlineFormat, ttfTolerance, includeLegacyKern]
   );
 
   const cleanupPreviewFont = useCallback(() => {
@@ -434,6 +456,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   balanceSideBearings: compileOptions.balanceSideBearings,
                   normalizeWinding: compileOptions.normalizeWinding,
                   format: compileOptions.format,
+                  ttfTolerance: compileOptions.ttfTolerance,
+                  includeLegacyKern: compileOptions.includeLegacyKern,
                   skipBlobUrl: true,
                 },
               },
@@ -548,6 +572,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         balanceSideBearings: compileOptions.balanceSideBearings,
         normalizeWinding: compileOptions.normalizeWinding,
         format: compileOptions.format,
+        ttfTolerance: compileOptions.ttfTolerance,
+        includeLegacyKern: compileOptions.includeLegacyKern,
         filenamePattern: preferences.exportFilenamePattern,
         fallbackFormat: webKitFallbackFormat,
       };
@@ -692,6 +718,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               balanceSideBearings: compileOptions.balanceSideBearings,
               normalizeWinding: compileOptions.normalizeWinding,
               format: specimenFormat,
+              ttfTolerance: compileOptions.ttfTolerance,
+              includeLegacyKern: compileOptions.includeLegacyKern,
               skipBlobUrl: true,
             },
           },
@@ -939,6 +967,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 setBalanceSideBearings={setBalanceSideBearings}
                 mergeOverlaps={mergeOverlaps}
                 setMergeOverlaps={setMergeOverlaps}
+                ttfTolerance={ttfTolerance}
+                setTtfTolerance={setTtfTolerance}
+                includeLegacyKern={includeLegacyKern}
+                setIncludeLegacyKern={setIncludeLegacyKern}
               />
 
               {isPixelProject && (

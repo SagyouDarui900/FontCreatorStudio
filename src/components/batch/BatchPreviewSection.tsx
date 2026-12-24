@@ -3,7 +3,7 @@ import { FontProject, GlyphData, PathContour } from '../../types';
 import { getSafeGlyphViewBox } from '../../utils/path';
 import { resolveBaselineY } from '../../utils/font/constants';
 import { getThemeClasses, ThemeClasses } from '../../utils/theme';
-import { AlignVertical, BatchScaleMode, TargetScope } from './types';
+import { AlignHorizontal, AlignVertical, BatchScaleMode, TargetScope } from './types';
 import { Eye, Layers, Columns2 } from 'lucide-react';
 import { ModalSection } from '../modals/ModalSection';
 
@@ -18,9 +18,10 @@ export interface BatchPreviewSectionProps {
   origSvg: string;
   normSvg: string;
   normalizedPreviewContours?: PathContour[];
+  alignH?: AlignHorizontal;
   alignV?: AlignVertical;
-  origBbox: { width: number; height: number };
-  normBbox: { width: number; height: number };
+  origBbox: { width: number; height: number; centerX?: number; centerY?: number };
+  normBbox: { width: number; height: number; centerX?: number; centerY?: number };
   origAdvanceWidth?: number;
   normAdvanceWidth?: number;
   origLsb?: number;
@@ -51,6 +52,7 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
   origSvg,
   normSvg,
   normalizedPreviewContours,
+  alignH = 'center',
   alignV = 'center',
   origBbox,
   normBbox,
@@ -75,7 +77,16 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
   const upm = project?.metadata?.unitsPerEm || 1000;
   const baselineY = resolveBaselineY(project?.metadata?.ascender, upm);
   const half = upm / 2;
-  const targetFrameY = alignV === 'baseline' ? baselineY - targetHeight : (upm - targetHeight) / 2;
+  const targetFrameX =
+    alignH === 'keep' && origBbox.centerX !== undefined
+      ? origBbox.centerX - targetWidth / 2
+      : (upm - targetWidth) / 2;
+  const targetFrameY =
+    alignV === 'baseline'
+      ? baselineY - targetHeight
+      : alignV === 'keep' && origBbox.centerY !== undefined
+      ? origBbox.centerY - targetHeight / 2
+      : (upm - targetHeight) / 2;
   const baseOrigContours = resolvedOrigContours || previewGlyph?.contours || [];
   const combinedViewBoxContours = React.useMemo(
     () => [
@@ -260,7 +271,7 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
             <div className={`relative w-full aspect-square max-w-[200px] border rounded-xl overflow-hidden flex items-center justify-center ${isLight ? 'bg-emerald-50/30' : 'bg-emerald-950/20'} ${themeClasses.border}`}>
               <svg viewBox={getSafeGlyphViewBox(afterViewBoxContours, upm)} className="absolute inset-0 w-full h-full pointer-events-none p-1.5">
                 {scaleMode === 'fitBox' && (
-                  <rect x={(upm - targetWidth) / 2} y={targetFrameY} width={targetWidth} height={targetHeight} fill="none" stroke="#10b981" strokeWidth={upm * 0.004} strokeDasharray="6 6" />
+                  <rect x={targetFrameX} y={targetFrameY} width={targetWidth} height={targetHeight} fill="none" stroke="#10b981" strokeWidth={upm * 0.004} strokeDasharray="6 6" />
                 )}
                 {normLsb !== undefined && (
                   <line x1={normLsb} y1="0" x2={normLsb} y2={upm} stroke="#06b6d4" strokeWidth={upm * 0.004} strokeDasharray="4 4" opacity={0.75} />
@@ -296,7 +307,7 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
             {/* Target frame box (Dashed Emerald in fitBox mode) */}
             {scaleMode === 'fitBox' && (
               <rect
-                x={(upm - targetWidth) / 2}
+                x={targetFrameX}
                 y={targetFrameY}
                 width={targetWidth}
                 height={targetHeight}

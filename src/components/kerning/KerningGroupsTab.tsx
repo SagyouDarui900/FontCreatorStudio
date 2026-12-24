@@ -68,6 +68,14 @@ export const KerningGroupsTab: React.FC<KerningGroupsTabProps> = ({
   onMetricsChanged,
   notify,
 }) => {
+  const upm =
+    project.metadata?.unitsPerEm && project.metadata.unitsPerEm > 0
+      ? project.metadata.unitsPerEm
+      : 1000;
+  const emScale = upm / 1000;
+  const amountStep = Math.max(1, Math.round(5 * emScale));
+  const committedRuleEditRef = React.useRef<string | null>(null);
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       {/* Left Column: Kerning Class Groups */}
@@ -337,6 +345,10 @@ export const KerningGroupsTab: React.FC<KerningGroupsTabProps> = ({
                                   .filter((u): u is number => typeof u === 'number' && u > 0)
                               )
                             );
+                            if (nextUnicodes.length === 0) {
+                              notify('グループには1文字以上必要です（削除する場合はゴミ箱アイコンを使用してください）', 'warning');
+                              return;
+                            }
                             commitKerningHistory();
                             updateProject((prev) => ({
                               ...prev,
@@ -415,7 +427,7 @@ export const KerningGroupsTab: React.FC<KerningGroupsTabProps> = ({
               </select>
               <input
                 type="number"
-                step={5}
+                step={amountStep}
                 value={Number.isFinite(newClassPairAmount) ? newClassPairAmount : 0}
                 onChange={(e) => {
                   const v = Number(e.target.value);
@@ -540,12 +552,21 @@ export const KerningGroupsTab: React.FC<KerningGroupsTabProps> = ({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <input
                         type="number"
-                        step={5}
+                        step={amountStep}
                         value={rule.amount}
+                        onFocus={() => {
+                          committedRuleEditRef.current = null;
+                        }}
+                        onBlur={() => {
+                          committedRuleEditRef.current = null;
+                        }}
                         onChange={(e) => {
                           const v = Number(e.target.value);
                           if (!Number.isFinite(v)) return;
-                          commitKerningHistory();
+                          if (committedRuleEditRef.current !== rule.id) {
+                            commitKerningHistory();
+                            committedRuleEditRef.current = rule.id;
+                          }
                           updateProject((prev) => ({
                             ...prev,
                             kerningClassPairs: (prev.kerningClassPairs || []).map((r) =>

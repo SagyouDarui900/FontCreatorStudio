@@ -506,6 +506,7 @@ export function synthesizeDakutenContoursWithAccent(
   options?: {
     offsetX?: number;
     offsetY?: number;
+    baseOffsetX?: number;
     scale?: number;
     dakuStyle?: DakutenStyle;
     handakuStyle?: HandakutenStyle;
@@ -518,10 +519,16 @@ export function synthesizeDakutenContoursWithAccent(
   }
   const ox = options?.offsetX ?? 0;
   const oy = options?.offsetY ?? 0;
+  const box = options?.baseOffsetX ?? 0;
   const scale = options?.scale ?? 1;
   const unitsPerEm = options?.unitsPerEm && options.unitsPerEm > 0 ? options.unitsPerEm : 1000;
+  const emScale = unitsPerEm / 1000;
 
-  const normalizedBase = normalizeGlyphContoursWinding(cloneContours(baseContours));
+  const normalizedBase = translateContours(
+    normalizeGlyphContoursWinding(cloneContours(baseContours)),
+    box * emScale,
+    0
+  );
   const baseBbox = getContoursBoundingBox(normalizedBase);
 
   const scaleContoursAroundCenter = (contours: PathContour[], s: number): PathContour[] => {
@@ -557,7 +564,6 @@ export function synthesizeDakutenContoursWithAccent(
         : createDakutenContours(0, 0, options?.dakuStyle ?? 'standard', safeScale, unitsPerEm);
 
   const placedAccent = placeAccentNearParentTopRight(accent, baseBbox, unitsPerEm);
-  const emScale = unitsPerEm / 1000;
   const offsetAccent = clampToEmBox(
     translateContours(placedAccent, ox * emScale, oy * emScale),
     unitsPerEm
@@ -579,6 +585,7 @@ export function synthesizeDakutenContours(
   options?: {
     offsetX?: number;
     offsetY?: number;
+    baseOffsetX?: number;
     scale?: number;
     dakuStyle?: DakutenStyle;
     handakuStyle?: HandakutenStyle;
@@ -600,6 +607,7 @@ export function batchSynthesizeDakuten(
     scope?: 'all' | 'hiragana' | 'katakana';
     offsetX?: number;
     offsetY?: number;
+    baseOffsetX?: number;
     scale?: number;
     dakuStyle?: DakutenStyle;
     handakuStyle?: HandakutenStyle;

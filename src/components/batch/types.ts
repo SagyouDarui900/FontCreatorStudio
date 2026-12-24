@@ -47,6 +47,8 @@ export interface AppliedNormalizeAmounts {
   slantDeg: number;
   scaleFactorX: number;
   scaleFactorY: number;
+  /** Lightweight fingerprint of the resulting contours to invalidate stale entries after Undo/edits. */
+  contoursSignature?: string;
 }
 
 export const isSizePreset = (value: string): value is SizePreset =>

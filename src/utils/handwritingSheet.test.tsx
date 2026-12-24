@@ -10,6 +10,7 @@ import {
   computeHandwritingSheetLayout,
   computeCellFitCanvasRect,
   detectCornerMarkers,
+  renderHandwritingSheetCanvas,
   sliceAndVectorizeSheet,
   HANDWRITING_SHEET_PRESETS,
 } from './handwritingSheet';
@@ -256,6 +257,54 @@ describe('handwritingSheet marker detection & geometric accuracy', () => {
     expect(sliced[1].isEmpty).toBe(false);
     expect(sliced[1].contours.length).toBeGreaterThan(0);
     expect(toDataUrlSpy).not.toHaveBeenCalled();
+  });
+
+  it('supports custom grid dimensions, jiugong guides, trace characters, and contrast/minArea slice options', async () => {
+    const layout4x5 = computeHandwritingSheetLayout(4, 5);
+    expect(layout4x5.cols).toBe(4);
+    expect(layout4x5.rows).toBe(5);
+    expect(layout4x5.cells).toHaveLength(20);
+
+    const fillTextSpy = vi.fn();
+    const beginPathSpy = vi.fn();
+    const origCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
+      if (tagName.toLowerCase() === 'canvas') {
+        const ctx = {
+          fillStyle: '',
+          strokeStyle: '',
+          lineWidth: 1,
+          font: '',
+          textAlign: 'left',
+          textBaseline: 'alphabetic',
+          fillRect: vi.fn(),
+          strokeRect: vi.fn(),
+          fillText: fillTextSpy,
+          beginPath: beginPathSpy,
+          moveTo: vi.fn(),
+          lineTo: vi.fn(),
+          stroke: vi.fn(),
+          save: vi.fn(),
+          restore: vi.fn(),
+          setLineDash: vi.fn(),
+        };
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ctx,
+        } as unknown as HTMLCanvasElement;
+      }
+      return origCreateElement(tagName);
+    });
+
+    renderHandwritingSheetCanvas(['あ', 'い'], {
+      cols: 4,
+      rows: 5,
+      guidePattern: 'jiugong',
+      showTraceChar: true,
+    });
+    expect(fillTextSpy).toHaveBeenCalledWith('あ', expect.any(Number), expect.any(Number));
+    expect(beginPathSpy).toHaveBeenCalled();
   });
 });
 

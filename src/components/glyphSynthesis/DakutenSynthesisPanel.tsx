@@ -27,6 +27,8 @@ interface DakutenSynthesisPanelProps {
   onChangeDakuOffsetX: (val: number) => void;
   dakuOffsetY: number;
   onChangeDakuOffsetY: (val: number) => void;
+  dakuBaseOffsetX?: number;
+  onChangeDakuBaseOffsetX?: (val: number) => void;
   dakuScale: number;
   onChangeDakuScale: (val: number) => void;
   onResetOffsets: () => void;
@@ -79,6 +81,8 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
   onChangeDakuOffsetX,
   dakuOffsetY,
   onChangeDakuOffsetY,
+  dakuBaseOffsetX = 0,
+  onChangeDakuBaseOffsetX,
   dakuScale,
   onChangeDakuScale,
   onResetOffsets,
@@ -239,7 +243,7 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
           )}
 
           {/* Position Fine Tuning */}
-          <div className={`grid grid-cols-1 lg:grid-cols-3 gap-3 pt-2 border-t text-xs ${themeClasses.border}`}>
+          <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t text-xs ${themeClasses.border}`}>
             <SliderRow
               label="左右位置 (X)"
               value={dakuOffsetX}
@@ -275,6 +279,21 @@ export const DakutenSynthesisPanel: React.FC<DakutenSynthesisPanelProps> = ({
               onChange={onChangeDakuScale}
               themeClasses={themeClasses}
             />
+
+            {onChangeDakuBaseOffsetX && (
+              <SliderRow
+                label="親文字シフト (X)"
+                value={dakuBaseOffsetX}
+                min={-100}
+                max={40}
+                step={5}
+                unit="U"
+                formatValue={(v) => (v > 0 ? `+${v}` : String(v))}
+                onChange={onChangeDakuBaseOffsetX}
+                hint="左へ寄せて濁点の右はみ出しを抑制"
+                themeClasses={themeClasses}
+              />
+            )}
           </div>
 
           <div className="flex justify-end">

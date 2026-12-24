@@ -40,7 +40,7 @@ const WORKFLOW_STEPS = [
     step: '02',
     title: '輪郭を描く',
     body: '筆ブラシツール（B）またはペンツール（P）で、キャンバス中央の字面枠を目安に文字を描きます。',
-    note: '筆描画時に Shift + ドラッグすると、水平・垂直・45度の直線を引けます。[ / ] キーで線の太さを 4px 単位で変更できます。',
+    note: '筆描画時に Shift + ドラッグすると、水平・垂直・45 度の直線を引けます。[ / ] キーで線の太さを 4 px 単位で変更できます。',
   },
   {
     step: '03',
@@ -57,7 +57,7 @@ const WORKFLOW_STEPS = [
   {
     step: '05',
     title: 'フォントファイルとして書き出す',
-    body: 'ヘッダーの「フォント出力」からプレビュー・出力形式・拡大率・輪郭結合オプションを確認し、.otf / .ttf / .woff2 または Webフォントキット（.zip）としてダウンロードします。',
+    body: 'ヘッダーの「フォント出力」からプレビュー・出力形式・拡大率・輪郭結合オプションを確認し、.otf / .ttf / .woff2 または Web フォントキット（.zip）としてダウンロードします。',
     note: '作業途中のデータは機能メニューの「セーブ保存 (.fontproj.json)」からプロジェクトファイルとして書き出せます。',
   },
 ];
@@ -82,7 +82,7 @@ export const BeginnerTutorialTab: React.FC<BeginnerTutorialTabProps> = ({
           作字と書き出しの基本手順
         </h3>
         <p className={`text-xs leading-relaxed ${mutedText}`}>
-          ブラウザ上で文字の輪郭を作成し、OS やデザインソフトにインストールできるフォント（.otf / .ttf / .woff2 / Webフォントキット .zip）として出力します。マウス、スタイラスペン（Apple Pencil 等）、タッチ操作に対応しています。
+          ブラウザ上で文字の輪郭を作成し、OS やデザインソフトにインストールできるフォント（.otf / .ttf / .woff2 / Web フォントキット .zip）として出力します。マウス、スタイラスペン（Apple Pencil 等）、タッチ操作に対応しています。
         </p>
 
         <dl className={`grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 mt-3 border-t ${dividerClass} text-xs`}>
@@ -109,7 +109,7 @@ export const BeginnerTutorialTab: React.FC<BeginnerTutorialTabProps> = ({
 
       {/* 3 Drawing Methods */}
       <section className={`pt-4 border-t ${dividerClass} space-y-3`}>
-        <h4 className={`text-xs font-bold ${headingText}`}>輪郭を作成する3つの方法</h4>
+        <h4 className={`text-xs font-bold ${headingText}`}>輪郭を作成する 3 つの方法</h4>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {DRAWING_METHODS.map((method) => (
             <div key={method.title} className="space-y-1">
@@ -129,7 +129,7 @@ export const BeginnerTutorialTab: React.FC<BeginnerTutorialTabProps> = ({
 
       {/* 5 Steps */}
       <section className={`pt-4 border-t ${dividerClass} space-y-2.5`}>
-        <h4 className={`text-xs font-bold ${headingText}`}>基本手順（5ステップ）</h4>
+        <h4 className={`text-xs font-bold ${headingText}`}>基本手順（5 ステップ）</h4>
         <ol className="grid grid-cols-1 lg:grid-cols-2 lg:gap-x-8">
           {WORKFLOW_STEPS.map((item) => (
             <li key={item.step} className={`py-2.5 border-b ${dividerClass} grid grid-cols-1 sm:grid-cols-[2.5rem_1fr] gap-1 sm:gap-3`}>

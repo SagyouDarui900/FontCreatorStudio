@@ -96,6 +96,7 @@ export interface TraceSettings {
   invert?: boolean;
   flipH?: boolean;
   flipV?: boolean;
+  tintColor?: 'none' | 'blue' | 'red' | 'green';
 }
 
 export type JapaneseGuidePattern = 'none' | 'cross' | 'tian' | 'jiugong' | 'mi' | 'sixteen';

@@ -29,6 +29,7 @@ import {
   countActiveClassKerningRules,
   countDistinctKerningPairs,
   disableCustomKerningPairs,
+  expandClassKerningToCodePairMap,
   syncCustomKerningPairAmounts,
 } from '../utils/kerningPairs';
 
@@ -158,9 +159,11 @@ export const KerningModal: React.FC<KerningModalProps> = ({
   const [selectedPairKey, setSelectedPairKey] = useState<string>('「,「');
   const [customLeft, setCustomLeft] = useState<string>('');
   const [customRight, setCustomRight] = useState<string>('');
-  const [customValue, setCustomValue] = useState<number>(-100);
+  const [customValue, setCustomValue] = useState<number>(() => Math.round(-100 * emScale));
   const [sampleText, setSampleText] = useState<string>('「こんにちは」AVANT-GARDE 110番');
   const [autoKernOverwrite, setAutoKernOverwrite] = useState<boolean>(false);
+  const [autoKernTargetGap, setAutoKernTargetGap] = useState<number>(() => Math.round(40 * emScale));
+  const [autoKernMinDelta, setAutoKernMinDelta] = useState<number>(() => Math.round(15 * emScale));
   const [pairSearchQuery, setPairSearchQuery] = useState<string>('');
   const [sbLastSummary, setSbLastSummary] = useState<SidebearingChangeDetail[]>([]);
 
@@ -179,7 +182,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
   const [newGroupChars, setNewGroupChars] = useState<string>('');
   const [selectedLeftGroupId, setSelectedLeftGroupId] = useState<string>('');
   const [selectedRightGroupId, setSelectedRightGroupId] = useState<string>('');
-  const [newClassPairAmount, setNewClassPairAmount] = useState<number>(-40);
+  const [newClassPairAmount, setNewClassPairAmount] = useState<number>(() => Math.round(-40 * emScale));
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   const [editingGroupChars, setEditingGroupChars] = useState<string>('');
 
@@ -198,9 +201,13 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     svgPixelWidth: number;
   } | null>(null);
 
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  const prevUpmRef = useRef<number>(upm);
+
   const isTopModal = useIsTopModal();
 
-  // Reset drag-session commit flag on pointer release / blur / pair change
+  // Reset drag-session commit flag on pointer release / blur / pair change,
+  // and remove any active preview-drag window listeners on unmount.
   useEffect(() => {
     const endSession = () => {
       hasCommittedSliderHistoryRef.current = false;
@@ -212,6 +219,8 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       window.removeEventListener('pointerup', endSession);
       window.removeEventListener('pointercancel', endSession);
       window.removeEventListener('blur', endSession);
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
     };
   }, []);
 
@@ -251,6 +260,22 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     }
     wasOpenRef.current = isOpen;
   }, [isOpen, upm, kerningPairs, selectedPairKey, project.glyphs, initialTab]);
+
+  // Rescale local font-unit inputs when project UPM changes after mount
+  useEffect(() => {
+    const prevUpm = prevUpmRef.current;
+    if (prevUpm > 0 && upm > 0 && prevUpm !== upm) {
+      const ratio = upm / prevUpm;
+      setCustomValue((v) => Math.round(v * ratio));
+      setNewClassPairAmount((v) => Math.round(v * ratio));
+      setScanThresholdUnits((v) => Math.max(1, Math.round(v * ratio)));
+      setSbLsb((v) => Math.round(v * ratio));
+      setSbRsb((v) => Math.round(v * ratio));
+      setSbTargetAdvance((v) => Math.round(v * ratio));
+      setSbOffsetDelta((v) => Math.round(v * ratio));
+      prevUpmRef.current = upm;
+    }
+  }, [upm]);
 
   // Keyboard shortcut listener: Escape and F
   useEffect(() => {
@@ -313,6 +338,11 @@ export const KerningModal: React.FC<KerningModalProps> = ({
 
   const classKerningStats = useMemo(
     () => countActiveClassKerningRules(kerningGroups, kerningClassPairs),
+    [kerningGroups, kerningClassPairs]
+  );
+
+  const classKerningByCodePair = useMemo(
+    () => expandClassKerningToCodePairMap(kerningGroups, kerningClassPairs),
     [kerningGroups, kerningClassPairs]
   );
 
@@ -424,6 +454,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       effectiveVal: number;
       isCustomOnly: boolean;
       isOverriddenByCustom: boolean;
+      classVal?: number;
     }> = [];
 
     for (const [pairKey, rawVal] of Object.entries(kerningPairs)) {
@@ -432,6 +463,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
         const cpKey = codePairKey(left, right);
         seenCodePairs.add(cpKey);
         const customVal = customKerningAmountByCodePair.get(cpKey);
+        const classVal = classKerningByCodePair.get(cpKey);
         const isOverriddenByCustom = customVal !== undefined && customVal !== rawVal;
         list.push({
           pairKey,
@@ -439,6 +471,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
           effectiveVal: customVal !== undefined ? customVal : rawVal,
           isCustomOnly: false,
           isOverriddenByCustom,
+          ...(classVal !== undefined ? { classVal } : {}),
         });
       } else {
         list.push({
@@ -460,16 +493,24 @@ export const KerningModal: React.FC<KerningModalProps> = ({
         const lc = safeCharFromCode(cp.firstUnicode);
         const rc = safeCharFromCode(cp.secondUnicode);
         if (!lc || !rc) continue;
+        const classVal = classKerningByCodePair.get(cpKey);
         list.push({
           pairKey: formatKerningPairKey(lc, rc),
           effectiveVal: cp.amount,
           isCustomOnly: true,
           isOverriddenByCustom: false,
+          ...(classVal !== undefined ? { classVal } : {}),
         });
       }
     }
     return list;
-  }, [kerningPairs, openTypeEnabled, project.openTypeFeatures?.customKerningPairs, customKerningAmountByCodePair]);
+  }, [
+    kerningPairs,
+    openTypeEnabled,
+    project.openTypeFeatures?.customKerningPairs,
+    customKerningAmountByCodePair,
+    classKerningByCodePair,
+  ]);
 
   const selectedPairEntry = useMemo(() => {
     if (!pairGlyphs.leftCode || !pairGlyphs.rightCode) return undefined;
@@ -883,11 +924,17 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       };
     });
     onMetricsChanged?.('kerning');
+    const fallbackClassVal =
+      left && right ? classKerningByCodePair.get(codePairKey(left, right)) : undefined;
+    const classFallbackNote =
+      fallbackClassVal !== undefined
+        ? `（クラスルール値 ${fallbackClassVal > 0 ? `+${fallbackClassVal}` : fallbackClassVal} が再び適用されます）`
+        : '';
     notify(
       isCustomOnly
-        ? `カスタムペア「${formatPairKeyDisplay(key)}」を無効化しました`
-        : `ペア「${formatPairKeyDisplay(key)}」のカーニング設定を解除しました`,
-      'info'
+        ? `カスタムペア「${formatPairKeyDisplay(key)}」を無効化しました${classFallbackNote}`
+        : `ペア「${formatPairKeyDisplay(key)}」のカーニング設定を解除しました${classFallbackNote}`,
+      fallbackClassVal !== undefined ? 'warning' : 'info'
     );
   };
 
@@ -994,7 +1041,11 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     const writtenValues = new Map<string, number>();
 
     for (const cand of candidateMap.values()) {
-      const alreadyRegistered = Object.prototype.hasOwnProperty.call(nextKerning, cand.preferredKey);
+      const cpKey = codePairKey(cand.leftCode, cand.rightCode);
+      const hasBase = findPairKeyInMap(nextKerning, cand.leftCode, cand.rightCode) !== null;
+      const hasCustom = customKerningAmountByCodePair.has(cpKey);
+      const hasClass = classKerningByCodePair.has(cpKey);
+      const alreadyRegistered = hasBase || hasCustom || hasClass;
       if (alreadyRegistered && !autoKernOverwrite) {
         skippedExistingCount++;
         continue;
@@ -1004,10 +1055,24 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       const rightGlyph = project.glyphs[cand.rightCode];
       if (!leftGlyph || !rightGlyph) continue;
 
-      const offset = calculateAutoKernOffset(leftGlyph, rightGlyph, undefined, upm, pixelOptions);
-      if (offset !== 0) {
+      const rawOffset = calculateAutoKernOffset(
+        leftGlyph,
+        rightGlyph,
+        autoKernTargetGap,
+        upm,
+        pixelOptions
+      );
+      const offset = Math.abs(rawOffset) < autoKernMinDelta ? 0 : rawOffset;
+      const prevVal = hasCustom
+        ? customKerningAmountByCodePair.get(cpKey)
+        : hasBase
+          ? nextKerning[cand.preferredKey]
+          : hasClass
+            ? classKerningByCodePair.get(cpKey)
+            : undefined;
+      if (offset !== 0 || (autoKernOverwrite && prevVal !== undefined && prevVal !== 0)) {
         nextKerning[cand.preferredKey] = offset;
-        writtenValues.set(codePairKey(cand.leftCode, cand.rightCode), offset);
+        writtenValues.set(cpKey, offset);
         autoKernedCount++;
       }
     }
@@ -1112,7 +1177,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       pixelOptions,
     };
 
-    const { updatedGlyphs, modifiedCount, lockedSkippedCount, changedDetails } =
+    const { updatedGlyphs, modifiedCount, lockedSkippedCount, pixelOnlyModifiedCount, changedDetails } =
       batchAdjustSidebearings(project.glyphs, batchOpts);
 
     const ivsRes =
@@ -1136,7 +1201,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
           'warning'
         );
       } else if ((sbMode === 'offset-lsb' || sbMode === 'offset-rsb') && sbOffsetDelta === 0) {
-        notify('オフセットシフト値が 0px のため、変更がありません', 'info');
+        notify('オフセットシフト値が 0 U のため、変更がありません', 'info');
       } else {
         notify('変更対象となる作図済み文字がありません（または既に同じ値です）', 'warning');
       }
@@ -1192,7 +1257,14 @@ export const KerningModal: React.FC<KerningModalProps> = ({
 
     const ivsNote = ivsRes.modifiedCount > 0 ? `（うちIVS異体字 ${ivsRes.modifiedCount}件）` : '';
     const lockedNote = totalLockedSkipped > 0 ? `（ロック保護 ${totalLockedSkipped}件除外）` : '';
-    notify(`${totalModified} 文字の余白・送り幅を一括調整しました！${ivsNote}${lockedNote}`, 'success');
+    const pixelNote =
+      pixelOnlyModifiedCount > 0
+        ? `（ドット専用 ${pixelOnlyModifiedCount}件は送り幅/LSB値のみ更新）`
+        : '';
+    notify(
+      `${totalModified} 文字の余白・送り幅を一括調整しました！${ivsNote}${lockedNote}${pixelNote}`,
+      'success'
+    );
   };
 
   const handleRightGlyphPointerDown = (e: React.PointerEvent<SVGGElement>) => {
@@ -1222,16 +1294,21 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       handleUpdateKerningValue(nextKern);
     };
 
-    const handleUp = () => {
+    dragCleanupRef.current?.();
+    const cleanup = () => {
       dragKernSessionRef.current = null;
       window.removeEventListener('pointermove', handleMove);
-      window.removeEventListener('pointerup', handleUp);
-      window.removeEventListener('pointercancel', handleUp);
+      window.removeEventListener('pointerup', cleanup);
+      window.removeEventListener('pointercancel', cleanup);
+      if (dragCleanupRef.current === cleanup) {
+        dragCleanupRef.current = null;
+      }
     };
 
+    dragCleanupRef.current = cleanup;
     window.addEventListener('pointermove', handleMove);
-    window.addEventListener('pointerup', handleUp);
-    window.addEventListener('pointercancel', handleUp);
+    window.addEventListener('pointerup', cleanup);
+    window.addEventListener('pointercancel', cleanup);
   };
 
   // Precompute sample sentence SVG layout cleanly
@@ -1244,7 +1321,9 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       const contours = glyph
         ? resolveGlyphContoursForTools(glyph, project.metadata, project.pixelFontSettings)
         : [];
-      const currentAdvance = glyph?.advanceWidth && glyph.advanceWidth > 0 ? glyph.advanceWidth : upm;
+      const defaultAdv = code && code <= 255 ? Math.round(upm * 0.55) : upm;
+      const currentAdvance =
+        glyph?.advanceWidth && glyph.advanceWidth > 0 ? glyph.advanceWidth : defaultAdv;
 
       let kernOffset = 0;
       if (idx < chars.length - 1 && code) {
@@ -1270,7 +1349,9 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       themeClasses={themeClasses}
       leftInfo={
         <span className={`text-[11px] font-mono hidden sm:inline ${themeClasses.textMuted}`}>
-          登録ペア: {effectiveKerningPairCount}件 / UPM: {upm}
+          登録ペア: {effectiveKerningPairCount}件
+          {classKerningStats.expandedPairs > 0 ? ` / クラス展開: ${classKerningStats.expandedPairs}件` : ''}
+          {' / '}UPM: {upm}
         </span>
       }
     />
@@ -1379,6 +1460,10 @@ export const KerningModal: React.FC<KerningModalProps> = ({
           kerningPairs={kerningPairs}
           autoKernOverwrite={autoKernOverwrite}
           setAutoKernOverwrite={setAutoKernOverwrite}
+          autoKernTargetGap={autoKernTargetGap}
+          setAutoKernTargetGap={setAutoKernTargetGap}
+          autoKernMinDelta={autoKernMinDelta}
+          setAutoKernMinDelta={setAutoKernMinDelta}
           customLeft={customLeft}
           setCustomLeft={setCustomLeft}
           customRight={customRight}
@@ -1508,6 +1593,32 @@ export const KerningModal: React.FC<KerningModalProps> = ({
           setSbPreviewChar={setSbPreviewChar}
           sbPreviewGlyph={sbPreviewGlyph}
           sbPreviewContours={sbPreviewContours}
+          sbPreviewOptions={{
+            scope: sbScope,
+            mode: sbMode,
+            lsb: sbLsb,
+            rsb: sbRsb,
+            targetAdvance: sbTargetAdvance,
+            offsetDelta: sbOffsetDelta,
+            unitsPerEm: upm,
+            pixelOptions,
+          }}
+          availablePreviewChars={Array.from(
+            new Set([
+              'あ',
+              'い',
+              'か',
+              '漢',
+              '字',
+              'A',
+              '1',
+              ...Object.values(project.glyphs)
+                .filter((g) => isGlyphCompleted(g))
+                .slice(0, 12)
+                .map((g) => g.char || safeCharFromCode(g.unicode))
+                .filter(Boolean),
+            ])
+          )}
           sbLastSummary={sbLastSummary}
           handleExecuteSidebearingBatch={handleExecuteSidebearingBatch}
         />

@@ -194,10 +194,17 @@ export function fixQualityIssue(
     }
 
     case 'equalize_strokes': {
+      const upm =
+        typeof project.metadata?.unitsPerEm === 'number' &&
+        Number.isFinite(project.metadata.unitsPerEm) &&
+        project.metadata.unitsPerEm > 0
+          ? project.metadata.unitsPerEm
+          : 1000;
       const eqResult = equalizeContoursStrokeWidth(newContours, {
         mode: 'balanced',
         strength: 0.65,
         preserveSharpCorners: true,
+        upm,
       });
       newContours = eqResult.contours;
       successMessage = `文字「${issue.char}」のストローク線幅を均一化しました (補強: ${eqResult.thinFixedCount}箇所, 調整: ${eqResult.thickFixedCount}箇所)`;

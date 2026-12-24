@@ -72,6 +72,47 @@ function getPresetDimensions(preset: Exclude<SizePreset, 'custom'>, unitsPerEm: 
   };
 }
 
+function fingerprintContours(contours: PathContour[]): string {
+  if (!contours || contours.length === 0) return '0';
+  const parts: string[] = [String(contours.length)];
+  for (let i = 0; i < contours.length; i++) {
+    const c = contours[i];
+    const nodes = c.nodes || [];
+    const n = nodes.length;
+    if (n === 0) {
+      parts.push(`${c.closed ? 1 : 0}:0`);
+      continue;
+    }
+    const first = nodes[0];
+    const mid = nodes[Math.floor(n / 2)];
+    const last = nodes[n - 1];
+    parts.push(
+      `${c.closed ? 1 : 0}:${n}:${Math.round(first.x)},${Math.round(first.y)}:${Math.round(mid.x)},${Math.round(mid.y)}:${Math.round(last.x)},${Math.round(last.y)}`
+    );
+  }
+  const bbox = getContoursBoundingBox(contours);
+  parts.push(
+    `b:${Math.round(bbox.minX)},${Math.round(bbox.minY)},${Math.round(bbox.width)},${Math.round(bbox.height)}`
+  );
+  return parts.join('|');
+}
+
+function resolveValidApplied(
+  applied: AppliedNormalizeAmounts | undefined,
+  sourceContours: PathContour[]
+): AppliedNormalizeAmounts | undefined {
+  if (!applied) return undefined;
+  if (applied.contoursSignature && applied.contoursSignature !== fingerprintContours(sourceContours)) {
+    return undefined;
+  }
+  return applied;
+}
+
+function computeFilteredLsb(contours: PathContour[], fallbackLsb: number): number {
+  const bbox = getContoursBoundingBox(contours);
+  return bbox.width > 0 || bbox.height > 0 ? Math.max(0, Math.round(bbox.minX)) : fallbackLsb;
+}
+
 export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   isOpen,
   onClose,
@@ -222,11 +263,19 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       lastSelectedUnicodeRef.current = selectedUnicode;
     }
     if (!wasOpenRef.current || lastSyncedUpmRef.current !== upm) {
+      const prevUpm = lastSyncedUpmRef.current;
       if (sizePreset !== 'custom') {
         const dims = getPresetDimensions(sizePreset, upm);
         setTargetWidth(dims.width);
         setTargetHeight(dims.height);
         setAdvanceWidth(dims.advanceWidth);
+      } else if (prevUpm > 0 && prevUpm !== upm) {
+        const ratio = upm / prevUpm;
+        setTargetWidth((prev) => Math.max(10, Math.round(prev * ratio)));
+        setTargetHeight((prev) => Math.max(10, Math.round(prev * ratio)));
+        setAdvanceWidth((prev) => Math.max(1, Math.round(prev * ratio)));
+        setOffsetX((prev) => Math.round(prev * ratio));
+        setOffsetY((prev) => Math.round(prev * ratio));
       }
       lastSyncedUpmRef.current = upm;
     }
@@ -297,26 +346,26 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
 
     for (const g of all) {
       if (!g || !isUnicodeInScope(g.unicode)) continue;
+      const resolved = resolveGlyphContoursForTools(g, project.metadata, project.pixelFontSettings);
+      if (resolved.length === 0) continue;
       const pixelOnly = isPixelOnlyGlyph(g);
       if (pixelOnly) pixelOnlyCount++;
       if (!includePixelGlyphs && pixelOnly) continue;
-      const resolved = resolveGlyphContoursForTools(g, project.metadata, project.pixelFontSettings);
-      if (resolved.length === 0) continue;
       list.push(g);
     }
 
     const ivsList: Array<[string, NonNullable<FontProject['ivsVariants']>[string]]> = [];
     for (const [ivsKey, variant] of Object.entries(project.ivsVariants || {})) {
       if (!variant?.glyph || !isUnicodeInScope(variant.baseUnicode)) continue;
-      const pixelOnly = isPixelOnlyGlyph(variant.glyph);
-      if (pixelOnly) pixelOnlyCount++;
-      if (!includePixelGlyphs && pixelOnly) continue;
       const resolved = resolveGlyphContoursForTools(
         variant.glyph,
         project.metadata,
         project.pixelFontSettings
       );
       if (resolved.length === 0) continue;
+      const pixelOnly = isPixelOnlyGlyph(variant.glyph);
+      if (pixelOnly) pixelOnlyCount++;
+      if (!includePixelGlyphs && pixelOnly) continue;
       ivsList.push([ivsKey, variant]);
     }
 
@@ -389,7 +438,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       return { contours: [] as PathContour[], lsb: 0, advanceWidth: previewGlyph?.advanceWidth };
     }
     const previewKey = previewIvsKey ? `ivs:${previewIvsKey}` : `u:${previewGlyph?.unicode ?? previewUnicode}`;
-    const previewApplied = appliedNormalizeByKey[previewKey];
+    const previewApplied = resolveValidApplied(appliedNormalizeByKey[previewKey], resolvedPreviewOrigContours);
     const baseNormalized = normalizeGlyph(resolvedPreviewOrigContours, {
       mode: scaleMode,
       targetWidth: safeTargetWidth,
@@ -421,9 +470,11 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     if (!hasActiveStyleFilter(styleFilterConfig)) {
       return baseNormalized;
     }
+    const filteredContours = applyStyleFilters(baseNormalized.contours, styleFilterConfig, upm);
     return {
       ...baseNormalized,
-      contours: applyStyleFilters(baseNormalized.contours, styleFilterConfig, upm),
+      contours: filteredContours,
+      lsb: computeFilteredLsb(filteredContours, baseNormalized.lsb ?? 0),
     };
   }, [
     resolvedPreviewOrigContours,
@@ -528,17 +579,22 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       // Only record scaleFactorX/Y when scalePercentage mode actually ran.
       setAppliedNormalizeByKey((prev) => {
         const next = { ...prev };
-        const recordAmounts = (key: string) => {
+        const recordAmounts = (key: string, resultContours: PathContour[]) => {
           const prevApplied = prev[key];
           next[key] = {
             rotateDeg: safeRotateDeg,
             slantDeg: safeSlantDeg,
             scaleFactorX: scaleMode === 'scalePercentage' ? safeScaleX : (prevApplied?.scaleFactorX ?? 1),
             scaleFactorY: scaleMode === 'scalePercentage' ? safeScaleY : (prevApplied?.scaleFactorY ?? 1),
+            contoursSignature: fingerprintContours(resultContours),
           };
         };
-        for (const unicode of targetUnicodes) recordAmounts(`u:${unicode}`);
-        for (const ivsKey of targetIvsKeys) recordAmounts(`ivs:${ivsKey}`);
+        for (const [unicode, normResult] of normalizedByUnicode) {
+          recordAmounts(`u:${unicode}`, normResult.contours);
+        }
+        for (const [ivsKey, normResult] of normalizedByIvsKey) {
+          recordAmounts(`ivs:${ivsKey}`, normResult.contours);
+        }
         return next;
       });
 
@@ -617,11 +673,15 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       const targetUnicodes = unlockedTargetGlyphs.map((g) => g.unicode);
       const targetIvsKeys = unlockedTargetIvs.map(([key]) => key);
       const appliedByKey: Record<string, AppliedNormalizeAmounts> = {};
-      for (const u of targetUnicodes) {
-        if (appliedNormalizeByKey[`u:${u}`]) appliedByKey[`u:${u}`] = appliedNormalizeByKey[`u:${u}`];
+      for (const g of unlockedTargetGlyphs) {
+        const sourceContours = resolveGlyphContoursForTools(g, project.metadata, project.pixelFontSettings);
+        const valid = resolveValidApplied(appliedNormalizeByKey[`u:${g.unicode}`], sourceContours);
+        if (valid) appliedByKey[`u:${g.unicode}`] = valid;
       }
-      for (const k of targetIvsKeys) {
-        if (appliedNormalizeByKey[`ivs:${k}`]) appliedByKey[`ivs:${k}`] = appliedNormalizeByKey[`ivs:${k}`];
+      for (const [k, variant] of unlockedTargetIvs) {
+        const sourceContours = resolveGlyphContoursForTools(variant.glyph, project.metadata, project.pixelFontSettings);
+        const valid = resolveValidApplied(appliedNormalizeByKey[`ivs:${k}`], sourceContours);
+        if (valid) appliedByKey[`ivs:${k}`] = valid;
       }
 
       void runFontWorkerTask(
@@ -682,8 +742,8 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       return;
     }
 
-    const buildConfig = (unicode?: number, key?: string) => {
-      const applied = key ? appliedNormalizeByKey[key] : undefined;
+    const buildConfig = (sourceContours: PathContour[], unicode?: number, key?: string) => {
+      const applied = key ? resolveValidApplied(appliedNormalizeByKey[key], sourceContours) : undefined;
       return {
         ...baseConfig,
         appliedRotateDeg: applied?.rotateDeg,
@@ -707,14 +767,14 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
         project.pixelFontSettings
       );
       if (sourceContours.length === 0) continue;
-      const normResult = normalizeGlyph(sourceContours, buildConfig(g.unicode, `u:${g.unicode}`));
+      const normResult = normalizeGlyph(sourceContours, buildConfig(sourceContours, g.unicode, `u:${g.unicode}`));
       const finalContours = filtersActive
         ? applyStyleFilters(normResult.contours, styleFilterConfig, upm)
         : normResult.contours;
       normalizedByUnicode.set(g.unicode, {
         contours: finalContours,
         advanceWidth: normResult.advanceWidth,
-        lsb: normResult.lsb,
+        lsb: filtersActive ? computeFilteredLsb(finalContours, normResult.lsb ?? 0) : normResult.lsb,
       });
     }
 
@@ -731,14 +791,17 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
         project.pixelFontSettings
       );
       if (sourceContours.length === 0) continue;
-      const normResult = normalizeGlyph(sourceContours, buildConfig(variant.baseUnicode, `ivs:${ivsKey}`));
+      const normResult = normalizeGlyph(
+        sourceContours,
+        buildConfig(sourceContours, variant.baseUnicode, `ivs:${ivsKey}`)
+      );
       const finalContours = filtersActive
         ? applyStyleFilters(normResult.contours, styleFilterConfig, upm)
         : normResult.contours;
       normalizedByIvsKey.set(ivsKey, {
         contours: finalContours,
         advanceWidth: normResult.advanceWidth,
-        lsb: normResult.lsb,
+        lsb: filtersActive ? computeFilteredLsb(finalContours, normResult.lsb ?? 0) : normResult.lsb,
       });
     }
 
@@ -755,8 +818,24 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
   const normBbox = getContoursBoundingBox(normalizedPreviewContours);
   const totalUnlockedCount = unlockedTargetGlyphs.length + unlockedTargetIvs.length;
   const isPixelPreview = isPixelOnlyGlyph(previewGlyph);
+  const previewEffectiveUnicode = previewIvsVariant?.baseUnicode ?? previewGlyph?.unicode;
+  const isPreviewNarrowAspect =
+    origBbox.width > 0 &&
+    origBbox.height > 0 &&
+    origBbox.width < safeTargetWidth * 0.45 &&
+    origBbox.width / Math.max(1, origBbox.height) < 0.62;
+  const isPreviewTinyLabeled =
+    proportionalProtect &&
+    origBbox.width > 0 &&
+    origBbox.height > 0 &&
+    origBbox.width < safeTargetWidth * 0.32 &&
+    origBbox.height < safeTargetHeight * 0.32;
   const isProtectedPreview = Boolean(
-    protectSmallKanaOrNarrow && isSmallKanaOrNarrowProtectedUnicode(previewGlyph?.unicode)
+    scaleMode === 'fitBox' &&
+      protectSmallKanaOrNarrow &&
+      (isSmallKanaOrNarrowProtectedUnicode(previewEffectiveUnicode) ||
+        (isPreviewNarrowAspect && !(proportionalProtect && origBbox.height >= safeTargetHeight * 0.5)) ||
+        isPreviewTinyLabeled)
   );
 
   if (!isOpen) return null;
@@ -843,6 +922,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
                 origSvg={origSvg}
                 normSvg={normSvg}
                 normalizedPreviewContours={normalizedPreviewContours}
+                alignH={alignH}
                 alignV={alignV}
                 origBbox={origBbox}
                 normBbox={normBbox}

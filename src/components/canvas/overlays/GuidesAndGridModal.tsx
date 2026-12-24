@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from '../../../utils/gridDefaults';
 import {
   MAX_CUSTOM_GUIDELINES,
@@ -12,6 +12,10 @@ import {
   X,
   Square,
   Trash2,
+  Maximize2,
+  Minimize2,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { CustomGuideline, GridSettings, JapaneseGuidePattern, VerticalGuidePattern } from '../../../types';
 import { getThemeClasses, ThemeMode } from '../../../utils/theme';
@@ -83,7 +87,63 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
   showCanvasToast,
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogFocusTrap(dialogRef, isOpen, onClose);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [openSections, setOpenSections] = useState<
+    Record<'purpose' | 'grid' | 'japanese' | 'vertical' | 'frames' | 'render' | 'nodes' | 'custom', boolean>
+  >({
+    purpose: true,
+    grid: true,
+    japanese: false,
+    vertical: false,
+    frames: false,
+    render: false,
+    nodes: false,
+    custom: false,
+  });
+  const toggleSection = (
+    id: 'purpose' | 'grid' | 'japanese' | 'vertical' | 'frames' | 'render' | 'nodes' | 'custom'
+  ) => {
+    setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  useEffect(() => {
+    if (!isOpen) {
+      setIsFullscreen(false);
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        setIsFullscreen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
+
+  const handleEscapeOrClose = useCallback(() => {
+    if (isFullscreen) {
+      setIsFullscreen(false);
+      return;
+    }
+    onClose();
+  }, [isFullscreen, onClose]);
+
+  useDialogFocusTrap(dialogRef, isOpen, handleEscapeOrClose);
   const themeClasses = getThemeClasses(theme || (isLight ? 'light' : 'dark'));
   const { preferences } = useUserPreferences();
   const kanjiPct = Math.round(preferences.kanjiFrameRatio * 100);
@@ -143,7 +203,11 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
   if (!isOpen || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex flex-col justify-end sm:justify-center sm:items-center p-0 sm:p-4">
+    <div
+      className={`fixed inset-0 z-[60] flex flex-col justify-end sm:justify-center sm:items-center ${
+        isFullscreen ? 'p-0' : 'p-0 sm:p-4'
+      }`}
+    >
       <div className="fixed inset-0 bg-black/75" onClick={onClose} />
       <div
         ref={dialogRef}
@@ -151,30 +215,58 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
         aria-modal="true"
         aria-label="ガイド枠・方眼グリッド設定"
         data-allow-native-scroll="true"
-        className={`relative z-10 w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl border-t sm:border max-h-[85dvh] flex flex-col overflow-hidden ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+        className={`relative z-10 flex flex-col overflow-hidden ${
+          isFullscreen
+            ? 'w-screen h-[100dvh] max-w-none max-h-none rounded-none border-0 shadow-none'
+            : 'w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl border-t sm:border max-h-[85dvh]'
+        } ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
       >
         <div className="flex items-center justify-between px-4 sm:px-5 pt-4 sm:pt-5 pb-3 border-b border-stone-200 dark:border-stone-800 shrink-0">
           <div className="font-bold text-sm text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
             <span>ガイド枠・方眼グリッド設定</span>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="閉じる"
-            className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-700 dark:hover:text-stone-300 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setIsFullscreen((prev) => !prev)}
+              aria-label={isFullscreen ? '全画面表示を解除' : '全画面表示'}
+              title={isFullscreen ? '全画面表示を解除 (F / Esc)' : '全画面表示 (F)'}
+              className="hidden sm:flex items-center justify-center p-1 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-700 dark:hover:text-stone-300 transition-colors cursor-pointer"
+            >
+              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="閉じる"
+              className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-700 dark:hover:text-stone-300 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-5 space-y-3.5 text-xs">
+        <div
+          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-5 text-xs ${
+            isFullscreen ? 'grid grid-cols-1 md:grid-cols-2 gap-4 content-start' : 'space-y-3.5'
+          }`}
+        >
           {/* Purpose Presets */}
           <div>
-            <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => toggleSection('purpose')}
+              aria-expanded={openSections.purpose}
+              className="sm:hidden w-full flex items-center justify-between py-2 px-2.5 rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 font-bold text-stone-700 dark:text-stone-200 mb-1.5"
+            >
+              <span>用途プリセット (ワンクリック構成)</span>
+              {openSections.purpose ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
+            </button>
+            <div className="hidden sm:flex font-bold text-stone-500 dark:text-stone-400 mb-1.5 items-center justify-between">
               <span>用途プリセット (ワンクリック構成)</span>
               <span className="text-[10px] font-normal text-stone-400">作字用途に合わせて一括切替</span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            <div className={`${openSections.purpose ? 'grid' : 'hidden sm:grid'} grid-cols-2 sm:grid-cols-4 gap-1.5`}>
               {GRID_PURPOSE_PRESETS.map((preset) => {
                 const active = isGridPurposePresetActive(gridSettings, preset.settings);
                 return (
@@ -217,18 +309,29 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
             }`}
           >
             <div className="flex items-center justify-between mb-2">
-              <div className="font-bold text-stone-800 dark:text-stone-100 flex items-center gap-1.5 text-[12.5px]">
+              <button
+                type="button"
+                onClick={() => toggleSection('grid')}
+                aria-expanded={openSections.grid}
+                className="sm:hidden flex-1 flex items-center justify-between text-left font-bold text-stone-800 dark:text-stone-100 text-[12.5px] py-0.5"
+              >
+                <span>方眼グリッド & 吸着</span>
+                {openSections.grid ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
+              </button>
+              <div className="hidden sm:flex font-bold text-stone-800 dark:text-stone-100 items-center gap-1.5 text-[12.5px]">
                 <span>方眼グリッド & 吸着</span>
               </div>
               {/* Shortcut Info Badge */}
               <div
-                className="flex items-center gap-1 text-[10px] text-stone-600 dark:text-stone-300 bg-white/80 dark:bg-stone-800/80 px-2 py-0.5 rounded-md border border-stone-200 dark:border-stone-700"
+                className="hidden sm:flex items-center gap-1 text-[10px] text-stone-600 dark:text-stone-300 bg-white/80 dark:bg-stone-800/80 px-2 py-0.5 rounded-md border border-stone-200 dark:border-stone-700"
                 title="キーボードショートカット: Gキーで表示切替"
               >
                 <kbd className="font-mono font-bold bg-stone-200 dark:bg-stone-700 px-1 rounded text-[9px]">G</kbd>
                 <span>表示切替</span>
               </div>
             </div>
+
+            <div className={openSections.grid ? 'block' : 'hidden sm:block'}>
 
             {/* Toggles: Grid Line & Snap */}
             <div className="grid grid-cols-2 gap-2 mb-2.5">
@@ -528,15 +631,25 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                 ))}
               </div>
             </div>
+            </div>
           </div>
 
           {/* Japanese Guide Pattern */}
           <div>
-            <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => toggleSection('japanese')}
+              aria-expanded={openSections.japanese}
+              className="sm:hidden w-full flex items-center justify-between py-2 px-2.5 rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 font-bold text-stone-700 dark:text-stone-200 mb-1.5"
+            >
+              <span>和文目安ガイド (書道・作字格)</span>
+              {openSections.japanese ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
+            </button>
+            <div className="hidden sm:flex font-bold text-stone-500 dark:text-stone-400 mb-1.5 items-center justify-between">
               <span>和文目安ガイド (書道・作字格)</span>
               <span className="text-[10px] text-stone-400 font-normal">正方形フレーム内</span>
             </div>
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+            <div className={`${openSections.japanese ? 'grid' : 'hidden sm:grid'} grid-cols-3 sm:grid-cols-6 gap-1.5`}>
               {JAPANESE_GUIDE_OPTIONS.map((g) => (
                 <button
                   key={g.id}
@@ -564,11 +677,20 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
 
           {/* Dedicated Vertical Guideline System (縦グリッド・縦分割線) */}
           <div>
-            <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => toggleSection('vertical')}
+              aria-expanded={openSections.vertical}
+              className="sm:hidden w-full flex items-center justify-between py-2 px-2.5 rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 font-bold text-purple-700 dark:text-purple-400 mb-1.5"
+            >
+              <span>縦グリッド・縦分割ガイド</span>
+              {openSections.vertical ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
+            </button>
+            <div className="hidden sm:flex font-bold text-stone-500 dark:text-stone-400 mb-1.5 items-center justify-between">
               <span className="text-purple-700 dark:text-purple-400">縦グリッド・縦分割ガイド</span>
               <span className="text-[10px] text-stone-400 font-normal">偏・旁・ステム配置</span>
             </div>
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+            <div className={`${openSections.vertical ? 'grid' : 'hidden sm:grid'} grid-cols-3 sm:grid-cols-5 gap-1.5`}>
               {VERTICAL_GUIDE_OPTIONS.map((vg) => (
                 <button
                   key={vg.id}
@@ -598,8 +720,17 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
 
           {/* Kanji / Kana Frames & Center Axis */}
           <div>
-            <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5">字面枠・中心軸表示</div>
-            <div className="grid grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              onClick={() => toggleSection('frames')}
+              aria-expanded={openSections.frames}
+              className="sm:hidden w-full flex items-center justify-between py-2 px-2.5 rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 font-bold text-stone-700 dark:text-stone-200 mb-1.5"
+            >
+              <span>字面枠・中心軸表示</span>
+              {openSections.frames ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
+            </button>
+            <div className="hidden sm:block font-bold text-stone-500 dark:text-stone-400 mb-1.5">字面枠・中心軸表示</div>
+            <div className={`${openSections.frames ? 'grid' : 'hidden sm:grid'} grid-cols-3 gap-1.5`}>
               <button
                 type="button"
                 aria-pressed={gridSettings.showBodyFrame !== false}
@@ -673,11 +804,20 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
 
           {/* Outline Mode vs Filled Mode Appearance */}
           <div>
-            <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => toggleSection('render')}
+              aria-expanded={openSections.render}
+              className="sm:hidden w-full flex items-center justify-between py-2 px-2.5 rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 font-bold text-stone-700 dark:text-stone-200 mb-1.5"
+            >
+              <span>文字の描画表示モード</span>
+              {openSections.render ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
+            </button>
+            <div className="hidden sm:flex font-bold text-stone-500 dark:text-stone-400 mb-1.5 items-center justify-between">
               <span>文字の描画表示モード</span>
               <span className="text-[10px] font-mono text-stone-400">Shift+O / Alt+O / Alt+W</span>
             </div>
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className={`${openSections.render ? 'grid' : 'hidden sm:grid'} grid-cols-2 gap-1.5`}>
               <button
                 type="button"
                 aria-pressed={!isOutlineMode}
@@ -715,8 +855,17 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
 
           {/* Node Points Appearance */}
           <div>
-            <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5">パス頂点（ノード）表示</div>
-            <div className="grid grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              onClick={() => toggleSection('nodes')}
+              aria-expanded={openSections.nodes}
+              className="sm:hidden w-full flex items-center justify-between py-2 px-2.5 rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 font-bold text-stone-700 dark:text-stone-200 mb-1.5"
+            >
+              <span>パス頂点（ノード）表示</span>
+              {openSections.nodes ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
+            </button>
+            <div className="hidden sm:block font-bold text-stone-500 dark:text-stone-400 mb-1.5">パス頂点（ノード）表示</div>
+            <div className={`${openSections.nodes ? 'grid' : 'hidden sm:grid'} grid-cols-3 gap-1.5`}>
               <button
                 type="button"
                 aria-pressed={showNodes && nodeStyle === 'clean'}
@@ -766,10 +915,20 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
               project in localStorage (not included in project backup files);
               at most 100 in total. */}
           <div>
-            <div className="font-bold text-stone-500 dark:text-stone-400 mb-1.5 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => toggleSection('custom')}
+              aria-expanded={openSections.custom}
+              className="sm:hidden w-full flex items-center justify-between py-2 px-2.5 rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 font-bold text-stone-700 dark:text-stone-200 mb-1.5"
+            >
+              <span>ガイド線を数値で追加 ({customGuidelines.length}/{MAX_CUSTOM_GUIDELINES}本)</span>
+              {openSections.custom ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
+            </button>
+            <div className="hidden sm:flex font-bold text-stone-500 dark:text-stone-400 mb-1.5 items-center justify-between">
               <span>ガイド線を数値で追加 ({customGuidelines.length}/{MAX_CUSTOM_GUIDELINES}本)</span>
               <span className="text-[10px] text-stone-400 font-normal">ローカル保存（バックアップ非対象）</span>
             </div>
+            <div className={openSections.custom ? 'block' : 'hidden sm:block'}>
             <div className="flex items-center gap-1.5">
               <div className="grid grid-cols-2 gap-1 shrink-0">
                 <button
@@ -821,6 +980,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
             </div>
             <div className="text-[10px] text-stone-400 mt-1">
               位置は -300〜{upm + 300} unit の範囲に収められます。Enterでも追加できます。
+            </div>
             </div>
           </div>
 

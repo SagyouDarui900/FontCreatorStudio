@@ -461,6 +461,48 @@ describe('normalizeGlyph absolute rotation / slant / percentage scaling (finding
     });
     expect(res.lsb).toBe(0);
   });
+
+  it('preserves punctuation vertical position when alignVertical is baseline and protected', () => {
+    // Centered dot '・' (U+30FB) sitting around y=460..540
+    const dot = [rectContour(460, 460, 540, 540)];
+    const res = normalizeGlyph(dot, {
+      mode: 'fitBox',
+      targetWidth: 820,
+      targetHeight: 820,
+      alignHorizontal: 'center',
+      alignVertical: 'baseline',
+      targetCenterX: 500,
+      targetCenterY: 500,
+      targetBaselineY: 880,
+      protectSmallKanaOrNarrow: true,
+      unicode: 0x30fb,
+      normalizeWinding: false,
+    });
+    const bbox = getContoursBoundingBox(res.contours);
+    expect(bbox.centerY).toBe(500);
+    expect(bbox.height).toBe(80);
+  });
+
+  it('allows tall narrow non-protected glyphs to scale slightly up to 1.05 under proportionalProtect', () => {
+    // Tall narrow glyph: 200x700 (width < 820*0.45 and w/h < 0.62, height >= 820*0.5)
+    const tallNarrow = [rectContour(400, 150, 600, 850)];
+    const res = normalizeGlyph(tallNarrow, {
+      mode: 'fitBox',
+      targetWidth: 820,
+      targetHeight: 820,
+      alignHorizontal: 'center',
+      alignVertical: 'center',
+      targetCenterX: 500,
+      targetCenterY: 500,
+      protectSmallKanaOrNarrow: true,
+      proportionalProtect: true,
+      unicode: 0x5ddd, // 川 (not in explicit Unicode protection set)
+      normalizeWinding: false,
+    });
+    const bbox = getContoursBoundingBox(res.contours);
+    expect(bbox.height).toBeGreaterThan(700);
+    expect(bbox.height).toBeLessThanOrEqual(Math.ceil(700 * 1.05));
+  });
 });
 
 describe('resolveValidUpm & scaleContoursBetweenUpm', () => {

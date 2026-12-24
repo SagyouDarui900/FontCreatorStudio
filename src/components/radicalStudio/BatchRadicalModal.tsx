@@ -63,7 +63,37 @@ export const BatchRadicalModal: React.FC<BatchRadicalModalProps> = ({
 }) => {
   const themeClasses = getThemeClasses(theme);
   const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogFocusTrap(dialogRef, isOpen, onClose);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const handleEscapeOrClose = useCallback(() => {
+    if (isFullscreen) {
+      setIsFullscreen(false);
+    } else {
+      onClose();
+    }
+  }, [isFullscreen, onClose]);
+
+  useDialogFocusTrap(dialogRef, isOpen, handleEscapeOrClose);
+
+  React.useEffect(() => {
+    if (!isOpen) {
+      setIsFullscreen(false);
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
+      const target = document.activeElement as HTMLElement | null;
+      const tag = target?.tagName.toLowerCase();
+      const isInput =
+        tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(target?.isContentEditable);
+      if ((e.key === 'f' || e.key === 'F') && !isInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setIsFullscreen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen]);
 
   const [placement, setPlacement] = useState<RadicalPlacement>(defaultPlacement);
   const [selectedChars, setSelectedChars] = useState<Set<string>>(() => {
@@ -158,6 +188,8 @@ export const BatchRadicalModal: React.FC<BatchRadicalModalProps> = ({
       theme={theme}
       themeClasses={themeClasses}
       maxWidth="3xl"
+      isFullscreen={isFullscreen}
+      onToggleFullscreen={() => setIsFullscreen((v) => !v)}
       onClose={onClose}
       ariaLabel="部首パーツの一括流し込み"
       footer={
@@ -268,13 +300,17 @@ export const BatchRadicalModal: React.FC<BatchRadicalModalProps> = ({
           </p>
 
           {/* Candidates Grid */}
-          <div className="min-h-[240px] max-h-[45vh] overflow-y-auto">
+          <div className={`min-h-[240px] ${isFullscreen ? 'max-h-[60vh]' : 'max-h-[45vh]'} overflow-y-auto`}>
             {candidateKanjiList.length === 0 ? (
               <div className={`h-32 flex items-center justify-center text-xs ${themeClasses.textMuted}`}>
                 候補漢字がありません。上の入力欄に漢字を追加してください。
               </div>
             ) : (
-              <div className="grid grid-cols-6 sm:grid-cols-10 md:grid-cols-12 gap-2">
+              <div
+                className={`grid grid-cols-6 sm:grid-cols-10 ${
+                  isFullscreen ? 'md:grid-cols-12 lg:grid-cols-[repeat(16,minmax(0,1fr))]' : 'md:grid-cols-12'
+                } gap-2`}
+              >
                 {candidateKanjiList.map((ch) => {
                   const isSelected = selectedChars.has(ch);
                   const code = ch.codePointAt(0) || 0;

@@ -262,6 +262,63 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
             className={inputCls}
           />
         </div>
+
+        {/* Width Class */}
+        <div className="flex flex-col space-y-1">
+          <label htmlFor="ot-width-class" className={labelCls}>
+            usWidthClass (字幅クラス)
+          </label>
+          <select
+            id="ot-width-class"
+            value={formData.usWidthClass ?? 5}
+            onChange={(e) => setFormData((prev) => ({ ...prev, usWidthClass: Number(e.target.value) }))}
+            className={`w-full border rounded-lg px-3 py-2 text-sm sm:text-xs transition-colors focus:outline-none focus:ring-1 ${
+              themeClasses
+                ? `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} focus:ring-current/30`
+                : isLight
+                ? 'bg-white border-stone-300 text-stone-800 focus:border-emerald-700 focus:ring-emerald-700/30'
+                : 'bg-[#101813] border-[#2d4034] text-emerald-100 focus:border-emerald-500 focus:ring-emerald-500/30'
+            }`}
+          >
+            <option value={1}>1 - Ultra-condensed (極細幅)</option>
+            <option value={2}>2 - Extra-condensed (特細幅)</option>
+            <option value={3}>3 - Condensed (長体・狭幅)</option>
+            <option value={4}>4 - Semi-condensed (やや狭幅)</option>
+            <option value={5}>5 - Medium (標準幅)</option>
+            <option value={6}>6 - Semi-expanded (やや広幅)</option>
+            <option value={7}>7 - Expanded (平体・広幅)</option>
+            <option value={8}>8 - Extra-expanded (特広幅)</option>
+            <option value={9}>9 - Ultra-expanded (極広幅)</option>
+          </select>
+        </div>
+
+        {/* Fixed Pitch */}
+        <div className="flex flex-col justify-end sm:col-span-2 lg:col-span-3">
+          <label
+            className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-colors ${
+              themeClasses
+                ? `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
+                : isLight
+                ? 'bg-white border-stone-300 hover:bg-stone-50'
+                : 'bg-[#101813] border-[#2d4034] hover:bg-[#17241c]'
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={Boolean(formData.isFixedPitch)}
+              onChange={(e) => setFormData((prev) => ({ ...prev, isFixedPitch: e.target.checked }))}
+              className="mt-0.5 w-4 h-4 accent-emerald-600 rounded shrink-0 cursor-pointer"
+            />
+            <div className="min-w-0">
+              <span className={`font-bold text-xs block ${themeClasses ? themeClasses.textPrimary : ''}`}>
+                post.isFixedPitch (等幅フォントフラグを付与)
+              </span>
+              <span className={`text-[10.5px] leading-snug block mt-0.5 ${themeClasses ? themeClasses.textMuted : 'opacity-80'}`}>
+                ターミナル・コードエディタ・等幅指定アプリに等幅書体として認識させます
+              </span>
+            </div>
+          </label>
+        </div>
       </div>
     </div>
   );

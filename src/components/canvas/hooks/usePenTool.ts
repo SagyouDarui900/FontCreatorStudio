@@ -171,15 +171,30 @@ export function usePenTool({
     };
   }, []);
 
-  const [activePenContour, setActivePenContour] = useState<PathContour | null>(null);
+  const [activePenContour, setActivePenContourState] = useState<PathContour | null>(null);
+  const activePenContourRef = useRef<PathContour | null>(null);
+  const setActivePenContour = useCallback(
+    (action: React.SetStateAction<PathContour | null>) => {
+      const next =
+        typeof action === 'function'
+          ? (action as (prev: PathContour | null) => PathContour | null)(
+              activePenContourRef.current
+            )
+          : action;
+      activePenContourRef.current = next;
+      setActivePenContourState(next);
+    },
+    []
+  );
   const [penHudPos, setPenHudPos] = useState<{ x: number; y: number } | null>(null);
   const isDraggingPenHudRef = useRef(false);
   const penHudDragOffsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
   // Undo the last placed node in the active pen path
   const handleUndoPenNode = useCallback(() => {
-    if (!activePenContour) return;
-    if (activePenContour.nodes.length <= 1) {
+    const currentContour = activePenContourRef.current;
+    if (!currentContour) return;
+    if (currentContour.nodes.length <= 1) {
       setActivePenContour(null);
       setPenMousePos(null);
       resetPenInteractionMeta();
@@ -187,13 +202,13 @@ export function usePenTool({
       setSelectedHandleType(null);
       showCanvasToast('パスを消去しました');
     } else {
-      const remainingPoints = activePenContour.spiroMeta?.enabled
-        ? activePenContour.spiroMeta.points.slice(0, -1)
+      const remainingPoints = currentContour.spiroMeta?.enabled
+        ? currentContour.spiroMeta.points.slice(0, -1)
         : null;
       const remainingNodes =
-        remainingPoints && activePenContour.spiroMeta?.enabled
+        remainingPoints && currentContour.spiroMeta?.enabled
           ? solveSpiroToBezierNodes(remainingPoints, false)
-          : activePenContour.nodes.slice(0, -1);
+          : currentContour.nodes.slice(0, -1);
       if (remainingNodes.length === 0) {
         setActivePenContour(null);
         setSelectedNodeId(null);
@@ -202,7 +217,7 @@ export function usePenTool({
         return;
       }
       setActivePenContour({
-        ...activePenContour,
+        ...currentContour,
         nodes: remainingNodes,
         ...(remainingPoints
           ? {
@@ -216,12 +231,13 @@ export function usePenTool({
       setSelectedNodeId(remainingNodes[remainingNodes.length - 1].id);
       showCanvasToast('直前の頂点を取り消しました', `残り ${remainingNodes.length} 点`);
     }
-  }, [activePenContour, setSelectedHandleType, setSelectedNodeId, showCanvasToast]);
+  }, [setActivePenContour, setSelectedHandleType, setSelectedNodeId, showCanvasToast]);
 
   // Reset/Discard the entire in-progress pen path
   const handleResetPenContour = useCallback(() => {
-    if (activePenContour) {
-      const count = activePenContour.nodes.length;
+    const currentContour = activePenContourRef.current;
+    if (currentContour) {
+      const count = currentContour.nodes.length;
       setActivePenContour(null);
       setPenMousePos(null);
       resetPenInteractionMeta();
@@ -229,12 +245,13 @@ export function usePenTool({
       setSelectedHandleType(null);
       showCanvasToast('作図中のパスをリセット・破棄しました', `${count} 点を消去`);
     }
-  }, [activePenContour, setSelectedHandleType, setSelectedNodeId, showCanvasToast]);
+  }, [setActivePenContour, setSelectedHandleType, setSelectedNodeId, showCanvasToast]);
 
   // Finish and commit the in-progress pen path
   const handleFinishPenContour = useCallback(
     (closed: boolean = false, customStrokeWidth?: number) => {
-      if (!activePenContour || activePenContour.nodes.length === 0) return;
+      const currentContour = activePenContourRef.current;
+      if (!currentContour || currentContour.nodes.length === 0) return;
       if (isGlyphLocked) {
         setActivePenContour(null);
         setPenMousePos(null);
@@ -244,10 +261,13 @@ export function usePenTool({
         showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
         return;
       }
-      if (activePenContour.nodes.length === 1) {
+      if (currentContour.nodes.length === 1) {
         showCanvasToast('パスには2点以上の頂点が必要です', '作図を継続またはEscでキャンセル');
         return;
       }
+      // Clear ref synchronously before committing so StrictMode double-invocation
+      // or rapid tool switching cannot commit the same contour twice.
+      activePenContourRef.current = null;
       setShowPenStrokeMenu(false);
 
       const targetWidth = customStrokeWidth ?? penStrokeWidth;
@@ -256,7 +276,7 @@ export function usePenTool({
       if (!closed) {
         try {
           const rawContour: PathContour = {
-            ...activePenContour,
+            ...currentContour,
             closed: false,
           };
           const expanded = expandStrokeContours([rawContour], targetWidth, penCapStyle);
@@ -300,14 +320,14 @@ export function usePenTool({
       }
 
       const finalizedNodes =
-        activePenContour.spiroMeta?.enabled
-          ? solveSpiroToBezierNodes(activePenContour.spiroMeta.points, closed)
-          : closed && activePenContour.nodes.length >= 3
-          ? applyClosingHandleSymmetry(activePenContour.nodes, false)
-          : activePenContour.nodes;
+        currentContour.spiroMeta?.enabled
+          ? solveSpiroToBezierNodes(currentContour.spiroMeta.points, closed)
+          : closed && currentContour.nodes.length >= 3
+          ? applyClosingHandleSymmetry(currentContour.nodes, false)
+          : currentContour.nodes;
 
       const finalized: PathContour = {
-        ...activePenContour,
+        ...currentContour,
         closed,
         nodes: finalizedNodes,
       };
@@ -362,7 +382,6 @@ export function usePenTool({
     },
     [
       isGlyphLocked,
-      activePenContour,
       autoResolveBrushOverlap,
       contours,
       contoursRef,
@@ -370,6 +389,7 @@ export function usePenTool({
       onCommitHistory,
       penCapStyle,
       penStrokeWidth,
+      setActivePenContour,
       setSelectedContourId,
       setSelectedContourIds,
       setSelectedNodeId,

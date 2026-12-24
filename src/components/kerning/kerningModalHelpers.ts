@@ -8,6 +8,7 @@ export interface RegisteredPairEntry {
   effectiveVal: number;
   isCustomOnly: boolean;
   isOverriddenByCustom: boolean;
+  classVal?: number;
 }
 
 export interface PairGlyphsInfo {

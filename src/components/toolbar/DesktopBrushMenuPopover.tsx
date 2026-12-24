@@ -42,6 +42,7 @@ export interface DesktopBrushMenuPopoverProps {
   onOpenPenPresetsModal?: () => void;
   onOpenPixelStudio?: () => void;
   projectGlyphs?: Record<number, GlyphData>;
+  onGetProjectGlyphs?: () => Record<number, GlyphData>;
   unitsPerEm?: number;
   onApplyExtractedStyle?: (profile: ExtractedFontStyleProfile) => void;
   themeClasses: ThemeClasses;
@@ -69,6 +70,7 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
   onOpenPenPresetsModal,
   onOpenPixelStudio,
   projectGlyphs,
+  onGetProjectGlyphs,
   unitsPerEm = 1000,
   onApplyExtractedStyle,
   themeClasses,
@@ -271,12 +273,14 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
       )}
 
       {/* Project Style Profiler Trigger */}
-      {projectGlyphs && (
+      {(projectGlyphs || onGetProjectGlyphs) && (
         <div className="mt-2 pt-2 border-t border-stone-200 dark:border-[#223025] px-1 space-y-1.5">
           <button
             type="button"
             onClick={() => {
-              const profile = analyzeProjectWritingStyle(projectGlyphs, unitsPerEm);
+              const glyphs = onGetProjectGlyphs ? onGetProjectGlyphs() : projectGlyphs;
+              if (!glyphs) return;
+              const profile = analyzeProjectWritingStyle(glyphs, unitsPerEm);
               setExtractedProfile(profile);
             }}
             className={`w-full py-1.5 px-2 rounded-lg text-[11px] font-bold border flex items-center justify-center gap-1.5 cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}

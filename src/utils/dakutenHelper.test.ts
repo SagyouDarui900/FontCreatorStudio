@@ -525,3 +525,22 @@ describe('M16 pixel parents use the project pixel-font settings', () => {
     expect(res.updatedGlyphs[gaCode].contours).toHaveLength(4);
   });
 });
+
+describe('baseOffsetX parent shift option', () => {
+  it('shifts base contours horizontally before placing the dakuten accent', () => {
+    const base = [makeRectContour('ka-base', 200, 150, 860, 800)];
+    const normal = synthesizeDakutenContours(base, false, { unitsPerEm: 1000 });
+    const shifted = synthesizeDakutenContours(base, false, {
+      unitsPerEm: 1000,
+      baseOffsetX: -60,
+    });
+
+    const normalBaseBox = getContoursBoundingBox([normal[0]]);
+    const shiftedBaseBox = getContoursBoundingBox([shifted[0]]);
+    expect(shiftedBaseBox.minX - normalBaseBox.minX).toBe(-60);
+
+    const normalAccentBox = getContoursBoundingBox(normal.slice(1));
+    const shiftedAccentBox = getContoursBoundingBox(shifted.slice(1));
+    expect(shiftedAccentBox.maxX - normalAccentBox.maxX).toBeCloseTo(-60, 1);
+  });
+});

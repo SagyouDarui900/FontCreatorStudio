@@ -344,19 +344,43 @@ export function useMojikumiStudioState({
 
   const isTopModal = useIsTopModal();
 
-  // Escape key closes modal
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Reset fullscreen when modal closes
+  useEffect(() => {
+    if (!isOpen) setIsFullscreen(false);
+  }, [isOpen]);
+
+  // Escape key exits fullscreen first, otherwise closes modal; F toggles fullscreen
   useEffect(() => {
     if (!isOpen || !isTopModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
+      const target = document.activeElement as HTMLElement | null;
+      const tag = target?.tagName.toLowerCase();
+      const isInput =
+        tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(target?.isContentEditable);
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        if (isFullscreen) {
+          setIsFullscreen(false);
+        } else {
+          onClose();
+        }
+      } else if (
+        (e.key === 'f' || e.key === 'F') &&
+        !isInput &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
+        e.preventDefault();
+        setIsFullscreen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isTopModal, onClose]);
+  }, [isOpen, isTopModal, isFullscreen, onClose]);
 
   const releaseCompiledFont = useCallback(() => {
     previewFontHandleRef.current.release();
@@ -905,5 +929,7 @@ export function useMojikumiStudioState({
     handleSaveToProject,
     handleExportJson,
     handleImportJson,
+    isFullscreen,
+    setIsFullscreen,
   };
 }

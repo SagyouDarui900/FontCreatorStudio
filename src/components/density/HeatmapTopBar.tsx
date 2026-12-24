@@ -1,5 +1,5 @@
-import React from 'react';
-import { RotateCcw, Zap, Sparkles } from 'lucide-react';
+import React, { useState } from 'react';
+import { RotateCcw, Zap, Sparkles, ChevronDown, ChevronUp, SlidersHorizontal } from 'lucide-react';
 
 export interface HeatmapTopBarProps {
   isLight: boolean;
@@ -20,14 +20,34 @@ export const HeatmapTopBar: React.FC<HeatmapTopBarProps> = React.memo(({
   handleSimplifyAllDense,
   handleSafeOptimizeAll,
 }) => {
+  const [isMobileToleranceOpen, setIsMobileToleranceOpen] = useState(false);
+
   return (
     <div
       className={`px-3.5 sm:px-5 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 sm:gap-3 text-xs shrink-0 ${
         isLight ? 'bg-amber-50/50 border-stone-200' : 'bg-[#121c15] border-[#223528]'
       }`}
     >
+      {/* Mobile tolerance toggle */}
+      <button
+        type="button"
+        onClick={() => setIsMobileToleranceOpen((v) => !v)}
+        aria-expanded={isMobileToleranceOpen}
+        className={`sm:hidden w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${
+          isLight
+            ? 'bg-white border-amber-200 text-amber-800'
+            : 'bg-[#18261c] border-[#2a3f30] text-amber-300'
+        }`}
+      >
+        <span className="flex items-center gap-1.5">
+          <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+          <span className="tabular-nums">単純化強度: {tolerance.toFixed(1)}px</span>
+        </span>
+        {isMobileToleranceOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+      </button>
+
       {/* Tolerance controls */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className={`${isMobileToleranceOpen ? 'flex' : 'hidden sm:flex'} flex-wrap items-center gap-3`}>
         <span className="font-bold flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
           <span>単純化強度 (Tolerance):</span>
         </span>

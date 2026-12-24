@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { PathContour, Point } from '../../../types';
 import { ThemeMode, isLightTheme } from '../../../utils/theme';
 import { MainGlyphContoursLayer } from '../MainGlyphContoursLayer';
@@ -31,32 +31,47 @@ export interface CanvasTouchLoupeProps {
 }
 
 export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
-  ({
-    enabled = true,
-    touchLoupeState,
-    contours,
-    theme,
-    isOutlineMode,
-    selectedContourIds = [],
-    selectedNodeId = null,
-    selectedNodeIds = [],
-    nodeStyle = 'clean',
-    activePenContour = null,
-    penSvgPath = '',
-    upm = 1000,
-    gridSize = 10,
-  }) => {
+  ({ enabled = true, touchLoupeState, ...rest }) => {
+    // Bail out before subscribing to live viewport zoom or user preferences so
+    // zooming/panning never triggers idle re-renders while the loupe is hidden.
+    if (!enabled || !touchLoupeState.visible || !touchLoupeState.canvasPos) {
+      return null;
+    }
+    return <CanvasTouchLoupeContent touchLoupeState={touchLoupeState} {...rest} />;
+  }
+);
+
+const CanvasTouchLoupeContent: React.FC<Omit<CanvasTouchLoupeProps, 'enabled'>> = ({
+  touchLoupeState,
+  contours,
+  theme,
+  isOutlineMode,
+  selectedContourIds = [],
+  selectedNodeId = null,
+  selectedNodeIds = [],
+  nodeStyle = 'clean',
+  activePenContour = null,
+  penSvgPath = '',
+  upm = 1000,
+  gridSize = 10,
+}) => {
     const { preferences } = useUserPreferences();
     const liveZoom = useLiveViewportZoom();
-    if (!enabled || !touchLoupeState.visible || !touchLoupeState.canvasPos) return null;
+    const canvasPos = touchLoupeState.canvasPos!;
 
     const loupeSize = Math.max(80, Math.min(200, Math.round(preferences.touchLoupeSize ?? 120)));
     const halfLoupe = loupeSize / 2;
 
     const isLight = isLightTheme(theme);
     const isClean = nodeStyle === 'clean';
-    const anchorPalette = getAnchorColorPalette(preferences.anchorColorTheme, isClean, isLight);
-    const selectedNodeIdSet = selectedNodeIds.length > 0 ? new Set(selectedNodeIds) : null;
+    const anchorPalette = useMemo(
+      () => getAnchorColorPalette(preferences.anchorColorTheme, isClean, isLight),
+      [preferences.anchorColorTheme, isClean, isLight]
+    );
+    const selectedNodeIdSet = useMemo(
+      () => (selectedNodeIds.length > 0 ? new Set(selectedNodeIds) : null),
+      [selectedNodeIds]
+    );
     const vvWidth = typeof window !== 'undefined' ? (window.visualViewport?.width ?? window.innerWidth) : 375;
     const vvHeight = typeof window !== 'undefined' ? (window.visualViewport?.height ?? window.innerHeight) : 667;
     const vvOffsetLeft = typeof window !== 'undefined' ? (window.visualViewport?.offsetLeft ?? 0) : 0;
@@ -71,8 +86,8 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
       Math.min(vvOffsetTop + vvHeight - (loupeSize + 12), touchLoupeState.screenY - (loupeSize + 25))
     );
 
-    const cx = touchLoupeState.canvasPos.x;
-    const cy = touchLoupeState.canvasPos.y;
+    const cx = canvasPos.x;
+    const cy = canvasPos.y;
     const safeUpm = upm && upm > 0 ? upm : 1000;
     const halfView = Math.max(15, Math.round(30 * (safeUpm / 1000)));
     const viewSpan = halfView * 2;
@@ -90,10 +105,13 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
     for (let x = gridStartX; x <= maxX; x += loupeGridStep) gridLinesX.push(x);
     for (let y = gridStartY; y <= maxY; y += loupeGridStep) gridLinesY.push(y);
 
-    const visibleNodeContours =
-      selectedContourIds.length > 0
-        ? contours.filter((c) => selectedContourIds.includes(c.id))
-        : contours;
+    const visibleNodeContours = useMemo(
+      () =>
+        selectedContourIds.length > 0
+          ? contours.filter((c) => selectedContourIds.includes(c.id))
+          : contours,
+      [contours, selectedContourIds]
+    );
 
     const penLastNode =
       activePenContour && activePenContour.nodes.length > 0
@@ -429,5 +447,4 @@ export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
         </div>
       </div>
     );
-  }
-);
+  };

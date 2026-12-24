@@ -3,10 +3,13 @@ import {
   AlignHorizontalSpaceAround,
   AlignVerticalSpaceAround,
   ArrowLeftRight,
+  ChevronDown,
+  ChevronUp,
   Eye,
   EyeOff,
   Keyboard,
   MoveHorizontal,
+  SlidersHorizontal,
   ZoomIn,
 } from 'lucide-react';
 import { FontProject, GlyphData, PathContour } from '../types';
@@ -17,7 +20,11 @@ import { useIsTopModal } from './modals/ModalStackFrame';
 import { resolveCanvasMetrics } from '../utils/font/constants';
 import { parseKerningPairKey } from '../utils/font/validation';
 import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
-import { buildEffectiveKerningByCodePair, codePairKey } from '../utils/kerningPairs';
+import {
+  buildEffectiveKerningByCodePair,
+  codePairKey,
+  expandClassKerningToCodePairMap,
+} from '../utils/kerningPairs';
 import { contoursToSvgPath, getContoursBoundingBox, transformContours } from '../utils/path';
 import { createActiveInteractionToken } from '../utils/activeInteractionStore';
 import { formatKerningPairKey } from './kerning/kerningModalHelpers';
@@ -121,6 +128,38 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
   const [displayPx, setDisplayPx] = useState<number>(96);
   const [showGuides, setShowGuides] = useState<boolean>(true);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [isMobileControlsOpen, setIsMobileControlsOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isOpen) setIsFullscreen(false);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !isTopModal) return;
+    const handleFsKey = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.repeat) return;
+      const target = document.activeElement as HTMLElement | null;
+      const tag = target?.tagName.toLowerCase();
+      const isInput =
+        tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(target?.isContentEditable);
+      if (e.key === 'Escape' && isFullscreen) {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsFullscreen(false);
+      } else if (
+        (e.key === 'f' || e.key === 'F') &&
+        !isInput &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
+        e.preventDefault();
+        setIsFullscreen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', handleFsKey, { capture: true });
+    return () => window.removeEventListener('keydown', handleFsKey, { capture: true });
+  }, [isOpen, isTopModal, isFullscreen]);
 
   const [dragPreview, setDragPreview] = useState<MetricsDragPreview | null>(null);
 
@@ -131,6 +170,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
   const dragRafIdRef = useRef<number | null>(null);
   const pendingDragPreviewRef = useRef<MetricsDragPreview | null>(null);
   const interactionTokenRef = useRef(createActiveInteractionToken());
+  const tableEditCommitKeyRef = useRef<string | null>(null);
   const dragSessionRef = useRef<{
     kind: 'lsb' | 'advance' | 'kern' | 'vertAdvance';
     unicode: number;
@@ -297,7 +337,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
       const kernWithPrev =
         i > 0 &&
         dragPreview?.kind === 'kern' &&
-        dragPreview.pairKey === `${base.prevChar}${base.char}`
+        dragPreview.pairKey === formatKerningPairKey(base.prevChar, base.char)
           ? dragPreview.value
           : base.baseKernWithPrev;
 
@@ -497,7 +537,13 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
         } else {
           delete nextKerning[defaultPairKey];
         }
-        if (rounded !== 0) {
+        const hasClassOverride =
+          leftU !== undefined &&
+          rightU !== undefined &&
+          expandClassKerningToCodePairMap(prev.kerningGroups, prev.kerningClassPairs).has(
+            codePairKey(leftU, rightU)
+          );
+        if (rounded !== 0 || hasClassOverride) {
           nextKerning[canonicalKey] = rounded;
         }
         let nextOtf = prev.openTypeFeatures;
@@ -568,7 +614,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
         sess.hasChanged = sess.hasChanged || value !== sess.startValue;
         nextPreview = {
           kind: 'kern',
-          pairKey: `${sess.prevChar}${sess.currChar}`,
+          pairKey: formatKerningPairKey(sess.prevChar, sess.currChar),
           prevChar: sess.prevChar,
           currChar: sess.currChar,
           value,
@@ -648,7 +694,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
           if (selectedIndex > 0) {
             e.preventDefault();
             const prevChar = layouts[selectedIndex - 1].char;
-            const step = e.shiftKey ? 5 : 10;
+            const step = e.shiftKey ? 10 : 1;
             applyPairKerning(prevChar, activeLayout.char, activeLayout.kernWithPrev + dir * step, true);
           }
           return;
@@ -749,7 +795,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
             <div className={`hidden md:flex items-center gap-2 text-[11px] font-mono ${themeClasses.textMuted}`}>
               <Keyboard className="w-3.5 h-3.5 shrink-0" />
               <span>
-                ←/→ 文字選択 · Alt+←/→ 送り幅(±1) · Alt+↑/↓ LSB(±1) · Shift+Alt(±10) · Ctrl+←/→ ペアカーニング
+                ←/→ 文字選択 · Alt+←/→ 送り幅(±1) · Alt+↑/↓ LSB(±1) · Ctrl+←/→ カーニング(±1) · Shift併用(±10)
               </span>
             </div>
           }
@@ -759,17 +805,33 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
       <div className="space-y-4">
         {/* Top Controls Bar */}
         <div
-          className={`p-3 rounded-xl border ${themeClasses.cardBg} ${themeClasses.border} flex flex-wrap items-center justify-between gap-3`}
+          className={`p-3 rounded-xl border ${themeClasses.cardBg} ${themeClasses.border} flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-2.5 md:gap-3`}
         >
-          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
-            <input
-              type="text"
-              value={sampleText}
-              onChange={(e) => setSampleText(e.target.value)}
-              className={`px-3 py-1.5 rounded-lg border text-sm font-sans min-w-[220px] flex-1 max-w-md ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
-              placeholder="組版テスト文字列を入力..."
-            />
-            <div className="flex flex-wrap items-center gap-1">
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0 md:min-w-[260px]">
+            <div className="flex items-center gap-2 w-full md:w-auto md:flex-1">
+              <input
+                type="text"
+                value={sampleText}
+                onChange={(e) => setSampleText(e.target.value)}
+                className={`px-3 py-1.5 rounded-lg border text-sm font-sans min-w-0 flex-1 md:min-w-[220px] md:max-w-md ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                placeholder="組版テスト文字列を入力..."
+              />
+              <button
+                type="button"
+                onClick={() => setIsMobileControlsOpen((v) => !v)}
+                aria-expanded={isMobileControlsOpen}
+                className={`md:hidden shrink-0 px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border}`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>詳細</span>
+                {isMobileControlsOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+            <div className={`${isMobileControlsOpen ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-1`}>
               {SAMPLE_PRESETS.map((preset) => (
                 <button
                   key={preset.label}
@@ -794,7 +856,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={`${isMobileControlsOpen ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-2`}>
             {/* Writing Mode Toggle */}
             <div className={`inline-flex rounded-lg border overflow-hidden ${themeClasses.border}`}>
               <button
@@ -1277,9 +1339,19 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                           type="number"
                           disabled={glyphInputDisabled}
                           value={item.effectiveLsb}
+                          onFocus={() => {
+                            tableEditCommitKeyRef.current = null;
+                          }}
+                          onBlur={() => {
+                            tableEditCommitKeyRef.current = null;
+                          }}
                           onChange={(e) => {
                             const val = Number(e.target.value);
-                            if (Number.isFinite(val)) applyGlyphLsb(item.unicode, val, true);
+                            if (!Number.isFinite(val)) return;
+                            const editKey = `lsb:${item.unicode}`;
+                            const shouldRecord = tableEditCommitKeyRef.current !== editKey;
+                            tableEditCommitKeyRef.current = editKey;
+                            applyGlyphLsb(item.unicode, val, shouldRecord);
                           }}
                           className={`w-20 px-2 py-1 rounded border text-xs ${themeClasses.cardBg} ${themeClasses.border} disabled:opacity-40`}
                         />
@@ -1290,9 +1362,19 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                             type="number"
                             disabled={glyphInputDisabled}
                             value={item.vertAdvance}
+                            onFocus={() => {
+                              tableEditCommitKeyRef.current = null;
+                            }}
+                            onBlur={() => {
+                              tableEditCommitKeyRef.current = null;
+                            }}
                             onChange={(e) => {
                               const val = Number(e.target.value);
-                              if (Number.isFinite(val)) applyGlyphVertAdvance(item.unicode, val, true);
+                              if (!Number.isFinite(val)) return;
+                              const editKey = `vadv:${item.unicode}`;
+                              const shouldRecord = tableEditCommitKeyRef.current !== editKey;
+                              tableEditCommitKeyRef.current = editKey;
+                              applyGlyphVertAdvance(item.unicode, val, shouldRecord);
                             }}
                             className={`w-20 px-2 py-1 rounded border text-xs ${themeClasses.cardBg} ${themeClasses.border} disabled:opacity-40`}
                           />
@@ -1301,9 +1383,19 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                             type="number"
                             disabled={glyphInputDisabled}
                             value={item.advanceWidth}
+                            onFocus={() => {
+                              tableEditCommitKeyRef.current = null;
+                            }}
+                            onBlur={() => {
+                              tableEditCommitKeyRef.current = null;
+                            }}
                             onChange={(e) => {
                               const val = Number(e.target.value);
-                              if (Number.isFinite(val)) applyGlyphAdvance(item.unicode, val, true);
+                              if (!Number.isFinite(val)) return;
+                              const editKey = `adv:${item.unicode}`;
+                              const shouldRecord = tableEditCommitKeyRef.current !== editKey;
+                              tableEditCommitKeyRef.current = editKey;
+                              applyGlyphAdvance(item.unicode, val, shouldRecord);
                             }}
                             className={`w-20 px-2 py-1 rounded border text-xs ${themeClasses.cardBg} ${themeClasses.border} disabled:opacity-40`}
                           />
@@ -1314,11 +1406,20 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                           type="number"
                           disabled={glyphInputDisabled}
                           value={item.rsb}
+                          onFocus={() => {
+                            tableEditCommitKeyRef.current = null;
+                          }}
+                          onBlur={() => {
+                            tableEditCommitKeyRef.current = null;
+                          }}
                           onChange={(e) => {
                             const val = Number(e.target.value);
                             if (!Number.isFinite(val)) return;
                             const nextAdv = item.effectiveLsb + item.bbox.width + val;
-                            applyGlyphAdvance(item.unicode, nextAdv, true);
+                            const editKey = `rsb:${item.unicode}`;
+                            const shouldRecord = tableEditCommitKeyRef.current !== editKey;
+                            tableEditCommitKeyRef.current = editKey;
+                            applyGlyphAdvance(item.unicode, nextAdv, shouldRecord);
                           }}
                           className={`w-20 px-2 py-1 rounded border text-xs ${themeClasses.cardBg} ${themeClasses.border} disabled:opacity-40`}
                         />
@@ -1334,16 +1435,24 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                             <input
                               type="number"
                               value={item.kernWithPrev}
+                              onFocus={() => {
+                                tableEditCommitKeyRef.current = null;
+                              }}
+                              onBlur={() => {
+                                tableEditCommitKeyRef.current = null;
+                              }}
                               onChange={(e) => {
                                 const val = Number(e.target.value);
-                                if (Number.isFinite(val)) {
-                                  applyPairKerning(
-                                    layouts[item.index - 1].char,
-                                    item.char,
-                                    val,
-                                    true
-                                  );
-                                }
+                                if (!Number.isFinite(val)) return;
+                                const editKey = `kern:${layouts[item.index - 1].unicode}:${item.unicode}`;
+                                const shouldRecord = tableEditCommitKeyRef.current !== editKey;
+                                tableEditCommitKeyRef.current = editKey;
+                                applyPairKerning(
+                                  layouts[item.index - 1].char,
+                                  item.char,
+                                  val,
+                                  shouldRecord
+                                );
                               }}
                               className={`w-20 px-2 py-1 rounded border text-xs ${themeClasses.cardBg} ${themeClasses.border}`}
                             />

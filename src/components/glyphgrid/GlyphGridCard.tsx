@@ -174,7 +174,7 @@ export const GlyphGridCard = memo(
         }${statusMeta ? ` · ${statusMeta.label}` : ''}${colorLabelMeta ? ` · ラベル:${colorLabelMeta.label}` : ''}${
           hasNotes ? ` · メモ: ${glyphData?.notes?.trim()}` : ''
         } - 右クリック・長押しでメニュー`}
-        className={`group relative flex flex-col items-center justify-between p-1 rounded-lg border w-full ${cardDimensionClass} cursor-pointer transition-colors duration-150 select-none overflow-hidden focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+        className={`group relative flex flex-col items-center justify-between p-1 rounded-lg border w-full ${cardDimensionClass} cursor-pointer [contain:layout_style] transition-colors duration-150 select-none overflow-hidden focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 ${
           isSelected
             ? isLight
               ? `${themeClasses?.cardBg || 'bg-white'} ${themeClasses?.accentBorder || 'border-emerald-600'} ring-2 ring-offset-1 ring-emerald-600/40 z-10 shadow-sm`
@@ -233,12 +233,12 @@ export const GlyphGridCard = memo(
           <div className="flex items-center space-x-0.5 shrink-0">
             {hasNotes && (
               <span title={`メモ: ${glyphData?.notes?.trim()}`}>
-                <StickyNote className="w-2.5 h-2.5 text-sky-500 shrink-0" />
+                <StickyNote className="w-2.5 h-2.5 text-sky-700 dark:text-sky-400 shrink-0" />
               </span>
             )}
             {glyphData?.locked && (
               <span title="編集ロック中">
-                <Lock className="w-2.5 h-2.5 text-amber-500 shrink-0" />
+                <Lock className="w-2.5 h-2.5 text-amber-700 dark:text-amber-400 shrink-0" />
               </span>
             )}
             {statusMeta && statusMeta.id !== 'todo' && (

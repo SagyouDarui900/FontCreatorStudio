@@ -55,6 +55,7 @@ interface DraftLayersDrawerProps {
   onChangeDraftLayers: (layers: DraftLayer[]) => void;
   onChangeMainContours: (contours: PathContour[]) => void;
   showCanvasToast: (msg: string, sub?: string) => void;
+  side?: 'left' | 'right';
 }
 
 export const DraftLayersDrawer: React.FC<DraftLayersDrawerProps> = ({
@@ -67,6 +68,7 @@ export const DraftLayersDrawer: React.FC<DraftLayersDrawerProps> = ({
   onChangeDraftLayers,
   onChangeMainContours,
   showCanvasToast,
+  side = 'right',
 }) => {
   const themeClasses = getThemeClasses(theme);
   const [editingNameId, setEditingNameId] = useState<string | null>(null);
@@ -157,7 +159,9 @@ export const DraftLayersDrawer: React.FC<DraftLayersDrawerProps> = ({
 
   return (
     <div
-      className={`absolute top-2 right-2 z-30 w-72 max-w-[calc(100vw-1rem)] max-h-[min(65vh,420px)] flex flex-col rounded-xl border ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary} shadow-lg select-none`}
+      className={`absolute top-2 ${
+        side === 'left' ? 'left-2' : 'right-2'
+      } z-30 w-72 max-w-[calc(100vw-1rem)] max-h-[min(65vh,420px)] flex flex-col rounded-xl border ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary} shadow-lg select-none`}
     >
       <div className={`px-3 py-2 border-b flex items-center justify-between gap-2 shrink-0 ${themeClasses.headerBg} ${themeClasses.border}`}>
         <div className="flex items-center gap-1.5 min-w-0">

@@ -1,8 +1,16 @@
 import React from 'react';
 import { CheckCircle2, Info } from 'lucide-react';
 import { GlyphData, PathContour } from '../../types';
-import { SidebearingBatchOptions, SidebearingChangeDetail } from '../../utils/metricsHelper';
-import { contoursToSvgPath, normalizeGlyphContoursWinding } from '../../utils/path';
+import {
+  SidebearingBatchOptions,
+  SidebearingChangeDetail,
+  batchAdjustSidebearings,
+} from '../../utils/metricsHelper';
+import {
+  contoursToSvgPath,
+  getContoursBoundingBox,
+  normalizeGlyphContoursWinding,
+} from '../../utils/path';
 import { ThemeClasses, ThemeMode } from '../../utils/theme';
 import { ModalSection } from '../modals/ModalSection';
 import { SliderRow } from '../modals/SliderRow';
@@ -33,6 +41,8 @@ export interface KerningSidebearingTabProps {
   setSbPreviewChar: React.Dispatch<React.SetStateAction<string>>;
   sbPreviewGlyph: GlyphData | null;
   sbPreviewContours: PathContour[];
+  sbPreviewOptions?: SidebearingBatchOptions;
+  availablePreviewChars?: string[];
   sbLastSummary: SidebearingChangeDetail[];
   handleExecuteSidebearingBatch: () => void;
 }
@@ -63,9 +73,55 @@ export const KerningSidebearingTab: React.FC<KerningSidebearingTabProps> = ({
   setSbPreviewChar,
   sbPreviewGlyph,
   sbPreviewContours,
+  sbPreviewOptions,
+  availablePreviewChars,
   sbLastSummary,
   handleExecuteSidebearingBatch,
 }) => {
+  const previewChars =
+    availablePreviewChars && availablePreviewChars.length > 0
+      ? availablePreviewChars
+      : ['あ', 'い', 'か', '漢', '字', 'A', '1'];
+
+  const isPixelOnlyPreview = Boolean(
+    sbPreviewGlyph &&
+      !(sbPreviewGlyph.contours || []).some((c) => c.nodes && c.nodes.length > 0) &&
+      sbPreviewContours.length > 0
+  );
+
+  const currentBbox =
+    sbPreviewContours.length > 0 ? getContoursBoundingBox(sbPreviewContours) : null;
+  const currentLsb =
+    currentBbox && currentBbox.width > 0
+      ? Math.round(currentBbox.minX)
+      : (sbPreviewGlyph?.lsb ?? Math.round(upm * 0.05));
+  const currentAdvance = sbPreviewGlyph?.advanceWidth || upm;
+
+  const pendingPreview = (() => {
+    if (!sbPreviewGlyph || !sbPreviewOptions || sbPreviewContours.length === 0) return null;
+    const code = sbPreviewChar.codePointAt(0);
+    if (!code) return null;
+    const previewRes = batchAdjustSidebearings(
+      { [code]: sbPreviewGlyph },
+      { ...sbPreviewOptions, scope: 'all' }
+    );
+    const nextGlyph = previewRes.updatedGlyphs[code];
+    if (!nextGlyph || nextGlyph === sbPreviewGlyph) return null;
+    const hasVector = (nextGlyph.contours || []).some((c) => c.nodes && c.nodes.length > 0);
+    const nextContours = hasVector ? nextGlyph.contours : sbPreviewContours;
+    const nextBbox = nextContours.length > 0 ? getContoursBoundingBox(nextContours) : null;
+    const nextLsb =
+      hasVector && nextBbox && nextBbox.width > 0
+        ? Math.round(nextBbox.minX)
+        : (nextGlyph.lsb ?? currentLsb);
+    return {
+      contours: nextContours,
+      lsb: nextLsb,
+      advanceWidth: nextGlyph.advanceWidth || currentAdvance,
+      hasVector,
+    };
+  })();
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       {/* Left Controls */}
@@ -222,7 +278,7 @@ export const KerningSidebearingTab: React.FC<KerningSidebearingTabProps> = ({
                 <div className="flex items-center gap-2 max-sm:flex-wrap">
                   <input
                     type="number"
-                    step={50}
+                    step={Math.max(1, Math.round(50 * emScale))}
                     value={Number.isFinite(sbTargetAdvance) ? sbTargetAdvance : upm}
                     onChange={(e) => {
                       const parsed = Number(e.target.value);
@@ -256,7 +312,7 @@ export const KerningSidebearingTab: React.FC<KerningSidebearingTabProps> = ({
                   min={Math.round(-150 * emScale)}
                   max={Math.round(150 * emScale)}
                   step={Math.max(1, Math.round(5 * emScale))}
-                  unit="px"
+                  unit=" U"
                   formatValue={(v) => (v > 0 ? `+${v}` : `${v}`)}
                   onChange={(v) => setSbOffsetDelta(v)}
                   showNumberInput
@@ -276,7 +332,7 @@ export const KerningSidebearingTab: React.FC<KerningSidebearingTabProps> = ({
             プレビューする文字:
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
-            {['あ', 'い', 'か', '漢', '字', 'A', '1'].map((c) => (
+            {previewChars.map((c) => (
               <button
                 key={c}
                 type="button"
@@ -323,34 +379,66 @@ export const KerningSidebearingTab: React.FC<KerningSidebearingTabProps> = ({
                     y1={baselineY}
                     x2={upm}
                     y2={baselineY}
-                    stroke="#f87171"
+                    stroke="#dc2626"
                     strokeWidth={2 * emScale}
-                    strokeDasharray={`${4 * emScale} ${4 * emScale}`}
-                    opacity={0.65}
+                    opacity={0.7}
+                  />
+                  {/* Current state guides (faded when a pending change is previewed) */}
+                  <line
+                    x1={currentLsb}
+                    y1={0}
+                    x2={currentLsb}
+                    y2={upm}
+                    stroke="#0284c7"
+                    strokeWidth={2 * emScale}
+                    strokeDasharray={`${2 * emScale} ${3 * emScale}`}
+                    opacity={pendingPreview ? 0.35 : 1}
                   />
                   <line
-                    x1={sbPreviewGlyph.lsb ?? Math.round(upm * 0.05)}
+                    x1={currentAdvance}
                     y1={0}
-                    x2={sbPreviewGlyph.lsb ?? Math.round(upm * 0.05)}
+                    x2={currentAdvance}
                     y2={upm}
-                    stroke="#10b981"
+                    stroke="#ea580c"
                     strokeWidth={2 * emScale}
-                    strokeDasharray={`${4 * emScale} ${4 * emScale}`}
+                    strokeDasharray={`${6 * emScale} ${3 * emScale}`}
+                    opacity={pendingPreview ? 0.35 : 1}
                   />
-                  <line
-                    x1={sbPreviewGlyph.advanceWidth || upm}
-                    y1={0}
-                    x2={sbPreviewGlyph.advanceWidth || upm}
-                    y2={upm}
-                    stroke="#ef4444"
-                    strokeWidth={2 * emScale}
-                    strokeDasharray={`${4 * emScale} ${4 * emScale}`}
-                  />
+                  {/* Original outline (ghost when shifted) */}
                   <path
                     d={contoursToSvgPath(normalizeGlyphContoursWinding(sbPreviewContours))}
                     fill={isLight ? '#1c1917' : '#34d399'}
                     fillRule="nonzero"
+                    opacity={pendingPreview && pendingPreview.hasVector ? 0.25 : 1}
                   />
+                  {/* Pending after-batch preview */}
+                  {pendingPreview && (
+                    <>
+                      <line
+                        x1={pendingPreview.lsb}
+                        y1={0}
+                        x2={pendingPreview.lsb}
+                        y2={upm}
+                        stroke="#0284c7"
+                        strokeWidth={2.5 * emScale}
+                      />
+                      <line
+                        x1={pendingPreview.advanceWidth}
+                        y1={0}
+                        x2={pendingPreview.advanceWidth}
+                        y2={upm}
+                        stroke="#ea580c"
+                        strokeWidth={2.5 * emScale}
+                      />
+                      {pendingPreview.hasVector && (
+                        <path
+                          d={contoursToSvgPath(normalizeGlyphContoursWinding(pendingPreview.contours))}
+                          fill={isLight ? '#1c1917' : '#34d399'}
+                          fillRule="nonzero"
+                        />
+                      )}
+                    </>
+                  )}
                 </svg>
               ) : (
                 <div className={`text-center p-4 text-xs ${themeClasses.textMuted}`}>
@@ -359,11 +447,29 @@ export const KerningSidebearingTab: React.FC<KerningSidebearingTabProps> = ({
               )}
             </div>
 
+            {sbPreviewGlyph && sbPreviewContours.length > 0 && (
+              <div className={`mt-2 font-mono text-[10px] tabular-nums text-center ${themeClasses.textMuted}`}>
+                LSB: {currentLsb}
+                {pendingPreview && pendingPreview.lsb !== currentLsb ? ` → ${pendingPreview.lsb}` : ''}
+                {' / '}送り幅: {currentAdvance}
+                {pendingPreview && pendingPreview.advanceWidth !== currentAdvance
+                  ? ` → ${pendingPreview.advanceWidth}`
+                  : ''}
+                {' U'}
+              </div>
+            )}
+
+            {isPixelOnlyPreview && (
+              <div className="mt-1.5 text-[10px] text-center text-amber-600 dark:text-amber-400">
+                ドット専用グリフはドット位置を保持し、LSB・送り幅の数値のみ更新されます
+              </div>
+            )}
+
             <div
-              className={`mt-2 text-[10px] text-center flex items-center gap-1 ${themeClasses.textMuted}`}
+              className={`mt-1.5 text-[10px] text-center flex items-center gap-1 ${themeClasses.textMuted}`}
             >
               <Info className={`w-3 h-3 shrink-0 ${themeClasses.accentText}`} />
-              <span>緑破線: LSB / 赤破線: 送り幅・ベースライン</span>
+              <span>左の青線: LSB / 右の橙線: 送り幅 / 横実線: ベースライン（薄い線は変更前）</span>
             </div>
           </div>
         </ModalSection>

@@ -64,6 +64,7 @@ export interface ToolBarProps {
   showSubToolbar?: boolean;
   onToggleSubToolbar?: () => void;
   projectGlyphs?: Record<number, GlyphData>;
+  onGetProjectGlyphs?: () => Record<number, GlyphData>;
   unitsPerEm?: number;
   onApplyExtractedStyle?: (profile: ExtractedFontStyleProfile) => void;
 }
@@ -96,6 +97,7 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
   showSubToolbar = true,
   onToggleSubToolbar,
   projectGlyphs,
+  onGetProjectGlyphs,
   unitsPerEm,
   onApplyExtractedStyle,
 }) => {
@@ -503,6 +505,7 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
           onOpenPenPresetsModal={onOpenPenPresetsModal}
           onOpenPixelStudio={onOpenPixelStudio}
           projectGlyphs={projectGlyphs}
+          onGetProjectGlyphs={onGetProjectGlyphs}
           unitsPerEm={unitsPerEm}
           onApplyExtractedStyle={onApplyExtractedStyle}
           themeClasses={themeClasses}

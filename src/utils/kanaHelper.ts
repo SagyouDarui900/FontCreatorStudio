@@ -1,12 +1,14 @@
 import { GlyphData, PixelFontProjectSettings } from '../types';
 import { KANA_PAIRS } from '../data/unicodeTables';
-import { createSmallKanaContours, SmallKanaOptions } from './pathUtils';
+import { createSmallKanaContours, getContoursBoundingBox, SmallKanaOptions } from './pathUtils';
 import { computeLsbFromContours, isGlyphCompleted, resolveSourceContours } from './glyphCompletion';
 
 export interface BatchSmallKanaOptions extends SmallKanaOptions {
   overwriteExisting?: boolean;
   scope?: 'all' | 'hiragana' | 'katakana';
   descender?: number;
+  /** True で縮小倍率に応じて小書き文字の送り幅 (advanceWidth) も連動して詰める */
+  shrinkAdvanceWidth?: boolean;
   /** M16: project pixel-font settings, so pixel-only source glyphs
    * convert with the same dot shape and merge setting as the
    * compiler. Without it the conversion falls back to square dots
@@ -45,6 +47,8 @@ export function batchGenerateSmallKana(
   const overwrite = options?.overwriteExisting ?? false;
   const scope = options?.scope ?? 'all';
   const upm = options?.unitsPerEm && options.unitsPerEm > 0 ? options.unitsPerEm : 1000;
+  const shrinkAdvanceWidth = Boolean(options?.shrinkAdvanceWidth);
+  const scale = options?.scale && options.scale > 0 ? options.scale : 0.72;
 
   for (const [sourceChar, pair] of Object.entries(KANA_PAIRS)) {
     const sourceUnicode = sourceChar.codePointAt(0);
@@ -77,14 +81,27 @@ export function batchGenerateSmallKana(
 
     if (!isGlyphCompleted(existing) || overwrite) {
       const smallContours = createSmallKanaContours(sourceContours, options);
+      const lsb = computeLsbFromContours(smallContours, 0);
+      const baseAdv = sourceGlyph.advanceWidth || existing?.advanceWidth || upm;
+      let advanceWidth = baseAdv;
+      if (shrinkAdvanceWidth) {
+        const smallBbox = getContoursBoundingBox(smallContours);
+        const minAdvFromBounds = Math.round(smallBbox.maxX + Math.max(0, lsb));
+        const proportionalAdv = Math.round(baseAdv * Math.min(1, Math.max(0.55, scale + 0.1)));
+        advanceWidth = Math.max(
+          Math.round(upm * 0.25),
+          minAdvFromBounds,
+          Math.min(baseAdv, proportionalAdv)
+        );
+      }
 
       updatedGlyphs[targetUnicode] = {
         ...withoutAuxData(existing),
         unicode: targetUnicode,
         char: pair.smallChar,
         name: `uni${targetUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
-        advanceWidth: sourceGlyph.advanceWidth || existing?.advanceWidth || upm,
-        lsb: computeLsbFromContours(smallContours, 0),
+        advanceWidth,
+        lsb,
         contours: smallContours,
         modified: true,
       };

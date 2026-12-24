@@ -242,6 +242,16 @@ export function compileFont(
   }
 
   if (openTypeFeaturesEnabled) {
+    const existingKeysByCodePair = new Map<string, string[]>();
+    for (const existingKey of Object.keys(configuredKerning)) {
+      const parsed = parseKerningPairKey(existingKey);
+      if (parsed.left !== null && parsed.right !== null) {
+        const cpKey = `${parsed.left}:${parsed.right}`;
+        const list = existingKeysByCodePair.get(cpKey) ?? [];
+        list.push(existingKey);
+        existingKeysByCodePair.set(cpKey, list);
+      }
+    }
     for (const pair of featureConfig?.customKerningPairs || []) {
       if (!pair.enabled || !Number.isFinite(pair.amount)) continue;
       // Invalid Unicode values are rejected by validateFontProject before
@@ -249,11 +259,19 @@ export function compileFont(
       const firstChar = safeFromCodePoint(pair.firstUnicode);
       const secondChar = safeFromCodePoint(pair.secondUnicode);
       if (firstChar === null || secondChar === null) continue;
+      const cpKey = `${pair.firstUnicode}:${pair.secondUnicode}`;
+      const priorKeys = existingKeysByCodePair.get(cpKey);
+      if (priorKeys) {
+        for (const pk of priorKeys) {
+          delete configuredKerning[pk];
+        }
+      }
       const key =
         firstChar === ',' || secondChar === ','
           ? `U+${pair.firstUnicode.toString(16).toUpperCase().padStart(4, '0')},U+${pair.secondUnicode.toString(16).toUpperCase().padStart(4, '0')}`
           : `${firstChar},${secondChar}`;
       configuredKerning[key] = pair.amount;
+      existingKeysByCodePair.set(cpKey, [key]);
     }
     // NOTE: palt is no longer simulated with kern pairs for a few
     // punctuation marks. The per-glyph advance adjustments are written
@@ -1612,6 +1630,7 @@ export function compileFont(
       const groupById = new Map((project.kerningGroups || []).map((g) => [g.id, g]));
       const MAX_LEGACY_CLASS_PAIRS = 4000;
       let expandedCount = 0;
+      let droppedLegacyClassPairs = 0;
       for (const rule of project.kerningClassPairs || []) {
         if (!rule.enabled || !Number.isFinite(rule.amount) || Math.round(rule.amount) === 0) continue;
         const leftGroup = groupById.get(rule.leftGroupId);
@@ -1637,15 +1656,26 @@ export function compileFont(
                 rightIndex: rightIdx,
                 value: roundedAmount,
               });
+            } else {
+              droppedLegacyClassPairs++;
             }
           }
         }
       }
+      if (droppedLegacyClassPairs > 0) {
+        compileWarnings.push(
+          `クラスカーニングの旧 kern テーブル展開が上限 ${MAX_LEGACY_CLASS_PAIRS} 件を超えたため、` +
+            `${droppedLegacyClassPairs} 件を旧 kern テーブルから除外しました。` +
+            `GPOS のクラスカーニング（PairPos Format 2）にはすべて含まれます。`
+        );
+      }
     }
 
-    // Explicit pairs overwrite class pairs (standard OpenType precedence)
+    // Explicit pairs overwrite class pairs (standard OpenType precedence).
+    // Explicit 0 values remove any legacy class expansion and are forwarded
+    // to explicitPairByIndex so GPOS Format 1 overrides Format 2 with 0.
     for (const [pairKey, val] of Object.entries(configuredKerning)) {
-      if (typeof val !== 'number' || !Number.isFinite(val) || Math.round(val) === 0) continue;
+      if (typeof val !== 'number' || !Number.isFinite(val)) continue;
 
       const { left, right } = parseKerningPairKey(pairKey);
       if (left === null || right === null) {
@@ -1664,15 +1694,25 @@ export function compileFont(
       if (leftIdx > 0 && rightIdx > 0) {
         const roundedVal = Math.round(val);
         const idxKey = `${leftIdx},${rightIdx}`;
-        font.kerningPairs[idxKey] = roundedVal;
         const pairObj: KernPair = {
           leftIndex: leftIdx,
           rightIndex: rightIdx,
           value: roundedVal,
         };
-        kerningPairByIndex.set(idxKey, pairObj);
-        explicitPairByIndex.set(idxKey, pairObj);
-      } else {
+        if (roundedVal === 0) {
+          delete font.kerningPairs[idxKey];
+          kerningPairByIndex.delete(idxKey);
+          if (hasClassKerning) {
+            explicitPairByIndex.set(idxKey, pairObj);
+          } else {
+            explicitPairByIndex.delete(idxKey);
+          }
+        } else {
+          font.kerningPairs[idxKey] = roundedVal;
+          kerningPairByIndex.set(idxKey, pairObj);
+          explicitPairByIndex.set(idxKey, pairObj);
+        }
+      } else if (Math.round(val) !== 0) {
         console.warn(`カーニング「${pairKey}」の対象グリフが存在しないため、書き出し時に除外されます。`);
       }
     }
@@ -1962,7 +2002,7 @@ export function compileFont(
   // Insert the binary kern table into the serialized font. opentype.js
   // never writes a kern table, so it has to be injected here; the
   // self-validation parse below then covers the injected bytes too.
-  if (validKerningPairs.length > 0) {
+  if (validKerningPairs.length > 0 && options?.includeLegacyKern !== false) {
     try {
       buffer = injectKernTable(buffer, validKerningPairs, (message) => {
         compileWarnings.push(message);
@@ -2579,7 +2619,12 @@ export function compileFont(
   if (targetFormat === 'ttf') {
     reportProgress?.({ percent: 84, stage: 'TrueType (TTF) 輪郭へ変換中...' });
     try {
+      const safeQuadraticTolerance =
+        typeof options?.ttfTolerance === 'number' && Number.isFinite(options.ttfTolerance)
+          ? Math.max(0.05, Math.min(5.0, options.ttfTolerance))
+          : undefined;
       const ttfResult = convertOtfBufferToTtf(buffer, glyphsList, {
+        ...(safeQuadraticTolerance !== undefined ? { quadraticTolerance: safeQuadraticTolerance } : {}),
         hinting: resolvedHinting.ttHint
           ? {
               enabled: true,

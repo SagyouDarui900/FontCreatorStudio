@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
   Save,
@@ -174,7 +174,13 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     };
   }, [showToolsMenu, showThemeMenu]);
 
-  const glyphCount = Object.keys(project.glyphs).length;
+  const glyphCount = useMemo(() => {
+    let count = 0;
+    for (const key in project.glyphs) {
+      if (Object.prototype.hasOwnProperty.call(project.glyphs, key)) count++;
+    }
+    return count;
+  }, [project.glyphs]);
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
   const viewportWidth = useViewportWidth();

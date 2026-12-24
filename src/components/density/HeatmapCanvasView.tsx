@@ -4,6 +4,7 @@ import { PathContour } from '../../types';
 import { contoursToSvgPath, getSafeGlyphViewBox } from '../../utils/path';
 import { CanvasMetricsMetadataInput, resolveCanvasMetrics } from '../../utils/font/constants';
 import { GlyphDensityAnalysis, NodeDensityInfo } from '../../utils/quality';
+import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 
 export const MIN_HEATMAP_ZOOM = 0.4;
 export const MAX_HEATMAP_ZOOM = 3.0;
@@ -55,6 +56,7 @@ export const HeatmapCanvasView: React.FC<HeatmapCanvasViewProps> = React.memo(({
   handleSimplifyContour,
   handleSimplifyNodeCluster,
 }) => {
+  const { preferences } = useUserPreferences();
   const resolvedMetrics = resolveCanvasMetrics(metadata, unitsPerEm);
   const upm = resolvedMetrics.upm;
   const scale = upm / 1000;
@@ -168,7 +170,9 @@ export const HeatmapCanvasView: React.FC<HeatmapCanvasViewProps> = React.memo(({
       {/* Selected Node / Contextual Inspector Popover */}
       {selectedNode && (
         <div
-          className={`absolute bottom-6 right-6 z-20 p-3.5 rounded-xl border shadow-xl max-w-xs anim-slide-up max-sm:bottom-20 ${
+          className={`absolute bottom-6 ${
+            preferences.swapSidebars ? 'left-6' : 'right-6'
+          } z-20 p-3.5 rounded-xl border shadow-xl max-w-xs anim-slide-up max-sm:bottom-20 ${
             isLight ? 'bg-white/95 border-amber-300 text-stone-800' : 'bg-[#132017]/95 border-amber-600/80 text-emerald-100'
           }`}
         >

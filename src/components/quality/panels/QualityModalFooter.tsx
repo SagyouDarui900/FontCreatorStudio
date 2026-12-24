@@ -26,7 +26,7 @@ export const QualityModalFooter: React.FC<QualityModalFooterProps> = ({
     >
       <div className={`hidden sm:flex flex-wrap items-center gap-2 text-[11px] leading-relaxed ${themeClasses.textMuted}`}>
         <span className="hidden md:inline tabular-nums">
-          ※ 赤破線はベースライン (Y={baselineY})。「元に戻す (Ctrl+Z)」でいつでも取り消せます。
+          ※ 横の破線はベースライン (Y={baselineY})。「元に戻す (Ctrl+Z)」でいつでも取り消せます。
         </span>
         <span className={`inline-flex items-center space-x-1 px-1.5 py-0.5 rounded border font-mono text-[10px] ${themeClasses.cardBg}`}>
           <kbd className="font-bold">D</kbd>: 診断切替

@@ -48,6 +48,17 @@ export function batchEqualizeProjectStrokes(
       ? new Set(targetUnicodes)
       : null;
 
+  const projectUpm =
+    typeof project.metadata?.unitsPerEm === 'number' &&
+    Number.isFinite(project.metadata.unitsPerEm) &&
+    project.metadata.unitsPerEm > 0
+      ? project.metadata.unitsPerEm
+      : 1000;
+  const resolvedOptions: StrokeEqualizationOptions = {
+    ...options,
+    upm: options?.upm ?? projectUpm,
+  };
+
   Object.entries(glyphs).forEach(([key, glyph]) => {
     const unicode = Number(key);
     if (targetSet && !targetSet.has(unicode)) return;
@@ -62,7 +73,7 @@ export function batchEqualizeProjectStrokes(
     }
 
     processedCount++;
-    const res = equalizeContoursStrokeWidth(glyph.contours, options);
+    const res = equalizeContoursStrokeWidth(glyph.contours, resolvedOptions);
 
     if (res.adjusted) {
       equalizedCount++;
@@ -109,7 +120,7 @@ export function batchEqualizeProjectStrokes(
     }
 
     processedCount++;
-    const res = equalizeContoursStrokeWidth(vGlyph.contours, options);
+    const res = equalizeContoursStrokeWidth(vGlyph.contours, resolvedOptions);
 
     if (res.adjusted) {
       equalizedCount++;

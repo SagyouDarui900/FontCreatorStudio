@@ -3,6 +3,7 @@ import {
   FontMetadata,
   GlyphData,
   IvsGlyphVariant,
+  KerningClassPair,
   OpenTypeFeaturesConfig,
   PathContour,
   PaltGlyphMetric,
@@ -89,7 +90,7 @@ function scaleContourList(contours: PathContour[] | undefined, ratio: number): P
   }));
 }
 
-/** Scale one glyph: advanceWidth, lsb, contours and vectorContoursBackup. */
+/** Scale one glyph: advanceWidth, lsb, vertical metrics, contours, backups, anchors, component offsets and draft layers. */
 export function scaleGlyphForUpm(glyph: GlyphData, ratio: number, oldUpm: number): GlyphData {
   if (!Number.isFinite(ratio) || ratio <= 0) return glyph;
   const baseAdvance =
@@ -97,6 +98,12 @@ export function scaleGlyphForUpm(glyph: GlyphData, ratio: number, oldUpm: number
       ? glyph.advanceWidth
       : oldUpm;
   const baseLsb = typeof glyph.lsb === 'number' && Number.isFinite(glyph.lsb) ? glyph.lsb : 0;
+  const scaledVertAdvance =
+    typeof glyph.vertAdvanceHeight === 'number' && Number.isFinite(glyph.vertAdvanceHeight)
+      ? Math.max(1, Math.round(glyph.vertAdvanceHeight * ratio))
+      : undefined;
+  const scaledVertTsb = scaleFontUnitValue(glyph.vertTopSideBearing, ratio);
+  const scaledVertOriginY = scaleFontUnitValue(glyph.vertOriginY, ratio);
   return {
     ...glyph,
     advanceWidth: Math.max(1, Math.round(baseAdvance * ratio)),
@@ -104,6 +111,37 @@ export function scaleGlyphForUpm(glyph: GlyphData, ratio: number, oldUpm: number
     contours: scaleContourList(glyph.contours, ratio),
     ...(glyph.vectorContoursBackup
       ? { vectorContoursBackup: scaleContourList(glyph.vectorContoursBackup, ratio) }
+      : {}),
+    ...(scaledVertAdvance !== undefined ? { vertAdvanceHeight: scaledVertAdvance } : {}),
+    ...(scaledVertTsb !== undefined ? { vertTopSideBearing: scaledVertTsb } : {}),
+    ...(scaledVertOriginY !== undefined ? { vertOriginY: scaledVertOriginY } : {}),
+    ...(glyph.anchors
+      ? {
+          anchors: glyph.anchors.map((a) => ({
+            ...a,
+            x: scaleFiniteRounded(a.x, ratio),
+            y: scaleFiniteRounded(a.y, ratio),
+          })),
+        }
+      : {}),
+    ...(glyph.componentRefs
+      ? {
+          componentRefs: glyph.componentRefs.map((ref) => ({
+            ...ref,
+            offset: {
+              x: scaleFiniteRounded(ref.offset.x, ratio),
+              y: scaleFiniteRounded(ref.offset.y, ratio),
+            },
+          })),
+        }
+      : {}),
+    ...(glyph.draftLayers
+      ? {
+          draftLayers: glyph.draftLayers.map((layer) => ({
+            ...layer,
+            contours: scaleContourList(layer.contours, ratio),
+          })),
+        }
       : {}),
   };
 }
@@ -253,4 +291,16 @@ export function scaleKerningForUpm(
     }
   }
   return next;
+}
+
+/** Scale class kerning pair amounts (font-unit offsets). */
+export function scaleKerningClassPairsForUpm(
+  pairs: KerningClassPair[] | undefined,
+  ratio: number
+): KerningClassPair[] | undefined {
+  if (!pairs || !Number.isFinite(ratio) || ratio <= 0) return pairs;
+  return pairs.map((pair) => ({
+    ...pair,
+    amount: scaleFiniteRounded(pair.amount, ratio, pair.amount),
+  }));
 }

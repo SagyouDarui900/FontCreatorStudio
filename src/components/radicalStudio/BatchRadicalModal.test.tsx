@@ -127,8 +127,8 @@ describe('BatchRadicalModal default selection notice (L18)', () => {
       const henButton = Array.from(container.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('偏 (左)')
       );
-      expect(kanmuriButton?.className).toContain('bg-emerald-600');
-      expect(henButton?.className).not.toContain('bg-emerald-600');
+      expect(kanmuriButton?.className).toContain('bg-emerald-700');
+      expect(henButton?.className).not.toContain('bg-emerald-700');
 
       const input = container.querySelector('input[type="text"]') as HTMLInputElement;
       expect(input).toBeTruthy();

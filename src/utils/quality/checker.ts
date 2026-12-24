@@ -506,7 +506,7 @@ export function checkFontQuality(
 
       if (!isPixelOnly) {
         // ================= 5. 線幅の偏り・かすれ・潰れチェック (Uneven Stroke Widths) =================
-        const strokeAnalysis = analyzeGlyphStrokeWidths(contours);
+        const strokeAnalysis = analyzeGlyphStrokeWidths(contours, upm);
         if (strokeAnalysis.sampleCount >= 4) {
           if (strokeAnalysis.isExcessivelyThin || strokeAnalysis.isExcessivelyThick || strokeAnalysis.hasInconsistency) {
             let title = 'ストローク線幅の不均一';

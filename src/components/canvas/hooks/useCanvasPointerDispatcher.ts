@@ -2424,6 +2424,16 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         const session = penDragHandleSessionRef.current;
         const currentContour = activePenContourRef.current;
         if (currentContour) {
+          if (isGlyphLocked && session.isClosingPath) {
+            activePenContourRef.current = null;
+            setActivePenContour(null);
+            penDragHandleSessionRef.current = null;
+            cancelScheduledPenMousePos();
+            setPenMousePos(null);
+            resetPenInteractionMeta();
+            showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
+            return;
+          }
           if (session.isClosingPath && currentContour.nodes.length < PEN_CLOSE_MIN_NODES) {
             showCanvasToast('パスを閉じるには3点以上が必要です', '2点のパスのまま続けられます');
           } else if (session.isClosingPath && currentContour.nodes.length >= PEN_CLOSE_MIN_NODES) {

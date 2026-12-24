@@ -105,12 +105,20 @@ const GlyphOverlayPreview: React.FC<{
       <line x1={0} y1={maxUpm * 0.8} x2={maxUpm} y2={maxUpm * 0.8} stroke="#94a3b8" strokeWidth={maxUpm * 0.008} strokeDasharray={`${maxUpm * 0.025} ${maxUpm * 0.02}`} opacity={0.45} />
       {basePath && (
         <g transform={baseScale !== 1 ? `scale(${baseScale})` : undefined}>
-          <path d={basePath} fill="#e11d48" fillOpacity={baseOpacity} fillRule="nonzero" />
+          <path
+            d={basePath}
+            fill="none"
+            stroke="#ea580c"
+            strokeOpacity={Math.max(0.45, baseOpacity)}
+            strokeWidth={Math.max(10, maxUpm * 0.014)}
+            strokeDasharray={`${maxUpm * 0.032} ${maxUpm * 0.018}`}
+            strokeLinejoin="round"
+          />
         </g>
       )}
       {targetPath && (
         <g transform={targetScale !== 1 ? `scale(${targetScale})` : undefined}>
-          <path d={targetPath} fill="#059669" fillOpacity={0.68} fillRule="nonzero" />
+          <path d={targetPath} fill="#0284c7" fillOpacity={0.62} fillRule="nonzero" />
         </g>
       )}
     </svg>
@@ -415,7 +423,7 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
                 className={`px-2 py-0.5 rounded font-bold flex items-center gap-1 cursor-pointer ${
                   compareMode === 'overlay' ? themeClasses.accentBtn : themeClasses.textMuted
                 }`}
-                title="Before(赤)とAfter(緑)を重ねて差分を確認"
+                title="Before(橙破線)とAfter(青塗り)を重ねて差分を確認"
               >
                 <Layers className="w-3 h-3" />
                 <span>重ね合わせ</span>
@@ -440,7 +448,7 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
                   step={5}
                   value={overlayOpacity}
                   onChange={(e) => setOverlayOpacity(Number(e.target.value))}
-                  className="w-16 accent-rose-500"
+                  className="w-16 accent-orange-600"
                 />
               </label>
             )}
@@ -575,7 +583,7 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
 
       {zoomEntry && (
         <div
-          className="fixed inset-0 z-[120] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[120] bg-black/70 flex items-center justify-center p-4"
           onClick={() => setZoomEntry(null)}
         >
           <div
@@ -607,11 +615,11 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1 text-center">
-                <div className="text-[11px] font-bold text-rose-600 dark:text-rose-400">Before（比較元）</div>
-                <GlyphMiniPreview glyph={zoomEntry.baseGlyph} upm={baseUpm} className="w-full h-44 text-rose-600 dark:text-rose-400" />
+                <div className="text-[11px] font-bold text-orange-700 dark:text-orange-400">Before（比較元・橙破線）</div>
+                <GlyphMiniPreview glyph={zoomEntry.baseGlyph} upm={baseUpm} className="w-full h-44 text-orange-700 dark:text-orange-400" />
               </div>
               <div className="space-y-1 text-center">
-                <div className={`text-[11px] font-bold ${themeClasses.textPrimary}`}>重ね合わせ（赤=前 / 緑=後）</div>
+                <div className={`text-[11px] font-bold ${themeClasses.textPrimary}`}>重ね合わせ（橙破線=前 / 青塗り=後）</div>
                 <GlyphOverlayPreview
                   baseGlyph={zoomEntry.baseGlyph}
                   targetGlyph={zoomEntry.targetGlyph}
@@ -622,8 +630,8 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
                 />
               </div>
               <div className="space-y-1 text-center">
-                <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">After（比較先）</div>
-                <GlyphMiniPreview glyph={zoomEntry.targetGlyph} upm={targetUpm} className="w-full h-44 text-emerald-600 dark:text-emerald-400" />
+                <div className="text-[11px] font-bold text-sky-700 dark:text-sky-400">After（比較先・青塗り）</div>
+                <GlyphMiniPreview glyph={zoomEntry.targetGlyph} upm={targetUpm} className="w-full h-44 text-sky-700 dark:text-sky-400" />
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
@@ -636,7 +644,7 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
                   step={5}
                   value={overlayOpacity}
                   onChange={(e) => setOverlayOpacity(Number(e.target.value))}
-                  className="w-36 accent-rose-500"
+                  className="w-36 accent-orange-600"
                 />
                 <span className="font-mono tabular-nums">{overlayOpacity}%</span>
               </label>

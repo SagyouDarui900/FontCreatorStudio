@@ -221,7 +221,7 @@ export function getSafeGlyphViewBox(
  * Smooth and re-align transformed contours to eliminate jaggedness and handle kinks
  */
 
-function sampleCubicBezier(
+export function sampleCubicBezier(
   p0: Point,
   cp1: Point,
   cp2: Point,

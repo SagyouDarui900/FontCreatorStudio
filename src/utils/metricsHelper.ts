@@ -87,6 +87,11 @@ export type AutoSpacingPreset =
   | 'proportional-tight' // 欧文タイト (詰まり気味)
   | 'proportional-loose'; // 欧文ルーズ (ゆったり)
 
+export interface AutoSpacingOptions {
+  /** Multiplier applied to optical proportional LSB/RSB margins (default: 1.0) */
+  marginScale?: number;
+}
+
 /**
  * 単一文字に対する最適なサイドベアリングと送り幅の自動計算
  */
@@ -94,13 +99,18 @@ export function calculateOptimalSpacing(
   unicode: number,
   contours: PathContour[],
   preset: AutoSpacingPreset = 'smart',
-  unitsPerEm: number = 1000
+  unitsPerEm: number = 1000,
+  options?: AutoSpacingOptions
 ): {
   advanceWidth: number;
   lsb: number;
   contours: PathContour[];
 } {
   const upm = unitsPerEm || 1000;
+  const marginScale =
+    typeof options?.marginScale === 'number' && Number.isFinite(options.marginScale)
+      ? Math.max(0.4, Math.min(2.0, options.marginScale))
+      : 1.0;
 
   if (!contours || contours.length === 0) {
     return {
@@ -131,7 +141,7 @@ export function calculateOptimalSpacing(
     };
   }
 
-  // 欧文・プロポーショナル光学スペーシング (UPM比率でスケーリング)
+  // 欧文・プロポーショナル光学スペーシング (UPM比率 × marginScale でスケーリング)
   const upmScale = upm / 1000;
   let targetLsb = 60;
   let targetRsb = 60;
@@ -156,8 +166,8 @@ export function calculateOptimalSpacing(
     targetRsb = isRoundRight ? 50 : isSlanted ? 40 : isStraightRight ? 75 : 60;
   }
 
-  targetLsb = Math.round(targetLsb * upmScale);
-  targetRsb = Math.round(targetRsb * upmScale);
+  targetLsb = Math.round(targetLsb * upmScale * marginScale);
+  targetRsb = Math.round(targetRsb * upmScale * marginScale);
 
   const dx = Math.round(targetLsb - bbox.minX);
   const newContours = dx !== 0 ? transformContours(contours, (p) => ({ x: p.x + dx, y: p.y })) : contours;
@@ -369,12 +379,14 @@ export function batchAdjustSidebearings(
   updatedGlyphs: Record<number, GlyphData>;
   modifiedCount: number;
   lockedSkippedCount: number;
+  pixelOnlyModifiedCount: number;
   changedDetails: SidebearingChangeDetail[];
 } {
   const updatedGlyphs: Record<number, GlyphData> = { ...glyphs };
   const upm = options.unitsPerEm && options.unitsPerEm > 0 ? options.unitsPerEm : 1000;
   let modifiedCount = 0;
   let lockedSkippedCount = 0;
+  let pixelOnlyModifiedCount = 0;
   const changedDetails: SidebearingChangeDetail[] = [];
 
   for (const [codeStr, glyph] of Object.entries(glyphs)) {
@@ -389,10 +401,14 @@ export function batchAdjustSidebearings(
       updatedGlyphs[code] = res.nextGlyph;
       changedDetails.push(res.detail);
       modifiedCount++;
+      const hasVector = (res.nextGlyph.contours || []).some((c) => c.nodes && c.nodes.length > 0);
+      if (!hasVector) {
+        pixelOnlyModifiedCount++;
+      }
     }
   }
 
-  return { updatedGlyphs, modifiedCount, lockedSkippedCount, changedDetails };
+  return { updatedGlyphs, modifiedCount, lockedSkippedCount, pixelOnlyModifiedCount, changedDetails };
 }
 
 export function batchAdjustIvsSidebearings(

@@ -74,7 +74,7 @@ const CharacterCell = memo(
         title={written ? `${item.char} ${codeLabel}${nameSuffix}` : `${item.char} ${codeLabel}${nameSuffix}（未作成）`}
         aria-label={written ? `${item.char} ${codeLabel}${nameSuffix}` : `${item.char} ${codeLabel}${nameSuffix} 未作成`}
         aria-pressed={isSelected}
-        className={`relative w-full aspect-square min-w-0 rounded flex items-center justify-center cursor-pointer border transition-colors overflow-hidden ${
+        className={`relative w-full aspect-square min-w-0 rounded flex items-center justify-center cursor-pointer [contain:layout_style] border transition-colors overflow-hidden ${
           isSelected
             ? `${themeClasses.accentBadge} border-current`
             : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`

@@ -183,6 +183,16 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
 
     const handleStroke = isLight ? '#0284c7' : '#38bdf8';
 
+    const tintColor = traceSettings.tintColor ?? 'none';
+    const charFillColor =
+      tintColor === 'blue'
+        ? isLight ? '#2563eb' : '#60a5fa'
+        : tintColor === 'red'
+        ? isLight ? '#dc2626' : '#f87171'
+        : tintColor === 'green'
+        ? isLight ? '#059669' : '#34d399'
+        : isLight ? '#0284c7' : '#38bdf8';
+
     return (
       <>
         <g
@@ -200,7 +210,7 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                 dominantBaseline={dominantBaseline}
                 fontSize={effectiveFontSize}
                 fontFamily={fontFamily}
-                fill={isLight ? '#0284c7' : '#38bdf8'}
+                fill={charFillColor}
                 className="font-normal pointer-events-none select-none"
               >
                 {charToRender}
@@ -233,7 +243,20 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
 
               const contrast = traceSettings.contrast ?? 1;
               const brightness = traceSettings.brightness ?? 1;
-              const hasFilter = contrast !== 1 || brightness !== 1 || Boolean(traceSettings.grayscale) || Boolean(traceSettings.invert);
+              const tintFilter =
+                tintColor === 'blue'
+                  ? 'sepia(100%) saturate(350%) hue-rotate(185deg)'
+                  : tintColor === 'red'
+                  ? 'sepia(100%) saturate(350%) hue-rotate(320deg)'
+                  : tintColor === 'green'
+                  ? 'sepia(100%) saturate(300%) hue-rotate(95deg)'
+                  : '';
+              const hasFilter =
+                contrast !== 1 ||
+                brightness !== 1 ||
+                Boolean(traceSettings.grayscale) ||
+                Boolean(traceSettings.invert) ||
+                Boolean(tintFilter);
               const filterStyle: React.CSSProperties | undefined = hasFilter
                 ? {
                     filter: [
@@ -241,6 +264,7 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                       brightness !== 1 ? `brightness(${brightness})` : '',
                       traceSettings.grayscale ? 'grayscale(100%)' : '',
                       traceSettings.invert ? 'invert(100%)' : '',
+                      tintFilter,
                     ]
                       .filter(Boolean)
                       .join(' '),

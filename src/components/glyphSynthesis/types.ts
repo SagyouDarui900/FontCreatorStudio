@@ -12,6 +12,7 @@ export interface GlyphSynthesisPersistedState {
   handakuStyle: 'standard' | 'brush' | 'solid';
   dakuOffsetX: number;
   dakuOffsetY: number;
+  dakuBaseOffsetX?: number;
   dakuScale: number;
   dakuOverwrite: boolean;
   dakuLinkComponentRef?: boolean;
@@ -22,6 +23,7 @@ export interface GlyphSynthesisPersistedState {
   smallOffsetY: number;
   smallWeightBoost: number;
   smallOverwrite: boolean;
+  smallShrinkAdvanceWidth?: boolean;
 }
 
 export interface DakutenPreviewMeta {
@@ -37,6 +39,9 @@ export interface SmallKanaPreviewMeta {
   overflowsUpm: boolean;
   maxX: number;
   maxY: number;
+  baseAdvance: number;
+  previewAdvance: number;
+  advanceShrunk: boolean;
 }
 
 export interface GlyphSynthesisModalProps {

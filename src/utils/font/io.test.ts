@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { compileFont } from './compilerCore';
+import { extractSfntTableBytes } from './cmapTable';
 import JSZip from 'jszip';
 import {
   buildExportFontFilename,
@@ -390,5 +391,30 @@ describe('loadFontFromFile & export I/O safety', () => {
     expect(jis2Proj.glyphs[0x4e9c]).toBeDefined();
     expect(jis2Proj.glyphs[0x66d6]).toBeDefined();
     expect(jis2Proj.glyphs[0x6724]).toBeUndefined();
+  });
+
+  it('respects includeLegacyKern and ttfTolerance compile options', () => {
+    const project = makeMinimalProject('KernTol', 'Regular');
+    project.kerning = { 'A,A': -80 };
+
+    const withKern = compileFont(project, {
+      scaleFactor: 1.0,
+      balanceSideBearings: false,
+      skipBlobUrl: true,
+      format: 'ttf',
+      ttfTolerance: 0.25,
+      includeLegacyKern: true,
+    });
+    expect(extractSfntTableBytes(withKern.buffer, 'kern')).not.toBeNull();
+
+    const withoutKern = compileFont(project, {
+      scaleFactor: 1.0,
+      balanceSideBearings: false,
+      skipBlobUrl: true,
+      format: 'ttf',
+      ttfTolerance: 1.5,
+      includeLegacyKern: false,
+    });
+    expect(extractSfntTableBytes(withoutKern.buffer, 'kern')).toBeNull();
   });
 });

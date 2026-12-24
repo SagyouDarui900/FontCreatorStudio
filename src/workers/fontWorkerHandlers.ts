@@ -344,11 +344,19 @@ export async function executeFontWorkerTask(
             const finalContours = filtersActive
               ? applyStyleFilters(normResult.contours, styleFilterConfig, upm)
               : normResult.contours;
+            const finalLsb = filtersActive
+              ? (() => {
+                  const bbox = getContoursBoundingBox(finalContours);
+                  return bbox.width > 0 || bbox.height > 0
+                    ? Math.max(0, Math.round(bbox.minX))
+                    : normResult.lsb;
+                })()
+              : normResult.lsb;
             normalizedGlyphs.push({
               unicode,
               contours: finalContours,
               advanceWidth: normResult.advanceWidth,
-              lsb: normResult.lsb,
+              lsb: finalLsb,
             });
           }
         }
@@ -386,11 +394,19 @@ export async function executeFontWorkerTask(
             const finalContours = filtersActive
               ? applyStyleFilters(normResult.contours, styleFilterConfig, upm)
               : normResult.contours;
+            const finalLsb = filtersActive
+              ? (() => {
+                  const bbox = getContoursBoundingBox(finalContours);
+                  return bbox.width > 0 || bbox.height > 0
+                    ? Math.max(0, Math.round(bbox.minX))
+                    : normResult.lsb;
+                })()
+              : normResult.lsb;
             normalizedIvs.push({
               ivsKey,
               contours: finalContours,
               advanceWidth: normResult.advanceWidth,
-              lsb: normResult.lsb,
+              lsb: finalLsb,
             });
           }
         }

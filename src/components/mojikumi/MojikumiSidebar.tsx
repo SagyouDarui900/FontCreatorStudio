@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Bookmark, Check, Sparkles, Upload } from 'lucide-react';
+import { AlertTriangle, Bookmark, Check, ChevronDown, ChevronUp, Sparkles, Upload } from 'lucide-react';
 import {
   BurasagariMode,
   KinsokuAdjustMode,
@@ -15,24 +15,43 @@ import { ThemeClasses } from '../../utils/theme';
 import { AOZORA_TEXTS, AozoraWork } from './aozoraTexts';
 import { MojikumiMobileTab, MojikumiSidebarTab } from './types';
 
-const EDITABLE_MOJIKUMI_RULES: { key: keyof MojikumiTable; label: string }[] = [
-  // 行中設定
-  { key: 'kuten_to_nonYakumono', label: '句点の後 (。あ)' },
-  { key: 'kuten_to_startBracket', label: '句点＋始め括弧 (。「)' },
-  { key: 'touten_to_nonYakumono', label: '読点の後 (、あ)' },
-  { key: 'touten_to_startBracket', label: '読点＋始め括弧 (、「)' },
-  { key: 'nonYakumono_to_startBracket', label: '始め括弧の前 (あ「)' },
-  { key: 'endBracket_to_nonYakumono', label: '終わり括弧の後 (」あ)' },
-  { key: 'endBracket_to_startBracket', label: '終わり括弧＋始め括弧 (」「)' },
-  { key: 'middleDot_around', label: '中点の前後 (・)' },
-  // 和欧・和数字
-  { key: 'halfLatin_around_nonYakumono', label: '和欧文間 (あA / Aあ)' },
-  { key: 'halfDigit_around_nonYakumono', label: '和数字間 (あ1 / 1あ)' },
-  // 行末設定
-  { key: 'kuten_to_lineEnd', label: '行末の句点 (。)' },
-  { key: 'touten_to_lineEnd', label: '行末の読点 (、)' },
-  { key: 'endBracket_to_lineEnd', label: '行末の終わり括弧 (」)' },
-  { key: 'middleDot_to_lineEnd', label: '行末の中点 (・)' },
+const MOJIKUMI_RULE_GROUPS: {
+  id: 'mid' | 'latin' | 'lineEnd';
+  label: string;
+  items: { key: keyof MojikumiTable; label: string }[];
+}[] = [
+  {
+    id: 'mid',
+    label: '行中設定',
+    items: [
+      { key: 'kuten_to_nonYakumono', label: '句点の後 (。あ)' },
+      { key: 'kuten_to_startBracket', label: '句点＋始め括弧 (。「)' },
+      { key: 'touten_to_nonYakumono', label: '読点の後 (、あ)' },
+      { key: 'touten_to_startBracket', label: '読点＋始め括弧 (、「)' },
+      { key: 'nonYakumono_to_startBracket', label: '始め括弧の前 (あ「)' },
+      { key: 'endBracket_to_nonYakumono', label: '終わり括弧の後 (」あ)' },
+      { key: 'endBracket_to_startBracket', label: '終わり括弧＋始め括弧 (」「)' },
+      { key: 'middleDot_around', label: '中点の前後 (・)' },
+    ],
+  },
+  {
+    id: 'latin',
+    label: '和欧・和数字',
+    items: [
+      { key: 'halfLatin_around_nonYakumono', label: '和欧文間 (あA / Aあ)' },
+      { key: 'halfDigit_around_nonYakumono', label: '和数字間 (あ1 / 1あ)' },
+    ],
+  },
+  {
+    id: 'lineEnd',
+    label: '行末設定',
+    items: [
+      { key: 'kuten_to_lineEnd', label: '行末の句点 (。)' },
+      { key: 'touten_to_lineEnd', label: '行末の読点 (、)' },
+      { key: 'endBracket_to_lineEnd', label: '行末の終わり括弧 (」)' },
+      { key: 'middleDot_to_lineEnd', label: '行末の中点 (・)' },
+    ],
+  },
 ];
 
 interface RuleNumberInputProps {
@@ -219,6 +238,13 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
   onUpdateCustomRule,
 }) => {
   const importFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [openRuleGroups, setOpenRuleGroups] = useState<
+    Record<'mid' | 'latin' | 'lineEnd', boolean>
+  >({
+    mid: true,
+    latin: false,
+    lineEnd: false,
+  });
   return (
     <aside
       className={`${
@@ -629,57 +655,86 @@ export const MojikumiSidebar: React.FC<MojikumiSidebarProps> = ({
                     変更すると自動でカスタムに切替
                   </span>
                 </div>
-                <div className="space-y-2">
-                  {EDITABLE_MOJIKUMI_RULES.map(({ key, label }) => {
-                    const rule = currentConfig.table[key] || {
-                      min: 0,
-                      optimal: 0,
-                      max: 0,
-                      priority: 0,
-                    };
+                <div className="space-y-2.5">
+                  {MOJIKUMI_RULE_GROUPS.map((group) => {
+                    const isOpen = openRuleGroups[group.id];
                     return (
-                      <div
-                        key={key}
-                        className={`p-2 rounded-lg border space-y-1.5 ${themeClasses.cardBg} ${themeClasses.border}`}
-                      >
-                        <div className="text-[11px] font-bold truncate">{label}</div>
-                        <div className="grid grid-cols-4 gap-1.5 text-[10px]">
-                          {(['min', 'optimal', 'max'] as const).map((field) => (
-                            <label key={field} className="flex flex-col gap-0.5">
-                              <span className={themeClasses.textMuted}>
-                                {field === 'min' ? '最小%' : field === 'optimal' ? '最適%' : '最大%'}
-                              </span>
-                              <RuleNumberInput
-                                min={0}
-                                max={100}
-                                step={2.5}
-                                value={rule[field]}
-                                isRangeValid={(v) =>
-                                  field === 'min'
-                                    ? v <= rule.optimal && v <= rule.max
-                                    : field === 'optimal'
-                                      ? v >= rule.min && v <= rule.max
-                                      : v >= rule.min && v >= rule.optimal
-                                }
-                                onCommit={(v) => onUpdateCustomRule(key, field, v)}
-                                className={`w-full px-1.5 py-1 rounded border font-mono tabular-nums text-[11px] ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
-                              />
-                            </label>
-                          ))}
-                          <label className="flex flex-col gap-0.5">
-                            <span className={themeClasses.textMuted} title="1〜9を昇順で処理し、0は最後に処理">
-                              優先度
-                            </span>
-                            <RuleNumberInput
-                              min={0}
-                              max={9}
-                              step={1}
-                              value={rule.priority}
-                              isRangeValid={() => true}
-                              onCommit={(v) => onUpdateCustomRule(key, 'priority', v)}
-                              className={`w-full px-1.5 py-1 rounded border font-mono tabular-nums text-[11px] ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
-                            />
-                          </label>
+                      <div key={group.id} className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenRuleGroups((prev) => ({ ...prev, [group.id]: !prev[group.id] }))
+                          }
+                          aria-expanded={isOpen}
+                          className={`md:hidden w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+                        >
+                          <span>
+                            {group.label}（{group.items.length}項目）
+                          </span>
+                          {isOpen ? (
+                            <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                        </button>
+                        <div className={`hidden md:block text-[10.5px] font-bold pt-1 ${themeClasses.textMuted}`}>
+                          {group.label}
+                        </div>
+                        <div className={`${isOpen ? 'space-y-2' : 'hidden md:block md:space-y-2'}`}>
+                          {group.items.map(({ key, label }) => {
+                            const rule = currentConfig.table[key] || {
+                              min: 0,
+                              optimal: 0,
+                              max: 0,
+                              priority: 0,
+                            };
+                            return (
+                              <div
+                                key={key}
+                                className={`p-2 rounded-lg border space-y-1.5 ${themeClasses.cardBg} ${themeClasses.border}`}
+                              >
+                                <div className="text-[11px] font-bold truncate">{label}</div>
+                                <div className="grid grid-cols-4 gap-1.5 text-[10px]">
+                                  {(['min', 'optimal', 'max'] as const).map((field) => (
+                                    <label key={field} className="flex flex-col gap-0.5">
+                                      <span className={themeClasses.textMuted}>
+                                        {field === 'min' ? '最小%' : field === 'optimal' ? '最適%' : '最大%'}
+                                      </span>
+                                      <RuleNumberInput
+                                        min={0}
+                                        max={100}
+                                        step={2.5}
+                                        value={rule[field]}
+                                        isRangeValid={(v) =>
+                                          field === 'min'
+                                            ? v <= rule.optimal && v <= rule.max
+                                            : field === 'optimal'
+                                              ? v >= rule.min && v <= rule.max
+                                              : v >= rule.min && v >= rule.optimal
+                                        }
+                                        onCommit={(v) => onUpdateCustomRule(key, field, v)}
+                                        className={`w-full px-1.5 py-1 rounded border font-mono tabular-nums text-[11px] ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                                      />
+                                    </label>
+                                  ))}
+                                  <label className="flex flex-col gap-0.5">
+                                    <span className={themeClasses.textMuted} title="1〜9を昇順で処理し、0は最後に処理">
+                                      優先度
+                                    </span>
+                                    <RuleNumberInput
+                                      min={0}
+                                      max={9}
+                                      step={1}
+                                      value={rule.priority}
+                                      isRangeValid={() => true}
+                                      onCommit={(v) => onUpdateCustomRule(key, 'priority', v)}
+                                      className={`w-full px-1.5 py-1 rounded border font-mono tabular-nums text-[11px] ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                                    />
+                                  </label>
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     );

@@ -65,7 +65,7 @@ export interface MetricsPanelProps {
   onSelectNextUncompletedGlyph?: () => void;
   unitsPerEm?: number;
   // Feature Callbacks
-  onAutoSpaceGlyph?: (preset: AutoSpacingPreset) => void;
+  onAutoSpaceGlyph?: (preset: AutoSpacingPreset, options?: { marginScale?: number }) => void;
   onSimplifyGlyph?: (level: 'mild' | 'normal' | 'strong') => void;
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   selectedContourIds?: string[];
@@ -170,6 +170,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
   const [isConfirmingClear, setIsConfirmingClear] = useState<boolean>(false);
   const [simplifyLevel, setSimplifyLevel] = useState<'mild' | 'normal' | 'strong'>('normal');
   const [spacingPreset, setSpacingPreset] = useState<AutoSpacingPreset>('smart');
+  const [autoSpaceMarginScale, setAutoSpaceMarginScale] = useState<number>(1.0);
   const [extractedStyle, setExtractedStyle] = useState<ExtractedFontStyleProfile | null>(null);
   const viewportWidth = useViewportWidth();
   const [expandedSections, setExpandedSections] = useState<{
@@ -315,13 +316,18 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
     }
 
     if (onAutoSpaceGlyph) {
-      onAutoSpaceGlyph(preset);
+      onAutoSpaceGlyph(
+        preset,
+        autoSpaceMarginScale !== 1.0 ? { marginScale: autoSpaceMarginScale } : undefined
+      );
       return;
     }
 
     // Direct fallback
     onCommitHistory();
-    const result = calculateOptimalSpacing(selectedUnicode, contours, preset, upm);
+    const result = calculateOptimalSpacing(selectedUnicode, contours, preset, upm, {
+      marginScale: autoSpaceMarginScale,
+    });
     onChangeContours(result.contours, { skipHistory: true });
     onChangeAdvanceWidth(result.advanceWidth, { skipHistory: true });
     onChangeLsb(result.lsb, { skipHistory: true });
@@ -917,6 +923,8 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
             upm={upm}
             spacingPreset={spacingPreset}
             setSpacingPreset={setSpacingPreset}
+            marginScale={autoSpaceMarginScale}
+            setMarginScale={setAutoSpaceMarginScale}
             onExecuteAutoSpacing={handleExecuteAutoSpacing}
             isExpanded={expandedSections.autospace}
             onToggle={() => toggleSection('autospace')}

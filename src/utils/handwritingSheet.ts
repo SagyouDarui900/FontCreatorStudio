@@ -197,6 +197,8 @@ export function mapQuadPoint(quad: SheetQuad, u: number, v: number): Point {
  * Render a single A4 printable handwriting sheet onto an HTMLCanvasElement.
  * Guide lines use pale cyan so red-channel / darkness thresholding during scan import ignores them.
  */
+export type HandwritingGuidePattern = 'cross' | 'jiugong' | 'none';
+
 export function renderHandwritingSheetCanvas(
   chars: string[],
   options: {
@@ -205,6 +207,8 @@ export function renderHandwritingSheetCanvas(
     totalPages?: number;
     cols?: number;
     rows?: number;
+    guidePattern?: HandwritingGuidePattern;
+    showTraceChar?: boolean;
   } = {}
 ): HTMLCanvasElement {
   const cols = options.cols ?? DEFAULT_SHEET_COLS;
@@ -278,22 +282,47 @@ export function renderHandwritingSheetCanvas(
     ctx.lineWidth = 2;
     ctx.strokeRect(cell.drawX, cell.drawY, cell.drawSize, cell.drawSize);
 
-    // Inner safe box guide (body guide: 12% inset => bottom sits on baselineY)
+    // Inner safe box guide + center / jiugong guides + optional cyan trace character
+    const guidePattern = options.guidePattern ?? 'cross';
     const pad = cell.drawSize * CELL_INNER_GUIDE_PAD_RATIO;
-    ctx.save();
-    ctx.strokeStyle = '#bfdbfe';
-    ctx.lineWidth = 1.2;
-    ctx.setLineDash([5, 5]);
-    ctx.strokeRect(cell.drawX + pad, cell.drawY + pad, cell.drawSize - pad * 2, cell.drawSize - pad * 2);
+    if (guidePattern !== 'none') {
+      ctx.save();
+      ctx.strokeStyle = '#bfdbfe';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([5, 5]);
+      ctx.strokeRect(cell.drawX + pad, cell.drawY + pad, cell.drawSize - pad * 2, cell.drawSize - pad * 2);
 
-    // Crosshair center lines
-    ctx.beginPath();
-    ctx.moveTo(cell.drawX + cell.drawSize / 2, cell.drawY);
-    ctx.lineTo(cell.drawX + cell.drawSize / 2, cell.drawY + cell.drawSize);
-    ctx.moveTo(cell.drawX, cell.drawY + cell.drawSize / 2);
-    ctx.lineTo(cell.drawX + cell.drawSize, cell.drawY + cell.drawSize / 2);
-    ctx.stroke();
-    ctx.restore();
+      ctx.beginPath();
+      if (guidePattern === 'jiugong') {
+        const innerSize = cell.drawSize - pad * 2;
+        for (const ratio of [1 / 3, 2 / 3]) {
+          const xPos = cell.drawX + pad + innerSize * ratio;
+          const yPos = cell.drawY + pad + innerSize * ratio;
+          ctx.moveTo(xPos, cell.drawY);
+          ctx.lineTo(xPos, cell.drawY + cell.drawSize);
+          ctx.moveTo(cell.drawX, yPos);
+          ctx.lineTo(cell.drawX + cell.drawSize, yPos);
+        }
+      } else {
+        ctx.moveTo(cell.drawX + cell.drawSize / 2, cell.drawY);
+        ctx.lineTo(cell.drawX + cell.drawSize / 2, cell.drawY + cell.drawSize);
+        ctx.moveTo(cell.drawX, cell.drawY + cell.drawSize / 2);
+        ctx.lineTo(cell.drawX + cell.drawSize, cell.drawY + cell.drawSize / 2);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (options.showTraceChar) {
+      // Drawn in pale cyan (#cfe2fe) so ink detection cleanly strips it out
+      ctx.save();
+      ctx.fillStyle = '#cfe2fe';
+      ctx.font = `${Math.round((cell.drawSize - pad * 2) * 0.88)}px "Hiragino Sans", "Noto Sans JP", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(ch, cell.drawX + cell.drawSize / 2, cell.drawY + cell.drawSize / 2);
+      ctx.restore();
+    }
   });
 
   return canvas;
@@ -555,6 +584,8 @@ export async function sliceAndVectorizeSheet(
     cols?: number;
     rows?: number;
     threshold?: number;
+    contrast?: number;
+    minArea?: number;
     unitsPerEm?: number;
     ascender?: number;
     smoothness?: number;
@@ -565,6 +596,14 @@ export async function sliceAndVectorizeSheet(
   const cols = options.cols ?? DEFAULT_SHEET_COLS;
   const rows = options.rows ?? DEFAULT_SHEET_ROWS;
   const threshold = options.threshold ?? 160;
+  const contrast =
+    typeof options.contrast === 'number' && Number.isFinite(options.contrast)
+      ? Math.max(0.5, Math.min(2.5, options.contrast))
+      : 1.0;
+  const minArea =
+    typeof options.minArea === 'number' && Number.isFinite(options.minArea)
+      ? Math.max(2, Math.min(40, Math.round(options.minArea)))
+      : 10;
   const upm = options.unitsPerEm ?? 1000;
   const smoothness = options.smoothness ?? 1.2;
   const cropInsetPct = options.cropInsetPct ?? 0.04;
@@ -682,11 +721,11 @@ export async function sliceAndVectorizeSheet(
     try {
       const vec = await vectorizeImage(workCanvas, {
         threshold: 140,
-        contrast: 1.0,
+        contrast,
         brightness: 0,
         invert: false,
         smoothing: smoothness,
-        minArea: 10,
+        minArea,
         unitsPerEm: upm,
         fitCanvasRect,
       });

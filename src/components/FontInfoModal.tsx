@@ -16,6 +16,7 @@ import {
   scaleGlyphForUpm,
   scaleInternalGlyphsForUpm,
   scaleIvsVariantForUpm,
+  scaleKerningClassPairsForUpm,
   scaleKerningForUpm,
   scaleMetadataForUpm,
   scaleOpenTypeFeaturesForUpm,
@@ -105,6 +106,9 @@ function applyUpmScalingToProject(
     ...(updatedIvsVariants !== undefined ? { ivsVariants: updatedIvsVariants } : {}),
     ...(updatedInternalGlyphs !== undefined ? { internalGlyphs: updatedInternalGlyphs } : {}),
     kerning: scaleKerningForUpm(base.kerning, scale),
+    ...(base.kerningClassPairs !== undefined
+      ? { kerningClassPairs: scaleKerningClassPairsForUpm(base.kerningClassPairs, scale) }
+      : {}),
     openTypeFeatures: scaleOpenTypeFeaturesForUpm(base.openTypeFeatures, scale),
     updatedAt: Date.now(),
   };
@@ -433,6 +437,12 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({
         : {}),
       ...(formData.usWeightClass !== undefined && Number.isFinite(formData.usWeightClass)
         ? { usWeightClass: Math.max(1, Math.min(1000, Math.round(formData.usWeightClass))) }
+        : {}),
+      ...(formData.usWidthClass !== undefined && Number.isFinite(formData.usWidthClass)
+        ? { usWidthClass: Math.max(1, Math.min(9, Math.round(formData.usWidthClass))) }
+        : {}),
+      ...(formData.isFixedPitch !== undefined
+        ? { isFixedPitch: Boolean(formData.isFixedPitch) }
         : {}),
     };
 

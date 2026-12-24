@@ -1,5 +1,5 @@
-import React from 'react';
-import { Layers, CheckCircle2, HelpCircle, Zap } from 'lucide-react';
+import React, { useState } from 'react';
+import { Layers, CheckCircle2, HelpCircle, Zap, ChevronDown, ChevronUp } from 'lucide-react';
 import { GlyphDensityAnalysis } from '../../utils/quality';
 
 export interface HeatmapContourSidebarProps {
@@ -21,6 +21,7 @@ export const HeatmapContourSidebar: React.FC<HeatmapContourSidebarProps> = React
   setHoveredContourIndex,
   handleSimplifyContour,
 }) => {
+  const [isMobileContoursOpen, setIsMobileContoursOpen] = useState(false);
   return (
     <div
       className={`w-full lg:w-96 border-t lg:border-t-0 lg:border-l flex flex-col lg:overflow-hidden text-xs ${
@@ -138,7 +139,26 @@ export const HeatmapContourSidebar: React.FC<HeatmapContourSidebarProps> = React
 
       {/* Contours List Section */}
       <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto p-3.5 sm:p-4 space-y-2.5">
-        <div className="flex items-center justify-between font-bold text-stone-700 dark:text-emerald-300 mb-1">
+        <button
+          type="button"
+          onClick={() => setIsMobileContoursOpen((v) => !v)}
+          aria-expanded={isMobileContoursOpen}
+          className="lg:hidden w-full flex items-center justify-between font-bold text-stone-700 dark:text-emerald-300 py-1 cursor-pointer"
+        >
+          <span className="flex items-center gap-1.5">
+            <Layers className="w-3.5 h-3.5" />
+            <span>輪郭別ノード内訳 ({densityAnalysis.contours.length} 輪郭)</span>
+          </span>
+          <span className="flex items-center gap-1 text-[11px] font-semibold text-stone-500 dark:text-stone-400">
+            <span>{isMobileContoursOpen ? '折りたたむ' : '一覧を表示'}</span>
+            {isMobileContoursOpen ? (
+              <ChevronUp className="w-4 h-4" />
+            ) : (
+              <ChevronDown className="w-4 h-4" />
+            )}
+          </span>
+        </button>
+        <div className="hidden lg:flex items-center justify-between font-bold text-stone-700 dark:text-emerald-300 mb-1">
           <span className="flex items-center gap-1.5">
             <Layers className="w-3.5 h-3.5" />
             <span>輪郭別ノード内訳 ({densityAnalysis.contours.length} 輪郭)</span>
@@ -148,6 +168,7 @@ export const HeatmapContourSidebar: React.FC<HeatmapContourSidebarProps> = React
           </span>
         </div>
 
+        <div className={`${isMobileContoursOpen ? 'space-y-2.5' : 'hidden lg:block lg:space-y-2.5'}`}>
         {densityAnalysis.contours.map((cAnalysis, cIdx) => {
           const isSelected = selectedContourIndex === cIdx;
           const isOverloaded = cAnalysis.densityScore >= 45 || cAnalysis.criticalCount > 0;
@@ -230,6 +251,7 @@ export const HeatmapContourSidebar: React.FC<HeatmapContourSidebarProps> = React
             </div>
           );
         })}
+        </div>
       </div>
 
       {/* Footer / Tip */}

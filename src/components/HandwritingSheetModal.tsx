@@ -12,14 +12,19 @@ import {
   AlertCircle,
   RotateCw,
   Crosshair,
+  Maximize2,
+  Minimize2,
+  ChevronDown,
+  ChevronUp,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { FontProject, GlyphData } from '../types';
 import { ThemeMode, getThemeClasses } from '../utils/theme';
 import {
-  CELLS_PER_SHEET,
   DEFAULT_SHEET_COLS,
   DEFAULT_SHEET_ROWS,
   HANDWRITING_SHEET_PRESETS,
+  HandwritingGuidePattern,
   SheetQuad,
   SlicedHandwritingCell,
   buildPrintableSheetHtml,
@@ -88,6 +93,9 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
     `${project.metadata?.familyName || '手書きフォント'} 原稿シート`
   );
   const [selectedPageIdx, setSelectedPageIdx] = useState<number>(0);
+  const [gridPreset, setGridPreset] = useState<'4x5' | '5x6' | '6x7'>('5x6');
+  const [guidePattern, setGuidePattern] = useState<HandwritingGuidePattern>('cross');
+  const [showTraceChar, setShowTraceChar] = useState<boolean>(false);
 
   // Scan step state
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -99,6 +107,8 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
   const [markerDetected, setMarkerDetected] = useState<boolean>(false);
   const [markerManuallyAdjusted, setMarkerManuallyAdjusted] = useState<boolean>(false);
   const [threshold, setThreshold] = useState<number>(160);
+  const [contrast, setContrast] = useState<number>(1.0);
+  const [minArea, setMinArea] = useState<number>(10);
   const [smoothing, setSmoothing] = useState<number>(1.8);
   const [cropInsetPct, setCropInsetPct] = useState<number>(4);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
@@ -109,28 +119,60 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
   const [slicedCells, setSlicedCells] = useState<SlicedHandwritingCell[]>([]);
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
   const [importMode, setImportMode] = useState<'addOnly' | 'overwrite'>('addOnly');
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [isMobileScanControlsOpen, setIsMobileScanControlsOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isOpen) setIsFullscreen(false);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen || !isTopModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
+      const target = document.activeElement as HTMLElement | null;
+      const tag = target?.tagName.toLowerCase();
+      const isInput =
+        tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(target?.isContentEditable);
       if (e.key === 'Escape') {
+        if (e.repeat) return;
         e.preventDefault();
-        onClose();
+        if (isFullscreen) {
+          setIsFullscreen(false);
+        } else {
+          onClose();
+        }
+      } else if (
+        (e.key === 'f' || e.key === 'F') &&
+        !isInput &&
+        !e.repeat &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
+        e.preventDefault();
+        setIsFullscreen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, isTopModal, onClose]);
+  }, [isOpen, isTopModal, isFullscreen, onClose]);
+
+  const { cols: sheetCols, rows: sheetRows } = useMemo(() => {
+    if (gridPreset === '4x5') return { cols: 4, rows: 5 };
+    if (gridPreset === '6x7') return { cols: 6, rows: 7 };
+    return { cols: DEFAULT_SHEET_COLS, rows: DEFAULT_SHEET_ROWS };
+  }, [gridPreset]);
+  const cellsPerSheet = sheetCols * sheetRows;
 
   const chars = useMemo(() => normalizeSheetChars(customChars), [customChars]);
-  const pages = useMemo(() => splitCharsIntoPages(chars, CELLS_PER_SHEET), [chars]);
+  const pages = useMemo(() => splitCharsIntoPages(chars, cellsPerSheet), [chars, cellsPerSheet]);
   const safePageIdx = Math.min(selectedPageIdx, Math.max(0, pages.length - 1));
   const activePageChars = pages[safePageIdx] ?? [];
   const activePageCharsKey = activePageChars.join('');
   const sheetLayout = useMemo(
-    () => computeHandwritingSheetLayout(DEFAULT_SHEET_COLS, DEFAULT_SHEET_ROWS),
-    []
+    () => computeHandwritingSheetLayout(sheetCols, sheetRows),
+    [sheetCols, sheetRows]
   );
 
   // Clear stale sliced cells when active page or target character list changes
@@ -146,11 +188,13 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
       title: sheetTitle,
       pageIndex: safePageIdx,
       totalPages: pages.length,
-      cols: DEFAULT_SHEET_COLS,
-      rows: DEFAULT_SHEET_ROWS,
+      cols: sheetCols,
+      rows: sheetRows,
+      guidePattern,
+      showTraceChar,
     });
     return canvas.toDataURL('image/png');
-  }, [isOpen, step, activePageChars, sheetTitle, safePageIdx, pages.length]);
+  }, [isOpen, step, activePageChars, sheetTitle, safePageIdx, pages.length, sheetCols, sheetRows, guidePattern, showTraceChar]);
 
   const handleSelectPreset = (id: string) => {
     setSelectedPresetId(id);
@@ -182,6 +226,10 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
             title: sheetTitle,
             pageIndex: idx,
             totalPages: pages.length,
+            cols: sheetCols,
+            rows: sheetRows,
+            guidePattern,
+            showTraceChar,
           }).toDataURL('image/png')
         );
       }
@@ -342,7 +390,11 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
     setSliceProgress({ done: 0, total: activePageChars.length });
     try {
       const cells = await sliceAndVectorizeSheet(scanCanvas, markerQuad, activePageChars, {
+        cols: sheetCols,
+        rows: sheetRows,
         threshold,
+        contrast,
+        minArea,
         smoothness: smoothing,
         unitsPerEm: upm,
         ascender: project.metadata?.ascender,
@@ -458,30 +510,60 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="手書き原稿シート出力・一括取込"
-      className="fixed inset-0 z-[60] flex items-center justify-center p-0 sm:p-4 bg-black/75 anim-fade"
+      className={`fixed inset-0 z-[60] flex items-center justify-center ${
+        isFullscreen ? 'p-0 bg-black/85' : 'p-0 sm:p-4 bg-black/75'
+      } anim-fade`}
     >
       <div
-        className={`w-full h-[100dvh] sm:h-auto sm:max-h-[92vh] sm:max-w-5xl flex flex-col overflow-hidden rounded-none sm:rounded-2xl border-0 sm:border shadow-2xl ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+        className={`flex flex-col overflow-hidden ${
+          isFullscreen
+            ? 'w-screen h-[100dvh] rounded-none border-0 shadow-none'
+            : 'w-full h-[100dvh] sm:h-auto sm:max-h-[92vh] sm:max-w-5xl rounded-none sm:rounded-2xl border-0 sm:border shadow-2xl'
+        } ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
       >
         {/* Header */}
-        <div className={`px-4 sm:px-5 py-3 border-b flex items-center justify-between shrink-0 ${themeClasses.headerBg} ${themeClasses.border}`}>
+        <div className={`px-4 sm:px-5 py-3 border-b flex items-center justify-between gap-2 shrink-0 ${themeClasses.headerBg} ${themeClasses.border}`}>
           <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-bold flex items-center gap-2">
               <ScanLine className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />
-              <span>手書き原稿シート出力・スキャン一括取込</span>
+              <span className="truncate">手書き原稿シート出力・スキャン一括取込</span>
             </h2>
-            <p className={`text-[11px] mt-0.5 ${themeClasses.textMuted}`}>
+            <p className={`text-[11px] mt-0.5 truncate ${themeClasses.textMuted}`}>
               A4原稿を印刷してペンで記入し、スキャン・撮影画像から自動で一括切り出し＆ベクター化
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className={`p-1.5 rounded-lg cursor-pointer ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
-            aria-label="閉じる"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center space-x-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsFullscreen((v) => !v)}
+              className={`hidden sm:flex p-1.5 px-2.5 rounded-lg border text-xs font-semibold items-center space-x-1.5 cursor-pointer whitespace-nowrap ${
+                isFullscreen
+                  ? themeClasses.activeTool
+                  : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
+              }`}
+              title={isFullscreen ? '通常表示に戻す (F または Esc)' : '全画面表示に拡大 (F)'}
+            >
+              {isFullscreen ? (
+                <>
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  <span>通常</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span>全画面</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className={`p-1.5 rounded-lg cursor-pointer ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
+              aria-label="閉じる"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Stepper */}
@@ -564,6 +646,75 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
                   />
                 </label>
 
+                <div className={`p-2.5 rounded-xl border space-y-2 ${themeClasses.cardBg} ${themeClasses.border}`}>
+                  <div className="space-y-1">
+                    <span className={`text-[11px] font-bold block ${themeClasses.textMuted}`}>シート密度（1枚の文字数）</span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          { id: '4x5', label: '4×5 (20字・大)' },
+                          { id: '5x6', label: '5×6 (30字・標準)' },
+                          { id: '6x7', label: '6×7 (42字・省紙)' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setGridPreset(opt.id);
+                            setSelectedPageIdx(0);
+                          }}
+                          className={`py-1 px-1.5 rounded-md border text-[10.5px] font-bold cursor-pointer ${
+                            gridPreset === opt.id
+                              ? themeClasses.accentBtn
+                              : `${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                    <div className="space-y-1">
+                      <span className={`text-[11px] font-bold block ${themeClasses.textMuted}`}>マス補助線</span>
+                      <div className="grid grid-cols-3 gap-1">
+                        {(
+                          [
+                            { id: 'cross', label: '十字' },
+                            { id: 'jiugong', label: '九宮格' },
+                            { id: 'none', label: '外枠のみ' },
+                          ] as const
+                        ).map((g) => (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={() => setGuidePattern(g.id)}
+                            className={`py-1 px-1.5 rounded-md border text-[10.5px] font-bold cursor-pointer ${
+                              guidePattern === g.id
+                                ? themeClasses.accentBtn
+                                : `${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`
+                            }`}
+                          >
+                            {g.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-2 pt-3 sm:pt-4 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={showTraceChar}
+                        onChange={(e) => setShowTraceChar(e.target.checked)}
+                        className="w-4 h-4 accent-emerald-600 rounded shrink-0"
+                      />
+                      <span className="text-[11px] font-semibold">薄い水色のなぞり下絵を印刷</span>
+                    </label>
+                  </div>
+                </div>
+
                 {pages.length > 1 && (
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className={`text-[11px] font-semibold ${themeClasses.textMuted}`}>ページ:</span>
@@ -623,7 +774,7 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
 
               <div className="lg:col-span-7 flex flex-col items-center">
                 {previewSheetUrl ? (
-                  <div className="w-full max-w-md rounded-xl border border-stone-300 dark:border-stone-700 overflow-hidden bg-white shadow-sm">
+                  <div className={`w-full ${isFullscreen ? 'max-w-2xl' : 'max-w-md'} rounded-xl border border-stone-300 dark:border-stone-700 overflow-hidden bg-white shadow-sm`}>
                     <img
                       src={previewSheetUrl}
                       alt={`手書き原稿シート プレビュー ${safePageIdx + 1}枚目`}
@@ -712,70 +863,121 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={handleRedetectMarkers}
-                        className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
-                      >
-                        <Crosshair className="w-3.5 h-3.5 shrink-0" />
-                        <span>マーカー再検出</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleRotateScan}
-                        className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
-                      >
-                        <RotateCw className="w-3.5 h-3.5 shrink-0" />
-                        <span>90°回転</span>
-                      </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsMobileScanControlsOpen((v) => !v)}
+                      aria-expanded={isMobileScanControlsOpen}
+                      className={`lg:hidden w-full py-2 px-3 rounded-lg border text-xs font-bold flex items-center justify-between cursor-pointer ${themeClasses.cardBg} ${themeClasses.border}`}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                        <span>調整メニュー（回転・しきい値 {threshold}・余白 {cropInsetPct}%）</span>
+                      </span>
+                      {isMobileScanControlsOpen ? (
+                        <ChevronUp className="w-4 h-4 shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 shrink-0" />
+                      )}
+                    </button>
+
+                    <div className={`${isMobileScanControlsOpen ? 'space-y-3' : 'hidden lg:block lg:space-y-3'}`}>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={handleRedetectMarkers}
+                          className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                        >
+                          <Crosshair className="w-3.5 h-3.5 shrink-0" />
+                          <span>マーカー再検出</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleRotateScan}
+                          className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                        >
+                          <RotateCw className="w-3.5 h-3.5 shrink-0" />
+                          <span>90°回転</span>
+                        </button>
+                      </div>
+
+                      <label className="block space-y-1 text-xs">
+                        <span className="flex justify-between font-semibold">
+                          <span>二値化しきい値（線の濃さ）</span>
+                          <span className="font-mono tabular-nums">{threshold}</span>
+                        </span>
+                        <input
+                          type="range"
+                          min={60}
+                          max={220}
+                          value={threshold}
+                          onChange={(e) => setThreshold(Number(e.target.value))}
+                          className="w-full accent-emerald-600"
+                        />
+                      </label>
+
+                      <label className="block space-y-1 text-xs">
+                        <span className="flex justify-between font-semibold">
+                          <span>輪郭なめらかさ</span>
+                          <span className="font-mono tabular-nums">{smoothing.toFixed(1)}</span>
+                        </span>
+                        <input
+                          type="range"
+                          min={0.5}
+                          max={4.5}
+                          step={0.1}
+                          value={smoothing}
+                          onChange={(e) => setSmoothing(Number(e.target.value))}
+                          className="w-full accent-emerald-600"
+                        />
+                      </label>
+
+                      <label className="block space-y-1 text-xs">
+                        <span className="flex justify-between font-semibold">
+                          <span>枠線内側トリミング余白</span>
+                          <span className="font-mono tabular-nums">{cropInsetPct}%</span>
+                        </span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={12}
+                          value={cropInsetPct}
+                          onChange={(e) => setCropInsetPct(Number(e.target.value))}
+                          className="w-full accent-emerald-600"
+                        />
+                      </label>
+
+                      <label className="block space-y-1 text-xs">
+                        <span className="flex justify-between font-semibold">
+                          <span>コントラスト補正</span>
+                          <span className="font-mono tabular-nums">{contrast.toFixed(1)}x</span>
+                        </span>
+                        <input
+                          type="range"
+                          min={0.5}
+                          max={2.5}
+                          step={0.1}
+                          value={contrast}
+                          onChange={(e) => setContrast(Number(e.target.value))}
+                          className="w-full accent-emerald-600"
+                        />
+                      </label>
+
+                      <label className="block space-y-1 text-xs">
+                        <span className="flex justify-between font-semibold">
+                          <span>微小ノイズ除去 (最小点数)</span>
+                          <span className="font-mono tabular-nums">{minArea}点</span>
+                        </span>
+                        <input
+                          type="range"
+                          min={2}
+                          max={40}
+                          step={2}
+                          value={minArea}
+                          onChange={(e) => setMinArea(Number(e.target.value))}
+                          className="w-full accent-emerald-600"
+                        />
+                      </label>
                     </div>
-
-                    <label className="block space-y-1 text-xs">
-                      <span className="flex justify-between font-semibold">
-                        <span>二値化しきい値（線の濃さ）</span>
-                        <span className="font-mono tabular-nums">{threshold}</span>
-                      </span>
-                      <input
-                        type="range"
-                        min={60}
-                        max={220}
-                        value={threshold}
-                        onChange={(e) => setThreshold(Number(e.target.value))}
-                        className="w-full accent-emerald-600"
-                      />
-                    </label>
-
-                    <label className="block space-y-1 text-xs">
-                      <span className="flex justify-between font-semibold">
-                        <span>輪郭なめらかさ</span>
-                        <span className="font-mono tabular-nums">{smoothing.toFixed(1)}</span>
-                      </span>
-                      <input
-                        type="range"
-                        min={0.5}
-                        max={4.5}
-                        step={0.1}
-                        value={smoothing}
-                        onChange={(e) => setSmoothing(Number(e.target.value))}
-                        className="w-full accent-emerald-600"
-                      />
-                    </label>
-
-                    <label className="block space-y-1 text-xs">
-                      <span className="flex justify-between font-semibold">
-                        <span>枠線内側トリミング余白</span>
-                        <span className="font-mono tabular-nums">{cropInsetPct}%</span>
-                      </span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={12}
-                        value={cropInsetPct}
-                        onChange={(e) => setCropInsetPct(Number(e.target.value))}
-                        className="w-full accent-emerald-600"
-                      />
-                    </label>
 
                     <button
                       type="button"
@@ -799,7 +1001,7 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
               <div className="lg:col-span-7 flex flex-col items-center justify-center gap-2">
                 {scanPreviewUrl && markerQuad && scanCanvas ? (
                   <>
-                    <div className="relative w-full max-w-md rounded-xl border border-stone-300 dark:border-stone-700 overflow-hidden bg-stone-100 dark:bg-stone-900 select-none">
+                    <div className={`relative w-full ${isFullscreen ? 'max-w-3xl' : 'max-w-md'} rounded-xl border border-stone-300 dark:border-stone-700 overflow-hidden bg-stone-100 dark:bg-stone-900 select-none`}>
                       <img src={scanPreviewUrl} alt="スキャン画像プレビュー" className="w-full h-auto block pointer-events-none" />
                       <svg
                         ref={scanSvgRef}
@@ -874,7 +1076,7 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
                       </svg>
                     </div>
                     <p className={`text-[11px] text-center ${themeClasses.textMuted}`}>
-                      緑色の四隅丸ハンドルをドラッグすると、黒四角の中心と各マス枠を手動調整できます
+                      四隅の丸ハンドルをドラッグすると、黒四角の中心と各マス枠を手動調整できます
                     </p>
                   </>
                 ) : (
@@ -935,7 +1137,11 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2">
+              <div
+                className={`grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 ${
+                  isFullscreen ? 'lg:grid-cols-8 xl:grid-cols-10' : ''
+                } gap-2`}
+              >
                 {slicedCells.map((cell) => {
                   const locked = Boolean(project.glyphs?.[cell.unicode]?.locked);
                   const exists = (project.glyphs?.[cell.unicode]?.contours?.length ?? 0) > 0;

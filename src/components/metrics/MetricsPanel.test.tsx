@@ -803,6 +803,8 @@ describe('MetricsPanel & PrecisionInspector fixes', () => {
   });
 
   it('computes RSB and preset highlights cleanly when advanceWidth/lsb fall back to defaults', () => {
+    const onChangeAdvanceWidth = vi.fn();
+    const onCommitHistory = vi.fn();
     const root = createRoot(container);
     act(() => {
       root.render(
@@ -810,11 +812,11 @@ describe('MetricsPanel & PrecisionInspector fixes', () => {
           advanceWidth={undefined as unknown as number}
           lsb={undefined as unknown as number}
           unitsPerEm={1000}
-          onChangeAdvanceWidth={vi.fn()}
+          onChangeAdvanceWidth={onChangeAdvanceWidth}
           onChangeLsb={vi.fn()}
           contours={[makeRectContour('c1', 100, 100, 700, 800)]}
           onChangeContours={vi.fn()}
-          onCommitHistory={vi.fn()}
+          onCommitHistory={onCommitHistory}
           selectedChar="あ"
           selectedUnicode={0x3042}
           theme="light"
@@ -822,8 +824,24 @@ describe('MetricsPanel & PrecisionInspector fixes', () => {
       );
     });
 
-    expect(container.textContent).toContain('300 px');
+    const rsbInput = container.querySelector('#metrics-rsb-input') as HTMLInputElement;
+    expect(rsbInput).not.toBeNull();
+    expect(rsbInput.value).toBe('300');
     expect(container.textContent).not.toContain('NaN px');
+
+    // Editing RSB to 150 updates advanceWidth to bbox.maxX (700) + 150 = 850
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      rsbInput.focus();
+      setter.call(rsbInput, '150');
+      rsbInput.dispatchEvent(new Event('input', { bubbles: true }));
+      rsbInput.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    act(() => {
+      rsbInput.blur();
+    });
+    expect(onCommitHistory).toHaveBeenCalledTimes(1);
+    expect(onChangeAdvanceWidth).toHaveBeenCalledWith(850, { skipHistory: true });
 
     act(() => root.unmount());
   });

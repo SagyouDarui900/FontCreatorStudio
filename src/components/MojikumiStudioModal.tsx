@@ -1,15 +1,20 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpDown,
   BookOpen,
+  ChevronDown,
+  ChevronUp,
   Columns,
   Download,
   Eye,
   Feather,
   Grid,
+  Maximize2,
+  Minimize2,
   Play,
   Save,
+  SlidersHorizontal,
   Type,
   X,
   ZoomIn,
@@ -61,6 +66,7 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
 }) => {
   const isLight = isLightTheme(theme);
   const themeClasses = getThemeClasses(theme);
+  const [isMobileToolbarOpen, setIsMobileToolbarOpen] = useState(false);
 
   const state = useMojikumiStudioState({
     isOpen,
@@ -83,13 +89,19 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
           onClose();
         }
       }}
-      className="fixed inset-0 z-[60] flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 select-none"
+      className={`fixed inset-0 z-[60] flex flex-col ${
+        state.isFullscreen ? 'p-0 bg-black/85' : 'sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75'
+      } select-none`}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="文字組み・組版スタジオ"
-        className={`w-full h-[100dvh] sm:h-[min(92dvh,920px)] sm:max-w-[1540px] sm:max-h-[92vh] border-0 sm:border rounded-none sm:rounded-2xl shadow-none flex flex-col overflow-hidden ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+        className={`flex flex-col overflow-hidden ${
+          state.isFullscreen
+            ? 'w-screen h-[100dvh] rounded-none border-0 shadow-none'
+            : 'w-full h-[100dvh] sm:h-[min(92dvh,920px)] sm:max-w-[1540px] sm:max-h-[92vh] border-0 sm:border rounded-none sm:rounded-2xl shadow-none'
+        } ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
       >
         {/* HEADER BAR 1: Brand & Top Quick Action Bar */}
         <header
@@ -179,6 +191,29 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
 
             <button
               type="button"
+              onClick={() => state.setIsFullscreen((v) => !v)}
+              className={`hidden sm:flex p-1.5 px-2.5 rounded-lg border text-xs font-semibold items-center space-x-1.5 cursor-pointer whitespace-nowrap ${
+                state.isFullscreen
+                  ? themeClasses.activeTool
+                  : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
+              }`}
+              title={state.isFullscreen ? '通常表示に戻す (F または Esc)' : '全画面表示に拡大 (F)'}
+            >
+              {state.isFullscreen ? (
+                <>
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  <span>通常</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span>全画面</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={onClose}
               aria-label="文字組み・組版スタジオを閉じる"
               className={`min-w-[40px] min-h-[40px] p-1.5 rounded-lg border flex items-center justify-center transition-colors duration-150 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
@@ -210,10 +245,33 @@ export const MojikumiStudioModal: React.FC<MojikumiStudioModalWithPersistedProps
 
         {/* HEADER BAR 2: Editorial Mode Switcher & Format Controls */}
         <div
-          className={`px-3 sm:px-5 py-1.5 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+          className={`px-3 sm:px-5 py-1.5 border-b flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-2 shrink-0 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
         >
+          <button
+            type="button"
+            onClick={() => setIsMobileToolbarOpen((v) => !v)}
+            aria-expanded={isMobileToolbarOpen}
+            className={`md:hidden w-full flex items-center justify-between py-1 text-xs font-bold cursor-pointer ${themeClasses.textPrimary}`}
+          >
+            <span className="flex items-center gap-1.5 min-w-0 truncate">
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                表示・ズーム設定（{state.isVertical ? '縦組み' : '横組み'} ·{' '}
+                {state.fontSource === 'custom' ? '制作中' : state.fontSource === 'mincho' ? '明朝' : 'ゴシック'} ·{' '}
+                {Math.round(state.zoom * 100)}%）
+              </span>
+            </span>
+            <span className={`flex items-center gap-0.5 text-[11px] shrink-0 ${themeClasses.textMuted}`}>
+              <span>{isMobileToolbarOpen ? '閉じる' : '開く'}</span>
+              {isMobileToolbarOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </span>
+          </button>
 
-          <div className="flex items-center flex-wrap gap-1.5 shrink-0">
+          <div
+            className={`${
+              isMobileToolbarOpen ? 'flex' : 'hidden md:flex'
+            } items-center flex-wrap gap-1.5 shrink-0`}
+          >
             <button
               type="button"
               onClick={() => state.setIsVertical(!state.isVertical)}

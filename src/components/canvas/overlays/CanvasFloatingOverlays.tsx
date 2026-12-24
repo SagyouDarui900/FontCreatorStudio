@@ -18,6 +18,7 @@ import {
   DraftLayer,
 } from '../../../types';
 import { ThemeMode, ThemeClasses, getThemeClasses } from '../../../utils/theme';
+import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 import { formatOverlayReferenceLabel } from '../../../utils/glyphOverlay';
 import type { AlignDirection, DistributeDirection } from '../../../utils/geometry/alignment';
 import { TraceAdjustFloatingHud } from './TraceAdjustFloatingHud';
@@ -300,11 +301,18 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
     offsetY: 0,
   };
 
+  const { preferences } = useUserPreferences();
+  const overlaySide: 'left' | 'right' = preferences.swapSidebars ? 'left' : 'right';
+
   return (
     <>
       {/* Mobile Focus Mode Top Exit Bar */}
       {isMobileFocusMode && (
-        <div className="sm:hidden absolute top-2 right-2 z-30 flex items-center space-x-1 bg-stone-900/90 px-1.5 py-1 rounded-md border border-white/20 text-white">
+        <div
+          className={`sm:hidden absolute top-2 ${
+            overlaySide === 'left' ? 'left-2' : 'right-2'
+          } z-30 flex items-center space-x-1 bg-stone-900/90 px-1.5 py-1 rounded-md border border-white/20 text-white`}
+        >
           {onUndo && (
             <button
               type="button"
@@ -418,6 +426,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
       <CanvasToastNotification
         canvasToast={canvasToast}
         isLight={isLight}
+        side={overlaySide}
       />
 
       {/* Mobile Canvas Bottom Sheet Drawer */}
@@ -573,6 +582,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         onChangeDraftLayers={onChangeDraftLayers || (() => {})}
         onChangeMainContours={onDraftChangeMainContours || (() => {})}
         showCanvasToast={showCanvasToast}
+        side={overlaySide}
       />
     </>
   );

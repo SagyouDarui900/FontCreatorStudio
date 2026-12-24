@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { applyClosingHandleSymmetry } from './usePenTool';
-import { BezierNode } from '../../../types';
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { describe, expect, it, vi } from 'vitest';
+import { applyClosingHandleSymmetry, usePenTool } from './usePenTool';
+import { BezierNode, PathContour } from '../../../types';
+
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('applyClosingHandleSymmetry', () => {
   it('mirrors start handleOut -> handleIn and end handleIn -> handleOut for smooth nodes', () => {
@@ -64,6 +69,64 @@ describe('applyClosingHandleSymmetry', () => {
       isClosingPath: false,
       pointerType: 'mouse',
       isShiftLocked: false,
+    });
+  });
+
+  it('commits only once when handleFinishPenContour is invoked twice synchronously (StrictMode / rapid tool switch)', () => {
+    const contoursRef = { current: [] as PathContour[] };
+    const onChangeContours = vi.fn((next: PathContour[]) => {
+      contoursRef.current = next;
+    });
+    const onCommitHistory = vi.fn();
+    let api: ReturnType<typeof usePenTool> | null = null;
+
+    function Harness() {
+      const containerRef = React.useRef<HTMLDivElement | null>(null);
+      api = usePenTool({
+        contours: [],
+        contoursRef,
+        autoResolveBrushOverlap: false,
+        containerRef,
+        onChangeContours,
+        onCommitHistory,
+        showCanvasToast: vi.fn(),
+        setSelectedContourId: vi.fn(),
+        setSelectedContourIds: vi.fn(),
+        setSelectedNodeId: vi.fn(),
+        setSelectedHandleType: vi.fn(),
+      });
+      return null;
+    }
+
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    act(() => {
+      root.render(React.createElement(Harness));
+    });
+
+    act(() => {
+      api!.setActivePenContour({
+        id: 'pen-1',
+        closed: false,
+        nodes: [
+          { id: 'n1', x: 100, y: 100, type: 'corner' },
+          { id: 'n2', x: 300, y: 100, type: 'corner' },
+        ],
+      });
+    });
+
+    act(() => {
+      api!.handleFinishPenContour(false);
+      api!.handleFinishPenContour(false);
+    });
+
+    expect(onCommitHistory).toHaveBeenCalledTimes(1);
+    expect(onChangeContours).toHaveBeenCalledTimes(1);
+    expect(contoursRef.current.length).toBeGreaterThanOrEqual(1);
+    expect(api!.activePenContour).toBeNull();
+
+    act(() => {
+      root.unmount();
     });
   });
 });

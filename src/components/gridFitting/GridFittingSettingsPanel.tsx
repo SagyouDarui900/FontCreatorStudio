@@ -130,6 +130,23 @@ export const GridFittingSettingsPanel: React.FC<GridFittingSettingsPanelProps> =
             themeClasses={themeClasses}
           />
 
+          <SliderRow
+            label="吸着許容範囲 (Tolerance)"
+            value={Math.round(
+              (typeof config.snapTolerance === 'number' && Number.isFinite(config.snapTolerance)
+                ? config.snapTolerance
+                : 1.0) * 100
+            )}
+            min={20}
+            max={100}
+            step={10}
+            unit="%"
+            formatValue={(v) => `${v}`}
+            onChange={(v) => setConfig((prev) => ({ ...prev, snapTolerance: v / 100 }))}
+            hint="格子線から近い頂点のみ吸着します（100%で全頂点を対象）。"
+            themeClasses={themeClasses}
+          />
+
           <div className="space-y-2">
             <label className="text-xs font-bold block">最小線幅（Stroke）の保護:</label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
@@ -352,7 +369,7 @@ export const GridFittingSettingsPanel: React.FC<GridFittingSettingsPanelProps> =
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             <div>
               <label className={`block text-[10px] font-bold mb-1 ${themeClasses.textMuted}`}>
                 BlueScale
@@ -378,9 +395,26 @@ export const GridFittingSettingsPanel: React.FC<GridFittingSettingsPanelProps> =
                 min={0}
                 max={30}
                 value={rawHintSettings?.blueShift ?? resolvedHintSettings.blueShift}
-                onChange={(e) =>
-                  onUpdateHintSettings({ blueShift: Math.max(0, Number(e.target.value) || 7) })
-                }
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  onUpdateHintSettings({ blueShift: Math.max(0, Number.isFinite(n) ? n : 7) });
+                }}
+                className={`w-full px-2 py-1.5 rounded-lg border text-xs font-mono tabular-nums ${themeClasses.cardBg}`}
+              />
+            </div>
+            <div>
+              <label className={`block text-[10px] font-bold mb-1 ${themeClasses.textMuted}`}>
+                BlueFuzz
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={20}
+                value={rawHintSettings?.blueFuzz ?? resolvedHintSettings.blueFuzz}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  onUpdateHintSettings({ blueFuzz: Math.max(0, Math.min(20, Number.isFinite(n) ? n : 1)) });
+                }}
                 className={`w-full px-2 py-1.5 rounded-lg border text-xs font-mono tabular-nums ${themeClasses.cardBg}`}
               />
             </div>

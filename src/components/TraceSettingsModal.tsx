@@ -849,9 +849,9 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
             </div>
           )}
 
-          {/* Opacity Slider */}
+          {/* Opacity & Tint Color */}
           <div
-            className={`p-3 rounded-xl border space-y-1 ${themeClasses.cardBg} ${themeClasses.border}`}
+            className={`p-3 rounded-xl border space-y-2.5 ${themeClasses.cardBg} ${themeClasses.border}`}
           >
             <SliderRow
               label="下絵の透明度 (不透明度)"
@@ -865,6 +865,38 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
               theme={theme}
               themeClasses={themeClasses}
             />
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-black/5 dark:border-white/10">
+              <span className={`text-[11px] font-semibold ${themeClasses.textMuted}`}>
+                ガイド着色 (視認性カラーフィルター)
+              </span>
+              <div className="flex items-center gap-1.5">
+                {(
+                  [
+                    { id: 'none', label: '標準', swatch: 'bg-stone-400' },
+                    { id: 'blue', label: '青', swatch: 'bg-sky-500' },
+                    { id: 'red', label: '赤', swatch: 'bg-rose-500' },
+                    { id: 'green', label: '緑', swatch: 'bg-emerald-500' },
+                  ] as const
+                ).map((opt) => {
+                  const active = (traceSettings.tintColor ?? 'none') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setTraceSettings((s) => ({ ...s, tintColor: opt.id }))}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                        active
+                          ? themeClasses.accentBtn
+                          : `${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`
+                      }`}
+                    >
+                      <span className={`w-2.5 h-2.5 rounded-full ${opt.swatch} shrink-0`} />
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
 

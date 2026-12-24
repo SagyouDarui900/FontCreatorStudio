@@ -24,9 +24,9 @@ export const FONT_GLOSSARY: GlossaryTerm[] = [
     reading: 'ぐりふ',
     english: 'Glyph',
     category: 'basic',
-    shortSummary: '1文字分の形状を表す輪郭データ',
+    shortSummary: '1 文字分の形状を表す輪郭データ',
     easyExplanation:
-      'フォントにおいて、1文字ごとに割り当てられる図形データをグリフと呼びます。たとえば同じ文字コード「あ」でも、明朝体と丸ゴシック体では異なるグリフを持ちます。',
+      'フォントにおいて、1 文字ごとに割り当てられる図形データをグリフと呼びます。たとえば同じ文字コード「あ」でも、明朝体と丸ゴシック体では異なるグリフを持ちます。',
     appFeatureTip: '左側の文字一覧から対象文字を選択して編集します。',
   },
   {
@@ -35,9 +35,9 @@ export const FONT_GLOSSARY: GlossaryTerm[] = [
     reading: 'かそうぼでぃ',
     english: 'EM Square / Body Box',
     category: 'spacing',
-    shortSummary: '1文字を設計する基準となる正方形の座標枠（1000×1000単位）',
+    shortSummary: '1 文字を設計する基準となる正方形の座標枠（1000×1000 単位）',
     easyExplanation:
-      'デジタルフォントでは 1000×1000単位の正方形を基準枠として文字を配置します。この枠を仮想ボディと呼びます。漢字は枠の約85%、仮名は約78%の大きさに収めると、混植時に文字の大きさが揃います。',
+      'デジタルフォントでは 1000×1000 単位の正方形を基準枠として文字を配置します。この枠を仮想ボディと呼びます。漢字は枠の約 85%、仮名は約 78% の大きさに収めると、混植時に文字の大きさが揃います。',
     appFeatureTip: 'キャンバス中央の点線枠（字面枠）を目安にして文字の大きさを揃えます。',
   },
   {
@@ -79,7 +79,7 @@ export const FONT_GLOSSARY: GlossaryTerm[] = [
     reading: 'じゅうふくじょきょ',
     english: 'Remove Overlap / Union',
     category: 'drawing',
-    shortSummary: '重なった複数の輪郭を1つの外周輪郭に統合する処理',
+    shortSummary: '重なった複数の輪郭を 1 つの外周輪郭に統合する処理',
     easyExplanation:
       '複数の線や図形が重なったままフォントを書き出すと、交差部分が白く抜ける場合があります。重複除去を実行すると、重なり合った領域を統合して内側の不要な交差線を削除します。',
     appFeatureTip: 'ツールバーの「重複除去」ボタン、または書き出し時の結合オプションで実行できます。',
@@ -123,7 +123,7 @@ export const FONT_GLOSSARY: GlossaryTerm[] = [
     reading: 'あうとらいんか',
     english: 'Expand Stroke / Outline',
     category: 'drawing',
-    shortSummary: '幅を持たせた1本の線を閉じた面（外周パス）に変換する処理',
+    shortSummary: '幅を持たせた 1 本の線を閉じた面（外周パス）に変換する処理',
     easyExplanation:
       'ペンツールで引いた単一の開いた線に太さを指定し、外側を囲む閉じた輪郭データへ変換します。フォントとして出力できるのは閉じた輪郭のみのため、単線から文字を作る際に使用します。',
     appFeatureTip: '右側のメトリクスパネル内「骨格線をアウトライン化」から太さを指定して実行できます。',
@@ -156,7 +156,7 @@ export const FONT_GLOSSARY: GlossaryTerm[] = [
     reading: 'かーにんぐ',
     english: 'Kerning',
     category: 'spacing',
-    shortSummary: '特定の2文字の組み合わせごとに文字間隔を補正する値',
+    shortSummary: '特定の 2 文字の組み合わせごとに文字間隔を補正する値',
     easyExplanation:
       '通常の送り幅のまま並べると隙間が広く見える組み合わせ（例: 「T」と「o」、「A」と「V」、「。」と「」」）に対し、ペア単位で間隔を詰める、または広げる設定です。',
     appFeatureTip: '上部「機能」メニューの「カーニング & 余白調整」からペアごとの補正値や自動計算を利用できます。',
@@ -189,10 +189,10 @@ export const FONT_GLOSSARY: GlossaryTerm[] = [
     reading: 'おーてぃーえふ / てぃーてぃーえふ',
     english: 'OpenType (.otf) / TrueType (.ttf) / WOFF2',
     category: 'format',
-    shortSummary: 'OS やWebサイトに導入して使用する標準フォント形式',
+    shortSummary: 'OS や Web サイトに導入して使用する標準フォント形式',
     easyExplanation:
-      'OTF（CFF アウトライン）は3次ベジェ曲線を用い、DTP ソフトや主要 OS（Windows / macOS / iPadOS）で広く利用される形式です。TTF は2次ベジェ曲線、WOFF2 は高圧縮なWeb配信向け形式です。',
-    appFeatureTip: 'このアプリでは .otf / .ttf / .woff2 / .ttc および Webフォントキット（.zip）形式での書き出しに対応しています。読み込みは .ttf / .otf / .woff / .woff2 / .ttc に対応しています。',
+      'OTF（CFF アウトライン）は 3 次ベジェ曲線を用い、DTP ソフトや主要 OS（Windows / macOS / iPadOS）で広く利用される形式です。TTF は 2 次ベジェ曲線、WOFF2 は高圧縮な Web 配信向け形式です。',
+    appFeatureTip: 'このアプリでは .otf / .ttf / .woff2 / .ttc および Web フォントキット（.zip）形式での書き出しに対応しています。読み込みは .ttf / .otf / .woff / .woff2 / .ttc に対応しています。',
   },
   {
     id: 'font-weight',
@@ -203,6 +203,6 @@ export const FONT_GLOSSARY: GlossaryTerm[] = [
     shortSummary: '同一書体内における線の太さの段階',
     easyExplanation:
       'Light（細字）、Regular（標準）、Medium（中太）、Bold（太字）、ExtraBold（極太）のように、同じ設計方針で太さだけを変えた書体群をフォントファミリーと呼びます。',
-    appFeatureTip: '「機能」メニューの「ウェイト補間 & ファミリー生成」から5段階ウェイトのフォントを生成し、ZIP で一括出力できます。',
+    appFeatureTip: '「機能」メニューの「ウェイト補間 & ファミリー生成」から 5 段階ウェイトのフォントを生成し、ZIP で一括出力できます。',
   },
 ];

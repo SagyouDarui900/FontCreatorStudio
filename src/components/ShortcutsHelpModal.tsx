@@ -37,8 +37,8 @@ const BASE_SHORTCUTS: ShortcutItem[] = [
   { keys: ['Space', '+', '左ドラッグ'], description: 'キャンバスをパン移動', category: 'mouse', dynamicId: 'pan_hold' },
   { keys: ['パスをダブルクリック'], description: '対象輪郭を選択してノード編集モードに切り替え', category: 'mouse' },
   { keys: ['Shift', '+', '左クリック'], description: '選択中の輪郭・ノードへの追加と除外を切り替え', category: 'mouse' },
-  { keys: ['右クリック'], description: '反転・回転・2次/3次ベジェ変換・部首登録メニューを表示', category: 'mouse' },
-  { keys: ['Shift', '+', 'ドラッグ'], description: '筆描画時に直前位置から水平・垂直・45度の直線を描画', category: 'mouse' },
+  { keys: ['右クリック'], description: '反転・回転・2 次/3 次ベジェ変換・部首登録メニューを表示', category: 'mouse' },
+  { keys: ['Shift', '+', 'ドラッグ'], description: '筆描画時に直前位置から水平・垂直・45 度の直線を描画', category: 'mouse' },
 
   // ツール切替
   { keys: ['B'], actionId: 'tool_brush', description: '筆ブラシツールに切り替え', category: 'tools' },
@@ -64,8 +64,8 @@ const BASE_SHORTCUTS: ShortcutItem[] = [
   { keys: ['Shift', '+', '['], actionId: 'eraser_shrink', description: '消しゴムサイズを縮小（消しゴムツール時）', category: 'drawing' },
   { keys: ['Shift', '+', ']'], actionId: 'eraser_grow', description: '消しゴムサイズを拡大（消しゴムツール時）', category: 'drawing' },
   { keys: ['Enter'], actionId: 'confirm_action', description: 'ペン描画中は開いたパスとして確定 / 定規計測中は計測線をストローク化 / 通常時は次の文字へ移動', category: 'drawing' },
-  { keys: ['Shift', '+', 'Enter'], dynamicId: 'shift_confirm', description: 'ペン描画中はパスを閉じて確定（3点以上） / 通常時は前の文字に移動', category: 'nav' },
-  { keys: ['Backspace', '/', 'Delete'], actionId: 'delete_selected', description: 'ペン描画中は直前の1点を削除 / 通常時は選択要素を削除', category: 'drawing' },
+  { keys: ['Shift', '+', 'Enter'], dynamicId: 'shift_confirm', description: 'ペン描画中はパスを閉じて確定（3 点以上） / 通常時は前の文字に移動', category: 'nav' },
+  { keys: ['Backspace', '/', 'Delete'], actionId: 'delete_selected', description: 'ペン描画中は直前の 1 点を削除 / 通常時は選択要素を削除', category: 'drawing' },
 
   // 表示・ズーム
   { keys: ['0'], actionId: 'zoom_fit', description: 'キャンバス全体を画面にフィット', category: 'view' },
@@ -85,7 +85,7 @@ const BASE_SHORTCUTS: ShortcutItem[] = [
   { keys: ['?'], actionId: 'open_help', description: '操作ガイド・ショートカットを開く', category: 'nav' },
 
   // 履歴・保存
-  { keys: ['Ctrl / ⌘', '+', 'Z'], actionId: 'undo', description: '元に戻す（ペン描画中は直前の1点を取り消し）', category: 'edit' },
+  { keys: ['Ctrl / ⌘', '+', 'Z'], actionId: 'undo', description: '元に戻す（ペン描画中は直前の 1 点を取り消し）', category: 'edit' },
   { keys: ['Ctrl / ⌘', '+', 'Shift', '+', 'Z'], actionId: 'redo', description: 'やり直す', category: 'edit' },
   { keys: ['Ctrl / ⌘', '+', 'Y'], dynamicId: 'redo_alt', description: 'やり直す（代替キー）', category: 'edit' },
   { keys: ['Ctrl / ⌘', '+', 'S'], actionId: 'save_glyph', description: '現在の作業をブラウザに保存（ファイルのダウンロードはしない）', category: 'edit' },
@@ -99,10 +99,10 @@ const BASE_SHORTCUTS: ShortcutItem[] = [
   { keys: ['1 ~ 7'], description: '品質チェック・診断: 検査カテゴリを切り替え', category: 'modal' },
   { keys: ['1 ~ 5'], description: '保存・バックアップ管理: タブを切り替え（F で全画面切替）', category: 'modal' },
   { keys: ['Enter'], description: '密度ヒートマップ: 過密な輪郭を一括単純化', category: 'modal' },
-  { keys: ['1 / 2 / 3'], description: '密度ヒートマップ: 単純化強度（2px / 3.5px / 5px）を切り替え', category: 'modal' },
+  { keys: ['1 / 2 / 3'], description: '密度ヒートマップ: 単純化強度（2 px / 3.5 px / 5 px）を切り替え', category: 'modal' },
   { keys: ['P / H / M'], description: '密度ヒートマップ: 密集度ドット / ホットスポット / 基準線の表示を切り替え', category: 'modal' },
   { keys: ['+ / - / 0 / ← / →'], description: '密度ヒートマップ: 拡大・縮小・等倍 / 前後の過密文字へ移動（Ctrl+Z で元に戻す・F で全画面）', category: 'modal' },
-  { keys: ['← / → / Alt+矢印 / Ctrl+矢印'], description: 'メトリクス画面: 文字選択 / 送り幅・LSB調整 / ペアカーニング調整（Shift で 10単位）', category: 'modal' },
+  { keys: ['← / → / Alt+矢印 / Ctrl+矢印'], description: 'メトリクス画面: 文字選択 / 送り幅・LSB 調整 / ペアカーニング調整（Shift で 10 単位）', category: 'modal' },
   { keys: ['F / Z'], description: 'テストプレビュー: 全画面切替 / サイドバー・上部操作欄の収納切替', category: 'modal' },
 ];
 
@@ -131,11 +131,11 @@ const FEATURE_ITEMS = [
     body: '「さんずい」「きへん」などのパーツを部首として保存し、別の漢字キャンバスへ配置・統合して再利用できます。',
   },
   {
-    title: '下絵トレース & SVGインポート',
+    title: '下絵トレースと SVG インポート',
     body: 'PNG / JPG / SVG 画像やベクターパスを読み込み、フォント座標系（1000 UPM）の輪郭に変換・トレースできます。',
   },
   {
-    title: 'クラスカーニング & OpenType拡張 (calt)',
+    title: 'クラスカーニングと OpenType 拡張 (calt)',
     body: '似た形状の文字グループ単位でのカーニング調整や、手書きの連続文字揺らぎ置換（calt）、スタイルセット、縦書きメトリクス個別調整に対応しています。',
   },
   {
@@ -143,20 +143,20 @@ const FEATURE_ITEMS = [
     body: '極値ノード不足、パスの向き不整合、自己交差、重複頂点、過剰ノードを検出し、文字単位または一括で修復できます。',
   },
   {
-    title: '見本帳 (Type Specimen) & 多形式出力',
-    body: 'OTF / TTF / WOFF2 / Webフォントキット形式に加え、見本帳の PDF 印刷・HTML 出力や、5段階ウェイト補間・バリアブルフォント基盤の書き出しに対応しています。',
+    title: '見本帳 (Type Specimen) と多形式出力',
+    body: 'OTF / TTF / WOFF2 / Web フォントキット形式に加え、見本帳の PDF 印刷・HTML 出力や、5 段階ウェイト補間・バリアブルフォント基盤の書き出しに対応しています。',
   },
   {
-    title: 'IndexedDB 差分保存 & ローカルファイル同期',
-    body: 'グリフ単位の IndexedDB 差分ストア保存と、File System Access API による単一プロジェクトファイル（.fontproj.json）の上書き自動同期により、大容量プロジェクトでも安全に高速保存できます。',
+    title: 'IndexedDB 差分保存とローカルファイル同期',
+    body: 'グリフ単位の IndexedDB 差分ストア保存と、File System Access API による単一プロジェクトファイル（.fontproj.json）の上書き自動同期により、大容量プロジェクトでも安全に保存できます。',
   },
   {
     title: 'Web Worker によるバックグラウンド処理',
-    body: 'フォントコンパイル、WOFF2 圧縮、ウェイト一括 ZIP 生成などの重い処理を Worker スレッドで実行し、UI を常に快適に保ちます。',
+    body: 'フォントコンパイル、WOFF2 圧縮、ウェイト一括 ZIP 生成などの処理を Worker スレッドで実行し、UI 操作への影響を軽減します。',
   },
   {
-    title: 'タッチ操作 & 集中モード',
-    body: 'スタイラスペンのパームリジェクション、2本指 / 3本指ジェスチャー、Fキーによる全画面集中モードに対応しています。',
+    title: 'タッチ操作と集中モード',
+    body: 'スタイラスペンのパームリジェクション、2 本指 / 3 本指ジェスチャー、F キーによる全画面集中モードに対応しています。',
   },
 ];
 
@@ -164,10 +164,10 @@ const FAQ_ITEMS = [
   {
     question: '作成したフォントは商用利用や再配布ができますか。',
     answer:
-      '自分で描画・作成したグリフの権利は制作者に帰属するため、商業印刷、Webサイト、ゲーム、動画字幕など用途を問わず利用・配布できます。既存の外部フォントを読み込んで改変する場合は、元フォントのライセンス条件に従ってください。',
+      '自分で描画・作成したグリフの権利は制作者に帰属するため、商業印刷、Web サイト、ゲーム、動画字幕など用途を問わず利用・配布できます。既存の外部フォントを読み込んで改変する場合は、元フォントのライセンス条件に従ってください。',
   },
   {
-    question: '出力した .otf ファイルを Windows / macOS にインストールする手順は。',
+    question: '出力した .otf ファイルを Windows / macOS にインストールする手順を教えてください。',
     answer:
       'Windows ではダウンロードした .otf ファイルを右クリックして「インストール」（または「すべてのユーザーに対してインストール」）を実行します。macOS ではファイルをダブルクリックして Font Book を開き、「フォントをインストール」を選択します。',
   },

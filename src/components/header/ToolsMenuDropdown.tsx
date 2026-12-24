@@ -164,7 +164,26 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
     };
   }, [panelRef]);
 
-  const smallItemClass = `text-left p-2 min-h-[44px] sm:min-h-0 rounded-xl border flex items-center space-x-2 h-full cursor-pointer transition-colors ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`;
+  const smallItemClass = `text-left px-2.5 py-2 min-h-[44px] sm:min-h-0 rounded-xl border flex items-center gap-2 h-full cursor-pointer transition-colors ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`;
+
+  const section1TwoColCount =
+    (!isSimpleUi && onOpenPixelStudio ? 1 : 0) +
+    1 +
+    (onOpenPenPresetsModal ? 1 : 0) +
+    1;
+  const section2CardCount =
+    (onOpenGlyphSynthesisModal ? 1 : 0) +
+    1 +
+    (!isSimpleUi && onOpenWeightInterpolationModal ? 1 : 0) +
+    (onOpenKerningModal ? 1 : 0) +
+    1 +
+    (onOpenQualityModal ? 1 : 0) +
+    (onOpenGlyphCompareModal ? 1 : 0) +
+    (!isSimpleUi && onOpenOpenTypeFeaturesModal ? 1 : 0) +
+    (!isSimpleUi && onOpenMojikumiStudio ? 1 : 0) +
+    (!isSimpleUi && onOpenGridFittingModal ? 1 : 0) +
+    1 +
+    (!isSimpleUi ? 1 : 0);
 
   return (
     <div className="relative shrink-0" ref={menuRef}>
@@ -212,7 +231,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
               maxHeight: 'calc(100dvh - 56px - env(safe-area-inset-top, 0px))',
               paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
             }}
-            className={`fixed right-1 sm:right-3 top-[calc(2.65rem+env(safe-area-inset-top,0px))] w-[calc(100vw-8px)] sm:w-[460px] md:w-[480px] overflow-y-auto overscroll-contain custom-scrollbar rounded-xl border p-3 sm:p-3.5 z-[51] flex flex-col gap-3 shadow-xl ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+            className={`fixed right-1 sm:right-3 top-[calc(2.65rem+env(safe-area-inset-top,0px))] w-[calc(100vw-8px)] sm:w-[500px] md:w-[560px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain custom-scrollbar rounded-xl border p-3 sm:p-3.5 z-[51] flex flex-col gap-2.5 shadow-xl ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
           >
             {/* Menu Header */}
             <div className={`flex items-center justify-between px-0.5 pb-2 border-b ${themeClasses.border}`}>
@@ -268,7 +287,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
 
             {/* Mobile & Tablet Drawer Triggers (< lg) */}
             {(onToggleMetricsDrawer || onToggleRadicals) && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 lg:hidden">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 lg:hidden">
                 {onToggleMetricsDrawer && (
                   <button
                     onClick={() => {
@@ -364,10 +383,10 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
 
             {/* Section 1: 作字・編集ツール */}
             <div>
-              <div className={`px-1 pb-1 text-[11px] font-bold uppercase tracking-wider ${themeClasses.textMuted}`}>
+              <div className={`px-0.5 pb-1.5 text-[11px] font-bold tracking-wider ${themeClasses.textMuted}`}>
                 作字・編集ツール
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-0.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {/* Pixel Font */}
                 {!isSimpleUi && onOpenPixelStudio && (
                   <ToolMenuCard
@@ -420,6 +439,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                     onOpenTraceModal();
                     onClose();
                   }}
+                  span={section1TwoColCount % 2 === 1 ? 2 : 1}
                   theme={theme}
                   themeClasses={themeClasses}
                 />
@@ -455,11 +475,11 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
             </div>
 
             {/* Section 2: 自動化・フォント調整 */}
-            <div className={`pt-1 border-t ${themeClasses.border}`}>
-              <div className={`px-1 pb-1 text-[11px] font-bold uppercase tracking-wider ${themeClasses.textMuted}`}>
+            <div className={`pt-2 border-t ${themeClasses.border}`}>
+              <div className={`px-0.5 pb-1.5 text-[11px] font-bold tracking-wider ${themeClasses.textMuted}`}>
                 自動化・フォント調整
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-0.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {/* Glyph Synthesis */}
                 {onOpenGlyphSynthesisModal && (
                   <ToolMenuCard
@@ -523,7 +543,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 <ToolMenuCard
                   icon={<Type className="w-4 h-4" />}
                   title="ライブメトリクス調整"
-                  description="リアルタイム組版とサイドベアリング調整"
+                  description="組版プレビューしながら余白を調整"
                   onClick={() => {
                     openModal('metricsWindow');
                     onClose();
@@ -567,7 +587,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   <ToolMenuCard
                     icon={<FileCode className="w-4 h-4" />}
                     title={isDetailedUi ? '縦書き・合字 (OpenType) [詳細]' : '縦書き・合字 (OpenType)'}
-                    description="縦書き用グリフと合字 (OpenType) 設定"
+                    description="縦書き字形・合字のOpenType設定"
                     onClick={() => {
                       onOpenOpenTypeFeaturesModal();
                       onClose();
@@ -614,11 +634,12 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 <ToolMenuCard
                   icon={<BarChart3 className="w-4 h-4" />}
                   title="JIS規格・制作進捗"
-                  description="常用・JIS第1・第2水準の達成率メーター"
+                  description="常用・JIS漢字の作字進捗を確認"
                   onClick={() => {
                     openModal('jisProgress');
                     onClose();
                   }}
+                  span={section2CardCount % 2 === 1 && isSimpleUi ? 2 : 1}
                   theme={theme}
                   themeClasses={themeClasses}
                 />
@@ -633,6 +654,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                       openModal('ivsManager');
                       onClose();
                     }}
+                    span={section2CardCount % 2 === 1 ? 2 : 1}
                     accent="purple"
                     theme={theme}
                     themeClasses={themeClasses}
@@ -642,11 +664,11 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
             </div>
 
             {/* Section 3: ファイル・設定 */}
-            <div className={`pt-1 border-t ${themeClasses.border}`}>
-              <div className={`px-1 pb-1 text-[11px] font-bold uppercase tracking-wider ${themeClasses.textMuted}`}>
+            <div className={`pt-2 border-t ${themeClasses.border}`}>
+              <div className={`px-0.5 pb-1.5 text-[11px] font-bold tracking-wider ${themeClasses.textMuted}`}>
                 ファイル・設定
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-0.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -683,8 +705,20 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   <span className="text-xs font-medium truncate" title="セーブ保存 (.fontproj.json)">セーブ保存 (.fontproj.json)</span>
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenFontInfoModal();
+                    onClose();
+                  }}
+                  className={smallItemClass}
+                >
+                  <Scale className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
+                  <span className="text-xs font-medium truncate" title="フォント情報・設定">フォント情報・設定</span>
+                </button>
+
                 {localSyncSupported && onSaveToLocalFile && (
-                  <div className={`sm:col-span-2 p-2 rounded-xl border space-y-1.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+                  <div className={`sm:col-span-2 p-2.5 rounded-xl border space-y-1.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-bold truncate">
                         {linkedLocalFileName
@@ -750,18 +784,6 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                     </div>
                   </div>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenFontInfoModal();
-                    onClose();
-                  }}
-                  className={smallItemClass}
-                >
-                  <Scale className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
-                  <span className="text-xs font-medium truncate" title="フォント情報・設定">フォント情報・設定</span>
-                </button>
 
                 {onOpenStorageManagerModal && (
                   <button
@@ -881,7 +903,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
             </div>
 
             {/* Reset / New Project */}
-            <div className={`pt-1 border-t ${themeClasses.border}`}>
+            <div className={`pt-2 border-t ${themeClasses.border}`}>
               <button
                 type="button"
                 onClick={() => {

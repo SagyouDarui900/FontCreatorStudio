@@ -111,7 +111,8 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
   const [threshold, setThreshold] = useState<number>(128);
   const [smoothing, setSmoothing] = useState<number>(2.5);
   const [contrast, setContrast] = useState<number>(1.1);
-  const [brightness] = useState<number>(0);
+  const [brightness, setBrightness] = useState<number>(0);
+  const [fitMargin, setFitMargin] = useState<number>(80);
   const [invert, setInvert] = useState<boolean>(false);
   const [minArea, setMinArea] = useState<number>(8);
 
@@ -157,7 +158,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
         brightness,
         invert,
         minArea,
-        fitMargin: 80,
+        fitMargin,
         unitsPerEm: resolvedUnitsPerEm,
       });
       // Discard results from an older request that finished after a newer one started.
@@ -180,7 +181,7 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
         setIsVectorizePending(false);
       }
     }
-  }, [rawImageSrc, threshold, smoothing, contrast, brightness, invert, minArea, resolvedUnitsPerEm, onShowToast]);
+  }, [rawImageSrc, threshold, smoothing, contrast, brightness, invert, minArea, fitMargin, resolvedUnitsPerEm, onShowToast]);
 
   useEffect(() => {
     if (isOpen && activeTab === 'vectorizer' && rawImageSrc) {
@@ -546,13 +547,30 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                   <div
                     className={`p-3.5 rounded-xl border space-y-3 ${themeClasses.cardBg} ${themeClasses.border}`}
                   >
-                    <div className={`flex items-center justify-between font-bold text-xs pb-2 border-b ${themeClasses.border}`}>
+                    <div className={`flex items-center justify-between gap-2 font-bold text-xs pb-2 border-b ${themeClasses.border}`}>
                       <span className="flex items-center space-x-1.5">
                         <span>ベクター化パラメーター調整</span>
                       </span>
-                      <span className={`text-[10px] font-mono tabular-nums font-normal ${themeClasses.textMuted}`}>
-                        輪郭数: {vectorContours.length}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className={`text-[10px] font-mono tabular-nums font-normal ${themeClasses.textMuted}`}>
+                          輪郭数: {vectorContours.length}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setThreshold(128);
+                            setSmoothing(2.5);
+                            setContrast(1.1);
+                            setBrightness(0);
+                            setFitMargin(80);
+                            setMinArea(8);
+                            setInvert(false);
+                          }}
+                          className={`px-2 py-0.5 rounded border text-[10px] font-medium cursor-pointer ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
+                        >
+                          初期値に戻す
+                        </button>
+                      </div>
                     </div>
 
                     {vectorizeEmpty && !isProcessing && (
@@ -602,6 +620,17 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                     />
 
                     <SliderRow
+                      label="明るさ補正"
+                      value={brightness}
+                      min={-100}
+                      max={100}
+                      step={5}
+                      onChange={setBrightness}
+                      theme={theme}
+                      themeClasses={themeClasses}
+                    />
+
+                    <SliderRow
                       label="ノイズ除去 (最小輪郭点数)"
                       value={minArea}
                       min={2}
@@ -609,6 +638,17 @@ export const SvgVectorizerModal: React.FC<SvgVectorizerModalProps> = ({
                       step={2}
                       unit="点"
                       onChange={setMinArea}
+                      theme={theme}
+                      themeClasses={themeClasses}
+                    />
+
+                    <SliderRow
+                      label="配置余白 (EM枠内側マージン)"
+                      value={fitMargin}
+                      min={0}
+                      max={200}
+                      step={5}
+                      onChange={setFitMargin}
                       theme={theme}
                       themeClasses={themeClasses}
                     />

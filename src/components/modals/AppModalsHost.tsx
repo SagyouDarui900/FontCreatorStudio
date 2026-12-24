@@ -264,6 +264,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
     mergeOverlaps?: boolean;
     balanceSideBearings?: boolean;
     webKitFallbackFormat?: 'otf' | 'ttf';
+    ttfTolerance?: number;
+    includeLegacyKern?: boolean;
   }>(() => {
     try {
       const raw = getStorageItem(STORAGE_KEYS.EXPORT_SETTINGS);
@@ -334,6 +336,17 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
   const [exportWebKitFallbackFormat, setExportWebKitFallbackFormat] = useState<'otf' | 'ttf'>(() =>
     initialExportSettings.webKitFallbackFormat === 'otf' ? 'otf' : 'ttf'
   );
+  const [exportTtfTolerance, setExportTtfTolerance] = useState<number>(() =>
+    typeof initialExportSettings.ttfTolerance === 'number' &&
+    Number.isFinite(initialExportSettings.ttfTolerance)
+      ? Math.max(0.1, Math.min(2.5, initialExportSettings.ttfTolerance))
+      : 0.5
+  );
+  const [exportIncludeLegacyKern, setExportIncludeLegacyKern] = useState<boolean>(() =>
+    typeof initialExportSettings.includeLegacyKern === 'boolean'
+      ? initialExportSettings.includeLegacyKern
+      : true
+  );
 
   useEffect(() => {
     try {
@@ -350,6 +363,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
           mergeOverlaps: exportMergeOverlaps,
           balanceSideBearings: exportBalanceSideBearings,
           webKitFallbackFormat: exportWebKitFallbackFormat,
+          ttfTolerance: exportTtfTolerance,
+          includeLegacyKern: exportIncludeLegacyKern,
         })
       );
     } catch {
@@ -366,6 +381,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
     exportMergeOverlaps,
     exportBalanceSideBearings,
     exportWebKitFallbackFormat,
+    exportTtfTolerance,
+    exportIncludeLegacyKern,
   ]);
 
   useEffect(() => {
@@ -391,6 +408,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             setExportMergeOverlaps(!isPixel);
             setExportBalanceSideBearings(!isPixel);
             setExportWebKitFallbackFormat('ttf');
+            setExportTtfTolerance(0.5);
+            setExportIncludeLegacyKern(true);
           }
           return;
         }
@@ -431,6 +450,12 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
         if (typeof parsed.balanceSideBearings === 'boolean') setExportBalanceSideBearings(parsed.balanceSideBearings);
         if (parsed.webKitFallbackFormat === 'otf' || parsed.webKitFallbackFormat === 'ttf') {
           setExportWebKitFallbackFormat(parsed.webKitFallbackFormat);
+        }
+        if (typeof parsed.ttfTolerance === 'number' && Number.isFinite(parsed.ttfTolerance)) {
+          setExportTtfTolerance(Math.max(0.1, Math.min(2.5, parsed.ttfTolerance)));
+        }
+        if (typeof parsed.includeLegacyKern === 'boolean') {
+          setExportIncludeLegacyKern(parsed.includeLegacyKern);
         }
       } catch {
         // ignore invalid json
@@ -931,6 +956,10 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onBalanceSideBearingsChange={setExportBalanceSideBearings}
             webKitFallbackFormat={exportWebKitFallbackFormat}
             onWebKitFallbackFormatChange={setExportWebKitFallbackFormat}
+            ttfTolerance={exportTtfTolerance}
+            onTtfToleranceChange={setExportTtfTolerance}
+            includeLegacyKern={exportIncludeLegacyKern}
+            onIncludeLegacyKernChange={setExportIncludeLegacyKern}
           />
         );
 

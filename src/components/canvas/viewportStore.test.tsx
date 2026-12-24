@@ -797,4 +797,82 @@ describe('viewportStore ruler-only channel', () => {
       container.remove();
     }
   });
+
+  it('caps BezierNodeCanvasOverlay backing store DPR at 2 on 4x mobile displays', () => {
+    clearLiveViewport();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const origDpr = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    Object.defineProperty(window, 'devicePixelRatio', {
+      configurable: true,
+      value: 4,
+    });
+
+    const mockCtx = {
+      setTransform: () => {},
+      clearRect: () => {},
+      save: () => {},
+      restore: () => {},
+      beginPath: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      quadraticCurveTo: () => {},
+      closePath: () => {},
+      arc: () => {},
+      rect: () => {},
+      fill: () => {},
+      stroke: () => {},
+      setLineDash: () => {},
+      globalAlpha: 1,
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineCap: 'butt',
+    } as unknown as CanvasRenderingContext2D;
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function () {
+      return mockCtx;
+    } as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+    try {
+      act(() => {
+        root.render(
+          <BezierNodeCanvasOverlay
+            enabled
+            width={400}
+            height={300}
+            zoom={1}
+            pan={{ x: 0, y: 0 }}
+            contours={[]}
+            toolMode="node"
+            eraserMode="stroke"
+            eraserSize={20}
+            selectedContourId={null}
+            selectedNodeId={null}
+            nodeStyle="clean"
+            isLight
+          />
+        );
+      });
+
+      const canvas = container.querySelector('canvas[data-testid="bezier-node-canvas-overlay"]') as HTMLCanvasElement | null;
+      expect(canvas).not.toBeNull();
+      expect(canvas!.width).toBe(800);
+      expect(canvas!.height).toBe(600);
+    } finally {
+      HTMLCanvasElement.prototype.getContext = origGetContext;
+      if (origDpr) {
+        Object.defineProperty(window, 'devicePixelRatio', origDpr);
+      } else {
+        delete (window as unknown as { devicePixelRatio?: number }).devicePixelRatio;
+      }
+      act(() => {
+        root.unmount();
+      });
+      clearLiveViewport();
+      container.remove();
+    }
+  });
 });

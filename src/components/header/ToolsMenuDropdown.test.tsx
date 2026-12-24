@@ -123,4 +123,64 @@ describe('ToolsMenuDropdown active drawer trigger contrast', () => {
 
     unmount();
   });
+
+  it('places フォント情報・設定 alongside セーブ保存 above localSync banner to avoid half-row gaps', () => {
+    function Harness() {
+      const menuRef = useRef<HTMLDivElement | null>(null);
+      return (
+        <UserPreferencesProvider>
+          <ModalProvider>
+            <ToolsMenuDropdown
+              isOpen={true}
+              onToggleOpen={vi.fn()}
+              onClose={vi.fn()}
+              menuRef={menuRef}
+              isLight={true}
+              theme="light"
+              localSyncSupported={true}
+              onSaveToLocalFile={vi.fn()}
+              onOpenRadicalStudio={vi.fn()}
+              onOpenTraceModal={vi.fn()}
+              onOpenSvgModal={vi.fn()}
+              onOpenBatchNormalizeModal={vi.fn()}
+              onTriggerImportTtf={vi.fn()}
+              onTriggerLoadProjectJson={vi.fn()}
+              onSaveProjectJson={vi.fn()}
+              onOpenFontInfoModal={vi.fn()}
+              onOpenThemeMenu={vi.fn()}
+              onStartNewProject={vi.fn()}
+            />
+          </ModalProvider>
+        </UserPreferencesProvider>
+      );
+    }
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => {
+      root.render(<Harness />);
+    });
+
+    const dialog = document.body.querySelector('[role="dialog"][aria-label="機能メニュー"]') as HTMLElement;
+    expect(dialog.className).toContain('md:w-[560px]');
+
+    const saveLabel = Array.from(dialog.querySelectorAll('span')).find(
+      (el) => el.textContent === 'セーブ保存 (.fontproj.json)'
+    );
+    const fontInfoLabel = Array.from(dialog.querySelectorAll('span')).find(
+      (el) => el.textContent === 'フォント情報・設定'
+    );
+    const saveBtn = saveLabel!.closest('button')!;
+    const fontInfoBtn = fontInfoLabel!.closest('button')!;
+    const section3Grid = saveBtn.parentElement!;
+    const children = Array.from(section3Grid.children);
+
+    expect(children.indexOf(fontInfoBtn)).toBe(children.indexOf(saveBtn) + 1);
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });

@@ -201,6 +201,16 @@ export function applyGridFittingToGlyph(
     0,
     Math.min(1, Number.isFinite(config.snapStrength) ? config.snapStrength : 1)
   );
+  const snapTolerance = Math.max(
+    0.1,
+    Math.min(
+      1.0,
+      typeof config.snapTolerance === 'number' && Number.isFinite(config.snapTolerance)
+        ? config.snapTolerance
+        : 1.0
+    )
+  );
+  const maxSnapDist = snapTolerance >= 0.999 ? Infinity : pixelSizeInUnits * 0.5 * snapTolerance + 1e-6;
   const safeMinStemPx =
     typeof config.minStemWidthPx === 'number' &&
     Number.isFinite(config.minStemWidthPx) &&
@@ -219,17 +229,21 @@ export function applyGridFittingToGlyph(
 
       if (config.snapVertical) {
         const roundedX = Math.round(n.x / pixelSizeInUnits) * pixelSizeInUnits;
-        targetX = n.x + (roundedX - n.x) * strength;
+        if (Math.abs(roundedX - n.x) <= maxSnapDist) {
+          targetX = n.x + (roundedX - n.x) * strength;
+        }
       }
 
       if (config.snapHorizontal) {
         const roundedY = Math.round(n.y / pixelSizeInUnits) * pixelSizeInUnits;
-        targetY = n.y + (roundedY - n.y) * strength;
+        if (Math.abs(roundedY - n.y) <= maxSnapDist) {
+          targetY = n.y + (roundedY - n.y) * strength;
+        }
       }
 
       if (config.snapMetrics && resolvedMetrics) {
         const { baselineY, capHeightY, xHeightY, ascenderY, descenderY } = resolvedMetrics;
-        const threshold = pixelSizeInUnits * 0.5;
+        const threshold = pixelSizeInUnits * 0.5 * snapTolerance;
 
         if (Math.abs(n.y - baselineY) < threshold) {
           targetY = n.y + (baselineY - n.y) * strength;

@@ -15,6 +15,8 @@ interface SmallKanaSynthesisPanelProps {
   onChangeSmallScope: (scope: KanaScope) => void;
   smallOverwrite: boolean;
   onChangeSmallOverwrite: (overwrite: boolean) => void;
+  smallShrinkAdvanceWidth?: boolean;
+  onChangeSmallShrinkAdvanceWidth?: (shrink: boolean) => void;
   smallScale: number;
   onChangeSmallScale: (scale: number) => void;
   smallWeightBoost: number;
@@ -57,6 +59,8 @@ export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = (
   onChangeSmallScope,
   smallOverwrite,
   onChangeSmallOverwrite,
+  smallShrinkAdvanceWidth = false,
+  onChangeSmallShrinkAdvanceWidth,
   smallScale,
   onChangeSmallScale,
   smallWeightBoost,
@@ -121,6 +125,17 @@ export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = (
                 className="w-4 h-4 rounded text-emerald-600 accent-emerald-600 focus:ring-emerald-500"
               />
             </label>
+            {onChangeSmallShrinkAdvanceWidth && (
+              <label className="flex items-center justify-between text-xs cursor-pointer pt-1">
+                <span className={themeClasses.textMuted}>送り幅を縮小率に連動して詰める</span>
+                <input
+                  type="checkbox"
+                  checked={smallShrinkAdvanceWidth}
+                  onChange={(e) => onChangeSmallShrinkAdvanceWidth(e.target.checked)}
+                  className="w-4 h-4 rounded text-emerald-600 accent-emerald-600 focus:ring-emerald-500"
+                />
+              </label>
+            )}
             {(overwriteCount > 0 || lockedCount > 0) && (
               <div className={`flex flex-wrap items-center gap-2 text-[10.5px] font-mono tabular-nums ${themeClasses.textMuted}`}>
                 {overwriteCount > 0 && (
@@ -298,6 +313,18 @@ export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = (
 
             {smallKanaPreviewPaths.basePath ? (
               <svg viewBox={`0 0 ${unitsPerEm} ${unitsPerEm}`} className="w-full h-full p-2">
+                {smallKanaPreviewMeta && (
+                  <line
+                    x1={smallKanaPreviewMeta.previewAdvance}
+                    y1={0}
+                    x2={smallKanaPreviewMeta.previewAdvance}
+                    y2={unitsPerEm}
+                    stroke={smallKanaPreviewMeta.advanceShrunk ? '#10b981' : '#38bdf8'}
+                    strokeWidth={Math.max(2, unitsPerEm * 0.004)}
+                    strokeDasharray="6 6"
+                    opacity={0.7}
+                  />
+                )}
                 <path
                   d={smallKanaPreviewPaths.basePath}
                   fill={isLight ? '#cbd5e1' : '#334155'}
@@ -317,12 +344,18 @@ export const SmallKanaSynthesisPanel: React.FC<SmallKanaSynthesisPanelProps> = (
             )}
           </div>
 
-          {smallKanaPreviewMeta?.overflowsUpm && (
-            <div className="mt-2 flex items-center justify-center text-[10px] font-mono">
-              <span className="px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300 font-bold flex items-center gap-1">
-                <AlertTriangle className="w-3 h-3 shrink-0" />
-                <span>UPM境界超過</span>
+          {smallKanaPreviewMeta && (
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-mono">
+              <span className={`px-1.5 py-0.5 rounded border ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textMuted}`}>
+                送り幅: {smallKanaPreviewMeta.previewAdvance}U
+                {smallKanaPreviewMeta.advanceShrunk ? ` (元${smallKanaPreviewMeta.baseAdvance}Uから縮小)` : ''}
               </span>
+              {smallKanaPreviewMeta.overflowsUpm && (
+                <span className="px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300 font-bold flex items-center gap-1">
+                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                  <span>UPM境界超過</span>
+                </span>
+              )}
             </div>
           )}
 

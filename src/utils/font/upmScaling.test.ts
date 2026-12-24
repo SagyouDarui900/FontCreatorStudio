@@ -3,6 +3,7 @@ import {
   scaleCustomGuidelinesForUpm,
   scaleGlyphForUpm,
   scaleGridSizeForUpm,
+  scaleKerningClassPairsForUpm,
   scaleKerningForUpm,
   scaleMetadataForUpm,
   scaleOpenTypeFeaturesForUpm,
@@ -85,6 +86,66 @@ describe('UPM scaling (M3)', () => {
     expect(scaled.contours[0].nodes[0].handleOut).toEqual({ x: 220, y: 420 });
     expect(scaled.vectorContoursBackup?.[0].nodes[0].x).toBe(20);
     expect(scaled.notes).toBe('memo');
+    expect(scaled.vertAdvanceHeight).toBeUndefined();
+    expect(scaled.vertTopSideBearing).toBeUndefined();
+    expect(scaled.vertOriginY).toBeUndefined();
+    expect(scaled.anchors).toBeUndefined();
+    expect(scaled.componentRefs).toBeUndefined();
+    expect(scaled.draftLayers).toBeUndefined();
+  });
+
+  it('scales vertical glyph metrics, anchors, componentRef offsets, draftLayers and kerningClassPairs', () => {
+    const richGlyph: GlyphData = {
+      ...makeGlyph(),
+      vertAdvanceHeight: 1000,
+      vertTopSideBearing: 40,
+      vertOriginY: 880,
+      anchors: [{ id: 'a1', name: 'top', x: 500, y: 720, role: 'base' }],
+      componentRefs: [
+        {
+          id: 'r1',
+          sourceType: 'customPart',
+          sourceId: 'p1',
+          contourIds: ['c1'],
+          offset: { x: 120, y: -60 },
+          scale: { x: 0.8, y: 1.2 },
+        },
+      ],
+      draftLayers: [
+        {
+          id: 'dl1',
+          name: 'draft',
+          visible: true,
+          locked: false,
+          opacity: 0.5,
+          contours: [
+            {
+              id: 'dc1',
+              closed: false,
+              nodes: [{ id: 'dn1', x: 50, y: 75, type: 'corner' }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const scaled = scaleGlyphForUpm(richGlyph, 2.048, 1000);
+    expect(scaled.vertAdvanceHeight).toBe(2048);
+    expect(scaled.vertTopSideBearing).toBe(82);
+    expect(scaled.vertOriginY).toBe(1802);
+    expect(scaled.anchors).toEqual([{ id: 'a1', name: 'top', x: 1024, y: 1475, role: 'base' }]);
+    expect(scaled.componentRefs?.[0].offset).toEqual({ x: 246, y: -123 });
+    expect(scaled.componentRefs?.[0].scale).toEqual({ x: 0.8, y: 1.2 });
+    expect(scaled.draftLayers?.[0].contours[0].nodes[0].x).toBe(102);
+    expect(scaled.draftLayers?.[0].contours[0].nodes[0].y).toBe(154);
+
+    expect(
+      scaleKerningClassPairsForUpm(
+        [{ id: 'kp1', leftGroupId: 'l1', rightGroupId: 'r1', amount: -35, enabled: true }],
+        2.048
+      )
+    ).toEqual([{ id: 'kp1', leftGroupId: 'l1', rightGroupId: 'r1', amount: -72, enabled: true }]);
+    expect(scaleKerningClassPairsForUpm(undefined, 2)).toBeUndefined();
   });
 
   it('scales kerning, vertical metrics, custom kerning and palt/vpal lists', () => {

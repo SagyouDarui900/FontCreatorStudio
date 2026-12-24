@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { calculateAutoKernOffset, batchAdjustSidebearings } from './metricsHelper';
+import {
+  calculateAutoKernOffset,
+  calculateOptimalSpacing,
+  batchAdjustSidebearings,
+} from './metricsHelper';
 import { getContoursBoundingBox } from './path';
 import type { GlyphData, PathContour } from '../types';
 
@@ -204,6 +208,7 @@ describe('batchAdjustSidebearings edge cases', () => {
       unitsPerEm: 1000,
     });
     expect(shifted.modifiedCount).toBe(1);
+    expect(shifted.pixelOnlyModifiedCount).toBe(1);
     const updated = shifted.updatedGlyphs[0x3042];
     expect(updated.pixelData).toBe(pixelData);
     expect(updated.contours).toHaveLength(0);
@@ -225,5 +230,23 @@ describe('batchAdjustSidebearings edge cases', () => {
     expect(propUpdated.contours).toHaveLength(0);
     expect(propUpdated.advanceWidth).toBe(225);
     expect(propUpdated.lsb).toBe(60);
+  });
+});
+
+describe('calculateOptimalSpacing marginScale option', () => {
+  it('scales proportional optical LSB and advanceWidth linearly by marginScale', () => {
+    const contours = [makeRect('rect-a', 100, 150, 500, 780)];
+    const standard = calculateOptimalSpacing(0x41, contours, 'proportional-balanced', 1000);
+    const tight = calculateOptimalSpacing(0x41, contours, 'proportional-balanced', 1000, {
+      marginScale: 0.6,
+    });
+    const loose = calculateOptimalSpacing(0x41, contours, 'proportional-balanced', 1000, {
+      marginScale: 1.5,
+    });
+
+    expect(tight.lsb).toBeLessThan(standard.lsb);
+    expect(loose.lsb).toBeGreaterThan(standard.lsb);
+    expect(tight.advanceWidth).toBeLessThan(standard.advanceWidth);
+    expect(loose.advanceWidth).toBeGreaterThan(standard.advanceWidth);
   });
 });

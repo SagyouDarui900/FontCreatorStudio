@@ -882,7 +882,98 @@ function AppMain({
   const handleOpenPixelStudio = useCallback(() => setIsPixelStudioOpen(true), [setIsPixelStudioOpen]);
   const handleOpenStorageManagerModal = useCallback(() => setIsStorageManagerOpen(true), [setIsStorageManagerOpen]);
   const handleOpenShortcutsModal = useCallback(() => setIsShortcutsModalOpen(true), [setIsShortcutsModalOpen]);
+  const handleOpenShortcutsHelp = useCallback(() => openModal('shortcuts'), [openModal]);
   const handleOpenExportModal = useCallback(() => setIsExportModalOpen(true), [setIsExportModalOpen]);
+  const handleOpenOpenTypeFeaturesModal = useCallback(
+    () => setIsOpenTypeFeaturesModalOpen(true),
+    [setIsOpenTypeFeaturesModalOpen]
+  );
+  const handleOpenGridFittingModal = useCallback(
+    () => setIsGridFittingModalOpen(true),
+    [setIsGridFittingModalOpen]
+  );
+  const handleOpenMojikumiStudio = useCallback(
+    () => setIsMojikumiStudioOpen(true),
+    [setIsMojikumiStudioOpen]
+  );
+  const handleToggleTheme = useCallback(
+    () => changeTheme(isLight ? 'dark' : 'light'),
+    [changeTheme, isLight]
+  );
+  const handleToggleGridPin = useCallback(() => setIsGridPinned((prev) => !prev), []);
+  const handleGetProjectGlyphs = useCallback(() => projectGlyphsRef.current, []);
+  const handleSelectGridGlyph = useCallback(
+    (u: number, c: string) => {
+      handleSelectGlyph(u, c);
+      if (isGridOverlay && !(viewportWidth >= 640 && isGridPinned)) {
+        handleCloseGridDrawer();
+      }
+    },
+    [handleSelectGlyph, isGridOverlay, viewportWidth, isGridPinned, handleCloseGridDrawer]
+  );
+  const handleOpenIvsManagerModal = useCallback(() => openModal('ivsManager'), [openModal]);
+  const handleReturnToBaseGlyph = useCallback(() => handleSelectIvsVariant(null), [handleSelectIvsVariant]);
+  const handleInsertRadicalFromDrawer = useCallback(
+    (contours: PathContour[], linkSource?: Parameters<typeof handleInsertRadical>[1]) => {
+      handleInsertRadical(contours, linkSource);
+      if (viewportWidth < 1024) handleCloseRadicalsDrawer();
+    },
+    [handleInsertRadical, viewportWidth, handleCloseRadicalsDrawer]
+  );
+  const handleSelectGlyphByUnicode = useCallback((u: number) => handleSelectGlyph(u), [handleSelectGlyph]);
+  const handlePropagateCurrentGlyphUpdates = useCallback(() => {
+    propagateComponentUpdates(
+      'glyph',
+      String(selectedUnicode),
+      currentGlyph.contours || EMPTY_CONTOURS,
+      selectedChar
+    );
+  }, [propagateComponentUpdates, selectedUnicode, currentGlyph.contours, selectedChar]);
+  const handleDetachComponentRef = useCallback(
+    (refId: string) => {
+      if (isGlyphLocked) {
+        showToast('編集ロック中の文字は解除できません', 'warning');
+        return;
+      }
+      const nextRefs = detachSingleComponentRef(currentGlyph.componentRefs, refId);
+      commitHistory();
+      handleUpdateContours(currentGlyph.contours || EMPTY_CONTOURS, {
+        skipHistory: true,
+        componentRefs: nextRefs ?? [],
+      });
+      showToast('部品リンクを解除し独立化しました', 'info');
+    },
+    [isGlyphLocked, showToast, currentGlyph.componentRefs, currentGlyph.contours, commitHistory, handleUpdateContours]
+  );
+  const handleResyncComponentRef = useCallback(
+    (refId: string) => {
+      if (isGlyphLocked) {
+        showToast('編集ロック中の文字は更新できません', 'warning');
+        return;
+      }
+      const target = currentGlyph.componentRefs?.find((r) => r.id === refId);
+      if (!target || target.sourceType !== 'glyph') return;
+      const srcGlyph = projectRef.current.glyphs?.[Number(target.sourceId)];
+      if (!srcGlyph?.contours?.length) {
+        showToast('参照元の文字に輪郭がありません', 'warning');
+        return;
+      }
+      const synced = resyncSingleComponentRef(
+        currentGlyph.contours || EMPTY_CONTOURS,
+        currentGlyph.componentRefs,
+        refId,
+        srcGlyph.contours
+      );
+      if (!synced) return;
+      commitHistory();
+      handleUpdateContours(synced.contours, {
+        skipHistory: true,
+        componentRefs: synced.componentRefs ?? [],
+      });
+      showToast(`「${srcGlyph.char || target.sourceId}」の最新形状に再同期しました`, 'success');
+    },
+    [isGlyphLocked, showToast, currentGlyph.componentRefs, currentGlyph.contours, projectRef, commitHistory, handleUpdateContours]
+  );
 
   // 2-2: ExportModal's new-project button. The confirmation dialog lives in
   // Header (useProjectFileIO), so Header registers its opener in this ref.
@@ -975,7 +1066,7 @@ function AppMain({
     setToolMode,
     handleAutoSpaceCurrentGlyph,
     handleSimplifyCurrentGlyph,
-    onOpenShortcutsHelp: () => openModal('shortcuts'),
+    onOpenShortcutsHelp: handleOpenShortcutsHelp,
   });
 
   return (
@@ -1012,9 +1103,9 @@ function AppMain({
         onOpenShortcutsModal={handleOpenShortcutsModal}
         onOpenExportModal={handleOpenExportModal}
         onRegisterRequestNewProject={registerRequestNewProject}
-        onOpenOpenTypeFeaturesModal={() => setIsOpenTypeFeaturesModalOpen(true)}
-        onOpenGridFittingModal={() => setIsGridFittingModalOpen(true)}
-        onOpenMojikumiStudio={() => setIsMojikumiStudioOpen(true)}
+        onOpenOpenTypeFeaturesModal={handleOpenOpenTypeFeaturesModal}
+        onOpenGridFittingModal={handleOpenGridFittingModal}
+        onOpenMojikumiStudio={handleOpenMojikumiStudio}
         onToggleRadicals={toggleRadicals}
         showRadicals={showRadicals}
         showGridDrawer={showGridDrawer}
@@ -1028,7 +1119,7 @@ function AppMain({
         onApplyHandwritingPreset={handleApplyHandwritingPreset}
         onOpenPenPresetsModal={openPenPresetsModal}
         theme={theme}
-        onToggleTheme={() => changeTheme(isLight ? 'dark' : 'light')}
+        onToggleTheme={handleToggleTheme}
         onChangeTheme={changeTheme}
         onShowToast={showToast}
       />
@@ -1040,12 +1131,7 @@ function AppMain({
           <GlyphGrid
             project={project}
             selectedUnicode={selectedUnicode}
-            onSelectGlyph={(u, c) => {
-              handleSelectGlyph(u, c);
-              if (isGridOverlay && !(viewportWidth >= 640 && isGridPinned)) {
-                handleCloseGridDrawer();
-              }
-            }}
+            onSelectGlyph={handleSelectGridGlyph}
             onClearGlyph={handleClearGlyph}
             onOptimizeGlyph={handleOptimizeGlyph}
             onCopyGlyph={handleCopyGlyph}
@@ -1061,7 +1147,7 @@ function AppMain({
             theme={theme}
             isOverlay={isGridOverlay}
             isPinned={isGridPinned}
-            onTogglePin={() => setIsGridPinned((prev) => !prev)}
+            onTogglePin={handleToggleGridPin}
             dockSide={preferences.swapSidebars ? 'right' : 'left'}
           />
         )}
@@ -1105,7 +1191,7 @@ function AppMain({
             onApplyPreset={handleApplyPenPreset}
             showSubToolbar={showSubToolbar}
             onToggleSubToolbar={handleToggleSubToolbar}
-            projectGlyphs={project.glyphs}
+            onGetProjectGlyphs={handleGetProjectGlyphs}
             unitsPerEm={project.metadata?.unitsPerEm || 1000}
             onApplyExtractedStyle={handleApplyExtractedStyle}
           />
@@ -1120,14 +1206,14 @@ function AppMain({
                 </span>
                 <button
                   type="button"
-                  onClick={() => openModal('ivsManager')}
+                  onClick={handleOpenIvsManagerModal}
                   className={`px-2 py-0.5 rounded-lg border text-[11px] font-semibold shrink-0 cursor-pointer transition-colors ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
                 >
                   IVS管理
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleSelectIvsVariant(null)}
+                  onClick={handleReturnToBaseGlyph}
                   className={`px-2 py-0.5 rounded-lg text-[11px] font-bold shrink-0 cursor-pointer transition-colors ${themeClasses.accentBtn}`}
                 >
                   基底文字に戻る
@@ -1231,10 +1317,7 @@ function AppMain({
               <RadicalsDrawer
                 isOpen={showRadicals}
                 onClose={handleCloseRadicalsDrawer}
-                onInsertRadical={(contours, linkSource) => {
-                  handleInsertRadical(contours, linkSource);
-                  if (viewportWidth < 1024) handleCloseRadicalsDrawer();
-                }}
+                onInsertRadical={handleInsertRadicalFromDrawer}
                 onBatchInsertRadical={handleBatchInsertRadical}
                 currentContours={currentGlyph.contours || EMPTY_CONTOURS}
                 selectedChar={selectedChar}
@@ -1294,14 +1377,7 @@ function AppMain({
               onApplyExtractedStyle={handleApplyExtractedStyle}
               componentRefs={currentGlyph.componentRefs}
               dependentComponentCount={dependentComponentCount}
-              onPropagateComponentUpdates={() => {
-                propagateComponentUpdates(
-                  'glyph',
-                  String(selectedUnicode),
-                  currentGlyph.contours || EMPTY_CONTOURS,
-                  selectedChar
-                );
-              }}
+              onPropagateComponentUpdates={handlePropagateCurrentGlyphUpdates}
               ascender={project.metadata?.ascender}
               defaultVertAdvance={project.openTypeFeatures?.verticalWriting?.defaultVertAdvance}
               defaultVertOriginY={project.openTypeFeatures?.verticalWriting?.vertOriginY}
@@ -1319,46 +1395,9 @@ function AppMain({
               reverseComponentRefs={reverseComponentRefs}
               allGlyphs={project.glyphs}
               allIvsVariants={project.ivsVariants}
-              onSelectGlyphByUnicode={(u) => handleSelectGlyph(u)}
-              onDetachComponentRef={(refId) => {
-                if (isGlyphLocked) {
-                  showToast('編集ロック中の文字は解除できません', 'warning');
-                  return;
-                }
-                const nextRefs = detachSingleComponentRef(currentGlyph.componentRefs, refId);
-                commitHistory();
-                handleUpdateContours(currentGlyph.contours || EMPTY_CONTOURS, {
-                  skipHistory: true,
-                  componentRefs: nextRefs ?? [],
-                });
-                showToast('部品リンクを解除し独立化しました', 'info');
-              }}
-              onResyncComponentRef={(refId) => {
-                if (isGlyphLocked) {
-                  showToast('編集ロック中の文字は更新できません', 'warning');
-                  return;
-                }
-                const target = currentGlyph.componentRefs?.find((r) => r.id === refId);
-                if (!target || target.sourceType !== 'glyph') return;
-                const srcGlyph = project.glyphs?.[Number(target.sourceId)];
-                if (!srcGlyph?.contours?.length) {
-                  showToast('参照元の文字に輪郭がありません', 'warning');
-                  return;
-                }
-                const synced = resyncSingleComponentRef(
-                  currentGlyph.contours || EMPTY_CONTOURS,
-                  currentGlyph.componentRefs,
-                  refId,
-                  srcGlyph.contours
-                );
-                if (!synced) return;
-                commitHistory();
-                handleUpdateContours(synced.contours, {
-                  skipHistory: true,
-                  componentRefs: synced.componentRefs ?? [],
-                });
-                showToast(`「${srcGlyph.char || target.sourceId}」の最新形状に再同期しました`, 'success');
-              }}
+              onSelectGlyphByUnicode={handleSelectGlyphByUnicode}
+              onDetachComponentRef={handleDetachComponentRef}
+              onResyncComponentRef={handleResyncComponentRef}
             />
           </div>
         )}

@@ -24,10 +24,13 @@ export const GposKerningPanel: React.FC<GposKerningPanelProps> = ({
     const map = buildEffectiveKerningByCodePair(
       project.kerning,
       project.openTypeFeatures?.customKerningPairs,
-      project.openTypeFeatures?.enabled !== false
+      project.openTypeFeatures?.enabled !== false,
+      project.kerningGroups,
+      project.kerningClassPairs
     );
     const items: { key: string; leftChar: string; rightChar: string; amount: number }[] = [];
     for (const [key, amount] of map.entries()) {
+      if (amount === 0) continue;
       const [leftStr, rightStr] = key.split(':');
       const leftCode = Number(leftStr);
       const rightCode = Number(rightStr);
