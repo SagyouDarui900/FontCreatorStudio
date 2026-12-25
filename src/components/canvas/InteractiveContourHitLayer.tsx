@@ -207,7 +207,6 @@ export const InteractiveContourHitLayer: React.FC<InteractiveContourHitLayerProp
           ? selectedContourIds.filter((id) => id !== contour.id)
           : [...selectedContourIds, contour.id];
         setSelectedContourIds(nextIds);
-        setSelectedContourId(nextIds[0] ?? null);
         setSelectedNodeId(null);
         setSelectedHandleType(null);
         return;
@@ -224,7 +223,6 @@ export const InteractiveContourHitLayer: React.FC<InteractiveContourHitLayerProp
         if (started === false) return;
       }
       setSelectedContourIds(nextIds);
-      setSelectedContourId(contour.id);
       setSelectedNodeId(null);
       setSelectedHandleType(null);
     }

@@ -300,24 +300,29 @@ export function strokePointsToOutline(
       const gapPx = resolveDoubleLineGapPx(strokeWidth, style, cp);
       const innerR = Math.min(gapPx / 2, r - 1);
       if (innerR > 1) {
-        // Tap dot as a ring: the outer circle and the inner circle are
-        // one loop, joined by two radial slits traversed in opposite
-        // directions, so the filled region is the ring and the centre
-        // stays empty. The inner circle runs the opposite way round,
-        // so its winding cancels the outer circle's inside the hole.
+        // Tap dot as a ring: the outer circle (clockwise) and the inner
+        // circle (counter-clockwise) are joined as one closed loop by
+        // two coincident radial slits at the top (outer top -> inner top
+        // and closing inner top -> outer top). Because both slits trace
+        // the exact same segment in opposite directions and both circles
+        // complete a full 360 degrees, all four quadrants fill cleanly
+        // under the nonzero rule while the centre stays empty.
         const kappa = 0.5522847498;
         const ox = r * kappa;
         const ix = innerR * kappa;
         const nodes: BezierNode[] = [
-          { id: generateId(), x: p.x, y: p.y - r, handleIn: { x: p.x - ox, y: p.y - r }, handleOut: { x: p.x + ox, y: p.y - r }, type: 'smooth' },
+          // Outer circle: top -> right -> bottom -> left -> top (CW)
+          { id: generateId(), x: p.x, y: p.y - r, handleIn: null, handleOut: { x: p.x + ox, y: p.y - r }, type: 'corner' },
           { id: generateId(), x: p.x + r, y: p.y, handleIn: { x: p.x + r, y: p.y - ox }, handleOut: { x: p.x + r, y: p.y + ox }, type: 'smooth' },
           { id: generateId(), x: p.x, y: p.y + r, handleIn: { x: p.x + ox, y: p.y + r }, handleOut: { x: p.x - ox, y: p.y + r }, type: 'smooth' },
           { id: generateId(), x: p.x - r, y: p.y, handleIn: { x: p.x - r, y: p.y + ox }, handleOut: { x: p.x - r, y: p.y - ox }, type: 'smooth' },
-          // Inner circle, opposite direction: left, bottom, right, top.
+          { id: generateId(), x: p.x, y: p.y - r, handleIn: { x: p.x - ox, y: p.y - r }, handleOut: null, type: 'corner' },
+          // Inner circle: top -> left -> bottom -> right -> top (CCW)
+          { id: generateId(), x: p.x, y: p.y - innerR, handleIn: null, handleOut: { x: p.x - ix, y: p.y - innerR }, type: 'corner' },
           { id: generateId(), x: p.x - innerR, y: p.y, handleIn: { x: p.x - innerR, y: p.y - ix }, handleOut: { x: p.x - innerR, y: p.y + ix }, type: 'smooth' },
           { id: generateId(), x: p.x, y: p.y + innerR, handleIn: { x: p.x - ix, y: p.y + innerR }, handleOut: { x: p.x + ix, y: p.y + innerR }, type: 'smooth' },
           { id: generateId(), x: p.x + innerR, y: p.y, handleIn: { x: p.x + innerR, y: p.y + ix }, handleOut: { x: p.x + innerR, y: p.y - ix }, type: 'smooth' },
-          { id: generateId(), x: p.x, y: p.y - innerR, handleIn: { x: p.x + ix, y: p.y - innerR }, handleOut: { x: p.x - ix, y: p.y - innerR }, type: 'smooth' },
+          { id: generateId(), x: p.x, y: p.y - innerR, handleIn: { x: p.x + ix, y: p.y - innerR }, handleOut: null, type: 'corner' },
         ];
         const ring: PathContour = { id: generateId(), closed: true, nodes };
         if (getContourSignedArea(ring) < 0) return reverseContour(ring);
@@ -1206,19 +1211,22 @@ export function strokePointsToOutline(
     applyBrushFlex(rawRightWidths, cp.brushFlex);
   }
 
-  // Curvature-based inner edge safety check
-  for (let i = 2; i < n - 2; i++) {
-    const turn = turnArr[i];
-    const absTurn = Math.abs(turn);
-    if (absTurn > 0.08) {
-      const stepDist = dists[Math.min(n - 1, i + 2)] - dists[Math.max(0, i - 2)];
-      const radiusOfCurvature = stepDist / (absTurn * 2);
-      if (radiusOfCurvature < strokeWidth * 0.75) {
-        const safeInnerW = Math.max(2.5, radiusOfCurvature * 0.95);
-        if (turn > 0 && rawLeftWidths[i] > safeInnerW) {
-          rawLeftWidths[i] = safeInnerW;
-        } else if (turn < 0 && rawRightWidths[i] > safeInnerW) {
-          rawRightWidths[i] = safeInnerW;
+  // Curvature-based inner edge safety check (skipped for constantWidth and respects minWidth)
+  if (!cp?.constantWidth) {
+    for (let i = 2; i < n - 2; i++) {
+      const turn = turnArr[i];
+      const absTurn = Math.abs(turn);
+      if (absTurn > 0.08) {
+        const stepDist = dists[Math.min(n - 1, i + 2)] - dists[Math.max(0, i - 2)];
+        const radiusOfCurvature = stepDist / (absTurn * 2);
+        const innerW = turn > 0 ? rawLeftWidths[i] : rawRightWidths[i];
+        if (radiusOfCurvature < Math.max(strokeWidth * 0.75, innerW)) {
+          const safeInnerW = clampHalfWidth(Math.max(2.5, radiusOfCurvature * 0.95), cp);
+          if (turn > 0 && rawLeftWidths[i] > safeInnerW) {
+            rawLeftWidths[i] = safeInnerW;
+          } else if (turn < 0 && rawRightWidths[i] > safeInnerW) {
+            rawRightWidths[i] = safeInnerW;
+          }
         }
       }
     }
@@ -1604,6 +1612,7 @@ export function strokePointsToOutline(
   // turn with tangent handles instead, 'bevel' cuts it flat with no
   // handles. Gentle turns stay smooth as before, whatever the join is.
   const lineJoin = cp?.lineJoin ?? 'miter';
+  const preserveCorners = cp?.smoothPreserveCorners !== false;
 
   // 11. Convert to smooth G1-continuous Bézier nodes
   const total = simplifiedLoop.length;
@@ -1654,7 +1663,7 @@ export function strokePointsToOutline(
     const dot = uPrevX * uNextX + uPrevY * uNextY;
     const cosAngle = Math.max(-1, Math.min(1, dot));
 
-    if (cosAngle < 0.76 && lineJoin !== 'round') {
+    if (cosAngle < 0.76 && lineJoin !== 'round' && (preserveCorners || lineJoin === 'bevel')) {
       curr.type = 'corner';
       if (lineJoin === 'bevel') {
         curr.handleIn = null;

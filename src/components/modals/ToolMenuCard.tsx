@@ -31,15 +31,20 @@ import {
  * - 説明文には `.jp-wrap` を付け、右端で切れないようにする（H-2）。
  * - カードの高さを揃えるため `h-full` を付ける（H-3）。グリッドの親で
  *   `items-stretch`（既定）が効くことが前提。
- * - アイコンの色は `accent` から決める。emerald は `themeClasses.accentBadge` を
- *   使い、それ以外はメニュー内の区分を示す固定の意味色（violet / amber / purple）で、
- *   light / dark を `isLightTheme(theme)` で切り替える（M-13 の例外）。
+ * - アイコンの色は機能カテゴリ別の `accent` から決める。`emerald`（自動化・一括生成）は
+ *   `themeClasses.accentBadge` を使い、`sky`（余白・整列）・`violet`（高度組版・文字仕様）・
+ *   `amber`（検証・比較・進捗）は light / dark を `isLightTheme(theme)` で切り替える
+ *   固定の意味色を使う（M-13 の例外）。`purple` は後方互換のため維持。
  */
 
-export type ToolMenuAccent = 'emerald' | 'violet' | 'amber' | 'purple';
+export type ToolMenuAccent = 'emerald' | 'sky' | 'violet' | 'amber' | 'purple';
 
 function getAccentClasses(accent: ToolMenuAccent, isLight: boolean): string {
   switch (accent) {
+    case 'sky':
+      return isLight
+        ? 'bg-sky-100 text-sky-700 border-sky-300'
+        : 'bg-sky-950/80 text-sky-300 border-sky-800';
     case 'violet':
       return isLight
         ? 'bg-violet-100 text-violet-700 border-violet-300'

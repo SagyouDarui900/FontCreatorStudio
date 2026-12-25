@@ -10,10 +10,17 @@ import {
   Layers,
   FileCode,
   Wand2,
+  Scaling,
+  Blend,
   ArrowLeftRight,
+  Ruler,
+  Magnet,
+  Braces,
+  AlignJustify,
+  Languages,
   ShieldCheck,
   Eye,
-  Type,
+  PenTool,
   Upload,
   FolderOpen,
   Save,
@@ -418,7 +425,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 {/* Custom Pen Creation */}
                 {onOpenPenPresetsModal && (
                   <ToolMenuCard
-                    icon={<Sliders className="w-4 h-4" />}
+                    icon={<PenTool className="w-4 h-4" />}
                     title="カスタムペン"
                     description="筆先形状・入り抜き・筆圧設定"
                     onClick={() => {
@@ -480,7 +487,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                 自動化・フォント調整
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {/* Glyph Synthesis */}
+                {/* 1. 自動化・一括生成 (theme accent / emerald) */}
                 {onOpenGlyphSynthesisModal && (
                   <ToolMenuCard
                     icon={<Wand2 className="w-4 h-4" />}
@@ -490,41 +497,41 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                       onOpenGlyphSynthesisModal();
                       onClose();
                     }}
+                    accent="emerald"
                     theme={theme}
                     themeClasses={themeClasses}
                   />
                 )}
 
-                {/* Batch Normalize */}
                 <ToolMenuCard
-                  icon={<Sliders className="w-4 h-4" />}
+                  icon={<Scaling className="w-4 h-4" />}
                   title="サイズ・太さ統一"
                   description="字面枠や線の太さの一括正規化"
                   onClick={() => {
                     onOpenBatchNormalizeModal();
                     onClose();
                   }}
-                  accent="violet"
+                  accent="emerald"
                   theme={theme}
                   themeClasses={themeClasses}
                 />
 
-                {/* Weight Interpolation */}
                 {!isSimpleUi && onOpenWeightInterpolationModal && (
                   <ToolMenuCard
-                    icon={<Sliders className="w-4 h-4" />}
+                    icon={<Blend className="w-4 h-4" />}
                     title="ウェイト補間 & ファミリー生成"
                     description="太さの異なるファミリー書体を生成"
                     onClick={() => {
                       onOpenWeightInterpolationModal();
                       onClose();
                     }}
+                    accent="emerald"
                     theme={theme}
                     themeClasses={themeClasses}
                   />
                 )}
 
-                {/* Kerning & Side Bearings */}
+                {/* 2. 余白・座標・整列 (sky) */}
                 {onOpenKerningModal && (
                   <ToolMenuCard
                     icon={<ArrowLeftRight className="w-4 h-4" />}
@@ -534,25 +541,87 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                       onOpenKerningModal();
                       onClose();
                     }}
+                    accent="sky"
                     theme={theme}
                     themeClasses={themeClasses}
                   />
                 )}
 
-                {/* Live Metrics Window */}
                 <ToolMenuCard
-                  icon={<Type className="w-4 h-4" />}
+                  icon={<Ruler className="w-4 h-4" />}
                   title="ライブメトリクス調整"
                   description="組版プレビューしながら余白を調整"
                   onClick={() => {
                     openModal('metricsWindow');
                     onClose();
                   }}
+                  accent="sky"
                   theme={theme}
                   themeClasses={themeClasses}
                 />
 
-                {/* Quality Check */}
+                {!isSimpleUi && onOpenGridFittingModal && (
+                  <ToolMenuCard
+                    icon={<Magnet className="w-4 h-4" />}
+                    title="グリッド整列 & ヒンティング"
+                    description="低解像度向けの自動ヒンティング"
+                    onClick={() => {
+                      onOpenGridFittingModal();
+                      onClose();
+                    }}
+                    accent="sky"
+                    theme={theme}
+                    themeClasses={themeClasses}
+                  />
+                )}
+
+                {/* 3. 高度組版・文字仕様 (violet) */}
+                {!isSimpleUi && onOpenOpenTypeFeaturesModal && (
+                  <ToolMenuCard
+                    icon={<Braces className="w-4 h-4" />}
+                    title={isDetailedUi ? '縦書き・合字 (OpenType) [詳細]' : '縦書き・合字 (OpenType)'}
+                    description="縦書き字形・合字のOpenType設定"
+                    onClick={() => {
+                      onOpenOpenTypeFeaturesModal();
+                      onClose();
+                    }}
+                    accent="violet"
+                    theme={theme}
+                    themeClasses={themeClasses}
+                  />
+                )}
+
+                {!isSimpleUi && onOpenMojikumiStudio && (
+                  <ToolMenuCard
+                    icon={<AlignJustify className="w-4 h-4" />}
+                    title={isDetailedUi ? '文字組み・組版スタジオ [詳細]' : '文字組み・組版スタジオ'}
+                    description="ベタ/ツメ/アケ比較・アキ量・禁則"
+                    onClick={() => {
+                      onOpenMojikumiStudio();
+                      onClose();
+                    }}
+                    accent="violet"
+                    theme={theme}
+                    themeClasses={themeClasses}
+                  />
+                )}
+
+                {!isSimpleUi && (
+                  <ToolMenuCard
+                    icon={<Languages className="w-4 h-4" />}
+                    title={isDetailedUi ? 'IVS 異体字管理 [拡張]' : 'IVS 異体字管理'}
+                    description="辻・葛・辺などの異体字セレクタ"
+                    onClick={() => {
+                      openModal('ivsManager');
+                      onClose();
+                    }}
+                    accent="violet"
+                    theme={theme}
+                    themeClasses={themeClasses}
+                  />
+                )}
+
+                {/* 4. 検証・比較・進捗 (amber) */}
                 {onOpenQualityModal && (
                   <ToolMenuCard
                     icon={<ShieldCheck className="w-4 h-4" />}
@@ -562,12 +631,12 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                       onOpenQualityModal();
                       onClose();
                     }}
+                    accent="amber"
                     theme={theme}
                     themeClasses={themeClasses}
                   />
                 )}
 
-                {/* Glyph Overlay Compare */}
                 {onOpenGlyphCompareModal && (
                   <ToolMenuCard
                     icon={<Eye className="w-4 h-4" />}
@@ -577,60 +646,12 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                       onOpenGlyphCompareModal();
                       onClose();
                     }}
-                    theme={theme}
-                    themeClasses={themeClasses}
-                  />
-                )}
-
-                {/* OpenType Features */}
-                {!isSimpleUi && onOpenOpenTypeFeaturesModal && (
-                  <ToolMenuCard
-                    icon={<FileCode className="w-4 h-4" />}
-                    title={isDetailedUi ? '縦書き・合字 (OpenType) [詳細]' : '縦書き・合字 (OpenType)'}
-                    description="縦書き字形・合字のOpenType設定"
-                    onClick={() => {
-                      onOpenOpenTypeFeaturesModal();
-                      onClose();
-                    }}
-                    accent={isDetailedUi ? 'violet' : undefined}
-                    theme={theme}
-                    themeClasses={themeClasses}
-                  />
-                )}
-
-                {/* Mojikumi Studio */}
-                {!isSimpleUi && onOpenMojikumiStudio && (
-                  <ToolMenuCard
-                    icon={<Type className="w-4 h-4" />}
-                    title={isDetailedUi ? '文字組み・組版スタジオ [詳細]' : '文字組み・組版スタジオ'}
-                    description="ベタ/ツメ/アケ比較・アキ量・禁則"
-                    onClick={() => {
-                      onOpenMojikumiStudio();
-                      onClose();
-                    }}
-                    accent={isDetailedUi ? 'violet' : undefined}
-                    theme={theme}
-                    themeClasses={themeClasses}
-                  />
-                )}
-
-                {/* Grid Fitting */}
-                {!isSimpleUi && onOpenGridFittingModal && (
-                  <ToolMenuCard
-                    icon={<Grid className="w-4 h-4" />}
-                    title="グリッド整列 & ヒンティング"
-                    description="低解像度向けの自動ヒンティング"
-                    onClick={() => {
-                      onOpenGridFittingModal();
-                      onClose();
-                    }}
                     accent="amber"
                     theme={theme}
                     themeClasses={themeClasses}
                   />
                 )}
 
-                {/* JIS Progress Dashboard */}
                 <ToolMenuCard
                   icon={<BarChart3 className="w-4 h-4" />}
                   title="JIS規格・制作進捗"
@@ -639,27 +660,11 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                     openModal('jisProgress');
                     onClose();
                   }}
-                  span={section2CardCount % 2 === 1 && isSimpleUi ? 2 : 1}
+                  span={section2CardCount % 2 === 1 ? 2 : 1}
+                  accent="amber"
                   theme={theme}
                   themeClasses={themeClasses}
                 />
-
-                {/* IVS Variant Manager */}
-                {!isSimpleUi && (
-                  <ToolMenuCard
-                    icon={<Layers className="w-4 h-4" />}
-                    title={isDetailedUi ? 'IVS 異体字管理 [拡張]' : 'IVS 異体字管理'}
-                    description="辻・葛・辺などの異体字セレクタ"
-                    onClick={() => {
-                      openModal('ivsManager');
-                      onClose();
-                    }}
-                    span={section2CardCount % 2 === 1 ? 2 : 1}
-                    accent="purple"
-                    theme={theme}
-                    themeClasses={themeClasses}
-                  />
-                )}
               </div>
             </div>
 

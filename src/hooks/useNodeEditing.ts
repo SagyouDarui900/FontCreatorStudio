@@ -100,6 +100,7 @@ export interface UseNodeEditingOptions {
   setActiveSnapGuides?: React.Dispatch<React.SetStateAction<SnapGuideLine[]>>;
   isGlyphLocked?: boolean;
   showTouchLoupe?: boolean;
+  showNodes?: boolean;
   nodeStyle?: 'full' | 'clean' | 'selected_only';
   registerChildPointerDown?: (e: React.PointerEvent) => boolean;
 }
@@ -183,6 +184,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
     setActiveSnapGuides,
     isGlyphLocked = false,
     showTouchLoupe = true,
+    showNodes = true,
     nodeStyle = 'full',
     registerChildPointerDown,
   } = options;
@@ -405,8 +407,19 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       e: React.PointerEvent,
       hitOptions?: { skipDeselectOnMiss?: boolean }
     ): boolean => {
-      if (toolMode !== 'select' && toolMode !== 'node') return false;
+      if (toolMode !== 'select' && toolMode !== 'node' && toolMode !== 'pen') return false;
       if (e.pointerType === 'mouse' && e.button !== 0) return false;
+      if (!showNodes) {
+        if (!hitOptions?.skipDeselectOnMiss && toolMode !== 'pen') {
+          if (!e.shiftKey) {
+            setSelectedContourIds([]);
+            setSelectedContourId(null);
+            setSelectedNodeIds([]);
+          }
+          setSelectedHandleType(null);
+        }
+        return false;
+      }
 
       let foundNode = false;
       let startedDrag = false;
@@ -508,8 +521,8 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
             foundNode = true;
             break;
           }
-          // Check node anchor
-          if (Math.hypot(node.x - pos.x, node.y - pos.y) <= nodeHitDist) {
+          // Check node anchor (select / node modes only; pen mode grabs handles only)
+          if (toolMode !== 'pen' && Math.hypot(node.x - pos.x, node.y - pos.y) <= nodeHitDist) {
             let nextSelectedIds: string[];
             let wasShiftDeselected = false;
             if (e.shiftKey) {
@@ -577,7 +590,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
         return true;
       }
 
-      if (!hitOptions?.skipDeselectOnMiss) {
+      if (!hitOptions?.skipDeselectOnMiss && toolMode !== 'pen') {
         // Deselect if clicked empty canvas area (unless Shift is pressed)
         if (!e.shiftKey) {
           setSelectedContourIds([]);
@@ -588,7 +601,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       }
       return false;
     },
-    [toolMode, zoom, zoomRef, contours, contoursRef, selectedNodeIds, setSelectedContourId, isGlyphLocked, showCanvasToast, nodeStyle]
+    [toolMode, showNodes, zoom, zoomRef, contours, contoursRef, selectedNodeIds, setSelectedContourId, isGlyphLocked, showCanvasToast, nodeStyle]
   );
 
   // Insert node on contour at point (node tool click on stroke)
@@ -611,7 +624,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       // circles, so clicking near an existing anchor falls through to this stroke hit
       // layer. Select and start dragging that anchor instead of inserting a duplicate
       // vertex right next to it.
-      if (!selectedContourIdsRef.current.includes(contour.id)) {
+      if (showNodes && !selectedContourIdsRef.current.includes(contour.id)) {
         const safeZoom = Math.max(0.1, liveZoom);
         const anchorHitDist = (e.pointerType === 'touch' ? 24 : 12) / safeZoom;
         let closestNode: BezierNode | null = null;
@@ -692,7 +705,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       setSelectedContourIds([contour.id]);
       return false;
     },
-    [toolMode, isGlyphLocked, screenToCanvas, zoom, zoomRef, contours, contoursRef, onChangeContours, setSelectedContourId, setSelectedNodeId, onCommitHistory, showCanvasToast, registerChildPointerDown]
+    [toolMode, showNodes, isGlyphLocked, screenToCanvas, zoom, zoomRef, contours, contoursRef, onChangeContours, setSelectedContourId, setSelectedNodeId, onCommitHistory, showCanvasToast, registerChildPointerDown]
   );
 
   const computeNodeDragFrame = useCallback(
@@ -955,6 +968,14 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
           };
         }
 
+        if (activeHandleType !== 'node' && contour.spiroMeta?.enabled && contour.id === activeContourId) {
+          return {
+            ...contour,
+            spiroMeta: undefined,
+            nodes: movedNodes,
+          };
+        }
+
         return {
           ...contour,
           nodes: movedNodes,
@@ -1031,6 +1052,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
               }
             }
             onChangeContours(pendingContoursRef.current, { skipHistory: true });
+            pendingContoursRef.current = null;
           }
         });
         if (!didRunSync) {
@@ -1182,6 +1204,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
 
         return {
           ...c,
+          ...(c.spiroMeta?.enabled ? { spiroMeta: undefined } : {}),
           nodes: c.nodes.map((node, idx) => {
             if (!targetIds.includes(node.id)) return node;
             count++;
@@ -1351,9 +1374,12 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
       return;
     }
-    if (!selectedContourId) return;
     const liveContours = contoursRef.current || contours;
-    const target = liveContours.find((c) => c.id === selectedContourId);
+    const target =
+      (selectedNodeId
+        ? liveContours.find((c) => c.nodes.some((n) => n.id === selectedNodeId))
+        : undefined) ??
+      (selectedContourId ? liveContours.find((c) => c.id === selectedContourId) : undefined);
     if (!target || target.nodes.length < 2) return;
     let idx = target.nodes.findIndex((n) => n.id === selectedNodeId);
     if (idx === -1) idx = 0;
@@ -1411,15 +1437,20 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
           type: newNode.type === 'corner' ? 'corner' : 'g4',
         })
       : undefined;
+    const finalNodes =
+      nextSpiroMeta?.enabled && nextSpiroMeta.points.length === newNodes.length
+        ? solveSpiroToBezierNodes(nextSpiroMeta.points, target.closed)
+        : newNodes;
     const updated = {
       ...target,
-      nodes: newNodes,
+      nodes: finalNodes,
       ...(nextSpiroMeta ? { spiroMeta: nextSpiroMeta } : {}),
     };
-    const nextContours = liveContours.map((c) => (c.id === selectedContourId ? updated : c));
+    const nextContours = liveContours.map((c) => (c.id === target.id ? updated : c));
     onCommitHistory?.();
     contoursRef.current = nextContours;
     onChangeContours(nextContours, { skipHistory: true });
+    setSelectedContourIds([target.id]);
     setSelectedNodeIds([newNode.id]);
     setSelectedHandleType('node');
     showCanvasToast('中間頂点を追加しました', 'ドラッグまたは矢印キーで位置を調整できます');
@@ -1508,12 +1539,14 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
         const hasSelected = c.nodes.some((n) => targetIds.includes(n.id));
         if (!hasSelected) return c;
 
+        let contourHandleChanged = false;
         const nudgedNodes = c.nodes.map((n) => {
           if (!targetIds.includes(n.id)) return n;
-          changed = true;
 
           // Handle-specific nudge (preserve collinearity for smooth/symmetric nodes)
           if (selectedHandleType === 'handleIn' && n.handleIn) {
+            changed = true;
+            contourHandleChanged = true;
             const nextHandleIn = {
               x: roundTenth(n.handleIn.x + dx),
               y: roundTenth(n.handleIn.y + dy),
@@ -1542,6 +1575,8 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
             };
           }
           if (selectedHandleType === 'handleOut' && n.handleOut) {
+            changed = true;
+            contourHandleChanged = true;
             const nextHandleOut = {
               x: roundTenth(n.handleOut.x + dx),
               y: roundTenth(n.handleOut.y + dy),
@@ -1570,6 +1605,11 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
             };
           }
 
+          if (selectedHandleType === 'handleIn' || selectedHandleType === 'handleOut') {
+            return n;
+          }
+
+          changed = true;
           // Vertex + attached handles nudge
           return {
             ...n,
@@ -1610,6 +1650,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
 
         return {
           ...c,
+          ...(contourHandleChanged && c.spiroMeta?.enabled ? { spiroMeta: undefined } : {}),
           nodes: nudgedNodes,
         };
       });
@@ -1646,7 +1687,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
 
   const handleNodeDoubleClickOnCanvas = useCallback(
     (pos: Point, e?: React.MouseEvent): boolean => {
-      if (toolMode !== 'node') return false;
+      if (!showNodes || toolMode !== 'node') return false;
       if (e && e.button !== 0) return false;
       const liveZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
       const safeZoom = Math.max(0.1, liveZoom);
@@ -1688,7 +1729,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       }
       return false;
     },
-    [toolMode, zoom, zoomRef, contours, contoursRef, nodeStyle, handleToggleNodeType]
+    [showNodes, toolMode, zoom, zoomRef, contours, contoursRef, nodeStyle, handleToggleNodeType]
   );
 
   return {

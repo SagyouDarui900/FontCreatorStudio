@@ -19,7 +19,7 @@ export interface UseToolModeCleanupOptions {
   cancelTransformSession: (options?: { skipRestore?: boolean }) => void;
   setActiveSnapGuides: React.Dispatch<React.SetStateAction<SnapGuideLine[]>>;
   setTouchLoupeState: React.Dispatch<React.SetStateAction<TouchLoupeState>>;
-  resetBrushDrawing: () => void;
+  resetBrushDrawing: (options?: { clearLastPoint?: boolean }) => void;
   finalizeBrushDrawing?: () => boolean;
   setActivePenContour: (val: any) => void;
   setShapeStartPoint: (pt: Point | null) => void;
@@ -138,7 +138,7 @@ export function useToolModeCleanup(options: UseToolModeCleanupOptions) {
     if (opts.activeDrawingPointerIdRef) {
       opts.activeDrawingPointerIdRef.current = null;
     }
-    opts.resetBrushDrawing();
+    opts.resetBrushDrawing({ clearLastPoint: true });
     opts.resetEraserVisuals();
     opts.isErasingRef.current = false;
     opts.isPenDrawingRef.current = false;

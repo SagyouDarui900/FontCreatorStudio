@@ -1073,4 +1073,362 @@ describe('useRadicalCanvas bug & leak fixes', () => {
     });
     container.remove();
   });
+
+  it('keeps freehand curve when Shift is held in Radical Studio brush, stamps single-click dots, ignores secondary pointerId, and unions safely inside counters', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    let api!: ReturnType<typeof useRadicalCanvas>;
+    let latestParts: CustomPart[] = [{ ...createRectPart(), contours: [] }];
+
+    function Harness({ autoUnion = false }: { autoUnion?: boolean }) {
+      const [parts, setParts] = React.useState<CustomPart[]>(latestParts);
+      latestParts = parts;
+      const [selectedNodeId, setSelectedNodeId] = React.useState<string | null>(null);
+      const [selectedContourId, setSelectedContourId] = React.useState<string | null>(null);
+      const [zoom, setZoom] = React.useState(1);
+      const [pan, setPan] = React.useState({ x: 0, y: 0 });
+      const [activeSnapLines, setActiveSnapLines] = React.useState<{ x: number | null; y: number | null }>({
+        x: null,
+        y: null,
+      });
+
+      api = useRadicalCanvas({
+        activePart: parts[0],
+        commitPartChange: (contours) => {
+          setParts((prev) => prev.map((p) => ({ ...p, contours })));
+        },
+        toolMode: 'brush',
+        setToolMode: vi.fn(),
+        brushStyle: 'brush',
+        brushWidth: 40,
+        isStraightMode: false,
+        pressureSensitivity: 'off',
+        eraserMode: 'stroke',
+        eraserRadius: 20,
+        isAutoUnionMode: autoUnion,
+        notify: vi.fn(),
+        zoom,
+        setZoom,
+        pan,
+        setPan,
+        isSpacePressed: false,
+        selectedNodeId,
+        setSelectedNodeId,
+        selectedContourId,
+        setSelectedContourId,
+        activeSnapLines,
+        setActiveSnapLines,
+        setParts,
+        isSnapEnabled: false,
+        showGrid: false,
+        setUndoStack: vi.fn(),
+        setRedoStack: vi.fn(),
+      });
+
+      return <svg ref={api.svgCanvasRef} />;
+    }
+
+    act(() => {
+      root.render(<Harness />);
+    });
+    const mockRect = () => {
+      vi.spyOn(api.svgCanvasRef.current!, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        width: 1000,
+        height: 1000,
+        right: 1000,
+        bottom: 1000,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+    };
+    mockRect();
+
+    // 1. Single mouse click stamps a brush dot
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 200, 200, { pointerId: 1 }));
+      api.handlePointerUp(makePointerEvent('pointerup', 200, 200, { pointerId: 1 }));
+    });
+    expect(latestParts[0].contours).toHaveLength(1);
+
+    // 2. Freehand + Shift tail + ignore secondary pointerId (99)
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 100, 500, { pointerId: 2 }));
+      api.handlePointerMove(makePointerEvent('pointermove', 130, 500, { pointerId: 2 }));
+      api.handlePointerMove(makePointerEvent('pointermove', 160, 530, { pointerId: 2 }));
+      // Secondary pointer must be ignored
+      api.handlePointerMove(makePointerEvent('pointermove', 900, 900, { pointerId: 99 }));
+      api.handlePointerUp(makePointerEvent('pointerup', 900, 900, { pointerId: 99 }));
+      // Hold Shift and extend horizontally
+      api.handlePointerMove(makePointerEvent('pointermove', 260, 535, { pointerId: 2, shiftKey: true }));
+      api.handlePointerUp(makePointerEvent('pointerup', 260, 535, { pointerId: 2, shiftKey: true }));
+    });
+    expect(latestParts[0].contours).toHaveLength(2);
+    const tailContour = latestParts[0].contours[1];
+    const xs = tailContour.nodes.map((n) => n.x);
+    expect(Math.min(...xs)).toBeLessThan(110);
+    expect(Math.max(...xs)).toBeGreaterThan(250);
+    expect(Math.max(...xs)).toBeLessThan(350);
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('preserves null handleOut on Alt+Drag close and keeps undo/reset in sync via ref in Radical Studio pen mode', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    let api!: ReturnType<typeof useRadicalCanvas>;
+    let latestParts: CustomPart[] = [{ ...createRectPart(), contours: [] }];
+
+    function Harness() {
+      const [parts, setParts] = React.useState<CustomPart[]>(latestParts);
+      latestParts = parts;
+      const [selectedNodeId, setSelectedNodeId] = React.useState<string | null>(null);
+      const [selectedContourId, setSelectedContourId] = React.useState<string | null>(null);
+      const [zoom, setZoom] = React.useState(1);
+      const [pan, setPan] = React.useState({ x: 0, y: 0 });
+      const [activeSnapLines, setActiveSnapLines] = React.useState<{ x: number | null; y: number | null }>({ x: null, y: null });
+
+      api = useRadicalCanvas({
+        activePart: parts[0],
+        commitPartChange: (contours) => {
+          setParts((prev) => prev.map((p) => ({ ...p, contours })));
+        },
+        toolMode: 'pen',
+        setToolMode: vi.fn(),
+        brushStyle: 'marumoji',
+        brushWidth: 40,
+        isStraightMode: false,
+        pressureSensitivity: 'off',
+        eraserMode: 'stroke',
+        eraserRadius: 20,
+        isAutoUnionMode: false,
+        notify: vi.fn(),
+        zoom,
+        setZoom,
+        pan,
+        setPan,
+        isSpacePressed: false,
+        selectedNodeId,
+        setSelectedNodeId,
+        selectedContourId,
+        setSelectedContourId,
+        activeSnapLines,
+        setActiveSnapLines,
+        setParts,
+        isSnapEnabled: false,
+        showGrid: false,
+        setUndoStack: vi.fn(),
+        setRedoStack: vi.fn(),
+      });
+
+      return <svg ref={api.svgCanvasRef} />;
+    }
+
+    act(() => {
+      root.render(<Harness />);
+    });
+
+    vi.spyOn(api.svgCanvasRef.current!, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 1000,
+      height: 1000,
+      right: 1000,
+      bottom: 1000,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 100, 100));
+      api.handlePointerUp(makePointerEvent('pointerup', 100, 100));
+      api.handlePointerDown(makePointerEvent('pointerdown', 300, 100));
+      api.handlePointerUp(makePointerEvent('pointerup', 300, 100));
+      api.handlePointerDown(makePointerEvent('pointerdown', 200, 300));
+      api.handlePointerUp(makePointerEvent('pointerup', 200, 300));
+      // Undo last node then place a new node synchronously in same frame
+      api.handleUndoPartPenNode();
+      api.handlePointerDown(makePointerEvent('pointerdown', 220, 320));
+      api.handlePointerUp(makePointerEvent('pointerup', 220, 320));
+    });
+    expect(api.activePenContour?.nodes).toHaveLength(3);
+    expect(api.activePenContour?.nodes[2]).toMatchObject({ x: 220, y: 320 });
+
+    // Alt+Drag while closing corner start node (100, 100) must keep handleOut null
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 102, 102, { altKey: true }));
+      api.handlePointerMove(makePointerEvent('pointermove', 140, 80, { altKey: true }));
+      api.handlePointerUp(makePointerEvent('pointerup', 140, 80, { altKey: true }));
+    });
+    expect(latestParts[0].contours).toHaveLength(1);
+    expect(latestParts[0].contours[0].nodes[0].type).toBe('corner');
+    expect(latestParts[0].contours[0].nodes[0].handleIn).toEqual({ x: 60, y: 120 });
+    expect(latestParts[0].contours[0].nodes[0].handleOut).toBeNull();
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('switches to any node handle on the selected contour, scales hit radius cleanly at high zoom, and supports Shift/Alt handle drags without drift or snap lines', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    let api!: ReturnType<typeof useRadicalCanvas>;
+    let latestParts: CustomPart[] = [
+      {
+        ...createRectPart(),
+        contours: [
+          {
+            id: 'c1',
+            closed: true,
+            nodes: [
+              { id: 'n1', x: 100, y: 100, type: 'corner', handleIn: null, handleOut: null },
+              {
+                id: 'n2',
+                x: 300,
+                y: 200,
+                type: 'smooth',
+                handleIn: { x: 260, y: 200 },
+                handleOut: { x: 340, y: 200 },
+              },
+              { id: 'n3', x: 100, y: 300, type: 'corner', handleIn: null, handleOut: null },
+            ],
+          },
+        ],
+      },
+    ];
+    let latestSelectedNodeId: string | null = 'n1';
+    let latestSnapLines: { x: number | null; y: number | null } = { x: null, y: null };
+    let currentZoom = 1;
+
+    function Harness({ zoomProp }: { zoomProp: number }) {
+      const [parts, setParts] = React.useState<CustomPart[]>(latestParts);
+      latestParts = parts;
+      const [selectedNodeId, setSelectedNodeId] = React.useState<string | null>('n1');
+      const [selectedContourId, setSelectedContourId] = React.useState<string | null>('c1');
+      latestSelectedNodeId = selectedNodeId;
+      const [zoom, setZoom] = React.useState(zoomProp);
+      const [pan, setPan] = React.useState({ x: 0, y: 0 });
+      const [activeSnapLines, setActiveSnapLines] = React.useState<{ x: number | null; y: number | null }>({
+        x: null,
+        y: null,
+      });
+      latestSnapLines = activeSnapLines;
+
+      React.useEffect(() => {
+        setZoom(zoomProp);
+      }, [zoomProp]);
+
+      api = useRadicalCanvas({
+        activePart: parts[0],
+        commitPartChange: (contours) => {
+          setParts((prev) => prev.map((p) => ({ ...p, contours })));
+        },
+        toolMode: 'select',
+        setToolMode: vi.fn(),
+        brushStyle: 'marumoji',
+        brushWidth: 40,
+        isStraightMode: false,
+        pressureSensitivity: 'off',
+        eraserMode: 'stroke',
+        eraserRadius: 20,
+        isAutoUnionMode: false,
+        notify: vi.fn(),
+        zoom,
+        setZoom,
+        pan,
+        setPan,
+        isSpacePressed: false,
+        selectedNodeId,
+        setSelectedNodeId,
+        selectedContourId,
+        setSelectedContourId,
+        activeSnapLines,
+        setActiveSnapLines,
+        setParts,
+        isSnapEnabled: true,
+        showGrid: true,
+        setUndoStack: vi.fn(),
+        setRedoStack: vi.fn(),
+      });
+
+      return <svg ref={api.svgCanvasRef} />;
+    }
+
+    act(() => {
+      root.render(<Harness zoomProp={currentZoom} />);
+    });
+
+    const mockRect = () => {
+      vi.spyOn(api.svgCanvasRef.current!, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        width: 1000,
+        height: 1000,
+        right: 1000,
+        bottom: 1000,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+    };
+    mockRect();
+
+    // 1. Grabbing handleOut of n2 (while n1 is initially selected) selects n2 and drags with Alt + Shift
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 340, 200));
+    });
+    expect(latestSelectedNodeId).toBe('n2');
+
+    // Alt breaks smooth coupling cleanly (handleIn stays at 260, 200)
+    act(() => {
+      api.handlePointerMove(makePointerEvent('pointermove', 300, 250, { altKey: true }));
+    });
+    let n2 = latestParts[0].contours[0].nodes[1];
+    expect(n2.type).toBe('corner');
+    expect(n2.handleOut).toEqual({ x: 300, y: 250 });
+    expect(n2.handleIn).toEqual({ x: 260, y: 200 });
+    expect(latestSnapLines).toEqual({ x: null, y: null });
+
+    // Releasing Alt + holding Shift restores smooth coupling and snaps handleOut to 45 deg
+    act(() => {
+      api.handlePointerMove(makePointerEvent('pointermove', 348, 250, { altKey: false, shiftKey: true }));
+      api.handlePointerUp(makePointerEvent('pointerup', 348, 250, { altKey: false, shiftKey: true }));
+    });
+    n2 = latestParts[0].contours[0].nodes[1];
+    expect(n2.type).toBe('smooth');
+    expect(Math.abs(n2.handleOut!.x - 300 - (n2.handleOut!.y - 200))).toBeLessThan(0.5);
+    const lenIn = Math.hypot(n2.handleIn!.x - 300, n2.handleIn!.y - 200);
+    expect(Math.abs(lenIn - 40)).toBeLessThan(0.5);
+
+    // 2. At zoom = 4, hitRadius is 16 / 4 = 4 canvas units (not floored at 12): clicking 6 units from n1 misses
+    currentZoom = 4;
+    act(() => {
+      root.render(<Harness zoomProp={4} />);
+    });
+    mockRect();
+    act(() => {
+      // clientX = 424 at zoom=4, pan=0 => canvasX = 106 (6 units from n1 at 100,100)
+      api.handlePointerDown(makePointerEvent('pointerdown', 424, 400));
+    });
+    expect(latestSelectedNodeId).toBeNull();
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });

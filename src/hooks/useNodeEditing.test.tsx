@@ -67,12 +67,14 @@ function NodeEditingHarness({
   spies,
   zoomRef,
   registerChildPointerDown,
+  showNodes,
 }: {
   store: { current: any };
   initialContours: PathContour[];
-  spies: { onCommitHistory: any; onDiscardLastHistory: any };
+  spies: { onCommitHistory: any; onDiscardLastHistory: any; onChangeContours?: any };
   zoomRef?: React.MutableRefObject<number>;
   registerChildPointerDown?: (e: React.PointerEvent) => boolean;
+  showNodes?: boolean;
 }) {
   const [contours, setContours] = React.useState<PathContour[]>(initialContours);
   const contoursRef = React.useRef<PathContour[]>(contours);
@@ -85,7 +87,10 @@ function NodeEditingHarness({
     zoomRef,
     contours,
     contoursRef,
-    onChangeContours: (next) => setContours(next as PathContour[]),
+    onChangeContours: (next, opts) => {
+      spies.onChangeContours?.(next, opts);
+      setContours(next as PathContour[]);
+    },
     onCommitHistory: spies.onCommitHistory,
     onDiscardLastHistory: spies.onDiscardLastHistory,
     screenToCanvas: (x, y) => ({ x, y }),
@@ -93,6 +98,7 @@ function NodeEditingHarness({
     snapMetrics,
     showCanvasToast: vi.fn(),
     registerChildPointerDown,
+    showNodes,
   });
   store.current = api;
   (store as any).contours = contours;
@@ -102,12 +108,14 @@ function NodeEditingHarness({
 function renderNodeEditing(
   initialContours: PathContour[],
   zoomRef?: React.MutableRefObject<number>,
-  registerChildPointerDown?: (e: React.PointerEvent) => boolean
+  registerChildPointerDown?: (e: React.PointerEvent) => boolean,
+  options?: { showNodes?: boolean }
 ) {
   const store: { current: any; contours?: PathContour[] } = { current: null };
   const spies = {
     onCommitHistory: vi.fn(),
     onDiscardLastHistory: vi.fn(),
+    onChangeContours: vi.fn(),
   };
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -120,6 +128,7 @@ function renderNodeEditing(
         spies={spies}
         zoomRef={zoomRef}
         registerChildPointerDown={registerChildPointerDown}
+        showNodes={options?.showNodes}
       />
     );
   });
@@ -813,6 +822,201 @@ describe('useNodeEditing (Round 3)', () => {
         );
       });
       expect(hit).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('ignores invisible node/handle hits and double-click toggles when showNodes is false while still clearing selection on empty miss', () => {
+    const cWithHandles: PathContour = {
+      id: 'c1',
+      closed: true,
+      nodes: [
+        { id: 'n1', x: 100, y: 100, type: 'smooth', handleIn: { x: 80, y: 100 }, handleOut: { x: 130, y: 100 } },
+        node('n2', 200, 100),
+        node('n3', 200, 200),
+      ],
+    };
+    const { store, cleanup } = renderNodeEditing([cWithHandles], undefined, undefined, { showNodes: false });
+    try {
+      act(() => {
+        store.current.setSelectedContourIds(['c1']);
+        store.current.setSelectedNodeIds(['n1']);
+      });
+
+      // Double-click on hidden node must not toggle its type
+      let toggled = true;
+      act(() => {
+        toggled = store.current.handleNodeDoubleClickOnCanvas({ x: 100, y: 100 });
+      });
+      expect(toggled).toBe(false);
+      expect(store.contours![0].nodes[0].type).toBe('smooth');
+
+      // Pointerdown on hidden handle with skipDeselectOnMiss keeps selection and does not start drag
+      let hitHandle = true;
+      act(() => {
+        hitHandle = store.current.handleNodePointerDownOnCanvas(
+          { x: 130, y: 100 },
+          fakePointerEvent({ clientX: 130, clientY: 100 }),
+          { skipDeselectOnMiss: true }
+        );
+      });
+      expect(hitHandle).toBe(false);
+      expect(store.current.nodeDragSessionRef.current).toBeNull();
+      expect(store.current.selectedContourIds).toEqual(['c1']);
+
+      // Pointerdown without skipDeselectOnMiss clears selection
+      act(() => {
+        store.current.handleNodePointerDownOnCanvas(
+          { x: 100, y: 100 },
+          fakePointerEvent({ clientX: 100, clientY: 100 })
+        );
+      });
+      expect(store.current.selectedContourIds).toEqual([]);
+      expect(store.current.selectedNodeIds).toEqual([]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('clears spiroMeta when editing Bezier handles or toggling Bezier node type, and re-solves nodes when adding to Spiro contour', async () => {
+    const spiroContour: PathContour = {
+      id: 'cs',
+      closed: true,
+      nodes: [
+        { id: 'n1', x: 100, y: 100, type: 'smooth', handleIn: { x: 80, y: 100 }, handleOut: { x: 130, y: 100 } },
+        { id: 'n2', x: 300, y: 100, type: 'smooth', handleIn: { x: 270, y: 100 }, handleOut: { x: 320, y: 120 } },
+        { id: 'n3', x: 200, y: 300, type: 'corner', handleIn: null, handleOut: null },
+      ],
+      spiroMeta: {
+        enabled: true,
+        points: [
+          { id: 'n1', x: 100, y: 100, type: 'g4' },
+          { id: 'n2', x: 300, y: 100, type: 'g4' },
+          { id: 'n3', x: 200, y: 300, type: 'corner' },
+        ],
+      },
+    };
+
+    // 1. handleAddNodeToSelected keeps spiroMeta and re-solves Bezier nodes cleanly
+    const addHarness = renderNodeEditing([spiroContour]);
+    try {
+      act(() => {
+        addHarness.store.current.setSelectedContourIds(['cs']);
+        addHarness.store.current.setSelectedNodeIds(['n1']);
+      });
+      act(() => {
+        addHarness.store.current.handleAddNodeToSelected();
+      });
+      const afterAdd = addHarness.store.contours![0];
+      expect(afterAdd.spiroMeta?.enabled).toBe(true);
+      expect(afterAdd.spiroMeta?.points).toHaveLength(4);
+      expect(afterAdd.nodes).toHaveLength(4);
+      expect(afterAdd.nodes[1].x).toBeCloseTo(afterAdd.spiroMeta!.points[1].x, 1);
+    } finally {
+      addHarness.cleanup();
+    }
+
+    // 2. Manual handle drag clears spiroMeta
+    const dragHarness = renderNodeEditing([spiroContour]);
+    try {
+      const contour = dragHarness.store.contours![0];
+      act(() => {
+        dragHarness.store.current.startNodeOrHandleDrag(
+          fakePointerEvent({ clientX: 130, clientY: 100 }),
+          contour,
+          contour.nodes[0],
+          'handleOut'
+        );
+      });
+      act(() => {
+        dragHarness.store.current.handleNodeDragMove(
+          fakePointerEvent({ clientX: 160, clientY: 120, buttons: 1 }),
+          { x: 160, y: 120 }
+        );
+      });
+      await flushRaf();
+      act(() => {
+        dragHarness.store.current.handleNodeDragEnd();
+      });
+      expect(dragHarness.store.contours![0].spiroMeta).toBeUndefined();
+    } finally {
+      dragHarness.cleanup();
+    }
+
+    // 3. Handle nudge clears spiroMeta
+    const nudgeHarness = renderNodeEditing([spiroContour]);
+    try {
+      act(() => {
+        nudgeHarness.store.current.setSelectedContourIds(['cs']);
+        nudgeHarness.store.current.setSelectedNodeIds(['n1']);
+        nudgeHarness.store.current.setSelectedHandleType('handleOut');
+      });
+      act(() => {
+        nudgeHarness.store.current.handleNudgeSelectedNode(5, 0);
+      });
+      expect(nudgeHarness.store.contours![0].spiroMeta).toBeUndefined();
+      expect(nudgeHarness.store.contours![0].nodes[0].handleOut).toEqual({ x: 135, y: 100 });
+    } finally {
+      nudgeHarness.cleanup();
+    }
+
+    // 4. handleToggleNodeType clears spiroMeta
+    const toggleHarness = renderNodeEditing([spiroContour]);
+    try {
+      act(() => {
+        toggleHarness.store.current.handleToggleNodeType('cs', 'n1');
+      });
+      expect(toggleHarness.store.contours![0].spiroMeta).toBeUndefined();
+      expect(toggleHarness.store.contours![0].nodes[0].type).toBe('corner');
+    } finally {
+      toggleHarness.cleanup();
+    }
+  });
+
+  it('inserts on the contour containing selectedNodeId in multi-contour selection and does not re-emit pendingContours on handleNodeDragEnd', async () => {
+    const c1 = rectContour();
+    const c2: PathContour = {
+      id: 'c2',
+      closed: true,
+      nodes: [node('m1', 400, 100), node('m2', 500, 100), node('m3', 500, 200), node('m4', 400, 200)],
+    };
+    const { store, spies, cleanup } = renderNodeEditing([c1, c2]);
+    try {
+      act(() => {
+        store.current.setSelectedContourIds(['c1', 'c2']);
+        store.current.setSelectedNodeIds(['m1']);
+      });
+      act(() => {
+        store.current.handleAddNodeToSelected();
+      });
+      expect(store.contours![0].nodes).toHaveLength(4);
+      expect(store.contours![1].nodes).toHaveLength(5);
+      expect(store.current.selectedContourIds).toEqual(['c2']);
+
+      // Now drag a node through one RAF flush and verify handleNodeDragEnd does not duplicate onChangeContours
+      spies.onChangeContours.mockClear();
+      const contour1 = store.contours![0];
+      act(() => {
+        store.current.startNodeOrHandleDrag(
+          fakePointerEvent({ clientX: 100, clientY: 100 }),
+          contour1,
+          contour1.nodes[0],
+          'node'
+        );
+      });
+      act(() => {
+        store.current.handleNodeDragMove(
+          fakePointerEvent({ clientX: 115, clientY: 105, buttons: 1 }),
+          { x: 115, y: 105 }
+        );
+      });
+      await flushRaf();
+      expect(spies.onChangeContours).toHaveBeenCalledTimes(1);
+      act(() => {
+        store.current.handleNodeDragEnd();
+      });
+      expect(spies.onChangeContours).toHaveBeenCalledTimes(1);
     } finally {
       cleanup();
     }

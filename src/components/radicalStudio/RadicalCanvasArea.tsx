@@ -28,6 +28,7 @@ import { resolveBaselineY } from '../../utils/font';
 import { DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
 import { computeTraceCharMetrics } from '../canvas/traceCharMetrics';
 import { RADICAL_MAX_ZOOM, RADICAL_MIN_ZOOM } from './useRadicalCanvas';
+import { PEN_CLOSE_MIN_NODES } from '../canvas/penMouseStore';
 
 /**
  * The studio canvas is a fixed 1000x1000 EM box, while font metrics are
@@ -948,12 +949,13 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  (() => {
  const lastNode = activePenContour.nodes[activePenContour.nodes.length - 1];
  const firstNode = activePenContour.nodes[0];
- const targetPt = isPenNearFirstNode && activePenContour.nodes.length >= 2
+ const targetPt = isPenNearFirstNode && activePenContour.nodes.length >= PEN_CLOSE_MIN_NODES
  ? { x: firstNode.x, y: firstNode.y }
  : penMousePos;
- const hasBezier = Boolean(lastNode.handleOut || (isPenNearFirstNode && firstNode.handleIn));
+ const canClose = isPenNearFirstNode && activePenContour.nodes.length >= PEN_CLOSE_MIN_NODES;
+ const hasBezier = Boolean(lastNode.handleOut || (canClose && firstNode.handleIn));
  const cp1 = lastNode.handleOut ?? { x: lastNode.x, y: lastNode.y };
- const cp2 = isPenNearFirstNode && firstNode.handleIn ? firstNode.handleIn : targetPt;
+ const cp2 = canClose && firstNode.handleIn ? firstNode.handleIn : targetPt;
  const curveD = hasBezier
  ? `M ${lastNode.x} ${lastNode.y} C ${cp1.x} ${cp1.y}, ${cp2.x} ${cp2.y}, ${targetPt.x} ${targetPt.y}`
  : null;
@@ -990,7 +992,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  strokeWidth={1.2 / z}
  />
  )}
- {isPenNearFirstNode && activePenContour.nodes.length >= 2 && (
+ {isPenNearFirstNode && activePenContour.nodes.length >= PEN_CLOSE_MIN_NODES && (
  <circle
  cx={firstNode.x}
  cy={firstNode.y}

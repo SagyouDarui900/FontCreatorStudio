@@ -77,7 +77,8 @@ export function classifyBrushTap(
   startPos: { x: number; y: number },
   durationMs: number,
   pointerType?: string,
-  contactSizePx?: number
+  contactSizePx?: number,
+  zoom: number = 1
 ): BrushTapClassification {
   if (pts.length === 0) return 'accidental';
 
@@ -104,10 +105,14 @@ export function classifyBrushTap(
     }
   }
 
+  const distScale = 1 / Math.max(0.25, zoom || 1);
+  const maxStartDist = ACCIDENTAL_TAP_MAX_START_DISTANCE * distScale;
+  const maxTotalLen = ACCIDENTAL_TAP_MAX_TOTAL_LENGTH * distScale;
+
   const hasAccidentalShape =
     (pts.length <= 1 ||
-      (maxDistFromStart < ACCIDENTAL_TAP_MAX_START_DISTANCE &&
-        totalStrokeLength < ACCIDENTAL_TAP_MAX_TOTAL_LENGTH)) &&
+      (maxDistFromStart < maxStartDist &&
+        totalStrokeLength < maxTotalLen)) &&
     durationMs < ACCIDENTAL_TAP_MAX_DURATION_MS;
 
   if (!hasAccidentalShape) {
@@ -134,9 +139,10 @@ export function isAccidentalStrayTap(
   startPos: { x: number; y: number },
   durationMs: number,
   pointerType?: string,
-  contactSizePx?: number
+  contactSizePx?: number,
+  zoom: number = 1
 ): boolean {
   return (
-    classifyBrushTap(pts, startPos, durationMs, pointerType, contactSizePx) === 'accidental'
+    classifyBrushTap(pts, startPos, durationMs, pointerType, contactSizePx, zoom) === 'accidental'
   );
 }

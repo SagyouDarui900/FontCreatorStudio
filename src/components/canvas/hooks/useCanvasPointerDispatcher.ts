@@ -14,6 +14,7 @@ import {
   SpiroControlPoint,
 } from '../../../types';
 import { snapSinglePoint, getSnapThreshold } from '../../../utils/snap';
+import { calibrateStylusPressure } from '../../../utils/brush';
 import {
   isPointNearContour,
   hasContourIntersections,
@@ -130,6 +131,8 @@ export interface UseCanvasPointerDispatcherOptions {
   setMarqueeSelection: React.Dispatch<React.SetStateAction<{ start: Point; current: Point } | null>>;
   setTouchLoupeState: React.Dispatch<React.SetStateAction<any>>;
   showTouchLoupe?: boolean;
+  showNodes?: boolean;
+  nodeStyle?: 'full' | 'clean' | 'selected_only';
 
   // Metrics
   lsb: number;
@@ -149,7 +152,7 @@ export interface UseCanvasPointerDispatcherOptions {
   brushStrokePointsRef: React.MutableRefObject<any[]>;
   activeBrushPathRef: React.RefObject<SVGPathElement | null>;
 
-  handleNodePointerDownOnCanvas: (pos: Point, e: React.PointerEvent<SVGSVGElement>) => boolean;
+  handleNodePointerDownOnCanvas: (pos: Point, e: React.PointerEvent<SVGSVGElement>, options?: { skipDeselectOnMiss?: boolean }) => boolean;
   handleNodeDragMove: (e: React.PointerEvent<SVGSVGElement>, pos: Point) => boolean;
   handleNodeDragEnd: () => void;
   // H6: cancels an in-progress node drag and restores the pre-drag
@@ -268,6 +271,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     setMarqueeSelection,
     setTouchLoupeState,
     showTouchLoupe = true,
+    showNodes = true,
+    nodeStyle = 'full',
     lsb,
     advanceWidth,
     onChangeLsb,
@@ -448,9 +453,11 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   const isPanningRef = useRef<boolean>(isPanning);
   isPanningRef.current = isPanning;
   const marqueeSelectionRef = useRef<{ start: Point; current: Point } | null>(marqueeSelection);
-  marqueeSelectionRef.current = marqueeSelection;
   const marqueeRafIdRef = useRef<number | null>(null);
   const pendingMarqueeRef = useRef<{ start: Point; current: Point } | null>(null);
+  if (pendingMarqueeRef.current === null) {
+    marqueeSelectionRef.current = marqueeSelection;
+  }
   const cancelMarqueeRaf = useCallback(() => {
     if (marqueeRafIdRef.current !== null) {
       cancelAnimationFrame(marqueeRafIdRef.current);
@@ -538,6 +545,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   const penDragHandleSessionRef = useRef<{
     startPos: Point;
     nodeId: string;
+    nodeCountAtStart?: number;
     isDraggingHandle: boolean;
     isClosingPath?: boolean;
     isReEditingLast?: boolean;
@@ -572,6 +580,16 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       const currentContour = activePenContourRef.current;
       const session = penDragHandleSessionRef.current;
       if (!session || !currentContour) return;
+      const isSessionStale =
+        (session.nodeCountAtStart !== undefined &&
+          currentContour.nodes.length !== session.nodeCountAtStart) ||
+        !currentContour.nodes.some((n) => n.id === session.nodeId) ||
+        (session.isClosingPath && currentContour.nodes.length < PEN_CLOSE_MIN_NODES);
+      if (isSessionStale) {
+        penDragHandleSessionRef.current = null;
+        resetPenInteractionMeta();
+        return;
+      }
 
       if (showTouchLoupe && move.pointerType === 'touch') {
         setTouchLoupeState({
@@ -625,12 +643,11 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
           if (node.id !== session.nodeId) return node;
 
           if (session.isClosingPath) {
-            const keepExistingOut = isAlt && session.originalStartNode?.handleOut;
             return {
               ...node,
               type: isAlt ? ('corner' as const) : ('smooth' as const),
               handleIn: oppositeHandle,
-              handleOut: keepExistingOut ? session.originalStartNode!.handleOut! : handleOut,
+              handleOut: isAlt ? (session.originalStartNode?.handleOut ?? null) : handleOut,
             };
           }
 
@@ -744,6 +761,25 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     isPenDrawingRef.current = false;
     interactionTokenRef.current.setActive(false);
   }, [toolMode, setSvgGesturing, commitDirectPinchToDom, cancelMarqueeRaf, cancelPendingPenHandleMove]);
+
+  // Invalidate any in-progress pen handle drag session if activePenContour is
+  // undone, reset, or finalized via keyboard shortcut or toolbar action mid-drag.
+  useEffect(() => {
+    const session = penDragHandleSessionRef.current;
+    if (!session) return;
+    const isInvalid =
+      !activePenContour ||
+      (session.nodeCountAtStart !== undefined &&
+        activePenContour.nodes.length !== session.nodeCountAtStart) ||
+      !activePenContour.nodes.some((n) => n.id === session.nodeId) ||
+      (session.isClosingPath && activePenContour.nodes.length < PEN_CLOSE_MIN_NODES);
+    if (isInvalid) {
+      penDragHandleSessionRef.current = null;
+      cancelPendingPenHandleMove();
+      resetPenInteractionMeta();
+      activeDrawingPointerIdRef.current = null;
+    }
+  }, [activePenContour, cancelPendingPenHandleMove]);
 
   // Clean up any pending RAFs on unmount
   useEffect(() => {
@@ -1217,6 +1253,16 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       return;
     }
 
+    // In high-density canvas overlay mode, SVG handle hit circles are omitted,
+    // so delegate handle grabs on selected contours before clearing selection.
+    if (toolMode === 'pen' && !activePenContourRef.current && !nodeDragSessionRef.current) {
+      if (handleNodePointerDownOnCanvas(pos, e, { skipDeselectOnMiss: true })) {
+        activeDrawingPointerIdRef.current = e.pointerId;
+        interactionTokenRef.current.setActive(true);
+        return;
+      }
+    }
+
     // Set active drawing pointer for single-pointer tools
     activeDrawingPointerIdRef.current = e.pointerId;
     interactionTokenRef.current.setActive(true);
@@ -1308,6 +1354,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         penDragHandleSessionRef.current = {
           startPos: penPos,
           nodeId: firstNode.id,
+          nodeCountAtStart: 1,
           isDraggingHandle: false,
           lockedHandleIn: null,
         };
@@ -1348,6 +1395,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         penDragHandleSessionRef.current = {
           startPos: startAnchor,
           nodeId: firstNode.id,
+          nodeCountAtStart: currentContour.nodes.length,
           isDraggingHandle: false,
           isClosingPath: true,
           lockedHandleIn: firstNode.handleIn ?? null,
@@ -1387,6 +1435,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         penDragHandleSessionRef.current = {
           startPos: lastAnchor,
           nodeId: lastNode.id,
+          nodeCountAtStart: currentContour.nodes.length,
           isDraggingHandle: false,
           isReEditingLast: true,
           lockedHandleIn: lastNode.handleIn ?? null,
@@ -1452,6 +1501,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         penDragHandleSessionRef.current = {
           startPos: penPos,
           nodeId: nextId,
+          nodeCountAtStart: nextSpiroPoints.length,
           isDraggingHandle: false,
           lockedHandleIn: null,
         };
@@ -1494,6 +1544,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       penDragHandleSessionRef.current = {
         startPos: penPos,
         nodeId: nextNode.id,
+        nodeCountAtStart: updatedContour.nodes.length,
         isDraggingHandle: false,
         lockedHandleIn: null,
       };
@@ -1652,7 +1703,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     // Live stylus pressure display: update during pointermove as well, not
     // only on pointerdown / pointerup. Throttled to one update per frame.
     if (e.pointerType === 'pen' && e.pressure > 0) {
-      updateLivePressureThrottled(Math.round(e.pressure * 100));
+      updateLivePressureThrottled(Math.round(calibrateStylusPressure(e.pressure) * 100));
     }
 
     // Multi-touch gestures (Pinch-to-zoom & 2-finger Pan)
@@ -2328,8 +2379,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     handleGuidelinePointerUp();
 
     // Resolve Marquee Selection on release
+    const currentMarquee = pendingMarqueeRef.current ?? marqueeSelectionRef.current;
     cancelMarqueeRaf();
-    const currentMarquee = marqueeSelectionRef.current;
     if (currentMarquee) {
       const minX = Math.min(currentMarquee.start.x, currentMarquee.current.x);
       const maxX = Math.max(currentMarquee.start.x, currentMarquee.current.x);
@@ -2344,35 +2395,38 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       if (boxW > marqueeThreshold || boxH > marqueeThreshold) {
         const liveContours = opts.contoursRef.current || contoursLatestRef.current;
         if (toolMode === 'node') {
-          const capturedNodeIds: string[] = [];
-          const capturedContourIds: string[] = [];
-          for (const contour of liveContours) {
-            let hasNode = false;
-            for (const node of contour.nodes) {
-              if (node.x >= minX && node.x <= maxX && node.y >= minY && node.y <= maxY) {
-                capturedNodeIds.push(node.id);
-                hasNode = true;
+          if (showNodes) {
+            const capturedNodeIds: string[] = [];
+            const capturedContourIds: string[] = [];
+            const activeContourSet = new Set(selectedContourIdsRef.current);
+            for (const contour of liveContours) {
+              if (nodeStyle === 'selected_only' && !activeContourSet.has(contour.id)) {
+                continue;
+              }
+              let hasNode = false;
+              for (const node of contour.nodes) {
+                if (node.x >= minX && node.x <= maxX && node.y >= minY && node.y <= maxY) {
+                  capturedNodeIds.push(node.id);
+                  hasNode = true;
+                }
+              }
+              if (hasNode) {
+                capturedContourIds.push(contour.id);
               }
             }
-            if (hasNode) {
-              capturedContourIds.push(contour.id);
-            }
-          }
 
-          if (capturedNodeIds.length > 0) {
-            const nextNodeIds = e.shiftKey
-              ? Array.from(new Set([...(selectedNodeIdsRef.current || []), ...capturedNodeIds]))
-              : capturedNodeIds;
-            const nextContourIds = e.shiftKey
-              ? Array.from(new Set([...selectedContourIdsRef.current, ...capturedContourIds]))
-              : capturedContourIds;
+            if (capturedNodeIds.length > 0) {
+              const nextNodeIds = e.shiftKey
+                ? Array.from(new Set([...(selectedNodeIdsRef.current || []), ...capturedNodeIds]))
+                : capturedNodeIds;
+              const nextContourIds = e.shiftKey
+                ? Array.from(new Set([...selectedContourIdsRef.current, ...capturedContourIds]))
+                : capturedContourIds;
 
-            setSelectedNodeIds?.(nextNodeIds);
-            setSelectedContourIds(nextContourIds);
-            if (nextContourIds.length > 0) {
-              setSelectedContourId(nextContourIds[0]);
+              setSelectedNodeIds?.(nextNodeIds);
+              setSelectedContourIds(nextContourIds);
+              showCanvasToast(`${capturedNodeIds.length} 個の頂点を囲み選択しました`);
             }
-            showCanvasToast(`${capturedNodeIds.length} 個の頂点を囲み選択しました`);
           }
         } else if (toolMode === 'select') {
           const capturedContourIds: string[] = [];
@@ -2403,7 +2457,6 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
               ? Array.from(new Set([...selectedContourIdsRef.current, ...capturedContourIds]))
               : capturedContourIds;
             setSelectedContourIds(nextContourIds);
-            setSelectedContourId(nextContourIds[0]);
             showCanvasToast(`${capturedContourIds.length} 個の輪郭を囲み選択しました`);
           }
         }
@@ -2423,7 +2476,13 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       if (penDragHandleSessionRef.current) {
         const session = penDragHandleSessionRef.current;
         const currentContour = activePenContourRef.current;
-        if (currentContour) {
+        const isSessionStale =
+          !currentContour ||
+          (session.nodeCountAtStart !== undefined &&
+            currentContour.nodes.length !== session.nodeCountAtStart) ||
+          !currentContour.nodes.some((n) => n.id === session.nodeId) ||
+          (session.isClosingPath && currentContour.nodes.length < PEN_CLOSE_MIN_NODES);
+        if (currentContour && !isSessionStale) {
           if (isGlyphLocked && session.isClosingPath) {
             activePenContourRef.current = null;
             setActivePenContour(null);

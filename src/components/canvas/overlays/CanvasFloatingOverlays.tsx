@@ -140,17 +140,6 @@ export interface CanvasFloatingOverlaysProps {
   onSelectNextUncompletedGlyph?: () => void;
   activePenContour?: PathContour | null;
   penSvgPath?: string;
-  penMode?: 'bezier' | 'corner' | 'spiro';
-  setPenMode?: (mode: 'bezier' | 'corner' | 'spiro') => void;
-  penStrokeWidth?: number;
-  handleFinishPenContour?: (closed: boolean) => void;
-  handleUndoPenNode?: () => void;
-  handleResetPenContour?: () => void;
-  penHudPos?: { x: number; y: number } | null;
-  setPenHudPos?: (pos: { x: number; y: number } | null) => void;
-  handlePenHudPointerDown?: (e: React.PointerEvent) => void;
-  handlePenHudPointerMove?: (e: React.PointerEvent) => void;
-  handlePenHudPointerUp?: (e: React.PointerEvent) => void;
   showTouchLoupe?: boolean;
   handleToggleTouchLoupe?: () => void;
   simplifyPreviewOpen?: boolean;

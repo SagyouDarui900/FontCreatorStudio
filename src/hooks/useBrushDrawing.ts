@@ -124,7 +124,7 @@ export interface UseBrushDrawingReturn {
   brushStrokePointsRef: React.MutableRefObject<StrokePoint[]>;
   activeBrushPathRef: React.RefObject<SVGPathElement | null>;
   activeBrushSvgDRef: React.MutableRefObject<string>;
-  resetBrushDrawing: () => void;
+  resetBrushDrawing: (options?: { clearLastPoint?: boolean }) => void;
   finalizeBrushDrawing: (options?: { allowTapDot?: boolean }) => boolean;
   handleBrushPointerDown: (e: React.PointerEvent<SVGSVGElement>, pos: Point) => void;
   handleBrushPointerMove: (e: React.PointerEvent<SVGSVGElement>) => boolean;
@@ -188,7 +188,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
   const lastBrushPointRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const strokeBrushConfigRef = useRef<BrushStrokeConfig | null>(null);
 
-  const resetBrushDrawing = useCallback(() => {
+  const resetBrushDrawing = useCallback((resetOpts?: { clearLastPoint?: boolean }) => {
     if (brushRafIdRef.current != null) {
       cancelAnimationFrame(brushRafIdRef.current);
       brushRafIdRef.current = null;
@@ -201,6 +201,9 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     brushStrokePointerIdRef.current = null;
     brushTapContactSizeRef.current = undefined;
     mouseSpeedAnchorRef.current = null;
+    if (resetOpts?.clearLastPoint) {
+      lastBrushPointRef.current = null;
+    }
     activeBrushSvgDRef.current = '';
     if (activeBrushPathRef.current) {
       activeBrushPathRef.current.setAttribute('d', '');
@@ -395,7 +398,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         if (!isStylusActive && setIsStylusActive) {
           setIsStylusActive(true);
         }
-        pres = calibrateStylusPressure(e.pressure && e.pressure > 0 ? e.pressure : 0.15);
+        pres = calibrateStylusPressure(typeof e.pressure === 'number' ? e.pressure : 0);
         if (onPressureUpdate) {
           onPressureUpdate(Math.round(pres * 100));
         }
@@ -473,6 +476,15 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
 
       // Straight Ruler Assist: When Shift is held or straight mode is ON
       if (e.shiftKey || brushStraightMode) {
+        if (brushRafIdRef.current != null) {
+          cancelAnimationFrame(brushRafIdRef.current);
+          brushRafIdRef.current = null;
+        }
+        if (pendingBrushEventsRef.current.length > 0) {
+          const pending = pendingBrushEventsRef.current;
+          pendingBrushEventsRef.current = [];
+          ingestRawEvents(pending, true);
+        }
         wasStraightModeRef.current = true;
         const originPts = freehandPointsRef.current.length > 0 ? freehandPointsRef.current : brushStrokePointsRef.current;
         // M10: the straight segment starts from the end of the freehand
@@ -522,7 +534,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         if (activePressureSensitivity === 'off') {
           pres = 0.5;
         } else if (isPen) {
-          pres = calibrateStylusPressure(e.pressure && e.pressure > 0 ? e.pressure : 0.15);
+          pres = calibrateStylusPressure(typeof e.pressure === 'number' ? e.pressure : 0);
         } else {
           const p0Time = typeof p0.time === 'number' ? p0.time : eventTime;
           const dt = eventTime - p0Time;
@@ -626,6 +638,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
       screenToCanvas,
       customGuidelines,
       gridSettings,
+      zoom,
       pressureSensitivity,
       ingestRawEvents,
       getLivePreviewSvgPath,
@@ -664,8 +677,10 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
       return false;
     }
 
-    // Trim micro-jitter at stroke end
-    trimTerminalJitter(pts);
+    // Trim micro-jitter at stroke end (scaled to screen px, matching sampling)
+    const safeZoom = Math.max(0.25, zoom || 1);
+    const minJitterDist = 1.5 / safeZoom;
+    trimTerminalJitter(pts, minJitterDist * minJitterDist);
 
     // Distinguish an accidental stray tap from an intentional mark or a
     // finger tap that stamps a dot (see classifyBrushTap).
@@ -675,7 +690,8 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
       brushStrokeStartPosRef.current,
       duration,
       pts[0]?.pointerType,
-      brushTapContactSizeRef.current
+      brushTapContactSizeRef.current,
+      zoom
     );
     brushTapContactSizeRef.current = undefined;
     brushStrokePointerIdRef.current = null;
@@ -740,6 +756,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     contoursRef,
     onChangeContours,
     onCommitHistory,
+    zoom,
   ]);
 
   const handleBrushPointerUp = useCallback(

@@ -33,13 +33,24 @@ interface PickerWindow extends Window {
   }) => Promise<LocalFileSyncHandle[]>;
 }
 
+function isCrossOriginIframe(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
 export function isFileSystemAccessSupported(): boolean {
   if (typeof window === 'undefined') return false;
+  if (isCrossOriginIframe()) return false;
   return typeof (window as PickerWindow).showSaveFilePicker === 'function';
 }
 
 export function isLocalOpenPickerSupported(): boolean {
   if (typeof window === 'undefined') return false;
+  if (isCrossOriginIframe()) return false;
   return typeof (window as PickerWindow).showOpenFilePicker === 'function';
 }
 

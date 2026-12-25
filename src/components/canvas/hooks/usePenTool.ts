@@ -15,7 +15,7 @@ interface UsePenToolOptions {
   contours: PathContour[];
   contoursRef?: React.MutableRefObject<PathContour[]>;
   autoResolveBrushOverlap: boolean;
-  containerRef: React.RefObject<HTMLDivElement | null>;
+  containerRef?: React.RefObject<HTMLDivElement | null>;
   onChangeContours: (contours: PathContour[], options?: { skipHistory?: boolean }) => void;
   onCommitHistory?: () => void;
   showCanvasToast: (message: string, subText?: string) => void;
@@ -81,7 +81,6 @@ export function usePenTool({
   contours,
   contoursRef,
   autoResolveBrushOverlap,
-  containerRef,
   onChangeContours,
   onCommitHistory,
   showCanvasToast,
@@ -186,9 +185,6 @@ export function usePenTool({
     },
     []
   );
-  const [penHudPos, setPenHudPos] = useState<{ x: number; y: number } | null>(null);
-  const isDraggingPenHudRef = useRef(false);
-  const penHudDragOffsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
   // Undo the last placed node in the active pen path
   const handleUndoPenNode = useCallback(() => {
@@ -402,58 +398,6 @@ export function usePenTool({
   // useToolModeCleanup so pen and brush share a single consistent lifecycle
   // without conflicting toasts or competing effects.
 
-  const handlePenHudPointerDown = useCallback(
-    (e: React.PointerEvent) => {
-      e.stopPropagation();
-      e.preventDefault();
-      isDraggingPenHudRef.current = true;
-      const target = e.currentTarget as HTMLElement;
-      try {
-        target.setPointerCapture?.(e.pointerId);
-      } catch {}
-
-      const containerRect = containerRef.current?.getBoundingClientRect();
-      const currentLeft =
-        penHudPos?.x ?? (containerRect ? Math.max(16, (containerRect.width - 340) / 2) : 60);
-      const currentTop = penHudPos?.y ?? 56;
-
-      penHudDragOffsetRef.current = {
-        x: e.clientX - currentLeft,
-        y: e.clientY - currentTop,
-      };
-    },
-    [containerRef, penHudPos]
-  );
-
-  const handlePenHudPointerMove = useCallback(
-    (e: React.PointerEvent) => {
-      if (!isDraggingPenHudRef.current) return;
-      e.stopPropagation();
-      e.preventDefault();
-      if (!containerRef.current) return;
-
-      const containerRect = containerRef.current.getBoundingClientRect();
-      let newX = e.clientX - penHudDragOffsetRef.current.x;
-      let newY = e.clientY - penHudDragOffsetRef.current.y;
-
-      const hudWidth = Math.min(340, Math.max(220, containerRect.width - 16));
-      newX = Math.max(8, Math.min(Math.max(8, containerRect.width - hudWidth - 8), newX));
-      newY = Math.max(8, Math.min(Math.max(8, containerRect.height - 44), newY));
-
-      setPenHudPos({ x: newX, y: newY });
-    },
-    [containerRef]
-  );
-
-  const handlePenHudPointerUp = useCallback((e: React.PointerEvent) => {
-    if (isDraggingPenHudRef.current) {
-      isDraggingPenHudRef.current = false;
-      try {
-        (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
-      } catch {}
-    }
-  }, []);
-
   const penSvgPath = useMemo(
     () => (activePenContour ? contoursToSvgPath([activePenContour]) : ''),
     [activePenContour]
@@ -471,15 +415,10 @@ export function usePenTool({
     setShowPenStrokeMenu,
     activePenContour,
     setActivePenContour,
-    penHudPos,
-    setPenHudPos,
     handleUndoPenNode,
     handleResetPenContour,
     reset: handleResetPenContour,
     handleFinishPenContour,
-    handlePenHudPointerDown,
-    handlePenHudPointerMove,
-    handlePenHudPointerUp,
     penSvgPath,
   };
 }

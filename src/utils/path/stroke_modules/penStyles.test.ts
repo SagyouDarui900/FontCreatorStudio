@@ -639,10 +639,14 @@ describe('round B: new brush styles', () => {
   it('double_line tap dot is a ring; dotted tap dot is a solid dot', () => {
     const ring = buildBrushContour(singlePoint(), cfg('double_line', { doubleLineGap: 30 }));
     const solid = buildBrushContour(singlePoint(), cfg('marker'));
-    expect(ring.nodes).toHaveLength(8);
+    expect(ring.nodes).toHaveLength(10);
     expect(isPointInContour({ x: 500, y: 502 }, ring)).toBe(false);
     expect(isPointInContour({ x: 500, y: 502 }, solid)).toBe(true);
-    expect(isPointInContour({ x: 513, y: 502 }, ring)).toBe(true);
+    expect(isPointInContour({ x: 513, y: 500 }, ring)).toBe(true);
+    expect(isPointInContour({ x: 487, y: 500 }, ring)).toBe(true);
+    expect(isPointInContour({ x: 500, y: 487 }, ring)).toBe(true);
+    expect(isPointInContour({ x: 500, y: 513 }, ring)).toBe(true);
+    expect(isPointInContour({ x: 491, y: 491 }, ring)).toBe(true);
     expect(area(ring)).toBeLessThan(area(solid));
     const dot = buildBrushContour(singlePoint(), cfg('dotted', { dottedSpacing: 30 }));
     expect(signature(dot)).toBe(signature(solid));
@@ -801,8 +805,9 @@ describe('round B: new brush styles', () => {
     ];
     const ring = buildBrushContour(tinyStroke, cfg('double_line', { doubleLineGap: 30 }));
     const solid = buildBrushContour(tinyStroke, cfg('marker'));
-    expect(ring.nodes).toHaveLength(8);
+    expect(ring.nodes).toHaveLength(10);
     expect(isPointInContour({ x: 500, y: 502 }, ring)).toBe(false);
+    expect(isPointInContour({ x: 491, y: 491 }, ring)).toBe(true);
     expect(area(ring)).toBeLessThan(area(solid));
   });
 
@@ -839,5 +844,28 @@ describe('round B: new brush styles', () => {
       return acc;
     }, 0);
     expect(movedHandleCount).toBeGreaterThan(0);
+  });
+
+  it('smoothPreserveCorners: true keeps corner nodes at sharp turns while false smooths them', () => {
+    const pts = lStroke();
+    const preserved = buildBrushContour(pts, cfg('marker', { smoothPreserveCorners: true }, 0));
+    const smoothed = buildBrushContour(pts, cfg('marker', { smoothPreserveCorners: false }, 0));
+    expect(preserved.nodes.some((n) => n.type === 'corner')).toBe(true);
+    expect(smoothed.nodes.every((n) => n.type === 'smooth')).toBe(true);
+    expect(signature(smoothed)).not.toBe(signature(preserved));
+  });
+
+  it('constantWidth and minWidth are respected around sharp bends', () => {
+    const pts = lStroke();
+    const plainCfg = { ...cfg('marker', {}, 0), pressureSensitivity: 'off' as const };
+    const minCfg = { ...cfg('marker', { minWidth: 40 }, 0), pressureSensitivity: 'off' as const };
+    const constCfg = { ...cfg('marker', { constantWidth: true }, 0), pressureSensitivity: 'off' as const };
+    const plainContour = buildBrushContour(pts, plainCfg);
+    const minContour = buildBrushContour(pts, minCfg);
+    const constContour = buildBrushContour(pts, constCfg);
+    // Without minWidth/constantWidth, curvature thinning narrows the inner bend at (636, 514).
+    expect(isPointInContour({ x: 636, y: 514 }, plainContour)).toBe(false);
+    expect(isPointInContour({ x: 636, y: 514 }, minContour)).toBe(true);
+    expect(isPointInContour({ x: 636, y: 514 }, constContour)).toBe(true);
   });
 });

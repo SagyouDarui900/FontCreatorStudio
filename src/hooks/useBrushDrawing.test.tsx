@@ -654,3 +654,142 @@ describe('useBrushDrawing (mouse stroke width stability)', () => {
     expect(Math.abs(zoomLow.endP - zoomHigh.endP)).toBeLessThan(0.05);
   });
 });
+
+describe('useBrushDrawing (straight-mode rAF race, pointerType, glyph reset, zoom tap scaling)', () => {
+  it('flushes pending freehand rAF points before branching into Shift straight mode', async () => {
+    const { store, cleanup } = renderBrush(1);
+    try {
+      act(() => {
+        store.current.handleBrushPointerDown(
+          fakePointerEvent({ clientX: 100, clientY: 100, timeStamp: 1000 }),
+          { x: 100, y: 100 }
+        );
+      });
+      // Queue freehand events WITHOUT waiting for rAF, then immediately hold Shift and drag right
+      act(() => {
+        store.current.handleBrushPointerMove(fakePointerEvent({ clientX: 120, clientY: 130, timeStamp: 1016 }));
+        store.current.handleBrushPointerMove(
+          fakePointerEvent({ clientX: 250, clientY: 130, timeStamp: 1032, shiftKey: true })
+        );
+      });
+      await flushRaf();
+      const pts = store.current.brushStrokePointsRef.current as { x: number; y: number }[];
+      expect(pts.length).toBeGreaterThan(2);
+      // Endpoint must stay at the straight tail end (~250), never overwritten by stale buffered freehand points (~120)
+      expect(pts[pts.length - 1].x).toBeGreaterThan(240);
+      // Intermediate freehand deflection (y > 100) is preserved before the horizontal tail
+      expect(Math.max(...pts.map((p) => p.y))).toBeGreaterThan(110);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('preserves pointerType along straight/Shift segments and does not discard short Shift-click mouse lines', async () => {
+    const { store, cleanup } = renderBrush(1);
+    try {
+      // First stroke ends at (100, 100)
+      act(() => {
+        store.current.handleBrushPointerDown(
+          fakePointerEvent({ pointerType: 'mouse', clientX: 50, clientY: 100, timeStamp: 1000 }),
+          { x: 50, y: 100 }
+        );
+        store.current.handleBrushPointerMove(
+          fakePointerEvent({ pointerType: 'mouse', clientX: 100, clientY: 100, timeStamp: 1016 })
+        );
+      });
+      await flushRaf();
+      act(() => {
+        store.current.handleBrushPointerUp(
+          fakePointerEvent({ pointerType: 'mouse', clientX: 100, clientY: 100, timeStamp: 1032 })
+        );
+      });
+      expect(store.contours).toHaveLength(1);
+
+      // Shift-click 4 units away (within accidental distance threshold if pointerType were lost)
+      act(() => {
+        store.current.handleBrushPointerDown(
+          fakePointerEvent({ pointerType: 'mouse', clientX: 104, clientY: 100, timeStamp: 1100, shiftKey: true }),
+          { x: 104, y: 100 }
+        );
+      });
+      expect(store.current.brushStrokePointsRef.current[0].pointerType).toBe('mouse');
+      act(() => {
+        store.current.handleBrushPointerUp(
+          fakePointerEvent({ pointerType: 'mouse', clientX: 104, clientY: 100, timeStamp: 1120, shiftKey: true })
+        );
+      });
+      expect(store.contours).toHaveLength(2);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('clears lastBrushPointRef when resetBrushDrawing({ clearLastPoint: true }) is called on glyph switch', async () => {
+    const { store, cleanup } = renderBrush(1);
+    try {
+      act(() => {
+        store.current.handleBrushPointerDown(
+          fakePointerEvent({ clientX: 50, clientY: 100, timeStamp: 1000 }),
+          { x: 50, y: 100 }
+        );
+        store.current.handleBrushPointerMove(
+          fakePointerEvent({ clientX: 100, clientY: 100, timeStamp: 1016 })
+        );
+      });
+      await flushRaf();
+      act(() => {
+        store.current.handleBrushPointerUp(
+          fakePointerEvent({ clientX: 100, clientY: 100, timeStamp: 1032 })
+        );
+      });
+      expect(store.contours).toHaveLength(1);
+
+      act(() => {
+        store.current.resetBrushDrawing({ clearLastPoint: true });
+      });
+
+      // Shift-click at (300, 300) after glyph reset should start a single dot, NOT connect from (100, 100)
+      act(() => {
+        store.current.handleBrushPointerDown(
+          fakePointerEvent({ clientX: 300, clientY: 300, timeStamp: 1100, shiftKey: true }),
+          { x: 300, y: 300 }
+        );
+      });
+      expect(store.current.brushStrokePointsRef.current).toHaveLength(1);
+      expect(store.current.brushStrokePointsRef.current[0].x).toBe(300);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('scales terminal jitter and accidental tap thresholds by viewport zoom', async () => {
+    // At zoom=4, a deliberate 4-canvas-unit (16 screen px) light pen stroke stays intact (not trimmed/discarded)
+    const { store, cleanup } = renderBrush(4, false, { pressureSensitivity: 'normal' });
+    try {
+      act(() => {
+        store.current.handleBrushPointerDown(
+          fakePointerEvent({ pointerType: 'pen', clientX: 100, clientY: 100, pressure: 0.25, timeStamp: 1000 }),
+          { x: 100, y: 100 }
+        );
+        store.current.handleBrushPointerMove(
+          fakePointerEvent({ pointerType: 'pen', clientX: 101, clientY: 100, pressure: 0.25, timeStamp: 1016 })
+        );
+        store.current.handleBrushPointerMove(
+          fakePointerEvent({ pointerType: 'pen', clientX: 102, clientY: 100, pressure: 0.25, timeStamp: 1032 })
+        );
+        store.current.handleBrushPointerMove(
+          fakePointerEvent({ pointerType: 'pen', clientX: 103, clientY: 100, pressure: 0.25, timeStamp: 1048 })
+        );
+      });
+      await flushRaf();
+      act(() => {
+        store.current.handleBrushPointerUp(
+          fakePointerEvent({ pointerType: 'pen', clientX: 103, clientY: 100, pressure: 0.25, timeStamp: 1080 })
+        );
+      });
+      expect(store.contours).toHaveLength(1);
+    } finally {
+      cleanup();
+    }
+  });
+});

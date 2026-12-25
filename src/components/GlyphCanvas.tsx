@@ -694,6 +694,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setActiveSnapGuides,
     isGlyphLocked,
     showTouchLoupe,
+    showNodes,
     nodeStyle,
     registerChildPointerDown: handleNodeEditingRegisterChildPointerDown,
   });
@@ -738,14 +739,9 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     handleSetPenCapStyle,
     activePenContour,
     setActivePenContour,
-    penHudPos,
-    setPenHudPos,
     handleUndoPenNode,
     handleResetPenContour,
     handleFinishPenContour,
-    handlePenHudPointerDown,
-    handlePenHudPointerMove,
-    handlePenHudPointerUp,
     penSvgPath,
   } = usePenTool({
     toolMode,
@@ -1168,11 +1164,9 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           for (let ni = contour.nodes.length - 1; ni >= 0; ni--) {
             const node = contour.nodes[ni];
             if (Math.hypot(pos.x - node.x, pos.y - node.y) <= nodeRadius) {
-              setSelectedContourId(contour.id);
               setSelectedContourIds((prev) =>
                 prev.length > 1 && prev.includes(contour.id) ? prev : [contour.id]
               );
-              setSelectedNodeId(node.id);
               setSelectedNodeIds((prev) =>
                 prev.includes(node.id) ? prev : [node.id]
               );
@@ -1191,7 +1185,6 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
             ? selectedContourIds
             : [hitId];
         setSelectedContourIds(keptContourIds);
-        setSelectedContourId(hitId);
         const keptSet = new Set(keptContourIds);
         const validNodeIdsInSelection = new Set(
           contours.filter((c) => keptSet.has(c.id)).flatMap((c) => c.nodes.map((n) => n.id))
@@ -1201,13 +1194,9 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
             ? selectedNodeIds.filter((id) => validNodeIdsInSelection.has(id))
             : [];
         if (nextNodeIds.length === 0) {
-          setSelectedNodeId(null);
           setSelectedNodeIds([]);
         } else {
           setSelectedNodeIds(nextNodeIds);
-          if (selectedNodeId && !validNodeIdsInSelection.has(selectedNodeId)) {
-            setSelectedNodeId(nextNodeIds[0]);
-          }
         }
         setSelectedHandleType(null);
       } else {
@@ -1230,6 +1219,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
       selectedNodeIds,
       handleNodeDragCancel,
       cancelTransformSession,
+      handleFinishPenContour,
       handleResetPenContour,
       setMarqueeSelection,
       setSelectedContourIds,
@@ -1310,6 +1300,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setMarqueeSelection,
     setTouchLoupeState,
     showTouchLoupe,
+    showNodes,
+    nodeStyle,
     lsb: stageLsb,
     advanceWidth: stageAdvanceWidth,
     onChangeLsb: handleMetricsDragChangeLsb,
@@ -2264,17 +2256,6 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           onSelectNextUncompletedGlyph={onSelectNextUncompletedGlyph}
           activePenContour={activePenContour}
           penSvgPath={penSvgPath}
-          penMode={penMode}
-          setPenMode={setPenMode}
-          penStrokeWidth={penStrokeWidth}
-          handleFinishPenContour={handleFinishPenContour}
-          handleUndoPenNode={handleUndoPenNode}
-          handleResetPenContour={handleResetPenContour}
-          penHudPos={penHudPos}
-          setPenHudPos={setPenHudPos}
-          handlePenHudPointerDown={handlePenHudPointerDown}
-          handlePenHudPointerMove={handlePenHudPointerMove}
-          handlePenHudPointerUp={handlePenHudPointerUp}
           showTouchLoupe={showTouchLoupe}
           handleToggleTouchLoupe={handleToggleTouchLoupe}
           simplifyPreviewOpen={simplifyPreviewState.open}

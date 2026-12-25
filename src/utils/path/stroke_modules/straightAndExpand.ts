@@ -41,6 +41,7 @@ export function generateStraightStrokePoints(
   const dy = p2.y - p1.y;
   const dist = Math.hypot(dx, dy);
   const steps = Math.max(2, Math.ceil(dist / stepSize));
+  const pointerType = p1.pointerType ?? p2.pointerType;
   const pts: StrokePoint[] = [];
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
@@ -53,6 +54,7 @@ export function generateStraightStrokePoints(
       y: Math.round(p1.y + dy * t),
       pressure: p1Pres + (p2Pres - p1Pres) * t,
       time: Math.round(p1Time + (p2Time - p1Time) * t),
+      ...(pointerType ? { pointerType } : {}),
     });
   }
   return pts;
@@ -335,69 +337,115 @@ export function expandStrokeContours(
 ): PathContour[] {
   if (!contours || contours.length === 0) return [];
   const expandedList: PathContour[] = [];
+  const miterLimit = 2.0;
 
   for (const c of contours) {
     if (!c.nodes || c.nodes.length < 2) {
-      expandedList.push(c);
       continue;
     }
-    const sampled = sampleContourPoints(c, 8);
-    if (sampled.length < 2) {
-      expandedList.push(c);
+    const rawSampled = sampleContourPoints(c, 8);
+    const sampled: Point[] = [];
+    for (const pt of rawSampled) {
+      const prev = sampled[sampled.length - 1];
+      if (!prev || Math.hypot(pt.x - prev.x, pt.y - prev.y) >= 1e-4) {
+        sampled.push(pt);
+      }
+    }
+    if (
+      c.closed &&
+      sampled.length > 1 &&
+      Math.hypot(sampled[sampled.length - 1].x - sampled[0].x, sampled[sampled.length - 1].y - sampled[0].y) < 1e-4
+    ) {
+      sampled.pop();
+    }
+
+    if (sampled.length < (c.closed ? 3 : 2)) {
       continue;
     }
 
     const halfW = Math.max(1, strokeWidth / 2);
     const leftPoints: Point[] = [];
     const rightPoints: Point[] = [];
-    const tangents: Point[] = [];
+    let startTangent: Point = { x: 1, y: 0 };
+    let endTangent: Point = { x: 1, y: 0 };
 
-    for (let i = 0; i < sampled.length; i++) {
+    const count = sampled.length;
+    for (let i = 0; i < count; i++) {
       const curr = sampled[i];
-      let dx = 0;
-      let dy = 0;
+      const prev = i === 0 ? (c.closed ? sampled[count - 1] : null) : sampled[i - 1];
+      const next = i === count - 1 ? (c.closed ? sampled[0] : null) : sampled[i + 1];
 
-      if (i === 0) {
-        if (c.closed) {
-          const prev = sampled[sampled.length - 1];
-          dx = curr.x - prev.x;
-          dy = curr.y - prev.y;
-        } else {
-          const next = sampled[1];
-          dx = next.x - curr.x;
-          dy = next.y - curr.y;
+      let t1x = 0;
+      let t1y = 0;
+      if (prev) {
+        const dx1 = curr.x - prev.x;
+        const dy1 = curr.y - prev.y;
+        const len1 = Math.hypot(dx1, dy1);
+        if (len1 >= 1e-4) {
+          t1x = dx1 / len1;
+          t1y = dy1 / len1;
         }
-      } else if (i === sampled.length - 1) {
-        if (c.closed) {
-          const next = sampled[0];
-          dx = next.x - curr.x;
-          dy = next.y - curr.y;
-        } else {
-          const prev = sampled[i - 1];
-          dx = curr.x - prev.x;
-          dy = curr.y - prev.y;
-        }
-      } else {
-        const prev = sampled[i - 1];
-        const next = sampled[i + 1];
-        dx = next.x - prev.x;
-        dy = next.y - prev.y;
       }
 
-      const len = Math.hypot(dx, dy);
-      if (len < 0.0001) continue;
-      const tx = dx / len;
-      const ty = dy / len;
-      const nx = -ty;
-      const ny = tx;
+      let t2x = 0;
+      let t2y = 0;
+      if (next) {
+        const dx2 = next.x - curr.x;
+        const dy2 = next.y - curr.y;
+        const len2 = Math.hypot(dx2, dy2);
+        if (len2 >= 1e-4) {
+          t2x = dx2 / len2;
+          t2y = dy2 / len2;
+        }
+      }
 
-      tangents.push({ x: tx, y: ty });
-      leftPoints.push({ x: curr.x + nx * halfW, y: curr.y + ny * halfW });
-      rightPoints.push({ x: curr.x - nx * halfW, y: curr.y - ny * halfW });
+      if (!prev) {
+        t1x = t2x;
+        t1y = t2y;
+      }
+      if (!next) {
+        t2x = t1x;
+        t2y = t1y;
+      }
+
+      if (Math.hypot(t1x, t1y) < 1e-4 && Math.hypot(t2x, t2y) < 1e-4) {
+        continue;
+      }
+      if (i === 0) {
+        startTangent = { x: t2x, y: t2y };
+      }
+      if (i === count - 1) {
+        endTangent = { x: t1x, y: t1y };
+      }
+
+      const n1x = -t1y;
+      const n1y = t1x;
+      const n2x = -t2y;
+      const n2y = t2x;
+
+      const bx = n1x + n2x;
+      const by = n1y + n2y;
+      const bLen = Math.hypot(bx, by);
+
+      let ox: number;
+      let oy: number;
+      if (bLen < 1e-4) {
+        ox = n1x * halfW;
+        oy = n1y * halfW;
+      } else {
+        const mx = bx / bLen;
+        const my = by / bLen;
+        const dot = mx * n1x + my * n1y;
+        const scale = dot > 1e-4 ? Math.min(miterLimit, 1 / dot) : miterLimit;
+        ox = mx * halfW * scale;
+        oy = my * halfW * scale;
+      }
+
+      leftPoints.push({ x: curr.x + ox, y: curr.y + oy });
+      rightPoints.push({ x: curr.x - ox, y: curr.y - oy });
     }
 
     if (leftPoints.length < 2) {
-      expandedList.push(c);
       continue;
     }
 
@@ -409,8 +457,6 @@ export function expandStrokeContours(
     } else {
       const endPt = sampled[sampled.length - 1];
       const startPt = sampled[0];
-      const endTangent = tangents[tangents.length - 1] || { x: 1, y: 0 };
-      const startTangent = tangents[0] || { x: 1, y: 0 };
 
       const endNormal = { x: -endTangent.y, y: endTangent.x };
       const startNormal = { x: -startTangent.y, y: startTangent.x };

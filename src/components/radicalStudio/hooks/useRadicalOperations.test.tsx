@@ -313,4 +313,43 @@ describe('useRadicalOperations bugfixes', () => {
       h.cleanup();
     }
   });
+
+  it('nudges only selectedNodeId (and clears spiroMeta) in handleNudgePart when a node is selected', () => {
+    const contourWithSpiro: PathContour = {
+      ...makeSquareContour(100, 100, 300, 300, 'smooth'),
+      spiroMeta: {
+        enabled: true,
+        points: [
+          { id: 'n1', x: 100, y: 100, type: 'g4' },
+          { id: 'n2', x: 300, y: 100, type: 'corner' },
+          { id: 'n3', x: 300, y: 300, type: 'corner' },
+          { id: 'n4', x: 100, y: 300, type: 'corner' },
+        ],
+      },
+    };
+    const part: CustomPart = {
+      id: 'p-nudge',
+      name: 'Nudge Part',
+      category: 'hen',
+      contours: [contourWithSpiro],
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = setupOperations({ activePart: part });
+    try {
+      h.ops.handleNudgePart(10, -5);
+      expect(h.commitPartChange).toHaveBeenCalledTimes(1);
+      const updated = h.commitPartChange.mock.calls[0][0] as PathContour[];
+      expect(updated[0].spiroMeta).toBeUndefined();
+      // Only n1 and its handles move; n2..n4 stay fixed
+      expect(updated[0].nodes[0].x).toBe(110);
+      expect(updated[0].nodes[0].y).toBe(95);
+      expect(updated[0].nodes[0].handleIn).toEqual({ x: 90, y: 95 });
+      expect(updated[0].nodes[0].handleOut).toEqual({ x: 130, y: 95 });
+      expect(updated[0].nodes[1].x).toBe(300);
+      expect(updated[0].nodes[1].y).toBe(100);
+    } finally {
+      h.cleanup();
+    }
+  });
 });

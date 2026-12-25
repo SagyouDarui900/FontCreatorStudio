@@ -1111,16 +1111,40 @@ export function useRadicalOperations({
 
   const handleNudgePart = (dx: number, dy: number) => {
     if (!activePart || !activePart.contours || activePart.contours.length === 0) return;
-    const nudged = selectedContourId
-      ? activePart.contours.map((c) =>
-          c.id === selectedContourId
-            ? transformContours([c], (p) => ({ x: p.x + dx, y: p.y + dy }))[0]
-            : c
-        )
-      : transformContours(activePart.contours, (p) => ({
-          x: p.x + dx,
-          y: p.y + dy,
-        }));
+    const roundTenth = (v: number) => Math.round(v * 10) / 10;
+    const nudged =
+      selectedContourId && selectedNodeId
+        ? activePart.contours.map((c) => {
+            if (c.id !== selectedContourId) return c;
+            return {
+              ...c,
+              spiroMeta: undefined,
+              nodes: c.nodes.map((n) => {
+                if (n.id !== selectedNodeId) return n;
+                return {
+                  ...n,
+                  x: roundTenth(n.x + dx),
+                  y: roundTenth(n.y + dy),
+                  handleIn: n.handleIn
+                    ? { x: roundTenth(n.handleIn.x + dx), y: roundTenth(n.handleIn.y + dy) }
+                    : null,
+                  handleOut: n.handleOut
+                    ? { x: roundTenth(n.handleOut.x + dx), y: roundTenth(n.handleOut.y + dy) }
+                    : null,
+                };
+              }),
+            };
+          })
+        : selectedContourId
+        ? activePart.contours.map((c) =>
+            c.id === selectedContourId
+              ? transformContours([c], (p) => ({ x: p.x + dx, y: p.y + dy }))[0]
+              : c
+          )
+        : transformContours(activePart.contours, (p) => ({
+            x: p.x + dx,
+            y: p.y + dy,
+          }));
     commitPartChange(nudged);
   };
 

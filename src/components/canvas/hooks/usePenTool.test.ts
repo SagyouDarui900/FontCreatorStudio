@@ -129,4 +129,36 @@ describe('applyClosingHandleSymmetry', () => {
       root.unmount();
     });
   });
+
+  it('expandStrokeContours preserves uniform corner thickness via miter join and drops degenerate paths', async () => {
+    const { expandStrokeContours } = await import('../../../utils/path');
+
+    const cornerContour: PathContour = {
+      id: 'l-corner',
+      closed: false,
+      nodes: [
+        { id: 'a', x: 100, y: 100, type: 'corner' },
+        { id: 'b', x: 300, y: 100, type: 'corner' },
+        { id: 'c', x: 300, y: 300, type: 'corner' },
+      ],
+    };
+    const expanded = expandStrokeContours([cornerContour], 40, 'butt');
+    expect(expanded).toHaveLength(1);
+    expect(expanded[0].closed).toBe(true);
+    // Outer corner at (300, 100) must reach (320, 80) and inner corner (280, 120) — full 20px half-width in both axes
+    const xs = expanded[0].nodes.map((n) => n.x);
+    const ys = expanded[0].nodes.map((n) => n.y);
+    expect(Math.max(...xs)).toBeGreaterThanOrEqual(319);
+    expect(Math.min(...ys)).toBeLessThanOrEqual(81);
+
+    const degenerate: PathContour = {
+      id: 'zero-len',
+      closed: false,
+      nodes: [
+        { id: 'z1', x: 150, y: 150, type: 'corner' },
+        { id: 'z2', x: 150, y: 150, type: 'corner' },
+      ],
+    };
+    expect(expandStrokeContours([degenerate], 40, 'round')).toEqual([]);
+  });
 });
