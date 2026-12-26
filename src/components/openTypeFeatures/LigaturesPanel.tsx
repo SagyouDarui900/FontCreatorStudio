@@ -9,12 +9,12 @@ interface LigaturesPanelProps {
   existingUnicodes?: Set<number>;
   themeClasses: ThemeClasses;
   newLigName: string;
-  newLigType: 'liga' | 'dlig' | 'rlig';
+  newLigType: 'liga' | 'dlig' | 'rlig' | 'ccmp';
   newLigInputs: string;
   newLigTargetUnicode: string;
   suggestedPuaUnicode?: string;
   onChangeNewLigName: (value: string) => void;
-  onChangeNewLigType: (value: 'liga' | 'dlig' | 'rlig') => void;
+  onChangeNewLigType: (value: 'liga' | 'dlig' | 'rlig' | 'ccmp') => void;
   onChangeNewLigInputs: (value: string) => void;
   onChangeNewLigTargetUnicode: (value: string) => void;
   onApplySuggestedPua?: () => void;
@@ -90,7 +90,7 @@ export const LigaturesPanel: React.FC<LigaturesPanelProps> = ({
               value={newLigType}
               onChange={(e) => {
                 const v = e.target.value;
-                if (v === 'liga' || v === 'dlig' || v === 'rlig') {
+                if (v === 'liga' || v === 'dlig' || v === 'rlig' || v === 'ccmp') {
                   onChangeNewLigType(v);
                 }
               }}
@@ -100,6 +100,7 @@ export const LigaturesPanel: React.FC<LigaturesPanelProps> = ({
               <option value="liga">liga（標準合字・常時ON）</option>
               <option value="dlig">dlig（選択的合字・装飾）</option>
               <option value="rlig">rlig（必須合字・強制）</option>
+              <option value="ccmp">ccmp（合成・NFD濁点合成等）</option>
             </select>
 
             <input
@@ -186,6 +187,8 @@ export const LigaturesPanel: React.FC<LigaturesPanelProps> = ({
                 ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
                 : lig.type === 'rlig'
                 ? 'bg-amber-500/10 text-amber-600 border-amber-500/30'
+                : lig.type === 'ccmp'
+                ? 'bg-sky-500/10 text-sky-600 border-sky-500/30'
                 : 'bg-purple-500/10 text-purple-600 border-purple-500/30';
 
             return (

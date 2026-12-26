@@ -768,11 +768,14 @@ export function buildPrintableSheetHtml(
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  const safeImageUrlRe = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i;
   const pagesHtml = pngDataUrls
-    .map(
-      (url, i) =>
-        `<div class="page"><img src="${url}" alt="${esc(title)} ${i + 1}" /></div>`
-    )
+    .map((url, i) => {
+      const trimmedUrl = typeof url === 'string' ? url.trim() : '';
+      if (!safeImageUrlRe.test(trimmedUrl)) return '';
+      return `<div class="page"><img src="${esc(trimmedUrl)}" alt="${esc(title)} ${i + 1}" /></div>`;
+    })
+    .filter(Boolean)
     .join('\n');
   return `<!DOCTYPE html>
 <html lang="ja">

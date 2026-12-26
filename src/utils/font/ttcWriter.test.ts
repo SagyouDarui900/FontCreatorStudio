@@ -108,4 +108,16 @@ describe('TTC (TrueType Collection) reader/writer', () => {
     expect(scaledBox.x2 - scaledBox.x1).toBeGreaterThan(rawBox.x2 - rawBox.x1);
     expect(scaledBox.y2 - scaledBox.y1).toBeGreaterThan(rawBox.y2 - rawBox.y1);
   });
+
+  it('throws descriptive errors instead of RangeError on truncated TTC offset tables', () => {
+    // Valid 'ttcf' header declaring 100 faces in only a 16-byte buffer
+    const truncated = new ArrayBuffer(16);
+    const view = new DataView(truncated);
+    view.setUint32(0, 0x74746366, false); // 'ttcf'
+    view.setUint32(4, 0x00010000, false); // v1.0
+    view.setUint32(8, 100, false); // numFonts = 100
+
+    expect(() => inspectTtcBuffer(truncated)).toThrow(/書体数 \(100\) またはヘッダが不正です/);
+    expect(() => extractSfntFromTtc(truncated, 0)).toThrow(/オフセットテーブルがファイルサイズを超えています/);
+  });
 });

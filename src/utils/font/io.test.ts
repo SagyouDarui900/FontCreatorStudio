@@ -349,6 +349,18 @@ describe('loadFontFromFile & export I/O safety', () => {
     const withInputs = buildFontSubsetProject(project, 'custom_text', 'fi');
     expect(withInputs.glyphs[0xfb01]).toBeDefined();
     expect(withInputs.openTypeFeatures?.ligatures).toHaveLength(1);
+
+    // Disabled ligatures are preserved as disabled even if their glyphs are outside the subset
+    project.openTypeFeatures.ligatures.push({
+      id: 'lig-disabled',
+      name: 'fl',
+      type: 'liga',
+      inputChars: ['f', 'l'],
+      substituteUnicode: 0xfb02,
+      enabled: false,
+    });
+    const preservedDisabled = buildFontSubsetProject(project, 'custom_text', 'A');
+    expect(preservedDisabled.openTypeFeatures?.ligatures.some((l) => l.id === 'lig-disabled')).toBe(true);
   });
 
   it('prewarmWebFontExport initiates module warm-up cleanly without throwing', () => {

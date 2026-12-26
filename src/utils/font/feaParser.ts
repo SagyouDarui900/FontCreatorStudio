@@ -152,8 +152,8 @@ export function generateFeaFromOpenTypeConfig(project: FontProject): string {
     }
   }
 
-  // Ligatures ('liga', 'dlig', 'rlig')
-  const ligGroups = new Map<'liga' | 'dlig' | 'rlig', NonNullable<typeof cfg>['ligatures']>();
+  // Ligatures / Compositions ('liga', 'dlig', 'rlig', 'ccmp')
+  const ligGroups = new Map<'liga' | 'dlig' | 'rlig' | 'ccmp', NonNullable<typeof cfg>['ligatures']>();
   for (const lig of cfg?.ligatures || []) {
     if (!lig.enabled || lig.inputChars.length < 2) continue;
     const list = ligGroups.get(lig.type) ?? [];
@@ -364,11 +364,8 @@ function buildGlyphResolver(project: FontProject) {
   return { resolveToken, validUnicodes };
 }
 
-interface RawStatement {
-  text: string;
-  line: number;
-  column: number;
-}
+type FeaToken = { value: string; line: number; col: number };
+const MAX_CLASS_EXPANSION_SIZE = 4096;
 
 export function parseAndValidateFea(source: string, project: FontProject): ParsedFeaResult {
   const diagnostics: FeaDiagnostic[] = [];
@@ -384,7 +381,7 @@ export function parseAndValidateFea(source: string, project: FontProject): Parse
   const singlePos: FeaSinglePosRule[] = [];
   const markRules: FeaMarkAttachRule[] = [];
   const featuresSet = new Set<string>();
-  const namedLookups = new Map<string, RawStatement[]>();
+  const namedLookups = new Map<string, FeaToken[][]>();
 
   const { resolveToken } = buildGlyphResolver(project);
 
@@ -425,8 +422,22 @@ export function parseAndValidateFea(source: string, project: FontProject): Parse
     tok: string,
     line: number,
     col: number,
-    visited = new Set<string>()
+    visited = new Set<string>(),
+    budget = { count: 0, steps: 0, truncated: false }
   ): FeaGlyphRef[] => {
+    if (budget.truncated || budget.count >= MAX_CLASS_EXPANSION_SIZE || budget.steps >= MAX_CLASS_EXPANSION_SIZE * 2) {
+      if (!budget.truncated) {
+        budget.truncated = true;
+        diagnostics.push({
+          line,
+          column: col,
+          severity: 'error',
+          message: `クラス展開の要素数が上限 (${MAX_CLASS_EXPANSION_SIZE}) を超えました`,
+        });
+      }
+      return [];
+    }
+    budget.steps++;
     if (tok.startsWith('@')) {
       const members = classes[tok];
       if (!members) {
@@ -442,8 +453,10 @@ export function parseAndValidateFea(source: string, project: FontProject): Parse
       visited.add(tok);
       const out: FeaGlyphRef[] = [];
       for (const m of members) {
-        out.push(...expandTokenOrClass(m, line, col, new Set(visited)));
+        out.push(...expandTokenOrClass(m, line, col, visited, budget));
+        if (budget.truncated || budget.count >= MAX_CLASS_EXPANSION_SIZE) break;
       }
+      visited.delete(tok);
       return out;
     }
     const resolved = resolveToken(tok);
@@ -456,6 +469,7 @@ export function parseAndValidateFea(source: string, project: FontProject): Parse
       });
       return [];
     }
+    budget.count++;
     return [resolved];
   };
 
@@ -481,8 +495,9 @@ export function parseAndValidateFea(source: string, project: FontProject): Parse
   };
 
   const processStatement = (
-    stmt: Array<{ value: string; line: number; col: number }>,
-    currentFeature: string | null
+    stmt: FeaToken[],
+    currentFeature: string | null,
+    activeLookups = new Set<string>()
   ) => {
     if (stmt.length === 0) return;
     const head = stmt[0];
@@ -524,7 +539,25 @@ export function parseAndValidateFea(source: string, project: FontProject): Parse
     }
 
     if (kw === 'lookup' && stmt.length >= 2) {
+      if (!currentFeature) {
+        diagnostics.push({
+          line: head.line,
+          column: head.col,
+          severity: 'warning',
+          message: `feature ブロック外の lookup 参照「${stmt[1].value}」は無視されました`,
+        });
+        return;
+      }
       const targetName = stmt[1].value;
+      if (activeLookups.has(targetName)) {
+        diagnostics.push({
+          line: head.line,
+          column: head.col,
+          severity: 'error',
+          message: `lookup「${targetName}」の循環参照が検出されました`,
+        });
+        return;
+      }
       const body = namedLookups.get(targetName);
       if (!body) {
         diagnostics.push({
@@ -535,10 +568,11 @@ export function parseAndValidateFea(source: string, project: FontProject): Parse
         });
         return;
       }
+      activeLookups.add(targetName);
       for (const s of body) {
-        // Re-evaluate simple raw line if needed
-        void s;
+        processStatement(s, currentFeature, activeLookups);
       }
+      activeLookups.delete(targetName);
       return;
     }
 
@@ -782,14 +816,19 @@ export function parseAndValidateFea(source: string, project: FontProject): Parse
         }
       }
       idx += 3;
+      const collectedLookupStmts: FeaToken[][] = [];
       while (idx < tokens.length && tokens[idx].value !== '}') {
-        if (tokens[idx].value === 'lookup' && tokens[idx + 2]?.value === '{') {
-          // Nested inline lookup inside feature
+        if (tokens[idx].value === 'lookup' && tokens[idx + 1] && tokens[idx + 2]?.value === '{') {
+          // Nested inline lookup inside feature/lookup
           const innerTag = tokens[idx + 1].value;
           idx += 3;
           while (idx < tokens.length && tokens[idx].value !== '}') {
             const innerStmt = readUntilSemicolon();
-            processStatement(innerStmt, isFeature ? tag : null);
+            if (isFeature) {
+              processStatement(innerStmt, tag);
+            } else if (innerStmt.length > 0) {
+              collectedLookupStmts.push(innerStmt);
+            }
           }
           if (tokens[idx]?.value === '}') idx++;
           if (tokens[idx]?.value === innerTag) idx++;
@@ -797,7 +836,14 @@ export function parseAndValidateFea(source: string, project: FontProject): Parse
           continue;
         }
         const stmt = readUntilSemicolon();
-        processStatement(stmt, isFeature ? tag : null);
+        if (isFeature) {
+          processStatement(stmt, tag);
+        } else if (stmt.length > 0) {
+          collectedLookupStmts.push(stmt);
+        }
+      }
+      if (!isFeature) {
+        namedLookups.set(tag, collectedLookupStmts);
       }
       if (idx >= tokens.length || tokens[idx].value !== '}') {
         diagnostics.push({

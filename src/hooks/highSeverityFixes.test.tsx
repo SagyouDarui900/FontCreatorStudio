@@ -442,4 +442,66 @@ describe('High-severity fixes verification', () => {
     container3.remove();
     container4.remove();
   });
+
+  it('does not overwrite unreadable IndexedDB with LocalStorage fallback on edit or pagehide', async () => {
+    const localFallback = makeProject('proj-local-fallback', { [0x3042]: makeGlyph(0x3042, 'あ') });
+    localFallback.name = 'LocalFallbackCopy';
+    localFallback.updatedAt = 2000;
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(localFallback));
+
+    vi.spyOn(storageManager, 'loadProjectFromIndexedDB').mockResolvedValue({
+      status: 'error',
+      project: null,
+      updatedAt: 0,
+    });
+    const saveSpy = vi.spyOn(storageManager, 'saveProjectToIndexedDB').mockResolvedValue(true);
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    let storageApi!: ReturnType<typeof useProjectStorage>;
+    function Harness() {
+      storageApi = useProjectStorage({ onShowToast: vi.fn() });
+      return null;
+    }
+
+    await act(async () => {
+      root.render(<Harness />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(storageApi.isStorageLoading).toBe(false);
+    expect(storageApi.project.name).toBe('LocalFallbackCopy');
+    expect(saveSpy).not.toHaveBeenCalled();
+
+    const edited: FontProject = {
+      ...storageApi.project,
+      name: 'EditedWhileDbUnreadable',
+      updatedAt: 3000,
+    };
+    act(() => {
+      storageApi.setProject(edited);
+    });
+
+    let idleSaveResult = true;
+    await act(async () => {
+      idleSaveResult = await storageApi.saveProjectToIndexedDbWhenIdle(edited);
+    });
+    expect(idleSaveResult).toBe(false);
+    expect(saveSpy).not.toHaveBeenCalled();
+
+    await act(async () => {
+      window.dispatchEvent(new Event('pagehide'));
+      await Promise.resolve();
+    });
+    expect(saveSpy).not.toHaveBeenCalled();
+    expect(localStorage.getItem(LOCAL_STORAGE_KEY)).toContain('EditedWhileDbUnreadable');
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });

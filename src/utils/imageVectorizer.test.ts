@@ -318,6 +318,19 @@ describe('imageVectorizer regression fixes', () => {
       imageHeight: 600,
     });
   });
+
+  it('rdpSimplify handles thousands of collinear/zigzag points iteratively without stack overflow', async () => {
+    const { rdpSimplify } = await import('./imageVectorizer');
+    const pts: Point[] = [];
+    for (let i = 0; i < 6000; i++) {
+      pts.push({ x: i, y: Math.sin(i * 0.05) * 50 });
+    }
+    const simplified = rdpSimplify(pts, 2);
+    expect(simplified.length).toBeGreaterThan(2);
+    expect(simplified.length).toBeLessThan(pts.length);
+    expect(simplified[0]).toEqual(pts[0]);
+    expect(simplified[simplified.length - 1]).toEqual(pts[pts.length - 1]);
+  });
 });
 
 

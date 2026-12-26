@@ -445,25 +445,72 @@ function saveToLocalStorageFallback(
 ): SaveCustomPartsResult {
   // 新しい順に並べ、末尾（最も古いもの）から除外できるようにする
   const byRecency = [...compacted].sort((a, b) => getPartRecency(b) - getPartRecency(a));
-  let remaining = byRecency;
-  let dropped = 0;
 
-  while (remaining.length > 0) {
+  if (byRecency.length === 0) {
     try {
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(remaining));
+      localStorage.setItem(LOCAL_STORAGE_KEY, '[]');
       markCustomPartsInitialized();
       if (!silent) {
         dispatchCustomPartsUpdated();
       }
       return {
-        ok: dropped === 0,
-        fallbackSavedCount: remaining.length,
-        fallbackDroppedCount: dropped,
+        ok: true,
+        fallbackSavedCount: 0,
+        fallbackDroppedCount: 0,
       };
     } catch {
-      // 容量超過などの書き込み失敗時は最も古い 1 件を除外して書き直す
-      remaining = remaining.slice(0, remaining.length - 1);
-      dropped += 1;
+      return {
+        ok: false,
+        fallbackSavedCount: 0,
+        fallbackDroppedCount: 0,
+      };
+    }
+  }
+
+  try {
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(byRecency));
+    markCustomPartsInitialized();
+    if (!silent) {
+      dispatchCustomPartsUpdated();
+    }
+    return {
+      ok: true,
+      fallbackSavedCount: byRecency.length,
+      fallbackDroppedCount: 0,
+    };
+  } catch {
+    // 容量超過時は二分探索で保存可能な最大件数（新しい順の先頭 prefix）を求める
+  }
+
+  let low = 1;
+  let high = byRecency.length - 1;
+  let bestCount = 0;
+
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    try {
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(byRecency.slice(0, mid)));
+      bestCount = mid;
+      low = mid + 1;
+    } catch {
+      high = mid - 1;
+    }
+  }
+
+  if (bestCount > 0) {
+    try {
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(byRecency.slice(0, bestCount)));
+      markCustomPartsInitialized();
+      if (!silent) {
+        dispatchCustomPartsUpdated();
+      }
+      return {
+        ok: false,
+        fallbackSavedCount: bestCount,
+        fallbackDroppedCount: byRecency.length - bestCount,
+      };
+    } catch {
+      // fall through
     }
   }
 

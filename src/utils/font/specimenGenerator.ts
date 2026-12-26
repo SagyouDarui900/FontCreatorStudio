@@ -88,9 +88,9 @@ export function buildTypeSpecimenHtml(
   const styleName = meta?.styleName || 'Regular';
   const designer = meta?.designer || '—';
   const version = meta?.version || 'Version 1.000';
-  const ascender = meta?.ascender ?? Math.round(upm * 0.8);
-  const descender = meta?.descender ?? Math.round(upm * -0.2);
-  const weightClass = meta?.usWeightClass ?? 400;
+  const ascender = typeof meta?.ascender === 'number' && Number.isFinite(meta.ascender) ? meta.ascender : Math.round(upm * 0.8);
+  const descender = typeof meta?.descender === 'number' && Number.isFinite(meta.descender) ? meta.descender : Math.round(upm * -0.2);
+  const weightClass = typeof meta?.usWeightClass === 'number' && Number.isFinite(meta.usWeightClass) ? meta.usWeightClass : 400;
 
   const sortedGlyphs = (Object.values(project.glyphs || {}) as GlyphData[])
     .filter((g) => g && typeof g.unicode === 'number' && Number.isFinite(g.unicode))
@@ -169,21 +169,29 @@ export function buildTypeSpecimenHtml(
       const maxX = Math.ceil(Math.max(upm, advWidth, bbox ? bbox.maxX : upm) + padX);
       const descenderBottomY = ascender - Math.min(0, descender);
       const maxY = Math.ceil(Math.max(upm, ascender, descenderBottomY, bbox ? bbox.maxY : upm) + padY);
-      const viewBoxStr = `${minX} ${minY} ${maxX - minX} ${maxY - minY}`;
+      const safeMinX = Number.isFinite(minX) ? minX : 0;
+      const safeMinY = Number.isFinite(minY) ? minY : 0;
+      const safeMaxX = Number.isFinite(maxX) ? maxX : upm;
+      const safeWidth = Number.isFinite(maxX - minX) ? maxX - minX : upm;
+      const safeHeight = Number.isFinite(maxY - minY) ? maxY - minY : upm;
+      const viewBoxStr = `${safeMinX} ${safeMinY} ${safeWidth} ${safeHeight}`;
 
       const groups = groupContoursForRendering(contours);
       const paths = groups
-        .map((grp) => `<path d="${grp.d}" fill="#0f172a" fill-rule="${grp.fillRule}" />`)
+        .map((grp) => {
+          const fillRule = grp.fillRule === 'evenodd' ? 'evenodd' : 'nonzero';
+          return `<path d="${escapeHtml(grp.d)}" fill="#0f172a" fill-rule="${fillRule}" />`;
+        })
         .join('');
       const fallbackPath =
-        paths || `<path d="${contoursToSvgPath(contours)}" fill="#0f172a" />`;
+        paths || `<path d="${escapeHtml(contoursToSvgPath(contours))}" fill="#0f172a" />`;
       const hex = `U+${g.unicode.toString(16).toUpperCase().padStart(4, '0')}`;
       const ch = escapeHtml(g.char || '');
       return `
       <div class="glyph-cell">
         <div class="glyph-svg-wrap">
           <svg viewBox="${viewBoxStr}" xmlns="http://www.w3.org/2000/svg">
-            <line x1="${minX}" y1="${ascender}" x2="${maxX}" y2="${ascender}" stroke="#cbd5e1" stroke-width="${Math.max(2, Math.round(upm * 0.008))}" />
+            <line x1="${safeMinX}" y1="${ascender}" x2="${safeMaxX}" y2="${ascender}" stroke="#cbd5e1" stroke-width="${Math.max(2, Math.round(upm * 0.008))}" />
             ${fallbackPath}
           </svg>
         </div>
@@ -306,14 +314,45 @@ export function buildTypeSpecimenHtml(
       word-break: normal;
       line-height: 1.3;
     }
+    .feature-compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 10px;
+    }
+    .feature-card {
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 10px 12px;
+      background: #f8fafc;
+    }
+    .feature-card-label {
+      font-size: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #475569;
+      margin-bottom: 4px;
+      font-weight: 700;
+    }
+    .feature-card-sample {
+      font-family: 'SpecimenFont', serif, sans-serif;
+      font-weight: ${cssFontWeight};
+      font-style: ${cssFontStyle};
+      font-size: 18pt;
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+    .vertical-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
     .vertical-box {
       writing-mode: vertical-rl;
       font-family: 'SpecimenFont', serif, sans-serif;
       font-weight: ${cssFontWeight};
       font-style: ${cssFontStyle};
-      font-size: 20pt;
+      font-size: 18pt;
       line-height: 1.7;
-      height: 190px;
+      height: 200px;
       width: 100%;
       padding: 12px;
       border: 1px solid #cbd5e1;
@@ -387,10 +426,37 @@ export function buildTypeSpecimenHtml(
       ${waterfallHtml}
     </section>
 
+    <section>
+      <h2>OpenType Feature Comparison (プロポーショナル詰め・約物比較)</h2>
+      <div class="feature-compare-grid">
+        <div class="feature-card">
+          <div class="feature-card-label">ベタ組 ("palt" 0, "chws" 0, "halt" 0)</div>
+          <div class="feature-card-sample" style="font-feature-settings: 'palt' 0, 'chws' 0, 'halt' 0;">${escapeHtml(sampleText)}</div>
+        </div>
+        <div class="feature-card">
+          <div class="feature-card-label">和文詰め ("palt" 1, "chws" 1, "kern" 1)</div>
+          <div class="feature-card-sample" style="font-feature-settings: 'palt' 1, 'chws' 1, 'kern' 1;">${escapeHtml(sampleText)}</div>
+        </div>
+        <div class="feature-card">
+          <div class="feature-card-label">半角約物詰め ("halt" 1, "kern" 1)</div>
+          <div class="feature-card-sample" style="font-feature-settings: 'halt' 1, 'kern' 1;">「東京、あいう。」・（Abc 123）</div>
+        </div>
+      </div>
+    </section>
+
     ${showVertical ? `
     <section>
       <h2>Vertical Typesetting Sample (縦書き見本)</h2>
-      <div class="vertical-box">${escapeHtml(sampleText)}</div>
+      <div class="vertical-grid">
+        <div>
+          <div class="feature-card-label">vertical-rl / text-orientation: mixed ("vert" 1, "vchw" 1)</div>
+          <div class="vertical-box" style="text-orientation: mixed; font-feature-settings: 'vert' 1, 'vchw' 1;">${escapeHtml(sampleText)}</div>
+        </div>
+        <div>
+          <div class="feature-card-label">vertical-rl / text-orientation: upright ("vert" 1, "vpal" 1, "vhal" 1)</div>
+          <div class="vertical-box" style="text-orientation: upright; font-feature-settings: 'vert' 1, 'vpal' 1, 'vhal' 1;">${escapeHtml(sampleText)}</div>
+        </div>
+      </div>
     </section>` : ''}
 
     <section>
@@ -411,6 +477,7 @@ export async function printTypeSpecimenHtml(html: string): Promise<boolean> {
   const iframe = document.createElement('iframe');
   iframe.setAttribute('data-specimen-print', 'true');
   iframe.setAttribute('aria-hidden', 'true');
+  iframe.setAttribute('sandbox', 'allow-modals allow-same-origin');
   iframe.style.position = 'fixed';
   iframe.style.right = '0';
   iframe.style.bottom = '0';

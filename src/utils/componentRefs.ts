@@ -6,7 +6,7 @@ import {
   PathContour,
   Point,
 } from '../types';
-import { generateId, getContoursBoundingBox } from './path';
+import { compensateAnisotropicStrokeWidth, generateId, getContoursBoundingBox } from './path';
 
 const EPSILON = 1e-3;
 const round2 = (v: number): number => Math.round(v * 100) / 100;
@@ -36,6 +36,7 @@ export function cloneComponentRef(ref: GlyphComponentRef): GlyphComponentRef {
     offset: { x: ref.offset.x, y: ref.offset.y },
     scale: { x: ref.scale.x, y: ref.scale.y },
     ...(ref.rotationDeg !== undefined ? { rotationDeg: ref.rotationDeg } : {}),
+    ...(ref.preserveStrokeWidth ? { preserveStrokeWidth: true } : {}),
   };
 }
 
@@ -53,6 +54,7 @@ export function areComponentRefsEqual(
       ra.id !== rb.id ||
       ra.sourceType !== rb.sourceType ||
       ra.sourceId !== rb.sourceId ||
+      Boolean(ra.preserveStrokeWidth) !== Boolean(rb.preserveStrokeWidth) ||
       ra.contourIds.length !== rb.contourIds.length ||
       Math.abs(ra.offset.x - rb.offset.x) > EPSILON ||
       Math.abs(ra.offset.y - rb.offset.y) > EPSILON ||
@@ -106,7 +108,8 @@ export function computeComponentRefTransform(
  */
 export function applyComponentRefTransform(
   sourceContours: PathContour[],
-  ref: Pick<GlyphComponentRef, 'offset' | 'scale' | 'rotationDeg'>
+  ref: Pick<GlyphComponentRef, 'offset' | 'scale' | 'rotationDeg' | 'preserveStrokeWidth'>,
+  options?: { referenceHalfStroke?: number }
 ): PathContour[] {
   if (!sourceContours || sourceContours.length === 0) return [];
   const sx = Number.isFinite(ref.scale.x) && ref.scale.x !== 0 ? ref.scale.x : 1;
@@ -129,8 +132,14 @@ export function applyComponentRefTransform(
     })),
   }));
 
+  const compensatedScaled = ref.preserveStrokeWidth
+    ? compensateAnisotropicStrokeWidth(scaled, sx, sy, {
+        referenceHalfStroke: options?.referenceHalfStroke,
+      })
+    : scaled;
+
   if (!hasRot) {
-    return scaled.map((c) => ({
+    return compensatedScaled.map((c) => ({
       ...c,
       nodes: c.nodes.map((n) => ({
         ...n,
@@ -146,7 +155,7 @@ export function applyComponentRefTransform(
     }));
   }
 
-  const bbox = getContoursBoundingBox(scaled);
+  const bbox = getContoursBoundingBox(compensatedScaled);
   const cx = bbox.centerX;
   const cy = bbox.centerY;
   const rad = (rotDeg * Math.PI) / 180;
@@ -162,7 +171,7 @@ export function applyComponentRefTransform(
     };
   };
 
-  return scaled.map((c) => ({
+  return compensatedScaled.map((c) => ({
     ...c,
     nodes: c.nodes.map((n) => {
       const pt = rotateAndTranslate({ x: n.x, y: n.y });
@@ -182,9 +191,12 @@ export function buildGlyphComponentRef(
   sourceId: string,
   sourceContours: PathContour[],
   placedContours: PathContour[],
-  rotationDeg?: number
+  rotationDeg?: number,
+  preserveStrokeWidth?: boolean,
+  overrideTransform?: { offset: { x: number; y: number }; scale: { x: number; y: number } }
 ): GlyphComponentRef {
-  const { offset, scale } = computeComponentRefTransform(sourceContours, placedContours);
+  const { offset, scale } =
+    overrideTransform ?? computeComponentRefTransform(sourceContours, placedContours);
   return {
     id: generateId(),
     sourceType,
@@ -195,6 +207,7 @@ export function buildGlyphComponentRef(
     ...(rotationDeg !== undefined && Number.isFinite(rotationDeg) && Math.abs(rotationDeg) > 1e-4
       ? { rotationDeg }
       : {}),
+    ...(preserveStrokeWidth ? { preserveStrokeWidth: true } : {}),
   };
 }
 
@@ -336,7 +349,8 @@ function replaceRefsContoursInGlyph(
   sourceType: 'customPart' | 'glyph',
   sourceId: string,
   updatedSourceContours: PathContour[],
-  timestamp: number
+  timestamp: number,
+  referenceHalfStroke?: number
 ): GlyphData | null {
   const refs = glyph.componentRefs;
   if (!refs || refs.length === 0) return null;
@@ -356,7 +370,9 @@ function replaceRefsContoursInGlyph(
     }
 
     const oldIds = new Set(ref.contourIds);
-    const replacementContours = applyComponentRefTransform(updatedSourceContours, ref);
+    const replacementContours = applyComponentRefTransform(updatedSourceContours, ref, {
+      referenceHalfStroke,
+    });
     const firstOldIdx = nextContours.findIndex((c) => oldIds.has(c.id));
     const filtered = nextContours.filter((c) => !oldIds.has(c.id));
     if (firstOldIdx >= 0) {
@@ -403,6 +419,11 @@ export function propagateComponentRefUpdates(
   }
 
   const now = Date.now();
+  const projectUpm =
+    project.metadata?.unitsPerEm && Number.isFinite(project.metadata.unitsPerEm) && project.metadata.unitsPerEm > 0
+      ? project.metadata.unitsPerEm
+      : 1000;
+  const referenceHalfStroke = sourceType === 'glyph' ? 32 * (projectUpm / 1000) : 32;
   const changedUnicodes: number[] = [];
   const changedIvsKeys: string[] = [];
   const lockedSkippedLabels: string[] = [];
@@ -425,7 +446,8 @@ export function propagateComponentRefUpdates(
       sourceType,
       sourceId,
       updatedSourceContours,
-      now
+      now,
+      referenceHalfStroke
     );
     if (updatedGlyph) {
       nextGlyphs[unicode] = updatedGlyph;
@@ -452,7 +474,8 @@ export function propagateComponentRefUpdates(
         sourceType,
         sourceId,
         updatedSourceContours,
-        now
+        now,
+        referenceHalfStroke
       );
       if (updatedGlyph) {
         ivsCopy[ivsKey] = {
@@ -709,7 +732,8 @@ export function resyncSingleComponentRef(
   contours: PathContour[],
   refs: GlyphComponentRef[] | undefined,
   refId: string,
-  sourceContours: PathContour[]
+  sourceContours: PathContour[],
+  options?: { unitsPerEm?: number }
 ): { contours: PathContour[]; componentRefs: GlyphComponentRef[] | undefined } | null {
   if (!refs || refs.length === 0 || !sourceContours || sourceContours.length === 0) {
     return null;
@@ -717,8 +741,16 @@ export function resyncSingleComponentRef(
   const target = refs.find((r) => r.id === refId);
   if (!target) return null;
 
+  const projectUpm =
+    options?.unitsPerEm && Number.isFinite(options.unitsPerEm) && options.unitsPerEm > 0
+      ? options.unitsPerEm
+      : 1000;
+  const referenceHalfStroke = target.sourceType === 'glyph' ? 32 * (projectUpm / 1000) : 32;
+
   const oldIds = new Set(target.contourIds);
-  const replacementContours = applyComponentRefTransform(sourceContours, target);
+  const replacementContours = applyComponentRefTransform(sourceContours, target, {
+    referenceHalfStroke,
+  });
   const firstOldIdx = contours.findIndex((c) => oldIds.has(c.id));
   const filtered = contours.filter((c) => !oldIds.has(c.id));
   if (firstOldIdx >= 0) {

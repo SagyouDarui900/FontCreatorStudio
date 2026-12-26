@@ -1,6 +1,6 @@
 export interface OpenTypeFeatureLigature {
   id: string;
-  type: 'liga' | 'dlig' | 'rlig';
+  type: 'liga' | 'dlig' | 'rlig' | 'ccmp';
   name: string;
   inputChars: string[];
   substituteUnicode: number;
@@ -134,13 +134,22 @@ export interface ContextualAltRule {
 
 export interface StylisticSetRule {
   id: string;
-  /** OpenType tag such as 'ss01'..'ss20', 'hkna', or 'vkna' */
+  /** OpenType tag such as 'ss01'..'ss20', 'hkna', 'vkna', 'jp78', 'jp83', 'jp90', 'jp04', 'nlck', 'trad', 'ruby', 'fwid', 'hwid', or 'pwid' */
   tag: string;
   name: string;
   sourceUnicode: number;
   substituteUnicode: number;
   substituteInternalGlyphId?: string;
   enabled: boolean;
+}
+
+export interface JapaneseTypoSettings {
+  /** Emit OpenType BASE table (icfb/icft/ideo/romn) when Japanese glyphs exist (default: true). */
+  embedBaseTable: boolean;
+  /** Emit GPOS halt / vhal / chws / vchw punctuation tightening & contextual spacing (default: true). */
+  autoHaltChws: boolean;
+  /** Auto-compose macOS/Unix NFD combining dakuten/handakuten via GSUB ccmp (default: true). */
+  autoNfdCcmp: boolean;
 }
 
 export interface HintGaspEntry {
@@ -184,10 +193,11 @@ export interface OpenTypeFeaturesConfig {
   }[];
   /** Handwriting contextual alternation rules (`calt`, GSUB Lookup Type 6) */
   contextualAlternates?: ContextualAltRule[];
-  /** Stylistic sets (`ss01`-`ss20`) and kana alternates (`hkna`/`vkna`) */
+  /** Stylistic sets (`ss01`-`ss20`) and Japanese alternates (`hkna`/`vkna`/`jp04`/`jp90`/`ruby`/`fwid`/`hwid`) */
   stylisticSets?: StylisticSetRule[];
   palt?: ProportionalMetricsConfig;
   mojikumi?: MojikumiConfig;
+  japaneseTypo?: JapaneseTypoSettings;
   customFeaSource?: string;
   enableCustomFea?: boolean;
   hintSettings?: HintSettingsConfig;

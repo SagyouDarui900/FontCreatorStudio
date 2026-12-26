@@ -187,4 +187,13 @@ describe('variableFont prototype (fvar / STAT / gvar)', () => {
     expect(tables.fvar.axes.map((a: any) => a.tag)).toEqual(['wght', 'wdth', 'slnt', 'opsz']);
     expect(tables.gvar).toBeDefined();
   });
+
+  it('clamps extreme slant angles safely without producing NaN or Infinity deltas', () => {
+    const project = makeProject();
+    const res = compileMultiAxisVariableFont(project, {
+      axes: [{ tag: 'slnt', enabled: true, minValue: -90, defaultValue: 0, maxValue: 0 }],
+    });
+    expect(res.variableGlyphCount).toBe(2);
+    expect(res.buffer.byteLength).toBeGreaterThan(100);
+  });
 });

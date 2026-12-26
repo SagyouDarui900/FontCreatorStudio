@@ -46,6 +46,8 @@ export type CharacterListGroupId =
   | 'jinmeiyo'
   | 'jis_1'
   | 'jis_2'
+  | 'jis_3'
+  | 'jis_4'
   | 'radical'
   | 'halfwidth'
   | 'vertical_forms'
@@ -74,6 +76,8 @@ export const CHARACTER_LIST_GROUPS: {
   { id: 'jinmeiyo', label: '人名用漢字', hint: '863字', section: 'kanji' },
   { id: 'jis_1', label: 'JIS第1水準', hint: '2,965字', section: 'kanji' },
   { id: 'jis_2', label: 'JIS第2水準', hint: '3,390字', section: 'kanji' },
+  { id: 'jis_3', label: 'JIS第3水準', hint: '1,259字', section: 'kanji' },
+  { id: 'jis_4', label: 'JIS第4水準', hint: '2,436字', section: 'kanji' },
   { id: 'radical', label: '漢字（部首別）', hint: 'JIS第1〜第4水準', section: 'kanji' },
   // 拡張
   { id: 'halfwidth', label: '半角カタカナ', hint: '63字', section: 'extended' },
@@ -140,6 +144,10 @@ export function getCharacterListChars(
         char,
         code: char.codePointAt(0) || 0,
       }));
+    case 'jis_3':
+      return cachedJis3Items ?? [];
+    case 'jis_4':
+      return cachedJis4Items ?? [];
     case 'halfwidth':
       return categoryChars('halfwidth');
     case 'vertical_forms':
@@ -172,6 +180,48 @@ let cachedRadicalSections: RadicalSection[] | null = null;
 let radicalSectionsPromise: Promise<RadicalSection[]> | null = null;
 let cachedHentaiganaItems: CharacterListItem[] | null = null;
 let hentaiganaPromise: Promise<CharacterListItem[]> | null = null;
+let cachedJis3Items: CharacterListItem[] | null = null;
+let jis3Promise: Promise<CharacterListItem[]> | null = null;
+let cachedJis4Items: CharacterListItem[] | null = null;
+let jis4Promise: Promise<CharacterListItem[]> | null = null;
+
+export function loadJisLevel3Chars(): Promise<CharacterListItem[]> {
+  if (cachedJis3Items) return Promise.resolve(cachedJis3Items);
+  if (!jis3Promise) {
+    jis3Promise = import('../../data/jisLevel3')
+      .then(({ JIS_LEVEL_3_KANJI }) => {
+        cachedJis3Items = JIS_LEVEL_3_KANJI.map((char) => ({
+          char,
+          code: char.codePointAt(0) || 0,
+        }));
+        return cachedJis3Items;
+      })
+      .catch((err) => {
+        jis3Promise = null;
+        throw err;
+      });
+  }
+  return jis3Promise;
+}
+
+export function loadJisLevel4Chars(): Promise<CharacterListItem[]> {
+  if (cachedJis4Items) return Promise.resolve(cachedJis4Items);
+  if (!jis4Promise) {
+    jis4Promise = import('../../data/jisLevel4')
+      .then(({ JIS_LEVEL_4_KANJI }) => {
+        cachedJis4Items = JIS_LEVEL_4_KANJI.map((char) => ({
+          char,
+          code: char.codePointAt(0) || 0,
+        }));
+        return cachedJis4Items;
+      })
+      .catch((err) => {
+        jis4Promise = null;
+        throw err;
+      });
+  }
+  return jis4Promise;
+}
 
 /**
  * Lazily load and cache the hentaigana list so heavy BMP-out metadata stays

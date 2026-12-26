@@ -401,7 +401,7 @@ export function buildFontSubsetProject(
           !pair.enabled || (needed.has(pair.firstUnicode) && needed.has(pair.secondUnicode))
       ),
       ligatures: (f.ligatures || []).filter((lig) => {
-        if (!lig.enabled) return false;
+        if (!lig.enabled) return true;
         const subPresent =
           hasInternalGlyph(lig.substituteInternalGlyphId) || needed.has(lig.substituteUnicode);
         return (
@@ -1047,18 +1047,31 @@ interface ClassDefTableLike {
   ranges?: Array<{ start: number; end: number; classId: number }>;
 }
 
+const MAX_COVERAGE_GLYPHS = 65_536;
+
 function expandCoverageTable(cov: CoverageTableLike | undefined | null): number[] {
   if (!cov || typeof cov !== 'object') return [];
   if (cov.format === 1 && Array.isArray(cov.glyphs)) {
-    return cov.glyphs.filter((g) => typeof g === 'number' && Number.isInteger(g));
+    return cov.glyphs
+      .slice(0, MAX_COVERAGE_GLYPHS)
+      .filter((g) => typeof g === 'number' && Number.isInteger(g) && g >= 0 && g <= 0xffff);
   }
   if (cov.format === 2 && Array.isArray(cov.ranges)) {
     const out: number[] = [];
     for (const r of cov.ranges) {
       if (!r || typeof r.start !== 'number' || typeof r.end !== 'number') continue;
-      const baseIndex = typeof r.index === 'number' ? r.index : out.length;
-      for (let g = r.start; g <= r.end; g++) {
-        out[baseIndex + (g - r.start)] = g;
+      if (!Number.isFinite(r.start) || !Number.isFinite(r.end)) continue;
+      const start = Math.max(0, Math.floor(r.start));
+      const end = Math.min(0xffff, Math.floor(r.end));
+      if (end < start) continue;
+      const baseIndex =
+        typeof r.index === 'number' && Number.isInteger(r.index) && r.index >= 0
+          ? r.index
+          : out.length;
+      if (baseIndex >= MAX_COVERAGE_GLYPHS) continue;
+      const cappedEnd = Math.min(end, start + (MAX_COVERAGE_GLYPHS - baseIndex) - 1);
+      for (let g = start; g <= cappedEnd; g++) {
+        out[baseIndex + (g - start)] = g;
       }
     }
     return out;
@@ -1551,26 +1564,33 @@ export async function loadFontFromFile(
   let kerningPairsImported = 0;
   let kerningPairsSkipped = 0;
 
-  const tryRecordKerningPair = (leftGid: number, rightGid: number, rawAmount: number): void => {
-    if (typeof rawAmount !== 'number' || !Number.isFinite(rawAmount) || rawAmount === 0) return;
+  const tryRecordKerningPair = (
+    leftGid: number,
+    rightGid: number,
+    rawAmount: number
+  ): 'recorded' | 'ignored' | 'limit' => {
+    if (typeof rawAmount !== 'number' || !Number.isFinite(rawAmount) || rawAmount === 0) {
+      return 'ignored';
+    }
     const leftU = primaryUnicodeByGlyphIndex.get(leftGid);
     const rightU = primaryUnicodeByGlyphIndex.get(rightGid);
     if (!leftU || !rightU) {
       kerningPairsSkipped++;
-      return;
+      return 'ignored';
     }
     const scaledAmount = Math.round(rawAmount * scale);
-    if (scaledAmount === 0) return;
+    if (scaledAmount === 0) return 'ignored';
     const pairKey = formatImportedKerningKey(leftU, rightU);
     const alreadyExists = Object.prototype.hasOwnProperty.call(importedKerning, pairKey);
     if (!alreadyExists && kerningPairsImported >= MAX_IMPORTED_KERNING_PAIRS) {
       kerningPairsSkipped++;
-      return;
+      return 'limit';
     }
     importedKerning[pairKey] = scaledAmount;
     if (!alreadyExists) {
       kerningPairsImported++;
     }
+    return 'recorded';
   };
 
   // Collect raw kern-table pairs without double counting font.kerningPairs and tables.kern.tables
@@ -1596,6 +1616,7 @@ export async function loadFontFromFile(
       }
     }
   }
+  let kerningLimitReached = false;
   for (const [rawKey, rawVal] of rawKernPairs.entries()) {
     const parts = rawKey.split(',');
     if (parts.length !== 2) {
@@ -1608,7 +1629,10 @@ export async function loadFontFromFile(
       kerningPairsSkipped++;
       continue;
     }
-    tryRecordKerningPair(leftGid, rightGid, rawVal);
+    if (tryRecordKerningPair(leftGid, rightGid, rawVal) === 'limit') {
+      kerningLimitReached = true;
+      break;
+    }
   }
 
   // Extract GPOS PairPos (Lookup Type 2 format 1 & format 2)
@@ -1618,14 +1642,14 @@ export async function loadFontFromFile(
         lookups?: Array<{ lookupType?: number; subtables?: Array<Record<string, unknown>> }>;
       }
     | undefined;
-  if (gposTable && Array.isArray(gposTable.lookups)) {
+  if (!kerningLimitReached && gposTable && Array.isArray(gposTable.lookups)) {
     const kernLookups = collectFeatureLookupsByTag(gposTable, ['kern']);
     const pairLookupsToScan =
       kernLookups.length > 0
         ? kernLookups.map((item) => item.lookup)
         : gposTable.lookups;
 
-    for (const lookup of pairLookupsToScan) {
+    gposScan: for (const lookup of pairLookupsToScan) {
       const subtables = unwrapExtensionSubtables(lookup, 9, 2);
       for (const st of subtables) {
         const posFormat = st.posFormat as number | undefined;
@@ -1646,7 +1670,10 @@ export async function loadFontFromFile(
               if (!pair || typeof pair.secondGlyph !== 'number') continue;
               const val = (pair.value1?.xAdvance ?? 0) + (pair.value2?.xAdvance ?? 0);
               if (val !== 0) {
-                tryRecordKerningPair(leftGid, pair.secondGlyph, val);
+                if (tryRecordKerningPair(leftGid, pair.secondGlyph, val) === 'limit') {
+                  kerningLimitReached = true;
+                  break gposScan;
+                }
               }
             }
           }
@@ -1678,7 +1705,10 @@ export async function loadFontFromFile(
               const val = (rec.value1?.xAdvance ?? 0) + (rec.value2?.xAdvance ?? 0);
               if (val === 0) continue;
               for (const rightGid of rightGids) {
-                tryRecordKerningPair(leftGid, rightGid, val);
+                if (tryRecordKerningPair(leftGid, rightGid, val) === 'limit') {
+                  kerningLimitReached = true;
+                  break gposScan;
+                }
               }
             }
           }

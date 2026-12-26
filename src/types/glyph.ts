@@ -17,6 +17,7 @@ export interface GlyphComponentRef {
   offset: { x: number; y: number };
   scale: { x: number; y: number };
   rotationDeg?: number;
+  preserveStrokeWidth?: boolean;
 }
 
 export interface RadicalLinkSource {
@@ -24,6 +25,11 @@ export interface RadicalLinkSource {
   sourceId: string;
   sourceContours: PathContour[];
   name?: string;
+  preserveStrokeWidth?: boolean;
+  initialTransform?: {
+    offset: { x: number; y: number };
+    scale: { x: number; y: number };
+  };
 }
 
 export type GlyphAnchorRole = 'base' | 'mark' | 'dakuten' | 'handakuten' | 'accent';

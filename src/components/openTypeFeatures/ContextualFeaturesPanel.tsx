@@ -3,6 +3,7 @@ import { Plus, Sparkles, Trash2 } from 'lucide-react';
 import {
   ContextualAltRule,
   GlyphData,
+  JapaneseTypoSettings,
   StylisticSetRule,
 } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
@@ -12,6 +13,8 @@ interface ContextualFeaturesPanelProps {
   stylisticSets: StylisticSetRule[];
   existingUnicodes: Set<number>;
   internalGlyphs?: Record<string, GlyphData>;
+  japaneseTypo?: JapaneseTypoSettings;
+  onToggleJapaneseTypo?: (field: keyof JapaneseTypoSettings) => void;
   themeClasses: ThemeClasses;
   onAddContextualAlt: (rule: Omit<ContextualAltRule, 'id'>) => void;
   onToggleContextualAlt: (id: string) => void;
@@ -22,6 +25,18 @@ interface ContextualFeaturesPanelProps {
 }
 
 const STYLISTIC_TAGS: { tag: string; label: string }[] = [
+  { tag: 'jp04', label: 'jp04 (JIS2004字形)' },
+  { tag: 'jp90', label: 'jp90 (JIS90字形)' },
+  { tag: 'jp83', label: 'jp83 (JIS83字形)' },
+  { tag: 'jp78', label: 'jp78 (JIS78字形)' },
+  { tag: 'nlck', label: 'nlck (印刷標準字体)' },
+  { tag: 'trad', label: 'trad (旧字体/正漢字)' },
+  { tag: 'ruby', label: 'ruby (ルビ用字形)' },
+  { tag: 'vkna', label: 'vkna (縦書き用かな)' },
+  { tag: 'hkna', label: 'hkna (横書き用かな)' },
+  { tag: 'fwid', label: 'fwid (等幅全角字形)' },
+  { tag: 'hwid', label: 'hwid (等幅半角字形)' },
+  { tag: 'pwid', label: 'pwid (プロポーショナル字形)' },
   { tag: 'ss01', label: 'ss01 (手書き異体 1)' },
   { tag: 'ss02', label: 'ss02 (手書き異体 2)' },
   { tag: 'ss03', label: 'ss03 (手書き異体 3)' },
@@ -42,8 +57,6 @@ const STYLISTIC_TAGS: { tag: string; label: string }[] = [
   { tag: 'ss18', label: 'ss18' },
   { tag: 'ss19', label: 'ss19' },
   { tag: 'ss20', label: 'ss20' },
-  { tag: 'vkna', label: 'vkna (縦書き用かな)' },
-  { tag: 'hkna', label: 'hkna (横書き用かな)' },
 ];
 
 function parseUnicodeHexOrChar(raw: string): number | null {
@@ -67,6 +80,8 @@ export const ContextualFeaturesPanel: React.FC<ContextualFeaturesPanelProps> = (
   stylisticSets,
   existingUnicodes,
   internalGlyphs,
+  japaneseTypo,
+  onToggleJapaneseTypo,
   themeClasses,
   onAddContextualAlt,
   onToggleContextualAlt,
@@ -179,8 +194,74 @@ export const ContextualFeaturesPanel: React.FC<ContextualFeaturesPanelProps> = (
     setSsTargetInput('');
   };
 
+  const typoSettings: JapaneseTypoSettings = japaneseTypo ?? {
+    embedBaseTable: true,
+    autoHaltChws: true,
+    autoNfdCcmp: true,
+  };
+
   return (
     <div className="space-y-4 pt-2">
+      {/* Japanese Standard OpenType Engine Settings */}
+      {onToggleJapaneseTypo && (
+        <div
+          className={`p-3.5 sm:p-4 rounded-xl border transition-colors ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+        >
+          <div className="mb-2.5">
+            <h3 className="font-bold text-sm sm:text-base">
+              日本語組版テーブル自動出力（`BASE`・`halt`/`chws`・NFD `ccmp`）
+            </h3>
+            <p className={`text-xs mt-0.5 ${themeClasses.textMuted}`}>
+              和文・欧文混植ベースライン、約物半角ツメと連続約物アキ組み、NFD結合濁点の自動合成を出力バイナリに組み込みます。
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
+            <label className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer ${themeClasses.cardBg} ${themeClasses.border}`}>
+              <input
+                type="checkbox"
+                checked={typoSettings.embedBaseTable}
+                onChange={() => onToggleJapaneseTypo('embedBaseTable')}
+                className="rounded accent-emerald-600 w-4 h-4 mt-0.5 shrink-0"
+              />
+              <span>
+                <strong className="block font-bold">BASE ベースライン表</strong>
+                <span className={`text-[10.5px] ${themeClasses.textMuted}`}>
+                  `icfb`/`icft`/`ideo`/`romn` で和欧混植の高さ揃えを出力
+                </span>
+              </span>
+            </label>
+            <label className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer ${themeClasses.cardBg} ${themeClasses.border}`}>
+              <input
+                type="checkbox"
+                checked={typoSettings.autoHaltChws}
+                onChange={() => onToggleJapaneseTypo('autoHaltChws')}
+                className="rounded accent-emerald-600 w-4 h-4 mt-0.5 shrink-0"
+              />
+              <span>
+                <strong className="block font-bold">約物自動ツメ (`halt`/`vhal`/`chws`/`vchw`)</strong>
+                <span className={`text-[10.5px] ${themeClasses.textMuted}`}>
+                  文字組み設定を反映し連続括弧・句読点を自動調整
+                </span>
+              </span>
+            </label>
+            <label className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer ${themeClasses.cardBg} ${themeClasses.border}`}>
+              <input
+                type="checkbox"
+                checked={typoSettings.autoNfdCcmp}
+                onChange={() => onToggleJapaneseTypo('autoNfdCcmp')}
+                className="rounded accent-emerald-600 w-4 h-4 mt-0.5 shrink-0"
+              />
+              <span>
+                <strong className="block font-bold">NFD濁点合成 (`ccmp`)</strong>
+                <span className={`text-[10.5px] ${themeClasses.textMuted}`}>
+                  `か`+U+3099 等を完成濁音グリフへ自動合成
+                </span>
+              </span>
+            </label>
+          </div>
+        </div>
+      )}
+
       {/* Contextual Alternates (calt - Lookup Type 6) */}
       <div
         className={`p-3.5 sm:p-4 rounded-xl border transition-colors ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
@@ -352,10 +433,10 @@ export const ContextualFeaturesPanel: React.FC<ContextualFeaturesPanelProps> = (
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
           <div>
             <h3 className="font-bold text-sm sm:text-base">
-              スタイルセット (`ss01`〜`ss20`)・かな異体字 (`vkna`/`hkna`)
+              スタイルセット (`ss01`〜`ss20`)・日本語字形切替 (`jp04`/`jp90`/`ruby`/`vkna`/`fwid`)
             </h3>
             <p className={`text-xs mt-0.5 ${themeClasses.textMuted}`}>
-              DTPアプリやCSSの `font-feature-settings` で切り替え可能な別字形セットを登録します。
+              DTPアプリやCSSの `font-feature-settings` で切り替え可能なJIS字形・ルビ用・別字形セットを登録します。
             </p>
           </div>
           <span className={`text-[10.5px] font-mono tabular-nums ${themeClasses.textMuted}`}>

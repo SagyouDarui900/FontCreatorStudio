@@ -92,6 +92,11 @@ export function buildDefaultOpenTypeFeaturesConfig(
       paltList: [],
       vpalList: [],
     },
+    japaneseTypo: {
+      embedBaseTable: true,
+      autoHaltChws: true,
+      autoNfdCcmp: true,
+    },
   };
 }
 

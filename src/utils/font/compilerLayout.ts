@@ -4,6 +4,7 @@ import { parseKerningPairKey } from './validation';
 import type { KernPair } from './kernTable';
 import type { CompiledCaltRule } from './gsubTable';
 import { safeFromCodePoint } from './compilerHelpers';
+import { buildJapaneseCcmpCandidates } from './japaneseLayoutRules';
 
 export interface VertSubstPairInput {
   srcUnicode: number;
@@ -72,9 +73,9 @@ export function buildCompiledKerningPairs(params: {
             const rightIdx = (font as any).hasChar?.(rightChar) ? (font as any).charToGlyphIndex(rightChar) : -1;
             if (rightIdx <= 0) continue;
             const idxKey = `${leftIdx},${rightIdx}`;
-            font.kerningPairs[idxKey] = roundedAmount;
             if (expandedCount < MAX_LEGACY_CLASS_PAIRS || kerningPairByIndex.has(idxKey)) {
               if (!kerningPairByIndex.has(idxKey)) expandedCount++;
+              font.kerningPairs[idxKey] = roundedAmount;
               kerningPairByIndex.set(idxKey, {
                 leftIndex: leftIdx,
                 rightIndex: rightIdx,
@@ -184,9 +185,13 @@ export function registerGsubFeaturesAndCollectCalt(params: {
     };
   }).substitution;
 
+  const autoNfdCcmpEnabled =
+    openTypeFeaturesEnabled && featureConfig?.japaneseTypo?.autoNfdCcmp !== false;
+
   const hasConfiguredSubstitutions =
     vertSubstPairs.length > 0 ||
     vertVariantGlyphIndexBySubId.size > 0 ||
+    autoNfdCcmpEnabled ||
     (openTypeFeaturesEnabled &&
       ((featureConfig?.verticalWriting?.substitutions || []).some((sub) => sub.enabled) ||
         (featureConfig?.stylisticSets || []).some((rule) => rule.enabled) ||
@@ -288,7 +293,13 @@ export function registerGsubFeaturesAndCollectCalt(params: {
       for (const ssRule of featureConfig?.stylisticSets || []) {
         if (!ssRule.enabled) continue;
         const tag = (ssRule.tag || '').trim();
-        if (!/^(ss(0[1-9]|1[0-9]|20)|hkna|vkna)$/.test(tag)) continue;
+        if (
+          !/^(ss(0[1-9]|1[0-9]|20)|hkna|vkna|jp78|jp83|jp90|jp04|nlck|trad|ruby|fwid|hwid|pwid)$/.test(
+            tag
+          )
+        ) {
+          continue;
+        }
         const srcIndex = unicodeToGlyphIndex.get(ssRule.sourceUnicode);
         const byIndex =
           (ssRule.substituteInternalGlyphId
@@ -366,6 +377,27 @@ export function registerGsubFeaturesAndCollectCalt(params: {
       const list = ligaturesByTag.get(lig.type) ?? [];
       list.push(lig);
       ligaturesByTag.set(lig.type, list);
+    }
+    if (autoNfdCcmpEnabled) {
+      const autoCcmpList = buildJapaneseCcmpCandidates(unicodeToGlyphIndex);
+      if (autoCcmpList.length > 0) {
+        const existingCcmp = ligaturesByTag.get('ccmp') ?? [];
+        const existingKeys = new Set(existingCcmp.map((l) => l.inputChars.join('')));
+        for (const cand of autoCcmpList) {
+          if (existingKeys.has(cand.inputChars.join(''))) continue;
+          existingCcmp.push({
+            id: cand.id,
+            type: 'ccmp',
+            name: cand.name,
+            inputChars: [...cand.inputChars],
+            substituteUnicode: cand.substituteUnicode,
+            enabled: true,
+          });
+        }
+        if (existingCcmp.length > 0) {
+          ligaturesByTag.set('ccmp', existingCcmp);
+        }
+      }
     }
 
     // Register ALL GSUB features in strict alphabetical order of feature tag!

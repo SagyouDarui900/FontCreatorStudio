@@ -962,7 +962,8 @@ function AppMain({
         currentGlyph.contours || EMPTY_CONTOURS,
         currentGlyph.componentRefs,
         refId,
-        srcGlyph.contours
+        srcGlyph.contours,
+        { unitsPerEm: projectRef.current.metadata?.unitsPerEm }
       );
       if (!synced) return;
       commitHistory();

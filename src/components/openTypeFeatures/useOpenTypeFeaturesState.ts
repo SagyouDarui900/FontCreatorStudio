@@ -3,6 +3,7 @@ import {
   ContextualAltRule,
   FontProject,
   GlyphAnchor,
+  JapaneseTypoSettings,
   OpenTypeFeatureLigature,
   OpenTypeFeaturesConfig,
   StylisticSetRule,
@@ -63,7 +64,7 @@ export function useOpenTypeFeaturesState({
 
   // Form Inputs for Adding Custom Ligatures
   const [newLigName, setNewLigName] = useState('');
-  const [newLigType, setNewLigType] = useState<'liga' | 'dlig' | 'rlig'>('liga');
+  const [newLigType, setNewLigType] = useState<'liga' | 'dlig' | 'rlig' | 'ccmp'>('liga');
   const [newLigInputs, setNewLigInputs] = useState('');
   const [newLigTargetUnicode, setNewLigTargetUnicode] = useState('');
 
@@ -454,6 +455,26 @@ export function useOpenTypeFeaturesState({
     [onShowToast, updateFeatures]
   );
 
+  const toggleJapaneseTypoSetting = useCallback(
+    (field: keyof JapaneseTypoSettings) => {
+      updateFeatures((curr) => {
+        const prevTypo: JapaneseTypoSettings = curr.japaneseTypo ?? {
+          embedBaseTable: true,
+          autoHaltChws: true,
+          autoNfdCcmp: true,
+        };
+        return {
+          ...curr,
+          japaneseTypo: {
+            ...prevTypo,
+            [field]: !prevTypo[field],
+          },
+        };
+      });
+    },
+    [updateFeatures]
+  );
+
   const togglePaltGlobal = useCallback(() => {
     const nextEnabled = !(config.palt?.enabled ?? false);
     updateFeatures((curr) => {
@@ -781,6 +802,7 @@ export function useOpenTypeFeaturesState({
     handleAddStylisticSet,
     toggleStylisticSet,
     handleRemoveStylisticSet,
+    toggleJapaneseTypoSetting,
     togglePaltGlobal,
     handleAutoDerivePalt,
     togglePaltItem,

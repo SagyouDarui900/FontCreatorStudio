@@ -70,7 +70,7 @@ interface ParsedSfntFace {
 }
 
 function parseSfntFaceAtOffset(bytes: Uint8Array, faceOffset: number): ParsedSfntFace {
-  if (faceOffset + SFNT_HEADER_SIZE > bytes.length) {
+  if (!Number.isSafeInteger(faceOffset) || faceOffset < 0 || faceOffset + SFNT_HEADER_SIZE > bytes.length) {
     throw new Error('TTC/SFNT ヘッダが不正または破損しています');
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -330,6 +330,9 @@ export function extractSfntFromTtc(buffer: ArrayBuffer, faceIndex: number): Arra
   const view = new DataView(buffer);
   const bytes = new Uint8Array(buffer);
   const numFonts = view.getUint32(8, false);
+  if (numFonts === 0 || numFonts > 1024 || 12 + numFonts * 4 > buffer.byteLength) {
+    throw new Error('TTCヘッダのオフセットテーブルがファイルサイズを超えています（破損または不完全なTTCファイルです）');
+  }
   if (!Number.isInteger(faceIndex) || faceIndex < 0 || faceIndex >= numFonts) {
     throw new Error(`TTC内の書体インデックス (${faceIndex}) が範囲外です（全 ${numFonts} 書体）`);
   }
@@ -360,8 +363,8 @@ export function inspectTtcBuffer(buffer: ArrayBuffer): TtcCollectionInfo {
   const versionMajor = view.getUint16(4, false);
   const versionMinor = view.getUint16(6, false);
   const faceCount = view.getUint32(8, false);
-  if (faceCount === 0 || faceCount > 256) {
-    throw new Error(`TTC内の書体数 (${faceCount}) が不正です`);
+  if (faceCount === 0 || faceCount > 256 || 12 + faceCount * 4 > buffer.byteLength) {
+    throw new Error(`TTC内の書体数 (${faceCount}) またはヘッダが不正です`);
   }
 
   const faces: TtcFaceSummary[] = [];

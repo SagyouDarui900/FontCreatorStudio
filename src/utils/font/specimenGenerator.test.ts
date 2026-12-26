@@ -161,6 +161,10 @@ describe('specimenGenerator', () => {
     const promise = printTypeSpecimenHtml(html);
     expect(createdIframe).not.toBeNull();
     expect(createdIframe!.getAttribute('aria-hidden')).toBe('true');
+    const sandbox = createdIframe!.getAttribute('sandbox') || '';
+    expect(sandbox).toContain('allow-modals');
+    expect(sandbox).toContain('allow-same-origin');
+    expect(sandbox).not.toContain('allow-scripts');
 
     createdIframe!.dispatchEvent(new Event('load'));
     const ok = await promise;

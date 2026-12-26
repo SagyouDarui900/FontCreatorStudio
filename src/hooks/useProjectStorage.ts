@@ -319,6 +319,7 @@ export function useProjectStorage({
   const [restoreFailed, setRestoreFailed] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const restoreFailedRef = useRef(false);
+  const indexedDbWriteBlockedRef = useRef(false);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
 
   // Auto-save failure state (1-3): retained pending data is kept in
@@ -346,7 +347,7 @@ export function useProjectStorage({
       typeof update === 'function'
         ? (update as (prev: FontProject) => FontProject)(prev)
         : update;
-    if (isHydratedRef.current && next !== prev) {
+    if (isHydratedRef.current && !indexedDbWriteBlockedRef.current && next !== prev) {
       markProjectDirtyDiff(prev, next, dirtyHint);
     }
     projectRef.current = next;
@@ -416,7 +417,7 @@ export function useProjectStorage({
 
   const saveProjectToIndexedDbWhenIdle = useCallback((nextProject: FontProject): Promise<boolean> => {
     if (!isHydratedRef.current) return Promise.resolve(false);
-    if (restoreFailedRef.current) return Promise.resolve(false);
+    if (restoreFailedRef.current || indexedDbWriteBlockedRef.current) return Promise.resolve(false);
     const seq = ++saveRequestSeqRef.current;
     pendingIndexedDbProjectRef.current = { project: nextProject, seq };
     if (autoSaveRetryTimerRef.current) {
@@ -499,8 +500,9 @@ export function useProjectStorage({
     let isCancelled = false;
 
     async function hydrateInitialStorage() {
-      // Reset the failure flag for a fresh attempt (including retryRestore).
+      // Reset the failure flags for a fresh attempt (including retryRestore).
       restoreFailedRef.current = false;
+      indexedDbWriteBlockedRef.current = false;
       setRestoreFailed(false);
       setRestoreError(null);
       let storedDataFound = false;
@@ -600,21 +602,24 @@ export function useProjectStorage({
             onShowToastRef.current(removedNotice, 'warning');
           }
           if (chosenSource === 'local') {
-            markIndexedDBDirtyKeys(validated.id, { fullSync: true });
             if (dbUnreadable) {
               // IndexedDB could not be read, so the LocalStorage
-              // copy is used instead. It is not written back to
-              // IndexedDB: the unreadable data there may be newer
-              // than this copy.
+              // copy is used instead. Block IndexedDB writes for this
+              // session so auto-save never wipes potentially newer
+              // unreadable IndexedDB data.
+              indexedDbWriteBlockedRef.current = true;
               onShowToastRef.current(
                 `${restoreFailure} 古いLocalStorageのコピーを表示しています。IndexedDBのデータは上書きしていません。`,
                 'warning'
               );
-            } else if (dbCandidate?.project) {
-              onShowToastRef.current(
-                'LocalStorageにIndexedDBより新しい保存がありました。新しい方のコピーを復元しました。',
-                'info'
-              );
+            } else {
+              markIndexedDBDirtyKeys(validated.id, { fullSync: true });
+              if (dbCandidate?.project) {
+                onShowToastRef.current(
+                  'LocalStorageにIndexedDBより新しい保存がありました。新しい方のコピーを復元しました。',
+                  'info'
+                );
+              }
             }
           }
           return;
@@ -682,6 +687,7 @@ export function useProjectStorage({
   // Retry hydration after a restore failure, chosen by the user.
   const retryRestore = useCallback(() => {
     restoreFailedRef.current = false;
+    indexedDbWriteBlockedRef.current = false;
     setRestoreFailed(false);
     setRestoreError(null);
     setIsStorageLoading(true);
@@ -697,6 +703,7 @@ export function useProjectStorage({
     lastHydratedUpdatedAtRef.current = defaultProject.updatedAt ?? null;
     lastHydratedProjectRef.current = defaultProject;
     restoreFailedRef.current = false;
+    indexedDbWriteBlockedRef.current = false;
     setRestoreFailed(false);
     setRestoreError(null);
     setProject(defaultProject);

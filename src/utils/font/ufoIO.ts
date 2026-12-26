@@ -294,19 +294,146 @@ export async function exportProjectToUfoZip(project: FontProject): Promise<UfoEx
   };
 }
 
+type PlistValue =
+  | string
+  | number
+  | boolean
+  | PlistValue[]
+  | { [key: string]: PlistValue };
+
+function isPlistDict(v: PlistValue | null | undefined): v is Record<string, PlistValue> {
+  return Boolean(v && typeof v === 'object' && !Array.isArray(v));
+}
+
+function parsePlistRoot(xml: string): PlistValue | null {
+  let pos = 0;
+  const len = xml.length;
+  type Frame =
+    | { kind: 'dict'; value: Record<string, PlistValue>; pendingKey: string | null }
+    | { kind: 'array'; value: PlistValue[] }
+    | { kind: 'scalar'; tag: 'key' | 'string' | 'integer' | 'real'; textStart: number };
+  const stack: Frame[] = [];
+  let rootValue: PlistValue | null = null;
+
+  const attachValue = (val: PlistValue) => {
+    const top = stack[stack.length - 1];
+    if (!top) {
+      if (rootValue === null) rootValue = val;
+      return;
+    }
+    if (top.kind === 'array') {
+      top.value.push(val);
+    } else if (top.kind === 'dict' && top.pendingKey !== null) {
+      const key = top.pendingKey;
+      top.pendingKey = null;
+      if (key !== '__proto__' && key !== 'constructor' && key !== 'prototype') {
+        Object.defineProperty(top.value, key, {
+          value: val,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
+    }
+  };
+
+  while (pos < len) {
+    const lt = xml.indexOf('<', pos);
+    if (lt < 0) break;
+    if (xml.startsWith('<!--', lt)) {
+      const end = xml.indexOf('-->', lt + 4);
+      pos = end < 0 ? len : end + 3;
+      continue;
+    }
+    if (xml.startsWith('<![CDATA[', lt)) {
+      const end = xml.indexOf(']]>', lt + 9);
+      pos = end < 0 ? len : end + 3;
+      continue;
+    }
+    if (xml.startsWith('<?', lt) || xml.startsWith('<!', lt)) {
+      const end = xml.indexOf('>', lt + 2);
+      pos = end < 0 ? len : end + 1;
+      continue;
+    }
+    const gt = xml.indexOf('>', lt + 1);
+    if (gt < 0) break;
+    const rawTag = xml.slice(lt + 1, gt).trim();
+    pos = gt + 1;
+    if (!rawTag) continue;
+
+    const isClosing = rawTag.startsWith('/');
+    const isSelfClosing = !isClosing && rawTag.endsWith('/');
+    const tagBody = (
+      isClosing ? rawTag.slice(1) : isSelfClosing ? rawTag.slice(0, -1) : rawTag
+    ).trim();
+    const spaceIdx = tagBody.search(/\s/);
+    const tagName = (spaceIdx >= 0 ? tagBody.slice(0, spaceIdx) : tagBody).toLowerCase();
+
+    if (isClosing) {
+      const top = stack[stack.length - 1];
+      if (!top) continue;
+      if (top.kind === 'scalar' && top.tag === tagName) {
+        stack.pop();
+        const text = unescapeXml(xml.slice(top.textStart, lt).trim());
+        if (tagName === 'key') {
+          const parent = stack[stack.length - 1];
+          if (parent && parent.kind === 'dict') {
+            parent.pendingKey = text;
+          }
+        } else if (tagName === 'string') {
+          attachValue(text);
+        } else if (tagName === 'integer' || tagName === 'real') {
+          const n = Number(text);
+          if (Number.isFinite(n)) attachValue(n);
+        }
+      } else if (
+        (top.kind === 'dict' && tagName === 'dict') ||
+        (top.kind === 'array' && tagName === 'array')
+      ) {
+        stack.pop();
+        attachValue(top.value);
+      }
+      continue;
+    }
+
+    if (tagName === 'plist') continue;
+    if (tagName === 'true' || tagName === 'false') {
+      attachValue(tagName === 'true');
+      continue;
+    }
+    if (tagName === 'dict') {
+      if (isSelfClosing) attachValue({});
+      else stack.push({ kind: 'dict', value: {}, pendingKey: null });
+      continue;
+    }
+    if (tagName === 'array') {
+      if (isSelfClosing) attachValue([]);
+      else stack.push({ kind: 'array', value: [] });
+      continue;
+    }
+    if (tagName === 'key' || tagName === 'string' || tagName === 'integer' || tagName === 'real') {
+      if (isSelfClosing) {
+        if (tagName === 'key') {
+          const parent = stack[stack.length - 1];
+          if (parent && parent.kind === 'dict') parent.pendingKey = '';
+        } else if (tagName === 'string') {
+          attachValue('');
+        }
+      } else {
+        stack.push({ kind: 'scalar', tag: tagName, textStart: pos });
+      }
+    }
+  }
+  return rootValue;
+}
+
 function parsePlistFlatDict(xml: string): Record<string, string | number> {
+  const root = parsePlistRoot(xml);
+  if (!isPlistDict(root)) return {};
   const result: Record<string, string | number> = {};
-  const pairRegex = /<key>([\s\S]*?)<\/key>\s*<(string|integer|real)>([\s\S]*?)<\/\2>/g;
-  let match: RegExpExecArray | null;
-  while ((match = pairRegex.exec(xml)) !== null) {
-    const key = unescapeXml(match[1].trim());
-    const type = match[2];
-    const raw = unescapeXml(match[3].trim());
-    if (type === 'integer' || type === 'real') {
-      const n = Number(raw);
-      if (Number.isFinite(n)) result[key] = n;
-    } else {
-      result[key] = raw;
+  for (const [key, val] of Object.entries(root)) {
+    if (typeof val === 'string' || (typeof val === 'number' && Number.isFinite(val))) {
+      result[key] = val;
     }
   }
   return result;
@@ -452,6 +579,7 @@ function parseGlifXml(xml: string, fallbackName: string, upm: number, ascender: 
 
 export const MAX_UFO_ZIP_ENTRIES = 50_000;
 export const MAX_UFO_GLIF_COUNT = 30_000;
+export const MAX_UFO_KERNING_PAIRS = 25_000;
 export const MAX_UFO_SINGLE_FILE_BYTES = 5 * 1024 * 1024; // 5 MB uncompressed per file
 export const MAX_UFO_TOTAL_UNCOMPRESSED_BYTES = 250 * 1024 * 1024; // 250 MB cumulative
 
@@ -653,14 +781,17 @@ export async function importProjectFromUfoZip(
       budget,
       'layercontents.plist'
     );
-    const entryRegex = /<array>\s*<string>([\s\S]*?)<\/string>\s*<string>([\s\S]*?)<\/string>\s*<\/array>/g;
-    let lm: RegExpExecArray | null;
-    while ((lm = entryRegex.exec(layerXml)) !== null) {
-      const layerName = unescapeXml(lm[1].trim());
-      const layerDir = unescapeXml(lm[2].trim()).replace(/^\/+|\/+$/g, '');
-      if (layerName === 'public.default' && layerDir) {
-        defaultLayerDir = layerDir;
-        break;
+    const parsedLayers = parsePlistRoot(layerXml);
+    if (Array.isArray(parsedLayers)) {
+      for (const entry of parsedLayers) {
+        if (Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'string') {
+          const layerName = entry[0].trim();
+          const layerDir = entry[1].trim().replace(/^\/+|\/+$/g, '');
+          if (layerName === 'public.default' && layerDir) {
+            defaultLayerDir = layerDir;
+            break;
+          }
+        }
       }
     }
   }
@@ -744,20 +875,19 @@ export async function importProjectFromUfoZip(
       budget,
       'groups.plist'
     );
-    const groupRegex = /<key>([\s\S]*?)<\/key>\s*<array>([\s\S]*?)<\/array>/g;
-    let gm: RegExpExecArray | null;
-    while ((gm = groupRegex.exec(groupsXml)) !== null) {
-      const groupName = unescapeXml(gm[1].trim());
-      const body = gm[2];
-      const members: number[] = [];
-      const strRegex = /<string>([\s\S]*?)<\/string>/g;
-      let sm: RegExpExecArray | null;
-      while ((sm = strRegex.exec(body)) !== null) {
-        const u = ufoGlyphNameToUnicode(unescapeXml(sm[1].trim()));
-        if (u !== null) members.push(u);
-      }
-      if (members.length > 0) {
-        kerningGroups.set(groupName, members);
+    const parsedGroups = parsePlistRoot(groupsXml);
+    if (isPlistDict(parsedGroups)) {
+      for (const [groupName, val] of Object.entries(parsedGroups)) {
+        if (!Array.isArray(val)) continue;
+        const members: number[] = [];
+        for (const item of val) {
+          if (typeof item !== 'string') continue;
+          const u = ufoGlyphNameToUnicode(item.trim());
+          if (u !== null) members.push(u);
+        }
+        if (members.length > 0) {
+          kerningGroups.set(groupName, members);
+        }
       }
     }
   }
@@ -782,24 +912,30 @@ export async function importProjectFromUfoZip(
       budget,
       'kerning.plist'
     );
-    const outerRegex = /<key>([\s\S]*?)<\/key>\s*<dict>([\s\S]*?)<\/dict>/g;
-    let om: RegExpExecArray | null;
-    while ((om = outerRegex.exec(kernXml)) !== null) {
-      const leftMembers = resolveKerningMembers(unescapeXml(om[1].trim()));
-      if (leftMembers.length === 0) continue;
-      const inner = parsePlistFlatDict(om[2]);
-      for (const [secondName, val] of Object.entries(inner)) {
-        if (typeof val !== 'number' || val === 0) continue;
-        const rightMembers = resolveKerningMembers(secondName);
-        if (rightMembers.length === 0) continue;
-        const rounded = Math.round(val);
-        for (const u1 of leftMembers) {
-          for (const u2 of rightMembers) {
-            const pairKey = `${u1}_${u2}`;
-            if (!Object.prototype.hasOwnProperty.call(kerning, pairKey)) {
-              kerningCount++;
+    const parsedKern = parsePlistRoot(kernXml);
+    if (isPlistDict(parsedKern)) {
+      kernExpansion: for (const [firstName, rightDict] of Object.entries(parsedKern)) {
+        if (!isPlistDict(rightDict)) continue;
+        const leftMembers = resolveKerningMembers(firstName.trim());
+        if (leftMembers.length === 0) continue;
+        for (const [secondName, val] of Object.entries(rightDict)) {
+          if (typeof val !== 'number' || !Number.isFinite(val) || val === 0) continue;
+          const rightMembers = resolveKerningMembers(secondName.trim());
+          if (rightMembers.length === 0) continue;
+          const rounded = Math.round(val);
+          if (rounded === 0) continue;
+          for (const u1 of leftMembers) {
+            for (const u2 of rightMembers) {
+              const pairKey = `${u1}_${u2}`;
+              const alreadyExists = Object.prototype.hasOwnProperty.call(kerning, pairKey);
+              if (!alreadyExists && kerningCount >= MAX_UFO_KERNING_PAIRS) {
+                break kernExpansion;
+              }
+              if (!alreadyExists) {
+                kerningCount++;
+              }
+              kerning[pairKey] = rounded;
             }
-            kerning[pairKey] = rounded;
           }
         }
       }

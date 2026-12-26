@@ -566,28 +566,42 @@ export function smoothPolygonLoop(points: Point[], passes: number = 1): Point[] 
  * Ramer-Douglas-Peucker line simplification algorithm
  */
 export function rdpSimplify(points: Point[], epsilon: number): Point[] {
-  if (points.length <= 2) return points;
+  const n = points.length;
+  if (n <= 2) return points;
 
-  let maxDist = 0;
-  let index = 0;
-  const first = points[0];
-  const last = points[points.length - 1];
+  const keep = new Uint8Array(n);
+  keep[0] = 1;
+  keep[n - 1] = 1;
 
-  for (let i = 1; i < points.length - 1; i++) {
-    const dist = perpendicularDistance(points[i], first, last);
-    if (dist > maxDist) {
-      maxDist = dist;
-      index = i;
+  const stack: Array<[number, number]> = [[0, n - 1]];
+  while (stack.length > 0) {
+    const [start, end] = stack.pop()!;
+    if (end - start <= 1) continue;
+
+    let maxDist = 0;
+    let index = start;
+    const first = points[start];
+    const last = points[end];
+
+    for (let i = start + 1; i < end; i++) {
+      const dist = perpendicularDistance(points[i], first, last);
+      if (dist > maxDist) {
+        maxDist = dist;
+        index = i;
+      }
+    }
+
+    if (maxDist > epsilon && index > start && index < end) {
+      keep[index] = 1;
+      stack.push([start, index], [index, end]);
     }
   }
 
-  if (maxDist > epsilon) {
-    const left = rdpSimplify(points.slice(0, index + 1), epsilon);
-    const right = rdpSimplify(points.slice(index), epsilon);
-    return left.slice(0, left.length - 1).concat(right);
-  } else {
-    return [first, last];
+  const out: Point[] = [];
+  for (let i = 0; i < n; i++) {
+    if (keep[i]) out.push(points[i]);
   }
+  return out;
 }
 
 export function perpendicularDistance(p: Point, p1: Point, p2: Point): number {

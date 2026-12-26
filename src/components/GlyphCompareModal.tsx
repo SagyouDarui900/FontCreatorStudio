@@ -12,6 +12,7 @@ import { isGlyphCompleted, resolveGlyphContoursForTools } from '../utils/glyphCo
 import { contoursToSvgPath, groupContoursForRendering, getSafeGlyphViewBox } from '../utils/path';
 import { DEFAULT_UPM, resolveCanvasMetrics } from '../utils/font';
 import { pickFallbackCompareTarget, resolveOverlayReferenceGlyph } from '../utils/glyphOverlay';
+import { analyzeSequenceBalance, computeGlyphBalanceMetrics } from '../utils/glyphBalance';
 import { useIsTopModal } from './modals/ModalStackFrame';
 import { ModalFooter } from './modals/ModalFooter';
 import { SliderRow } from './modals/SliderRow';
@@ -149,8 +150,11 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
     [project.metadata, upm]
   );
 
-  // Fullscreen mode state
+  // Fullscreen & compare view mode state
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [compareMode, setCompareMode] = useState<'overlay' | 'balance'>('overlay');
+  const [balanceInput, setBalanceInput] = useState<string>('永あアAa1');
+  const [showJizuraFrames, setShowJizuraFrames] = useState<boolean>(true);
   const [glyphSearchQuery, setGlyphSearchQuery] = useState('');
 
   // Snapshot overlaySettings upon opening so Cancel / X / Backdrop / Esc rolls back safely
@@ -392,6 +396,22 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
     onShowToast?.('比較レイヤーの位置とスケールをリセットしました', 'info');
   };
 
+  const balanceChars = useMemo(() => {
+    const raw = Array.from(balanceInput.trim() || '永あアAa1').filter((ch) => ch.trim().length > 0);
+    const deduped = Array.from(new Set(raw)).slice(0, 10);
+    return deduped.length > 0 ? deduped : ['永', 'あ', 'ア', 'A', 'a', '1'];
+  }, [balanceInput]);
+
+  const balanceMetricsList = useMemo(
+    () => balanceChars.map((ch) => computeGlyphBalanceMetrics(ch, project, upm)),
+    [balanceChars, project, upm]
+  );
+
+  const balanceAnalysis = useMemo(
+    () => analyzeSequenceBalance(balanceMetricsList),
+    [balanceMetricsList]
+  );
+
   if (!isOpen) return null;
 
   const halfUpm = upm / 2;
@@ -480,7 +500,51 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
           </div>
         </div>
 
+        {/* Mode Switcher Bar */}
+        <div
+          className={`px-3.5 sm:px-5 py-1.5 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+          role="tablist"
+          aria-label="比較モード切替"
+        >
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={compareMode === 'overlay'}
+              onClick={() => setCompareMode('overlay')}
+              className={`px-2.5 py-1 rounded-md text-xs font-bold border whitespace-nowrap transition-colors cursor-pointer ${
+                compareMode === 'overlay'
+                  ? `${themeClasses.activeTool} border-transparent`
+                  : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
+              }`}
+            >
+              重ね合わせ比較
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={compareMode === 'balance'}
+              onClick={() => setCompareMode('balance')}
+              className={`px-2.5 py-1 rounded-md text-xs font-bold border whitespace-nowrap transition-colors cursor-pointer ${
+                compareMode === 'balance'
+                  ? `${themeClasses.activeTool} border-transparent`
+                  : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
+              }`}
+            >
+              字面・混植バランス
+            </button>
+          </div>
+          {compareMode === 'balance' && (
+            <span className={`text-[11px] tabular-nums ${themeClasses.textMuted}`}>
+              {balanceAnalysis.avgJapaneseInkPercent !== null
+                ? `和文平均黒み率 ${balanceAnalysis.avgJapaneseInkPercent}%`
+                : '和文・欧文の字面と黒み濃度を横並び検査'}
+            </span>
+          )}
+        </div>
+
         {/* Modal Body */}
+        {compareMode === 'overlay' ? (
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* Left Column: Toggle + Character Pickers */}
           <div className="lg:col-span-6 space-y-3">
@@ -914,6 +978,266 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
           </div>
           </div>
         </div>
+        ) : (
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4 space-y-3">
+          {/* Sequence & Presets Bar */}
+          <div className={`p-3 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <label htmlFor="balance-sequence-input" className="text-xs font-bold shrink-0">
+                比較文字列:
+              </label>
+              <input
+                id="balance-sequence-input"
+                type="text"
+                value={balanceInput}
+                onChange={(e) => setBalanceInput(e.target.value)}
+                maxLength={16}
+                placeholder="例: 永あアAa1"
+                className={`w-36 sm:w-44 px-2 py-1 rounded-md border text-xs font-bold outline-hidden ${themeClasses.cardBg} ${themeClasses.border}`}
+              />
+              {[
+                { label: '永あアAa1', value: '永あアAa1' },
+                { label: '永愛東あア', value: '永愛東あア' },
+                { label: '漢かなAa「」', value: '東あアAa「」' },
+              ].map((preset) => (
+                <button
+                  key={preset.value}
+                  type="button"
+                  onClick={() => setBalanceInput(preset.value)}
+                  className={`px-2 py-1 rounded-md border text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                    balanceInput === preset.value
+                      ? `${themeClasses.activeTool} border-transparent`
+                      : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+              {activeChar && !balanceChars.includes(activeChar) && (
+                <button
+                  type="button"
+                  onClick={() => setBalanceInput(`${activeChar}${balanceInput}`)}
+                  className={`px-2 py-1 rounded-md border text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${themeClasses.accentBadge}`}
+                >
+                  +{activeChar}を追加
+                </button>
+              )}
+            </div>
+            <label className="text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={showJizuraFrames}
+                onChange={(e) => setShowJizuraFrames(e.target.checked)}
+                className="rounded accent-emerald-600"
+              />
+              <span>漢字94%・かな90%字面目安枠</span>
+            </label>
+          </div>
+
+          {/* Side-by-side Baseline-Aligned SVG Strip */}
+          <div className={`p-3 rounded-lg border ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+            <div className="flex items-center justify-between gap-2 mb-2 text-[11px]">
+              <span className="font-bold">混植ベースライン・字面比較ビュー</span>
+              <span className={`tabular-nums ${themeClasses.textMuted}`}>
+                Asc {resolvedMetrics.ascenderY} / Cap {resolvedMetrics.capHeightY} / xH {resolvedMetrics.xHeightY} / Base {resolvedMetrics.baselineY}
+              </span>
+            </div>
+            <div className={`overflow-x-auto rounded-lg border p-2 ${themeClasses.cardBg} ${themeClasses.border}`}>
+              {(() => {
+                const slotSize = upm;
+                const totalWidth = Math.max(upm, balanceMetricsList.length * slotSize);
+                const strokeW = Math.max(1.5, 2 * emScale);
+                return (
+                  <svg
+                    viewBox={`0 ${Math.round(-upm * 0.05)} ${totalWidth} ${Math.round(upm * 1.1)}`}
+                    className="w-full min-w-[540px] h-44 sm:h-52"
+                    aria-label="混植・字面バランス比較ストリップ"
+                  >
+                    {/* Shared horizontal typographic guides */}
+                    <line
+                      x1={0}
+                      y1={resolvedMetrics.ascenderY}
+                      x2={totalWidth}
+                      y2={resolvedMetrics.ascenderY}
+                      stroke="#94a3b8"
+                      strokeWidth={strokeW}
+                      strokeDasharray={`${6 * emScale} ${6 * emScale}`}
+                      opacity={0.5}
+                    />
+                    <line
+                      x1={0}
+                      y1={resolvedMetrics.capHeightY}
+                      x2={totalWidth}
+                      y2={resolvedMetrics.capHeightY}
+                      stroke="#10b981"
+                      strokeWidth={strokeW}
+                      strokeDasharray={`${5 * emScale} ${5 * emScale}`}
+                      opacity={0.55}
+                    />
+                    <line
+                      x1={0}
+                      y1={resolvedMetrics.xHeightY}
+                      x2={totalWidth}
+                      y2={resolvedMetrics.xHeightY}
+                      stroke="#f59e0b"
+                      strokeWidth={strokeW}
+                      strokeDasharray={`${4 * emScale} ${4 * emScale}`}
+                      opacity={0.55}
+                    />
+                    <line
+                      x1={0}
+                      y1={resolvedMetrics.baselineY}
+                      x2={totalWidth}
+                      y2={resolvedMetrics.baselineY}
+                      stroke="#ef4444"
+                      strokeWidth={strokeW * 1.2}
+                      opacity={0.75}
+                    />
+                    <line
+                      x1={0}
+                      y1={resolvedMetrics.descenderY}
+                      x2={totalWidth}
+                      y2={resolvedMetrics.descenderY}
+                      stroke="#94a3b8"
+                      strokeWidth={strokeW}
+                      strokeDasharray={`${6 * emScale} ${6 * emScale}`}
+                      opacity={0.45}
+                    />
+
+                    {balanceMetricsList.map((item, idx) => {
+                      const slotX = idx * slotSize;
+                      const jizuraRatio = item.script === 'kanji' ? 0.94 : 0.9;
+                      const frameInset = ((1 - jizuraRatio) / 2) * upm;
+                      const cogYPos = (item.centerOfGravityYPercent / 100) * upm;
+                      const isJapanese =
+                        item.script === 'kanji' ||
+                        item.script === 'hiragana' ||
+                        item.script === 'katakana';
+                      return (
+                        <g key={`${item.char}-${idx}`} transform={`translate(${slotX}, 0)`}>
+                          {/* Em-box outer hairline */}
+                          <rect
+                            x={0}
+                            y={0}
+                            width={upm}
+                            height={upm}
+                            fill="none"
+                            stroke={isLight ? '#e7e5e4' : '#25362b'}
+                            strokeWidth={strokeW}
+                          />
+                          {/* Jizura target guide frame for Japanese characters */}
+                          {showJizuraFrames && isJapanese && (
+                            <rect
+                              x={frameInset}
+                              y={frameInset}
+                              width={upm * jizuraRatio}
+                              height={upm * jizuraRatio}
+                              fill="none"
+                              stroke={item.script === 'kanji' ? '#059669' : '#d97706'}
+                              strokeWidth={strokeW}
+                              strokeDasharray={`${8 * emScale} ${6 * emScale}`}
+                              opacity={0.55}
+                            />
+                          )}
+                          {/* Drawn glyph */}
+                          {item.groups.length > 0 ? (
+                            <g>
+                              {item.groups.map((grp) => (
+                                <path
+                                  key={`${item.char}-${idx}-${grp.id}`}
+                                  d={grp.d}
+                                  fill={isLight ? '#1c1917' : '#e2e8f0'}
+                                  fillRule={grp.fillRule}
+                                />
+                              ))}
+                              {/* Vertical Center-of-Gravity marker */}
+                              <line
+                                x1={upm * 0.12}
+                                y1={cogYPos}
+                                x2={upm * 0.88}
+                                y2={cogYPos}
+                                stroke="#10b981"
+                                strokeWidth={strokeW * 1.1}
+                                opacity={0.45}
+                              />
+                            </g>
+                          ) : (
+                            <text
+                              x={upm * 0.5}
+                              y={resolvedMetrics.baselineY - upm * 0.12}
+                              textAnchor="middle"
+                              fontSize={Math.round(upm * 0.62)}
+                              fill={isLight ? '#d6d3d1' : '#334155'}
+                              opacity={0.55}
+                            >
+                              {item.char}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </svg>
+                );
+              })()}
+            </div>
+          </div>
+
+          {/* Quantitative Jizura & Ink Density Metrics Table */}
+          <div className={`rounded-lg border overflow-hidden ${themeClasses.cardBg} ${themeClasses.border}`}>
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className={`border-b text-[11px] ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textMuted}`}>
+                  <th className="py-1.5 px-2.5 font-bold">文字</th>
+                  <th className="py-1.5 px-2.5 font-bold">種別</th>
+                  <th className="py-1.5 px-2.5 font-bold text-right">幅×高(%)</th>
+                  <th className="py-1.5 px-2.5 font-bold text-right">字面率</th>
+                  <th className="py-1.5 px-2.5 font-bold text-right">黒み率</th>
+                  <th className="py-1.5 px-2.5 font-bold text-right">重心Y</th>
+                  <th className="py-1.5 px-2.5 font-bold">バランス</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-200 dark:divide-[#25362b] tabular-nums">
+                {balanceMetricsList.map((item, idx) => {
+                  const flag = balanceAnalysis.flagsByIndex[idx];
+                  return (
+                    <tr key={`${item.char}-row-${idx}`}>
+                      <td className="py-1.5 px-2.5 font-bold text-sm">{item.char}</td>
+                      <td className={`py-1.5 px-2.5 text-[11px] ${themeClasses.textMuted}`}>
+                        {item.scriptLabel}
+                      </td>
+                      <td className="py-1.5 px-2.5 text-right font-mono text-[11px]">
+                        {item.contours.length > 0 ? `${item.widthPercent}×${item.heightPercent}` : '—'}
+                      </td>
+                      <td className="py-1.5 px-2.5 text-right font-mono font-semibold">
+                        {item.contours.length > 0 ? `${item.jizuraRatioPercent}%` : '未作成'}
+                      </td>
+                      <td className="py-1.5 px-2.5 text-right font-mono font-semibold">
+                        {item.contours.length > 0 ? `${item.inkDensityPercent}%` : '—'}
+                      </td>
+                      <td className="py-1.5 px-2.5 text-right font-mono text-[11px]">
+                        {item.contours.length > 0 ? `${item.centerOfGravityYPercent}%` : '—'}
+                      </td>
+                      <td className="py-1.5 px-2.5 text-[11px]">
+                        {item.contours.length === 0 ? (
+                          <span className={themeClasses.textMuted}>未作字（参考表示）</span>
+                        ) : flag === 'heavy' ? (
+                          <span className="text-amber-600 dark:text-amber-400 font-bold">黒み強め</span>
+                        ) : flag === 'light' ? (
+                          <span className="text-amber-600 dark:text-amber-400 font-bold">黒み弱め</span>
+                        ) : flag === 'oversize_kana' ? (
+                          <span className="text-amber-600 dark:text-amber-400 font-bold">かな字面大きめ</span>
+                        ) : (
+                          <span className="text-emerald-700 dark:text-emerald-400 font-semibold">適正</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        )}
 
         {/* Footer */}
         <ModalFooter
@@ -923,9 +1247,18 @@ export const GlyphCompareModal: React.FC<GlyphCompareModalProps> = ({
           cancelLabel="キャンセル"
           leftInfo={
             <span className={`text-xs ${themeClasses.textMuted}`}>
-              選択中: 「<strong className={themeClasses.accentText}>{overlaySettings.referenceChar || '未設定'}</strong>」
-              {refPreviewData.groups.length === 0 && (
-                <span className="ml-1 opacity-80">(未作成)</span>
+              {compareMode === 'balance' ? (
+                <>
+                  字面比較中:{' '}
+                  <strong className={themeClasses.accentText}>{balanceChars.join('')}</strong>
+                </>
+              ) : (
+                <>
+                  選択中: 「<strong className={themeClasses.accentText}>{overlaySettings.referenceChar || '未設定'}</strong>」
+                  {refPreviewData.groups.length === 0 && (
+                    <span className="ml-1 opacity-80">(未作成)</span>
+                  )}
+                </>
               )}
             </span>
           }

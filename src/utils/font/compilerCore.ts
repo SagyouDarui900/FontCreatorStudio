@@ -70,6 +70,11 @@ import {
   buildCompiledKerningPairs,
   registerGsubFeaturesAndCollectCalt,
 } from './compilerLayout';
+import { buildBaseTableBytes } from './baseTable';
+import {
+  buildJapaneseLayoutGposAdjustments,
+  isJapaneseUnicode,
+} from './japaneseLayoutRules';
 
 export { formatFontCompileError, type CompileFontOptions, inferWeightClassFromStyleName };
 
@@ -2017,6 +2022,91 @@ export function compileFont(
     }
   }
 
+  // Merge Japanese OpenType layout GPOS tables (`halt`, `vhal`, `chws`, `vchw`)
+  // Exclude synthetic U+3000 (auto-inserted fullwidth space) so pure ASCII Latin projects stay unaffected.
+  const hasJapaneseInFont = Array.from(glyphIndexByUnicode.keys()).some(
+    (code) => code !== 0x3000 && isJapaneseUnicode(code)
+  );
+  const customVpalPosList: Array<{ tag: string; entries: GposVpalEntry[] }> = [];
+  const customVertPairPosList: Array<{ tag: string; pairs: GposKernPair[] }> = [];
+
+  if (
+    hasJapaneseInFont &&
+    featureConfig?.japaneseTypo?.embedBaseTable !== false
+  ) {
+    extraTables.push({
+      tag: 'BASE',
+      data: buildBaseTableBytes({
+        unitsPerEm: upm,
+        ascender: asc,
+        descender: desc,
+        includeVerticalAxis: true,
+      }),
+    });
+  }
+
+  if (
+    openTypeFeaturesEnabled &&
+    hasJapaneseInFont &&
+    featureConfig?.japaneseTypo?.autoHaltChws !== false
+  ) {
+    const vertAdvanceHeightByGid = new Map<number, number>();
+    for (let i = 0; i < font.glyphs.length; i++) {
+      const g = font.glyphs.get(i);
+      const gu = typeof g.unicode === 'number' ? g.unicode : undefined;
+      const vAdv =
+        vertAdvanceOverrideByGlyphIndex.get(i) ??
+        (gu !== undefined ? vertAdvanceOverrideByUnicode.get(gu) : undefined) ??
+        defaultVertAdvance;
+      vertAdvanceHeightByGid.set(i, vAdv);
+    }
+    const vertSubGidBySourceUnicode = new Map<number, number>();
+    for (const pair of vertSubstPairs) {
+      const vGid = pair.vertIndex ?? glyphIndexByUnicode.get(pair.targetUnicode);
+      if (typeof vGid === 'number' && vGid > 0) {
+        vertSubGidBySourceUnicode.set(pair.srcUnicode, vGid);
+      }
+    }
+    for (const sub of featureConfig?.verticalWriting?.substitutions || []) {
+      if (!sub.enabled) continue;
+      const vGid =
+        (sub.vertInternalGlyphId ? internalGlyphIndexById.get(sub.vertInternalGlyphId) : undefined) ??
+        vertVariantGlyphIndexBySubId.get(sub.id) ??
+        glyphIndexByUnicode.get(sub.vertUnicode);
+      if (typeof vGid === 'number' && vGid > 0) {
+        vertSubGidBySourceUnicode.set(sub.sourceUnicode, vGid);
+      }
+    }
+
+    const jpLayout = buildJapaneseLayoutGposAdjustments({
+      upm,
+      glyphIndexByUnicode,
+      getAdvanceWidth: (gid) => {
+        const g = font.glyphs.get(gid);
+        return typeof g?.advanceWidth === 'number' && Number.isFinite(g.advanceWidth)
+          ? g.advanceWidth
+          : upm;
+      },
+      mojikumi: featureConfig?.mojikumi,
+      vertAdvanceHeightByGid,
+      defaultVertAdvance,
+      vertSubGidBySourceUnicode,
+    });
+
+    if (jpLayout.haltEntries.length > 0 && !customGposSingleByTag.has('halt')) {
+      customGposSingleByTag.set('halt', jpLayout.haltEntries);
+    }
+    if (jpLayout.chwsPairs.length > 0 && !customGposPairByTag.has('chws')) {
+      customGposPairByTag.set('chws', jpLayout.chwsPairs);
+    }
+    if (verticalWritingEnabled && jpLayout.vhalEntries.length > 0) {
+      customVpalPosList.push({ tag: 'vhal', entries: jpLayout.vhalEntries });
+    }
+    if (verticalWritingEnabled && jpLayout.vchwPairs.length > 0) {
+      customVertPairPosList.push({ tag: 'vchw', pairs: jpLayout.vchwPairs });
+    }
+  }
+
   const customSinglePosList = Array.from(customGposSingleByTag.entries()).map(([tag, entries]) => ({
     tag,
     entries,
@@ -2034,7 +2124,9 @@ export function compileFont(
     gposMarkPairs.length > 0 ||
     gposMkmkPairs.length > 0 ||
     customSinglePosList.length > 0 ||
-    customPairPosList.length > 0
+    customPairPosList.length > 0 ||
+    customVpalPosList.length > 0 ||
+    customVertPairPosList.length > 0
   ) {
     const gposBytes = buildGposTableBytes(
       gposEntries,
@@ -2047,10 +2139,16 @@ export function compileFont(
         mkmkPairs: gposMkmkPairs,
         customSinglePos: customSinglePosList,
         customPairPos: customPairPosList,
+        customVpalPos: customVpalPosList,
+        customVertPairPos: customVertPairPosList,
       }
     );
     if (gposBytes !== null) {
       extraTables.push({ tag: 'GPOS', data: gposBytes });
+    } else {
+      compileWarnings.push(
+        'GPOS テーブルの有効なエントリが残らなかったため、位置調整・カーニングの一部は GPOS テーブルに書き出されませんでした。'
+      );
     }
   }
 
@@ -2154,9 +2252,13 @@ export function compileFont(
 
     if (compiledCaltRules.length > 0) {
       const patchedGsub = injectCaltLookupIntoGsub(currentGsub, compiledCaltRules);
-      if (patchedGsub) {
+      if (patchedGsub && patchedGsub !== currentGsub) {
         currentGsub = patchedGsub;
         gsubModified = true;
+      } else {
+        compileWarnings.push(
+          '文脈依存字形 (calt) ルールの有効な GSUB テーブルを構築できなかったため、calt 置換は書き出されませんでした。'
+        );
       }
     }
 
@@ -2202,9 +2304,13 @@ export function compileFont(
       );
       if (specs.length > 0) {
         const patchedCustom = injectCustomGsubFeatures(currentGsub, specs);
-        if (patchedCustom) {
+        if (patchedCustom && patchedCustom !== currentGsub) {
           currentGsub = patchedCustom;
           gsubModified = true;
+        } else {
+          compileWarnings.push(
+            'カスタム .fea の GSUB 置換ルールが有効なエントリにならなかったため、GSUB への反映をスキップしました。'
+          );
         }
       }
     }

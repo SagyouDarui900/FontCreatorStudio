@@ -994,7 +994,10 @@ export function useGlyphActions({
           linkSource.sourceType,
           linkSource.sourceId,
           linkSource.sourceContours,
-          uniqueRadicals
+          uniqueRadicals,
+          undefined,
+          linkSource.preserveStrokeWidth,
+          linkSource.initialTransform
         );
         const prevRefs = currentGlyphRef.current?.componentRefs || [];
         nextComponentRefs = [...prevRefs, ref];
@@ -1091,7 +1094,10 @@ export function useGlyphActions({
               linkSource.sourceType,
               linkSource.sourceId,
               linkSource.sourceContours,
-              clonedRadical
+              clonedRadical,
+              undefined,
+              linkSource.preserveStrokeWidth,
+              linkSource.initialTransform
             );
             nextComponentRefs = [...(existingGlyph.componentRefs || []), ref];
           }

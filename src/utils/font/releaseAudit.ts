@@ -2,6 +2,9 @@ import { FontProject, GlyphData } from '../../types';
 import { getContoursBoundingBox } from '../path';
 import { resolveGlyphStatusForFilter } from '../glyphStatus';
 import { parseKerningPairKey } from './validation';
+import { JOUYOU_KANJI_2136 } from '../../data/jisKanjiSets';
+import { JIS_LEVEL_1_KANJI } from '../../data/jisLevel1';
+import { JIS_LEVEL_2_KANJI } from '../../data/jisLevel2';
 
 function hasDrawnGlyphContent(g: GlyphData | undefined): boolean {
   if (!g) return false;
@@ -24,6 +27,24 @@ export interface ReleaseAuditItem {
   action?: ReleaseAuditAction;
 }
 
+export interface JapaneseCoverageSummary {
+  hiraganaDrawn: number;
+  hiraganaTotal: number;
+  katakanaDrawn: number;
+  katakanaTotal: number;
+  punctuationDrawn: number;
+  punctuationTotal: number;
+  joyoDrawn: number;
+  joyoTotal: number;
+  jis1Drawn: number;
+  jis1Total: number;
+  jis2Drawn: number;
+  jis2Total: number;
+  aj1CoreDrawn: number;
+  aj1CoreTotal: number;
+  aj1CorePercent: number;
+}
+
 export interface ReleaseAuditReport {
   items: ReleaseAuditItem[];
   errorCount: number;
@@ -32,6 +53,7 @@ export interface ReleaseAuditReport {
   readyToRelease: boolean;
   drawnGlyphCount: number;
   draftOrReviewCount: number;
+  japaneseCoverageSummary?: JapaneseCoverageSummary;
 }
 
 function formatU(unicode: number): string {
@@ -259,7 +281,90 @@ export function runReleaseAudit(project: FontProject): ReleaseAuditReport {
     }
   }
 
-  // 6. Workflow status summary
+  // 6.5 Japanese charset & Adobe-Japan1-3 core coverage diagnostics (non-blocking info)
+  const CORE_JP_PUNCTUATION = [
+    0x3001, 0x3002, 0x300c, 0x300d, 0x300e, 0x300f, 0xff08, 0xff09, 0x30fb, 0x30fc,
+    0x2026, 0xff01, 0xff1f, 0x3000,
+  ];
+  let hiraganaDrawn = 0;
+  for (let cp = 0x3041; cp <= 0x3096; cp++) {
+    if (hasDrawnGlyphContent(glyphs[cp])) hiraganaDrawn++;
+  }
+  const hiraganaTotal = 0x3096 - 0x3041 + 1; // 86
+
+  let katakanaDrawn = 0;
+  for (let cp = 0x30a1; cp <= 0x30fa; cp++) {
+    if (hasDrawnGlyphContent(glyphs[cp])) katakanaDrawn++;
+  }
+  const katakanaTotal = 0x30fa - 0x30a1 + 1; // 90
+
+  let punctuationDrawn = 0;
+  for (const cp of CORE_JP_PUNCTUATION) {
+    if (hasDrawnGlyphContent(glyphs[cp])) punctuationDrawn++;
+  }
+  const punctuationTotal = CORE_JP_PUNCTUATION.length;
+
+  let asciiAlnumDrawn = 0;
+  for (const [start, end] of [
+    [0x0030, 0x0039],
+    [0x0041, 0x005a],
+    [0x0061, 0x007a],
+  ] as const) {
+    for (let cp = start; cp <= end; cp++) {
+      if (hasDrawnGlyphContent(glyphs[cp])) asciiAlnumDrawn++;
+    }
+  }
+  const asciiAlnumTotal = 62;
+
+  let joyoDrawn = 0;
+  for (const ch of JOUYOU_KANJI_2136) {
+    const cp = ch.codePointAt(0);
+    if (cp && hasDrawnGlyphContent(glyphs[cp])) joyoDrawn++;
+  }
+  let jis1Drawn = 0;
+  for (const ch of JIS_LEVEL_1_KANJI) {
+    const cp = ch.codePointAt(0);
+    if (cp && hasDrawnGlyphContent(glyphs[cp])) jis1Drawn++;
+  }
+  let jis2Drawn = 0;
+  for (const ch of JIS_LEVEL_2_KANJI) {
+    const cp = ch.codePointAt(0);
+    if (cp && hasDrawnGlyphContent(glyphs[cp])) jis2Drawn++;
+  }
+
+  const aj1CoreDrawn = hiraganaDrawn + katakanaDrawn + punctuationDrawn + asciiAlnumDrawn + jis1Drawn;
+  const aj1CoreTotal = hiraganaTotal + katakanaTotal + punctuationTotal + asciiAlnumTotal + JIS_LEVEL_1_KANJI.length;
+  const aj1CorePercent = aj1CoreTotal > 0 ? Math.round((aj1CoreDrawn / aj1CoreTotal) * 1000) / 10 : 0;
+
+  const japaneseCoverageSummary: JapaneseCoverageSummary = {
+    hiraganaDrawn,
+    hiraganaTotal,
+    katakanaDrawn,
+    katakanaTotal,
+    punctuationDrawn,
+    punctuationTotal,
+    joyoDrawn,
+    joyoTotal: JOUYOU_KANJI_2136.length,
+    jis1Drawn,
+    jis1Total: JIS_LEVEL_1_KANJI.length,
+    jis2Drawn,
+    jis2Total: JIS_LEVEL_2_KANJI.length,
+    aj1CoreDrawn,
+    aj1CoreTotal,
+    aj1CorePercent,
+  };
+
+  if (hiraganaDrawn > 0 || katakanaDrawn > 0 || jis1Drawn > 0) {
+    items.push({
+      id: 'japanese-coverage-summary',
+      severity: 'info',
+      category: '日本語文字セット',
+      title: `JIS第1・AJ1-3基礎充足率 ${aj1CorePercent}%（かな ${hiraganaDrawn + katakanaDrawn}/${hiraganaTotal + katakanaTotal}・常用 ${joyoDrawn}/${JOUYOU_KANJI_2136.length}）`,
+      detail: `ひらがな ${hiraganaDrawn}/${hiraganaTotal}、カタカナ ${katakanaDrawn}/${katakanaTotal}、和文約物 ${punctuationDrawn}/${punctuationTotal}、JIS第1水準 ${jis1Drawn}/${JIS_LEVEL_1_KANJI.length}、JIS第2水準 ${jis2Drawn}/${JIS_LEVEL_2_KANJI.length} を収録しています。`,
+    });
+  }
+
+  // 7. Workflow status summary
   if (reviewCount > 0) {
     items.push({
       id: 'status-review',
@@ -291,5 +396,6 @@ export function runReleaseAudit(project: FontProject): ReleaseAuditReport {
     readyToRelease: errorCount === 0,
     drawnGlyphCount,
     draftOrReviewCount: draftCount + reviewCount,
+    japaneseCoverageSummary,
   };
 }

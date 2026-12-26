@@ -229,6 +229,36 @@ describe('ufoIO roundtrip', () => {
       importProjectFromUfoZip(buf, { maxTotalUncompressedBytes: 3000 })
     ).rejects.toBeInstanceOf(UfoImportLimitError);
   });
+
+  it('parses plist XML with nested dicts, comments, and kerning groups reliably', async () => {
+    const zip = new JSZip();
+    zip.file(
+      'Test.ufo/fontinfo.plist',
+      `<?xml version="1.0" encoding="UTF-8"?>
+      <!-- comment -->
+      <plist version="1.0"><dict>
+        <key>familyName</key><string>Nested &amp; Bold</string>
+        <key>unitsPerEm</key><integer>1000</integer>
+        <key>postscriptBlueValues</key><array><integer>-20</integer><integer>0</integer></array>
+      </dict></plist>`
+    );
+    zip.file(
+      'Test.ufo/groups.plist',
+      `<plist><dict><key>public.kern1.A</key><array><string>uni0041</string></array></dict></plist>`
+    );
+    zip.file(
+      'Test.ufo/kerning.plist',
+      `<plist><dict><key>public.kern1.A</key><dict><key>uni0041</key><integer>-35</integer></dict></dict></plist>`
+    );
+    zip.file(
+      'Test.ufo/glyphs/uni0041.glif',
+      `<glyph name="uni0041" format="2"><unicode hex="0041"/><advance width="700"/></glyph>`
+    );
+    const buf = await zip.generateAsync({ type: 'arraybuffer' });
+    const imported = await importProjectFromUfoZip(buf);
+    expect(imported.project.metadata.familyName).toBe('Nested & Bold');
+    expect(imported.project.kerning?.['65_65']).toBe(-35);
+  });
 });
 
 describe('interpolationAlign', () => {
@@ -283,6 +313,23 @@ describe('handwritingSheet', () => {
       0.5
     );
     expect(p).toEqual({ x: 60, y: 120 });
+  });
+
+  it('filters out non-data-image URLs in buildPrintableSheetHtml', async () => {
+    const { buildPrintableSheetHtml } = await import('./handwritingSheet');
+    const html = buildPrintableSheetHtml(
+      [
+        'data:image/png;base64,iVBORw0KGgo=',
+        'javascript:alert(1)',
+        'https://example.com/x.png',
+        '" onerror="alert(1)',
+      ],
+      'Sheet'
+    );
+    expect(html).toContain('data:image/png;base64,iVBORw0KGgo=');
+    expect(html).not.toContain('javascript:');
+    expect(html).not.toContain('https://example.com');
+    expect(html).not.toContain('onerror=');
   });
 });
 

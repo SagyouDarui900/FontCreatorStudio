@@ -26,6 +26,8 @@ import {
   getRadicalSections,
   isGlyphWritten,
   loadHentaiganaChars,
+  loadJisLevel3Chars,
+  loadJisLevel4Chars,
   loadRadicalSections,
   matchesCharacterListItem,
   matchesRadicalSection,
@@ -122,7 +124,12 @@ afterEach(() => {
 });
 
 beforeAll(async () => {
-  await Promise.all([loadRadicalSections(), loadHentaiganaChars()]);
+  await Promise.all([
+    loadRadicalSections(),
+    loadHentaiganaChars(),
+    loadJisLevel3Chars(),
+    loadJisLevel4Chars(),
+  ]);
 });
 
 describe('characterListData', () => {
@@ -147,6 +154,8 @@ describe('characterListData', () => {
       'jinmeiyo',
       'jis_1',
       'jis_2',
+      'jis_3',
+      'jis_4',
       'radical',
       'halfwidth',
       'vertical_forms',
@@ -170,6 +179,8 @@ describe('characterListData', () => {
     expect(getCharacterListChars('jinmeiyo')).toHaveLength(863);
     expect(getCharacterListChars('jis_1')).toHaveLength(2965);
     expect(getCharacterListChars('jis_2')).toHaveLength(3390);
+    expect(getCharacterListChars('jis_3')).toHaveLength(1259);
+    expect(getCharacterListChars('jis_4')).toHaveLength(2436);
     expect(getCharacterListChars('halfwidth')).toHaveLength(63);
     expect(getCharacterListChars('vertical_forms')).toHaveLength(27);
     expect(getCharacterListChars('ligature_forms')).toHaveLength(6);

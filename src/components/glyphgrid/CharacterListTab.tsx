@@ -14,6 +14,8 @@ import {
   getRadicalSections,
   isGlyphWritten,
   loadHentaiganaChars,
+  loadJisLevel3Chars,
+  loadJisLevel4Chars,
   loadRadicalSections,
   matchesRadicalSection,
   normalizeCharacterSearchQuery,
@@ -357,6 +359,12 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
   const [loadedHentaigana, setLoadedHentaigana] = useState<CharacterListItem[]>(() =>
     getCharacterListChars('hentaigana')
   );
+  const [loadedJis3, setLoadedJis3] = useState<CharacterListItem[]>(() =>
+    getCharacterListChars('jis_3')
+  );
+  const [loadedJis4, setLoadedJis4] = useState<CharacterListItem[]>(() =>
+    getCharacterListChars('jis_4')
+  );
   const [isLazyLoading, setIsLazyLoading] = useState(false);
 
   useEffect(() => {
@@ -367,6 +375,7 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
         .then((sections) => {
           if (!cancelled) setLoadedRadicalSections(sections);
         })
+        .catch(() => {})
         .finally(() => {
           if (!cancelled) setIsLazyLoading(false);
         });
@@ -380,6 +389,35 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
         .then((items) => {
           if (!cancelled) setLoadedHentaigana(items);
         })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setIsLazyLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (activeGroup === 'jis_3' && loadedJis3.length === 0) {
+      setIsLazyLoading(true);
+      void loadJisLevel3Chars()
+        .then((items) => {
+          if (!cancelled) setLoadedJis3(items);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setIsLazyLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (activeGroup === 'jis_4' && loadedJis4.length === 0) {
+      setIsLazyLoading(true);
+      void loadJisLevel4Chars()
+        .then((items) => {
+          if (!cancelled) setLoadedJis4(items);
+        })
+        .catch(() => {})
         .finally(() => {
           if (!cancelled) setIsLazyLoading(false);
         });
@@ -389,13 +427,21 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
     }
     setIsLazyLoading(false);
     return undefined;
-  }, [activeGroup, loadedRadicalSections.length, loadedHentaigana.length]);
+  }, [
+    activeGroup,
+    loadedRadicalSections.length,
+    loadedHentaigana.length,
+    loadedJis3.length,
+    loadedJis4.length,
+  ]);
 
   const flatChars = useMemo(() => {
     if (activeGroup === 'radical') return [];
     if (activeGroup === 'hentaigana') return loadedHentaigana;
+    if (activeGroup === 'jis_3') return loadedJis3;
+    if (activeGroup === 'jis_4') return loadedJis4;
     return getCharacterListChars(activeGroup);
-  }, [activeGroup, loadedHentaigana]);
+  }, [activeGroup, loadedHentaigana, loadedJis3, loadedJis4]);
   const radicalSections = useMemo(
     () => (activeGroup === 'radical' ? loadedRadicalSections : []),
     [activeGroup, loadedRadicalSections]

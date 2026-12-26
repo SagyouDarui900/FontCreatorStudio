@@ -8,6 +8,8 @@ interface PlacementSelectorProps {
   isLight: boolean;
   linkAsComponent?: boolean;
   onChangeLinkAsComponent?: (linked: boolean) => void;
+  preserveStrokeWidth?: boolean;
+  onChangePreserveStrokeWidth?: (preserve: boolean) => void;
   canLinkCurrentTab?: boolean;
   isExpanded?: boolean;
   onToggleExpanded?: () => void;
@@ -32,6 +34,8 @@ export const PlacementSelector: React.FC<PlacementSelectorProps> = ({
   isLight,
   linkAsComponent = false,
   onChangeLinkAsComponent,
+  preserveStrokeWidth = false,
+  onChangePreserveStrokeWidth,
   canLinkCurrentTab = false,
   isExpanded: controlledExpanded,
   onToggleExpanded,
@@ -156,6 +160,29 @@ export const PlacementSelector: React.FC<PlacementSelectorProps> = ({
                 type="checkbox"
                 checked={linkAsComponent}
                 onChange={(e) => onChangeLinkAsComponent(e.target.checked)}
+                className="w-3.5 h-3.5 accent-emerald-600 rounded cursor-pointer shrink-0"
+              />
+            </label>
+          )}
+
+          {onChangePreserveStrokeWidth && (
+            <label
+              className={`flex items-center justify-between gap-2 px-2 py-1 rounded border text-[10px] cursor-pointer transition-colors ${
+                preserveStrokeWidth
+                  ? isLight
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-semibold'
+                    : 'bg-[#14251b] border-emerald-700 text-emerald-200 font-semibold'
+                  : isLight
+                    ? 'bg-stone-50 border-stone-200 text-stone-600'
+                    : 'bg-[#18231c] border-[#25362b] text-stone-300'
+              }`}
+              title="偏・旁・冠・脚の枠に合わせて非等比配置する際、縦画・横画の線幅バランスを自動補正します"
+            >
+              <span className="truncate">枠合わせ配置＋線幅を自動補正</span>
+              <input
+                type="checkbox"
+                checked={preserveStrokeWidth}
+                onChange={(e) => onChangePreserveStrokeWidth(e.target.checked)}
                 className="w-3.5 h-3.5 accent-emerald-600 rounded cursor-pointer shrink-0"
               />
             </label>

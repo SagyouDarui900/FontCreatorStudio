@@ -87,6 +87,7 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
     handleAddStylisticSet,
     toggleStylisticSet,
     handleRemoveStylisticSet,
+    toggleJapaneseTypoSetting,
     togglePaltGlobal,
     handleAutoDerivePalt,
     togglePaltItem,
@@ -290,6 +291,8 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
             stylisticSets={config.stylisticSets || []}
             existingUnicodes={existingUnicodes}
             internalGlyphs={project.internalGlyphs}
+            japaneseTypo={config.japaneseTypo}
+            onToggleJapaneseTypo={toggleJapaneseTypoSetting}
             themeClasses={themeClasses}
             onAddContextualAlt={handleAddContextualAlt}
             onToggleContextualAlt={toggleContextualAlt}

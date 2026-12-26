@@ -9,7 +9,13 @@ import {
   getSuggestedKangxiRadicalsForChar,
 } from '../data/kanjiRadicalDatabase';
 import { PathContour, CustomPart, RadicalPlacement, GlyphData, PartCategory } from '../types';
-import { generateId, transformContoursForPlacement, scaleContoursBetweenUpm } from '../utils/path';
+import {
+  generateId,
+  transformContoursForPlacement,
+  scaleContoursBetweenUpm,
+  compensateAnisotropicStrokeWidth,
+} from '../utils/path';
+import { computeComponentRefTransform } from '../utils/componentRefs';
 import { convertUpmYToStudioSpace } from './radicalStudio/RadicalCanvasArea';
 import { dispatchComponentSourceUpdated } from '../utils/componentRefs';
 import {
@@ -80,6 +86,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
   const [activeTab, setActiveTab] = useState<DrawerTab>('preset');
   const [placement, setPlacement] = useState<RadicalPlacement>('auto');
   const [linkAsComponent, setLinkAsComponent] = useState<boolean>(false);
+  const [preserveStrokeWidth, setPreserveStrokeWidth] = useState<boolean>(false);
   const [selectedFontStyle, setSelectedFontStyle] = useState<FontStyleOption>(RADICAL_FONT_OPTIONS[0]);
   const [presetSearch, setPresetSearch] = useState<string>('');
   const [batchModalTarget, setBatchModalTarget] = useState<{
@@ -433,19 +440,50 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
           ? scaleContoursBetweenUpm(clonedContours, 1000, unitsPerEm)
           : clonedContours;
 
-      const positioned = transformContoursForPlacement(workingContours, placement, defaultCategory, {
-        baselineY,
-        unitsPerEm,
-      });
-      const linkSource =
-        linkAsComponent && linkMeta
-          ? {
-              sourceType: linkMeta.sourceType,
-              sourceId: linkMeta.sourceId,
-              sourceContours: rawContours,
-              name: partName,
-            }
-          : undefined;
+      const shouldLink = Boolean(linkAsComponent && linkMeta);
+      let positioned: PathContour[];
+      let initialTransform:
+        | { offset: { x: number; y: number }; scale: { x: number; y: number } }
+        | undefined;
+
+      if (preserveStrokeWidth && shouldLink) {
+        const fittedUncompensated = transformContoursForPlacement(
+          workingContours,
+          placement,
+          defaultCategory,
+          { baselineY, unitsPerEm, fitPlacementBox: true }
+        );
+        initialTransform = computeComponentRefTransform(rawContours, fittedUncompensated);
+        positioned = compensateAnisotropicStrokeWidth(
+          fittedUncompensated,
+          initialTransform.scale.x,
+          initialTransform.scale.y,
+          {
+            referenceHalfStroke:
+              32 *
+              (options?.sourceSpace === 'studio'
+                ? 1
+                : (unitsPerEm && unitsPerEm > 0 ? unitsPerEm : 1000) / 1000),
+          }
+        );
+      } else {
+        positioned = transformContoursForPlacement(workingContours, placement, defaultCategory, {
+          baselineY,
+          unitsPerEm,
+          preserveStrokeWidth,
+        });
+      }
+
+      const linkSource = shouldLink && linkMeta
+        ? {
+            sourceType: linkMeta.sourceType,
+            sourceId: linkMeta.sourceId,
+            sourceContours: rawContours,
+            name: partName,
+            ...(preserveStrokeWidth ? { preserveStrokeWidth: true } : {}),
+            ...(initialTransform ? { initialTransform } : {}),
+          }
+        : undefined;
       onInsertRadical(positioned, linkSource);
       showNotice(
         linkSource
@@ -455,7 +493,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
             : '部首をキャンバスに挿入しました'
       );
     },
-    [unitsPerEm, placement, baselineY, linkAsComponent, onInsertRadical, showNotice]
+    [unitsPerEm, placement, baselineY, linkAsComponent, preserveStrokeWidth, onInsertRadical, showNotice]
   );
 
   const handleInsertCustomPart = useCallback(
@@ -1238,6 +1276,8 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
           isLight={isLight}
           linkAsComponent={linkAsComponent}
           onChangeLinkAsComponent={setLinkAsComponent}
+          preserveStrokeWidth={preserveStrokeWidth}
+          onChangePreserveStrokeWidth={setPreserveStrokeWidth}
           canLinkCurrentTab={activeTab === 'custom' || activeTab === 'from_glyph'}
           isExpanded={isPlacementExpanded}
           onToggleExpanded={togglePlacementExpanded}

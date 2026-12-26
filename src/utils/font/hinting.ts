@@ -317,12 +317,20 @@ export function analyzeProjectHinting(
   const snapV = clusterStemWidths(vWidths, stemTol, 8);
 
   const countModes = (widths: number[]): number => {
-    if (widths.length === 0) return defaultStem;
-    const sorted = [...widths].sort((a, b) => a - b);
+    const finiteWidths = widths.filter((w) => Number.isFinite(w));
+    if (finiteWidths.length === 0) return defaultStem;
+    const sorted = finiteWidths.sort((a, b) => a - b);
     let bestVal = sorted[0];
     let bestCount = 0;
-    for (const candidate of sorted) {
-      const c = sorted.filter((w) => Math.abs(w - candidate) <= stemTol).length;
+    let lo = 0;
+    let hi = 0;
+    for (let i = 0; i < sorted.length; i++) {
+      const candidate = sorted[i];
+      const minBound = candidate - stemTol;
+      const maxBound = candidate + stemTol;
+      while (lo < sorted.length && sorted[lo] < minBound) lo++;
+      while (hi < sorted.length && sorted[hi] <= maxBound) hi++;
+      const c = hi - lo;
       if (c > bestCount) {
         bestCount = c;
         bestVal = candidate;

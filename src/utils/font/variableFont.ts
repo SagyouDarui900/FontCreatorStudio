@@ -1,6 +1,6 @@
 import * as opentype from 'opentype.js';
-import { FontProject, GlyphData } from '../../types';
-import { adjustContoursWeight } from '../path';
+import { FontProject, GlyphData, PathContour } from '../../types';
+import { adjustContoursWeight, getContoursBoundingBox } from '../path';
 import { resolveGlyphContoursForTools } from '../glyphCompletion';
 import { compileFont } from './compilerCore';
 import { extractSfntTableBytes } from './cmapTable';
@@ -327,8 +327,15 @@ function buildUpdatedNameTable(
       utf16be[i * 2] = (code >> 8) & 0xff;
       utf16be[i * 2 + 1] = code & 0xff;
     }
-    const existingIdx = records.findIndex(r => r.nameID === add.nameID && r.platformID === 3 && r.encodingID === 1);
-    if (existingIdx >= 0) records.splice(existingIdx, 1);
+    for (let idx = records.length - 1; idx >= 0; idx--) {
+      const r = records[idx];
+      if (
+        r.nameID === add.nameID &&
+        ((r.platformID === 3 && r.encodingID === 1) || (r.platformID === 1 && r.encodingID === 0))
+      ) {
+        records.splice(idx, 1);
+      }
+    }
     records.push({ platformID: 3, encodingID: 1, languageID: 0x0409, nameID: add.nameID, bytes: utf16be });
     
     let isAscii = true;
@@ -343,8 +350,6 @@ function buildUpdatedNameTable(
       for (let i = 0; i < add.text.length; i++) {
         macAscii[i] = add.text.charCodeAt(i);
       }
-      const existingMacIdx = records.findIndex(r => r.nameID === add.nameID && r.platformID === 1 && r.encodingID === 0);
-      if (existingMacIdx >= 0) records.splice(existingMacIdx, 1);
       records.push({ platformID: 1, encodingID: 0, languageID: 0, nameID: add.nameID, bytes: macAscii });
     }
   }
@@ -448,6 +453,48 @@ function flattenTrueTypePoints(contours: TrueTypePoint[][]): TrueTypePoint[] {
 }
 
 /**
+ * Density-aware stroke-weight offset for variable font Bold/Heavy master synthesis.
+ * Preserves exact contour/node topology while gently tapering extreme positive bolding
+ * on high-stroke-count / dense kanji so interior counters stay legible instead of closing up.
+ */
+export function adjustVariableContoursWeightDensitySafe(
+  contours: PathContour[],
+  deltaUnits: number
+): PathContour[] {
+  if (!contours || contours.length === 0 || deltaUnits <= 0 || contours.length < 8) {
+    return adjustContoursWeight(contours, deltaUnits);
+  }
+
+  const bbox = getContoursBoundingBox(contours);
+  const minGlyphDim = Math.min(bbox.width, bbox.height);
+  if (!Number.isFinite(minGlyphDim) || minGlyphDim <= 0) {
+    return adjustContoursWeight(contours, deltaUnits);
+  }
+
+  // Taper positive bolding gradually from 100% at 8 contours down to 65% at >= 22 contours
+  const complexityFactor = Math.min(1, Math.max(0, (contours.length - 8) / 14));
+  let densityScale = 1 - 0.35 * complexityFactor;
+
+  // Inspect smallest enclosed/inner contour dimensions so fine counters retain breathing room
+  let smallestContourSpan = Infinity;
+  for (const contour of contours) {
+    if (!contour.closed || contour.nodes.length < 3) continue;
+    const cBox = getContoursBoundingBox([contour]);
+    const span = Math.min(cBox.width, cBox.height);
+    if (span > 2 && span < smallestContourSpan) {
+      smallestContourSpan = span;
+    }
+  }
+  if (Number.isFinite(smallestContourSpan) && smallestContourSpan < deltaUnits * 3.2) {
+    const gapGuardScale = Math.max(0.55, smallestContourSpan / (deltaUnits * 3.2));
+    densityScale = Math.min(densityScale, gapGuardScale);
+  }
+
+  const safeDelta = Math.round(deltaUnits * Math.max(0.55, densityScale) * 100) / 100;
+  return adjustContoursWeight(contours, safeDelta);
+}
+
+/**
  * Compile a prototype single-axis (`wght`: Regular 400 -> Bold 700) Variable Font (.ttf)
  * by pairing the project's base TrueType outlines with weight-offset outlines on
  * every glyph whose TrueType point topology matches across both masters.
@@ -476,7 +523,7 @@ export function compileVariableFontPrototype(
     skipBlobUrl: true,
   });
 
-  // Heavy master glyphs generated via uniform stroke offset
+  // Heavy master glyphs generated via density-aware uniform stroke offset
   const boldGlyphs: Record<number, GlyphData> = {};
   for (const [k, g] of Object.entries(project.glyphs || {})) {
     if (!g) continue;
@@ -485,7 +532,7 @@ export function compileVariableFontPrototype(
       boldGlyphs[Number(k)] = { ...g };
       continue;
     }
-    const adjusted = adjustContoursWeight(contours, boldDelta);
+    const adjusted = adjustVariableContoursWeightDensitySafe(contours, boldDelta);
     boldGlyphs[Number(k)] = {
       ...g,
       contours: adjusted,
@@ -682,7 +729,8 @@ function transformTrueTypePointsAffine(
   slantDeg: number,
   centerX: number = 0
 ): TrueTypePoint[][] {
-  const shear = Math.tan((-slantDeg * Math.PI) / 180);
+  const clampedSlant = Math.max(-60, Math.min(60, Number.isFinite(slantDeg) ? slantDeg : 0));
+  const shear = Math.tan((-clampedSlant * Math.PI) / 180);
   return contours.map((c) =>
     c.map((pt) => ({
       x: Math.round(centerX + (pt.x - centerX) * scaleX + pt.y * shear),
@@ -1048,7 +1096,7 @@ export function compileMultiAxisVariableFont(
       }
       glyphs[Number(k)] = {
         ...g,
-        contours: adjustContoursWeight(contours, deltaUnits),
+        contours: adjustVariableContoursWeightDensitySafe(contours, deltaUnits),
         pixelData: undefined,
         vectorContoursBackup: undefined,
       };

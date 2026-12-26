@@ -22,11 +22,13 @@
  * building the bytes here is the only route.
  */
 
-/** One glyph's SinglePos advance adjustment, in font units. */
+/** One glyph's SinglePos advance/placement adjustment, in font units. */
 export interface GposSinglePosEntry {
   glyphIndex: number;
   /** Added to the glyph's hmtx advance width (usually negative). */
   xAdvance: number;
+  /** Optional horizontal placement shift (e.g. for `halt` opening brackets). */
+  xPlacement?: number;
 }
 
 /** One glyph's vertical proportional adjustment (`vpal`), in font units. */
@@ -72,6 +74,8 @@ export interface GposBuildOptions {
   mkmkPairs?: GposMarkAttachmentPair[];
   customSinglePos?: Array<{ tag: string; entries: GposSinglePosEntry[] }>;
   customPairPos?: Array<{ tag: string; pairs: GposKernPair[] }>;
+  customVpalPos?: Array<{ tag: string; entries: GposVpalEntry[] }>;
+  customVertPairPos?: Array<{ tag: string; pairs: GposKernPair[] }>;
 }
 
 /** One glyph's vertical metrics, in font units. */
@@ -312,7 +316,8 @@ function prepareClassKernTable(rules: GposClassKernRule[]): PreparedClassKernTab
 
 function buildPairPosFormat1Subtable(
   writer: ByteWriter,
-  pairs: GposKernPair[]
+  pairs: GposKernPair[],
+  valueFormat1 = 0x0004
 ): void {
   const byLeft = new Map<number, GposKernPair[]>();
   for (const pair of pairs) {
@@ -329,7 +334,7 @@ function buildPairPosFormat1Subtable(
   writer.u16(1); // posFormat = 1
   const coverageOffsetSlot = writer.length;
   writer.u16(0); // coverage offset (patched below)
-  writer.u16(0x0004); // valueFormat1: xAdvance only
+  writer.u16(valueFormat1); // valueFormat1: 0x0004 = xAdvance, 0x0008 = yAdvance
   writer.u16(0x0000); // valueFormat2: none
   writer.u16(leftGlyphs.length); // pairSetCount
   const pairSetOffsetSlots: number[] = [];
@@ -404,7 +409,8 @@ function buildPairPosFormat2Subtable(
 function buildPairPosLookup(
   writer: ByteWriter,
   pairs: GposKernPair[],
-  classTable: PreparedClassKernTable | null
+  classTable: PreparedClassKernTable | null,
+  valueFormat1 = 0x0004
 ): void {
   const hasExplicit = pairs.length > 0;
   const hasClasses = classTable !== null;
@@ -425,7 +431,7 @@ function buildPairPosLookup(
   if (hasExplicit) {
     const subStart = writer.length;
     writer.patchU16(subtableOffsetSlots[slotIdx++], subStart - lookupStart);
-    buildPairPosFormat1Subtable(writer, pairs);
+    buildPairPosFormat1Subtable(writer, pairs, valueFormat1);
   }
   if (hasClasses && classTable) {
     const subStart = writer.length;
@@ -438,6 +444,7 @@ function buildSinglePosLookup(
   writer: ByteWriter,
   entries: GposSinglePosEntry[]
 ): void {
+  const hasXPlacement = entries.some((e) => (e.xPlacement ?? 0) !== 0);
   // Lookup table (offsets below are relative to this lookup's start).
   const lookupStart = writer.length;
   writer.u16(1); // lookupType: SinglePos
@@ -452,9 +459,12 @@ function buildSinglePosLookup(
   writer.u16(2); // posFormat
   const coverageOffsetSlot = writer.length;
   writer.u16(0); // coverage offset (patched below)
-  writer.u16(0x0004); // valueFormat: xAdvance only
+  writer.u16(hasXPlacement ? 0x0005 : 0x0004); // valueFormat: xPlacement|xAdvance or xAdvance only
   writer.u16(entries.length); // valueCount
   for (const entry of entries) {
+    if (hasXPlacement) {
+      writer.i16(entry.xPlacement ?? 0);
+    }
     writer.i16(entry.xAdvance);
   }
 
@@ -691,21 +701,56 @@ export function buildGposTableBytes(
   const mkmkClassGroups = groupMarkPairsByClass(options?.mkmkPairs);
   const customSingleList = (options?.customSinglePos || [])
     .map((item) => {
-      const m = new Map<number, number>();
+      const m = new Map<number, GposSinglePosEntry>();
       for (const e of item.entries) {
         const gid = Math.round(e.glyphIndex);
         const adv = clampInt16(e.xAdvance);
-        if (gid > 0 && gid <= 0xffff && adv !== 0) m.set(gid, adv);
+        const plc = clampInt16(e.xPlacement ?? 0);
+        if (gid > 0 && gid <= 0xffff && (adv !== 0 || plc !== 0)) {
+          m.set(gid, { glyphIndex: gid, xAdvance: adv, ...(plc !== 0 ? { xPlacement: plc } : {}) });
+        }
       }
       return {
         tag: item.tag.padEnd(4, ' ').slice(0, 4),
-        entries: Array.from(m.entries())
-          .sort((a, b) => a[0] - b[0])
-          .map(([glyphIndex, xAdvance]) => ({ glyphIndex, xAdvance })),
+        entries: Array.from(m.values()).sort((a, b) => a.glyphIndex - b.glyphIndex),
       };
     })
     .filter((item) => item.entries.length > 0);
   const customPairList = (options?.customPairPos || [])
+    .map((item) => {
+      const m = new Map<number, GposKernPair>();
+      for (const p of item.pairs) {
+        const l = Math.round(p.leftGlyph);
+        const r = Math.round(p.rightGlyph);
+        const v = clampInt16(p.value);
+        if (l > 0 && l <= 0xffff && r > 0 && r <= 0xffff && v !== 0) {
+          m.set(l * 65536 + r, { leftGlyph: l, rightGlyph: r, value: v });
+        }
+      }
+      return {
+        tag: item.tag.padEnd(4, ' ').slice(0, 4),
+        pairs: Array.from(m.values()).sort((a, b) => a.leftGlyph - b.leftGlyph || a.rightGlyph - b.rightGlyph),
+      };
+    })
+    .filter((item) => item.pairs.length > 0);
+  const customVpalList = (options?.customVpalPos || [])
+    .map((item) => {
+      const m = new Map<number, GposVpalEntry>();
+      for (const e of item.entries) {
+        const gid = Math.round(e.glyphIndex);
+        const yP = clampInt16(e.yPlacement);
+        const yA = clampInt16(e.yAdvance);
+        if (gid > 0 && gid <= 0xffff && (yP !== 0 || yA !== 0)) {
+          m.set(gid, { glyphIndex: gid, yPlacement: yP, yAdvance: yA });
+        }
+      }
+      return {
+        tag: item.tag.padEnd(4, ' ').slice(0, 4),
+        entries: Array.from(m.values()).sort((a, b) => a.glyphIndex - b.glyphIndex),
+      };
+    })
+    .filter((item) => item.entries.length > 0);
+  const customVertPairList = (options?.customVertPairPos || [])
     .map((item) => {
       const m = new Map<number, GposKernPair>();
       for (const p of item.pairs) {
@@ -731,7 +776,9 @@ export function buildGposTableBytes(
     markClassGroups.length === 0 &&
     mkmkClassGroups.length === 0 &&
     customSingleList.length === 0 &&
-    customPairList.length === 0
+    customPairList.length === 0 &&
+    customVpalList.length === 0 &&
+    customVertPairList.length === 0
   ) {
     return null;
   }
@@ -747,7 +794,7 @@ export function buildGposTableBytes(
 
   type GposLookupSpec = {
     tag: string;
-    kind: 'single' | 'pair' | 'vpal' | 'mark' | 'mkmk';
+    kind: 'single' | 'pair' | 'vertPair' | 'vpal' | 'mark' | 'mkmk';
     singleEntries?: GposSinglePosEntry[];
     kernPairs?: GposKernPair[];
     classKernTable?: PreparedClassKernTable | null;
@@ -784,6 +831,12 @@ export function buildGposTableBytes(
   }
   for (const item of customPairList) {
     lookups.push({ tag: item.tag, kind: 'pair', kernPairs: item.pairs, classKernTable: null });
+  }
+  for (const item of customVpalList) {
+    lookups.push({ tag: item.tag, kind: 'vpal', vpalEntries: item.entries });
+  }
+  for (const item of customVertPairList) {
+    lookups.push({ tag: item.tag, kind: 'vertPair', kernPairs: item.pairs, classKernTable: null });
   }
 
   // Sort lookups by tag alphabetically so FeatureList strictly obeys OpenType alphabetical requirement,
@@ -873,6 +926,8 @@ export function buildGposTableBytes(
     writer.patchU16(lookupOffsetSlots[i], lookupStart - lookupListStart);
     if (lookups[i].kind === 'pair') {
       buildPairPosLookup(writer, lookups[i].kernPairs!, lookups[i].classKernTable ?? null);
+    } else if (lookups[i].kind === 'vertPair') {
+      buildPairPosLookup(writer, lookups[i].kernPairs!, null, 0x0008);
     } else if (lookups[i].kind === 'vpal') {
       buildVpalSinglePosLookup(writer, lookups[i].vpalEntries!);
     } else if (lookups[i].kind === 'mark') {
