@@ -241,6 +241,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
 
             {/* Character Quick Selector Dropdown */}
             <select
+              aria-label="調整する文字を選択"
               value={selectedCharInfo ? selectedCharInfo.unicode : ''}
               onChange={(e) => {
                 const u = Number(e.target.value);
@@ -282,9 +283,10 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
           {selectedCharInfo && (
             <button
               type="button"
+              aria-label="選択を解除"
               onClick={() => selectCharForAdjust(null)}
               className="p-1.5 rounded-md hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-500 transition-colors"
-              title="調整パネルを閉じる (Esc)"
+              title="選択を解除"
             >
               <X className="w-4 h-4" />
             </button>
@@ -493,6 +495,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                     <span className="w-5 font-mono font-bold text-xs shrink-0">X:</span>
                     <button
                       type="button"
+                      aria-label="X位置を-5U移動"
                       onClick={() => setAdjustDx((prev) => Math.max(-200, prev - 5))}
                       onPointerDown={(e) => e.stopPropagation()}
                       onTouchStart={(e) => e.stopPropagation()}
@@ -505,6 +508,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                       type="range"
                       min={-200}
                       max={200}
+                      aria-label="X位置オフセット スライダー"
                       value={adjustDx}
                       onChange={(e) => setAdjustDx(Number(e.target.value))}
                       onPointerDown={(e) => e.stopPropagation()}
@@ -513,6 +517,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                     />
                     <button
                       type="button"
+                      aria-label="X位置を+5U移動"
                       onClick={() => setAdjustDx((prev) => Math.min(200, prev + 5))}
                       onPointerDown={(e) => e.stopPropagation()}
                       onTouchStart={(e) => e.stopPropagation()}
@@ -541,6 +546,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                     <span className="w-5 font-mono font-bold text-xs shrink-0">Y:</span>
                     <button
                       type="button"
+                      aria-label="Y位置を-5U移動"
                       onClick={() => setAdjustDy((prev) => Math.max(-200, prev - 5))}
                       onPointerDown={(e) => e.stopPropagation()}
                       onTouchStart={(e) => e.stopPropagation()}
@@ -553,6 +559,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                       type="range"
                       min={-200}
                       max={200}
+                      aria-label="Y位置オフセット スライダー"
                       value={adjustDy}
                       onChange={(e) => setAdjustDy(Number(e.target.value))}
                       onPointerDown={(e) => e.stopPropagation()}
@@ -561,6 +568,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                     />
                     <button
                       type="button"
+                      aria-label="Y位置を+5U移動"
                       onClick={() => setAdjustDy((prev) => Math.min(200, prev + 5))}
                       onPointerDown={(e) => e.stopPropagation()}
                       onTouchStart={(e) => e.stopPropagation()}
@@ -635,6 +643,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                 </span>
                 <button
                   type="button"
+                  aria-pressed={isAspectLocked}
                   onClick={() => setIsAspectLocked(!isAspectLocked)}
                   className={`h-6 px-2 rounded border inline-flex items-center space-x-1 text-[10.5px] transition-colors cursor-pointer ${
                     isAspectLocked
@@ -654,6 +663,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                   <span className="w-5 font-mono font-bold text-xs shrink-0">幅:</span>
                   <button
                     type="button"
+                    aria-label="幅倍率を-5%"
                     onClick={() => {
                       const val = Math.max(40, adjustScaleX - 5);
                       setAdjustScaleX(val);
@@ -670,6 +680,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                     type="range"
                     min={40}
                     max={200}
+                    aria-label="幅倍率 スライダー"
                     value={adjustScaleX}
                     onChange={(e) => {
                       const val = Number(e.target.value);
@@ -682,6 +693,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                   />
                   <button
                     type="button"
+                    aria-label="幅倍率を+5%"
                     onClick={() => {
                       const val = Math.min(200, adjustScaleX + 5);
                       setAdjustScaleX(val);
@@ -717,6 +729,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                   <span className="w-5 font-mono font-bold text-xs shrink-0">高:</span>
                   <button
                     type="button"
+                    aria-label="高さ倍率を-5%"
                     onClick={() => {
                       const val = Math.max(40, adjustScaleY - 5);
                       setAdjustScaleY(val);
@@ -733,6 +746,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                     type="range"
                     min={40}
                     max={200}
+                    aria-label="高さ倍率 スライダー"
                     value={adjustScaleY}
                     onChange={(e) => {
                       const val = Number(e.target.value);
@@ -745,6 +759,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                   />
                   <button
                     type="button"
+                    aria-label="高さ倍率を+5%"
                     onClick={() => {
                       const val = Math.min(200, adjustScaleY + 5);
                       setAdjustScaleY(val);

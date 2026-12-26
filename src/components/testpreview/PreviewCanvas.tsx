@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { FontProject } from '../../types';
 import { DEFAULT_UPM, resolveCanvasMetrics } from '../../utils/font/constants';
 import { TestPreviewState, GLYPH_MARGIN_BALANCE_THRESHOLD } from './hooks/useTestPreviewState';
@@ -51,14 +51,9 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
     mixedLatinScale,
     mixedLatinBaselineOffset,
     adjustDx,
-    setAdjustDx,
     adjustDy,
-    setAdjustDy,
     adjustScaleX,
-    setAdjustScaleX,
     adjustScaleY,
-    setAdjustScaleY,
-    handleVerticalWheel,
     setIsSideAdjusterOpen,
     setMobileTab,
     setHoveredGlyphInfo,
@@ -70,6 +65,24 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   } = state;
 
   const isMobilePreviewFocused = isMobileScreen && mobileTab === 'preview';
+  const paperScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = paperScrollRef.current;
+    if (!el || writingMode !== 'vertical' || isWaterfall) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      if (
+        el.scrollWidth > el.clientWidth &&
+        Math.abs(e.deltaY) > Math.abs(e.deltaX) * 1.1 &&
+        e.deltaY !== 0
+      ) {
+        e.preventDefault();
+        el.scrollLeft -= e.deltaY;
+      }
+    };
+    el.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onNativeWheel);
+  }, [writingMode, isWaterfall]);
 
   const getFontFeatureSettings = useCallback(
     (mode: 'horizontal' | 'vertical', tsume: boolean): string => {
@@ -132,6 +145,8 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
       // a trailing character of each line.
       const lines = testText.split(/\r\n|\n|\r/);
       const upm = project.metadata.unitsPerEm || DEFAULT_UPM;
+      const effectiveOffsetScale =
+        (displayFontSize / upm) * (isPixelProject ? 1 : fontScaleMultiplier);
 
       const mixedBaselineStyle: React.CSSProperties =
         mixedLatinBaselineOffset !== 0
@@ -355,7 +370,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
                   boxSizing: 'border-box',
                   ...mixedStyle,
                   transform: hasCustomTransform
-                    ? `translate(${adjustDx * (displayFontSize / upm)}px, ${-adjustDy * (displayFontSize / upm)}px) scale(${adjustScaleX / 100}, ${adjustScaleY / 100})`
+                    ? `translate(${adjustDx * effectiveOffsetScale}px, ${-adjustDy * effectiveOffsetScale}px) scale(${adjustScaleX / 100}, ${adjustScaleY / 100})`
                     : undefined,
                   transformOrigin: 'center center',
                 }}
@@ -406,7 +421,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
                 style={{
                   ...mixedStyle,
                   transform: hasCustomTransform
-                    ? `translate(${adjustDx * (displayFontSize / upm)}px, ${-adjustDy * (displayFontSize / upm)}px) scale(${adjustScaleX / 100}, ${adjustScaleY / 100})`
+                    ? `translate(${adjustDx * effectiveOffsetScale}px, ${-adjustDy * effectiveOffsetScale}px) scale(${adjustScaleX / 100}, ${adjustScaleY / 100})`
                     : undefined,
                   transformOrigin: 'center center',
                 }}
@@ -643,7 +658,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
         /* Full-Height Paper Layout for Proofing */
         <div className="w-full flex items-start min-h-full py-1 sm:py-2">
           <div
-            onWheel={handleVerticalWheel}
+            ref={paperScrollRef}
             dir={writingMode === 'vertical' ? 'rtl' : undefined}
             className={`transition-colors rounded-lg shadow-sm border p-4 sm:p-12 mx-auto ${
               writingMode === 'vertical'

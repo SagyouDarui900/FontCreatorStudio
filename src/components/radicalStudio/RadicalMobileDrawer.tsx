@@ -143,10 +143,16 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
   }, [effectiveDbQuery, kanjiDbCategory]);
 
   const filteredDbEntries = useMemo(() => {
+    if (mobileSheetSnap === 'peek' || mobileSheetTab !== 'radicals' || leftSidebarTab !== 'kanji_db') {
+      return [];
+    }
     return searchRadicalDatabase(effectiveDbQuery, kanjiDbCategory || 'all');
-  }, [effectiveDbQuery, kanjiDbCategory]);
+  }, [mobileSheetSnap, mobileSheetTab, leftSidebarTab, effectiveDbQuery, kanjiDbCategory]);
 
   const filteredCustomParts = useMemo(() => {
+    if (mobileSheetSnap === 'peek' || mobileSheetTab !== 'radicals' || leftSidebarTab !== 'custom') {
+      return [];
+    }
     const q = searchQuery.trim().toLowerCase();
     return parts.filter((part) => {
       const matchesCat = activeCategory === 'all' || part.category === activeCategory;
@@ -156,11 +162,14 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
         (part.description && part.description.toLowerCase().includes(q));
       return matchesCat && matchesSearch;
     });
-  }, [parts, activeCategory, searchQuery]);
+  }, [mobileSheetSnap, mobileSheetTab, leftSidebarTab, parts, activeCategory, searchQuery]);
 
-  const activePartBbox = activePart?.contours?.length
-    ? getContoursBoundingBox(activePart.contours)
-    : null;
+  const activePartBbox = useMemo(() => {
+    if (mobileSheetSnap === 'peek' || mobileSheetTab !== 'transform') return null;
+    return activePart?.contours?.length
+      ? getContoursBoundingBox(activePart.contours)
+      : null;
+  }, [mobileSheetSnap, mobileSheetTab, activePart?.contours]);
 
   const handleGrabPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     dragStartYRef.current = e.clientY;

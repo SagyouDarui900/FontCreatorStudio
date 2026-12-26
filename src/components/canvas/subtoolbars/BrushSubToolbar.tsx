@@ -27,6 +27,9 @@ interface BrushSubToolbarProps {
   handleStraightenWobblySelected: () => void;
   showCanvasToast: (msg: string, sub?: string) => void;
   isLight: boolean;
+  isGlyphLocked?: boolean;
+  hasContours?: boolean;
+  hasSelection?: boolean;
 }
 
 export const BrushSubToolbar: React.FC<BrushSubToolbarProps> = ({
@@ -47,6 +50,9 @@ export const BrushSubToolbar: React.FC<BrushSubToolbarProps> = ({
   handleStraightenWobblySelected,
   showCanvasToast,
   isLight,
+  isGlyphLocked = false,
+  hasContours = true,
+  hasSelection = false,
 }) => {
   return (
     <>
@@ -218,9 +224,20 @@ export const BrushSubToolbar: React.FC<BrushSubToolbarProps> = ({
         {/* Straighten Wobbly Contour Action */}
         <button
           type="button"
+          disabled={isGlyphLocked || !hasContours}
           onClick={handleStraightenWobblySelected}
-          className="px-2 py-0.5 rounded text-xs font-bold border flex items-center gap-1 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 border-stone-300 dark:border-stone-700 cursor-pointer shrink-0 whitespace-nowrap"
-          title="描いた線のうねり・ガタガタ歪みを自動でまっすぐ直線化補正します"
+          className={`px-2 py-0.5 rounded text-xs font-bold border flex items-center gap-1 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 border-stone-300 dark:border-stone-700 shrink-0 whitespace-nowrap ${
+            isGlyphLocked || !hasContours ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+          }`}
+          title={
+            isGlyphLocked
+              ? '編集ロック中です'
+              : !hasContours
+              ? '輪郭がありません'
+              : hasSelection
+              ? '選択中の線のうねり・歪みを直線化補正します'
+              : '未選択のため全ストロークのうねり・歪みを直線化補正します'
+          }
         >
           <Compass className="w-3 h-3 shrink-0" />
           <span>直線補正</span>

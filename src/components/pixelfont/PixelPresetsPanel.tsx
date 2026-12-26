@@ -122,7 +122,7 @@ function CustomSizeInput({
   );
 }
 
-export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = ({
+export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
   preset,
   onPresetSelect,
   gridWidth,
@@ -812,4 +812,5 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = ({
       </div>
     </div>
   );
-};
+});
+PixelPresetsPanel.displayName = 'PixelPresetsPanel';

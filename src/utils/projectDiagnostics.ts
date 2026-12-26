@@ -1,4 +1,4 @@
-import { FontProject, GlyphData, PathContour, CharCategory } from '../types';
+import { FontProject, GlyphData, PathContour } from '../types';
 import { getContoursBoundingBox } from './pathUtils';
 import { UNICODE_CATEGORIES, getCategoryCharList } from '../data/unicodeTables';
 import { resolveGlyphContoursForTools } from './glyphCompletion';

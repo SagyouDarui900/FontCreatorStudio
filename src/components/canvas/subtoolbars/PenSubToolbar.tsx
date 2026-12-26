@@ -1,3 +1,4 @@
+import React, { useState, useEffect } from 'react';
 import {
   Sliders,
   CornerDownLeft,
@@ -23,6 +24,7 @@ interface PenSubToolbarProps {
   handleResetPenContour?: () => void;
   showTouchLoupe?: boolean;
   handleToggleTouchLoupe?: () => void;
+  isGlyphLocked?: boolean;
 }
 
 const SPIRO_POINT_OPTIONS: ReadonlyArray<{ id: SpiroPointType; label: string; title: string }> = [
@@ -49,8 +51,28 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
   handleResetPenContour,
   showTouchLoupe = true,
   handleToggleTouchLoupe,
+  isGlyphLocked = false,
 }) => {
   const hasActiveNodes = Boolean(activePenContour && activePenContour.nodes.length > 0);
+  const [widthDraft, setWidthDraft] = useState<string>(String(penStrokeWidth));
+  const [isEditingWidth, setIsEditingWidth] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isEditingWidth) {
+      setWidthDraft(String(penStrokeWidth));
+    }
+  }, [penStrokeWidth, isEditingWidth]);
+
+  const commitWidthDraft = (raw: string) => {
+    const parsed = parseInt(raw, 10);
+    if (!isNaN(parsed)) {
+      const clamped = Math.max(2, Math.min(300, parsed));
+      handleSetPenStrokeWidth(clamped);
+      setWidthDraft(String(clamped));
+    } else {
+      setWidthDraft(String(penStrokeWidth));
+    }
+  };
 
   return (
     <div className="flex items-center gap-1.5 ml-1 pl-1.5 border-l border-stone-200 dark:border-stone-700 shrink-0">
@@ -153,9 +175,12 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
           {activePenContour!.nodes.length >= 3 && (
             <button
               type="button"
+              disabled={isGlyphLocked}
               onClick={() => handleFinishPenContour?.(true)}
-              className="px-2 py-0.5 text-xs font-bold rounded bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer flex items-center gap-1"
-              title="始点につないで閉じた塗り輪郭（フォント用アウトライン）として確定"
+              className={`px-2 py-0.5 text-xs font-bold rounded bg-emerald-700 hover:bg-emerald-600 text-white flex items-center gap-1 ${
+                isGlyphLocked ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+              }`}
+              title={isGlyphLocked ? '編集ロック中です' : '始点につないで閉じた塗り輪郭（フォント用アウトライン）として確定'}
             >
               <CornerDownLeft className="w-3.5 h-3.5" />
               <span>閉じ確定</span>
@@ -166,9 +191,9 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
           <button
             type="button"
             onClick={() => handleFinishPenContour?.(false)}
-            disabled={activePenContour!.nodes.length < 2}
+            disabled={isGlyphLocked || activePenContour!.nodes.length < 2}
             className="px-2 py-0.5 text-xs font-semibold rounded bg-sky-600 hover:bg-sky-500 text-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1"
-            title={`現在の開いたパスを太さ ${penStrokeWidth}px の線として確定`}
+            title={isGlyphLocked ? '編集ロック中です' : `現在の開いたパスを太さ ${penStrokeWidth}px の線として確定`}
           >
             <span>線確定</span>
           </button>
@@ -219,10 +244,32 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
             type="number"
             min={2}
             max={300}
-            value={penStrokeWidth}
+            value={isEditingWidth ? widthDraft : penStrokeWidth}
+            aria-label="ペンの線幅"
+            onFocus={() => {
+              setIsEditingWidth(true);
+              setWidthDraft(String(penStrokeWidth));
+            }}
             onChange={(e) => {
-              const val = parseInt(e.target.value, 10);
-              if (!isNaN(val)) handleSetPenStrokeWidth(val);
+              const raw = e.target.value;
+              setWidthDraft(raw);
+              const val = parseInt(raw, 10);
+              if (!isNaN(val) && val >= 2 && val <= 300) {
+                handleSetPenStrokeWidth(val);
+              }
+            }}
+            onBlur={(e) => {
+              setIsEditingWidth(false);
+              commitWidthDraft(e.target.value);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.currentTarget.blur();
+              } else if (e.key === 'Escape') {
+                setWidthDraft(String(penStrokeWidth));
+                setIsEditingWidth(false);
+                e.currentTarget.blur();
+              }
             }}
             className="w-14 h-7 text-center text-xs font-mono tabular-nums font-bold bg-white dark:bg-stone-700 rounded border border-stone-300 dark:border-stone-600 text-stone-900 dark:text-stone-100 focus:outline-emerald-500"
           />

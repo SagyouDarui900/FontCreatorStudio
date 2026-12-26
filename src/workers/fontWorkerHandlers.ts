@@ -11,6 +11,7 @@ import { getContoursBoundingBox } from '../utils/path/bounds';
 import { adjustContoursWeight, normalizeGlyph } from '../utils/path/transform';
 import { applyStyleFilters, hasActiveStyleFilter } from '../utils/path/styleFilters';
 import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
+import { cloneContours } from '../utils/customParts';
 import {
   batchEqualizeProjectStrokes,
   batchFixQualityIssues,
@@ -90,7 +91,7 @@ export async function runWeightFamilyZipTask(
       }
       const adjusted =
         p.delta === 0
-          ? JSON.parse(JSON.stringify(sourceContours))
+          ? cloneContours(sourceContours)
           : adjustContoursWeight(sourceContours, scaledPresetDelta);
       const bbox = getContoursBoundingBox(adjusted);
       const shouldClearPixel =
@@ -103,8 +104,9 @@ export async function runWeightFamilyZipTask(
         ...g,
         contours: adjusted,
         ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+        ...(p.delta !== 0 && g.componentRefs ? { componentRefs: undefined } : {}),
         advanceWidth: nextAdv,
-        lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
+        lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.max(0, Math.round(bbox.minX)) : g.lsb,
       };
     }
 
@@ -129,7 +131,7 @@ export async function runWeightFamilyZipTask(
         }
         const adjusted =
           p.delta === 0
-            ? JSON.parse(JSON.stringify(sourceContours))
+            ? cloneContours(sourceContours)
             : adjustContoursWeight(sourceContours, scaledPresetDelta);
         const bbox = getContoursBoundingBox(adjusted);
         const shouldClearPixel =
@@ -144,8 +146,9 @@ export async function runWeightFamilyZipTask(
             ...g,
             contours: adjusted,
             ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+            ...(p.delta !== 0 && g.componentRefs ? { componentRefs: undefined } : {}),
             advanceWidth: nextAdv,
-            lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
+            lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.max(0, Math.round(bbox.minX)) : g.lsb,
           },
         };
       }

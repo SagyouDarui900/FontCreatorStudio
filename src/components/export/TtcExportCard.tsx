@@ -4,6 +4,7 @@ import { FontProject, GlyphData, PathContour } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
 import { adjustContoursWeight, getContoursBoundingBox } from '../../utils/path';
 import { resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
+import { cloneContours } from '../../utils/customParts';
 import {
   compileTtcDetailed,
   formatFontCompileError,
@@ -88,7 +89,7 @@ function buildFaceVariantProject(project: FontProject, face: TtcFaceOption): Fon
     let nextContours =
       face.weightDelta !== 0
         ? adjustContoursWeight(baseContours, deltaUnits)
-        : (JSON.parse(JSON.stringify(baseContours)) as PathContour[]);
+        : cloneContours(baseContours);
     if (face.italicDeg !== 0) {
       nextContours = applyItalicShear(nextContours, face.italicDeg, baselineY);
     }
@@ -121,6 +122,8 @@ export interface TtcExportCardProps {
   scaleFactor?: number;
   mergeOverlaps: boolean;
   balanceSideBearings: boolean;
+  ttfTolerance?: number;
+  includeLegacyKern?: boolean;
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
 }
 
@@ -131,6 +134,8 @@ export const TtcExportCard: React.FC<TtcExportCardProps> = ({
   scaleFactor = 1.0,
   mergeOverlaps,
   balanceSideBearings,
+  ttfTolerance,
+  includeLegacyKern,
   onShowToast,
 }) => {
   const [selectedFaces, setSelectedFaces] = useState<Record<TtcFaceOption['id'], boolean>>({
@@ -177,6 +182,8 @@ export const TtcExportCard: React.FC<TtcExportCardProps> = ({
         scaleFactor,
         mergeOverlaps,
         balanceSideBearings,
+        ...(ttfTolerance !== undefined ? { ttfTolerance } : {}),
+        ...(includeLegacyKern !== undefined ? { includeLegacyKern } : {}),
       };
       let res: TtcBuildStats;
       if (isWebWorkerSupported()) {

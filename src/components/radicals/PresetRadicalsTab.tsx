@@ -31,7 +31,7 @@ const PRESET_CATEGORY_CHIPS = [
   { id: 'tare', label: '垂れ' },
 ];
 
-export const PresetRadicalsTab: React.FC<PresetRadicalsTabProps> = ({
+export const PresetRadicalsTab: React.FC<PresetRadicalsTabProps> = React.memo(({
   isLight,
   presetSearch,
   setPresetSearch,
@@ -266,4 +266,5 @@ export const PresetRadicalsTab: React.FC<PresetRadicalsTabProps> = ({
       </div>
     </div>
   );
-};
+});
+PresetRadicalsTab.displayName = 'PresetRadicalsTab';

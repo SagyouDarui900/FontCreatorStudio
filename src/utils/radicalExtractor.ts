@@ -1,6 +1,7 @@
 import { PathContour } from '../types';
 import { vectorizeImage } from './imageVectorizer';
 import { getContoursBoundingBox, transformContours } from './pathUtils';
+import { cloneContours } from './customParts';
 
 export interface ExtractRadicalOptions {
   char: string;
@@ -65,9 +66,13 @@ export const RADICAL_FONT_OPTIONS: FontStyleOption[] = [
 
 const MAX_RADICAL_CACHE_SIZE = 100;
 const radicalContoursCache = new Map<string, PathContour[]>();
+const inFlightExtractions = new Map<string, Promise<PathContour[]>>();
+const loadedFontKeys = new Set<string>();
 
 function cacheRadicalContours(key: string, contours: PathContour[]): void {
-  if (radicalContoursCache.size >= MAX_RADICAL_CACHE_SIZE) {
+  if (radicalContoursCache.has(key)) {
+    radicalContoursCache.delete(key);
+  } else if (radicalContoursCache.size >= MAX_RADICAL_CACHE_SIZE) {
     const firstKey = radicalContoursCache.keys().next().value;
     if (firstKey !== undefined) {
       radicalContoursCache.delete(firstKey);
@@ -102,13 +107,17 @@ export async function extractRadicalFromFont(
     return [];
   }
 
-  // Ensure target webfont is loaded into the browser before drawing
+  // Ensure target webfont is loaded once per (fontFamily, fontWeight) before drawing
   if (typeof document !== 'undefined' && document.fonts) {
-    try {
-      await document.fonts.load(`${fontWeight} 200px ${fontFamily}`);
-      await document.fonts.ready;
-    } catch {
-      // Continue even if fonts.load throws
+    const fontKey = `${fontWeight}__${fontFamily}`;
+    if (!loadedFontKeys.has(fontKey)) {
+      try {
+        await document.fonts.load(`${fontWeight} 200px ${fontFamily}`);
+        await document.fonts.ready;
+        loadedFontKeys.add(fontKey);
+      } catch {
+        // Continue even if fonts.load throws
+      }
     }
   }
 
@@ -226,30 +235,42 @@ export async function getOrExtractRadicalContours(
       ? baselineY
       : Math.round(800 * (resolvedUpm / 1000));
   const cacheKey = `${cleanChar}_${region}_${fontFamily}_${fontWeight}_${resolvedBaselineY}_${resolvedUpm}`;
-  if (radicalContoursCache.has(cacheKey)) {
-    return JSON.parse(JSON.stringify(radicalContoursCache.get(cacheKey)!));
+  const cached = radicalContoursCache.get(cacheKey);
+  if (cached) {
+    // Refresh LRU order on cache hit
+    radicalContoursCache.delete(cacheKey);
+    radicalContoursCache.set(cacheKey, cached);
+    return cloneContours(cached);
   }
 
-  // When extracting a radical directly, always extract the full, intact character
-  // Cropping is only for extracting a component out of a compound character
-  const effectiveRegion = region === 'full' ? 'full' : region;
-
-  const contours = await extractRadicalFromFont({
-    char: cleanChar,
-    fontFamily,
-    fontWeight,
-    region: effectiveRegion,
-    smoothing: 0.85,
-    fitMargin: 70,
-    baselineY: resolvedBaselineY,
-    unitsPerEm: resolvedUpm,
-  });
-
-  if (contours && contours.length > 0) {
-    cacheRadicalContours(cacheKey, contours);
-    return JSON.parse(JSON.stringify(contours));
+  let pending = inFlightExtractions.get(cacheKey);
+  if (!pending) {
+    const effectiveRegion = region === 'full' ? 'full' : region;
+    pending = extractRadicalFromFont({
+      char: cleanChar,
+      fontFamily,
+      fontWeight,
+      region: effectiveRegion,
+      smoothing: 0.85,
+      fitMargin: 70,
+      baselineY: resolvedBaselineY,
+      unitsPerEm: resolvedUpm,
+    })
+      .then((contours) => {
+        if (contours && contours.length > 0) {
+          cacheRadicalContours(cacheKey, contours);
+          return contours;
+        }
+        return [];
+      })
+      .finally(() => {
+        inFlightExtractions.delete(cacheKey);
+      });
+    inFlightExtractions.set(cacheKey, pending);
   }
-  return [];
+
+  const contours = await pending;
+  return contours.length > 0 ? cloneContours(contours) : [];
 }
 
 /**

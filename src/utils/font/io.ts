@@ -24,6 +24,7 @@ import { extractSfntFromTtc, isTtcBuffer } from './ttcWriter';
 import { JOUYOU_KANJI_2136 } from '../../data/jisKanjiSets';
 import { JIS_LEVEL_1_KANJI } from '../../data/jisLevel1';
 import { JIS_LEVEL_2_KANJI } from '../../data/jisLevel2';
+import { cloneContours } from '../customParts';
 
 export const MAX_IMPORT_FONT_BYTES = 30 * 1024 * 1024; // 30 MB
 
@@ -275,9 +276,17 @@ export function collectSubsetGlyphUnicodes(
   if (features) {
     for (const sub of features.verticalWriting?.substitutions || []) {
       if (!sub.enabled) continue;
-      if (needed.has(sub.sourceUnicode) || needed.has(sub.vertUnicode)) {
-        needed.add(sub.sourceUnicode);
+      if (sub.vertInternalGlyphId) {
+        continue;
+      }
+      if (needed.has(sub.sourceUnicode) && sub.vertUnicode > 0 && project.glyphs?.[sub.vertUnicode]) {
         needed.add(sub.vertUnicode);
+      } else if (
+        sub.vertUnicode > 0 &&
+        needed.has(sub.vertUnicode) &&
+        project.glyphs?.[sub.sourceUnicode]
+      ) {
+        needed.add(sub.sourceUnicode);
       }
     }
     for (const lig of features.ligatures || []) {
@@ -286,7 +295,30 @@ export function collectSubsetGlyphUnicodes(
         const c = ch.codePointAt(0);
         return c !== undefined && needed.has(c);
       });
-      if (inputsPresent) needed.add(lig.substituteUnicode);
+      if (inputsPresent && !lig.substituteInternalGlyphId && lig.substituteUnicode > 0) {
+        needed.add(lig.substituteUnicode);
+      }
+    }
+    for (const rule of features.contextualAlternates || []) {
+      if (!rule.enabled || !rule.targetChar) continue;
+      const targetCode = rule.targetChar.codePointAt(0);
+      if (targetCode === undefined || !needed.has(targetCode)) continue;
+      if (!rule.alternateInternalGlyphId && rule.alternateUnicode > 0) {
+        needed.add(rule.alternateUnicode);
+      }
+      if (
+        !rule.secondAlternateInternalGlyphId &&
+        typeof rule.secondAlternateUnicode === 'number' &&
+        rule.secondAlternateUnicode > 0
+      ) {
+        needed.add(rule.secondAlternateUnicode);
+      }
+    }
+    for (const ss of features.stylisticSets || []) {
+      if (!ss.enabled || !needed.has(ss.sourceUnicode)) continue;
+      if (!ss.substituteInternalGlyphId && ss.substituteUnicode > 0) {
+        needed.add(ss.substituteUnicode);
+      }
     }
   }
 
@@ -334,6 +366,31 @@ export function buildFontSubsetProject(
     kerning = nextKern;
   }
 
+  let kerningGroups = project.kerningGroups;
+  let retainedGroupIds: Set<string> | null = null;
+  if (project.kerningGroups) {
+    const nextGroups = project.kerningGroups
+      .map((grp) => ({
+        ...grp,
+        glyphUnicodes: (grp.glyphUnicodes || []).filter((u) => needed.has(u)),
+      }))
+      .filter((grp) => grp.glyphUnicodes.length > 0);
+    retainedGroupIds = new Set(nextGroups.map((g) => g.id));
+    kerningGroups = nextGroups;
+  }
+
+  let kerningClassPairs = project.kerningClassPairs;
+  if (project.kerningClassPairs) {
+    const groupIds = retainedGroupIds ?? new Set<string>();
+    kerningClassPairs = project.kerningClassPairs.filter(
+      (pair) =>
+        !pair.enabled || (groupIds.has(pair.leftGroupId) && groupIds.has(pair.rightGroupId))
+    );
+  }
+
+  const hasInternalGlyph = (id?: string): boolean =>
+    Boolean(id && project.internalGlyphs?.[id]);
+
   let openTypeFeatures = project.openTypeFeatures;
   if (project.openTypeFeatures) {
     const f = project.openTypeFeatures;
@@ -343,23 +400,71 @@ export function buildFontSubsetProject(
         (pair) =>
           !pair.enabled || (needed.has(pair.firstUnicode) && needed.has(pair.secondUnicode))
       ),
-      ligatures: (f.ligatures || []).filter(
-        (lig) =>
-          lig.enabled &&
-          needed.has(lig.substituteUnicode) &&
+      ligatures: (f.ligatures || []).filter((lig) => {
+        if (!lig.enabled) return false;
+        const subPresent =
+          hasInternalGlyph(lig.substituteInternalGlyphId) || needed.has(lig.substituteUnicode);
+        return (
+          subPresent &&
           lig.inputChars.every((ch) => {
             const c = ch.codePointAt(0);
             return c !== undefined && needed.has(c);
           })
-      ),
+        );
+      }),
       ...(f.verticalWriting
         ? {
             verticalWriting: {
               ...f.verticalWriting,
-              substitutions: (f.verticalWriting.substitutions || []).filter(
-                (sub) => !sub.enabled || (needed.has(sub.sourceUnicode) && needed.has(sub.vertUnicode))
-              ),
+              substitutions: (f.verticalWriting.substitutions || []).filter((sub) => {
+                if (!sub.enabled) return true;
+                const vertPresent =
+                  hasInternalGlyph(sub.vertInternalGlyphId) || needed.has(sub.vertUnicode);
+                return needed.has(sub.sourceUnicode) && vertPresent;
+              }),
             },
+          }
+        : {}),
+      ...(f.contextualAlternates
+        ? {
+            contextualAlternates: f.contextualAlternates
+              .map((rule) => {
+                if (!rule.enabled) return rule;
+                if (rule.trigger === 'after_chars' || rule.trigger === 'before_chars') {
+                  const keptContext = (rule.contextChars || []).filter((ch) => {
+                    const c = ch.codePointAt(0);
+                    return c !== undefined && needed.has(c);
+                  });
+                  return { ...rule, contextChars: keptContext };
+                }
+                return rule;
+              })
+              .filter((rule) => {
+                if (!rule.enabled) return true;
+                const targetCode = rule.targetChar?.codePointAt(0);
+                if (targetCode === undefined || !needed.has(targetCode)) return false;
+                if (
+                  (rule.trigger === 'after_chars' || rule.trigger === 'before_chars') &&
+                  (!rule.contextChars || rule.contextChars.length === 0)
+                ) {
+                  return false;
+                }
+                const altPresent =
+                  hasInternalGlyph(rule.alternateInternalGlyphId) ||
+                  needed.has(rule.alternateUnicode);
+                return altPresent;
+              }),
+          }
+        : {}),
+      ...(f.stylisticSets
+        ? {
+            stylisticSets: f.stylisticSets.filter((ss) => {
+              if (!ss.enabled) return true;
+              const subPresent =
+                hasInternalGlyph(ss.substituteInternalGlyphId) ||
+                needed.has(ss.substituteUnicode);
+              return needed.has(ss.sourceUnicode) && subPresent;
+            }),
           }
         : {}),
     };
@@ -370,29 +475,31 @@ export function buildFontSubsetProject(
     glyphs,
     ...(ivsVariants !== undefined ? { ivsVariants } : {}),
     ...(kerning !== undefined ? { kerning } : {}),
+    ...(kerningGroups !== undefined ? { kerningGroups } : {}),
+    ...(kerningClassPairs !== undefined ? { kerningClassPairs } : {}),
     ...(openTypeFeatures !== undefined ? { openTypeFeatures } : {}),
   };
 }
 
-function resolveCssWeightAndStyle(metadata: Partial<FontMetadata>): {
+export function resolveCssWeightAndStyle(metadata: Partial<FontMetadata> | undefined): {
   fontFamily: string;
   escapedFontFamily: string;
   cssFontWeight: string;
   cssFontStyle: string;
 } {
-  const rawFamily = metadata.familyName || 'MyFont';
+  const rawFamily = metadata?.familyName || 'MyFont';
   const fontFamily = rawFamily.replace(/[<>;&{}\r\n'"\\]/g, '').trim() || 'MyFont';
   const escapedFontFamily = fontFamily.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  const rawWeight = metadata.usWeightClass;
+  const rawWeight = metadata?.usWeightClass;
   const resolvedWeight =
     typeof rawWeight === 'number' && Number.isFinite(rawWeight)
       ? Math.max(1, Math.min(1000, Math.round(rawWeight)))
-      : inferWeightClassFromStyleName(metadata.styleName);
-  const styleLower = (metadata.styleName || '').toLowerCase();
+      : inferWeightClassFromStyleName(metadata?.styleName);
+  const styleLower = (metadata?.styleName || '').toLowerCase();
   const isItalicStyle =
     styleLower.includes('italic') ||
     styleLower.includes('oblique') ||
-    (typeof metadata.italicAngle === 'number' &&
+    (typeof metadata?.italicAngle === 'number' &&
       Number.isFinite(metadata.italicAngle) &&
       Math.abs(metadata.italicAngle) > 0.01);
   const cssFontWeight =
@@ -428,8 +535,8 @@ export function buildWebFontFaceCss(
     const fallbackCssFormat = fallbackFormat === 'ttf' ? 'truetype' : 'opentype';
     return `@font-face {
   font-family: '${escapedFontFamily}';
-  src: url('${prefix}${woff2Name}') format('woff2'),
-       url('${prefix}${fallbackName}') format('${fallbackCssFormat}');
+  src: url('${prefix}${encodeURIComponent(woff2Name)}') format('woff2'),
+       url('${prefix}${encodeURIComponent(fallbackName)}') format('${fallbackCssFormat}');
   font-weight: ${cssFontWeight};
   font-style: ${cssFontStyle};
   font-display: swap;
@@ -441,7 +548,7 @@ export function buildWebFontFaceCss(
     format === 'woff2' ? 'woff2' : format === 'ttf' ? 'truetype' : 'opentype';
   return `@font-face {
   font-family: '${escapedFontFamily}';
-  src: url('${prefix}${singleName}') format('${cssFormat}');
+  src: url('${prefix}${encodeURIComponent(singleName)}') format('${cssFormat}');
   font-weight: ${cssFontWeight};
   font-style: ${cssFontStyle};
   font-display: swap;
@@ -462,10 +569,17 @@ function escapeHtmlText(text: string): string {
  * Web font ZIP kit so users can verify `@font-face` locally.
  */
 export function buildWebFontDemoHtml(project: FontProject, cssFilename = 'font.css'): string {
-  const { fontFamily, escapedFontFamily } = resolveCssWeightAndStyle(project.metadata);
+  const { fontFamily, escapedFontFamily, cssFontWeight, cssFontStyle } = resolveCssWeightAndStyle(project.metadata);
   const sampleChars = Object.values(project.glyphs || {})
-    .map((g) => g?.char || '')
-    .filter(Boolean)
+    .filter((g) => {
+      if (!g || !g.char || !Number.isFinite(g.unicode)) return false;
+      if (g.unicode < 0x20 || g.unicode === 0x7f) return false;
+      const hasContours = (g.contours?.length ?? 0) > 0;
+      const hasPixel =
+        Array.isArray(g.pixelData?.data) && g.pixelData.data.some((d) => d !== 0);
+      return hasContours || hasPixel;
+    })
+    .map((g) => g.char)
     .slice(0, 64)
     .join('');
   const defaultSample =
@@ -494,6 +608,8 @@ export function buildWebFontDemoHtml(project: FontProject, cssFilename = 'font.c
     .meta { font-size: 0.875rem; color: #94a3b8; margin-bottom: 1.5rem; }
     .sample-box {
       font-family: '${escapedFontFamily}', sans-serif;
+      font-weight: ${cssFontWeight};
+      font-style: ${cssFontStyle};
       background: #1e293b;
       border: 1px solid #334155;
       border-radius: 12px;
@@ -505,6 +621,8 @@ export function buildWebFontDemoHtml(project: FontProject, cssFilename = 'font.c
       width: 100%;
       box-sizing: border-box;
       font-family: '${escapedFontFamily}', sans-serif;
+      font-weight: ${cssFontWeight};
+      font-style: ${cssFontStyle};
       font-size: 28px;
       background: #1e293b;
       color: #f8fafc;
@@ -1322,7 +1440,7 @@ export async function loadFontFromFile(
           if (typeof srcGid !== 'number') continue;
           let targetGid: number | undefined;
           if (st.substFormat === 1 && typeof st.deltaGlyphId === 'number') {
-            targetGid = srcGid + st.deltaGlyphId;
+            targetGid = (srcGid + st.deltaGlyphId) & 0xffff;
           } else if (st.substFormat === 2 && Array.isArray(st.substitute)) {
             targetGid = st.substitute[k] as number | undefined;
           }
@@ -1688,9 +1806,9 @@ export async function loadFontFromFile(
         unicode: u,
         char: charStr,
         name: g.name || (charStr ? `uni${u.toString(16).toUpperCase().padStart(4, '0')}` : `glyph${u}`),
-        advanceWidth: normalizedAdvance > 0 ? normalizedAdvance : 1000,
+        advanceWidth: Number.isFinite(normalizedAdvance) && normalizedAdvance >= 0 ? normalizedAdvance : 1000,
         lsb: normalizedLsb,
-        contours: JSON.parse(JSON.stringify(contours)),
+        contours: cloneContours(contours),
         modified: true,
       };
     }
@@ -1700,9 +1818,9 @@ export async function loadFontFromFile(
         unicode: 0,
         char: '',
         name: g.name || referencedInternalId,
-        advanceWidth: normalizedAdvance > 0 ? normalizedAdvance : 1000,
+        advanceWidth: Number.isFinite(normalizedAdvance) && normalizedAdvance >= 0 ? normalizedAdvance : 1000,
         lsb: normalizedLsb,
-        contours: JSON.parse(JSON.stringify(contours)),
+        contours: cloneContours(contours),
         modified: true,
       };
       report.internalGlyphsImported++;
@@ -1727,9 +1845,9 @@ export async function loadFontFromFile(
           unicode: baseUnicode,
           char: baseChar,
           name: g.name || `uni${baseHex}.u${selHex}`,
-          advanceWidth: normalizedAdvance > 0 ? normalizedAdvance : 1000,
+          advanceWidth: Number.isFinite(normalizedAdvance) && normalizedAdvance >= 0 ? normalizedAdvance : 1000,
           lsb: normalizedLsb,
-          contours: JSON.parse(JSON.stringify(contours)),
+          contours: cloneContours(contours),
           modified: true,
         },
         updatedAt: Date.now(),

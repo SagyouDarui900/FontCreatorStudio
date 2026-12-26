@@ -235,42 +235,78 @@ export function extractOpenTypePathStemBands(
   return extractContoursStemBands(contours, upm);
 }
 
+export interface AnalyzeHintingOptions {
+  scaleFactor?: number;
+  compiledGlyphStems?: GlyphStemHintProfile[];
+}
+
 /**
  * Analyze all glyph outlines in a project to automatically derive
  * PostScript BlueValues, OtherBlues, StdHW/StdVW, StemSnapH/V, and TrueType CVT stems.
  */
-export function analyzeProjectHinting(project: FontProject): AnalyzedHintProfile {
+export function analyzeProjectHinting(
+  project: FontProject,
+  options?: AnalyzeHintingOptions
+): AnalyzedHintProfile {
   const upm = project.metadata?.unitsPerEm || 1000;
   const metrics = resolveCanvasMetrics(project.metadata, upm);
-  const scaleFactor = 1;
+  const scaleFactor =
+    typeof options?.scaleFactor === 'number' &&
+    Number.isFinite(options.scaleFactor) &&
+    options.scaleFactor > 0
+      ? options.scaleFactor
+      : 1;
 
-  // Resolve font Y-up metric positions
+  // Resolve font Y-up metric positions (matching compilerCore's optical scale anchor & 0.02..0.98em band)
   const toFontY = (canvasY: number) => Math.round(metrics.baselineY - canvasY);
-  const capTopY = Math.max(100, toFontY(metrics.capHeightY));
-  const xTopY = Math.max(50, toFontY(metrics.xHeightY));
-  const ascTopY = Math.max(capTopY, toFontY(metrics.ascenderY));
-  const descBotY = Math.min(-50, toFontY(metrics.descenderY));
+  const anchorY = Math.round(upm * 0.45);
+  const minFontBandY = Math.round(metrics.baselineY - upm * 0.98);
+  const maxFontBandY = Math.round(metrics.baselineY - upm * 0.02);
+  const scaleZoneY = (canvasY: number) => {
+    const raw = toFontY(canvasY);
+    if (Math.abs(scaleFactor - 1) <= 0.001) return raw;
+    const anchorFontY = metrics.baselineY - anchorY;
+    const scaled = Math.round(anchorFontY + (raw - anchorFontY) * scaleFactor);
+    return Math.max(minFontBandY, Math.min(maxFontBandY, scaled));
+  };
+  const capTopY = Math.max(100, scaleZoneY(metrics.capHeightY));
+  const xTopY = Math.max(50, scaleZoneY(metrics.xHeightY));
+  const ascTopY = Math.max(capTopY, scaleZoneY(metrics.ascenderY));
+  const descBotY = Math.min(-50, scaleZoneY(metrics.descenderY));
 
   const hWidths: number[] = [];
   const vWidths: number[] = [];
   let glyphStemCount = 0;
 
-  for (const glyph of Object.values(project.glyphs || {})) {
-    if (!glyph?.contours || glyph.contours.length === 0) continue;
-    const fontContours: PathContour[] = glyph.contours.map((c) => ({
-      ...c,
-      nodes: c.nodes.map((n) => ({
-        ...n,
-        x: n.x * scaleFactor,
-        y: (metrics.baselineY - n.y) * scaleFactor,
-      })),
-    }));
-    const profile = extractContoursStemBands(fontContours, upm);
-    if (profile.hStems.length > 0 || profile.vStems.length > 0) {
-      glyphStemCount++;
+  if (options?.compiledGlyphStems && options.compiledGlyphStems.length > 0) {
+    for (const profile of options.compiledGlyphStems) {
+      if (profile.hStems.length > 0 || profile.vStems.length > 0) {
+        glyphStemCount++;
+      }
+      for (const hs of profile.hStems) hWidths.push(hs.width);
+      for (const vs of profile.vStems) vWidths.push(vs.width);
     }
-    for (const hs of profile.hStems) hWidths.push(hs.width);
-    for (const vs of profile.vStems) vWidths.push(vs.width);
+  } else {
+    for (const glyph of Object.values(project.glyphs || {})) {
+      if (!glyph?.contours || glyph.contours.length === 0) continue;
+      const fontContours: PathContour[] = glyph.contours.map((c) => ({
+        ...c,
+        nodes: c.nodes.map((n) => ({
+          ...n,
+          x: n.x * scaleFactor,
+          y:
+            Math.abs(scaleFactor - 1) <= 0.001
+              ? metrics.baselineY - n.y
+              : metrics.baselineY - (anchorY + (n.y - anchorY) * scaleFactor),
+        })),
+      }));
+      const profile = extractContoursStemBands(fontContours, upm);
+      if (profile.hStems.length > 0 || profile.vStems.length > 0) {
+        glyphStemCount++;
+      }
+      for (const hs of profile.hStems) hWidths.push(hs.width);
+      for (const vs of profile.vStems) vWidths.push(vs.width);
+    }
   }
 
   const defaultStem = Math.max(20, Math.round(upm * 0.08));
@@ -1032,9 +1068,10 @@ export function generateSimpleGlyphHintInstructions(
  */
 export function resolveHintSettingsForProject(
   project: FontProject,
-  overrides?: Partial<HintSettingsConfig>
+  overrides?: Partial<HintSettingsConfig>,
+  analyzeOptions?: AnalyzeHintingOptions
 ): AnalyzedHintProfile & { psAutoHint: boolean; ttHint: boolean; ttDropoutMode: number; ttGridSnapInstructions: boolean } {
-  const analyzed = analyzeProjectHinting(project);
+  const analyzed = analyzeProjectHinting(project, analyzeOptions);
   const cfg = { ...project.openTypeFeatures?.hintSettings, ...overrides };
 
   return {

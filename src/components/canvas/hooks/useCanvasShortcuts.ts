@@ -350,7 +350,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
                 : isGrow
                 ? baseStep
                 : -baseStep;
-            return Math.max(8, Math.min(160, prev + delta));
+            return Math.max(4, Math.min(160, prev + delta));
           });
           return;
         }

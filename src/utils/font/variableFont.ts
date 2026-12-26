@@ -238,6 +238,11 @@ export function buildGvarTableBytes(
     const packedX = encodePackedDeltas(gd.dx);
     const packedY = encodePackedDeltas(gd.dy);
     const serializedLen = 1 + packedX.length + packedY.length;
+    if (serializedLen > 0xffff) {
+      throw new Error(
+        `gvar テーブルのグリフ (gid=${gid}) 差分データが上限 (65535 バイト) を超えました`
+      );
+    }
 
     // GlyphVariationData header (4 bytes) + 1 TupleVariationHeader (4 bytes, shared tuple idx 0 + PRIVATE_POINT_NUMBERS)
     const rawBlobLen = 4 + 4 + serializedLen;
@@ -326,13 +331,22 @@ function buildUpdatedNameTable(
     if (existingIdx >= 0) records.splice(existingIdx, 1);
     records.push({ platformID: 3, encodingID: 1, languageID: 0x0409, nameID: add.nameID, bytes: utf16be });
     
-    const macAscii = new Uint8Array(add.text.length);
+    let isAscii = true;
     for (let i = 0; i < add.text.length; i++) {
-      macAscii[i] = add.text.charCodeAt(i) & 0xff;
+      if (add.text.charCodeAt(i) > 0x7f) {
+        isAscii = false;
+        break;
+      }
     }
-    const existingMacIdx = records.findIndex(r => r.nameID === add.nameID && r.platformID === 1 && r.encodingID === 0);
-    if (existingMacIdx >= 0) records.splice(existingMacIdx, 1);
-    records.push({ platformID: 1, encodingID: 0, languageID: 0, nameID: add.nameID, bytes: macAscii });
+    if (isAscii) {
+      const macAscii = new Uint8Array(add.text.length);
+      for (let i = 0; i < add.text.length; i++) {
+        macAscii[i] = add.text.charCodeAt(i);
+      }
+      const existingMacIdx = records.findIndex(r => r.nameID === add.nameID && r.platformID === 1 && r.encodingID === 0);
+      if (existingMacIdx >= 0) records.splice(existingMacIdx, 1);
+      records.push({ platformID: 1, encodingID: 0, languageID: 0, nameID: add.nameID, bytes: macAscii });
+    }
   }
   
   records.sort((a, b) => {
@@ -535,15 +549,17 @@ export function compileVariableFontPrototype(
       continue;
     }
 
-    // Include 4 TrueType phantom points (LSB, RSB, TSB, BSB) with 0 delta
+    // Include 4 TrueType phantom points (LSB, RSB, TSB, BSB); phantom point 1 carries advanceWidth delta
     const dx: number[] = [];
     const dy: number[] = [];
     for (let p = 0; p < basePts.length; p++) {
       dx.push(Math.round(boldPts[p].x - basePts[p].x));
       dy.push(Math.round(boldPts[p].y - basePts[p].y));
     }
+    const baseAdv = gBase.advanceWidth ?? 0;
+    const advDelta = Math.round((gBold.advanceWidth ?? baseAdv) - baseAdv);
     for (let ph = 0; ph < 4; ph++) {
-      dx.push(0);
+      dx.push(ph === 1 ? advDelta : 0);
       dy.push(0);
     }
 
@@ -785,6 +801,11 @@ export function buildMultiAxisGvarTableBytes(
     let hOff = 4;
     let dOff = headersLen;
     for (const th of tupleHeaders) {
+      if (th.data.length > 0xffff) {
+        throw new Error(
+          `gvar テーブルのグリフ (gid=${gid}) 差分データが上限 (65535 バイト) を超えました`
+        );
+      }
       bv.setUint16(hOff, th.data.length, false);
       bv.setUint16(hOff + 2, 0x2000 | (th.tupleIndex & 0x0fff), false); // PRIVATE_POINT_NUMBERS | sharedTupleIndex
       hOff += 4;

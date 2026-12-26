@@ -13,7 +13,14 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:font": "vitest run src/utils/font/ src/workers/",
+    "test:path": "vitest run src/utils/path/ src/utils/quality/ src/utils/snap/ src/utils/geometry/ src/utils/brush/",
+    "test:utils": "vitest run src/utils/ src/data/ src/types/ --exclude 'src/utils/font/**' --exclude 'src/utils/path/**' --exclude 'src/utils/quality/**' --exclude 'src/utils/snap/**' --exclude 'src/utils/geometry/**' --exclude 'src/utils/brush/**'",
+    "test:hooks": "vitest run src/hooks/ src/contexts/ src/App.test.tsx src/App.swInterval.test.tsx",
+    "test:canvas": "vitest run src/components/canvas/",
+    "test:studio": "vitest run src/components/radicalStudio/ src/components/testpreview/ src/components/modals/ src/components/pixelfont/ src/components/mojikumi/ src/components/radicals/",
+    "test:components": "vitest run src/components/ --exclude 'src/components/canvas/**' --exclude 'src/components/radicalStudio/**' --exclude 'src/components/testpreview/**' --exclude 'src/components/modals/**' --exclude 'src/components/pixelfont/**' --exclude 'src/components/mojikumi/**' --exclude 'src/components/radicals/**'"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",

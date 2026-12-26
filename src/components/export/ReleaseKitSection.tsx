@@ -20,6 +20,8 @@ interface ReleaseKitSectionProps {
   effectiveScale: number;
   mergeOverlaps: boolean;
   balanceSideBearings: boolean;
+  ttfTolerance?: number;
+  includeLegacyKern?: boolean;
   onShowToast?: (text: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
 }
 
@@ -30,6 +32,8 @@ export const ReleaseKitSection: React.FC<ReleaseKitSectionProps> = ({
   effectiveScale,
   mergeOverlaps,
   balanceSideBearings,
+  ttfTolerance,
+  includeLegacyKern,
   onShowToast,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -89,6 +93,8 @@ export const ReleaseKitSection: React.FC<ReleaseKitSectionProps> = ({
         scaleFactor: effectiveScale,
         mergeOverlaps,
         balanceSideBearings,
+        ...(ttfTolerance !== undefined ? { ttfTolerance } : {}),
+        ...(includeLegacyKern !== undefined ? { includeLegacyKern } : {}),
         normalizeWinding: true,
         skipBlobUrl: true,
       };
@@ -109,6 +115,8 @@ export const ReleaseKitSection: React.FC<ReleaseKitSectionProps> = ({
           scaleFactor: effectiveScale,
           mergeOverlaps,
           balanceSideBearings,
+          ...(ttfTolerance !== undefined ? { ttfTolerance } : {}),
+          ...(includeLegacyKern !== undefined ? { includeLegacyKern } : {}),
           onProgress: (stage) => setBuildStage(stage),
           ...(useWorker
             ? {

@@ -1,6 +1,13 @@
-import { FontProject } from '../../types';
+import { FontProject, GlyphData } from '../../types';
 import { getContoursBoundingBox } from '../path';
 import { resolveGlyphStatusForFilter } from '../glyphStatus';
+import { parseKerningPairKey } from './validation';
+
+function hasDrawnGlyphContent(g: GlyphData | undefined): boolean {
+  if (!g) return false;
+  if ((g.contours?.length ?? 0) > 0) return true;
+  return Array.isArray(g.pixelData?.data) && g.pixelData.data.some((d) => d !== 0);
+}
 
 export type ReleaseAuditSeverity = 'error' | 'warning' | 'info';
 
@@ -136,7 +143,7 @@ export function runReleaseAudit(project: FontProject): ReleaseAuditReport {
     const unicode = Number(key);
     if (!g || !Number.isFinite(unicode)) continue;
     const hasContours = (g.contours?.length ?? 0) > 0;
-    if (!hasContours) continue;
+    if (!hasDrawnGlyphContent(g)) continue;
     drawnGlyphCount++;
 
     const st = resolveGlyphStatusForFilter(g);
@@ -149,15 +156,17 @@ export function runReleaseAudit(project: FontProject): ReleaseAuditReport {
       if (firstZeroWidthUnicode === null) firstZeroWidthUnicode = unicode;
     }
 
-    const bbox = getContoursBoundingBox(g.contours);
-    if (
-      bbox.minX < -upm * 1.5 ||
-      bbox.maxX > upm * 2.5 ||
-      bbox.minY < -upm * 1.5 ||
-      bbox.maxY > upm * 2.5
-    ) {
-      extremeCoordCount++;
-      if (firstExtremeUnicode === null) firstExtremeUnicode = unicode;
+    if (hasContours) {
+      const bbox = getContoursBoundingBox(g.contours);
+      if (
+        bbox.minX < -upm * 1.5 ||
+        bbox.maxX > upm * 2.5 ||
+        bbox.minY < -upm * 1.5 ||
+        bbox.maxY > upm * 2.5
+      ) {
+        extremeCoordCount++;
+        if (firstExtremeUnicode === null) firstExtremeUnicode = unicode;
+      }
     }
   }
 
@@ -231,13 +240,10 @@ export function runReleaseAudit(project: FontProject): ReleaseAuditReport {
   if (kerningEntries.length > 0) {
     let danglingCount = 0;
     for (const [pairKey] of kerningEntries) {
-      const parts = pairKey.split('_');
-      if (parts.length !== 2) continue;
-      const u1 = Number(parts[0]);
-      const u2 = Number(parts[1]);
-      if (Number.isFinite(u1) && Number.isFinite(u2)) {
-        const has1 = (glyphs[u1]?.contours?.length ?? 0) > 0;
-        const has2 = (glyphs[u2]?.contours?.length ?? 0) > 0;
+      const { left: u1, right: u2 } = parseKerningPairKey(pairKey);
+      if (u1 !== null && u2 !== null) {
+        const has1 = hasDrawnGlyphContent(glyphs[u1]);
+        const has2 = hasDrawnGlyphContent(glyphs[u2]);
         if (!has1 || !has2) danglingCount++;
       }
     }

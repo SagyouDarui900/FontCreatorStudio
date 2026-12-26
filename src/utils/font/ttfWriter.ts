@@ -567,6 +567,11 @@ export function convertOtfBufferToTtf(
   headView.setInt16(38, resolvedYMin, false);
   headView.setInt16(40, resolvedXMax, false);
   headView.setInt16(42, resolvedYMax, false);
+  if (ttHintEnabled) {
+    // Bit 2 (0x0004): instructions may depend on point size
+    const existingFlags = headView.getUint16(16, false);
+    headView.setUint16(16, existingFlags | 0x0004, false);
+  }
   headView.setInt16(50, useShortLoca ? 0 : 1, false); // indexToLocFormat
 
   const replacements: { tag: string; data: Uint8Array }[] = [

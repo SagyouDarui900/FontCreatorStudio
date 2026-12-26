@@ -7,6 +7,7 @@ export interface GridFittingModalProps {
   setProject: React.Dispatch<React.SetStateAction<FontProject>>;
   isOpen: boolean;
   onClose: () => void;
+  selectedUnicode?: number;
   isLight: boolean;
   theme?: ThemeMode;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void;

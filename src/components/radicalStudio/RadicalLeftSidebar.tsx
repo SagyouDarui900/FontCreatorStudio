@@ -360,6 +360,31 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
     return filteredPresets.slice(0, presetDisplayLimit);
   }, [filteredPresets, presetDisplayLimit]);
 
+  const kanjiDbResults = useMemo(() => {
+    if (leftSidebarTab !== 'kanji_db') return [];
+    return searchRadicalDatabase(kanjiDbSearch, kanjiDbCategory);
+  }, [leftSidebarTab, kanjiDbSearch, kanjiDbCategory]);
+
+  const presetCountsByCategory = useMemo(() => {
+    const counts = new Map<PartCategory, number>();
+    counts.set('all', STUDIO_RADICAL_PRESETS.length);
+    for (const p of STUDIO_RADICAL_PRESETS) {
+      counts.set(p.category, (counts.get(p.category) ?? 0) + 1);
+    }
+    return counts;
+  }, []);
+
+  const partCountsByCategory = useMemo(() => {
+    const counts = new Map<PartCategory, number>();
+    counts.set('all', parts.length);
+    for (const p of parts) {
+      if (p.category) {
+        counts.set(p.category, (counts.get(p.category) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [parts]);
+
   return (
     <>
               {!isLeftSidebarOpen ? (
@@ -644,13 +669,10 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  </button>
  ))
  : CATEGORY_TABS.map((cat) => {
- const count = leftSidebarTab === 'presets'
- ? cat.id === 'all'
- ? STUDIO_RADICAL_PRESETS.length
- : STUDIO_RADICAL_PRESETS.filter((p) => p.category === cat.id).length
- : cat.id === 'all'
- ? parts.length
- : parts.filter((p) => p.category === cat.id).length;
+ const count =
+ leftSidebarTab === 'presets'
+ ? presetCountsByCategory.get(cat.id) ?? 0
+ : partCountsByCategory.get(cat.id) ?? 0;
  return (
  <button
  key={cat.id}
@@ -687,7 +709,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  {leftSidebarTab === 'kanji_db' ? (
  /* ================= KANJI RADICAL DATABASE VIEW ================= */
  (() => {
- const dbResults = searchRadicalDatabase(kanjiDbSearch, kanjiDbCategory);
+ const dbResults = kanjiDbResults;
  if (dbResults.length === 0) {
  return (
  <div className="py-12 text-center text-xs text-stone-400 space-y-2">

@@ -3,7 +3,11 @@ import { X, Type, ShieldCheck, Layers, SlidersHorizontal, ChevronDown, ChevronUp
 import { BundledFontsModal } from './BundledFontsModal';
 import { BatchRadicalModal } from './radicalStudio/BatchRadicalModal';
 import { KANJI_RADICALS } from '../data/kanjiRadicals';
-import { KANGXI_214_RADICALS, KangxiRadicalFullEntry } from '../data/kangxi214Radicals';
+import type { KangxiRadicalFullEntry } from '../data/kangxi214Radicals';
+import {
+  findKangxiRadicalByChar,
+  getSuggestedKangxiRadicalsForChar,
+} from '../data/kanjiRadicalDatabase';
 import { PathContour, CustomPart, RadicalPlacement, GlyphData, PartCategory } from '../types';
 import { generateId, transformContoursForPlacement, scaleContoursBetweenUpm } from '../utils/path';
 import { convertUpmYToStudioSpace } from './radicalStudio/RadicalCanvasArea';
@@ -20,13 +24,12 @@ import { useDialogFocusTrap } from './modals/ModalStackFrame';
 import {
   loadCustomParts,
   saveCustomParts,
-  buildDefaultCustomParts,
   isCustomPartsInitialized,
-  sanitizeCustomParts,
+  readInitialCustomParts,
   SaveCustomPartsResult,
 } from '../utils/customPartsStorage';
 import { resolveBaselineY } from '../utils/font/constants';
-import { makeUniquePartName } from '../utils/customParts';
+import { cloneContours, makeUniquePartName } from '../utils/customParts';
 import {
   STORAGE_KEYS,
   getBooleanStorageItem,
@@ -152,22 +155,9 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
   const [kangxiSearch, setKangxiSearch] = useState<string>('');
 
   // Custom Parts
-  const [customParts, setCustomParts] = useState<CustomPart[]>(() => {
-    try {
-      const saved = localStorage.getItem(CUSTOM_PARTS_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const sanitized = sanitizeCustomParts(parsed);
-        if (sanitized.length > 0) return sanitized;
-      }
-    } catch {
-      // ignore
-    }
-    // 保存データが一度もない初回起動時にだけ既定パーツを表示する。
-    // ユーザーが全件削除した場合は初期化済みフラグが立っているため空のままにする。
-    if (isCustomPartsInitialized()) return [];
-    return buildDefaultCustomParts();
-  });
+  const [customParts, setCustomParts] = useState<CustomPart[]>(() =>
+    readInitialCustomParts(CUSTOM_PARTS_STORAGE_KEY)
+  );
   const [newPartName, setNewPartName] = useState<string>('');
   const [newPartCategory, setNewPartCategory] = useState<PartCategory>('other');
   const [createOnlyFrame, setCreateOnlyFrame] = useState<boolean>(false);
@@ -248,12 +238,16 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
   }, [isOpen, isLicenseModalOpen, batchModalTarget, pendingDuplicateSave, onClose]);
 
   const lastSavedDrawerJsonRef = useRef<string>('');
+  const lastSavedDrawerPartsRef = useRef<CustomPart[] | null>(null);
+  const saveSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 初回読み込みが終わるまで同期 effect による保存を行わないためのフラグ。
   // 読み込み前に既定パーツで IndexedDB を上書きしないようにする。
   const initialLoadDoneRef = useRef<boolean>(false);
   const customPartsRef = useRef<CustomPart[]>(customParts);
   // 保存処理の実行中に外部変更の読み込みで編集中の内容を上書きしないためのフラグ
   const saveInFlightRef = useRef<boolean>(false);
+  // 自身の保存で発火した font_custom_parts_updated による無駄な全件再読込を防ぐ
+  const selfDispatchDepthRef = useRef<number>(0);
 
   useEffect(() => {
     customPartsRef.current = customParts;
@@ -262,9 +256,11 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
   // 保存中の読み込み上書きを防ぐため、保存処理はこの経路に集約する
   const savePartsNow = useCallback(async (next: CustomPart[]) => {
     saveInFlightRef.current = true;
+    selfDispatchDepthRef.current += 1;
     try {
       return await saveCustomParts(next);
     } finally {
+      selfDispatchDepthRef.current = Math.max(0, selfDispatchDepthRef.current - 1);
       saveInFlightRef.current = false;
     }
   }, []);
@@ -278,15 +274,19 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
         return;
       }
       if (Array.isArray(loaded) && loaded.length > 0) {
+        lastSavedDrawerPartsRef.current = loaded;
         lastSavedDrawerJsonRef.current = JSON.stringify(loaded);
         setCustomParts(loaded);
       } else if (isCustomPartsInitialized()) {
         // ユーザーが全件削除した状態。既定パーツを復元しない。
+        const empty: CustomPart[] = [];
+        lastSavedDrawerPartsRef.current = empty;
         lastSavedDrawerJsonRef.current = '[]';
-        setCustomParts([]);
+        setCustomParts(empty);
       } else {
         // 初回起動。現在の表示内容（既定パーツ）を保存済みとみなし、
         // 読み込み直後の不要な書き戻しを行わない。
+        lastSavedDrawerPartsRef.current = customPartsRef.current;
         lastSavedDrawerJsonRef.current = JSON.stringify(customPartsRef.current);
       }
     } catch {
@@ -303,7 +303,12 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
   }, [isOpen, reloadCustomParts]);
 
   useEffect(() => {
-    const handleSync = () => reloadCustomParts();
+    const handleSync = (event: Event) => {
+      if (event.type === 'font_custom_parts_updated' && selfDispatchDepthRef.current > 0) {
+        return;
+      }
+      reloadCustomParts();
+    };
     window.addEventListener('font_custom_parts_updated', handleSync);
     window.addEventListener('storage', handleSync);
     return () => {
@@ -317,16 +322,33 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
   // 空の目録も保存し、全件削除を永続化する。
   useEffect(() => {
     if (!initialLoadDoneRef.current) return;
-    const jsonStr = JSON.stringify(customParts);
-    if (jsonStr === lastSavedDrawerJsonRef.current) return;
-    lastSavedDrawerJsonRef.current = jsonStr;
-    savePartsNow(customParts).then((result: SaveCustomPartsResult) => {
-      if (!result.ok) {
-        showNotice(`パーツの保存に失敗しました（${result.fallbackDroppedCount}件を保存できませんでした）`);
-      } else if (result.fallbackSavedCount > 0) {
-        showNotice('パーツをブラウザ保存に退避しました');
+    if (customParts === lastSavedDrawerPartsRef.current) return;
+    if (saveSyncTimerRef.current !== null) {
+      clearTimeout(saveSyncTimerRef.current);
+    }
+    saveSyncTimerRef.current = setTimeout(() => {
+      saveSyncTimerRef.current = null;
+      const jsonStr = JSON.stringify(customParts);
+      if (jsonStr === lastSavedDrawerJsonRef.current) {
+        lastSavedDrawerPartsRef.current = customParts;
+        return;
       }
-    });
+      lastSavedDrawerPartsRef.current = customParts;
+      lastSavedDrawerJsonRef.current = jsonStr;
+      savePartsNow(customParts).then((result: SaveCustomPartsResult) => {
+        if (!result.ok) {
+          showNotice(`パーツの保存に失敗しました（${result.fallbackDroppedCount}件を保存できませんでした）`);
+        } else if (result.fallbackSavedCount > 0) {
+          showNotice('パーツをブラウザ保存に退避しました');
+        }
+      });
+    }, 150);
+    return () => {
+      if (saveSyncTimerRef.current !== null) {
+        clearTimeout(saveSyncTimerRef.current);
+        saveSyncTimerRef.current = null;
+      }
+    };
   }, [customParts, showNotice, savePartsNow]);
 
   // Latest extraction request id. Results from older requests are discarded
@@ -383,52 +405,70 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
   }, [isOpen, activeTab, extractChar, extractFontFamily, extractWeight, extractRegion, extractSmoothing, performExtraction]);
 
   // Insert helper with placement
-  const handleInsertWithPlacement = (
-    rawContours: PathContour[],
-    partName?: string,
-    defaultCategory?: string,
-    linkMeta?: { sourceType: 'customPart' | 'glyph'; sourceId: string },
-    options?: { sourceSpace?: 'studio' | 'project' }
-  ) => {
-    if (!rawContours || rawContours.length === 0) {
-      showNotice('挿入する輪郭データがありません');
-      return;
-    }
-    const clonedContours: PathContour[] = rawContours.map((c) => ({
-      ...c,
-      id: generateId(),
-      nodes: c.nodes.map((n) => ({
-        ...n,
+  const handleInsertWithPlacement = useCallback(
+    (
+      rawContours: PathContour[],
+      partName?: string,
+      defaultCategory?: string,
+      linkMeta?: { sourceType: 'customPart' | 'glyph'; sourceId: string },
+      options?: { sourceSpace?: 'studio' | 'project' }
+    ) => {
+      if (!rawContours || rawContours.length === 0) {
+        showNotice('挿入する輪郭データがありません');
+        return;
+      }
+      const clonedContours: PathContour[] = rawContours.map((c) => ({
+        ...c,
         id: generateId(),
-        handleIn: n.handleIn ? { ...n.handleIn } : null,
-        handleOut: n.handleOut ? { ...n.handleOut } : null,
-      })),
-    }));
+        nodes: c.nodes.map((n) => ({
+          ...n,
+          id: generateId(),
+          handleIn: n.handleIn ? { ...n.handleIn } : null,
+          handleOut: n.handleOut ? { ...n.handleOut } : null,
+        })),
+      }));
 
-    const workingContours =
-      options?.sourceSpace === 'studio'
-        ? scaleContoursBetweenUpm(clonedContours, 1000, unitsPerEm)
-        : clonedContours;
+      const workingContours =
+        options?.sourceSpace === 'studio'
+          ? scaleContoursBetweenUpm(clonedContours, 1000, unitsPerEm)
+          : clonedContours;
 
-    const positioned = transformContoursForPlacement(workingContours, placement, defaultCategory, { baselineY, unitsPerEm });
-    const linkSource =
-      linkAsComponent && linkMeta
-        ? {
-            sourceType: linkMeta.sourceType,
-            sourceId: linkMeta.sourceId,
-            sourceContours: rawContours,
-            name: partName,
-          }
-        : undefined;
-    onInsertRadical(positioned, linkSource);
-    showNotice(
-      linkSource
-        ? `「${partName || '部品'}」をリンク配置しました`
-        : partName
-          ? `「${partName}」をキャンバスに挿入しました`
-          : '部首をキャンバスに挿入しました'
-    );
-  };
+      const positioned = transformContoursForPlacement(workingContours, placement, defaultCategory, {
+        baselineY,
+        unitsPerEm,
+      });
+      const linkSource =
+        linkAsComponent && linkMeta
+          ? {
+              sourceType: linkMeta.sourceType,
+              sourceId: linkMeta.sourceId,
+              sourceContours: rawContours,
+              name: partName,
+            }
+          : undefined;
+      onInsertRadical(positioned, linkSource);
+      showNotice(
+        linkSource
+          ? `「${partName || '部品'}」をリンク配置しました`
+          : partName
+            ? `「${partName}」をキャンバスに挿入しました`
+            : '部首をキャンバスに挿入しました'
+      );
+    },
+    [unitsPerEm, placement, baselineY, linkAsComponent, onInsertRadical, showNotice]
+  );
+
+  const handleInsertCustomPart = useCallback(
+    (
+      contours: PathContour[],
+      name?: string,
+      category?: string,
+      linkMeta?: { sourceType: 'customPart' | 'glyph'; sourceId: string }
+    ) => {
+      handleInsertWithPlacement(contours, name, category, linkMeta, { sourceSpace: 'studio' });
+    },
+    [handleInsertWithPlacement]
+  );
 
   const resolveBatchPlacement = useCallback(
     (category?: string): RadicalPlacement => {
@@ -492,9 +532,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
       } catch {
         // fallback to preset contours
       }
-      const kangxiMatch = KANGXI_214_RADICALS.find(
-        (k) => k.char === radical.char || k.altChars?.includes(radical.char)
-      );
+      const kangxiMatch = findKangxiRadicalByChar(radical.char);
       const kanjiList = kangxiMatch?.kanjiList || [];
       setBatchModalTarget({
         radicalName: radical.name,
@@ -583,7 +621,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
         idx === existingIndex
           ? {
               ...p,
-              contours: JSON.parse(JSON.stringify(normalizedContours)),
+              contours: cloneContours(normalizedContours),
               category: category ?? p.category ?? 'other',
               updatedAt: Date.now(),
             }
@@ -594,15 +632,16 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
         id: generateId(),
         name,
         category: category ?? 'other',
-        contours: JSON.parse(JSON.stringify(normalizedContours)),
+        contours: cloneContours(normalizedContours),
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
       updated = [newPart, ...base];
     }
 
-    setCustomParts(updated);
+    lastSavedDrawerPartsRef.current = updated;
     lastSavedDrawerJsonRef.current = JSON.stringify(updated);
+    setCustomParts(updated);
     const result = await savePartsNow(updated);
     if (existingIndex >= 0 && updated[existingIndex]?.contours.length > 0) {
       dispatchComponentSourceUpdated({
@@ -663,8 +702,9 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
       updatedAt: Date.now(),
     };
     const updated = [newPart, ...base];
-    setCustomParts(updated);
+    lastSavedDrawerPartsRef.current = updated;
     lastSavedDrawerJsonRef.current = JSON.stringify(updated);
+    setCustomParts(updated);
     const result = await savePartsNow(updated);
     setNewPartName('');
     setShowSaveInput(false);
@@ -688,36 +728,40 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
     const toAdd: CustomPart[] = [];
 
     showNotice('定番部首の高品質ベクターを取り込み中...');
-    for (const rad of KANJI_RADICALS) {
-      if (!existingNames.has(rad.name)) {
-        let contours: PathContour[] = rad.contours;
-        try {
-          const studioBaselineY = convertUpmYToStudioSpace(baselineY, unitsPerEm);
-          const extracted = await getOrExtractRadicalContours(
-            rad.char || rad.name,
-            'full',
-            selectedFontStyle.fontFamily,
-            selectedFontStyle.fontWeight,
-            studioBaselineY,
-            1000
-          );
-          if (extracted && extracted.length > 0) {
-            contours = extracted;
-          }
-        } catch {
-          // fallback to rad.contours
+    const studioBaselineY = convertUpmYToStudioSpace(baselineY, unitsPerEm);
+    const pendingRads = KANJI_RADICALS.filter((rad) => !existingNames.has(rad.name));
+    for (let i = 0; i < pendingRads.length; i++) {
+      const rad = pendingRads[i];
+      let contours: PathContour[] = rad.contours;
+      try {
+        const extracted = await getOrExtractRadicalContours(
+          rad.char || rad.name,
+          'full',
+          selectedFontStyle.fontFamily,
+          selectedFontStyle.fontWeight,
+          studioBaselineY,
+          1000
+        );
+        if (extracted && extracted.length > 0) {
+          contours = extracted;
         }
+      } catch {
+        // fallback to rad.contours
+      }
 
-        const now = Date.now();
-        toAdd.push({
-          id: generateId(),
-          name: rad.name,
-          category: rad.category as CustomPart['category'],
-          description: `定番部首: ${rad.name} (${rad.char})`,
-          contours: JSON.parse(JSON.stringify(contours)),
-          createdAt: now,
-          updatedAt: now,
-        });
+      const now = Date.now();
+      toAdd.push({
+        id: generateId(),
+        name: rad.name,
+        category: rad.category as CustomPart['category'],
+        description: `定番部首: ${rad.name} (${rad.char})`,
+        contours: cloneContours(contours),
+        createdAt: now,
+        updatedAt: now,
+      });
+      if ((i + 1) % 6 === 0 && i + 1 < pendingRads.length) {
+        showNotice(`定番部首を取り込み中... (${i + 1} / ${pendingRads.length})`);
+        await new Promise((resolve) => setTimeout(resolve, 0));
       }
     }
 
@@ -727,8 +771,9 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
     }
 
     const merged = [...toAdd, ...base];
-    setCustomParts(merged);
+    lastSavedDrawerPartsRef.current = merged;
     lastSavedDrawerJsonRef.current = JSON.stringify(merged);
+    setCustomParts(merged);
     const result = await savePartsNow(merged);
     if (result.ok) {
       showNotice(
@@ -743,31 +788,31 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
     }
   };
 
-  // Filter preset radicals
-  const filteredRadicals = KANJI_RADICALS.filter((r) => {
-    const matchCategory = categoryFilter === 'all' || r.category === categoryFilter;
-    const matchSearch =
-      !presetSearch.trim() ||
-      r.name.toLowerCase().includes(presetSearch.toLowerCase()) ||
-      r.char.includes(presetSearch.trim());
-    return matchCategory && matchSearch;
-  });
+  // Filter preset radicals (memoized)
+  const filteredRadicals = useMemo(() => {
+    const q = presetSearch.trim();
+    const qLower = q.toLowerCase();
+    return KANJI_RADICALS.filter((r) => {
+      const matchCategory = categoryFilter === 'all' || r.category === categoryFilter;
+      const matchSearch =
+        !q || r.name.toLowerCase().includes(qLower) || r.char.includes(q);
+      return matchCategory && matchSearch;
+    });
+  }, [categoryFilter, presetSearch]);
 
-  // Smart constituent radical recommendations based on currently selected character
-  const suggestedRadicals = useMemo(() => {
-    if (!selectedChar) return [];
-    const char = selectedChar.trim();
-    return KANGXI_214_RADICALS.filter((item) => {
-      if (item.char === char) return true;
-      if (item.altChars && item.altChars.includes(char)) return true;
-      if (item.kanjiList && item.kanjiList.includes(char)) return true;
-      return false;
-    }).slice(0, 6);
-  }, [selectedChar]);
+  // Smart constituent radical recommendations based on currently selected character (O(1) lookup)
+  const suggestedRadicals = useMemo(
+    () => getSuggestedKangxiRadicalsForChar(selectedChar, 6),
+    [selectedChar]
+  );
 
-  // Filter modified glyphs for synthesis
-  const availableGlyphs = (Object.values(allGlyphs) as GlyphData[]).filter(
-    (g) => g && g.contours && g.contours.length > 0
+  // Filter modified glyphs for synthesis (memoized so resizing/filtering doesn't rescan all glyphs)
+  const availableGlyphs = useMemo(
+    () =>
+      (Object.values(allGlyphs) as GlyphData[]).filter(
+        (g) => g && g.contours && g.contours.length > 0
+      ),
+    [allGlyphs]
   );
 
   if (!isOpen) return null;
@@ -1308,9 +1353,7 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
             setCustomParts={setCustomParts}
             handleCreateNameFrame={handleCreateNameFrame}
             handleSaveContoursAsPart={handleSaveContoursAsPart}
-            handleInsertWithPlacement={(contours, name, category, linkMeta) =>
-              handleInsertWithPlacement(contours, name, category, linkMeta, { sourceSpace: 'studio' })
-            }
+            handleInsertWithPlacement={handleInsertCustomPart}
             onBatchInsertCustomPart={handleOpenBatchModalForCustomPart}
             allGlyphs={allGlyphs}
             unitsPerEm={unitsPerEm}

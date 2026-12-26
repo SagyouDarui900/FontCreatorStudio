@@ -270,18 +270,34 @@ export function isSameOpenTypeFeatures(
   );
 }
 
+function isSameRecordByRef<T>(
+  a: Record<string, T> | undefined,
+  b: Record<string, T> | undefined
+): boolean {
+  if (a === b) return true;
+  const aKeys = Object.keys(a || {});
+  const bKeys = Object.keys(b || {});
+  if (aKeys.length !== bKeys.length) return false;
+  return aKeys.every((key) => a?.[key] === b?.[key]);
+}
+
 /**
  * Whether two preview projects would compile to the same preview font.
  * Compares everything compileFont / validateFontProject read from a
- * project (metadata, pixel settings, kerning, OpenType features, and the
- * glyph objects themselves by reference) and ignores the rest (id, name,
- * timestamps, trace settings, and glyphs outside the preview set).
+ * project (metadata, pixel settings, kerning, kerning groups/class pairs,
+ * OpenType features, internal glyphs, IVS variants, and the glyph objects
+ * themselves by reference) and ignores the rest (id, name, timestamps,
+ * trace settings, and glyphs outside the preview set).
  */
 export function isEquivalentPreviewProject(prev: FontProject, next: FontProject): boolean {
   if (prev.metadata !== next.metadata) return false;
   if (prev.pixelFontSettings !== next.pixelFontSettings) return false;
   if (!isSameKerning(prev.kerning, next.kerning)) return false;
+  if (!isSameStringArrayByRef(prev.kerningGroups, next.kerningGroups)) return false;
+  if (!isSameStringArrayByRef(prev.kerningClassPairs, next.kerningClassPairs)) return false;
   if (!isSameOpenTypeFeatures(prev.openTypeFeatures, next.openTypeFeatures)) return false;
+  if (!isSameRecordByRef(prev.internalGlyphs, next.internalGlyphs)) return false;
+  if (!isSameRecordByRef(prev.ivsVariants, next.ivsVariants)) return false;
   const prevGlyphs = prev.glyphs || {};
   const nextGlyphs = next.glyphs || {};
   const prevKeys = Object.keys(prevGlyphs);
@@ -425,7 +441,6 @@ export function useTestPreviewState(
     commitHistory,
     theme,
     onShowToast,
-    onOpenMojikumiStudio,
     persistedState,
     onPersistedStateChange,
   } = props;
@@ -609,11 +624,13 @@ const [testText, setTestText] = usePersistedField(
 
   // Unsaved per-character adjust drafts (M3). Switching characters used
   // to reset the offsets to zero with no warning, discarding unsaved
-  // work. The draft for each character is kept in this ref, so switching
-  // away and back restores it. The draft is dropped when the adjustment
-  // is saved to the glyph (handleApplyTransformToGlyph).
+  // work. The draft for each character is kept in this ref and synced into
+  // persistedState.adjustDrafts when lifted state is provided, so switching
+  // to Mojikumi Studio and back also preserves drafts for other characters.
   const adjustDraftsRef = useRef(
-    new Map<number, { dx: number; dy: number; scaleX: number; scaleY: number }>()
+    new Map<number, { dx: number; dy: number; scaleX: number; scaleY: number }>(
+      Object.entries(persistedState?.adjustDrafts || {}).map(([k, v]) => [Number(k), v])
+    )
   );
 
   // Select a character for adjustment, preserving the current character's
@@ -623,16 +640,28 @@ const [testText, setTestText] = usePersistedField(
     info: { char: string; unicode: number; lineIndex: number; charIndex: number } | null
   ) => {
     if (selectedCharInfo) {
-      adjustDraftsRef.current.set(selectedCharInfo.unicode, {
+      const draft = {
         dx: adjustDx,
         dy: adjustDy,
         scaleX: adjustScaleX,
         scaleY: adjustScaleY,
-      });
+      };
+      adjustDraftsRef.current.set(selectedCharInfo.unicode, draft);
+      if (onPersistedStateChange) {
+        const savedUnicode = selectedCharInfo.unicode;
+        onPersistedStateChange((prev) => ({
+          ...prev,
+          adjustDrafts: {
+            ...(prev.adjustDrafts || {}),
+            [savedUnicode]: draft,
+          },
+        }));
+      }
     }
     setSelectedCharInfo(info);
     if (info) {
-      const draft = adjustDraftsRef.current.get(info.unicode);
+      const draft =
+        adjustDraftsRef.current.get(info.unicode) ?? persistedState?.adjustDrafts?.[info.unicode];
       if (draft) {
         setAdjustDx(draft.dx);
         setAdjustDy(draft.dy);
@@ -687,8 +716,12 @@ const [testText, setTestText] = usePersistedField(
   const handleVerticalWheel = useCallback(
     (e: React.WheelEvent<HTMLDivElement>) => {
       if (writingMode === 'vertical' && !isWaterfall) {
-        if (Math.abs(e.deltaY) > Math.abs(e.deltaX) * 1.1 && e.deltaY !== 0) {
-          const target = e.currentTarget;
+        const target = e.currentTarget;
+        if (
+          target.scrollWidth > target.clientWidth &&
+          Math.abs(e.deltaY) > Math.abs(e.deltaX) * 1.1 &&
+          e.deltaY !== 0
+        ) {
           // Scroll leftward on wheel-down without inverting direction at scroll bounds
           target.scrollLeft -= e.deltaY;
         }
@@ -1302,6 +1335,14 @@ const [testText, setTestText] = usePersistedField(
     // The saved adjustment is now the glyph data; drop the draft so
     // re-selecting the character starts from the saved state (M3).
     adjustDraftsRef.current.delete(unicode);
+    if (onPersistedStateChange) {
+      onPersistedStateChange((prev) => {
+        if (!prev.adjustDrafts || !(unicode in prev.adjustDrafts)) return prev;
+        const nextDrafts = { ...prev.adjustDrafts };
+        delete nextDrafts[unicode];
+        return { ...prev, adjustDrafts: nextDrafts };
+      });
+    }
     setAdjustDx(0);
     setAdjustDy(0);
     setAdjustScaleX(100);
@@ -1317,15 +1358,14 @@ const [testText, setTestText] = usePersistedField(
     }
   };
 
-  // Center selected character in EM Box (M5, M10). The offset is a
-  // preview-only draft until saved with handleApplyTransformToGlyph; the
-  // toast says so. The bounding box comes from the effective contours,
-  // so dot-only glyphs (whose contours are derived from the pixel grid)
-  // can be centered too (M5). The offset accounts for the current scale:
-  // the canvas scales the token about the span centre, so the offset
-  // needed to centre the glyph grows with the scale (M10). The vertical
-  // offset centres the glyph on the EM box centre as well; both offsets
-  // are clamped to the slider range (M6).
+  // Center selected character in EM Box (M5). The offset is a preview-only
+  // draft until saved with handleApplyTransformToGlyph; the toast says so.
+  // The bounding box comes from the effective contours, so dot-only glyphs
+  // (whose contours are derived from the pixel grid) can be centered too.
+  // Both transformGlyphContours and CSS `translate(...) scale(...)` scale
+  // around the center before translating, so the centering offset does NOT
+  // depend on adjustScaleX/adjustScaleY. Both offsets are clamped to the
+  // slider range (M6).
   const handleAutoCenterGlyph = () => {
     if (!selectedCharInfo || !setProject) return;
     const unicode = selectedCharInfo.unicode;
@@ -1346,12 +1386,8 @@ const [testText, setTestText] = usePersistedField(
     const upm = project.metadata.unitsPerEm || DEFAULT_UPM;
     const adv = resolvePreviewAdvanceWidth(g, upm);
     const targetLsb = (adv - bbox.width) / 2;
-    const deltaX = clampAdjustOffset(
-      Math.round((targetLsb - bbox.minX) * (adjustScaleX / 100))
-    );
-    const deltaY = clampAdjustOffset(
-      Math.round((bbox.centerY - upm / 2) * (adjustScaleY / 100))
-    );
+    const deltaX = clampAdjustOffset(Math.round(targetLsb - bbox.minX));
+    const deltaY = clampAdjustOffset(Math.round(bbox.centerY - upm / 2));
 
     setAdjustDx(deltaX);
     setAdjustDy(deltaY);

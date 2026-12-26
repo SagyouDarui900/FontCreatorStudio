@@ -2,6 +2,7 @@ import React from 'react';
 import { AlignLeft, AlignCenter, AlignRight, AlignJustify } from 'lucide-react';
 import { SAMPLE_PRESETS } from './SamplePresets';
 import { TestPreviewState } from './hooks/useTestPreviewState';
+import { MIXED_LATIN_FONT_PRESETS } from './rubyAndMixedUtils';
 
 interface TopControlsBarProps {
   state: TestPreviewState;
@@ -40,6 +41,18 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
     isPixelProject,
     isShapedText,
     setIsShapedText,
+    showRuby,
+    setShowRuby,
+    rubyScale,
+    setRubyScale,
+    enableMixedFont,
+    setEnableMixedFont,
+    mixedLatinFontFamily,
+    setMixedLatinFontFamily,
+    mixedLatinScale,
+    setMixedLatinScale,
+    mixedLatinBaselineOffset,
+    setMixedLatinBaselineOffset,
     isTopControlsCollapsed,
     setIsTopControlsCollapsed,
     isLight,
@@ -62,6 +75,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               type="range"
               min={12}
               max={96}
+              aria-label="文字サイズ"
               value={fontSize}
               onChange={(e) => setFontSize(Number(e.target.value))}
               className="w-20 accent-emerald-600"
@@ -137,6 +151,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
           >
             <button
               type="button"
+              aria-pressed={writingMode === 'horizontal'}
               onClick={() => setWritingMode('horizontal')}
               className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                 writingMode === 'horizontal'
@@ -152,6 +167,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
             </button>
             <button
               type="button"
+              aria-pressed={writingMode === 'vertical'}
               onClick={() => setWritingMode('vertical')}
               className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                 writingMode === 'vertical'
@@ -176,6 +192,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               type="range"
               min={12}
               max={96}
+              aria-label="文字サイズ"
               value={fontSize}
               onChange={(e) => setFontSize(Number(e.target.value))}
               className="w-16 accent-emerald-600"
@@ -190,6 +207,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               min={1.0}
               max={3.5}
               step={0.1}
+              aria-label="行送り"
               value={lineHeight}
               onChange={(e) => setLineHeight(Number(e.target.value))}
               className="w-14 accent-emerald-600"
@@ -204,6 +222,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               min={-0.1}
               max={0.8}
               step={0.02}
+              aria-label="字間 (em)"
               value={letterSpacing}
               onChange={(e) => setLetterSpacing(Number(e.target.value))}
               className="w-14 accent-emerald-600"
@@ -222,6 +241,9 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
         >
           <button
             type="button"
+            aria-label="左揃え / 天揃え"
+            aria-pressed={textAlign === 'left'}
+            title="左揃え / 天揃え"
             onClick={() => setTextAlign('left')}
             className={`p-1 rounded ${textAlign === 'left' ? (isLight ? 'bg-emerald-800 text-white' : 'bg-emerald-500 text-stone-950 font-bold') : ''}`}
           >
@@ -229,6 +251,9 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
           </button>
           <button
             type="button"
+            aria-label="中央揃え"
+            aria-pressed={textAlign === 'center'}
+            title="中央揃え"
             onClick={() => setTextAlign('center')}
             className={`p-1 rounded ${textAlign === 'center' ? (isLight ? 'bg-emerald-800 text-white' : 'bg-emerald-500 text-stone-950 font-bold') : ''}`}
           >
@@ -236,6 +261,9 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
           </button>
           <button
             type="button"
+            aria-label="右揃え / 地揃え"
+            aria-pressed={textAlign === 'right'}
+            title="右揃え / 地揃え"
             onClick={() => setTextAlign('right')}
             className={`p-1 rounded ${textAlign === 'right' ? (isLight ? 'bg-emerald-800 text-white' : 'bg-emerald-500 text-stone-950 font-bold') : ''}`}
           >
@@ -243,6 +271,9 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
           </button>
           <button
             type="button"
+            aria-label="均等割り付け"
+            aria-pressed={textAlign === 'justify'}
+            title="均等割り付け"
             onClick={() => setTextAlign('justify')}
             className={`p-1 rounded ${textAlign === 'justify' ? (isLight ? 'bg-emerald-800 text-white' : 'bg-emerald-500 text-stone-950 font-bold') : ''}`}
           >
@@ -303,6 +334,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               </button>
               <button
                 type="button"
+                aria-pressed={useTsume}
                 onClick={() => setUseTsume(!useTsume)}
                 className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer ${
                   useTsume
@@ -317,6 +349,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               </button>
               <button
                 type="button"
+                aria-pressed={showCharBoxes}
                 onClick={() => setShowCharBoxes(!showCharBoxes)}
                 className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
                   showCharBoxes
@@ -331,6 +364,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               </button>
               <button
                 type="button"
+                aria-pressed={showNotebookGuides}
                 onClick={() => setShowNotebookGuides(!showNotebookGuides)}
                 className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
                   showNotebookGuides
@@ -345,6 +379,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               </button>
               <button
                 type="button"
+                aria-pressed={showGenkoGrid}
                 onClick={() => setShowGenkoGrid(!showGenkoGrid)}
                 className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
                   showGenkoGrid
@@ -353,12 +388,13 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
                       : 'bg-emerald-500 text-stone-950 border-emerald-400'
                     : inactiveToggleCls
                 }`}
-                title="原稿用紙マス目・方眼"
+                title="背景に方眼ドットを表示"
               >
                 原稿用紙
               </button>
               <button
                 type="button"
+                aria-pressed={showSpaceMarkers}
                 onClick={() => setShowSpaceMarkers(!showSpaceMarkers)}
                 className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
                   showSpaceMarkers ? 'bg-amber-600 text-white border-amber-700' : inactiveToggleCls
@@ -369,6 +405,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               </button>
               <button
                 type="button"
+                aria-pressed={isWaterfall}
                 onClick={() => setIsWaterfall(!isWaterfall)}
                 className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
                   isWaterfall
@@ -383,6 +420,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               </button>
               <button
                 type="button"
+                aria-pressed={isShapedText}
                 onClick={() => setIsShapedText(!isShapedText)}
                 className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
                   isShapedText
@@ -395,10 +433,120 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
               >
                 整形表示
               </button>
+              <button
+                type="button"
+                aria-pressed={showRuby}
+                onClick={() => setShowRuby(!showRuby)}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
+                  showRuby
+                    ? isLight
+                      ? 'bg-emerald-800 text-white border-emerald-900'
+                      : 'bg-emerald-500 text-stone-950 border-emerald-400'
+                    : inactiveToggleCls
+                }`}
+                title="漢字(かんじ)・｜漢字《かんじ》・{漢字|かんじ} 記法をふりがな付きでプレビュー"
+              >
+                ルビ
+              </button>
+              <button
+                type="button"
+                aria-pressed={enableMixedFont}
+                onClick={() => setEnableMixedFont(!enableMixedFont)}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
+                  enableMixedFont
+                    ? isLight
+                      ? 'bg-emerald-800 text-white border-emerald-900'
+                      : 'bg-emerald-500 text-stone-950 border-emerald-400'
+                    : inactiveToggleCls
+                }`}
+                title="和欧混植シミュレーション (欧文フォント併用)"
+              >
+                和欧混植
+              </button>
             </div>
           );
         })()}
       </div>
+
+      {/* Ruby / Mixed-Font inline sub-controls when enabled */}
+      {(showRuby || enableMixedFont) && (
+        <div
+          className={`px-3 py-1.5 border-b flex flex-wrap items-center gap-3 text-[11px] shrink-0 ${
+            isLight ? 'bg-[#f4f9f6] border-[#d8e6df] text-stone-700' : 'bg-[#121a14] border-[#25362b] text-emerald-200'
+          }`}
+        >
+          {showRuby && (
+            <div className="flex items-center gap-1.5">
+              <span className="font-bold">ルビ比率:</span>
+              <input
+                type="range"
+                min={0.3}
+                max={0.7}
+                step={0.05}
+                aria-label="ルビ文字サイズ比率"
+                value={rubyScale}
+                onChange={(e) => setRubyScale(Number(e.target.value))}
+                className="w-16 accent-emerald-600"
+              />
+              <span className="font-mono w-8">{Math.round(rubyScale * 100)}%</span>
+            </div>
+          )}
+
+          {enableMixedFont && (
+            <>
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold">欧文:</span>
+                <select
+                  value={mixedLatinFontFamily}
+                  onChange={(e) => setMixedLatinFontFamily(e.target.value)}
+                  aria-label="組み合わせ欧文フォント"
+                  className={`text-[11px] px-1.5 py-0.5 rounded border ${
+                    isLight ? 'bg-white border-[#c8ded3] text-stone-800' : 'bg-[#101712] border-[#2b3d30] text-emerald-100'
+                  }`}
+                >
+                  {MIXED_LATIN_FONT_PRESETS.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span>欧文比率:</span>
+                <input
+                  type="range"
+                  min={0.7}
+                  max={1.4}
+                  step={0.05}
+                  aria-label="欧文サイズ比率"
+                  value={mixedLatinScale}
+                  onChange={(e) => setMixedLatinScale(Number(e.target.value))}
+                  className="w-14 accent-emerald-600"
+                />
+                <span className="font-mono w-9">{Math.round(mixedLatinScale * 100)}%</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span>ベースライン:</span>
+                <input
+                  type="range"
+                  min={-0.2}
+                  max={0.2}
+                  step={0.02}
+                  aria-label="欧文ベースライン上下補正"
+                  value={mixedLatinBaselineOffset}
+                  onChange={(e) => setMixedLatinBaselineOffset(Number(e.target.value))}
+                  className="w-14 accent-emerald-600"
+                />
+                <span className="font-mono w-12">
+                  {mixedLatinBaselineOffset >= 0
+                    ? `+${mixedLatinBaselineOffset.toFixed(2)}`
+                    : mixedLatinBaselineOffset.toFixed(2)}em
+                </span>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Text Input Area */}
       <div
@@ -408,6 +556,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
       >
         <textarea
           rows={2}
+          aria-label="テスト文章"
           value={testText}
           onChange={(e) => setTestText(e.target.value)}
           placeholder="ここにテストしたい文章を入力..."

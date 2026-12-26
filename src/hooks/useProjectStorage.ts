@@ -17,6 +17,7 @@ import {
   preservePreRestoreSnapshot,
 } from '../utils/storageManager';
 import { isInteractionActive, onNextInteractionIdle } from '../utils/activeInteractionStore';
+import { parseJsonSafe } from '../utils/jsonSafety';
 
 export interface ProjectDirtyHint {
   unicodes?: number[];
@@ -182,6 +183,19 @@ function estimateContourArrayStorageBytes(contours?: { nodes: unknown[] }[]): nu
   return bytes;
 }
 
+function estimateGlyphExtrasBytes(g: FontProject['glyphs'][number]): number {
+  let extra = 0;
+  if (g.anchors?.length) extra += g.anchors.length * 96;
+  if (g.notes) extra += g.notes.length * 2;
+  if (g.tags?.length) {
+    for (let i = 0; i < g.tags.length; i++) {
+      extra += 8 + (g.tags[i]?.length ?? 0) * 2;
+    }
+  }
+  if (g.componentRefs?.length) extra += g.componentRefs.length * 140;
+  return extra;
+}
+
 /**
  * Fast O(total nodes + pixels) estimate of serialized UTF-16 JSON size for a FontProject
  * without allocating a giant JSON string on the main thread.
@@ -199,6 +213,7 @@ export function estimateProjectStorageBytes(project: FontProject): number {
     bytes += 180;
     bytes += estimateContourArrayStorageBytes(g.contours);
     bytes += estimateContourArrayStorageBytes(g.vectorContoursBackup);
+    bytes += estimateGlyphExtrasBytes(g);
     if (g.pixelData?.data) {
       bytes += 128 + g.pixelData.data.length * 2.2;
     }
@@ -211,6 +226,7 @@ export function estimateProjectStorageBytes(project: FontProject): number {
       bytes += 220;
       bytes += estimateContourArrayStorageBytes(variant.glyph.contours);
       bytes += estimateContourArrayStorageBytes(variant.glyph.vectorContoursBackup);
+      bytes += estimateGlyphExtrasBytes(variant.glyph);
       if (variant.glyph.pixelData?.data) {
         bytes += 128 + variant.glyph.pixelData.data.length * 2.2;
       }
@@ -224,6 +240,7 @@ export function estimateProjectStorageBytes(project: FontProject): number {
       bytes += 180;
       bytes += estimateContourArrayStorageBytes(g.contours);
       bytes += estimateContourArrayStorageBytes(g.vectorContoursBackup);
+      bytes += estimateGlyphExtrasBytes(g);
       if (g.pixelData?.data) {
         bytes += 128 + g.pixelData.data.length * 2.2;
       }
@@ -265,6 +282,11 @@ export function estimateProjectStorageBytes(project: FontProject): number {
         if (!mg) continue;
         bytes += 160;
         bytes += estimateContourArrayStorageBytes(mg.contours);
+        bytes += estimateContourArrayStorageBytes(mg.vectorContoursBackup);
+        bytes += estimateGlyphExtrasBytes(mg);
+        if (mg.pixelData?.data) {
+          bytes += 128 + mg.pixelData.data.length * 2.2;
+        }
       }
     }
   }
@@ -527,7 +549,7 @@ export function useProjectStorage({
             storedDataFound = true;
             let parsed: unknown;
             try {
-              parsed = JSON.parse(savedLocal);
+              parsed = parseJsonSafe(savedLocal);
             } catch (e) {
               console.warn('LocalStorage data failed JSON parsing:', e);
               if (!restoreFailure) {

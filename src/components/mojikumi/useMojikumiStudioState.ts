@@ -17,6 +17,11 @@ import { resolveBaselineY } from '../../utils/font/constants';
 import { isGlyphCompleted } from '../../utils/glyphCompletion';
 import { buildEffectiveKerningByCodePair } from '../../utils/kerningPairs';
 import {
+  WorkerCancelledError,
+  isWebWorkerSupported,
+  runFontWorkerTask,
+} from '../../workers/fontWorkerClient';
+import {
   MOJIKUMI_PRESETS,
   PRESET_BETA,
   PRESET_TSUME,
@@ -290,6 +295,7 @@ export function useMojikumiStudioState({
 
   const previewFontHandleRef = useRef(createPreviewFontHandle('dynamic-mojikumi-font-face'));
   const compileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const compileAbortRef = useRef<AbortController | null>(null);
   const compileVersionRef = useRef<number>(0);
 
   const [zoom, setZoom] = usePersistedField(
@@ -361,6 +367,7 @@ export function useMojikumiStudioState({
       const isInput =
         tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(target?.isContentEditable);
       if (e.key === 'Escape') {
+        if (isInput) return;
         e.preventDefault();
         if (isFullscreen) {
           setIsFullscreen(false);
@@ -383,6 +390,8 @@ export function useMojikumiStudioState({
   }, [isOpen, isTopModal, isFullscreen, onClose]);
 
   const releaseCompiledFont = useCallback(() => {
+    compileAbortRef.current?.abort();
+    compileAbortRef.current = null;
     previewFontHandleRef.current.release();
   }, []);
 
@@ -413,11 +422,9 @@ export function useMojikumiStudioState({
   }, [project, previewSubsetText]);
 
   // Compile project font for live editorial preview with leak-free FontFace/URL lifecycle.
-  // Debounced by 250ms (same as ExportModal and TestPreview) so continuous
-  // edits do not trigger a compile on every change. When the font source is
-  // a system font (mincho or gothic), the project font is not used for the
-  // preview, so no compile runs and no compile error is shown.
-  // The compiled project is the preview subset (M31), not the whole project.
+  // Uses Web Worker when available (with sync fallback) and debounces by 250ms.
+  // When the font source is a system font (mincho or gothic), the project font is not
+  // used for the preview, so no compile runs and no compile error is shown.
   useEffect(() => {
     if (compileTimerRef.current) {
       clearTimeout(compileTimerRef.current);
@@ -430,38 +437,45 @@ export function useMojikumiStudioState({
     }
 
     let cancelled = false;
-    let pendingBlobUrl: string | null = null;
     const compileVersion = ++compileVersionRef.current;
 
     compileTimerRef.current = setTimeout(() => {
       compileTimerRef.current = null;
-      try {
-        const isPixelProject = Boolean(previewProject.pixelFontSettings?.isPixelFontProject);
-        const resolvedScaleFactor =
-          typeof exportScaleFactor === 'number' &&
-          Number.isFinite(exportScaleFactor) &&
-          exportScaleFactor > 0
-            ? exportScaleFactor
-            : isPixelProject
-              ? 1.0
-              : 1.35;
-        const previewProjectCleaned = stripInvalidPixelData(previewProject).project;
-        const validation = validateFontProject(previewProjectCleaned);
-        if (!validation.valid) {
-          throw new Error(`フォントの検証に失敗しました: ${validation.errors.join(' / ')}`);
+      compileAbortRef.current?.abort();
+      const controller = new AbortController();
+      compileAbortRef.current = controller;
+
+      const isCancelled = () =>
+        cancelled || controller.signal.aborted || compileVersion !== compileVersionRef.current;
+
+      const handleCompileFailure = (err: unknown, pendingBlobUrl: string | null) => {
+        if (pendingBlobUrl) {
+          try {
+            URL.revokeObjectURL(pendingBlobUrl);
+          } catch {}
         }
-        const { blobUrl } = compileFont(previewProjectCleaned, {
-          scaleFactor: resolvedScaleFactor,
-          balanceSideBearings: !isPixelProject,
-          mergeOverlaps: !isPixelProject,
-          normalizeWinding: true,
-        });
-        pendingBlobUrl = blobUrl;
+        if (err instanceof WorkerCancelledError || isCancelled()) {
+          return;
+        }
+        // Remove the previous preview font so a failed compile never leaves
+        // stale glyphs on screen, and show the failure instead.
+        releaseCompiledFont();
+        setCompileError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'フォントの生成中にエラーが発生しました。パスの構造を確認してください。'
+        );
+      };
+
+      const applyCompiledBlob = (blobUrl: string) => {
+        if (isCancelled()) {
+          try {
+            URL.revokeObjectURL(blobUrl);
+          } catch {}
+          return;
+        }
         setCompileError(null);
-
         const newFontName = `CustomMojikumiFont_v${compileVersion}_${Date.now()}`;
-        const isCancelled = () => cancelled || compileVersion !== compileVersionRef.current;
-
         void previewFontHandleRef.current
           .loadFromBlobUrl(blobUrl, newFontName, isCancelled, {
             format: 'opentype',
@@ -475,19 +489,73 @@ export function useMojikumiStudioState({
               setCompileError('プレビュー用フォントの読み込みに失敗しました。');
             }
           });
-      } catch (err) {
-        if (pendingBlobUrl) {
-          URL.revokeObjectURL(pendingBlobUrl);
-        }
-        // Remove the previous preview font so a failed compile never leaves
-        // stale glyphs on screen, and show the failure instead.
-        releaseCompiledFont();
-        if (!cancelled && compileVersion === compileVersionRef.current) {
-          setCompileError(
-            err instanceof Error && err.message
-              ? err.message
-              : 'フォントの生成中にエラーが発生しました。パスの構造を確認してください。'
-          );
+      };
+
+      const isPixelProject = Boolean(previewProject.pixelFontSettings?.isPixelFontProject);
+      const resolvedScaleFactor =
+        typeof exportScaleFactor === 'number' &&
+        Number.isFinite(exportScaleFactor) &&
+        exportScaleFactor > 0
+          ? exportScaleFactor
+          : isPixelProject
+            ? 1.0
+            : 1.35;
+      const compileOptions = {
+        scaleFactor: resolvedScaleFactor,
+        balanceSideBearings: !isPixelProject,
+        mergeOverlaps: !isPixelProject,
+        normalizeWinding: true,
+      };
+
+      if (isWebWorkerSupported()) {
+        void (async () => {
+          let pendingBlobUrl: string | null = null;
+          try {
+            const previewProjectCleaned = stripInvalidPixelData(previewProject).project;
+            const validation = validateFontProject(previewProjectCleaned);
+            if (!validation.valid) {
+              throw new Error(`フォントの検証に失敗しました: ${validation.errors.join(' / ')}`);
+            }
+            const compiled = await runFontWorkerTask(
+              'compilePreview',
+              {
+                project: previewProjectCleaned,
+                options: {
+                  ...compileOptions,
+                  format: 'otf',
+                  skipBlobUrl: true,
+                },
+              },
+              { signal: controller.signal }
+            );
+            if (isCancelled()) return;
+            pendingBlobUrl = URL.createObjectURL(new Blob([compiled.buffer], { type: 'font/otf' }));
+            applyCompiledBlob(pendingBlobUrl);
+          } catch (err) {
+            handleCompileFailure(err, pendingBlobUrl);
+          } finally {
+            if (compileAbortRef.current === controller) {
+              compileAbortRef.current = null;
+            }
+          }
+        })();
+      } else {
+        let pendingBlobUrl: string | null = null;
+        try {
+          const previewProjectCleaned = stripInvalidPixelData(previewProject).project;
+          const validation = validateFontProject(previewProjectCleaned);
+          if (!validation.valid) {
+            throw new Error(`フォントの検証に失敗しました: ${validation.errors.join(' / ')}`);
+          }
+          const { blobUrl } = compileFont(previewProjectCleaned, compileOptions);
+          pendingBlobUrl = blobUrl;
+          applyCompiledBlob(blobUrl);
+        } catch (err) {
+          handleCompileFailure(err, pendingBlobUrl);
+        } finally {
+          if (compileAbortRef.current === controller) {
+            compileAbortRef.current = null;
+          }
         }
       }
     }, 250);
@@ -498,6 +566,8 @@ export function useMojikumiStudioState({
         clearTimeout(compileTimerRef.current);
         compileTimerRef.current = null;
       }
+      compileAbortRef.current?.abort();
+      compileAbortRef.current = null;
     };
   }, [isOpen, previewProject, fontSource, exportScaleFactor, releaseCompiledFont]);
 
@@ -520,8 +590,8 @@ export function useMojikumiStudioState({
   const drawnCharsSet = useMemo(() => {
     const set = new Set<string>();
     for (const g of Object.values(project.glyphs || {})) {
-      if (g?.char && isGlyphCompleted(g)) {
-        set.add(g.char);
+      if (g && isGlyphCompleted(g)) {
+        set.add(g.char || String.fromCodePoint(g.unicode));
       }
     }
     return set;

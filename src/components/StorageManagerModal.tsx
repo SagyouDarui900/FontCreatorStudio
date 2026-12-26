@@ -64,6 +64,7 @@ interface StorageManagerModalProps {
  project: FontProject;
  setProject: React.Dispatch<React.SetStateAction<FontProject>>;
  onProjectReplaced?: () => void;
+ commitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
  theme: ThemeMode;
  onShowToast: (message: string, type: 'success' | 'error' | 'warning' | 'info') => void;
 }
@@ -74,6 +75,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  project,
  setProject,
  onProjectReplaced,
+ commitBatchHistory,
  theme,
  onShowToast,
 }) => {
@@ -987,7 +989,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
      currentProject={project}
      snapshots={snapshots}
      setProject={setProject}
-     onProjectReplaced={onProjectReplaced}
+     commitBatchHistory={commitBatchHistory}
      onRefresh={refreshStorageData}
      themeClasses={themeClasses}
      onShowToast={onShowToast}

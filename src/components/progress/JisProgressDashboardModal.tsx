@@ -220,7 +220,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
       list = list.filter((ch) => {
         if (ch.toLowerCase().includes(q)) return true;
         const cp = ch.codePointAt(0);
-        if (cp !== undefined && cp.toString(16).toLowerCase().includes(hexQuery)) return true;
+        if (hexQuery.length > 0 && cp !== undefined && cp.toString(16).toLowerCase().includes(hexQuery)) return true;
         const kuten = getJisKuTenCode(ch);
         if (kuten && kuten.kuTenStr.toLowerCase().includes(q)) return true;
         return false;

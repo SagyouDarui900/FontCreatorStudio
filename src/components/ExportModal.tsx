@@ -206,6 +206,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     if (onBalanceSideBearingsChange) onBalanceSideBearingsChange(next);
     else setInternalBalanceSideBearings(next);
   };
+  useEffect(() => {
+    if (controlledMergeOverlaps === undefined) {
+      setInternalMergeOverlaps(!isPixelProject);
+    }
+    if (controlledBalanceSideBearings === undefined) {
+      setInternalBalanceSideBearings(!isPixelProject);
+    }
+  }, [isPixelProject, controlledMergeOverlaps, controlledBalanceSideBearings]);
   const [internalTtfTolerance, setInternalTtfTolerance] = useState<number>(0.5);
   const ttfTolerance = controlledTtfTolerance ?? internalTtfTolerance;
   const setTtfTolerance = (next: number) => {
@@ -382,8 +390,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     [exportProject]
   );
   const outlineAudit = useMemo(
-    () => auditPreExportOutlines(exportProject, sfntOutlineFormat),
-    [exportProject, sfntOutlineFormat]
+    () => auditPreExportOutlines(exportProject, sfntOutlineFormat, effectiveScale),
+    [exportProject, sfntOutlineFormat, effectiveScale]
   );
   const validation: FontValidationResult = useMemo(() => {
     const mergedErrors = Array.from(
@@ -622,6 +630,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         }
       } else if (action === 'share') {
         const res = await shareOrDownloadFont(exportProject, format, exportArgs);
+        if (controller.signal.aborted) {
+          onShowToast?.('フォントの書き出しを中断しました', 'info');
+          return;
+        }
         setCompileWarnings(res.warnings);
         if (onShowToast) {
           if (res.method === 'cancelled') {
@@ -636,6 +648,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           format,
           exportArgs
         );
+        if (controller.signal.aborted) {
+          onShowToast?.('フォントの書き出しを中断しました', 'info');
+          return;
+        }
         setCompileWarnings(exportWarnings);
         if (onShowToast) {
           const toastMsg =
@@ -1181,6 +1197,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 scaleFactor={effectiveScale}
                 mergeOverlaps={isPixelProject ? false : mergeOverlaps}
                 balanceSideBearings={isPixelProject ? false : balanceSideBearings}
+                ttfTolerance={ttfTolerance}
+                includeLegacyKern={includeLegacyKern}
                 onShowToast={onShowToast}
               />
 
@@ -1192,6 +1210,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 effectiveScale={effectiveScale}
                 mergeOverlaps={isPixelProject ? false : mergeOverlaps}
                 balanceSideBearings={isPixelProject ? false : balanceSideBearings}
+                ttfTolerance={ttfTolerance}
+                includeLegacyKern={includeLegacyKern}
                 onShowToast={onShowToast}
               />
 

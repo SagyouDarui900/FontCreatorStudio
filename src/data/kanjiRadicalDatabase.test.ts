@@ -1,5 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { RADICAL_KANJI_DATABASE, searchRadicalDatabase } from './kanjiRadicalDatabase';
+import {
+  RADICAL_KANJI_DATABASE,
+  findKangxiRadicalByChar,
+  getSuggestedKangxiRadicalsForChar,
+  searchRadicalDatabase,
+} from './kanjiRadicalDatabase';
 import { getRadicalSections, loadRadicalSections } from '../components/glyphgrid/characterListData';
 import { JIS_LEVEL_1_KANJI } from './jisLevel1';
 import { JIS_LEVEL_2_KANJI } from './jisLevel2';
@@ -80,5 +85,13 @@ describe('searchRadicalDatabase (M28)', () => {
 
   it('returns no entry for an unmatched query', () => {
     expect(searchRadicalDatabase('zzz', 'all')).toEqual([]);
+  });
+
+  it('supports O(1) lookup by kanji and radical variant char', () => {
+    expect(getSuggestedKangxiRadicalsForChar('海').map((r) => r.number)).toContain(85);
+    expect(getSuggestedKangxiRadicalsForChar('氵').map((r) => r.number)).toContain(85);
+    expect(getSuggestedKangxiRadicalsForChar('')).toEqual([]);
+    expect(findKangxiRadicalByChar('氵')?.number).toBe(85);
+    expect(findKangxiRadicalByChar('水')?.number).toBe(85);
   });
 });

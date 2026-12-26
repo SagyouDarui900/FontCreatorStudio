@@ -127,6 +127,24 @@ export function getStorageUsageBreakdown(): StorageUsageBreakdown {
   let otherBytes = 0;
   const items: StorageItemDetail[] = [];
 
+  const presetKeySet = new Set<string>([
+    STORAGE_KEYS.USER_PEN_PRESETS.primary,
+    STORAGE_KEYS.STICKY_BRUSH_CONFIGS.primary,
+    STORAGE_KEYS.ACTIVE_PEN_PRESET.primary,
+    STORAGE_KEYS.ACTIVE_PEN_PRESET_ID.primary,
+    STORAGE_KEYS.BRUSH_STYLE.primary,
+    STORAGE_KEYS.PEN_MODE.primary,
+    STORAGE_KEYS.PEN_STROKE_WIDTH.primary,
+    ...(STORAGE_KEYS.PEN_STROKE_WIDTH.legacy ?? []),
+    STORAGE_KEYS.PEN_CAP_STYLE.primary,
+    ...(STORAGE_KEYS.PEN_CAP_STYLE.legacy ?? []),
+    STORAGE_KEYS.AUTO_SMOOTH_BRUSH.primary,
+    STORAGE_KEYS.AUTO_UNION_BRUSH.primary,
+    ...(STORAGE_KEYS.AUTO_UNION_BRUSH.legacy ?? []),
+    STORAGE_KEYS.AUTO_RESOLVE_BRUSH_OVERLAP.primary,
+    ...(STORAGE_KEYS.AUTO_RESOLVE_BRUSH_OVERLAP.legacy ?? []),
+  ]);
+
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
@@ -139,23 +157,6 @@ export function getStorageUsageBreakdown(): StorageUsageBreakdown {
       let label = key;
       let removable = false;
 
-      const presetKeySet = new Set<string>([
-        STORAGE_KEYS.USER_PEN_PRESETS.primary,
-        STORAGE_KEYS.STICKY_BRUSH_CONFIGS.primary,
-        STORAGE_KEYS.ACTIVE_PEN_PRESET.primary,
-        STORAGE_KEYS.ACTIVE_PEN_PRESET_ID.primary,
-        STORAGE_KEYS.BRUSH_STYLE.primary,
-        STORAGE_KEYS.PEN_MODE.primary,
-        STORAGE_KEYS.PEN_STROKE_WIDTH.primary,
-        ...(STORAGE_KEYS.PEN_STROKE_WIDTH.legacy ?? []),
-        STORAGE_KEYS.PEN_CAP_STYLE.primary,
-        ...(STORAGE_KEYS.PEN_CAP_STYLE.legacy ?? []),
-        STORAGE_KEYS.AUTO_SMOOTH_BRUSH.primary,
-        STORAGE_KEYS.AUTO_UNION_BRUSH.primary,
-        ...(STORAGE_KEYS.AUTO_UNION_BRUSH.legacy ?? []),
-        STORAGE_KEYS.AUTO_RESOLVE_BRUSH_OVERLAP.primary,
-        ...(STORAGE_KEYS.AUTO_RESOLVE_BRUSH_OVERLAP.legacy ?? []),
-      ]);
       const isKnownAppSettingKey =
         key.startsWith('fcs_') ||
         key.startsWith('mojisaku_') ||
@@ -324,7 +325,7 @@ export function listSnapshots(): ProjectBackupSnapshot[] {
   try {
     const rawIndex = localStorage.getItem(SNAPSHOTS_INDEX_KEY);
     if (!rawIndex) return [];
-    const index: ProjectBackupSnapshot[] = JSON.parse(rawIndex);
+    const index = parseJsonSafe(rawIndex) as ProjectBackupSnapshot[];
     if (!Array.isArray(index)) return [];
 
     // Filter to ensure only snapshots with existing data are listed
@@ -1076,13 +1077,19 @@ export function hasNonEmptyProjectData(project: FontProject | null | undefined):
   if (Object.keys(project.ivsVariants || {}).length > 0) return true;
   if (Object.keys(project.internalGlyphs || {}).length > 0) return true;
   if (Object.keys(project.kerning || {}).length > 0) return true;
+  if ((project.kerningGroups?.length ?? 0) > 0) return true;
+  if ((project.kerningClassPairs?.length ?? 0) > 0) return true;
+  if ((project.masters?.length ?? 0) > 0) return true;
   const ot = project.openTypeFeatures;
   if (ot) {
     if ((ot.verticalWriting?.substitutions?.length ?? 0) > 0) return true;
     if ((ot.ligatures?.length ?? 0) > 0) return true;
+    if ((ot.contextualAlternates?.length ?? 0) > 0) return true;
+    if ((ot.stylisticSets?.length ?? 0) > 0) return true;
     if ((ot.customKerningPairs?.length ?? 0) > 0) return true;
     if ((ot.palt?.paltList?.length ?? 0) > 0) return true;
     if ((ot.palt?.vpalList?.length ?? 0) > 0) return true;
+    if (typeof ot.customFeaSource === 'string' && ot.customFeaSource.trim().length > 0) return true;
   }
   return false;
 }

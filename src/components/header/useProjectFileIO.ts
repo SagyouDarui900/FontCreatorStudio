@@ -554,11 +554,16 @@ export function useProjectFileIO({
             lastSyncedUpdatedAtRef.current = latest.updatedAt ?? Date.now();
             setLastLocalSyncedAt(Date.now());
           } else {
-            notify(res.error || 'ローカルファイルの自動同期保存に失敗しました', 'warning');
+            setLocalFileAutoSync(false);
+            notify(
+              `${res.error || 'ローカルファイルの自動同期保存に失敗しました'}。自動同期を一時停止しました。`,
+              'warning'
+            );
           }
         } catch {
           if (isMountedRef.current && linkGenerationRef.current === scheduledGen) {
-            notify('ローカルファイルの自動同期保存に失敗しました', 'warning');
+            setLocalFileAutoSync(false);
+            notify('ローカルファイルの自動同期保存に失敗したため、自動同期を一時停止しました', 'warning');
           }
         } finally {
           activeManualSaveCountRef.current = Math.max(0, activeManualSaveCountRef.current - 1);
@@ -761,6 +766,7 @@ export function useProjectFileIO({
               familyName: metadata.familyName ?? prev.metadata.familyName,
               styleName: metadata.styleName ?? prev.metadata.styleName,
               designer: metadata.designer ?? prev.metadata.designer,
+              designerUrl: metadata.designerUrl ?? prev.metadata.designerUrl,
               copyright: metadata.copyright ?? prev.metadata.copyright,
               license: metadata.license ?? prev.metadata.license,
               licenseUrl: metadata.licenseUrl ?? prev.metadata.licenseUrl,

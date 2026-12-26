@@ -38,6 +38,7 @@ interface ViewControlsSubToolbarProps {
   showAnchors?: boolean;
   onToggleAnchors?: () => void;
   onQuickAddAnchor?: () => void;
+  isGlyphLocked?: boolean;
 }
 
 export const ViewControlsSubToolbar: React.FC<ViewControlsSubToolbarProps> = ({
@@ -62,6 +63,7 @@ export const ViewControlsSubToolbar: React.FC<ViewControlsSubToolbarProps> = ({
   showAnchors = false,
   onToggleAnchors,
   onQuickAddAnchor,
+  isGlyphLocked = false,
 }) => {
   const { preferences } = useUserPreferences();
   const dInfo = DAKUTEN_MAPPINGS[activeChar];
@@ -286,13 +288,20 @@ export const ViewControlsSubToolbar: React.FC<ViewControlsSubToolbarProps> = ({
             {showAnchors && onQuickAddAnchor && (
               <button
                 type="button"
+                disabled={isGlyphLocked}
                 onClick={onQuickAddAnchor}
-                className={`px-1.5 py-0.5 rounded border flex items-center gap-0.5 text-[10.5px] font-bold cursor-pointer shrink-0 ${
+                className={`px-1.5 py-0.5 rounded border flex items-center gap-0.5 text-[10.5px] font-bold shrink-0 ${
+                  isGlyphLocked ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+                } ${
                   isLight
                     ? 'bg-violet-600 border-violet-600 text-white hover:bg-violet-500'
                     : 'bg-violet-600 border-violet-500 text-white hover:bg-violet-500'
                 }`}
-                title="このグリフに基底/マークアンカーを1点追加してキャンバス上で配置"
+                title={
+                  isGlyphLocked
+                    ? '編集ロック中です'
+                    : 'このグリフに基底/マークアンカーを1点追加してキャンバス上で配置'
+                }
               >
                 <Plus className="w-3 h-3" />
                 <span className="whitespace-nowrap">追加</span>

@@ -80,6 +80,25 @@ export function buildDefaultCustomParts(): CustomPart[] {
   ];
 }
 
+/**
+ * 初回描画用のカスタムパーツ配列を同期的に読み込む。
+ * LocalStorage に有効なデータがあれば返し、初回起動（未初期化）時のみ既定パーツを返す。
+ */
+export function readInitialCustomParts(storageKey: string = LOCAL_STORAGE_KEY): CustomPart[] {
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (saved) {
+      const parsed = parseJsonSafe(saved);
+      const sanitized = sanitizeCustomParts(parsed);
+      if (sanitized.length > 0) return sanitized;
+    }
+  } catch {
+    // ignore
+  }
+  if (isCustomPartsInitialized()) return [];
+  return buildDefaultCustomParts();
+}
+
 const VALID_PART_CATEGORIES: PartCategory[] = [
   'all',
   'hen',

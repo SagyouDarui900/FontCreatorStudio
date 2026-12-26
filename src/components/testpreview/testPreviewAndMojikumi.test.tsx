@@ -455,10 +455,11 @@ describe('TestPreview & Mojikumi verification', () => {
 
   it('includes a Type Specimen print button and 4-pattern selector popover in PreviewToolbar', () => {
     const project = createTypesettingProject();
+    const onClose = vi.fn();
     const { container } = renderIntoDom(
       <TestPreviewModal
         isOpen={true}
-        onClose={vi.fn()}
+        onClose={onClose}
         project={project}
         setProject={vi.fn()}
         theme="light"
@@ -481,5 +482,35 @@ describe('TestPreview & Mojikumi verification', () => {
     expect(container.textContent).toContain('イーハトーヴォ');
     expect(container.textContent).toContain('The Quick Brown...');
     expect(container.textContent).toContain('任意の文章');
+
+    // Pressing Escape closes only the popover, not the modal itself
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(container.textContent).not.toContain('The Quick Brown...');
+    expect(container.textContent).not.toContain('任意の文章');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('ignores Escape inside inputs in MojikumiStudioModal', () => {
+    const project = createTypesettingProject();
+    const onClose = vi.fn();
+    const { container } = renderIntoDom(
+      <MojikumiStudioModal
+        isOpen={true}
+        onClose={onClose}
+        project={project}
+        setProject={vi.fn()}
+        theme="light"
+        onShowToast={vi.fn()}
+      />
+    );
+    const inputEl = container.querySelector('input, textarea, select') as HTMLElement | null;
+    expect(inputEl).not.toBeNull();
+    act(() => {
+      inputEl!.focus();
+      inputEl!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

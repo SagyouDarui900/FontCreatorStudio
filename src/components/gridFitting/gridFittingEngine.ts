@@ -196,7 +196,8 @@ export function applyGridFittingToGlyph(
 ): GlyphData {
   if (!glyph.contours || glyph.contours.length === 0 || ppem <= 0) return glyph;
 
-  const pixelSizeInUnits = upm / ppem;
+  const normalizedUpm = upm > 0 ? upm : 1000;
+  const pixelSizeInUnits = normalizedUpm / ppem;
   const strength = Math.max(
     0,
     Math.min(1, Number.isFinite(config.snapStrength) ? config.snapStrength : 1)
@@ -218,11 +219,12 @@ export function applyGridFittingToGlyph(
       ? config.minStemWidthPx
       : 0;
   const minStrokeUnits = safeMinStemPx * pixelSizeInUnits;
-  const resolvedMetrics = config.snapMetrics ? resolveCanvasMetrics(metrics, upm) : null;
+  const resolvedMetrics = config.snapMetrics ? resolveCanvasMetrics(metrics, normalizedUpm) : null;
   const roundCoord = (v: number) => Math.round(v * 10) / 10;
 
   const newContours: PathContour[] = glyph.contours.map((c) => ({
     ...c,
+    ...(c.spiroMeta ? { spiroMeta: undefined } : {}),
     nodes: c.nodes.map((n) => {
       let targetX = n.x;
       let targetY = n.y;
@@ -290,7 +292,7 @@ export function applyGridFittingToGlyph(
   }));
 
   if (minStrokeUnits > 0 && strength > 0) {
-    const stems = detectGlyphStems(newContours, ppem, upm);
+    const stems = detectGlyphStems(newContours, ppem, normalizedUpm);
     const vStems = stems.filter((s) => s.type === 'v').sort((a, b) => a.pos - b.pos);
     const hStems = stems.filter((s) => s.type === 'h').sort((a, b) => a.pos - b.pos);
     const preExpandCoords = new Map<BezierNode, { x: number; y: number }>();
@@ -369,7 +371,12 @@ export function applyGridFittingToGlyph(
     );
   }
 
-  const { pixelData: _pixelData, vectorContoursBackup: _vectorContoursBackup, ...glyphRest } = glyph;
+  const {
+    pixelData: _pixelData,
+    vectorContoursBackup: _vectorContoursBackup,
+    componentRefs: _componentRefs,
+    ...glyphRest
+  } = glyph;
   return {
     ...glyphRest,
     contours: newContours,
@@ -405,6 +412,10 @@ export function renderRasterPreviewToCanvas(
     ctx.font = '12px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('輪郭パスが存在しません', width / 2, height / 2);
+    return;
+  }
+
+  if (!Number.isFinite(selectedPpem) || selectedPpem <= 0 || !Number.isFinite(upm) || upm <= 0) {
     return;
   }
 

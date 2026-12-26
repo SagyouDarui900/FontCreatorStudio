@@ -30,6 +30,7 @@ import { ModalTabs } from '../modals/ModalTabs';
 import { ModalFooter } from '../modals/ModalFooter';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
 import { resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
+import { cloneContours } from '../../utils/customParts';
 import { copyTextToClipboard } from '../../utils/clipboard';
 
 export interface IvsVariantManagerModalProps {
@@ -69,14 +70,14 @@ function cloneGlyphData(glyph: GlyphData, fallbackName: string, upm: number): Gl
     name: fallbackName,
     advanceWidth: glyph.advanceWidth ?? upm,
     lsb: glyph.lsb ?? Math.round(50 * (upm / 1000)),
-    contours: JSON.parse(JSON.stringify(glyph.contours || [])),
+    contours: cloneContours(glyph.contours || []),
     ...(glyph.vertAdvanceHeight !== undefined
       ? { vertAdvanceHeight: glyph.vertAdvanceHeight }
       : {}),
     ...(glyph.vertOriginY !== undefined ? { vertOriginY: glyph.vertOriginY } : {}),
     ...(glyph.vectorContoursBackup
       ? {
-          vectorContoursBackup: JSON.parse(JSON.stringify(glyph.vectorContoursBackup)),
+          vectorContoursBackup: cloneContours(glyph.vectorContoursBackup),
         }
       : {}),
     ...(glyph.pixelData
@@ -86,6 +87,9 @@ function cloneGlyphData(glyph: GlyphData, fallbackName: string, upm: number): Gl
             data: [...glyph.pixelData.data],
           },
         }
+      : {}),
+    ...(glyph.anchors?.length
+      ? { anchors: glyph.anchors.map((a) => ({ ...a })) }
       : {}),
     modified: true,
   };
@@ -320,14 +324,17 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
     };
 
     commitAtomicBatch?.([], [key], { label: 'IVS異体字登録' });
-    setProject((prev) => ({
-      ...prev,
-      ivsVariants: {
-        ...(prev.ivsVariants || {}),
-        [key]: newVariant,
-      },
-      updatedAt: Date.now(),
-    }));
+    setProject((prev) => {
+      if (prev.ivsVariants?.[key]) return prev;
+      return {
+        ...prev,
+        ivsVariants: {
+          ...(prev.ivsVariants || {}),
+          [key]: newVariant,
+        },
+        updatedAt: Date.now(),
+      };
+    });
 
     if (options?.openAfterRegister && onSelectIvsVariant) {
       onSelectIvsVariant(key);
@@ -362,6 +369,10 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
 
   const handleSyncFromBase = (variant: IvsGlyphVariant) => {
     if (!setProject) return;
+    if (variant.glyph.locked) {
+      onShowToast('ロック保護されているIVS異体字は上書きできません', 'warning');
+      return;
+    }
     const baseGlyph = glyphs[variant.baseUnicode];
     if (!baseGlyph || !hasGlyphArtwork(baseGlyph)) {
       onShowToast('基底文字に作図データがありません', 'warning');
@@ -376,7 +387,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
     const cloned = cloneGlyphData(baseGlyph, variant.glyph.name, upm);
     setProject((prev) => {
       const current = prev.ivsVariants?.[variant.id];
-      if (!current) return prev;
+      if (!current || current.glyph.locked) return prev;
       return {
         ...prev,
         ivsVariants: {
@@ -420,6 +431,11 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
 
   const handleDeleteVariant = (ivsKey: string) => {
     if (!setProject) return;
+    const targetVariant = ivsMap[ivsKey];
+    if (targetVariant?.glyph.locked) {
+      onShowToast('ロック保護されているIVS異体字は削除できません', 'warning');
+      return;
+    }
     if (confirmDeleteKey !== ivsKey) {
       setConfirmDeleteKey(ivsKey);
       return;
@@ -430,7 +446,8 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
       onSelectIvsVariant(null);
     }
     setProject((prev) => {
-      if (!prev.ivsVariants || !(ivsKey in prev.ivsVariants)) return prev;
+      const current = prev.ivsVariants?.[ivsKey];
+      if (!current || current.glyph.locked) return prev;
       const next = { ...prev.ivsVariants };
       delete next[ivsKey];
       return {

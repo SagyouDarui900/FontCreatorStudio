@@ -1393,9 +1393,14 @@ export interface PreExportOutlineAuditResult {
  */
 export function auditPreExportOutlines(
   project: FontProject,
-  format: 'otf' | 'ttf' = 'otf'
+  format: 'otf' | 'ttf' = 'otf',
+  scaleFactor = 1.0
 ): PreExportOutlineAuditResult {
   const upm = clampUnitsPerEm(project.metadata?.unitsPerEm);
+  const effectiveScale =
+    typeof scaleFactor === 'number' && Number.isFinite(scaleFactor) && scaleFactor > 0
+      ? scaleFactor
+      : 1.0;
   const glyphList = Object.values(project.glyphs || {});
   const stats = {
     emptyGlyphs: 0,
@@ -1457,6 +1462,14 @@ export function auditPreExportOutlines(
           hasNonFinite = true;
           break;
         }
+        if (n.handleIn && (!Number.isFinite(n.handleIn.x) || !Number.isFinite(n.handleIn.y))) {
+          hasNonFinite = true;
+          break;
+        }
+        if (n.handleOut && (!Number.isFinite(n.handleOut.x) || !Number.isFinite(n.handleOut.y))) {
+          hasNonFinite = true;
+          break;
+        }
       }
     }
 
@@ -1484,21 +1497,27 @@ export function auditPreExportOutlines(
       if (zeroAreaSamples.length < 6) zeroAreaSamples.push(label);
     }
 
+    const scaledMinX = bbox.centerX + (bbox.minX - bbox.centerX) * effectiveScale;
+    const scaledMaxX = bbox.centerX + (bbox.maxX - bbox.centerX) * effectiveScale;
+    const anchorY = Math.round(upm * 0.45);
+    const scaledMinY = anchorY + (bbox.minY - anchorY) * effectiveScale;
+    const scaledMaxY = anchorY + (bbox.maxY - anchorY) * effectiveScale;
+
     if (
-      bbox.minX < -upm * 0.35 ||
-      bbox.maxX > upm * 1.35 ||
-      bbox.minY < -upm * 0.35 ||
-      bbox.maxY > upm * 1.35
+      scaledMinX < -upm * 0.35 ||
+      scaledMaxX > upm * 1.35 ||
+      scaledMinY < -upm * 0.35 ||
+      scaledMaxY > upm * 1.35
     ) {
       stats.outOfEmBoundsGlyphs++;
       if (outBoundsSamples.length < 6) outBoundsSamples.push(label);
     }
 
     if (
-      bbox.minX < -32768 ||
-      bbox.maxX > 32767 ||
-      bbox.minY < -32768 ||
-      bbox.maxY > 32767
+      scaledMinX < -32768 ||
+      scaledMaxX > 32767 ||
+      scaledMinY < -32768 ||
+      scaledMaxY > 32767
     ) {
       stats.int16OverflowGlyphs++;
       if (overflowSamples.length < 6) overflowSamples.push(label);

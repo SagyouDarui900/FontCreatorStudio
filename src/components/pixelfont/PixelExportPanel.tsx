@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Type,
   Gamepad2,
@@ -38,7 +38,7 @@ interface PixelTextPreviewCanvasProps {
   tall?: boolean;
 }
 
-const PixelTextPreviewCanvas: React.FC<PixelTextPreviewCanvasProps> = ({
+const PixelTextPreviewCanvas = React.memo<PixelTextPreviewCanvasProps>(({
   text,
   project,
   currentGrid,
@@ -49,6 +49,40 @@ const PixelTextPreviewCanvas: React.FC<PixelTextPreviewCanvasProps> = ({
   tall = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  // Cache rasterized/resampled grids for every character other than the one
+  // actively being drawn so stroke updates only repaint without re-rasterizing.
+  const staticCharGrids = useMemo(() => {
+    const str = text || 'ABC 123';
+    const chars = Array.from(str);
+    const upm = project.metadata.unitsPerEm || 1000;
+    const asc = project.metadata.ascender ?? 800;
+    const desc = project.metadata.descender ?? -200;
+    const cache = new Map<number, { grid: Uint8Array | null; shape: PixelDotShape }>();
+
+    for (const ch of chars) {
+      if (ch === ' ' || ch === '\u3000') continue;
+      const cp = ch.codePointAt(0) || 0;
+      if (cp === currentUnicode || cache.has(cp)) continue;
+      const g: GlyphData | undefined = project.glyphs[cp];
+      let charGrid: Uint8Array | null = null;
+      let charShape: PixelDotShape = dotShape;
+      if (g?.pixelData?.data && g.pixelData.data.length > 0) {
+        const pw = g.pixelData.width || gridWidth;
+        const ph = g.pixelData.height || gridHeight;
+        const normalized = normalizePixelGrid(g.pixelData.data);
+        charGrid =
+          pw === gridWidth && ph === gridHeight && normalized.length === gridWidth * gridHeight
+            ? normalized
+            : resamplePixelGrid(normalized, pw, ph, gridWidth, gridHeight);
+        charShape = g.pixelData.shape || dotShape;
+      } else if (g?.contours && g.contours.length > 0) {
+        charGrid = rasterizeGlyphToPixelGrid(g, gridWidth, gridHeight, upm, asc, desc);
+      }
+      cache.set(cp, { grid: charGrid, shape: charShape });
+    }
+    return cache;
+  }, [text, project.glyphs, project.metadata.unitsPerEm, project.metadata.ascender, project.metadata.descender, currentUnicode, gridWidth, gridHeight, dotShape]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -75,10 +109,6 @@ const PixelTextPreviewCanvas: React.FC<PixelTextPreviewCanvasProps> = ({
 
     ctx.clearRect(0, 0, totalW, totalH);
 
-    const upm = project.metadata.unitsPerEm || 1000;
-    const asc = project.metadata.ascender ?? 800;
-    const desc = project.metadata.descender ?? -200;
-
     chars.forEach((ch, idx) => {
       const cp = ch.codePointAt(0) || 0;
       const offsetX = pad + idx * (glyphW + gapPx);
@@ -94,18 +124,10 @@ const PixelTextPreviewCanvas: React.FC<PixelTextPreviewCanvasProps> = ({
         charGrid = currentGrid;
         charShape = dotShape;
       } else {
-        const g: GlyphData | undefined = project.glyphs[cp];
-        if (g?.pixelData?.data && g.pixelData.data.length > 0) {
-          const pw = g.pixelData.width || gridWidth;
-          const ph = g.pixelData.height || gridHeight;
-          const normalized = normalizePixelGrid(g.pixelData.data);
-          charGrid =
-            pw === gridWidth && ph === gridHeight && normalized.length === gridWidth * gridHeight
-              ? normalized
-              : resamplePixelGrid(normalized, pw, ph, gridWidth, gridHeight);
-          charShape = g.pixelData.shape || dotShape;
-        } else if (g?.contours && g.contours.length > 0) {
-          charGrid = rasterizeGlyphToPixelGrid(g, gridWidth, gridHeight, upm, asc, desc);
+        const cached = staticCharGrids.get(cp);
+        if (cached) {
+          charGrid = cached.grid;
+          charShape = cached.shape;
         }
       }
 
@@ -169,7 +191,7 @@ const PixelTextPreviewCanvas: React.FC<PixelTextPreviewCanvasProps> = ({
         }
       }
     });
-  }, [text, project, currentGrid, currentUnicode, gridWidth, gridHeight, dotShape, tall]);
+  }, [text, staticCharGrids, currentGrid, currentUnicode, gridWidth, gridHeight, dotShape, tall]);
 
   return (
     <canvas
@@ -178,7 +200,8 @@ const PixelTextPreviewCanvas: React.FC<PixelTextPreviewCanvasProps> = ({
       style={{ imageRendering: 'pixelated' }}
     />
   );
-};
+});
+PixelTextPreviewCanvas.displayName = 'PixelTextPreviewCanvas';
 
 interface PixelExportPanelProps {
   previewText: string;
@@ -208,7 +231,7 @@ interface PixelExportPanelProps {
   onPngScaleChange?: (scale: number) => void;
 }
 
-export const PixelExportPanel: React.FC<PixelExportPanelProps> = ({
+export const PixelExportPanel: React.FC<PixelExportPanelProps> = React.memo(({
   previewText,
   setPreviewText,
   handleExportFontFile,
@@ -658,4 +681,5 @@ export const PixelExportPanel: React.FC<PixelExportPanelProps> = ({
       </div>
     </div>
   );
-};
+});
+PixelExportPanel.displayName = 'PixelExportPanel';

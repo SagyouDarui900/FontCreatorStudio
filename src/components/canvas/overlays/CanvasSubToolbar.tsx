@@ -123,6 +123,7 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
   contours,
   handleClearAll,
   selectedContourIds,
+  selectedContourId,
   setSelectedContourIds,
   setSelectedContourId,
   selectedNodeId,
@@ -269,6 +270,18 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
     if (typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(scheduleScrollCheck);
       ro.observe(el);
+      Array.from(el.children).forEach((child) => ro!.observe(child));
+    }
+
+    let mo: MutationObserver | null = null;
+    if (typeof MutationObserver !== 'undefined') {
+      mo = new MutationObserver(() => {
+        if (ro) {
+          Array.from(el.children).forEach((child) => ro!.observe(child));
+        }
+        scheduleScrollCheck();
+      });
+      mo.observe(el, { childList: true, subtree: true });
     }
 
     checkSubToolbarScroll();
@@ -281,6 +294,7 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
       window.removeEventListener('mouseup', onMouseUp);
       el.removeEventListener('scroll', onScroll);
       if (ro) ro.disconnect();
+      if (mo) mo.disconnect();
     };
   }, [showSubToolbar, isMobileFocusMode, toolMode, activeChar, checkSubToolbarScroll]);
 
@@ -368,6 +382,7 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
             showAnchors={showAnchors}
             onToggleAnchors={onToggleAnchors}
             onQuickAddAnchor={onQuickAddAnchor}
+            isGlyphLocked={isGlyphLocked}
           />
 
           {/* Brush Tool Options */}
@@ -390,6 +405,9 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
               handleStraightenWobblySelected={handleStraightenWobblySelected}
               showCanvasToast={showCanvasToast}
               isLight={isLight}
+              isGlyphLocked={isGlyphLocked}
+              hasContours={contours.length > 0}
+              hasSelection={selectedContourIds.length > 0}
             />
           )}
 
@@ -411,6 +429,7 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
               handleResetPenContour={handleResetPenContour}
               showTouchLoupe={showTouchLoupe}
               handleToggleTouchLoupe={handleToggleTouchLoupe}
+              isGlyphLocked={isGlyphLocked}
             />
           )}
 
@@ -448,6 +467,7 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
               isGuideEraserActive={isGuideEraserActive}
               setIsGuideEraserActive={setIsGuideEraserActive}
               handleClearAllGuidelines={handleClearAllGuidelines}
+              isGlyphLocked={isGlyphLocked}
             />
           )}
 
@@ -458,7 +478,7 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
             setNodeStyle={setNodeStyle}
             selectedNodeId={selectedNodeId}
             selectedNodeIds={selectedNodeIds}
-            selectedContourId={selectedContourIds[0] || null}
+            selectedContourId={selectedContourId || selectedContourIds[0] || null}
             handleToggleNodeType={handleToggleNodeType}
             handleAddNodeToSelected={handleAddNodeToSelected}
             handleDeleteSelectedNode={handleDeleteSelectedNode}

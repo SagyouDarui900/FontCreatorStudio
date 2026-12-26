@@ -122,10 +122,13 @@ export function calculateOptimalSpacing(
 
   const bbox = getContoursBoundingBox(contours);
   // Fullwidth CJK ranges (excludes halfwidth katakana/jamo U+FF61..U+FFDC)
+  // Includes Compatibility Ideographs (U+F900..U+FAFF) and CJK Ext B+ (U+20000..U+323AF)
   const isCjk =
     (unicode >= 0x3000 && unicode <= 0x9fff) ||
+    (unicode >= 0xf900 && unicode <= 0xfaff) ||
     (unicode >= 0xff00 && unicode <= 0xff60) ||
-    (unicode >= 0xffe0 && unicode <= 0xffef);
+    (unicode >= 0xffe0 && unicode <= 0xffef) ||
+    (unicode >= 0x20000 && unicode <= 0x323af);
 
   if (preset === 'japanese-fullwidth' || (preset === 'smart' && isCjk)) {
     // 和文全角 (unitsPerEm 均等センタリング)
@@ -148,7 +151,7 @@ export function calculateOptimalSpacing(
 
   const char = String.fromCodePoint(unicode);
   // 丸みのある文字や斜め線の文字に対して光学補正
-  const isRoundLeft = /^[CcGgOoQq06889\(\{\[]/.test(char);
+  const isRoundLeft = /^[CcGgOoQq0689\(\{\[]/.test(char);
   const isRoundRight = /^[CcDGgOoQq03689\)\}\]]/.test(char);
   const isSlanted = /^[AvVwWxXyY\/\\]/.test(char);
   const isStraightLeft = /^[BDEFHIJKLMNPRTU1]/.test(char);
@@ -210,7 +213,11 @@ export function isCharInScope(
 
   const isHiragana = code >= 0x3040 && code <= 0x309f;
   const isKatakana = code >= 0x30a0 && code <= 0x30ff;
-  const isKanji = (code >= 0x4e00 && code <= 0x9fff) || (code >= 0x3400 && code <= 0x4dbf);
+  const isKanji =
+    (code >= 0x4e00 && code <= 0x9fff) ||
+    (code >= 0x3400 && code <= 0x4dbf) ||
+    (code >= 0xf900 && code <= 0xfaff) ||
+    (code >= 0x20000 && code <= 0x323af);
   const isLatin = (code >= 0x0020 && code <= 0x007f) || (code >= 0x00a0 && code <= 0x024f);
   const isSymbols =
     (code >= 0x3000 && code <= 0x303f) ||
@@ -350,6 +357,7 @@ function adjustSingleGlyphSidebearing<T extends GlyphData>(
         advanceWidth: newAdvance,
         lsb: newLsb,
         contours: newContours,
+        ...(contoursShifted && glyph.componentRefs ? { componentRefs: undefined } : {}),
         modified: true,
       }
     : {
@@ -557,7 +565,14 @@ export function calculateAutoKernOffset(
   const minY = Math.max(leftBbox.minY, rightBbox.minY);
   const maxY = Math.min(leftBbox.maxY, rightBbox.maxY);
 
-  if (maxY <= minY) return 0;
+  const minBound = Math.round(-350 * emScale);
+  const maxBound = Math.round(200 * emScale);
+
+  if (maxY <= minY) {
+    const bboxGap = advanceX + rightBbox.minX - leftBbox.maxX;
+    const kerningDelta = Math.round(resolvedTargetGap - bboxGap);
+    return Math.max(minBound, Math.min(maxBound, kerningDelta));
+  }
 
   const leftPolylines = leftContours
     .filter((c) => c.nodes && c.nodes.length > 0)
@@ -588,14 +603,16 @@ export function calculateAutoKernOffset(
     }
   }
 
-  if (validSamples === 0 || !Number.isFinite(minGap)) return 0;
+  if (validSamples === 0 || !Number.isFinite(minGap)) {
+    const bboxGap = advanceX + rightBbox.minX - leftBbox.maxX;
+    const kerningDelta = Math.round(resolvedTargetGap - bboxGap);
+    return Math.max(minBound, Math.min(maxBound, kerningDelta));
+  }
 
   const avgGap = totalGap / validSamples;
   const opticalGap = minGap * 0.6 + avgGap * 0.4;
   const kerningDelta = Math.round(resolvedTargetGap - opticalGap);
 
-  const minBound = Math.round(-350 * emScale);
-  const maxBound = Math.round(150 * emScale);
   return Math.max(minBound, Math.min(maxBound, kerningDelta));
 }
 

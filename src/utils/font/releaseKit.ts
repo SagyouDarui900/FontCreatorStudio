@@ -1,7 +1,7 @@
 import JSZip from 'jszip';
 import { FontProject } from '../../types';
 import { compileFont } from './compilerCore';
-import { compileToWoff2, sanitizeFontFilenamePart } from './io';
+import { compileToWoff2, resolveCssWeightAndStyle, sanitizeFontFilenamePart } from './io';
 import { buildTypeSpecimenHtml } from './specimenGenerator';
 
 export type ReleaseLicenseId = 'ofl-1.1' | 'mit' | 'apache-2.0' | 'custom';
@@ -155,7 +155,10 @@ export function generateReadmeText(
   const version = meta?.version || 'Version 1.000';
   const designer = meta?.designer || '—';
   const glyphCount = Object.values(project.glyphs || {}).filter(
-    (g) => g && ((g.contours?.length ?? 0) > 0 || Boolean(g.pixelData))
+    (g) =>
+      g &&
+      ((g.contours?.length ?? 0) > 0 ||
+        (Array.isArray(g.pixelData?.data) && g.pixelData.data.some((d) => d !== 0)))
   ).length;
   const licenseLabel =
     RELEASE_LICENSE_TEMPLATES.find((t) => t.id === options.licenseId)?.label ?? options.licenseId;
@@ -193,6 +196,8 @@ export async function buildReleaseDistributionZip(
     scaleFactor?: number;
     mergeOverlaps?: boolean;
     balanceSideBearings?: boolean;
+    ttfTolerance?: number;
+    includeLegacyKern?: boolean;
     compileFontBuffer?: (format: 'ttf' | 'otf') => Promise<ArrayBuffer>;
     compileWoff2Buffer?: () => Promise<ArrayBuffer>;
     onProgress?: (stage: string) => void;
@@ -219,6 +224,10 @@ export async function buildReleaseDistributionZip(
     scaleFactor: compileOptions?.scaleFactor ?? 1.0,
     mergeOverlaps: compileOptions?.mergeOverlaps ?? true,
     balanceSideBearings: compileOptions?.balanceSideBearings ?? false,
+    ...(compileOptions?.ttfTolerance !== undefined ? { ttfTolerance: compileOptions.ttfTolerance } : {}),
+    ...(compileOptions?.includeLegacyKern !== undefined
+      ? { includeLegacyKern: compileOptions.includeLegacyKern }
+      : {}),
     normalizeWinding: true,
     skipBlobUrl: true,
   };
@@ -232,9 +241,10 @@ export async function buildReleaseDistributionZip(
 
   let ttfBuffer: ArrayBuffer | null = null;
   let otfBuffer: ArrayBuffer | null = null;
+  let woff2Buffer: ArrayBuffer | null = null;
   let bundledFontCount = 0;
 
-  if (includeTtf || (includeWoff2 && (includeSpecimen || !compileOptions?.compileWoff2Buffer))) {
+  if (includeTtf || (includeWoff2 && !compileOptions?.compileWoff2Buffer)) {
     compileOptions?.onProgress?.('TrueType (.ttf) をコンパイル中...');
     ttfBuffer = await compileSfnt('ttf');
     if (includeTtf) {
@@ -257,7 +267,7 @@ export async function buildReleaseDistributionZip(
   if (includeWoff2) {
     compileOptions?.onProgress?.('Webフォント (.woff2) を圧縮中...');
     try {
-      const woff2Buffer = compileOptions?.compileWoff2Buffer
+      woff2Buffer = compileOptions?.compileWoff2Buffer
         ? await compileOptions.compileWoff2Buffer()
         : await compileToWoff2(ttfBuffer as ArrayBuffer);
       const f = `${baseName}.woff2`;
@@ -265,16 +275,17 @@ export async function buildReleaseDistributionZip(
       files.push(`fonts/${f}`);
       bundledFontCount++;
 
-      const cssSources = [`url('./fonts/${f}') format('woff2')`];
-      if (includeTtf) cssSources.push(`url('./fonts/${baseName}.ttf') format('truetype')`);
-      if (includeOtf) cssSources.push(`url('./fonts/${baseName}.otf') format('opentype')`);
+      const cssSources = [`url('./fonts/${encodeURIComponent(f)}') format('woff2')`];
+      if (includeTtf) cssSources.push(`url('./fonts/${encodeURIComponent(`${baseName}.ttf`)}') format('truetype')`);
+      if (includeOtf) cssSources.push(`url('./fonts/${encodeURIComponent(`${baseName}.otf`)}') format('opentype')`);
+      const { escapedFontFamily, cssFontWeight, cssFontStyle } = resolveCssWeightAndStyle(project.metadata);
 
       const css = [
         '@font-face {',
-        `  font-family: '${(project.metadata?.familyName || safeFamily).replace(/'/g, "\\'")}';`,
+        `  font-family: '${escapedFontFamily}';`,
         `  src: ${cssSources.join(',\n       ')};`,
-        `  font-weight: ${project.metadata?.usWeightClass ?? 400};`,
-        '  font-style: normal;',
+        `  font-weight: ${cssFontWeight};`,
+        `  font-style: ${cssFontStyle};`,
         '  font-display: swap;',
         '}',
         '',
@@ -296,12 +307,16 @@ export async function buildReleaseDistributionZip(
 
   if (includeSpecimen) {
     compileOptions?.onProgress?.('見本帳 HTML を生成中...');
-    if (!ttfBuffer && !otfBuffer) {
+    let specimenBuf = ttfBuffer ?? otfBuffer ?? woff2Buffer;
+    let specimenFmt: 'ttf' | 'otf' | 'woff2' = ttfBuffer ? 'ttf' : otfBuffer ? 'otf' : 'woff2';
+    if (!specimenBuf) {
       ttfBuffer = await compileSfnt('ttf');
+      specimenBuf = ttfBuffer;
+      specimenFmt = 'ttf';
     }
     const specimenHtml = buildTypeSpecimenHtml(project, {
-      fontBuffer: ttfBuffer ?? otfBuffer ?? undefined,
-      fontFormat: ttfBuffer ? 'ttf' : 'otf',
+      fontBuffer: specimenBuf,
+      fontFormat: specimenFmt,
     });
     folder.file('specimen.html', specimenHtml);
     files.push('specimen.html');

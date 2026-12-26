@@ -10,7 +10,6 @@ import {
 } from '../../../types';
 import {
   generateId,
-  contoursToSvgPath,
   smoothStrokeContour,
   slantSingleContour,
   rotateSingleContour,
@@ -48,7 +47,7 @@ import {
 import { convertUpmYToStudioSpace } from '../RadicalCanvasArea';
 import { resolveBaselineY } from '../../../utils/font/constants';
 import { RadicalEntry } from '../../../data/kanjiRadicalDatabase';
-import { makeUniquePartName } from '../../../utils/customParts';
+import { cloneContours, makeUniquePartName } from '../../../utils/customParts';
 
 interface UseRadicalOperationsProps {
   activePart: CustomPart | null;
@@ -432,7 +431,7 @@ export function useRadicalOperations({
 
     if (matchesActivePart && activePart) {
       contoursToUse = scaleContoursBetweenUpm(
-        JSON.parse(JSON.stringify(activePart.contours)),
+        cloneContours(activePart.contours),
         1000,
         unitsPerEm
       );
@@ -447,7 +446,7 @@ export function useRadicalOperations({
           unitsPerEm
         );
         if (extracted && extracted.length > 0) {
-          contoursToUse = JSON.parse(JSON.stringify(extracted));
+          contoursToUse = cloneContours(extracted);
         }
       } catch {
         // Fallback below
@@ -457,7 +456,7 @@ export function useRadicalOperations({
         const fallbackRad = KANJI_RADICALS.find((r) => r.name === radical.name || r.char === radical.char);
         if (fallbackRad && fallbackRad.contours && fallbackRad.contours.length > 0) {
           contoursToUse = scaleContoursBetweenUpm(
-            JSON.parse(JSON.stringify(fallbackRad.contours)),
+            cloneContours(fallbackRad.contours),
             1000,
             unitsPerEm
           );
@@ -576,7 +575,7 @@ export function useRadicalOperations({
 
       const styleLabel = selectedFontStyle.label;
       const partName = `${item.name} (${styleLabel})`;
-      const nextContours: PathContour[] = JSON.parse(JSON.stringify(contours));
+      const nextContours: PathContour[] = cloneContours(contours);
       const nextDesc = `${item.name}・${selectedFontStyle.subLabel}の高品質ベクター部首`;
 
       const targetPart = parts.find((p) => p.name === partName || p.name === item.name);
@@ -757,7 +756,7 @@ export function useRadicalOperations({
             }
             next[idx] = {
               ...next[idx],
-              contours: JSON.parse(JSON.stringify(contours)),
+              contours: cloneContours(contours),
               description: `${def.description} (${fontStyle.label}・高精度ベクター)`,
               updatedAt: Date.now(),
             };
@@ -768,7 +767,7 @@ export function useRadicalOperations({
               name: def.name,
               category: def.category as PartCategory,
               description: `${def.description} (${fontStyle.label}・高精度ベクター)`,
-              contours: JSON.parse(JSON.stringify(contours)),
+              contours: cloneContours(contours),
               createdAt: Date.now(),
               updatedAt: Date.now(),
             });
@@ -814,7 +813,7 @@ export function useRadicalOperations({
           if (!contours || contours.length === 0) {
             const fallbackRad = KANJI_RADICALS.find((r) => r.name === item.name || r.char === item.char);
             if (fallbackRad && fallbackRad.contours && fallbackRad.contours.length > 0) {
-              contours = JSON.parse(JSON.stringify(fallbackRad.contours));
+              contours = cloneContours(fallbackRad.contours);
             }
           }
           if (contours && contours.length > 0) {

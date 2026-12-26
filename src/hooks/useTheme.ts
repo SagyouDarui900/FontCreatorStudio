@@ -56,7 +56,9 @@ export function useTheme(options?: UseThemeOptions) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEYS.THEME_MODE.primary, theme);
+      if (localStorage.getItem(STORAGE_KEYS.THEME_MODE.primary) !== theme) {
+        localStorage.setItem(STORAGE_KEYS.THEME_MODE.primary, theme);
+      }
     } catch (e) {
       console.warn('Failed to save theme:', e);
       onSaveError?.();

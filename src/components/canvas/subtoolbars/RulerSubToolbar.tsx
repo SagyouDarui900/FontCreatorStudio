@@ -11,6 +11,7 @@ interface RulerSubToolbarProps {
   isGuideEraserActive: boolean;
   setIsGuideEraserActive: React.Dispatch<React.SetStateAction<boolean>>;
   handleClearAllGuidelines: () => void;
+  isGlyphLocked?: boolean;
 }
 
 export const RulerSubToolbar: React.FC<RulerSubToolbarProps> = ({
@@ -22,30 +23,19 @@ export const RulerSubToolbar: React.FC<RulerSubToolbarProps> = ({
   isGuideEraserActive,
   setIsGuideEraserActive,
   handleClearAllGuidelines,
+  isGlyphLocked = false,
 }) => {
   // L20e: live distance/angle while dragging (active) as well as after release.
-  // M16/M17: y-down angle, font-unit display.
-  const measurementDist = rulerMeasurement
-    ? Math.round(
-        Math.hypot(
-          rulerMeasurement.end.x - rulerMeasurement.start.x,
-          rulerMeasurement.end.y - rulerMeasurement.start.y
-        )
-      )
-    : 0;
-  const measurementAngle = rulerMeasurement
-    ? Math.round(
-        ((Math.atan2(
-          rulerMeasurement.end.y - rulerMeasurement.start.y,
-          rulerMeasurement.end.x - rulerMeasurement.start.x
-        ) *
-          180) /
-          Math.PI %
-          360 +
-          360) %
-          360
-      )
-    : 0;
+  // M16/M17: y-down angle, font-unit display (matches RulerMeasurementLayer).
+  const dx = rulerMeasurement ? rulerMeasurement.end.x - rulerMeasurement.start.x : 0;
+  const dy = rulerMeasurement ? rulerMeasurement.end.y - rulerMeasurement.start.y : 0;
+  const measurementDist = rulerMeasurement ? Math.round(Math.hypot(dx, dy)) : 0;
+  const rawAngleDeg = rulerMeasurement ? (Math.atan2(dy, dx) * 180) / Math.PI : 0;
+  const roundedAngle = Math.round((((rawAngleDeg % 360) + 360) % 360) * 10) / 10;
+  const normalizedAngle = roundedAngle >= 360 ? 0 : roundedAngle;
+  const measurementAngleLabel = Number.isInteger(normalizedAngle)
+    ? `${normalizedAngle}`
+    : normalizedAngle.toFixed(1);
 
   return (
     <div className="flex items-center space-x-1.5 ml-1 pl-1.5 border-l border-stone-200 dark:border-stone-700 shrink-0 whitespace-nowrap">
@@ -61,7 +51,7 @@ export const RulerSubToolbar: React.FC<RulerSubToolbarProps> = ({
               {measurementDist} unit
             </span>
             <span className="font-mono tabular-nums text-[10px] text-stone-500 dark:text-stone-400">
-              ({measurementAngle}°)
+              ({measurementAngleLabel}°)
             </span>
             {rulerMeasurement.active && (
               <span className="text-[11px] text-stone-500 dark:text-stone-400 hidden sm:inline">
@@ -84,7 +74,7 @@ export const RulerSubToolbar: React.FC<RulerSubToolbarProps> = ({
                 {/* Orthogonal Guide Button */}
                 <button
                   type="button"
-                  onClick={() => handleConvertRulerToGuideline('auto')}
+                  onClick={() => handleConvertRulerToGuideline(Math.abs(dx) >= Math.abs(dy) ? 'h' : 'v')}
                   className="px-2 py-0.5 rounded text-[11px] font-bold bg-sky-600 hover:bg-sky-700 text-white flex items-center space-x-1 cursor-pointer"
                   title="水平または垂直ガイド線を作成"
                 >
@@ -93,9 +83,12 @@ export const RulerSubToolbar: React.FC<RulerSubToolbarProps> = ({
 
                 <button
                   type="button"
+                  disabled={isGlyphLocked}
                   onClick={handleDrawRulerAsStroke}
-                  className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center space-x-1 cursor-pointer"
-                  title="計測ラインを直線ストロークとして作図 (Enter)"
+                  className={`px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center space-x-1 ${
+                    isGlyphLocked ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+                  }`}
+                  title={isGlyphLocked ? '編集ロック中です' : '計測ラインを直線ストロークとして作図 (Enter)'}
                 >
                   <PenTool className="w-3 h-3" />
                   <span>直線化 (Enter)</span>

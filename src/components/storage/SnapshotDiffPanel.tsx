@@ -4,6 +4,7 @@ import { FontProject, GlyphData, ThemeClasses } from '../../types';
 import {
   ProjectBackupSnapshot,
   formatDateTime,
+  hasNonEmptyProjectData,
   loadProjectFromSnapshotWithReport,
   preservePreRestoreSnapshot,
   saveAutosaveBackupToIndexedDB,
@@ -19,6 +20,7 @@ interface SnapshotDiffPanelProps {
   snapshots: ProjectBackupSnapshot[];
   setProject: React.Dispatch<React.SetStateAction<FontProject>>;
   onProjectReplaced?: () => void;
+  commitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
   onRefresh: () => void;
   themeClasses: ThemeClasses;
   onShowToast: (message: string, type: 'success' | 'error' | 'warning' | 'info') => void;
@@ -74,6 +76,8 @@ const GlyphOverlayPreview: React.FC<{
   targetGlyph?: GlyphData;
   baseUpm: number;
   targetUpm: number;
+  baseAscender?: number;
+  targetAscender?: number;
   baseOpacity?: number;
   sizeClass?: string;
 }> = ({
@@ -81,12 +85,23 @@ const GlyphOverlayPreview: React.FC<{
   targetGlyph,
   baseUpm,
   targetUpm,
+  baseAscender,
+  targetAscender,
   baseOpacity = 0.55,
   sizeClass = 'w-14 h-14',
 }) => {
   const maxUpm = Math.max(baseUpm || 1000, targetUpm || 1000);
   const baseScale = baseUpm > 0 ? maxUpm / baseUpm : 1;
   const targetScale = targetUpm > 0 ? maxUpm / targetUpm : 1;
+  const resolvedTargetAsc =
+    typeof targetAscender === 'number' && Number.isFinite(targetAscender) && targetAscender > 0
+      ? targetAscender * targetScale
+      : undefined;
+  const resolvedBaseAsc =
+    typeof baseAscender === 'number' && Number.isFinite(baseAscender) && baseAscender > 0
+      ? baseAscender * baseScale
+      : undefined;
+  const baselineY = resolvedTargetAsc ?? resolvedBaseAsc ?? maxUpm * 0.8;
   const basePath = useMemo(
     () => (baseGlyph?.contours?.length ? contoursToSvgPath(baseGlyph.contours) : ''),
     [baseGlyph?.contours]
@@ -102,7 +117,7 @@ const GlyphOverlayPreview: React.FC<{
       className={`${sizeClass} rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 shrink-0`}
       aria-hidden="true"
     >
-      <line x1={0} y1={maxUpm * 0.8} x2={maxUpm} y2={maxUpm * 0.8} stroke="#94a3b8" strokeWidth={maxUpm * 0.008} strokeDasharray={`${maxUpm * 0.025} ${maxUpm * 0.02}`} opacity={0.45} />
+      <line x1={0} y1={baselineY} x2={maxUpm} y2={baselineY} stroke="#94a3b8" strokeWidth={maxUpm * 0.008} strokeDasharray={`${maxUpm * 0.025} ${maxUpm * 0.02}`} opacity={0.45} />
       {basePath && (
         <g transform={baseScale !== 1 ? `scale(${baseScale})` : undefined}>
           <path
@@ -129,7 +144,7 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
   currentProject,
   snapshots,
   setProject,
-  onProjectReplaced,
+  commitBatchHistory,
   onRefresh,
   themeClasses,
   onShowToast,
@@ -239,15 +254,6 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
     if (!baseResolved.project || selectedUnicodes.size === 0) return;
     const baseProj = baseResolved.project;
 
-    const preserved = preservePreRestoreSnapshot(currentProject);
-    if (!preserved) {
-      void saveAutosaveBackupToIndexedDB(currentProject, '選択復元前');
-      onShowToast(
-        'ローカル容量上限のため復元前スナップショットを保存できませんでした（IndexedDBへの退避を試みました）',
-        'warning'
-      );
-    }
-
     const srcUpm =
       typeof baseProj.metadata?.unitsPerEm === 'number' && baseProj.metadata.unitsPerEm > 0
         ? baseProj.metadata.unitsPerEm
@@ -261,25 +267,57 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
 
     const toRestore: Record<number, GlyphData> = {};
     const toDelete: number[] = [];
+    const affectedUnicodes: number[] = [];
+    let skippedLockedCount = 0;
+
     for (const unicode of selectedUnicodes) {
+      if (currentProject.glyphs?.[unicode]?.locked) {
+        skippedLockedCount++;
+        continue;
+      }
       const srcGlyph = baseProj.glyphs?.[unicode];
       if (srcGlyph) {
         const cloned = structuredClone(srcGlyph);
         toRestore[unicode] = needsScale ? scaleGlyphForUpm(cloned, ratio, srcUpm) : cloned;
+        affectedUnicodes.push(unicode);
       } else if (currentProject.glyphs && unicode in currentProject.glyphs) {
         toDelete.push(unicode);
+        affectedUnicodes.push(unicode);
       }
     }
 
     const restoredCount = Object.keys(toRestore).length;
     const deletedCount = toDelete.length;
 
+    if (restoredCount === 0 && deletedCount === 0) {
+      if (skippedLockedCount > 0) {
+        onShowToast(`選択した${skippedLockedCount}字はロック保護されているため復元をスキップしました`, 'warning');
+      }
+      return;
+    }
+
+    if (hasNonEmptyProjectData(currentProject)) {
+      const preserved = preservePreRestoreSnapshot(currentProject);
+      if (!preserved) {
+        void saveAutosaveBackupToIndexedDB(currentProject, '選択復元前');
+        onShowToast(
+          'ローカル容量上限のため復元前スナップショットを保存できませんでした（IndexedDBへの退避を試みました）',
+          'warning'
+        );
+      }
+    }
+
+    commitBatchHistory?.(affectedUnicodes);
+
     setProject((prev) => {
       const nextGlyphs = { ...(prev.glyphs || {}) };
       for (const [k, glyph] of Object.entries(toRestore)) {
-        nextGlyphs[Number(k)] = glyph;
+        const u = Number(k);
+        if (nextGlyphs[u]?.locked) continue;
+        nextGlyphs[u] = glyph;
       }
       for (const unicode of toDelete) {
+        if (nextGlyphs[unicode]?.locked) continue;
         delete nextGlyphs[unicode];
       }
       return {
@@ -290,11 +328,11 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
     });
 
     setSelectedUnicodes(new Set());
-    onProjectReplaced?.();
     onRefresh();
     const parts: string[] = [];
     if (restoredCount > 0) parts.push(`${restoredCount}字を復元`);
     if (deletedCount > 0) parts.push(`${deletedCount}字を削除`);
+    if (skippedLockedCount > 0) parts.push(`ロック保護により${skippedLockedCount}字をスキップ`);
     onShowToast(`選択した文字のみ反映しました（${parts.join('・')}）`, 'success');
   };
 
@@ -303,6 +341,8 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
 
   const baseUpm = baseResolved.project?.metadata?.unitsPerEm || 1000;
   const targetUpm = targetResolved.project?.metadata?.unitsPerEm || 1000;
+  const baseAscender = baseResolved.project?.metadata?.ascender;
+  const targetAscender = targetResolved.project?.metadata?.ascender;
 
   const kindBadge = (entry: GlyphDiffEntry) => {
     if (entry.kind === 'added') {
@@ -525,6 +565,8 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
                             targetGlyph={entry.targetGlyph}
                             baseUpm={baseUpm}
                             targetUpm={targetUpm}
+                            baseAscender={baseAscender}
+                            targetAscender={targetAscender}
                             baseOpacity={overlayOpacity / 100}
                           />
                         ) : (
@@ -625,6 +667,8 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
                   targetGlyph={zoomEntry.targetGlyph}
                   baseUpm={baseUpm}
                   targetUpm={targetUpm}
+                  baseAscender={baseAscender}
+                  targetAscender={targetAscender}
                   baseOpacity={overlayOpacity / 100}
                   sizeClass="w-full h-44"
                 />

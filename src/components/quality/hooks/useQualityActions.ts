@@ -400,6 +400,13 @@ export function useQualityActions({
             .catch((err) => {
               if (err instanceof WorkerCancelledError) return;
               console.error('Quality scan worker error:', err);
+              if (mountedRef.current && isOpenRef.current && generation === scanGenerationRef.current) {
+                try {
+                  setReport(checkFontQuality(proj));
+                } catch {
+                  notify('品質チェックの実行中にエラーが発生しました', 'error');
+                }
+              }
             })
             .finally(() => {
               if (scanAbortRef.current === controller) {
@@ -418,7 +425,7 @@ export function useQualityActions({
         setIsScanning(false);
       }, 50);
     },
-    [setIsScanning, setScanProgress, setReport]
+    [notify, setIsScanning, setScanProgress, setReport]
   );
 
   // Run project diagnostics
@@ -461,6 +468,18 @@ export function useQualityActions({
             .catch((err) => {
               if (err instanceof WorkerCancelledError) return;
               console.error('Project diagnostics worker error:', err);
+              if (mountedRef.current && isOpenRef.current && generation === diagGenerationRef.current) {
+                try {
+                  setDiagReport(
+                    runProjectDiagnostics(proj, {
+                      scope: targetScope,
+                      includeCompletedInItems: true,
+                    })
+                  );
+                } catch {
+                  notify('診断の実行中にエラーが発生しました', 'error');
+                }
+              }
             })
             .finally(() => {
               if (diagAbortRef.current === controller) {
@@ -481,7 +500,7 @@ export function useQualityActions({
         setIsDiagScanning(false);
       }, 40);
     },
-    [diagScope, setIsDiagScanning, setDiagReport]
+    [diagScope, notify, setIsDiagScanning, setDiagReport]
   );
 
   const buildSkipNote = (lockedCount?: number, pixelCount?: number): string => {
@@ -558,6 +577,7 @@ export function useQualityActions({
         }
       }
       const currentProject = projectRef.current;
+      const latestIssues = reportRef.current?.issues ?? activeReport.issues;
 
       const applyBatchFixResult = (res: ReturnType<typeof batchFixQualityIssues>) => {
         const skipNote = buildSkipNote(res.lockedSkippedCount, res.pixelSkippedCount);
@@ -596,7 +616,7 @@ export function useQualityActions({
             'qualityBatchFix',
             {
               project: currentProject,
-              issues: activeReport.issues,
+              issues: latestIssues,
               type,
             },
             {
@@ -631,7 +651,7 @@ export function useQualityActions({
         return;
       }
 
-      const res = batchFixQualityIssues(currentProject, activeReport.issues, type);
+      const res = batchFixQualityIssues(currentProject, latestIssues, type);
       applyBatchFixResult(res);
     },
     [
@@ -815,7 +835,7 @@ export function useQualityActions({
 
       if (res.totalReducedNodes > 0) {
         if (commitHistory) commitHistory(unicode);
-        setProject(res.updatedProject);
+        applyChangedGlyphPatch(currentProject, res.updatedProject);
         onMetricsChanged?.('palt');
         notify(
           `文字「${char}」の直線冗長ノード ${res.totalReducedNodes} 個を間引き、パスを滑らかに最適化しました`,
@@ -826,7 +846,7 @@ export function useQualityActions({
         notify(`文字「${char}」には直線上の冗長ノードは見つかりませんでした`, 'info');
       }
     },
-    [commitHistory, optLevel, setProject, onMetricsChanged, notify, runScan]
+    [applyChangedGlyphPatch, commitHistory, optLevel, onMetricsChanged, notify, runScan]
   );
 
   // Stroke Equalization
@@ -996,7 +1016,7 @@ export function useQualityActions({
 
       if (res.equalizedGlyphsCount > 0) {
         if (commitHistory) commitHistory(unicode);
-        setProject(res.updatedProject);
+        applyChangedGlyphPatch(currentProject, res.updatedProject);
         onMetricsChanged?.('palt');
         notify(
           `文字「${char}」のストローク線幅を均一化しました (補強: ${res.totalThinFixed}箇所, 調整: ${res.totalThickFixed}箇所)`,
@@ -1007,7 +1027,7 @@ export function useQualityActions({
         notify(`文字「${char}」の線幅はすでにバランスが取れています`, 'info');
       }
     },
-    [commitHistory, eqMode, eqStrength, setProject, onMetricsChanged, notify, runScan]
+    [applyChangedGlyphPatch, commitHistory, eqMode, eqStrength, onMetricsChanged, notify, runScan]
   );
 
   // Extrema Optimization
@@ -1182,7 +1202,7 @@ export function useQualityActions({
 
       if (res.optimizedGlyphsCount > 0) {
         if (commitHistory) commitHistory(unicode);
-        setProject(res.updatedProject);
+        applyChangedGlyphPatch(currentProject, res.updatedProject);
         onMetricsChanged?.('palt');
         notify(
           `文字「${char}」のベジェ曲線極点にノードを ${res.totalNodesAdded} 箇所追加・最適化しました`,
@@ -1193,7 +1213,7 @@ export function useQualityActions({
         notify(`文字「${char}」の極点ノードはすでに最適化されています`, 'info');
       }
     },
-    [commitHistory, extSensitivity, extAlignAxis, setProject, onMetricsChanged, notify, runScan]
+    [applyChangedGlyphPatch, commitHistory, extSensitivity, extAlignAxis, onMetricsChanged, notify, runScan]
   );
 
   // Jump to character in Canvas

@@ -191,9 +191,16 @@ export function buildEffectiveKerningByCodePair(
 export function countDistinctKerningPairs(
   kerning: Record<string, number> | undefined,
   customKerningPairs: readonly CustomKerningPairLike[] | undefined,
-  openTypeEnabled: boolean
+  openTypeEnabled: boolean,
+  kerningGroups?: readonly KerningGroup[],
+  kerningClassPairs?: readonly KerningClassPair[]
 ): number {
   const seenPairs = new Set<string>();
+  if (kerningGroups && kerningClassPairs) {
+    for (const cpKey of expandClassKerningToCodePairMap(kerningGroups, kerningClassPairs).keys()) {
+      seenPairs.add(cpKey);
+    }
+  }
   for (const pairKey of Object.keys(kerning || {})) {
     const { left, right } = parseKerningPairKey(pairKey);
     if (left !== null && right !== null) {

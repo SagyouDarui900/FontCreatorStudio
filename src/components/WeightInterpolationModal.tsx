@@ -29,6 +29,7 @@ import {
   resolveBaselineY,
 } from '../utils/font';
 import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
+import { cloneContours } from '../utils/customParts';
 import { createLocalSnapshot } from '../utils/storageManager';
 import { downloadBlob } from '../utils/download';
 import { useIsTopModal } from './modals/ModalStackFrame';
@@ -167,12 +168,15 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     [project.metadata, project.pixelFontSettings]
   );
 
+  const allGlyphs = useMemo(
+    () => Object.values(project.glyphs || {}) as GlyphData[],
+    [project.glyphs]
+  );
+
   const nonEmptyGlyphs = useMemo(
     () =>
-      (Object.values(project.glyphs || {}) as GlyphData[]).filter(
-        (g) => g && resolveGlyphContours(g).length > 0
-      ),
-    [project.glyphs, resolveGlyphContours]
+      allGlyphs.filter((g) => g && resolveGlyphContours(g).length > 0),
+    [allGlyphs, resolveGlyphContours]
   );
 
   const nonEmptyGlyphsRef = useRef<GlyphData[]>(nonEmptyGlyphs);
@@ -264,8 +268,8 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
 
   // Current active preview glyph
   const currentGlyph = useMemo(() => {
-    return project.glyphs[previewUnicode] || project.glyphs[selectedUnicode] || Object.values(project.glyphs)[0] || null;
-  }, [project.glyphs, previewUnicode, selectedUnicode]);
+    return project.glyphs[previewUnicode] || project.glyphs[selectedUnicode] || allGlyphs[0] || null;
+  }, [project.glyphs, allGlyphs, previewUnicode, selectedUnicode]);
 
   // Target glyphs & IVS variants in scope + separation of editable vs locked glyphs
   const {
@@ -280,9 +284,8 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     let lockedCount = 0;
     let openCount = 0;
     let pixelCount = 0;
-    const all = Object.values(project.glyphs || {}) as GlyphData[];
 
-    for (const g of all) {
+    for (const g of allGlyphs) {
       if (!g) continue;
       const resolved = resolveGlyphContours(g);
       if (resolved.length === 0) continue;
@@ -329,12 +332,10 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       openContourCount: openCount,
       pixelTargetCount: pixelCount,
     };
-  }, [project.glyphs, project.ivsVariants, scope, selectedUnicode, resolveGlyphContours, includePixelGlyphs]);
+  }, [allGlyphs, project.ivsVariants, scope, selectedUnicode, resolveGlyphContours, includePixelGlyphs]);
 
   // Quick glyph switcher candidates
   const quickGlyphs = useMemo(() => {
-    const all = Object.values(project.glyphs || {}) as GlyphData[];
-    const withContours = all.filter((g) => resolveGlyphContours(g).length > 0);
     const result: GlyphData[] = [];
     const seen = new Set<string>();
 
@@ -342,7 +343,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       result.push(currentGlyph);
       seen.add(currentGlyph.char);
     }
-    for (const g of withContours) {
+    for (const g of nonEmptyGlyphs) {
       if (result.length >= 8) break;
       if (!seen.has(g.char)) {
         result.push(g);
@@ -350,7 +351,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       }
     }
     return result;
-  }, [project.glyphs, currentGlyph, resolveGlyphContours]);
+  }, [nonEmptyGlyphs, currentGlyph, resolveGlyphContours]);
 
   // Handle Preset Change
   const handlePresetSelect = (preset: WeightPreset) => {
@@ -534,76 +535,82 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       }
     }
 
-    const updatedGlyphs = { ...project.glyphs };
-    let count = 0;
+    const count = changedUnicodes.length + changedIvsKeys.length;
 
-    for (const g of targetGlyphs) {
-      const sourceContours = resolveGlyphContours(g);
-      if (sourceContours.length === 0 || g.locked) continue;
-      const modified = adjustContoursWeight(sourceContours, scaledWeightDelta);
-      const bbox = getContoursBoundingBox(modified);
-      const shouldClearPixel = Boolean(g.pixelData);
-      const computedLsb =
-        Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb;
-      const nextAdvance = adjustAdvanceWidth
-        ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledWeightDelta * 2))
-        : g.advanceWidth;
-      updatedGlyphs[g.unicode] = {
-        ...g,
-        contours: modified,
-        ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
-        advanceWidth: nextAdvance,
-        lsb: computedLsb,
-        modified: true,
-      };
-      count++;
-    }
-
-    let nextIvsVariants = project.ivsVariants;
-    if (targetIvsVariants.length > 0 && project.ivsVariants) {
-      nextIvsVariants = { ...project.ivsVariants };
-      const now = Date.now();
-      for (const [ivsKey, variant] of targetIvsVariants) {
-        const g = variant.glyph;
+    setProject((prev) => {
+      const updatedGlyphs = { ...prev.glyphs };
+      for (const unicode of changedUnicodes) {
+        const g = updatedGlyphs[unicode];
+        if (!g || g.locked) continue;
         const sourceContours = resolveGlyphContours(g);
-        if (sourceContours.length === 0 || g.locked) continue;
+        if (sourceContours.length === 0) continue;
         const modified = adjustContoursWeight(sourceContours, scaledWeightDelta);
         const bbox = getContoursBoundingBox(modified);
         const shouldClearPixel = Boolean(g.pixelData);
         const computedLsb =
-          Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb;
+          Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.max(0, Math.round(bbox.minX)) : g.lsb;
         const nextAdvance = adjustAdvanceWidth
           ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledWeightDelta * 2))
           : g.advanceWidth;
-        nextIvsVariants[ivsKey] = {
-          ...variant,
-          glyph: {
-            ...g,
-            contours: modified,
-            ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
-            advanceWidth: nextAdvance,
-            lsb: computedLsb,
-            modified: true,
-          },
-          updatedAt: now,
+        updatedGlyphs[g.unicode] = {
+          ...g,
+          contours: modified,
+          ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+          ...(g.componentRefs ? { componentRefs: undefined } : {}),
+          advanceWidth: nextAdvance,
+          lsb: computedLsb,
+          modified: true,
         };
-        count++;
       }
-    }
 
-    setProject((prev) => ({
-      ...prev,
-      metadata: shouldUpdateMetadata
-        ? {
-            ...prev.metadata,
-            styleName: newStyleName,
-            usWeightClass: newWeightClass,
-          }
-        : prev.metadata,
-      glyphs: updatedGlyphs,
-      ...(nextIvsVariants !== prev.ivsVariants ? { ivsVariants: nextIvsVariants } : {}),
-      updatedAt: Date.now(),
-    }));
+      let nextIvsVariants = prev.ivsVariants;
+      if (changedIvsKeys.length > 0 && prev.ivsVariants) {
+        nextIvsVariants = { ...prev.ivsVariants };
+        const now = Date.now();
+        for (const ivsKey of changedIvsKeys) {
+          const variant = nextIvsVariants[ivsKey];
+          if (!variant?.glyph || variant.glyph.locked) continue;
+          const g = variant.glyph;
+          const sourceContours = resolveGlyphContours(g);
+          if (sourceContours.length === 0) continue;
+          const modified = adjustContoursWeight(sourceContours, scaledWeightDelta);
+          const bbox = getContoursBoundingBox(modified);
+          const shouldClearPixel = Boolean(g.pixelData);
+          const computedLsb =
+            Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.max(0, Math.round(bbox.minX)) : g.lsb;
+          const nextAdvance = adjustAdvanceWidth
+            ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledWeightDelta * 2))
+            : g.advanceWidth;
+          nextIvsVariants[ivsKey] = {
+            ...variant,
+            glyph: {
+              ...g,
+              contours: modified,
+              ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+              ...(g.componentRefs ? { componentRefs: undefined } : {}),
+              advanceWidth: nextAdvance,
+              lsb: computedLsb,
+              modified: true,
+            },
+            updatedAt: now,
+          };
+        }
+      }
+
+      return {
+        ...prev,
+        metadata: shouldUpdateMetadata
+          ? {
+              ...prev.metadata,
+              styleName: newStyleName,
+              usWeightClass: newWeightClass,
+            }
+          : prev.metadata,
+        glyphs: updatedGlyphs,
+        ...(nextIvsVariants !== prev.ivsVariants ? { ivsVariants: nextIvsVariants } : {}),
+        updatedAt: Date.now(),
+      };
+    });
 
     onMetricsChanged?.('palt');
 
@@ -696,7 +703,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       }
       const adjusted =
         weightDelta === 0
-          ? JSON.parse(JSON.stringify(sourceContours))
+          ? cloneContours(sourceContours)
           : adjustContoursWeight(sourceContours, scaledWeightDelta);
       const bbox = getContoursBoundingBox(adjusted);
       const shouldClearPixel =
@@ -732,7 +739,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
         }
         const adjusted =
           weightDelta === 0
-            ? JSON.parse(JSON.stringify(sourceContours))
+            ? cloneContours(sourceContours)
             : adjustContoursWeight(sourceContours, scaledWeightDelta);
         const bbox = getContoursBoundingBox(adjusted);
         const shouldClearPixel =
@@ -885,7 +892,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
           }
           const adjusted =
             p.delta === 0
-              ? JSON.parse(JSON.stringify(sourceContours))
+              ? cloneContours(sourceContours)
               : adjustContoursWeight(sourceContours, scaledPresetDelta);
           const bbox = getContoursBoundingBox(adjusted);
           const shouldClearPixel =
@@ -919,7 +926,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
             }
             const adjusted =
               p.delta === 0
-                ? JSON.parse(JSON.stringify(sourceContours))
+                ? cloneContours(sourceContours)
                 : adjustContoursWeight(sourceContours, scaledPresetDelta);
             const bbox = getContoursBoundingBox(adjusted);
             const shouldClearPixel =

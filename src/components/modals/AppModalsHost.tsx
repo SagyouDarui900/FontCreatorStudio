@@ -915,6 +915,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             project={project}
             setProject={setProject}
             onProjectReplaced={onProjectReplaced}
+            commitBatchHistory={commitBatchHistory}
             theme={theme}
             onShowToast={showToast}
           />
@@ -989,6 +990,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
           <GridFittingModal
             isOpen
             onClose={closeThis}
+            selectedUnicode={selectedUnicode}
             project={project}
             setProject={setProject}
             isLight={isLight}

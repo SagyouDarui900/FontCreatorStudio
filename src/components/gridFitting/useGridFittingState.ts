@@ -27,6 +27,7 @@ interface UseGridFittingStateOptions {
   project: FontProject;
   setProject: React.Dispatch<React.SetStateAction<FontProject>>;
   isOpen: boolean;
+  initialSelectedUnicode?: number;
   isLight: boolean;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   commitHistory?: (targetUnicode?: number) => void;
@@ -61,7 +62,14 @@ export const matchesScriptFilter = (unicode: number, filter: GridFittingScriptFi
       (unicode >= 0xff66 && unicode <= 0xff9f)
     );
   }
-  if (filter === 'kanji') return (unicode >= 0x4e00 && unicode <= 0x9fff) || (unicode >= 0x3400 && unicode <= 0x4dbf);
+  if (filter === 'kanji') {
+    return (
+      (unicode >= 0x4e00 && unicode <= 0x9fff) ||
+      (unicode >= 0x3400 && unicode <= 0x4dbf) ||
+      (unicode >= 0xf900 && unicode <= 0xfaff) ||
+      (unicode >= 0x20000 && unicode <= 0x323af)
+    );
+  }
   if (filter === 'latin') return (unicode >= 0x0020 && unicode <= 0x007e) || (unicode >= 0x00a0 && unicode <= 0x024f);
   return true;
 };
@@ -70,6 +78,7 @@ export function useGridFittingState({
   project,
   setProject,
   isOpen,
+  initialSelectedUnicode,
   isLight,
   onShowToast,
   commitHistory,
@@ -134,14 +143,29 @@ export function useGridFittingState({
   ]);
 
   const [selectedUnicode, setSelectedUnicode] = useState<number>(() => {
+    if (initialSelectedUnicode !== undefined && project.glyphs[initialSelectedUnicode]) {
+      return initialSelectedUnicode;
+    }
     const unicodes = Object.keys(project.glyphs).map(Number);
-    return unicodes.length > 0 ? unicodes[0] : 0x3042;
+    return unicodes.length > 0 ? unicodes[0] : (initialSelectedUnicode ?? 0x3042);
   });
   const [selectedIvsKey, setSelectedIvsKey] = useState<string | null>(null);
+  const wasOpenRef = useRef(false);
 
-  // Sync selectedUnicode / selectedIvsKey to existing items when modal opens
+  // Sync selectedUnicode / selectedIvsKey to active canvas glyph on open and existing items
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      if (initialSelectedUnicode !== undefined && project.glyphs[initialSelectedUnicode]) {
+        setSelectedUnicode(initialSelectedUnicode);
+        setSelectedIvsKey(null);
+        return;
+      }
+    }
     if (selectedIvsKey && !project.ivsVariants?.[selectedIvsKey]) {
       setSelectedIvsKey(null);
     }
@@ -149,7 +173,7 @@ export function useGridFittingState({
     if (unicodes.length > 0 && !project.glyphs[selectedUnicode]) {
       setSelectedUnicode(unicodes[0]);
     }
-  }, [isOpen, project.glyphs, project.ivsVariants, selectedUnicode, selectedIvsKey]);
+  }, [isOpen, initialSelectedUnicode, project.glyphs, project.ivsVariants, selectedUnicode, selectedIvsKey]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const upm = project.metadata.unitsPerEm || 1000;

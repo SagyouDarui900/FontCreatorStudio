@@ -27,6 +27,7 @@ export interface UseCanvasNativeGesturesProps {
   traceEnabledRef?: React.RefObject<boolean>;
   brushWidthRef: React.RefObject<number>;
   eraserSizeRef: React.RefObject<number>;
+  eraserModeRef?: React.RefObject<'stroke' | 'cut' | 'node'>;
   onChangeBrushWidthRef: React.RefObject<((w: number) => void) | undefined>;
   onChangeTraceSettingsRef: React.RefObject<React.Dispatch<React.SetStateAction<TraceSettings>> | undefined>;
   setEraserSize: React.Dispatch<React.SetStateAction<number>>;
@@ -62,6 +63,7 @@ export function useCanvasNativeGestures({
   traceEnabledRef,
   brushWidthRef,
   eraserSizeRef,
+  eraserModeRef,
   onChangeBrushWidthRef,
   onChangeTraceSettingsRef,
   setEraserSize,
@@ -308,8 +310,9 @@ export function useCanvasNativeGestures({
         };
 
         if (toolModeRef.current === 'eraser') {
+          const minSize = eraserModeRef?.current === 'cut' ? 4 : 8;
           setEraserSize((prev) => {
-            const next = Math.max(8, Math.min(160, prev + sizeDelta));
+            const next = Math.max(minSize, Math.min(160, prev + sizeDelta));
             emitAltToast(`消しゴムサイズ: ${next}px`);
             return next;
           });

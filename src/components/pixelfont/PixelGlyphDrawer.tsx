@@ -16,7 +16,7 @@ interface PixelGlyphDrawerProps {
 
 const PIXEL_DRAWER_PAGE_SIZE = 150;
 
-export const PixelGlyphDrawer: React.FC<PixelGlyphDrawerProps> = ({
+export const PixelGlyphDrawer: React.FC<PixelGlyphDrawerProps> = React.memo(({
   displayedGlyphList,
   currentUnicode,
   glyphSearchQuery,
@@ -288,4 +288,5 @@ export const PixelGlyphDrawer: React.FC<PixelGlyphDrawerProps> = ({
       </div>
     </div>
   );
-};
+});
+PixelGlyphDrawer.displayName = 'PixelGlyphDrawer';

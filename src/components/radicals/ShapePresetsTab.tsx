@@ -13,7 +13,7 @@ interface ShapePresetsTabProps {
   unitsPerEm?: number;
 }
 
-export const ShapePresetsTab: React.FC<ShapePresetsTabProps> = ({
+export const ShapePresetsTab: React.FC<ShapePresetsTabProps> = React.memo(({
   isLight,
   shapeCategoryFilter,
   setShapeCategoryFilter,
@@ -125,4 +125,5 @@ export const ShapePresetsTab: React.FC<ShapePresetsTabProps> = ({
       </div>
     </div>
   );
-};
+});
+ShapePresetsTab.displayName = 'ShapePresetsTab';

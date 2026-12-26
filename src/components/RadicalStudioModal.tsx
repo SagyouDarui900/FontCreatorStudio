@@ -170,6 +170,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     setMobileSheetSnap,
     mobileSheetTab,
     setMobileSheetTab,
+    isMobileViewport,
     notify,
     commitPartChange,
     handleUndo,
@@ -197,6 +198,12 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     void flushSaveParts();
     onClose();
   }, [flushSaveParts, onClose]);
+
+  const handleOpenBundledFontsModal = useCallback(() => setIsLicenseModalOpen(true), [setIsLicenseModalOpen]);
+  const handleCloseBundledFontsModal = useCallback(() => setIsLicenseModalOpen(false), [setIsLicenseModalOpen]);
+  const handleOpenExtractModal = useCallback(() => setShowExtractModal(true), [setShowExtractModal]);
+  const handleCloseExtractModal = useCallback(() => setShowExtractModal(false), [setShowExtractModal]);
+  const handleCloseShortcutsHelp = useCallback(() => setShowPenShortcutsHelp(false), [setShowPenShortcutsHelp]);
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const deleteDialogRef = useRef<HTMLDivElement>(null);
@@ -399,26 +406,30 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
 
   // Related Kanji list whose primary radical is the current radical,
   // for the watermark tracing guide picker
-  const relatedKanjiList = useMemo(() => {
-    if (!activePart) return ['休', '体', '保', '信', '作', '使', '個', '倍', '値', '倶'];
+  const activePartId = activePart?.id ?? '';
+  const activePartName = activePart?.name ?? '';
+  const activePartChar = activePart?.char ?? '';
+  const activePartCategory = activePart?.category;
 
-    const partName = activePart.name || '';
+  const relatedKanjiList = useMemo(() => {
+    if (!activePartId && !activePartName) return ['休', '体', '保', '信', '作', '使', '個', '倍', '値', '倶'];
+
     const matchEntry = RADICAL_KANJI_DATABASE.find(
       (r) =>
-        (partName && (partName.includes(r.name) || r.name.includes(partName))) ||
-        (activePart.char && r.char === activePart.char) ||
-        r.id === activePart.id
+        (activePartName && (activePartName.includes(r.name) || r.name.includes(activePartName))) ||
+        (activePartChar && r.char === activePartChar) ||
+        r.id === activePartId
     );
 
     if (matchEntry && matchEntry.kanjiList.length > 0) {
       return matchEntry.kanjiList;
     }
 
-    const categoryPresets = (activePart?.category ? KANJI_PRESETS_BY_CATEGORY[activePart.category] : null) || KANJI_PRESETS_BY_CATEGORY.other;
+    const categoryPresets = (activePartCategory ? KANJI_PRESETS_BY_CATEGORY[activePartCategory] : null) || KANJI_PRESETS_BY_CATEGORY.other;
     const projectChars = (Object.values(project.glyphs || {}) as GlyphData[]).map((g) => g.char);
     const combined = Array.from(new Set([...categoryPresets, ...projectChars])).filter(Boolean);
     return combined.length > 0 ? combined.slice(0, 20) : ['休', '体', '保', '信', '作', '使', '個', '倍'];
-  }, [activePart, project.glyphs]);
+  }, [activePartId, activePartName, activePartChar, activePartCategory, project.glyphs]);
 
   // Global Keyboard Shortcuts within Studio Modal
   const shortcutsRef = useRef({
@@ -677,6 +688,10 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     };
   }, [isOpen]);
 
+  const handleClickImportSvg = useCallback(() => {
+    svgFileInputRef.current?.click();
+  }, [svgFileInputRef]);
+
   const hasUpgradedDefaultsRef = useRef(false);
 
   useEffect(() => {
@@ -696,28 +711,40 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
       return totalNodes < 30 || !hasSmooth;
     });
 
-    if (hasLowQualityDefaults) {
-      handleUpgradeDefaultParts(selectedFontStyle, true);
+    if (!hasLowQualityDefaults) return;
+
+    // Defer heavy font vectorization until after the modal finishes opening and painting.
+    const runUpgrade = () => {
+      void handleUpgradeDefaultParts(selectedFontStyle, true);
+    };
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      const idleId = window.requestIdleCallback(runUpgrade, { timeout: 1500 });
+      return () => window.cancelIdleCallback(idleId);
     }
+    const timer = setTimeout(runUpgrade, 800);
+    return () => clearTimeout(timer);
   }, [isOpen, initialLoadDone, parts, selectedFontStyle, handleUpgradeDefaultParts]);
 
   const filteredPresets = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const rawQ = searchQuery.trim();
     return STUDIO_RADICAL_PRESETS.filter((radical) => {
       const matchesCat = activeCategory === 'all' || radical.category === activeCategory;
       const matchesSearch =
-        searchQuery.trim() === '' ||
-        radical.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (radical.char && radical.char.includes(searchQuery.trim())) ||
-        (radical.description && radical.description.toLowerCase().includes(searchQuery.toLowerCase()));
+        q === '' ||
+        radical.name.toLowerCase().includes(q) ||
+        (radical.char && radical.char.includes(rawQ)) ||
+        (radical.description && radical.description.toLowerCase().includes(q));
       return matchesCat && matchesSearch;
     });
   }, [activeCategory, searchQuery]);
 
   const modifiedGlyphs = useMemo(() => {
+    if (!showExtractModal) return [];
     return (Object.values(project?.glyphs || {}) as GlyphData[]).filter(
       (g) => g && g.contours && g.contours.length > 0
     );
-  }, [project?.glyphs]);
+  }, [showExtractModal, project?.glyphs]);
 
   if (!isOpen) return null;
 
@@ -858,61 +885,65 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
 
         {/* 3-COLUMN WORKSPACE */}
         <div className="flex-1 flex min-h-0 overflow-hidden">
-          <RadicalLeftSidebar
-            isLeftSidebarOpen={isLeftSidebarOpen}
-            setIsLeftSidebarOpen={setIsLeftSidebarOpen}
-            leftSidebarTab={leftSidebarTab}
-            setLeftSidebarTab={setLeftSidebarTab}
-            isLight={isLight}
-            parts={parts}
-            searchQuery={searchQuery}
-            setSearchQuery={setSearchQuery}
-            activeCategory={activeCategory}
-            setActiveCategory={setActiveCategory}
-            selectedFontStyle={selectedFontStyle}
-            setSelectedFontStyle={setSelectedFontStyle}
-            onUpgradeDefaultParts={handleUpgradeDefaultParts}
-            onImportDefaultRadicals={handleImportDefaultRadicals}
-            onOpenBundledFontsModal={() => setIsLicenseModalOpen(true)}
-            kanjiDbSearch={kanjiDbSearch}
-            setKanjiDbSearch={setKanjiDbSearch}
-            kanjiDbCategory={kanjiDbCategory}
-            setKanjiDbCategory={setKanjiDbCategory}
-            selectedRadicalDbId={selectedRadicalDbId}
-            setSelectedRadicalDbId={setSelectedRadicalDbId}
-            watermarkChar={watermarkChar}
-            onSetWatermarkChar={setWatermarkChar}
-            selectedChar={selectedChar}
-            project={project}
-            onBatchInsertRadicalEntry={handleBatchInsertRadicalEntry}
-            onLoadPreset={handleLoadPreset}
-            onInsertPresetDirectly={handleInsertPresetDirectly}
-            insertPlacement={insertPlacement}
-            activePart={activePart}
-            selectedPartId={selectedPartId}
-            setSelectedPartId={setSelectedPartId}
-            onCreateNewPart={handleCreateNewPart}
-            onExtractFromCurrentGlyph={handleExtractFromCurrentGlyph}
-            onOpenExtractModal={() => setShowExtractModal(true)}
-            onDuplicatePart={handleDuplicatePart}
-            onDeletePart={handleDeletePart}
-            contoursToSvgPath={contoursToSvgPath}
-            setShowWatermark={setShowWatermark}
-            notify={notify}
-            isLoadingPreset={isLoadingPreset}
-            isImportingAll={isImportingAll}
-          />
+          {!isMobileViewport && (
+            <RadicalLeftSidebar
+              isLeftSidebarOpen={isLeftSidebarOpen}
+              setIsLeftSidebarOpen={setIsLeftSidebarOpen}
+              leftSidebarTab={leftSidebarTab}
+              setLeftSidebarTab={setLeftSidebarTab}
+              isLight={isLight}
+              parts={parts}
+              searchQuery={searchQuery}
+              setSearchQuery={setSearchQuery}
+              activeCategory={activeCategory}
+              setActiveCategory={setActiveCategory}
+              selectedFontStyle={selectedFontStyle}
+              setSelectedFontStyle={setSelectedFontStyle}
+              onUpgradeDefaultParts={handleUpgradeDefaultParts}
+              onImportDefaultRadicals={handleImportDefaultRadicals}
+              onOpenBundledFontsModal={handleOpenBundledFontsModal}
+              kanjiDbSearch={kanjiDbSearch}
+              setKanjiDbSearch={setKanjiDbSearch}
+              kanjiDbCategory={kanjiDbCategory}
+              setKanjiDbCategory={setKanjiDbCategory}
+              selectedRadicalDbId={selectedRadicalDbId}
+              setSelectedRadicalDbId={setSelectedRadicalDbId}
+              watermarkChar={watermarkChar}
+              onSetWatermarkChar={setWatermarkChar}
+              selectedChar={selectedChar}
+              project={project}
+              onBatchInsertRadicalEntry={handleBatchInsertRadicalEntry}
+              onLoadPreset={handleLoadPreset}
+              onInsertPresetDirectly={handleInsertPresetDirectly}
+              insertPlacement={insertPlacement}
+              activePart={activePart}
+              selectedPartId={selectedPartId}
+              setSelectedPartId={setSelectedPartId}
+              onCreateNewPart={handleCreateNewPart}
+              onExtractFromCurrentGlyph={handleExtractFromCurrentGlyph}
+              onOpenExtractModal={handleOpenExtractModal}
+              onDuplicatePart={handleDuplicatePart}
+              onDeletePart={handleDeletePart}
+              contoursToSvgPath={contoursToSvgPath}
+              setShowWatermark={setShowWatermark}
+              notify={notify}
+              isLoadingPreset={isLoadingPreset}
+              isImportingAll={isImportingAll}
+            />
+          )}
 
           <div className="flex-1 flex flex-col min-w-0 min-h-0 relative overflow-hidden pb-14 md:pb-0">
-            <div className="hidden md:flex flex-col shrink-0">
-              <RadicalTopRibbon
-                isLight={isLight}
-                selectedChar={selectedChar}
-                activePart={activePart}
-                handleQuickInsertPlacement={handleQuickInsertPlacement}
-                handleExtractFromCurrentGlyph={handleExtractFromCurrentGlyph}
-              />
-            </div>
+            {!isMobileViewport && (
+              <div className="hidden md:flex flex-col shrink-0">
+                <RadicalTopRibbon
+                  isLight={isLight}
+                  selectedChar={selectedChar}
+                  activePart={activePart}
+                  handleQuickInsertPlacement={handleQuickInsertPlacement}
+                  handleExtractFromCurrentGlyph={handleExtractFromCurrentGlyph}
+                />
+              </div>
+            )}
 
             <RadicalCanvasToolbar
               toolMode={toolMode}
@@ -963,44 +994,46 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
               activePart={activePart}
             />
 
-            <div className="hidden md:flex flex-col shrink-0">
-              <RadicalToolSettingsBar
-                toolMode={toolMode}
-                isLight={isLight}
-                brushStyle={brushStyle}
-                setBrushStyle={setBrushStyle}
-                isAutoUnionMode={isAutoUnionMode}
-                setIsAutoUnionMode={setIsAutoUnionMode}
-                brushWidth={brushWidth}
-                setBrushWidth={setBrushWidth}
-                pressureSensitivity={pressureSensitivity}
-                setPressureSensitivity={setPressureSensitivity}
-                isStraightMode={isStraightMode}
-                setIsStraightMode={setIsStraightMode}
-                showPenShortcutsHelp={showPenShortcutsHelp}
-                setShowPenShortcutsHelp={setShowPenShortcutsHelp}
-                eraserMode={eraserMode}
-                setEraserMode={setEraserMode}
-                eraserRadius={eraserRadius}
-                setEraserRadius={setEraserRadius}
-                isEraserStraightMode={isEraserStraightMode}
-                setIsEraserStraightMode={setIsEraserStraightMode}
-                selectedNodeId={selectedNodeId}
-                selectedContourId={selectedContourId}
-                handleToggleSelectedNodeType={handleToggleSelectedNodeType}
-                handleDeleteSelectedNode={handleDeleteSelectedNode}
-                handleDuplicateSelectedContour={handleDuplicateSelectedContour}
-                handleDeleteSelectedContour={handleDeleteSelectedContour}
-                activePart={activePart}
-                handleUnionPart={handleUnionPart}
-                activePenContour={activePenContour}
-                isPenNearFirstNode={isPenNearFirstNode}
-                isShapeShiftLockRatio={isShapeShiftLockRatio}
-                setIsShapeShiftLockRatio={setIsShapeShiftLockRatio}
-                isShapeAltFromCenter={isShapeAltFromCenter}
-                setIsShapeAltFromCenter={setIsShapeAltFromCenter}
-              />
-            </div>
+            {!isMobileViewport && (
+              <div className="hidden md:flex flex-col shrink-0">
+                <RadicalToolSettingsBar
+                  toolMode={toolMode}
+                  isLight={isLight}
+                  brushStyle={brushStyle}
+                  setBrushStyle={setBrushStyle}
+                  isAutoUnionMode={isAutoUnionMode}
+                  setIsAutoUnionMode={setIsAutoUnionMode}
+                  brushWidth={brushWidth}
+                  setBrushWidth={setBrushWidth}
+                  pressureSensitivity={pressureSensitivity}
+                  setPressureSensitivity={setPressureSensitivity}
+                  isStraightMode={isStraightMode}
+                  setIsStraightMode={setIsStraightMode}
+                  showPenShortcutsHelp={showPenShortcutsHelp}
+                  setShowPenShortcutsHelp={setShowPenShortcutsHelp}
+                  eraserMode={eraserMode}
+                  setEraserMode={setEraserMode}
+                  eraserRadius={eraserRadius}
+                  setEraserRadius={setEraserRadius}
+                  isEraserStraightMode={isEraserStraightMode}
+                  setIsEraserStraightMode={setIsEraserStraightMode}
+                  selectedNodeId={selectedNodeId}
+                  selectedContourId={selectedContourId}
+                  handleToggleSelectedNodeType={handleToggleSelectedNodeType}
+                  handleDeleteSelectedNode={handleDeleteSelectedNode}
+                  handleDuplicateSelectedContour={handleDuplicateSelectedContour}
+                  handleDeleteSelectedContour={handleDeleteSelectedContour}
+                  activePart={activePart}
+                  handleUnionPart={handleUnionPart}
+                  activePenContour={activePenContour}
+                  isPenNearFirstNode={isPenNearFirstNode}
+                  isShapeShiftLockRatio={isShapeShiftLockRatio}
+                  setIsShapeShiftLockRatio={setIsShapeShiftLockRatio}
+                  isShapeAltFromCenter={isShapeAltFromCenter}
+                  setIsShapeAltFromCenter={setIsShapeAltFromCenter}
+                />
+              </div>
+            )}
 
             <RadicalCanvasArea
               canvasContainerRef={canvasContainerRef}
@@ -1078,103 +1111,107 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
             />
           </div>
 
-          <RadicalRightSidebar
-            isRightSidebarOpen={isRightSidebarOpen}
-            setIsRightSidebarOpen={setIsRightSidebarOpen}
-            rightTab={rightTab}
-            setRightTab={setRightTab}
+          {!isMobileViewport && (
+            <RadicalRightSidebar
+              isRightSidebarOpen={isRightSidebarOpen}
+              setIsRightSidebarOpen={setIsRightSidebarOpen}
+              rightTab={rightTab}
+              setRightTab={setRightTab}
+              isLight={isLight}
+              activePart={activePart}
+              setParts={setParts}
+              handleUnionPart={handleUnionPart}
+              handleNormalizeWinding={handleNormalizeWinding}
+              handleScalePart={handleScalePart}
+              handleNudgePart={handleNudgePart}
+              handleCenterPartInCanvas={handleCenterPartInCanvas}
+              handleFlipHPart={handleFlipHPart}
+              handleFlipVPart={handleFlipVPart}
+              handleRotatePart={handleRotatePart}
+              handleSlantPart={handleSlantPart}
+              handleFitToPlacement={handleFitToPlacement}
+              handleExportPartSvg={handleExportPartSvg}
+              svgFileInputRef={svgFileInputRef}
+              handleDuplicatePart={handleDuplicatePart}
+              handleDeletePart={handleDeletePart}
+              insertMode={insertMode}
+              setInsertMode={setInsertMode}
+              insertPlacement={insertPlacement}
+              setInsertPlacement={setInsertPlacement}
+              handleInsertToGlyph={handleInsertToGlyph}
+              selectedBatchChars={selectedBatchChars}
+              setSelectedBatchChars={setSelectedBatchChars}
+              batchCharsInput={batchCharsInput}
+              setBatchCharsInput={setBatchCharsInput}
+              handleBatchInsertToGlyphs={handleBatchInsertToGlyphs}
+              project={project}
+              selectedChar={selectedChar}
+              selectedUnicode={selectedUnicode}
+              notify={notify}
+              linkAsComponent={linkAsComponent}
+              setLinkAsComponent={setLinkAsComponent}
+            />
+          )}
+        </div>
+
+        {isMobileViewport && (
+          <RadicalMobileDrawer
+            mobileSheetSnap={mobileSheetSnap}
+            setMobileSheetSnap={setMobileSheetSnap}
+            mobileSheetTab={mobileSheetTab}
+            setMobileSheetTab={setMobileSheetTab}
             isLight={isLight}
+            leftSidebarTab={leftSidebarTab}
+            setLeftSidebarTab={setLeftSidebarTab}
+            searchQuery={searchQuery}
+            setSearchQuery={setSearchQuery}
+            activeCategory={activeCategory}
+            filteredPresets={filteredPresets}
+            parts={parts}
             activePart={activePart}
-            setParts={setParts}
-            handleUnionPart={handleUnionPart}
-            handleNormalizeWinding={handleNormalizeWinding}
-            handleScalePart={handleScalePart}
-            handleNudgePart={handleNudgePart}
-            handleCenterPartInCanvas={handleCenterPartInCanvas}
-            handleFlipHPart={handleFlipHPart}
-            handleFlipVPart={handleFlipVPart}
-            handleRotatePart={handleRotatePart}
-            handleSlantPart={handleSlantPart}
-            handleFitToPlacement={handleFitToPlacement}
-            handleExportPartSvg={handleExportPartSvg}
-            svgFileInputRef={svgFileInputRef}
+            selectedPartId={selectedPartId}
+            setSelectedPartId={setSelectedPartId}
+            handleLoadPreset={handleLoadPreset}
+            selectedRadicalDbId={selectedRadicalDbId}
+            setSelectedRadicalDbId={setSelectedRadicalDbId}
+            handleCreateNewPart={handleCreateNewPart}
             handleDuplicatePart={handleDuplicatePart}
             handleDeletePart={handleDeletePart}
-            insertMode={insertMode}
-            setInsertMode={setInsertMode}
+            handleCenterPartInCanvas={handleCenterPartInCanvas}
+            handleScalePart={handleScalePart}
+            handleRotatePart={handleRotatePart}
+            handleSlantPart={handleSlantPart}
+            handleFlipHPart={handleFlipHPart}
+            handleFlipVPart={handleFlipVPart}
+            handleQuickInsertPlacement={handleQuickInsertPlacement}
+            selectedChar={selectedChar}
+            contoursToSvgPath={contoursToSvgPath}
+            setWatermarkChar={setWatermarkChar}
+            setShowWatermark={setShowWatermark}
+            notify={notify}
+            commitPartChange={commitPartChange}
+            selectedFontStyle={selectedFontStyle}
+            setSelectedFontStyle={setSelectedFontStyle}
+            handleUnionPart={handleUnionPart}
+            handleExportPartSvg={handleExportPartSvg}
+            onClickImportSvg={handleClickImportSvg}
+            kanjiDbCategory={kanjiDbCategory}
+            setKanjiDbCategory={setKanjiDbCategory}
+            kanjiDbSearch={kanjiDbSearch}
+            setKanjiDbSearch={setKanjiDbSearch}
+            setActiveCategory={setActiveCategory}
+            onBatchInsertRadicalEntry={handleBatchInsertRadicalEntry}
             insertPlacement={insertPlacement}
             setInsertPlacement={setInsertPlacement}
-            handleInsertToGlyph={handleInsertToGlyph}
-            selectedBatchChars={selectedBatchChars}
-            setSelectedBatchChars={setSelectedBatchChars}
-            batchCharsInput={batchCharsInput}
-            setBatchCharsInput={setBatchCharsInput}
-            handleBatchInsertToGlyphs={handleBatchInsertToGlyphs}
-            project={project}
-            selectedChar={selectedChar}
-            selectedUnicode={selectedUnicode}
-            notify={notify}
             linkAsComponent={linkAsComponent}
             setLinkAsComponent={setLinkAsComponent}
           />
-        </div>
-
-        <RadicalMobileDrawer
-          mobileSheetSnap={mobileSheetSnap}
-          setMobileSheetSnap={setMobileSheetSnap}
-          mobileSheetTab={mobileSheetTab}
-          setMobileSheetTab={setMobileSheetTab}
-          isLight={isLight}
-          leftSidebarTab={leftSidebarTab}
-          setLeftSidebarTab={setLeftSidebarTab}
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
-          activeCategory={activeCategory}
-          filteredPresets={filteredPresets}
-          parts={parts}
-          activePart={activePart}
-          selectedPartId={selectedPartId}
-          setSelectedPartId={setSelectedPartId}
-          handleLoadPreset={handleLoadPreset}
-          selectedRadicalDbId={selectedRadicalDbId}
-          setSelectedRadicalDbId={setSelectedRadicalDbId}
-          handleCreateNewPart={handleCreateNewPart}
-          handleDuplicatePart={handleDuplicatePart}
-          handleDeletePart={handleDeletePart}
-          handleCenterPartInCanvas={handleCenterPartInCanvas}
-          handleScalePart={handleScalePart}
-          handleRotatePart={handleRotatePart}
-          handleSlantPart={handleSlantPart}
-          handleFlipHPart={handleFlipHPart}
-          handleFlipVPart={handleFlipVPart}
-          handleQuickInsertPlacement={handleQuickInsertPlacement}
-          selectedChar={selectedChar}
-          contoursToSvgPath={contoursToSvgPath}
-          setWatermarkChar={setWatermarkChar}
-          setShowWatermark={setShowWatermark}
-          notify={notify}
-          commitPartChange={commitPartChange}
-          selectedFontStyle={selectedFontStyle}
-          setSelectedFontStyle={setSelectedFontStyle}
-          handleUnionPart={handleUnionPart}
-          handleExportPartSvg={handleExportPartSvg}
-          onClickImportSvg={() => svgFileInputRef.current?.click()}
-          kanjiDbCategory={kanjiDbCategory}
-          setKanjiDbCategory={setKanjiDbCategory}
-          kanjiDbSearch={kanjiDbSearch}
-          setKanjiDbSearch={setKanjiDbSearch}
-          setActiveCategory={setActiveCategory}
-          onBatchInsertRadicalEntry={handleBatchInsertRadicalEntry}
-          insertPlacement={insertPlacement}
-          setInsertPlacement={setInsertPlacement}
-          linkAsComponent={linkAsComponent}
-          setLinkAsComponent={setLinkAsComponent}
-        />
+        )}
       </div>
 
       <RadicalShortcutsHelpModal
         isOpen={showPenShortcutsHelp}
-        onClose={() => setShowPenShortcutsHelp(false)}
+        onClose={handleCloseShortcutsHelp}
         isLight={isLight}
       />
       {pendingDeletePart && (
@@ -1216,7 +1253,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
       )}
       <RadicalExtractContoursModal
         isOpen={showExtractModal}
-        onClose={() => setShowExtractModal(false)}
+        onClose={handleCloseExtractModal}
         isLight={isLight}
         glyphs={modifiedGlyphs}
         onExtractFromGlyph={handleExtractFromGlyph}
@@ -1225,7 +1262,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
       />
       <BundledFontsModal
         isOpen={isLicenseModalOpen}
-        onClose={() => setIsLicenseModalOpen(false)}
+        onClose={handleCloseBundledFontsModal}
         theme={theme}
       />
     </div>

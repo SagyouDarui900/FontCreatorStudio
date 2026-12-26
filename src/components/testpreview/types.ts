@@ -1,5 +1,5 @@
 import React from 'react';
-import { FontProject, PathContour } from '../../types';
+import { FontProject } from '../../types';
 import { ThemeMode } from '../../utils/theme';
 
 export interface TestPreviewModalProps {

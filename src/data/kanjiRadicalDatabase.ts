@@ -9,7 +9,7 @@
  * scripts/generate-kangxi-kanji-lists.ts for regeneration.
  */
 
-import { KANGXI_214_RADICALS } from './kangxi214Radicals';
+import { KANGXI_214_RADICALS, KangxiRadicalFullEntry } from './kangxi214Radicals';
 import { toHiragana } from '../utils/kana';
 
 export interface RadicalEntry {
@@ -53,32 +53,129 @@ const kangxi214Entries: RadicalEntry[] = KANGXI_214_RADICALS.map((k) => ({
 /** One entry per Kangxi radical (214 entries). */
 export const RADICAL_KANJI_DATABASE: RadicalEntry[] = kangxi214Entries;
 
-/**
- * Filter radical database by search query or category. The query and
- * the radical name, reading and description are compared after
- * hiragana normalization, the same comparison the character list tab
- * and the Kangxi tab use, so a hiragana query such as 'すい' finds the
- * katakana reading 'スイ' (M28).
- */
-export function searchRadicalDatabase(query: string, category: string = 'all'): RadicalEntry[] {
-  let list = RADICAL_KANJI_DATABASE;
-  if (category && category !== 'all') {
-    if (category === 'kangxi') {
-      list = list.filter((r) => r.id.startsWith('kangxi_'));
-    } else {
-      list = list.filter((r) => r.category === category);
+interface IndexedRadicalSearchItem {
+  entry: RadicalEntry;
+  normalizedMeta: string;
+  kanjiSet: Set<string>;
+  kanjiJoined: string;
+}
+
+let cachedSearchIndex: IndexedRadicalSearchItem[] | null = null;
+let cachedKanjiToKangxiMap: Map<string, KangxiRadicalFullEntry[]> | null = null;
+let cachedKangxiByCharMap: Map<string, KangxiRadicalFullEntry> | null = null;
+
+function getSearchIndex(): IndexedRadicalSearchItem[] {
+  if (cachedSearchIndex) return cachedSearchIndex;
+  cachedSearchIndex = RADICAL_KANJI_DATABASE.map((entry) => ({
+    entry,
+    normalizedMeta: toHiragana(
+      `${entry.char}\n${entry.name}\n${entry.reading}\n${entry.description}`.toLowerCase()
+    ),
+    kanjiSet: new Set(entry.kanjiList),
+    kanjiJoined: entry.kanjiList.join(''),
+  }));
+  return cachedSearchIndex;
+}
+
+function getKanjiToKangxiMap(): Map<string, KangxiRadicalFullEntry[]> {
+  if (cachedKanjiToKangxiMap) return cachedKanjiToKangxiMap;
+  const map = new Map<string, KangxiRadicalFullEntry[]>();
+  const add = (ch: string, item: KangxiRadicalFullEntry) => {
+    if (!ch) return;
+    let list = map.get(ch);
+    if (!list) {
+      list = [];
+      map.set(ch, list);
+    }
+    if (!list.includes(item)) {
+      list.push(item);
+    }
+  };
+  for (const item of KANGXI_214_RADICALS) {
+    add(item.char, item);
+    if (item.altChars) {
+      for (const alt of item.altChars) add(alt, item);
+    }
+    if (item.kanjiList) {
+      for (const k of item.kanjiList) add(k, item);
     }
   }
-  if (!query || query.trim() === '') {
-    return list;
+  cachedKanjiToKangxiMap = map;
+  return map;
+}
+
+/**
+ * O(1) lookup for constituent Kangxi radicals suggested for a given character.
+ */
+export function getSuggestedKangxiRadicalsForChar(
+  char: string | undefined | null,
+  limit: number = 6
+): KangxiRadicalFullEntry[] {
+  if (!char) return [];
+  const trimmed = char.trim();
+  if (!trimmed) return [];
+  const list = getKanjiToKangxiMap().get(trimmed);
+  if (!list || list.length === 0) return [];
+  return list.length > limit ? list.slice(0, limit) : list;
+}
+
+/**
+ * O(1) lookup for a Kangxi radical entry matching a radical char or variant char.
+ */
+export function findKangxiRadicalByChar(char: string | undefined | null): KangxiRadicalFullEntry | undefined {
+  if (!char) return undefined;
+  if (!cachedKangxiByCharMap) {
+    const map = new Map<string, KangxiRadicalFullEntry>();
+    for (const item of KANGXI_214_RADICALS) {
+      if (!map.has(item.char)) map.set(item.char, item);
+      if (item.altChars) {
+        for (const alt of item.altChars) {
+          if (!map.has(alt)) map.set(alt, item);
+        }
+      }
+    }
+    cachedKangxiByCharMap = map;
   }
-  const q = toHiragana(query.trim().toLowerCase());
-  return list.filter(
-    (r) =>
-      toHiragana(r.char.toLowerCase()).includes(q) ||
-      toHiragana(r.name.toLowerCase()).includes(q) ||
-      toHiragana(r.reading.toLowerCase()).includes(q) ||
-      toHiragana(r.description.toLowerCase()).includes(q) ||
-      r.kanjiList.some((k) => toHiragana(k.toLowerCase()).includes(q))
-  );
+  return cachedKangxiByCharMap.get(char);
+}
+
+/**
+ * Filter radical database by search query or category using a pre-normalized
+ * search index so keystrokes avoid re-normalizing thousands of kanji strings.
+ */
+export function searchRadicalDatabase(query: string, category: string = 'all'): RadicalEntry[] {
+  const index = getSearchIndex();
+  const hasCategory = Boolean(category && category !== 'all');
+  const trimmed = query ? query.trim() : '';
+
+  if (!trimmed) {
+    if (!hasCategory) return RADICAL_KANJI_DATABASE;
+    if (category === 'kangxi') {
+      return RADICAL_KANJI_DATABASE.filter((r) => r.id.startsWith('kangxi_'));
+    }
+    return RADICAL_KANJI_DATABASE.filter((r) => r.category === category);
+  }
+
+  const q = toHiragana(trimmed.toLowerCase());
+  const isSingleChar = Array.from(trimmed).length === 1;
+  const results: RadicalEntry[] = [];
+
+  for (let i = 0; i < index.length; i++) {
+    const item = index[i];
+    const { entry } = item;
+    if (hasCategory) {
+      if (category === 'kangxi') {
+        if (!entry.id.startsWith('kangxi_')) continue;
+      } else if (entry.category !== category) {
+        continue;
+      }
+    }
+    if (
+      item.normalizedMeta.includes(q) ||
+      (isSingleChar ? item.kanjiSet.has(trimmed) : item.kanjiJoined.includes(trimmed))
+    ) {
+      results.push(entry);
+    }
+  }
+  return results;
 }

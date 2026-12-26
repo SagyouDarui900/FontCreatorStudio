@@ -920,13 +920,26 @@ export function sanitizeUserPreferences(raw: unknown): UserPreferences {
   };
 }
 
+function cloneDefaultUserPreferences(): UserPreferences {
+  return {
+    ...DEFAULT_USER_PREFERENCES,
+    customInputProfile: { ...DEFAULT_CUSTOM_INPUT_PROFILE },
+    customShortcuts: {},
+    customCharSets: [],
+    batchPresets: [],
+    hiddenTools: [],
+    toolOrder: [...DEFAULT_TOOL_ORDER],
+    hiddenShapes: [],
+  };
+}
+
 export function loadUserPreferences(): UserPreferences {
   const saved = getStorageItem(STORAGE_KEYS.USER_PREFERENCES);
-  if (!saved) return { ...DEFAULT_USER_PREFERENCES };
+  if (!saved) return cloneDefaultUserPreferences();
   try {
     return sanitizeUserPreferences(parseJsonSafe(saved));
   } catch {
-    return { ...DEFAULT_USER_PREFERENCES };
+    return cloneDefaultUserPreferences();
   }
 }
 
@@ -973,6 +986,38 @@ export const PORTABLE_LOCAL_KEY_LIST = [
   STORAGE_KEYS.STICKY_BRUSH_CONFIGS,
 ] as const;
 
+export const BRUSH_STICKY_STORAGE_PREFIX = 'fcs_brush_sticky_';
+
+const VALID_PEN_MODES = new Set(['bezier', 'corner', 'spiro']);
+const VALID_NODE_STYLES = new Set(['clean', 'full', 'selected_only']);
+const VALID_BRUSH_STYLES = new Set([
+  'brush',
+  'signpen',
+  'sumi',
+  'marumoji',
+  'fountain',
+  'mincho_nib',
+  'reisho_chisel',
+  'g_pen',
+  'pixel_dot',
+  'marker',
+  'ballpoint',
+  'calligraphy',
+  'highlighter',
+  'pencil',
+  'chalk',
+  'sharp',
+  'sharp_round',
+  'wobbly',
+  'polygon',
+  'double_line',
+  'dotted',
+  'bristle',
+  'reed',
+  'round_nib',
+  'fine_brush',
+]);
+
 export function buildPreferencesExportBundle(prefs: UserPreferences): ExportedPreferencesBundle {
   const localSettings: Record<string, string> = {};
   for (const keyDef of PORTABLE_LOCAL_KEY_LIST) {
@@ -981,11 +1026,15 @@ export function buildPreferencesExportBundle(prefs: UserPreferences): ExportedPr
       localSettings[keyDef.primary] = val;
     }
   }
-  // Include project-scoped custom guidelines (L13)
+  // Include project-scoped custom guidelines (L13) and sticky per-brush configs
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key && key.startsWith(CUSTOM_GUIDELINES_STORAGE_PREFIX)) {
+      if (
+        key &&
+        (key.startsWith(CUSTOM_GUIDELINES_STORAGE_PREFIX) ||
+          key.startsWith(BRUSH_STICKY_STORAGE_PREFIX))
+      ) {
         const val = localStorage.getItem(key);
         if (val !== null) {
           localSettings[key] = val;
@@ -1005,6 +1054,10 @@ export function buildPreferencesExportBundle(prefs: UserPreferences): ExportedPr
 
 const KNOWN_PREFERENCE_KEYS: ReadonlySet<string> = new Set(Object.keys(DEFAULT_USER_PREFERENCES));
 
+function isPlainJsonObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function isValidPortableLocalSettingValue(key: string, value: string): boolean {
   const trimmed = value.trim();
   if (trimmed.length === 0) return false;
@@ -1014,7 +1067,7 @@ function isValidPortableLocalSettingValue(key: string, value: string): boolean {
     case STORAGE_KEYS.TOOLBAR_POSITION.primary:
       return trimmed === 'top' || trimmed === 'bottom' || trimmed === 'left' || trimmed === 'right';
     case STORAGE_KEYS.PALM_REJECTION_MODE.primary:
-      return trimmed === 'auto' || trimmed === 'stylusOnly' || trimmed === 'off' || trimmed === 'smart';
+      return trimmed === 'auto' || trimmed === 'strict_pen_only' || trimmed === 'off';
     case STORAGE_KEYS.SHOW_SUBTOOLBAR.primary:
     case STORAGE_KEYS.SHOW_TOUCH_LOUPE.primary:
     case STORAGE_KEYS.AUTO_SMOOTH_BRUSH.primary:
@@ -1039,19 +1092,29 @@ function isValidPortableLocalSettingValue(key: string, value: string): boolean {
     case STORAGE_KEYS.PEN_CAP_STYLE.primary:
       return trimmed === 'round' || trimmed === 'butt' || trimmed === 'square';
     case STORAGE_KEYS.PEN_MODE.primary:
+      return VALID_PEN_MODES.has(trimmed);
     case STORAGE_KEYS.NODE_STYLE.primary:
+      return VALID_NODE_STYLES.has(trimmed);
     case STORAGE_KEYS.BRUSH_STYLE.primary:
+      return VALID_BRUSH_STYLES.has(trimmed);
     case STORAGE_KEYS.ACTIVE_PEN_PRESET_ID.primary:
       return trimmed.length <= 64 && !/[\x00-\x1f]/.test(trimmed);
+    case STORAGE_KEYS.USER_PEN_PRESETS.primary: {
+      try {
+        const parsed = parseJsonSafe(trimmed);
+        return Array.isArray(parsed);
+      } catch {
+        return false;
+      }
+    }
     case STORAGE_KEYS.ACTIVE_PEN_PRESET.primary:
     case STORAGE_KEYS.GRID_SETTINGS.primary:
     case STORAGE_KEYS.GLYPH_OVERLAY.primary:
     case STORAGE_KEYS.EXPORT_SETTINGS.primary:
-    case STORAGE_KEYS.USER_PEN_PRESETS.primary:
     case STORAGE_KEYS.STICKY_BRUSH_CONFIGS.primary: {
       try {
         const parsed = parseJsonSafe(trimmed);
-        return parsed !== null && typeof parsed === 'object';
+        return isPlainJsonObject(parsed);
       } catch {
         return false;
       }
@@ -1135,6 +1198,20 @@ export function parsePreferencesImportBundle(jsonText: string): {
         } catch {
           // Skip malformed custom guideline entries in imported bundles
         }
+      } else if (k.startsWith(BRUSH_STICKY_STORAGE_PREFIX)) {
+        try {
+          const parsedSticky = parseJsonSafe(v);
+          if (isPlainJsonObject(parsedSticky)) {
+            Object.defineProperty(localSettings, k, {
+              value: JSON.stringify(parsedSticky),
+              enumerable: true,
+              writable: true,
+              configurable: true,
+            });
+          }
+        } catch {
+          // Skip malformed sticky brush entries in imported bundles
+        }
       }
     }
   }
@@ -1159,6 +1236,15 @@ export function applyPortableLocalSettings(localSettings: Record<string, string>
       try {
         const sanitizedGuides = sanitizeCustomGuidelines(parseJsonSafe(v));
         localStorage.setItem(k, JSON.stringify(sanitizedGuides));
+      } catch {
+        // quota, private browsing, or invalid JSON
+      }
+    } else if (k.startsWith(BRUSH_STICKY_STORAGE_PREFIX)) {
+      try {
+        const parsedSticky = parseJsonSafe(v);
+        if (isPlainJsonObject(parsedSticky)) {
+          localStorage.setItem(k, JSON.stringify(parsedSticky));
+        }
       } catch {
         // quota, private browsing, or invalid JSON
       }

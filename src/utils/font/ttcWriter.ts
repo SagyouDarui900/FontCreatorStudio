@@ -250,6 +250,8 @@ export async function compileTtcDetailed(
     scaleFactor?: number;
     mergeOverlaps?: boolean;
     balanceSideBearings?: boolean;
+    ttfTolerance?: number;
+    includeLegacyKern?: boolean;
     onProgress?: (progress: {
       percent: number;
       stage: string;
@@ -282,6 +284,8 @@ export async function compileTtcDetailed(
       scaleFactor: options?.scaleFactor,
       mergeOverlaps: options?.mergeOverlaps ?? false,
       balanceSideBearings: options?.balanceSideBearings ?? false,
+      ...(options?.ttfTolerance !== undefined ? { ttfTolerance: options.ttfTolerance } : {}),
+      ...(options?.includeLegacyKern !== undefined ? { includeLegacyKern: options.includeLegacyKern } : {}),
       normalizeWinding: true,
       skipBlobUrl: true,
       onProgress: ({ percent, stage }) => {

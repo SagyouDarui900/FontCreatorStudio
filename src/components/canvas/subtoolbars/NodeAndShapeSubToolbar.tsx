@@ -1,6 +1,7 @@
 import React from 'react';
 import { Activity, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
 import { SpiroPointType, ToolMode } from '../../../types';
+import { getSpiroPointTypeLabel } from '../../../utils/path/stroke_modules/spiro';
 
 interface NodeAndShapeSubToolbarProps {
   toolMode: ToolMode;
@@ -192,7 +193,10 @@ export const NodeAndShapeSubToolbar: React.FC<NodeAndShapeSubToolbarProps> = ({
                   } bg-sky-600 text-white border-sky-700 hover:bg-sky-500`}
                   title="選択中Spiro拘束点の種別を切替 (G4 → G2 → 角 → 左 → 右)"
                 >
-                  <span>Spiro: {selectedSpiroPointType.toUpperCase()}</span>
+                  <span>Spiro: {getSpiroPointTypeLabel(selectedSpiroPointType)}</span>
+                  {selectedNodeCount > 1 && (
+                    <span className="font-mono tabular-nums text-[10px] opacity-85">({selectedNodeCount}点)</span>
+                  )}
                 </button>
               )}
             </>

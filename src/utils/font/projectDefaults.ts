@@ -2,6 +2,23 @@ import { FontMetadata, FontProject, GlyphData, OpenTypeFeaturesConfig } from '..
 import { DEFAULT_SAMPLE_GLYPHS } from '../../data/defaultSampleGlyphs';
 import { getContoursBoundingBox, transformContours } from '../pathUtils';
 import { DEFAULT_UPM, isAsymmetricOrPunctuationGlyph } from './constants';
+import { cloneContours } from '../customParts';
+
+function cloneSampleGlyph(glyph: GlyphData): GlyphData {
+  if (typeof globalThis.structuredClone === 'function') {
+    return globalThis.structuredClone(glyph);
+  }
+  return {
+    ...glyph,
+    contours: cloneContours(glyph.contours),
+    ...(glyph.vectorContoursBackup
+      ? { vectorContoursBackup: cloneContours(glyph.vectorContoursBackup) }
+      : {}),
+    ...(glyph.anchors?.length
+      ? { anchors: glyph.anchors.map((a) => ({ ...a })) }
+      : {}),
+  };
+}
 
 /**
  * Create default new FontProject with standard ASCII & basic Japanese setup
@@ -24,7 +41,7 @@ export function createDefaultProject(): FontProject {
   // Pre-seed starter glyphs with authentic Japanese & Latin outlines
   const sampleGlyphs: Record<number, GlyphData> = {};
   for (const [key, glyph] of Object.entries(DEFAULT_SAMPLE_GLYPHS)) {
-    sampleGlyphs[Number(key)] = JSON.parse(JSON.stringify(glyph));
+    sampleGlyphs[Number(key)] = cloneSampleGlyph(glyph);
   }
 
   return {

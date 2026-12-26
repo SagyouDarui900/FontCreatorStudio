@@ -1,4 +1,4 @@
-import { BrushStyle, CustomPart, GridSettings, PartCategory, PathContour, FontProject, PressureCurveConfig, UserPenPreset, RadicalLinkSource } from '../../types';
+import { BrushStyle, GridSettings, PartCategory, PathContour, FontProject, PressureCurveConfig, UserPenPreset, RadicalLinkSource } from '../../types';
 import { ThemeMode } from '../../utils/theme';
 import type { ToastAction } from '../Toast';
 import { KANGXI_214_RADICALS } from '../../data/kangxi214Radicals';

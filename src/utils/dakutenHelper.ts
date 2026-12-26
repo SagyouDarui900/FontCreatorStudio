@@ -472,15 +472,25 @@ function placeAccentNearParentTopRight(
   accent: PathContour[],
   baseBbox: ReturnType<typeof getContoursBoundingBox>,
   upm: number
-): PathContour[] {
+): { contours: PathContour[]; clampDx: number; clampDy: number } {
   const accentBbox = getContoursBoundingBox(accent);
-  if (accentBbox.width <= 0 || accentBbox.height <= 0) return accent;
+  if (accentBbox.width <= 0 || accentBbox.height <= 0) {
+    return { contours: accent, clampDx: 0, clampDy: 0 };
+  }
   const emScale = upm / 1000;
   const targetRight = baseBbox.maxX;
   const targetTop = baseBbox.minY + 50 * emScale;
   const dx = targetRight - accentBbox.maxX;
   const dy = targetTop - accentBbox.minY;
-  return clampToEmBox(translateContours(accent, dx, dy), upm);
+  const rawPlaced = translateContours(accent, dx, dy);
+  const rawBox = getContoursBoundingBox(rawPlaced);
+  const clamped = clampToEmBox(rawPlaced, upm);
+  const clampedBox = getContoursBoundingBox(clamped);
+  return {
+    contours: clamped,
+    clampDx: clampedBox.minX - rawBox.minX,
+    clampDy: clampedBox.minY - rawBox.minY,
+  };
 }
 
 
@@ -577,14 +587,23 @@ export function synthesizeDakutenContoursWithAccent(
         ? createHandakutenContours(0, 0, handakuStyle, safeScale, unitsPerEm)
         : createDakutenContours(0, 0, dakuStyle, safeScale, unitsPerEm);
 
-  const placedAccent = placeAccentNearParentTopRight(accent, baseBbox, unitsPerEm);
+  const { contours: placedAccent, clampDx, clampDy } = placeAccentNearParentTopRight(
+    accent,
+    baseBbox,
+    unitsPerEm
+  );
+  // Shift base by the placement clamp delta so baseOffsetX doesn't drift the accent away from its parent
+  const alignedBase =
+    box !== 0 && (Math.abs(clampDx) > 0.001 || Math.abs(clampDy) > 0.001)
+      ? translateContours(normalizedBase, clampDx, clampDy)
+      : normalizedBase;
   const offsetAccent = clampToEmBox(
     translateContours(placedAccent, ox * emScale, oy * emScale),
     unitsPerEm
   );
 
   return {
-    combined: [...normalizedBase, ...offsetAccent],
+    combined: [...alignedBase, ...offsetAccent],
     accentContours: offsetAccent,
     usedStandalone,
   };

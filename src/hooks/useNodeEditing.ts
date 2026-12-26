@@ -1330,6 +1330,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
 
       const liveContours = contoursRef.current || contours;
       let changed = false;
+      let touchedCount = 0;
       let lastLabel = '';
       const updated = liveContours.map((c) => {
         if (contourId && c.id !== contourId && !c.nodes.some((n) => targetIds.includes(n.id))) {
@@ -1343,6 +1344,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
           const nid = c.nodes[idx]?.id;
           if (!targetIds.includes(nid)) return pt;
           touched = true;
+          touchedCount++;
           const nextType = cycleSpiroPointType(pt.type);
           lastLabel = getSpiroPointTypeLabel(nextType);
           return { ...pt, type: nextType };
@@ -1363,7 +1365,11 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       onCommitHistory?.();
       contoursRef.current = updated;
       onChangeContours(updated, { skipHistory: true });
-      showCanvasToast(`Spiro拘束点を「${lastLabel}」に切替`);
+      showCanvasToast(
+        touchedCount > 1
+          ? `Spiro拘束点 ${touchedCount}点を切替（末尾: ${lastLabel}）`
+          : `Spiro拘束点を「${lastLabel}」に切替`
+      );
     },
     [isGlyphLocked, contours, contoursRef, selectedNodeIds, selectedNodeId, onChangeContours, onCommitHistory, showCanvasToast]
   );

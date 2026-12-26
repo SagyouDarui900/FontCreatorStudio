@@ -215,7 +215,7 @@ describe('High-severity fixes verification', () => {
     const xs = normalizedA.contours[0].nodes.map((n) => n.x);
     const centerX = (Math.min(...xs) + Math.max(...xs)) / 2;
     expect(Math.abs(centerX - 1024)).toBeLessThanOrEqual(1);
-    expect(toasts.some((t) => t.includes('ロック中の1文字をスキップ'))).toBe(true);
+    expect(toasts.some((t) => t.includes('ロック等で1文字をスキップ'))).toBe(true);
     expect(onCloseSpy).toHaveBeenCalledTimes(1);
 
     act(() => {

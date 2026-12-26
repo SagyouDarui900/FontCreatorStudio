@@ -47,24 +47,51 @@ export function useCanvasEraser({
   explicitlyReleasedPointersRef,
 }: UseCanvasEraserOptions) {
   const { preferences } = useUserPreferences();
+  const [eraserMode, setEraserModeState] = useState<'stroke' | 'cut' | 'node'>('stroke');
+  const eraserModeRef = useRef<'stroke' | 'cut' | 'node'>(eraserMode);
+  eraserModeRef.current = eraserMode;
+
+  const getMinEraserSize = useCallback((mode: 'stroke' | 'cut' | 'node') => (mode === 'cut' ? 4 : 8), []);
+
   const [eraserSize, setEraserSizeState] = useState<number>(() => {
     const saved = getStorageItem(STORAGE_KEYS.ERASER_SIZE);
     if (saved !== null) {
       const parsed = Number(saved);
       if (Number.isFinite(parsed)) {
-        return Math.max(8, Math.min(160, Math.round(parsed)));
+        return Math.max(4, Math.min(160, Math.round(parsed)));
       }
     }
     return Math.max(8, Math.min(160, Math.round(preferences.defaultEraserSize ?? 36)));
   });
   const setEraserSize: React.Dispatch<React.SetStateAction<number>> = useCallback((value) => {
     setEraserSizeState((prev) => {
+      const minSize = getMinEraserSize(eraserModeRef.current);
       const rawNext = typeof value === 'function' ? value(prev) : value;
-      const clamped = Math.max(8, Math.min(160, Math.round(rawNext)));
+      const clamped = Math.max(minSize, Math.min(160, Math.round(rawNext)));
       setStorageItem(STORAGE_KEYS.ERASER_SIZE, String(clamped));
       return clamped;
     });
-  }, []);
+  }, [getMinEraserSize]);
+
+  const setEraserMode = useCallback(
+    (value: React.SetStateAction<'stroke' | 'cut' | 'node'>) => {
+      setEraserModeState((prev) => {
+        const next = typeof value === 'function' ? value(prev) : value;
+        eraserModeRef.current = next;
+        if (next !== 'cut') {
+          setEraserSizeState((sz) => {
+            if (sz < 8) {
+              setStorageItem(STORAGE_KEYS.ERASER_SIZE, '8');
+              return 8;
+            }
+            return sz;
+          });
+        }
+        return next;
+      });
+    },
+    []
+  );
 
   useEffect(() => {
     const syncEraser = (ev?: Event) => {
@@ -78,7 +105,8 @@ export function useCanvasEraser({
       if (saved !== null) {
         const parsed = Number(saved);
         if (Number.isFinite(parsed)) {
-          setEraserSizeState(Math.max(8, Math.min(160, Math.round(parsed))));
+          const minSize = getMinEraserSize(eraserModeRef.current);
+          setEraserSizeState(Math.max(minSize, Math.min(160, Math.round(parsed))));
           return;
         }
       }
@@ -95,9 +123,8 @@ export function useCanvasEraser({
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('fcs_local_prefs_changed', syncEraser);
     };
-  }, []);
+  }, [getMinEraserSize]);
 
-  const [eraserMode, setEraserMode] = useState<'stroke' | 'cut' | 'node'>('stroke');
   const [eraserStraightMode, setEraserStraightMode] = useState<boolean>(false);
   // True while the in-progress cut drag is straight (toggle ON, or Shift held
   // during the drag). The preview in CanvasSvgStage reads this so its line

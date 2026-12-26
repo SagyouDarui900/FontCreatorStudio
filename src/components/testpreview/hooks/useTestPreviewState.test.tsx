@@ -322,6 +322,34 @@ describe('isEquivalentPreviewProject', () => {
       updatedAt: 6,
     };
     expect(isEquivalentPreviewProject(prev, buildPreviewProject(p6, 'あ'))).toBe(false);
+    // kerningGroups changed: must trigger recompile.
+    const p7: FontProject = {
+      ...p1,
+      kerningGroups: { left: { G1: [0x3042] }, right: {} },
+      updatedAt: 7,
+    } as unknown as FontProject;
+    expect(isEquivalentPreviewProject(prev, buildPreviewProject(p7, 'あ'))).toBe(false);
+    // kerningClassPairs changed: must trigger recompile.
+    const p8: FontProject = {
+      ...p1,
+      kerningClassPairs: { 'G1,G2': -20 },
+      updatedAt: 8,
+    } as unknown as FontProject;
+    expect(isEquivalentPreviewProject(prev, buildPreviewProject(p8, 'あ'))).toBe(false);
+    // internalGlyphs changed: must trigger recompile.
+    const p9: FontProject = {
+      ...p1,
+      internalGlyphs: { 'glyph.alt': makeGlyph(0xe001, 'あ', 100) },
+      updatedAt: 9,
+    } as unknown as FontProject;
+    expect(isEquivalentPreviewProject(prev, buildPreviewProject(p9, 'あ'))).toBe(false);
+    // ivsVariants changed: must trigger recompile.
+    const p10: FontProject = {
+      ...p1,
+      ivsVariants: { '0x3042:0xE0100': { unicode: 0x3042, ivs: 0xe0100, glyphName: 'u3042_e0100' } },
+      updatedAt: 10,
+    } as unknown as FontProject;
+    expect(isEquivalentPreviewProject(prev, buildPreviewProject(p10, 'あ'))).toBe(false);
   });
 });
 
@@ -626,16 +654,17 @@ describe('adjust drafts, auto-center, glyph entries and metric cache (M3, M5, M1
       'info'
     );
 
-    // At 150% width the horizontal offset grows with the scale.
+    // Both transformGlyphContours and CSS translate(...) scale(...) scale around
+    // the glyph centre before translating, so scale does not multiply dx/dy.
     act(() => {
       state().setAdjustScaleX(150);
     });
     act(() => {
       state().handleAutoCenterGlyph();
     });
-    expect(state().adjustDx).toBe(150);
+    expect(state().adjustDx).toBe(100);
 
-    // At 50% height the vertical offset shrinks with the scale.
+    // At 50% height the vertical offset stays -200 (unscaled).
     act(() => {
       state().selectCharForAdjust({ char: 'お', unicode: 0x304a, lineIndex: -1, charIndex: -1 });
       state().setAdjustScaleX(100);
@@ -645,7 +674,7 @@ describe('adjust drafts, auto-center, glyph entries and metric cache (M3, M5, M1
       state().handleAutoCenterGlyph();
     });
     expect(state().adjustDx).toBe(150);
-    expect(state().adjustDy).toBe(-100);
+    expect(state().adjustDy).toBe(-200);
   });
 
   it('auto-centers a dot-only glyph from its pixel contours and says it cannot be saved (M5)', () => {

@@ -19,12 +19,11 @@ import {
   Plus,
   Shapes,
 } from 'lucide-react';
-import { CustomPart, PartCategory, PathContour, FontProject, RadicalPlacement } from '../../types';
+import { CustomPart, PartCategory, FontProject, RadicalPlacement } from '../../types';
 import { CATEGORY_TABS, KANJI_PRESETS_BY_CATEGORY } from './types';
 import {
   transformContoursForPlacement,
   contoursToSvgPath,
-  normalizeGlyphContoursWinding,
   groupContoursForRendering,
   scaleContoursBetweenUpm,
 } from '../../utils/path';
@@ -116,12 +115,66 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
   const unitsPerEm = project.metadata?.unitsPerEm ?? 1000;
 
   const previewGroups = useMemo(() => {
-    if (!activePart || !activePart.contours || activePart.contours.length === 0) return [];
+    if (rightTab !== 'compose' || !activePart || !activePart.contours || activePart.contours.length === 0) return [];
     const scaled = scaleContoursBetweenUpm(activePart.contours, 1000, unitsPerEm);
     return groupContoursForRendering(
       transformContoursForPlacement(scaled, insertPlacement, activePart.category, { baselineY, unitsPerEm })
     );
-  }, [activePart?.contours, insertPlacement, activePart?.category, baselineY, unitsPerEm]);
+  }, [rightTab, activePart?.contours, insertPlacement, activePart?.category, baselineY, unitsPerEm]);
+
+  const companionGhostPath = useMemo(() => {
+    if (rightTab !== 'compose' || !activePart) return null;
+    if (activePart.category === 'hen') {
+      return contoursToSvgPath(
+        transformContoursForPlacement(
+          scaleContoursBetweenUpm(
+            KANJI_RADICALS.find((r) => r.id === 'rad_kihen')?.contours || [],
+            1000,
+            unitsPerEm
+          ),
+          'tsukuri',
+          undefined,
+          { baselineY, unitsPerEm }
+        )
+      );
+    }
+    if (activePart.category === 'tsukuri') {
+      return contoursToSvgPath(
+        transformContoursForPlacement(
+          scaleContoursBetweenUpm(
+            KANJI_RADICALS.find((r) => r.id === 'rad_ninben')?.contours || [],
+            1000,
+            unitsPerEm
+          ),
+          'hen',
+          undefined,
+          { baselineY, unitsPerEm }
+        )
+      );
+    }
+    return null;
+  }, [rightTab, activePart?.category, baselineY, unitsPerEm]);
+
+  const matchingDbEntry = useMemo(() => {
+    if (rightTab !== 'compose' || insertMode !== 'batch' || !activePart) return null;
+    const partName = activePart.name || '';
+    return (
+      RADICAL_KANJI_DATABASE.find(
+        (r) =>
+          (partName && (partName.includes(r.name) || r.name.includes(partName))) ||
+          (activePart.char && r.char === activePart.char) ||
+          r.id === activePart.id
+      ) || null
+    );
+  }, [rightTab, insertMode, activePart?.id, activePart?.name, activePart?.char]);
+
+  const batchTargetCount = useMemo(() => {
+    if (rightTab !== 'compose' || insertMode !== 'batch') return 0;
+    return new Set([
+      ...selectedBatchChars,
+      ...Array.from(batchCharsInput).filter((c) => c.trim()),
+    ]).size;
+  }, [rightTab, insertMode, selectedBatchChars, batchCharsInput]);
 
   return (
     <>
@@ -605,40 +658,10 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  <line x1={0} y1={unitsPerEm / 2} x2={unitsPerEm} y2={unitsPerEm / 2} stroke="#10b981" strokeWidth={1.5} strokeDasharray="4 4" opacity={0.4} />
 
  {/* Companion ghost radical to simulate actual character balance */}
- {activePart.category === 'hen' && (
+ {companionGhostPath && (
  <g opacity={0.3}>
  <path
- d={contoursToSvgPath(
- transformContoursForPlacement(
- scaleContoursBetweenUpm(
- KANJI_RADICALS.find((r) => r.id === 'rad_kihen')?.contours || [],
- 1000,
- unitsPerEm
- ),
- 'tsukuri',
- undefined,
- { baselineY, unitsPerEm }
- )
- )}
- fill={isLight ? '#475569' : '#94a3b8'}
- />
- </g>
- )}
- {activePart.category === 'tsukuri' && (
- <g opacity={0.3}>
- <path
- d={contoursToSvgPath(
- transformContoursForPlacement(
- scaleContoursBetweenUpm(
- KANJI_RADICALS.find((r) => r.id === 'rad_ninben')?.contours || [],
- 1000,
- unitsPerEm
- ),
- 'hen',
- undefined,
- { baselineY, unitsPerEm }
- )
- )}
+ d={companionGhostPath}
  fill={isLight ? '#475569' : '#94a3b8'}
  />
  </g>
@@ -788,15 +811,7 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  </div>
  );
  }
- const partName = activePart.name || '';
  const partCategory = activePart.category || 'other';
- const matchingDbEntry = RADICAL_KANJI_DATABASE.find(
- (r) =>
- (partName && (partName.includes(r.name) || r.name.includes(partName))) ||
- (activePart.char && r.char === activePart.char) ||
- r.id === activePart.id
- );
-
  const categoryPresets = KANJI_PRESETS_BY_CATEGORY[partCategory] || KANJI_PRESETS_BY_CATEGORY.other;
 
  return (
@@ -906,7 +921,7 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
  >
  <BookmarkPlus className="w-4 h-4" />
  <span>
- 選択された {Array.from(new Set([...selectedBatchChars, ...Array.from(batchCharsInput).filter((c) => c.trim())])).length} 文字に一括挿入して閉じる
+ 選択された {batchTargetCount} 文字に一括挿入して閉じる
  </span>
  </button>
  <button

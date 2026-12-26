@@ -76,6 +76,17 @@ const pendingDirtyHintsByProject = new Map<string, PendingDirtyHints>();
 let lastLargeAutosaveSnapshotAt = 0;
 let lastAutosaveFingerprint: string | null = null;
 let pendingCleanupPromise: Promise<void> = Promise.resolve();
+let storageOpQueue: Promise<unknown> = Promise.resolve();
+let storageEpoch = 0;
+
+function enqueueStorageOp<T>(task: () => Promise<T>): Promise<T> {
+  const run = storageOpQueue.then(task, task);
+  storageOpQueue = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
 
 function forgetSharedDb(): void {
   sharedDbPromise = null;
@@ -94,6 +105,7 @@ export function buildIndexedDBInternalGlyphKey(projectId: string, internalId: st
 }
 
 export function resetIndexedDBDiffBaseline(): void {
+  storageEpoch += 1;
   savedDiffBaseline = null;
   pendingDirtyHintsByProject.clear();
   lastLargeAutosaveSnapshotAt = 0;
@@ -102,6 +114,8 @@ export function resetIndexedDBDiffBaseline(): void {
 
 export function resetIndexedDBForTesting(): void {
   sharedDbPromise = null;
+  storageOpQueue = Promise.resolve();
+  storageEpoch = 0;
   resetIndexedDBDiffBaseline();
 }
 
@@ -562,80 +576,87 @@ async function writeProjectToV2Stores(
  * separate transactions (1-7): a history failure must not block the
  * primary save. Returns true when the primary save succeeded.
  */
-export async function saveProjectToIndexedDB(
+export function saveProjectToIndexedDB(
   project: FontProject,
   diffOptions?: IndexedDBSaveDiffOptions
 ): Promise<boolean> {
-  const consumedHints = pendingDirtyHintsByProject.get(project.id);
-  if (consumedHints) {
-    pendingDirtyHintsByProject.delete(project.id);
-  }
-
-  try {
-    const db = await openFontStudioDB();
-
-    const now = Date.now();
-    const projectUpdatedAt =
-      typeof project.updatedAt === 'number' && Number.isFinite(project.updatedAt) && project.updatedAt > 0
-        ? project.updatedAt
-        : now;
-    const glyphCount = Object.keys(project.glyphs || {}).length;
-
-    // 1. Differential put of metadata + changed/removed glyphs (its own transaction).
-    await writeProjectToV2Stores(db, project, projectUpdatedAt, diffOptions, consumedHints);
-    savedDiffBaseline = captureDiffBaseline(project);
-
-    // 2. Put rolling autosave entry (separate transaction, best effort).
-    // Large projects (1000+ glyphs) throttle history snapshots and keep fewer copies
-    // to prevent QuotaExceededError spikes on every single-glyph edit.
-    const isLargeProject = glyphCount >= LARGE_PROJECT_AUTOSAVE_GLYPH_THRESHOLD;
-    const autosaveFingerprint = `${project.id}:${projectUpdatedAt}:${glyphCount}`;
-    const shouldWriteAutosaveHistory =
-      autosaveFingerprint !== lastAutosaveFingerprint &&
-      (!isLargeProject ||
-        lastLargeAutosaveSnapshotAt === 0 ||
-        now - lastLargeAutosaveSnapshotAt >= LARGE_PROJECT_AUTOSAVE_THROTTLE_MS);
-
-    if (shouldWriteAutosaveHistory && getAvailableStores(db, [STORE_AUTOSAVE]).length > 0) {
-      const maxAutosaves = isLargeProject ? 5 : 15;
-      try {
-        await new Promise<void>((resolve, reject) => {
-          const tx = db.transaction([STORE_AUTOSAVE], 'readwrite');
-          const autoStore = tx.objectStore(STORE_AUTOSAVE);
-          const autoEntry: IndexedDBAutoSaveEntry = {
-            id: `auto_${now}_${Math.random().toString(36).substring(2, 6)}`,
-            timestamp: projectUpdatedAt,
-            projectName: project.name || project.metadata?.familyName || '無題フォント',
-            glyphCount,
-            project,
-          };
-          autoStore.put(autoEntry);
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
-          tx.onabort = () => reject(tx.error || new Error('Autosave history save was aborted.'));
-        });
-        lastAutosaveFingerprint = autosaveFingerprint;
-        if (isLargeProject) {
-          lastLargeAutosaveSnapshotAt = now;
-        }
-        await cleanupOldAutosaves(db, maxAutosaves);
-      } catch (historyErr) {
-        if (isQuotaExceededError(historyErr)) {
-          await cleanupOldAutosaves(db, 2);
-        }
-        console.warn('IndexedDB autosave history save failed (primary save succeeded):', historyErr);
-      }
-    }
-
-    return true;
-  } catch (err) {
-    // Re-queue consumed dirty hints so a subsequent retry still knows what changed
+  return enqueueStorageOp(async () => {
+    const startEpoch = storageEpoch;
+    const consumedHints = pendingDirtyHintsByProject.get(project.id);
     if (consumedHints) {
-      markIndexedDBDirtyKeys(project.id, consumedHints);
+      pendingDirtyHintsByProject.delete(project.id);
     }
-    console.warn('IndexedDB auto-save failed:', err);
-    return false;
-  }
+
+    try {
+      const db = await openFontStudioDB();
+
+      const now = Date.now();
+      const projectUpdatedAt =
+        typeof project.updatedAt === 'number' && Number.isFinite(project.updatedAt) && project.updatedAt > 0
+          ? project.updatedAt
+          : now;
+      const glyphCount = Object.keys(project.glyphs || {}).length;
+
+      // 1. Differential put of metadata + changed/removed glyphs (its own transaction).
+      await writeProjectToV2Stores(db, project, projectUpdatedAt, diffOptions, consumedHints);
+      if (storageEpoch === startEpoch) {
+        savedDiffBaseline = captureDiffBaseline(project);
+      }
+
+      // 2. Put rolling autosave entry (separate transaction, best effort).
+      // Large projects (1000+ glyphs) throttle history snapshots and keep fewer copies
+      // to prevent QuotaExceededError spikes on every single-glyph edit.
+      const isLargeProject = glyphCount >= LARGE_PROJECT_AUTOSAVE_GLYPH_THRESHOLD;
+      const autosaveFingerprint = `${project.id}:${projectUpdatedAt}:${glyphCount}`;
+      const shouldWriteAutosaveHistory =
+        autosaveFingerprint !== lastAutosaveFingerprint &&
+        (!isLargeProject ||
+          lastLargeAutosaveSnapshotAt === 0 ||
+          now - lastLargeAutosaveSnapshotAt >= LARGE_PROJECT_AUTOSAVE_THROTTLE_MS);
+
+      if (shouldWriteAutosaveHistory && getAvailableStores(db, [STORE_AUTOSAVE]).length > 0) {
+        const maxAutosaves = isLargeProject ? 5 : 15;
+        try {
+          await new Promise<void>((resolve, reject) => {
+            const tx = db.transaction([STORE_AUTOSAVE], 'readwrite');
+            const autoStore = tx.objectStore(STORE_AUTOSAVE);
+            const autoEntry: IndexedDBAutoSaveEntry = {
+              id: `auto_${now}_${Math.random().toString(36).substring(2, 6)}`,
+              timestamp: projectUpdatedAt,
+              projectName: project.name || project.metadata?.familyName || '無題フォント',
+              glyphCount,
+              project,
+            };
+            autoStore.put(autoEntry);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error || new Error('Autosave history save was aborted.'));
+          });
+          if (storageEpoch === startEpoch) {
+            lastAutosaveFingerprint = autosaveFingerprint;
+            if (isLargeProject) {
+              lastLargeAutosaveSnapshotAt = now;
+            }
+          }
+          await cleanupOldAutosaves(db, maxAutosaves);
+        } catch (historyErr) {
+          if (isQuotaExceededError(historyErr)) {
+            await cleanupOldAutosaves(db, 2);
+          }
+          console.warn('IndexedDB autosave history save failed (primary save succeeded):', historyErr);
+        }
+      }
+
+      return true;
+    } catch (err) {
+      // Re-queue consumed dirty hints so a subsequent retry still knows what changed
+      if (consumedHints && storageEpoch === startEpoch) {
+        markIndexedDBDirtyKeys(project.id, consumedHints);
+      }
+      console.warn('IndexedDB auto-save failed:', err);
+      return false;
+    }
+  });
 }
 
 /**
@@ -768,10 +789,22 @@ async function readV2Project(
           );
           return;
         }
+        const hasMissingGlyph = (metaResult!.glyphUnicodes || []).some(
+          (u) => !Object.prototype.hasOwnProperty.call(assembled.glyphs || {}, u)
+        );
+        const hasMissingIvs = (metaResult!.ivsKeys || []).some(
+          (k) => !Object.prototype.hasOwnProperty.call(assembled.ivsVariants || {}, k)
+        );
+        const hasMissingInternal = (metaResult!.internalIds || []).some(
+          (id) => !Object.prototype.hasOwnProperty.call(assembled.internalGlyphs || {}, id)
+        );
         if (
           actualGlyphs < expectedGlyphs ||
           actualIvs < expectedIvs ||
-          actualInternal < expectedInternal
+          actualInternal < expectedInternal ||
+          hasMissingGlyph ||
+          hasMissingIvs ||
+          hasMissingInternal
         ) {
           fail(
             new Error(
@@ -1032,30 +1065,32 @@ async function cleanupOldAutosaves(db: IDBDatabase, maxCount: number = 15): Prom
 /**
  * Clear all IndexedDB project and autosave data
  */
-export async function clearIndexedDBStorage(): Promise<boolean> {
-  resetIndexedDBDiffBaseline();
-  try {
-    const db = await openFontStudioDB();
-    const storesToClear = getAvailableStores(db, [
-      STORE_PROJECT_META,
-      STORE_GLYPHS,
-      STORE_PROJECTS,
-      STORE_AUTOSAVE,
-    ]);
-    if (storesToClear.length === 0) return true;
+export function clearIndexedDBStorage(): Promise<boolean> {
+  return enqueueStorageOp(async () => {
+    resetIndexedDBDiffBaseline();
+    try {
+      const db = await openFontStudioDB();
+      const storesToClear = getAvailableStores(db, [
+        STORE_PROJECT_META,
+        STORE_GLYPHS,
+        STORE_PROJECTS,
+        STORE_AUTOSAVE,
+      ]);
+      if (storesToClear.length === 0) return true;
 
-    return new Promise((resolve) => {
-      const tx = db.transaction(storesToClear, 'readwrite');
-      for (const storeName of storesToClear) {
-        tx.objectStore(storeName).clear();
-      }
+      return await new Promise<boolean>((resolve) => {
+        const tx = db.transaction(storesToClear, 'readwrite');
+        for (const storeName of storesToClear) {
+          tx.objectStore(storeName).clear();
+        }
 
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(false);
-      tx.onabort = () => resolve(false);
-    });
-  } catch (err) {
-    console.warn('Failed to clear IndexedDB:', err);
-    return false;
-  }
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+      });
+    } catch (err) {
+      console.warn('Failed to clear IndexedDB:', err);
+      return false;
+    }
+  });
 }

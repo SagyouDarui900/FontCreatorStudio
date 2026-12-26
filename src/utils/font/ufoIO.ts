@@ -3,6 +3,9 @@ import { BezierNode, FontProject, GlyphData, PathContour } from '../../types';
 import { createDefaultProject } from './projectDefaults';
 import { generateId } from '../path/id';
 import { parseKerningPairKey } from './validation';
+import { resolveBaselineY } from './constants';
+import { sanitizeFontFilenamePart } from './io';
+import { normalizePixelGrid, pixelGridToContours } from '../pixelFontUtils';
 
 function escapeXml(text: string): string {
   return text
@@ -153,13 +156,12 @@ export async function exportProjectToUfoZip(project: FontProject): Promise<UfoEx
   const zip = new JSZip();
   const meta = project.metadata;
   const upm = meta?.unitsPerEm || 1000;
-  const ascender = typeof meta?.ascender === 'number' ? meta.ascender : Math.round(upm * 0.8);
-  const descender = typeof meta?.descender === 'number' ? meta.descender : -Math.round(upm * 0.2);
-  const safeBase = (meta?.familyName || 'HandwritingFont')
-    .trim()
-    .replace(/[\x00-\x1f\\/:*?"<>|]+/g, '_')
-    .replace(/\s+/g, '_')
-    .replace(/[. ]+$/, '') || 'HandwritingFont';
+  const ascender = resolveBaselineY(meta?.ascender, upm);
+  const descender =
+    typeof meta?.descender === 'number' && Number.isFinite(meta.descender)
+      ? meta.descender
+      : ascender - upm;
+  const safeBase = sanitizeFontFilenamePart(meta?.familyName, 'HandwritingFont');
   const rootDir = `${safeBase}.ufo`;
 
   zip.file(
@@ -184,7 +186,7 @@ export async function exportProjectToUfoZip(project: FontProject): Promise<UfoEx
     fontInfoEntries.push({ key: 'xHeight', xml: `<integer>${Math.round(meta.xHeight)}</integer>` });
   }
   if (meta?.version) {
-    const m = /^(\d+)\.(\d+)/.exec(meta.version.trim());
+    const m = /(\d+)\.(\d+)/.exec(meta.version.trim());
     if (m) {
       fontInfoEntries.push({ key: 'versionMajor', xml: `<integer>${Number(m[1])}</integer>` });
       fontInfoEntries.push({ key: 'versionMinor', xml: `<integer>${Number(m[2])}</integer>` });
@@ -198,43 +200,86 @@ export async function exportProjectToUfoZip(project: FontProject): Promise<UfoEx
   const contentsEntries: Array<{ key: string; xml: string }> = [];
   let glyphCount = 0;
 
+  const resolveContoursForExport = (glyph: GlyphData): PathContour[] => {
+    if ((glyph.contours?.length ?? 0) > 0) return glyph.contours;
+    if (glyph.pixelData?.data && glyph.pixelData.width && glyph.pixelData.height) {
+      const pGrid = normalizePixelGrid(glyph.pixelData.data);
+      if (pGrid.some((v) => v === 1)) {
+        const adv = Math.round(
+          Number.isFinite(glyph.advanceWidth) && (glyph.advanceWidth ?? 0) > 0
+            ? (glyph.advanceWidth ?? upm)
+            : upm
+        );
+        return pixelGridToContours(
+          pGrid,
+          glyph.pixelData.width,
+          glyph.pixelData.height,
+          upm,
+          ascender,
+          descender,
+          adv,
+          glyph.pixelData.shape || project.pixelFontSettings?.dotShape || 'square',
+          project.pixelFontSettings?.mergeContours !== false
+        );
+      }
+    }
+    return [];
+  };
+
   const sortedEntries = Object.entries(project.glyphs || {})
     .map(([k, g]) => ({ unicode: Number(k), glyph: g }))
     .filter(({ unicode, glyph }) => {
       if (!Number.isFinite(unicode) || !glyph) return false;
       const hasContours = (glyph.contours?.length ?? 0) > 0;
+      const hasPixel =
+        Array.isArray(glyph.pixelData?.data) && glyph.pixelData.data.some((d) => d !== 0);
       const hasNotes = Boolean(glyph.notes?.trim());
-      return hasContours || hasNotes || Boolean(glyph.modified);
+      return hasContours || hasPixel || hasNotes || Boolean(glyph.modified);
     })
     .sort((a, b) => a.unicode - b.unicode);
 
   for (const { unicode, glyph } of sortedEntries) {
     const gName = unicodeToUfoGlyphName(unicode);
     const fName = glyphFileNameForUfo(gName);
+    const exportContours = resolveContoursForExport(glyph);
     contentsEntries.push({ key: gName, xml: `<string>${escapeXml(fName)}</string>` });
-    zip.file(`${rootDir}/glyphs/${fName}`, buildGlifXml({ ...glyph, unicode }, gName, upm, ascender));
+    zip.file(
+      `${rootDir}/glyphs/${fName}`,
+      buildGlifXml({ ...glyph, unicode, contours: exportContours }, gName, upm, ascender)
+    );
     glyphCount++;
   }
 
   zip.file(`${rootDir}/glyphs/contents.plist`, buildPlistDict(contentsEntries));
 
-  // Optional kerning.plist
-  const kerningMap = new Map<string, Array<{ second: string; value: number }>>();
-  for (const [pairKey, value] of Object.entries(project.kerning || {})) {
-    if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) continue;
-    const { left: u1, right: u2 } = parseKerningPairKey(pairKey);
-    if (u1 === null || u2 === null) continue;
+  // Optional kerning.plist (merge project.kerning + enabled customKerningPairs)
+  const kerningMap = new Map<string, Map<string, number>>();
+  const setKernPair = (u1: number, u2: number, val: number) => {
+    if (!Number.isFinite(val) || val === 0) return;
     const g1 = unicodeToUfoGlyphName(u1);
     const g2 = unicodeToUfoGlyphName(u2);
-    const list = kerningMap.get(g1) ?? [];
-    list.push({ second: g2, value: Math.round(value) });
-    kerningMap.set(g1, list);
+    const inner = kerningMap.get(g1) ?? new Map<string, number>();
+    inner.set(g2, Math.round(val));
+    kerningMap.set(g1, inner);
+  };
+  for (const [pairKey, value] of Object.entries(project.kerning || {})) {
+    if (typeof value !== 'number') continue;
+    const { left: u1, right: u2 } = parseKerningPairKey(pairKey);
+    if (u1 !== null && u2 !== null) {
+      setKernPair(u1, u2, value);
+    }
+  }
+  for (const cp of project.openTypeFeatures?.customKerningPairs || []) {
+    if (!cp?.enabled) continue;
+    if (Number.isFinite(cp.firstUnicode) && Number.isFinite(cp.secondUnicode)) {
+      setKernPair(cp.firstUnicode, cp.secondUnicode, cp.amount);
+    }
   }
   if (kerningMap.size > 0) {
     const kernEntries: Array<{ key: string; xml: string }> = [];
     for (const [first, seconds] of kerningMap.entries()) {
-      const inner = seconds
-        .map((s) => `    <key>${escapeXml(s.second)}</key>\n    <integer>${s.value}</integer>`)
+      const inner = Array.from(seconds.entries())
+        .map(([second, value]) => `    <key>${escapeXml(second)}</key>\n    <integer>${value}</integer>`)
         .join('\n');
       kernEntries.push({ key: first, xml: `<dict>\n${inner}\n  </dict>` });
     }
@@ -315,17 +360,38 @@ function parseGlifXml(xml: string, fallbackName: string, upm: number, ascender: 
     const nodes: BezierNode[] = [];
     let pendingOffCurves: RawPt[] = [];
 
+    const isOffCurve = (pt: RawPt): boolean => !pt.type || pt.type === 'offcurve';
+
     // For closed contours, rotate so an on-curve point is first if leading off-curves exist
     let orderedPts = rawPts;
     if (isClosed) {
-      const firstOnIdx = rawPts.findIndex((p) => Boolean(p.type));
+      const firstOnIdx = rawPts.findIndex((p) => !isOffCurve(p));
       if (firstOnIdx > 0) {
         orderedPts = [...rawPts.slice(firstOnIdx), ...rawPts.slice(0, firstOnIdx)];
       }
     }
 
+    const assignCurveHandles = (fromNode: BezierNode, toNode: BezierNode, offCurves: RawPt[]) => {
+      if (offCurves.length === 1) {
+        // Exact degree elevation for a quadratic off-curve control point to cubic handles
+        const q = offCurves[0];
+        fromNode.handleOut = {
+          x: round1(fromNode.x + (2 / 3) * (q.x - fromNode.x)),
+          y: round1(fromNode.y + (2 / 3) * (q.y - fromNode.y)),
+        };
+        toNode.handleIn = {
+          x: round1(toNode.x + (2 / 3) * (q.x - toNode.x)),
+          y: round1(toNode.y + (2 / 3) * (q.y - toNode.y)),
+        };
+      } else {
+        fromNode.handleOut = { x: offCurves[0].x, y: offCurves[0].y };
+        const lastOff = offCurves[offCurves.length - 1];
+        toNode.handleIn = { x: lastOff.x, y: lastOff.y };
+      }
+    };
+
     for (const pt of orderedPts) {
-      if (!pt.type) {
+      if (isOffCurve(pt)) {
         pendingOffCurves.push(pt);
         continue;
       }
@@ -338,21 +404,14 @@ function parseGlifXml(xml: string, fallbackName: string, upm: number, ascender: 
         handleOut: null,
       };
       if (pendingOffCurves.length > 0 && nodes.length > 0) {
-        const prevNode = nodes[nodes.length - 1];
-        prevNode.handleOut = { x: pendingOffCurves[0].x, y: pendingOffCurves[0].y };
-        const lastOff = pendingOffCurves[pendingOffCurves.length - 1];
-        node.handleIn = { x: lastOff.x, y: lastOff.y };
+        assignCurveHandles(nodes[nodes.length - 1], node, pendingOffCurves);
       }
       pendingOffCurves = [];
       nodes.push(node);
     }
 
     if (isClosed && pendingOffCurves.length > 0 && nodes.length >= 2) {
-      const lastNode = nodes[nodes.length - 1];
-      const firstNode = nodes[0];
-      lastNode.handleOut = { x: pendingOffCurves[0].x, y: pendingOffCurves[0].y };
-      const lastOff = pendingOffCurves[pendingOffCurves.length - 1];
-      firstNode.handleIn = { x: lastOff.x, y: lastOff.y };
+      assignCurveHandles(nodes[nodes.length - 1], nodes[0], pendingOffCurves);
     }
 
     if (nodes.length >= 2) {
@@ -571,16 +630,43 @@ export async function importProjectFromUfoZip(
   const fontInfoPath = paths.find((p) => /(?:^|\/)fontinfo\.plist$/i.test(p));
   const prefix = fontInfoPath ? fontInfoPath.replace(/fontinfo\.plist$/i, '') : '';
 
-  const glifPaths = paths.filter(
+  const allGlifPaths = paths.filter(
     (p) => (!prefix || p.startsWith(prefix)) && /\.glif$/i.test(p)
   );
-  if (glifPaths.length > maxGlifs) {
+  if (allGlifPaths.length > maxGlifs) {
     throw new UfoImportLimitError(
-      `UFOアーカイブ内のグリフ数 (.glif) が多すぎます (${glifPaths.length}件 / 上限 ${maxGlifs}件)`
+      `UFOアーカイブ内のグリフ数 (.glif) が多すぎます (${allGlifPaths.length}件 / 上限 ${maxGlifs}件)`
     );
   }
 
   const budget: UncompressedBudget = { used: 0, maxTotal: maxTotalUncompressedBytes };
+
+  // Prefer the default layer specified in layercontents.plist (fallback to glyphs/)
+  let defaultLayerDir = 'glyphs';
+  const layerContentsPath = paths.find(
+    (p) => (!prefix || p.startsWith(prefix)) && /(?:^|\/)layercontents\.plist$/i.test(p)
+  );
+  if (layerContentsPath) {
+    const layerXml = await readZipEntryTextWithLimit(
+      zip.files[layerContentsPath],
+      maxSingleFileBytes,
+      budget,
+      'layercontents.plist'
+    );
+    const entryRegex = /<array>\s*<string>([\s\S]*?)<\/string>\s*<string>([\s\S]*?)<\/string>\s*<\/array>/g;
+    let lm: RegExpExecArray | null;
+    while ((lm = entryRegex.exec(layerXml)) !== null) {
+      const layerName = unescapeXml(lm[1].trim());
+      const layerDir = unescapeXml(lm[2].trim()).replace(/^\/+|\/+$/g, '');
+      if (layerName === 'public.default' && layerDir) {
+        defaultLayerDir = layerDir;
+        break;
+      }
+    }
+  }
+  const layerPrefix = `${prefix}${defaultLayerDir}/`;
+  const defaultLayerGlifs = allGlifPaths.filter((p) => p.startsWith(layerPrefix));
+  const glifPaths = defaultLayerGlifs.length > 0 ? defaultLayerGlifs : allGlifPaths;
   const baseProject = createDefaultProject();
   if (fontInfoPath) {
     const infoXml = await readZipEntryTextWithLimit(
@@ -599,10 +685,10 @@ export async function importProjectFromUfoZip(
     if (typeof dict.unitsPerEm === 'number' && dict.unitsPerEm >= 100 && dict.unitsPerEm <= 4096) {
       baseProject.metadata.unitsPerEm = Math.round(dict.unitsPerEm);
     }
-    if (typeof dict.ascender === 'number') {
+    if (typeof dict.ascender === 'number' && Number.isFinite(dict.ascender) && dict.ascender > 0) {
       baseProject.metadata.ascender = Math.round(dict.ascender);
     }
-    if (typeof dict.descender === 'number') {
+    if (typeof dict.descender === 'number' && Number.isFinite(dict.descender) && dict.descender < 0) {
       baseProject.metadata.descender = Math.round(dict.descender);
     }
     if (typeof dict.capHeight === 'number') {
@@ -646,6 +732,43 @@ export async function importProjectFromUfoZip(
     glyphCount++;
   }
 
+  // Optional groups.plist for kerning group expansion (public.kern1.* / public.kern2.*)
+  const kerningGroups = new Map<string, number[]>();
+  const groupsPath = paths.find(
+    (p) => (!prefix || p.startsWith(prefix)) && /(?:^|\/)groups\.plist$/i.test(p)
+  );
+  if (groupsPath) {
+    const groupsXml = await readZipEntryTextWithLimit(
+      zip.files[groupsPath],
+      maxSingleFileBytes,
+      budget,
+      'groups.plist'
+    );
+    const groupRegex = /<key>([\s\S]*?)<\/key>\s*<array>([\s\S]*?)<\/array>/g;
+    let gm: RegExpExecArray | null;
+    while ((gm = groupRegex.exec(groupsXml)) !== null) {
+      const groupName = unescapeXml(gm[1].trim());
+      const body = gm[2];
+      const members: number[] = [];
+      const strRegex = /<string>([\s\S]*?)<\/string>/g;
+      let sm: RegExpExecArray | null;
+      while ((sm = strRegex.exec(body)) !== null) {
+        const u = ufoGlyphNameToUnicode(unescapeXml(sm[1].trim()));
+        if (u !== null) members.push(u);
+      }
+      if (members.length > 0) {
+        kerningGroups.set(groupName, members);
+      }
+    }
+  }
+
+  const resolveKerningMembers = (name: string): number[] => {
+    const groupMembers = kerningGroups.get(name);
+    if (groupMembers) return groupMembers;
+    const single = ufoGlyphNameToUnicode(name);
+    return single !== null ? [single] : [];
+  };
+
   // Optional kerning.plist
   let kerningCount = 0;
   const kerningPath = paths.find(
@@ -662,14 +785,23 @@ export async function importProjectFromUfoZip(
     const outerRegex = /<key>([\s\S]*?)<\/key>\s*<dict>([\s\S]*?)<\/dict>/g;
     let om: RegExpExecArray | null;
     while ((om = outerRegex.exec(kernXml)) !== null) {
-      const u1 = ufoGlyphNameToUnicode(unescapeXml(om[1].trim()));
-      if (u1 === null) continue;
+      const leftMembers = resolveKerningMembers(unescapeXml(om[1].trim()));
+      if (leftMembers.length === 0) continue;
       const inner = parsePlistFlatDict(om[2]);
       for (const [secondName, val] of Object.entries(inner)) {
-        const u2 = ufoGlyphNameToUnicode(secondName);
-        if (u2 === null || typeof val !== 'number' || val === 0) continue;
-        kerning[`${u1}_${u2}`] = Math.round(val);
-        kerningCount++;
+        if (typeof val !== 'number' || val === 0) continue;
+        const rightMembers = resolveKerningMembers(secondName);
+        if (rightMembers.length === 0) continue;
+        const rounded = Math.round(val);
+        for (const u1 of leftMembers) {
+          for (const u2 of rightMembers) {
+            const pairKey = `${u1}_${u2}`;
+            if (!Object.prototype.hasOwnProperty.call(kerning, pairKey)) {
+              kerningCount++;
+            }
+            kerning[pairKey] = rounded;
+          }
+        }
       }
     }
   }

@@ -7,7 +7,6 @@ import {
   batchAdjustIvsSidebearings,
   SidebearingBatchOptions,
   SidebearingChangeDetail,
-  calculateAutoKernOffset,
 } from '../utils/metricsHelper';
 import {
   scanAutoKerningCandidates,
@@ -45,6 +44,7 @@ import {
   hasDrawableGlyph,
   safeCharFromCode,
 } from './kerning/kerningModalHelpers';
+import { computeAutoKernAllPairs } from './kerning/kerningBatchActions';
 import { KerningPairsTab } from './kerning/KerningPairsTab';
 import { KerningScanTab } from './kerning/KerningScanTab';
 import { KerningGroupsTab } from './kerning/KerningGroupsTab';
@@ -129,6 +129,19 @@ export const KerningModal: React.FC<KerningModalProps> = ({
   const [activeTab, setActiveTab] = useState<'kerning' | 'groups' | 'scan' | 'sidebearing'>(
     initialTab || 'kerning'
   );
+
+  const availablePreviewChars = useMemo(() => {
+    if (activeTab !== 'sidebearing') return [];
+    const chars = ['あ', 'い', 'か', '漢', '字', 'A', '1'];
+    const completedChars: string[] = [];
+    for (const g of Object.values(project.glyphs)) {
+      if (!isGlyphCompleted(g)) continue;
+      const ch = g.char || safeCharFromCode(g.unicode);
+      if (ch) completedChars.push(ch);
+      if (completedChars.length >= 12) break;
+    }
+    return Array.from(new Set([...chars, ...completedChars]));
+  }, [project.glyphs, activeTab]);
 
   // Unified updater function supporting both prop styles
   const updateProject = useMemo(() => {
@@ -228,6 +241,21 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     hasCommittedSliderHistoryRef.current = false;
   }, [selectedPairKey]);
 
+  // Effective kerning map combining project.kerning + enabled OpenType customKerningPairs (matches compilerCore).
+  // The custom pairs win, so the slider, the pair comparison preview,
+  // the sample text and the pair count all read this same map (M23).
+  const effectiveKerningByCodePair = useMemo(
+    () =>
+      buildEffectiveKerningByCodePair(
+        kerningPairs,
+        project.openTypeFeatures?.customKerningPairs,
+        project.openTypeFeatures?.enabled !== false,
+        kerningGroups,
+        kerningClassPairs
+      ),
+    [kerningPairs, project.openTypeFeatures, kerningGroups, kerningClassPairs]
+  );
+
   // Select first registered pair (if any) when opening modal so we don't land on phantom '「,「'
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
@@ -235,9 +263,14 @@ export const KerningModal: React.FC<KerningModalProps> = ({
         setActiveTab(initialTab);
       }
       const keys = Object.keys(kerningPairs);
-      if (keys.length > 0 && !(selectedPairKey in kerningPairs)) {
+      const parsedSel = parseKerningPairKey(selectedPairKey);
+      const selInEffective =
+        parsedSel.left !== null &&
+        parsedSel.right !== null &&
+        effectiveKerningByCodePair.has(codePairKey(parsedSel.left, parsedSel.right));
+      if (keys.length > 0 && !(selectedPairKey in kerningPairs) && !selInEffective) {
         setSelectedPairKey(keys[0]);
-      } else if (keys.length === 0) {
+      } else if (keys.length === 0 && !selInEffective) {
         // Pick first preset whose characters both have drawable glyphs, else keep current
         for (const group of KERNING_PRESET_GROUPS) {
           const available = group.pairs.find((p) => {
@@ -256,10 +289,9 @@ export const KerningModal: React.FC<KerningModalProps> = ({
           }
         }
       }
-      setSbTargetAdvance(upm);
     }
     wasOpenRef.current = isOpen;
-  }, [isOpen, upm, kerningPairs, selectedPairKey, project.glyphs, initialTab]);
+  }, [isOpen, kerningPairs, effectiveKerningByCodePair, selectedPairKey, project.glyphs, initialTab]);
 
   // Rescale local font-unit inputs when project UPM changes after mount
   useEffect(() => {
@@ -267,6 +299,8 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     if (prevUpm > 0 && upm > 0 && prevUpm !== upm) {
       const ratio = upm / prevUpm;
       setCustomValue((v) => Math.round(v * ratio));
+      setAutoKernTargetGap((v) => Math.round(v * ratio));
+      setAutoKernMinDelta((v) => Math.max(1, Math.round(v * ratio)));
       setNewClassPairAmount((v) => Math.round(v * ratio));
       setScanThresholdUnits((v) => Math.max(1, Math.round(v * ratio)));
       setSbLsb((v) => Math.round(v * ratio));
@@ -308,21 +342,6 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isTopModal, isFullscreen, onClose]);
 
-  // Effective kerning map combining project.kerning + enabled OpenType customKerningPairs (matches compilerCore).
-  // The custom pairs win, so the slider, the pair comparison preview,
-  // the sample text and the pair count all read this same map (M23).
-  const effectiveKerningByCodePair = useMemo(
-    () =>
-      buildEffectiveKerningByCodePair(
-        kerningPairs,
-        project.openTypeFeatures?.customKerningPairs,
-        project.openTypeFeatures?.enabled !== false,
-        kerningGroups,
-        kerningClassPairs
-      ),
-    [kerningPairs, project.openTypeFeatures, kerningGroups, kerningClassPairs]
-  );
-
   // Number of distinct active pairs, the same count the OpenType
   // features modal shows (project.kerning + custom pairs, deduped by
   // code pair). Used by the tab badge and the footer.
@@ -331,9 +350,11 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       countDistinctKerningPairs(
         kerningPairs,
         project.openTypeFeatures?.customKerningPairs,
-        project.openTypeFeatures?.enabled !== false
+        project.openTypeFeatures?.enabled !== false,
+        kerningGroups,
+        kerningClassPairs
       ),
-    [kerningPairs, project.openTypeFeatures]
+    [kerningPairs, project.openTypeFeatures, kerningGroups, kerningClassPairs]
   );
 
   const classKerningStats = useMemo(
@@ -715,6 +736,28 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       .catch((err) => {
         if (err instanceof WorkerCancelledError) return;
         console.error('Auto kerning scan worker error:', err);
+        if (!controller.signal.aborted) {
+          try {
+            const fallback = scanAutoKerningCandidates(
+              project.glyphs || {},
+              upm,
+              effectiveKerningByCodePair,
+              kerningPairs,
+              {
+                targetMinGapRatio: Math.max(0.01, Math.min(0.2, scanTargetGapPct / 100)),
+                minSuggestedAbsUnits: scanThresholdUnits,
+                includeAlreadyRegistered: true,
+                ascender: project.metadata?.ascender,
+                descender: project.metadata?.descender,
+                pixelFontSettings: project.pixelFontSettings,
+              }
+            );
+            setWorkerScanCandidates(fallback);
+          } catch {
+            setWorkerScanCandidates([]);
+            notify('光学的カーニング候補のスキャンに失敗しました', 'error');
+          }
+        }
       })
       .finally(() => {
         if (autoScanAbortRef.current === controller) {
@@ -1000,111 +1043,43 @@ export const KerningModal: React.FC<KerningModalProps> = ({
 
   // FontForge AutoKern algorithm execution across preset + existing registered pairs
   const handleAutoKernAllPairs = () => {
-    const glyphEntries = Object.values(project.glyphs || {}).filter((g) => isGlyphCompleted(g));
-    if (glyphEntries.length < 2) {
+    const result = computeAutoKernAllPairs({
+      project,
+      autoKernTargetGap,
+      autoKernMinDelta,
+      autoKernOverwrite,
+      upm,
+      pixelOptions,
+      customKerningAmountByCodePair,
+      classKerningByCodePair,
+    });
+
+    if (result.status === 'insufficient_glyphs') {
       notify('オートカーニングを実行するには最低2文字以上の作図が必要です', 'warning');
       return;
     }
 
-    const nextKerning = { ...(project.kerning || {}) };
-    const candidateMap = new Map<string, { leftCode: number; rightCode: number; preferredKey: string }>();
-
-    for (const group of KERNING_PRESET_GROUPS) {
-      for (const p of group.pairs) {
-        const leftCode = p.left.codePointAt(0);
-        const rightCode = p.right.codePointAt(0);
-        if (!leftCode || !rightCode) continue;
-        const existingKey = findPairKeyInMap(nextKerning, leftCode, rightCode);
-        candidateMap.set(`${leftCode}:${rightCode}`, {
-          leftCode,
-          rightCode,
-          preferredKey: existingKey || formatKerningPairKey(p.left, p.right),
-        });
-      }
-    }
-
-    for (const existingKey of Object.keys(nextKerning)) {
-      const { left, right } = parseKerningPairKey(existingKey);
-      if (left && right && !candidateMap.has(`${left}:${right}`)) {
-        candidateMap.set(`${left}:${right}`, {
-          leftCode: left,
-          rightCode: right,
-          preferredKey: existingKey,
-        });
-      }
-    }
-
-    let autoKernedCount = 0;
-    let skippedExistingCount = 0;
-    // Only the pairs auto-kerning writes are synced to the custom pairs,
-    // so other custom values are left alone (M23).
-    const writtenValues = new Map<string, number>();
-
-    for (const cand of candidateMap.values()) {
-      const cpKey = codePairKey(cand.leftCode, cand.rightCode);
-      const hasBase = findPairKeyInMap(nextKerning, cand.leftCode, cand.rightCode) !== null;
-      const hasCustom = customKerningAmountByCodePair.has(cpKey);
-      const hasClass = classKerningByCodePair.has(cpKey);
-      const alreadyRegistered = hasBase || hasCustom || hasClass;
-      if (alreadyRegistered && !autoKernOverwrite) {
-        skippedExistingCount++;
-        continue;
-      }
-
-      const leftGlyph = project.glyphs[cand.leftCode];
-      const rightGlyph = project.glyphs[cand.rightCode];
-      if (!leftGlyph || !rightGlyph) continue;
-
-      const rawOffset = calculateAutoKernOffset(
-        leftGlyph,
-        rightGlyph,
-        autoKernTargetGap,
-        upm,
-        pixelOptions
-      );
-      const offset = Math.abs(rawOffset) < autoKernMinDelta ? 0 : rawOffset;
-      const prevVal = hasCustom
-        ? customKerningAmountByCodePair.get(cpKey)
-        : hasBase
-          ? nextKerning[cand.preferredKey]
-          : hasClass
-            ? classKerningByCodePair.get(cpKey)
-            : undefined;
-      if (offset !== 0 || (autoKernOverwrite && prevVal !== undefined && prevVal !== 0)) {
-        nextKerning[cand.preferredKey] = offset;
-        writtenValues.set(cpKey, offset);
-        autoKernedCount++;
-      }
-    }
-
-    if (autoKernedCount === 0) {
+    if (result.status === 'no_changes') {
       notify(
-        skippedExistingCount > 0
-          ? `未登録ペアに大きな光学的ズレは見つかりませんでした（調整済み ${skippedExistingCount}件は保持）`
+        result.skippedExistingCount > 0
+          ? `未登録ペアに大きな光学的ズレは見つかりませんでした（調整済み ${result.skippedExistingCount}件は保持）`
           : '作図済み文字の中で大きな光学的ズレは検出されませんでした',
         'info'
       );
       return;
     }
 
-    const kerningPatch: Record<string, number> = {};
-    for (const [key, value] of Object.entries(nextKerning)) {
-      if (project.kerning?.[key] !== value) {
-        kerningPatch[key] = value;
-      }
-    }
-
     commitKerningHistory();
     updateProject((prev) => {
       const nextCustomPairs = syncCustomKerningPairAmounts(
         prev.openTypeFeatures?.customKerningPairs,
-        writtenValues
+        result.writtenValues
       );
       return {
         ...prev,
         kerning: {
           ...(prev.kerning || {}),
-          ...kerningPatch,
+          ...result.kerningPatch,
         },
         ...(nextCustomPairs && prev.openTypeFeatures
           ? {
@@ -1120,9 +1095,9 @@ export const KerningModal: React.FC<KerningModalProps> = ({
     onMetricsChanged?.('kerning');
 
     notify(
-      skippedExistingCount > 0
-        ? `自動カーニング: ${autoKernedCount} ペアを計算しました（調整済み ${skippedExistingCount}件は保持）`
-        : `自動カーニング: ${autoKernedCount} ペアのカーニング値を光学計算しました！`,
+      result.skippedExistingCount > 0
+        ? `自動カーニング: ${result.autoKernedCount} ペアを計算しました（調整済み ${result.skippedExistingCount}件は保持）`
+        : `自動カーニング: ${result.autoKernedCount} ペアのカーニング値を光学計算しました！`,
       'success'
     );
   };
@@ -1603,22 +1578,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
             unitsPerEm: upm,
             pixelOptions,
           }}
-          availablePreviewChars={Array.from(
-            new Set([
-              'あ',
-              'い',
-              'か',
-              '漢',
-              '字',
-              'A',
-              '1',
-              ...Object.values(project.glyphs)
-                .filter((g) => isGlyphCompleted(g))
-                .slice(0, 12)
-                .map((g) => g.char || safeCharFromCode(g.unicode))
-                .filter(Boolean),
-            ])
-          )}
+          availablePreviewChars={availablePreviewChars}
           sbLastSummary={sbLastSummary}
           handleExecuteSidebearingBatch={handleExecuteSidebearingBatch}
         />

@@ -210,6 +210,12 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
   const isShapeTool = isShapeToolMode(toolMode);
   const activePenNodeCount = activePenContour?.nodes.length ?? 0;
   const hasActivePenNodes = toolMode === 'pen' && activePenNodeCount > 0;
+  const lastTraceOpacityRef = React.useRef<number>(traceSettings.opacity > 0.1 ? traceSettings.opacity : 0.18);
+  React.useEffect(() => {
+    if (traceSettings.opacity > 0.1) {
+      lastTraceOpacityRef.current = traceSettings.opacity;
+    }
+  }, [traceSettings.opacity]);
 
   // Detailed metrics in one node scan: totalNodes and the bounding box
   // used to come from two separate full traversals (contours.reduce +
@@ -365,7 +371,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
         </div>
 
         {/* Center: Active Tool, Cursor Coordinates, Contextual Actions & Hints */}
-        <div className="flex-1 min-w-0 flex items-center gap-2 overflow-hidden">
+        <div className="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto no-scrollbar">
           <div className="h-3.5 w-[1px] bg-stone-300 dark:bg-emerald-800/80 shrink-0" />
 
           <div className="flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
@@ -474,10 +480,10 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
               {handleFinishPenContour && (
                 <button
                   type="button"
-                  disabled={activePenNodeCount < 2}
+                  disabled={isGlyphLocked || activePenNodeCount < 2}
                   onClick={() => handleFinishPenContour(false)}
                   className="h-5 px-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-bold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                  title={`現在の開いたパスを太さ ${penStrokeWidth}px の線として確定`}
+                  title={isGlyphLocked ? '編集ロック中です' : `現在の開いたパスを太さ ${penStrokeWidth}px の線として確定`}
                 >
                   線確定
                 </button>
@@ -485,9 +491,12 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
               {handleFinishPenContour && activePenNodeCount >= 3 && (
                 <button
                   type="button"
+                  disabled={isGlyphLocked}
                   onClick={() => handleFinishPenContour(true)}
-                  className="h-5 px-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-[10px] font-bold flex items-center gap-0.5 cursor-pointer"
-                  title="始点につないで閉じた塗り輪郭として確定"
+                  className={`h-5 px-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-[10px] font-bold flex items-center gap-0.5 ${
+                    isGlyphLocked ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+                  }`}
+                  title={isGlyphLocked ? '編集ロック中です' : '始点につないで閉じた塗り輪郭として確定'}
                 >
                   <CornerDownLeft className="w-2.5 h-2.5" />
                   <span>閉じ確定</span>
@@ -640,7 +649,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
           {gridSettings && (onOpenGuidesSheet || onChangeGridSettings) && (
             <button
               type="button"
-              aria-pressed={Boolean(gridSettings.showGrid)}
+              {...(onOpenGuidesSheet ? {} : { 'aria-pressed': Boolean(gridSettings.showGrid) })}
               onClick={() => {
                 if (onOpenGuidesSheet) {
                   onOpenGuidesSheet();
@@ -648,7 +657,8 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                   onChangeGridSettings((prev) => ({ ...prev, showGrid: !prev.showGrid }));
                 }
               }}
-              title="グリッド・ガイド線設定"
+              title={onOpenGuidesSheet ? 'グリッド・ガイド線設定を開く' : 'グリッド表示切替'}
+              aria-label={onOpenGuidesSheet ? 'グリッド・ガイド線設定を開く' : 'グリッド表示切替'}
               className={`h-6 w-6 flex items-center justify-center rounded transition-colors cursor-pointer ${
                 gridSettings.showGrid ? 'text-emerald-700 dark:text-emerald-300 ' + iconBtnClass : iconBtnClass + ' opacity-60'
               }`}
@@ -679,12 +689,16 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
             <button
               type="button"
               onClick={() =>
-                onChangeTraceSettings((s) => ({
-                  ...s,
-                  opacity: s.opacity > 0.1 ? 0.05 : 0.4,
-                }))
+                onChangeTraceSettings((s) => {
+                  if (s.opacity > 0.1) {
+                    lastTraceOpacityRef.current = s.opacity;
+                    return { ...s, opacity: 0.05 };
+                  }
+                  return { ...s, opacity: lastTraceOpacityRef.current || 0.18 };
+                })
               }
               title="下絵の濃淡を切り替え"
+              aria-label="下絵の濃淡を切り替え"
               className={`h-6 w-6 flex items-center justify-center rounded transition-colors ${iconBtnClass}`}
             >
               {traceSettings.opacity > 0.1 ? (
@@ -695,7 +709,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
             </button>
           )}
           {traceSettings.enabled &&
-            (traceSettings.offsetX !== 0 || traceSettings.offsetY !== 0) &&
+            (traceSettings.offsetX !== 0 || traceSettings.offsetY !== 0 || Boolean(traceSettings.rotation)) &&
             onChangeTraceSettings && (
               <button
                 type="button"
@@ -908,6 +922,8 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                     selectedNodeCount > 1 ? undefined : selectedNodeId || undefined
                   )
                 }
+                title="角 ⇄ スムーズ曲線を切替"
+                aria-label="角と曲線を切り替え"
                 className={`h-8 px-2 rounded text-[10.5px] bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300 border border-sky-300 dark:border-sky-700 font-bold ${
                   isGlyphLocked ? 'opacity-45 cursor-not-allowed' : ''
                 }`}
@@ -918,6 +934,8 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                 type="button"
                 disabled={isGlyphLocked}
                 onClick={() => handleDeleteSelectedNode?.()}
+                title="選択頂点を削除"
+                aria-label="選択頂点を削除"
                 className={`h-8 px-2 rounded text-[10.5px] bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700 font-bold flex items-center gap-0.5 ${
                   isGlyphLocked ? 'opacity-45 cursor-not-allowed' : ''
                 }`}
@@ -945,9 +963,9 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
               {handleFinishPenContour && (
                 <button
                   type="button"
-                  disabled={activePenNodeCount < 2}
+                  disabled={isGlyphLocked || activePenNodeCount < 2}
                   onClick={() => handleFinishPenContour(false)}
-                  title={`現在の開いたパスを太さ ${penStrokeWidth}px の線として確定`}
+                  title={isGlyphLocked ? '編集ロック中です' : `現在の開いたパスを太さ ${penStrokeWidth}px の線として確定`}
                   className="h-8 px-2 rounded bg-sky-600 text-white text-[10.5px] font-bold disabled:opacity-40"
                 >
                   線確定
@@ -956,9 +974,12 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
               {handleFinishPenContour && activePenNodeCount >= 3 && (
                 <button
                   type="button"
+                  disabled={isGlyphLocked}
                   onClick={() => handleFinishPenContour(true)}
-                  title="始点につないで閉じた塗り輪郭として確定"
-                  className="h-8 px-2 rounded bg-emerald-700 text-white text-[10.5px] font-bold"
+                  title={isGlyphLocked ? '編集ロック中です' : '始点につないで閉じた塗り輪郭として確定'}
+                  className={`h-8 px-2 rounded bg-emerald-700 text-white text-[10.5px] font-bold ${
+                    isGlyphLocked ? 'opacity-45 cursor-not-allowed' : ''
+                  }`}
                 >
                   閉じ確定
                 </button>
@@ -982,6 +1003,8 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
           <button
             type="button"
             onClick={() => resetView('100%')}
+            title="等倍表示 (100%)"
+            aria-label="等倍表示 (100%)"
             className={`h-8 px-1.5 rounded font-mono tabular-nums text-[10.5px] font-bold ${iconBtnClass}`}
           >
             <StatusZoomPercent zoom={zoom} />
@@ -998,6 +1021,8 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
           <button
             type="button"
             onClick={() => resetView('width')}
+            title="幅基準で拡大"
+            aria-label="幅基準で拡大"
             className={`h-8 px-2 rounded text-[10.5px] font-bold ${iconBtnClass}`}
           >
             幅

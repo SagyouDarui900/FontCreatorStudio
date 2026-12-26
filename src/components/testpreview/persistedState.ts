@@ -44,6 +44,9 @@ export interface TestPreviewPersistedState {
   // never created. Only grows with unicodes actually seen in the
   // project; reset when a different project is opened.
   knownGlyphUnicodes: number[];
+  // Unsaved per-character offset/scale drafts so switching to Mojikumi Studio
+  // and back keeps edits for characters other than the currently active one.
+  adjustDrafts?: Record<number, { dx: number; dy: number; scaleX: number; scaleY: number }>;
 }
 
 export function createDefaultTestPreviewPersistedState(): TestPreviewPersistedState {
@@ -78,5 +81,6 @@ export function createDefaultTestPreviewPersistedState(): TestPreviewPersistedSt
     mixedLatinScale: 1.0,
     mixedLatinBaselineOffset: 0,
     knownGlyphUnicodes: [],
+    adjustDrafts: {},
   };
 }

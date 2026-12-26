@@ -81,14 +81,6 @@ export const PressureGraph: React.FC<PressureGraphProps> = ({
     } catch (_) {}
   };
 
-  const handleGraphPointerCancel = (e: React.PointerEvent) => {
-    if (!draggingHandleRef.current) return;
-    draggingHandleRef.current = null;
-    try {
-      (e.target as Element).releasePointerCapture(e.pointerId);
-    } catch (_) {}
-  };
-
   return (
     <div className="bg-stone-50 dark:bg-stone-900/40 p-2.5 rounded-lg border border-stone-200/80 dark:border-stone-800/80 space-y-2">
       <div className="flex items-center justify-between">

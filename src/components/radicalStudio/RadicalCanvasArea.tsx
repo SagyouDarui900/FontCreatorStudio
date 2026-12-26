@@ -17,7 +17,7 @@ import {
   ZoomOut,
   ZoomIn,
 } from 'lucide-react';
-import { CustomPart, ToolMode, PathContour, FontProject, GlyphData, Point, NodeType } from '../../types';
+import { CustomPart, ToolMode, PathContour, FontProject, Point, NodeType } from '../../types';
 import {
   contoursToSvgPath,
   getContoursBoundingBox,
@@ -26,6 +26,177 @@ import {
 } from '../../utils/path';
 import { resolveBaselineY } from '../../utils/font';
 import { DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
+
+const CanvasGrid = React.memo<{
+  gridSize: number;
+  isLight: boolean;
+}>(({ gridSize, isLight }) => {
+  const strokeColor = isLight ? '#c0d6cb' : '#223629';
+  return (
+    <g opacity={isLight ? 0.35 : 0.25} pointerEvents="none">
+      <defs>
+        <pattern
+          id="radical-studio-grid-pattern"
+          width={gridSize}
+          height={gridSize}
+          patternUnits="userSpaceOnUse"
+        >
+          <path
+            d={`M ${gridSize} 0 L 0 0 0 ${gridSize}`}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth={1}
+          />
+        </pattern>
+      </defs>
+      <rect
+        x={0}
+        y={0}
+        width={1000}
+        height={1000}
+        fill="url(#radical-studio-grid-pattern)"
+      />
+    </g>
+  );
+});
+CanvasGrid.displayName = 'CanvasGrid';
+
+const CanvasNodesLayer = React.memo<{
+  contours: PathContour[];
+  selectedContourId: string | null;
+  selectedNodeId: string | null;
+  zoom: number;
+}>(({ contours, selectedContourId, selectedNodeId, zoom }) => {
+  const safeZoomSqrt = Math.sqrt(Math.max(0.3, zoom));
+  const selectedNodeRadius = Math.max(2.8, Math.min(4.8, 3.8 / safeZoomSqrt));
+  const activeNodeRadius = Math.max(1.8, Math.min(3.2, 2.4 / safeZoomSqrt));
+  const inactiveNodeRadius = Math.max(1.2, Math.min(2.0, 1.6 / safeZoomSqrt));
+  const handleRadius = Math.max(1.5, Math.min(2.8, 2.0 / safeZoomSqrt));
+  const strokeW = Math.max(0.6, Math.min(1.2, 0.9 / safeZoomSqrt));
+  const isSingleContour = contours.length === 1;
+
+  const selectedContourBBox = useMemo(() => {
+    if (!selectedContourId) return null;
+    const sel = contours.find((c) => c.id === selectedContourId);
+    if (!sel) return null;
+    return getContoursBoundingBox([sel]);
+  }, [contours, selectedContourId]);
+
+  return (
+    <>
+      {contours.map((contour) => {
+        const isContourSelected = selectedContourId === contour.id;
+        const isContourActive = isContourSelected || isSingleContour;
+        return (
+          <g key={contour.id}>
+            {isContourSelected && selectedContourBBox && (
+              <g pointerEvents="none">
+                <rect
+                  x={selectedContourBBox.minX - 6}
+                  y={selectedContourBBox.minY - 6}
+                  width={selectedContourBBox.width + 12}
+                  height={selectedContourBBox.height + 12}
+                  fill="none"
+                  stroke="#10b981"
+                  strokeWidth={Math.max(1, 1.5 / zoom)}
+                  strokeDasharray="4 4"
+                />
+              </g>
+            )}
+
+            {contour.nodes.map((node) => {
+              const isNodeSelected = selectedNodeId === node.id;
+              const showHandles = isNodeSelected || isContourSelected;
+              const nodeRadius = isNodeSelected
+                ? selectedNodeRadius
+                : isContourActive
+                  ? activeNodeRadius
+                  : inactiveNodeRadius;
+              const nodeOpacity = isNodeSelected ? 1.0 : isContourActive ? 0.9 : 0.45;
+              const nodeFill = isNodeSelected ? '#ef4444' : isContourSelected ? '#10b981' : '#059669';
+
+              return (
+                <g key={node.id} opacity={nodeOpacity}>
+                  {showHandles && (node.handleIn || node.handleOut) && (
+                    <g pointerEvents="none">
+                      {node.handleIn && (
+                        <g>
+                          <line
+                            x1={node.x}
+                            y1={node.y}
+                            x2={node.handleIn.x}
+                            y2={node.handleIn.y}
+                            stroke="#3b82f6"
+                            strokeWidth={strokeW}
+                            strokeDasharray={isNodeSelected ? undefined : '2 2'}
+                            opacity={isNodeSelected ? 0.9 : 0.5}
+                          />
+                          <circle
+                            cx={node.handleIn.x}
+                            cy={node.handleIn.y}
+                            r={handleRadius}
+                            fill="#3b82f6"
+                            stroke="#ffffff"
+                            strokeWidth={strokeW}
+                          />
+                        </g>
+                      )}
+                      {node.handleOut && (
+                        <g>
+                          <line
+                            x1={node.x}
+                            y1={node.y}
+                            x2={node.handleOut.x}
+                            y2={node.handleOut.y}
+                            stroke="#f59e0b"
+                            strokeWidth={strokeW}
+                            strokeDasharray={isNodeSelected ? undefined : '2 2'}
+                            opacity={isNodeSelected ? 0.9 : 0.5}
+                          />
+                          <circle
+                            cx={node.handleOut.x}
+                            cy={node.handleOut.y}
+                            r={handleRadius}
+                            fill="#f59e0b"
+                            stroke="#ffffff"
+                            strokeWidth={strokeW}
+                          />
+                        </g>
+                      )}
+                    </g>
+                  )}
+
+                  {node.type === 'smooth' || node.type === 'symmetric' ? (
+                    <circle
+                      cx={node.x}
+                      cy={node.y}
+                      r={nodeRadius}
+                      fill={nodeFill}
+                      stroke="#ffffff"
+                      strokeWidth={strokeW}
+                    />
+                  ) : (
+                    <rect
+                      x={node.x - nodeRadius}
+                      y={node.y - nodeRadius}
+                      width={nodeRadius * 2}
+                      height={nodeRadius * 2}
+                      rx={1}
+                      fill={nodeFill}
+                      stroke="#ffffff"
+                      strokeWidth={strokeW}
+                    />
+                  )}
+                </g>
+              );
+            })}
+          </g>
+        );
+      })}
+    </>
+  );
+});
+CanvasNodesLayer.displayName = 'CanvasNodesLayer';
 import { computeTraceCharMetrics } from '../canvas/traceCharMetrics';
 import { RADICAL_MAX_ZOOM, RADICAL_MIN_ZOOM } from './useRadicalCanvas';
 import { PEN_CLOSE_MIN_NODES } from '../canvas/penMouseStore';
@@ -240,6 +411,12 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
     if (!activePart || !activePart.contours || activePart.contours.length === 0) return [];
     return groupContoursForRendering(activePart.contours);
   }, [activePart?.contours]);
+
+  const selectedContourPath = useMemo(() => {
+    if (!selectedContourId || !activePart?.contours) return null;
+    const sel = activePart.contours.find((c) => c.id === selectedContourId);
+    return sel ? contoursToSvgPath([sel]) : null;
+  }, [selectedContourId, activePart?.contours]);
 
   const watermarkRenderGroups = useMemo(() => {
     if (!showWatermark || !watermarkChar) return null;
@@ -605,33 +782,7 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  />
 
  {/* Grid Lines (M22): interval follows the main canvas gridSize */}
- {showGrid && (
- <g opacity={isLight ? 0.35 : 0.25}>
- {Array.from({ length: Math.max(0, Math.ceil(1000 / effectiveGridSize) - 1) }).map((_, i) => {
- const pos = (i + 1) * effectiveGridSize;
- return (
- <React.Fragment key={pos}>
- <line
- x1={pos}
- y1={0}
- x2={pos}
- y2={1000}
- stroke={isLight ? '#c0d6cb' : '#223629'}
- strokeWidth={1}
- />
- <line
- x1={0}
- y1={pos}
- x2={1000}
- y2={pos}
- stroke={isLight ? '#c0d6cb' : '#223629'}
- strokeWidth={1}
- />
- </React.Fragment>
- );
- })}
- </g>
- )}
+ {showGrid && <CanvasGrid gridSize={effectiveGridSize} isLight={isLight} />}
 
  {/* Nine Boxes (九宮格) */}
  {showNineBoxes && (
@@ -842,20 +993,14 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
   ))}
 
  {/* Selected Contour Highlight */}
- {selectedContourId && activePart && (
- (() => {
- const sel = activePart.contours.find((c) => c.id === selectedContourId);
- if (!sel) return null;
- return (
+ {selectedContourPath && (
  <path
- d={contoursToSvgPath([sel])}
+ d={selectedContourPath}
  fill="none"
  stroke="#10b981"
  strokeWidth={3}
  strokeDasharray="6 4"
  />
- );
- })()
  )}
 
  {/* Real-time High-Performance Live Brush Path */}
@@ -1026,127 +1171,14 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  )}
 
  {/* Bezier Nodes, Bounding Box & Interactive Tangent Handles */}
- {activePart &&
- activePart.contours.map((contour) => {
- const isContourSelected = selectedContourId === contour.id;
- return (
- <g key={contour.id}>
- {/* Selected Contour Bounding Box Overlay */}
- {isContourSelected && (
- (() => {
- const bbox = getContoursBoundingBox([contour]);
- return (
- <g pointerEvents="none">
- <rect
- x={bbox.minX - 6}
- y={bbox.minY - 6}
- width={bbox.width + 12}
- height={bbox.height + 12}
- fill="none"
- stroke="#10b981"
- strokeWidth={Math.max(1, 1.5 / zoom)}
- strokeDasharray="4 4"
- />
- </g>
- );
- })()
- )}
-
- {contour.nodes.map((node) => {
- const isNodeSelected = selectedNodeId === node.id;
- const showHandles = isNodeSelected || isContourSelected;
- const isContourActive = isContourSelected || (activePart && activePart.contours.length === 1);
- 
- // Clean, subtle, high-precision node sizing
- const nodeRadius = isNodeSelected
- ? Math.max(2.8, Math.min(4.8, 3.8 / Math.sqrt(Math.max(0.3, zoom))))
- : isContourActive
- ? Math.max(1.8, Math.min(3.2, 2.4 / Math.sqrt(Math.max(0.3, zoom))))
- : Math.max(1.2, Math.min(2.0, 1.6 / Math.sqrt(Math.max(0.3, zoom))));
- const handleRadius = Math.max(1.5, Math.min(2.8, 2.0 / Math.sqrt(Math.max(0.3, zoom))));
- const strokeW = Math.max(0.6, Math.min(1.2, 0.9 / Math.sqrt(Math.max(0.3, zoom))));
- const nodeOpacity = isNodeSelected ? 1.0 : isContourActive ? 0.9 : 0.45;
-
- return (
- <g key={node.id} opacity={nodeOpacity}>
- {/* Tangent Handles for selected node / contour */}
- {showHandles && (
- <g pointerEvents="none">
- {node.handleIn && (
- <g>
- <line
- x1={node.x}
- y1={node.y}
- x2={node.handleIn.x}
- y2={node.handleIn.y}
- stroke="#3b82f6"
- strokeWidth={strokeW}
- strokeDasharray={isNodeSelected ? undefined : '2 2'}
- opacity={isNodeSelected ? 0.9 : 0.5}
- />
- <circle
- cx={node.handleIn.x}
- cy={node.handleIn.y}
- r={handleRadius}
- fill="#3b82f6"
- stroke="#ffffff"
- strokeWidth={strokeW}
- />
- </g>
- )}
- {node.handleOut && (
- <g>
- <line
- x1={node.x}
- y1={node.y}
- x2={node.handleOut.x}
- y2={node.handleOut.y}
- stroke="#f59e0b"
- strokeWidth={strokeW}
- strokeDasharray={isNodeSelected ? undefined : '2 2'}
- opacity={isNodeSelected ? 0.9 : 0.5}
- />
- <circle
- cx={node.handleOut.x}
- cy={node.handleOut.y}
- r={handleRadius}
- fill="#f59e0b"
- stroke="#ffffff"
- strokeWidth={strokeW}
- />
- </g>
- )}
- </g>
- )}
-
- {/* Anchor Point Node */}
- {node.type === 'smooth' || node.type === 'symmetric' ? (
- <circle
- cx={node.x}
- cy={node.y}
- r={nodeRadius}
- fill={isNodeSelected ? '#ef4444' : isContourSelected ? '#10b981' : '#059669'}
- stroke="#ffffff"
- strokeWidth={strokeW}
- />
- ) : (
- <rect
- x={node.x - nodeRadius}
- y={node.y - nodeRadius}
- width={nodeRadius * 2}
- height={nodeRadius * 2}
- rx={1}
- fill={isNodeSelected ? '#ef4444' : isContourSelected ? '#10b981' : '#059669'}
- stroke="#ffffff"
- strokeWidth={strokeW}
+ {activePart && activePart.contours && (
+ <CanvasNodesLayer
+ contours={activePart.contours}
+ selectedContourId={selectedContourId}
+ selectedNodeId={selectedNodeId}
+ zoom={zoom}
  />
  )}
- </g>
- );
- })}
- </g>
- );
- })}
 
  {/* Active Pen Contour Nodes */}
  {activePenContour &&

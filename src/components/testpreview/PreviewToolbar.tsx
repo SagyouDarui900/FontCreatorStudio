@@ -24,7 +24,10 @@ import {
   SPECIMEN_TEXT_PATTERNS,
   resolveSpecimenSampleText,
   SpecimenTextPatternId,
+  stripInvalidPixelData,
+  validateFontProject,
 } from '../../utils/font';
+import { isWebWorkerSupported, runFontWorkerTask } from '../../workers/fontWorkerClient';
 import { TestPreviewState } from './hooks/useTestPreviewState';
 
 interface PreviewToolbarProps {
@@ -47,6 +50,9 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
   const {
     testText,
     writingMode,
+    fontScaleMultiplier,
+    autoBalanceMargins,
+    isPixelProject,
     layoutMode,
     setLayoutMode,
     isSidebarOpen,
@@ -77,8 +83,20 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
         setIsSpecimenMenuOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsSpecimenMenuOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKeyDown, true);
+    };
   }, [isSpecimenMenuOpen]);
 
   const effectiveCustomText = hasEditedSpecimenCustomText
@@ -97,8 +115,29 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
     try {
       let fontBuffer: ArrayBuffer | undefined;
       try {
-        const compiled = compileFont(project, { skipBlobUrl: true, format: 'otf' });
-        fontBuffer = compiled.buffer;
+        const cleanedProject = stripInvalidPixelData(project).project;
+        const validation = validateFontProject(cleanedProject);
+        if (!validation.valid) {
+          throw new Error(validation.errors.join(' / '));
+        }
+        const compileOptions = {
+          scaleFactor: isPixelProject ? 1.0 : fontScaleMultiplier,
+          balanceSideBearings: isPixelProject ? false : autoBalanceMargins,
+          mergeOverlaps: isPixelProject ? false : true,
+          normalizeWinding: true,
+          skipBlobUrl: true,
+          format: 'otf' as const,
+        };
+        if (isWebWorkerSupported()) {
+          const compiled = await runFontWorkerTask('compilePreview', {
+            project: cleanedProject,
+            options: compileOptions,
+          });
+          fontBuffer = compiled.buffer;
+        } else {
+          const compiled = compileFont(cleanedProject, compileOptions);
+          fontBuffer = compiled.buffer;
+        }
       } catch {
         fontBuffer = undefined;
       }

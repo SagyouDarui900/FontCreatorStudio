@@ -20,7 +20,7 @@ import {
 import {
   loadCustomParts,
   saveCustomParts,
-  buildDefaultCustomParts,
+  readInitialCustomParts,
   isCustomPartsInitialized,
 } from '../../../utils/customPartsStorage';
 import { dispatchComponentSourceUpdated } from '../../../utils/componentRefs';
@@ -30,7 +30,6 @@ import {
   RadicalStudioBrushSettings,
   RadicalStudioBrushSettingsChangeHandlers,
   RadicalStudioGridSettingsChangeHandlers,
-  sanitizeCustomParts,
 } from '../types';
 import type { GridSettings } from '../../../types';
 import {
@@ -89,22 +88,9 @@ export function useRadicalStudioState({
   );
 
   // Custom parts library loaded from storage (IndexedDB, with migration from LocalStorage)
-  const [parts, setParts] = useState<CustomPart[]>(() => {
-    try {
-      const saved = localStorage.getItem(CUSTOM_PARTS_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const sanitized = sanitizeCustomParts(parsed);
-        if (sanitized.length > 0) return sanitized;
-      }
-    } catch {
-      // ignore
-    }
-    // 保存データが一度もない初回起動時にだけ既定パーツを表示する。
-    // ユーザーが全件削除した場合は初期化済みフラグが立っているため空のままにする。
-    if (isCustomPartsInitialized()) return [];
-    return buildDefaultCustomParts();
-  });
+  const [parts, setParts] = useState<CustomPart[]>(() =>
+    readInitialCustomParts(CUSTOM_PARTS_STORAGE_KEY)
+  );
 
   const [selectedPartId, setSelectedPartId] = useState<string>(() => parts[0]?.id || '');
   const selectedPartIdRef = useRef<string>(selectedPartId);
@@ -116,6 +102,8 @@ export function useRadicalStudioState({
   // Track the JSON already queued/attempted by the debounce effect so a failed
   // save does not spin in a tight loop, while still letting manual flush retry.
   const lastScheduledJsonRef = useRef<string>('');
+  const lastSavedPartsRef = useRef<CustomPart[] | null>(null);
+  const lastScheduledPartsRef = useRef<CustomPart[] | null>(null);
   // 初回読み込みが終わるまで保存を行わないためのフラグ。
   // 読み込み前に既定パーツで IndexedDB を上書きしないようにする。
   const initialLoadDoneRef = useRef<boolean>(false);
@@ -136,34 +124,51 @@ export function useRadicalStudioState({
 
   // Track contours signatures so edits persisted from RadicalStudioModal
   // notify dependent glyphs linked via GlyphComponentRef.
+  // Cache serialized signatures per contours array reference to avoid re-stringifying unchanged parts.
   const lastEmittedContoursSigRef = useRef<Record<string, string>>({});
+  const contoursSigCacheRef = useRef<WeakMap<PathContour[], string>>(new WeakMap());
 
-  const seedContoursSignatures = useCallback((list: CustomPart[]) => {
-    const map: Record<string, string> = {};
-    for (const p of list) {
-      map[p.id] = JSON.stringify(p.contours || []);
-    }
-    lastEmittedContoursSigRef.current = map;
+  const getContoursSignature = useCallback((contours: PathContour[] | undefined): string => {
+    if (!contours || contours.length === 0) return '[]';
+    const cached = contoursSigCacheRef.current.get(contours);
+    if (cached !== undefined) return cached;
+    const sig = JSON.stringify(contours);
+    contoursSigCacheRef.current.set(contours, sig);
+    return sig;
   }, []);
 
-  const emitChangedPartUpdates = useCallback((nextParts: CustomPart[]) => {
-    const prevMap = lastEmittedContoursSigRef.current;
-    const nextMap: Record<string, string> = {};
-    for (const part of nextParts) {
-      const sig = JSON.stringify(part.contours || []);
-      nextMap[part.id] = sig;
-      const prevSig = prevMap[part.id];
-      if (prevSig !== undefined && prevSig !== sig && part.contours && part.contours.length > 0) {
-        dispatchComponentSourceUpdated({
-          sourceType: 'customPart',
-          sourceId: part.id,
-          contours: part.contours,
-          name: part.name,
-        });
+  const seedContoursSignatures = useCallback(
+    (list: CustomPart[]) => {
+      const map: Record<string, string> = {};
+      for (const p of list) {
+        map[p.id] = getContoursSignature(p.contours);
       }
-    }
-    lastEmittedContoursSigRef.current = nextMap;
-  }, []);
+      lastEmittedContoursSigRef.current = map;
+    },
+    [getContoursSignature]
+  );
+
+  const emitChangedPartUpdates = useCallback(
+    (nextParts: CustomPart[]) => {
+      const prevMap = lastEmittedContoursSigRef.current;
+      const nextMap: Record<string, string> = {};
+      for (const part of nextParts) {
+        const sig = getContoursSignature(part.contours);
+        nextMap[part.id] = sig;
+        const prevSig = prevMap[part.id];
+        if (prevSig !== undefined && prevSig !== sig && part.contours && part.contours.length > 0) {
+          dispatchComponentSourceUpdated({
+            sourceType: 'customPart',
+            sourceId: part.id,
+            contours: part.contours,
+            name: part.name,
+          });
+        }
+      }
+      lastEmittedContoursSigRef.current = nextMap;
+    },
+    [getContoursSignature]
+  );
 
   // Load custom parts from IndexedDB (with migration from LocalStorage-only data)
   const loadPartsFromStorage = useCallback(async () => {
@@ -178,6 +183,8 @@ export function useRadicalStudioState({
         const loadedJson = JSON.stringify(loaded);
         lastSavedStudioJsonRef.current = loadedJson;
         lastScheduledJsonRef.current = loadedJson;
+        lastSavedPartsRef.current = loaded;
+        lastScheduledPartsRef.current = loaded;
         seedContoursSignatures(loaded);
         setParts(loaded);
         setSelectedPartId((curr) =>
@@ -185,10 +192,13 @@ export function useRadicalStudioState({
         );
       } else if (isCustomPartsInitialized()) {
         // ユーザーが全件削除した状態。既定パーツを復元しない。
+        const emptyParts: CustomPart[] = [];
         lastSavedStudioJsonRef.current = '[]';
         lastScheduledJsonRef.current = '[]';
+        lastSavedPartsRef.current = emptyParts;
+        lastScheduledPartsRef.current = emptyParts;
         lastEmittedContoursSigRef.current = {};
-        setParts([]);
+        setParts(emptyParts);
         setSelectedPartId('');
       } else {
         // 初回起動。現在の表示内容（既定パーツ）を保存済みとみなし、
@@ -196,6 +206,8 @@ export function useRadicalStudioState({
         const initialJson = JSON.stringify(partsRef.current);
         lastSavedStudioJsonRef.current = initialJson;
         lastScheduledJsonRef.current = initialJson;
+        lastSavedPartsRef.current = partsRef.current;
+        lastScheduledPartsRef.current = partsRef.current;
         seedContoursSignatures(partsRef.current);
       }
     } catch {
@@ -243,6 +255,8 @@ export function useRadicalStudioState({
           if (result.ok) {
             lastSavedStudioJsonRef.current = nextJson;
             lastScheduledJsonRef.current = nextJson;
+            lastSavedPartsRef.current = nextParts;
+            lastScheduledPartsRef.current = nextParts;
             emitChangedPartUpdates(nextParts);
             if (result.fallbackSavedCount > 0) {
               notify('カスタムパーツをブラウザ保存に退避しました', 'warning');
@@ -269,20 +283,32 @@ export function useRadicalStudioState({
     [notify, emitChangedPartUpdates]
   );
 
-  // Persist parts to IndexedDB with debouncing to avoid disk I/O on rapid edits
+  // Persist parts to IndexedDB with debouncing to avoid disk I/O and synchronous JSON.stringify on rapid edits
   useEffect(() => {
     if (!initialLoadDoneRef.current) return;
-    const json = JSON.stringify(parts);
-    if (json === lastSavedStudioJsonRef.current || json === lastScheduledJsonRef.current) return;
-    lastScheduledJsonRef.current = json;
+    if (parts === lastSavedPartsRef.current || parts === lastScheduledPartsRef.current) return;
     pendingSaveRef.current = true;
     if (saveTimerRef.current !== null) {
       clearTimeout(saveTimerRef.current);
     }
     saveTimerRef.current = setTimeout(() => {
       saveTimerRef.current = null;
+      const current = partsRef.current;
+      if (current === lastSavedPartsRef.current || current === lastScheduledPartsRef.current) {
+        pendingSaveRef.current = false;
+        return;
+      }
+      const json = JSON.stringify(current);
+      if (json === lastSavedStudioJsonRef.current || json === lastScheduledJsonRef.current) {
+        lastSavedPartsRef.current = current;
+        lastScheduledPartsRef.current = current;
+        pendingSaveRef.current = false;
+        return;
+      }
+      lastScheduledJsonRef.current = json;
+      lastScheduledPartsRef.current = current;
       pendingSaveRef.current = false;
-      void persistParts(partsRef.current);
+      void persistParts(current);
     }, 500);
     return () => {
       if (saveTimerRef.current !== null) {
@@ -345,9 +371,10 @@ export function useRadicalStudioState({
   const activePart = useMemo(() => {
     const found = parts.find((p) => p && p.id === selectedPartId) || parts[0] || null;
     if (!found) return null;
+    if (Array.isArray(found.contours)) return found;
     return {
       ...found,
-      contours: Array.isArray(found.contours) ? found.contours : [],
+      contours: [],
     };
   }, [parts, selectedPartId]);
 
@@ -1030,6 +1057,7 @@ export function useRadicalStudioState({
     setMobileSheetSnap,
     mobileSheetTab,
     setMobileSheetTab,
+    isMobileViewport: viewportWidth < 768,
     notify,
     commitPartChange,
     handleUndo,

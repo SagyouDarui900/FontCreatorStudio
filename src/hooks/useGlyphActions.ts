@@ -836,6 +836,15 @@ export function useGlyphActions({
         onShowToast(`生成先「${targetChar}」は編集ロックされています`, 'warning');
         return;
       }
+      const initialSourceGlyph = sourceChar
+        ? initialProj.glyphs[sourceChar.codePointAt(0) || 0]
+        : undefined;
+      const initialBaseGlyph = initialSourceGlyph ?? currentGlyph;
+      const baseChar = sourceChar ?? selectedChar;
+      if (!initialBaseGlyph?.contours || initialBaseGlyph.contours.length === 0) {
+        onShowToast(`「${baseChar}」にはまだ字形が作図されていません`, 'warning');
+        return;
+      }
       const existingTarget = initialProj.glyphs[targetUnicode];
       if (existingTarget?.contours && existingTarget.contours.length > 0) {
         const overwrite = await requestConfirm(
@@ -851,11 +860,9 @@ export function useGlyphActions({
         onShowToast(`生成先「${targetChar}」は編集ロックされています`, 'warning');
         return;
       }
-      const sourceGlyph = sourceChar
-        ? latestProj.glyphs[sourceChar.codePointAt(0) || 0]
-        : undefined;
-      const baseGlyph = sourceGlyph ?? currentGlyph;
-      const baseChar = sourceChar ?? selectedChar;
+      const sourceUnicode = sourceChar ? sourceChar.codePointAt(0) || 0 : currentGlyph.unicode;
+      const latestSourceGlyph = sourceUnicode ? latestProj.glyphs[sourceUnicode] : undefined;
+      const baseGlyph = latestSourceGlyph ?? initialBaseGlyph;
       const baseContours = baseGlyph.contours || [];
       if (baseContours.length === 0) {
         onShowToast(`「${baseChar}」にはまだ字形が作図されていません`, 'warning');

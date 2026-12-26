@@ -68,7 +68,7 @@ interface CustomPartsTabProps {
   showNotice: (msg: string) => void;
 }
 
-export const CustomPartsTab: React.FC<CustomPartsTabProps> = ({
+export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
   isLight,
   gridDensity = 'medium',
   showSaveInput,
@@ -668,4 +668,5 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = ({
       )}
     </div>
   );
-};
+});
+CustomPartsTab.displayName = 'CustomPartsTab';

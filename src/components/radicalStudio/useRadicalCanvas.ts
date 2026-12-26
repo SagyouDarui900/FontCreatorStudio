@@ -1,18 +1,13 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
-  CustomPart,
   PathContour,
   Point,
   StrokePoint,
   ToolMode,
-  BrushStyle,
-  PressureCurveConfig,
-  PenPresetInfo,
-  UserPenPreset,
   ShapeType,
   BezierNode,
 } from '../../types';
-import { buildBrushContour, BrushStrokeConfig } from '../../hooks/useBrushDrawing';
+import { BrushStrokeConfig } from '../../hooks/useBrushDrawing';
 import {
   calibrateStylusPressure,
   computeMouseSpeedPressure,
@@ -23,7 +18,6 @@ import {
   getBrushContourPoints,
 } from '../../utils/brush';
 import { STORAGE_KEYS, getStorageItem } from '../../utils/storageKeys';
-import { DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
 import { getPenCloseThreshold, PEN_CLOSE_MIN_NODES } from '../canvas/penMouseStore';
 import { applyClosingHandleSymmetry } from '../canvas/hooks/usePenTool';
 import {
@@ -44,153 +38,27 @@ import {
   snapToStraightAngle,
   transformContours,
 } from '../../utils/path';
+import { cloneContours } from '../../utils/customParts';
 
-export const RADICAL_MIN_ZOOM = 0.15;
-export const RADICAL_MAX_ZOOM = 5.0;
+import {
+  areContoursEqual,
+  RADICAL_MIN_ZOOM,
+  RADICAL_MAX_ZOOM,
+  buildRadicalBrushContour,
+  snapStudioPointToGuides,
+} from './radicalCanvasHelpers';
+import type {
+  UseRadicalCanvasProps,
+  StudioSnapOptions,
+} from './radicalCanvasHelpers';
 
-export interface UseRadicalCanvasProps {
-  activePart: CustomPart | null;
-  commitPartChange: (contours: PathContour[]) => void;
-  toolMode: ToolMode;
-  setToolMode: (mode: ToolMode) => void;
-  brushStyle: BrushStyle;
-  brushWidth: number;
-  isStraightMode: boolean;
-  pressureSensitivity: 'high' | 'normal' | 'low' | 'off';
-  // H1: the remaining brush settings shared with the main canvas. They
-  // are fed into buildBrushContour together with the fields above, so
-  // the studio draws the same outline as the main canvas for the same
-  // brush. All are optional so existing callers keep working.
-  pressureCurve?: PressureCurveConfig | null;
-  smoothingIntensity?: number;
-  autoSmoothBrush?: boolean;
-  smoothStrength?: 'light' | 'standard' | 'strong' | 'mild';
-  activePenPreset?: PenPresetInfo | UserPenPreset | null;
-  eraserMode: 'stroke' | 'cut' | 'node';
-  eraserRadius: number;
-  isEraserStraightMode?: boolean;
-  isAutoUnionMode: boolean;
-  notify: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
-  zoom: number;
-  setZoom: React.Dispatch<React.SetStateAction<number>>;
-  pan: Point;
-  setPan: React.Dispatch<React.SetStateAction<Point>>;
-  isSpacePressed: boolean;
-  selectedNodeId: string | null;
-  setSelectedNodeId: (id: string | null) => void;
-  selectedContourId: string | null;
-  setSelectedContourId: (id: string | null) => void;
-  activeSnapLines: { x: number | null; y: number | null };
-  setActiveSnapLines: React.Dispatch<React.SetStateAction<{ x: number | null; y: number | null }>>;
-  setParts: React.Dispatch<React.SetStateAction<CustomPart[]>>;
-  isSnapEnabled: boolean;
-  showGrid: boolean;
-  /** Grid interval in studio space; the main canvas gridSize (M22). */
-  gridSize?: number;
-  setUndoStack: React.Dispatch<React.SetStateAction<PathContour[][]>>;
-  setRedoStack: React.Dispatch<React.SetStateAction<PathContour[][]>>;
-}
-
-/**
- * H1: the radical studio builds brush outlines with the same function
- * the main canvas uses (`buildBrushContour` in useBrushDrawing), so the
- * same brush settings (pen preset, effective smoothing, pressure curve)
- * produce the same outline in both places. Previously the studio called
- * `strokePointsToOutline` directly with a fixed smoothing of 62, no
- * pressure curve and no pen preset, so the same pen drew differently.
- */
-export function buildRadicalBrushContour(pts: StrokePoint[], cfg: BrushStrokeConfig): PathContour {
-  return buildBrushContour(pts, cfg);
-}
-
-export interface StudioSnapOptions {
-  isSnapEnabled: boolean;
-  showGrid: boolean;
-  /** Grid snap interval in studio space; the main canvas gridSize (M22). */
-  gridSize?: number;
-}
-
-/**
- * Magnetic guide & grid snapping for the radical studio (M22, L19).
- * Single implementation shared by the studio canvas; the duplicate in
- * useRadicalStudioState was deleted.
- *
- * - Key lines are fixed in the 1000x1000 studio space.
- * - Grid snapping uses the main canvas gridSize (default 50) and is
- *   center-aligned like the main canvas (`getNearestCenterAlignedGrid`
- *   in src/utils/snap/snapOperations.ts, center origin 500): the
- *   nearest grid line is `round((pos - 500) / step) * step + 500`.
- *   The old origin-aligned `round(pos / 25) * 25` disagreed with the
- *   main canvas whenever the grid size did not divide 500.
- * - Grid snapping only applies when the grid is shown (as before).
- */
-export function snapStudioPointToGuides(
-  pos: Point,
-  snapDist = 12,
-  options: StudioSnapOptions
-): { point: Point; snapX: number | null; snapY: number | null } {
-  const { isSnapEnabled, showGrid } = options;
-  const gridSize =
-    typeof options.gridSize === 'number' &&
-    Number.isFinite(options.gridSize) &&
-    options.gridSize > 0
-      ? options.gridSize
-      : DEFAULT_GRID_SIZE;
-  if (!isSnapEnabled) {
-    return { point: pos, snapX: null, snapY: null };
-  }
-
-  const keyXLines = [500, 460, 540, 333, 667];
-  const keyYLines = [500, 380, 620, 333, 667];
-
-  let snappedX = pos.x;
-  let activeSnapX: number | null = null;
-  let minDistX = snapDist;
-
-  for (const lx of keyXLines) {
-    const d = Math.abs(pos.x - lx);
-    if (d < minDistX) {
-      minDistX = d;
-      snappedX = lx;
-      activeSnapX = lx;
-    }
-  }
-
-  if (activeSnapX === null && showGrid) {
-    const gridX = Math.round((pos.x - 500) / gridSize) * gridSize + 500;
-    if (Math.abs(pos.x - gridX) < snapDist) {
-      snappedX = gridX;
-      activeSnapX = gridX;
-    }
-  }
-
-  let snappedY = pos.y;
-  let activeSnapY: number | null = null;
-  let minDistY = snapDist;
-
-  for (const ly of keyYLines) {
-    const d = Math.abs(pos.y - ly);
-    if (d < minDistY) {
-      minDistY = d;
-      snappedY = ly;
-      activeSnapY = ly;
-    }
-  }
-
-  if (activeSnapY === null && showGrid) {
-    const gridY = Math.round((pos.y - 500) / gridSize) * gridSize + 500;
-    if (Math.abs(pos.y - gridY) < snapDist) {
-      snappedY = gridY;
-      activeSnapY = gridY;
-    }
-  }
-
-  return {
-    point: { x: snappedX, y: snappedY },
-    snapX: activeSnapX,
-    snapY: activeSnapY,
-  };
-}
+export {
+  RADICAL_MIN_ZOOM,
+  RADICAL_MAX_ZOOM,
+  buildRadicalBrushContour,
+  snapStudioPointToGuides,
+};
+export type { UseRadicalCanvasProps, StudioSnapOptions };
 
 export function useRadicalCanvas({
   activePart,
@@ -365,7 +233,7 @@ export function useRadicalCanvas({
     }
     return 40;
   });
-  const [penCapStyle, setPenCapStyle] = useState<'round' | 'butt' | 'square'>(() => {
+  const [penCapStyle] = useState<'round' | 'butt' | 'square'>(() => {
     const saved = getStorageItem(STORAGE_KEYS.PEN_CAP_STYLE);
     if (saved === 'round' || saved === 'butt' || saved === 'square') return saved;
     return 'round';
@@ -392,13 +260,74 @@ export function useRadicalCanvas({
   const touchPinchInitialZoomRef = useRef<number>(1);
   const touchPinchInitialPanRef = useRef<Point>({ x: 0, y: 0 });
   const touchPinchInitialMidpointRef = useRef<Point>({ x: 0, y: 0 });
+  const panZoomRafIdRef = useRef<number | null>(null);
+  const pendingPanRef = useRef<Point | null>(null);
+  const pendingZoomRef = useRef<number | null>(null);
+  const eraserHoverPosRef = useRef<Point | null>(null);
 
-  // Cancel pending brush animation frame on unmount
+  const schedulePanZoomCommit = useCallback((nextPan: Point | null, nextZoom: number | null) => {
+    if (nextPan !== null) {
+      pendingPanRef.current = nextPan;
+      panRef.current = nextPan;
+    }
+    if (nextZoom !== null) {
+      pendingZoomRef.current = nextZoom;
+      zoomRef.current = nextZoom;
+    }
+    if (typeof requestAnimationFrame !== 'function') {
+      if (pendingPanRef.current !== null) {
+        setPan(pendingPanRef.current);
+        pendingPanRef.current = null;
+      }
+      if (pendingZoomRef.current !== null) {
+        setZoom(pendingZoomRef.current);
+        pendingZoomRef.current = null;
+      }
+      return;
+    }
+    if (panZoomRafIdRef.current !== null) return;
+    panZoomRafIdRef.current = requestAnimationFrame(() => {
+      panZoomRafIdRef.current = null;
+      if (pendingPanRef.current !== null) {
+        const p = pendingPanRef.current;
+        pendingPanRef.current = null;
+        setPan(p);
+      }
+      if (pendingZoomRef.current !== null) {
+        const z = pendingZoomRef.current;
+        pendingZoomRef.current = null;
+        setZoom(z);
+      }
+    });
+  }, [setPan, setZoom]);
+
+  const flushPanZoomCommit = useCallback(() => {
+    if (panZoomRafIdRef.current !== null) {
+      cancelAnimationFrame(panZoomRafIdRef.current);
+      panZoomRafIdRef.current = null;
+    }
+    if (pendingPanRef.current !== null) {
+      const p = pendingPanRef.current;
+      pendingPanRef.current = null;
+      setPan(p);
+    }
+    if (pendingZoomRef.current !== null) {
+      const z = pendingZoomRef.current;
+      pendingZoomRef.current = null;
+      setZoom(z);
+    }
+  }, [setPan, setZoom]);
+
+  // Cancel pending animation frames on unmount
   useEffect(() => {
     return () => {
       if (brushRafIdRef.current !== null) {
         cancelAnimationFrame(brushRafIdRef.current);
         brushRafIdRef.current = null;
+      }
+      if (panZoomRafIdRef.current !== null) {
+        cancelAnimationFrame(panZoomRafIdRef.current);
+        panZoomRafIdRef.current = null;
       }
     };
   }, []);
@@ -926,8 +855,9 @@ export function useRadicalCanvas({
  eraserStartPosRef.current = pos;
  eraserStraightSessionRef.current = eraserMode === 'cut' && (isEraserStraightMode || Boolean(e.shiftKey));
  eraserStrokePointsRef.current = [pos];
- eraserInitialContoursRef.current = JSON.parse(JSON.stringify(activePart.contours));
+ eraserInitialContoursRef.current = cloneContours(activePart.contours);
  eraserCurrentContoursRef.current = activePart.contours;
+ eraserHoverPosRef.current = pos;
  setEraserHoverPos(pos);
 
  if (eraserMode === 'cut') {
@@ -1089,7 +1019,7 @@ export function useRadicalCanvas({
 
  // Select Tool
  if (toolMode === 'select') {
- const initialContours = JSON.parse(JSON.stringify(activePart.contours)) as PathContour[];
+ const initialContours = cloneContours(activePart.contours);
  dragStartContoursRef.current = initialContours;
  dragCurrentContoursRef.current = initialContours;
  if (isMoveAllPart) {
@@ -1235,10 +1165,13 @@ export function useRadicalCanvas({
  }
 
  if (isPanningRef.current) {
- setPan({
+ schedulePanZoomCommit(
+ {
  x: e.clientX - panStartRef.current.x,
  y: e.clientY - panStartRef.current.y,
- });
+ },
+ null
+ );
  return;
  }
 
@@ -1268,7 +1201,11 @@ export function useRadicalCanvas({
 
  // Track eraser hover position for the high-visibility circular reticle
  if (toolMode === 'eraser') {
+ const prevHover = eraserHoverPosRef.current;
+ if (!prevHover || Math.hypot(prevHover.x - pos.x, prevHover.y - pos.y) > 0.5) {
+ eraserHoverPosRef.current = pos;
  setEraserHoverPos(pos);
+ }
  }
 
  if (toolMode === 'pen') {
@@ -1757,6 +1694,7 @@ export function useRadicalCanvas({
     }
   }
 
+  flushPanZoomCommit();
   isPanningRef.current = false;
   setIsPanning(false);
   isDraggingNodeRef.current = false;
@@ -1800,7 +1738,7 @@ export function useRadicalCanvas({
  eraserStrokePointsRef.current = [];
  const initialContours = eraserInitialContoursRef.current;
  const currentContours = eraserCurrentContoursRef.current;
- if (initialContours && currentContours && JSON.stringify(initialContours) !== JSON.stringify(currentContours)) {
+ if (initialContours && currentContours && !areContoursEqual(initialContours, currentContours)) {
  setUndoStack((prev) => [...prev.slice(-25), initialContours]);
  setRedoStack([]);
  setParts((prevParts) =>
@@ -1821,9 +1759,7 @@ export function useRadicalCanvas({
  if (dragStartContoursRef.current && dragCurrentContoursRef.current && activePart) {
  const startContours = dragStartContoursRef.current;
  const finalContours = dragCurrentContoursRef.current;
- const startJson = JSON.stringify(startContours);
- const currentJson = JSON.stringify(finalContours);
- if (startJson !== currentJson) {
+ if (!areContoursEqual(startContours, finalContours)) {
  setUndoStack((prev) => [...prev.slice(-25), startContours]);
  setRedoStack([]);
  setParts((prevParts) =>
@@ -1975,6 +1911,7 @@ export function useRadicalCanvas({
      cancelAnimationFrame(brushRafIdRef.current);
      brushRafIdRef.current = null;
    }
+   flushPanZoomCommit();
    isPanningRef.current = false;
    setIsPanning(false);
    isPenDraggingHandleRef.current = false;

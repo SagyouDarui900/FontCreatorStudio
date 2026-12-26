@@ -1,7 +1,7 @@
 import { FontProject, GlyphData } from '../../types';
 import { contoursToSvgPath, groupContoursForRendering, getContoursBoundingBox } from '../path';
 import { resolveGlyphContoursForTools } from '../glyphCompletion';
-import { sanitizeFontFilenamePart } from './io';
+import { resolveCssWeightAndStyle, sanitizeFontFilenamePart } from './io';
 import { downloadBlob } from '../download';
 
 export type SpecimenTextPatternId = 'iroha' | 'ihatov' | 'pangram' | 'custom';
@@ -123,6 +123,8 @@ export function buildTypeSpecimenHtml(
   const hasJapaneseChars = /[\u3040-\u30ff\u4e00-\u9fff]/.test(sampleText);
   const showVertical = options.includeVerticalSection ?? (hasVerticalFeature || hasJapaneseChars);
 
+  const { cssFontWeight, cssFontStyle } = resolveCssWeightAndStyle(meta);
+
   const fontFaceCss = (() => {
     if (!options.fontBuffer || options.fontBuffer.byteLength === 0) {
       return '';
@@ -137,6 +139,8 @@ export function buildTypeSpecimenHtml(
       @font-face {
         font-family: 'SpecimenFont';
         src: url('data:${mime};base64,${b64}') format('${formatHint}');
+        font-weight: ${cssFontWeight};
+        font-style: ${cssFontStyle};
         font-display: swap;
       }
     `;
@@ -296,6 +300,8 @@ export function buildTypeSpecimenHtml(
     }
     .waterfall-sample {
       font-family: 'SpecimenFont', serif, sans-serif;
+      font-weight: ${cssFontWeight};
+      font-style: ${cssFontStyle};
       overflow-wrap: anywhere;
       word-break: normal;
       line-height: 1.3;
@@ -303,6 +309,8 @@ export function buildTypeSpecimenHtml(
     .vertical-box {
       writing-mode: vertical-rl;
       font-family: 'SpecimenFont', serif, sans-serif;
+      font-weight: ${cssFontWeight};
+      font-style: ${cssFontStyle};
       font-size: 20pt;
       line-height: 1.7;
       height: 190px;

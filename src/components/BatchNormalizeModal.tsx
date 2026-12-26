@@ -262,7 +262,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       setPreviewIvsKey(null);
       lastSelectedUnicodeRef.current = selectedUnicode;
     }
-    if (!wasOpenRef.current || lastSyncedUpmRef.current !== upm) {
+    if (lastSyncedUpmRef.current !== upm) {
       const prevUpm = lastSyncedUpmRef.current;
       if (sizePreset !== 'custom') {
         const dims = getPresetDimensions(sizePreset, upm);
@@ -333,7 +333,14 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     if (scope === 'current') return u === selectedUnicode;
     if (scope === 'hiragana') return u >= 0x3041 && u <= 0x309f;
     if (scope === 'katakana') return (u >= 0x30a0 && u <= 0x30ff) || (u >= 0xff66 && u <= 0xff9f);
-    if (scope === 'kanji') return (u >= 0x4e00 && u <= 0x9fff) || (u >= 0x3400 && u <= 0x4dbf);
+    if (scope === 'kanji') {
+      return (
+        (u >= 0x4e00 && u <= 0x9fff) ||
+        (u >= 0x3400 && u <= 0x4dbf) ||
+        (u >= 0xf900 && u <= 0xfaff) ||
+        (u >= 0x20000 && u <= 0x323af)
+      );
+    }
     if (scope === 'latin') return (u >= 0x0020 && u <= 0x007e) || (u >= 0x00a0 && u <= 0x024f);
     return false;
   };
@@ -513,9 +520,40 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       normalizedByUnicode: Map<number, { contours: PathContour[]; advanceWidth?: number; lsb?: number }>,
       normalizedByIvsKey: Map<string, { contours: PathContour[]; advanceWidth?: number; lsb?: number }>
     ) => {
-      const targetUnicodes = Array.from(normalizedByUnicode.keys());
-      const targetIvsKeys = Array.from(normalizedByIvsKey.keys());
-      if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) return;
+      const appliedUnicodes: Array<[number, PathContour[]]> = [];
+      const appliedIvs: Array<[string, PathContour[]]> = [];
+      let skippedInCommit = 0;
+
+      for (const [unicode, normResult] of normalizedByUnicode) {
+        const current = project.glyphs[unicode];
+        if (!current || current.locked) {
+          skippedInCommit++;
+          continue;
+        }
+        appliedUnicodes.push([unicode, normResult.contours]);
+      }
+
+      for (const [ivsKey, normResult] of normalizedByIvsKey) {
+        const variant = project.ivsVariants?.[ivsKey];
+        if (!variant || variant.glyph.locked) {
+          skippedInCommit++;
+          continue;
+        }
+        appliedIvs.push([ivsKey, normResult.contours]);
+      }
+
+      const targetUnicodes = appliedUnicodes.map(([u]) => u);
+      const targetIvsKeys = appliedIvs.map(([k]) => k);
+      if (targetUnicodes.length === 0 && targetIvsKeys.length === 0) {
+        const totalSkipped = lockedTargetCount + skippedInCommit;
+        if (totalSkipped > 0) {
+          onShowToast?.(
+            `正規化できる対象がありませんでした（ロック等で${totalSkipped}文字をスキップ）`,
+            'warning'
+          );
+        }
+        return;
+      }
 
       if (commitAtomicBatch) {
         commitAtomicBatch(targetUnicodes, targetIvsKeys.length > 0 ? targetIvsKeys : undefined, {
@@ -529,28 +567,32 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
 
       setProject((prev) => {
         const updatedGlyphs = { ...prev.glyphs };
-        for (const [unicode, normResult] of normalizedByUnicode) {
+        let changedAnyGlyph = false;
+        for (const [unicode] of appliedUnicodes) {
+          const normResult = normalizedByUnicode.get(unicode);
           const current = updatedGlyphs[unicode];
-          if (!current || current.locked) continue;
+          if (!normResult || !current || current.locked) continue;
           updatedGlyphs[unicode] = {
             ...current,
             contours: normResult.contours,
             advanceWidth: normResult.advanceWidth ?? current.advanceWidth,
             lsb: normResult.lsb ?? current.lsb,
             ...(current.pixelData ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+            ...(current.componentRefs ? { componentRefs: undefined } : {}),
             modified: true,
           };
+          changedAnyGlyph = true;
         }
 
         let nextIvsVariants = prev.ivsVariants;
+        let changedAnyIvs = false;
         if (targetIvsKeys.length > 0 && prev.ivsVariants) {
           nextIvsVariants = { ...prev.ivsVariants };
           const now = Date.now();
-          for (const [ivsKey, normResult] of normalizedByIvsKey) {
+          for (const [ivsKey] of appliedIvs) {
+            const normResult = normalizedByIvsKey.get(ivsKey);
             const variant = nextIvsVariants[ivsKey];
-            if (!variant || variant.glyph.locked) {
-              continue;
-            }
+            if (!normResult || !variant || variant.glyph.locked) continue;
             nextIvsVariants[ivsKey] = {
               ...variant,
               glyph: {
@@ -559,24 +601,29 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
                 advanceWidth: normResult.advanceWidth ?? variant.glyph.advanceWidth,
                 lsb: normResult.lsb ?? variant.glyph.lsb,
                 ...(variant.glyph.pixelData ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+                ...(variant.glyph.componentRefs ? { componentRefs: undefined } : {}),
                 modified: true,
               },
               updatedAt: now,
             };
+            changedAnyIvs = true;
           }
+        }
+
+        if (!changedAnyGlyph && !changedAnyIvs) {
+          return prev;
         }
 
         return {
           ...prev,
           glyphs: updatedGlyphs,
-          ...(nextIvsVariants !== prev.ivsVariants ? { ivsVariants: nextIvsVariants } : {}),
+          ...(changedAnyIvs ? { ivsVariants: nextIvsVariants } : {}),
           updatedAt: Date.now(),
         };
       });
 
-      // Record what was just applied per glyph, so a second apply with the
-      // same settings is a no-op for rotation / slant / percentage scaling.
-      // Only record scaleFactorX/Y when scalePercentage mode actually ran.
+      // Record what was just applied per glyph (only for non-skipped targets),
+      // so a second apply with the same settings is a no-op for rotation / slant / percentage scaling.
       setAppliedNormalizeByKey((prev) => {
         const next = { ...prev };
         const recordAmounts = (key: string, resultContours: PathContour[]) => {
@@ -589,22 +636,23 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
             contoursSignature: fingerprintContours(resultContours),
           };
         };
-        for (const [unicode, normResult] of normalizedByUnicode) {
-          recordAmounts(`u:${unicode}`, normResult.contours);
+        for (const [unicode, contours] of appliedUnicodes) {
+          recordAmounts(`u:${unicode}`, contours);
         }
-        for (const [ivsKey, normResult] of normalizedByIvsKey) {
-          recordAmounts(`ivs:${ivsKey}`, normResult.contours);
+        for (const [ivsKey, contours] of appliedIvs) {
+          recordAmounts(`ivs:${ivsKey}`, contours);
         }
         return next;
       });
 
       onMetricsChanged?.('palt');
 
-      const totalChanged = targetUnicodes.length + targetIvsKeys.length;
-      const ivsNote = targetIvsKeys.length > 0 ? `（うちIVS ${targetIvsKeys.length}件）` : '';
-      if (lockedTargetCount > 0) {
+      const totalChanged = appliedUnicodes.length + appliedIvs.length;
+      const totalSkipped = lockedTargetCount + skippedInCommit;
+      const ivsNote = appliedIvs.length > 0 ? `（うちIVS ${appliedIvs.length}件）` : '';
+      if (totalSkipped > 0) {
         onShowToast?.(
-          `${totalChanged}文字${ivsNote}のサイズ・太さ・品質を一括正規化しました（ロック中の${lockedTargetCount}文字をスキップ）`,
+          `${totalChanged}文字${ivsNote}のサイズ・太さ・品質を一括正規化しました（ロック等で${totalSkipped}文字をスキップ）`,
           'info'
         );
       } else {
@@ -613,6 +661,8 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
       onClose();
     },
     [
+      project.glyphs,
+      project.ivsVariants,
       commitAtomicBatch,
       commitBatchHistory,
       setProject,

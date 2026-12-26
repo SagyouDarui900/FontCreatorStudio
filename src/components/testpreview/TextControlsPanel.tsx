@@ -115,6 +115,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
         {/* Preset Quick Select Dropdown */}
         <div className="mb-2">
           <select
+            aria-label="例文プリセット"
             onChange={(e) => {
               const idx = Number(e.target.value);
               if (!isNaN(idx) && SAMPLE_PRESETS[idx]) {
@@ -140,6 +141,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
 
         <textarea
           rows={3}
+          aria-label="テスト文章"
           value={testText}
           onChange={(e) => setTestText(e.target.value)}
           placeholder="ここにテストしたい文章を入力..."
@@ -169,6 +171,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           >
             <button
               type="button"
+              aria-pressed={writingMode === 'horizontal'}
               onClick={() => setWritingMode('horizontal')}
               className={`py-1.5 rounded-md text-xs font-bold transition-colors text-center ${
                 writingMode === 'horizontal'
@@ -184,6 +187,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
             </button>
             <button
               type="button"
+              aria-pressed={writingMode === 'vertical'}
               onClick={() => setWritingMode('vertical')}
               className={`py-1.5 rounded-md text-xs font-bold transition-colors text-center ${
                 writingMode === 'vertical'
@@ -211,6 +215,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           <div className="flex items-center space-x-2">
             <button
               type="button"
+              aria-label="サイズを2px縮小"
               onClick={() => setFontSize((prev) => Math.max(12, prev - 2))}
               className="h-7 w-7 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-950 shrink-0 inline-flex items-center justify-center"
             >
@@ -220,12 +225,14 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
               type="range"
               min={12}
               max={96}
+              aria-label="文字サイズ"
               value={fontSize}
               onChange={(e) => setFontSize(Number(e.target.value))}
               className="flex-1 accent-emerald-600 h-3 touch-none"
             />
             <button
               type="button"
+              aria-label="サイズを2px拡大"
               onClick={() => setFontSize((prev) => Math.min(96, prev + 2))}
               className="h-7 w-7 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-950 shrink-0 inline-flex items-center justify-center"
             >
@@ -245,6 +252,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           <div className="flex items-center space-x-2">
             <button
               type="button"
+              aria-label="行送りを0.1縮小"
               onClick={() => setLineHeight((prev) => Math.max(1.0, Math.round((prev - 0.1) * 10) / 10))}
               className="h-7 w-7 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-950 shrink-0 inline-flex items-center justify-center"
             >
@@ -255,12 +263,14 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
               min={1.0}
               max={3.5}
               step={0.1}
+              aria-label="行送り"
               value={lineHeight}
               onChange={(e) => setLineHeight(Number(e.target.value))}
               className="flex-1 accent-emerald-600 h-3 touch-none"
             />
             <button
               type="button"
+              aria-label="行送りを0.1拡大"
               onClick={() => setLineHeight((prev) => Math.min(3.5, Math.round((prev + 0.1) * 10) / 10))}
               className="h-7 w-7 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-950 shrink-0 inline-flex items-center justify-center"
             >
@@ -280,6 +290,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           <div className="flex items-center space-x-2">
             <button
               type="button"
+              aria-label="字間を0.02em詰める"
               onClick={() => setLetterSpacing((prev) => Math.max(-0.1, Math.round((prev - 0.02) * 100) / 100))}
               className="h-7 w-7 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-950 shrink-0 inline-flex items-center justify-center"
             >
@@ -290,12 +301,14 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
               min={-0.1}
               max={0.8}
               step={0.02}
+              aria-label="字間 (em)"
               value={letterSpacing}
               onChange={(e) => setLetterSpacing(Number(e.target.value))}
               className="flex-1 accent-emerald-600 h-3 touch-none"
             />
             <button
               type="button"
+              aria-label="字間を0.02em広げる"
               onClick={() => setLetterSpacing((prev) => Math.min(0.8, Math.round((prev + 0.02) * 100) / 100))}
               className="h-7 w-7 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-950 shrink-0 inline-flex items-center justify-center"
             >
@@ -316,6 +329,8 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           >
             <button
               type="button"
+              aria-label="左揃え / 天揃え"
+              aria-pressed={textAlign === 'left'}
               onClick={() => setTextAlign('left')}
               title="左揃え / 天揃え"
               className={`p-1.5 rounded-md flex justify-center transition-colors ${
@@ -332,6 +347,8 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
             </button>
             <button
               type="button"
+              aria-label="中央揃え"
+              aria-pressed={textAlign === 'center'}
               onClick={() => setTextAlign('center')}
               title="中央揃え"
               className={`p-1.5 rounded-md flex justify-center transition-colors ${
@@ -348,6 +365,8 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
             </button>
             <button
               type="button"
+              aria-label="右揃え / 地揃え"
+              aria-pressed={textAlign === 'right'}
               onClick={() => setTextAlign('right')}
               title="右揃え / 地揃え"
               className={`p-1.5 rounded-md flex justify-center transition-colors ${
@@ -364,6 +383,8 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
             </button>
             <button
               type="button"
+              aria-label="均等割り付け"
+              aria-pressed={textAlign === 'justify'}
               onClick={() => setTextAlign('justify')}
               title="均等割り付け"
               className={`p-1.5 rounded-md flex justify-center transition-colors ${
@@ -454,6 +475,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           {/* 和文詰め組 (OpenType palt/pkna) */}
           <button
             type="button"
+            aria-pressed={useTsume}
             onClick={() => setUseTsume(!useTsume)}
             className={`p-2 h-14 rounded-lg border text-left transition-colors flex flex-col justify-between cursor-pointer ${
               useTsume
@@ -473,6 +495,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           {/* 仮想ボディ枠 */}
           <button
             type="button"
+            aria-pressed={showCharBoxes}
             onClick={() => setShowCharBoxes(!showCharBoxes)}
             className={`p-2 h-14 rounded-lg border text-left transition-colors flex flex-col justify-between cursor-pointer ${
               showCharBoxes
@@ -492,6 +515,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           {/* ノートガイド */}
           <button
             type="button"
+            aria-pressed={showNotebookGuides}
             onClick={() => setShowNotebookGuides(!showNotebookGuides)}
             className={`p-2 h-14 rounded-lg border text-left transition-colors flex flex-col justify-between cursor-pointer ${
               showNotebookGuides
@@ -511,6 +535,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           {/* 原稿用紙 */}
           <button
             type="button"
+            aria-pressed={showGenkoGrid}
             onClick={() => setShowGenkoGrid(!showGenkoGrid)}
             className={`p-2 h-14 rounded-lg border text-left transition-colors flex flex-col justify-between cursor-pointer ${
               showGenkoGrid
@@ -521,7 +546,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
                 ? 'bg-white border-[#d8e6df] text-stone-600 hover:bg-emerald-50'
                 : 'bg-[#18231c] border-[#25362b] text-emerald-400 hover:bg-[#202d24]'
             }`}
-            title="原稿用紙・方眼ドット背景を表示"
+            title="背景に方眼ドットを表示"
           >
             <span className="text-[11px] truncate">原稿用紙・方眼</span>
             <span className="text-[10px] font-mono mt-0.5 opacity-80">{showGenkoGrid ? 'ON' : 'OFF'}</span>
@@ -530,6 +555,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           {/* 空白マーク */}
           <button
             type="button"
+            aria-pressed={showSpaceMarkers}
             onClick={() => setShowSpaceMarkers(!showSpaceMarkers)}
             className={`p-2 h-14 rounded-lg border text-left transition-colors flex flex-col justify-between cursor-pointer ${
               showSpaceMarkers
@@ -549,6 +575,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           {/* 段階サイズ (ウォーターフォール) */}
           <button
             type="button"
+            aria-pressed={isWaterfall}
             onClick={() => setIsWaterfall(!isWaterfall)}
             className={`p-2 h-14 rounded-lg border text-left transition-colors flex flex-col justify-between cursor-pointer ${
               isWaterfall
@@ -568,6 +595,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           {/* 整形表示 (1行を1つのテキストノードで表示) */}
           <button
             type="button"
+            aria-pressed={isShapedText}
             onClick={() => setIsShapedText(!isShapedText)}
             className={`p-2 h-14 rounded-lg border text-left transition-colors flex flex-col justify-between cursor-pointer ${
               isShapedText
@@ -587,6 +615,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           {/* ルビ（ふりがな）表示 */}
           <button
             type="button"
+            aria-pressed={showRuby}
             onClick={() => setShowRuby(!showRuby)}
             className={`p-2 h-14 rounded-lg border text-left transition-colors flex flex-col justify-between cursor-pointer ${
               showRuby
@@ -608,6 +637,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           {/* 和欧混植シミュレーション */}
           <button
             type="button"
+            aria-pressed={enableMixedFont}
             onClick={() => setEnableMixedFont(!enableMixedFont)}
             className={`col-span-2 p-2 h-14 rounded-lg border text-left transition-colors flex flex-col justify-between cursor-pointer ${
               enableMixedFont

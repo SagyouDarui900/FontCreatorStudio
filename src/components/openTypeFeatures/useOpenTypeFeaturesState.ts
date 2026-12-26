@@ -18,7 +18,7 @@ import {
   parseUnicodeCodePoint,
 } from './openTypePresets';
 import { resolveBaselineY } from '../../utils/font/constants';
-import { isGlyphCompleted } from '../../utils/glyphCompletion';
+import { isGlyphCompleted, resolveGlyphContoursForTools } from '../../utils/glyphCompletion';
 import { OpenTypeTab } from './types';
 import { useIsTopModal } from '../modals/ModalStackFrame';
 
@@ -187,14 +187,13 @@ export function useOpenTypeFeaturesState({
   const updateVerticalMetricField = useCallback(
     (field: 'defaultVertAdvance' | 'vertOriginY', value: number) => {
       setProject((prev) => {
-        const baseConfig = prev.openTypeFeatures ?? config;
-        const baseVert = baseConfig.verticalWriting ?? config.verticalWriting;
+        const baseConfig = mergeEffectiveFeatures(prev);
         return {
           ...prev,
           openTypeFeatures: {
             ...baseConfig,
             verticalWriting: {
-              ...baseVert,
+              ...baseConfig.verticalWriting,
               [field]: value,
             },
           },
@@ -202,7 +201,7 @@ export function useOpenTypeFeaturesState({
         };
       });
     },
-    [config, setProject]
+    [mergeEffectiveFeatures, setProject]
   );
 
   const toggleVertSub = useCallback(
@@ -577,6 +576,12 @@ export function useOpenTypeFeaturesState({
 
   const handleUpdateGlyphAnchors = useCallback(
     (unicode: number, anchors: GlyphAnchor[]) => {
+      const current = project.glyphs?.[unicode];
+      if (!current) return;
+      if (current.locked) {
+        onShowToast('ロック保護されているグリフのアンカーは編集できません', 'warning');
+        return;
+      }
       if (commitHistory) {
         commitHistory(unicode);
       } else if (commitAtomicBatch) {
@@ -584,7 +589,7 @@ export function useOpenTypeFeaturesState({
       }
       setProject((prev) => {
         const g = prev.glyphs?.[unicode];
-        if (!g) return prev;
+        if (!g || g.locked) return prev;
         return {
           ...prev,
           glyphs: {
@@ -592,6 +597,7 @@ export function useOpenTypeFeaturesState({
             [unicode]: {
               ...g,
               anchors,
+              modified: true,
               updatedAt: Date.now(),
             },
           },
@@ -599,7 +605,7 @@ export function useOpenTypeFeaturesState({
         };
       });
     },
-    [commitAtomicBatch, commitHistory, setProject]
+    [commitAtomicBatch, commitHistory, onShowToast, project.glyphs, setProject]
   );
 
   const handleAutoSuggestProjectAnchors = useCallback(() => {
@@ -611,9 +617,10 @@ export function useOpenTypeFeaturesState({
     const markChars = new Set([0x0300, 0x0301, 0x0302, 0x0303, 0x0304, 0x0306, 0x0307, 0x0308, 0x030a, 0x030c, 0x3099, 0x309a, 0x309b, 0x309c]);
 
     for (const [keyStr, g] of Object.entries(nextGlyphs)) {
-      if (!g || !isGlyphCompleted(g)) continue;
+      if (!g || g.locked || !isGlyphCompleted(g)) continue;
       if (g.anchors && g.anchors.length > 0) continue;
-      const bbox = getContoursBoundingBox(g.contours || []);
+      const contours = resolveGlyphContoursForTools(g, project.metadata, project.pixelFontSettings);
+      const bbox = getContoursBoundingBox(contours);
       if (bbox.width <= 0 && bbox.height <= 0) continue;
 
       const isKanaBase =
@@ -638,6 +645,7 @@ export function useOpenTypeFeaturesState({
               y: Math.round(bbox.minY + bbox.height * 0.3),
             },
           ],
+          modified: true,
           updatedAt: Date.now(),
         };
         changedUnicodes.push(numKey);
@@ -654,6 +662,7 @@ export function useOpenTypeFeaturesState({
               y: Math.round(bbox.minY + bbox.height * 0.3),
             },
           ],
+          modified: true,
           updatedAt: Date.now(),
         };
         changedUnicodes.push(numKey);
@@ -670,6 +679,7 @@ export function useOpenTypeFeaturesState({
               y: Math.round(bbox.maxY + Math.max(12, upm * 0.025)),
             },
           ],
+          modified: true,
           updatedAt: Date.now(),
         };
         changedUnicodes.push(numKey);
@@ -686,6 +696,7 @@ export function useOpenTypeFeaturesState({
               y: Math.round(bbox.minY + bbox.height * 0.15),
             },
           ],
+          modified: true,
           updatedAt: Date.now(),
         };
         changedUnicodes.push(numKey);
@@ -702,6 +713,7 @@ export function useOpenTypeFeaturesState({
               y: Math.round(bbox.minY - Math.max(15, upm * 0.025)),
             },
           ],
+          modified: true,
           updatedAt: Date.now(),
         };
         changedUnicodes.push(numKey);
@@ -728,7 +740,7 @@ export function useOpenTypeFeaturesState({
     } else {
       onShowToast('新規に提案できる対象グリフはありませんでした（既に設定済みか未作字です）', 'info');
     }
-  }, [commitAtomicBatch, commitBatchHistory, commitHistory, onShowToast, project.glyphs, project.metadata?.unitsPerEm, setProject]);
+  }, [commitAtomicBatch, commitBatchHistory, commitHistory, onShowToast, project.glyphs, project.metadata, project.pixelFontSettings, setProject]);
 
   return {
     activeTab,

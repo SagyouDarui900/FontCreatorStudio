@@ -20,13 +20,16 @@ export interface BatchSmallKanaOptions extends SmallKanaOptions {
 
 /**
  * 生成先グリフから補助データを除く。contours を置き換えるときに古い
- * pixelData と vectorContoursBackup が残らないようにする。
+ * pixelData、vectorContoursBackup、componentRefs が残らないようにする。
  */
-function withoutAuxData(existing: GlyphData | undefined): Omit<GlyphData, 'pixelData' | 'vectorContoursBackup'> {
+function withoutAuxData(
+  existing: GlyphData | undefined
+): Omit<GlyphData, 'pixelData' | 'vectorContoursBackup' | 'componentRefs'> {
   const rest = { ...(existing || {}) } as Partial<GlyphData>;
   delete rest.pixelData;
   delete rest.vectorContoursBackup;
-  return rest as Omit<GlyphData, 'pixelData' | 'vectorContoursBackup'>;
+  delete rest.componentRefs;
+  return rest as Omit<GlyphData, 'pixelData' | 'vectorContoursBackup' | 'componentRefs'>;
 }
 
 /**

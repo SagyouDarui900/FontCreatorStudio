@@ -97,6 +97,23 @@ function applyUpmScalingToProject(
 
   const updatedInternalGlyphs = scaleInternalGlyphsForUpm(base.internalGlyphs, scale, oldUpm);
 
+  const updatedMasters = base.masters
+    ? base.masters.map((master) => {
+        if (!master?.glyphs) return master;
+        const scaledMasterGlyphs: Record<number, GlyphData> = {};
+        for (const [mKey, rawMg] of Object.entries(master.glyphs)) {
+          const mg = rawMg as GlyphData;
+          if (!mg) continue;
+          scaledMasterGlyphs[Number(mKey)] = scaleGlyphForUpm(mg, scale, oldUpm);
+        }
+        return {
+          ...master,
+          glyphs: scaledMasterGlyphs,
+          updatedAt: Date.now(),
+        };
+      })
+    : undefined;
+
   return {
     ...base,
     metadata: {
@@ -105,6 +122,7 @@ function applyUpmScalingToProject(
     glyphs: updatedGlyphs,
     ...(updatedIvsVariants !== undefined ? { ivsVariants: updatedIvsVariants } : {}),
     ...(updatedInternalGlyphs !== undefined ? { internalGlyphs: updatedInternalGlyphs } : {}),
+    ...(updatedMasters !== undefined ? { masters: updatedMasters } : {}),
     kerning: scaleKerningForUpm(base.kerning, scale),
     ...(base.kerningClassPairs !== undefined
       ? { kerningClassPairs: scaleKerningClassPairsForUpm(base.kerningClassPairs, scale) }

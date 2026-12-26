@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Type, RefreshCw, BookmarkPlus } from 'lucide-react';
 import { PathContour, RadicalPlacement } from '../../types';
 import {
@@ -37,7 +37,7 @@ interface FontExtractionTabProps {
   unitsPerEm?: number;
 }
 
-export const FontExtractionTab: React.FC<FontExtractionTabProps> = ({
+export const FontExtractionTab: React.FC<FontExtractionTabProps> = React.memo(({
   isLight,
   extractChar,
   setExtractChar,
@@ -60,6 +60,18 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = ({
   baselineY,
   unitsPerEm,
 }) => {
+  const previewGroups = useMemo(() => {
+    if (isExtracting || extractedContours.length === 0) return [];
+    const fallbackCategory =
+      extractRegion !== 'full' ? extractRegion : categoryFilter !== 'all' ? categoryFilter : 'other';
+    return groupContoursForRendering(
+      transformContoursForPlacement(extractedContours, placement, fallbackCategory, {
+        baselineY,
+        unitsPerEm,
+      })
+    );
+  }, [isExtracting, extractedContours, placement, extractRegion, categoryFilter, baselineY, unitsPerEm]);
+
   return (
     <div className="flex-1 flex flex-col min-h-0 p-3 pb-28 sm:pb-8 space-y-3 overflow-y-auto">
       <div
@@ -283,14 +295,7 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = ({
             <RefreshCw className="w-6 h-6 animate-spin text-emerald-600" />
           ) : extractedContours.length > 0 ? (
             <svg viewBox={`0 0 ${unitsPerEm ?? 1000} ${unitsPerEm ?? 1000}`} className="w-full h-full">
-              {groupContoursForRendering(
-                transformContoursForPlacement(
-                  extractedContours,
-                  placement,
-                  extractRegion !== 'full' ? extractRegion : categoryFilter !== 'all' ? categoryFilter : 'other',
-                  { baselineY, unitsPerEm }
-                )
-              ).map((group) => (
+              {previewGroups.map((group) => (
                 <path
                   key={group.id}
                   d={group.d}
@@ -348,4 +353,5 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = ({
       </div>
     </div>
   );
-};
+});
+FontExtractionTab.displayName = 'FontExtractionTab';

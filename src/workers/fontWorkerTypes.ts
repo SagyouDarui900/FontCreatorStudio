@@ -191,6 +191,8 @@ export interface CompileTtcWorkerPayload {
     scaleFactor?: number;
     mergeOverlaps?: boolean;
     balanceSideBearings?: boolean;
+    ttfTolerance?: number;
+    includeLegacyKern?: boolean;
   };
 }
 

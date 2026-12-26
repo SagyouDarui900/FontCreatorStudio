@@ -29,7 +29,7 @@ interface PixelToolbarProps {
   setShowTrace?: (val: boolean) => void;
 }
 
-export const PixelToolbar: React.FC<PixelToolbarProps> = ({
+export const PixelToolbar: React.FC<PixelToolbarProps> = React.memo(({
   tool,
   setTool,
   brushSize,
@@ -263,4 +263,5 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = ({
       </button>
     </div>
   );
-};
+});
+PixelToolbar.displayName = 'PixelToolbar';

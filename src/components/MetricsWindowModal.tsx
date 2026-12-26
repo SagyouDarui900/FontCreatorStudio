@@ -19,7 +19,7 @@ import { ModalFooter } from './modals/ModalFooter';
 import { useIsTopModal } from './modals/ModalStackFrame';
 import { resolveCanvasMetrics } from '../utils/font/constants';
 import { parseKerningPairKey } from '../utils/font/validation';
-import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
+import { isGlyphCompleted, isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import {
   buildEffectiveKerningByCodePair,
   codePairKey,
@@ -451,6 +451,10 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
               ...existing,
               lsb: roundedLsb,
               contours: nextContours,
+              ...(nextContours !== existing.contours && existing.componentRefs
+                ? { componentRefs: undefined }
+                : {}),
+              modified: true,
               updatedAt: Date.now(),
             },
           },
@@ -477,6 +481,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
             [unicode]: {
               ...existing,
               advanceWidth: clampedAdv,
+              modified: true,
               updatedAt: Date.now(),
             },
           },
@@ -503,6 +508,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
             [unicode]: {
               ...existing,
               vertAdvanceHeight: clampedAdv,
+              modified: true,
               updatedAt: Date.now(),
             },
           },
@@ -735,7 +741,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
 
   const handleLoadProjectSample = () => {
     const chars = Object.values(project.glyphs || {})
-      .filter((g) => g && (g.contours?.length > 0 || (g.pixelData?.data?.some((d) => d === 1) ?? false)))
+      .filter((g) => g && isGlyphCompleted(g))
       .sort((a, b) => a.unicode - b.unicode)
       .slice(0, 14)
       .map((g) => g.char || String.fromCodePoint(g.unicode))

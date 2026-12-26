@@ -26,7 +26,6 @@ export const TestPreviewModal: React.FC<TestPreviewModalWithPersistedProps> = (p
 
   const {
     isFullscreen,
-    isLight,
     layoutMode,
     isSidebarOpen,
     isMobileScreen,
@@ -37,7 +36,6 @@ export const TestPreviewModal: React.FC<TestPreviewModalWithPersistedProps> = (p
     handleLeftResizePointerUp,
     isSideAdjusterOpen,
     isDocked,
-    rightAdjusterWidth,
     setRightAdjusterWidth,
     handleRightResizePointerDown,
     handleRightResizePointerMove,

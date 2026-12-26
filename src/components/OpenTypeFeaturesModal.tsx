@@ -118,7 +118,9 @@ export const OpenTypeFeaturesModal: React.FC<OpenTypeFeaturesModalProps> = ({
   const activeKerningPairCount = countDistinctKerningPairs(
     project.kerning,
     config.customKerningPairs,
-    config.enabled
+    config.enabled,
+    project.kerningGroups,
+    project.kerningClassPairs
   );
 
   const tabs: ModalTabItem[] = [

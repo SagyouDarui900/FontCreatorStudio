@@ -19,6 +19,11 @@ export interface GuideAssistOverlayProps {
   upm?: number;
 }
 
+const HAN_SCRIPT_REGEX = /\p{Script=Han}/u;
+function isKanjiChar(ch: string): boolean {
+  return Boolean(ch) && HAN_SCRIPT_REGEX.test(ch);
+}
+
 export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(({
   showGuideAssist,
   handleToggleGuideAssist,
@@ -97,7 +102,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
               {isKanaChar(activeChar)
                 ? '仮名'
-                : /[\u4e00-\u9faf\u3400-\u4dbf]/.test(activeChar)
+                : isKanjiChar(activeChar)
                 ? '漢字'
                 : '欧文'}
             </span>
@@ -120,7 +125,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
               ? isLight
                 ? 'bg-amber-50 text-amber-900 border border-amber-200'
                 : 'bg-amber-950/40 text-amber-200 border border-amber-800/60'
-              : /[\u4e00-\u9faf\u3400-\u4dbf]/.test(activeChar)
+              : isKanjiChar(activeChar)
               ? isLight
                 ? 'bg-emerald-50 text-emerald-900 border border-emerald-200'
                 : 'bg-emerald-950/40 text-emerald-200 border border-emerald-800/60'
@@ -138,7 +143,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
                 オレンジ色の<strong>点線・仮名字面枠 ({kanaPct}%)</strong>の内側に収まるよう作図します。欧文底線（矢印付きの横線）ではなく、<strong>マスの中央</strong>を基準として配置してください。
               </div>
             </>
-          ) : /[\u4e00-\u9faf\u3400-\u4dbf]/.test(activeChar) ? (
+          ) : isKanjiChar(activeChar) ? (
             <>
               <div className="font-bold text-xs text-emerald-800 dark:text-emerald-300 mb-0.5">
                 現在の文字: 「{activeChar}」（漢字）
@@ -203,7 +208,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
         <div className="mt-2.5 pt-2 border-t border-stone-200 dark:border-emerald-900/60 flex items-center justify-between text-xs">
           <span className="text-[11px] text-stone-500 dark:text-stone-400">下絵位置:</span>
           <div className="flex items-center gap-1.5">
-            {(traceSettings.offsetX !== 0 || traceSettings.offsetY !== 0) && (
+            {(traceSettings.offsetX !== 0 || traceSettings.offsetY !== 0 || Boolean(traceSettings.rotation)) && (
               <button
                 type="button"
                 onClick={handleResetTracePosition}
