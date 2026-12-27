@@ -16,7 +16,7 @@ import {
 } from "./bounds";
 import { optimizeContourNodes } from "./stroke";
 import { transformSpiroMeta, duplicateSpiroMeta } from "./stroke_modules/spiro";
-import { SCREEN_BASELINE_Y, resolveBaselineY } from "../font/constants";
+import { SCREEN_BASELINE_Y, SMALL_KANA_UNICODES, resolveBaselineY } from "../font/constants";
 
 export interface PlacementTransformOptions {
   /** Baseline Y in screen coordinates. Placed contours never extend below it. Defaults to 800. */
@@ -1336,10 +1336,7 @@ export function transformContoursForPlacement(
  * - Removes degenerate contours (< 2 nodes)
  */
 
-const SMALL_KANA_PROTECTED_UNICODES = new Set<number>([
-  0x3041, 0x3043, 0x3045, 0x3047, 0x3049, 0x3063, 0x3083, 0x3085, 0x3087, 0x308e, 0x3095, 0x3096,
-  0x30a1, 0x30a3, 0x30a5, 0x30a7, 0x30a9, 0x30c3, 0x30e3, 0x30e5, 0x30e7, 0x30ee, 0x30f5, 0x30f6,
-]);
+const SMALL_KANA_PROTECTED_UNICODES = SMALL_KANA_UNICODES;
 
 const PUNCTUATION_PROTECTED_UNICODES = new Set<number>([
   0x0021, 0x0022, 0x0027, 0x0028, 0x0029, 0x002c, 0x002d, 0x002e, 0x002f, 0x003a, 0x003b, 0x003f,

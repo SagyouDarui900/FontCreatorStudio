@@ -208,7 +208,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
         isFullscreen ? 'p-0' : 'p-0 sm:p-4'
       }`}
     >
-      <div className="fixed inset-0 bg-black/75" onClick={onClose} />
+      <div aria-hidden="true" className="fixed inset-0 bg-black/75" onClick={onClose} />
       <div
         ref={dialogRef}
         role="dialog"

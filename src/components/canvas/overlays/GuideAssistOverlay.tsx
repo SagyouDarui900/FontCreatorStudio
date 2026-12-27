@@ -47,9 +47,9 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
     if (!showGuideAssist) return;
 
     const handlePointerDownOutside = (e: PointerEvent | MouseEvent | TouchEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (overlayRef.current?.contains(target)) return;
-      if (target?.closest('[data-guide-assist-toggle="true"]')) return;
+      const target = e.target;
+      if (target instanceof Node && overlayRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('[data-guide-assist-toggle="true"]')) return;
       handleToggleGuideAssist(false);
     };
 
@@ -79,9 +79,7 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
       ref={overlayRef}
       role="region"
       aria-label="作図基準ガイド（凡例）"
-      className={`absolute bottom-full mb-1.5 ${
-        preferences.swapSidebars ? 'left-0 sm:left-2' : 'right-0 sm:right-2'
-      } z-50 pointer-events-auto select-none anim-pop`}
+      className="absolute bottom-full mb-1.5 right-0 sm:right-2 z-50 pointer-events-auto select-none anim-pop"
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >

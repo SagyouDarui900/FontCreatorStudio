@@ -35,7 +35,8 @@ interface PixelPresetsPanelProps {
     customW?: number,
     customH?: number,
     customDotShape?: PixelDotShape,
-    customMergeContours?: boolean
+    customMergeContours?: boolean,
+    options?: { onlyIfPixelGlyph?: boolean }
   ) => void;
   grid: Uint8Array;
   isLight: boolean;
@@ -385,7 +386,9 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
                   onClick={() => {
                     const nextShape = shape.id as PixelDotShape;
                     setDotShape(nextShape);
-                    autoSaveGlyph(grid, currentUnicode, undefined, undefined, nextShape);
+                    autoSaveGlyph(grid, currentUnicode, undefined, undefined, nextShape, undefined, {
+                      onlyIfPixelGlyph: true,
+                    });
                     onShowToast(`ドット形状を「${shape.label}」に設定しました`, 'info');
                   }}
                   className={`p-2.5 border text-left rounded-none transition-colors active:scale-95 cursor-pointer ${
@@ -795,7 +798,9 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
             onClick={() => {
               const nextShape = shape.id as PixelDotShape;
               setDotShape(nextShape);
-              autoSaveGlyph(grid, currentUnicode, undefined, undefined, nextShape);
+              autoSaveGlyph(grid, currentUnicode, undefined, undefined, nextShape, undefined, {
+                onlyIfPixelGlyph: true,
+              });
             }}
             className={`px-1.5 py-0.5 text-[11px] font-bold border transition-colors cursor-pointer ${
               dotShape === shape.id

@@ -56,6 +56,8 @@ export interface TypeSpecimenOptions {
   includeVerticalSection?: boolean;
 }
 
+export const SPECIMEN_MAX_INLINE_FONT_BYTES = 15 * 1024 * 1024; // 15 MB
+
 function escapeHtml(raw: string): string {
   return raw
     .replace(/&/g, '&amp;')
@@ -125,8 +127,12 @@ export function buildTypeSpecimenHtml(
 
   const { cssFontWeight, cssFontStyle } = resolveCssWeightAndStyle(meta);
 
+  const isFontTooLargeToEmbed =
+    Boolean(options.fontBuffer) &&
+    (options.fontBuffer?.byteLength ?? 0) > SPECIMEN_MAX_INLINE_FONT_BYTES;
+
   const fontFaceCss = (() => {
-    if (!options.fontBuffer || options.fontBuffer.byteLength === 0) {
+    if (!options.fontBuffer || options.fontBuffer.byteLength === 0 || isFontTooLargeToEmbed) {
       return '';
     }
     const fmt = options.fontFormat || 'otf';
@@ -420,6 +426,7 @@ export function buildTypeSpecimenHtml(
       <div class="meta-item"><strong>収録グリフ / IVS</strong><span>${drawnGlyphs.length}字 / ${ivsCount}</span></div>
       <div class="meta-item"><strong>Kern / Class / OT</strong><span>${kernCount}p / ${classRuleCount}c / L${ligaCount} C${caltCount} S${ssCount}</span></div>
     </div>
+    ${isFontTooLargeToEmbed ? `<p style="margin:0 0 14px 0;padding:8px 10px;border:1px solid #f59e0b;border-radius:6px;background:#fffbeb;color:#92400e;font-size:11px;">フォントデータが大容量（${Math.round(SPECIMEN_MAX_INLINE_FONT_BYTES / (1024 * 1024))}MB超）のため、HTMLへのフォント埋め込みを省略し、グリフSVGおよびシステム代替フォントで表示しています。</p>` : ''}
 
     <section>
       <h2>Waterfall Size Samples (横組み見本)</h2>
@@ -489,34 +496,74 @@ export async function printTypeSpecimenHtml(html: string): Promise<boolean> {
 
   return new Promise<boolean>((resolve) => {
     let cleaned = false;
+    let settled = false;
+    let loadTimeoutId: ReturnType<typeof setTimeout> | null = null;
+    let cleanupTimeoutId: ReturnType<typeof setTimeout> | null = null;
+
+    const clearTimers = () => {
+      if (loadTimeoutId !== null) {
+        clearTimeout(loadTimeoutId);
+        loadTimeoutId = null;
+      }
+      if (cleanupTimeoutId !== null) {
+        clearTimeout(cleanupTimeoutId);
+        cleanupTimeoutId = null;
+      }
+    };
+
     const cleanup = () => {
       if (cleaned) return;
       cleaned = true;
+      clearTimers();
       iframe.remove();
     };
 
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok);
+    };
+
     const triggerPrint = async () => {
+      if (loadTimeoutId !== null) {
+        clearTimeout(loadTimeoutId);
+        loadTimeoutId = null;
+      }
+      if (cleaned) return;
       try {
         const win = iframe.contentWindow;
         if (!win) {
           cleanup();
-          resolve(false);
+          finish(false);
           return;
         }
         const docFonts = (win.document as unknown as { fonts?: { ready?: Promise<unknown> } }).fonts;
         if (docFonts?.ready) {
-          await docFonts.ready.catch(() => undefined);
+          let fontTimeoutId: ReturnType<typeof setTimeout> | null = null;
+          await Promise.race([
+            docFonts.ready.catch(() => undefined),
+            new Promise<void>((r) => {
+              fontTimeoutId = setTimeout(r, 5000);
+            }),
+          ]);
+          if (fontTimeoutId !== null) clearTimeout(fontTimeoutId);
         }
+        if (cleaned) return;
         win.addEventListener?.('afterprint', cleanup, { once: true });
         win.focus?.();
         win.print?.();
-        setTimeout(cleanup, 60000);
-        resolve(true);
+        cleanupTimeoutId = setTimeout(cleanup, 60000);
+        finish(true);
       } catch {
         cleanup();
-        resolve(false);
+        finish(false);
       }
     };
+
+    loadTimeoutId = setTimeout(() => {
+      cleanup();
+      finish(false);
+    }, 15000);
 
     iframe.addEventListener('load', () => {
       void triggerPrint();

@@ -298,20 +298,31 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
           };
         }
 
+        const activePressureSensitivity =
+          strokeBrushConfigRef.current?.pressureSensitivity ?? pressureSensitivity;
+
         // Ignore micro-sampling (< 1.5 screen px, i.e. 1.5 / zoom canvas
         // units, L11). A fixed canvas-unit threshold sampled far too
         // coarsely at high zoom and far too finely at low zoom.
+        // For stylus inputs, still apply meaningful stationary pressure ramps
+        // to the last point so start presses and lift-offs are preserved.
         if (lastP) {
           const dx = subPos.x - lastP.x;
           const dy = subPos.y - lastP.y;
           const minSampleDist = 1.5 / (zoom || 1);
           if (dx * dx + dy * dy < minSampleDist * minSampleDist) {
+            if (ev.pointerType === 'pen' && activePressureSensitivity !== 'off') {
+              const rawPres = calibrateStylusPressure(typeof ev.pressure === 'number' ? ev.pressure : 0);
+              const blendedPres = blendStrokePressure(ev.pointerType, activePressureSensitivity, rawPres, lastP.pressure);
+              if (Math.abs(blendedPres - (lastP.pressure ?? 0.5)) >= 0.03) {
+                lastP.pressure = blendedPres;
+                lastP.time = ev.timeStamp;
+                hasNewPoints = true;
+              }
+            }
             continue;
           }
         }
-
-        const activePressureSensitivity =
-          strokeBrushConfigRef.current?.pressureSensitivity ?? pressureSensitivity;
 
         let pres = 0.5;
         if (activePressureSensitivity === 'off') {
@@ -370,7 +381,10 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
       pendingBrushEventsRef.current = [];
       wasStraightModeRef.current = false;
       mouseSmoothSpeedRef.current = 0.5;
-      brushStrokeStartTimeRef.current = Date.now();
+      brushStrokeStartTimeRef.current =
+        typeof performance !== 'undefined' && typeof performance.now === 'function'
+          ? performance.now()
+          : Date.now();
       brushStrokeStartPosRef.current = { x: pos.x, y: pos.y };
       brushStrokePointerIdRef.current =
         typeof e.pointerId === 'number' ? e.pointerId : null;
@@ -534,7 +548,8 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         if (activePressureSensitivity === 'off') {
           pres = 0.5;
         } else if (isPen) {
-          pres = calibrateStylusPressure(typeof e.pressure === 'number' ? e.pressure : 0);
+          const rawPres = calibrateStylusPressure(typeof e.pressure === 'number' ? e.pressure : 0);
+          pres = blendStrokePressure(e.pointerType, activePressureSensitivity, rawPres, p0.pressure);
         } else {
           const p0Time = typeof p0.time === 'number' ? p0.time : eventTime;
           const dt = eventTime - p0Time;
@@ -684,7 +699,11 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
 
     // Distinguish an accidental stray tap from an intentional mark or a
     // finger tap that stamps a dot (see classifyBrushTap).
-    const duration = Date.now() - brushStrokeStartTimeRef.current;
+    const nowMs =
+      typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
+    const duration = Math.max(0, nowMs - brushStrokeStartTimeRef.current);
     const classification = classifyBrushTap(
       pts,
       brushStrokeStartPosRef.current,
@@ -783,9 +802,26 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         strokePointerId === null ||
         typeof e.pointerId !== 'number' ||
         e.pointerId === strokePointerId;
+      if (
+        allowTapDot &&
+        !wasStraightModeRef.current &&
+        typeof e.clientX === 'number' &&
+        Number.isFinite(e.clientX) &&
+        typeof e.clientY === 'number' &&
+        Number.isFinite(e.clientY)
+      ) {
+        noteTapContactSize(e.width, e.height);
+        pendingBrushEventsRef.current.push({
+          clientX: e.clientX,
+          clientY: e.clientY,
+          pressure: e.pressure,
+          timeStamp: getBrushEventTimeStamp(e.timeStamp),
+          pointerType: e.pointerType,
+        });
+      }
       return finalizeBrushDrawing({ allowTapDot });
     },
-    [toolMode, finalizeBrushDrawing]
+    [toolMode, finalizeBrushDrawing, noteTapContactSize]
   );
 
   const isActivelyDrawing = useCallback(() => {

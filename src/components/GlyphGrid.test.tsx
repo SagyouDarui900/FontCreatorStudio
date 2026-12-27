@@ -615,4 +615,113 @@ describe('GlyphGrid bug fixes', () => {
 
     unmount();
   });
+
+  it('renders pixel-only glyph preview in GlyphGridCard and enables Copy/Clear in quick action dock', () => {
+    const onCopyGlyph = vi.fn();
+    const onClearGlyph = vi.fn();
+    const project = createBaseProject({
+      0x3042: {
+        unicode: 0x3042,
+        char: 'あ',
+        name: 'uni3042',
+        advanceWidth: 1000,
+        lsb: 0,
+        contours: [],
+        pixelData: { width: 4, height: 4, data: [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      },
+    });
+
+    const { container, unmount } = renderWithRoot(
+      <ModalProvider>
+        <GlyphGrid
+          project={project}
+          selectedUnicode={0x3042}
+          onSelectGlyph={vi.fn()}
+          onClearGlyph={onClearGlyph}
+          onCopyGlyph={onCopyGlyph}
+          onPasteGlyph={vi.fn()}
+          hasClipboard={false}
+          isOpen={true}
+          onClose={vi.fn()}
+          theme="light"
+          isOverlay={false}
+        />
+      </ModalProvider>
+    );
+
+    const card = Array.from(container.querySelectorAll('[role="button"][aria-pressed]')).find((el) =>
+      el.textContent?.includes('3042')
+    )!;
+    const pixelSvg = card.querySelector('svg[viewBox="0 0 4 4"]');
+    expect(pixelSvg).not.toBeNull();
+    expect(card.textContent).toContain('ドット');
+
+    const copyBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.getAttribute('title') === '選択中の字形をコピー'
+    ) as HTMLButtonElement;
+    const clearBtn = container.querySelector('button[aria-label="この文字のドットを消去"]') as HTMLButtonElement;
+    expect(copyBtn).toBeDefined();
+    expect(clearBtn).not.toBeNull();
+
+    act(() => {
+      copyBtn.click();
+      clearBtn.click();
+    });
+    expect(onCopyGlyph).toHaveBeenCalledWith(0x3042);
+    expect(onClearGlyph).toHaveBeenCalledWith(0x3042);
+
+    unmount();
+  });
+
+  it('widens right-docked sidebar when dragging left and leaves PageDown unprevented in 見本一覧', async () => {
+    localStorage.removeItem('fontstudio_sidebar_width');
+    const project = createBaseProject();
+    const { container, unmount } = renderWithRoot(
+      <ModalProvider>
+        <GlyphGrid
+          project={project}
+          selectedUnicode={0x3042}
+          onSelectGlyph={vi.fn()}
+          onClearGlyph={vi.fn()}
+          onCopyGlyph={vi.fn()}
+          onPasteGlyph={vi.fn()}
+          hasClipboard={false}
+          isOpen={true}
+          onClose={vi.fn()}
+          theme="light"
+          isOverlay={false}
+          dockSide="right"
+        />
+      </ModalProvider>
+    );
+
+    const aside = container.querySelector('aside')!;
+    const handle = container.querySelector('#sidebar-resizer-handle')!;
+    expect(aside.style.width).toBe('264px');
+
+    const PointerEventCtor = window.PointerEvent || MouseEvent;
+    act(() => {
+      handle.dispatchEvent(new PointerEventCtor('pointerdown', { bubbles: true, cancelable: true, clientX: 800 }));
+      window.dispatchEvent(new PointerEventCtor('pointermove', { bubbles: true, cancelable: true, clientX: 740 }));
+      window.dispatchEvent(new PointerEventCtor('pointerup', { bubbles: true, cancelable: true, clientX: 740 }));
+    });
+    expect(parseInt(aside.style.width, 10)).toBe(324);
+
+    // Switch to 見本一覧 and verify PageDown is not intercepted by creation grid pagination
+    const listTab = Array.from(container.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).find((b) =>
+      b.textContent?.includes('見本一覧')
+    )!;
+    await act(async () => {
+      listTab.click();
+    });
+
+    const pageDownEvent = new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true, cancelable: true });
+    act(() => {
+      aside.dispatchEvent(pageDownEvent);
+    });
+    expect(pageDownEvent.defaultPrevented).toBe(false);
+
+    unmount();
+    localStorage.removeItem('fontstudio_sidebar_width');
+  });
 });

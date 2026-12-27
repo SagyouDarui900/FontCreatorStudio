@@ -20,6 +20,7 @@ import { ThemePresetList } from '../header/ThemePresetList';
 import { ModalStackFrame } from './ModalStackFrame';
 import { ModalErrorBoundary } from './ModalErrorBoundary';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import { parseJsonSafe } from '../../utils/jsonSafety';
 import { STORAGE_KEYS, getStorageItem, setStorageItem } from '../../utils/storageKeys';
 // [group d] Lifted Test Preview / Mojikumi Studio editing state (3-A1).
 // Imported from the small persistedState files (no compileFont dependency)
@@ -37,6 +38,7 @@ import type { GlyphSynthesisPersistedState } from '../glyphSynthesis/types';
 import type { BatchNormalizePersistedState } from '../batch/types';
 import type { GridFittingPersistedState } from '../gridFitting/types';
 import type { ExportOutputFormat, FontSubsetMode } from '../../utils/font/io';
+import { isEffectivePixelFontProject } from '../../utils/glyphCompletion';
 
 const TestPreviewModal = lazyWithRetry(() =>
   import('../testpreview').then((module) => ({ default: module.TestPreviewModal }))
@@ -109,6 +111,12 @@ const MetricsWindowModal = lazyWithRetry(() =>
 );
 const HandwritingSheetModal = lazyWithRetry(() =>
   import('../HandwritingSheetModal').then((module) => ({ default: module.HandwritingSheetModal }))
+);
+const InkDensityModal = lazyWithRetry(() =>
+  import('../InkDensityModal').then((module) => ({ default: module.InkDensityModal }))
+);
+const FontMergeModal = lazyWithRetry(() =>
+  import('../FontMergeModal').then((module) => ({ default: module.FontMergeModal }))
 );
 
 export interface AppModalsHostProps {
@@ -270,7 +278,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
     try {
       const raw = getStorageItem(STORAGE_KEYS.EXPORT_SETTINGS);
       if (!raw) return {};
-      const parsed = JSON.parse(raw);
+      const parsed = parseJsonSafe(raw) as Record<string, unknown> | null;
       if (!parsed || typeof parsed !== 'object') return {};
       return parsed;
     } catch {
@@ -323,15 +331,16 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
       ? Math.max(10, Math.min(96, initialExportSettings.previewFontSize))
       : 28
   );
+  const isEffectivePixelProject = isEffectivePixelFontProject(project);
   const [exportMergeOverlaps, setExportMergeOverlaps] = useState<boolean>(() =>
     typeof initialExportSettings.mergeOverlaps === 'boolean'
       ? initialExportSettings.mergeOverlaps
-      : !project.pixelFontSettings?.isPixelFontProject
+      : !isEffectivePixelProject
   );
   const [exportBalanceSideBearings, setExportBalanceSideBearings] = useState<boolean>(() =>
     typeof initialExportSettings.balanceSideBearings === 'boolean'
       ? initialExportSettings.balanceSideBearings
-      : !project.pixelFontSettings?.isPixelFontProject
+      : !isEffectivePixelProject
   );
   const [exportWebKitFallbackFormat, setExportWebKitFallbackFormat] = useState<'otf' | 'ttf'>(() =>
     initialExportSettings.webKitFallbackFormat === 'otf' ? 'otf' : 'ttf'
@@ -397,7 +406,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
         const raw = getStorageItem(STORAGE_KEYS.EXPORT_SETTINGS);
         if (!raw) {
           if (isResetAll) {
-            const isPixel = Boolean(project.pixelFontSettings?.isPixelFontProject);
+            const isPixel = isEffectivePixelProject;
             setExportFormat('otf');
             setExportSubsetMode('all');
             setExportSubsetCustomText('');
@@ -413,7 +422,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
           }
           return;
         }
-        const parsed = JSON.parse(raw);
+        const parsed = parseJsonSafe(raw) as Record<string, unknown> | null;
         if (!parsed || typeof parsed !== 'object') return;
         if (
           parsed.format === 'ttf' ||
@@ -463,11 +472,11 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
     };
     window.addEventListener('fcs_local_prefs_changed', syncExportSettings);
     return () => window.removeEventListener('fcs_local_prefs_changed', syncExportSettings);
-  }, [project.pixelFontSettings?.isPixelFontProject]);
+  }, [isEffectivePixelProject]);
   // The effective export scale (same logic as ExportModal): the
   // OpenType panel displays palt/vpal values scaled by it, so the
   // shown tightening matches the written GPOS values.
-  const exportScaleFactor = project.pixelFontSettings?.isPixelFontProject
+  const exportScaleFactor = isEffectivePixelProject
     ? 1.0
     : exportSizePreset === 'standard_jp'
       ? 1.35
@@ -528,7 +537,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
       // Export settings also restart from the new project's defaults:
       // pixel projects export raw (1.0x, no centering, no overlap merge),
       // other projects use the standard defaults.
-      const isPixel = Boolean(project.pixelFontSettings?.isPixelFontProject);
+      const isPixel = isEffectivePixelProject;
       setExportSizePreset('raw');
       setExportCustomScale(1.0);
       setExportMergeOverlaps(!isPixel);
@@ -747,6 +756,12 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onCommitAtomicBatch={commitAtomicBatch}
             onCommitProjectHistory={commitProjectHistory}
             onMetricsChanged={handleMetricsChanged}
+            onSelectGlyphForEdit={(unicode) => {
+              const g = project.glyphs?.[unicode];
+              const char = g?.char || String.fromCodePoint(unicode);
+              onSelectGlyph(unicode, char);
+              closeAllModals();
+            }}
           />
         );
 
@@ -1179,6 +1194,42 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             commitAtomicBatch={commitAtomicBatch}
             theme={theme}
             onShowToast={showToast}
+          />
+        );
+
+      case 'inkDensity':
+        return (
+          <InkDensityModal
+            isOpen
+            onClose={closeThis}
+            project={project}
+            setProject={setProject}
+            theme={theme}
+            onShowToast={showToast}
+            commitHistory={commitHistory}
+            commitAtomicBatch={commitAtomicBatch}
+            onMetricsChanged={handleMetricsChanged}
+            onSelectGlyphForEdit={(unicode) => {
+              const g = project.glyphs?.[unicode];
+              const char = g?.char || String.fromCodePoint(unicode);
+              onSelectGlyph(unicode, char);
+              closeAllModals();
+            }}
+          />
+        );
+
+      case 'fontMerge':
+        return (
+          <FontMergeModal
+            isOpen
+            onClose={closeThis}
+            project={project}
+            setProject={setProject}
+            theme={theme}
+            onShowToast={showToast}
+            commitAtomicBatch={commitAtomicBatch}
+            commitProjectHistory={commitProjectHistory}
+            onMetricsChanged={handleMetricsChanged}
           />
         );
     }

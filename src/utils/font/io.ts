@@ -27,6 +27,7 @@ import { JIS_LEVEL_2_KANJI } from '../../data/jisLevel2';
 import { cloneContours } from '../customParts';
 
 export const MAX_IMPORT_FONT_BYTES = 30 * 1024 * 1024; // 30 MB
+export const MAX_DECOMPRESSED_WOFF2_BYTES = 100 * 1024 * 1024; // 100 MB
 
 export type ExportOutputFormat = 'otf' | 'ttf' | 'woff2' | 'web_kit_zip';
 export type FontSubsetMode = 'all' | 'kana_alnum' | 'joyo' | 'jis1' | 'jis2' | 'custom_text';
@@ -1201,16 +1202,33 @@ export async function loadFontFromFile(
     headerBytes[3] === 0x32;   // '2'
 
   if (isWoff2Magic || /\.woff2$/i.test(file.name)) {
+    const limitErrPrefix = 'WOFF2展開後のサイズが上限';
+    if (isWoff2Magic && rawArrayBuffer.byteLength >= 20) {
+      const declaredSfntSize = new DataView(rawArrayBuffer).getUint32(16, false);
+      if (declaredSfntSize > MAX_DECOMPRESSED_WOFF2_BYTES) {
+        throw new Error(
+          `${limitErrPrefix}（${Math.round(MAX_DECOMPRESSED_WOFF2_BYTES / (1024 * 1024))}MB）を超えています。`
+        );
+      }
+    }
     try {
       const { default: decompressWoff2 } = await import('woff2-encoder/decompress');
       const decompressed = await decompressWoff2(new Uint8Array(rawArrayBuffer));
       if (!decompressed || decompressed.byteLength === 0) {
         throw new Error('empty output');
       }
+      if (decompressed.byteLength > MAX_DECOMPRESSED_WOFF2_BYTES) {
+        throw new Error(
+          `${limitErrPrefix}（${Math.round(MAX_DECOMPRESSED_WOFF2_BYTES / (1024 * 1024))}MB）を超えています。`
+        );
+      }
       const copied = new Uint8Array(decompressed.byteLength);
       copied.set(decompressed);
       parseBuffer = copied.buffer;
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith(limitErrPrefix)) {
+        throw err;
+      }
       throw new Error(
         'WOFF2ファイルの展開に失敗しました。破損しているか非対応の形式です。'
       );

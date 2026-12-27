@@ -31,6 +31,7 @@ import {
   getStyleDefaultDottedSpacing,
 } from '../../utils/presetData';
 import { downloadBlob } from '../../utils/download';
+import { parseJsonSafe } from '../../utils/jsonSafety';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../../utils/theme';
 import { PenPresetsModalProps, StudioTab } from './types';
 import { PenPreviewSection } from './PenPreviewSection';
@@ -469,7 +470,7 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
     };
     reader.onload = (event) => {
       try {
-        const parsed = JSON.parse(event.target?.result as string);
+        const parsed = parseJsonSafe(event.target?.result as string);
         if (!Array.isArray(parsed)) {
           showToast('JSONファイルの形式が正しくありません。プリセットの配列が必要です');
           return;

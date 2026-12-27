@@ -5,6 +5,7 @@ import {
   ArrowLeftRight,
   ChevronDown,
   ChevronUp,
+  Edit3,
   Eye,
   EyeOff,
   Keyboard,
@@ -25,7 +26,7 @@ import {
   codePairKey,
   expandClassKerningToCodePairMap,
 } from '../utils/kerningPairs';
-import { contoursToSvgPath, getContoursBoundingBox, transformContours } from '../utils/path';
+import { adjustContoursWeight, contoursToSvgPath, getContoursBoundingBox, transformContours } from '../utils/path';
 import { createActiveInteractionToken } from '../utils/activeInteractionStore';
 import { formatKerningPairKey } from './kerning/kerningModalHelpers';
 
@@ -44,6 +45,7 @@ interface MetricsWindowModalProps {
   ) => void;
   onCommitProjectHistory?: () => void;
   onMetricsChanged?: () => void;
+  onSelectGlyphForEdit?: (unicode: number) => void;
 }
 
 type WritingMode = 'horizontal' | 'vertical';
@@ -77,6 +79,7 @@ type MetricsDragPreview =
   | { kind: 'lsb'; unicode: number; value: number }
   | { kind: 'advance'; unicode: number; value: number }
   | { kind: 'vertAdvance'; unicode: number; value: number }
+  | { kind: 'moveBody'; unicode: number; dx: number; dy: number }
   | { kind: 'kern'; pairKey: string; prevChar: string; currChar: string; value: number };
 
 interface StripGlyphLayout {
@@ -99,6 +102,8 @@ interface StripGlyphLayout {
 }
 
 const SAMPLE_PRESETS: Array<{ label: string; text: string }> = [
+  { label: '基準比較', text: '永国あA' },
+  { label: '漢字骨格', text: '永青木田' },
   { label: '和文かな', text: 'あいうえおかきくけこ' },
   { label: '欧文ペア', text: 'AVATAR To Wa' },
   { label: '約物組版', text: '「こんにちは」、世界。' },
@@ -117,6 +122,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
   onCommitAtomicBatch,
   onCommitProjectHistory,
   onMetricsChanged,
+  onSelectGlyphForEdit,
 }) => {
   const themeClasses = getThemeClasses(theme);
   const isLight = isLightTheme(theme);
@@ -172,7 +178,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
   const interactionTokenRef = useRef(createActiveInteractionToken());
   const tableEditCommitKeyRef = useRef<string | null>(null);
   const dragSessionRef = useRef<{
-    kind: 'lsb' | 'advance' | 'kern' | 'vertAdvance';
+    kind: 'lsb' | 'advance' | 'kern' | 'vertAdvance' | 'moveBody';
     unicode: number;
     prevChar?: string;
     currChar?: string;
@@ -180,6 +186,8 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
     startClientY: number;
     startValue: number;
     latestValue: number;
+    latestDx?: number;
+    latestDy?: number;
     hasChanged: boolean;
   } | null>(null);
 
@@ -493,6 +501,116 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
     [commitGlyphHistory, guardEditableGlyph, onMetricsChanged, setProject, upm]
   );
 
+  const applyGlyphTranslate = useCallback(
+    (unicode: number, dx: number, dy: number, recordHistory: boolean) => {
+      if (dx === 0 && dy === 0) return;
+      if (!guardEditableGlyph(unicode)) return;
+      const target = projectRef.current.glyphs?.[unicode];
+      if (!target || isPixelOnlyGlyph(target) || !(target.contours?.length)) return;
+      const rdx = Math.round(dx);
+      const rdy = Math.round(dy);
+      if (rdx === 0 && rdy === 0) return;
+      if (recordHistory) commitGlyphHistory(unicode);
+      setProject((prev) => {
+        const existing = prev.glyphs?.[unicode];
+        if (!existing || existing.locked || isPixelOnlyGlyph(existing) || !(existing.contours?.length)) return prev;
+        const nextContours = transformContours(existing.contours, (p) => ({
+          x: Math.round(p.x + rdx),
+          y: Math.round(p.y + rdy),
+        }));
+        const nextBbox = getContoursBoundingBox(nextContours);
+        return {
+          ...prev,
+          glyphs: {
+            ...prev.glyphs,
+            [unicode]: {
+              ...existing,
+              contours: nextContours,
+              lsb: Number.isFinite(nextBbox.minX) ? Math.round(nextBbox.minX) : existing.lsb,
+              ...(existing.componentRefs ? { componentRefs: undefined } : {}),
+              modified: true,
+              updatedAt: Date.now(),
+            },
+          },
+          updatedAt: Date.now(),
+        };
+      });
+      onMetricsChanged?.();
+    },
+    [commitGlyphHistory, guardEditableGlyph, onMetricsChanged, setProject]
+  );
+
+  const applyGlyphScale = useCallback(
+    (unicode: number, factor: number) => {
+      if (!guardEditableGlyph(unicode)) return;
+      const target = projectRef.current.glyphs?.[unicode];
+      if (!target || isPixelOnlyGlyph(target) || !(target.contours?.length)) return;
+      commitGlyphHistory(unicode);
+      setProject((prev) => {
+        const existing = prev.glyphs?.[unicode];
+        if (!existing || existing.locked || isPixelOnlyGlyph(existing) || !(existing.contours?.length)) return prev;
+        const bbox = getContoursBoundingBox(existing.contours);
+        const cx = (bbox.minX + bbox.maxX) / 2;
+        const cy = (bbox.minY + bbox.maxY) / 2;
+        const nextContours = transformContours(existing.contours, (p) => ({
+          x: Math.round(cx + (p.x - cx) * factor),
+          y: Math.round(cy + (p.y - cy) * factor),
+        }));
+        const nextBbox = getContoursBoundingBox(nextContours);
+        return {
+          ...prev,
+          glyphs: {
+            ...prev.glyphs,
+            [unicode]: {
+              ...existing,
+              contours: nextContours,
+              lsb: Number.isFinite(nextBbox.minX) ? Math.round(nextBbox.minX) : existing.lsb,
+              ...(existing.componentRefs ? { componentRefs: undefined } : {}),
+              modified: true,
+              updatedAt: Date.now(),
+            },
+          },
+          updatedAt: Date.now(),
+        };
+      });
+      onMetricsChanged?.();
+    },
+    [commitGlyphHistory, guardEditableGlyph, onMetricsChanged, setProject]
+  );
+
+  const applyGlyphWeightNudge = useCallback(
+    (unicode: number, delta: number) => {
+      if (!guardEditableGlyph(unicode)) return;
+      const target = projectRef.current.glyphs?.[unicode];
+      if (!target || isPixelOnlyGlyph(target) || !(target.contours?.length)) return;
+      commitGlyphHistory(unicode);
+      setProject((prev) => {
+        const existing = prev.glyphs?.[unicode];
+        if (!existing || existing.locked || isPixelOnlyGlyph(existing) || !(existing.contours?.length)) return prev;
+        const nextContours = adjustContoursWeight(existing.contours, delta);
+        if (nextContours.length === 0) return prev;
+        const nextBbox = getContoursBoundingBox(nextContours);
+        return {
+          ...prev,
+          glyphs: {
+            ...prev.glyphs,
+            [unicode]: {
+              ...existing,
+              contours: nextContours,
+              lsb: Number.isFinite(nextBbox.minX) ? Math.round(nextBbox.minX) : existing.lsb,
+              ...(existing.componentRefs ? { componentRefs: undefined } : {}),
+              modified: true,
+              updatedAt: Date.now(),
+            },
+          },
+          updatedAt: Date.now(),
+        };
+      });
+      onMetricsChanged?.();
+    },
+    [commitGlyphHistory, guardEditableGlyph, onMetricsChanged, setProject]
+  );
+
   const applyGlyphVertAdvance = useCallback(
     (unicode: number, nextVertAdv: number, recordHistory: boolean) => {
       if (!guardEditableGlyph(unicode)) return;
@@ -613,6 +731,14 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
         sess.latestValue = value;
         sess.hasChanged = sess.hasChanged || value !== sess.startValue;
         nextPreview = { kind: 'vertAdvance', unicode: sess.unicode, value };
+      } else if (sess.kind === 'moveBody') {
+        const dx = Math.round(dxFont);
+        const dy = Math.round(dyFont);
+        sess.latestDx = dx;
+        sess.latestDy = dy;
+        sess.latestValue = dx !== 0 ? dx : dy;
+        sess.hasChanged = sess.hasChanged || dx !== 0 || dy !== 0;
+        nextPreview = { kind: 'moveBody', unicode: sess.unicode, dx, dy };
       } else if (sess.kind === 'kern' && sess.prevChar && sess.currChar) {
         const maxKern = Math.round(upm * 0.6);
         const value = Math.max(-maxKern, Math.min(maxKern, Math.round(sess.startValue + dxFont)));
@@ -650,15 +776,19 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
       pendingDragPreviewRef.current = null;
       setDragPreview(null);
 
-      if (commit && sess && sess.hasChanged && sess.latestValue !== sess.startValue) {
-        if (sess.kind === 'lsb') {
-          applyGlyphLsb(sess.unicode, sess.latestValue, true);
-        } else if (sess.kind === 'advance') {
-          applyGlyphAdvance(sess.unicode, sess.latestValue, true);
-        } else if (sess.kind === 'vertAdvance') {
-          applyGlyphVertAdvance(sess.unicode, sess.latestValue, true);
-        } else if (sess.kind === 'kern' && sess.prevChar && sess.currChar) {
-          applyPairKerning(sess.prevChar, sess.currChar, sess.latestValue, true);
+      if (commit && sess && sess.hasChanged) {
+        if (sess.kind === 'moveBody') {
+          applyGlyphTranslate(sess.unicode, sess.latestDx ?? 0, sess.latestDy ?? 0, true);
+        } else if (sess.latestValue !== sess.startValue) {
+          if (sess.kind === 'lsb') {
+            applyGlyphLsb(sess.unicode, sess.latestValue, true);
+          } else if (sess.kind === 'advance') {
+            applyGlyphAdvance(sess.unicode, sess.latestValue, true);
+          } else if (sess.kind === 'vertAdvance') {
+            applyGlyphVertAdvance(sess.unicode, sess.latestValue, true);
+          } else if (sess.kind === 'kern' && sess.prevChar && sess.currChar) {
+            applyPairKerning(sess.prevChar, sess.currChar, sess.latestValue, true);
+          }
         }
       }
 
@@ -683,7 +813,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
       dragSessionRef.current = null;
       interactionToken.setActive(false);
     };
-  }, [applyGlyphAdvance, applyGlyphLsb, applyGlyphVertAdvance, applyPairKerning, isOpen, scale, upm]);
+  }, [applyGlyphAdvance, applyGlyphLsb, applyGlyphTranslate, applyGlyphVertAdvance, applyPairKerning, isOpen, scale, upm]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -1044,23 +1174,58 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
                       strokeWidth={(isSelected ? 1.5 : 0.75) / scale}
                     />
 
-                    {/* Glyph Outline or Placeholder */}
-                    {item.hasVector ? (
-                      <path
-                        d={item.svgPath}
-                        transform={item.lsbShiftX !== 0 ? `translate(${item.lsbShiftX}, 0)` : undefined}
-                        fill={
-                          isSelected
-                            ? isLight
-                              ? '#0f172a'
-                              : '#f8fafc'
-                            : isLight
-                              ? '#334155'
-                              : '#cbd5e1'
-                        }
-                        fillRule="nonzero"
-                      />
-                    ) : (
+                    {/* Glyph Outline or Placeholder (active glyph body is directly draggable for X/Y nudging) */}
+                    {item.hasVector ? (() => {
+                      const moveDx =
+                        dragPreview?.kind === 'moveBody' && dragPreview.unicode === item.unicode
+                          ? dragPreview.dx
+                          : 0;
+                      const moveDy =
+                        dragPreview?.kind === 'moveBody' && dragPreview.unicode === item.unicode
+                          ? dragPreview.dy
+                          : 0;
+                      const tx = item.lsbShiftX + moveDx;
+                      const ty = moveDy;
+                      const canDragBody =
+                        isSelected && Boolean(item.glyph && !item.glyph.locked && !isPixelOnlyGlyph(item.glyph));
+                      return (
+                        <path
+                          d={item.svgPath}
+                          transform={tx !== 0 || ty !== 0 ? `translate(${tx}, ${ty})` : undefined}
+                          data-testid={isSelected ? 'metrics-drag-body' : undefined}
+                          className={canDragBody ? 'cursor-move' : undefined}
+                          onPointerDown={
+                            canDragBody
+                              ? (e) => {
+                                  e.stopPropagation();
+                                  interactionTokenRef.current.setActive(true);
+                                  dragSessionRef.current = {
+                                    kind: 'moveBody',
+                                    unicode: item.unicode,
+                                    startClientX: e.clientX,
+                                    startClientY: e.clientY,
+                                    startValue: 0,
+                                    latestValue: 0,
+                                    latestDx: 0,
+                                    latestDy: 0,
+                                    hasChanged: false,
+                                  };
+                                }
+                              : undefined
+                          }
+                          fill={
+                            isSelected
+                              ? isLight
+                                ? '#0f172a'
+                                : '#f8fafc'
+                              : isLight
+                                ? '#334155'
+                                : '#cbd5e1'
+                          }
+                          fillRule="nonzero"
+                        />
+                      );
+                    })() : (
                       <g opacity={0.45}>
                         <rect
                           x={Math.round((writingMode === 'horizontal' ? item.advanceWidth : upm) * 0.15)}
@@ -1281,6 +1446,99 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
             </svg>
           </div>
         </div>
+
+        {/* Inline Context Design Strip Controls for Active Glyph */}
+        {activeLayout && activeLayout.glyph && !activeLayout.glyph.locked && !isPixelOnlyGlyph(activeLayout.glyph) && activeLayout.hasVector && (
+          <div className={`px-3 py-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold whitespace-nowrap">
+                並置調整「{activeLayout.char}」
+              </span>
+              <div className="flex items-center gap-1">
+                <span className={`text-[11px] ${themeClasses.textMuted}`}>位置</span>
+                <button
+                  type="button"
+                  onClick={() => applyGlyphTranslate(activeLayout.unicode, -10, 0, true)}
+                  className={`px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                  title="左へ10単位移動"
+                >
+                  ←
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyGlyphTranslate(activeLayout.unicode, 10, 0, true)}
+                  className={`px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                  title="右へ10単位移動"
+                >
+                  →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyGlyphTranslate(activeLayout.unicode, 0, -10, true)}
+                  className={`px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                  title="上へ10単位移動"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyGlyphTranslate(activeLayout.unicode, 0, 10, true)}
+                  className={`px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                  title="下へ10単位移動"
+                >
+                  ↓
+                </button>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className={`text-[11px] ${themeClasses.textMuted}`}>拡大縮小</span>
+                <button
+                  type="button"
+                  onClick={() => applyGlyphScale(activeLayout.unicode, 0.96)}
+                  className={`px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                >
+                  -4%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyGlyphScale(activeLayout.unicode, 1.04)}
+                  className={`px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                >
+                  +4%
+                </button>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className={`text-[11px] ${themeClasses.textMuted}`}>太さ</span>
+                <button
+                  type="button"
+                  onClick={() => applyGlyphWeightNudge(activeLayout.unicode, -Math.max(4, Math.round(upm * 0.008)))}
+                  className={`px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                >
+                  細く
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyGlyphWeightNudge(activeLayout.unicode, Math.max(4, Math.round(upm * 0.008)))}
+                  className={`px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                >
+                  太く
+                </button>
+              </div>
+            </div>
+            {onSelectGlyphForEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectGlyphForEdit(activeLayout.unicode);
+                  onClose();
+                }}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${themeClasses.accentBtn}`}
+              >
+                <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                <span>キャンバスで編集</span>
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Bottom Editable Numerical Metrics Table */}
         <div className={`rounded-xl border overflow-hidden ${themeClasses.cardBg} ${themeClasses.border}`}>

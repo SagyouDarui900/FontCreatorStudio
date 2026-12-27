@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileJson, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, FileJson, Plus, RotateCcw, Sparkles, Trash2, Upload } from 'lucide-react';
 import { FontProject, FontProjectMaster, GlyphData, PathContour } from '../../types';
 import { autoAlignContoursForInterpolation } from '../../utils/font/interpolationAlign';
 import { ThemeClasses, ThemeMode } from '../../utils/theme';
@@ -10,9 +10,12 @@ import {
 } from '../../utils/path';
 import {
   analyzeMultiAxisCompatibility,
+  buildDesignspaceXml,
   MultiAxisConfigItem,
+  parseDesignspaceXml,
   VariableAxisTag,
 } from '../../utils/font';
+import { downloadBlob } from '../../utils/download';
 import { validateStoredFontProjectWithReport } from '../../utils/font/validation';
 import { normalizeValidatedProject } from '../../utils/storageManager';
 import { MAX_PROJECT_JSON_FILE_BYTES, parseJsonSafe } from '../../utils/jsonSafety';
@@ -258,6 +261,99 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
     reader.readAsText(file);
   };
 
+  const designspaceInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleExportDesignspace = () => {
+    try {
+      const familyName = (project.metadata?.familyName || project.name || 'CustomFont').trim();
+      const masterSlotLabels: Array<{ slot: string; name: string; axisTag: VariableAxisTag; value: number }> = [];
+      for (const slotMeta of MASTER_SLOT_META) {
+        const loaded = masterProjects[slotMeta.slot];
+        if (!loaded) continue;
+        const axisTag: VariableAxisTag =
+          slotMeta.slot === 'wghtMax'
+            ? 'wght'
+            : slotMeta.slot === 'wdthMin' || slotMeta.slot === 'wdthMax'
+              ? 'wdth'
+              : slotMeta.slot === 'slntExtreme'
+                ? 'slnt'
+                : 'opsz';
+        const ax = axes.find((a) => a.tag === axisTag);
+        if (!ax) continue;
+        const value =
+          slotMeta.slot === 'wdthMin'
+            ? ax.minValue
+            : slotMeta.slot === 'slntExtreme'
+              ? Math.abs(ax.minValue - ax.defaultValue) >= Math.abs(ax.maxValue - ax.defaultValue)
+                ? ax.minValue
+                : ax.maxValue
+              : ax.maxValue;
+        masterSlotLabels.push({
+          slot: slotMeta.slot,
+          name: loaded.metadata?.styleName || loaded.name || slotMeta.slot,
+          axisTag,
+          value,
+        });
+      }
+      const xml = buildDesignspaceXml({
+        familyName,
+        axes,
+        masterSlotLabels,
+        includeNamedInstances: true,
+      });
+      const safeName = familyName.replace(/[^a-zA-Z0-9_-]+/g, '_') || 'CustomFont';
+      const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
+      downloadBlob(blob, `${safeName}.designspace`);
+      onShowToast?.(`${safeName}.designspace を書き出しました`, 'success');
+    } catch (err) {
+      onShowToast?.(
+        err instanceof Error ? err.message : '.designspace の書き出しに失敗しました',
+        'error'
+      );
+    }
+  };
+
+  const handleImportDesignspace = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      onShowToast?.('.designspace ファイルが大きすぎます（上限 2MB）。', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const text = String(ev.target?.result ?? '');
+        const doc = parseDesignspaceXml(text);
+        const enabledCount = doc.axes.filter((a) => a.enabled).length;
+        if (enabledCount === 0) {
+          onShowToast?.('有効な軸定義が含まれていませんでした', 'warning');
+          return;
+        }
+        onChangeAxes(doc.axes);
+        setPreviewCoords((prev) => {
+          const next = { ...prev };
+          for (const ax of doc.axes) {
+            next[ax.tag] = ax.defaultValue;
+          }
+          return next;
+        });
+        const warnSuffix = doc.warnings.length > 0 ? `（警告 ${doc.warnings.length} 件）` : '';
+        onShowToast?.(
+          `.designspace から ${enabledCount} 軸・ソース ${doc.sources.length} 件・インスタンス ${doc.instances.length} 件を読み込みました${warnSuffix}`,
+          doc.warnings.length > 0 ? 'warning' : 'success'
+        );
+      } catch (err) {
+        onShowToast?.(
+          err instanceof Error ? err.message : '.designspace の読み込みに失敗しました',
+          'error'
+        );
+      }
+    };
+    reader.readAsText(file);
+  };
+
   const enabledAxes = axes.filter((a) => a.enabled);
 
   return (
@@ -268,6 +364,13 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
         accept=".json"
         className="hidden"
         onChange={handleUploadMasterJson}
+      />
+      <input
+        ref={designspaceInputRef}
+        type="file"
+        accept=".designspace,.xml"
+        className="hidden"
+        onChange={handleImportDesignspace}
       />
 
       {/* Left: Live Multi-Axis Preview & Compatibility */}
@@ -497,7 +600,7 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
       {/* Right: Axis Configuration & External Masters */}
       <div className="lg:col-span-7 space-y-3">
         <ModalSection
-          title="デザイン軸の構成 (fvar / gvar / HVAR / STAT)"
+          title="デザイン軸の構成 (fvar / gvar / HVAR / VVAR / STAT)"
           step={1}
           theme={theme}
           themeClasses={themeClasses}
@@ -604,8 +707,34 @@ export const MultiAxisVariableTab: React.FC<MultiAxisVariableTabProps> = ({
         >
           <div className="space-y-2">
             <p className={`text-[11px] leading-relaxed ${themeClasses.textMuted}`}>
-              別プロジェクト (.json) を各軸の極値マスターとして読み込むと、手作業で調整した輪郭差分をそのまま <code className="font-mono">gvar</code> / <code className="font-mono">HVAR</code> に焼き込みます。未設定の軸は自動計算されます。
+              別プロジェクト (.json) を各軸の極値マスターとして読み込むと、手作業で調整した輪郭差分をそのまま <code className="font-mono">gvar</code> / <code className="font-mono">HVAR</code> / <code className="font-mono">VVAR</code> に焼き込みます。共通パラメータサンプラーにより3次→2次曲線変換時の頂点不一致を抑止します。
             </p>
+            <div className={`p-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${themeClasses.cardBg} ${themeClasses.border}`}>
+              <div className="min-w-0">
+                <div className="text-[11px] font-bold">DesignSpace (.designspace) 連携</div>
+                <div className={`text-[10px] ${themeClasses.textMuted}`}>
+                  軸定義・マスター構成・インスタンスを外部ツールと相互運用
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => designspaceInputRef.current?.click()}
+                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                >
+                  <Upload className="w-3.5 h-3.5 shrink-0" />
+                  <span>読込</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportDesignspace}
+                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap ${themeClasses.accentBadge}`}
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>書出</span>
+                </button>
+              </div>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {MASTER_SLOT_META.map(({ slot, label }) => {
                 const loaded = masterProjects[slot];

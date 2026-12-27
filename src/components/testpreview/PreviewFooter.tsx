@@ -2,6 +2,7 @@ import React from 'react';
 import { Check, ChevronLeft, ChevronRight, Maximize2, Minimize2 } from 'lucide-react';
 import { FontProject } from '../../types';
 import { TestPreviewState, GLYPH_MARGIN_BALANCE_THRESHOLD } from './hooks/useTestPreviewState';
+import { isEffectivePixelFontProject } from '../../utils/glyphCompletion';
 
 interface PreviewFooterProps {
   project: FontProject;
@@ -26,7 +27,7 @@ export const PreviewFooter: React.FC<PreviewFooterProps> = ({
 
   // Pixel projects compile with scaleFactor 1.0 and no margin balancing,
   // so the footer must not report the toggle state as effective (M1).
-  const isPixelProject = Boolean(project.pixelFontSettings?.isPixelFontProject);
+  const isPixelProject = isEffectivePixelFontProject(project);
 
   return (
     <div

@@ -3,7 +3,12 @@ import { ChevronDown, ChevronUp, Lock } from 'lucide-react';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
 import { getThemeClasses, type ThemeMode } from '../../utils/theme';
 import { useViewportWidth } from '../../utils/viewportLayout';
-import type { FontProject, GlyphData } from '../../types';
+import type { FontProject, GlyphData, PixelDotShape } from '../../types';
+import {
+  formatKanjiReadingSummary,
+  isKanjiDictionaryLoaded,
+  loadKanjiDictionary,
+} from '../../data/kanjiDictionary';
 import {
   CHARACTER_LIST_GROUPS,
   CHARACTER_LIST_SECTIONS,
@@ -43,6 +48,7 @@ interface CharacterCellProps {
   item: CharacterListItem;
   glyph: GlyphData | undefined;
   unitsPerEm: number;
+  pixelDotShape?: PixelDotShape;
   isSelected: boolean;
   onSelect: (code: number, char: string) => void;
   onContextMenu?: (e: React.MouseEvent, item: CharacterListItem) => void;
@@ -51,28 +57,83 @@ interface CharacterCellProps {
 
 /**
  * One character in the specimen list. A written glyph shows its own
- * outlines; an unwritten glyph shows the character itself in a faint
+ * outlines (or pixel dots); an unwritten glyph shows the character itself in a faint
  * semi-transparent system font, so missing characters stay visible.
  */
 const CharacterCell = memo(
-  ({ item, glyph, unitsPerEm, isSelected, onSelect, onContextMenu, themeClasses }: CharacterCellProps) => {
+  ({ item, glyph, unitsPerEm, pixelDotShape, isSelected, onSelect, onContextMenu, themeClasses }: CharacterCellProps) => {
     const written = isGlyphWritten(glyph);
     const codeLabel = `U+${item.code.toString(16).toUpperCase().padStart(4, '0')}`;
-    const nameSuffix = item.name ? ` ${item.name}` : '';
+    const readingSummary =
+      item.code >= 0x3400 && !item.reading ? formatKanjiReadingSummary(item.char) : '';
+    const nameSuffix = item.name ? ` ${item.name}` : readingSummary ? `（${readingSummary}）` : '';
     const hentaiganaCue =
       item.reading && item.jibo
         ? `${item.reading}・${item.jibo}`
         : item.reading || item.jibo || '';
+    const longPressTimerRef = useRef<number | null>(null);
+    const longPressTriggeredRef = useRef(false);
+    const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
+
+    const clearLongPress = () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+      touchStartPosRef.current = null;
+    };
+
+    useEffect(() => clearLongPress, []);
+
     return (
       <button
         type="button"
-        onClick={() => onSelect(item.code, item.char)}
+        onClick={() => {
+          if (longPressTriggeredRef.current) {
+            longPressTriggeredRef.current = false;
+            return;
+          }
+          onSelect(item.code, item.char);
+        }}
         onContextMenu={(e) => {
           if (onContextMenu) {
             e.stopPropagation();
             onContextMenu(e, item);
           }
         }}
+        onTouchStart={(e) => {
+          if (!onContextMenu || e.touches.length !== 1) return;
+          const touch = e.touches[0];
+          const el = e.currentTarget;
+          const clientX = touch.clientX;
+          const clientY = touch.clientY;
+          longPressTriggeredRef.current = false;
+          touchStartPosRef.current = { x: clientX, y: clientY };
+          clearLongPress();
+          longPressTimerRef.current = window.setTimeout(() => {
+            longPressTriggeredRef.current = true;
+            const syntheticEvent = {
+              preventDefault: () => {},
+              stopPropagation: () => {},
+              clientX,
+              clientY,
+              currentTarget: el,
+            } as unknown as React.MouseEvent;
+            onContextMenu(syntheticEvent, item);
+          }, 480);
+        }}
+        onTouchMove={(e) => {
+          if (!touchStartPosRef.current || e.touches.length !== 1) return;
+          const touch = e.touches[0];
+          if (
+            Math.abs(touch.clientX - touchStartPosRef.current.x) > 10 ||
+            Math.abs(touch.clientY - touchStartPosRef.current.y) > 10
+          ) {
+            clearLongPress();
+          }
+        }}
+        onTouchEnd={clearLongPress}
+        onTouchCancel={clearLongPress}
         title={written ? `${item.char} ${codeLabel}${nameSuffix}` : `${item.char} ${codeLabel}${nameSuffix}（未作成）`}
         aria-label={written ? `${item.char} ${codeLabel}${nameSuffix}` : `${item.char} ${codeLabel}${nameSuffix} 未作成`}
         aria-pressed={isSelected}
@@ -91,6 +152,8 @@ const CharacterCell = memo(
         {written && glyph ? (
           <GlyphPreviewSvg
             contours={glyph.contours}
+            pixelData={glyph.pixelData}
+            pixelDotShape={pixelDotShape}
             unitsPerEm={unitsPerEm}
             className="w-full h-full p-[3px]"
           />
@@ -115,6 +178,7 @@ function CharacterCells({
   chars,
   glyphs,
   unitsPerEm,
+  pixelDotShape,
   selectedUnicode,
   onSelect,
   onContextMenu,
@@ -124,6 +188,7 @@ function CharacterCells({
   chars: CharacterListItem[];
   glyphs: Record<number, GlyphData>;
   unitsPerEm: number;
+  pixelDotShape?: PixelDotShape;
   selectedUnicode: number;
   onSelect: (code: number, char: string) => void;
   onContextMenu?: (e: React.MouseEvent, item: CharacterListItem) => void;
@@ -141,6 +206,7 @@ function CharacterCells({
           item={item}
           glyph={glyphs[item.code]}
           unitsPerEm={unitsPerEm}
+          pixelDotShape={pixelDotShape}
           isSelected={selectedUnicode === item.code}
           onSelect={onSelect}
           onContextMenu={onContextMenu}
@@ -351,6 +417,7 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
 
   const unitsPerEm = project.metadata?.unitsPerEm || 1000;
+  const pixelDotShape = project.pixelFontSettings?.dotShape;
   const glyphs = project.glyphs || {};
 
   const [loadedRadicalSections, setLoadedRadicalSections] = useState<RadicalSection[]>(() =>
@@ -365,7 +432,33 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
   const [loadedJis4, setLoadedJis4] = useState<CharacterListItem[]>(() =>
     getCharacterListChars('jis_4')
   );
+  const [kanjiDictLoaded, setKanjiDictLoaded] = useState<boolean>(() =>
+    isKanjiDictionaryLoaded()
+  );
   const [isLazyLoading, setIsLazyLoading] = useState(false);
+
+  const isKanjiGroup =
+    activeGroup === 'joyo' ||
+    activeGroup === 'jinmeiyo' ||
+    activeGroup === 'jis_1' ||
+    activeGroup === 'jis_2' ||
+    activeGroup === 'jis_3' ||
+    activeGroup === 'jis_4' ||
+    activeGroup === 'radical';
+
+  useEffect(() => {
+    if (kanjiDictLoaded) return;
+    if (!isKanjiGroup && searchQuery.trim() === '') return;
+    let cancelled = false;
+    void loadKanjiDictionary()
+      .then(() => {
+        if (!cancelled) setKanjiDictLoaded(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isKanjiGroup, searchQuery, kanjiDictLoaded]);
 
   useEffect(() => {
     let cancelled = false;
@@ -452,11 +545,11 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
   // matching kanji are kept (see filterRadicalSections).
   const filteredFlatChars = useMemo(
     () => filterCharacterListChars(flatChars, searchQuery),
-    [flatChars, searchQuery]
+    [flatChars, searchQuery, kanjiDictLoaded]
   );
   const filteredRadicalSections = useMemo(
     () => filterRadicalSections(radicalSections, searchQuery),
-    [radicalSections, searchQuery]
+    [radicalSections, searchQuery, kanjiDictLoaded]
   );
   // Progress always covers the whole group, not the search result.
   const progressChars = useMemo(() => {
@@ -621,7 +714,7 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="検索: あ・U+3042・さんずい"
+            placeholder="検索: あ・あい・13画・U+3042・さんずい"
             aria-label="文字を検索"
             className={`w-full border rounded-md pl-2 pr-7 py-1 text-xs focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40 transition-colors ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
           />
@@ -765,6 +858,7 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
                       item={item}
                       glyph={glyphs[item.code]}
                       unitsPerEm={unitsPerEm}
+                      pixelDotShape={pixelDotShape}
                       isSelected={selectedUnicode === item.code}
                       onSelect={onSelectGlyph}
                       onContextMenu={onContextMenu}
@@ -792,6 +886,7 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
                     chars={section.chars}
                     glyphs={glyphs}
                     unitsPerEm={unitsPerEm}
+                    pixelDotShape={pixelDotShape}
                     selectedUnicode={selectedUnicode}
                     onSelect={onSelectGlyph}
                     onContextMenu={onContextMenu}
@@ -805,6 +900,7 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
                 chars={filteredFlatChars}
                 glyphs={glyphs}
                 unitsPerEm={unitsPerEm}
+                pixelDotShape={pixelDotShape}
                 selectedUnicode={selectedUnicode}
                 onSelect={onSelectGlyph}
                 onContextMenu={onContextMenu}

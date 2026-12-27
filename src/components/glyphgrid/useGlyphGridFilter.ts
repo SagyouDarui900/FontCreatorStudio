@@ -4,6 +4,8 @@ import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTable
 import { getImmutableCompletedUnicodeSet, isGlyphCompleted } from '../../utils/glyphCompletion';
 import { resolveGlyphStatusForFilter } from '../../utils/glyphStatus';
 import { STORAGE_KEYS, getStorageItem, setStorageItem } from '../../utils/storageKeys';
+import { isKanjiDictionaryLoaded, loadKanjiDictionary, matchesKanjiDictionaryQuery } from '../../data/kanjiDictionary';
+import { JIS_AJ1_DUAL_VARIANTS, KYUJITAI_TO_SHINJITAI, SHINJITAI_TO_KYUJITAI, getRelatedVariantChars } from '../../data/kanjiVariants';
 import { GridDensity } from './types';
 import { useUserPreferences } from '../../contexts/UserPreferencesContext';
 
@@ -13,6 +15,7 @@ export interface UseGlyphGridFilterProps {
   onClose: () => void;
   isOverlay?: boolean;
   isPinned?: boolean;
+  dockSide?: 'left' | 'right';
 }
 
 const CATEGORY_COUNT_MAP: Record<string, number> = (() => {
@@ -48,6 +51,7 @@ export function buildCategoryGroups(modifiedCount: number) {
       items: [
         { id: 'hiragana', name: 'ひらがな', count: formatCategoryCount('hiragana') },
         { id: 'katakana', name: 'カタカナ', count: formatCategoryCount('katakana') },
+        { id: 'hentaigana', name: '変体仮名', count: formatCategoryCount('hentaigana') },
       ],
     },
     {
@@ -79,6 +83,7 @@ export function buildCategoryGroups(modifiedCount: number) {
       groupName: '常用・JIS水準漢字',
       items: [
         { id: 'jouyou', name: '常用漢字', count: formatCategoryCount('jouyou') },
+        { id: 'jinmeiyo', name: '人名用漢字', count: formatCategoryCount('jinmeiyo') },
         { id: 'jis_1', name: 'JIS第1水準漢字', count: formatCategoryCount('jis_1') },
         { id: 'jis_2', name: 'JIS第2水準漢字', count: formatCategoryCount('jis_2') },
         { id: 'jis_3', name: 'JIS第3水準漢字', count: formatCategoryCount('jis_3') },
@@ -101,6 +106,7 @@ export function buildQuickCategoryTabs(modifiedCount: number) {
     { id: 'modified', label: `作成済 (${modifiedCount})` },
     { id: 'hiragana', label: 'ひらがな' },
     { id: 'katakana', label: 'カタカナ' },
+    { id: 'hentaigana', label: '変体仮名' },
     { id: 'basic_latin_alnum', label: '半角英数' },
     { id: 'symbols', label: '記号1' },
     { id: 'symbols_2', label: '記号2' },
@@ -115,6 +121,7 @@ export function buildQuickCategoryTabs(modifiedCount: number) {
     { id: 'grade5', label: '小5' },
     { id: 'grade6', label: '小6' },
     { id: 'jouyou', label: '常用' },
+    { id: 'jinmeiyo', label: '人名用' },
     { id: 'jis_1', label: 'JIS第1' },
     { id: 'jis_2', label: 'JIS第2' },
     { id: 'jis_3', label: 'JIS第3' },
@@ -142,6 +149,7 @@ export function useGlyphGridFilter({
   onClose,
   isOverlay = false,
   isPinned = false,
+  dockSide = 'left',
 }: UseGlyphGridFilterProps) {
   const [activeCategoryId, setActiveCategoryId] = useState<string>('hiragana');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -160,7 +168,21 @@ export function useGlyphGridFilter({
     setGridDensity(preferences.defaultGridDensity);
   }, [preferences.defaultGridDensity]);
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState<boolean>(false);
+  const [kanjiDictLoaded, setKanjiDictLoaded] = useState<boolean>(() => isKanjiDictionaryLoaded());
   const categoryDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (kanjiDictLoaded || searchQuery.trim() === '') return;
+    let cancelled = false;
+    void loadKanjiDictionary()
+      .then(() => {
+        if (!cancelled) setKanjiDictLoaded(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [searchQuery, kanjiDictLoaded]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -169,7 +191,10 @@ export function useGlyphGridFilter({
   // Close custom category dropdown on outside pointerdown or Escape
   useEffect(() => {
     const handleCategoryClickOutside = (e: PointerEvent) => {
-      if (categoryDropdownRef.current && !categoryDropdownRef.current.contains(e.target as Node)) {
+      if (
+        categoryDropdownRef.current &&
+        (!(e.target instanceof Node) || !categoryDropdownRef.current.contains(e.target))
+      ) {
         setIsCategoryDropdownOpen(false);
       }
     };
@@ -252,6 +277,7 @@ export function useGlyphGridFilter({
 
     const startX = e.clientX;
     const startWidth = sidebarWidth;
+    const deltaMultiplier = dockSide === 'right' ? -1 : 1;
     let rafId: number | null = null;
     let latestClientX = startX;
 
@@ -278,7 +304,7 @@ export function useGlyphGridFilter({
       cleanupDragRef.current = null;
 
       if (persist) {
-        const finalWidth = clampSidebarWidth(startWidth + (latestClientX - startX));
+        const finalWidth = clampSidebarWidth(startWidth + (latestClientX - startX) * deltaMultiplier);
         setSidebarWidth(finalWidth);
         setStorageItem(STORAGE_KEYS.SIDEBAR_WIDTH, String(finalWidth));
       }
@@ -288,7 +314,7 @@ export function useGlyphGridFilter({
       if (moveEvent.pointerId !== pointerId) return;
       moveEvent.preventDefault();
       latestClientX = moveEvent.clientX;
-      const newWidth = clampSidebarWidth(startWidth + (latestClientX - startX));
+      const newWidth = clampSidebarWidth(startWidth + (latestClientX - startX) * deltaMultiplier);
 
       if (rafId !== null) cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
@@ -462,8 +488,34 @@ export function useGlyphGridFilter({
       if (isFullwidthQuery && (item.code === 0x3000 || (item.code >= 0xff01 && item.code <= 0xff5e))) {
         return true;
       }
-      if (isSpaceQuery && (item.code === 0x3000 || item.code === 0x0020)) {
+      if (
+        isSpaceQuery &&
+        (item.code === 0x3000 ||
+          item.code === 0x0020 ||
+          item.code === 0x00a0 ||
+          item.code === 0x2002 ||
+          item.code === 0x2003)
+      ) {
         return true;
+      }
+
+      if (item.code >= 0x3400) {
+        if (matchesKanjiDictionaryQuery(item.char, query)) return true;
+        if ((query === '旧字' || query === '旧字体') && Boolean(KYUJITAI_TO_SHINJITAI[item.char])) {
+          return true;
+        }
+        if ((query === '新字' || query === '新字体') && Boolean(SHINJITAI_TO_KYUJITAI[item.char])) {
+          return true;
+        }
+        if ((query === 'jis90' || query === 'jis2004' || query === 'ivs') && Boolean(JIS_AJ1_DUAL_VARIANTS[item.char])) {
+          return true;
+        }
+        if (query.startsWith('異体:') || query.startsWith('異体：')) {
+          const target = query.slice(3).trim();
+          if (target && (item.char === target || getRelatedVariantChars(item.char).includes(target))) {
+            return true;
+          }
+        }
       }
 
       const glyph = project.glyphs[item.code];
@@ -477,7 +529,7 @@ export function useGlyphGridFilter({
       }
       return false;
     });
-  }, [rawCategoryList, statusFilter, workflowStatusFilter, colorLabelFilter, tagFilter, searchQuery, completedSet, project.glyphs]);
+  }, [rawCategoryList, statusFilter, workflowStatusFilter, colorLabelFilter, tagFilter, searchQuery, completedSet, project.glyphs, kanjiDictLoaded]);
 
   const pageSize = useMemo(() => {
     if (charList.length <= 120) {
@@ -533,6 +585,7 @@ export function useGlyphGridFilter({
     if (!found) return `ひらがな (${formatCategoryCount('hiragana')})`;
     if (found.id === 'hiragana') return `ひらがな (${formatCategoryCount('hiragana')})`;
     if (found.id === 'katakana') return `カタカナ (${formatCategoryCount('katakana')})`;
+    if (found.id === 'hentaigana') return `変体仮名 (${formatCategoryCount('hentaigana')})`;
     if (found.id === 'basic_latin_alnum') return `半角英数 (${formatCategoryCount('basic_latin_alnum')})`;
     if (found.id === 'ascii_symbols') return `半角記号 (${formatCategoryCount('ascii_symbols')})`;
     if (found.id === 'fullwidth_alnum') return `全角英数 (${formatCategoryCount('fullwidth_alnum')})`;
@@ -549,6 +602,7 @@ export function useGlyphGridFilter({
     if (found.id === 'grade5') return `小学5年漢字 (${formatCategoryCount('grade5')})`;
     if (found.id === 'grade6') return `小学6年漢字 (${formatCategoryCount('grade6')})`;
     if (found.id === 'jouyou') return `常用漢字 (${formatCategoryCount('jouyou')})`;
+    if (found.id === 'jinmeiyo') return `人名用漢字 (${formatCategoryCount('jinmeiyo')})`;
     if (found.id === 'jis_1') return `JIS第1水準 (${formatCategoryCount('jis_1')})`;
     if (found.id === 'jis_2') return `JIS第2水準 (${formatCategoryCount('jis_2')})`;
     if (found.id === 'jis_3') return `JIS第3水準 (${formatCategoryCount('jis_3')})`;

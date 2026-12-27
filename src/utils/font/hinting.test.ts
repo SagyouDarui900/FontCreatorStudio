@@ -174,4 +174,51 @@ describe('PS (CFF) & TrueType hinting compilation', () => {
     expect(maxp.maxZones).toBe(2);
     expect(maxp.maxSizeOfInstructions).toBeGreaterThan(0);
   });
+
+  it('transforms Bezier handles to font Y-up coordinates inside analyzeProjectHinting', () => {
+    const project = makeProject(true, true);
+    const mkCircle = (id: string, r: number, cx = 500, cy = 500) => {
+      const k = Math.round(r * 0.5523);
+      return {
+        id,
+        closed: true,
+        nodes: [
+          { id: `${id}-n0`, x: cx, y: cy - r, type: 'smooth' as const, handleIn: { x: cx - k, y: cy - r }, handleOut: { x: cx + k, y: cy - r } },
+          { id: `${id}-n1`, x: cx + r, y: cy, type: 'smooth' as const, handleIn: { x: cx + r, y: cy - k }, handleOut: { x: cx + r, y: cy + k } },
+          { id: `${id}-n2`, x: cx, y: cy + r, type: 'smooth' as const, handleIn: { x: cx + k, y: cy + r }, handleOut: { x: cx - k, y: cy + r } },
+          { id: `${id}-n3`, x: cx - r, y: cy, type: 'smooth' as const, handleIn: { x: cx - r, y: cy + k }, handleOut: { x: cx - r, y: cy - k } },
+        ],
+      };
+    };
+    project.glyphs = {
+      0x004f: {
+        unicode: 0x004f,
+        char: 'O',
+        name: 'O',
+        advanceWidth: 1000,
+        lsb: 140,
+        contours: [mkCircle('outer', 360), mkCircle('inner', 280)],
+      },
+    };
+    // Compare fallback path (canvas Y-down -> font Y-up) against explicitly transformed Y-up stems
+    const baselineY = 800;
+    const toFontContours = project.glyphs[0x004f].contours.map((c) => ({
+      ...c,
+      nodes: c.nodes.map((n) => ({
+        ...n,
+        y: baselineY - n.y,
+        handleIn: n.handleIn ? { x: n.handleIn.x, y: baselineY - n.handleIn.y } : null,
+        handleOut: n.handleOut ? { x: n.handleOut.x, y: baselineY - n.handleOut.y } : null,
+      })),
+    }));
+    const expected = analyzeProjectHinting(project, {
+      compiledGlyphStems: [extractContoursStemBands(toFontContours, 1000)],
+    });
+    const actual = analyzeProjectHinting(project);
+    expect(actual.glyphStemCount).toBe(expected.glyphStemCount);
+    expect(actual.stdHW).toBe(expected.stdHW);
+    expect(actual.stdVW).toBe(expected.stdVW);
+    expect(actual.stemSnapH).toEqual(expected.stemSnapH);
+    expect(actual.stemSnapV).toEqual(expected.stemSnapV);
+  });
 });

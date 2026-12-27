@@ -214,3 +214,100 @@ export const IVS_PRESETS: IvsPresetEntry[] = [
     ],
   },
 ];
+
+let cachedExtendedEntries: IvsPresetEntry[] | null = null;
+let extendedLoadPromise: Promise<IvsPresetEntry[]> | null = null;
+
+/**
+ * Lazily loads the extended Unicode IVD sequences (3,360+ JIS Level 1-4 kanji
+ * across Adobe-Japan1 & Moji_Joho) and enriches them with Shinjitai/Kyujitai
+ * and JIS90/2004 variant context.
+ */
+export function loadExtendedIvsEntries(): Promise<IvsPresetEntry[]> {
+  if (cachedExtendedEntries) return Promise.resolve(cachedExtendedEntries);
+  if (!extendedLoadPromise) {
+    extendedLoadPromise = Promise.all([
+      import('./ivsExtendedData'),
+      import('./kanjiVariantsData'),
+    ])
+      .then(([{ IVS_EXTENDED_PACKED }, { JIS_AJ1_DUAL_VARIANTS, KYUJITAI_TO_SHINJITAI, SHINJITAI_TO_KYUJITAI }]) => {
+        const presetByUnicode = new Map<number, IvsPresetEntry>();
+        for (const p of IVS_PRESETS) {
+          presetByUnicode.set(p.baseUnicode, p);
+        }
+
+        const built: IvsPresetEntry[] = [...IVS_PRESETS];
+        for (const [baseUnicode, variants] of IVS_EXTENDED_PACKED) {
+          if (presetByUnicode.has(baseUnicode)) continue;
+          let baseChar = '';
+          try {
+            baseChar = String.fromCodePoint(baseUnicode);
+          } catch {
+            continue;
+          }
+          const hex = baseUnicode.toString(16).toUpperCase().padStart(4, '0');
+          const hasAj1Dual = Boolean(JIS_AJ1_DUAL_VARIANTS[baseChar]);
+          const kyujitai = SHINJITAI_TO_KYUJITAI[baseChar];
+          const shinjitai = KYUJITAI_TO_SHINJITAI[baseChar];
+
+          const category: IvsPresetEntry['category'] = hasAj1Dual
+            ? 'JIS90/2004例示'
+            : kyujitai || shinjitai
+              ? '常用・旧字'
+              : '人名・地名';
+
+          const mappedVariants: IvsVariant[] = variants.map(([selectorCode, colFlag, regId]) => {
+            const collection = colFlag === 0 ? 'Adobe-Japan1' : 'Moji_Joho';
+            const vsNum =
+              selectorCode >= 0xe0100 && selectorCode <= 0xe01ef
+                ? `VS${17 + (selectorCode - 0xe0100)}`
+                : `U+${selectorCode.toString(16).toUpperCase()}`;
+            let cidNum = -1;
+            if (colFlag === 0 && regId.startsWith('CID+')) {
+              cidNum = Number.parseInt(regId.slice(4), 10);
+            }
+            const isJis90CidBlock = cidNum >= 7633 && cidNum <= 8358;
+            const distinction = isJis90CidBlock
+              ? `伝統・JIS90字形 (${regId})`
+              : `${collection} ${regId}`;
+            const description = isJis90CidBlock
+              ? `${collection} ${regId}（JIS90例示・伝統印刷字形に相当する異体字）`
+              : `${collection} 登録異体字 (${regId})`;
+
+            return {
+              selectorCode,
+              selectorName: `${vsNum} (${collection} / ${regId})`,
+              collection,
+              description,
+              distinction,
+            };
+          });
+
+          const relatedTags: string[] = [];
+          if (kyujitai?.length) relatedTags.push(`旧字:${kyujitai.join('/')}`);
+          if (shinjitai?.length) relatedTags.push(`新字:${shinjitai.join('/')}`);
+
+          built.push({
+            baseChar,
+            baseUnicode,
+            name: relatedTags.length > 0 ? `U+${hex} (${relatedTags.join(' ')})` : `U+${hex}`,
+            category,
+            variants: mappedVariants,
+          });
+        }
+
+        cachedExtendedEntries = built;
+        return built;
+      })
+      .catch((err) => {
+        extendedLoadPromise = null;
+        throw err;
+      });
+  }
+  return extendedLoadPromise;
+}
+
+export function getExtendedIvsEntries(): IvsPresetEntry[] | null {
+  return cachedExtendedEntries;
+}
+

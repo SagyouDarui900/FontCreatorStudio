@@ -1,4 +1,4 @@
-import type { FontMetadata, GlyphData, PathContour, PixelFontProjectSettings } from '../types';
+import type { FontMetadata, FontProject, GlyphData, PathContour, PixelFontProjectSettings } from '../types';
 import { getContoursBoundingBox } from './path/bounds';
 import { pixelGridToContours, normalizePixelGrid } from './pixelFontUtils';
 import { DEFAULT_UPM } from './font/constants';
@@ -17,6 +17,66 @@ export function isPixelOnlyGlyph(glyph: GlyphData | undefined | null): boolean {
   if (!glyph) return false;
   if (Array.isArray(glyph.contours) && glyph.contours.length > 0) return false;
   return hasFilledPixelData(glyph);
+}
+
+/** 塗りつぶし pixelData を持つベースグリフおよび IVS 異体字の総数を返す。 */
+export function countFilledPixelGlyphs(
+  project: Pick<FontProject, 'glyphs' | 'ivsVariants'>,
+  exclude?: { unicode?: number; ivsKey?: string | null }
+): number {
+  let count = 0;
+  if (project.glyphs) {
+    for (const [key, g] of Object.entries(project.glyphs)) {
+      if (exclude?.ivsKey == null && exclude?.unicode !== undefined && Number(key) === exclude.unicode) {
+        continue;
+      }
+      if (hasFilledPixelData(g)) count += 1;
+    }
+  }
+  if (project.ivsVariants) {
+    for (const [key, v] of Object.entries(project.ivsVariants)) {
+      if (exclude?.ivsKey && key === exclude.ivsKey) {
+        continue;
+      }
+      if (hasFilledPixelData(v?.glyph)) count += 1;
+    }
+  }
+  return count;
+}
+
+/**
+ * プロジェクトを実際にピクセルフォントとして扱うべきか判定する。
+ * isPixelFontProject が立っていても、塗りつぶし pixelData を持つ文字が
+ * 1文字も残っていない場合は通常（ベクター）プロジェクトとして扱う。
+ */
+export function isEffectivePixelFontProject(
+  project: Pick<FontProject, 'pixelFontSettings' | 'glyphs' | 'ivsVariants'>
+): boolean {
+  if (!project.pixelFontSettings?.isPixelFontProject) return false;
+  let filledPixelCount = 0;
+  let vectorOnlyCount = 0;
+  if (project.glyphs) {
+    for (const g of Object.values(project.glyphs)) {
+      if (!g) continue;
+      if (hasFilledPixelData(g)) {
+        filledPixelCount += 1;
+      } else if (Array.isArray(g.contours) && g.contours.length > 0) {
+        vectorOnlyCount += 1;
+      }
+    }
+  }
+  if (project.ivsVariants) {
+    for (const v of Object.values(project.ivsVariants)) {
+      const g = v?.glyph;
+      if (!g) continue;
+      if (hasFilledPixelData(g)) {
+        filledPixelCount += 1;
+      } else if (Array.isArray(g.contours) && g.contours.length > 0) {
+        vectorOnlyCount += 1;
+      }
+    }
+  }
+  return filledPixelCount > 0 && filledPixelCount >= vectorOnlyCount;
 }
 
 /**

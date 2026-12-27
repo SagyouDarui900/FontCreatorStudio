@@ -9,6 +9,7 @@ import {
   normalizePixelGrid,
   isPixelDataLengthValid,
 } from '../../../utils/pixelFontUtils';
+import { countFilledPixelGlyphs } from '../../../utils/glyphCompletion';
 
 export interface PendingGridSizeChange {
   width: number;
@@ -93,11 +94,20 @@ export function usePixelGridState({
   // Only commits when the save would actually change the settings, so a
   // stroke that leaves them alone adds no project entry.
   const commitPixelSettingsHistoryIfNeeded = useCallback(
-    (grid?: Uint8Array, w?: number, h?: number, shape?: PixelDotShape, merge?: boolean) => {
+    (grid?: Uint8Array, w?: number, h?: number, shape?: PixelDotShape, merge?: boolean, uCode?: number) => {
       const prev = projectRef.current.pixelFontSettings;
       const targetGrid = grid ?? currentGridRef.current;
       const hasFilledPixels = targetGrid ? targetGrid.some((v) => v !== 0) : false;
-      const nextIsPixel = hasFilledPixels ? true : (prev?.isPixelFontProject ?? false);
+      const targetU = uCode ?? currentUnicode;
+      const ivsKey = activeIvsKeyRef.current;
+      const effectiveIvsKey =
+        ivsKey && targetU === selectedUnicodeRef.current && projectRef.current.ivsVariants?.[ivsKey]
+          ? ivsKey
+          : null;
+      const nextIsPixel = hasFilledPixels
+        ? true
+        : Boolean(prev?.isPixelFontProject) &&
+          countFilledPixelGlyphs(projectRef.current, { unicode: targetU, ivsKey: effectiveIvsKey }) > 0;
       const nextWidth = prev?.defaultWidth ?? (w ?? gridWidth);
       const nextHeight = prev?.defaultHeight ?? (h ?? gridHeight);
       const nextDotShape = shape ?? dotShape;
@@ -111,7 +121,7 @@ export function usePixelGridState({
         (prev.mergeContours ?? true) !== nextMerge;
       if (changed) commitProjectHistory?.();
     },
-    [gridWidth, gridHeight, dotShape, mergeContours, commitProjectHistory]
+    [currentUnicode, gridWidth, gridHeight, dotShape, mergeContours, commitProjectHistory]
   );
 
   const activeIvsKeyRef = useRef<string | null>(activeIvsKey);
@@ -220,7 +230,8 @@ export function usePixelGridState({
       customW?: number,
       customH?: number,
       customDotShape?: PixelDotShape,
-      customMergeContours?: boolean
+      customMergeContours?: boolean,
+      options?: { onlyIfPixelGlyph?: boolean }
     ) => {
       const w = customW ?? gridWidth;
       const h = customH ?? gridHeight;
@@ -231,16 +242,23 @@ export function usePixelGridState({
         ivsKey && uCode === selectedUnicodeRef.current
           ? projectRef.current.ivsVariants?.[ivsKey]
           : undefined;
-      if (targetIvsVariant ? targetIvsVariant.glyph.locked : projectRef.current.glyphs[uCode]?.locked) {
+      const targetGlyph = targetIvsVariant ? targetIvsVariant.glyph : projectRef.current.glyphs[uCode];
+      if (targetGlyph?.locked) {
         notifyLocked();
+        return;
+      }
+      // Toggling dot shape or contour-merge preference on a pure vector glyph
+      // (whose preview was only rasterized on modal open) must not overwrite
+      // the vector contours or flip the project into pixel mode.
+      if (options?.onlyIfPixelGlyph && !targetGlyph?.pixelData && !isCurrentGridDirty()) {
         return;
       }
       // M9: register the project history when this save changes the
       // pixel font settings. commitMainHistoryOnce already did this for
       // the stroke paths; this covers direct saves, and the equality
       // check in commitProjectHistory makes a repeat call a no-op.
-      commitPixelSettingsHistoryIfNeeded(targetGrid, w, h, shape, merge);
-      // Only a grid with filled pixels (or an already-pixel project) marks
+      commitPixelSettingsHistoryIfNeeded(targetGrid, w, h, shape, merge, uCode);
+      // Only a grid with filled pixels (or another existing pixel glyph) marks
       // the project as a pixel font project. Merely opening or switching
       // glyphs must not convert a vector project.
       const hasFilledPixels = targetGrid.some((v) => v !== 0);
@@ -304,8 +322,13 @@ export function usePixelGridState({
           pixelData,
           modified: true,
         };
+        const effectiveIvsKey = prevIvsVariant && ivsKey ? ivsKey : null;
+        const nextIsPixel = hasFilledPixels
+          ? true
+          : Boolean(prevSettings?.isPixelFontProject) &&
+            countFilledPixelGlyphs(prev, { unicode: uCode, ivsKey: effectiveIvsKey }) > 0;
         const nextSettings = {
-          isPixelFontProject: hasFilledPixels ? true : (prevSettings?.isPixelFontProject ?? false),
+          isPixelFontProject: nextIsPixel,
           defaultWidth: prevSettings?.defaultWidth ?? w,
           defaultHeight: prevSettings?.defaultHeight ?? h,
           dotShape: shape,
@@ -341,7 +364,7 @@ export function usePixelGridState({
       });
       savedGridRef.current = { unicode: uCode, width: w, height: h, grid: new Uint8Array(targetGrid) };
     },
-    [currentUnicode, gridWidth, gridHeight, dotShape, mergeContours, setProject, commitPixelSettingsHistoryIfNeeded, notifyLocked]
+    [currentUnicode, gridWidth, gridHeight, dotShape, mergeContours, setProject, commitPixelSettingsHistoryIfNeeded, notifyLocked, isCurrentGridDirty]
   );
 
   const autoSaveGlyphRef = useRef(autoSaveGlyph);
@@ -488,17 +511,31 @@ export function usePixelGridState({
       asc,
       desc
     );
+    const effectiveIvsKeyForCheck = ivsVariant && ivsKey ? ivsKey : null;
+    const clearsProjectPixelFlag =
+      Boolean(proj.pixelFontSettings?.isPixelFontProject) &&
+      countFilledPixelGlyphs(proj, { unicode: currentUnicode, ivsKey: effectiveIvsKeyForCheck }) === 0;
+    if (clearsProjectPixelFlag) {
+      commitProjectHistory?.();
+    }
     commitMainHistoryOnce(currentUnicode, false);
     setProject((prev) => {
       const prevIvsVariant =
         ivsKey && currentUnicode === selectedUnicodeRef.current
           ? prev.ivsVariants?.[ivsKey]
           : undefined;
+      const effIvsKey = prevIvsVariant && ivsKey ? ivsKey : null;
+      const nextPixelSettings =
+        prev.pixelFontSettings?.isPixelFontProject &&
+        countFilledPixelGlyphs(prev, { unicode: currentUnicode, ivsKey: effIvsKey }) === 0
+          ? { ...prev.pixelFontSettings, isPixelFontProject: false }
+          : prev.pixelFontSettings;
       if (prevIvsVariant && ivsKey) {
         if (prevIvsVariant.glyph.locked) return prev;
         const { pixelData: _removed, ...rest } = prevIvsVariant.glyph;
         return {
           ...prev,
+          ...(nextPixelSettings !== prev.pixelFontSettings ? { pixelFontSettings: nextPixelSettings } : {}),
           ivsVariants: {
             ...prev.ivsVariants,
             [ivsKey]: {
@@ -515,6 +552,7 @@ export function usePixelGridState({
       const { pixelData: _removed, ...rest } = existing;
       return {
         ...prev,
+        ...(nextPixelSettings !== prev.pixelFontSettings ? { pixelFontSettings: nextPixelSettings } : {}),
         glyphs: {
           ...prev.glyphs,
           [currentUnicode]: { ...rest, contours: backup, modified: true },
@@ -532,7 +570,7 @@ export function usePixelGridState({
     setHistory(nextHist);
     setHistoryIdx(0);
     onShowToast('ベクター輪郭に戻しました', 'success');
-  }, [isCurrentGlyphLocked, notifyLocked, currentUnicode, gridWidth, gridHeight, setProject, onShowToast, commitMainHistoryOnce]);
+  }, [isCurrentGlyphLocked, notifyLocked, currentUnicode, gridWidth, gridHeight, setProject, onShowToast, commitMainHistoryOnce, commitProjectHistory]);
 
   const pushHistory = useCallback(
     (nextGrid: Uint8Array) => {

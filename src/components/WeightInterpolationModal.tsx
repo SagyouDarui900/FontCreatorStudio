@@ -28,7 +28,7 @@ import {
   DEFAULT_UPM,
   resolveBaselineY,
 } from '../utils/font';
-import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
+import { isEffectivePixelFontProject, isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import { cloneContours } from '../utils/customParts';
 import { createLocalSnapshot } from '../utils/storageManager';
 import { downloadBlob } from '../utils/download';
@@ -137,8 +137,9 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     percent: number;
     stage: string;
   } | null>(null);
-  const [zipMergeOverlaps, setZipMergeOverlaps] = useState<boolean>(() => !project.pixelFontSettings?.isPixelFontProject);
-  const [zipBalanceSideBearings, setZipBalanceSideBearings] = useState<boolean>(() => !project.pixelFontSettings?.isPixelFontProject);
+  const isPixelProject = useMemo(() => isEffectivePixelFontProject(project), [project]);
+  const [zipMergeOverlaps, setZipMergeOverlaps] = useState<boolean>(() => !isPixelProject);
+  const [zipBalanceSideBearings, setZipBalanceSideBearings] = useState<boolean>(() => !isPixelProject);
   const [zipExportFormat, setZipExportFormat] = useState<'otf' | 'ttf'>('otf');
   const [adjustAdvanceWidth, setAdjustAdvanceWidth] = useState<boolean>(false);
   const [pendingNewProject, setPendingNewProject] = useState<{
@@ -192,7 +193,6 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
 
   const wasOpenRef = React.useRef<boolean>(false);
   const lastSelectedUnicodeRef = React.useRef<number>(selectedUnicode);
-  const isPixelProject = Boolean(project.pixelFontSettings?.isPixelFontProject);
 
   useEffect(() => {
     if (!isOpen) {
@@ -548,7 +548,9 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
         const bbox = getContoursBoundingBox(modified);
         const shouldClearPixel = Boolean(g.pixelData);
         const computedLsb =
-          Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.max(0, Math.round(bbox.minX)) : g.lsb;
+          Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
+            ? Math.max(0, Math.round(bbox.minX))
+            : g.lsb;
         const nextAdvance = adjustAdvanceWidth
           ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledWeightDelta * 2))
           : g.advanceWidth;
@@ -577,7 +579,9 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
           const bbox = getContoursBoundingBox(modified);
           const shouldClearPixel = Boolean(g.pixelData);
           const computedLsb =
-            Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.max(0, Math.round(bbox.minX)) : g.lsb;
+            Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
+              ? Math.max(0, Math.round(bbox.minX))
+              : g.lsb;
           const nextAdvance = adjustAdvanceWidth
             ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledWeightDelta * 2))
             : g.advanceWidth;
@@ -716,8 +720,12 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
         ...g,
         contours: adjusted,
         ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+        ...(weightDelta !== 0 && g.componentRefs ? { componentRefs: undefined } : {}),
         advanceWidth: nextAdvance,
-        lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
+        lsb:
+          Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
+            ? Math.max(0, Math.round(bbox.minX))
+            : g.lsb,
         modified: true,
       };
     }
@@ -754,8 +762,12 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
             ...g,
             contours: adjusted,
             ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+            ...(weightDelta !== 0 && g.componentRefs ? { componentRefs: undefined } : {}),
             advanceWidth: nextAdvance,
-            lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
+            lsb:
+              Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
+                ? Math.max(0, Math.round(bbox.minX))
+                : g.lsb,
             modified: true,
           },
           updatedAt: Date.now(),
@@ -904,8 +916,12 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
             ...g,
             contours: adjusted,
             ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+            ...(p.delta !== 0 && g.componentRefs ? { componentRefs: undefined } : {}),
             advanceWidth: nextAdv,
-            lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
+            lsb:
+              Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
+                ? Math.max(0, Math.round(bbox.minX))
+                : g.lsb,
           };
         }
 
@@ -940,8 +956,12 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
                 ...g,
                 contours: adjusted,
                 ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
+                ...(p.delta !== 0 && g.componentRefs ? { componentRefs: undefined } : {}),
                 advanceWidth: nextAdv,
-                lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.round(bbox.minX) : g.lsb,
+                lsb:
+                  Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
+                    ? Math.max(0, Math.round(bbox.minX))
+                    : g.lsb,
               },
             };
           }
@@ -1410,7 +1430,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
           upm={upm}
           emScale={emScale}
           baselineY={baselineY}
-          isPixelProject={Boolean(project.pixelFontSettings?.isPixelFontProject)}
+          isPixelProject={isPixelProject}
           currentGlyph={currentGlyph}
           selectedGlyph={selectedGlyph}
           quickGlyphs={quickGlyphs}

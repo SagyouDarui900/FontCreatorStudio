@@ -5,7 +5,12 @@ import { resolveGlyphContoursForTools } from '../glyphCompletion';
 import { compileFont } from './compilerCore';
 import { extractSfntTableBytes } from './cmapTable';
 import { injectSfntTables } from './kernTable';
-import { convertOpenTypePathToTrueTypeContours, TrueTypePoint } from './ttfWriter';
+import {
+  convertMatchedOpenTypePathsToTrueTypeContours,
+  convertOpenTypePathToTrueTypeContours,
+  rebuildTrueTypeGlyfTablesFromContours,
+  TrueTypePoint,
+} from './ttfWriter';
 import { DEFAULT_UPM } from './constants';
 
 export interface VariableAxisSpec {
@@ -566,34 +571,62 @@ export function compileVariableFontPrototype(
   }
 
   const gvarDeltas: GvarGlyphDelta[] = [];
+  const matchedBaseContoursByGid: TrueTypePoint[][][] = [];
+  const glyphNames: string[] = [];
+  let needsGlyfRebuild = false;
   let variableGlyphCount = 0;
   let skippedGlyphCount = 0;
   const warnings: string[] = [...baseCompiled.warnings];
 
-  for (let gid = 1; gid < baseNumGlyphs; gid++) {
+  for (let gid = 0; gid < baseNumGlyphs; gid++) {
     const gBase = baseCompiled.font.glyphs.get(gid);
+    glyphNames.push(gBase?.name || `gid_${gid}`);
+    const defaultBaseContours = convertOpenTypePathToTrueTypeContours(gBase?.path, 0.5);
+    matchedBaseContoursByGid.push(defaultBaseContours);
+
+    if (gid === 0 || !gBase || defaultBaseContours.length === 0) continue;
+
     const gBold =
       (gBase.name ? boldGlyphByName.get(gBase.name) : undefined) ??
       (gid < boldCompiled.font.glyphs.length ? boldCompiled.font.glyphs.get(gid) : undefined);
-    if (!gBase || !gBold) continue;
+    if (!gBold) continue;
 
-    const baseContours = convertOpenTypePathToTrueTypeContours(gBase.path, 0.5);
-    if (baseContours.length === 0) continue;
-    const boldContours = convertOpenTypePathToTrueTypeContours(gBold.path, 0.5);
+    // Use shared-parameter De Casteljau sampling so cubic->quadratic subdivision matches 1-to-1
+    const matched = convertMatchedOpenTypePathsToTrueTypeContours([gBase.path, gBold.path], 0.5);
+    let baseContours: TrueTypePoint[][];
+    let boldContours: TrueTypePoint[][];
+    if (matched && matched.length === 2 && matched[0].length > 0) {
+      baseContours = matched[0];
+      boldContours = matched[1];
+      const defLen = flattenTrueTypePoints(defaultBaseContours).length;
+      const newLen = flattenTrueTypePoints(baseContours).length;
+      if (newLen !== defLen) {
+        matchedBaseContoursByGid[gid] = baseContours;
+        needsGlyfRebuild = true;
+      }
+    } else {
+      baseContours = defaultBaseContours;
+      boldContours = convertOpenTypePathToTrueTypeContours(gBold.path, 0.5);
+    }
 
     const basePts = flattenTrueTypePoints(baseContours);
     const boldPts = flattenTrueTypePoints(boldContours);
-
-    const encodedPtCount = getGlyphPointCountFromTtfBuffer(baseCompiled.buffer, gid, baseNumGlyphs);
-    const vertexCountMatchesGlyf = encodedPtCount === null || basePts.length === encodedPtCount;
 
     const contoursMatch =
       baseContours.length === boldContours.length &&
       baseContours.every((c, idx) => c.length === boldContours[idx]?.length);
 
-    if (!contoursMatch || basePts.length !== boldPts.length || basePts.length === 0 || !vertexCountMatchesGlyf) {
+    if (!contoursMatch || basePts.length !== boldPts.length || basePts.length === 0) {
       skippedGlyphCount++;
       continue;
+    }
+
+    if (!needsGlyfRebuild) {
+      const encodedPtCount = getGlyphPointCountFromTtfBuffer(baseCompiled.buffer, gid, baseNumGlyphs);
+      if (encodedPtCount !== null && basePts.length !== encodedPtCount) {
+        matchedBaseContoursByGid[gid] = baseContours;
+        needsGlyfRebuild = true;
+      }
     }
 
     // Include 4 TrueType phantom points (LSB, RSB, TSB, BSB); phantom point 1 carries advanceWidth delta
@@ -614,9 +647,13 @@ export function compileVariableFontPrototype(
     variableGlyphCount++;
   }
 
+  const baseBufferForVf = needsGlyfRebuild
+    ? rebuildTrueTypeGlyfTablesFromContours(baseCompiled.buffer, matchedBaseContoursByGid, glyphNames)
+    : baseCompiled.buffer;
+
   if (skippedGlyphCount > 0) {
     warnings.push(
-      `2次曲線化後の頂点数が異なる ${skippedGlyphCount} 文字はバリアブル補間対象からスキップされました。`
+      `輪郭構造が異なる ${skippedGlyphCount} 文字はバリアブル補間対象からスキップされました。`
     );
   }
 
@@ -641,18 +678,18 @@ export function compileVariableFontPrototype(
   const gvarBytes = buildGvarTableBytes(baseNumGlyphs, gvarDeltas);
 
   // Verify existing head exists before injecting VF tables
-  if (!extractSfntTableBytes(baseCompiled.buffer, 'head')) {
+  if (!extractSfntTableBytes(baseBufferForVf, 'head')) {
     throw new Error('バリアブルフォント生成に必要な head テーブルが見つかりません');
   }
 
-  const existingNameBytes = extractSfntTableBytes(baseCompiled.buffer, 'name');
+  const existingNameBytes = extractSfntTableBytes(baseBufferForVf, 'name');
   const updatedNameBytes = buildUpdatedNameTable(existingNameBytes, [
     { nameID: 256, text: 'Weight' },
     { nameID: 257, text: 'Regular' },
     { nameID: 258, text: 'Bold' },
   ]);
 
-  const vfBuffer = injectSfntTables(baseCompiled.buffer, [
+  const vfBuffer = injectSfntTables(baseBufferForVf, [
     { tag: 'name', data: updatedNameBytes },
     { tag: 'STAT', data: statBytes },
     { tag: 'fvar', data: fvarBytes },
@@ -979,6 +1016,77 @@ export function buildHvarTableBytes(
 }
 
 /**
+ * Build OpenType `VVAR` (Vertical Metrics Variations) table v1.0 with an ItemVariationStore
+ * mapping each glyph's advanceHeight deltas directly by glyph ID.
+ */
+export function buildVvarTableBytes(
+  numGlyphs: number,
+  axisCount: number,
+  regions: Array<Array<{ startCoord: number; peakCoord: number; endCoord: number }>>,
+  advanceHeightDeltas: number[][]
+): Uint8Array {
+  const regionCount = regions.length;
+  // VVAR header (24 bytes): major(2)+minor(2)+ivsOffset(4)+advHMap(4)+tsbMap(4)+bsbMap(4)+vOrgMap(4)
+  const vvarHeaderSize = 24;
+  const ivsHeaderSize = 12;
+  const regionListSize = 4 + regionCount * axisCount * 6;
+  const itemVariationDataOffsetFromIvs = ivsHeaderSize + regionListSize;
+  const itemVariationDataSize = 6 + regionCount * 2 + numGlyphs * regionCount * 2;
+  const totalSize = vvarHeaderSize + itemVariationDataOffsetFromIvs + itemVariationDataSize;
+
+  const out = new Uint8Array(totalSize);
+  const view = new DataView(out.buffer);
+
+  view.setUint16(0, 1, false); // majorVersion
+  view.setUint16(2, 0, false); // minorVersion
+  view.setUint32(4, vvarHeaderSize, false); // itemVariationStoreOffset
+  view.setUint32(8, 0, false); // advanceHeightMappingOffset (0 => direct gid lookup)
+  view.setUint32(12, 0, false); // tsbMappingOffset
+  view.setUint32(16, 0, false); // bsbMappingOffset
+  view.setUint32(20, 0, false); // vOrgMappingOffset
+
+  const ivsStart = vvarHeaderSize;
+  view.setUint16(ivsStart, 1, false);
+  view.setUint32(ivsStart + 2, ivsHeaderSize, false);
+  view.setUint16(ivsStart + 6, 1, false);
+  view.setUint32(ivsStart + 8, itemVariationDataOffsetFromIvs, false);
+
+  const rlStart = ivsStart + ivsHeaderSize;
+  view.setUint16(rlStart, axisCount, false);
+  view.setUint16(rlStart + 2, regionCount, false);
+  let rOff = rlStart + 4;
+  for (let r = 0; r < regionCount; r++) {
+    for (let a = 0; a < axisCount; a++) {
+      const axisReg = regions[r]?.[a] ?? { startCoord: 0, peakCoord: 0, endCoord: 0 };
+      view.setInt16(rOff, toF2Dot14(axisReg.startCoord), false);
+      view.setInt16(rOff + 2, toF2Dot14(axisReg.peakCoord), false);
+      view.setInt16(rOff + 4, toF2Dot14(axisReg.endCoord), false);
+      rOff += 6;
+    }
+  }
+
+  const ivdStart = ivsStart + itemVariationDataOffsetFromIvs;
+  view.setUint16(ivdStart, numGlyphs, false);
+  view.setUint16(ivdStart + 2, regionCount, false);
+  view.setUint16(ivdStart + 4, regionCount, false);
+  let dOff = ivdStart + 6;
+  for (let r = 0; r < regionCount; r++) {
+    view.setUint16(dOff, r, false);
+    dOff += 2;
+  }
+  for (let gid = 0; gid < numGlyphs; gid++) {
+    const row = advanceHeightDeltas[gid] || [];
+    for (let r = 0; r < regionCount; r++) {
+      const clamped = Math.max(-32768, Math.min(32767, Math.round(row[r] ?? 0)));
+      view.setInt16(dOff, clamped, false);
+      dOff += 2;
+    }
+  }
+
+  return out;
+}
+
+/**
  * Inspect glyph outline compatibility between base project and optional external/cloned master projects.
  */
 export function analyzeMultiAxisCompatibility(
@@ -1144,7 +1252,14 @@ export function compileMultiAxisVariableFont(
     axisIndex: number;
     peakCoord: number; // -1.0 or +1.0
     region: { startCoord: number; peakCoord: number; endCoord: number };
-    getGlyphDelta: (gid: number, baseContours: TrueTypePoint[][], baseAdv: number) => {
+    /** Compiled master font when this tuple derives deltas from another font outline rather than affine shear/scale. */
+    compiledMaster?: ReturnType<typeof compileFont>;
+    getGlyphDelta: (
+      gid: number,
+      baseContours: TrueTypePoint[][],
+      baseAdv: number,
+      matchedTargets?: Map<ReturnType<typeof compileFont>, TrueTypePoint[][]>
+    ) => {
       dx: number[];
       dy: number[];
       advDelta: number;
@@ -1170,27 +1285,41 @@ export function compileMultiAxisVariableFont(
     return map;
   };
 
+  const matchedBaseOverrides = new Map<number, TrueTypePoint[][]>();
+  const glyphNamesMulti: string[] = [];
+  for (let gid = 0; gid < baseNumGlyphs; gid++) {
+    glyphNamesMulti.push(baseCompiled.font.glyphs.get(gid)?.name || `gid_${gid}`);
+  }
+
+  const getTargetGlyphForBase = (targetCompiled: ReturnType<typeof compileFont>, gid: number) => {
+    const gBase = baseCompiled.font.glyphs.get(gid);
+    return (
+      (gBase?.name ? getTargetGlyphByNameMap(targetCompiled).get(gBase.name) : undefined) ??
+      (gid < targetCompiled.font.glyphs.length ? targetCompiled.font.glyphs.get(gid) : undefined)
+    );
+  };
+
   const extractCompatibleDeltasFromCompiled = (
     targetCompiled: ReturnType<typeof compileFont>,
     gid: number,
     baseContours: TrueTypePoint[][],
-    baseAdv: number
+    baseAdv: number,
+    matchedTargets?: Map<ReturnType<typeof compileFont>, TrueTypePoint[][]>
   ) => {
     const gBase = baseCompiled.font.glyphs.get(gid);
-    const gTarget =
-      (gBase?.name ? getTargetGlyphByNameMap(targetCompiled).get(gBase.name) : undefined) ??
-      (gid < targetCompiled.font.glyphs.length ? targetCompiled.font.glyphs.get(gid) : undefined);
+    const gTarget = getTargetGlyphForBase(targetCompiled, gid);
 
-    if (!gTarget) return { dx: [], dy: [], advDelta: 0, compatible: false };
-    const targetContours = convertOpenTypePathToTrueTypeContours(gTarget.path, 0.5);
+    if (!gBase || !gTarget) return { dx: [], dy: [], advDelta: 0, compatible: false };
+
+    const targetContours =
+      matchedTargets?.get(targetCompiled) ?? convertOpenTypePathToTrueTypeContours(gTarget.path, 0.5);
+
     const basePts = flattenTrueTypePoints(baseContours);
     const targetPts = flattenTrueTypePoints(targetContours);
-    const encodedCount = encodedPtCountCache.get(gid);
-    const matchesGlyf = encodedCount === null || encodedCount === undefined || basePts.length === encodedCount;
     const contoursMatch =
       baseContours.length === targetContours.length &&
       baseContours.every((c, idx) => c.length === targetContours[idx]?.length);
-    if (!contoursMatch || basePts.length !== targetPts.length || basePts.length === 0 || !matchesGlyf) {
+    if (!contoursMatch || basePts.length !== targetPts.length || basePts.length === 0) {
       return { dx: [], dy: [], advDelta: 0, compatible: false };
     }
     const dx: number[] = [];
@@ -1238,8 +1367,9 @@ export function compileMultiAxisVariableFont(
           axisIndex: axisIdx,
           peakCoord: 1.0,
           region: { startCoord: 0, peakCoord: 1.0, endCoord: 1.0 },
-          getGlyphDelta: (gid, baseContours, baseAdv) =>
-            extractCompatibleDeltasFromCompiled(compiledMax, gid, baseContours, baseAdv),
+          compiledMaster: compiledMax,
+          getGlyphDelta: (gid, baseContours, baseAdv, matchedTargets) =>
+            extractCompatibleDeltasFromCompiled(compiledMax, gid, baseContours, baseAdv, matchedTargets),
         });
       }
       if (cfg.minValue < cfg.defaultValue) {
@@ -1254,8 +1384,9 @@ export function compileMultiAxisVariableFont(
           axisIndex: axisIdx,
           peakCoord: -1.0,
           region: { startCoord: -1.0, peakCoord: -1.0, endCoord: 0 },
-          getGlyphDelta: (gid, baseContours, baseAdv) =>
-            extractCompatibleDeltasFromCompiled(compiledMin, gid, baseContours, baseAdv),
+          compiledMaster: compiledMin,
+          getGlyphDelta: (gid, baseContours, baseAdv, matchedTargets) =>
+            extractCompatibleDeltasFromCompiled(compiledMin, gid, baseContours, baseAdv, matchedTargets),
         });
       }
     } else if (cfg.tag === 'wdth') {
@@ -1270,9 +1401,10 @@ export function compileMultiAxisVariableFont(
           axisIndex: axisIdx,
           peakCoord: -1.0,
           region: { startCoord: -1.0, peakCoord: -1.0, endCoord: 0 },
-          getGlyphDelta: (gid, baseContours, baseAdv) => {
+          ...(extCond ? { compiledMaster: extCond } : {}),
+          getGlyphDelta: (gid, baseContours, baseAdv, matchedTargets) => {
             if (extCond) {
-              return extractCompatibleDeltasFromCompiled(extCond, gid, baseContours, baseAdv);
+              return extractCompatibleDeltasFromCompiled(extCond, gid, baseContours, baseAdv, matchedTargets);
             }
             const basePts = flattenTrueTypePoints(baseContours);
             const transformedPts = flattenTrueTypePoints(transformTrueTypePointsAffine(baseContours, scaleX, 0, 0));
@@ -1294,9 +1426,10 @@ export function compileMultiAxisVariableFont(
           axisIndex: axisIdx,
           peakCoord: 1.0,
           region: { startCoord: 0, peakCoord: 1.0, endCoord: 1.0 },
-          getGlyphDelta: (gid, baseContours, baseAdv) => {
+          ...(extExp ? { compiledMaster: extExp } : {}),
+          getGlyphDelta: (gid, baseContours, baseAdv, matchedTargets) => {
             if (extExp) {
-              return extractCompatibleDeltasFromCompiled(extExp, gid, baseContours, baseAdv);
+              return extractCompatibleDeltasFromCompiled(extExp, gid, baseContours, baseAdv, matchedTargets);
             }
             const basePts = flattenTrueTypePoints(baseContours);
             const transformedPts = flattenTrueTypePoints(transformTrueTypePointsAffine(baseContours, scaleX, 0, 0));
@@ -1322,9 +1455,10 @@ export function compileMultiAxisVariableFont(
           axisIndex: axisIdx,
           peakCoord: -1.0,
           region: { startCoord: -1.0, peakCoord: -1.0, endCoord: 0 },
-          getGlyphDelta: (gid, baseContours, baseAdv) => {
+          ...(extSlnt && extremeIsMin ? { compiledMaster: extSlnt } : {}),
+          getGlyphDelta: (gid, baseContours, baseAdv, matchedTargets) => {
             if (extSlnt && extremeIsMin) {
-              return extractCompatibleDeltasFromCompiled(extSlnt, gid, baseContours, baseAdv);
+              return extractCompatibleDeltasFromCompiled(extSlnt, gid, baseContours, baseAdv, matchedTargets);
             }
             const basePts = flattenTrueTypePoints(baseContours);
             const transformedPts = flattenTrueTypePoints(
@@ -1345,9 +1479,10 @@ export function compileMultiAxisVariableFont(
           axisIndex: axisIdx,
           peakCoord: 1.0,
           region: { startCoord: 0, peakCoord: 1.0, endCoord: 1.0 },
-          getGlyphDelta: (gid, baseContours, baseAdv) => {
+          ...(extSlnt && !extremeIsMin ? { compiledMaster: extSlnt } : {}),
+          getGlyphDelta: (gid, baseContours, baseAdv, matchedTargets) => {
             if (extSlnt && !extremeIsMin) {
-              return extractCompatibleDeltasFromCompiled(extSlnt, gid, baseContours, baseAdv);
+              return extractCompatibleDeltasFromCompiled(extSlnt, gid, baseContours, baseAdv, matchedTargets);
             }
             const basePts = flattenTrueTypePoints(baseContours);
             const transformedPts = flattenTrueTypePoints(
@@ -1370,8 +1505,9 @@ export function compileMultiAxisVariableFont(
           axisIndex: axisIdx,
           peakCoord: 1.0,
           region: { startCoord: 0, peakCoord: 1.0, endCoord: 1.0 },
-          getGlyphDelta: (gid, baseContours, baseAdv) =>
-            extractCompatibleDeltasFromCompiled(compiledOpsz, gid, baseContours, baseAdv),
+          compiledMaster: compiledOpsz,
+          getGlyphDelta: (gid, baseContours, baseAdv, matchedTargets) =>
+            extractCompatibleDeltasFromCompiled(compiledOpsz, gid, baseContours, baseAdv, matchedTargets),
         });
       }
       if (cfg.minValue < cfg.defaultValue) {
@@ -1383,8 +1519,9 @@ export function compileMultiAxisVariableFont(
           axisIndex: axisIdx,
           peakCoord: -1.0,
           region: { startCoord: -1.0, peakCoord: -1.0, endCoord: 0 },
-          getGlyphDelta: (gid, baseContours, baseAdv) =>
-            extractCompatibleDeltasFromCompiled(compiledCap, gid, baseContours, baseAdv),
+          compiledMaster: compiledCap,
+          getGlyphDelta: (gid, baseContours, baseAdv, matchedTargets) =>
+            extractCompatibleDeltasFromCompiled(compiledCap, gid, baseContours, baseAdv, matchedTargets),
         });
       }
     }
@@ -1414,12 +1551,61 @@ export function compileMultiAxisVariableFont(
   let skippedGlyphCount = 0;
 
   for (let gid = 1; gid < baseNumGlyphs; gid++) {
-    const baseContours = baseTtContoursCache.get(gid) || [];
-    if (baseContours.length === 0) continue;
-    const baseAdv = baseCompiled.font.glyphs.get(gid)?.advanceWidth ?? upm;
+    const gBase = baseCompiled.font.glyphs.get(gid);
+    const defaultBaseContours = baseTtContoursCache.get(gid) || [];
+    if (!gBase || defaultBaseContours.length === 0) continue;
+    const baseAdv = gBase.advanceWidth ?? upm;
     const encodedCount = encodedPtCountCache.get(gid);
-    const flatBaseCount = flattenTrueTypePoints(baseContours).length;
-    if (encodedCount !== null && encodedCount !== undefined && encodedCount !== flatBaseCount) {
+
+    // Collect all compiled masters whose path topology matches gBase.path so every axis
+    // shares the exact same De Casteljau cubic-to-quadratic subdivision in a single pass.
+    const uniqueMasters: Array<ReturnType<typeof compileFont>> = [];
+    const seenMasters = new Set<ReturnType<typeof compileFont>>();
+    for (const ts of tupleSpecs) {
+      if (!ts.compiledMaster || seenMasters.has(ts.compiledMaster)) continue;
+      seenMasters.add(ts.compiledMaster);
+      const gt = getTargetGlyphForBase(ts.compiledMaster, gid);
+      if (!gt?.path?.commands?.length) continue;
+      const baseCmds = gBase.path?.commands || [];
+      if (
+        gt.path.commands.length === baseCmds.length &&
+        gt.path.commands.every((cmd, idx) => cmd.type === baseCmds[idx]?.type)
+      ) {
+        uniqueMasters.push(ts.compiledMaster);
+      }
+    }
+
+    let effectiveBaseContours = defaultBaseContours;
+    const matchedTargets = new Map<ReturnType<typeof compileFont>, TrueTypePoint[][]>();
+    if (uniqueMasters.length > 0) {
+      const matched = convertMatchedOpenTypePathsToTrueTypeContours(
+        [gBase.path, ...uniqueMasters.map((cm) => getTargetGlyphForBase(cm, gid)?.path)],
+        0.5
+      );
+      if (matched && matched.length === uniqueMasters.length + 1 && matched[0].length > 0) {
+        effectiveBaseContours = matched[0];
+        for (let m = 0; m < uniqueMasters.length; m++) {
+          matchedTargets.set(uniqueMasters[m], matched[m + 1]);
+        }
+        const matchedFlatCount = flattenTrueTypePoints(effectiveBaseContours).length;
+        if (
+          matchedFlatCount !== flattenTrueTypePoints(defaultBaseContours).length ||
+          (encodedCount !== null && encodedCount !== undefined && matchedFlatCount !== encodedCount)
+        ) {
+          matchedBaseOverrides.set(gid, effectiveBaseContours);
+          baseTtContoursCache.set(gid, effectiveBaseContours);
+        }
+      }
+    }
+
+    // If base glyf wasn't rebuilt for this glyph and encoded count disagrees, skip safely
+    const finalBaseCount = flattenTrueTypePoints(effectiveBaseContours).length;
+    if (
+      !matchedBaseOverrides.has(gid) &&
+      encodedCount !== null &&
+      encodedCount !== undefined &&
+      encodedCount !== finalBaseCount
+    ) {
       skippedGlyphCount++;
       continue;
     }
@@ -1428,7 +1614,7 @@ export function compileMultiAxisVariableFont(
     let anyIncompatible = false;
 
     for (let tIdx = 0; tIdx < tupleSpecs.length; tIdx++) {
-      const res = tupleSpecs[tIdx].getGlyphDelta(gid, baseContours, baseAdv);
+      const res = tupleSpecs[tIdx].getGlyphDelta(gid, effectiveBaseContours, baseAdv, matchedTargets);
       if (!res.compatible) {
         anyIncompatible = true;
         continue;
@@ -1477,16 +1663,39 @@ export function compileMultiAxisVariableFont(
   const gvarBytes = buildMultiAxisGvarTableBytes(baseNumGlyphs, axisCount, sharedTuples, glyphTupleDeltas);
   const hvarBytes = buildHvarTableBytes(baseNumGlyphs, axisCount, hvarRegions, hvarAdvanceDeltas);
 
-  const existingNameBytes = extractSfntTableBytes(baseCompiled.buffer, 'name');
+  const baseBufferForVf =
+    matchedBaseOverrides.size > 0
+      ? rebuildTrueTypeGlyfTablesFromContours(
+          baseCompiled.buffer,
+          Array.from({ length: baseNumGlyphs }, (_, gid) => matchedBaseOverrides.get(gid) ?? baseTtContoursCache.get(gid) ?? []),
+          glyphNamesMulti
+        )
+      : baseCompiled.buffer;
+
+  // Build VVAR table when vertical metrics (vhea / vmtx) are present in the base font
+  const hasVerticalTables =
+    Boolean(extractSfntTableBytes(baseBufferForVf, 'vhea')) &&
+    Boolean(extractSfntTableBytes(baseBufferForVf, 'vmtx'));
+  const vvarAdvanceDeltas: number[][] = Array.from({ length: baseNumGlyphs }, () =>
+    new Array<number>(tupleSpecs.length).fill(0)
+  );
+
+  const existingNameBytes = extractSfntTableBytes(baseBufferForVf, 'name');
   const updatedNameBytes = buildUpdatedNameTable(existingNameBytes, nameAdditions);
 
-  const vfBuffer = injectSfntTables(baseCompiled.buffer, [
+  const tablesToInject: Array<{ tag: string; data: Uint8Array }> = [
     { tag: 'name', data: updatedNameBytes },
     { tag: 'STAT', data: statBytes },
     { tag: 'fvar', data: fvarBytes },
     { tag: 'gvar', data: gvarBytes },
     { tag: 'HVAR', data: hvarBytes },
-  ]);
+  ];
+  if (hasVerticalTables && tupleSpecs.length > 0) {
+    const vvarBytes = buildVvarTableBytes(baseNumGlyphs, axisCount, hvarRegions, vvarAdvanceDeltas);
+    tablesToInject.push({ tag: 'VVAR', data: vvarBytes });
+  }
+
+  const vfBuffer = injectSfntTables(baseBufferForVf, tablesToInject);
 
   // Verify output binary can be parsed cleanly
   opentype.parse(vfBuffer);

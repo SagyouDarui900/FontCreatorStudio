@@ -1,4 +1,4 @@
-import React, { type ReactNode } from 'react';
+import React, { useId, type ReactNode } from 'react';
 import { Maximize2, Minimize2, X } from 'lucide-react';
 import { getThemeClasses, type ThemeClasses, type ThemeMode } from '../../utils/theme';
 
@@ -80,6 +80,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   headerExtra,
 }) => {
   const themeClasses = passedThemeClasses ?? getThemeClasses(theme);
+  const titleId = useId();
   return (
     <div
       className={`fixed inset-0 z-[60] anim-fade ${
@@ -91,7 +92,8 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={ariaLabel ?? title}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabel ? undefined : titleId}
         className={`flex flex-col overflow-hidden ${themeClasses.modalBg} ${
           isFullscreen
             ? 'w-screen h-[100dvh] rounded-none border-none shadow-none'
@@ -111,7 +113,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <h2 className="text-sm sm:text-base font-bold tracking-wide flex items-center gap-2">
+              <h2 id={titleId} className="text-sm sm:text-base font-bold tracking-wide flex items-center gap-2">
                 <span className="truncate">{title}</span>
                 {isFullscreen && (
                   <span

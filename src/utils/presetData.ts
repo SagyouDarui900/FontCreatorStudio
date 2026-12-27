@@ -446,8 +446,15 @@ function sanitizePressureCurve(value: unknown): PressureCurveConfig | undefined 
     const rec = pt as Record<string, unknown>;
     return { x: clamp01(rec.x, fallback.x), y: clamp01(rec.y, fallback.y) };
   };
-  const minThreshold = clamp01(raw.minThreshold, 0);
-  const maxThreshold = Math.max(minThreshold, clamp01(raw.maxThreshold, 1));
+  let minThreshold = clamp01(raw.minThreshold, 0);
+  let maxThreshold = clamp01(raw.maxThreshold, 1);
+  if (maxThreshold - minThreshold < 0.01) {
+    if (minThreshold <= 0.99) {
+      maxThreshold = Math.min(1, Number((minThreshold + 0.01).toFixed(4)));
+    } else {
+      minThreshold = Math.max(0, Number((maxThreshold - 0.01).toFixed(4)));
+    }
+  }
   const presetId =
     typeof raw.presetId === 'string' && VALID_CURVE_PRESET_IDS.has(raw.presetId)
       ? (raw.presetId as PressureCurveConfig['presetId'])

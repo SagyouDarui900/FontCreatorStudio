@@ -217,6 +217,7 @@ interface AppMainProps {
   showToast: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   dismissToast: (id: string) => void;
   setToolModeRef: React.MutableRefObject<(mode: ToolMode) => void>;
+  onFlushSaveBeforeReload?: () => Promise<boolean>;
 }
 
 function AppMain({
@@ -229,6 +230,7 @@ function AppMain({
   showToast,
   dismissToast,
   setToolModeRef,
+  onFlushSaveBeforeReload,
 }: AppMainProps) {
   // Service Worker update notice: registerType 'prompt' では新しい
   // Service Worker は waiting 状態で止まり、自動で有効化も再読み込みも
@@ -242,6 +244,7 @@ function AppMain({
   // 定期更新確認の interval ID。再登録時に古い interval を止め、
   // アンマウント時に解放する。
   const swUpdateIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [isUpdatingSw, setIsUpdatingSw] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -265,11 +268,33 @@ function AppMain({
           clearInterval(swUpdateIntervalRef.current);
         }
         swUpdateIntervalRef.current = setInterval(() => {
-          void registration.update();
+          void Promise.resolve(registration.update()).catch(() => undefined);
         }, 60 * 60 * 1000);
       }
     },
   });
+
+  const handleApplySwUpdate = useCallback(async () => {
+    if (isUpdatingSw) return;
+    setIsUpdatingSw(true);
+    try {
+      if (onFlushSaveBeforeReload) {
+        const saved = await onFlushSaveBeforeReload();
+        if (!saved) {
+          showToast(
+            '更新前の自動保存に失敗したため、再読み込みを中止しました。保存状態を確認してください。',
+            'error'
+          );
+          return;
+        }
+      }
+      await updateServiceWorker(true);
+    } catch {
+      showToast('アプリの更新に失敗しました。時間をおいて再度お試しください。', 'error');
+    } finally {
+      setIsUpdatingSw(false);
+    }
+  }, [isUpdatingSw, onFlushSaveBeforeReload, showToast, updateServiceWorker]);
 
   const {
     project,
@@ -1495,10 +1520,11 @@ function AppMain({
           <span>新しいバージョンが利用できます。再読み込みすると更新が反映されます。</span>
           <button
             type="button"
-            onClick={() => void updateServiceWorker(true)}
-            className={`px-2 py-1 rounded font-bold shrink-0 cursor-pointer ${themeClasses.accentBtn}`}
+            disabled={isUpdatingSw}
+            onClick={() => void handleApplySwUpdate()}
+            className={`px-2 py-1 rounded font-bold shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${themeClasses.accentBtn}`}
           >
-            再読み込み
+            {isUpdatingSw ? '保存中...' : '再読み込み'}
           </button>
           <button
             type="button"
@@ -1673,6 +1699,10 @@ function AppContent() {
         showToast={showToast}
         dismissToast={dismissToast}
         setToolModeRef={setToolModeRef}
+        onFlushSaveBeforeReload={async () => {
+          if (restoreFailed || !preferences.autoSaveEnabled) return true;
+          return saveProjectToIndexedDbWhenIdle(projectRef.current);
+        }}
       />
       {(restoreFailed || autoSaveFailed) && (
         <div

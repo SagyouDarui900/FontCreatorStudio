@@ -27,4 +27,15 @@ describe('creation grid categories (M27)', () => {
     expect(tabs).toContainEqual({ id: 'symbols_3', label: '記号3' });
     expect(tabs).toContainEqual({ id: 'symbols_4', label: '記号4' });
   });
+
+  it('includes hentaigana and jinmeiyo in category groups and quick tabs', () => {
+    const groups = buildCategoryGroups(0);
+    const kana = groups.find((g) => g.groupName === 'かな')!;
+    const kanji = groups.find((g) => g.groupName === '常用・JIS水準漢字')!;
+    expect(kana.items.map((item) => item.id)).toContain('hentaigana');
+    expect(kanji.items.map((item) => item.id)).toContain('jinmeiyo');
+    const tabs = buildQuickCategoryTabs(0);
+    expect(tabs).toContainEqual({ id: 'hentaigana', label: '変体仮名' });
+    expect(tabs).toContainEqual({ id: 'jinmeiyo', label: '人名用' });
+  });
 });

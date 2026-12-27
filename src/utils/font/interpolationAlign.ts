@@ -194,7 +194,7 @@ export function autoAlignContoursForInterpolation(
       }
     }
 
-    // 4. Minimize total squared vertex distance by rotating closed contour start node
+    // 4. Minimize total squared vertex distance (in normalized bbox space) by rotating closed contour start node
     if (cur.closed && cur.nodes.length === refC.nodes.length && cur.nodes.length >= 2) {
       const n = cur.nodes.length;
       let bestShift = 0;
@@ -204,8 +204,12 @@ export function autoAlignContoursForInterpolation(
         for (let k = 0; k < n; k++) {
           const rn = refC.nodes[k];
           const tn = cur.nodes[(k + shift) % n];
-          const dx = rn.x - tn.x;
-          const dy = rn.y - tn.y;
+          const rx = rn.x - refBox.minX;
+          const ry = rn.y - refBox.minY;
+          const tx = (tn.x - tgtBox.minX) * scaleX;
+          const ty = (tn.y - tgtBox.minY) * scaleY;
+          const dx = rx - tx;
+          const dy = ry - ty;
           score += dx * dx + dy * dy;
         }
         if (score < bestScore) {

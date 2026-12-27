@@ -403,12 +403,14 @@ function parsePlistRoot(xml: string): PlistValue | null {
     }
     if (tagName === 'dict') {
       if (isSelfClosing) attachValue({});
-      else stack.push({ kind: 'dict', value: {}, pendingKey: null });
+      else if (stack.length < 32) stack.push({ kind: 'dict', value: {}, pendingKey: null });
+      else throw new UfoImportLimitError('UFO設定ファイル（plist）の階層が深すぎます');
       continue;
     }
     if (tagName === 'array') {
       if (isSelfClosing) attachValue([]);
-      else stack.push({ kind: 'array', value: [] });
+      else if (stack.length < 32) stack.push({ kind: 'array', value: [] });
+      else throw new UfoImportLimitError('UFO設定ファイル（plist）の階層が深すぎます');
       continue;
     }
     if (tagName === 'key' || tagName === 'string' || tagName === 'integer' || tagName === 'real') {
@@ -787,7 +789,9 @@ export async function importProjectFromUfoZip(
         if (Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'string') {
           const layerName = entry[0].trim();
           const layerDir = entry[1].trim().replace(/^\/+|\/+$/g, '');
-          if (layerName === 'public.default' && layerDir) {
+          const hasUnsafeSegment =
+            layerDir.includes('\\') || layerDir.split('/').some((seg) => seg === '..' || seg === '.');
+          if (layerName === 'public.default' && layerDir && !hasUnsafeSegment) {
             defaultLayerDir = layerDir;
             break;
           }

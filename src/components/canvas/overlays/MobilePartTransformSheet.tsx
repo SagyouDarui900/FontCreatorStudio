@@ -98,7 +98,7 @@ export const MobilePartTransformSheet: React.FC<MobilePartTransformSheetProps> =
 
     return createPortal(
       <div className="sm:hidden fixed inset-0 z-50 flex flex-col justify-end">
-        <div className="fixed inset-0 bg-black/60 anim-fade" onClick={onClose} />
+        <div aria-hidden="true" className="fixed inset-0 bg-black/60 anim-fade" onClick={onClose} />
         <div
           ref={dialogRef}
           role="dialog"

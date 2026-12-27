@@ -5,11 +5,13 @@ import {
   Trash2,
   Lock,
   ChevronLeft,
+  ChevronRight,
   X,
   Pin,
   PinOff,
 } from 'lucide-react';
 import { isLightTheme, getThemeClasses } from '../utils/theme';
+import { hasFilledPixelData } from '../utils/glyphCompletion';
 import { STORAGE_KEYS, setStorageItem } from '../utils/storageKeys';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { ModalErrorBoundary } from './modals/ModalErrorBoundary';
@@ -76,8 +78,11 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
   // scroll or resize (the menu position is not updated, so it closes).
   useEffect(() => {
     const handlePointerDownOutside = (e: MouseEvent | TouchEvent | PointerEvent) => {
-      if (contextMenuRef.current && !contextMenuRef.current.contains(e.target as Node)) {
-        if (backdropRef.current?.contains(e.target as Node)) {
+      if (
+        contextMenuRef.current &&
+        (!(e.target instanceof Node) || !contextMenuRef.current.contains(e.target))
+      ) {
+        if (e.target instanceof Node && backdropRef.current?.contains(e.target)) {
           backdropMenuCloseAtRef.current = Date.now();
         }
         setContextMenu(null);
@@ -92,7 +97,11 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
       }
     };
     const handleDismiss = (e: Event) => {
-      if (e.type === 'scroll' && contextMenuRef.current?.contains(e.target as Node)) {
+      if (
+        e.type === 'scroll' &&
+        e.target instanceof Node &&
+        contextMenuRef.current?.contains(e.target)
+      ) {
         return;
       }
       setContextMenu(null);
@@ -162,6 +171,7 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
     onClose,
     isOverlay: effectiveIsOverlay,
     isPinned,
+    dockSide,
   });
 
   const handleOpenContextMenu = useCallback(
@@ -198,6 +208,8 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
   const currentSelectedHasContours = Boolean(
     currentSelectedGlyph && currentSelectedGlyph.contours && currentSelectedGlyph.contours.length > 0
   );
+  const currentSelectedHasPixel = hasFilledPixelData(currentSelectedGlyph);
+  const currentSelectedHasArtwork = currentSelectedHasContours || currentSelectedHasPixel;
   const currentSelectedLocked = Boolean(currentSelectedGlyph?.locked);
   const currentSelectedChar = useMemo(() => {
     if (currentSelectedGlyph?.char) return currentSelectedGlyph.char;
@@ -210,9 +222,10 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
     }
   }, [currentSelectedGlyph?.char, selectedUnicode]);
 
-  // Keyboard paging shortcuts (PageUp / PageDown or Alt+Arrow)
+  // Keyboard paging shortcuts (PageUp / PageDown or Alt+Arrow) for the creation grid
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      if (panelTab !== 'create') return;
       if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
       const target = e.target as HTMLElement | null;
       if (
@@ -242,7 +255,7 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
         }
       }
     },
-    [validPage, totalPages, setCurrentPage]
+    [panelTab, validPage, totalPages, setCurrentPage]
   );
 
   if (!isOpen) return null;
@@ -422,7 +435,11 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
             title="文字一覧を収納して作図キャンバスを広げる"
           >
             {sidebarWidth > 265 && <span>収納</span>}
-            <ChevronLeft className="w-3.5 h-3.5" />
+            {dockSide === 'right' ? (
+              <ChevronRight className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronLeft className="w-3.5 h-3.5" />
+            )}
           </button>
           <button
             type="button"
@@ -512,6 +529,7 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
                 themeClasses={themeClasses}
                 density={gridDensity}
                 unitsPerEm={project.metadata.unitsPerEm || 1000}
+                pixelDotShape={project.pixelFontSettings?.dotShape}
                 onSelectGlyph={handleCardSelect}
                 onContextMenu={handleOpenContextMenu}
               />
@@ -555,11 +573,15 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
               <span className={`text-[10px] font-mono tabular-nums ${themeClasses.textMuted}`}>
                 U+{selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}
               </span>
-              {currentSelectedHasContours && currentSelectedGlyph && (
+              {currentSelectedHasContours && currentSelectedGlyph ? (
                 <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold tabular-nums ${themeClasses.accentBadge}`}>
                   {currentSelectedGlyph.contours.length}画
                 </span>
-              )}
+              ) : currentSelectedHasPixel ? (
+                <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${themeClasses.accentBadge}`}>
+                  ドット
+                </span>
+              ) : null}
               {currentSelectedLocked && (
                 <span title="編集ロック中">
                   <Lock className="w-3 h-3 text-amber-500 shrink-0" />
@@ -568,7 +590,7 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
             </div>
 
             <div className="flex items-center space-x-1 shrink-0">
-              {currentSelectedHasContours && (
+              {currentSelectedHasArtwork && (
                 <button
                   type="button"
                   onClick={() => onCopyGlyph(selectedUnicode)}
@@ -597,17 +619,19 @@ export const GlyphGrid: React.FC<GlyphGridProps> = memo(({
                 </button>
               )}
 
-              {currentSelectedHasContours && (
+              {currentSelectedHasArtwork && (
                 <button
                   type="button"
                   disabled={currentSelectedLocked}
                   onClick={() => onClearGlyph(selectedUnicode)}
-                  aria-label="この文字のパスを消去"
+                  aria-label={currentSelectedHasContours ? 'この文字のパスを消去' : 'この文字のドットを消去'}
                   className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 px-2 py-1.5 sm:p-1 flex items-center justify-center rounded text-[10px] font-bold hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-transparent hover:border-rose-300 transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed"
                   title={
                     currentSelectedLocked
                       ? '編集ロック中のため消去できません'
-                      : 'この文字のパスを消去'
+                      : currentSelectedHasContours
+                      ? 'この文字のパスを消去'
+                      : 'この文字のドットを消去'
                   }
                 >
                   <Trash2 className="w-3.5 h-3.5 sm:w-3 sm:h-3" />

@@ -11,7 +11,7 @@ import {
 } from '../types';
 import { createSmallKanaContours, generateId, simplifyGlyphContours, contoursHaveFiniteCoordinates, getContoursBoundingBox } from '../utils/path';
 import { cloneContours, resolveSourceContours, synthesizeDakutenContours } from '../utils/dakutenHelper';
-import { computeLsbFromContours } from '../utils/glyphCompletion';
+import { computeLsbFromContours, countFilledPixelGlyphs } from '../utils/glyphCompletion';
 import { buildGlyphComponentRef } from '../utils/componentRefs';
 import { duplicateSpiroMeta } from '../utils/path/stroke_modules/spiro';
 import { calculateOptimalSpacing, AutoSpacingPreset } from '../utils/metricsHelper';
@@ -321,8 +321,14 @@ export function useGlyphActions({
         setProject((prev) => {
           const existing = prev.ivsVariants?.[activeIvsKey];
           if (!existing || existing.glyph.locked) return prev;
+          const nextPixelSettings =
+            prev.pixelFontSettings?.isPixelFontProject &&
+            countFilledPixelGlyphs(prev, { ivsKey: activeIvsKey }) === 0
+              ? { ...prev.pixelFontSettings, isPixelFontProject: false }
+              : prev.pixelFontSettings;
           return {
             ...prev,
+            ...(nextPixelSettings !== prev.pixelFontSettings ? { pixelFontSettings: nextPixelSettings } : {}),
             ivsVariants: {
               ...prev.ivsVariants,
               [activeIvsKey]: {
@@ -358,8 +364,14 @@ export function useGlyphActions({
       setProject((prev) => {
         const copy = { ...prev.glyphs };
         delete copy[unicode];
+        const nextPixelSettings =
+          prev.pixelFontSettings?.isPixelFontProject &&
+          countFilledPixelGlyphs(prev, { unicode }) === 0
+            ? { ...prev.pixelFontSettings, isPixelFontProject: false }
+            : prev.pixelFontSettings;
         return {
           ...prev,
+          ...(nextPixelSettings !== prev.pixelFontSettings ? { pixelFontSettings: nextPixelSettings } : {}),
           glyphs: copy,
           updatedAt: Date.now(),
         };
@@ -521,8 +533,25 @@ export function useGlyphActions({
           const prevDefaultLsb = Math.round(50 * (prevUpm / 1000));
           const existingVariant = prev.ivsVariants?.[activeIvsKey];
           if (!existingVariant) return prev;
+          const pastedHasPixels = Boolean(nextPixelData?.data?.some((d) => d === 1));
+          const nextPixelSettings = pastedHasPixels
+            ? {
+                isPixelFontProject: true,
+                defaultWidth: prev.pixelFontSettings?.defaultWidth ?? (nextPixelData?.width || 16),
+                defaultHeight: prev.pixelFontSettings?.defaultHeight ?? (nextPixelData?.height || 16),
+                dotShape: prev.pixelFontSettings?.dotShape ?? nextPixelData?.shape ?? 'square',
+                mergeContours: prev.pixelFontSettings?.mergeContours ?? true,
+                ...(prev.pixelFontSettings?.proportionalSpacing !== undefined
+                  ? { proportionalSpacing: prev.pixelFontSettings.proportionalSpacing }
+                  : {}),
+              }
+            : prev.pixelFontSettings?.isPixelFontProject &&
+                countFilledPixelGlyphs(prev, { ivsKey: activeIvsKey }) === 0
+              ? { ...prev.pixelFontSettings, isPixelFontProject: false }
+              : prev.pixelFontSettings;
           return {
             ...prev,
+            ...(nextPixelSettings !== prev.pixelFontSettings ? { pixelFontSettings: nextPixelSettings } : {}),
             ivsVariants: {
               ...prev.ivsVariants,
               [activeIvsKey]: {
@@ -555,8 +584,25 @@ export function useGlyphActions({
           advanceWidth: entry.advanceWidth ?? prevUpm,
           lsb: entry.lsb ?? Math.round(50 * (prevUpm / 1000)),
         };
+        const pastedHasPixels = Boolean(nextPixelData?.data?.some((d) => d === 1));
+        const nextPixelSettings = pastedHasPixels
+          ? {
+              isPixelFontProject: true,
+              defaultWidth: prev.pixelFontSettings?.defaultWidth ?? (nextPixelData?.width || 16),
+              defaultHeight: prev.pixelFontSettings?.defaultHeight ?? (nextPixelData?.height || 16),
+              dotShape: prev.pixelFontSettings?.dotShape ?? nextPixelData?.shape ?? 'square',
+              mergeContours: prev.pixelFontSettings?.mergeContours ?? true,
+              ...(prev.pixelFontSettings?.proportionalSpacing !== undefined
+                ? { proportionalSpacing: prev.pixelFontSettings.proportionalSpacing }
+                : {}),
+            }
+          : prev.pixelFontSettings?.isPixelFontProject &&
+              countFilledPixelGlyphs(prev, { unicode }) === 0
+            ? { ...prev.pixelFontSettings, isPixelFontProject: false }
+            : prev.pixelFontSettings;
         return {
           ...prev,
+          ...(nextPixelSettings !== prev.pixelFontSettings ? { pixelFontSettings: nextPixelSettings } : {}),
           glyphs: {
             ...prev.glyphs,
             [unicode]: {
@@ -608,13 +654,21 @@ export function useGlyphActions({
           lsb: Math.round(50 * (prevUpm / 1000)),
           contours: [],
         };
+        const nextPixelSettings =
+          prev.pixelFontSettings?.isPixelFontProject &&
+          countFilledPixelGlyphs(prev, { unicode }) === 0
+            ? { ...prev.pixelFontSettings, isPixelFontProject: false }
+            : prev.pixelFontSettings;
         return {
           ...prev,
+          ...(nextPixelSettings !== prev.pixelFontSettings ? { pixelFontSettings: nextPixelSettings } : {}),
           glyphs: {
             ...prev.glyphs,
             [unicode]: {
               ...existing,
               contours: [...(existing.contours || []), ...freshContours],
+              pixelData: undefined,
+              vectorContoursBackup: undefined,
               modified: true,
             },
           },
@@ -786,8 +840,14 @@ export function useGlyphActions({
           lsb: Math.max(0, Math.round(bbox.minX)),
         };
 
+        const nextPixelSettings =
+          prev.pixelFontSettings?.isPixelFontProject &&
+          countFilledPixelGlyphs(prev, { unicode: targetUnicode }) === 0
+            ? { ...prev.pixelFontSettings, isPixelFontProject: false }
+            : prev.pixelFontSettings;
         return {
           ...prev,
+          ...(nextPixelSettings !== prev.pixelFontSettings ? { pixelFontSettings: nextPixelSettings } : {}),
           glyphs: {
             ...prev.glyphs,
             [targetUnicode]: {
@@ -905,8 +965,14 @@ export function useGlyphActions({
           lsb: computedLsb,
         };
 
+        const nextPixelSettings =
+          prev.pixelFontSettings?.isPixelFontProject &&
+          countFilledPixelGlyphs(prev, { unicode: targetUnicode }) === 0
+            ? { ...prev.pixelFontSettings, isPixelFontProject: false }
+            : prev.pixelFontSettings;
         return {
           ...prev,
+          ...(nextPixelSettings !== prev.pixelFontSettings ? { pixelFontSettings: nextPixelSettings } : {}),
           glyphs: {
             ...prev.glyphs,
             [targetUnicode]: {
@@ -1112,7 +1178,16 @@ export function useGlyphActions({
             updatedAt: Date.now(),
           };
         });
-        return { ...prev, glyphs: updatedGlyphs, updatedAt: Date.now() };
+        const updatedProjectBase = { ...prev, glyphs: updatedGlyphs };
+        const nextPixelSettings =
+          prev.pixelFontSettings?.isPixelFontProject && countFilledPixelGlyphs(updatedProjectBase) === 0
+            ? { ...prev.pixelFontSettings, isPixelFontProject: false }
+            : prev.pixelFontSettings;
+        return {
+          ...updatedProjectBase,
+          ...(nextPixelSettings !== prev.pixelFontSettings ? { pixelFontSettings: nextPixelSettings } : {}),
+          updatedAt: Date.now(),
+        };
       });
       if (skippedCount > 0) {
         onShowToast(

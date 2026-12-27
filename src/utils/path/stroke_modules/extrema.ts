@@ -247,6 +247,7 @@ export function optimizeContoursExtrema(
       let remaining: [Point, Point, Point, Point] = [p0, p1, p2, p3];
       let u0 = 0;
       const inserted: BezierNode[] = [];
+      const insertedAxes: Array<'x' | 'y'> = [];
 
       for (const ext of extrema) {
         const tRel = (ext.t - u0) / (1 - u0);
@@ -263,10 +264,19 @@ export function optimizeContoursExtrema(
         if (inserted.length === 0) {
           curr.handleOut = { x: Math.round(left[1].x), y: Math.round(left[1].y) };
         } else {
-          inserted[inserted.length - 1].handleOut = {
+          const prevInserted = inserted[inserted.length - 1];
+          const prevAxis = insertedAxes[insertedAxes.length - 1];
+          prevInserted.handleOut = {
             x: Math.round(left[1].x),
             y: Math.round(left[1].y),
           };
+          if (alignHandlesToAxis && prevAxis) {
+            if (prevAxis === 'x') {
+              prevInserted.handleOut.x = prevInserted.x;
+            } else if (prevAxis === 'y') {
+              prevInserted.handleOut.y = prevInserted.y;
+            }
+          }
         }
 
         const nodeX = Math.round(left[3].x);
@@ -292,6 +302,7 @@ export function optimizeContoursExtrema(
           handleOut,
           type: 'smooth',
         });
+        insertedAxes.push(ext.axis);
 
         remaining = right;
         u0 = ext.t;
@@ -305,10 +316,10 @@ export function optimizeContoursExtrema(
         };
 
         if (alignHandlesToAxis) {
-          const lastExt = extrema[extrema.length - 1];
-          if (lastExt.axis === 'x') {
+          const lastAxis = insertedAxes[insertedAxes.length - 1];
+          if (lastAxis === 'x') {
             inserted[inserted.length - 1].handleOut!.x = inserted[inserted.length - 1].x;
-          } else if (lastExt.axis === 'y') {
+          } else if (lastAxis === 'y') {
             inserted[inserted.length - 1].handleOut!.y = inserted[inserted.length - 1].y;
           }
         }

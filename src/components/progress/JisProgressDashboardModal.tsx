@@ -25,6 +25,7 @@ import { JIS_LEVEL_1_KANJI } from '../../data/jisLevel1';
 import { JIS_LEVEL_2_KANJI } from '../../data/jisLevel2';
 import { JIS_LEVEL_3_KANJI } from '../../data/jisLevel3';
 import { JIS_LEVEL_4_KANJI } from '../../data/jisLevel4';
+import { JINMEIYO_KANJI_864 } from '../../data/jinmeiyoKanji';
 import { getThemeClasses, ThemeMode } from '../../utils/theme';
 import { useIsTopModal } from '../modals/ModalStackFrame';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
@@ -167,6 +168,8 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
     switch (activeTab) {
       case 'jouyou':
         return JOUYOU_KANJI_2136;
+      case 'jinmeiyo':
+        return JINMEIYO_KANJI_864;
       case 'jis1':
         return JIS_LEVEL_1_KANJI;
       case 'jis2':
@@ -325,7 +328,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
                 JIS規格・制作進捗
               </h2>
               <p className={`hidden sm:block text-[11px] truncate ${themeClasses.textMuted}`}>
-                常用2,136・JIS第1(2,965)・第2(3,390)・第3(1,259)・第4(2,436)水準 / IVS登録 {ivsSummary.total}件 (作図 {ivsSummary.drawn})
+                常用2,136・人名用864・JIS第1(2,965)・第2(3,390)・第3(1,259)・第4(2,436) / IVS登録 {ivsSummary.total}件 (作図 {ivsSummary.drawn})
               </p>
             </div>
           </div>
@@ -391,7 +394,7 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
 
         {/* Metric Cards Top Section */}
         <div
-          className={`p-2 sm:px-4 sm:py-2 border-b grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 sm:gap-2 shrink-0 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+          className={`p-2 sm:px-4 sm:py-2 border-b grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 sm:gap-2 shrink-0 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
         >
           {[
             {
@@ -402,6 +405,15 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
               activeBorder: themeClasses.accentBorder,
               textColor: 'text-emerald-600 dark:text-emerald-400',
               barColor: 'bg-emerald-500',
+            },
+            {
+              id: 'jinmeiyo' as StandardTab,
+              shortLabel: '人名用',
+              fullLabel: '人名用漢字 (864字)',
+              item: progress.jinmeiyo,
+              activeBorder: 'border-indigo-500',
+              textColor: 'text-indigo-600 dark:text-indigo-400',
+              barColor: 'bg-indigo-500',
             },
             {
               id: 'jis1' as StandardTab,

@@ -13,9 +13,14 @@ export function solveCubicBezierYForX(
   p1: { x: number; y: number } = { x: 0.33, y: 0.33 },
   p2: { x: number; y: number } = { x: 0.67, y: 0.67 }
 ): number {
-  const targetX = Math.max(0, Math.min(1, x));
+  const targetX = Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0.5));
   if (targetX <= 0) return 0;
   if (targetX >= 1) return 1;
+
+  const p1x = Math.max(0, Math.min(1, Number.isFinite(p1?.x) ? p1.x : 0.33));
+  const p1y = Number.isFinite(p1?.y) ? p1.y : 0.33;
+  const p2x = Math.max(0, Math.min(1, Number.isFinite(p2?.x) ? p2.x : 0.67));
+  const p2y = Number.isFinite(p2?.y) ? p2.y : 0.67;
 
   // Binary search for t in [0, 1]
   let low = 0;
@@ -24,7 +29,7 @@ export function solveCubicBezierYForX(
 
   for (let i = 0; i < 14; i++) {
     const mt = 1 - t;
-    const currentX = 3 * mt * mt * t * p1.x + 3 * mt * t * t * p2.x + t * t * t;
+    const currentX = 3 * mt * mt * t * p1x + 3 * mt * t * t * p2x + t * t * t;
     if (Math.abs(currentX - targetX) < 0.001) break;
     if (currentX < targetX) {
       low = t;
@@ -35,7 +40,7 @@ export function solveCubicBezierYForX(
   }
 
   const mt = 1 - t;
-  const y = 3 * mt * mt * t * p1.y + 3 * mt * t * t * p2.y + t * t * t;
+  const y = 3 * mt * mt * t * p1y + 3 * mt * t * t * p2y + t * t * t;
   return Math.max(0, Math.min(1, y));
 }
 
@@ -51,11 +56,21 @@ export function evaluatePressureCurve(
     return 0.5;
   }
 
-  const rawP = Math.max(0, Math.min(1, typeof rawPressure === 'number' && !isNaN(rawPressure) ? rawPressure : 0.5));
+  const rawP = Math.max(
+    0,
+    Math.min(1, typeof rawPressure === 'number' && Number.isFinite(rawPressure) ? rawPressure : 0.5)
+  );
 
   if (config && config.enabled !== false) {
-    const minT = config.minThreshold ?? 0.0;
-    const maxT = config.maxThreshold ?? 1.0;
+    let minT = Math.max(0, Math.min(1, Number.isFinite(config.minThreshold) ? (config.minThreshold as number) : 0.0));
+    let maxT = Math.max(0, Math.min(1, Number.isFinite(config.maxThreshold) ? (config.maxThreshold as number) : 1.0));
+    if (maxT - minT < 0.01) {
+      if (minT <= 0.99) {
+        maxT = Math.min(1, minT + 0.01);
+      } else {
+        minT = Math.max(0, maxT - 0.01);
+      }
+    }
 
     // Apply deadzone / threshold clamping
     let normalizedInput = 0;
@@ -64,7 +79,7 @@ export function evaluatePressureCurve(
     } else if (rawP >= maxT) {
       normalizedInput = 1;
     } else {
-      normalizedInput = (rawP - minT) / Math.max(0.01, maxT - minT);
+      normalizedInput = (rawP - minT) / (maxT - minT);
     }
 
     const p1 = config.p1 || { x: 0.33, y: 0.33 };
@@ -74,21 +89,21 @@ export function evaluatePressureCurve(
 
     // Apply sensitivity scaling if needed
     if (sensitivity === 'high') {
-      mappedY = Math.min(1.0, Math.pow(Math.max(0.01, mappedY), 0.85));
+      mappedY = Math.min(1.0, Math.pow(Math.max(0, mappedY), 0.85));
     } else if (sensitivity === 'low') {
-      mappedY = Math.min(1.0, Math.pow(Math.max(0.01, mappedY), 1.18));
+      mappedY = Math.min(1.0, Math.pow(Math.max(0, mappedY), 1.18));
     }
 
-    return Math.max(0.02, Math.min(1.0, mappedY));
+    return Math.max(0, Math.min(1.0, mappedY));
   }
 
   // Fallback if no curve config
   if (sensitivity === 'high') {
-    return Math.min(1.0, Math.pow(Math.max(0.01, rawP), 0.72));
+    return Math.min(1.0, Math.pow(Math.max(0, rawP), 0.72));
   } else if (sensitivity === 'low') {
-    return Math.min(1.0, Math.pow(Math.max(0.01, rawP), 1.35));
+    return Math.min(1.0, Math.pow(Math.max(0, rawP), 1.35));
   } else {
-    return Math.min(1.0, Math.pow(Math.max(0.01, rawP), 0.92));
+    return Math.min(1.0, Math.pow(Math.max(0, rawP), 0.92));
   }
 }
 

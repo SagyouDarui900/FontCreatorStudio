@@ -289,16 +289,25 @@ export function analyzeProjectHinting(
   } else {
     for (const glyph of Object.values(project.glyphs || {})) {
       if (!glyph?.contours || glyph.contours.length === 0) continue;
+      const mapPoint = (pt: { x: number; y: number }) => ({
+        x: pt.x * scaleFactor,
+        y:
+          Math.abs(scaleFactor - 1) <= 0.001
+            ? metrics.baselineY - pt.y
+            : metrics.baselineY - (anchorY + (pt.y - anchorY) * scaleFactor),
+      });
       const fontContours: PathContour[] = glyph.contours.map((c) => ({
         ...c,
-        nodes: c.nodes.map((n) => ({
-          ...n,
-          x: n.x * scaleFactor,
-          y:
-            Math.abs(scaleFactor - 1) <= 0.001
-              ? metrics.baselineY - n.y
-              : metrics.baselineY - (anchorY + (n.y - anchorY) * scaleFactor),
-        })),
+        nodes: c.nodes.map((n) => {
+          const anchor = mapPoint(n);
+          return {
+            ...n,
+            x: anchor.x,
+            y: anchor.y,
+            handleIn: n.handleIn ? mapPoint(n.handleIn) : null,
+            handleOut: n.handleOut ? mapPoint(n.handleOut) : null,
+          };
+        }),
       }));
       const profile = extractContoursStemBands(fontContours, upm);
       if (profile.hStems.length > 0 || profile.vStems.length > 0) {

@@ -1013,7 +1013,8 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
                             undefined,
                             undefined,
                             undefined,
-                            nextMerge
+                            nextMerge,
+                            { onlyIfPixelGlyph: true }
                           );
                         }}
                         className="accent-emerald-600 cursor-pointer disabled:cursor-not-allowed"

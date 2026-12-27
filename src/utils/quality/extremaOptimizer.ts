@@ -41,6 +41,18 @@ export function batchOptimizeProjectExtrema(
 
   const targetSet = targetUnicodes !== undefined ? new Set(targetUnicodes) : null;
 
+  const upm =
+    typeof project.metadata?.unitsPerEm === 'number' &&
+    Number.isFinite(project.metadata.unitsPerEm) &&
+    project.metadata.unitsPerEm > 0
+      ? project.metadata.unitsPerEm
+      : 1000;
+  const resolvedOptions: ExtremaOptimizationOptions = {
+    ...options,
+    minDistanceThreshold:
+      options?.minDistanceThreshold ?? Math.max(2, Math.round(5 * (upm / 1000))),
+  };
+
   Object.entries(glyphs).forEach(([key, glyph]) => {
     const unicode = Number(key);
     if (targetSet && !targetSet.has(unicode)) return;
@@ -55,7 +67,7 @@ export function batchOptimizeProjectExtrema(
     }
 
     processedCount++;
-    const res = optimizeContoursExtrema(glyph.contours, options);
+    const res = optimizeContoursExtrema(glyph.contours, resolvedOptions);
 
     if (res.adjusted && res.addedNodesCount > 0) {
       optimizedCount++;
@@ -98,7 +110,7 @@ export function batchOptimizeProjectExtrema(
     }
 
     processedCount++;
-    const res = optimizeContoursExtrema(vGlyph.contours, options);
+    const res = optimizeContoursExtrema(vGlyph.contours, resolvedOptions);
 
     if (res.adjusted && res.addedNodesCount > 0) {
       optimizedCount++;
@@ -127,12 +139,15 @@ export function batchOptimizeProjectExtrema(
   }
 
   return {
-    updatedProject: {
-      ...project,
-      glyphs: updatedGlyphs,
-      ...(hasIvsUpdates ? { ivsVariants: updatedIvs } : {}),
-      updatedAt: Date.now(),
-    },
+    updatedProject:
+      optimizedCount > 0
+        ? {
+            ...project,
+            glyphs: updatedGlyphs,
+            ...(hasIvsUpdates ? { ivsVariants: updatedIvs } : {}),
+            updatedAt: Date.now(),
+          }
+        : project,
     processedGlyphsCount: processedCount,
     optimizedGlyphsCount: optimizedCount,
     lockedSkippedCount,

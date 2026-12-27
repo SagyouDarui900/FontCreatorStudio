@@ -330,7 +330,7 @@ export function extractSfntFromTtc(buffer: ArrayBuffer, faceIndex: number): Arra
   const view = new DataView(buffer);
   const bytes = new Uint8Array(buffer);
   const numFonts = view.getUint32(8, false);
-  if (numFonts === 0 || numFonts > 1024 || 12 + numFonts * 4 > buffer.byteLength) {
+  if (numFonts === 0 || numFonts > 256 || 12 + numFonts * 4 > buffer.byteLength) {
     throw new Error('TTCヘッダのオフセットテーブルがファイルサイズを超えています（破損または不完全なTTCファイルです）');
   }
   if (!Number.isInteger(faceIndex) || faceIndex < 0 || faceIndex >= numFonts) {

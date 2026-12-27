@@ -7,6 +7,7 @@ import {
   computeMouseSpeedPressure,
   blendStrokePressure,
   getBrushEventTimeStamp,
+  getBrushContourPoints,
   effectiveSmoothingForPreset,
 } from '../../utils/brush';
 
@@ -32,8 +33,18 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
   const scratchpadContoursRef = useRef<string[]>([]);
   const scratchpadSmoothSpeedRef = useRef<number>(0.5);
   const scratchpadSpeedAnchorRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const redrawRafIdRef = useRef<number | null>(null);
+  const pendingLivePressureRef = useRef<number | null>(null);
   const [livePressure, setLivePressure] = useState<number>(0);
   const [strokeCount, setStrokeCount] = useState<number>(0);
+
+  const cancelScheduledRedraw = useCallback(() => {
+    if (redrawRafIdRef.current !== null) {
+      cancelAnimationFrame(redrawRafIdRef.current);
+      redrawRafIdRef.current = null;
+    }
+    pendingLivePressureRef.current = null;
+  }, []);
 
   const releaseScratchpadCapture = useCallback((target: EventTarget | null, pointerId: number) => {
     const el = (target as Element | null) ?? scratchpadCanvasRef.current;
@@ -97,7 +108,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
     // Draw current in-progress stroke
     if (scratchpadPointsRef.current.length >= 2) {
       const liveContour = strokePointsToOutline(
-        scratchpadPointsRef.current,
+        getBrushContourPoints(scratchpadPointsRef.current),
         workingPreset.brushWidth,
         workingPreset.brushStyle,
         true,
@@ -148,6 +159,50 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
   useEffect(() => {
     redrawScratchpad();
   }, [redrawScratchpad]);
+
+  useEffect(() => {
+    return () => {
+      cancelScheduledRedraw();
+    };
+  }, [cancelScheduledRedraw]);
+
+  const scheduleRedrawWithPressure = useCallback(
+    (pressure: number) => {
+      pendingLivePressureRef.current = pressure;
+      if (redrawRafIdRef.current !== null) {
+        return;
+      }
+      // Leading-edge commit + same-frame rAF coalescing so high-polling styluses
+      // stay responsive without queuing redundant full outline rebuilds.
+      let didRunSync = false;
+      if (typeof requestAnimationFrame === 'function') {
+        const rafId = requestAnimationFrame(() => {
+          didRunSync = true;
+          redrawRafIdRef.current = null;
+          const pending = pendingLivePressureRef.current;
+          pendingLivePressureRef.current = null;
+          if (pending !== null) {
+            setLivePressure(pending);
+          }
+          redrawScratchpad();
+        });
+        if (!didRunSync) {
+          redrawRafIdRef.current = rafId;
+          const pending = pendingLivePressureRef.current;
+          pendingLivePressureRef.current = null;
+          if (pending !== null) {
+            setLivePressure(pending);
+          }
+          redrawScratchpad();
+        }
+      } else {
+        pendingLivePressureRef.current = null;
+        setLivePressure(pressure);
+        redrawScratchpad();
+      }
+    },
+    [redrawScratchpad]
+  );
 
   const handleScratchpadPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.pointerType === 'mouse' && typeof e.button === 'number' && e.button !== 0) return;
@@ -210,6 +265,21 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
         const dx = pos.x - lastP.x;
         const dy = pos.y - lastP.y;
         if (dx * dx + dy * dy < 1.5 * 1.5) {
+          if (pointerType === 'pen' && workingPreset.pressureSensitivity !== 'off') {
+            const rawPres = calibrateStylusPressure(typeof ev.pressure === 'number' ? ev.pressure : 0);
+            const blendedPres = blendStrokePressure(
+              pointerType,
+              workingPreset.pressureSensitivity,
+              rawPres,
+              lastP.pressure
+            );
+            if (Math.abs(blendedPres - (lastP.pressure ?? 0.5)) >= 0.03) {
+              lastP.pressure = blendedPres;
+              lastP.time = evTime;
+              latestPressure = blendedPres;
+              added = true;
+            }
+          }
           continue;
         }
       }
@@ -261,8 +331,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
     }
 
     if (added) {
-      setLivePressure(latestPressure);
-      redrawScratchpad();
+      scheduleRedrawWithPressure(latestPressure);
     }
   };
 
@@ -270,13 +339,48 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
     if (!isDrawingScratchpadRef.current) return;
     if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
     e.preventDefault();
+    cancelScheduledRedraw();
     isDrawingScratchpadRef.current = false;
     activePointerIdRef.current = null;
     scratchpadSpeedAnchorRef.current = null;
 
+    if (
+      scratchpadPointsRef.current.length > 0 &&
+      typeof e.clientX === 'number' &&
+      Number.isFinite(e.clientX) &&
+      typeof e.clientY === 'number' &&
+      Number.isFinite(e.clientY)
+    ) {
+      const pointerType = e.pointerType;
+      const evTime = getBrushEventTimeStamp(e.timeStamp);
+      const pos = getLocalCoords(e.clientX, e.clientY);
+      const lastP = scratchpadPointsRef.current[scratchpadPointsRef.current.length - 1];
+      const dx = pos.x - lastP.x;
+      const dy = pos.y - lastP.y;
+      let pres = lastP.pressure ?? 0.5;
+      if (workingPreset.pressureSensitivity === 'off') {
+        pres = 0.5;
+      } else if (pointerType === 'pen') {
+        const rawPres = calibrateStylusPressure(typeof e.pressure === 'number' ? e.pressure : 0);
+        pres = blendStrokePressure(pointerType, workingPreset.pressureSensitivity, rawPres, lastP.pressure);
+      }
+      if (dx * dx + dy * dy < 1.5 * 1.5) {
+        if (
+          pointerType === 'pen' &&
+          workingPreset.pressureSensitivity !== 'off' &&
+          Math.abs(pres - (lastP.pressure ?? 0.5)) >= 0.03
+        ) {
+          lastP.pressure = pres;
+          lastP.time = evTime;
+        }
+      } else {
+        scratchpadPointsRef.current.push({ x: pos.x, y: pos.y, pressure: pres, time: evTime, pointerType });
+      }
+    }
+
     if (scratchpadPointsRef.current.length > 0) {
       const contour = strokePointsToOutline(
-        scratchpadPointsRef.current,
+        getBrushContourPoints(scratchpadPointsRef.current),
         workingPreset.brushWidth,
         workingPreset.brushStyle,
         true,
@@ -303,6 +407,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
       return;
     }
     e.preventDefault();
+    cancelScheduledRedraw();
     isDrawingScratchpadRef.current = false;
     activePointerIdRef.current = null;
     scratchpadPointsRef.current = [];
@@ -316,6 +421,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
   const handleScratchpadLostPointerCapture = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isDrawingScratchpadRef.current) return;
     if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
+    cancelScheduledRedraw();
     isDrawingScratchpadRef.current = false;
     activePointerIdRef.current = null;
     scratchpadPointsRef.current = [];
@@ -333,6 +439,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
   };
 
   const handleClearScratchpad = () => {
+    cancelScheduledRedraw();
     isDrawingScratchpadRef.current = false;
     activePointerIdRef.current = null;
     scratchpadContoursRef.current = [];

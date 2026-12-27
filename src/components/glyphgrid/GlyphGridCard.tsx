@@ -1,14 +1,15 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Lock, MoreHorizontal, StickyNote } from 'lucide-react';
-import { GlyphData } from '../../types';
+import { GlyphData, PixelDotShape } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
-import { isGlyphCompleted } from '../../utils/glyphCompletion';
+import { hasFilledPixelData, isGlyphCompleted } from '../../utils/glyphCompletion';
 import { getGlyphColorLabelMeta, getGlyphStatusMeta } from '../../utils/glyphStatus';
 import { groupContoursForRendering, getSafeGlyphViewBox } from '../../utils/path';
 import { DAKUTEN_MAPPINGS } from '../../utils/dakutenHelper';
 import { KANA_PAIRS } from '../../data/unicodeTables';
 import { GridDensity, ContextMenuItem } from './types';
 import { useUserPreferences } from '../../contexts/UserPreferencesContext';
+import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
 
 interface GlyphGridCardProps {
   item: ContextMenuItem;
@@ -18,6 +19,7 @@ interface GlyphGridCardProps {
   themeClasses?: ThemeClasses;
   density: GridDensity;
   unitsPerEm?: number;
+  pixelDotShape?: PixelDotShape;
   onSelectGlyph: (code: number, char: string) => void;
   onContextMenu: (e: React.MouseEvent, item: ContextMenuItem) => void;
 }
@@ -31,16 +33,13 @@ export const GlyphGridCard = memo(
     themeClasses,
     density,
     unitsPerEm = 1000,
+    pixelDotShape,
     onSelectGlyph,
     onContextMenu,
   }: GlyphGridCardProps) => {
     const strokeCount = glyphData?.contours?.length || 0;
     const hasContours = strokeCount > 0;
-    const hasPixel = Boolean(
-      glyphData?.pixelData &&
-        Array.isArray(glyphData.pixelData.data) &&
-        glyphData.pixelData.data.some((d) => d === 1)
-    );
+    const hasPixel = hasFilledPixelData(glyphData);
     // Same definition as the character list tab and the JIS progress:
     // see src/utils/glyphCompletion.ts.
     const isCompleted = isGlyphCompleted(glyphData);
@@ -297,6 +296,20 @@ export const GlyphGridCard = memo(
                 />
               ))}
             </svg>
+          ) : hasPixel && glyphData?.pixelData ? (
+            <GlyphPreviewSvg
+              contours={undefined}
+              pixelData={glyphData.pixelData}
+              pixelDotShape={pixelDotShape}
+              fill={
+                isSelected
+                  ? themeClasses?.selectionStroke || (isLight ? '#065f46' : '#34d399')
+                  : isLight
+                  ? '#1f2937'
+                  : '#ecfdf5'
+              }
+              className="w-full h-full max-w-[88%] max-h-[88%] object-contain"
+            />
           ) : item.code === 0x3000 ? (
             <div
               className={`text-[8px] sm:text-[9px] font-bold px-1 py-0.5 rounded border border-dashed text-center leading-tight whitespace-nowrap ${
@@ -348,6 +361,10 @@ export const GlyphGridCard = memo(
             <span className={`text-[8px] font-mono font-bold opacity-85 ${themeClasses?.accentText || (isLight ? 'text-emerald-700' : 'text-emerald-400')}`}>
               {strokeCount}画
             </span>
+          ) : hasPixel ? (
+            <span className={`text-[7.5px] font-bold opacity-85 ${themeClasses?.accentText || (isLight ? 'text-emerald-700' : 'text-emerald-400')}`}>
+              ドット
+            </span>
           ) : dakutenInfo && dakutenInfo.type === 'seion' && dakutenInfo.daku ? (
             <span className={`text-[7px] font-semibold opacity-70 ${isLight ? 'text-amber-700' : 'text-amber-400'}`}>
               濁
@@ -386,12 +403,14 @@ export const GlyphGridCard = memo(
       prevProps.isLight === nextProps.isLight &&
       prevProps.density === nextProps.density &&
       prevProps.unitsPerEm === nextProps.unitsPerEm &&
+      prevProps.pixelDotShape === nextProps.pixelDotShape &&
       prevProps.themeClasses === nextProps.themeClasses &&
       prevProps.glyphData === nextProps.glyphData &&
       prevProps.glyphData?.locked === nextProps.glyphData?.locked &&
       prevProps.glyphData?.status === nextProps.glyphData?.status &&
       prevProps.glyphData?.colorLabel === nextProps.glyphData?.colorLabel &&
       prevProps.glyphData?.notes === nextProps.glyphData?.notes &&
+      prevProps.glyphData?.pixelData === nextProps.glyphData?.pixelData &&
       prevProps.glyphData?.contours?.length === nextProps.glyphData?.contours?.length &&
       prevProps.onSelectGlyph === nextProps.onSelectGlyph &&
       prevProps.onContextMenu === nextProps.onContextMenu

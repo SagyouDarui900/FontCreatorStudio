@@ -27,7 +27,9 @@ export type ModalId =
   | 'radicalStudio'
   | 'preferences'
   | 'metricsWindow'
-  | 'handwritingSheet';
+  | 'handwritingSheet'
+  | 'inkDensity'
+  | 'fontMerge';
 
 export interface ModalContextType {
   // Modal stack & active (top) modal ID state & direct controllers

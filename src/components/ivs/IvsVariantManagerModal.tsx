@@ -17,7 +17,12 @@ import {
   IVS_PRESETS,
   VARIATION_SELECTOR_OPTIONS,
   formatVariationSelectorLabel,
+  getExtendedIvsEntries,
+  loadExtendedIvsEntries,
+  type IvsPresetEntry,
 } from '../../data/ivsPresets';
+import { getKanjiVariantRelations } from '../../data/kanjiVariants';
+import { isKanjiDictionaryLoaded, loadKanjiDictionary, matchesKanjiDictionaryQuery } from '../../data/kanjiDictionary';
 import { getThemeClasses, ThemeMode } from '../../utils/theme';
 import {
   FontProject,
@@ -195,6 +200,79 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
   const [editCollection, setEditCollection] = useState<string>('Adobe-Japan1');
   const [editNote, setEditNote] = useState<string>('');
   const [registeredSearch, setRegisteredSearch] = useState<string>('');
+  const [presetSearch, setPresetSearch] = useState<string>('');
+  const [presetCategoryFilter, setPresetCategoryFilter] = useState<'all' | 'featured' | 'JIS90/2004例示' | '人名・地名' | '常用・旧字'>('all');
+  const [extendedPresets, setExtendedPresets] = useState<IvsPresetEntry[] | null>(() => getExtendedIvsEntries());
+  const [presetDisplayLimit, setPresetDisplayLimit] = useState<number>(36);
+  const [kanjiDictLoaded, setKanjiDictLoaded] = useState<boolean>(() => isKanjiDictionaryLoaded());
+
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'presets') return;
+    let cancelled = false;
+    if (!extendedPresets) {
+      void loadExtendedIvsEntries()
+        .then((entries) => {
+          if (!cancelled) setExtendedPresets(entries);
+        })
+        .catch(() => {});
+    }
+    if (!kanjiDictLoaded && presetSearch.trim() !== '') {
+      void loadKanjiDictionary()
+        .then(() => {
+          if (!cancelled) setKanjiDictLoaded(true);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, activeTab, extendedPresets, kanjiDictLoaded, presetSearch]);
+
+  useEffect(() => {
+    setPresetDisplayLimit(36);
+  }, [presetSearch, presetCategoryFilter]);
+
+  const allPresetEntries = useMemo(
+    () => extendedPresets ?? IVS_PRESETS,
+    [extendedPresets]
+  );
+
+  const filteredPresetEntries = useMemo(() => {
+    let baseList =
+      presetCategoryFilter === 'featured'
+        ? IVS_PRESETS
+        : allPresetEntries;
+    if (presetCategoryFilter !== 'all' && presetCategoryFilter !== 'featured') {
+      baseList = baseList.filter((item) => item.category === presetCategoryFilter);
+    }
+
+    const q = presetSearch.trim().toLowerCase();
+    if (!q) return baseList;
+    const hexQ = q.startsWith('u+') ? q.slice(2) : q;
+
+    return baseList.filter((item) => {
+      const hex = item.baseUnicode.toString(16).toLowerCase().padStart(4, '0');
+      if (
+        item.baseChar.toLowerCase().includes(q) ||
+        item.name.toLowerCase().includes(q) ||
+        hex.includes(hexQ) ||
+        item.variants.some(
+          (v) =>
+            v.selectorName.toLowerCase().includes(q) ||
+            v.distinction.toLowerCase().includes(q) ||
+            v.description.toLowerCase().includes(q)
+        )
+      ) {
+        return true;
+      }
+      return matchesKanjiDictionaryQuery(item.baseChar, q);
+    });
+  }, [allPresetEntries, presetCategoryFilter, presetSearch, kanjiDictLoaded]);
+
+  const visiblePresetEntries = useMemo(
+    () => filteredPresetEntries.slice(0, presetDisplayLimit),
+    [filteredPresetEntries, presetDisplayLimit]
+  );
 
   const filteredRegisteredVariants = useMemo(() => {
     const q = registeredSearch.trim().toLowerCase();
@@ -562,9 +640,9 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
             },
             {
               id: 'presets',
-              label: '代表的なIVS漢字プリセット',
-              shortLabel: 'プリセット',
-              count: IVS_PRESETS.length,
+              label: 'Unicode IVS / 異体字データベース',
+              shortLabel: 'IVS DB',
+              count: allPresetEntries.length,
             },
             {
               id: 'about',
@@ -936,105 +1014,210 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
             </div>
           ) : activeTab === 'presets' ? (
             <div className="space-y-3">
-              <p className={`text-xs ${themeClasses.textMuted}`}>
-                人名や自治体名などで字形差が問題となる主要な漢字（Adobe-Japan1 / Moji_Joho 準拠の IVS セレクタ）です。各異体字をプロジェクトへ登録して直接作図できます。
-              </p>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <p className={`text-xs ${themeClasses.textMuted}`}>
+                  Unicode IVD（Adobe-Japan1 / Moji_Joho）収録の異体字・JIS90/2004例示字形・旧字体対応（{allPresetEntries.length.toLocaleString()}字）。
+                </p>
+                <span className={`text-[11px] font-mono tabular-nums shrink-0 ${themeClasses.textMuted}`}>
+                  一致: {filteredPresetEntries.length.toLocaleString()} 件
+                </span>
+              </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {IVS_PRESETS.map((item) => {
-                  const isCurrent = item.baseUnicode === selectedUnicode || item.baseChar === selectedChar;
-                  const glyph = glyphs[item.baseUnicode];
-                  const hasArtwork = hasGlyphArtwork(glyph);
-
-                  return (
-                    <div
-                      key={`${item.baseUnicode}_${item.baseChar}`}
-                      className={`p-3.5 rounded-xl border flex flex-col justify-between transition-colors ${themeClasses.cardBg} ${
-                        isCurrent
-                          ? `border-2 ${themeClasses.accentBorder}`
-                          : themeClasses.border
+              <div className="flex flex-col sm:flex-row gap-2">
+                <div className="relative flex-1">
+                  <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${themeClasses.textMuted}`} />
+                  <input
+                    type="text"
+                    value={presetSearch}
+                    onChange={(e) => setPresetSearch(e.target.value)}
+                    placeholder="漢字・読み・U+XXXX・JIS90・CID で検索（例: 葛, 剣, あし, 7652）"
+                    aria-label="IVSデータベースを検索"
+                    className={`w-full pl-8 pr-3 py-1.5 rounded-lg border text-xs ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                  />
+                </div>
+                <div className="flex items-center gap-1 overflow-x-auto pb-0.5 sm:pb-0">
+                  {(
+                    [
+                      { id: 'all', label: 'すべて' },
+                      { id: 'featured', label: '代表プリセット' },
+                      { id: 'JIS90/2004例示', label: 'JIS90/2004' },
+                      { id: '常用・旧字', label: '旧字関連' },
+                      { id: '人名・地名', label: '人名・Moji_Joho' },
+                    ] as const
+                  ).map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setPresetCategoryFilter(cat.id)}
+                      className={`shrink-0 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                        presetCategoryFilter === cat.id
+                          ? themeClasses.accentBtn
+                          : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
                       }`}
                     >
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <div className="flex items-center gap-2">
-                            <span className="text-3xl font-serif font-bold leading-none">{item.baseChar}</span>
-                            <div>
-                              <span className="font-bold text-xs block">{item.name}</span>
-                              <span className={`font-mono text-[10px] ${themeClasses.textMuted}`}>
-                                U+{item.baseUnicode.toString(16).toUpperCase().padStart(4, '0')}
-                              </span>
-                            </div>
-                          </div>
-                          <span className={`text-[10px] px-2 py-0.5 rounded-md border font-bold ${themeClasses.accentBadge}`}>
-                            {item.category}
-                          </span>
-                        </div>
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-                        {/* Variants breakdown */}
-                        <div className={`space-y-1.5 mt-3 pt-2 border-t ${themeClasses.border}`}>
-                          {item.variants.map((v) => {
-                            const ivsKey = formatIvsVariantKey(item.baseUnicode, v.selectorCode);
-                            const registered = ivsMap[ivsKey];
-                            return (
-                              <div key={v.selectorCode} className={`text-xs p-2 rounded-lg border ${themeClasses.toolbarBg} ${themeClasses.border}`}>
-                                <div className="flex items-center justify-between font-bold text-[11px] mb-0.5 gap-1">
-                                  <span className={themeClasses.accentText}>{v.selectorName}</span>
-                                  <span className="font-mono text-[10px] opacity-60 shrink-0">
-                                    U+{v.selectorCode.toString(16).toUpperCase()}
+              {visiblePresetEntries.length === 0 ? (
+                <div className={`p-6 rounded-xl border text-center ${themeClasses.cardBg} ${themeClasses.border}`}>
+                  <p className={`text-xs ${themeClasses.textMuted}`}>
+                    検索条件に一致するIVS異体字がありません
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {visiblePresetEntries.map((item) => {
+                      const isCurrent = item.baseUnicode === selectedUnicode || item.baseChar === selectedChar;
+                      const glyph = glyphs[item.baseUnicode];
+                      const hasArtwork = hasGlyphArtwork(glyph);
+                      const rel = getKanjiVariantRelations(item.baseChar);
+
+                      return (
+                        <div
+                          key={`${item.baseUnicode}_${item.baseChar}`}
+                          className={`p-3.5 rounded-xl border flex flex-col justify-between transition-colors ${themeClasses.cardBg} ${
+                            isCurrent
+                              ? `border-2 ${themeClasses.accentBorder}`
+                              : themeClasses.border
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-center justify-between mb-2 gap-1.5">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="text-3xl font-serif font-bold leading-none shrink-0">{item.baseChar}</span>
+                                <div className="min-w-0">
+                                  <span className="font-bold text-xs block truncate">{item.name}</span>
+                                  <span className={`font-mono text-[10px] ${themeClasses.textMuted}`}>
+                                    U+{item.baseUnicode.toString(16).toUpperCase().padStart(4, '0')}
                                   </span>
-                                </div>
-                                <p className={`text-[11px] ${themeClasses.textMuted}`}>{v.description}</p>
-                                <div className="mt-1.5 flex items-center justify-between gap-2">
-                                  <span className={`text-[10px] font-bold ${themeClasses.accentText}`}>
-                                    特徴: {v.distinction}
-                                  </span>
-                                  {setProject && onSelectIvsVariant && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        registerVariant(item.baseUnicode, v.selectorCode, {
-                                          collection: v.collection,
-                                          note: v.distinction,
-                                          copyBase: true,
-                                          openAfterRegister: true,
-                                        })
-                                      }
-                                      className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors shrink-0 ${
-                                        registered ? themeClasses.accentBadge : themeClasses.accentBtn
-                                      }`}
-                                    >
-                                      {registered ? '異体字を編集' : '登録して編集'}
-                                    </button>
-                                  )}
                                 </div>
                               </div>
-                            );
-                          })}
-                        </div>
-                      </div>
+                              <span className={`text-[10px] px-2 py-0.5 rounded-md border font-bold shrink-0 ${themeClasses.accentBadge}`}>
+                                {item.category}
+                              </span>
+                            </div>
 
-                      <div className="mt-3 pt-2 flex items-center justify-between">
-                        <span className={`text-[10px] font-mono ${themeClasses.textMuted}`}>
-                          {hasArtwork ? '基底文字: 作図データあり' : '基底文字: 未作成'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSelectGlyph(item.baseUnicode);
-                            onClose();
-                            onShowToast(`「${item.baseChar}」の基底文字エディタを開きました`, 'success');
-                          }}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors ${themeClasses.accentBtn}`}
-                        >
-                          <span>基底文字を開く</span>
-                          <ArrowRight className="w-3 h-3" />
-                        </button>
-                      </div>
+                            {(rel.kyujitai.length > 0 || rel.shinjitai.length > 0) && (
+                              <div className="flex flex-wrap items-center gap-1 mb-2">
+                                {rel.kyujitai.map((k) => (
+                                  <button
+                                    key={`old_${k}`}
+                                    type="button"
+                                    onClick={() => {
+                                      const cp = k.codePointAt(0);
+                                      if (cp) {
+                                        onSelectGlyph(cp);
+                                        onClose();
+                                      }
+                                    }}
+                                    className={`text-[10px] px-1.5 py-0.5 rounded border font-semibold cursor-pointer ${themeClasses.toolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                                    title={`対応する旧字体「${k}」を開く`}
+                                  >
+                                    旧字: {k}
+                                  </button>
+                                ))}
+                                {rel.shinjitai.map((s) => (
+                                  <button
+                                    key={`new_${s}`}
+                                    type="button"
+                                    onClick={() => {
+                                      const cp = s.codePointAt(0);
+                                      if (cp) {
+                                        onSelectGlyph(cp);
+                                        onClose();
+                                      }
+                                    }}
+                                    className={`text-[10px] px-1.5 py-0.5 rounded border font-semibold cursor-pointer ${themeClasses.toolbarBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                                    title={`対応する新字体「${s}」を開く`}
+                                  >
+                                    新字: {s}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Variants breakdown */}
+                            <div className={`space-y-1.5 mt-2 pt-2 border-t max-h-56 overflow-y-auto ${themeClasses.border}`}>
+                              {item.variants.map((v) => {
+                                const ivsKey = formatIvsVariantKey(item.baseUnicode, v.selectorCode);
+                                const registered = ivsMap[ivsKey];
+                                return (
+                                  <div key={`${v.collection}_${v.selectorCode}`} className={`text-xs p-2 rounded-lg border ${themeClasses.toolbarBg} ${themeClasses.border}`}>
+                                    <div className="flex items-center justify-between font-bold text-[11px] mb-0.5 gap-1">
+                                      <span className={`${themeClasses.accentText} truncate`}>{v.selectorName}</span>
+                                      <span className="font-mono text-[10px] opacity-60 shrink-0">
+                                        U+{v.selectorCode.toString(16).toUpperCase()}
+                                      </span>
+                                    </div>
+                                    <p className={`text-[11px] ${themeClasses.textMuted}`}>{v.description}</p>
+                                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                                      <span className={`text-[10px] font-bold truncate ${themeClasses.accentText}`}>
+                                        特徴: {v.distinction}
+                                      </span>
+                                      {setProject && onSelectIvsVariant && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            registerVariant(item.baseUnicode, v.selectorCode, {
+                                              collection: v.collection,
+                                              note: v.distinction,
+                                              copyBase: true,
+                                              openAfterRegister: true,
+                                            })
+                                          }
+                                          className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors shrink-0 ${
+                                            registered ? themeClasses.accentBadge : themeClasses.accentBtn
+                                          }`}
+                                        >
+                                          {registered ? '異体字を編集' : '登録して編集'}
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div className="mt-3 pt-2 flex items-center justify-between">
+                            <span className={`text-[10px] font-mono ${themeClasses.textMuted}`}>
+                              {hasArtwork ? '基底文字: 作図データあり' : '基底文字: 未作成'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onSelectGlyph(item.baseUnicode);
+                                onClose();
+                                onShowToast(`「${item.baseChar}」の基底文字エディタを開きました`, 'success');
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors ${themeClasses.accentBtn}`}
+                            >
+                              <span>基底文字を開く</span>
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {filteredPresetEntries.length > presetDisplayLimit && (
+                    <div className="flex justify-center pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setPresetDisplayLimit((prev) => prev + 48)}
+                        className={`px-4 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
+                      >
+                        さらに表示（残り {(filteredPresetEntries.length - presetDisplayLimit).toLocaleString()} 件）
+                      </button>
                     </div>
-                  );
-                })}
-              </div>
+                  )}
+                </>
+              )}
             </div>
           ) : (
             <div className={`space-y-4 text-xs leading-relaxed ${themeClasses.textPrimary}`}>

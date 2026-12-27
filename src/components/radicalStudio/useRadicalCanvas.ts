@@ -620,7 +620,11 @@ export function useRadicalCanvas({
     const minJitterDist = 1.5 / safeZoom;
     trimTerminalJitter(pts, minJitterDist * minJitterDist);
 
-    const duration = Date.now() - brushStrokeStartTimeRef.current;
+    const nowMs =
+      typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
+    const duration = Math.max(0, nowMs - brushStrokeStartTimeRef.current);
     const classification = classifyBrushTap(
       pts,
       brushStrokeStartPosRef.current,
@@ -770,7 +774,10 @@ export function useRadicalCanvas({
  };
  brushStrokeConfigRef.current = snapConfig;
  brushStrokePointerIdRef.current = typeof e.pointerId === 'number' ? e.pointerId : null;
- brushStrokeStartTimeRef.current = Date.now();
+ brushStrokeStartTimeRef.current =
+  typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
  brushStrokeStartPosRef.current = { x: pos.x, y: pos.y };
  brushTapContactSizeRef.current = undefined;
  noteBrushTapContactSize(e.width, e.height);
@@ -1332,7 +1339,8 @@ export function useRadicalCanvas({
  if (activePressureSensitivity === 'off') {
  pres = 0.5;
  } else if (isPen) {
- pres = calibrateStylusPressure(typeof e.pressure === 'number' ? e.pressure : 0);
+ const rawPres = calibrateStylusPressure(typeof e.pressure === 'number' ? e.pressure : 0);
+ pres = blendStrokePressure(e.pointerType, activePressureSensitivity, rawPres, p0.pressure);
  } else {
  const p0Time = typeof p0.time === 'number' ? p0.time : evTime;
  const dt = evTime - p0Time;
@@ -1389,6 +1397,14 @@ export function useRadicalCanvas({
  const dy = rawPos.y - lastPt.y;
  const minSampleDist = 1.5 / (zoom || 1);
  if (dx * dx + dy * dy < minSampleDist * minSampleDist) {
+ if (pointerType === 'pen' && activePressureSensitivity !== 'off') {
+ const rawPres = calibrateStylusPressure(typeof evt.pressure === 'number' ? evt.pressure : 0);
+ const blendedPres = blendStrokePressure(pointerType, activePressureSensitivity, rawPres, lastPt.pressure);
+ if (Math.abs(blendedPres - (lastPt.pressure ?? 0.5)) >= 0.03) {
+ lastPt.pressure = blendedPres;
+ lastPt.time = evTime;
+ }
+ }
  continue;
  }
  }
@@ -1816,6 +1832,42 @@ export function useRadicalCanvas({
  const strokePointerId = brushStrokePointerIdRef.current;
  if (strokePointerId !== null && typeof e.pointerId === 'number' && e.pointerId !== strokePointerId) {
  return;
+ }
+ if (
+   !wasBrushStraightModeRef.current &&
+   typeof e.clientX === 'number' &&
+   Number.isFinite(e.clientX) &&
+   typeof e.clientY === 'number' &&
+   Number.isFinite(e.clientY)
+ ) {
+   noteBrushTapContactSize(e.width, e.height);
+   const activePressureSensitivity = getActiveBrushConfig().pressureSensitivity;
+   const lastPt = brushStrokePointsRef.current[brushStrokePointsRef.current.length - 1];
+   const finalPos = getCanvasCoordsFromClient(e.clientX, e.clientY);
+   const evTime = getBrushEventTimeStamp(e.timeStamp);
+   const pointerType = e.pointerType;
+   if (lastPt) {
+     const dx = finalPos.x - lastPt.x;
+     const dy = finalPos.y - lastPt.y;
+     const minSampleDist = 1.5 / (zoom || 1);
+     let p = lastPt.pressure ?? 0.5;
+     if (activePressureSensitivity === 'off') {
+       p = 0.5;
+     } else if (pointerType === 'pen') {
+       const rawPres = calibrateStylusPressure(typeof e.pressure === 'number' ? e.pressure : 0);
+       p = blendStrokePressure(pointerType, activePressureSensitivity, rawPres, lastPt.pressure);
+     }
+     if (dx * dx + dy * dy < minSampleDist * minSampleDist) {
+       if (pointerType === 'pen' && activePressureSensitivity !== 'off' && Math.abs(p - (lastPt.pressure ?? 0.5)) >= 0.03) {
+         lastPt.pressure = p;
+         lastPt.time = evTime;
+       }
+     } else {
+       const ptItem: StrokePoint = { x: finalPos.x, y: finalPos.y, pressure: p, time: evTime, pointerType };
+       brushStrokePointsRef.current.push(ptItem);
+       brushFreehandPointsRef.current.push(ptItem);
+     }
+   }
  }
  finalizeRadicalBrushStroke(true);
  return;

@@ -35,6 +35,8 @@ import {
   Minimize,
   Settings,
   ScanLine,
+  Contrast,
+  Merge,
 } from 'lucide-react';
 import { ThemeMode, getThemePreset, getThemeClasses } from '../../utils/theme';
 import { useModalContext, useExternalModalPresence } from '../../contexts/ModalContext';
@@ -190,6 +192,8 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
     (!isSimpleUi && onOpenMojikumiStudio ? 1 : 0) +
     (!isSimpleUi && onOpenGridFittingModal ? 1 : 0) +
     1 +
+    (!isSimpleUi ? 1 : 0) +
+    1 +
     (!isSimpleUi ? 1 : 0);
 
   return (
@@ -223,6 +227,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
         <>
           {/* Click-away backdrop rendered at root stacking context above drawers */}
           <div
+            aria-hidden="true"
             className="fixed inset-0 z-50 bg-black/75"
             onClick={onClose}
           />
@@ -531,6 +536,21 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                   />
                 )}
 
+                {!isSimpleUi && (
+                  <ToolMenuCard
+                    icon={<Merge className="w-4 h-4" />}
+                    title="合成フォント作成"
+                    description="外部フォントから不足文字範囲を補完・統合"
+                    onClick={() => {
+                      openModal('fontMerge');
+                      onClose();
+                    }}
+                    accent="emerald"
+                    theme={theme}
+                    themeClasses={themeClasses}
+                  />
+                )}
+
                 {/* 2. 余白・座標・整列 (sky) */}
                 {onOpenKerningModal && (
                   <ToolMenuCard
@@ -651,6 +671,19 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
                     themeClasses={themeClasses}
                   />
                 )}
+
+                <ToolMenuCard
+                  icon={<Contrast className="w-4 h-4" />}
+                  title="黒みバランス診断"
+                  description="文字種ごとの濃淡・太さの偏りを検出補正"
+                  onClick={() => {
+                    openModal('inkDensity');
+                    onClose();
+                  }}
+                  accent="amber"
+                  theme={theme}
+                  themeClasses={themeClasses}
+                />
 
                 <ToolMenuCard
                   icon={<BarChart3 className="w-4 h-4" />}

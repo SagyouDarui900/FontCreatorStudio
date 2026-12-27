@@ -5,6 +5,7 @@ import { FontProject } from '../../types';
 import { ThemeMode, getThemeClasses } from '../../utils/theme';
 import { DAKUTEN_MAPPINGS } from '../../utils/dakutenHelper';
 import { KANA_PAIRS } from '../../data/unicodeTables';
+import { hasFilledPixelData } from '../../utils/glyphCompletion';
 import { ContextMenuState } from './types';
 
 /**
@@ -117,6 +118,8 @@ export const GlyphGridContextMenu: React.FC<GlyphGridContextMenuProps> = ({
   const { item } = contextMenu;
   const glyph = project.glyphs[item.code];
   const hasContours = Boolean(glyph?.contours?.length);
+  const hasPixel = hasFilledPixelData(glyph);
+  const hasArtwork = hasContours || hasPixel;
   const isLocked = Boolean(glyph?.locked);
   const resolvedTheme: ThemeMode = theme ?? (isLight ? 'light' : 'dark');
   const themeClasses = getThemeClasses(resolvedTheme);
@@ -159,7 +162,7 @@ export const GlyphGridContextMenu: React.FC<GlyphGridContextMenuProps> = ({
         </button>
 
         {/* Copy */}
-        {hasContours ? (
+        {hasArtwork ? (
           <button
             onClick={() => {
               onCopyGlyph(item.code);
@@ -275,18 +278,32 @@ export const GlyphGridContextMenu: React.FC<GlyphGridContextMenuProps> = ({
         ) : null}
 
         {/* Clear */}
-        {hasContours ? (
+        {hasArtwork ? (
           <button
             disabled={isLocked}
             onClick={() => {
               onClearGlyph(item.code);
               onClose();
             }}
-            title={isLocked ? '編集ロック中のため消去できません' : 'この文字のパスを消去'}
+            title={
+              isLocked
+                ? '編集ロック中のため消去できません'
+                : hasContours
+                ? 'この文字のパスを消去'
+                : 'この文字のドットを消去'
+            }
             className="w-full text-left px-2 py-1 rounded hover:bg-rose-100 dark:hover:bg-rose-950/60 flex items-center gap-1.5 font-medium text-rose-600 dark:text-rose-400 transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span>{isLocked ? 'パスを消去 (ロック中)' : 'パスを消去'}</span>
+            <span>
+              {hasContours
+                ? isLocked
+                  ? 'パスを消去 (ロック中)'
+                  : 'パスを消去'
+                : isLocked
+                ? 'ドットを消去 (ロック中)'
+                : 'ドットを消去'}
+            </span>
           </button>
         ) : null}
       </div>

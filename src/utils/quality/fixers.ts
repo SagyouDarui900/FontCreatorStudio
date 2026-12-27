@@ -32,7 +32,7 @@ function arePointsGeometricallyEqual(
  * new glyph object, so callers do not count it as fixed or push history
  * for it.
  */
-function areContoursGeometricallyEqual(a: PathContour[], b: PathContour[]): boolean {
+export function areContoursGeometricallyEqual(a: PathContour[], b: PathContour[]): boolean {
   if (a === b) return true;
   if (!a || !b || a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {

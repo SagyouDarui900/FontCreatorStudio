@@ -7,27 +7,30 @@ import { CURVE_PRESET_LABELS } from './constants';
 
 interface PressureGraphProps {
   curveConfig: PressureCurveConfig;
+  pressureSensitivity?: 'high' | 'normal' | 'low' | 'off';
   onChangeCurveConfig: (config: PressureCurveConfig) => void;
 }
 
 export const PressureGraph: React.FC<PressureGraphProps> = ({
   curveConfig,
+  pressureSensitivity = 'normal',
   onChangeCurveConfig,
 }) => {
   const graphSvgRef = useRef<SVGSVGElement | null>(null);
   const draggingHandleRef = useRef<'p1' | 'p2' | null>(null);
+  const draggingPointerIdRef = useRef<number | null>(null);
 
   const graphMargin = 14;
   const graphW = 200;
   const graphH = 104;
-  const p1: PressureCurvePoint = curveConfig.p1 || { x: 0.25, y: 0.1 };
-  const p2: PressureCurvePoint = curveConfig.p2 || { x: 0.25, y: 1.0 };
+  const p1: PressureCurvePoint = curveConfig.p1 || { x: 0.33, y: 0.33 };
+  const p2: PressureCurvePoint = curveConfig.p2 || { x: 0.67, y: 0.67 };
 
   const curvePoints: { x: number; y: number }[] = [];
   const numSteps = 50;
   for (let i = 0; i <= numSteps; i++) {
     const rawX = i / numSteps;
-    const evaluatedY = evaluatePressureCurve(rawX, curveConfig);
+    const evaluatedY = evaluatePressureCurve(rawX, curveConfig, pressureSensitivity);
     const svgX = graphMargin + rawX * graphW;
     const svgY = graphMargin + (1.0 - evaluatedY) * graphH;
     curvePoints.push({ x: svgX, y: svgY });
@@ -46,6 +49,7 @@ export const PressureGraph: React.FC<PressureGraphProps> = ({
     e.stopPropagation();
     e.preventDefault();
     draggingHandleRef.current = handle;
+    draggingPointerIdRef.current = e.pointerId;
     try {
       (e.target as Element).setPointerCapture(e.pointerId);
     } catch (_) {}
@@ -53,7 +57,9 @@ export const PressureGraph: React.FC<PressureGraphProps> = ({
 
   const handleGraphPointerMove = (e: React.PointerEvent) => {
     if (!draggingHandleRef.current || !graphSvgRef.current) return;
+    if (draggingPointerIdRef.current !== null && e.pointerId !== draggingPointerIdRef.current) return;
     const rect = graphSvgRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     const totalW = graphW + graphMargin * 2;
     const totalH = graphH + graphMargin * 2;
     const mouseX = ((e.clientX - rect.left) / rect.width) * totalW;
@@ -75,7 +81,9 @@ export const PressureGraph: React.FC<PressureGraphProps> = ({
 
   const handleGraphPointerUp = (e: React.PointerEvent) => {
     if (!draggingHandleRef.current) return;
+    if (draggingPointerIdRef.current !== null && e.pointerId !== draggingPointerIdRef.current) return;
     draggingHandleRef.current = null;
+    draggingPointerIdRef.current = null;
     try {
       (e.target as Element).releasePointerCapture(e.pointerId);
     } catch (_) {}

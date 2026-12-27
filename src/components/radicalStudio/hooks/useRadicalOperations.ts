@@ -33,6 +33,7 @@ import {
 } from '../../../utils/path';
 import { downloadBlob, downloadUrl } from '../../../utils/download';
 import { parseSvgStringToContours } from '../../../utils/svgParser';
+import { parseJsonSafe } from '../../../utils/jsonSafety';
 import { KANJI_RADICALS } from '../../../data/kanjiRadicals';
 import {
   getOrExtractRadicalContours,
@@ -47,6 +48,7 @@ import {
 import { convertUpmYToStudioSpace } from '../RadicalCanvasArea';
 import { resolveBaselineY } from '../../../utils/font/constants';
 import { RadicalEntry } from '../../../data/kanjiRadicalDatabase';
+import { inferDominantPlacementForKanjiList } from '../../../data/kanjiIds';
 import { cloneContours, makeUniquePartName } from '../../../utils/customParts';
 
 interface UseRadicalOperationsProps {
@@ -416,7 +418,13 @@ export function useRadicalOperations({
     }
 
     let contoursToUse: PathContour[] = [];
-    const placement = (radical.category === 'basic' ? 'auto' : radical.category) as RadicalPlacement;
+    const inferredIdsPlacement =
+      radical.category === 'basic'
+        ? inferDominantPlacementForKanjiList(radical.kanjiList, radical.char)
+        : null;
+    const placement = (
+      radical.category === 'basic' ? inferredIdsPlacement || 'auto' : radical.category
+    ) as RadicalPlacement;
 
     // Only reuse activePart when it clearly corresponds to the clicked radical entry;
     // otherwise extract/load the clicked radical's own contours.
@@ -878,7 +886,7 @@ export function useRadicalOperations({
     };
     reader.onload = (event) => {
       try {
-        const json = JSON.parse(event.target?.result as string);
+        const json = parseJsonSafe(event.target?.result as string);
         if (Array.isArray(json)) {
           const sanitized = sanitizeCustomParts(json);
           if (sanitized.length === 0) {
@@ -938,8 +946,9 @@ export function useRadicalOperations({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file || !activePart) return;
-    if (file.size > MAX_RADICAL_IMPORT_FILE_BYTES) {
-      notify('SVGファイルサイズが大きすぎます（15MB以下を選択してください）', 'error');
+    const MAX_RADICAL_SVG_FILE_BYTES = 1 * 1024 * 1024;
+    if (file.size > MAX_RADICAL_SVG_FILE_BYTES) {
+      notify('SVGファイルサイズが大きすぎます（1MB以下を選択してください）', 'error');
       return;
     }
     const targetPartId = activePart.id;

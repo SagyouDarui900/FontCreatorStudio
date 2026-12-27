@@ -178,7 +178,8 @@ export function findContourIntersections(contours: PathContour[]): Point[] {
  * 輪郭群の幾何ハッシュ・シグネチャを計算（重複検知用）
  */
 
-import { isPixelOnlyGlyph } from '../glyphCompletion';
+import { computeLsbFromContours, isPixelOnlyGlyph } from '../glyphCompletion';
+import { areContoursGeometricallyEqual } from './fixers';
 
 export function batchResolveProjectIntersections(
   project: FontProject,
@@ -234,12 +235,13 @@ export function batchResolveProjectIntersections(
       const changed =
         resolved &&
         resolved.length > 0 &&
-        JSON.stringify(resolved) !== JSON.stringify(glyph.contours);
+        !areContoursGeometricallyEqual(glyph.contours, resolved);
       if (changed) {
         resolvedCount++;
         updatedGlyphs[unicode] = {
           ...glyph,
           contours: resolved,
+          lsb: computeLsbFromContours(resolved, glyph.lsb ?? 0),
           modified: true,
         };
       }
@@ -266,7 +268,7 @@ export function batchResolveProjectIntersections(
       const changed =
         resolved &&
         resolved.length > 0 &&
-        JSON.stringify(resolved) !== JSON.stringify(vGlyph.contours);
+        !areContoursGeometricallyEqual(vGlyph.contours, resolved);
       if (changed) {
         resolvedCount++;
         hasIvsUpdates = true;
@@ -275,6 +277,7 @@ export function batchResolveProjectIntersections(
           glyph: {
             ...vGlyph,
             contours: resolved,
+            lsb: computeLsbFromContours(resolved, vGlyph.lsb ?? 0),
             modified: true,
           },
           updatedAt: Date.now(),
@@ -284,12 +287,15 @@ export function batchResolveProjectIntersections(
   }
 
   return {
-    updatedProject: {
-      ...project,
-      glyphs: updatedGlyphs,
-      ...(hasIvsUpdates ? { ivsVariants: updatedIvs } : {}),
-      updatedAt: Date.now(),
-    },
+    updatedProject:
+      resolvedCount > 0
+        ? {
+            ...project,
+            glyphs: updatedGlyphs,
+            ...(hasIvsUpdates ? { ivsVariants: updatedIvs } : {}),
+            updatedAt: Date.now(),
+          }
+        : project,
     processedGlyphsCount: processedCount,
     resolvedGlyphsCount: resolvedCount,
     lockedSkippedCount,

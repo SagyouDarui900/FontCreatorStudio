@@ -10,7 +10,7 @@ import {
 } from './types';
 import { findContourIntersections } from './intersectionResolver';
 import { analyzeGlyphContourDensity } from './densityAnalyzer';
-import { resolveBaselineY, DEFAULT_UPM } from '../font/constants';
+import { resolveBaselineY, DEFAULT_UPM, SMALL_KANA_UNICODES } from '../font/constants';
 import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../glyphCompletion';
 
 const DEFAULT_MAX_NODES_PER_CONTOUR = 90;
@@ -20,10 +20,7 @@ const DEFAULT_MAX_NODES_PER_GLYPH = 220;
 const LATIN_DESCENDERS = new Set(['g', 'j', 'p', 'q', 'y', 'ç']);
 
 // Helper: Check if character is small kana (legitimately smaller and off-center)
-const SMALL_KANA_CODES = new Set([
-  0x3041, 0x3043, 0x3045, 0x3047, 0x3049, 0x3063, 0x3083, 0x3085, 0x3087, 0x308e, 0x3095, 0x3096,
-  0x30a1, 0x30a3, 0x30a5, 0x30a7, 0x30a9, 0x30c3, 0x30e3, 0x30e5, 0x30e7, 0x30ee, 0x30f5, 0x30f6,
-]);
+const SMALL_KANA_CODES = SMALL_KANA_UNICODES;
 
 // Helper: Symbols, marks, and punctuation that naturally float or have variable baseline
 const EXCLUDED_BASELINE_FLOAT_CODES = new Set([

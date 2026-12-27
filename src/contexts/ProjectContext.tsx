@@ -33,6 +33,7 @@ import {
   getPrevUncompletedGlyphNav,
   getNextUncompletedGlyphNav,
 } from '../utils/navigationHelper';
+import { countFilledPixelGlyphs } from '../utils/glyphCompletion';
 import {
   setLastAutoSaveTimestamp,
   exportGlyphJsonFile,
@@ -617,8 +618,15 @@ export function ProjectProvider({
             ) {
               return prev;
             }
+            const nextPixelSettings =
+              clearsStalePixel &&
+              prev.pixelFontSettings?.isPixelFontProject &&
+              countFilledPixelGlyphs(prev, { ivsKey: effectiveActiveIvsKey }) === 0
+                ? { ...prev.pixelFontSettings, isPixelFontProject: false }
+                : prev.pixelFontSettings;
             return {
               ...prev,
+              ...(nextPixelSettings !== prev.pixelFontSettings ? { pixelFontSettings: nextPixelSettings } : {}),
               ivsVariants: {
                 ...prev.ivsVariants,
                 [effectiveActiveIvsKey]: {
@@ -662,8 +670,15 @@ export function ProjectProvider({
             glyphNextRefs === existing.componentRefs &&
             !clearsStalePixel
           ) return prev;
+          const nextPixelSettings =
+            clearsStalePixel &&
+            prev.pixelFontSettings?.isPixelFontProject &&
+            countFilledPixelGlyphs(prev, { unicode: selectedUnicode }) === 0
+              ? { ...prev.pixelFontSettings, isPixelFontProject: false }
+              : prev.pixelFontSettings;
           return {
             ...prev,
+            ...(nextPixelSettings !== prev.pixelFontSettings ? { pixelFontSettings: nextPixelSettings } : {}),
             glyphs: {
               ...prev.glyphs,
               [selectedUnicode]: applyGlyphPatch(existing, glyphNextRefs),
@@ -961,8 +976,15 @@ export function ProjectProvider({
             ) {
               return prev;
             }
+            const nextPixelSettings =
+              clearsStalePixel &&
+              prev.pixelFontSettings?.isPixelFontProject &&
+              countFilledPixelGlyphs(prev, { ivsKey: effectiveActiveIvsKey }) === 0
+                ? { ...prev.pixelFontSettings, isPixelFontProject: false }
+                : prev.pixelFontSettings;
             return {
               ...prev,
+              ...(nextPixelSettings !== prev.pixelFontSettings ? { pixelFontSettings: nextPixelSettings } : {}),
               ivsVariants: {
                 ...prev.ivsVariants,
                 [effectiveActiveIvsKey]: {
@@ -1012,8 +1034,15 @@ export function ProjectProvider({
           ) {
             return prev;
           }
+          const nextPixelSettings =
+            clearsStalePixel &&
+            prev.pixelFontSettings?.isPixelFontProject &&
+            countFilledPixelGlyphs(prev, { unicode: selectedUnicode }) === 0
+              ? { ...prev.pixelFontSettings, isPixelFontProject: false }
+              : prev.pixelFontSettings;
           return {
             ...prev,
+            ...(nextPixelSettings !== prev.pixelFontSettings ? { pixelFontSettings: nextPixelSettings } : {}),
             glyphs: {
               ...prev.glyphs,
               [selectedUnicode]: applyPatch(existing, glyphNextRefs),

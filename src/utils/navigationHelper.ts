@@ -1,5 +1,6 @@
 import { UNICODE_CATEGORIES, getCategoryCharList as getCategoryCharListRaw } from '../data/unicodeTables';
 import { CharCategory, GlyphData } from '../types';
+import { isGlyphCompleted } from './glyphCompletion';
 
 export interface NavGlyphItem {
   unicode: number;
@@ -97,7 +98,7 @@ export function getPrevGlyphNav(
 }
 
 /**
- * Find the next uncompleted glyph (a glyph that has 0 contours or no strokes)
+ * Find the next uncompleted glyph (a glyph with neither vector contours nor filled pixels)
  */
 export function getNextUncompletedGlyphNav(
   currentUnicode: number,
@@ -111,8 +112,7 @@ export function getNextUncompletedGlyphNav(
   // 1. Search remaining items in current category
   for (let i = currentIdx + 1; i < list.length; i++) {
     const item = list[i];
-    const g = glyphs[item.unicode];
-    if (!g || !g.contours || g.contours.length === 0) {
+    if (!isGlyphCompleted(glyphs[item.unicode])) {
       return item;
     }
   }
@@ -121,8 +121,7 @@ export function getNextUncompletedGlyphNav(
   for (let i = 0; i <= currentIdx; i++) {
     const item = list[i];
     if (item.unicode === currentUnicode) continue;
-    const g = glyphs[item.unicode];
-    if (!g || !g.contours || g.contours.length === 0) {
+    if (!isGlyphCompleted(glyphs[item.unicode])) {
       return item;
     }
   }
@@ -133,8 +132,7 @@ export function getNextUncompletedGlyphNav(
     const nextCat = UNICODE_CATEGORIES[(catIdx + step) % UNICODE_CATEGORIES.length];
     const nextList = getNavCharListForCategory(nextCat);
     for (const item of nextList) {
-      const g = glyphs[item.unicode];
-      if (!g || !g.contours || g.contours.length === 0) {
+      if (!isGlyphCompleted(glyphs[item.unicode])) {
         return item;
       }
     }
@@ -144,7 +142,7 @@ export function getNextUncompletedGlyphNav(
 }
 
 /**
- * Find the previous uncompleted glyph
+ * Find the previous uncompleted glyph (a glyph with neither vector contours nor filled pixels)
  */
 export function getPrevUncompletedGlyphNav(
   currentUnicode: number,
@@ -158,8 +156,7 @@ export function getPrevUncompletedGlyphNav(
   // 1. Search backwards in current category
   for (let i = currentIdx - 1; i >= 0; i--) {
     const item = list[i];
-    const g = glyphs[item.unicode];
-    if (!g || !g.contours || g.contours.length === 0) {
+    if (!isGlyphCompleted(glyphs[item.unicode])) {
       return item;
     }
   }
@@ -168,8 +165,7 @@ export function getPrevUncompletedGlyphNav(
   for (let i = list.length - 1; i >= currentIdx; i--) {
     const item = list[i];
     if (item.unicode === currentUnicode) continue;
-    const g = glyphs[item.unicode];
-    if (!g || !g.contours || g.contours.length === 0) {
+    if (!isGlyphCompleted(glyphs[item.unicode])) {
       return item;
     }
   }
@@ -181,8 +177,7 @@ export function getPrevUncompletedGlyphNav(
     const prevList = getNavCharListForCategory(prevCat);
     for (let i = prevList.length - 1; i >= 0; i--) {
       const item = prevList[i];
-      const g = glyphs[item.unicode];
-      if (!g || !g.contours || g.contours.length === 0) {
+      if (!isGlyphCompleted(glyphs[item.unicode])) {
         return item;
       }
     }

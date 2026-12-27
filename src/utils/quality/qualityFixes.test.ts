@@ -4,6 +4,9 @@ import { simplifyContourClusterInGlyph } from './densityAnalyzer';
 import { batchOptimizeProjectNodes } from './nodeOptimizer';
 import { batchOptimizeProjectExtrema } from './extremaOptimizer';
 import { batchResolveProjectIntersections } from './intersectionResolver';
+import { optimizeContoursExtrema } from '../path/stroke_modules/extrema';
+import { optimizeContourCollinearAndSmooth } from '../path/stroke_modules/nodeOptimization';
+import { autoAlignContoursForInterpolation } from '../font/interpolationAlign';
 
 function makeGlyph(unicode: number, char: string, contours: PathContour[]): GlyphData {
   return {
@@ -221,5 +224,105 @@ describe('batch optimizers set GlyphData.modified only when changed (Q-L2)', () 
     expect(res.resolvedGlyphsCount).toBe(1);
     expect(res.updatedProject.glyphs[0x3042].modified).toBeFalsy();
     expect(res.updatedProject.ivsVariants?.['3042_E0100'].glyph.modified).toBe(true);
+  });
+});
+
+describe('automation & adjustment audit regressions', () => {
+  it('batchResolveProjectIntersections returns original project when unchanged and updates lsb when resolved', () => {
+    const clean = makeProject([makeGlyph(0x3044, 'い', [rectContour('r1', 100, 100, 400, 400)])]);
+    const cleanRes = batchResolveProjectIntersections(clean);
+    expect(cleanRes.resolvedGlyphsCount).toBe(0);
+    expect(cleanRes.updatedProject).toBe(clean);
+
+    const overlapping = makeGlyph(0x3042, 'あ', [
+      rectContour('r1', 120, 100, 400, 400),
+      rectContour('r2', 300, 300, 600, 600),
+    ]);
+    overlapping.lsb = 999; // stale lsb
+    const ovRes = batchResolveProjectIntersections(makeProject([overlapping]));
+    expect(ovRes.resolvedGlyphsCount).toBe(1);
+    expect(ovRes.updatedProject.glyphs[0x3042].lsb).toBe(120);
+  });
+
+  it('batchOptimizeProjectExtrema returns original project when nothing changes', () => {
+    const project = makeProject([makeGlyph(0x3042, 'あ', [rectContour('r1', 100, 100, 500, 500)])]);
+    const res = batchOptimizeProjectExtrema(project);
+    expect(res.optimizedGlyphsCount).toBe(0);
+    expect(res.updatedProject).toBe(project);
+  });
+
+  it('optimizeContoursExtrema keeps axis alignment on every inserted node of a multi-extrema curve', () => {
+    // Diagonal S/loop-like single cubic segment with both X and Y extrema inside (0, 1)
+    const contour: PathContour = {
+      id: 'multi-ext',
+      closed: false,
+      nodes: [
+        { id: 'p0', x: 100, y: 300, type: 'corner', handleOut: { x: 450, y: 50 } },
+        { id: 'p3', x: 250, y: 600, type: 'corner', handleIn: { x: 50, y: 500 } },
+      ],
+    };
+    const res = optimizeContoursExtrema([contour], {
+      alignHandlesToAxis: true,
+      minDistanceThreshold: 5,
+      minParameterThreshold: 0.03,
+    });
+    expect(res.addedNodesCount).toBeGreaterThanOrEqual(2);
+    const insertedNodes = res.contours[0].nodes.slice(1, -1);
+    for (const node of insertedNodes) {
+      const xAligned =
+        node.handleIn?.x === node.x && node.handleOut?.x === node.x;
+      const yAligned =
+        node.handleIn?.y === node.y && node.handleOut?.y === node.y;
+      expect(xAligned || yAligned).toBe(true);
+    }
+  });
+
+  it('optimizeContourCollinearAndSmooth keeps a collinear node when a neighbor handle pulls the curve away', () => {
+    const curved: PathContour = {
+      id: 'curved-collinear',
+      closed: true,
+      nodes: [
+        { id: 'n0', x: 100, y: 100, type: 'corner', handleOut: { x: 100, y: 260 } },
+        { id: 'n1', x: 300, y: 100, type: 'corner' },
+        { id: 'n2', x: 500, y: 100, type: 'corner' },
+        { id: 'n3', x: 500, y: 500, type: 'corner' },
+        { id: 'n4', x: 100, y: 500, type: 'corner' },
+      ],
+    };
+    const res = optimizeContourCollinearAndSmooth(curved, { level: 'normal' });
+    expect(res.nodes.some((n) => n.x === 300 && n.y === 100)).toBe(true);
+  });
+
+  it('autoAlignContoursForInterpolation rotates closed start node accurately for scaled/shifted masters', () => {
+    const ref: PathContour[] = [
+      {
+        id: 'ref',
+        closed: true,
+        nodes: [
+          { id: 'r0', x: 100, y: 100, type: 'corner' },
+          { id: 'r1', x: 300, y: 100, type: 'corner' },
+          { id: 'r2', x: 300, y: 500, type: 'corner' },
+          { id: 'r3', x: 100, y: 500, type: 'corner' },
+        ],
+      },
+    ];
+    // Shifted far right (+600) and widened, with start node rotated by 2
+    const tgt: PathContour[] = [
+      {
+        id: 'tgt',
+        closed: true,
+        nodes: [
+          { id: 't2', x: 1100, y: 500, type: 'corner' },
+          { id: 't3', x: 700, y: 500, type: 'corner' },
+          { id: 't0', x: 700, y: 100, type: 'corner' },
+          { id: 't1', x: 1100, y: 100, type: 'corner' },
+        ],
+      },
+    ];
+    const aligned = autoAlignContoursForInterpolation(ref, tgt);
+    expect(aligned.compatible).toBe(true);
+    expect(aligned.startRotatedCount).toBe(1);
+    expect(aligned.contours[0].nodes[0]).toMatchObject({ x: 700, y: 100 });
+    expect(aligned.contours[0].nodes[1]).toMatchObject({ x: 1100, y: 100 });
   });
 });

@@ -176,7 +176,7 @@ describe('characterListData', () => {
     expect(getCharacterListChars('symbols_3')).toHaveLength(459);
     expect(getCharacterListChars('symbols_4')).toHaveLength(140);
     expect(getCharacterListChars('joyo')).toHaveLength(2136);
-    expect(getCharacterListChars('jinmeiyo')).toHaveLength(863);
+    expect(getCharacterListChars('jinmeiyo')).toHaveLength(864);
     expect(getCharacterListChars('jis_1')).toHaveLength(2965);
     expect(getCharacterListChars('jis_2')).toHaveLength(3390);
     expect(getCharacterListChars('jis_3')).toHaveLength(1259);
@@ -673,6 +673,25 @@ describe('CharacterListTab', () => {
     }
   });
 
+  it('renders pixel-only glyphs as SVG previews instead of blank cells', () => {
+    const pixelA: GlyphData = {
+      ...glyph('あ', false),
+      pixelData: { width: 4, height: 4, data: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
+    };
+    const project = createProject({ [pixelA.unicode]: pixelA });
+    const { container, unmount } = renderTab(project);
+    try {
+      const cell = container.querySelector('button[aria-label^="あ "]');
+      expect(cell).not.toBeNull();
+      const svg = cell!.querySelector('svg');
+      expect(svg).not.toBeNull();
+      expect(svg!.getAttribute('viewBox')).toBe('0 0 4 4');
+      expect(svg!.querySelector('path')?.getAttribute('d')).toBeTruthy();
+    } finally {
+      unmount();
+    }
+  });
+
   it('selects the clicked character', () => {
     const project = createProject();
     const { container, onSelectGlyph, unmount } = renderTab(project);
@@ -842,7 +861,7 @@ describe('CharacterListTab', () => {
     const { container, unmount } = renderTab(project);
     try {
       clickButton(container, '人名用漢字');
-      expect(container.textContent).toContain('作成済み 0 / 863字');
+      expect(container.textContent).toContain('作成済み 0 / 864字');
       clickButton(container, 'JIS第1水準');
       expect(container.textContent).toContain('作成済み 0 / 2965字');
       clickButton(container, 'JIS第2水準');
@@ -877,5 +896,16 @@ describe('CharacterListTab', () => {
     } finally {
       unmount();
     }
+  });
+
+  it('supports reading and stroke-count queries once kanji dictionary is loaded', async () => {
+    const { loadKanjiDictionary } = await import('../../data/kanjiDictionary');
+    await loadKanjiDictionary();
+    const joyoChars = getCharacterListChars('joyo');
+    const byReading = filterCharacterListChars(joyoChars, 'あい').map((c) => c.char);
+    expect(byReading).toContain('愛');
+    const byStroke = filterCharacterListChars(joyoChars, '13画').map((c) => c.char);
+    expect(byStroke).toContain('愛');
+    expect(byStroke).not.toContain('亜');
   });
 });

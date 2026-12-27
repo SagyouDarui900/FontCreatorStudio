@@ -1,9 +1,16 @@
 import { JOUYOU_KANJI_2136 } from '../../data/jisKanjiSets';
-import { JINMEIYO_KANJI_863 } from '../../data/jinmeiyoKanji';
+import { JINMEIYO_KANJI_864 } from '../../data/jinmeiyoKanji';
 import { JIS_LEVEL_1_KANJI } from '../../data/jisLevel1';
 import { JIS_LEVEL_2_KANJI } from '../../data/jisLevel2';
 import { KANGXI_214_RADICALS } from '../../data/kangxi214Radicals';
 import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTables';
+import { matchesKanjiDictionaryQuery } from '../../data/kanjiDictionary';
+import {
+  JIS_AJ1_DUAL_VARIANTS,
+  KYUJITAI_TO_SHINJITAI,
+  SHINJITAI_TO_KYUJITAI,
+  getRelatedVariantChars,
+} from '../../data/kanjiVariants';
 import { isGlyphCompleted } from '../../utils/glyphCompletion';
 import { toHiragana } from '../../utils/kana';
 import type { GlyphData } from '../../types/glyph';
@@ -73,7 +80,7 @@ export const CHARACTER_LIST_GROUPS: {
   { id: 'symbols_4', label: '記号4', hint: '罫線・ブロック・分数・上付き下付き 140字', section: 'basic' },
   // 漢字
   { id: 'joyo', label: '漢字（常用）', hint: '2,136字', section: 'kanji' },
-  { id: 'jinmeiyo', label: '人名用漢字', hint: '863字', section: 'kanji' },
+  { id: 'jinmeiyo', label: '人名用漢字', hint: '864字', section: 'kanji' },
   { id: 'jis_1', label: 'JIS第1水準', hint: '2,965字', section: 'kanji' },
   { id: 'jis_2', label: 'JIS第2水準', hint: '3,390字', section: 'kanji' },
   { id: 'jis_3', label: 'JIS第3水準', hint: '1,259字', section: 'kanji' },
@@ -130,7 +137,7 @@ export function getCharacterListChars(
         code: char.codePointAt(0) || 0,
       }));
     case 'jinmeiyo':
-      return JINMEIYO_KANJI_863.map((char) => ({
+      return JINMEIYO_KANJI_864.map((char) => ({
         char,
         code: char.codePointAt(0) || 0,
       }));
@@ -384,11 +391,9 @@ function getCharacterNames(code: number): string[] {
 
 /**
  * Does one list character match a normalized search query?
- * Same rules as the creation grid filter: the character itself, the
- * code point as hex (plain, U+..., 0x..., zero-padded to 4 digits), the
- * character name from getCategoryCharList (for example '全角空白' finds
- * U+3000), and the special words 全角 / 空白 / スペース. There is no
- * per-kanji reading data, so a kanji cannot be found by its reading.
+ * Matches character itself, hex Unicode, character name, kanji On/Kun readings
+ * (when kanjiDictionary is loaded), stroke count (`13画`), variant keywords
+ * (`旧字体`, `新字体`, `JIS2004`, `異体:X`), and whitespace aliases.
  */
 export function matchesCharacterListItem(
   item: CharacterListItem,
@@ -399,7 +404,7 @@ export function matchesCharacterListItem(
   const hex = item.code.toString(16).toLowerCase();
   const hexPadded = hex.padStart(4, '0');
   const queryHira = toHiragana(query);
-  return (
+  if (
     item.char.toLowerCase().includes(query) ||
     hex.includes(query) ||
     hexPadded.includes(query) ||
@@ -416,7 +421,30 @@ export function matchesCharacterListItem(
       (item.code === 0x3000 || (item.code >= 0xff01 && item.code <= 0xff5e))) ||
     (query === '空白' && (item.code === 0x3000 || item.code === 0x0020 || item.code === 0x00a0 || item.code === 0x2002 || item.code === 0x2003)) ||
     (query === 'スペース' && (item.code === 0x3000 || item.code === 0x0020 || item.code === 0x00a0 || item.code === 0x2002 || item.code === 0x2003))
-  );
+  ) {
+    return true;
+  }
+
+  if (item.code >= 0x3400) {
+    if (matchesKanjiDictionaryQuery(item.char, query)) return true;
+    if ((query === '旧字' || query === '旧字体') && Boolean(KYUJITAI_TO_SHINJITAI[item.char])) {
+      return true;
+    }
+    if ((query === '新字' || query === '新字体') && Boolean(SHINJITAI_TO_KYUJITAI[item.char])) {
+      return true;
+    }
+    if ((query === 'jis90' || query === 'jis2004' || query === 'ivs') && Boolean(JIS_AJ1_DUAL_VARIANTS[item.char])) {
+      return true;
+    }
+    if (query.startsWith('異体:') || query.startsWith('異体：')) {
+      const target = query.slice(3).trim();
+      if (target && (item.char === target || getRelatedVariantChars(item.char).includes(target))) {
+        return true;
+      }
+    }
+  }
+
+  return false;
 }
 
 /**

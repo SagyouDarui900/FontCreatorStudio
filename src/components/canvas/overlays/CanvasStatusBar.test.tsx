@@ -6,6 +6,8 @@ import { CanvasStatusBar } from './CanvasStatusBar';
 import { PathContour } from '../../../types';
 import { setHoverCanvasPos } from '../hoverStore';
 import { clearLiveViewport, setLiveViewport } from '../viewportStore';
+import { UserPreferencesProvider } from '../../../contexts/UserPreferencesContext';
+import { DEFAULT_USER_PREFERENCES, saveUserPreferences } from '../../../utils/userPreferences';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -19,6 +21,7 @@ describe('CanvasStatusBar workspace controls & rightmost legend', () => {
 
   afterEach(() => {
     container.remove();
+    localStorage.clear();
   });
 
   const baseTraceSettings = {
@@ -276,6 +279,80 @@ describe('CanvasStatusBar workspace controls & rightmost legend', () => {
       clearLiveViewport();
     });
     expect(container.textContent).toContain('75%');
+
+    act(() => {
+      root.unmount();
+    });
+  });
+
+  it('ignores zero-node contours in detailed metrics bbox, exposes ruler clear aria-label, and keeps GuideAssistOverlay right-anchored even with swapSidebars', () => {
+    saveUserPreferences({
+      ...DEFAULT_USER_PREFERENCES,
+      uiComplexity: 'detailed',
+      swapSidebars: true,
+    });
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(
+        <UserPreferencesProvider>
+          <CanvasStatusBar
+            isLight={true}
+            toolMode="ruler"
+            isSpacePressed={false}
+            activeChar="あ"
+            setIsMobileAuxMenuOpen={vi.fn()}
+            resetView={vi.fn()}
+            handleZoomStep={vi.fn()}
+            zoom={1}
+            showCanvasToast={vi.fn()}
+            palmRejectionMode="auto"
+            handleSetPalmRejectionMode={vi.fn()}
+            traceSettings={baseTraceSettings}
+            handleResetTracePosition={vi.fn()}
+            contours={[{ id: 'empty-c1', closed: true, nodes: [] }]}
+            advanceWidth={1000}
+            lsb={42}
+            rulerMeasurement={{
+              start: { x: 100, y: 100 },
+              end: { x: 300, y: 100 },
+              active: false,
+            }}
+            setRulerMeasurement={vi.fn()}
+            isOutlineMode={false}
+            setOutlineOnly={vi.fn()}
+            showGuideAssist={true}
+            handleToggleGuideAssist={vi.fn()}
+          />
+        </UserPreferencesProvider>
+      );
+    });
+
+    // Empty-node contour array must fall back to provided LSB and not show bogus RSB / 0x0 bbox
+    expect(container.textContent).toContain('LSB:42');
+    expect(container.textContent).not.toContain('0×0');
+    expect(container.textContent).not.toContain('RSB:1000');
+
+    // Desktop row should scroll horizontally without collapsing center contextual controls
+    const desktopRow = container.querySelector('.hidden.sm\\:flex');
+    expect(desktopRow?.className).toContain('overflow-x-auto');
+    expect(container.querySelector('.min-w-fit')).not.toBeNull();
+
+    // Both desktop and mobile ruler clear buttons should expose accessible labels
+    const clearButtons = container.querySelectorAll('button[aria-label="定規計測をクリア"]');
+    expect(clearButtons.length).toBe(2);
+
+    // GuideAssistOverlay stays right-anchored above rightmost 凡例 button even when swapSidebars is true
+    const guideRegion = container.querySelector('[role="region"][aria-label="作図基準ガイド（凡例）"]');
+    expect(guideRegion?.className).toContain('right-0');
+    expect(guideRegion?.className).not.toContain('left-0');
+
+    // Non-Element outside pointerdown targets do not throw
+    expect(() => {
+      act(() => {
+        document.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      });
+    }).not.toThrow();
 
     act(() => {
       root.unmount();

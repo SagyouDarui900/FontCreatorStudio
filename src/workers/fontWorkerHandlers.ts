@@ -106,7 +106,10 @@ export async function runWeightFamilyZipTask(
         ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
         ...(p.delta !== 0 && g.componentRefs ? { componentRefs: undefined } : {}),
         advanceWidth: nextAdv,
-        lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.max(0, Math.round(bbox.minX)) : g.lsb,
+        lsb:
+          Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
+            ? Math.max(0, Math.round(bbox.minX))
+            : g.lsb,
       };
     }
 
@@ -148,7 +151,10 @@ export async function runWeightFamilyZipTask(
             ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
             ...(p.delta !== 0 && g.componentRefs ? { componentRefs: undefined } : {}),
             advanceWidth: nextAdv,
-            lsb: Number.isFinite(bbox.minX) && bbox.width > 0 ? Math.max(0, Math.round(bbox.minX)) : g.lsb,
+            lsb:
+              Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
+                ? Math.max(0, Math.round(bbox.minX))
+                : g.lsb,
           },
         };
       }

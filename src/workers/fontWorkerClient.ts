@@ -29,6 +29,70 @@ async function instantiateFontWorker(): Promise<Worker> {
   return new FontWorker();
 }
 
+const IDLE_WORKER_TTL_MS = 30_000;
+
+let sharedWorker: Worker | null = null;
+let sharedWorkerBusy = false;
+let idleTerminateTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearIdleTerminateTimer(): void {
+  if (idleTerminateTimer !== null) {
+    clearTimeout(idleTerminateTimer);
+    idleTerminateTimer = null;
+  }
+}
+
+export function terminateIdleFontWorker(): void {
+  clearIdleTerminateTimer();
+  if (sharedWorker && !sharedWorkerBusy) {
+    try {
+      sharedWorker.terminate();
+    } catch {
+      // Ignore termination failures
+    }
+    sharedWorker = null;
+  }
+}
+
+async function acquireFontWorker(): Promise<{ worker: Worker; isShared: boolean }> {
+  if (sharedWorker && !sharedWorkerBusy) {
+    clearIdleTerminateTimer();
+    sharedWorkerBusy = true;
+    return { worker: sharedWorker, isShared: true };
+  }
+  const worker = await instantiateFontWorker();
+  if (!sharedWorker) {
+    sharedWorker = worker;
+    sharedWorkerBusy = true;
+    return { worker, isShared: true };
+  }
+  return { worker, isShared: false };
+}
+
+function releaseFontWorker(worker: Worker, isShared: boolean, reusable: boolean): void {
+  worker.onmessage = null;
+  worker.onerror = null;
+  worker.onmessageerror = null;
+
+  if (isShared && sharedWorker === worker) {
+    sharedWorkerBusy = false;
+    if (reusable) {
+      clearIdleTerminateTimer();
+      idleTerminateTimer = setTimeout(() => {
+        terminateIdleFontWorker();
+      }, IDLE_WORKER_TTL_MS);
+      return;
+    }
+    sharedWorker = null;
+  }
+
+  try {
+    worker.terminate();
+  } catch {
+    // Ignore termination failures
+  }
+}
+
 export interface RunFontWorkerOptions {
   signal?: AbortSignal;
   onProgress?: (progress: FontWorkerProgress) => void;
@@ -55,29 +119,22 @@ export async function runFontWorkerTask<K extends keyof FontWorkerResultMap>(
 
   const requestId = nextWorkerRequestId(kind);
   const request = { id: requestId, kind, payload } as FontWorkerRequest;
-  const worker = await instantiateFontWorker();
+  const { worker, isShared } = await acquireFontWorker();
 
   return new Promise<FontWorkerResultMap[K]>((resolve, reject) => {
     let settled = false;
 
-    const cleanup = () => {
+    const cleanup = (reusable: boolean) => {
       if (options?.signal) {
         options.signal.removeEventListener('abort', handleAbort);
       }
-      worker.onmessage = null;
-      worker.onerror = null;
-      worker.onmessageerror = null;
-      try {
-        worker.terminate();
-      } catch {
-        // Ignore termination failures
-      }
+      releaseFontWorker(worker, isShared, reusable);
     };
 
     const handleAbort = () => {
       if (settled) return;
       settled = true;
-      cleanup();
+      cleanup(false);
       reject(new WorkerCancelledError());
     };
 
@@ -100,7 +157,8 @@ export async function runFontWorkerTask<K extends keyof FontWorkerResultMap>(
 
       if (settled) return;
       settled = true;
-      cleanup();
+      // Reuse only after clean result; terminate on errors in case worker/WASM state is dirty
+      cleanup(msg.type === 'result');
 
       if (msg.type === 'error') {
         reject(new Error(msg.error));
@@ -112,14 +170,14 @@ export async function runFontWorkerTask<K extends keyof FontWorkerResultMap>(
     worker.onerror = (event: ErrorEvent) => {
       if (settled) return;
       settled = true;
-      cleanup();
+      cleanup(false);
       reject(new Error(event.message || 'Web Worker でエラーが発生しました'));
     };
 
     worker.onmessageerror = () => {
       if (settled) return;
       settled = true;
-      cleanup();
+      cleanup(false);
       reject(new Error('Web Worker とのデータ通信に失敗しました'));
     };
 
@@ -128,7 +186,7 @@ export async function runFontWorkerTask<K extends keyof FontWorkerResultMap>(
     } catch (postErr) {
       if (!settled) {
         settled = true;
-        cleanup();
+        cleanup(false);
         reject(postErr instanceof Error ? postErr : new Error(String(postErr)));
       }
     }

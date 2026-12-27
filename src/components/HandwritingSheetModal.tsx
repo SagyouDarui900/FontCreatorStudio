@@ -39,6 +39,7 @@ import {
 } from '../utils/handwritingSheet';
 import { contoursToSvgPath } from '../utils/path';
 import { resolveBaselineY } from '../utils/font/constants';
+import { downloadBlob } from '../utils/download';
 import { useIsTopModal } from './modals/ModalStackFrame';
 
 interface HandwritingSheetModalProps {
@@ -235,14 +236,7 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
       }
       const html = buildPrintableHandwritingHtmlSafe(dataUrls, sheetTitle);
       const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${sanitizeSheetFilename(sheetTitle)}_print.html`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadBlob(blob, `${sanitizeSheetFilename(sheetTitle)}_print.html`);
       onShowToast(`印刷用HTML（全${pages.length}ページ）を保存しました。ブラウザで開いて印刷できます`, 'success');
     } catch {
       onShowToast('印刷用HTMLの生成に失敗しました。ページ数を減らして再度お試しください', 'error');

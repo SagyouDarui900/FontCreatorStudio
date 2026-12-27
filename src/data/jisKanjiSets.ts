@@ -2,6 +2,7 @@ import { JIS_LEVEL_1_KANJI } from "./jisLevel1";
 import { JIS_LEVEL_2_KANJI } from "./jisLevel2";
 import { JIS_LEVEL_3_KANJI } from "./jisLevel3";
 import { JIS_LEVEL_4_KANJI } from "./jisLevel4";
+import { JINMEIYO_KANJI_864 } from "./jinmeiyoKanji";
 import { GlyphData } from "../types";
 import { isGlyphCompleted } from "../utils/glyphCompletion";
 
@@ -240,7 +241,7 @@ export const JIS_4_KANJI_SET: Set<string> = new Set(JIS_LEVEL_4_KANJI);
 // 常用漢字 Set
 export const JOUYOU_KANJI_SET: Set<string> = new Set(JOUYOU_KANJI_2136);
 
-export type JisStandardId = "jouyou" | "jis1" | "jis2" | "jis3" | "jis4";
+export type JisStandardId = "jouyou" | "jinmeiyo" | "jis1" | "jis2" | "jis3" | "jis4";
 
 export interface StandardProgressItem {
   id: JisStandardId;
@@ -254,6 +255,7 @@ export interface StandardProgressItem {
 
 export interface FontProgressSummary {
   jouyou: StandardProgressItem;
+  jinmeiyo: StandardProgressItem;
   jis1: StandardProgressItem;
   jis2: StandardProgressItem;
   jis3: StandardProgressItem;
@@ -323,6 +325,13 @@ export function calculateJisProgressFromChars(
     JOUYOU_KANJI_2136,
     completedCharSet
   );
+  const jinmeiyoItem = summarizeStandardSet(
+    "jinmeiyo",
+    "人名用漢字",
+    "Jinmeiyo Kanji (864)",
+    JINMEIYO_KANJI_864,
+    completedCharSet
+  );
   const jis1Item = summarizeStandardSet(
     "jis1",
     "JIS第1水準",
@@ -365,6 +374,7 @@ export function calculateJisProgressFromChars(
 
   const summary: FontProgressSummary = {
     jouyou: jouyouItem,
+    jinmeiyo: jinmeiyoItem,
     jis1: jis1Item,
     jis2: jis2Item,
     jis3: jis3Item,

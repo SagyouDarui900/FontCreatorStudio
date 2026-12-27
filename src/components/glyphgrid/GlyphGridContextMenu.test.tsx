@@ -118,6 +118,27 @@ describe('GlyphGridContextMenu path optimization item', () => {
     }
   });
 
+  it('shows copy and dot-clear actions for pixel-only glyphs while hiding path optimization', () => {
+    const glyph = makeGlyph(0x3042, 'あ', {
+      contours: [],
+      pixelData: { width: 4, height: 4, data: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+    });
+    const h = renderMenu(makeProject({ [0x3042]: glyph }));
+    try {
+      expect(findOptimizeButton()).toBeUndefined();
+      const copyBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('形をコピー')
+      );
+      const clearBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('ドットを消去')
+      );
+      expect(copyBtn).toBeDefined();
+      expect(clearBtn).toBeDefined();
+    } finally {
+      h.unmount();
+    }
+  });
+
   it('disables the item for a locked glyph', () => {
     const glyph = makeGlyph(0x3042, 'あ', { contours: [sampleContour], locked: true });
     const h = renderMenu(makeProject({ [0x3042]: glyph }));

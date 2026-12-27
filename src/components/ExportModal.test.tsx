@@ -320,4 +320,92 @@ describe('ExportModal validation is memoized (L1)', () => {
       h.unmount();
     }
   });
+
+  it('does not treat normal vector projects as pixel projects even if isPixelFontProject flag is stale or a single pixel glyph is outnumbered', () => {
+    const staleVectorProject: FontProject = {
+      ...makeProject({
+        [0x3042]: makeGlyph(0x3042, 'あ'),
+        [0x3044]: makeGlyph(0x3044, 'い'),
+      }),
+      pixelFontSettings: {
+        isPixelFontProject: true,
+        defaultWidth: 16,
+        defaultHeight: 16,
+        dotShape: 'square',
+        mergeContours: true,
+      },
+    };
+    const h1 = mount(staleVectorProject, 'あいう', 28);
+    try {
+      expect(h1.container.textContent).not.toContain('ピクセルプロジェクトのため');
+    } finally {
+      h1.unmount();
+    }
+
+    const mostlyVectorProject: FontProject = {
+      ...makeProject({
+        [0x3042]: makeGlyph(0x3042, 'あ'),
+        [0x3044]: makeGlyph(0x3044, 'い'),
+        [0x3046]: {
+          unicode: 0x3046,
+          char: 'う',
+          name: 'uni3046',
+          advanceWidth: 1000,
+          lsb: 0,
+          contours: [],
+          pixelData: {
+            width: 4,
+            height: 4,
+            data: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            shape: 'square',
+          },
+        },
+      }),
+      pixelFontSettings: {
+        isPixelFontProject: true,
+        defaultWidth: 4,
+        defaultHeight: 4,
+        dotShape: 'square',
+        mergeContours: true,
+      },
+    };
+    const h2 = mount(mostlyVectorProject, 'あいう', 28);
+    try {
+      expect(h2.container.textContent).not.toContain('ピクセルプロジェクトのため');
+    } finally {
+      h2.unmount();
+    }
+
+    const realPixelProject: FontProject = {
+      ...makeProject({
+        [0x3042]: {
+          unicode: 0x3042,
+          char: 'あ',
+          name: 'uni3042',
+          advanceWidth: 1000,
+          lsb: 0,
+          contours: [],
+          pixelData: {
+            width: 4,
+            height: 4,
+            data: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            shape: 'square',
+          },
+        },
+      }),
+      pixelFontSettings: {
+        isPixelFontProject: true,
+        defaultWidth: 4,
+        defaultHeight: 4,
+        dotShape: 'square',
+        mergeContours: true,
+      },
+    };
+    const h3 = mount(realPixelProject, 'あ', 28);
+    try {
+      expect(h3.container.textContent).toContain('ピクセルプロジェクトのため');
+    } finally {
+      h3.unmount();
+    }
+  });
 });

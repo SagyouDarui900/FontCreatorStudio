@@ -4,7 +4,7 @@ import { JIS_LEVEL_2_KANJI } from './jisLevel2';
 import { JIS_LEVEL_3_KANJI } from './jisLevel3';
 import { JIS_LEVEL_4_KANJI } from './jisLevel4';
 import { JOUYOU_KANJI_2136 } from './jisKanjiSets';
-import { JINMEIYO_KANJI_863 } from './jinmeiyoKanji';
+import { JINMEIYO_KANJI_864 } from './jinmeiyoKanji';
 import { HENTAIGANA_LIST } from './hentaigana';
 import { SYMBOLS_2_LIST, SYMBOLS_3_LIST, SYMBOLS_4_LIST } from './symbolSets';
 
@@ -327,9 +327,9 @@ export const UNICODE_CATEGORIES: CharCategory[] = [
   },
   {
     id: 'jinmeiyo',
-    name: '人名用漢字 (863字)',
-    nameEn: 'Jinmeiyo Kanji (863 chars)',
-    chars: JINMEIYO_KANJI_863,
+    name: '人名用漢字 (864字)',
+    nameEn: 'Jinmeiyo Kanji (864 chars)',
+    chars: JINMEIYO_KANJI_864,
   },
   {
     id: 'jis_1',

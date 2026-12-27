@@ -79,6 +79,7 @@ export const BasicTab: React.FC<BasicTabProps> = ({
           written to the app or sticky settings while editing. */}
       <PressureGraph
         curveConfig={workingPreset.pressureCurve || DEFAULT_PRESSURE_CURVES.soft}
+        pressureSensitivity={workingPreset.pressureSensitivity}
         onChangeCurveConfig={(newConfig) => {
           setWorkingPreset((prev) => ({ ...prev, pressureCurve: newConfig }));
         }}

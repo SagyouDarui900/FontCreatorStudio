@@ -154,8 +154,11 @@ function backbonePressures(
       }
     }
     const rawP =
-      'pressure' in nearest && typeof nearest.pressure === 'number' && nearest.pressure > 0
-        ? nearest.pressure
+      'pressure' in nearest &&
+      typeof nearest.pressure === 'number' &&
+      Number.isFinite(nearest.pressure) &&
+      nearest.pressure >= 0
+        ? Math.max(0, Math.min(1, nearest.pressure))
         : 0.5;
     let p = evaluatePressureCurve(rawP, pressureCurve, pressureSensitivity);
     if (pressureGamma && pressureGamma !== 1.0) {

@@ -90,4 +90,74 @@ describe('PixelFontStudioModal grid size confirmation dialog', () => {
       root.unmount();
     });
   });
+
+  it('does not convert a vector glyph or mark the project as pixel when toggling dot shape or contour merge without pixel edits', () => {
+    let project = createDefaultProject();
+    project.glyphs[0x3042] = {
+      unicode: 0x3042,
+      char: 'あ',
+      name: 'uni3042',
+      advanceWidth: 1000,
+      lsb: 100,
+      contours: [
+        {
+          id: 'vec-1',
+          closed: true,
+          nodes: [
+            { id: 'n1', x: 100, y: 100, type: 'corner' },
+            { id: 'n2', x: 700, y: 100, type: 'corner' },
+            { id: 'n3', x: 700, y: 700, type: 'corner' },
+            { id: 'n4', x: 100, y: 700, type: 'corner' },
+          ],
+        },
+      ],
+    };
+    const setProject = vi.fn((updater: React.SetStateAction<typeof project>) => {
+      project = typeof updater === 'function' ? updater(project) : updater;
+    });
+
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <PixelFontStudioModal
+          isOpen={true}
+          onClose={vi.fn()}
+          project={project}
+          setProject={setProject}
+          isLight={true}
+          theme="light"
+          selectedUnicode={0x3042}
+          onSelectGlyph={vi.fn()}
+          onShowToast={vi.fn()}
+        />
+      );
+    });
+
+    // Toggle 輪郭結合 checkbox
+    const mergeLabel = Array.from(container.querySelectorAll('label')).find((l) =>
+      l.textContent?.includes('輪郭結合')
+    );
+    const mergeCheckbox = mergeLabel?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+    expect(mergeCheckbox).not.toBeNull();
+    act(() => {
+      mergeCheckbox!.click();
+    });
+
+    // Click 円形(LED) dot shape button
+    const roundBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('円形(LED)')
+    ) as HTMLButtonElement | undefined;
+    expect(roundBtn).toBeDefined();
+    act(() => {
+      roundBtn!.click();
+    });
+
+    expect(project.pixelFontSettings?.isPixelFontProject).toBeFalsy();
+    expect(project.glyphs[0x3042].pixelData).toBeUndefined();
+    expect(project.glyphs[0x3042].contours[0].id).toBe('vec-1');
+
+    act(() => {
+      root.unmount();
+    });
+  });
 });

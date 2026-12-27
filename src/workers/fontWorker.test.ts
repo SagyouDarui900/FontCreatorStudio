@@ -10,6 +10,7 @@ import { executeFontWorkerTask } from './fontWorkerHandlers';
 import {
   isWebWorkerSupported,
   runFontWorkerTask,
+  terminateIdleFontWorker,
   WorkerCancelledError,
 } from './fontWorkerClient';
 
@@ -295,6 +296,7 @@ describe('fontWorkerClient (runFontWorkerTask)', () => {
   const originalWorker = globalThis.Worker;
 
   afterEach(() => {
+    terminateIdleFontWorker();
     if (originalWorker === undefined) {
       delete (globalThis as { Worker?: unknown }).Worker;
     } else {
@@ -316,7 +318,7 @@ describe('fontWorkerClient (runFontWorkerTask)', () => {
     expect(preview.buffer.byteLength).toBeGreaterThan(100);
   });
 
-  it('forwards progress events, resolves result, and terminates Worker on completion', async () => {
+  it('forwards progress events, resolves result, reuses idle Worker, and terminates when cleared', async () => {
     const instances: Array<{
       onmessage: ((event: MessageEvent<FontWorkerOutgoingMessage>) => void) | null;
       postMessage: ReturnType<typeof vi.fn>;
@@ -355,6 +357,21 @@ describe('fontWorkerClient (runFontWorkerTask)', () => {
     const resolved = await taskPromise;
     expect(resolved).toEqual(fakeReport);
     expect(progressList).toEqual([{ percent: 45, stage: '解析中' }]);
+    // Healthy worker is kept idle for reuse across sequential tasks
+    expect(worker.terminate).toHaveBeenCalledTimes(0);
+
+    const secondPromise = runFontWorkerTask('qualityCheck', { project: createSampleProject() });
+    await vi.waitFor(() => {
+      expect(instances).toHaveLength(1);
+      expect(worker.postMessage).toHaveBeenCalledTimes(2);
+    });
+    const req2 = worker.postMessage.mock.calls[1][0] as FontWorkerRequest;
+    worker.onmessage?.({
+      data: { id: req2.id, type: 'result', result: fakeReport as unknown as FontWorkerOutgoingMessage extends { result: infer R } ? R : never },
+    } as unknown as MessageEvent<FontWorkerOutgoingMessage>);
+    expect(await secondPromise).toEqual(fakeReport);
+
+    terminateIdleFontWorker();
     expect(worker.terminate).toHaveBeenCalledTimes(1);
   });
 

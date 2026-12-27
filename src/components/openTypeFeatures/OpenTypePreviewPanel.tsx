@@ -5,6 +5,7 @@ import { compileFont, stripInvalidPixelData, validateFontProject } from '../../u
 import { createPreviewFontHandle } from '../../utils/font/previewFontLoader';
 import { ThemeClasses, type ThemeMode } from '../../utils/theme';
 import { ModalAlert } from '../modals/ModalAlert';
+import { isEffectivePixelFontProject } from '../../utils/glyphCompletion';
 
 interface OpenTypePreviewPanelProps {
   project: FontProject;
@@ -93,7 +94,7 @@ export const OpenTypePreviewPanel: React.FC<OpenTypePreviewPanelProps> = ({
         if (!validation.valid) {
           throw new Error(validation.errors.join(' / '));
         }
-        const isPixel = Boolean(cleaned.pixelFontSettings?.isPixelFontProject);
+        const isPixel = isEffectivePixelFontProject(cleaned);
         const resolvedScaleFactor =
           typeof exportScaleFactor === 'number' &&
           Number.isFinite(exportScaleFactor) &&

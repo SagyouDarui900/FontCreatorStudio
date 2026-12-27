@@ -142,6 +142,39 @@ export const KANA_NFD_DECOMPOSITIONS: ReadonlyArray<{
   { composedUnicode: 0x30d7, baseChar: 'フ', markCode: 0x309a, name: 'NFD合成 プ' },
   { composedUnicode: 0x30da, baseChar: 'ヘ', markCode: 0x309a, name: 'NFD合成 ペ' },
   { composedUnicode: 0x30dd, baseChar: 'ホ', markCode: 0x309a, name: 'NFD合成 ポ' },
+  // Archaic Katakana & Iteration Mark Dakuten (U+3099)
+  { composedUnicode: 0x30f7, baseChar: 'ワ', markCode: 0x3099, name: 'NFD合成 ヷ' },
+  { composedUnicode: 0x30f8, baseChar: 'ヰ', markCode: 0x3099, name: 'NFD合成 ヸ' },
+  { composedUnicode: 0x30f9, baseChar: 'ヱ', markCode: 0x3099, name: 'NFD合成 ヹ' },
+  { composedUnicode: 0x30fa, baseChar: 'ヲ', markCode: 0x3099, name: 'NFD合成 ヺ' },
+  { composedUnicode: 0x309e, baseChar: 'ゝ', markCode: 0x3099, name: 'NFD合成 ゞ' },
+  { composedUnicode: 0x30fe, baseChar: 'ヽ', markCode: 0x3099, name: 'NFD合成 ヾ' },
+];
+
+/**
+ * JIS X 0213 half-voiced (半濁点 U+309A) kana that have NO single precomposed Unicode codepoint
+ * and are represented canonically as 2-codepoint combining sequences (ccmp/liga ligature targets).
+ */
+export const JIS0213_HANDAKUTEN_KANA_SEQUENCES: ReadonlyArray<{
+  sequence: string;
+  baseChar: string;
+  baseUnicode: number;
+  markCode: 0x309a;
+  name: string;
+}> = [
+  { sequence: 'か\u309A', baseChar: 'か', baseUnicode: 0x304b, markCode: 0x309a, name: '半濁音 か゚ (鼻濁音)' },
+  { sequence: 'き\u309A', baseChar: 'き', baseUnicode: 0x304d, markCode: 0x309a, name: '半濁音 き゚ (鼻濁音)' },
+  { sequence: 'く\u309A', baseChar: 'く', baseUnicode: 0x304f, markCode: 0x309a, name: '半濁音 く゚ (鼻濁音)' },
+  { sequence: 'け\u309A', baseChar: 'け', baseUnicode: 0x3051, markCode: 0x309a, name: '半濁音 け゚ (鼻濁音)' },
+  { sequence: 'こ\u309A', baseChar: 'こ', baseUnicode: 0x3053, markCode: 0x309a, name: '半濁音 こ゚ (鼻濁音)' },
+  { sequence: 'カ\u309A', baseChar: 'カ', baseUnicode: 0x30ab, markCode: 0x309a, name: '半濁音 カ゚ (鼻濁音)' },
+  { sequence: 'キ\u309A', baseChar: 'キ', baseUnicode: 0x30ad, markCode: 0x309a, name: '半濁音 キ゚ (鼻濁音)' },
+  { sequence: 'ク\u309A', baseChar: 'ク', baseUnicode: 0x30af, markCode: 0x309a, name: '半濁音 ク゚ (鼻濁音)' },
+  { sequence: 'ケ\u309A', baseChar: 'ケ', baseUnicode: 0x30b1, markCode: 0x309a, name: '半濁音 ケ゚ (鼻濁音)' },
+  { sequence: 'コ\u309A', baseChar: 'コ', baseUnicode: 0x30b3, markCode: 0x309a, name: '半濁音 コ゚ (鼻濁音)' },
+  { sequence: 'セ\u309A', baseChar: 'セ', baseUnicode: 0x30bb, markCode: 0x309a, name: '半濁音 セ゚ (アイヌ語)' },
+  { sequence: 'ツ\u309A', baseChar: 'ツ', baseUnicode: 0x30c4, markCode: 0x309a, name: '半濁音 ツ゚ (アイヌ語)' },
+  { sequence: 'ト\u309A', baseChar: 'ト', baseUnicode: 0x30c8, markCode: 0x309a, name: '半濁音 ト゚ (アイヌ語)' },
 ];
 
 export function isJapaneseUnicode(code: number): boolean {

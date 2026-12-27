@@ -352,8 +352,14 @@ export function strokePointsToOutline(
   for (let i = 0; i < points.length; i++) {
     const pt = points[i];
     let pres = 0.5;
-    if (pressureSensitivity !== 'off' && 'pressure' in pt && typeof pt.pressure === 'number' && pt.pressure > 0) {
-      pres = pt.pressure;
+    if (
+      pressureSensitivity !== 'off' &&
+      'pressure' in pt &&
+      typeof pt.pressure === 'number' &&
+      Number.isFinite(pt.pressure) &&
+      pt.pressure >= 0
+    ) {
+      pres = Math.max(0, Math.min(1, pt.pressure));
     }
     const t = 'time' in pt && typeof pt.time === 'number' ? pt.time : undefined;
     const ptrType = 'pointerType' in pt && typeof pt.pointerType === 'string' ? pt.pointerType : undefined;

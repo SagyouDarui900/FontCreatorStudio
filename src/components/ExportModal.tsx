@@ -59,6 +59,7 @@ import { ModalShell } from './modals/ModalShell';
 import { ModalFooter } from './modals/ModalFooter';
 import { ModalAlert } from './modals/ModalAlert';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
+import { isEffectivePixelFontProject } from '../utils/glyphCompletion';
 
 interface ExportModalProps {
   isOpen: boolean;
@@ -176,7 +177,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     if (onCustomScaleChange) onCustomScaleChange(next);
     else setInternalCustomScale(next);
   };
-  const isPixelProject = Boolean(project.pixelFontSettings?.isPixelFontProject);
+  const isPixelProject = useMemo(() => isEffectivePixelFontProject(project), [project]);
   // Broken pixelData must not stop the whole export: strip it before
   // validating or compiling, and report the excluded glyphs below.
   const { project: exportProjectBase, excluded: excludedPixelGlyphs } = useMemo(

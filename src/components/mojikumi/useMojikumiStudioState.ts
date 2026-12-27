@@ -14,7 +14,7 @@ import { compileFont, validateFontProject, stripInvalidPixelData } from '../../u
 import { createPreviewFontHandle } from '../../utils/font/previewFontLoader';
 import { MAX_SETTINGS_JSON_FILE_BYTES, parseJsonSafe } from '../../utils/jsonSafety';
 import { resolveBaselineY } from '../../utils/font/constants';
-import { isGlyphCompleted } from '../../utils/glyphCompletion';
+import { isEffectivePixelFontProject, isGlyphCompleted } from '../../utils/glyphCompletion';
 import { buildEffectiveKerningByCodePair } from '../../utils/kerningPairs';
 import {
   WorkerCancelledError,
@@ -421,6 +421,8 @@ export function useMojikumiStudioState({
     return candidate;
   }, [project, previewSubsetText]);
 
+  const isPixelProject = useMemo(() => isEffectivePixelFontProject(project), [project]);
+
   // Compile project font for live editorial preview with leak-free FontFace/URL lifecycle.
   // Uses Web Worker when available (with sync fallback) and debounces by 250ms.
   // When the font source is a system font (mincho or gothic), the project font is not
@@ -491,7 +493,6 @@ export function useMojikumiStudioState({
           });
       };
 
-      const isPixelProject = Boolean(previewProject.pixelFontSettings?.isPixelFontProject);
       const resolvedScaleFactor =
         typeof exportScaleFactor === 'number' &&
         Number.isFinite(exportScaleFactor) &&
@@ -569,7 +570,7 @@ export function useMojikumiStudioState({
       compileAbortRef.current?.abort();
       compileAbortRef.current = null;
     };
-  }, [isOpen, previewProject, fontSource, exportScaleFactor, releaseCompiledFont]);
+  }, [isOpen, previewProject, isPixelProject, fontSource, exportScaleFactor, releaseCompiledFont]);
 
   useEffect(() => {
     return () => {

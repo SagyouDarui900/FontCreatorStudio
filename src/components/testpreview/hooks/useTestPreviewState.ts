@@ -7,6 +7,7 @@ import { pixelGridToContours, normalizePixelGrid } from '../../../utils/pixelFon
 import { getContoursBoundingBox } from '../../../utils/path';
 import { commitChangedGlyphHistory } from '../../../utils/historyHelper';
 import { isLightTheme } from '../../../utils/theme';
+import { isEffectivePixelFontProject } from '../../../utils/glyphCompletion';
 import {
   WorkerCancelledError,
   isWebWorkerSupported,
@@ -580,7 +581,7 @@ const [testText, setTestText] = usePersistedField(
   // balanceSideBearings fixed to false (see the compile effect below),
   // so the two toggles must show that they are fixed instead of looking
   // active (M1).
-  const isPixelProject = Boolean(project.pixelFontSettings?.isPixelFontProject);
+  const isPixelProject = useMemo(() => isEffectivePixelFontProject(project), [project]);
   const [fontFamilyName, setFontFamilyName] = useState<string>('CustomTestFont');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -1071,7 +1072,6 @@ const [testText, setTestText] = usePersistedField(
           });
       };
 
-      const isPixelProject = Boolean(previewProject.pixelFontSettings?.isPixelFontProject);
       const compileOptions = {
         scaleFactor: isPixelProject ? 1.0 : fontScaleMultiplier,
         balanceSideBearings: isPixelProject ? false : autoBalanceMargins,
@@ -1141,7 +1141,7 @@ const [testText, setTestText] = usePersistedField(
       compileAbortRef.current?.abort();
       compileAbortRef.current = null;
     };
-  }, [isOpen, previewProject, autoBalanceMargins, fontScaleMultiplier, cleanupActivePreviewFont]);
+  }, [isOpen, previewProject, isPixelProject, autoBalanceMargins, fontScaleMultiplier, cleanupActivePreviewFont]);
 
   // Per-glyph cache for the pixel-grid -> contour conversion (M13).
   // resolveGlyphPreviewContours used to rebuild the contours on every

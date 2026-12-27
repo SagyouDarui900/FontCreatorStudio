@@ -11,5 +11,7 @@ export * from './specimenGenerator';
 export * from './variableFont';
 export * from './hinting';
 export * from './ttcWriter';
+export * from './designspaceIO';
+export * from './fontMerge';
 
 

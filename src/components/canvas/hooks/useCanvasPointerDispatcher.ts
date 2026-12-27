@@ -838,7 +838,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         setIsStylusActive(true);
       }
       if (e.pressure && e.pressure > 0) {
-        lastPressureValRef.current = Math.round(e.pressure * 100);
+        lastPressureValRef.current = Math.round(calibrateStylusPressure(e.pressure) * 100);
       }
     }
 
@@ -2076,8 +2076,15 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     if (e.pointerType === 'pen') {
       isPenDrawingRef.current = false;
       lastPenActiveTimeRef.current = Date.now();
-      if (lastPressureValRef.current !== null) {
-        setLiveStylusPressure(lastPressureValRef.current);
+      if (pressureRafIdRef.current !== null) {
+        cancelAnimationFrame(pressureRafIdRef.current);
+        pressureRafIdRef.current = null;
+      }
+      const finalPressure = pendingPressureValRef.current ?? lastPressureValRef.current;
+      pendingPressureValRef.current = null;
+      if (finalPressure !== null) {
+        lastPressureValRef.current = finalPressure;
+        setLiveStylusPressure(finalPressure);
       }
     }
 
@@ -2551,6 +2558,12 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
     if (cancelledPointerType === 'pen' || isPenDrawingRef.current) {
       isPenDrawingRef.current = false;
+      if (pressureRafIdRef.current !== null) {
+        cancelAnimationFrame(pressureRafIdRef.current);
+        pressureRafIdRef.current = null;
+      }
+      pendingPressureValRef.current = null;
+      lastPressureValRef.current = 0;
       setLiveStylusPressure(0);
     }
 

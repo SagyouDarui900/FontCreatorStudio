@@ -26,6 +26,12 @@ import {
   KANJI_RADICAL_CATEGORIES,
   RadicalEntry,
 } from '../../data/kanjiRadicalDatabase';
+import {
+  findKanjiByIdsComponent,
+  getKanjiIds,
+  isKanjiIdsLoaded,
+  loadKanjiIdsDatabase,
+} from '../../data/kanjiIds';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
 
 export interface RadicalLeftSidebarProps {
@@ -328,10 +334,24 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
   isImportingAll,
 }) => {
   const [presetDisplayLimit, setPresetDisplayLimit] = useState<number>(45);
+  const [idsLoaded, setIdsLoaded] = useState<boolean>(() => isKanjiIdsLoaded());
 
   useEffect(() => {
     setPresetDisplayLimit(45);
   }, [searchQuery, activeCategory]);
+
+  useEffect(() => {
+    if (idsLoaded || leftSidebarTab !== 'kanji_db') return;
+    let cancelled = false;
+    void loadKanjiIdsDatabase()
+      .then(() => {
+        if (!cancelled) setIdsLoaded(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [leftSidebarTab, idsLoaded]);
 
   const filteredParts = useMemo(() => {
     return parts.filter((part) => {
@@ -364,6 +384,26 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
     if (leftSidebarTab !== 'kanji_db') return [];
     return searchRadicalDatabase(kanjiDbSearch, kanjiDbCategory);
   }, [leftSidebarTab, kanjiDbSearch, kanjiDbCategory]);
+
+  const idsComponentMatches = useMemo(() => {
+    if (leftSidebarTab !== 'kanji_db' || !idsLoaded) return [];
+    const trimmed = kanjiDbSearch.trim();
+    if (Array.from(trimmed).length !== 1) return [];
+    const hits = findKanjiByIdsComponent(trimmed, {
+      placementFilter:
+        kanjiDbCategory === 'hen' ||
+        kanjiDbCategory === 'tsukuri' ||
+        kanjiDbCategory === 'kanmuri' ||
+        kanjiDbCategory === 'ashi' ||
+        kanjiDbCategory === 'tare' ||
+        kanjiDbCategory === 'nyo' ||
+        kanjiDbCategory === 'kamae'
+          ? kanjiDbCategory
+          : undefined,
+      limit: 120,
+    });
+    return hits;
+  }, [leftSidebarTab, idsLoaded, kanjiDbSearch, kanjiDbCategory]);
 
   const presetCountsByCategory = useMemo(() => {
     const counts = new Map<PartCategory, number>();
@@ -710,7 +750,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  /* ================= KANJI RADICAL DATABASE VIEW ================= */
  (() => {
  const dbResults = kanjiDbResults;
- if (dbResults.length === 0) {
+ if (dbResults.length === 0 && idsComponentMatches.length === 0) {
  return (
  <div className="py-12 text-center text-xs text-stone-400 space-y-2">
  <BookOpen className="w-8 h-8 mx-auto opacity-40" />
@@ -728,11 +768,83 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  );
  }
 
+ const singleComponent = kanjiDbSearch.trim();
+ const idsSyntheticEntry: RadicalEntry | null =
+ idsComponentMatches.length > 0
+ ? {
+ id: `ids_${singleComponent}`,
+ char: singleComponent,
+ name: `IDS部品「${singleComponent}」含む漢字`,
+ reading: '',
+ category:
+ idsComponentMatches[0].placement === 'hen' ||
+ idsComponentMatches[0].placement === 'tsukuri' ||
+ idsComponentMatches[0].placement === 'kanmuri' ||
+ idsComponentMatches[0].placement === 'ashi' ||
+ idsComponentMatches[0].placement === 'tare' ||
+ idsComponentMatches[0].placement === 'nyo' ||
+ idsComponentMatches[0].placement === 'kamae'
+ ? idsComponentMatches[0].placement
+ : 'basic',
+ categoryName: 'IDS構成分解一致',
+ strokes: 0,
+ description: `CJKVI IDS構造に「${singleComponent}」を含むJIS漢字`,
+ kanjiList: idsComponentMatches.map((m) => m.char),
+ }
+ : null;
+
  return (
  <div className="space-y-3">
  <div className="text-[10.5px] text-stone-500 dark:text-stone-400 px-1">
  部首をクリックで展開し、漢字をクリックでキャンバスの下絵ガイドに設定できます
  </div>
+
+ {idsSyntheticEntry && (
+ <div
+ className={`rounded-xl border p-2.5 space-y-2 ${
+ isLight
+ ? 'bg-emerald-50/70 border-emerald-300'
+ : 'bg-[#142319] border-emerald-700/70'
+ }`}
+ >
+ <div className="flex items-center justify-between gap-2">
+ <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
+ IDS構造一致 ({idsComponentMatches.length}字)
+ </span>
+ <button
+ type="button"
+ onClick={() => onBatchInsertRadicalEntry(idsSyntheticEntry)}
+ className="px-2 py-1 rounded text-[10px] font-bold bg-emerald-700 text-white hover:bg-emerald-800 cursor-pointer flex items-center gap-1"
+ >
+ <BookmarkPlus className="w-3 h-3" />
+ <span>一致漢字へ一括配置</span>
+ </button>
+ </div>
+ <div className="grid grid-cols-5 sm:grid-cols-6 gap-1 max-h-36 overflow-y-auto p-1 rounded-lg border bg-white dark:bg-[#0c140f] border-stone-200 dark:border-stone-800">
+ {idsComponentMatches.slice(0, 60).map((hit) => (
+ <button
+ key={`ids_${hit.char}`}
+ type="button"
+ onClick={() => {
+ onSetWatermarkChar(hit.char);
+ setShowWatermark(true);
+ notify(`漢字「${hit.char}」(${hit.ids}) を下絵ガイドに設定しました`, 'info');
+ }}
+ title={`${hit.char} [${hit.ids}] (${hit.placement})`}
+ className={`p-1 rounded text-sm font-serif font-bold transition-colors cursor-pointer ${
+ watermarkChar === hit.char
+ ? 'bg-emerald-700 text-white'
+ : isLight
+ ? 'bg-stone-50 hover:bg-emerald-100 text-stone-800 border border-stone-200'
+ : 'bg-[#152018] hover:bg-[#203628] text-emerald-100 border border-[#25382b]'
+ }`}
+ >
+ {hit.char}
+ </button>
+ ))}
+ </div>
+ </div>
+ )}
 
  {dbResults.map((radical) => {
  const isExpanded = selectedRadicalDbId === radical.id;
@@ -834,6 +946,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  const isWatermark = watermarkChar === kanji;
  const hasProjectGlyph =
  project.glyphs && project.glyphs[kanji.codePointAt(0) || 0] !== undefined;
+ const idsStr = idsLoaded ? getKanjiIds(kanji) : undefined;
 
  return (
  <button
@@ -850,7 +963,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  ? 'bg-stone-50 hover:bg-emerald-100 text-stone-800 border border-stone-200 hover:border-emerald-400'
  : 'bg-[#152018] hover:bg-[#203628] text-emerald-100 border border-[#25382b] hover:border-emerald-500'
  }`}
- title={`「${kanji}」を下絵ガイドに設定 (U+${(kanji.codePointAt(0) || 0).toString(16).toUpperCase()})`}
+ title={`「${kanji}」を下絵ガイドに設定 (U+${(kanji.codePointAt(0) || 0).toString(16).toUpperCase()})${idsStr ? ` [構造: ${idsStr}]` : ''}`}
  >
  <span>{kanji}</span>
  {hasProjectGlyph && (

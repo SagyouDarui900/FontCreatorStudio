@@ -616,6 +616,22 @@ export function optimizeContourCollinearAndSmooth(
         ).dist;
         if (hDist > tolerance * 1.5) handleDeviates = true;
       }
+      if (prev.handleOut) {
+        const hDist = getPointToSegmentDistanceAndT(
+          prev.handleOut,
+          { x: prev.x, y: prev.y },
+          { x: next.x, y: next.y }
+        ).dist;
+        if (hDist > tolerance * 1.5) handleDeviates = true;
+      }
+      if (next.handleIn) {
+        const hDist = getPointToSegmentDistanceAndT(
+          next.handleIn,
+          { x: prev.x, y: prev.y },
+          { x: next.x, y: next.y }
+        ).dist;
+        if (hDist > tolerance * 1.5) handleDeviates = true;
+      }
 
       if (handleDeviates) {
         nextList.push(curr);

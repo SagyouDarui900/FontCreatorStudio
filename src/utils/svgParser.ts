@@ -30,6 +30,8 @@ export interface SvgParseResult {
 
 /** Maximum number of contours taken from one SVG. */
 export const SVG_MAX_CONTOURS = 1000;
+/** Maximum total `<use>` element expansions allowed per SVG to prevent exponential expansion. */
+export const SVG_MAX_USE_EXPANSIONS = 250;
 /** Margin kept around fitted contours inside the EM box, at the 1000 basis (scaled with unitsPerEm). */
 export const SVG_FIT_MARGIN = 80;
 /** Baseline Y used by the 'baseline' fit mode. */
@@ -388,6 +390,9 @@ export function parseSvgStringToContours(
 
   const contours: PathContour[] = [];
   let strokeOnlySkipped = 0;
+  let overflowContourCount = 0;
+  let useExpansionCount = 0;
+  let useLimitWarned = false;
 
   const collectShape = (el: Element, matrix: SvgMatrix | null, useEl?: Element | null) => {
     if (matrix === null) {
@@ -414,6 +419,10 @@ export function parseSvgStringToContours(
       // fill="none" / transparent without a visible stroke is invisible in SVG; skip silently.
       return;
     }
+    if (contours.length >= maxContours) {
+      overflowContourCount += 1;
+      return;
+    }
     const parsed = parseShapeElement(el, warnings);
     if (parsed) {
       contours.push(...applyMatrixToContours(parsed, matrix));
@@ -430,6 +439,9 @@ export function parseSvgStringToContours(
       warnings.push('<use> の参照が深すぎるため処理を中止しました。');
       return;
     }
+    if (contours.length >= maxContours && overflowContourCount > 0) {
+      return;
+    }
     const tag = root.tagName.toLowerCase();
     if (tag === 'use') {
       resolveUseElement(root, baseMatrix, depth, warnings, contours, true, (el, matrix) =>
@@ -441,23 +453,25 @@ export function parseSvgStringToContours(
       const shapes = root.querySelectorAll(
         'path, rect, circle, ellipse, polygon, polyline, use'
       );
-      shapes.forEach((child) => {
+      for (let i = 0; i < shapes.length; i += 1) {
+        const child = shapes[i];
+        if (contours.length >= maxContours && overflowContourCount > 0) break;
         // Definitions nested below the referenced group are not visible.
-        if (hasNonRenderingAncestorBelow(child, root)) return;
+        if (hasNonRenderingAncestorBelow(child, root)) continue;
         if (child.tagName.toLowerCase() === 'use') {
-          if (hasDisplayNoneInChain(child)) return;
+          if (hasDisplayNoneInChain(child)) continue;
           resolveUseElement(child, baseMatrix, depth, warnings, contours, true, (el, matrix) =>
             collectShape(el, matrix, child as Element)
           );
-          return;
+          continue;
         }
         const chain = getElementTransformMatrix(child, svgEl, warnings);
         if (chain === null) {
           warnings.push('非有限の数値を含む transform があるため、その要素を除外しました。');
-          return;
+          continue;
         }
         collectShape(child, multiplyMatrices(baseMatrix, chain), useEl);
-      });
+      }
       return;
     }
     const chain = getElementTransformMatrix(root, svgEl, warnings);
@@ -478,6 +492,14 @@ export function parseSvgStringToContours(
     emit: (el: Element, matrix: SvgMatrix | null) => void
   ) => {
     if (hasDisplayNoneInChain(useEl)) {
+      return;
+    }
+    useExpansionCount += 1;
+    if (useExpansionCount > SVG_MAX_USE_EXPANSIONS) {
+      if (!useLimitWarned) {
+        useLimitWarned = true;
+        warningsArg.push(`<use> の展開回数が上限 ${SVG_MAX_USE_EXPANSIONS} 回を超えたため残りを中止しました。`);
+      }
       return;
     }
     const href =
@@ -587,12 +609,14 @@ export function parseSvgStringToContours(
     );
   }
 
-  const rawPathCount = contours.length;
-  let truncatedContourCount = 0;
+  const rawPathCount = contours.length + overflowContourCount;
+  let truncatedContourCount = overflowContourCount;
   let limitedContours = contours;
   if (contours.length > maxContours) {
-    truncatedContourCount = contours.length - maxContours;
+    truncatedContourCount += contours.length - maxContours;
     limitedContours = contours.slice(0, maxContours);
+  }
+  if (truncatedContourCount > 0) {
     warnings.push(
       `輪郭数が上限 ${maxContours} を超えたため、最初の ${maxContours} 件だけを取り込み、${truncatedContourCount} 件を除外しました。`
     );

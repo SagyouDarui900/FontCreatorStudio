@@ -226,7 +226,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
       return { totalNodes: 0, detailedBBox: null };
     }
     const { bbox, totalNodes } = getContoursBoundingBoxAndNodeCount(contours);
-    return { totalNodes, detailedBBox: bbox };
+    return { totalNodes, detailedBBox: totalNodes > 0 ? bbox : null };
   }, [isDetailedUi, contours]);
 
   const totalNodes = detailedMetrics.totalNodes;
@@ -234,6 +234,9 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
 
   const selectedNodeCount =
     selectedNodeIds && selectedNodeIds.length > 0 ? selectedNodeIds.length : selectedNodeId ? 1 : 0;
+  const hasContextualCenterActions = Boolean(
+    rulerMeasurement || (toolMode === 'node' && selectedNodeCount > 0) || hasActivePenNodes || toolMode === 'trace_adjust'
+  );
 
   const themeClasses = propThemeClasses ?? (theme ? getThemeClasses(theme) : null);
   const barSurface = themeClasses
@@ -275,7 +278,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
       )}
 
       {/* ==================== DESKTOP DOCKED STATUS BAR ==================== */}
-      <div className="hidden sm:flex items-center justify-between w-full min-w-0 gap-2 overflow-visible">
+      <div className="hidden sm:flex items-center justify-between w-full min-w-0 gap-2 overflow-x-auto overflow-y-hidden no-scrollbar">
         {/* Left: Glyph Navigation, Uncompleted Skip, Contour Count, Completed Count, Lock Badge */}
         <div className="flex items-center gap-1 shrink-0">
           {hasLeftNav && (
@@ -371,7 +374,11 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
         </div>
 
         {/* Center: Active Tool, Cursor Coordinates, Contextual Actions & Hints */}
-        <div className="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <div
+          className={`flex-1 ${
+            hasContextualCenterActions ? 'min-w-fit shrink-0' : 'min-w-[180px]'
+          } flex items-center gap-2 overflow-x-auto no-scrollbar`}
+        >
           <div className="h-3.5 w-[1px] bg-stone-300 dark:bg-emerald-800/80 shrink-0" />
 
           <div className="flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
@@ -419,6 +426,8 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                   e.stopPropagation();
                   setRulerMeasurement?.(null);
                 }}
+                title="定規計測をクリア"
+                aria-label="定規計測をクリア"
                 className="h-5 px-1.5 rounded bg-stone-200 hover:bg-stone-300 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 text-[10px] font-bold flex items-center gap-0.5 transition-colors"
               >
                 <X className="w-2.5 h-2.5" />

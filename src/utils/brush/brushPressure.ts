@@ -9,7 +9,7 @@
  * saturating at 1.0 above raw 0.68 (as the old 0.65 denominator did).
  */
 export function calibrateStylusPressure(rawP: number): number {
-  if (rawP <= 0) return 0.15;
+  if (!Number.isFinite(rawP) || rawP <= 0) return 0.04;
   return Math.max(0.04, Math.min(1.0, (rawP - 0.03) / 0.97));
 }
 
