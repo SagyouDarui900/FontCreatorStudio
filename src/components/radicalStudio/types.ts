@@ -1,7 +1,11 @@
 import { BrushStyle, GridSettings, PartCategory, PathContour, FontProject, PressureCurveConfig, UserPenPreset, RadicalLinkSource } from '../../types';
 import { ThemeMode } from '../../utils/theme';
 import type { ToastAction } from '../Toast';
-import { KANGXI_214_RADICALS } from '../../data/kangxi214Radicals';
+import {
+  getKangxi214Radicals,
+  isKangxi214RadicalsLoaded,
+  loadKangxi214Radicals,
+} from '../../data/kangxi214Radicals';
 
 // Single implementation of custom-part validation lives in customPartsStorage;
 // this re-export keeps the existing import path working for radicalStudio.
@@ -17,25 +21,7 @@ export interface StudioRadicalPresetItem {
   description: string;
 }
 
-// Complete catalog of all 214 traditional Kangxi radicals (康熙字典 全214部首) + stroke & geometric parts
-export const STUDIO_RADICAL_PRESETS: StudioRadicalPresetItem[] = [
-  ...KANGXI_214_RADICALS.map((r) => {
-    let cat: PartCategory = 'stroke';
-    if (r.category === 'basic') {
-      cat = 'stroke';
-    } else if (r.category) {
-      cat = r.category as PartCategory;
-    }
-
-    return {
-      id: `rad_kangxi_${r.number}`,
-      char: r.displayChar || r.char,
-      name: `${r.name}`,
-      category: cat,
-      description: `康熙部首 ${r.number}番 (${r.strokes}画): ${r.description}`,
-    };
-  }),
-
+const STATIC_STUDIO_RADICAL_PRESETS: StudioRadicalPresetItem[] = [
   // 偏 (Hen additional aliases)
   { id: 'rad_ninben', char: '亻', name: 'にんべん', category: 'hen', description: '人・動作に関する偏 (休, 作, 体, 信, 健)' },
   { id: 'rad_sanzui', char: '氵', name: 'さんずい', category: 'hen', description: '水・液体に関する偏 (海, 湖, 清, 河, 汁)' },
@@ -70,6 +56,42 @@ export const STUDIO_RADICAL_PRESETS: StudioRadicalPresetItem[] = [
   { id: 'rad_kana_chouon', char: 'ー', name: '長音符 (音引き)', category: 'kana', description: 'カタカナ長音記号' },
   { id: 'rad_kana_kurikaeshi', char: '々', name: '同の字点 (送り点)', category: 'kana', description: '漢字繰り返し記号 (佐々木, 時々, 日々)' },
 ];
+
+let cachedStudioPresets: StudioRadicalPresetItem[] | null = null;
+
+function buildStudioPresets(): StudioRadicalPresetItem[] {
+  const kangxiPresets: StudioRadicalPresetItem[] = getKangxi214Radicals().map((r) => {
+    let cat: PartCategory = 'stroke';
+    if (r.category === 'basic') {
+      cat = 'stroke';
+    } else if (r.category) {
+      cat = r.category as PartCategory;
+    }
+
+    return {
+      id: `rad_kangxi_${r.number}`,
+      char: r.displayChar || r.char,
+      name: `${r.name}`,
+      category: cat,
+      description: `康熙部首 ${r.number}番 (${r.strokes}画): ${r.description}`,
+    };
+  });
+  return [...kangxiPresets, ...STATIC_STUDIO_RADICAL_PRESETS];
+}
+
+export function getStudioRadicalPresets(): StudioRadicalPresetItem[] {
+  if (cachedStudioPresets) return cachedStudioPresets;
+  if (!isKangxi214RadicalsLoaded()) return STATIC_STUDIO_RADICAL_PRESETS;
+  cachedStudioPresets = buildStudioPresets();
+  return cachedStudioPresets;
+}
+
+export async function loadStudioRadicalPresets(): Promise<StudioRadicalPresetItem[]> {
+  if (cachedStudioPresets) return cachedStudioPresets;
+  await loadKangxi214Radicals();
+  cachedStudioPresets = buildStudioPresets();
+  return cachedStudioPresets;
+}
 
 /**
  * Brush settings shared between the main canvas and the radical studio

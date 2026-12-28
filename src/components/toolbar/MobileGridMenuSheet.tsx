@@ -33,7 +33,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
   gridSettings,
   setGridSettings,
   onOpenTraceModal,
-  onOpenPixelStudio,
+  onOpenPixelStudio: _onOpenPixelStudio,
   onQuickSaveGlyph,
   onOpenExportModal,
   upm = 1000,

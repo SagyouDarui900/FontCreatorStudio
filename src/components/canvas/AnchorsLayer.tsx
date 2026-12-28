@@ -74,8 +74,10 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
       }
     }, [showAnchors, isGlyphLocked, anchors, draggingState]);
 
+    const isDragging = draggingState !== null;
+
     useEffect(() => {
-      if (!draggingState) return;
+      if (!isDragging) return;
       const flushDragPos = () => {
         const pending = pendingDragPosRef.current;
         pendingDragPosRef.current = null;
@@ -153,7 +155,7 @@ export const AnchorsLayer: React.FC<AnchorsLayerProps> = React.memo(
         window.removeEventListener('pointerup', handleUp);
         window.removeEventListener('pointercancel', handleUp);
       };
-    }, [draggingState !== null]);
+    }, [isDragging]);
 
     if (!showAnchors || anchors.length === 0) return null;
 

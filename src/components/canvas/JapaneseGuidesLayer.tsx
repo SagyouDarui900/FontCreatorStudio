@@ -67,6 +67,8 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
       };
     }, [upm, half, third1, third2, q1, q3]);
 
+    const { preferences } = useUserPreferences();
+
     if (
       guideType === 'none' &&
       verticalGuide === 'none' &&
@@ -197,7 +199,6 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
     // Rounded to 0.01 units: (1 - ratio) / 2 in binary floating point
     // leaves artifacts like 75.00000000000001, which would show up in
     // the SVG attributes and label transforms.
-    const { preferences } = useUserPreferences();
     const roundFrame = (v: number) => Math.round(v * 100) / 100;
     const bodyInset = roundFrame((upm * (1 - preferences.kanjiFrameRatio)) / 2);
     const bodySize = roundFrame(upm * preferences.kanjiFrameRatio);

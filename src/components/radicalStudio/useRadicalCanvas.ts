@@ -60,7 +60,7 @@ export function useRadicalCanvas({
   activePart,
   commitPartChange,
   toolMode,
-  setToolMode,
+  setToolMode: _setToolMode,
   brushStyle,
   brushWidth,
   isStraightMode,

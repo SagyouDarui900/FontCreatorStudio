@@ -409,7 +409,7 @@ export function parseAndValidateFea(source: string, project: FontProject): Parse
       let j = i;
       while (
         j < clean.length &&
-        !/[\s{};\[\]=<>]/.test(clean[j])
+        !/[\s{};[\]=<>]/.test(clean[j])
       ) {
         j++;
       }

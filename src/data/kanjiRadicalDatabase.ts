@@ -4,12 +4,16 @@
  * kanjiList holds exactly the JIS level 1-4 kanji whose primary
  * (kRSUnicode) Kangxi radical is that radical — the same grouping the
  * character list tab uses — so the database, the character list tab
- * and the batch-insert targets agree. The lists are generated from
- * src/data/kangxi214Radicals.ts; see
- * scripts/generate-kangxi-kanji-lists.ts for regeneration.
+ * and the batch-insert targets agree. Data is loaded lazily from
+ * kangxi214RadicalsData.json via loadKangxiRadicalDatabase().
  */
 
-import { KANGXI_214_RADICALS, KangxiRadicalFullEntry } from './kangxi214Radicals';
+import {
+  getKangxi214Radicals,
+  isKangxi214RadicalsLoaded,
+  loadKangxi214Radicals,
+  KangxiRadicalFullEntry,
+} from './kangxi214Radicals';
 import { toHiragana } from '../utils/kana';
 
 export interface RadicalEntry {
@@ -38,20 +42,8 @@ export const KANJI_RADICAL_CATEGORIES: { id: string; label: string; description:
   { id: 'basic', label: '筆画・基本', description: '基本ストローク・点・払い・幾何学要素' },
 ];
 
-const kangxi214Entries: RadicalEntry[] = KANGXI_214_RADICALS.map((k) => ({
-  id: `kangxi_${k.number}`,
-  char: k.displayChar || k.char,
-  name: `${k.name} [#${k.number}]`,
-  reading: k.reading,
-  category: k.category,
-  categoryName: k.categoryName,
-  strokes: k.strokes,
-  description: k.description,
-  kanjiList: k.kanjiList || [],
-}));
-
-/** One entry per Kangxi radical (214 entries). */
-export const RADICAL_KANJI_DATABASE: RadicalEntry[] = kangxi214Entries;
+/** Live array populated once `loadKangxiRadicalDatabase()` (or `loadKangxi214Radicals()`) resolves. */
+export const RADICAL_KANJI_DATABASE: RadicalEntry[] = [];
 
 interface IndexedRadicalSearchItem {
   entry: RadicalEntry;
@@ -60,12 +52,64 @@ interface IndexedRadicalSearchItem {
   kanjiJoined: string;
 }
 
+let isDatabaseInitialized = false;
+let loadDbPromise: Promise<RadicalEntry[]> | null = null;
 let cachedSearchIndex: IndexedRadicalSearchItem[] | null = null;
 let cachedKanjiToKangxiMap: Map<string, KangxiRadicalFullEntry[]> | null = null;
 let cachedKangxiByCharMap: Map<string, KangxiRadicalFullEntry> | null = null;
 
+function ensureDatabaseInitialized(): boolean {
+  if (isDatabaseInitialized) return true;
+  if (!isKangxi214RadicalsLoaded()) return false;
+  const source = getKangxi214Radicals();
+  RADICAL_KANJI_DATABASE.length = 0;
+  for (const k of source) {
+    RADICAL_KANJI_DATABASE.push({
+      id: `kangxi_${k.number}`,
+      char: k.displayChar || k.char,
+      name: `${k.name} [#${k.number}]`,
+      reading: k.reading,
+      category: k.category,
+      categoryName: k.categoryName,
+      strokes: k.strokes,
+      description: k.description,
+      kanjiList: k.kanjiList || [],
+    });
+  }
+  isDatabaseInitialized = true;
+  return true;
+}
+
+export function isKangxiRadicalDatabaseLoaded(): boolean {
+  return ensureDatabaseInitialized();
+}
+
+export function loadKangxiRadicalDatabase(): Promise<RadicalEntry[]> {
+  if (ensureDatabaseInitialized()) {
+    return Promise.resolve(RADICAL_KANJI_DATABASE);
+  }
+  if (!loadDbPromise) {
+    loadDbPromise = loadKangxi214Radicals()
+      .then(() => {
+        ensureDatabaseInitialized();
+        return RADICAL_KANJI_DATABASE;
+      })
+      .catch((err) => {
+        loadDbPromise = null;
+        throw err;
+      });
+  }
+  return loadDbPromise;
+}
+
+export function getRadicalKanjiDatabase(): RadicalEntry[] {
+  ensureDatabaseInitialized();
+  return RADICAL_KANJI_DATABASE;
+}
+
 function getSearchIndex(): IndexedRadicalSearchItem[] {
   if (cachedSearchIndex) return cachedSearchIndex;
+  if (!ensureDatabaseInitialized()) return [];
   cachedSearchIndex = RADICAL_KANJI_DATABASE.map((entry) => ({
     entry,
     normalizedMeta: toHiragana(
@@ -77,8 +121,9 @@ function getSearchIndex(): IndexedRadicalSearchItem[] {
   return cachedSearchIndex;
 }
 
-function getKanjiToKangxiMap(): Map<string, KangxiRadicalFullEntry[]> {
+function getKanjiToKangxiMap(): Map<string, KangxiRadicalFullEntry[]> | null {
   if (cachedKanjiToKangxiMap) return cachedKanjiToKangxiMap;
+  if (!isKangxi214RadicalsLoaded()) return null;
   const map = new Map<string, KangxiRadicalFullEntry[]>();
   const add = (ch: string, item: KangxiRadicalFullEntry) => {
     if (!ch) return;
@@ -91,7 +136,7 @@ function getKanjiToKangxiMap(): Map<string, KangxiRadicalFullEntry[]> {
       list.push(item);
     }
   };
-  for (const item of KANGXI_214_RADICALS) {
+  for (const item of getKangxi214Radicals()) {
     add(item.char, item);
     if (item.altChars) {
       for (const alt of item.altChars) add(alt, item);
@@ -114,7 +159,7 @@ export function getSuggestedKangxiRadicalsForChar(
   if (!char) return [];
   const trimmed = char.trim();
   if (!trimmed) return [];
-  const list = getKanjiToKangxiMap().get(trimmed);
+  const list = getKanjiToKangxiMap()?.get(trimmed);
   if (!list || list.length === 0) return [];
   return list.length > limit ? list.slice(0, limit) : list;
 }
@@ -123,10 +168,10 @@ export function getSuggestedKangxiRadicalsForChar(
  * O(1) lookup for a Kangxi radical entry matching a radical char or variant char.
  */
 export function findKangxiRadicalByChar(char: string | undefined | null): KangxiRadicalFullEntry | undefined {
-  if (!char) return undefined;
+  if (!char || !isKangxi214RadicalsLoaded()) return undefined;
   if (!cachedKangxiByCharMap) {
     const map = new Map<string, KangxiRadicalFullEntry>();
-    for (const item of KANGXI_214_RADICALS) {
+    for (const item of getKangxi214Radicals()) {
       if (!map.has(item.char)) map.set(item.char, item);
       if (item.altChars) {
         for (const alt of item.altChars) {
@@ -145,6 +190,7 @@ export function findKangxiRadicalByChar(char: string | undefined | null): Kangxi
  */
 export function searchRadicalDatabase(query: string, category: string = 'all'): RadicalEntry[] {
   const index = getSearchIndex();
+  if (index.length === 0) return [];
   const hasCategory = Boolean(category && category !== 'all');
   const trimmed = query ? query.trim() : '';
 

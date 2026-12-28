@@ -435,7 +435,7 @@ function buildPairPosLookup(
   }
   if (hasClasses && classTable) {
     const subStart = writer.length;
-    writer.patchU16(subtableOffsetSlots[slotIdx++], subStart - lookupStart);
+    writer.patchU16(subtableOffsetSlots[slotIdx], subStart - lookupStart);
     buildPairPosFormat2Subtable(writer, classTable);
   }
 }

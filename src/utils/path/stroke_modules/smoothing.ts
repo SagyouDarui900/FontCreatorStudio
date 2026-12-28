@@ -28,7 +28,7 @@ export function simplifyPointsRDP(points: Point[], epsilon: number = 4): Point[]
 
     for (let i = start + 1; i < end; i++) {
       const pt = points[i];
-      let distSq = 0;
+      let distSq: number;
       if (lineLenSq === 0) {
         const ddx = pt.x - pStart.x;
         const ddy = pt.y - pStart.y;
@@ -316,7 +316,7 @@ export function smoothStrokeContour(
     }
   }
 
-  let finalSimplifiedPoints: { point: Point; isCorner: boolean }[] = [];
+  let finalSimplifiedPoints: { point: Point; isCorner: boolean }[];
 
   if (cornerIndices.length === 0) {
     // Single smooth closed loop or open path

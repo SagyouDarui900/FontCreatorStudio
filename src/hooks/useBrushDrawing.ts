@@ -324,7 +324,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
           }
         }
 
-        let pres = 0.5;
+        let pres: number;
         if (activePressureSensitivity === 'off') {
           pres = 0.5;
         } else if (ev.pointerType === 'pen') {
@@ -405,7 +405,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
       };
 
       const isPen = e.pointerType === 'pen';
-      let pres = 0.5;
+      let pres: number;
       if (pressureSensitivity === 'off') {
         pres = 0.5;
       } else if (isPen) {

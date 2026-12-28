@@ -14,7 +14,6 @@ import { compileFont, CompileFontOptions } from './compilerCore';
 import {
   validateFontProject,
   stripInvalidPixelData,
-  parseKerningPairKey,
 } from './validation';
 import { openTypePathToContours } from './paths';
 import { SCREEN_BASELINE_Y, resolveBaselineY } from './constants';
@@ -715,7 +714,8 @@ export async function loadFontFromFile(
         throw err;
       }
       throw new Error(
-        'WOFF2ファイルの展開に失敗しました。破損しているか非対応の形式です。'
+        'WOFF2ファイルの展開に失敗しました。破損しているか非対応の形式です。',
+        { cause: err }
       );
     }
   }
@@ -1174,7 +1174,6 @@ export async function loadFontFromFile(
               const val = (pair.value1?.xAdvance ?? 0) + (pair.value2?.xAdvance ?? 0);
               if (val !== 0) {
                 if (tryRecordKerningPair(leftGid, pair.secondGlyph, val) === 'limit') {
-                  kerningLimitReached = true;
                   break gposScan;
                 }
               }
@@ -1209,7 +1208,6 @@ export async function loadFontFromFile(
               if (val === 0) continue;
               for (const rightGid of rightGids) {
                 if (tryRecordKerningPair(leftGid, rightGid, val) === 'limit') {
-                  kerningLimitReached = true;
                   break gposScan;
                 }
               }
@@ -1328,7 +1326,7 @@ export async function loadFontFromFile(
         }
         continue;
       }
-      let charStr = '';
+      let charStr: string;
       try {
         charStr = String.fromCodePoint(u);
       } catch {
@@ -1362,7 +1360,7 @@ export async function loadFontFromFile(
     for (const { baseUnicode, selectorCode } of ivsTargets) {
       const ivsKey = formatIvsVariantKey(baseUnicode, selectorCode);
       if (ivsVariants[ivsKey]) continue;
-      let baseChar = '';
+      let baseChar: string;
       try {
         baseChar = String.fromCodePoint(baseUnicode);
       } catch {

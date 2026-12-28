@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import { useDialogFocusTrap } from './modals/ModalStackFrame';
 import {
   X,
@@ -15,11 +15,16 @@ import { contoursToSvgPath } from '../utils/path';
 import { isLightTheme, getThemeClasses } from '../utils/theme';
 import { INITIAL_STUDIO_RADICAL_DEFS } from '../utils/radicalExtractor';
 import {
-  STUDIO_RADICAL_PRESETS,
+  getStudioRadicalPresets,
+  loadStudioRadicalPresets,
   RadicalStudioModalProps,
   KANJI_PRESETS_BY_CATEGORY,
 } from './radicalStudio/types';
-import { RADICAL_KANJI_DATABASE } from '../data/kanjiRadicalDatabase';
+import {
+  getRadicalKanjiDatabase,
+  isKangxiRadicalDatabaseLoaded,
+  loadKangxiRadicalDatabase,
+} from '../data/kanjiRadicalDatabase';
 import {
   useRadicalStudioState,
   useRadicalOperations,
@@ -411,15 +416,32 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
   const activePartChar = activePart?.char ?? '';
   const activePartCategory = activePart?.category;
 
+  const [kangxiDbLoaded, setKangxiDbLoaded] = useState<boolean>(() => isKangxiRadicalDatabaseLoaded());
+
+  useEffect(() => {
+    if (!isOpen || kangxiDbLoaded) return;
+    let cancelled = false;
+    void Promise.all([loadKangxiRadicalDatabase(), loadStudioRadicalPresets()])
+      .then(() => {
+        if (!cancelled) setKangxiDbLoaded(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, kangxiDbLoaded]);
+
   const relatedKanjiList = useMemo(() => {
     if (!activePartId && !activePartName) return ['休', '体', '保', '信', '作', '使', '個', '倍', '値', '倶'];
 
-    const matchEntry = RADICAL_KANJI_DATABASE.find(
-      (r) =>
-        (activePartName && (activePartName.includes(r.name) || r.name.includes(activePartName))) ||
-        (activePartChar && r.char === activePartChar) ||
-        r.id === activePartId
-    );
+    const matchEntry = kangxiDbLoaded
+      ? getRadicalKanjiDatabase().find(
+          (r) =>
+            (activePartName && (activePartName.includes(r.name) || r.name.includes(activePartName))) ||
+            (activePartChar && r.char === activePartChar) ||
+            r.id === activePartId
+        )
+      : undefined;
 
     if (matchEntry && matchEntry.kanjiList.length > 0) {
       return matchEntry.kanjiList;
@@ -429,7 +451,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     const projectChars = (Object.values(project.glyphs || {}) as GlyphData[]).map((g) => g.char);
     const combined = Array.from(new Set([...categoryPresets, ...projectChars])).filter(Boolean);
     return combined.length > 0 ? combined.slice(0, 20) : ['休', '体', '保', '信', '作', '使', '個', '倍'];
-  }, [activePartId, activePartName, activePartChar, activePartCategory, project.glyphs]);
+  }, [kangxiDbLoaded, activePartId, activePartName, activePartChar, activePartCategory, project.glyphs]);
 
   // Global Keyboard Shortcuts within Studio Modal
   const shortcutsRef = useRef({
@@ -728,7 +750,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
   const filteredPresets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const rawQ = searchQuery.trim();
-    return STUDIO_RADICAL_PRESETS.filter((radical) => {
+    const presets = kangxiDbLoaded ? getStudioRadicalPresets() : getStudioRadicalPresets();
+    return presets.filter((radical) => {
       const matchesCat = activeCategory === 'all' || radical.category === activeCategory;
       const matchesSearch =
         q === '' ||
@@ -737,7 +760,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
         (radical.description && radical.description.toLowerCase().includes(q));
       return matchesCat && matchesSearch;
     });
-  }, [activeCategory, searchQuery]);
+  }, [kangxiDbLoaded, activeCategory, searchQuery]);
 
   const modifiedGlyphs = useMemo(() => {
     if (!showExtractModal) return [];

@@ -73,7 +73,7 @@ export function evaluatePressureCurve(
     }
 
     // Apply deadzone / threshold clamping
-    let normalizedInput = 0;
+    let normalizedInput: number;
     if (rawP <= minT) {
       normalizedInput = 0;
     } else if (rawP >= maxT) {

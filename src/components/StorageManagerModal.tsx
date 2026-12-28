@@ -435,6 +435,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({
  // will be deleted (those actually stored, or the full target list when
  // nothing is stored yet).
  const cleanCacheConfirmMessage = useMemo(() => {
+ if (!confirmCleanCache) return '';
  const storedLabels = listNonEssentialCacheTargets().map((t) => t.label);
  const labels = storedLabels.length > 0
  ? Array.from(new Set(storedLabels))

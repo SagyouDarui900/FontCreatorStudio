@@ -7,7 +7,7 @@ import {
   subtractEraserStrokeVector,
 } from './vectorBoolean';
 import { unionContours } from './path/booleanOperations';
-import { createRectContour, createCircleContour, getContoursBoundingBox } from './pathUtils';
+import { createRectContour, getContoursBoundingBox } from './pathUtils';
 import { BezierNode, PathContour } from '../types';
 
 describe('vectorBoolean - Vector Boolean Operations & Geometry Sanitation', () => {

@@ -2,8 +2,9 @@
 import React, { useState } from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';
 import { KangxiRadicalsTab } from './KangxiRadicalsTab';
+import { loadKangxi214Radicals } from '../../data/kangxi214Radicals';
 import { FontExtractionTab } from './FontExtractionTab';
 import { PlacementSelector } from './PlacementSelector';
 import { PresetRadicalsTab } from './PresetRadicalsTab';
@@ -16,6 +17,10 @@ import { STORAGE_KEYS } from '../../utils/storageKeys';
 import type { PathContour } from '../../types';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+beforeAll(async () => {
+  await loadKangxi214Radicals();
+});
 
 afterEach(() => {
   vi.restoreAllMocks();

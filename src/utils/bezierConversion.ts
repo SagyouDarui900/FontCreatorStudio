@@ -260,7 +260,7 @@ function tryMergeCubicPair(
 export function convertContourToCubic(contour: PathContour, tolerance = 1.5): PathContour {
   if (!contour || !contour.nodes || contour.nodes.length < 3) return contour;
 
-  let nodes: BezierNode[] = contour.nodes.map((n) => ({
+  const nodes: BezierNode[] = contour.nodes.map((n) => ({
     ...n,
     id: generateId(),
     handleIn: n.handleIn ? { ...n.handleIn } : null,

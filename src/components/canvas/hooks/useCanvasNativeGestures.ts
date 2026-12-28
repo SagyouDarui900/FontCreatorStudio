@@ -500,12 +500,14 @@ export function useCanvasNativeGestures({
     window.addEventListener('pointerup', handleWindowPointerUpOrCancel);
     window.addEventListener('pointercancel', handleWindowPointerUpOrCancel);
 
+    const canvasGroupEl = canvasGroupRef.current;
+
     return () => {
       unregisterViewportRafCanceller('wheel', cancelWheelRaf);
       if (wheelRafId !== null) cancelAnimationFrame(wheelRafId);
       if (wheelCommitTimer !== null) clearTimeout(wheelCommitTimer);
       stopWheelPan();
-      clearSvgOverscan(canvasGroupRef.current?.ownerSVGElement);
+      clearSvgOverscan(canvasGroupEl?.ownerSVGElement);
       setSvgGesturing(false);
       el.removeEventListener('pointerdown', handleContainerPointerDown, { capture: true });
       el.removeEventListener('gesturestart', preventAll);
@@ -528,6 +530,7 @@ export function useCanvasNativeGestures({
     toolModeRef,
     brushWidthRef,
     eraserSizeRef,
+    eraserModeRef,
     onChangeBrushWidthRef,
     onChangeTraceSettingsRef,
     setEraserSize,

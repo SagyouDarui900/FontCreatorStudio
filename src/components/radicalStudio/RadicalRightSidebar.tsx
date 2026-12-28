@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -28,7 +28,11 @@ import {
   scaleContoursBetweenUpm,
 } from '../../utils/path';
 import { KANJI_RADICALS } from '../../data/kanjiRadicals';
-import { RADICAL_KANJI_DATABASE } from '../../data/kanjiRadicalDatabase';
+import {
+  getRadicalKanjiDatabase,
+  isKangxiRadicalDatabaseLoaded,
+  loadKangxiRadicalDatabase,
+} from '../../data/kanjiRadicalDatabase';
 import { resolveBaselineY } from '../../utils/font/constants';
 
 export interface RadicalRightSidebarProps {
@@ -105,7 +109,7 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
   handleBatchInsertToGlyphs,
   project,
   selectedChar,
-  selectedUnicode,
+  selectedUnicode: _selectedUnicode,
   notify,
   linkAsComponent,
   setLinkAsComponent,
@@ -113,18 +117,23 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
   // Baseline from the project ascender; placement previews never extend below it.
   const baselineY = resolveBaselineY(project.metadata?.ascender, project.metadata?.unitsPerEm);
   const unitsPerEm = project.metadata?.unitsPerEm ?? 1000;
+  const activePartId = activePart?.id;
+  const activePartName = activePart?.name;
+  const activePartChar = activePart?.char;
+  const activePartCategory = activePart?.category;
+  const activePartContours = activePart?.contours;
 
   const previewGroups = useMemo(() => {
-    if (rightTab !== 'compose' || !activePart || !activePart.contours || activePart.contours.length === 0) return [];
-    const scaled = scaleContoursBetweenUpm(activePart.contours, 1000, unitsPerEm);
+    if (rightTab !== 'compose' || !activePartContours || activePartContours.length === 0) return [];
+    const scaled = scaleContoursBetweenUpm(activePartContours, 1000, unitsPerEm);
     return groupContoursForRendering(
-      transformContoursForPlacement(scaled, insertPlacement, activePart.category, { baselineY, unitsPerEm })
+      transformContoursForPlacement(scaled, insertPlacement, activePartCategory, { baselineY, unitsPerEm })
     );
-  }, [rightTab, activePart?.contours, insertPlacement, activePart?.category, baselineY, unitsPerEm]);
+  }, [rightTab, activePartContours, insertPlacement, activePartCategory, baselineY, unitsPerEm]);
 
   const companionGhostPath = useMemo(() => {
-    if (rightTab !== 'compose' || !activePart) return null;
-    if (activePart.category === 'hen') {
+    if (rightTab !== 'compose') return null;
+    if (activePartCategory === 'hen') {
       return contoursToSvgPath(
         transformContoursForPlacement(
           scaleContoursBetweenUpm(
@@ -138,7 +147,7 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
         )
       );
     }
-    if (activePart.category === 'tsukuri') {
+    if (activePartCategory === 'tsukuri') {
       return contoursToSvgPath(
         transformContoursForPlacement(
           scaleContoursBetweenUpm(
@@ -153,20 +162,35 @@ export const RadicalRightSidebar: React.FC<RadicalRightSidebarProps> = React.mem
       );
     }
     return null;
-  }, [rightTab, activePart?.category, baselineY, unitsPerEm]);
+  }, [rightTab, activePartCategory, baselineY, unitsPerEm]);
+
+  const [kangxiDbLoaded, setKangxiDbLoaded] = useState<boolean>(() => isKangxiRadicalDatabaseLoaded());
+
+  useEffect(() => {
+    if (kangxiDbLoaded || rightTab !== 'compose' || insertMode !== 'batch') return;
+    let cancelled = false;
+    void loadKangxiRadicalDatabase()
+      .then(() => {
+        if (!cancelled) setKangxiDbLoaded(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [kangxiDbLoaded, rightTab, insertMode]);
 
   const matchingDbEntry = useMemo(() => {
-    if (rightTab !== 'compose' || insertMode !== 'batch' || !activePart) return null;
-    const partName = activePart.name || '';
+    if (!kangxiDbLoaded || rightTab !== 'compose' || insertMode !== 'batch' || !activePartId) return null;
+    const partName = activePartName || '';
     return (
-      RADICAL_KANJI_DATABASE.find(
+      getRadicalKanjiDatabase().find(
         (r) =>
           (partName && (partName.includes(r.name) || r.name.includes(partName))) ||
-          (activePart.char && r.char === activePart.char) ||
-          r.id === activePart.id
+          (activePartChar && r.char === activePartChar) ||
+          r.id === activePartId
       ) || null
     );
-  }, [rightTab, insertMode, activePart?.id, activePart?.name, activePart?.char]);
+  }, [kangxiDbLoaded, rightTab, insertMode, activePartId, activePartName, activePartChar]);
 
   const batchTargetCount = useMemo(() => {
     if (rightTab !== 'compose' || insertMode !== 'batch') return 0;

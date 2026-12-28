@@ -162,7 +162,7 @@ describe('zoom reproduction (flicker-free direct <g transform>)', () => {
     });
   }
 
-  function commitIdle(t: ReturnType<typeof setup>) {
+  function commitIdle(_t: ReturnType<typeof setup>) {
     act(() => {
       vi.advanceTimersByTime(110);
     });

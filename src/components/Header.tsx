@@ -148,7 +148,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   // lives in ExportModal (via AppModalsHost and App).
   useEffect(() => {
     onRegisterRequestNewProject?.(() => setIsConfirmingNew(true));
-  }, [onRegisterRequestNewProject]);
+  }, [onRegisterRequestNewProject, setIsConfirmingNew]);
 
   useEffect(() => {
     if (!showToolsMenu && !showThemeMenu) return;

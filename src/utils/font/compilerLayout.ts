@@ -461,7 +461,8 @@ export function registerGsubFeaturesAndCollectCalt(params: {
     }
   } catch (gsubErr) {
     throw new Error(
-      `OpenType GSUB テーブルの生成に失敗しました: ${gsubErr instanceof Error ? gsubErr.message : '不明なエラー'}`
+      `OpenType GSUB テーブルの生成に失敗しました: ${gsubErr instanceof Error ? gsubErr.message : '不明なエラー'}`,
+      { cause: gsubErr }
     );
   }
 

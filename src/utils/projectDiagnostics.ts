@@ -111,7 +111,7 @@ const NATURALLY_SIMPLE_CHARS = new Set([
 /**
  * 文字コードから文字分類を特定
  */
-export function getCharacterCategoryType(code: number, char: string): CharacterCategoryType {
+export function getCharacterCategoryType(code: number, _char: string): CharacterCategoryType {
   // CJK Unified Ideographs & Extension A
   if ((code >= 0x4e00 && code <= 0x9fff) || (code >= 0x3400 && code <= 0x4dbf)) {
     return 'kanji';
@@ -228,7 +228,7 @@ export function analyzeGlyphComplexity(
   const emSpan = 1600 * (normalizedUpm / DEFAULT_UPM);
   const sizeScore = Math.min(20, Math.round(((bboxWidth + bboxHeight) / emSpan) * 20));
 
-  let rawScore = Math.round(nodeScore + contourScore + sizeScore);
+  const rawScore = Math.round(nodeScore + contourScore + sizeScore);
   const complexityScore = Math.max(0, Math.min(100, rawScore));
 
   return {
@@ -374,11 +374,11 @@ export function runProjectDiagnostics(
     const categoryType = getCharacterCategoryType(unicode, char);
     const metrics = analyzeGlyphComplexity(contours, unicode, char, project.metadata?.unitsPerEm);
 
-    let status: DiagnosticStatus = 'complete';
-    let statusLabel = '完成';
-    let severity: 'error' | 'warning' | 'info' | 'success' = 'success';
-    let reason = '';
-    let recommendation = '';
+    let status: DiagnosticStatus;
+    let statusLabel: string;
+    let severity: 'error' | 'warning' | 'info' | 'success';
+    let reason: string;
+    let recommendation: string;
 
     // 空白文字（U+0020, U+3000）は空でも正常
     const isSpaceChar = unicode === 0x0020 || unicode === 0x3000;

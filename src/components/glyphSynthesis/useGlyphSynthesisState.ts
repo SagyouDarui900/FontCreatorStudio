@@ -932,7 +932,9 @@ export function useGlyphSynthesisState({
   );
   useEffect(() => {
     if (!isOpen) return;
-    setSelectedMissingIds(new Set(missingScan.candidates.map((c) => c.id)));
+    setSelectedMissingIds(
+      new Set(missingCandidateSignature ? missingCandidateSignature.split('|') : [])
+    );
   }, [isOpen, missingCandidateSignature]);
 
   const filteredMissingCandidates = useMemo(() => {

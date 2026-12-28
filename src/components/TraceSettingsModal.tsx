@@ -99,9 +99,13 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
 
   // Decide the apply scope from the current state each time the modal opens:
   // a per-character image for the selected character means 'char', otherwise 'global'.
+  const applyModeContextRef = useRef({ charImages: traceSettings.charImages, selectedUnicode });
+  applyModeContextRef.current = { charImages: traceSettings.charImages, selectedUnicode };
+
   useEffect(() => {
     if (isOpen) {
-      setApplyMode(traceSettings.charImages?.[selectedUnicode] ? 'char' : 'global');
+      const { charImages, selectedUnicode: unicode } = applyModeContextRef.current;
+      setApplyMode(charImages?.[unicode] ? 'char' : 'global');
     }
   }, [isOpen]);
 

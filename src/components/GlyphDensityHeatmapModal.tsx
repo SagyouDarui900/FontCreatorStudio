@@ -73,7 +73,7 @@ export const GlyphDensityHeatmapModal: React.FC<GlyphDensityHeatmapModalProps> =
 
   const glyph = unicode !== null ? project.glyphs?.[unicode] : undefined;
   const char = glyph?.char || (unicode !== null ? String.fromCodePoint(unicode) : '');
-  const contours = glyph?.contours || [];
+  const contours = useMemo(() => glyph?.contours || [], [glyph?.contours]);
 
   // Compute live density analysis
   const densityAnalysis: GlyphDensityAnalysis = useMemo(() => {
@@ -290,6 +290,7 @@ export const GlyphDensityHeatmapModal: React.FC<GlyphDensityHeatmapModalProps> =
     selectedNode,
     isFullscreen,
     onClose,
+    notify,
     handleUndo,
     handleSimplifyAllDense,
     hasPrev,
@@ -301,6 +302,7 @@ export const GlyphDensityHeatmapModal: React.FC<GlyphDensityHeatmapModalProps> =
     selectedNode,
     isFullscreen,
     onClose,
+    notify,
     handleUndo,
     handleSimplifyAllDense,
     hasPrev,
@@ -318,6 +320,7 @@ export const GlyphDensityHeatmapModal: React.FC<GlyphDensityHeatmapModalProps> =
         selectedNode: nodeSel,
         isFullscreen: fullscreen,
         onClose: closeModal,
+        notify: showToastMessage,
         handleUndo: undo,
         handleSimplifyAllDense: simplifyAllDense,
         hasPrev: canPrev,
@@ -374,15 +377,15 @@ export const GlyphDensityHeatmapModal: React.FC<GlyphDensityHeatmapModalProps> =
         if (e.key === '1') {
           e.preventDefault();
           setTolerance(2.0);
-          notify('単純化強度: 軽度 (2.0px) に設定しました', 'info');
+          showToastMessage('単純化強度: 軽度 (2.0px) に設定しました', 'info');
         } else if (e.key === '2') {
           e.preventDefault();
           setTolerance(3.5);
-          notify('単純化強度: 標準 (3.5px) に設定しました', 'info');
+          showToastMessage('単純化強度: 標準 (3.5px) に設定しました', 'info');
         } else if (e.key === '3') {
           e.preventDefault();
           setTolerance(5.0);
-          notify('単純化強度: 強力 (5.0px) に設定しました', 'info');
+          showToastMessage('単純化強度: 強力 (5.0px) に設定しました', 'info');
         } else if (e.key.toLowerCase() === 'p') {
           e.preventDefault();
           setShowHeatmapNodes((prev) => !prev);

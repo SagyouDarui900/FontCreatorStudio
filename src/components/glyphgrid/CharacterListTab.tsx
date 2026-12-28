@@ -418,7 +418,7 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
 
   const unitsPerEm = project.metadata?.unitsPerEm || 1000;
   const pixelDotShape = project.pixelFontSettings?.dotShape;
-  const glyphs = project.glyphs || {};
+  const glyphs = useMemo(() => project.glyphs || {}, [project.glyphs]);
 
   const [loadedRadicalSections, setLoadedRadicalSections] = useState<RadicalSection[]>(() =>
     getRadicalSections()
@@ -543,14 +543,18 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
   // Filtering happens before the layout calculation. In the radical
   // group a matching radical keeps all its kanji; otherwise only the
   // matching kanji are kept (see filterRadicalSections).
-  const filteredFlatChars = useMemo(
-    () => filterCharacterListChars(flatChars, searchQuery),
-    [flatChars, searchQuery, kanjiDictLoaded]
-  );
-  const filteredRadicalSections = useMemo(
-    () => filterRadicalSections(radicalSections, searchQuery),
-    [radicalSections, searchQuery, kanjiDictLoaded]
-  );
+  const filteredFlatChars = useMemo(() => {
+    if (!kanjiDictLoaded && !isKanjiDictionaryLoaded()) {
+      return filterCharacterListChars(flatChars, searchQuery);
+    }
+    return filterCharacterListChars(flatChars, searchQuery);
+  }, [flatChars, searchQuery, kanjiDictLoaded]);
+  const filteredRadicalSections = useMemo(() => {
+    if (!kanjiDictLoaded && !isKanjiDictionaryLoaded()) {
+      return filterRadicalSections(radicalSections, searchQuery);
+    }
+    return filterRadicalSections(radicalSections, searchQuery);
+  }, [radicalSections, searchQuery, kanjiDictLoaded]);
   // Progress always covers the whole group, not the search result.
   const progressChars = useMemo(() => {
     if (activeGroup === 'radical') {

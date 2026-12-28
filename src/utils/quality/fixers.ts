@@ -96,7 +96,7 @@ export function fixQualityIssue(
 
   let newContours: PathContour[] = [...glyph.contours];
 
-  let successMessage = `文字「${issue.char}」の「${issue.title}」を安全に修正しました`;
+  let successMessage: string;
 
   switch (issue.autoFixType) {
     case 'remove_isolated': {

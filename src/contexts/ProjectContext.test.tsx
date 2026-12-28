@@ -3,7 +3,12 @@ import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { ProjectProvider, useProjectContext } from './ProjectContext';
+import {
+  ProjectProvider,
+  useProjectContext,
+  useProjectHistory,
+  useProjectSelection,
+} from './ProjectContext';
 import { FontProject, GlyphData, PathContour } from '../types';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -448,6 +453,80 @@ describe('setSelectedChar selects the glyph for the given char', () => {
       expect(h.ctx.selectedChar).toBe('あ');
     } finally {
       h.unmount();
+    }
+  });
+});
+
+describe('ProjectSelection and ProjectHistory context slices', () => {
+  it('keeps selection consumers stable across contour edits and syncs history state cleanly', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    let selectionRenders = 0;
+    let latestSelection!: ReturnType<typeof useProjectSelection>;
+    let latestHistory!: ReturnType<typeof useProjectHistory>;
+    let latestFull!: ReturnType<typeof useProjectContext>;
+
+    const SelectionReader = React.memo(function SelectionReader() {
+      selectionRenders += 1;
+      latestSelection = useProjectSelection();
+      return null;
+    });
+    function HistoryReader() {
+      latestHistory = useProjectHistory();
+      return null;
+    }
+    function FullReader() {
+      latestFull = useProjectContext();
+      return null;
+    }
+    function Wrapper() {
+      const [projectState, setProject] = React.useState<FontProject>(makeProject);
+      const projectRef = React.useRef(projectState);
+      projectRef.current = projectState;
+      return (
+        <ProjectProvider
+          project={projectState}
+          setProject={setProject}
+          projectRef={projectRef}
+          saveProjectToIndexedDbWhenIdle={async () => true}
+          showToast={() => {}}
+        >
+          <SelectionReader />
+          <HistoryReader />
+          <FullReader />
+        </ProjectProvider>
+      );
+    }
+
+    try {
+      act(() => {
+        root.render(<Wrapper />);
+      });
+      const rendersBeforeEdit = selectionRenders;
+      const contour: PathContour = {
+        id: 'c1',
+        closed: true,
+        nodes: [{ id: 'n1', x: 100, y: 100, handleIn: null, handleOut: null, type: 'corner' }],
+      };
+      act(() => {
+        latestFull.handleUpdateContours([contour]);
+      });
+
+      expect(selectionRenders).toBe(rendersBeforeEdit);
+      expect(latestHistory.canUndo).toBe(true);
+      expect(latestSelection.selectedUnicode).toBe(0x3042);
+
+      act(() => {
+        latestSelection.setSelectedUnicode(0x3044);
+      });
+      expect(latestSelection.selectedUnicode).toBe(0x3044);
+      expect(latestSelection.selectedChar).toBe('い');
+    } finally {
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
     }
   });
 });

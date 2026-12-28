@@ -908,6 +908,14 @@ export function clearNonEssentialCache(): { success: boolean; freedBytes: number
  * 年日付(バージョンとか)-プロジェクト名
  * e.g. 20260920(v1.0)-MyFont.fontproj.json
  */
+function sanitizeFilenameSegment(value: string, replacement: string): string {
+  return Array.from(value, (ch) =>
+    ch.charCodeAt(0) <= 0x1f || '/\\?%*:|"<>'.includes(ch) ? replacement : ch
+  )
+    .join('')
+    .replace(/[. ]+$/, '');
+}
+
 export function generateSaveFileName(
   projectName?: string,
   version?: string,
@@ -927,7 +935,7 @@ export function generateSaveFileName(
   if (rawVer.startsWith('(') && rawVer.endsWith(')')) {
     rawVer = rawVer.slice(1, -1).trim();
   }
-  let cleanVer = rawVer.replace(/[\x00-\x1f/\\?%*:|"<>]/g, '').replace(/[. ]+$/, '');
+  let cleanVer = sanitizeFilenameSegment(rawVer, '');
   if (!cleanVer) {
     cleanVer = '1.0';
   }
@@ -937,13 +945,10 @@ export function generateSaveFileName(
 
   // Safe project name
   const rawProjectName = (projectName || '手書きフォント').trim();
-  const safeProject =
-    rawProjectName.replace(/[\x00-\x1f/\\?%*:|"<>]/g, '_').replace(/[. ]+$/, '') || '手書きフォント';
+  const safeProject = sanitizeFilenameSegment(rawProjectName, '_') || '手書きフォント';
 
   // Suffix handling
-  const cleanSuffix = extraSuffix
-    ? extraSuffix.trim().replace(/[\x00-\x1f/\\?%*:|"<>]/g, '_').replace(/[. ]+$/, '')
-    : '';
+  const cleanSuffix = extraSuffix ? sanitizeFilenameSegment(extraSuffix.trim(), '_') : '';
   const safeSuffix = cleanSuffix ? `_${cleanSuffix}` : '';
 
   return `${dateStr}(${cleanVer})-${safeProject}${safeSuffix}.${extension}`;
@@ -1047,10 +1052,7 @@ export function exportGlyphJsonFile(
     const sizeBytes = blob.size;
 
     const hexCode = unicode.toString(16).toUpperCase().padStart(4, '0');
-    const safeChar =
-      (char || 'glyph')
-        .replace(/[\x00-\x1f/\\?%*:|"<>]/g, '_')
-        .replace(/[. ]+$/, '') || 'glyph';
+    const safeChar = sanitizeFilenameSegment(char || 'glyph', '_') || 'glyph';
     const finalFilename = generateSaveFileName(
       projectName,
       version,

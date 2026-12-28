@@ -16,7 +16,6 @@ import {
   CustomPart,
   PathContour,
   StrokePoint,
-  ToolMode,
   BrushStyle,
 } from '../../types';
 import type {

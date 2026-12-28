@@ -132,7 +132,6 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
 
       updateHoverMarkers();
       return subscribeHoverCanvasPos(updateHoverMarkers);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const step = useMemo(() => {

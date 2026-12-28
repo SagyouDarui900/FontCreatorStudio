@@ -210,7 +210,7 @@ export function createTriangleContour(
   const w2 = width / 2;
   const h2 = height / 2;
 
-  let pts: Point[] = [];
+  let pts: Point[];
   if (direction === 'up') {
     pts = [
       { x: cx, y: cy - h2 },

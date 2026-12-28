@@ -166,11 +166,13 @@ export const KerningModal: React.FC<KerningModalProps> = ({
       onShowToast(msg, type);
     }
   };
+  const notifyRef = useRef(notify);
+  notifyRef.current = notify;
 
   // -------------------------------------------------------------
   // Kerning Pairs State
   // -------------------------------------------------------------
-  const kerningPairs = project.kerning || {};
+  const kerningPairs = useMemo(() => project.kerning || {}, [project.kerning]);
   const [selectedPairKey, setSelectedPairKey] = useState<string>('「,「');
   const [customLeft, setCustomLeft] = useState<string>('');
   const [customRight, setCustomRight] = useState<string>('');
@@ -757,7 +759,7 @@ export const KerningModal: React.FC<KerningModalProps> = ({
             setWorkerScanCandidates(fallback);
           } catch {
             setWorkerScanCandidates([]);
-            notify('光学的カーニング候補のスキャンに失敗しました', 'error');
+            notifyRef.current('光学的カーニング候補のスキャンに失敗しました', 'error');
           }
         }
       })

@@ -2,7 +2,6 @@ import { JOUYOU_KANJI_2136 } from '../../data/jisKanjiSets';
 import { JINMEIYO_KANJI_864 } from '../../data/jinmeiyoKanji';
 import { JIS_LEVEL_1_KANJI } from '../../data/jisLevel1';
 import { JIS_LEVEL_2_KANJI } from '../../data/jisLevel2';
-import { KANGXI_214_RADICALS } from '../../data/kangxi214Radicals';
 import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTables';
 import { matchesKanjiDictionaryQuery } from '../../data/kanjiDictionary';
 import {
@@ -264,11 +263,21 @@ export function loadRadicalSections(): Promise<RadicalSection[]> {
   if (cachedRadicalSections) return Promise.resolve(cachedRadicalSections);
   if (!radicalSectionsPromise) {
     radicalSectionsPromise = Promise.all([
+      import('../../data/kangxi214Radicals'),
       import('../../data/kanjiKangxiRadicals'),
       import('../../data/jisLevel3'),
       import('../../data/jisLevel4'),
     ])
-      .then(([{ getKangxiRadicalForKanji }, { JIS_LEVEL_3_KANJI }, { JIS_LEVEL_4_KANJI }]) => {
+      .then(async ([
+        { loadKangxi214Radicals },
+        { loadKanjiKangxiRadicals },
+        { JIS_LEVEL_3_KANJI },
+        { JIS_LEVEL_4_KANJI },
+      ]) => {
+        const [kangxi214, kanjiRadicalMap] = await Promise.all([
+          loadKangxi214Radicals(),
+          loadKanjiKangxiRadicals(),
+        ]);
         const byRadical = new Map<number, CharacterListItem[]>();
         const seenCodes = new Set<number>();
         for (const char of [
@@ -278,7 +287,7 @@ export function loadRadicalSections(): Promise<RadicalSection[]> {
           ...JIS_LEVEL_4_KANJI,
         ]) {
           const code = char.codePointAt(0);
-          const radical = getKangxiRadicalForKanji(char);
+          const radical = kanjiRadicalMap[char];
           if (!code || radical === undefined) continue;
           if (seenCodes.has(code)) continue;
           seenCodes.add(code);
@@ -290,7 +299,7 @@ export function loadRadicalSections(): Promise<RadicalSection[]> {
           }
         }
         const sections: RadicalSection[] = [];
-        for (const entry of KANGXI_214_RADICALS) {
+        for (const entry of kangxi214) {
           const chars = byRadical.get(entry.number);
           if (!chars || chars.length === 0) continue;
           sections.push({

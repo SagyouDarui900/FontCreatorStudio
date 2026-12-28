@@ -407,16 +407,18 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
     return contour?.nodes.length || 0;
   };
 
+  const activePartContours = activePart?.contours;
+
   const mainRenderGroups = useMemo(() => {
-    if (!activePart || !activePart.contours || activePart.contours.length === 0) return [];
-    return groupContoursForRendering(activePart.contours);
-  }, [activePart?.contours]);
+    if (!activePartContours || activePartContours.length === 0) return [];
+    return groupContoursForRendering(activePartContours);
+  }, [activePartContours]);
 
   const selectedContourPath = useMemo(() => {
-    if (!selectedContourId || !activePart?.contours) return null;
-    const sel = activePart.contours.find((c) => c.id === selectedContourId);
+    if (!selectedContourId || !activePartContours) return null;
+    const sel = activePartContours.find((c) => c.id === selectedContourId);
     return sel ? contoursToSvgPath([sel]) : null;
-  }, [selectedContourId, activePart?.contours]);
+  }, [selectedContourId, activePartContours]);
 
   const watermarkRenderGroups = useMemo(() => {
     if (!showWatermark || !watermarkChar) return null;

@@ -14,9 +14,6 @@ import {
   BrushStyle,
   SnapGuideLine,
   ToolMode,
-  DraftLayer,
-  GlyphAnchor,
-  SpiroPointType,
 } from '../types';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
 
@@ -345,10 +342,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     };
   }, [
     upm,
-    project?.metadata?.ascender,
-    project?.metadata?.descender,
-    project?.metadata?.capHeight,
-    project?.metadata?.xHeight,
+    project?.metadata,
     preferences.kanjiFrameRatio,
     preferences.kanaFrameRatio,
   ]);
@@ -483,9 +477,10 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   const eraseRafRef = useRef<number | null>(null);
 
   useEffect(() => {
+    const rafRef = eraseRafRef;
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      if (eraseRafRef.current != null) cancelAnimationFrame(eraseRafRef.current);
+      if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
     };
   }, []);
 

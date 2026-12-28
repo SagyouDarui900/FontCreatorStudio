@@ -40,7 +40,10 @@ describe('ModalShell', () => {
     );
     const dialog = container.querySelector('[role="dialog"]') as HTMLElement;
     expect(dialog.getAttribute('aria-modal')).toBe('true');
-    expect(dialog.getAttribute('aria-label')).toBe('フォント出力');
+    const labelledBy = dialog.getAttribute('aria-labelledby');
+    expect(labelledBy).toBeTruthy();
+    expect(dialog.getAttribute('aria-label')).toBeNull();
+    expect(container.querySelector(`#${CSS.escape(labelledBy!)}`)?.textContent).toContain('フォント出力');
     expect(dialog.textContent).toContain('フォント出力');
     expect(dialog.textContent).toContain('説明文');
     expect(dialog.textContent).toContain('本体');

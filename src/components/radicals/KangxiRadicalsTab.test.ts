@@ -1,11 +1,16 @@
-import { describe, expect, it } from 'vitest';
-import { KANGXI_214_RADICALS } from '../../data/kangxi214Radicals';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { KangxiRadicalFullEntry, loadKangxi214Radicals } from '../../data/kangxi214Radicals';
 import { matchesKangxiRadical } from './KangxiRadicalsTab';
 
 // M28: the Kangxi tab search normalizes kana, so a hiragana reading
 // query finds the katakana reading, like the character list tab does.
 describe('matchesKangxiRadical (M28)', () => {
-  const water = KANGXI_214_RADICALS.find((r) => r.number === 85)!;
+  let water!: KangxiRadicalFullEntry;
+
+  beforeAll(async () => {
+    const list = await loadKangxi214Radicals();
+    water = list.find((r) => r.number === 85)!;
+  });
 
   it("finds 水部 by the hiragana reading 'すい'", () => {
     expect(matchesKangxiRadical(water, 'すい')).toBe(true);

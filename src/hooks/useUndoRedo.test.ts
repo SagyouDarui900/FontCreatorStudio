@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { areGlyphsEqual, areContoursEqual, cloneGlyph } from './useUndoRedo';
+import { areGlyphsEqual, cloneGlyph } from './useUndoRedo';
 import { GlyphData } from '../types';
 
 describe('useUndoRedo utilities and glyph cloning', () => {

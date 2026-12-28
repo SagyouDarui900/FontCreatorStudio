@@ -1,13 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   saveCustomParts,
-  loadCustomParts,
   buildDefaultCustomParts,
   isCustomPartsInitialized,
   sanitizeCustomParts,
   compactCustomParts,
   LOCAL_STORAGE_KEY,
-  CUSTOM_PARTS_INITIALIZED_KEY,
 } from './customPartsStorage';
 import type { CustomPart } from '../types';
 

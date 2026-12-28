@@ -583,7 +583,7 @@ describe('CharacterListTab virtualization', () => {
   });
 
   it('re-attaches ResizeObserver and updates columns when clearing an empty search and resizing', () => {
-    let observedCallbacks: ResizeObserverCallback[] = [];
+    const observedCallbacks: ResizeObserverCallback[] = [];
     (globalThis as Record<string, unknown>).ResizeObserver = class {
       constructor(private callback: ResizeObserverCallback) {
         observedCallbacks.push(callback);

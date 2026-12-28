@@ -682,7 +682,7 @@ export function useProjectStorage({
     return () => {
       isCancelled = true;
     };
-  }, [restoreAttempt]);
+  }, [restoreAttempt, setProject]);
 
   // Retry hydration after a restore failure, chosen by the user.
   const retryRestore = useCallback(() => {
@@ -748,7 +748,7 @@ export function useProjectStorage({
       }
       await saveProjectToIndexedDbWhenIdle(defaultProject);
     })();
-  }, [saveProjectToIndexedDbWhenIdle]);
+  }, [saveProjectToIndexedDbWhenIdle, setProject]);
 
   // Auto-save effect: ONLY runs after hydration is complete to prevent overwriting IndexedDB with stale/default data
   useEffect(() => {

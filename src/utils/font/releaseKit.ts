@@ -295,7 +295,9 @@ export async function buildReleaseDistributionZip(
     } catch (err) {
       if (bundledFontCount === 0) {
         const reason = err instanceof Error && err.message ? ` (${err.message})` : '';
-        throw new Error(`WOFF2 の生成に失敗し、同梱できるフォントファイルがありません${reason}`);
+        throw new Error(`WOFF2 の生成に失敗し、同梱できるフォントファイルがありません${reason}`, {
+          cause: err,
+        });
       }
       warnings.push('WOFF2 の生成に失敗したため、TTF/OTF のみを同梱しました。');
     }

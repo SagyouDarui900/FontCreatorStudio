@@ -366,8 +366,8 @@ export function normalizeShortcutCombo(raw: string): string {
   const cleaned = raw.trim().toLowerCase();
   if (!cleaned) return '';
   if (cleaned === '+') return '+';
-  let key = '';
-  let modSlice: string[] = [];
+  let key: string;
+  let modSlice: string[];
   if (cleaned.endsWith('++')) {
     key = '+';
     modSlice = cleaned
@@ -1098,7 +1098,7 @@ function isValidPortableLocalSettingValue(key: string, value: string): boolean {
     case STORAGE_KEYS.BRUSH_STYLE.primary:
       return VALID_BRUSH_STYLES.has(trimmed);
     case STORAGE_KEYS.ACTIVE_PEN_PRESET_ID.primary:
-      return trimmed.length <= 64 && !/[\x00-\x1f]/.test(trimmed);
+      return trimmed.length <= 64 && !Array.from(trimmed).some((ch) => ch.charCodeAt(0) <= 0x1f);
     case STORAGE_KEYS.USER_PEN_PRESETS.primary: {
       try {
         const parsed = parseJsonSafe(trimmed);

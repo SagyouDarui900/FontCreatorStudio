@@ -585,7 +585,7 @@ export function strokePointsToOutline(
   for (let i = 0; i < n; i++) {
     const normDist = dists[i] / totalLength;
 
-    let pointPressure = 0.5;
+    let pointPressure: number;
     if (pressureSensitivity === 'off') {
       pointPressure = 0.5;
     } else {
@@ -641,7 +641,7 @@ export function strokePointsToOutline(
       const ny = nyArr[i];
 
       const diagRightDown = (ux + uy) * 0.7071;
-      let dirWeight = 1.0;
+      let dirWeight: number;
       if (uy > 0.15) {
         if (diagRightDown > 0.35) {
           dirWeight = 1.0 + 0.18 * diagRightDown;
@@ -657,7 +657,7 @@ export function strokePointsToOutline(
       const localSpeed = resampled[i].speed ?? 0.5;
       const speedMul = Math.max(0.80, Math.min(1.20, 1.08 - localSpeed * 0.16));
 
-      let presFactor = 1.0;
+      let presFactor: number;
       if (pressureSensitivity === 'off') {
         presFactor = speedMul;
       } else {
@@ -844,7 +844,7 @@ export function strokePointsToOutline(
           : 0;
         const angleDeg = (cp.nibAngle ?? 0) + angleJitter;
         const angleRad = (angleDeg * Math.PI) / 180;
-        let deltaTheta = 0;
+        let deltaTheta: number;
         if (cp.nibFollowDirection) {
           const tanTheta = Math.atan2(tyArr[i], txArr[i]);
           deltaTheta = tanTheta - angleRad;
@@ -1173,8 +1173,8 @@ export function strokePointsToOutline(
   const endHalfW = (endLeftW + endRightW) / 2;
 
   const tipShape = cp?.taperTipShape || 'round';
-  const isSharpEnd = Boolean(cp)
-    ? tipShape === 'sharp' || Boolean(cp?.forceTaperEnd) || isTailFlick || endHalfW <= 2.5
+  const isSharpEnd = cp
+    ? tipShape === 'sharp' || Boolean(cp.forceTaperEnd) || isTailFlick || endHalfW <= 2.5
     : isTailFlick || endHalfW <= 2.5;
 
   if (isSharpEnd && !isChiselStyle) {
@@ -1234,8 +1234,8 @@ export function strokePointsToOutline(
   const startRightW = smoothedRightWidths[0];
   const startHalfW = (startLeftW + startRightW) / 2;
 
-  const isSharpStart = Boolean(cp)
-    ? tipShape === 'sharp' || Boolean(cp?.forceTaper) || startHalfW <= 2.5
+  const isSharpStart = cp
+    ? tipShape === 'sharp' || Boolean(cp.forceTaper) || startHalfW <= 2.5
     : startHalfW <= 2.5;
 
   if (isSharpStart && !isChiselStyle) {
@@ -1331,13 +1331,10 @@ export function strokePointsToOutline(
     if (cp.axisSlant && cp.axisSlant !== 0) {
       const slantRad = (Math.max(-45, Math.min(45, cp.axisSlant)) * Math.PI) / 180;
       const tanSlant = Math.tan(slantRad);
-      let cx = 0;
       let cy = 0;
       for (const p of simplifiedLoop) {
-        cx += p.x;
         cy += p.y;
       }
-      cx /= Math.max(1, simplifiedLoop.length);
       cy /= Math.max(1, simplifiedLoop.length);
       for (const p of simplifiedLoop) {
         p.x = Number((p.x + (cy - p.y) * tanSlant).toFixed(2));

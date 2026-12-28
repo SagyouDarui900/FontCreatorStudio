@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RadicalMobileDrawer } from './RadicalMobileDrawer';
 import type { MobileSheetSnap } from './RadicalMobileDrawer';
+import { loadKangxiRadicalDatabase } from '../../data/kanjiRadicalDatabase';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -140,14 +141,14 @@ describe('RadicalMobileDrawer grab handle pointer capture', () => {
 });
 
 describe('RadicalMobileDrawer desktop feature parity', () => {
-  it('supports kanji_db category filtering, pagination, and batch insert trigger', () => {
+  it('supports kanji_db category filtering, pagination, and batch insert trigger', async () => {
     const setKanjiDbCategory = vi.fn();
     const onBatchInsertRadicalEntry = vi.fn();
     const host = document.createElement('div');
     document.body.appendChild(host);
     const root = createRoot(host);
     try {
-      act(() => {
+      await act(async () => {
         root.render(
           <RadicalMobileDrawer
             mobileSheetSnap="half"
@@ -189,6 +190,7 @@ describe('RadicalMobileDrawer desktop feature parity', () => {
             onBatchInsertRadicalEntry={onBatchInsertRadicalEntry}
           />
         );
+        await loadKangxiRadicalDatabase();
       });
 
       const henCatBtn = Array.from(host.querySelectorAll('button')).find((b) =>

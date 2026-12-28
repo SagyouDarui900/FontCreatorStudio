@@ -240,7 +240,7 @@ export function makeAbsentIvsPlaceholder(
   const baseUnicode = parsed?.baseUnicode ?? fallbackUnicode;
   const baseHex = baseUnicode.toString(16).toUpperCase().padStart(4, '0');
   const selHex = (parsed?.selectorCode ?? 0).toString(16).toUpperCase().padStart(4, '0');
-  let charStr = '';
+  let charStr: string;
   try {
     charStr = String.fromCodePoint(baseUnicode);
   } catch {

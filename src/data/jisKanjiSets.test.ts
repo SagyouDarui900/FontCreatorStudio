@@ -7,7 +7,6 @@ import {
   JIS_4_KANJI_SET,
   JOUYOU_KANJI_2136,
 } from './jisKanjiSets';
-import { JIS_LEVEL_1_KANJI } from './jisLevel1';
 import { JIS_LEVEL_2_KANJI } from './jisLevel2';
 import { FontProject } from '../types';
 

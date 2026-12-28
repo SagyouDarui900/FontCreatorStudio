@@ -695,7 +695,7 @@ function extractPlanarFaces(contours: PathContour[]): ExtractedFace[] {
       for (const t of [0.002, 0.01, 0.04, 0.12]) {
         const angA = getInitialAngle(segA, t);
         const angB = getInitialAngle(segB, t);
-        let diff = angA - angB;
+        const diff = angA - angB;
         if (Math.abs(diff) > Math.PI) {
           // Angle-wrap boundary only applies to tie-breaker comparisons
           return angA - angB;

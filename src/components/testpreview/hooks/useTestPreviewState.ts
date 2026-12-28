@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { FontProject, GlyphData, PathContour } from '../../../types';
+import { GlyphData, PathContour } from '../../../types';
 import { compileFont, balanceProjectGlyphMargins, validateFontProject, stripInvalidPixelData } from '../../../utils/font';
 import { createPreviewFontHandle } from '../../../utils/font/previewFontLoader';
 import { DEFAULT_ASCENDER, DEFAULT_DESCENDER, DEFAULT_UPM } from '../../../utils/font/constants';

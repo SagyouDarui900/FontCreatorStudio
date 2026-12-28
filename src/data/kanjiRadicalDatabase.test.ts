@@ -3,6 +3,7 @@ import {
   RADICAL_KANJI_DATABASE,
   findKangxiRadicalByChar,
   getSuggestedKangxiRadicalsForChar,
+  loadKangxiRadicalDatabase,
   searchRadicalDatabase,
 } from './kanjiRadicalDatabase';
 import { getRadicalSections, loadRadicalSections } from '../components/glyphgrid/characterListData';
@@ -16,7 +17,7 @@ import { JIS_LEVEL_4_KANJI } from './jisLevel4';
 // appears in exactly one list, and no kanji outside the JIS sets is listed.
 describe('RADICAL_KANJI_DATABASE (M24)', () => {
   beforeAll(async () => {
-    await loadRadicalSections();
+    await Promise.all([loadKangxiRadicalDatabase(), loadRadicalSections()]);
   });
   it('has exactly one entry per Kangxi radical', () => {
     expect(RADICAL_KANJI_DATABASE).toHaveLength(214);

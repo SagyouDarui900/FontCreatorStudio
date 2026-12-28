@@ -1116,6 +1116,7 @@ export function useUndoRedo({
       applyEvictionAndBudget,
       effectiveMaxHistoryGlyphs,
       effectiveMaxProjectHistoryEntries,
+      nextSequence,
       opSeqOf,
       syncHistoryMaps,
       missingBatchTargets,

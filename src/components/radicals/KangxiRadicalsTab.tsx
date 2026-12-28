@@ -1,7 +1,12 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Search, MousePointerClick, Layers, X, SlidersHorizontal, ChevronDown, ChevronUp } from 'lucide-react';
 import { KANJI_RADICALS } from '../../data/kanjiRadicals';
-import { KANGXI_214_RADICALS, KangxiRadicalFullEntry } from '../../data/kangxi214Radicals';
+import {
+  getKangxi214Radicals,
+  isKangxi214RadicalsLoaded,
+  KangxiRadicalFullEntry,
+  loadKangxi214Radicals,
+} from '../../data/kangxi214Radicals';
 import { toHiragana } from '../../utils/kana';
 import {
   FontStyleOption,
@@ -42,16 +47,30 @@ interface KangxiRadicalsTabProps {
  */
 const KANGXI_PAGE_SIZE = 72;
 
-const KANGXI_SEARCH_INDEX = KANGXI_214_RADICALS.map((item) => ({
-  item,
-  normalizedMeta: toHiragana(
-    [item.char, item.displayChar, ...(item.altChars ?? []), item.name, item.reading]
-      .join('\n')
-      .toLowerCase()
-  ),
-  kanjiSet: new Set(item.kanjiList ?? []),
-  kanjiJoined: (item.kanjiList ?? []).join(''),
-}));
+interface KangxiSearchIndexItem {
+  item: KangxiRadicalFullEntry;
+  normalizedMeta: string;
+  kanjiSet: Set<string>;
+  kanjiJoined: string;
+}
+
+let cachedKangxiSearchIndex: KangxiSearchIndexItem[] | null = null;
+
+function getKangxiSearchIndex(): KangxiSearchIndexItem[] {
+  if (cachedKangxiSearchIndex) return cachedKangxiSearchIndex;
+  if (!isKangxi214RadicalsLoaded()) return [];
+  cachedKangxiSearchIndex = getKangxi214Radicals().map((item) => ({
+    item,
+    normalizedMeta: toHiragana(
+      [item.char, item.displayChar, ...(item.altChars ?? []), item.name, item.reading]
+        .join('\n')
+        .toLowerCase()
+    ),
+    kanjiSet: new Set(item.kanjiList ?? []),
+    kanjiJoined: (item.kanjiList ?? []).join(''),
+  }));
+  return cachedKangxiSearchIndex;
+}
 
 export function matchesKangxiRadical(
   item: Pick<
@@ -125,19 +144,36 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = React.memo(({
   };
   const hasActiveFilter = selectedCategory !== 'all' || selectedStrokeRange !== 'all';
 
+  const [kangxiLoaded, setKangxiLoaded] = useState<boolean>(() => isKangxi214RadicalsLoaded());
+
+  useEffect(() => {
+    if (kangxiLoaded) return;
+    let cancelled = false;
+    void loadKangxi214Radicals()
+      .then(() => {
+        if (!cancelled) setKangxiLoaded(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [kangxiLoaded]);
+
   useEffect(() => {
     setDisplayLimit(KANGXI_PAGE_SIZE);
   }, [kangxiSearch, selectedCategory, selectedStrokeRange]);
 
   const filteredRadicals = useMemo(() => {
+    if (!kangxiLoaded) return [];
+    const index = getKangxiSearchIndex();
     const trimmed = kangxiSearch.trim();
     const q = trimmed ? toHiragana(trimmed.toLowerCase()) : '';
     const isSingleChar = trimmed ? Array.from(trimmed).length === 1 : false;
     const range = STROKE_RANGES.find((r) => r.id === selectedStrokeRange);
 
     const out: KangxiRadicalFullEntry[] = [];
-    for (let i = 0; i < KANGXI_SEARCH_INDEX.length; i++) {
-      const { item, normalizedMeta, kanjiSet, kanjiJoined } = KANGXI_SEARCH_INDEX[i];
+    for (let i = 0; i < index.length; i++) {
+      const { item, normalizedMeta, kanjiSet, kanjiJoined } = index[i];
       if (selectedCategory !== 'all' && item.category !== selectedCategory) continue;
       if (range && range.id !== 'all') {
         if (item.strokes < range.min || item.strokes > range.max) continue;
@@ -151,7 +187,7 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = React.memo(({
       out.push(item);
     }
     return out;
-  }, [kangxiSearch, selectedCategory, selectedStrokeRange]);
+  }, [kangxiLoaded, kangxiSearch, selectedCategory, selectedStrokeRange]);
 
   const visibleRadicals = useMemo(
     () => filteredRadicals.slice(0, displayLimit),

@@ -197,11 +197,11 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
         if (buf.length > 0) {
           nodes.push(
             bufMixed ? (
-              <span key={`${keyPrefix}-mix-${runIdx++}`} style={mixedLatinStyle}>
+              <span key={`${keyPrefix}-mix-${runIdx}`} style={mixedLatinStyle}>
                 {buf}
               </span>
             ) : (
-              <React.Fragment key={`${keyPrefix}-jp-${runIdx++}`}>{buf}</React.Fragment>
+              <React.Fragment key={`${keyPrefix}-jp-${runIdx}`}>{buf}</React.Fragment>
             )
           );
         }

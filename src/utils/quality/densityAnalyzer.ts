@@ -99,9 +99,9 @@ export function analyzeGlyphContourDensity(
       }
 
       // レベル判定とスコアリング (0: 疎〜100: 過密)
-      let level: 'optimal' | 'moderate' | 'dense' | 'critical' = 'optimal';
-      let densityScore = 15;
-      let color = '#10b981'; // optimal: green
+      let level: 'optimal' | 'moderate' | 'dense' | 'critical';
+      let densityScore: number;
+      let color: string;
 
       if (span <= 14 || clusterCount >= 5) {
         level = 'critical';

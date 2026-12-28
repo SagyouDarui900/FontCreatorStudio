@@ -169,7 +169,7 @@ export const HandwritingSheetModal: React.FC<HandwritingSheetModalProps> = ({
   const chars = useMemo(() => normalizeSheetChars(customChars), [customChars]);
   const pages = useMemo(() => splitCharsIntoPages(chars, cellsPerSheet), [chars, cellsPerSheet]);
   const safePageIdx = Math.min(selectedPageIdx, Math.max(0, pages.length - 1));
-  const activePageChars = pages[safePageIdx] ?? [];
+  const activePageChars = useMemo(() => pages[safePageIdx] ?? [], [pages, safePageIdx]);
   const activePageCharsKey = activePageChars.join('');
   const sheetLayout = useMemo(
     () => computeHandwritingSheetLayout(sheetCols, sheetRows),

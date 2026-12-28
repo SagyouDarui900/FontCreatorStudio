@@ -20,6 +20,16 @@ import {
 import { getKanjiVariantRelations, getRelatedVariantChars } from './kanjiVariants';
 import { loadExtendedIvsEntries } from './ivsPresets';
 import {
+  getKangxi214Radicals,
+  isKangxi214RadicalsLoaded,
+  loadKangxi214Radicals,
+} from './kangxi214Radicals';
+import {
+  getKangxiRadicalForKanji,
+  isKanjiKangxiRadicalsLoaded,
+  loadKanjiKangxiRadicals,
+} from './kanjiKangxiRadicals';
+import {
   ALL_SMALL_KANA_REVERSE,
   EXTENDED_SMALL_KANA_PAIRS,
   getSmallKanaReverseEntry,
@@ -140,5 +150,19 @@ describe('Japanese font production databases', () => {
     expect(JIS0213_HANDAKUTEN_KANA_SEQUENCES).toHaveLength(13);
     expect(JIS0213_HANDAKUTEN_KANA_SEQUENCES.some((s) => s.sequence === 'か\u309A')).toBe(true);
     expect(JIS0213_HANDAKUTEN_KANA_SEQUENCES.some((s) => s.sequence === 'ト\u309A')).toBe(true);
+  });
+
+  it('lazily loads Kangxi 214 radicals and 10,050-kanji radical mappings from JSON', async () => {
+    const [radicals, kanjiMap] = await Promise.all([
+      loadKangxi214Radicals(),
+      loadKanjiKangxiRadicals(),
+    ]);
+    expect(isKangxi214RadicalsLoaded()).toBe(true);
+    expect(isKanjiKangxiRadicalsLoaded()).toBe(true);
+    expect(radicals).toHaveLength(214);
+    expect(getKangxi214Radicals()).toHaveLength(214);
+    expect(Object.keys(kanjiMap)).toHaveLength(10050);
+    expect(getKangxiRadicalForKanji('海')).toBe(85);
+    expect(getKangxiRadicalForKanji('休')).toBe(9);
   });
 });

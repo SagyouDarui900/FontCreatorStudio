@@ -730,12 +730,11 @@ export function pointsToBezierContourNodes(points: Point[], closed: boolean = tr
 
     let tanX = u1x + u2x;
     let tanY = u1y + u2y;
-    let tanLen = Math.hypot(tanX, tanY);
+    const tanLen = Math.hypot(tanX, tanY);
 
     if (tanLen < 0.001) {
       tanX = -u1y;
       tanY = u1x;
-      tanLen = 1;
     } else {
       tanX /= tanLen;
       tanY /= tanLen;

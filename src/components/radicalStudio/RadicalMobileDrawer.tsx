@@ -23,7 +23,13 @@ import {
 } from 'lucide-react';
 import { CustomPart, PartCategory, PathContour, RadicalPlacement } from '../../types';
 import { StudioRadicalPresetItem, CATEGORY_TABS } from './types';
-import { searchRadicalDatabase, KANJI_RADICAL_CATEGORIES, RadicalEntry } from '../../data/kanjiRadicalDatabase';
+import {
+  isKangxiRadicalDatabaseLoaded,
+  KANJI_RADICAL_CATEGORIES,
+  loadKangxiRadicalDatabase,
+  RadicalEntry,
+  searchRadicalDatabase,
+} from '../../data/kanjiRadicalDatabase';
 import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
 import { getContoursBoundingBox } from '../../utils/path';
 import { RADICAL_FONT_OPTIONS, FontStyleOption } from '../../utils/radicalExtractor';
@@ -138,16 +144,33 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
 
   const effectiveDbQuery = setKanjiDbSearch ? (kanjiDbSearch ?? '') : searchQuery;
 
+  const [kangxiDbLoaded, setKangxiDbLoaded] = useState<boolean>(() => isKangxiRadicalDatabaseLoaded());
+
+  useEffect(() => {
+    if (kangxiDbLoaded || mobileSheetSnap === 'peek' || mobileSheetTab !== 'radicals' || leftSidebarTab !== 'kanji_db') {
+      return;
+    }
+    let cancelled = false;
+    void loadKangxiRadicalDatabase()
+      .then(() => {
+        if (!cancelled) setKangxiDbLoaded(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [kangxiDbLoaded, mobileSheetSnap, mobileSheetTab, leftSidebarTab]);
+
   useEffect(() => {
     setMobileDbLimit(40);
   }, [effectiveDbQuery, kanjiDbCategory]);
 
   const filteredDbEntries = useMemo(() => {
-    if (mobileSheetSnap === 'peek' || mobileSheetTab !== 'radicals' || leftSidebarTab !== 'kanji_db') {
+    if (!kangxiDbLoaded || mobileSheetSnap === 'peek' || mobileSheetTab !== 'radicals' || leftSidebarTab !== 'kanji_db') {
       return [];
     }
     return searchRadicalDatabase(effectiveDbQuery, kanjiDbCategory || 'all');
-  }, [mobileSheetSnap, mobileSheetTab, leftSidebarTab, effectiveDbQuery, kanjiDbCategory]);
+  }, [kangxiDbLoaded, mobileSheetSnap, mobileSheetTab, leftSidebarTab, effectiveDbQuery, kanjiDbCategory]);
 
   const filteredCustomParts = useMemo(() => {
     if (mobileSheetSnap === 'peek' || mobileSheetTab !== 'radicals' || leftSidebarTab !== 'custom') {

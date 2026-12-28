@@ -5,9 +5,6 @@ import {
   isVerticalCornerPunctuation,
   getVerticalGlyphStyle,
   VERTICAL_ROTATE_CHARS,
-  VERTICAL_OPENING_BRACKETS,
-  VERTICAL_CLOSING_BRACKETS,
-  VERTICAL_TOP_RIGHT_PUNCTUATION,
 } from './mojikumiVertical';
 
 describe('mojikumiVertical', () => {

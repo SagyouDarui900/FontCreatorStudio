@@ -546,8 +546,8 @@ export function snapSinglePoint(
     return { point: { x: Math.round(rawPos.x), y: Math.round(rawPos.y) }, activeGuides: [] };
   }
 
-  let baseHTargets: SnapTarget[] = [];
-  let baseVTargets: SnapTarget[] = [];
+  let baseHTargets: SnapTarget[];
+  let baseVTargets: SnapTarget[];
   let hNodeInsertIndex = 0;
   let vNodeInsertIndex = 0;
   let scanSameContourInline = false;

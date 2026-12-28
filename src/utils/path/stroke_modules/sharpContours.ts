@@ -347,13 +347,10 @@ function applySharpOutlineEffects(nodes: BezierNode[], cp?: Partial<UserPenPrese
   if (cp.axisSlant && cp.axisSlant !== 0) {
     const slantRad = (Math.max(-45, Math.min(45, cp.axisSlant)) * Math.PI) / 180;
     const tanSlant = Math.tan(slantRad);
-    let cx = 0;
     let cy = 0;
     for (const p of nodes) {
-      cx += p.x;
       cy += p.y;
     }
-    cx /= Math.max(1, nodes.length);
     cy /= Math.max(1, nodes.length);
     for (const p of nodes) {
       p.x = Number((p.x + (cy - p.y) * tanSlant).toFixed(2));

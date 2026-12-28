@@ -185,7 +185,7 @@ export function useShapeCreation({
   );
 
   const handleShapePointerUp = useCallback(
-    (e: React.PointerEvent) => {
+    (_e: React.PointerEvent) => {
       const endPoint = latestShapePointRef.current || shapeCurrentPoint;
       if (!isShapeTool || !shapeStartPoint || !endPoint) return false;
 

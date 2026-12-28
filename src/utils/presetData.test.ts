@@ -396,7 +396,7 @@ describe('custom pen sanitization regression tests', () => {
       p1: { x: 0, y: 1 },
       p2: { x: 0.67, y: 0.5 },
       minThreshold: 0.8,
-      maxThreshold: 0.8,
+      maxThreshold: 0.81,
       presetId: 'custom',
     });
   });

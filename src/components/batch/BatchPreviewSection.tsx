@@ -87,7 +87,10 @@ export const BatchPreviewSection: React.FC<BatchPreviewSectionProps> = React.mem
       : alignV === 'keep' && origBbox.centerY !== undefined
       ? origBbox.centerY - targetHeight / 2
       : (upm - targetHeight) / 2;
-  const baseOrigContours = resolvedOrigContours || previewGlyph?.contours || [];
+  const baseOrigContours = React.useMemo(
+    () => resolvedOrigContours || previewGlyph?.contours || [],
+    [resolvedOrigContours, previewGlyph?.contours]
+  );
   const combinedViewBoxContours = React.useMemo(
     () => [
       ...baseOrigContours,

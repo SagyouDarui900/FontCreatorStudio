@@ -163,7 +163,7 @@ function buildUpdatedNameTable(
   return out;
 }
 
-function getGlyphPointCountFromTtfBuffer(buffer: ArrayBuffer, gid: number, numGlyphs: number): number | null {
+function getGlyphPointCountFromTtfBuffer(buffer: ArrayBuffer, gid: number, _numGlyphs: number): number | null {
   const locaBytes = extractSfntTableBytes(buffer, 'loca');
   const glyfBytes = extractSfntTableBytes(buffer, 'glyf');
   const headBytes = extractSfntTableBytes(buffer, 'head');
@@ -173,8 +173,8 @@ function getGlyphPointCountFromTtfBuffer(buffer: ArrayBuffer, gid: number, numGl
   const indexToLocFormat = headView.getUint16(50, false);
   
   const locaView = new DataView(locaBytes.buffer, locaBytes.byteOffset, locaBytes.byteLength);
-  let startOffset = 0;
-  let endOffset = 0;
+  let startOffset: number;
+  let endOffset: number;
   
   if (indexToLocFormat === 0) {
     if ((gid + 1) * 2 > locaBytes.length) return null;

@@ -910,10 +910,10 @@ export function getRadicalPlacementTargetBox(
         : 'hen';
   }
 
-  let targetX = 80;
-  let targetY = 160;
-  let targetW = 840;
-  let targetH = 680;
+  let targetX: number;
+  let targetY: number;
+  let targetW: number;
+  let targetH: number;
 
   switch (effectivePlacement) {
     case 'hen':

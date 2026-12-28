@@ -257,8 +257,8 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
         const vh = window.visualViewport?.height || window.innerHeight;
         const popupWidth = 260;
         const popupHeight = 230;
-        let top = rect.bottom + 4;
-        let left = Math.max(8, Math.min(vw - popupWidth - 8, rect.left));
+        let top: number;
+        let left: number;
 
         if (effectivePosition === 'top') {
           top = Math.max(40, Math.min(rect.bottom + 4, vh - popupHeight - 20));

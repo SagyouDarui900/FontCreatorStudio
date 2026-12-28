@@ -31,7 +31,7 @@ export const DesktopGridMenuPopover: React.FC<DesktopGridMenuPopoverProps> = Rea
   gridSettings,
   setGridSettings,
   themeClasses,
-  isLight,
+  isLight: _isLight,
   popoverRef,
   upm = 1000,
 }) => {

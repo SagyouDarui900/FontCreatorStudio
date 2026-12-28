@@ -552,7 +552,7 @@ function parseGlifXml(xml: string, fallbackName: string, upm: number, ascender: 
     }
   }
 
-  let char = '';
+  let char: string;
   try {
     char = String.fromCodePoint(unicode);
   } catch {

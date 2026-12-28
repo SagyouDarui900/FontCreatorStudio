@@ -495,8 +495,8 @@ export function useTransformSession({
       pendingTransformGuidesRef.current = activeResizeGuides;
 
       const transformPoint = (p: Point): Point => {
-        let nx = p.x;
-        let ny = p.y;
+        let nx: number;
+        let ny: number;
         if (handle === 'nw' || handle === 'w' || handle === 'sw') {
           nx = anchorX - (anchorX - p.x) * scaleX;
         } else {

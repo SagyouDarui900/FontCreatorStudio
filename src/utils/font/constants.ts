@@ -120,7 +120,7 @@ export const SMALL_KANA_UNICODES = new Set<number>([
  * Check if a character is intentionally asymmetric (e.g. small kana, punctuation, quotes, brackets, marks).
  * These glyphs MUST NOT be forced to geometric center (LSB == RSB) as doing so ruins sentence layout.
  */
-export function isAsymmetricOrPunctuationGlyph(unicode: number, char?: string): boolean {
+export function isAsymmetricOrPunctuationGlyph(unicode: number, _char?: string): boolean {
   if (!unicode) return false;
 
   // Space characters

@@ -809,8 +809,6 @@ describe('useCanvasNativeGestures mouse wheel pan stability (no overscan or data
     const target = containerRef.current as HTMLDivElement;
     const svgEl = host.querySelector('svg[data-testid="transition-svg"]') as SVGSVGElement;
 
-    const gEl = svgEl.querySelector('g') as SVGGElement;
-
     // 1. Start Ctrl+Wheel zoom out (direct <g transform> update, flicker-free)
     act(() => {
       target.dispatchEvent(

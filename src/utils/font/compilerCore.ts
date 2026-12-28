@@ -1135,7 +1135,7 @@ export function compileFont(
   try {
     buffer = font.toArrayBuffer();
   } catch (serializeErr: unknown) {
-    throw new Error(formatFontCompileError(serializeErr));
+    throw new Error(formatFontCompileError(serializeErr), { cause: serializeErr });
   }
 
   // Insert the binary kern table into the serialized font. opentype.js
@@ -1150,7 +1150,8 @@ export function compileFont(
       // A missing binary kern table must not be treated as success:
       // the in-memory kerningPairs fallback does not reach the file.
       throw new Error(
-        `カーニングテーブルの生成に失敗しました: ${kernErr instanceof Error ? kernErr.message : '不明なエラー'}`
+        `カーニングテーブルの生成に失敗しました: ${kernErr instanceof Error ? kernErr.message : '不明なエラー'}`,
+        { cause: kernErr }
       );
     }
   }
@@ -1420,7 +1421,8 @@ export function compileFont(
       // A missing GPOS / vmtx / vhea table must not be treated as
       // success: the in-memory metrics do not reach the file.
       throw new Error(
-        `GPOS / 垂直メトリクス・cmap テーブルの生成に失敗しました: ${tableErr instanceof Error ? tableErr.message : '不明なエラー'}`
+        `GPOS / 垂直メトリクス・cmap テーブルの生成に失敗しました: ${tableErr instanceof Error ? tableErr.message : '不明なエラー'}`,
+        { cause: tableErr }
       );
     }
   }

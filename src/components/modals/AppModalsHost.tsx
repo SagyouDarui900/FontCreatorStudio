@@ -550,7 +550,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
         prev.currentConfig === nextConfig ? prev : { ...prev, currentConfig: nextConfig }
       );
     }
-  }, [project]);
+  }, [project, isEffectivePixelProject]);
 
   const renderModalContent = (modalId: ModalId) => {
     const closeThis = () => closeModalById(modalId);

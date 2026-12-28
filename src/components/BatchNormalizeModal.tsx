@@ -328,7 +328,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     }
   };
 
-  const isUnicodeInScope = (u: number): boolean => {
+  const isUnicodeInScope = React.useCallback((u: number): boolean => {
     if (scope === 'all') return true;
     if (scope === 'current') return u === selectedUnicode;
     if (scope === 'hiragana') return u >= 0x3041 && u <= 0x309f;
@@ -343,7 +343,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     }
     if (scope === 'latin') return (u >= 0x0020 && u <= 0x007e) || (u >= 0x00a0 && u <= 0x024f);
     return false;
-  };
+  }, [scope, selectedUnicode]);
 
   // Filter glyphs and IVS variants matching scope
   const { targetGlyphs, targetIvsEntries, pixelGlyphCount } = useMemo(() => {
@@ -377,7 +377,7 @@ export const BatchNormalizeModal: React.FC<BatchNormalizeModalProps> = ({
     }
 
     return { targetGlyphs: list, targetIvsEntries: ivsList, pixelGlyphCount: pixelOnlyCount };
-  }, [project, scope, selectedUnicode, includePixelGlyphs]);
+  }, [project, isUnicodeInScope, includePixelGlyphs]);
 
   const unlockedTargetGlyphs = useMemo(
     () => targetGlyphs.filter((g) => !g.locked),

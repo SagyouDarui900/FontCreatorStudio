@@ -548,6 +548,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     [validation.warnings, outlineAudit.warnings, compileWarnings]
   );
 
+  const cssSnippet = useMemo(
+    () =>
+      buildWebFontFaceCss(exportProject, {
+        format,
+        fallbackFormat: webKitFallbackFormat,
+        filenamePattern: preferences.exportFilenamePattern,
+      }),
+    [exportProject, format, webKitFallbackFormat, preferences.exportFilenamePattern]
+  );
+
   if (!isOpen) return null;
 
   const totalGlyphCount = Object.keys(exportProjectBase.glyphs || {}).length;
@@ -681,16 +691,6 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       setExportProgress(null);
     }
   };
-
-  const cssSnippet = useMemo(
-    () =>
-      buildWebFontFaceCss(exportProject, {
-        format,
-        fallbackFormat: webKitFallbackFormat,
-        filenamePattern: preferences.exportFilenamePattern,
-      }),
-    [exportProject, format, webKitFallbackFormat, preferences.exportFilenamePattern]
-  );
 
   const handleCopyCss = async () => {
     try {

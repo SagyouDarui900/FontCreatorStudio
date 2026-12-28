@@ -339,15 +339,16 @@ export function useRadicalStudioState({
   }, [persistParts]);
 
   useEffect(() => {
+    const deletedPartsMap = deletedPartsMapRef.current;
     return () => {
       if (saveTimerRef.current !== null) {
         clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
       }
-      deletedPartsMapRef.current.forEach((entry) => {
+      deletedPartsMap.forEach((entry) => {
         clearTimeout(entry.timer);
       });
-      deletedPartsMapRef.current.clear();
+      deletedPartsMap.clear();
       // アンマウント時に未送信の変更が残っていれば即座に保存する
       if (initialLoadDoneRef.current && pendingSaveRef.current) {
         pendingSaveRef.current = false;

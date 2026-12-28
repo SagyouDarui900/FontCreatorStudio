@@ -153,6 +153,8 @@ export function useProjectFileIO({
       onShowToast(text, type);
     }
   };
+  const notifyRef = useRef(notify);
+  notifyRef.current = notify;
 
   const setIsConfirmingNew = (open: boolean) => {
     if (open) {
@@ -555,7 +557,7 @@ export function useProjectFileIO({
             setLastLocalSyncedAt(Date.now());
           } else {
             setLocalFileAutoSync(false);
-            notify(
+            notifyRef.current(
               `${res.error || 'ローカルファイルの自動同期保存に失敗しました'}。自動同期を一時停止しました。`,
               'warning'
             );
@@ -563,7 +565,7 @@ export function useProjectFileIO({
         } catch {
           if (isMountedRef.current && linkGenerationRef.current === scheduledGen) {
             setLocalFileAutoSync(false);
-            notify('ローカルファイルの自動同期保存に失敗したため、自動同期を一時停止しました', 'warning');
+            notifyRef.current('ローカルファイルの自動同期保存に失敗したため、自動同期を一時停止しました', 'warning');
           }
         } finally {
           activeManualSaveCountRef.current = Math.max(0, activeManualSaveCountRef.current - 1);

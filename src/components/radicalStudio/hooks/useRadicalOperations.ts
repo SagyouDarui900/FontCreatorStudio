@@ -42,7 +42,7 @@ import {
 } from '../../../utils/radicalExtractor';
 import {
   StudioRadicalPresetItem,
-  STUDIO_RADICAL_PRESETS,
+  loadStudioRadicalPresets,
   sanitizeCustomParts,
 } from '../types';
 import { convertUpmYToStudioSpace } from '../RadicalCanvasArea';
@@ -802,7 +802,8 @@ export function useRadicalOperations({
       const existingNamesSnapshot = new Set(parts.map((p) => p.name));
       const candidateItems: CustomPart[] = [];
 
-      for (const item of STUDIO_RADICAL_PRESETS) {
+      const studioPresets = await loadStudioRadicalPresets();
+      for (const item of studioPresets) {
         const partName = `${item.name} (${selectedFontStyle.label})`;
         if (!existingNamesSnapshot.has(item.name) && !existingNamesSnapshot.has(partName)) {
           let contours: PathContour[] = [];

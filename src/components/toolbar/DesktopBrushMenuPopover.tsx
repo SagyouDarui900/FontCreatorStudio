@@ -58,7 +58,7 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
   onClose,
   brushStyle,
   setBrushStyle,
-  setBrushWidth,
+  setBrushWidth: _setBrushWidth,
   setToolMode,
   pressureSensitivity = 'normal',
   onChangePressureSensitivity,

@@ -30,7 +30,6 @@ import {
   resetPenInteractionMeta,
   PEN_CLOSE_MIN_NODES,
 } from '../penMouseStore';
-import { setHoverCanvasPos } from '../hoverStore';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 import { createActiveInteractionToken } from '../../../utils/activeInteractionStore';
 
@@ -71,10 +70,12 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     toolMode,
     isShapeTool,
     penMode,
+    spiroPointType,
     palmRejectionMode,
     setIsStylusActive,
     setLiveStylusPressure,
     contours,
+    contoursRef,
     selectedContourIds,
     setSelectedContourIds,
     setSelectedContourId,
@@ -89,6 +90,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     showTouchLoupe = true,
     showNodes = true,
     nodeStyle = 'full',
+    autoResolveBrushOverlap,
     lsb,
     advanceWidth,
     onChangeLsb,
@@ -155,6 +157,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     isContextMenuOpen = false,
     onCloseContextMenu,
     handledNativePointerEventsRef,
+    explicitlyReleasedPointersRef,
   } = opts;
 
   const fallbackHandledPointerEventsRef = useRef<WeakSet<Event>>(new WeakSet());
@@ -319,7 +322,23 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     activeTwoFingerIdsRef.current = null;
     isPenDrawingRef.current = false;
     interactionTokenRef.current.setActive(false);
-  }, [toolMode, setSvgGesturing, commitDirectPinchToDom, cancelMarqueeRaf, cancelPendingPenHandleMove]);
+  }, [
+    toolMode,
+    setSvgGesturing,
+    commitDirectPinchToDom,
+    cancelMarqueeRaf,
+    cancelPendingPenHandleMove,
+    activeTwoFingerIdsRef,
+    isTwoFingerGestureRef,
+    panRef,
+    penDragHandleSessionRef,
+    penSnapGuidesActiveRef,
+    pinchBaseRef,
+    pointerTypesRef,
+    touchPointersRef,
+    twoFingerCachedContainerRectRef,
+    zoomRef,
+  ]);
 
   // Invalidate any in-progress pen handle drag session if activePenContour is
   // undone, reset, or finalized via keyboard shortcut or toolbar action mid-drag.
@@ -338,7 +357,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       resetPenInteractionMeta();
       activeDrawingPointerIdRef.current = null;
     }
-  }, [activePenContour, cancelPendingPenHandleMove]);
+  }, [activePenContour, cancelPendingPenHandleMove, penDragHandleSessionRef]);
 
   // Clean up any pending RAFs on unmount
   useEffect(() => {
@@ -363,7 +382,16 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       pendingPenMousePosRef.current = null;
       setSvgGesturing(false);
     };
-  }, [setSvgGesturing, commitDirectPinchToDom, cancelMarqueeRaf, cancelPendingPenHandleMove]);
+  }, [
+    setSvgGesturing,
+    commitDirectPinchToDom,
+    cancelMarqueeRaf,
+    cancelPendingPenHandleMove,
+    hoverRafIdRef,
+    penMouseRafIdRef,
+    pendingPenMousePosRef,
+    pressureRafIdRef,
+  ]);
 
   const isDrawingTool =
     toolMode === 'brush' || toolMode === 'pen' || toolMode === 'eraser' || toolMode === 'fill' || isShapeTool;
@@ -418,7 +446,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   // context-menu dismissal stay consistent with the stage pointerdown handler.
   const registerChildPointerDown = useCallback((e: React.PointerEvent): boolean => {
     if (typeof e.pointerId === 'number') {
-      opts.explicitlyReleasedPointersRef?.current.delete(e.pointerId);
+      explicitlyReleasedPointersRef?.current.delete(e.pointerId);
     }
     if (isContextMenuOpen) {
       onCloseContextMenu?.();
@@ -482,11 +510,20 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
 
     interactionTokenRef.current.setActive(true);
     return true;
-  }, [isContextMenuOpen, onCloseContextMenu, palmRejectionMode, setIsStylusActive]);
+  }, [
+    isContextMenuOpen,
+    onCloseContextMenu,
+    palmRejectionMode,
+    setIsStylusActive,
+    explicitlyReleasedPointersRef,
+    pointerTypesRef,
+    touchPointersRef,
+    twoFingerCooldownUntilRef,
+  ]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
     if (typeof e.pointerId === 'number') {
-      opts.explicitlyReleasedPointersRef?.current.delete(e.pointerId);
+      explicitlyReleasedPointersRef?.current.delete(e.pointerId);
     }
     // C3: pointerdown fires before mousedown, so a left click meant to close
     // the context menu would otherwise start drawing or selecting first.
@@ -682,7 +719,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         isDrawingTool,
         isGlyphLocked,
         penMode,
-        spiroPointType: opts.spiroPointType,
+        spiroPointType,
         showTouchLoupe,
         snapThresholdPx: gesturePrefsRef.current.snapThresholdPx,
         screenToCanvas,
@@ -691,7 +728,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         lastTapRef,
         touchPointersRef,
         zoomRef,
-        contoursRef: opts.contoursRef,
+        contoursRef,
         contoursLatestRef,
         activePenContourRef,
         nodeDragSessionRef,
@@ -733,10 +770,9 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     screenToCanvas,
     lsb,
     advanceWidth,
-    lockGuidelines,
     handleTraceAdjustPointerDown,
     penMode,
-    opts.spiroPointType,
+    spiroPointType,
     isShapeTool,
     nodeDragSessionRef,
     setIsPanning,
@@ -748,11 +784,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     resetBrushDrawing,
     brushStrokePointsRef,
     activeBrushPathRef,
-    setShapeStartPoint,
-    setShapeCurrentPoint,
     setMarqueeSelection,
-    setDraggingMetric,
-    setDraggingGuidelineId,
     resetTraceDragState,
     setTransformSession,
     cancelTransformSession,
@@ -766,10 +798,9 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     setSelectedContourId,
     setSelectedHandleType,
     setActiveSnapGuides,
-    onCommitHistory,
-    onChangeContours,
-    opts.contoursRef,
+    contoursRef,
     handleMetricsPointerDown,
+    handleMetricsPointerUp,
     handleGuidelinePointerUp,
     handleShapePointerDown,
     handleShapePointerUp,
@@ -789,8 +820,31 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     getContainerRectFast,
     containerRef,
     canvasGroupRef,
-    setSvgGesturing,
     showTouchLoupe,
+    setTouchLoupeState,
+    upm,
+    activePenContourRef,
+    activeTwoFingerIdsRef,
+    explicitlyReleasedPointersRef,
+    hoverCanvasPosRef,
+    hoverRafIdRef,
+    isPanningRef,
+    isTwoFingerGestureRef,
+    lastHandPanPanRef,
+    lastPressureValRef,
+    marqueeSelectionRef,
+    penDragHandleSessionRef,
+    penSnapGuidesActiveRef,
+    pendingHoverPosRef,
+    pinchBaseRef,
+    pointerTypesRef,
+    touchPointersRef,
+    twoFingerCachedContainerRectRef,
+    twoFingerCooldownUntilRef,
+    twoFingerLastCenterRef,
+    twoFingerLastDistRef,
+    twoFingerStartCenterRef,
+    twoFingerStartDistRef,
   ]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
@@ -976,7 +1030,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
           pendingPenHandleMoveRef,
           penHandleMoveRafRef,
           applyPenHandleMove,
-          contoursRef: opts.contoursRef,
+          contoursRef,
           contoursLatestRef,
           snapMetricsRef,
           customGuidelinesRef,
@@ -1007,6 +1061,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     handleMetricsPointerMove,
     setMarqueeSelection,
     dispatchTransformMove,
+    dispatchTransformUp,
     isErasingRef,
     handleEraserPointerMove,
     handleBrushPointerMove,
@@ -1029,11 +1084,33 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     generalCrosshairRef,
     schedulePenMousePos,
     applyPenHandleMove,
-    penMode,
-    setActivePenContour,
-    setSelectedHandleType,
     setTouchLoupeState,
     showTouchLoupe,
+    palmRejectionMode,
+    showCanvasToast,
+    contoursRef,
+    activePenContourRef,
+    activeTwoFingerIdsRef,
+    isPanningRef,
+    isTwoFingerGestureRef,
+    lastHandPanPanRef,
+    marqueeRafIdRef,
+    marqueeSelectionRef,
+    penDragHandleSessionRef,
+    penHandleMoveRafRef,
+    penSnapGuidesActiveRef,
+    pendingMarqueeRef,
+    pendingPenHandleMoveRef,
+    pendingPinchUpdateRef,
+    pendingViewportGenerationRef,
+    pinchBaseRef,
+    pinchRafIdRef,
+    touchPointersRef,
+    twoFingerCachedContainerRectRef,
+    twoFingerLastCenterRef,
+    twoFingerLastDistRef,
+    twoFingerStartCenterRef,
+    twoFingerStartDistRef,
   ]);
 
   const handlePointerUp = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
@@ -1052,7 +1129,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     }
     try {
       if (e.currentTarget?.hasPointerCapture?.(e.pointerId)) {
-        opts.explicitlyReleasedPointersRef?.current.set(e.pointerId, Date.now());
+        explicitlyReleasedPointersRef?.current.set(e.pointerId, Date.now());
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
     } catch {
@@ -1190,12 +1267,12 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         nodeStyle,
         penMode,
         isGlyphLocked,
-        autoResolveBrushOverlap: opts.autoResolveBrushOverlap,
+        autoResolveBrushOverlap,
         zoomRef,
         pendingMarqueeRef,
         marqueeSelectionRef,
         cancelMarqueeRaf,
-        contoursRef: opts.contoursRef,
+        contoursRef,
         contoursLatestRef,
         selectedContourIdsRef,
         selectedNodeIdsRef,
@@ -1243,7 +1320,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     handleMetricsPointerUp,
     handleGuidelinePointerUp,
     setMarqueeSelection,
-    opts.contoursRef,
+    contoursRef,
     onCommitHistory,
     onChangeContours,
     setSelectedNodeIds,
@@ -1266,13 +1343,46 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     cancelMarqueeRaf,
     cancelScheduledPenMousePos,
     flushPendingPenHandleMove,
+    activePenContourRef,
+    activeTwoFingerIdsRef,
+    autoResolveBrushOverlap,
+    brushStrokePointsRef,
+    explicitlyReleasedPointersRef,
+    isErasingRef,
+    isGlyphLocked,
+    isPanningRef,
+    isTwoFingerGestureRef,
+    lastHandPanPanRef,
+    lastPressureValRef,
+    marqueeSelectionRef,
+    nodeDragSessionRef,
+    nodeStyle,
+    palmRejectionMode,
+    penDragHandleSessionRef,
+    penSnapGuidesActiveRef,
+    pendingMarqueeRef,
+    pendingPinchUpdateRef,
+    pendingPressureValRef,
+    pinchBaseRef,
+    pinchRafIdRef,
+    pointerTypesRef,
+    pressureRafIdRef,
+    resolvedHandledPointerEventsRef,
+    showNodes,
+    touchPointersRef,
+    twoFingerCachedContainerRectRef,
+    twoFingerCooldownUntilRef,
+    twoFingerLastCenterRef,
+    twoFingerLastDistRef,
+    twoFingerStartCenterRef,
+    twoFingerStartDistRef,
   ]);
 
   const handlePointerCancel = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
     runPointerCancelAction({
       event: e,
       handledPointerEventsRef: resolvedHandledPointerEventsRef,
-      explicitlyReleasedPointersRef: opts.explicitlyReleasedPointersRef,
+      explicitlyReleasedPointersRef,
       activeDrawingPointerIdRef,
       activePanPointerIdRef,
       pointerTypesRef,
@@ -1366,6 +1476,25 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     cancelMarqueeRaf,
     cancelScheduledPenMousePos,
     cancelPendingPenHandleMove,
+    activeTwoFingerIdsRef,
+    explicitlyReleasedPointersRef,
+    isPanningRef,
+    isTwoFingerGestureRef,
+    lastHandPanPanRef,
+    lastPressureValRef,
+    marqueeSelectionRef,
+    penDragHandleSessionRef,
+    penSnapGuidesActiveRef,
+    pendingPressureValRef,
+    pointerTypesRef,
+    pressureRafIdRef,
+    resolvedHandledPointerEventsRef,
+    touchPointersRef,
+    twoFingerCachedContainerRectRef,
+    twoFingerLastCenterRef,
+    twoFingerLastDistRef,
+    twoFingerStartCenterRef,
+    twoFingerStartDistRef,
   ]);
 
   return {

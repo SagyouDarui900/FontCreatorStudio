@@ -146,14 +146,14 @@ export function calculateOptimalSpacing(
 
   // 欧文・プロポーショナル光学スペーシング (UPM比率 × marginScale でスケーリング)
   const upmScale = upm / 1000;
-  let targetLsb = 60;
-  let targetRsb = 60;
+  let targetLsb: number;
+  let targetRsb: number;
 
   const char = String.fromCodePoint(unicode);
   // 丸みのある文字や斜め線の文字に対して光学補正
-  const isRoundLeft = /^[CcGgOoQq0689\(\{\[]/.test(char);
-  const isRoundRight = /^[CcDGgOoQq03689\)\}\]]/.test(char);
-  const isSlanted = /^[AvVwWxXyY\/\\]/.test(char);
+  const isRoundLeft = /^[CcGgOoQq0689({[]/.test(char);
+  const isRoundRight = /^[CcDGgOoQq03689)}\]]/.test(char);
+  const isSlanted = /^[AvVwWxXyY/\\]/.test(char);
   const isStraightLeft = /^[BDEFHIJKLMNPRTU1]/.test(char);
   const isStraightRight = /^[HIJMNU]/.test(char);
 

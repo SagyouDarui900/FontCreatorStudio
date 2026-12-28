@@ -284,7 +284,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
         }
       }
 
-      let pres = 0.5;
+      let pres: number;
       if (workingPreset.pressureSensitivity === 'off') {
         pres = 0.5;
       } else if (pointerType === 'pen') {

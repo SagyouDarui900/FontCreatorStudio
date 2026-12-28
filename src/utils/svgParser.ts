@@ -191,7 +191,7 @@ function parseSvgLengthPx(raw: string | null, fallback: number): number {
 
 /** Removes the DOCTYPE declaration before parsing, so external DTDs are never fetched. */
 export function stripSvgDoctype(svgString: string): string {
-  return svgString.replace(/<!DOCTYPE(?:[^>"'\[]|\[[^\]]*\])*>/gi, '');
+  return svgString.replace(/<!DOCTYPE(?:[^>"'[]|\[[^\]]*\])*>/gi, '');
 }
 
 /**

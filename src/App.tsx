@@ -35,18 +35,22 @@ import { useAppLayout } from './hooks/useAppLayout';
 import { useAppShortcuts } from './hooks/useAppShortcuts';
 import { AppMobileNav } from './components/navigation';
 import { ModalProvider, useModalContext } from './contexts/ModalContext';
-import { ProjectProvider, useProjectContext } from './contexts/ProjectContext';
+import {
+  ProjectProvider,
+  useProjectContext,
+  useProjectHistory,
+  useProjectSelection,
+} from './contexts/ProjectContext';
 import { UserPreferencesProvider, useUserPreferences } from './contexts/UserPreferencesContext';
 import { useAppToasts, useApplyUiPreferences } from './hooks/useAppToasts';
 import { INPUT_PROFILE_CONFIGS } from './utils/userPreferences';
 import {
   STORAGE_KEYS,
-  getStorageItem,
   setStorageItem,
   getBooleanStorageItem,
   setBooleanStorageItem,
 } from './utils/storageKeys';
-import { DEFAULT_GRID_OPACITY, DEFAULT_GRID_SIZE } from './utils/gridDefaults';
+import { DEFAULT_GRID_SIZE } from './utils/gridDefaults';
 import {
   getCustomGuidelinesStorageKey,
   loadCustomGuidelines,
@@ -60,8 +64,6 @@ import { contoursHaveFiniteCoordinates } from './utils/path';
 import { AppModalsHost } from './components/modals/AppModalsHost';
 import { toStoredTraceSettings, areStoredTraceSettingsEqual } from './utils/traceSettings';
 import {
-  DEFAULT_GRID_SETTINGS,
-  DEFAULT_OVERLAY_SETTINGS,
   DEFAULT_TRACE_SETTINGS,
   loadPersistedGridSettings,
   loadPersistedOverlaySettings,
@@ -110,30 +112,19 @@ function AppMain({
   });
 
   const {
-    project,
-    setProject,
-    projectRef,
     selectedUnicode,
     selectedChar,
     activeIvsKey,
     activeIvsVariant,
     handleSelectIvsVariant,
-    currentGlyph,
     handleSelectGlyph,
     handleSelectPrevGlyph,
     handleSelectNextGlyph,
     handleSelectPrevUncompletedGlyph,
     handleSelectNextUncompletedGlyph,
-    handleUpdateContours,
-    handleUpdateAdvanceWidth,
-    handleUpdateLsb,
-    handleUpdateContoursAndLsb,
-    handleUpdateVerticalMetrics,
-    handleUpdateAnchors,
-    handleUpdateDraftLayers,
-    handleUpdateGlyphMeta,
-    handleToggleLockGlyph,
-    isGlyphLocked,
+  } = useProjectSelection();
+
+  const {
     canUndo,
     canRedo,
     handleUndo,
@@ -144,6 +135,23 @@ function AppMain({
     commitProjectHistory,
     discardLastHistoryEntry,
     clearHistory,
+  } = useProjectHistory();
+
+  const {
+    project,
+    setProject,
+    projectRef,
+    currentGlyph,
+    handleUpdateContours,
+    handleUpdateAdvanceWidth,
+    handleUpdateLsb,
+    handleUpdateContoursAndLsb,
+    handleUpdateVerticalMetrics,
+    handleUpdateAnchors,
+    handleUpdateDraftLayers,
+    handleUpdateGlyphMeta,
+    handleToggleLockGlyph,
+    isGlyphLocked,
     clipboardContours,
     hasClipboard,
     handleQuickSaveCurrentGlyph,
@@ -534,7 +542,7 @@ function AppMain({
   useEffect(() => {
     try {
       setStorageItem(STORAGE_KEYS.GLYPH_OVERLAY, JSON.stringify(overlaySettings));
-    } catch (e) {}
+    } catch {}
   }, [overlaySettings]);
 
   useEffect(() => {
@@ -642,7 +650,7 @@ function AppMain({
   useEffect(() => {
     try {
       setStorageItem(STORAGE_KEYS.TOOLBAR_POSITION, toolbarPosition);
-    } catch (e) {}
+    } catch {}
   }, [toolbarPosition]);
 
   const effectiveToolbarPosition: ToolbarPosition =

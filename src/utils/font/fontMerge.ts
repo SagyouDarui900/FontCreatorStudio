@@ -294,7 +294,7 @@ export function buildMergedFontProject(
     mergedUnicodes.push(u);
   }
 
-  let nextKerning = baseProject.kerning ? { ...baseProject.kerning } : {};
+  const nextKerning = baseProject.kerning ? { ...baseProject.kerning } : {};
   if (options.mergeKerning && secondaryProject.kerning) {
     const baseUpm = baseProject.metadata?.unitsPerEm || DEFAULT_UPM;
     const secUpm = secondaryProject.metadata?.unitsPerEm || DEFAULT_UPM;

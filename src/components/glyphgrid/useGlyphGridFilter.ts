@@ -500,7 +500,7 @@ export function useGlyphGridFilter({
       }
 
       if (item.code >= 0x3400) {
-        if (matchesKanjiDictionaryQuery(item.char, query)) return true;
+        if ((kanjiDictLoaded || isKanjiDictionaryLoaded()) && matchesKanjiDictionaryQuery(item.char, query)) return true;
         if ((query === '旧字' || query === '旧字体') && Boolean(KYUJITAI_TO_SHINJITAI[item.char])) {
           return true;
         }

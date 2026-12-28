@@ -173,7 +173,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
 }) => {
   const themeClasses = getThemeClasses(theme);
   const upm = project?.metadata?.unitsPerEm || 1000;
-  const ivsMap = project?.ivsVariants || {};
+  const ivsMap = useMemo(() => project?.ivsVariants || {}, [project?.ivsVariants]);
   const registeredVariants = useMemo(
     () =>
       Object.values(ivsMap).sort((a, b) =>
@@ -265,6 +265,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
       ) {
         return true;
       }
+      if (!kanjiDictLoaded && !isKanjiDictionaryLoaded()) return false;
       return matchesKanjiDictionaryQuery(item.baseChar, q);
     });
   }, [allPresetEntries, presetCategoryFilter, presetSearch, kanjiDictLoaded]);
@@ -279,7 +280,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
     if (!q) return registeredVariants;
     const hexQ = q.startsWith('u+') ? q.slice(2) : q;
     return registeredVariants.filter((v) => {
-      let baseCh = '';
+      let baseCh: string;
       try {
         baseCh = String.fromCodePoint(v.baseUnicode);
       } catch {
@@ -366,7 +367,7 @@ export const IvsVariantManagerModal: React.FC<IvsVariantManagerModalProps> = ({
 
     const baseHex = baseUnicode.toString(16).toUpperCase().padStart(4, '0');
     const selHex = selectorCode.toString(16).toUpperCase().padStart(4, '0');
-    let baseChar = '';
+    let baseChar: string;
     try {
       baseChar = String.fromCodePoint(baseUnicode);
     } catch {

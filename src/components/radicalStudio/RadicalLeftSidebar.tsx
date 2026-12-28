@@ -19,12 +19,19 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { CustomPart, PartCategory, PathContour, FontProject, RadicalPlacement } from '../../types';
-import { StudioRadicalPresetItem, CATEGORY_TABS, STUDIO_RADICAL_PRESETS } from './types';
+import {
+  StudioRadicalPresetItem,
+  CATEGORY_TABS,
+  getStudioRadicalPresets,
+  loadStudioRadicalPresets,
+} from './types';
 import { RADICAL_FONT_OPTIONS, FontStyleOption } from '../../utils/radicalExtractor';
 import {
-  searchRadicalDatabase,
+  isKangxiRadicalDatabaseLoaded,
   KANJI_RADICAL_CATEGORIES,
+  loadKangxiRadicalDatabase,
   RadicalEntry,
+  searchRadicalDatabase,
 } from '../../data/kanjiRadicalDatabase';
 import {
   findKanjiByIdsComponent,
@@ -320,7 +327,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
   onInsertPresetDirectly,
   insertPlacement,
   activePart,
-  selectedPartId,
+  selectedPartId: _selectedPartId,
   setSelectedPartId,
   onCreateNewPart,
   onExtractFromCurrentGlyph,
@@ -335,10 +342,24 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
 }) => {
   const [presetDisplayLimit, setPresetDisplayLimit] = useState<number>(45);
   const [idsLoaded, setIdsLoaded] = useState<boolean>(() => isKanjiIdsLoaded());
+  const [kangxiDbLoaded, setKangxiDbLoaded] = useState<boolean>(() => isKangxiRadicalDatabaseLoaded());
 
   useEffect(() => {
     setPresetDisplayLimit(45);
   }, [searchQuery, activeCategory]);
+
+  useEffect(() => {
+    if (kangxiDbLoaded) return;
+    let cancelled = false;
+    void Promise.all([loadKangxiRadicalDatabase(), loadStudioRadicalPresets()])
+      .then(() => {
+        if (!cancelled) setKangxiDbLoaded(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [kangxiDbLoaded]);
 
   useEffect(() => {
     if (idsLoaded || leftSidebarTab !== 'kanji_db') return;
@@ -364,8 +385,13 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
     });
   }, [parts, activeCategory, searchQuery]);
 
+  const studioPresets = useMemo(
+    () => (kangxiDbLoaded ? getStudioRadicalPresets() : getStudioRadicalPresets()),
+    [kangxiDbLoaded]
+  );
+
   const filteredPresets = useMemo(() => {
-    return STUDIO_RADICAL_PRESETS.filter((radical) => {
+    return studioPresets.filter((radical) => {
       const matchesCat = activeCategory === 'all' || radical.category === activeCategory;
       const matchesSearch =
         searchQuery.trim() === '' ||
@@ -374,16 +400,16 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
         (radical.description && radical.description.toLowerCase().includes(searchQuery.toLowerCase()));
       return matchesCat && matchesSearch;
     });
-  }, [activeCategory, searchQuery]);
+  }, [studioPresets, activeCategory, searchQuery]);
 
   const displayedPresets = useMemo(() => {
     return filteredPresets.slice(0, presetDisplayLimit);
   }, [filteredPresets, presetDisplayLimit]);
 
   const kanjiDbResults = useMemo(() => {
-    if (leftSidebarTab !== 'kanji_db') return [];
+    if (leftSidebarTab !== 'kanji_db' || !kangxiDbLoaded) return [];
     return searchRadicalDatabase(kanjiDbSearch, kanjiDbCategory);
-  }, [leftSidebarTab, kanjiDbSearch, kanjiDbCategory]);
+  }, [leftSidebarTab, kangxiDbLoaded, kanjiDbSearch, kanjiDbCategory]);
 
   const idsComponentMatches = useMemo(() => {
     if (leftSidebarTab !== 'kanji_db' || !idsLoaded) return [];
@@ -407,12 +433,12 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
 
   const presetCountsByCategory = useMemo(() => {
     const counts = new Map<PartCategory, number>();
-    counts.set('all', STUDIO_RADICAL_PRESETS.length);
-    for (const p of STUDIO_RADICAL_PRESETS) {
+    counts.set('all', studioPresets.length);
+    for (const p of studioPresets) {
       counts.set(p.category, (counts.get(p.category) ?? 0) + 1);
     }
     return counts;
-  }, []);
+  }, [studioPresets]);
 
   const partCountsByCategory = useMemo(() => {
     const counts = new Map<PartCategory, number>();
@@ -907,7 +933,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  {/* Load this radical into studio canvas for editing */}
  <button
  onClick={() => {
- const preset = STUDIO_RADICAL_PRESETS.find(
+ const preset = getStudioRadicalPresets().find(
  (p) => p.char === radical.char || p.id === radical.id
  );
  if (preset) {

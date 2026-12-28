@@ -343,20 +343,42 @@ export const POPULAR_RADICALS_QUICK_PRESETS: {
   { char: '尸', name: 'しかばね', category: 'tare', description: '身体・住まいに関係する漢字 (屋, 展, 屈, 局)' },
 ];
 
-import { KANGXI_214_RADICALS } from '../data/kangxi214Radicals';
+import {
+  getKangxi214Radicals,
+  isKangxi214RadicalsLoaded,
+  loadKangxi214Radicals,
+} from '../data/kangxi214Radicals';
+
+let cachedKangxiCatalog: KangxiRadicalItem[] | null = null;
+
+function buildKangxiCatalog(): KangxiRadicalItem[] {
+  return getKangxi214Radicals().map((k) => ({
+    number: k.number,
+    char: k.displayChar || k.char,
+    name: k.name,
+    reading: k.reading,
+    strokes: k.strokes,
+    category: k.category,
+    exampleChars: k.kanjiList.slice(0, 4).join(''),
+  }));
+}
 
 /**
- * Complete 214 Kangxi Traditional Radicals Catalog (康熙字典部首 全214部首)
+ * Lazily load the Complete 214 Kangxi Traditional Radicals Catalog (康熙字典部首 全214部首).
  */
-export const KANGXI_RADICALS_CATALOG: KangxiRadicalItem[] = KANGXI_214_RADICALS.map((k) => ({
-  number: k.number,
-  char: k.displayChar || k.char,
-  name: k.name,
-  reading: k.reading,
-  strokes: k.strokes,
-  category: k.category,
-  exampleChars: k.kanjiList.slice(0, 4).join(''),
-}));
+export async function loadKangxiRadicalsCatalog(): Promise<KangxiRadicalItem[]> {
+  if (cachedKangxiCatalog) return cachedKangxiCatalog;
+  await loadKangxi214Radicals();
+  cachedKangxiCatalog = buildKangxiCatalog();
+  return cachedKangxiCatalog;
+}
+
+export function getKangxiRadicalsCatalog(): KangxiRadicalItem[] {
+  if (cachedKangxiCatalog) return cachedKangxiCatalog;
+  if (!isKangxi214RadicalsLoaded()) return [];
+  cachedKangxiCatalog = buildKangxiCatalog();
+  return cachedKangxiCatalog;
+}
 
 /**
  * Standard default radical definitions for Radical Studio

@@ -65,7 +65,7 @@ export function useContourTransforms({
   contoursRef,
   selectedContourIds,
   setSelectedContourIds,
-  setSelectedContourId,
+  setSelectedContourId: _setSelectedContourId,
   setSelectedNodeId,
   setSelectedHandleType,
   onChangeContours,

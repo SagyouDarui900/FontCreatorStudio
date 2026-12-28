@@ -7,6 +7,8 @@ import type { KangxiRadicalFullEntry } from '../data/kangxi214Radicals';
 import {
   findKangxiRadicalByChar,
   getSuggestedKangxiRadicalsForChar,
+  isKangxiRadicalDatabaseLoaded,
+  loadKangxiRadicalDatabase,
 } from '../data/kanjiRadicalDatabase';
 import { PathContour, CustomPart, RadicalPlacement, GlyphData, PartCategory } from '../types';
 import {
@@ -160,6 +162,20 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
 
   // Kangxi Radicals Catalog State
   const [kangxiSearch, setKangxiSearch] = useState<string>('');
+  const [kangxiDbLoaded, setKangxiDbLoaded] = useState<boolean>(() => isKangxiRadicalDatabaseLoaded());
+
+  useEffect(() => {
+    if (!isOpen || kangxiDbLoaded) return;
+    let cancelled = false;
+    void loadKangxiRadicalDatabase()
+      .then(() => {
+        if (!cancelled) setKangxiDbLoaded(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, kangxiDbLoaded]);
 
   // Custom Parts
   const [customParts, setCustomParts] = useState<CustomPart[]>(() =>
@@ -840,8 +856,8 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
 
   // Smart constituent radical recommendations based on currently selected character (O(1) lookup)
   const suggestedRadicals = useMemo(
-    () => getSuggestedKangxiRadicalsForChar(selectedChar, 6),
-    [selectedChar]
+    () => (kangxiDbLoaded ? getSuggestedKangxiRadicalsForChar(selectedChar, 6) : []),
+    [kangxiDbLoaded, selectedChar]
   );
 
   // Filter modified glyphs for synthesis (memoized so resizing/filtering doesn't rescan all glyphs)
