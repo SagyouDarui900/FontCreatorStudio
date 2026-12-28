@@ -26,9 +26,9 @@ const STROKE_QUERY_REGEX = /^(\d{1,2})(?:画|かく)$/;
 export function loadKanjiDictionary(): Promise<void> {
   if (packedData) return Promise.resolve();
   if (!loadPromise) {
-    loadPromise = import('./kanjiDictionaryData')
+    loadPromise = import('./kanjiDictionaryData.json')
       .then((mod) => {
-        packedData = mod.KANJI_DICTIONARY_PACKED;
+        packedData = mod.default as unknown as Record<string, readonly [string, string, number]>;
       })
       .catch((err) => {
         loadPromise = null;

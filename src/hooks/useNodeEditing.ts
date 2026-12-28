@@ -17,22 +17,17 @@ import {
   getSpiroPointTypeLabel,
 } from '../utils/path/stroke';
 import { insertSpiroPointAt } from '../utils/path/stroke_modules/spiro';
-import { snapSinglePoint, getSnapThreshold, createSnapTargetCache, type SnapTargetCache } from '../utils/snap';
+import { createSnapTargetCache, type SnapTargetCache } from '../utils/snap';
 import { getContourPrecompute } from '../utils/path/bounds';
 import { getLiveViewport } from '../components/canvas/viewportStore';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
+import {
+  computeNodeDragFrameAction,
+  type NodeDragSession,
+} from './nodeEditing/computeNodeDragFrame';
+import { toggleNodeTypesInContours } from './nodeEditing/toggleNodeType';
 
-export interface NodeDragSession {
-  contourId: string;
-  nodeId: string;
-  selectedNodeIds?: string[];
-  handleType: 'node' | 'handleIn' | 'handleOut';
-  startPos: Point;
-  initialNode: BezierNode;
-  initialContour: PathContour;
-  initialContoursById?: Record<string, PathContour>;
-  hasCommittedHistory?: boolean;
-}
+export type { NodeDragSession };
 
 const roundTenth = (v: number) => Math.round(v * 10) / 10;
 
@@ -720,270 +715,26 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       },
       activeSession: NodeDragSession
     ) => {
-      const { pos, shiftKey, altKey, pointerType, clientX, clientY } = move;
-      const activeContourId = activeSession.contourId;
-      const activeNodeId = activeSession.nodeId;
-      const activeHandleType = activeSession.handleType;
-      const sessionNodeIds = activeSession.selectedNodeIds;
-      if (sessionNodeIds && sessionNodeIds.length === 0) return;
-      const currentSelectedNodeIds = selectedNodeIdsRef.current;
-      const multiNodeIds =
-        sessionNodeIds && sessionNodeIds.length > 0 && sessionNodeIds.includes(activeNodeId)
-          ? sessionNodeIds
-          : currentSelectedNodeIds.length > 0 && currentSelectedNodeIds.includes(activeNodeId)
-          ? currentSelectedNodeIds
-          : [activeNodeId];
-      const multiNodeIdSet = new Set(multiNodeIds);
-
-      const currentContours: PathContour[] = (contoursRef.current as PathContour[]) || contours;
-      let snapPos = pos;
-
-      let nextSnapGuides: SnapGuideLine[] | null = null;
-      if (activeHandleType === 'node' && !altKey && (Boolean(gridSettings.snapToGuides) || Boolean(gridSettings.snapToGrid))) {
-        const otherContours: PathContour[] = [];
-        let activeContour: PathContour | undefined;
-        for (const c of currentContours) {
-          if (c.id === activeContourId) {
-            activeContour = c;
-          } else {
-            otherContours.push(c);
-          }
-        }
-        const currentContourNodes = activeContour ? activeContour.nodes : undefined;
-        const liveZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
-        const snapThreshold = getSnapThreshold(liveZoom, preferencesRef.current.snapThresholdPx);
-        const snapResult = snapSinglePoint(
-          pos,
-          otherContours,
-          snapMetrics,
-          customGuidelines,
-          snapThreshold,
-          gridSettings,
-          currentContourNodes,
-          activeNodeId,
-          snapTargetCacheRef.current!
-        );
-        snapPos = snapResult.point;
-        nextSnapGuides = snapResult.activeGuides;
-      } else if (activeHandleType === 'node') {
-        nextSnapGuides = [];
-      }
-
-      if (showTouchLoupe && pointerType === 'touch') {
-        pendingLoupeStateRef.current = {
-          visible: true,
-          screenX: clientX,
-          screenY: clientY,
-          canvasPos: snapPos,
-        };
-      }
-      if (nextSnapGuides !== null && setActiveSnapGuides) {
-        pendingSnapGuidesRef.current = nextSnapGuides;
-      }
-
-      // Compute total displacement from initialNode so multi-frame drags
-      // never accumulate rounding drift across nodes or handles.
-      let totalDx = 0;
-      let totalDy = 0;
-      if (activeSession?.initialNode) {
-        totalDx = snapPos.x - activeSession.initialNode.x;
-        totalDy = snapPos.y - activeSession.initialNode.y;
-      } else {
-        let primaryNode: BezierNode | undefined;
-        for (const c of currentContours) {
-          const found = c.nodes.find((n) => n.id === activeNodeId);
-          if (found) {
-            primaryNode = found;
-            break;
-          }
-        }
-        totalDx = primaryNode ? snapPos.x - primaryNode.x : 0;
-        totalDy = primaryNode ? snapPos.y - primaryNode.y : 0;
-      }
-
-      if (baselineNodeMapsCacheRef.current.session !== activeSession) {
-        baselineNodeMapsCacheRef.current = { session: activeSession, maps: new Map() };
-      }
-      const sessionBaselineMaps = baselineNodeMapsCacheRef.current.maps;
-
-      const roundedHandlePos = { x: roundTenth(pos.x), y: roundTenth(pos.y) };
-
-      const updatedContours = currentContours.map((contour: PathContour) => {
-        if (activeHandleType !== 'node' && contour.id !== activeContourId) return contour;
-        const hasMatchingNodes = contour.nodes.some((n) => multiNodeIdSet.has(n.id));
-        if (activeHandleType === 'node' && !hasMatchingNodes) return contour;
-
-        let baselineByNodeId: Map<string, BezierNode> | null = null;
-        if (activeHandleType === 'node') {
-          baselineByNodeId = sessionBaselineMaps.get(contour.id) ?? null;
-          if (!baselineByNodeId) {
-            const baselineContour =
-              activeSession?.initialContoursById?.[contour.id] ??
-              (contour.id === activeSession?.initialContour.id ? activeSession.initialContour : contour);
-            baselineByNodeId = new Map(baselineContour.nodes.map((bn) => [bn.id, bn]));
-            sessionBaselineMaps.set(contour.id, baselineByNodeId);
-          }
-        }
-
-        const movedNodes = contour.nodes.map((node: BezierNode) => {
-          if (activeHandleType === 'node') {
-            if (!multiNodeIdSet.has(node.id)) return node;
-            const baseNode = baselineByNodeId?.get(node.id) ?? node;
-            return {
-              ...node,
-              x: roundTenth(baseNode.x + totalDx),
-              y: roundTenth(baseNode.y + totalDy),
-              handleIn: baseNode.handleIn
-                ? { x: roundTenth(baseNode.handleIn.x + totalDx), y: roundTenth(baseNode.handleIn.y + totalDy) }
-                : null,
-              handleOut: baseNode.handleOut
-                ? { x: roundTenth(baseNode.handleOut.x + totalDx), y: roundTenth(baseNode.handleOut.y + totalDy) }
-                : null,
-            };
-          } else if (node.id === activeNodeId && activeHandleType === 'handleOut') {
-            const baselineNode =
-              activeSession?.initialNode?.id === node.id ? activeSession.initialNode : node;
-            let nextHandleOut = roundedHandlePos;
-            if (shiftKey) {
-              const sdx = nextHandleOut.x - node.x;
-              const sdy = nextHandleOut.y - node.y;
-              const dist = Math.hypot(sdx, sdy);
-              if (dist > 0.01) {
-                const snapAngle = Math.round(Math.atan2(sdy, sdx) / (Math.PI / 4)) * (Math.PI / 4);
-                nextHandleOut = {
-                  x: roundTenth(node.x + Math.cos(snapAngle) * dist),
-                  y: roundTenth(node.y + Math.sin(snapAngle) * dist),
-                };
-              }
-            }
-            if (altKey) {
-              return {
-                ...node,
-                handleOut: nextHandleOut,
-                type: 'corner' as const,
-              };
-            }
-            const effectiveType = baselineNode.type;
-            if (effectiveType === 'smooth' || effectiveType === 'symmetric') {
-              const hdx = nextHandleOut.x - node.x;
-              const hdy = nextHandleOut.y - node.y;
-              const lenOut = Math.hypot(hdx, hdy);
-              let handleIn = node.handleIn;
-              if (lenOut > 0.01 && handleIn) {
-                const refIn = baselineNode.handleIn ?? handleIn;
-                const lenIn =
-                  effectiveType === 'symmetric'
-                    ? lenOut
-                    : Math.hypot(refIn.x - baselineNode.x, refIn.y - baselineNode.y);
-                const angle = Math.atan2(hdy, hdx);
-                handleIn = {
-                  x: roundTenth(node.x - Math.cos(angle) * lenIn),
-                  y: roundTenth(node.y - Math.sin(angle) * lenIn),
-                };
-              }
-              return {
-                ...node,
-                type: effectiveType,
-                handleOut: nextHandleOut,
-                handleIn,
-              };
-            }
-            return {
-              ...node,
-              handleOut: nextHandleOut,
-            };
-          } else if (node.id === activeNodeId && activeHandleType === 'handleIn') {
-            const baselineNode =
-              activeSession?.initialNode?.id === node.id ? activeSession.initialNode : node;
-            let nextHandleIn = roundedHandlePos;
-            if (shiftKey) {
-              const sdx = nextHandleIn.x - node.x;
-              const sdy = nextHandleIn.y - node.y;
-              const dist = Math.hypot(sdx, sdy);
-              if (dist > 0.01) {
-                const snapAngle = Math.round(Math.atan2(sdy, sdx) / (Math.PI / 4)) * (Math.PI / 4);
-                nextHandleIn = {
-                  x: roundTenth(node.x + Math.cos(snapAngle) * dist),
-                  y: roundTenth(node.y + Math.sin(snapAngle) * dist),
-                };
-              }
-            }
-            if (altKey) {
-              return {
-                ...node,
-                handleIn: nextHandleIn,
-                type: 'corner' as const,
-              };
-            }
-            const effectiveType = baselineNode.type;
-            if (effectiveType === 'smooth' || effectiveType === 'symmetric') {
-              const hdx = nextHandleIn.x - node.x;
-              const hdy = nextHandleIn.y - node.y;
-              const lenIn = Math.hypot(hdx, hdy);
-              let handleOut = node.handleOut;
-              if (lenIn > 0.01 && handleOut) {
-                const refOut = baselineNode.handleOut ?? handleOut;
-                const lenOut =
-                  effectiveType === 'symmetric'
-                    ? lenIn
-                    : Math.hypot(refOut.x - baselineNode.x, refOut.y - baselineNode.y);
-                const angle = Math.atan2(hdy, hdx);
-                handleOut = {
-                  x: roundTenth(node.x - Math.cos(angle) * lenOut),
-                  y: roundTenth(node.y - Math.sin(angle) * lenOut),
-                };
-              }
-              return {
-                ...node,
-                type: effectiveType,
-                handleIn: nextHandleIn,
-                handleOut,
-              };
-            }
-            return {
-              ...node,
-              handleIn: nextHandleIn,
-            };
-          }
-          return node;
-        });
-
-        if (
-          activeHandleType === 'node' &&
-          contour.spiroMeta?.enabled &&
-          contour.spiroMeta.points.length === movedNodes.length
-        ) {
-          const updatedSpiroPoints = contour.spiroMeta.points.map((pt, idx) => ({
-            ...pt,
-            x: movedNodes[idx].x,
-            y: movedNodes[idx].y,
-          }));
-          return {
-            ...contour,
-            nodes: solveSpiroToBezierNodes(updatedSpiroPoints, contour.closed),
-            spiroMeta: {
-              enabled: true,
-              points: updatedSpiroPoints,
-            },
-          };
-        }
-
-        if (activeHandleType !== 'node' && contour.spiroMeta?.enabled && contour.id === activeContourId) {
-          return {
-            ...contour,
-            spiroMeta: undefined,
-            nodes: movedNodes,
-          };
-        }
-
-        return {
-          ...contour,
-          nodes: movedNodes,
-        };
+      computeNodeDragFrameAction({
+        move,
+        activeSession,
+        currentContours: (contoursRef.current as PathContour[]) || contours,
+        selectedNodeIds: selectedNodeIdsRef.current,
+        gridSettings,
+        zoom,
+        zoomRef,
+        snapThresholdPx: preferencesRef.current.snapThresholdPx,
+        snapMetrics,
+        customGuidelines,
+        snapTargetCache: snapTargetCacheRef.current!,
+        showTouchLoupe,
+        hasSetActiveSnapGuides: Boolean(setActiveSnapGuides),
+        pendingLoupeStateRef,
+        pendingSnapGuidesRef,
+        baselineNodeMapsCacheRef,
+        contoursRef,
+        pendingContoursRef,
       });
-
-      contoursRef.current = updatedContours;
-      pendingContoursRef.current = updatedContours;
     },
     [
       gridSettings,
@@ -1186,115 +937,10 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
           : [];
       if (targetIds.length === 0) return;
 
-      // Determine whether primary targeted node is corner or smooth
-      const liveContours = contoursRef.current || contours;
-      let primaryIsCorner = true;
-      for (const c of liveContours) {
-        const found = c.nodes.find((n) => targetIds.includes(n.id));
-        if (found) {
-          primaryIsCorner = found.type !== 'smooth' && found.type !== 'symmetric';
-          break;
-        }
-      }
-
-      let count = 0;
-      const updated = liveContours.map((c) => {
-        const hasAny = c.nodes.some((n) => targetIds.includes(n.id));
-        if (!hasAny) return c;
-
-        return {
-          ...c,
-          ...(c.spiroMeta?.enabled ? { spiroMeta: undefined } : {}),
-          nodes: c.nodes.map((node, idx) => {
-            if (!targetIds.includes(node.id)) return node;
-            count++;
-
-            if (primaryIsCorner) {
-              // Convert to smooth
-              let handleIn = node.handleIn;
-              let handleOut = node.handleOut;
-              if (!handleIn && !handleOut) {
-                // L8: on an open contour the end nodes have only one real
-                // neighbour. Measuring against the opposite end would bend
-                // the end toward it, so use only the adjacent segment.
-                const len = c.nodes.length;
-                const prev = !c.closed && idx === 0 ? null : c.nodes[(idx - 1 + len) % len];
-                const next =
-                  !c.closed && idx === len - 1 ? null : c.nodes[(idx + 1) % len];
-                if (prev && next) {
-                  const angle = Math.atan2(next.y - prev.y, next.x - prev.x);
-                  const hLen = Math.min(45, Math.hypot(next.x - prev.x, next.y - prev.y) * 0.25);
-                  handleOut = {
-                    x: roundTenth(node.x + Math.cos(angle) * hLen),
-                    y: roundTenth(node.y + Math.sin(angle) * hLen),
-                  };
-                  handleIn = {
-                    x: roundTenth(node.x - Math.cos(angle) * hLen),
-                    y: roundTenth(node.y - Math.sin(angle) * hLen),
-                  };
-                } else if (prev || next) {
-                  // Open contour endpoint: generate only the handle on the
-                  // side of the real adjacent segment.
-                  const other = (prev ?? next)!;
-                  const angle = Math.atan2(other.y - node.y, other.x - node.x);
-                  const hLen = Math.min(
-                    45,
-                    Math.hypot(other.x - node.x, other.y - node.y) * 0.25
-                  );
-                  const handle = {
-                    x: roundTenth(node.x + Math.cos(angle) * hLen),
-                    y: roundTenth(node.y + Math.sin(angle) * hLen),
-                  };
-                  if (prev) handleIn = handle;
-                  else handleOut = handle;
-                }
-              } else if (handleOut && !handleIn) {
-                handleIn = {
-                  x: roundTenth(node.x - (handleOut.x - node.x)),
-                  y: roundTenth(node.y - (handleOut.y - node.y)),
-                };
-              } else if (handleIn && !handleOut) {
-                handleOut = {
-                  x: roundTenth(node.x - (handleIn.x - node.x)),
-                  y: roundTenth(node.y - (handleIn.y - node.y)),
-                };
-              } else if (handleIn && handleOut) {
-                const dxOut = handleOut.x - node.x;
-                const dyOut = handleOut.y - node.y;
-                const lenOut = Math.hypot(dxOut, dyOut) || 40;
-                const dxIn = node.x - handleIn.x;
-                const dyIn = node.y - handleIn.y;
-                const lenIn = Math.hypot(dxIn, dyIn) || 40;
-                const avgDx = dxOut / lenOut + dxIn / lenIn;
-                const avgDy = dyOut / lenOut + dyIn / lenIn;
-                const norm = Math.hypot(avgDx, avgDy);
-                const dirX = norm > 1e-6 ? avgDx / norm : dxOut / lenOut;
-                const dirY = norm > 1e-6 ? avgDy / norm : dyOut / lenOut;
-                handleOut = {
-                  x: roundTenth(node.x + dirX * lenOut),
-                  y: roundTenth(node.y + dirY * lenOut),
-                };
-                handleIn = {
-                  x: roundTenth(node.x - dirX * lenIn),
-                  y: roundTenth(node.y - dirY * lenIn),
-                };
-              }
-              return {
-                ...node,
-                type: 'smooth' as const,
-                handleIn,
-                handleOut,
-              };
-            } else {
-              // Convert to corner
-              return {
-                ...node,
-                type: 'corner' as const,
-              };
-            }
-          }),
-        };
-      });
+      const { updated, count, primaryIsCorner } = toggleNodeTypesInContours(
+        contoursRef.current || contours,
+        targetIds
+      );
 
       if (count === 0) return;
       onCommitHistory?.();

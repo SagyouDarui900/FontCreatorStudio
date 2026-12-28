@@ -25,19 +25,20 @@ import {
 } from './utils/componentRefs';
 const RadicalsDrawer = lazyWithRetry(() => import('./components/RadicalsDrawer'));
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { Toast, ToastMessage, ToastAction } from './components/Toast';
+import { Toast, ToastMessage } from './components/Toast';
 import { ResolvedThemeMode, ThemeMode } from './utils/theme';
 import { useToolState } from './hooks/useToolState';
 import { useTheme } from './hooks/useTheme';
 import { useProjectStorage } from './hooks/useProjectStorage';
-import { useRegisterSW } from 'virtual:pwa-register/react';
+import { useSwUpdateFlow } from './hooks/useSwUpdateFlow';
 import { useAppLayout } from './hooks/useAppLayout';
 import { useAppShortcuts } from './hooks/useAppShortcuts';
 import { AppMobileNav } from './components/navigation';
 import { ModalProvider, useModalContext } from './contexts/ModalContext';
 import { ProjectProvider, useProjectContext } from './contexts/ProjectContext';
 import { UserPreferencesProvider, useUserPreferences } from './contexts/UserPreferencesContext';
-import { INPUT_PROFILE_CONFIGS, UI_FONT_FAMILY_STACKS } from './utils/userPreferences';
+import { useAppToasts, useApplyUiPreferences } from './hooks/useAppToasts';
+import { INPUT_PROFILE_CONFIGS } from './utils/userPreferences';
 import {
   STORAGE_KEYS,
   getStorageItem,
@@ -58,154 +59,20 @@ import {
 import { contoursHaveFiniteCoordinates } from './utils/path';
 import { AppModalsHost } from './components/modals/AppModalsHost';
 import { toStoredTraceSettings, areStoredTraceSettingsEqual } from './utils/traceSettings';
+import {
+  DEFAULT_GRID_SETTINGS,
+  DEFAULT_OVERLAY_SETTINGS,
+  DEFAULT_TRACE_SETTINGS,
+  loadPersistedGridSettings,
+  loadPersistedOverlaySettings,
+  loadPersistedToolbarPosition,
+  shallowEqualSettingsRecord,
+} from './utils/appPreferences';
 
 const EMPTY_CONTOURS: PathContour[] = [];
 const EMPTY_REVERSE_REFS: ReverseComponentReferenceEntry[] = [];
 const EMPTY_REVERSE_REFS_MAP = new Map<number, ReverseComponentReferenceEntry[]>();
 
-const DEFAULT_TRACE_SETTINGS: TraceSettings = {
-  enabled: true,
-  type: 'char',
-  text: '',
-  fontFamily: "'Noto Sans JP', sans-serif",
-  fontSize: 1000,
-  opacity: 0.18,
-  scale: 1,
-  offsetX: 0,
-  offsetY: 0,
-};
-
-const DEFAULT_GRID_SETTINGS: GridSettings = {
-  showGrid: true,
-  gridSize: DEFAULT_GRID_SIZE,
-  gridOpacity: DEFAULT_GRID_OPACITY,
-  snapToGrid: false,
-  snapToGuides: false,
-  showMetrics: true,
-  showRulers: true,
-  showVerticalCenter: true,
-  japaneseGuide: 'cross',
-  showBodyFrame: true,
-  showKanaFrame: true,
-  highContrastCursor: true,
-  showCursorCrosshair: false,
-};
-
-function loadPersistedGridSettings(): GridSettings {
-  try {
-    const saved = getStorageItem(STORAGE_KEYS.GRID_SETTINGS);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        return { ...DEFAULT_GRID_SETTINGS, ...parsed };
-      }
-    }
-  } catch {
-    // ignore corrupt storage
-  }
-  return DEFAULT_GRID_SETTINGS;
-}
-
-/**
- * Shallow equality for flat persisted settings records (GridSettings,
- * GlyphOverlaySettings). 'fcs_local_prefs_changed' handlers re-read the
- * record from storage on every event; returning the previous object when
- * nothing changed keeps React from re-rendering the whole app for an
- * unrelated settings change.
- */
-function shallowEqualSettingsRecord(
-  a: Record<string, unknown>,
-  b: Record<string, unknown>
-): boolean {
-  const aKeys = Object.keys(a);
-  const bKeys = Object.keys(b);
-  if (aKeys.length !== bKeys.length) return false;
-  for (const key of aKeys) {
-    if (a[key] !== b[key]) return false;
-  }
-  return true;
-}
-
-function computeAccentContrast(hexColor: string): string {
-  const cleaned = hexColor.trim().replace(/^#/, '');
-  const full = cleaned.length === 3
-    ? cleaned.split('').map((c) => c + c).join('')
-    : cleaned;
-  if (!/^[0-9a-fA-F]{6}$/.test(full)) return '#ffffff';
-  const r = Number.parseInt(full.slice(0, 2), 16);
-  const g = Number.parseInt(full.slice(2, 4), 16);
-  const b = Number.parseInt(full.slice(4, 6), 16);
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.62 ? '#111827' : '#ffffff';
-}
-
-const DEFAULT_OVERLAY_SETTINGS: GlyphOverlaySettings = {
-  enabled: false,
-  referenceChar: '日',
-  referenceUnicode: 0x65e5,
-  opacity: 0.45,
-  color: '#0284c7',
-  renderMode: 'outline',
-  offsetX: 0,
-  offsetY: 0,
-  scale: 1.0,
-  showMetrics: true,
-};
-
-function loadPersistedOverlaySettings(): GlyphOverlaySettings {
-  try {
-    const saved = getStorageItem(STORAGE_KEYS.GLYPH_OVERLAY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        const record = parsed as Partial<Record<keyof GlyphOverlaySettings, unknown>>;
-        return {
-          ...DEFAULT_OVERLAY_SETTINGS,
-          ...(typeof record.enabled === 'boolean' ? { enabled: record.enabled } : {}),
-          ...(typeof record.referenceChar === 'string' ? { referenceChar: record.referenceChar } : {}),
-          ...(typeof record.referenceUnicode === 'number' && Number.isFinite(record.referenceUnicode)
-            ? { referenceUnicode: record.referenceUnicode }
-            : {}),
-          ...(typeof record.opacity === 'number' && Number.isFinite(record.opacity)
-            ? { opacity: Math.max(0, Math.min(1, record.opacity)) }
-            : {}),
-          ...(typeof record.color === 'string' ? { color: record.color } : {}),
-          ...(record.renderMode === 'outline' || record.renderMode === 'fill' || record.renderMode === 'difference'
-            ? { renderMode: record.renderMode }
-            : {}),
-          ...(typeof record.referenceIvsKey === 'string'
-            ? { referenceIvsKey: record.referenceIvsKey }
-            : {}),
-          ...(typeof record.offsetX === 'number' && Number.isFinite(record.offsetX)
-            ? { offsetX: record.offsetX }
-            : {}),
-          ...(typeof record.offsetY === 'number' && Number.isFinite(record.offsetY)
-            ? { offsetY: record.offsetY }
-            : {}),
-          ...(typeof record.scale === 'number' && Number.isFinite(record.scale)
-            ? { scale: Math.max(0.05, Math.min(10, record.scale)) }
-            : {}),
-          ...(typeof record.showMetrics === 'boolean' ? { showMetrics: record.showMetrics } : {}),
-        };
-      }
-    }
-  } catch {
-    // ignore corrupt storage
-  }
-  return DEFAULT_OVERLAY_SETTINGS;
-}
-
-function loadPersistedToolbarPosition(): ToolbarPosition {
-  try {
-    const saved = getStorageItem(STORAGE_KEYS.TOOLBAR_POSITION);
-    if (saved === 'top' || saved === 'bottom' || saved === 'left' || saved === 'right') {
-      return saved;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return 'top';
-}
 
 interface AppMainProps {
   theme: ThemeMode;
@@ -232,69 +99,15 @@ function AppMain({
   setToolModeRef,
   onFlushSaveBeforeReload,
 }: AppMainProps) {
-  // Service Worker update notice: registerType 'prompt' では新しい
-  // Service Worker は waiting 状態で止まり、自動で有効化も再読み込みも
-  // されない。onNeedRefresh で needRefresh が true になり、下のバナーが
-  // 表示される。バナーの「再読み込み」で updateServiceWorker(true) を呼ぶと
-  // skipWaiting が送られ、新しい Service Worker が制御を取ってページが
-  // 再読み込みされる。自動保存は 2000ms デバウンスのため、再読み込みは
-  // ユーザーの選択に任せる。onRegisteredSW では 60 分ごとに更新を確認する。
-  // prompt モードでは vite-plugin-pwa は skipWaiting / clientsClaim を
-  // 生成しないため、ここでの指定は不要。
-  // 定期更新確認の interval ID。再登録時に古い interval を止め、
-  // アンマウント時に解放する。
-  const swUpdateIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const [isUpdatingSw, setIsUpdatingSw] = useState(false);
-
-  useEffect(() => {
-    return () => {
-      if (swUpdateIntervalRef.current !== null) {
-        clearInterval(swUpdateIntervalRef.current);
-        swUpdateIntervalRef.current = null;
-      }
-    };
-  }, []);
-
   const {
-    needRefresh: [needRefresh, setNeedRefresh],
-    updateServiceWorker,
-  } = useRegisterSW({
-    onNeedRefresh: () => {
-      setNeedRefresh(true);
-    },
-    onRegisteredSW: (_swUrl, registration) => {
-      if (registration) {
-        if (swUpdateIntervalRef.current !== null) {
-          clearInterval(swUpdateIntervalRef.current);
-        }
-        swUpdateIntervalRef.current = setInterval(() => {
-          void Promise.resolve(registration.update()).catch(() => undefined);
-        }, 60 * 60 * 1000);
-      }
-    },
+    needRefresh,
+    setNeedRefresh,
+    isUpdatingSw,
+    handleApplySwUpdate,
+  } = useSwUpdateFlow({
+    onFlushSaveBeforeReload,
+    showToast,
   });
-
-  const handleApplySwUpdate = useCallback(async () => {
-    if (isUpdatingSw) return;
-    setIsUpdatingSw(true);
-    try {
-      if (onFlushSaveBeforeReload) {
-        const saved = await onFlushSaveBeforeReload();
-        if (!saved) {
-          showToast(
-            '更新前の自動保存に失敗したため、再読み込みを中止しました。保存状態を確認してください。',
-            'error'
-          );
-          return;
-        }
-      }
-      await updateServiceWorker(true);
-    } catch {
-      showToast('アプリの更新に失敗しました。時間をおいて再度お試しください。', 'error');
-    } finally {
-      setIsUpdatingSw(false);
-    }
-  }, [isUpdatingSw, onFlushSaveBeforeReload, showToast, updateServiceWorker]);
 
   const {
     project,
@@ -1542,105 +1355,8 @@ function AppMain({
 function AppContent() {
   const { preferences } = useUserPreferences();
 
-  // Apply UI font, base size, and optional custom accent color to documentElement
-  useEffect(() => {
-    const root = document.documentElement;
-    root.style.setProperty(
-      '--fcs-ui-font',
-      UI_FONT_FAMILY_STACKS[preferences.uiFontFamily] || UI_FONT_FAMILY_STACKS.noto_sans
-    );
-    root.style.fontSize = `${preferences.uiFontSizePx || 16}px`;
-    if (preferences.useCustomAccentColor && preferences.customAccentColor) {
-      root.setAttribute('data-custom-accent', 'true');
-      root.style.setProperty('--fcs-custom-accent', preferences.customAccentColor);
-      root.style.setProperty(
-        '--fcs-custom-accent-contrast',
-        computeAccentContrast(preferences.customAccentColor)
-      );
-    } else {
-      root.removeAttribute('data-custom-accent');
-      root.style.removeProperty('--fcs-custom-accent');
-      root.style.removeProperty('--fcs-custom-accent-contrast');
-    }
-  }, [
-    preferences.uiFontFamily,
-    preferences.uiFontSizePx,
-    preferences.useCustomAccentColor,
-    preferences.customAccentColor,
-  ]);
-
-  const toastPrefsRef = useRef({
-    durationMs: preferences.toastDurationMs,
-    maxCount: preferences.toastMaxCount,
-  });
-  toastPrefsRef.current = {
-    durationMs: preferences.toastDurationMs,
-    maxCount: preferences.toastMaxCount,
-  };
-
-  // Toasts System
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-  const toastTextToIdRef = useRef<Map<string, string>>(new Map());
-
-  useEffect(() => {
-    const timers = toastTimersRef.current;
-    const textMap = toastTextToIdRef.current;
-    return () => {
-      timers.forEach((timerId) => clearTimeout(timerId));
-      timers.clear();
-      textMap.clear();
-    };
-  }, []);
-
-  const showToast = useCallback((text: string, type: 'success' | 'info' | 'warning' | 'error' = 'info', action?: ToastAction) => {
-    const id = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-    const maxCount = Math.max(1, Math.min(6, Math.round(toastPrefsRef.current.maxCount || 3)));
-    const durationMs = Math.max(1000, Math.min(10000, Math.round(toastPrefsRef.current.durationMs || 3200)));
-
-    const existingId = toastTextToIdRef.current.get(text);
-    if (existingId) {
-      const existingTimer = toastTimersRef.current.get(existingId);
-      if (existingTimer) {
-        clearTimeout(existingTimer);
-        toastTimersRef.current.delete(existingId);
-      }
-    }
-
-    toastTextToIdRef.current.set(text, id);
-    setToasts((prev) => {
-      const exists = prev.some((t) => t.text === text);
-      if (exists) {
-        return prev.map((t) => (t.text === text ? { id, text, type, action } : t));
-      }
-      const trimmed = maxCount <= 1 ? [] : prev.slice(-(maxCount - 1));
-      return [...trimmed, { id, text, type, action }];
-    });
-
-    const timerId = setTimeout(() => {
-      toastTimersRef.current.delete(id);
-      if (toastTextToIdRef.current.get(text) === id) {
-        toastTextToIdRef.current.delete(text);
-      }
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, durationMs);
-    toastTimersRef.current.set(id, timerId);
-  }, []);
-
-  const dismissToast = useCallback((id: string) => {
-    const timerId = toastTimersRef.current.get(id);
-    if (timerId) {
-      clearTimeout(timerId);
-      toastTimersRef.current.delete(id);
-    }
-    for (const [text, mappedId] of toastTextToIdRef.current.entries()) {
-      if (mappedId === id) {
-        toastTextToIdRef.current.delete(text);
-        break;
-      }
-    }
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
+  useApplyUiPreferences(preferences);
+  const { toasts, showToast, dismissToast } = useAppToasts(preferences);
 
   // Theme Mode
   const handleThemeSaveError = useCallback(

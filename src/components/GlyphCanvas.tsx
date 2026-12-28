@@ -18,14 +18,13 @@ import {
   GlyphAnchor,
   SpiroPointType,
 } from '../types';
-import { useBrushDrawing } from '../hooks/useBrushDrawing';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
 
 import {
+  areGlyphCanvasPropsEqual,
   CANVAS_LONG_PRESS_MS,
   CANVAS_LONG_PRESS_CANCEL_PX,
   isLongPressMoveCancelled,
-  areGlyphCanvasPropsEqual,
 } from './canvas/glyphCanvasMemo';
 
 export {
@@ -33,54 +32,33 @@ export {
   CANVAS_LONG_PRESS_CANCEL_PX,
   isLongPressMoveCancelled,
 };
-import { useNodeEditing } from '../hooks/useNodeEditing';
 import { CanvasSubToolbar } from './canvas/overlays/CanvasSubToolbar';
 import { CanvasFloatingOverlays } from './canvas/overlays/CanvasFloatingOverlays';
 import { CanvasStatusBar } from './canvas/overlays/CanvasStatusBar';
 import { CanvasSvgStage } from './canvas/CanvasSvgStage';
 import { CanvasContextMenu } from './canvas/CanvasContextMenu';
 import {
-  useCanvasShortcuts,
   useContourTransforms,
-  useTransformSession,
   useCanvasViewport,
-  useShapeCreation,
   isShapeToolMode,
-  useRulerMeasure,
-  usePenTool,
-  useCanvasEraser,
-  useCanvasFill,
-  useCustomGuidelines,
   useTraceTransform,
-  useCanvasPointerDispatcher,
   useCanvasLocalPrefs,
-  useCanvasNativeGestures,
-  useToolModeCleanup,
   useCanvasContourActions,
+  useCanvasSimplifyAndAnchors,
+  useCanvasSelectionSync,
 } from './canvas/hooks';
+import { useGlyphCanvasDragTools } from './canvas/hooks/useGlyphCanvasDragTools';
+import { useGlyphCanvasInteractions } from './canvas/hooks/useGlyphCanvasInteractions';
+import { useGlyphCanvasGuidesAndDrawing } from './canvas/hooks/useGlyphCanvasGuidesAndDrawing';
 
 const NOOP_CHANGE_GRID_SETTINGS: React.Dispatch<React.SetStateAction<import('../types').GridSettings>> = () => {};
 
-import {
-  HIGH_CONTRAST_GRAB_CURSOR,
-  HIGH_CONTRAST_GRABBING_CURSOR,
-  HIGH_CONTRAST_PEN_CURSOR,
-  HIGH_CONTRAST_NODE_CURSOR,
-  HIGH_CONTRAST_ANCHOR_ERASER_CURSOR,
-  HIGH_CONTRAST_ERASER_CURSOR,
-  HIGH_CONTRAST_FILL_CURSOR,
-  HIGH_CONTRAST_CROSSHAIR_CURSOR,
-} from './canvas/cursors';
 import { GlyphCanvasProps } from './canvas/glyphCanvasTypes';
-import { hitTestContours } from './canvas/canvasHitTest';
-import { setPenMousePos, resetPenInteractionMeta } from './canvas/penMouseStore';
 import { setHoverCanvasPos } from './canvas/hoverStore';
 import { getInkColors } from './canvas/glyphCanvasConstants';
 import { resolveCanvasMetrics } from '../utils/font/constants';
 import { getImmutableCompletedUnicodeSet, isGlyphCompleted } from '../utils/glyphCompletion';
 import { resolveOverlayReferenceGlyph } from '../utils/glyphOverlay';
-import { previewSimplifyContours } from '../utils/path/stroke';
-import { generateId, getContoursBoundingBox } from '../utils/path';
 export type { GlyphCanvasProps };
 
 export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
@@ -341,144 +319,45 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     };
   }, [setShowMobileGuidesSheet]);
 
-  // Dragging metrics guide lines + local 60fps metrics preview buffer
-  const [draggingMetric, setDraggingMetric] = useState<'lsb' | 'rsb' | null>(null);
-  const draggingMetricRef = useRef<'lsb' | 'rsb' | null>(null);
-  const [dragPreviewMetrics, setDragPreviewMetrics] = useState<{
-    lsb?: number;
-    advanceWidth?: number;
-  } | null>(null);
-  const dragPreviewMetricsRef = useRef<{ lsb?: number; advanceWidth?: number } | null>(null);
+  const handleDeleteSelectedRef = useRef<() => void>(() => {});
+  const explicitlyReleasedPointersRef = useRef<Map<number, number>>(new Map());
+  const registerChildPointerDownRef = useRef<((e: React.PointerEvent) => boolean) | null>(null);
 
-  const handleSetDraggingMetric = useCallback(
-    (next: React.SetStateAction<'lsb' | 'rsb' | null>) => {
-      setDraggingMetric((prev) => {
-        const resolved = typeof next === 'function' ? next(prev) : next;
-        draggingMetricRef.current = resolved;
-        return resolved;
-      });
-    },
-    []
-  );
-
-  // Local 60fps drag preview buffer so live node/transform/eraser drags don't force
-  // whole-app ProjectContext re-renders on every animation frame.
-  const [dragPreviewContours, setDragPreviewContours] = useState<PathContour[] | null>(null);
-  const dragPreviewContoursRef = useRef<PathContour[] | null>(null);
-  const isTransformSessionActiveRef = useRef<boolean>(false);
-  const activeNodeDragSessionRef = useRef<React.MutableRefObject<import('../hooks/useNodeEditing').NodeDragSession | null> | null>(null);
-  const activeIsErasingRef = useRef<React.MutableRefObject<boolean> | null>(null);
-
-  useEffect(() => {
-    dragPreviewContoursRef.current = null;
-    setDragPreviewContours(null);
-    dragPreviewMetricsRef.current = null;
-    setDragPreviewMetrics(null);
-    draggingMetricRef.current = null;
-    isTransformSessionActiveRef.current = false;
-  }, [selectedUnicode, activeIvsKey]);
-
-  const handleNodeDragChangeContours = useCallback(
-    (nextContours: PathContour[], options?: { skipHistory?: boolean }) => {
-      if (options?.skipHistory && activeNodeDragSessionRef.current?.current) {
-        dragPreviewContoursRef.current = nextContours;
-        contoursRef.current = nextContours;
-        setDragPreviewContours(nextContours);
-        return;
-      }
-      dragPreviewContoursRef.current = null;
-      setDragPreviewContours(null);
-      contoursRef.current = nextContours;
-      onChangeContoursRef.current(nextContours, options);
-    },
-    []
-  );
-
-  const handleTransformChangeContours = useCallback(
-    (nextContours: PathContour[], options?: { skipHistory?: boolean }) => {
-      if (options?.skipHistory && isTransformSessionActiveRef.current) {
-        dragPreviewContoursRef.current = nextContours;
-        contoursRef.current = nextContours;
-        setDragPreviewContours(nextContours);
-        return;
-      }
-      dragPreviewContoursRef.current = null;
-      setDragPreviewContours(null);
-      contoursRef.current = nextContours;
-      onChangeContoursRef.current(nextContours, options);
-    },
-    []
-  );
-
-  const handleEraserChangeContours = useCallback(
-    (nextContours: PathContour[], options?: { skipHistory?: boolean }) => {
-      if (options?.skipHistory && activeIsErasingRef.current?.current) {
-        dragPreviewContoursRef.current = nextContours;
-        contoursRef.current = nextContours;
-        setDragPreviewContours(nextContours);
-        return;
-      }
-      dragPreviewContoursRef.current = null;
-      setDragPreviewContours(null);
-      contoursRef.current = nextContours;
-      onChangeContoursRef.current(nextContours, options);
-    },
-    []
-  );
-
-  const handleMetricsDragChangeLsb = useCallback(
-    (val: number, options?: { skipHistory?: boolean }) => {
-      if (options?.skipHistory && draggingMetricRef.current !== null) {
-        const next = { ...dragPreviewMetricsRef.current, lsb: val };
-        dragPreviewMetricsRef.current = next;
-        setDragPreviewMetrics(next);
-        return;
-      }
-      dragPreviewMetricsRef.current = null;
-      setDragPreviewMetrics(null);
-      onChangeLsbRef.current?.(val, options);
-    },
-    []
-  );
-
-  const handleMetricsDragChangeAdvanceWidth = useCallback(
-    (val: number, options?: { skipHistory?: boolean }) => {
-      if (options?.skipHistory && draggingMetricRef.current !== null) {
-        const next = { ...dragPreviewMetricsRef.current, advanceWidth: val };
-        dragPreviewMetricsRef.current = next;
-        setDragPreviewMetrics(next);
-        return;
-      }
-      dragPreviewMetricsRef.current = null;
-      setDragPreviewMetrics(null);
-      onChangeAdvanceWidthRef.current?.(val, options);
-    },
-    []
-  );
-
-  const handleCommitMetricsDrag = useCallback(() => {
-    const pending = dragPreviewMetricsRef.current;
-    dragPreviewMetricsRef.current = null;
-    setDragPreviewMetrics(null);
-    if (!pending) return;
-    if (pending.lsb !== undefined) {
-      onChangeLsbRef.current?.(pending.lsb, { skipHistory: true });
-    }
-    if (pending.advanceWidth !== undefined) {
-      onChangeAdvanceWidthRef.current?.(pending.advanceWidth, { skipHistory: true });
-    }
+  const handleNodeEditingDeleteContour = useCallback(() => {
+    handleDeleteSelectedRef.current();
   }, []);
 
-  const handleCancelMetricsDrag = useCallback((hadCommittedHistory: boolean) => {
-    dragPreviewMetricsRef.current = null;
-    setDragPreviewMetrics(null);
-    if (hadCommittedHistory) {
-      onDiscardLastHistoryRef.current?.(propsContoursRef.current);
-    }
-  }, []);
+  // Active Smart Snap Guidelines & Dynamic Metrics
+  const [activeSnapGuides, setActiveSnapGuides] = useState<SnapGuideLine[]>([]);
+  const isShapeTool = isShapeToolMode(toolMode);
 
-  const stageLsb = dragPreviewMetrics?.lsb ?? lsb;
-  const stageAdvanceWidth = dragPreviewMetrics?.advanceWidth ?? advanceWidth;
+  const snapMetricsBase = useMemo(() => {
+    const resolved = resolveCanvasMetrics(project?.metadata, upm);
+    return {
+      baseline: resolved.baselineY,
+      ascender: resolved.ascenderY,
+      capHeight: resolved.capHeightY,
+      xHeight: resolved.xHeightY,
+      descender: resolved.descenderY,
+      upm: resolved.upm,
+      kanjiFrameRatio: preferences.kanjiFrameRatio,
+      kanaFrameRatio: preferences.kanaFrameRatio,
+    };
+  }, [
+    upm,
+    project?.metadata?.ascender,
+    project?.metadata?.descender,
+    project?.metadata?.capHeight,
+    project?.metadata?.xHeight,
+    preferences.kanjiFrameRatio,
+    preferences.kanaFrameRatio,
+  ]);
+
+  const snapMetricsRef = useRef({
+    ...snapMetricsBase,
+    lsb,
+    advanceWidth,
+  });
 
   // Spacebar Hand/Pan navigation state
   const [isSpacePressed, setIsSpacePressed] = useState<boolean>(false);
@@ -498,153 +377,52 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     }, 3200);
   }, []);
 
-  // Throttled RAF references for ultra-smooth 60fps canvas operations
-  const generalCrosshairRef = useRef<SVGGElement | null>(null);
-  const eraserReticleRef = useRef<SVGGElement | null>(null);
-  const drawingReticleRef = useRef<SVGGElement | null>(null);
-  const eraseRafRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      if (eraseRafRef.current != null) cancelAnimationFrame(eraseRafRef.current);
-    };
-  }, []);
-
-  // Active Smart Snap Guidelines
-  const [activeSnapGuides, setActiveSnapGuides] = useState<SnapGuideLine[]>([]);
-  const isShapeTool = isShapeToolMode(toolMode);
-
-  // Dynamic snap metrics calculated from project metadata and font canvas UPM.
-  // Computed before the guidelines hook: the drag-end snap (M6/L17) needs
-  // the metrics, and the hook needs them at call time.
-  const snapMetrics = useMemo(() => {
-    const resolved = resolveCanvasMetrics(project?.metadata, upm);
-    return {
-      lsb: stageLsb,
-      advanceWidth: stageAdvanceWidth,
-      baseline: resolved.baselineY,
-      ascender: resolved.ascenderY,
-      capHeight: resolved.capHeightY,
-      xHeight: resolved.xHeightY,
-      descender: resolved.descenderY,
-      upm: resolved.upm,
-      kanjiFrameRatio: preferences.kanjiFrameRatio,
-      kanaFrameRatio: preferences.kanaFrameRatio,
-    };
-  }, [
-    stageLsb,
-    stageAdvanceWidth,
-    upm,
-    project?.metadata?.ascender,
-    project?.metadata?.descender,
-    project?.metadata?.capHeight,
-    project?.metadata?.xHeight,
-    preferences.kanjiFrameRatio,
-    preferences.kanaFrameRatio,
-  ]);
-
-  // Custom Guidelines Hook. H1: when App passes the list, it owns the
-  // per-project guidelines (persisted to localStorage); otherwise the
-  // hook keeps them in local state.
-  const {
-    customGuidelines,
-    setCustomGuidelines,
-    lockGuidelines,
-    setLockGuidelines,
-    draggingGuidelineId,
-    setDraggingGuidelineId,
-    isGuideEraserActive,
-    setIsGuideEraserActive,
-    handleDeleteGuideline,
-    handleClearAllGuidelines,
-    handlePointerDownGuide,
-    handleDoubleClickGuide,
-    updateDraggingGuideline,
-    finishDraggingGuideline,
-    cancelDraggingGuideline,
-  } = useCustomGuidelines({
-    upm,
-    toolMode,
-    isShapeTool,
-    showCanvasToast,
-    customGuidelines: customGuidelinesProp,
-    onCustomGuidelinesChange: onChangeCustomGuidelines,
-    gridSettings,
-    snapMetrics,
-    zoom,
-  });
-
-  const traceEnabledRef = useRef<boolean>(Boolean(traceSettings.enabled));
-  traceEnabledRef.current = Boolean(traceSettings.enabled);
-
-  const {
-    rulerMeasurement,
-    setRulerMeasurement,
-    brushStraightMode,
-    setBrushStraightMode,
-    handleRulerPointerDown,
-    handleRulerPointerMove,
-    handleRulerPointerUp,
-    handleCreateGuidelineFromRuler,
-  } = useRulerMeasure({
+  const dragTools = useGlyphCanvasDragTools({
+    selectedUnicode,
+    activeIvsKey,
+    lsb,
+    advanceWidth,
     contours,
     contoursRef,
-    snapMetrics,
-    customGuidelines,
-    setCustomGuidelines,
-    gridSettings,
-    zoom,
-    upm,
-    setActiveSnapGuides,
-    showCanvasToast,
-  });
-  const handleConvertRulerToGuideline = handleCreateGuidelineFromRuler;
-
-  const handleDeleteSelectedRef = useRef<() => void>(() => {});
-
-  const {
-    brushStrokePointsRef,
-    activeBrushPathRef,
-    activeBrushSvgDRef,
-    resetBrushDrawing,
-    finalizeBrushDrawing,
-    handleBrushPointerDown,
-    handleBrushPointerMove,
-    handleBrushPointerUp,
-  } = useBrushDrawing({
-    toolMode,
-    brushWidth,
-    brushStyle,
-    pressureSensitivity,
-    pressureCurve,
-    smoothingIntensity,
-    zoom,
-    autoSmoothBrush,
-    smoothStrength,
-    autoUnionBrush,
-    activePenPreset,
-    brushStraightMode,
-    customGuidelines,
-    gridSettings,
-    screenToCanvas,
-    contoursRef,
-    onChangeContours,
+    propsContoursRef,
+    onChangeContoursRef,
     onCommitHistory,
-    setIsStylusActive,
-    isStylusActive,
-    onPressureUpdate: setLiveStylusPressure,
+    onChangeLsbRef,
+    onChangeAdvanceWidthRef,
+    onDiscardLastHistoryRef,
+    onUndoRef,
+    toolMode,
+    zoom,
+    zoomRef,
+    screenToCanvas,
+    gridSettings,
+    snapMetrics: snapMetricsRef.current,
+    customGuidelines: customGuidelinesProp || [],
+    showCanvasToast,
+    setActiveSnapGuides,
+    isGlyphLocked,
+    showTouchLoupe,
+    setShowTouchLoupe,
+    showNodes,
+    nodeStyle,
+    onDeleteSelectedContour: handleNodeEditingDeleteContour,
+    registerChildPointerDownRef,
+    explicitlyReleasedPointersRef,
   });
 
-  const handleNodeEditingDeleteContour = useCallback(() => {
-    handleDeleteSelectedRef.current();
-  }, []);
-
-  const handleNodeEditingRegisterChildPointerDown = useCallback((e: React.PointerEvent) => {
-    return registerChildPointerDownRef.current ? registerChildPointerDownRef.current(e) : true;
-  }, []);
-
   const {
+    draggingMetric,
+    handleSetDraggingMetric,
+    dragPreviewContours,
+    setDragPreviewContours,
+    dragPreviewContoursRef,
+    isTransformSessionActiveRef,
+    handleMetricsDragChangeLsb,
+    handleMetricsDragChangeAdvanceWidth,
+    handleCommitMetricsDrag,
+    handleCancelMetricsDrag,
+    stageLsb,
+    stageAdvanceWidth,
     selectedContourIds,
     setSelectedContourIds,
     selectedContourId,
@@ -663,121 +441,14 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     handleNodeDoubleClickOnCanvas,
     handleInsertNodeOnContour,
     handleNodeDragMove,
-    handleNodeDragEnd: rawHandleNodeDragEnd,
-    handleNodeDragCancel: rawHandleNodeDragCancel,
+    handleNodeDragEnd,
+    handleNodeDragCancel,
     handleToggleNodeType,
     handleCycleSpiroPointType,
     handleAddNodeToSelected,
     handleDeleteSelectedNode,
     handleNudgeSelectedNode,
-  } = useNodeEditing({
-    toolMode,
-    zoom,
-    zoomRef,
-    contours,
-    contoursRef,
-    onChangeContours: handleNodeDragChangeContours,
-    onCommitHistory,
-    onDiscardLastHistory,
-    screenToCanvas,
-    gridSettings,
-    snapMetrics,
-    customGuidelines,
-    showCanvasToast,
-    onDeleteSelectedContour: handleNodeEditingDeleteContour,
-    setActiveSnapGuides,
-    isGlyphLocked,
-    showTouchLoupe,
-    showNodes,
-    nodeStyle,
-    registerChildPointerDown: handleNodeEditingRegisterChildPointerDown,
-  });
-
-  activeNodeDragSessionRef.current = nodeDragSessionRef;
-
-  const handleNodeDragEnd = useCallback((): boolean => {
-    const ended = rawHandleNodeDragEnd();
-    if (dragPreviewContoursRef.current) {
-      const committed = dragPreviewContoursRef.current;
-      dragPreviewContoursRef.current = null;
-      setDragPreviewContours(null);
-      contoursRef.current = committed;
-      onChangeContoursRef.current(committed, { skipHistory: true });
-    }
-    return ended;
-  }, [rawHandleNodeDragEnd]);
-
-  const handleNodeDragCancel = useCallback((): boolean => {
-    dragPreviewContoursRef.current = null;
-    setDragPreviewContours(null);
-    return rawHandleNodeDragCancel();
-  }, [rawHandleNodeDragCancel]);
-
-  const handleToggleTouchLoupe = useCallback(() => {
-    setShowTouchLoupe((prev) => {
-      const next = !prev;
-      if (!next) {
-        setTouchLoupeState((loupePrev) => (loupePrev.visible ? { ...loupePrev, visible: false } : loupePrev));
-      }
-      showCanvasToast(next ? '拡大鏡（ルーペ）をONにしました' : '拡大鏡（ルーペ）をOFFにしました');
-      return next;
-    });
-  }, [setShowTouchLoupe, setTouchLoupeState, showCanvasToast]);
-
-  // ---------------- PEN TOOL HOOK ----------------
-  const {
-    penStrokeWidth,
-    handleSetPenStrokeWidth,
-    handleResetPenStrokeWidth,
-    penCapStyle,
-    handleSetPenCapStyle,
-    activePenContour,
-    setActivePenContour,
-    handleUndoPenNode,
-    handleResetPenContour,
-    handleFinishPenContour,
-    penSvgPath,
-  } = usePenTool({
-    toolMode,
-    contours,
-    contoursRef,
-    autoResolveBrushOverlap,
-    containerRef,
-    onChangeContours,
-    onCommitHistory,
-    showCanvasToast,
-    setSelectedContourId,
-    setSelectedContourIds,
-    setSelectedNodeId,
-    setSelectedHandleType,
-    isGlyphLocked,
-  });
-
-  // Register the drawing-side reset (smoothing settings + pen stroke
-  // width) so the pen presets modal can restore defaults through App.
-  const resetCanvasPrefsRef = useRef<() => void>(() => {});
-  resetCanvasPrefsRef.current = () => {
-    resetCanvasLocalPrefs();
-    handleResetPenStrokeWidth();
-  };
-  useEffect(() => {
-    onRegisterResetCanvasPrefs?.(() => resetCanvasPrefsRef.current());
-  }, [onRegisterResetCanvasPrefs]);
-
-  const explicitlyReleasedPointersRef = useRef<Map<number, number>>(new Map());
-  const registerChildPointerDownRef = useRef<((e: React.PointerEvent) => boolean) | null>(null);
-
-  const handleEraserUndoOnCancel = useCallback(() => {
-    dragPreviewContoursRef.current = null;
-    setDragPreviewContours(null);
-    contoursRef.current = propsContoursRef.current;
-    if (!onDiscardLastHistoryRef.current?.(propsContoursRef.current)) {
-      onUndoRef.current?.();
-    }
-  }, []);
-
-  // ---------------- CANVAS ERASER HOOK ----------------
-  const {
+    handleToggleTouchLoupe,
     eraserSize,
     setEraserSize,
     eraserMode,
@@ -793,68 +464,89 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     resetEraserVisuals,
     handleEraserPointerDown,
     handleEraserPointerMove,
-    handleEraserPointerUp: rawHandleEraserPointerUp,
-    handleEraserPointerCancel: rawHandleEraserPointerCancel,
-  } = useCanvasEraser({
-    toolMode,
-    contours,
-    contoursRef,
-    onChangeContours: handleEraserChangeContours,
-    onCommitHistory,
-    onUndo: handleEraserUndoOnCancel,
-    showCanvasToast,
-    selectedContourIds,
-    selectedContourId,
-    selectedNodeIds,
-    selectedNodeId,
-    setSelectedContourIds,
-    setSelectedContourId,
-    setSelectedNodeIds,
-    setSelectedNodeId,
-    explicitlyReleasedPointersRef,
-  });
+    handleEraserPointerUp,
+    handleEraserPointerCancel,
+    transformSession,
+    setTransformSession,
+    rotateDisplayAngle,
+    handleTransformPointerDown,
+    handleTransformPointerMove,
+    handleTransformPointerUp,
+    cancelTransformSession,
+    pendingTransformContoursRef,
+  } = dragTools;
 
-  activeIsErasingRef.current = isErasingRef;
+  // Throttled RAF references for ultra-smooth 60fps canvas operations
+  const generalCrosshairRef = useRef<SVGGElement | null>(null);
+  const eraserReticleRef = useRef<SVGGElement | null>(null);
+  const drawingReticleRef = useRef<SVGGElement | null>(null);
+  const eraseRafRef = useRef<number | null>(null);
 
-  const handleEraserPointerUp = useCallback(
-    (e?: React.PointerEvent<SVGSVGElement>) => {
-      const ended = rawHandleEraserPointerUp(e);
-      if (dragPreviewContoursRef.current && !isErasingRef.current) {
-        const committed = dragPreviewContoursRef.current;
-        dragPreviewContoursRef.current = null;
-        setDragPreviewContours(null);
-        contoursRef.current = committed;
-        onChangeContoursRef.current(committed, { skipHistory: true });
-      }
-      return ended;
-    },
-    [rawHandleEraserPointerUp, isErasingRef]
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (eraseRafRef.current != null) cancelAnimationFrame(eraseRafRef.current);
+    };
+  }, []);
+
+  const snapMetrics = useMemo(
+    () => ({
+      ...snapMetricsBase,
+      lsb: stageLsb,
+      advanceWidth: stageAdvanceWidth,
+    }),
+    [snapMetricsBase, stageLsb, stageAdvanceWidth]
   );
+  snapMetricsRef.current = snapMetrics;
 
-  const handleEraserPointerCancel = useCallback(
-    (e?: React.PointerEvent<SVGSVGElement>) => {
-      const cancelled = rawHandleEraserPointerCancel(e);
-      if (dragPreviewContoursRef.current) {
-        dragPreviewContoursRef.current = null;
-        setDragPreviewContours(null);
-        contoursRef.current = propsContoursRef.current;
-      }
-      return cancelled;
-    },
-    [rawHandleEraserPointerCancel]
-  );
+  const traceEnabledRef = useRef<boolean>(Boolean(traceSettings.enabled));
+  traceEnabledRef.current = Boolean(traceSettings.enabled);
 
-  // ---------------- FILL TOOL HOOK ----------------
-  const { fillMode, setFillMode, handleFillPointerDown } = useCanvasFill({
-    contours,
-    contoursRef,
-    onChangeContours,
-    onCommitHistory,
-    showCanvasToast,
-  });
-
-  // ---------------- SHAPE CREATION HOOK ----------------
   const {
+    customGuidelines,
+    setCustomGuidelines,
+    lockGuidelines,
+    setLockGuidelines,
+    draggingGuidelineId,
+    setDraggingGuidelineId,
+    isGuideEraserActive,
+    setIsGuideEraserActive,
+    handleDeleteGuideline,
+    handleClearAllGuidelines,
+    handlePointerDownGuide,
+    handleDoubleClickGuide,
+    updateDraggingGuideline,
+    finishDraggingGuideline,
+    cancelDraggingGuideline,
+    rulerMeasurement,
+    setRulerMeasurement,
+    brushStraightMode,
+    setBrushStraightMode,
+    handleRulerPointerDown,
+    handleRulerPointerMove,
+    handleRulerPointerUp,
+    handleConvertRulerToGuideline,
+    brushStrokePointsRef,
+    activeBrushPathRef,
+    activeBrushSvgDRef,
+    resetBrushDrawing,
+    finalizeBrushDrawing,
+    handleBrushPointerDown,
+    handleBrushPointerMove,
+    handleBrushPointerUp,
+    penStrokeWidth,
+    handleSetPenStrokeWidth,
+    penCapStyle,
+    handleSetPenCapStyle,
+    activePenContour,
+    setActivePenContour,
+    handleUndoPenNode,
+    handleResetPenContour,
+    handleFinishPenContour,
+    penSvgPath,
+    fillMode,
+    setFillMode,
+    handleFillPointerDown,
     shapeStartPoint,
     setShapeStartPoint,
     setShapeCurrentPoint,
@@ -866,90 +558,45 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setIsShiftLockRatio,
     isAltFromCenter,
     setIsAltFromCenter,
-    reset: resetShapeCreation,
-  } = useShapeCreation({
+    resetShapeCreation,
+  } = useGlyphCanvasGuidesAndDrawing({
+    upm,
     toolMode,
-    brushWidth,
+    isShapeTool,
     zoom,
     contours,
     contoursRef,
-    snapMetrics,
-    customGuidelines,
+    customGuidelinesProp,
+    onChangeCustomGuidelines,
     gridSettings,
+    snapMetrics,
+    screenToCanvas,
+    containerRef,
     onChangeContours,
     onCommitHistory,
-    setActiveSnapGuides,
-    setSelectedContourIds,
-    setSelectedContourId,
-  });
-
-  // ---------------- TRANSFORMATION SESSION HOOK ----------------
-  const {
-    transformSession,
-    setTransformSession,
-    rotateDisplayAngle,
-    handleTransformPointerDown: rawHandleTransformPointerDown,
-    handleTransformPointerMove,
-    handleTransformPointerUp: rawHandleTransformPointerUp,
-    cancelTransformSession: rawCancelTransformSession,
-    pendingTransformContoursRef,
-  } = useTransformSession({
-    contours,
-    contoursRef,
-    selectedContourIds,
-    screenToCanvas,
-    onChangeContours: handleTransformChangeContours,
-    onCommitHistory,
-    onDiscardLastHistory,
-    gridSettings,
-    snapMetrics,
-    customGuidelines,
-    zoom,
-    zoomRef,
-    setActiveSnapGuides,
-    isGlyphLocked,
     showCanvasToast,
+    setActiveSnapGuides,
+    brushWidth,
+    brushStyle,
+    pressureSensitivity,
+    pressureCurve,
+    smoothingIntensity,
+    autoSmoothBrush,
+    smoothStrength,
+    autoUnionBrush,
+    activePenPreset,
+    setIsStylusActive,
+    isStylusActive,
+    setLiveStylusPressure,
+    autoResolveBrushOverlap,
+    setSelectedContourId,
+    setSelectedContourIds,
+    setSelectedNodeId,
+    setSelectedHandleType,
+    isGlyphLocked,
+    resetCanvasLocalPrefs,
+    onRegisterResetCanvasPrefs,
   });
-
-  const handleTransformPointerDown = useCallback(
-    (
-      e: React.PointerEvent,
-      handle: import('./canvas/hooks/useTransformSession').TransformHandleType,
-      overrideTargetIds?: string[]
-    ): boolean => {
-      if (e.pointerType === 'mouse' && e.button !== 0) return false;
-      if (registerChildPointerDownRef.current && !registerChildPointerDownRef.current(e)) {
-        return false;
-      }
-      const started = rawHandleTransformPointerDown(e, handle, overrideTargetIds);
-      isTransformSessionActiveRef.current = started;
-      return started;
-    },
-    [rawHandleTransformPointerDown]
-  );
-
-  const handleTransformPointerUp = useCallback((): boolean => {
-    isTransformSessionActiveRef.current = false;
-    const ended = rawHandleTransformPointerUp();
-    if (dragPreviewContoursRef.current) {
-      const committed = dragPreviewContoursRef.current;
-      dragPreviewContoursRef.current = null;
-      setDragPreviewContours(null);
-      contoursRef.current = committed;
-      onChangeContoursRef.current(committed, { skipHistory: true });
-    }
-    return ended;
-  }, [rawHandleTransformPointerUp]);
-
-  const cancelTransformSession = useCallback(
-    (options?: { skipRestore?: boolean }) => {
-      isTransformSessionActiveRef.current = false;
-      dragPreviewContoursRef.current = null;
-      setDragPreviewContours(null);
-      rawCancelTransformSession(options);
-    },
-    [rawCancelTransformSession]
-  );
 
   const {
     handleDrawRulerAsStroke,
@@ -1041,571 +688,33 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     showCanvasToast,
   });
 
-  // Keep selection state strictly in-sync with current contours
-  useEffect(() => {
-    if (!nodeDragSessionRef.current && !isTransformSessionActiveRef.current && !isErasingRef.current) {
-      dragPreviewContoursRef.current = null;
-      setDragPreviewContours(null);
-    }
-    contoursRef.current = dragPreviewContoursRef.current ?? contours;
-    if (!contours || contours.length === 0) {
-      if (activeBrushPathRef.current) {
-        activeBrushPathRef.current.setAttribute('d', '');
-      }
-      activeBrushSvgDRef.current = '';
-      resetEraserVisuals();
-      brushStrokePointsRef.current = [];
-      setSelectedContourIds((prev) => (prev.length === 0 ? prev : []));
-      setSelectedNodeIds((prev) => (prev.length === 0 ? prev : []));
-      setSelectedHandleType((prev) => (prev === null ? prev : null));
-      return;
-    }
-
-    setSelectedContourIds((prev) => {
-      if (prev.length === 0) return prev;
-      const validContourIds = new Set(contours.map((c) => c.id));
-      const next = prev.filter((id) => validContourIds.has(id));
-      return next.length === prev.length ? prev : next;
-    });
-    setSelectedNodeIds((prev) => {
-      if (prev.length === 0) return prev;
-      const validNodeIds = new Set<string>();
-      for (const c of contours) {
-        for (const n of c.nodes) {
-          validNodeIds.add(n.id);
-        }
-      }
-      const next = prev.filter((id) => validNodeIds.has(id));
-      return next.length === prev.length ? prev : next;
-    });
-  }, [contours, resetEraserVisuals, setSelectedContourIds, setSelectedHandleType, setSelectedNodeIds, activeBrushPathRef, activeBrushSvgDRef, brushStrokePointsRef]);
+  useCanvasSelectionSync({
+    contours,
+    contoursRef,
+    nodeDragSessionRef,
+    isTransformSessionActiveRef,
+    isErasingRef,
+    dragPreviewContoursRef,
+    setDragPreviewContours,
+    activeBrushPathRef,
+    activeBrushSvgDRef,
+    brushStrokePointsRef,
+    resetEraserVisuals,
+    selectedContourIds,
+    selectedNodeId,
+    selectedHandleType,
+    setSelectedContourIds,
+    setSelectedNodeIds,
+    setSelectedHandleType,
+    onSelectionChange,
+  });
 
 
 
-  const getCanvasCursor = useCallback(() => {
-    const isReticleEnabled = gridSettings.showCursorCrosshair !== false;
-    const isHighContrast = gridSettings.highContrastCursor !== false;
-
-    if (isSpacePressed || toolMode === 'hand' || isPanning) {
-      if (isReticleEnabled && isHighContrast) {
-        return isPanning ? HIGH_CONTRAST_GRABBING_CURSOR : HIGH_CONTRAST_GRAB_CURSOR;
-      }
-      return isPanning ? 'grabbing' : 'grab';
-    }
-
-    if (!isReticleEnabled) {
-      return 'default';
-    }
-
-    if (toolMode === 'pen' || toolMode === 'brush') {
-      return isHighContrast ? HIGH_CONTRAST_PEN_CURSOR : 'crosshair';
-    }
-    if (toolMode === 'node') return isHighContrast ? HIGH_CONTRAST_NODE_CURSOR : 'default';
-    if (toolMode === 'select') return isHighContrast ? HIGH_CONTRAST_NODE_CURSOR : 'default';
-    if (toolMode === 'eraser') {
-      if (eraserMode === 'node') {
-        return isHighContrast ? HIGH_CONTRAST_ANCHOR_ERASER_CURSOR : 'crosshair';
-      }
-      return isHighContrast ? HIGH_CONTRAST_ERASER_CURSOR : 'crosshair';
-    }
-    if (toolMode === 'fill') {
-      return isHighContrast ? HIGH_CONTRAST_FILL_CURSOR : 'crosshair';
-    }
-    if (toolMode === 'trace_adjust') {
-      return 'move';
-    }
-    if (isShapeTool || toolMode === 'ruler') {
-      return isHighContrast ? HIGH_CONTRAST_CROSSHAIR_CURSOR : 'crosshair';
-    }
-    return 'default';
-  }, [gridSettings.highContrastCursor, gridSettings.showCursorCrosshair, toolMode, eraserMode, isPanning, isSpacePressed, isShapeTool]);
-
-  // Canvas right-click context menu state
-  const [contextMenuState, setContextMenuState] = useState<{ x: number; y: number } | null>(null);
-  const canvasLongPressOpenedAtRef = useRef(0);
-
-  // C2: right-click hit-tests the cursor position before opening the menu.
-  // A hit contour becomes the selection; when several contours are already
-  // selected, the selection is kept only when it contains the hit contour.
-  // A blank area clears the selection so the no-selection menu opens.
-  const handleCanvasContextMenu = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault();
-      if (
-        e.nativeEvent instanceof Event &&
-        canvasLongPressOpenedAtRef.current > 0 &&
-        Date.now() - canvasLongPressOpenedAtRef.current < 1000
-      ) {
-        canvasLongPressOpenedAtRef.current = 0;
-        return;
-      }
-      handleNodeDragCancel();
-      cancelTransformSession();
-      setMarqueeSelection(null);
-      if (activePenContour) {
-        if (activePenContour.nodes.length >= 2) {
-          handleFinishPenContour(false);
-        } else {
-          handleResetPenContour();
-        }
-      }
-
-      const pos = screenToCanvas(e.clientX, e.clientY);
-      const liveZoom = zoomRef.current || zoom || 1;
-
-      if (toolMode === 'node') {
-        const nodeRadius = 16 / liveZoom;
-        for (let ci = contours.length - 1; ci >= 0; ci--) {
-          const contour = contours[ci];
-          for (let ni = contour.nodes.length - 1; ni >= 0; ni--) {
-            const node = contour.nodes[ni];
-            if (Math.hypot(pos.x - node.x, pos.y - node.y) <= nodeRadius) {
-              setSelectedContourIds((prev) =>
-                prev.length > 1 && prev.includes(contour.id) ? prev : [contour.id]
-              );
-              setSelectedNodeIds((prev) =>
-                prev.includes(node.id) ? prev : [node.id]
-              );
-              setSelectedHandleType(null);
-              setContextMenuState({ x: e.clientX, y: e.clientY });
-              return;
-            }
-          }
-        }
-      }
-
-      const hitId = hitTestContours(contours, pos, Math.max(6, 10 / liveZoom));
-      if (hitId) {
-        const keptContourIds =
-          selectedContourIds.length > 1 && selectedContourIds.includes(hitId)
-            ? selectedContourIds
-            : [hitId];
-        setSelectedContourIds(keptContourIds);
-        const keptSet = new Set(keptContourIds);
-        const validNodeIdsInSelection = new Set(
-          contours.filter((c) => keptSet.has(c.id)).flatMap((c) => c.nodes.map((n) => n.id))
-        );
-        const nextNodeIds =
-          toolMode === 'node' && selectedContourIds.includes(hitId)
-            ? selectedNodeIds.filter((id) => validNodeIdsInSelection.has(id))
-            : [];
-        if (nextNodeIds.length === 0) {
-          setSelectedNodeIds([]);
-        } else {
-          setSelectedNodeIds(nextNodeIds);
-        }
-        setSelectedHandleType(null);
-      } else {
-        setSelectedContourIds([]);
-        setSelectedContourId(null);
-        setSelectedNodeId(null);
-        setSelectedNodeIds([]);
-        setSelectedHandleType(null);
-      }
-      setContextMenuState({ x: e.clientX, y: e.clientY });
-    },
-    [
-      screenToCanvas,
-      contours,
-      zoom,
-      toolMode,
-      activePenContour,
-      selectedContourIds,
-      selectedNodeId,
-      selectedNodeIds,
-      handleNodeDragCancel,
-      cancelTransformSession,
-      handleFinishPenContour,
-      handleResetPenContour,
-      setMarqueeSelection,
-      setSelectedContourIds,
-      setSelectedContourId,
-      setSelectedNodeId,
-      setSelectedNodeIds,
-      setSelectedHandleType,
-    ]
-  );
-
-  const handleCloseContextMenu = useCallback(() => setContextMenuState(null), []);
   const handleTraceImageError = useCallback(
     () => showCanvasToast('下絵画像を読み込めませんでした', '画像ファイルを確認してください'),
     [showCanvasToast]
   );
-
-  const handledNativePointerEventsRef = useRef<WeakSet<Event>>(new WeakSet());
-
-  // ---------------- POINTER EVENT DISPATCHER ----------------
-  const {
-    handlePointerDown,
-    handlePointerMove,
-    handlePointerUp,
-    handlePointerCancel,
-    handleMetricsPointerUp,
-    handleMetricsPointerCancel,
-    registerChildPointerDown,
-    clearHoverPos,
-    isPenDrawingRef,
-    lastPenActiveTimeRef,
-    touchPointersRef,
-    pointerTypesRef,
-    isTwoFingerGestureRef,
-    twoFingerCooldownUntilRef,
-    activeDrawingPointerIdRef,
-    activePanPointerIdRef,
-  } = useCanvasPointerDispatcher({
-    zoom,
-    pan,
-    setZoom,
-    setPan,
-    zoomRef,
-    panRef,
-    screenToCanvas,
-    resetView,
-    containerRef,
-    canvasGroupRef,
-    getContainerRectFast,
-    invalidateContainerRect,
-    upm,
-    clampPan,
-    isSpacePressed,
-    isPanning,
-    setIsPanning,
-    panStartRef,
-    toolMode,
-    isShapeTool,
-    eraserMode,
-    penMode,
-    spiroPointType,
-    palmRejectionMode,
-    isStylusActive,
-    setIsStylusActive,
-    setLiveStylusPressure,
-    contours,
-    contoursRef,
-    selectedContourIds,
-    setSelectedContourIds,
-    selectedContourId,
-    setSelectedContourId,
-    selectedNodeId,
-    setSelectedNodeId,
-    selectedNodeIds,
-    setSelectedNodeIds,
-    selectedHandleType,
-    setSelectedHandleType,
-    marqueeSelection,
-    setMarqueeSelection,
-    setTouchLoupeState,
-    showTouchLoupe,
-    showNodes,
-    nodeStyle,
-    lsb: stageLsb,
-    advanceWidth: stageAdvanceWidth,
-    onChangeLsb: handleMetricsDragChangeLsb,
-    onChangeAdvanceWidth: handleMetricsDragChangeAdvanceWidth,
-    onCommitMetricsDrag: handleCommitMetricsDrag,
-    onCancelMetricsDrag: handleCancelMetricsDrag,
-    draggingMetric,
-    setDraggingMetric: handleSetDraggingMetric,
-    handleBrushPointerDown,
-    handleBrushPointerMove,
-    handleBrushPointerUp,
-    resetBrushDrawing,
-    brushStrokePointsRef,
-    activeBrushPathRef,
-    handleNodePointerDownOnCanvas,
-    handleNodeDragMove,
-    handleNodeDragEnd,
-    handleNodeDragCancel,
-    nodeDragSessionRef,
-    shapeStartPoint,
-    handleShapePointerDown,
-    handleShapePointerMove,
-    handleShapePointerUp,
-    setShapeStartPoint,
-    setShapeCurrentPoint,
-    isErasingRef,
-    lastErasePosRef,
-    handleEraserPointerDown,
-    handleEraserPointerMove,
-    handleEraserPointerUp,
-    handleEraserPointerCancel,
-    handleFillPointerDown,
-    eraserReticleRef,
-    drawingReticleRef,
-    generalCrosshairRef,
-    resetEraserVisuals,
-    activePenContour,
-    setActivePenContour,
-    penStrokeWidth,
-    penCapStyle,
-    autoResolveBrushOverlap,
-    handleTransformPointerMove,
-    handleTransformPointerUp,
-    setTransformSession,
-    cancelTransformSession,
-    rulerMeasurement,
-    handleRulerPointerDown,
-    handleRulerPointerMove,
-    handleRulerPointerUp,
-    lockGuidelines,
-    draggingGuidelineId,
-    setDraggingGuidelineId,
-    updateDraggingGuideline,
-    finishDraggingGuideline,
-    isDraggingTrace,
-    isResizingTrace,
-    handleTracePointerMove,
-    handleTraceAdjustPointerDown: handlePointerDownTraceImage,
-    resetTraceDragState,
-    traceSettings,
-    onChangeTraceSettings,
-    gridSettings,
-    snapMetrics,
-    customGuidelines,
-    setActiveSnapGuides,
-    onChangeContours,
-    onCommitHistory,
-    onUndo,
-    onRedo,
-    showCanvasToast,
-    isGlyphLocked,
-    isContextMenuOpen: contextMenuState !== null,
-    onCloseContextMenu: handleCloseContextMenu,
-    handledNativePointerEventsRef,
-    explicitlyReleasedPointersRef,
-  });
-  registerChildPointerDownRef.current = registerChildPointerDown;
-
-  // Canvas long-press context menu (touch equivalent of right-click).
-  // Mirrors the glyph grid card (GlyphGridCard): 480ms hold, cancelled
-  // when the finger moves more than 10px, or when palm rejection / active
-  // stylus / drag / modal is active.
-  const canvasLongPressTimerRef = useRef<number | null>(null);
-  const canvasTouchStartPosRef = useRef<{ x: number; y: number } | null>(null);
-
-  const clearCanvasLongPress = useCallback(() => {
-    if (canvasLongPressTimerRef.current !== null) {
-      window.clearTimeout(canvasLongPressTimerRef.current);
-      canvasLongPressTimerRef.current = null;
-    }
-    canvasTouchStartPosRef.current = null;
-  }, []);
-
-  useEffect(() => clearCanvasLongPress, [clearCanvasLongPress]);
-
-  const handleCanvasTouchStart = useCallback(
-    (e: React.TouchEvent<HTMLDivElement>) => {
-      if (e.touches.length !== 1 || isAnyModalOpenRef.current) {
-        clearCanvasLongPress();
-        return;
-      }
-      if (toolMode !== 'select' && toolMode !== 'node') return;
-      if (isTwoFingerGestureRef.current || nodeDragSessionRef.current) {
-        clearCanvasLongPress();
-        return;
-      }
-      const isPenRecentlyActive = Date.now() - lastPenActiveTimeRef.current < 1500;
-      const isPalmBlocked =
-        palmRejectionMode === 'strict_pen_only' ||
-        (palmRejectionMode === 'auto' && (isPenDrawingRef.current || isPenRecentlyActive));
-      if (isPalmBlocked) return;
-
-      const targetEl = e.target as HTMLElement;
-      if (targetEl.closest('button, a, input, select, textarea, [role="button"]')) return;
-      const touch = e.touches[0] as Touch & { touchType?: string };
-      if (touch.touchType === 'stylus') return;
-      const clientX = touch.clientX;
-      const clientY = touch.clientY;
-      canvasLongPressOpenedAtRef.current = 0;
-      canvasTouchStartPosRef.current = { x: clientX, y: clientY };
-      clearCanvasLongPress();
-      canvasLongPressTimerRef.current = window.setTimeout(() => {
-        if (isTwoFingerGestureRef.current || nodeDragSessionRef.current || isAnyModalOpenRef.current) {
-          return;
-        }
-        canvasLongPressOpenedAtRef.current = Date.now();
-        const syntheticEvent = {
-          preventDefault: () => {},
-          stopPropagation: () => {},
-          clientX,
-          clientY,
-        } as unknown as React.MouseEvent;
-        handleCanvasContextMenu(syntheticEvent);
-      }, preferences.longPressDelayMs ?? CANVAS_LONG_PRESS_MS);
-    },
-    [clearCanvasLongPress, toolMode, palmRejectionMode, handleCanvasContextMenu, isTwoFingerGestureRef, nodeDragSessionRef, isPenDrawingRef, lastPenActiveTimeRef, preferences.longPressDelayMs]
-  );
-
-  const handleCanvasTouchMove = useCallback(
-    (e: React.TouchEvent<HTMLDivElement>) => {
-      if (!canvasTouchStartPosRef.current || e.touches.length !== 1) return;
-      const touch = e.touches[0];
-      if (
-        isLongPressMoveCancelled(canvasTouchStartPosRef.current, {
-          x: touch.clientX,
-          y: touch.clientY,
-        })
-      ) {
-        clearCanvasLongPress();
-      }
-    },
-    [clearCanvasLongPress]
-  );
-
-  // A marquee selection starts once its box exceeds 4 screen px. Stop a
-  // pending long-press as soon as that happens, so the timer cannot fire
-  // afterwards and open the context menu over (and discard) the marquee.
-  // This covers drags whose touchmove did not go through
-  // handleCanvasTouchMove above.
-  useEffect(() => {
-    if (!marqueeSelection) return;
-    const boxW = Math.abs(marqueeSelection.current.x - marqueeSelection.start.x);
-    const boxH = Math.abs(marqueeSelection.current.y - marqueeSelection.start.y);
-    const marqueeThreshold = 4 / (zoom || 1);
-    if (boxW > marqueeThreshold || boxH > marqueeThreshold) {
-      clearCanvasLongPress();
-    }
-  }, [marqueeSelection, zoom, clearCanvasLongPress]);
-
-  const handleCopySelectedContextMenu = useMemo(
-    () =>
-      onCopySelectedContours
-        ? () => onCopySelectedContours(selectedContourIds)
-        : undefined,
-    [onCopySelectedContours, selectedContourIds]
-  );
-
-  const handlePointerLeave = useCallback(() => {
-    if (generalCrosshairRef.current) generalCrosshairRef.current.style.display = 'none';
-    if (eraserReticleRef.current) eraserReticleRef.current.style.display = 'none';
-    if (drawingReticleRef.current) drawingReticleRef.current.style.display = 'none';
-    clearHoverPos();
-    setPenMousePos(null);
-    resetPenInteractionMeta();
-  }, [clearHoverPos]);
-
-  // Consolidated Tool Switch & Pointer Loss Cleanup
-  const { handleLostPointerCapture } = useToolModeCleanup({
-    toolMode,
-    selectedUnicode,
-    activeIvsKey,
-    gridSettingsShowRulers: gridSettings?.showRulers,
-    setShowMobilePartSheet,
-    setMarqueeSelection,
-    resetShapeCreation,
-    resetEraserVisuals,
-    setRulerMeasurement,
-    cancelTransformSession,
-    setActiveSnapGuides,
-    setTouchLoupeState,
-    resetBrushDrawing,
-    finalizeBrushDrawing,
-    setActivePenContour,
-    setShapeStartPoint,
-    setShapeCurrentPoint,
-    setTransformSession,
-    setSelectedContourIds,
-    setSelectedNodeId,
-    setSelectedHandleType,
-    setDraggingMetric: handleSetDraggingMetric,
-    setDraggingGuidelineId,
-    activeBrushPathRef,
-    activeBrushSvgDRef,
-    pendingTransformContoursRef,
-    isPenDrawingRef,
-    isTwoFingerGestureRef,
-    setIsPanning,
-    resetTraceDragState,
-    nodeDragSessionRef,
-    drawingReticleRef,
-    isErasingRef,
-    activeDrawingPointerIdRef,
-    handleNodeDragEnd,
-    handleNodeDragCancel,
-    handleTransformPointerUp,
-    handleEraserPointerUp,
-    handleRulerPointerUp,
-    handleMetricsPointerUp,
-    handleMetricsPointerCancel,
-    finishDraggingGuideline,
-    cancelDraggingGuideline,
-    // H9: the guide-eraser mode is reset when the tool or glyph changes.
-    setIsGuideEraserActive,
-    // L13: finalize the uncommitted pen path on tool switch instead of
-    // discarding it.
-    activePenContour,
-    finalizePenContour: () => handleFinishPenContour(false),
-    explicitlyReleasedPointersRef,
-  });
-
-  const handleWindowPointerEndRef = useRef<(() => void) | undefined>(undefined);
-  handleWindowPointerEndRef.current = handleLostPointerCapture;
-  const handleWindowPointerCancelRef = useRef<(() => void) | undefined>(undefined);
-  handleWindowPointerCancelRef.current = () => {
-    if (isTwoFingerGestureRef.current) return;
-    activeDrawingPointerIdRef.current = null;
-    handleNodeDragCancel();
-    cancelTransformSession();
-    resetBrushDrawing();
-    if (activeBrushPathRef.current) {
-      activeBrushPathRef.current.setAttribute('d', '');
-    }
-    if (drawingReticleRef.current) drawingReticleRef.current.style.display = 'none';
-    if (!handleEraserPointerCancel()) {
-      isErasingRef.current = false;
-      lastErasePosRef.current = null;
-      resetEraserVisuals();
-    }
-    if (eraserReticleRef.current) eraserReticleRef.current.style.display = 'none';
-    if (generalCrosshairRef.current) generalCrosshairRef.current.style.display = 'none';
-    resetShapeCreation();
-    setRulerMeasurement(null);
-    isPenDrawingRef.current = false;
-    setIsPanning(false);
-    resetTraceDragState();
-    handleMetricsPointerCancel();
-    cancelDraggingGuideline();
-    setMarqueeSelection(null);
-    setActiveSnapGuides((prev) => (prev.length === 0 ? prev : []));
-    setTouchLoupeState((prev) => (prev.visible ? { ...prev, visible: false } : prev));
-  };
-
-  // Native wheel & touch gesture registration hook
-  useCanvasNativeGestures({
-    containerRef,
-    canvasGroupRef,
-    getContainerRectFast,
-    upm,
-    isAnyModalOpenRef,
-    toolModeRef,
-    traceEnabledRef,
-    brushWidthRef,
-    eraserSizeRef,
-    eraserModeRef,
-    onChangeBrushWidthRef,
-    onChangeTraceSettingsRef,
-    setEraserSize,
-    setZoom,
-    setPan,
-    zoomRef,
-    panRef,
-    clampPan,
-    showCanvasToast,
-    setTouchLoupeState,
-    isErasingRef,
-    resetEraserVisuals,
-    touchPointersRef,
-    pointerTypesRef,
-    isTwoFingerGestureRef,
-    twoFingerCooldownUntilRef,
-    isPenDrawingRef,
-    lastPenActiveTimeRef,
-    onWindowPointerEndRef: handleWindowPointerEndRef,
-    onWindowPointerCancelRef: handleWindowPointerCancelRef,
-    handledNativePointerEventsRef,
-    activeDrawingPointerIdRef,
-    activePanPointerIdRef,
-  });
 
   // Transform operations for active selection
   const {
@@ -1660,228 +769,231 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   );
   const handleRotateMenu90 = useCallback(() => handleRotateSelected(90), [handleRotateSelected]);
 
-  // Canvas keyboard shortcuts & spacebar pan navigation
-  useCanvasShortcuts({
-    isAnyModalOpen: effectiveIsAnyModalOpen || contextMenuState !== null,
-    toolMode,
-    activePenContour,
-    selectedContourIds,
-    selectedNodeId,
-    selectedNodeIds,
-    selectedContourId,
-    rulerMeasurement,
-    gridSettings,
-    onChangeGridSettings,
+  const {
+    contextMenuState,
+    handleCloseContextMenu,
+    registerChildPointerDown,
+    handleMetricsPointerCancel,
+    handlePointerDown,
+    handlePointerMove,
+    handlePointerUp,
+    handlePointerCancel,
+    handlePointerLeave,
+    handleLostPointerCapture,
+    getCanvasCursor,
+    handleCanvasContextMenu,
+    clearCanvasLongPress,
+    handleCanvasTouchStart,
+    handleCanvasTouchMove,
+  } = useGlyphCanvasInteractions({
+    zoom,
+    pan,
+    setZoom,
+    setPan,
+    zoomRef,
+    panRef,
+    screenToCanvas,
     resetView,
     handleZoomStep,
-    onToggleZenMode,
-    handleResetTracePosition,
+    containerRef,
+    canvasGroupRef,
+    getContainerRectFast,
+    invalidateContainerRect,
+    upm,
+    clampPan,
+    isSpacePressed,
+    setIsSpacePressed,
+    isPanning,
+    setIsPanning,
+    panStartRef,
+    toolMode,
+    isShapeTool,
+    eraserMode,
+    penMode,
+    spiroPointType,
+    palmRejectionMode,
+    isStylusActive,
+    setIsStylusActive,
+    setLiveStylusPressure,
+    selectedUnicode,
+    activeIvsKey,
+    effectiveIsAnyModalOpen,
+    isAnyModalOpenRef,
+    longPressDelayMs: preferences.longPressDelayMs,
+    registerChildPointerDownRef,
+    explicitlyReleasedPointersRef,
+    toolModeRef,
+    traceEnabledRef,
+    brushWidth,
+    brushWidthRef,
+    eraserSizeRef,
+    eraserModeRef,
+    onChangeBrushWidth,
+    onAdjustBrushSize,
+    onChangeBrushWidthRef,
+    onChangeTraceSettings,
+    onChangeTraceSettingsRef,
+    setEraserSize,
+    contours,
+    contoursRef,
+    selectedContourIds,
+    setSelectedContourIds,
+    selectedContourId,
+    setSelectedContourId,
+    selectedNodeId,
+    setSelectedNodeId,
+    selectedNodeIds,
+    setSelectedNodeIds,
+    selectedHandleType,
+    setSelectedHandleType,
+    marqueeSelection,
+    setMarqueeSelection,
+    setTouchLoupeState,
+    showTouchLoupe,
+    showNodes,
+    nodeStyle,
+    stageLsb,
+    stageAdvanceWidth,
+    handleMetricsDragChangeLsb,
+    handleMetricsDragChangeAdvanceWidth,
+    handleCommitMetricsDrag,
+    handleCancelMetricsDrag,
+    draggingMetric,
+    handleSetDraggingMetric,
+    handleBrushPointerDown,
+    handleBrushPointerMove,
+    handleBrushPointerUp,
+    resetBrushDrawing,
+    finalizeBrushDrawing,
+    brushStrokePointsRef,
+    activeBrushPathRef,
+    activeBrushSvgDRef,
+    handleNodePointerDownOnCanvas,
+    handleNodeDragMove,
+    handleNodeDragEnd,
+    handleNodeDragCancel,
+    nodeDragSessionRef,
+    shapeStartPoint,
+    handleShapePointerDown,
+    handleShapePointerMove,
+    handleShapePointerUp,
+    setShapeStartPoint,
+    setShapeCurrentPoint,
+    resetShapeCreation,
+    isErasingRef,
+    lastErasePosRef,
+    handleEraserPointerDown,
+    handleEraserPointerMove,
+    handleEraserPointerUp,
+    handleEraserPointerCancel,
+    handleFillPointerDown,
+    eraserReticleRef,
+    drawingReticleRef,
+    generalCrosshairRef,
+    resetEraserVisuals,
+    activePenContour,
+    setActivePenContour,
+    penStrokeWidth,
+    penCapStyle,
+    autoResolveBrushOverlap,
+    handleFinishPenContour,
     handleResetPenContour,
     handleUndoPenNode,
-    handleFinishPenContour,
+    transformSession,
+    handleTransformPointerMove,
+    handleTransformPointerUp,
+    setTransformSession,
+    cancelTransformSession,
+    pendingTransformContoursRef,
+    rulerMeasurement,
+    setRulerMeasurement,
+    handleRulerPointerDown,
+    handleRulerPointerMove,
+    handleRulerPointerUp,
+    handleDrawRulerAsStroke,
+    lockGuidelines,
+    draggingGuidelineId,
+    setDraggingGuidelineId,
+    updateDraggingGuideline,
+    finishDraggingGuideline,
+    cancelDraggingGuideline,
+    setIsGuideEraserActive,
+    isDraggingTrace,
+    isResizingTrace,
+    handleTracePointerMove,
+    handlePointerDownTraceImage,
+    handleResetTracePosition,
+    resetTraceDragState,
+    traceSettings,
+    gridSettings,
+    onChangeGridSettings,
+    snapMetrics,
+    customGuidelines,
+    setActiveSnapGuides,
+    onChangeContours,
+    onCommitHistory,
+    onUndo,
+    onRedo,
+    showCanvasToast,
+    isGlyphLocked,
+    setShowMobilePartSheet,
+    onToggleZenMode,
     handleDeleteSelectedNode,
     handleDeleteSelected,
     handleToggleNodeType,
     handleSmoothStrokeSelected,
-    handleDrawRulerAsStroke,
     onSelectPrevGlyph,
     onSelectNextGlyph,
     setShowNodes,
     setOutlineOnly,
-    setEraserSize,
-    brushWidth,
-    onChangeBrushWidth,
-    onAdjustBrushSize,
-    setRulerMeasurement,
-    setSelectedContourIds,
-    setSelectedNodeId,
-    setSelectedHandleType,
-    setIsSpacePressed,
-    showCanvasToast,
-    onNudgeSelection: handleNudgeSelection,
-    isGlyphLocked,
-    // L14: Escape cancels an in-progress marquee / node drag / transform
-    // drag before falling through to clearing the selection.
-    marqueeSelection,
-    setMarqueeSelection,
-    handleCancelNodeDrag: handleNodeDragCancel,
-    cancelTransformSession,
-    isTransformActive: Boolean(transformSession),
-    isShapeDragging: Boolean(shapeStartPoint),
-    handleCancelShapeCreation: resetShapeCreation,
-    draggingGuidelineId,
-    cancelGuidelineDrag: cancelDraggingGuideline,
-    draggingMetric,
-    handleCancelMetricsDrag: handleMetricsPointerCancel,
+    handleNudgeSelection,
   });
 
-  const lastNotifiedSelectionRef = useRef<{
-    contourIds: string[];
-    nodeId: string | null;
-    handleType: 'node' | 'handleIn' | 'handleOut' | null;
-  } | null>(null);
-
-  useEffect(() => {
-    if (!onSelectionChange) return;
-    const prev = lastNotifiedSelectionRef.current;
-    if (
-      prev &&
-      prev.nodeId === selectedNodeId &&
-      prev.handleType === selectedHandleType &&
-      prev.contourIds.length === selectedContourIds.length &&
-      prev.contourIds.every((id, idx) => id === selectedContourIds[idx])
-    ) {
-      return;
-    }
-    const next = {
-      contourIds: selectedContourIds,
-      nodeId: selectedNodeId,
-      handleType: selectedHandleType,
-    };
-    lastNotifiedSelectionRef.current = next;
-    onSelectionChange(next);
-  }, [selectedContourIds, selectedNodeId, selectedHandleType, onSelectionChange]);
-
-  const [showDraftLayersDrawer, setShowDraftLayersDrawer] = useState(false);
-  const [showAnchors, setShowAnchors] = useState<boolean>(() => Boolean(anchors && anchors.length > 0));
-  const anchorsManualOverrideRef = useRef<boolean | null>(null);
-  const [simplifyPreviewState, setSimplifyPreviewState] = useState<{
-    open: boolean;
-    tolerance: number;
-    targetIds: string[];
-  }>({ open: false, tolerance: 4, targetIds: [] });
-
-  useEffect(() => {
-    setSimplifyPreviewState((prev) => (prev.open ? { open: false, tolerance: 4, targetIds: [] } : prev));
-  }, [selectedUnicode, activeIvsKey]);
-
-  useEffect(() => {
-    if (anchorsManualOverrideRef.current === null && anchors && anchors.length > 0) {
-      setShowAnchors(true);
-    }
-  }, [selectedUnicode, activeIvsKey, anchors]);
-
-  const simplifySummary = useMemo(() => {
-    if (!simplifyPreviewState.open) return null;
-    return previewSimplifyContours(
-      contours,
-      simplifyPreviewState.targetIds,
-      simplifyPreviewState.tolerance
-    );
-  }, [simplifyPreviewState, contours]);
-
-  const handleOpenSimplifyPreview = useCallback(() => {
-    if (isGlyphLocked) {
-      showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
-      return;
-    }
-    if (contours.length === 0) {
-      showCanvasToast('単純化する輪郭がありません');
-      return;
-    }
-    setSimplifyPreviewState({
-      open: true,
-      tolerance: 4,
-      targetIds: selectedContourIds.length > 0 ? [...selectedContourIds] : [],
-    });
-  }, [isGlyphLocked, contours.length, selectedContourIds, showCanvasToast]);
-
-  const handleApplySimplifyPreview = useCallback(() => {
-    if (!simplifySummary || isGlyphLocked) return;
-    const { contours: nextContours, originalNodeCount, simplifiedNodeCount } = simplifySummary;
-    if (simplifiedNodeCount < originalNodeCount) {
-      onCommitHistory?.();
-      onChangeContours(nextContours, { skipHistory: true });
-      showCanvasToast(`パスを単純化しました (${originalNodeCount}点 → ${simplifiedNodeCount}点)`);
-    } else {
-      showCanvasToast('ノード削減はありませんでした');
-    }
-    setSimplifyPreviewState({ open: false, tolerance: 4, targetIds: [] });
-  }, [simplifySummary, isGlyphLocked, onCommitHistory, onChangeContours, showCanvasToast]);
-
-  const handleCancelSimplifyPreview = useCallback(() => {
-    setSimplifyPreviewState({ open: false, tolerance: 4, targetIds: [] });
-  }, []);
-
-  const handleDraftDrawerChangeLayers = useCallback(
-    (layers: DraftLayer[]) => {
-      onChangeDraftLayers?.(layers);
-    },
-    [onChangeDraftLayers]
+  const handleCopySelectedContextMenu = useMemo(
+    () =>
+      onCopySelectedContours
+        ? () => onCopySelectedContours(selectedContourIds)
+        : undefined,
+    [onCopySelectedContours, selectedContourIds]
   );
 
-  const handleDraftDrawerChangeMainContours = useCallback(
-    (nextContours: PathContour[]) => {
-      onCommitHistory?.();
-      onChangeContours(nextContours, { skipHistory: true });
-    },
-    [onCommitHistory, onChangeContours]
-  );
+  // Sync ruler & cursor metrics drag cancellation for unused ref check cleanliness
+  void handleMetricsPointerCancel;
 
-  const selectedSpiroPointType: SpiroPointType | null = useMemo(() => {
-    const activeNodeId = selectedNodeIds[0] || selectedNodeId;
-    if (!activeNodeId) return null;
-    for (const c of contours) {
-      if (!c.spiroMeta?.enabled || c.spiroMeta.points.length !== c.nodes.length) continue;
-      const idx = c.nodes.findIndex((n) => n.id === activeNodeId);
-      if (idx !== -1) {
-        return c.spiroMeta.points[idx]?.type ?? null;
-      }
-    }
-    return null;
-  }, [contours, selectedNodeIds, selectedNodeId]);
 
-  const handleQuickAddAnchor = useCallback(() => {
-    if (isGlyphLocked || !onChangeAnchors) {
-      showCanvasToast('編集ロック中です');
-      return;
-    }
-    const existing = anchors || [];
-    const bbox = getContoursBoundingBox(contours);
-    const isCombiningOrMark =
-      (selectedUnicode >= 0x0300 && selectedUnicode <= 0x036f) ||
-      selectedUnicode === 0x3099 ||
-      selectedUnicode === 0x309a ||
-      selectedUnicode === 0x309b ||
-      selectedUnicode === 0x309c;
-    const isDakutenMark =
-      selectedUnicode === 0x3099 ||
-      selectedUnicode === 0x309a ||
-      selectedUnicode === 0x309b ||
-      selectedUnicode === 0x309c;
-    const defaultName = isDakutenMark
-      ? 'dakuten'
-      : existing.some((a) => a.name === 'top')
-      ? `anchor${existing.length + 1}`
-      : 'top';
-    const nextAnchor: GlyphAnchor = {
-      id: generateId(),
-      name: defaultName,
-      role: isDakutenMark ? 'dakuten' : isCombiningOrMark ? 'mark' : 'base',
-      x: bbox.width > 0 ? Math.round((bbox.minX + bbox.maxX) / 2) : Math.round(upm * 0.5),
-      y: bbox.height > 0 ? Math.round(Math.max(40, bbox.minY - 20)) : Math.round(upm * 0.25),
-    };
-    onChangeAnchors([...existing, nextAnchor]);
-    setShowAnchors(true);
-    showCanvasToast(`アンカー「${nextAnchor.name}」を追加しました（ドラッグで位置調整）`);
-  }, [anchors, contours, isGlyphLocked, onChangeAnchors, selectedUnicode, showCanvasToast, upm]);
 
-  const handleToggleDraftLayersDrawer = useCallback(() => {
-    setShowDraftLayersDrawer((v) => !v);
-  }, []);
-  const handleCloseDraftLayersDrawer = useCallback(() => {
-    setShowDraftLayersDrawer(false);
-  }, []);
-  const handleToggleAnchors = useCallback(() => {
-    setShowAnchors((v) => {
-      const next = !v;
-      anchorsManualOverrideRef.current = next;
-      return next;
-    });
-  }, []);
-  const handleChangeSimplifyTolerance = useCallback((tolerance: number) => {
-    setSimplifyPreviewState((prev) => ({ ...prev, tolerance }));
-  }, []);
+  const {
+    showDraftLayersDrawer,
+    showAnchors,
+    simplifyPreviewState,
+    simplifySummary,
+    selectedSpiroPointType,
+    handleOpenSimplifyPreview,
+    handleApplySimplifyPreview,
+    handleCancelSimplifyPreview,
+    handleDraftDrawerChangeLayers,
+    handleDraftDrawerChangeMainContours,
+    handleQuickAddAnchor,
+    handleToggleDraftLayersDrawer,
+    handleCloseDraftLayersDrawer,
+    handleToggleAnchors,
+    handleChangeSimplifyTolerance,
+  } = useCanvasSimplifyAndAnchors({
+    selectedUnicode,
+    activeIvsKey,
+    contours,
+    selectedContourIds,
+    selectedNodeId,
+    selectedNodeIds,
+    anchors,
+    upm,
+    isGlyphLocked,
+    onCommitHistory,
+    onChangeContours,
+    onChangeDraftLayers,
+    onChangeAnchors,
+    showCanvasToast,
+  });
 
   const stageContours = dragPreviewContours ?? contours;
 

@@ -6,7 +6,6 @@ import {
   Sliders,
   X,
 } from 'lucide-react';
-import JSZip from 'jszip';
 import { FontProject, GlyphData, IvsGlyphVariant, PathContour } from '../types';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
 import {
@@ -19,7 +18,6 @@ import {
   alignContoursToReference,
 } from '../utils/path';
 import {
-  compileFont,
   compileVariableFontPrototype,
   compileMultiAxisVariableFont,
   MultiAxisConfigItem,
@@ -52,6 +50,7 @@ import {
 import { FamilyWeightTab } from './weightInterp/FamilyWeightTab';
 import { MasterMorphTab } from './weightInterp/MasterMorphTab';
 import { MultiAxisVariableTab, ExternalMasterSlot } from './weightInterp/MultiAxisVariableTab';
+import { runWeightFamilyZipExport } from './weightInterp/weightFamilyZipExport';
 
 export type { WeightPresetKey };
 
@@ -801,234 +800,23 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   };
 
   // Batch Export Entire Weight Family as ZIP (Web Worker with main-thread fallback)
-  const handleBatchExportWeightFamilyZip = async () => {
-    abortZipRef.current = false;
-    zipAbortControllerRef.current?.abort();
-    const controller = new AbortController();
-    zipAbortControllerRef.current = controller;
-    setIsExportingZip(true);
-
-    const exportPresets = [
-      { name: 'Light', delta: -22, usWeightClass: 300 },
-      { name: 'Regular', delta: 0, usWeightClass: 400 },
-      { name: 'Medium', delta: 22, usWeightClass: 500 },
-      { name: 'Bold', delta: 70, usWeightClass: 700 },
-      { name: 'ExtraBold', delta: 100, usWeightClass: 800 },
-    ];
-    setZipProgress({
-      current: 0,
-      total: exportPresets.length,
-      label: exportPresets[0].name,
-      percent: 0,
-      stage: '全ウェイトファミリーをコンパイル中...',
+  const handleBatchExportWeightFamilyZip = () =>
+    runWeightFamilyZipExport({
+      project,
+      zipExportFormat,
+      zipMergeOverlaps,
+      zipBalanceSideBearings,
+      adjustAdvanceWidth,
+      includePixelGlyphs,
+      emScale,
+      upm,
+      abortZipRef,
+      zipAbortControllerRef,
+      setIsExportingZip,
+      setZipProgress,
+      resolveGlyphContours,
+      onShowToast,
     });
-    onShowToast?.('全ウェイトファミリーをコンパイル中...', 'info');
-
-    try {
-      if (isWebWorkerSupported()) {
-        const res = await runFontWorkerTask(
-          'weightFamilyZip',
-          {
-            project,
-            presets: exportPresets,
-            zipExportFormat,
-            zipMergeOverlaps,
-            zipBalanceSideBearings,
-            adjustAdvanceWidth,
-            includePixelGlyphs,
-            emScale,
-            upm,
-          },
-          {
-            signal: controller.signal,
-            onProgress: (p) => {
-              setZipProgress({
-                current: p.current ?? 0,
-                total: p.total ?? exportPresets.length,
-                label: p.label || exportPresets[0].name,
-                percent: p.percent,
-                stage: p.stage,
-              });
-            },
-          }
-        );
-
-        const zipBlob = new Blob([res.zipBuffer], { type: 'application/zip' });
-        downloadBlob(zipBlob, res.filename);
-        onShowToast?.(
-          res.warnings.length > 0
-            ? `全5ウェイトのフォントファミリー（ZIP）を出力しました（警告 ${res.warnings.length}件）`
-            : `全5ウェイトのフォントファミリー（ZIP）を出力しました！`,
-          res.warnings.length > 0 ? 'warning' : 'success'
-        );
-        return;
-      }
-
-      const zip = new JSZip();
-      const safeFamilyName = sanitizeFontFilenamePart(project.metadata.familyName, 'MyCustomFont');
-      const collectedWarnings = new Set<string>();
-
-      for (let i = 0; i < exportPresets.length; i++) {
-        if (abortZipRef.current) {
-          onShowToast?.('ウェイトファミリーのZIP出力を中断しました', 'warning');
-          return;
-        }
-        const p = exportPresets[i];
-        setZipProgress({
-          current: i,
-          total: exportPresets.length,
-          label: p.name,
-          percent: Math.round((i / exportPresets.length) * 90),
-          stage: `ZIP コンパイル中: ${p.name}`,
-        });
-        // Yield to UI thread so progress updates & cancel button stay responsive
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        if (abortZipRef.current) {
-          onShowToast?.('ウェイトファミリーのZIP出力を中断しました', 'warning');
-          return;
-        }
-
-        const scaledPresetDelta = p.delta * emScale;
-        const weightGlyphs: Record<number, GlyphData> = {};
-        for (const [key, rawG] of Object.entries(project.glyphs || {})) {
-          const g = rawG as GlyphData;
-          if (!g) continue;
-          if (!includePixelGlyphs && isPixelOnlyGlyph(g)) {
-            weightGlyphs[Number(key)] = { ...g };
-            continue;
-          }
-          const sourceContours = resolveGlyphContours(g);
-          if (sourceContours.length === 0) {
-            weightGlyphs[Number(key)] = { ...g };
-            continue;
-          }
-          const adjusted =
-            p.delta === 0
-              ? cloneContours(sourceContours)
-              : adjustContoursWeight(sourceContours, scaledPresetDelta);
-          const bbox = getContoursBoundingBox(adjusted);
-          const shouldClearPixel =
-            Boolean(g.pixelData) && (p.delta !== 0 || !g.contours || g.contours.length === 0);
-          const nextAdv = adjustAdvanceWidth && p.delta !== 0
-            ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledPresetDelta * 2))
-            : g.advanceWidth;
-          weightGlyphs[Number(key)] = {
-            ...g,
-            contours: adjusted,
-            ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
-            ...(p.delta !== 0 && g.componentRefs ? { componentRefs: undefined } : {}),
-            advanceWidth: nextAdv,
-            lsb:
-              Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
-                ? Math.max(0, Math.round(bbox.minX))
-                : g.lsb,
-          };
-        }
-
-        let weightIvsVariants = project.ivsVariants;
-        if (project.ivsVariants) {
-          weightIvsVariants = {};
-          for (const [ivsKey, variant] of Object.entries(project.ivsVariants)) {
-            if (!variant?.glyph) continue;
-            const g = variant.glyph;
-            if (!includePixelGlyphs && isPixelOnlyGlyph(g)) {
-              weightIvsVariants[ivsKey] = { ...variant };
-              continue;
-            }
-            const sourceContours = resolveGlyphContours(g);
-            if (sourceContours.length === 0) {
-              weightIvsVariants[ivsKey] = { ...variant };
-              continue;
-            }
-            const adjusted =
-              p.delta === 0
-                ? cloneContours(sourceContours)
-                : adjustContoursWeight(sourceContours, scaledPresetDelta);
-            const bbox = getContoursBoundingBox(adjusted);
-            const shouldClearPixel =
-              Boolean(g.pixelData) && (p.delta !== 0 || !g.contours || g.contours.length === 0);
-            const nextAdv = adjustAdvanceWidth && p.delta !== 0
-              ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledPresetDelta * 2))
-              : g.advanceWidth;
-            weightIvsVariants[ivsKey] = {
-              ...variant,
-              glyph: {
-                ...g,
-                contours: adjusted,
-                ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
-                ...(p.delta !== 0 && g.componentRefs ? { componentRefs: undefined } : {}),
-                advanceWidth: nextAdv,
-                lsb:
-                  Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
-                    ? Math.max(0, Math.round(bbox.minX))
-                    : g.lsb,
-              },
-            };
-          }
-        }
-
-        const weightProj: FontProject = {
-          ...project,
-          metadata: {
-            ...project.metadata,
-            styleName: p.name,
-            usWeightClass: p.usWeightClass,
-          },
-          glyphs: weightGlyphs,
-          ...(weightIvsVariants ? { ivsVariants: weightIvsVariants } : {}),
-        };
-
-        const result = compileFont(weightProj, {
-          scaleFactor: 1.0,
-          mergeOverlaps: zipMergeOverlaps,
-          balanceSideBearings: zipBalanceSideBearings,
-          normalizeWinding: true,
-          skipBlobUrl: true,
-          format: zipExportFormat,
-        });
-
-        for (const w of result?.warnings || []) {
-          collectedWarnings.add(w);
-        }
-
-        if (result?.buffer) {
-          const safeStyleName = sanitizeFontFilenamePart(p.name, 'Regular');
-          zip.file(`${safeFamilyName}-${safeStyleName}.${zipExportFormat}`, result.buffer);
-        }
-        setZipProgress({
-          current: i + 1,
-          total: exportPresets.length,
-          label: p.name,
-          percent: Math.round(((i + 1) / exportPresets.length) * 95),
-          stage: `${p.name} 完了`,
-        });
-      }
-
-      if (abortZipRef.current) return;
-      const zipBlob = await zip.generateAsync({ type: 'blob' });
-      downloadBlob(zipBlob, `${safeFamilyName}-FontFamily-Weights.zip`);
-
-      onShowToast?.(
-        collectedWarnings.size > 0
-          ? `全5ウェイトのフォントファミリー（ZIP）を出力しました（警告 ${collectedWarnings.size}件）`
-          : `全5ウェイトのフォントファミリー（ZIP）を出力しました！`,
-        collectedWarnings.size > 0 ? 'warning' : 'success'
-      );
-    } catch (error) {
-      if (error instanceof WorkerCancelledError) {
-        onShowToast?.('ウェイトファミリーのZIP出力を中断しました', 'warning');
-        return;
-      }
-      console.error('Batch export error:', error);
-      onShowToast?.(`ウェイト出力中にエラーが発生しました: ${formatFontCompileError(error)}`, 'error');
-    } finally {
-      if (zipAbortControllerRef.current === controller) {
-        zipAbortControllerRef.current = null;
-      }
-      setIsExportingZip(false);
-      setZipProgress(null);
-    }
-  };
 
   const [isExportingVariableFont, setIsExportingVariableFont] = useState(false);
 

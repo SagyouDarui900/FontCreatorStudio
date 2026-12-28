@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import {
-  DraftLayer,
   FontProject,
   GlyphAnchor,
   GlyphColorLabel,
@@ -9,10 +8,26 @@ import {
   GlyphStatus,
   IvsGlyphVariant,
   PathContour,
-  RadicalLinkSource,
   ToolMode,
+  DraftLayer,
   parseIvsVariantKey,
 } from '../types';
+import type {
+  ContourUpdateOptions,
+  ProjectContextType,
+  ProjectHistoryContextType,
+  ProjectSelectionContextType,
+  PropagateComponentUpdatesSummary,
+  VerticalMetricsPatch,
+} from './projectContextTypes';
+export type {
+  ContourUpdateOptions,
+  ProjectContextType,
+  ProjectHistoryContextType,
+  ProjectSelectionContextType,
+  PropagateComponentUpdatesSummary,
+  VerticalMetricsPatch,
+};
 import { useUndoRedo } from '../hooks/useUndoRedo';
 import { useGlyphActions } from '../hooks/useGlyphActions';
 import {
@@ -43,115 +58,8 @@ import { useUserPreferences } from './UserPreferencesContext';
 
 const LOCAL_STORAGE_KEY = LOCAL_STORAGE_PROJECT_KEY;
 
-export interface ContourUpdateOptions {
-  skipHistory?: boolean;
-  preserveComponentRefs?: boolean;
-  componentRefs?: GlyphComponentRef[];
-}
-
-export interface VerticalMetricsPatch {
-  vertAdvanceHeight?: number;
-  vertTopSideBearing?: number;
-  vertOriginY?: number;
-}
-
-export interface PropagateComponentUpdatesSummary {
-  updatedCount: number;
-  lockedSkippedCount: number;
-}
-
-export interface ProjectContextType {
-  project: FontProject;
-  setProject: React.Dispatch<React.SetStateAction<FontProject>>;
-  projectRef: React.MutableRefObject<FontProject>;
-  selectedUnicode: number;
-  setSelectedUnicode: (unicode: number) => void;
-  selectedChar: string;
-  setSelectedChar: (char: string) => void;
-  activeIvsKey: string | null;
-  activeIvsVariant: IvsGlyphVariant | null;
-  handleSelectIvsVariant: (ivsKey: string | null) => void;
-  currentGlyph: GlyphData;
-  handleSelectGlyph: (unicode: number, char?: string) => void;
-  handleSelectPrevGlyph: () => void;
-  handleSelectNextGlyph: () => void;
-  handleSelectPrevUncompletedGlyph: () => void;
-  handleSelectNextUncompletedGlyph: () => void;
-  handleUpdateContours: (newContours: PathContour[], options?: ContourUpdateOptions) => void;
-  handleUpdateAdvanceWidth: (val: number, options?: { skipHistory?: boolean }) => void;
-  handleUpdateLsb: (val: number, options?: { skipHistory?: boolean }) => void;
-  /** Update contours and lsb together in one setProject (and one history commit). */
-  handleUpdateContoursAndLsb: (
-    newContours: PathContour[],
-    newLsb: number,
-    options?: ContourUpdateOptions
-  ) => void;
-  handleUpdateVerticalMetrics: (
-    patch: VerticalMetricsPatch,
-    options?: { skipHistory?: boolean }
-  ) => void;
-  handleUpdateAnchors: (
-    anchors: GlyphAnchor[],
-    options?: { skipHistory?: boolean }
-  ) => void;
-  handleUpdateDraftLayers: (
-    draftLayers: DraftLayer[],
-    options?: { skipHistory?: boolean }
-  ) => void;
-  handleUpdateGlyphMeta: (
-    patch: { status?: GlyphStatus; colorLabel?: GlyphColorLabel | null; notes?: string; tags?: string[] },
-    options?: { skipHistory?: boolean }
-  ) => void;
-  handleToggleLockGlyph: () => void;
-  isGlyphLocked: boolean;
-  undoStack: GlyphData[];
-  redoStack: GlyphData[];
-  setUndoStack: React.Dispatch<React.SetStateAction<GlyphData[]>>;
-  canUndo: boolean;
-  canRedo: boolean;
-  handleUndo: () => void;
-  handleRedo: () => void;
-  commitHistory: (targetUnicode?: number) => void;
-  commitBatchHistory: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
-  commitAtomicBatch: (
-    targetUnicodes: number[],
-    targetIvsKeys?: string[],
-    options?: { includeProject?: boolean; label?: string }
-  ) => void;
-  commitProjectHistory: () => void;
-  discardLastHistoryEntry: (expectedContours?: PathContour[], targetUnicode?: number) => boolean;
-  clearHistory: () => void;
-  clipboardContours: PathContour[] | null;
-  clipboardKind: 'glyph' | 'contours' | null;
-  /** True when the clipboard holds anything (contours or pixel data). */
-  hasClipboard: boolean;
-  setClipboardContours: React.Dispatch<React.SetStateAction<PathContour[] | null>>;
-  handleQuickSaveCurrentGlyph: () => void;
-  /** Download the current glyph as a single-glyph JSON file (toolbar button). */
-  handleExportCurrentGlyphJson: () => void;
-
-  // Glyph actions
-  handleSimplifyCurrentGlyph: (level?: 'mild' | 'normal' | 'strong') => void;
-  handleAutoSpaceCurrentGlyph: (preset?: any, options?: { marginScale?: number }) => void;
-  handleClearGlyph: (unicode: number) => void;
-  handleOptimizeGlyph: (unicode: number) => void;
-  handleCopyGlyph: (unicode: number) => void;
-  handlePasteGlyph: (unicode: number) => void;
-  handleCopySelectedContours: (contourIds: string[]) => void;
-  handlePasteClipboardContours: () => void;
-  handleDuplicateAsSmallKana: (sourceUnicode: number) => void;
-  handleGenerateDakutenTarget: (targetChar: string, isHandakuten?: boolean, sourceChar?: string) => void;
-  handleCopyFromChar: (sourceChar: string) => void;
-  handleInsertRadical: (radicalContours: PathContour[], linkSource?: RadicalLinkSource) => void;
-  handleBatchInsertRadical: (radicalContours: PathContour[], targetChars: string[]) => void;
-  propagateComponentUpdates: (
-    sourceType: 'customPart' | 'glyph',
-    sourceId: string,
-    updatedSourceContours: PathContour[],
-    sourceLabel?: string
-  ) => PropagateComponentUpdatesSummary;
-}
-
+const ProjectSelectionContext = createContext<ProjectSelectionContextType | null>(null);
+const ProjectHistoryContext = createContext<ProjectHistoryContextType | null>(null);
 const ProjectContext = createContext<ProjectContextType | null>(null);
 
 interface ProjectProviderProps {
@@ -1201,11 +1109,8 @@ export function ProjectProvider({
     }
   }, [project.id, glyphActions]);
 
-  const value = useMemo<ProjectContextType>(
+  const selectionValue = useMemo<ProjectSelectionContextType>(
     () => ({
-      project,
-      setProject,
-      projectRef,
       selectedUnicode,
       setSelectedUnicode,
       selectedChar,
@@ -1213,22 +1118,30 @@ export function ProjectProvider({
       activeIvsKey: effectiveActiveIvsKey,
       activeIvsVariant,
       handleSelectIvsVariant,
-      currentGlyph,
       handleSelectGlyph,
       handleSelectPrevGlyph,
       handleSelectNextGlyph,
       handleSelectPrevUncompletedGlyph,
       handleSelectNextUncompletedGlyph,
-      handleUpdateContours,
-      handleUpdateAdvanceWidth,
-      handleUpdateLsb,
-      handleUpdateContoursAndLsb,
-      handleUpdateVerticalMetrics,
-      handleUpdateAnchors,
-      handleUpdateDraftLayers,
-      handleUpdateGlyphMeta,
-      handleToggleLockGlyph,
-      isGlyphLocked,
+    }),
+    [
+      selectedUnicode,
+      setSelectedUnicode,
+      selectedChar,
+      setSelectedChar,
+      effectiveActiveIvsKey,
+      activeIvsVariant,
+      handleSelectIvsVariant,
+      handleSelectGlyph,
+      handleSelectPrevGlyph,
+      handleSelectNextGlyph,
+      handleSelectPrevUncompletedGlyph,
+      handleSelectNextUncompletedGlyph,
+    ]
+  );
+
+  const historyValue = useMemo<ProjectHistoryContextType>(
+    () => ({
       undoStack,
       redoStack,
       setUndoStack,
@@ -1242,6 +1155,42 @@ export function ProjectProvider({
       clearHistory,
       commitProjectHistory,
       discardLastHistoryEntry,
+    }),
+    [
+      undoStack,
+      redoStack,
+      setUndoStack,
+      canUndo,
+      canRedo,
+      handleUndo,
+      handleRedo,
+      commitHistory,
+      commitBatchHistory,
+      commitAtomicBatch,
+      clearHistory,
+      commitProjectHistory,
+      discardLastHistoryEntry,
+    ]
+  );
+
+  const value = useMemo<ProjectContextType>(
+    () => ({
+      project,
+      setProject,
+      projectRef,
+      ...selectionValue,
+      currentGlyph,
+      handleUpdateContours,
+      handleUpdateAdvanceWidth,
+      handleUpdateLsb,
+      handleUpdateContoursAndLsb,
+      handleUpdateVerticalMetrics,
+      handleUpdateAnchors,
+      handleUpdateDraftLayers,
+      handleUpdateGlyphMeta,
+      handleToggleLockGlyph,
+      isGlyphLocked,
+      ...historyValue,
       clipboardContours: glyphActions.clipboardContours,
       clipboardKind: glyphActions.clipboardKind,
       hasClipboard: glyphActions.clipboard !== null,
@@ -1267,17 +1216,8 @@ export function ProjectProvider({
       project,
       setProject,
       projectRef,
-      selectedUnicode,
-      selectedChar,
-      effectiveActiveIvsKey,
-      activeIvsVariant,
-      handleSelectIvsVariant,
+      selectionValue,
       currentGlyph,
-      handleSelectGlyph,
-      handleSelectPrevGlyph,
-      handleSelectNextGlyph,
-      handleSelectPrevUncompletedGlyph,
-      handleSelectNextUncompletedGlyph,
       handleUpdateContours,
       handleUpdateAdvanceWidth,
       handleUpdateLsb,
@@ -1288,19 +1228,7 @@ export function ProjectProvider({
       handleUpdateGlyphMeta,
       handleToggleLockGlyph,
       isGlyphLocked,
-      undoStack,
-      redoStack,
-      setUndoStack,
-      canUndo,
-      canRedo,
-      handleUndo,
-      handleRedo,
-      commitHistory,
-      commitBatchHistory,
-      commitAtomicBatch,
-      clearHistory,
-      commitProjectHistory,
-      discardLastHistoryEntry,
+      historyValue,
       handleQuickSaveCurrentGlyph,
       handleExportCurrentGlyphJson,
       glyphActions,
@@ -1308,7 +1236,31 @@ export function ProjectProvider({
     ]
   );
 
-  return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>;
+  return (
+    <ProjectSelectionContext.Provider value={selectionValue}>
+      <ProjectHistoryContext.Provider value={historyValue}>
+        <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>
+      </ProjectHistoryContext.Provider>
+    </ProjectSelectionContext.Provider>
+  );
+}
+
+/** Subscribe only to active glyph / IVS selection and navigation handlers. */
+export function useProjectSelection(): ProjectSelectionContextType {
+  const ctx = useContext(ProjectSelectionContext);
+  if (!ctx) {
+    throw new Error('useProjectSelection must be used within a ProjectProvider');
+  }
+  return ctx;
+}
+
+/** Subscribe only to Undo / Redo state and history commit helpers. */
+export function useProjectHistory(): ProjectHistoryContextType {
+  const ctx = useContext(ProjectHistoryContext);
+  if (!ctx) {
+    throw new Error('useProjectHistory must be used within a ProjectProvider');
+  }
+  return ctx;
 }
 
 export function useProjectContext() {

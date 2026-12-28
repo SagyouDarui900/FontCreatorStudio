@@ -18,41 +18,35 @@ import { contoursToOpenTypePath } from './paths';
 import { deriveProjectPaltMetrics, deriveProjectVpalMetrics, computeGlyphSafeScale, scaleStoredProportionalMetric } from './metrics';
 import { injectKernTable, injectSfntTables } from './kernTable';
 import {
-  buildGposTableBytes,
+  resolveFontNamesAndFlags,
+  applyOs2TableConfig,
+} from './compilerOs2Metadata';
+import { buildGposEntries } from './compilerGposEntries';
+import {
+  buildVerticalMetricTables,
+  buildPatchedGsubTable,
+} from './compilerVerticalAndGsub';
+import { populateFontNameTable } from './compilerNameTable';
+import {
   buildHheaTableBytes,
-  buildVheaTableBytes,
-  buildVmtxTableBytes,
-  buildVorgTableBytes,
-  type GposClassKernRule,
   type GposKernPair,
-  type GposMarkAttachmentPair,
   type GposSinglePosEntry,
   type GposVpalEntry,
-  type VmtxEntry,
-  type VorgEntry,
 } from './gposTable';
+import { buildCompiledGposTable } from './compilerGposBuild';
 import {
   extractSfntTableBytes,
   spliceCmapWithFormat14,
   type CmapFormat14Mapping,
 } from './cmapTable';
-import {
-  injectCaltLookupIntoGsub,
-  injectCustomGsubFeatures,
-  type CustomGsubFeatureSpec,
-} from './gsubTable';
+import { buildMarkAttachmentPairs } from './compilerMarkAnchors';
 import {
   parseAndValidateFea,
   transformGlyphAnchorToFontSpace,
   type FeaGlyphRef,
   type ParsedFeaResult,
 } from './feaParser';
-import { convertOtfBufferToTtf } from './ttfWriter';
-import {
-  extractOpenTypePathStemBands,
-  injectCffHintingIntoOtfBuffer,
-  resolveHintSettingsForProject,
-} from './hinting';
+import { finalizeCompiledFontBuffer } from './compilerFinalize';
 import type { GlyphAnchorRole, PaltGlyphMetric, VpalGlyphMetric } from '../../types';
 import {
   formatFontCompileError,
@@ -61,7 +55,6 @@ import {
   sanitizeNonFiniteContourHandles,
   sanitizePostScriptGlyphName,
   uniqueGlyphName,
-  fnv1aHex,
   getOpenTypePathXBounds,
   getOpenTypePathYBounds,
   inferWeightClassFromStyleName,
@@ -71,10 +64,7 @@ import {
   registerGsubFeaturesAndCollectCalt,
 } from './compilerLayout';
 import { buildBaseTableBytes } from './baseTable';
-import {
-  buildJapaneseLayoutGposAdjustments,
-  isJapaneseUnicode,
-} from './japaneseLayoutRules';
+import { isJapaneseUnicode } from './japaneseLayoutRules';
 
 export { formatFontCompileError, type CompileFontOptions, inferWeightClassFromStyleName };
 
@@ -1013,58 +1003,19 @@ export function compileFont(
   if (hheaMinLeftSideBearing === Number.POSITIVE_INFINITY) hheaMinLeftSideBearing = 0;
   if (hheaMinRightSideBearing === Number.POSITIVE_INFINITY) hheaMinRightSideBearing = 0;
 
-  // Generate safe display names and PostScript name (<= 63 ASCII chars, no spaces)
-  const rawFamily = (project.metadata.familyName || '').trim() || 'CustomFont';
-  const rawStyle = (project.metadata.styleName || '').trim() || 'Regular';
-  const englishDisplayFamily =
-    rawFamily.replace(/[^\x20-\x7e]/g, ' ').replace(/\s+/g, ' ').trim() || 'CustomJapaneseFont';
-  const englishDisplayStyle =
-    rawStyle.replace(/[^\x20-\x7e]/g, ' ').replace(/\s+/g, ' ').trim() || 'Regular';
-  const safeAsciiFamily = rawFamily.replace(/[^a-zA-Z0-9]/g, '') || 'CustomJapaneseFont';
-  const safeAsciiStyle = rawStyle.replace(/[^a-zA-Z0-9]/g, '') || 'Regular';
-  const psStyle = safeAsciiStyle.slice(0, 20);
-  const psFamilyMax = Math.max(1, 63 - psStyle.length - 1);
-  const postScriptName = `${safeAsciiFamily.slice(0, psFamilyMax)}-${psStyle}`;
-
-  const rawWeight = project.metadata.usWeightClass;
-  const inferredWeightClass = inferWeightClassFromStyleName(rawStyle);
-  let safeWeightClass =
-    typeof rawWeight === 'number' && Number.isFinite(rawWeight)
-      ? Math.max(1, Math.min(1000, Math.round(rawWeight)))
-      : inferredWeightClass;
-
-  const styleLower = rawStyle.toLowerCase();
-  const isItalic =
-    styleLower.includes('italic') ||
-    styleLower.includes('oblique') ||
-    (typeof project.metadata.italicAngle === 'number' &&
-      Number.isFinite(project.metadata.italicAngle) &&
-      Math.abs(project.metadata.italicAngle) > 0.01);
-  // In OpenType fsSelection, bit 5 (BOLD = 0x0020) marks Bold+ weights (>= 700) or explicit Bold,
-  // excluding SemiBold/DemiBold (600) so Windows DirectWrite & CSS weight matching stays accurate.
-  const isBold =
-    safeWeightClass >= 700 ||
-    (/\bbold\b/i.test(rawStyle) && !/(semi|demi|extra|ultra)/i.test(rawStyle));
-  // The style name and the weight class must agree: a style named Bold
-  // with usWeightClass still at 400 would set the BOLD bit while
-  // reporting weight 400. Raise the weight to 700 in that case.
-  if (isBold && safeWeightClass < 700) {
-    safeWeightClass = 700;
-  }
-  // REGULAR (0x0040) is only set for a true regular weight (400) that is
-  // neither bold nor italic. Medium (500) and SemiBold (600) must not
-  // carry it, or they would be reported as both Regular and weight 500/600.
-  const isRegularSelection = safeWeightClass === 400 && !isBold && !isItalic;
-
-  const avgWidth =
-    countedAdvanceGlyphs > 0
-      ? Math.round(totalAdvanceWidth / countedAdvanceGlyphs)
-      : Math.round(upm * 0.5);
-
-  const safeItalicAngle =
-    typeof project.metadata.italicAngle === 'number' && Number.isFinite(project.metadata.italicAngle)
-      ? project.metadata.italicAngle
-      : 0;
+  const {
+    rawFamily,
+    rawStyle,
+    englishDisplayFamily,
+    englishDisplayStyle,
+    postScriptName,
+    safeWeightClass,
+    isItalic,
+    isBold,
+    isRegularSelection,
+    avgWidth,
+    safeItalicAngle,
+  } = resolveFontNamesAndFlags(project, totalAdvanceWidth, countedAdvanceGlyphs, upm);
 
   const font = new opentype.Font({
     familyName: rawFamily,
@@ -1080,331 +1031,25 @@ export function compileFont(
     description: project.metadata.description || '',
     glyphs: glyphsList,
   });
-  // opentype.js derives head.macStyle bit 0 (BOLD) from font.weightClass >= 600,
-  // whereas OS/2.usWeightClass is taken from font.tables.os2.usWeightClass below.
-  // Align font.weightClass with isBold so SemiBold (600) does not falsely set head.macStyle BOLD.
-  (font as any).weightClass = isBold ? 700 : 400;
-  (font as any).italicAngle = safeItalicAngle;
-
-  // Windows 11, macOS & Japanese OS/2 Compatibility Configuration
-  if (!font.tables) {
-    (font as any).tables = {};
-  }
-  if (!font.tables.os2) {
-    font.tables.os2 = {} as any;
-  }
-
-  const rawWidth = project.metadata.usWidthClass;
-  const safeWidthClass =
-    typeof rawWidth === 'number' && Number.isFinite(rawWidth)
-      ? Math.max(1, Math.min(9, Math.round(rawWidth)))
-      : 5;
-
-  font.tables.os2.version = 4;
-  font.tables.os2.xAvgCharWidth = avgWidth;
-  font.tables.os2.usWeightClass = safeWeightClass;
-  font.tables.os2.usWidthClass = safeWidthClass; // Medium (normal)
-  font.tables.os2.fsType = 0x0000; // Installable embedding (no DRM restrictions)
-  font.tables.os2.sFamilyClass = 0;
-  font.tables.os2.panose = [2, 0, 5, 3, 0, 0, 0, 0, 0, 0];
-
-  // OpenType OS/2 ulUnicodeRange bit assignments (OpenType spec 1.9.1):
-  // bit -> Unicode ranges that set it. Each bit is set only when a
-  // glyph in one of its ranges is actually present; nothing is forced
-  // on. Bit numbers confirmed against the spec: Hiragana 49, Katakana
-  // 50, CJK Unified Ideographs (incl. Ext A / Ext B) 59, Halfwidth and
-  // Fullwidth Forms 68.
-  const UNICODE_RANGE_BITS: { bit: number; ranges: [number, number][] }[] = [
-    { bit: 0, ranges: [[0x0000, 0x007f]] }, // Basic Latin
-    { bit: 1, ranges: [[0x0080, 0x00ff]] }, // Latin-1 Supplement
-    { bit: 2, ranges: [[0x0100, 0x017f]] }, // Latin Extended-A
-    { bit: 3, ranges: [[0x0180, 0x024f]] }, // Latin Extended-B
-    { bit: 4, ranges: [[0x0250, 0x02af], [0x1d00, 0x1d7f], [0x1d80, 0x1dbf]] }, // IPA Extensions
-    { bit: 5, ranges: [[0x02b0, 0x02ff], [0xa700, 0xa71f]] }, // Spacing Modifier Letters
-    { bit: 6, ranges: [[0x0300, 0x036f], [0x1dc0, 0x1dff]] }, // Combining Diacritical Marks
-    { bit: 7, ranges: [[0x0370, 0x03ff]] }, // Greek and Coptic
-    { bit: 8, ranges: [[0x2c80, 0x2cff]] }, // Coptic
-    { bit: 9, ranges: [[0x0400, 0x04ff], [0x0500, 0x052f], [0x2de0, 0x2dff], [0xa640, 0xa69f]] }, // Cyrillic
-    { bit: 10, ranges: [[0x0530, 0x058f]] }, // Armenian
-    { bit: 11, ranges: [[0x0590, 0x05ff]] }, // Hebrew
-    { bit: 12, ranges: [[0xa500, 0xa63f]] }, // Vai
-    { bit: 13, ranges: [[0x0600, 0x06ff], [0x0750, 0x077f]] }, // Arabic
-    { bit: 14, ranges: [[0x07c0, 0x07ff]] }, // NKo
-    { bit: 15, ranges: [[0x0900, 0x097f]] }, // Devanagari
-    { bit: 16, ranges: [[0x0980, 0x09ff]] }, // Bangla
-    { bit: 17, ranges: [[0x0a00, 0x0a7f]] }, // Gurmukhi
-    { bit: 18, ranges: [[0x0a80, 0x0aff]] }, // Gujarati
-    { bit: 19, ranges: [[0x0b00, 0x0b7f]] }, // Odia
-    { bit: 20, ranges: [[0x0b80, 0x0bff]] }, // Tamil
-    { bit: 21, ranges: [[0x0c00, 0x0c7f]] }, // Telugu
-    { bit: 22, ranges: [[0x0c80, 0x0cff]] }, // Kannada
-    { bit: 23, ranges: [[0x0d00, 0x0d7f]] }, // Malayalam
-    { bit: 24, ranges: [[0x0e00, 0x0e7f]] }, // Thai
-    { bit: 25, ranges: [[0x0e80, 0x0eff]] }, // Lao
-    { bit: 26, ranges: [[0x10a0, 0x10ff], [0x2d00, 0x2d2f]] }, // Georgian
-    { bit: 27, ranges: [[0x1b00, 0x1b7f]] }, // Balinese
-    { bit: 28, ranges: [[0x1100, 0x11ff]] }, // Hangul Jamo
-    { bit: 29, ranges: [[0x1e00, 0x1eff], [0x2c60, 0x2c7f], [0xa720, 0xa7ff]] }, // Latin Extended Additional
-    { bit: 30, ranges: [[0x1f00, 0x1fff]] }, // Greek Extended
-    { bit: 31, ranges: [[0x2000, 0x206f], [0x2e00, 0x2e7f]] }, // General Punctuation
-    { bit: 32, ranges: [[0x2070, 0x209f]] }, // Superscripts and Subscripts
-    { bit: 33, ranges: [[0x20a0, 0x20cf]] }, // Currency Symbols
-    { bit: 34, ranges: [[0x20d0, 0x20ff]] }, // Combining Diacritical Marks for Symbols
-    { bit: 35, ranges: [[0x2100, 0x214f]] }, // Letterlike Symbols
-    { bit: 36, ranges: [[0x2150, 0x218f]] }, // Number Forms
-    { bit: 37, ranges: [[0x2190, 0x21ff], [0x27f0, 0x27ff], [0x2900, 0x297f], [0x2b00, 0x2bff]] }, // Arrows
-    { bit: 38, ranges: [[0x2200, 0x22ff], [0x2a00, 0x2aff], [0x27c0, 0x27ef], [0x2980, 0x29ff]] }, // Mathematical Operators
-    { bit: 39, ranges: [[0x2300, 0x23ff]] }, // Miscellaneous Technical
-    { bit: 40, ranges: [[0x2400, 0x243f]] }, // Control Pictures
-    { bit: 41, ranges: [[0x2440, 0x245f]] }, // Optical Character Recognition
-    { bit: 42, ranges: [[0x2460, 0x24ff]] }, // Enclosed Alphanumerics
-    { bit: 43, ranges: [[0x2500, 0x257f]] }, // Box Drawing
-    { bit: 44, ranges: [[0x2580, 0x259f]] }, // Block Elements
-    { bit: 45, ranges: [[0x25a0, 0x25ff]] }, // Geometric Shapes
-    { bit: 46, ranges: [[0x2600, 0x26ff]] }, // Miscellaneous Symbols
-    { bit: 47, ranges: [[0x2700, 0x27bf]] }, // Dingbats
-    { bit: 48, ranges: [[0x3000, 0x303f]] }, // CJK Symbols and Punctuation
-    { bit: 49, ranges: [[0x3040, 0x309f]] }, // Hiragana
-    { bit: 50, ranges: [[0x30a0, 0x30ff], [0x31f0, 0x31ff]] }, // Katakana
-    { bit: 51, ranges: [[0x3100, 0x312f], [0x31a0, 0x31bf]] }, // Bopomofo
-    { bit: 52, ranges: [[0x3130, 0x318f]] }, // Hangul Compatibility Jamo
-    { bit: 53, ranges: [[0xa840, 0xa87f]] }, // Phags-pa
-    { bit: 54, ranges: [[0x3200, 0x32ff]] }, // Enclosed CJK Letters and Months
-    { bit: 55, ranges: [[0x3300, 0x33ff]] }, // CJK Compatibility
-    { bit: 56, ranges: [[0xac00, 0xd7af]] }, // Hangul Syllables
-    { bit: 57, ranges: [[0x10000, 0x10ffff]] }, // Non-Plane 0
-    { bit: 58, ranges: [[0x10900, 0x1091f]] }, // Phoenician
-    { bit: 59, ranges: [[0x4e00, 0x9fff], [0x2e80, 0x2eff], [0x2f00, 0x2fdf], [0x2ff0, 0x2fff], [0x3400, 0x4dbf], [0x20000, 0x2a6df], [0x3190, 0x319f]] }, // CJK Unified Ideographs
-    { bit: 60, ranges: [[0xe000, 0xf8ff]] }, // Private Use Area (plane 0)
-    { bit: 61, ranges: [[0x31c0, 0x31ef], [0xf900, 0xfaff], [0x2f800, 0x2fa1f]] }, // CJK Strokes / Compatibility Ideographs
-    { bit: 62, ranges: [[0xfb00, 0xfb4f]] }, // Alphabetic Presentation Forms
-    { bit: 63, ranges: [[0xfb50, 0xfdff]] }, // Arabic Presentation Forms-A
-    { bit: 64, ranges: [[0xfe20, 0xfe2f]] }, // Combining Half Marks
-    { bit: 65, ranges: [[0xfe10, 0xfe1f], [0xfe30, 0xfe4f]] }, // Vertical Forms / CJK Compatibility Forms
-    { bit: 66, ranges: [[0xfe50, 0xfe6f]] }, // Small Form Variants
-    { bit: 67, ranges: [[0xfe70, 0xfeff]] }, // Arabic Presentation Forms-B
-    { bit: 68, ranges: [[0xff00, 0xffef]] }, // Halfwidth and Fullwidth Forms
-    { bit: 69, ranges: [[0xfff0, 0xffff]] }, // Specials
-    { bit: 70, ranges: [[0x0f00, 0x0fff]] }, // Tibetan
-    { bit: 71, ranges: [[0x0700, 0x074f]] }, // Syriac
-    { bit: 72, ranges: [[0x0780, 0x07bf]] }, // Thaana
-    { bit: 73, ranges: [[0x0d80, 0x0dff]] }, // Sinhala
-    { bit: 74, ranges: [[0x1000, 0x109f]] }, // Myanmar
-    { bit: 75, ranges: [[0x1200, 0x137f], [0x1380, 0x139f], [0x2d80, 0x2ddf]] }, // Ethiopic
-    { bit: 76, ranges: [[0x13a0, 0x13ff]] }, // Cherokee
-    { bit: 77, ranges: [[0x1400, 0x167f]] }, // Unified Canadian Aboriginal Syllabics
-    { bit: 78, ranges: [[0x1680, 0x169f]] }, // Ogham
-    { bit: 79, ranges: [[0x16a0, 0x16ff]] }, // Runic
-    { bit: 80, ranges: [[0x1780, 0x17ff], [0x19e0, 0x19ff]] }, // Khmer
-    { bit: 81, ranges: [[0x1800, 0x18af]] }, // Mongolian
-    { bit: 82, ranges: [[0x2800, 0x28ff]] }, // Braille Patterns
-    { bit: 83, ranges: [[0xa000, 0xa48f], [0xa490, 0xa4cf]] }, // Yi Syllables / Yi Radicals
-    { bit: 84, ranges: [[0x1700, 0x171f], [0x1720, 0x173f], [0x1740, 0x175f], [0x1760, 0x177f]] }, // Tagalog / Hanunoo / Buhid / Tagbanwa
-    { bit: 85, ranges: [[0x10300, 0x1032f]] }, // Old Italic
-    { bit: 86, ranges: [[0x10330, 0x1034f]] }, // Gothic
-    { bit: 87, ranges: [[0x10400, 0x1044f]] }, // Deseret
-    { bit: 88, ranges: [[0x1d000, 0x1d0ff], [0x1d100, 0x1d1ff], [0x1d200, 0x1d24f]] }, // Musical Symbols
-    { bit: 89, ranges: [[0x1d400, 0x1d7ff]] }, // Mathematical Alphanumeric Symbols
-    { bit: 90, ranges: [[0xf0000, 0xffffd], [0x100000, 0x10fffd]] }, // Private Use (planes 15-16)
-    { bit: 91, ranges: [[0xfe00, 0xfe0f], [0xe0100, 0xe01ef]] }, // Variation Selectors
-    { bit: 92, ranges: [[0xe0000, 0xe007f]] }, // Tags
-    { bit: 93, ranges: [[0x1900, 0x194f]] }, // Limbu
-    { bit: 94, ranges: [[0x1950, 0x197f]] }, // Tai Le
-    { bit: 95, ranges: [[0x1980, 0x19df]] }, // New Tai Lue
-    { bit: 96, ranges: [[0x1a00, 0x1a1f]] }, // Buginese
-    { bit: 97, ranges: [[0x2c00, 0x2c5f]] }, // Glagolitic
-    { bit: 98, ranges: [[0x2d30, 0x2d7f]] }, // Tifinagh
-    { bit: 99, ranges: [[0x4dc0, 0x4dff]] }, // Yijing Hexagram Symbols
-    { bit: 100, ranges: [[0xa800, 0xa82f]] }, // Syloti Nagri
-    { bit: 101, ranges: [[0x10000, 0x1007f], [0x10080, 0x100ff], [0x10100, 0x1013f]] }, // Linear B
-    { bit: 102, ranges: [[0x10140, 0x1018f]] }, // Ancient Greek Numbers
-    { bit: 103, ranges: [[0x10380, 0x1039f]] }, // Ugaritic
-    { bit: 104, ranges: [[0x103a0, 0x103df]] }, // Old Persian
-    { bit: 105, ranges: [[0x10450, 0x1047f]] }, // Shavian
-    { bit: 106, ranges: [[0x10480, 0x104af]] }, // Osmanya
-    { bit: 107, ranges: [[0x10800, 0x1083f]] }, // Cypriot Syllabary
-    { bit: 108, ranges: [[0x10a00, 0x10a5f]] }, // Kharoshthi
-    { bit: 109, ranges: [[0x1d300, 0x1d35f]] }, // Tai Xuan Jing Symbols
-    { bit: 110, ranges: [[0x12000, 0x123ff], [0x12400, 0x1247f]] }, // Cuneiform
-    { bit: 111, ranges: [[0x1d360, 0x1d37f]] }, // Counting Rod Numerals
-    { bit: 112, ranges: [[0x1b80, 0x1bbf]] }, // Sundanese
-    { bit: 113, ranges: [[0x1c00, 0x1c4f]] }, // Lepcha
-    { bit: 114, ranges: [[0x1c50, 0x1c7f]] }, // Ol Chiki
-    { bit: 115, ranges: [[0xa880, 0xa8df]] }, // Saurashtra
-    { bit: 116, ranges: [[0xa900, 0xa92f]] }, // Kayah Li
-    { bit: 117, ranges: [[0xa930, 0xa95f]] }, // Rejang
-    { bit: 118, ranges: [[0xaa00, 0xaa5f]] }, // Cham
-    { bit: 119, ranges: [[0x10190, 0x101cf]] }, // Ancient Symbols
-    { bit: 120, ranges: [[0x101d0, 0x101ff]] }, // Phaistos Disc
-    { bit: 121, ranges: [[0x102a0, 0x102df], [0x10280, 0x1029f], [0x10920, 0x1093f]] }, // Carian / Lycian / Lydian
-    { bit: 122, ranges: [[0x1f030, 0x1f09f], [0x1f000, 0x1f02f]] }, // Domino / Mahjong Tiles
-  ];
-
-  // Calculate accurate OpenType OS/2 ulUnicodeRange flags from glyphs in project
-  const unicodeRangeBits = new Set<number>();
-  for (const glyph of glyphsList) {
-    const u = typeof glyph.unicode === 'number' ? glyph.unicode : 0;
-    if (u <= 0) continue; // .notdef (unicode 0) is not a real character
-    for (const { bit, ranges } of UNICODE_RANGE_BITS) {
-      if (unicodeRangeBits.has(bit)) continue;
-      for (const [start, end] of ranges) {
-        if (u >= start && u <= end) {
-          unicodeRangeBits.add(bit);
-          break;
-        }
-      }
-    }
-  }
-  for (const mapping of ivsCmapMappings) {
-    for (const u of [mapping.selectorCode, mapping.baseUnicode]) {
-      for (const { bit, ranges } of UNICODE_RANGE_BITS) {
-        if (unicodeRangeBits.has(bit)) continue;
-        for (const [start, end] of ranges) {
-          if (u >= start && u <= end) {
-            unicodeRangeBits.add(bit);
-            break;
-          }
-        }
-      }
-    }
-  }
-  let uRange1 = 0;
-  let uRange2 = 0;
-  let uRange3 = 0;
-  let uRange4 = 0;
-  for (const bit of unicodeRangeBits) {
-    if (bit < 32) uRange1 |= 1 << bit;
-    else if (bit < 64) uRange2 |= 1 << (bit - 32);
-    else if (bit < 96) uRange3 |= 1 << (bit - 64);
-    else uRange4 |= 1 << (bit - 96);
-  }
-  // Bitwise OR keeps the sign bit as a negative number (e.g. bit 31);
-  // normalize to unsigned 32-bit values for the ULONG fields.
-  uRange1 >>>= 0;
-  uRange2 >>>= 0;
-  uRange3 >>>= 0;
-  uRange4 >>>= 0;
-
-  // OS/2 Table: Code Page Ranges (OpenType spec). Each bit is set only
-  // when glyphs encodable in that code page are present. In particular
-  // Shift-JIS (932, bit 17) is set only for Japanese glyphs (kana,
-  // kanji, vertical forms, halfwidth/fullwidth forms), never
-  // unconditionally.
-  const hasUnicodeBit = (...bits: number[]): boolean => bits.some((b) => unicodeRangeBits.has(b));
-  let ulCodePageRange1 = 0;
-  if (hasUnicodeBit(0)) ulCodePageRange1 |= 1 << 0; // 1252 Latin 1
-  if (hasUnicodeBit(2, 3)) ulCodePageRange1 |= 1 << 1; // 1250 Latin 2
-  if (hasUnicodeBit(9)) ulCodePageRange1 |= 1 << 2; // 1251 Cyrillic
-  if (hasUnicodeBit(7)) ulCodePageRange1 |= 1 << 3; // 1253 Greek
-  if (hasUnicodeBit(11)) ulCodePageRange1 |= 1 << 5; // 1255 Hebrew
-  if (hasUnicodeBit(13)) ulCodePageRange1 |= 1 << 6; // 1256 Arabic
-  if (hasUnicodeBit(24)) ulCodePageRange1 |= 1 << 16; // 874 Thai
-  // Bit 48 (CJK Symbols and Punctuation) is deliberately not enough on
-  // its own: the synthetic fullwidth space (U+3000) always sets it, so
-  // it would claim Shift-JIS for every font. Kana, kanji, vertical
-  // forms and halfwidth/fullwidth forms are the Japanese signal.
-  if (hasUnicodeBit(49, 50, 59, 61, 65, 68)) ulCodePageRange1 |= 1 << 17; // 932 JIS/Japan
-  if (hasUnicodeBit(59, 61)) ulCodePageRange1 |= 1 << 18; // 936 Chinese Simplified
-  if (hasUnicodeBit(28, 52, 56)) ulCodePageRange1 |= 1 << 19; // 949 Korean Wansung
-  if (hasUnicodeBit(59, 61)) ulCodePageRange1 |= 1 << 20; // 950 Chinese Traditional
-  const ulCodePageRange2 = 0; // No OEM code pages are claimed.
-  font.tables.os2.ulCodePageRange1 = ulCodePageRange1;
-  font.tables.os2.ulCodePageRange2 = ulCodePageRange2;
-
-  // OS/2 Table: Unicode Ranges
-  font.tables.os2.ulUnicodeRange1 = uRange1;
-  font.tables.os2.ulUnicodeRange2 = uRange2;
-  font.tables.os2.ulUnicodeRange3 = uRange3;
-  font.tables.os2.ulUnicodeRange4 = uRange4;
-  const safeVendorId = (project.metadata.vendorId || 'OTED')
-    .replace(/[^\x20-\x7e]/g, ' ')
-    .padEnd(4, ' ')
-    .slice(0, 4);
-  font.tables.os2.achVendID = safeVendorId;
-
-  // OS/2 Table: Windows & Typographic Line Metrics
-  const asc = safeAscender;
-  const desc = safeDescender;
-  const lineGap =
-    typeof project.metadata.lineGap === 'number' &&
-    Number.isFinite(project.metadata.lineGap) &&
-    project.metadata.lineGap >= 0
-      ? Math.round(project.metadata.lineGap)
-      : 0;
-
-  const rawWinAscent = project.metadata.winAscent;
-  const rawWinDescent = project.metadata.winDescent;
-  // Unset winAscent / winDescent fall back to the outlines actually
-  // written (after scaling), not to fixed 1000-UPM numbers: the ascent
-  // must cover the highest outline point and the descent the lowest,
-  // or Windows clips the glyphs. An explicitly set value still wins.
-  font.tables.os2.usWinAscent = Math.max(
-    0,
-    Math.min(
-      0xffff,
-      Math.round(
-        typeof rawWinAscent === 'number' && Number.isFinite(rawWinAscent)
-          ? rawWinAscent
-          : Math.max(asc, outlineYMax ?? asc)
-      )
-    )
-  );
-  font.tables.os2.usWinDescent = Math.max(
-    0,
-    Math.min(
-      0xffff,
-      Math.round(
-        typeof rawWinDescent === 'number' && Number.isFinite(rawWinDescent)
-          ? rawWinDescent
-          : Math.max(Math.abs(desc), outlineYMin !== null && outlineYMin < 0 ? -outlineYMin : 0)
-      )
-    )
-  );
-  font.tables.os2.sTypoAscender =
-    typeof project.metadata.typoAscender === 'number' && Number.isFinite(project.metadata.typoAscender)
-      ? Math.round(project.metadata.typoAscender)
-      : asc;
-  font.tables.os2.sTypoDescender =
-    typeof project.metadata.typoDescender === 'number' && Number.isFinite(project.metadata.typoDescender)
-      ? Math.round(project.metadata.typoDescender)
-      : desc;
-  font.tables.os2.sTypoLineGap =
-    typeof project.metadata.typoLineGap === 'number' && Number.isFinite(project.metadata.typoLineGap)
-      ? Math.round(project.metadata.typoLineGap)
-      : lineGap;
-  // Cap height (0.7 em) and x height (0.5 em) fall back to UPM-scaled
-  // values, matching resolveCanvasMetrics, instead of fixed 700 / 500.
-  // Only a positive value is written as-is, as on screen: 0 or a
-  // negative cap/x height would otherwise be written into OS/2 while
-  // the canvas shows the fallback.
-  font.tables.os2.sCapHeight =
-    typeof project.metadata.capHeight === 'number' &&
-    Number.isFinite(project.metadata.capHeight) &&
-    project.metadata.capHeight > 0
-      ? Math.round(project.metadata.capHeight)
-      : Math.round(upm * 0.7);
-  font.tables.os2.sxHeight =
-    typeof project.metadata.xHeight === 'number' &&
-    Number.isFinite(project.metadata.xHeight) &&
-    project.metadata.xHeight > 0
-      ? Math.round(project.metadata.xHeight)
-      : Math.round(upm * 0.5);
-  // bit 7 (0x0080) = USE_TYPO_METRICS (essential for Windows DirectWrite/AviUtl2/GDI consistent line metrics)
-  font.tables.os2.fsSelection =
-    (isBold ? 0x0020 : 0) |
-    (isItalic ? 0x0001 : 0) |
-    (isRegularSelection ? 0x0040 : 0) |
-    0x0080;
-  font.tables.os2.usFirstCharIndex = maxUnicode > 0 ? Math.min(0xffff, minUnicode) : 32;
-  font.tables.os2.usLastCharIndex = Math.min(0xffff, maxUnicode > 0 ? maxUnicode : 32);
-
-  // Ensure hhea table metrics match
-  if (!font.tables.hhea) {
-    font.tables.hhea = {} as any;
-  }
-  font.tables.hhea.ascender = asc;
-  font.tables.hhea.descender = desc;
-  font.tables.hhea.lineGap = lineGap;
+  const { asc, desc, lineGap } = applyOs2TableConfig({
+    project,
+    font,
+    glyphsList,
+    ivsCmapMappings,
+    upm,
+    safeAscender,
+    safeDescender,
+    outlineYMax,
+    outlineYMin,
+    avgWidth,
+    safeWeightClass,
+    isBold,
+    isItalic,
+    isRegularSelection,
+    safeItalicAngle,
+    minUnicode,
+    maxUnicode,
+  });
 
   // Post table metadata
   if (!font.tables.post) {
@@ -1444,172 +1089,25 @@ export function compileFont(
       ? Math.round(configuredVertOriginY)
       : safeAscender;
 
-  // Deterministic uniqueID: a content hash (version, UPM, glyph count,
-  // advances, outlines, kerning) instead of Date.now(), so the same
-  // project content always produces the same value and repeated exports
-  // are byte-identical in the name table. Every setting that changes
-  // the written font is part of the hash: the palt/vpal lists (GPOS),
-  // the OS/2 / hhea / vhea metrics, the weight and width classes, the
-  // vertical advance and origin, and the GSUB substitution and ligature
-  // rules. Without them, two exports differing only in one of those
-  // settings would share a uniqueID.
-  const versionMatch = /(\d+(?:\.\d+)?)/.exec(project.metadata.version || '');
-  const uniqueIdVersion = versionMatch ? versionMatch[1] : '1.000';
-  const os2ForHash = font.tables.os2 as unknown as Record<string, unknown>;
-  const hheaForHash = font.tables.hhea as unknown as Record<string, unknown>;
-  const contentHash = fnv1aHex(
-    [
-      project.metadata.version || 'Version 1.000',
-      postScriptName,
-      String(upm),
-      String(glyphsList.length),
-      ...glyphsList.map((glyph) => {
-        const commands = (glyph.path?.commands || [])
-          .map((cmd) => {
-            const c = cmd as { type: string; x?: number; y?: number; x1?: number; y1?: number; x2?: number; y2?: number };
-            return [c.type, c.x, c.y, c.x1, c.y1, c.x2, c.y2].join(',');
-          })
-          .join(';');
-        return `${glyph.unicode ?? glyph.name}:${glyph.advanceWidth}:${commands}`;
-      }),
-      ...Object.entries(configuredKerning)
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([key, value]) => `${key}=${value}`),
-      ...[...(project.kerningGroups || [])]
-        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-        .map((g) => `kg:${g.id}:${g.side}:${[...g.glyphUnicodes].sort((a, b) => a - b).join(',')}`),
-      ...[...(project.kerningClassPairs || [])]
-        .filter((r) => r.enabled)
-        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-        .map((r) => `kcp:${r.id}:${r.leftGroupId}:${r.rightGroupId}:${r.amount}`),
-      // palt / vpal lists (GPOS SinglePos values).
-      ...[...paltItems]
-        .sort((a, b) => a.unicode - b.unicode)
-        .map(
-          (p) =>
-            `palt:${p.unicode}:${p.proportionalAdvance}:${p.xPlacement}:${p.enabled ? 1 : 0}`
-        ),
-      ...[...vpalItems]
-        .sort((a, b) => a.unicode - b.unicode)
-        .map(
-          (v) =>
-            `vpal:${v.unicode}:${v.proportionalAdvance}:${v.yPlacement}:${v.enabled ? 1 : 0}`
-        ),
-      // OS/2, hhea and vertical metrics that the tables carry.
-      [
-        'metrics',
-        String(os2ForHash.sTypoAscender),
-        String(os2ForHash.sTypoDescender),
-        String(os2ForHash.sTypoLineGap),
-        String(os2ForHash.sCapHeight),
-        String(os2ForHash.sxHeight),
-        String(os2ForHash.usWinAscent),
-        String(os2ForHash.usWinDescent),
-        String(os2ForHash.usWeightClass),
-        String(os2ForHash.usWidthClass),
-        String(hheaForHash.ascender),
-        String(hheaForHash.descender),
-        String(hheaForHash.lineGap),
-        String(defaultVertAdvance),
-        String(vertOriginY),
-      ].join(':'),
-      // GSUB rules: enabled ligatures and vertical substitutions.
-      ...[...(featureConfig?.ligatures || [])]
-        .filter((ligature) => ligature.enabled && ligature.inputChars.length >= 2)
-        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-        .map(
-          (ligature) =>
-            `liga:${ligature.type}:${ligature.inputChars.join('+')}:${ligature.substituteUnicode}`
-        ),
-      ...[...(featureConfig?.verticalWriting?.substitutions || [])]
-        .filter((sub) => sub.enabled)
-        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-        .map(
-          (sub) =>
-            `vert:${sub.sourceUnicode}:${sub.vertUnicode}:${sub.xOffset ?? 0}:${sub.yOffset ?? 0}:${sub.vertAdvanceHeight ?? 0}`
-        ),
-      ...[...(featureConfig?.contextualAlternates || [])]
-        .filter((rule) => rule.enabled)
-        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-        .map(
-          (rule) =>
-            `calt:${rule.targetChar}:${rule.trigger}:${(rule.contextChars || []).join(',')}:${rule.alternateUnicode}:${rule.alternateInternalGlyphId ?? ''}:${rule.secondAlternateUnicode ?? 0}:${rule.secondAlternateInternalGlyphId ?? ''}`
-        ),
-      ...[...(featureConfig?.stylisticSets || [])]
-        .filter((rule) => rule.enabled)
-        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-        .map(
-          (rule) =>
-            `ss:${rule.tag}:${rule.sourceUnicode}:${rule.substituteUnicode}:${rule.substituteInternalGlyphId ?? ''}`
-        ),
-      ...[...vertAdvanceOverrideByUnicode.entries()]
-        .sort(([a], [b]) => a - b)
-        .map(([u, v]) => `vadv:${u}:${v}`),
-      ...[...vertTsbOverrideByUnicode.entries()]
-        .sort(([a], [b]) => a - b)
-        .map(([u, v]) => `vtsb:${u}:${v}`),
-      ...[...vertOriginYOverrideByUnicode.entries()]
-        .sort(([a], [b]) => a - b)
-        .map(([u, v]) => `vorg:${u}:${v}`),
-    ].join('|')
-  );
-
-  // Name table: bilingual support for Windows, Mac, and Unicode
-  if (!font.names) {
-    (font as any).names = {};
-  }
-  const allowedPlatforms = ['windows', 'macintosh', 'unicode'] as const;
-  for (const key of Object.keys(font.names)) {
-    if (!allowedPlatforms.includes(key as any)) {
-      delete (font.names as any)[key];
-    }
-  }
-
-  for (const plat of allowedPlatforms) {
-    if (!(font.names as any)[plat]) {
-      (font.names as any)[plat] = {};
-    }
-    const platNames = (font.names as any)[plat];
-    platNames.fontFamily = { en: englishDisplayFamily, ...(rawFamily ? { ja: rawFamily } : {}) };
-    platNames.fontSubfamily = { en: englishDisplayStyle, ...(rawStyle ? { ja: rawStyle } : {}) };
-    platNames.fullName = {
-      en: `${englishDisplayFamily} ${englishDisplayStyle}`,
-      ...(rawFamily ? { ja: `${rawFamily} ${rawStyle}` } : {}),
-    };
-    platNames.postScriptName = { en: postScriptName };
-    platNames.preferredFamily = { en: englishDisplayFamily, ...(rawFamily ? { ja: rawFamily } : {}) };
-    platNames.preferredSubfamily = { en: englishDisplayStyle, ...(rawStyle ? { ja: rawStyle } : {}) };
-    platNames.version = { en: project.metadata.version || 'Version 1.000' };
-    platNames.uniqueID = { en: `${uniqueIdVersion};${postScriptName};${contentHash}` };
-
-    if (project.metadata.copyright) {
-      platNames.copyright = { en: project.metadata.copyright, ja: project.metadata.copyright };
-    }
-    if (project.metadata.license) {
-      platNames.license = { en: project.metadata.license, ja: project.metadata.license };
-    }
-    if (project.metadata.licenseUrl) {
-      platNames.licenseURL = { en: project.metadata.licenseUrl };
-    }
-    if (project.metadata.designer) {
-      platNames.designer = { en: project.metadata.designer, ja: project.metadata.designer };
-    }
-    if (project.metadata.description) {
-      platNames.description = { en: project.metadata.description, ja: project.metadata.description };
-    }
-
-    // Name ID 19 (Sample Text): Used by Windows 11 Font Settings & macOS Font Book preview
-    const sampleJaChars = Object.values(project.glyphs)
-      .map((g) => g.char)
-      .filter((c) => c && c.trim() && /[ぁ-んァ-ヶー\u4e00-\u9faf]/.test(c))
-      .slice(0, 12)
-      .join('');
-    const sampleJa = sampleJaChars.length >= 3 ? sampleJaChars : 'あいうえお かきくけこ';
-    platNames.sampleText = {
-      ja: sampleJa,
-      en: 'The quick brown fox jumps over the lazy dog',
-    };
-  }
+  populateFontNameTable({
+    font,
+    project,
+    glyphsList,
+    upm,
+    postScriptName,
+    englishDisplayFamily,
+    englishDisplayStyle,
+    rawFamily,
+    rawStyle,
+    configuredKerning,
+    paltItems,
+    vpalItems,
+    defaultVertAdvance,
+    vertOriginY,
+    vertAdvanceOverrideByUnicode,
+    vertTsbOverrideByUnicode,
+    vertOriginYOverrideByUnicode,
+  });
 
   // -------------------------------------------------------------
   // Kerning Pairs Processing (TrueType / OpenType kern table)
@@ -1693,165 +1191,28 @@ export function compileFont(
       numberOfHMetrics: font.glyphs.length,
     }),
   });
-  const gposEntries: GposSinglePosEntry[] = [];
-  if (paltEnabled && paltItems.length > 0) {
-    for (const p of paltItems) {
-      if (!p.enabled) continue;
-      const glyphIndex = glyphIndexByUnicode.get(p.unicode);
-      if (typeof glyphIndex !== 'number') continue;
-      const glyph = font.glyphs.get(glyphIndex);
-      const compiledAdvance =
-        typeof glyph.advanceWidth === 'number' && Number.isFinite(glyph.advanceWidth)
-          ? Math.round(glyph.advanceWidth)
-          : p.originalAdvance;
-      // The advance change is measured against the compiled glyph's own
-      // advance width (hmtx), not the stored originalAdvance, so a
-      // palt list saved from different metadata still lands correctly.
-      const deltaAdvance = Math.round(p.proportionalAdvance) - compiledAdvance;
-      if (deltaAdvance !== 0) {
-        gposEntries.push({ glyphIndex, xAdvance: deltaAdvance });
-      }
-    }
-  }
-  // Kerning pairs are also written as a GPOS `kern` PairPos lookup (in
-  // addition to the legacy kern table): once any GPOS table exists,
-  // opentype.js reads kerning from GPOS only, so a palt-only GPOS would
-  // otherwise make getKerningValue return 0 for every pair.
-  const gposKernPairs: GposKernPair[] = explicitKerningPairs.map((pair) => ({
-    leftGlyph: pair.leftIndex,
-    rightGlyph: pair.rightIndex,
-    value: pair.value,
-  }));
-
-  const gposClassKernRules: GposClassKernRule[] = [];
-  if (hasClassKerning) {
-    const groupById = new Map((project.kerningGroups || []).map((g) => [g.id, g]));
-    for (const rule of project.kerningClassPairs || []) {
-      if (!rule.enabled || !Number.isFinite(rule.amount) || Math.round(rule.amount) === 0) continue;
-      const leftGroup = groupById.get(rule.leftGroupId);
-      const rightGroup = groupById.get(rule.rightGroupId);
-      if (!leftGroup || !rightGroup || leftGroup.side !== 'left' || rightGroup.side !== 'right') continue;
-      const leftGlyphs = leftGroup.glyphUnicodes
-        .map((u) => glyphIndexByUnicode.get(u))
-        .filter((gid): gid is number => typeof gid === 'number' && gid > 0);
-      const rightGlyphs = rightGroup.glyphUnicodes
-        .map((u) => glyphIndexByUnicode.get(u))
-        .filter((gid): gid is number => typeof gid === 'number' && gid > 0);
-      if (leftGlyphs.length > 0 && rightGlyphs.length > 0) {
-        gposClassKernRules.push({
-          leftGlyphs,
-          rightGlyphs,
-          value: Math.round(rule.amount),
-        });
-      }
-    }
-  }
-
-  const vpalEntries: GposVpalEntry[] = [];
-  if (verticalWritingEnabled && vpalEnabled && vpalItems.length > 0) {
-    const padding = Math.round(
-      upm * (Math.max(0, Math.min(25, opticalSideBearingPercent)) / 100)
-    );
-    // The top side bearing below comes from the scaled outline, so
-    // the optical padding must be scaled by the same factor: with
-    // unscaled padding the vertical position would sit one (scale-1)
-    // share of the padding away from the intended margin.
-    const scaledPadding = Math.round(padding * exportScaleFactor);
-    const processedVpalGlyphIndices = new Set<number>();
-    const vpalBySourceUnicode = new Map<number, VpalGlyphMetric>();
-
-    for (const v of vpalItems) {
-      if (!v.enabled) continue;
-      vpalBySourceUnicode.set(v.unicode, v);
-      const glyphIndex = glyphIndexByUnicode.get(v.unicode);
-      if (typeof glyphIndex !== 'number') continue;
-      processedVpalGlyphIndices.add(glyphIndex);
-      const baseVertAdv =
-        vertAdvanceOverrideByGlyphIndex.get(glyphIndex) ??
-        vertAdvanceOverrideByUnicode.get(v.unicode) ??
-        defaultVertAdvance;
-      const targetAdv = Math.max(100, Math.min(baseVertAdv, Math.round(v.proportionalAdvance)));
-      const yAdvance = targetAdv - baseVertAdv;
-      let yPlacement = 0;
-      const glyph = font.glyphs.get(glyphIndex);
-      if (glyph.path && glyph.path.commands && glyph.path.commands.length > 0) {
-        try {
-          const bbox = glyph.getBoundingBox();
-          if (Number.isFinite(bbox.y2)) {
-            const topSideBearing = vertOriginY - Math.round(bbox.y2);
-            yPlacement = Math.round(topSideBearing - scaledPadding);
-          }
-        } catch {
-          // Keep yPlacement 0 if bbox fails
-        }
-      }
-      if (yAdvance !== 0 || yPlacement !== 0) {
-        vpalEntries.push({ glyphIndex, yPlacement, yAdvance });
-      }
-    }
-
-    const pushDerivedVerticalVpal = (
-      targetIdx: number,
-      sourceMetric: VpalGlyphMetric,
-      preserveSourceAdvance: boolean
-    ) => {
-      if (processedVpalGlyphIndices.has(targetIdx)) return;
-      processedVpalGlyphIndices.add(targetIdx);
-      const targetUnicode = glyphUnicodeByIndex.get(targetIdx);
-      const baseVertAdv =
-        vertAdvanceOverrideByGlyphIndex.get(targetIdx) ??
-        (targetUnicode !== undefined ? vertAdvanceOverrideByUnicode.get(targetUnicode) : undefined) ??
-        defaultVertAdvance;
-      const glyph = font.glyphs.get(targetIdx);
-      let bbox: { y1: number; y2: number } | null = null;
-      if (glyph.path && glyph.path.commands && glyph.path.commands.length > 0) {
-        try {
-          const b = glyph.getBoundingBox();
-          if (Number.isFinite(b.y1) && Number.isFinite(b.y2)) {
-            bbox = { y1: b.y1, y2: b.y2 };
-          }
-        } catch {
-          bbox = null;
-        }
-      }
-      const targetAdv = preserveSourceAdvance || !bbox
-        ? Math.max(100, Math.min(baseVertAdv, Math.round(sourceMetric.proportionalAdvance)))
-        : Math.max(
-            100,
-            Math.min(baseVertAdv, Math.round(Math.max(0, bbox.y2 - bbox.y1) + scaledPadding * 2))
-          );
-      const yAdvance = targetAdv - baseVertAdv;
-      const yPlacement = bbox ? Math.round(vertOriginY - Math.round(bbox.y2) - scaledPadding) : 0;
-      if (yAdvance !== 0 || yPlacement !== 0) {
-        vpalEntries.push({ glyphIndex: targetIdx, yPlacement, yAdvance });
-      }
-    };
-
-    for (const sub of featureConfig?.verticalWriting?.substitutions || []) {
-      if (!sub.enabled) continue;
-      const sourceMetric = vpalBySourceUnicode.get(sub.sourceUnicode);
-      if (!sourceMetric) continue;
-      const variantIdx = vertVariantGlyphIndexBySubId.get(sub.id);
-      if (typeof variantIdx === 'number') {
-        pushDerivedVerticalVpal(variantIdx, sourceMetric, true);
-      }
-      if (sub.sourceUnicode !== sub.vertUnicode) {
-        const targetIdx = glyphIndexByUnicode.get(sub.vertUnicode);
-        if (typeof targetIdx === 'number') {
-          pushDerivedVerticalVpal(targetIdx, sourceMetric, false);
-        }
-      }
-    }
-
-    for (const pair of vertSubstPairs) {
-      const sourceMetric = vpalBySourceUnicode.get(pair.srcUnicode);
-      if (!sourceMetric) continue;
-      const targetIdx = pair.vertIndex ?? glyphIndexByUnicode.get(pair.targetUnicode);
-      if (typeof targetIdx === 'number') {
-        pushDerivedVerticalVpal(targetIdx, sourceMetric, pair.action === 'shiftTopRight');
-      }
-    }
-  }
+  const { gposEntries, gposKernPairs, gposClassKernRules, vpalEntries } = buildGposEntries({
+    font,
+    project,
+    glyphIndexByUnicode,
+    glyphUnicodeByIndex,
+    paltEnabled,
+    paltItems,
+    explicitKerningPairs,
+    hasClassKerning,
+    verticalWritingEnabled,
+    vpalEnabled,
+    vpalItems,
+    upm,
+    opticalSideBearingPercent,
+    exportScaleFactor,
+    defaultVertAdvance,
+    vertOriginY,
+    vertAdvanceOverrideByGlyphIndex,
+    vertAdvanceOverrideByUnicode,
+    vertVariantGlyphIndexBySubId,
+    vertSubstPairs,
+  });
 
   // Parse optional custom .fea code from OpenType features config
   let parsedFea: ParsedFeaResult | null = null;
@@ -1880,78 +1241,9 @@ export function compileFont(
   };
 
   // Compile MarkToBase (`mark`, Type 4) and MarkToMark (`mkmk`, Type 6) from glyph anchors
-  const gposMarkPairs: GposMarkAttachmentPair[] = [];
-  const gposMkmkPairs: GposMarkAttachmentPair[] = [];
-  if (openTypeFeaturesEnabled && transformedAnchorsByUnicode.size > 0) {
-    const baseAnchorsByClass = new Map<
-      string,
-      Array<{ glyphIndex: number; x: number; y: number }>
-    >();
-    const mark2AnchorsByClass = new Map<
-      string,
-      Array<{ glyphIndex: number; x: number; y: number }>
-    >();
-    const mark1AnchorsByClass = new Map<
-      string,
-      Array<{ glyphIndex: number; x: number; y: number }>
-    >();
-
-    for (const [unicode, anchors] of transformedAnchorsByUnicode.entries()) {
-      const gid = glyphIndexByUnicode.get(unicode);
-      if (typeof gid !== 'number' || gid <= 0) continue;
-      const hasMarkRole = anchors.some((a) => a.role !== 'base');
-      for (const a of anchors) {
-        if (a.role === 'base') {
-          if (hasMarkRole) {
-            // A mark glyph that also exposes a 'base' attachment anchor acts as Mark2 in mkmk
-            const list = mark2AnchorsByClass.get(a.name) ?? [];
-            list.push({ glyphIndex: gid, x: a.x, y: a.y });
-            mark2AnchorsByClass.set(a.name, list);
-          } else {
-            const list = baseAnchorsByClass.get(a.name) ?? [];
-            list.push({ glyphIndex: gid, x: a.x, y: a.y });
-            baseAnchorsByClass.set(a.name, list);
-          }
-        } else {
-          const list = mark1AnchorsByClass.get(a.name) ?? [];
-          list.push({ glyphIndex: gid, x: a.x, y: a.y });
-          mark1AnchorsByClass.set(a.name, list);
-        }
-      }
-    }
-
-    for (const [cls, marks] of mark1AnchorsByClass.entries()) {
-      const bases = baseAnchorsByClass.get(cls);
-      if (bases && bases.length > 0) {
-        for (const b of bases) {
-          for (const m of marks) {
-            gposMarkPairs.push({
-              baseOrPrevMarkGlyph: b.glyphIndex,
-              markGlyph: m.glyphIndex,
-              baseAnchor: { x: b.x, y: b.y },
-              markAnchor: { x: m.x, y: m.y },
-              anchorClass: cls,
-            });
-          }
-        }
-      }
-      const mark2s = mark2AnchorsByClass.get(cls);
-      if (mark2s && mark2s.length > 0) {
-        for (const m2 of mark2s) {
-          for (const m1 of marks) {
-            if (m2.glyphIndex === m1.glyphIndex) continue;
-            gposMkmkPairs.push({
-              baseOrPrevMarkGlyph: m2.glyphIndex,
-              markGlyph: m1.glyphIndex,
-              baseAnchor: { x: m2.x, y: m2.y },
-              markAnchor: { x: m1.x, y: m1.y },
-              anchorClass: cls,
-            });
-          }
-        }
-      }
-    }
-  }
+  const { gposMarkPairs, gposMkmkPairs } = openTypeFeaturesEnabled
+    ? buildMarkAttachmentPairs(transformedAnchorsByUnicode, glyphIndexByUnicode)
+    : { gposMarkPairs: [], gposMkmkPairs: [] };
 
   // Merge .fea positioning & mark rules (deduped against GUI rules)
   const customGposSingleByTag = new Map<string, GposSinglePosEntry[]>();
@@ -2045,194 +1337,56 @@ export function compileFont(
     });
   }
 
-  if (
-    openTypeFeaturesEnabled &&
-    hasJapaneseInFont &&
-    featureConfig?.japaneseTypo?.autoHaltChws !== false
-  ) {
-    const vertAdvanceHeightByGid = new Map<number, number>();
-    for (let i = 0; i < font.glyphs.length; i++) {
-      const g = font.glyphs.get(i);
-      const gu = typeof g.unicode === 'number' ? g.unicode : undefined;
-      const vAdv =
-        vertAdvanceOverrideByGlyphIndex.get(i) ??
-        (gu !== undefined ? vertAdvanceOverrideByUnicode.get(gu) : undefined) ??
-        defaultVertAdvance;
-      vertAdvanceHeightByGid.set(i, vAdv);
-    }
-    const vertSubGidBySourceUnicode = new Map<number, number>();
-    for (const pair of vertSubstPairs) {
-      const vGid = pair.vertIndex ?? glyphIndexByUnicode.get(pair.targetUnicode);
-      if (typeof vGid === 'number' && vGid > 0) {
-        vertSubGidBySourceUnicode.set(pair.srcUnicode, vGid);
-      }
-    }
-    for (const sub of featureConfig?.verticalWriting?.substitutions || []) {
-      if (!sub.enabled) continue;
-      const vGid =
-        (sub.vertInternalGlyphId ? internalGlyphIndexById.get(sub.vertInternalGlyphId) : undefined) ??
-        vertVariantGlyphIndexBySubId.get(sub.id) ??
-        glyphIndexByUnicode.get(sub.vertUnicode);
-      if (typeof vGid === 'number' && vGid > 0) {
-        vertSubGidBySourceUnicode.set(sub.sourceUnicode, vGid);
-      }
-    }
-
-    const jpLayout = buildJapaneseLayoutGposAdjustments({
+  {
+    const { gposBytes, warning } = buildCompiledGposTable({
+      font,
       upm,
-      glyphIndexByUnicode,
-      getAdvanceWidth: (gid) => {
-        const g = font.glyphs.get(gid);
-        return typeof g?.advanceWidth === 'number' && Number.isFinite(g.advanceWidth)
-          ? g.advanceWidth
-          : upm;
-      },
-      mojikumi: featureConfig?.mojikumi,
-      vertAdvanceHeightByGid,
+      openTypeFeaturesEnabled,
+      verticalWritingEnabled,
+      hasJapaneseInFont,
+      featureConfig,
       defaultVertAdvance,
-      vertSubGidBySourceUnicode,
-    });
-
-    if (jpLayout.haltEntries.length > 0 && !customGposSingleByTag.has('halt')) {
-      customGposSingleByTag.set('halt', jpLayout.haltEntries);
-    }
-    if (jpLayout.chwsPairs.length > 0 && !customGposPairByTag.has('chws')) {
-      customGposPairByTag.set('chws', jpLayout.chwsPairs);
-    }
-    if (verticalWritingEnabled && jpLayout.vhalEntries.length > 0) {
-      customVpalPosList.push({ tag: 'vhal', entries: jpLayout.vhalEntries });
-    }
-    if (verticalWritingEnabled && jpLayout.vchwPairs.length > 0) {
-      customVertPairPosList.push({ tag: 'vchw', pairs: jpLayout.vchwPairs });
-    }
-  }
-
-  const customSinglePosList = Array.from(customGposSingleByTag.entries()).map(([tag, entries]) => ({
-    tag,
-    entries,
-  }));
-  const customPairPosList = Array.from(customGposPairByTag.entries()).map(([tag, pairs]) => ({
-    tag,
-    pairs,
-  }));
-
-  if (
-    gposEntries.length > 0 ||
-    gposKernPairs.length > 0 ||
-    gposClassKernRules.length > 0 ||
-    vpalEntries.length > 0 ||
-    gposMarkPairs.length > 0 ||
-    gposMkmkPairs.length > 0 ||
-    customSinglePosList.length > 0 ||
-    customPairPosList.length > 0 ||
-    customVpalPosList.length > 0 ||
-    customVertPairPosList.length > 0
-  ) {
-    const gposBytes = buildGposTableBytes(
-      gposEntries,
+      vertAdvanceOverrideByGlyphIndex,
+      vertAdvanceOverrideByUnicode,
+      vertSubstPairs,
+      vertVariantGlyphIndexBySubId,
+      internalGlyphIndexById,
+      glyphIndexByUnicode,
       glyphUnicodeByIndex,
+      gposEntries,
       gposKernPairs,
-      vpalEntries,
       gposClassKernRules,
-      {
-        markPairs: gposMarkPairs,
-        mkmkPairs: gposMkmkPairs,
-        customSinglePos: customSinglePosList,
-        customPairPos: customPairPosList,
-        customVpalPos: customVpalPosList,
-        customVertPairPos: customVertPairPosList,
-      }
-    );
+      vpalEntries,
+      gposMarkPairs,
+      gposMkmkPairs,
+      customGposSingleByTag,
+      customGposPairByTag,
+      customVpalPosList,
+      customVertPairPosList,
+    });
     if (gposBytes !== null) {
       extraTables.push({ tag: 'GPOS', data: gposBytes });
-    } else {
-      compileWarnings.push(
-        'GPOS テーブルの有効なエントリが残らなかったため、位置調整・カーニングの一部は GPOS テーブルに書き出されませんでした。'
-      );
+    } else if (warning) {
+      compileWarnings.push(warning);
     }
   }
 
   if (verticalWritingEnabled) {
-    const numGlyphs = font.glyphs.length;
-    const vmtxEntries: VmtxEntry[] = [];
-    const vorgEntries: VorgEntry[] = [];
-    let advanceHeightMax = 0;
-    let minTopSideBearing = Number.POSITIVE_INFINITY;
-    let minBottomSideBearing = Number.POSITIVE_INFINITY;
-    let xMaxExtent = 0;
-    for (let i = 0; i < numGlyphs; i++) {
-      const glyph = font.glyphs.get(i);
-      const glyphUnicode = typeof glyph.unicode === 'number' ? glyph.unicode : undefined;
-      const advanceHeight =
-        vertAdvanceOverrideByGlyphIndex.get(i) ??
-        (glyphUnicode !== undefined ? vertAdvanceOverrideByUnicode.get(glyphUnicode) : undefined) ??
-        defaultVertAdvance;
-      const glyphVertOriginY =
-        vertOriginYOverrideByGlyphIndex.get(i) ??
-        (glyphUnicode !== undefined ? vertOriginYOverrideByUnicode.get(glyphUnicode) : undefined) ??
-        vertOriginY;
-      if (glyphVertOriginY !== vertOriginY) {
-        vorgEntries.push({ glyphIndex: i, vertOriginY: glyphVertOriginY });
-      }
-      const tsbOverride =
-        vertTsbOverrideByGlyphIndex.get(i) ??
-        (glyphUnicode !== undefined ? vertTsbOverrideByUnicode.get(glyphUnicode) : undefined);
-      let topSideBearing = tsbOverride !== undefined ? tsbOverride : 0;
-      let glyphHeight = 0;
-      let glyphWidth = 0;
-      if (glyph.path && glyph.path.commands && glyph.path.commands.length > 0) {
-        try {
-          const bbox = glyph.getBoundingBox();
-          if (
-            Number.isFinite(bbox.y1) &&
-            Number.isFinite(bbox.y2) &&
-            Number.isFinite(bbox.x1) &&
-            Number.isFinite(bbox.x2)
-          ) {
-            // Font Y grows upward from the baseline; the vertical origin
-            // sits glyphVertOriginY above the baseline, so the top side
-            // bearing is the origin minus the outline's top unless explicitly overridden.
-            if (tsbOverride === undefined) {
-              topSideBearing = glyphVertOriginY - Math.round(bbox.y2);
-            }
-            glyphHeight = Math.round(bbox.y2 - bbox.y1);
-            glyphWidth = Math.round(bbox.x2 - bbox.x1);
-          }
-        } catch {
-          // A glyph whose bounding box cannot be read keeps tsbOverride or 0.
-        }
-      }
-      vmtxEntries.push({ glyphIndex: i, advanceHeight, topSideBearing });
-      if (advanceHeight > advanceHeightMax) advanceHeightMax = advanceHeight;
-      if (topSideBearing < minTopSideBearing) minTopSideBearing = topSideBearing;
-      const bottomSideBearing = advanceHeight - topSideBearing - glyphHeight;
-      if (bottomSideBearing < minBottomSideBearing) minBottomSideBearing = bottomSideBearing;
-      if (glyphWidth > xMaxExtent) xMaxExtent = glyphWidth;
-    }
-    extraTables.push({
-      tag: 'vmtx',
-      data: buildVmtxTableBytes(vmtxEntries, numGlyphs, defaultVertAdvance),
-    });
-    const vertHalfEm = Math.round(upm / 2);
-    extraTables.push({
-      tag: 'vhea',
-      data: buildVheaTableBytes({
-        ascender: vertHalfEm,
-        descender: -vertHalfEm,
+    extraTables.push(
+      ...buildVerticalMetricTables({
+        font,
+        upm,
         lineGap,
-        advanceHeightMax,
-        minTopSideBearing:
-          minTopSideBearing === Number.POSITIVE_INFINITY ? 0 : minTopSideBearing,
-        minBottomSideBearing:
-          minBottomSideBearing === Number.POSITIVE_INFINITY ? 0 : minBottomSideBearing,
-        xMaxExtent,
-        numberOfVMetrics: numGlyphs,
-      }),
-    });
-    extraTables.push({
-      tag: 'VORG',
-      data: buildVorgTableBytes(vertOriginY, vorgEntries),
-    });
+        defaultVertAdvance,
+        vertOriginY,
+        vertAdvanceOverrideByGlyphIndex,
+        vertAdvanceOverrideByUnicode,
+        vertOriginYOverrideByGlyphIndex,
+        vertOriginYOverrideByUnicode,
+        vertTsbOverrideByGlyphIndex,
+        vertTsbOverrideByUnicode,
+      })
+    );
   }
 
   if (ivsCmapMappings.length > 0) {
@@ -2247,77 +1401,16 @@ export function compileFont(
   }
 
   {
-    let currentGsub = extractSfntTableBytes(buffer, 'GSUB');
-    let gsubModified = false;
-
-    if (compiledCaltRules.length > 0) {
-      const patchedGsub = injectCaltLookupIntoGsub(currentGsub, compiledCaltRules);
-      if (patchedGsub && patchedGsub !== currentGsub) {
-        currentGsub = patchedGsub;
-        gsubModified = true;
-      } else {
-        compileWarnings.push(
-          '文脈依存字形 (calt) ルールの有効な GSUB テーブルを構築できなかったため、calt 置換は書き出されませんでした。'
-        );
-      }
-    }
-
-    if (parsedFea && (parsedFea.singleSubs.length > 0 || parsedFea.ligatureSubs.length > 0)) {
-      const byTag = new Map<string, CustomGsubFeatureSpec>();
-      const getOrCreate = (tag: string): CustomGsubFeatureSpec => {
-        const cleanTag = tag.padEnd(4, ' ').slice(0, 4);
-        let item = byTag.get(cleanTag);
-        if (!item) {
-          item = { tag: cleanTag, singleSubs: [], ligatures: [] };
-          byTag.set(cleanTag, item);
-        }
-        return item;
-      };
-      // Avoid duplicating vertical writing rules already registered by GUI vert config
-      const vertAlreadyHas = new Set<string>(
-        vertSubstPairs.map((p) => {
-          const s = p.srcIndex ?? glyphIndexByUnicode.get(p.srcUnicode) ?? -1;
-          const t = p.vertIndex ?? glyphIndexByUnicode.get(p.targetUnicode) ?? -1;
-          return `${s}:${t}`;
-        })
-      );
-      for (const ss of parsedFea.singleSubs) {
-        const subIdx = resolveFeaGlyphIndex(ss.sub);
-        const byIdx = resolveFeaGlyphIndex(ss.by);
-        if (typeof subIdx !== 'number' || typeof byIdx !== 'number' || subIdx <= 0 || byIdx <= 0) continue;
-        if (ss.featureTag === 'vert' && vertAlreadyHas.has(`${subIdx}:${byIdx}`)) continue;
-        getOrCreate(ss.featureTag).singleSubs.push({ sub: subIdx, by: byIdx });
-      }
-      for (const lig of parsedFea.ligatureSubs) {
-        const inputIdxs = lig.inputs.map(resolveFeaGlyphIndex);
-        const byIdx = resolveFeaGlyphIndex(lig.by);
-        if (inputIdxs.some((g) => typeof g !== 'number' || g <= 0) || typeof byIdx !== 'number' || byIdx <= 0) {
-          continue;
-        }
-        getOrCreate(lig.featureTag).ligatures.push({
-          inputs: inputIdxs as number[],
-          by: byIdx,
-        });
-      }
-      const specs = Array.from(byTag.values()).filter(
-        (s) => s.singleSubs.length > 0 || s.ligatures.length > 0
-      );
-      if (specs.length > 0) {
-        const patchedCustom = injectCustomGsubFeatures(currentGsub, specs);
-        if (patchedCustom && patchedCustom !== currentGsub) {
-          currentGsub = patchedCustom;
-          gsubModified = true;
-        } else {
-          compileWarnings.push(
-            'カスタム .fea の GSUB 置換ルールが有効なエントリにならなかったため、GSUB への反映をスキップしました。'
-          );
-        }
-      }
-    }
-
-    if (gsubModified && currentGsub) {
-      extraTables.push({ tag: 'GSUB', data: currentGsub });
-    }
+    const { table: patchedGsub, warnings: gsubWarnings } = buildPatchedGsubTable({
+      initialGsub: extractSfntTableBytes(buffer, 'GSUB'),
+      compiledCaltRules,
+      parsedFea,
+      vertSubstPairs,
+      glyphIndexByUnicode,
+      resolveFeaGlyphIndex,
+    });
+    if (gsubWarnings.length > 0) compileWarnings.push(...gsubWarnings);
+    if (patchedGsub) extraTables.push({ tag: 'GSUB', data: patchedGsub });
   }
 
   if (extraTables.length > 0) {
@@ -2332,87 +1425,15 @@ export function compileFont(
     }
   }
 
-  const targetFormat: 'otf' | 'ttf' = options?.format === 'ttf' ? 'ttf' : 'otf';
-  const hintCfg = project.openTypeFeatures?.hintSettings;
-  const needsHintAnalysis = Boolean(hintCfg?.psAutoHint || hintCfg?.ttHint);
-  const compiledGlyphStems = needsHintAnalysis
-    ? glyphsList.map((g) => extractOpenTypePathStemBands(g.path, upm))
-    : undefined;
-  const resolvedHinting = resolveHintSettingsForProject(project, undefined, {
-    scaleFactor: exportScaleFactor,
-    compiledGlyphStems,
+  const finalized = finalizeCompiledFontBuffer({
+    project,
+    buffer,
+    glyphsList,
+    upm,
+    exportScaleFactor,
+    options,
+    warnings: compileWarnings,
+    reportProgress,
   });
-
-  if (targetFormat === 'otf' && resolvedHinting.psAutoHint) {
-    reportProgress?.({ percent: 84, stage: 'PostScript (CFF) ヒンティングを埋め込み中...' });
-    try {
-      const glyphStems =
-        compiledGlyphStems ?? glyphsList.map((g) => extractOpenTypePathStemBands(g.path, upm));
-      buffer = injectCffHintingIntoOtfBuffer(buffer, {
-        blueValues: resolvedHinting.blueValues,
-        otherBlues: resolvedHinting.otherBlues,
-        blueScale: resolvedHinting.blueScale,
-        blueShift: resolvedHinting.blueShift,
-        blueFuzz: resolvedHinting.blueFuzz,
-        stdHW: resolvedHinting.stdHW,
-        stdVW: resolvedHinting.stdVW,
-        stemSnapH: resolvedHinting.stemSnapH,
-        stemSnapV: resolvedHinting.stemSnapV,
-        glyphStems,
-      });
-    } catch (hintErr: unknown) {
-      compileWarnings.push(
-        `PS (CFF) ヒンティングの埋め込みをスキップしました: ${hintErr instanceof Error ? hintErr.message : '不明なエラー'}`
-      );
-    }
-  }
-
-  if (targetFormat === 'ttf') {
-    reportProgress?.({ percent: 84, stage: 'TrueType (TTF) 輪郭へ変換中...' });
-    try {
-      const safeQuadraticTolerance =
-        typeof options?.ttfTolerance === 'number' && Number.isFinite(options.ttfTolerance)
-          ? Math.max(0.05, Math.min(5.0, options.ttfTolerance))
-          : undefined;
-      const ttfResult = convertOtfBufferToTtf(buffer, glyphsList, {
-        ...(safeQuadraticTolerance !== undefined ? { quadraticTolerance: safeQuadraticTolerance } : {}),
-        hinting: resolvedHinting.ttHint
-          ? {
-              enabled: true,
-              gaspTable: resolvedHinting.gaspTable,
-              cvtEntries: resolvedHinting.cvtStems,
-              dropoutMode: resolvedHinting.ttDropoutMode,
-              includeGlyphInstructions: resolvedHinting.ttGridSnapInstructions,
-            }
-          : undefined,
-      });
-      buffer = ttfResult.buffer;
-      if (ttfResult.warnings.length > 0) {
-        compileWarnings.push(...ttfResult.warnings);
-      }
-    } catch (ttfErr: unknown) {
-      throw new Error(formatFontCompileError(ttfErr));
-    }
-  }
-
-  // Self-Validation: Verify the compiled binary (OTF/CFF or TTF/glyf)
-  // can be parsed cleanly by the OpenType parser.
-  reportProgress?.({ percent: 94, stage: 'フォントバイナリを検証中...' });
-  try {
-    opentype.parse(buffer);
-  } catch (parseErr: unknown) {
-    console.error('OpenType sanity parse failed after compilation:', parseErr);
-    const detail = parseErr instanceof Error && parseErr.message ? parseErr.message : '破損したOpenTypeデータです';
-    throw new Error(`生成されたフォントバイナリの検証に失敗しました: ${detail}`);
-  }
-
-  let blobUrl = '';
-  if (!options?.skipBlobUrl) {
-    const mimeType = targetFormat === 'ttf' ? 'font/ttf' : 'font/otf';
-    const blob = new Blob([buffer], { type: mimeType });
-    blobUrl = URL.createObjectURL(blob);
-  }
-
-  reportProgress?.({ percent: 100, stage: '完了' });
-  return { font, buffer, blobUrl, warnings: compileWarnings };
+  return { font, ...finalized };
 }

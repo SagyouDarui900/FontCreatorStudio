@@ -227,10 +227,13 @@ export function loadExtendedIvsEntries(): Promise<IvsPresetEntry[]> {
   if (cachedExtendedEntries) return Promise.resolve(cachedExtendedEntries);
   if (!extendedLoadPromise) {
     extendedLoadPromise = Promise.all([
-      import('./ivsExtendedData'),
+      import('./ivsExtendedData.json'),
       import('./kanjiVariantsData'),
     ])
-      .then(([{ IVS_EXTENDED_PACKED }, { JIS_AJ1_DUAL_VARIANTS, KYUJITAI_TO_SHINJITAI, SHINJITAI_TO_KYUJITAI }]) => {
+      .then(([ivsMod, { JIS_AJ1_DUAL_VARIANTS, KYUJITAI_TO_SHINJITAI, SHINJITAI_TO_KYUJITAI }]) => {
+        const IVS_EXTENDED_PACKED = ivsMod.default as unknown as ReadonlyArray<
+          readonly [number, ReadonlyArray<readonly [number, 0 | 1, string]>]
+        >;
         const presetByUnicode = new Map<number, IvsPresetEntry>();
         for (const p of IVS_PRESETS) {
           presetByUnicode.set(p.baseUnicode, p);
@@ -239,7 +242,7 @@ export function loadExtendedIvsEntries(): Promise<IvsPresetEntry[]> {
         const built: IvsPresetEntry[] = [...IVS_PRESETS];
         for (const [baseUnicode, variants] of IVS_EXTENDED_PACKED) {
           if (presetByUnicode.has(baseUnicode)) continue;
-          let baseChar = '';
+          let baseChar: string;
           try {
             baseChar = String.fromCodePoint(baseUnicode);
           } catch {

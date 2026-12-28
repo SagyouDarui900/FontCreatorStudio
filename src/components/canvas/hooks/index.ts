@@ -14,3 +14,7 @@ export * from './useCanvasLocalPrefs';
 export * from './useCanvasNativeGestures';
 export * from './useToolModeCleanup';
 export * from './useCanvasContourActions';
+export * from './useCanvasCursorAndMenu';
+export * from './useCanvasSimplifyAndAnchors';
+export * from './useCanvasSelectionSync';
+export * from './useCanvasDragPreview';

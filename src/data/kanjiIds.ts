@@ -109,9 +109,9 @@ let componentReverseIndex: Map<string, IdsKanjiSearchHit[]> | null = null;
 export function loadKanjiIdsDatabase(): Promise<void> {
   if (idsData) return Promise.resolve();
   if (!idsLoadPromise) {
-    idsLoadPromise = import('./kanjiIdsData')
+    idsLoadPromise = import('./kanjiIdsData.json')
       .then((mod) => {
-        idsData = mod.KANJI_IDS_BY_CHAR;
+        idsData = mod.default as unknown as Record<string, string>;
       })
       .catch((err) => {
         idsLoadPromise = null;

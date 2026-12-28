@@ -9,7 +9,6 @@ import {
   Eye,
   EyeOff,
   Keyboard,
-  MoveHorizontal,
   SlidersHorizontal,
   ZoomIn,
 } from 'lucide-react';
@@ -26,9 +25,21 @@ import {
   codePairKey,
   expandClassKerningToCodePairMap,
 } from '../utils/kerningPairs';
-import { adjustContoursWeight, contoursToSvgPath, getContoursBoundingBox, transformContours } from '../utils/path';
+import { contoursToSvgPath, getContoursBoundingBox } from '../utils/path';
 import { createActiveInteractionToken } from '../utils/activeInteractionStore';
 import { formatKerningPairKey } from './kerning/kerningModalHelpers';
+import {
+  MetricsNumericalTable,
+  type StripGlyphLayout,
+} from './metricsWindow/MetricsNumericalTable';
+import {
+  updateProjectGlyphAdvance,
+  updateProjectGlyphLsb,
+  updateProjectGlyphScale,
+  updateProjectGlyphTranslate,
+  updateProjectGlyphVertAdvance,
+  updateProjectGlyphWeightNudge,
+} from './metricsWindow/glyphMetricsUpdaters';
 
 interface MetricsWindowModalProps {
   isOpen: boolean;
@@ -82,24 +93,7 @@ type MetricsDragPreview =
   | { kind: 'moveBody'; unicode: number; dx: number; dy: number }
   | { kind: 'kern'; pairKey: string; prevChar: string; currChar: string; value: number };
 
-interface StripGlyphLayout {
-  index: number;
-  char: string;
-  unicode: number;
-  glyph: GlyphData | undefined;
-  contours: PathContour[];
-  svgPath: string;
-  lsbShiftX: number;
-  bbox: { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number };
-  effectiveLsb: number;
-  advanceWidth: number;
-  rsb: number;
-  vertAdvance: number;
-  kernWithPrev: number;
-  xStart: number;
-  yStart: number;
-  hasVector: boolean;
-}
+
 
 const SAMPLE_PRESETS: Array<{ label: string; text: string }> = [
   { label: '基準比較', text: '永国あA' },
@@ -436,39 +430,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
       }
       const roundedLsb = Math.round(nextLsb);
       if (recordHistory) commitGlyphHistory(unicode);
-      setProject((prev) => {
-        const existing = prev.glyphs?.[unicode];
-        if (!existing || existing.locked || isPixelOnlyGlyph(existing)) return prev;
-        const contours = existing.contours || [];
-        let nextContours = contours;
-        if (contours.length > 0) {
-          const bbox = getContoursBoundingBox(contours);
-          const dx = roundedLsb - Math.round(bbox.minX);
-          if (dx !== 0) {
-            nextContours = transformContours(contours, (p) => ({
-              x: Math.round(p.x + dx),
-              y: p.y,
-            }));
-          }
-        }
-        return {
-          ...prev,
-          glyphs: {
-            ...prev.glyphs,
-            [unicode]: {
-              ...existing,
-              lsb: roundedLsb,
-              contours: nextContours,
-              ...(nextContours !== existing.contours && existing.componentRefs
-                ? { componentRefs: undefined }
-                : {}),
-              modified: true,
-              updatedAt: Date.now(),
-            },
-          },
-          updatedAt: Date.now(),
-        };
-      });
+      setProject((prev) => updateProjectGlyphLsb(prev, unicode, roundedLsb));
       onMetricsChanged?.();
     },
     [commitGlyphHistory, guardEditableGlyph, onMetricsChanged, onShowToast, setProject]
@@ -479,23 +441,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
       if (!guardEditableGlyph(unicode)) return;
       const clampedAdv = Math.max(50, Math.min(upm * 3, Math.round(nextAdv)));
       if (recordHistory) commitGlyphHistory(unicode);
-      setProject((prev) => {
-        const existing = prev.glyphs?.[unicode];
-        if (!existing || existing.locked) return prev;
-        return {
-          ...prev,
-          glyphs: {
-            ...prev.glyphs,
-            [unicode]: {
-              ...existing,
-              advanceWidth: clampedAdv,
-              modified: true,
-              updatedAt: Date.now(),
-            },
-          },
-          updatedAt: Date.now(),
-        };
-      });
+      setProject((prev) => updateProjectGlyphAdvance(prev, unicode, clampedAdv));
       onMetricsChanged?.();
     },
     [commitGlyphHistory, guardEditableGlyph, onMetricsChanged, setProject, upm]
@@ -511,30 +457,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
       const rdy = Math.round(dy);
       if (rdx === 0 && rdy === 0) return;
       if (recordHistory) commitGlyphHistory(unicode);
-      setProject((prev) => {
-        const existing = prev.glyphs?.[unicode];
-        if (!existing || existing.locked || isPixelOnlyGlyph(existing) || !(existing.contours?.length)) return prev;
-        const nextContours = transformContours(existing.contours, (p) => ({
-          x: Math.round(p.x + rdx),
-          y: Math.round(p.y + rdy),
-        }));
-        const nextBbox = getContoursBoundingBox(nextContours);
-        return {
-          ...prev,
-          glyphs: {
-            ...prev.glyphs,
-            [unicode]: {
-              ...existing,
-              contours: nextContours,
-              lsb: Number.isFinite(nextBbox.minX) ? Math.round(nextBbox.minX) : existing.lsb,
-              ...(existing.componentRefs ? { componentRefs: undefined } : {}),
-              modified: true,
-              updatedAt: Date.now(),
-            },
-          },
-          updatedAt: Date.now(),
-        };
-      });
+      setProject((prev) => updateProjectGlyphTranslate(prev, unicode, rdx, rdy));
       onMetricsChanged?.();
     },
     [commitGlyphHistory, guardEditableGlyph, onMetricsChanged, setProject]
@@ -546,33 +469,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
       const target = projectRef.current.glyphs?.[unicode];
       if (!target || isPixelOnlyGlyph(target) || !(target.contours?.length)) return;
       commitGlyphHistory(unicode);
-      setProject((prev) => {
-        const existing = prev.glyphs?.[unicode];
-        if (!existing || existing.locked || isPixelOnlyGlyph(existing) || !(existing.contours?.length)) return prev;
-        const bbox = getContoursBoundingBox(existing.contours);
-        const cx = (bbox.minX + bbox.maxX) / 2;
-        const cy = (bbox.minY + bbox.maxY) / 2;
-        const nextContours = transformContours(existing.contours, (p) => ({
-          x: Math.round(cx + (p.x - cx) * factor),
-          y: Math.round(cy + (p.y - cy) * factor),
-        }));
-        const nextBbox = getContoursBoundingBox(nextContours);
-        return {
-          ...prev,
-          glyphs: {
-            ...prev.glyphs,
-            [unicode]: {
-              ...existing,
-              contours: nextContours,
-              lsb: Number.isFinite(nextBbox.minX) ? Math.round(nextBbox.minX) : existing.lsb,
-              ...(existing.componentRefs ? { componentRefs: undefined } : {}),
-              modified: true,
-              updatedAt: Date.now(),
-            },
-          },
-          updatedAt: Date.now(),
-        };
-      });
+      setProject((prev) => updateProjectGlyphScale(prev, unicode, factor));
       onMetricsChanged?.();
     },
     [commitGlyphHistory, guardEditableGlyph, onMetricsChanged, setProject]
@@ -584,28 +481,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
       const target = projectRef.current.glyphs?.[unicode];
       if (!target || isPixelOnlyGlyph(target) || !(target.contours?.length)) return;
       commitGlyphHistory(unicode);
-      setProject((prev) => {
-        const existing = prev.glyphs?.[unicode];
-        if (!existing || existing.locked || isPixelOnlyGlyph(existing) || !(existing.contours?.length)) return prev;
-        const nextContours = adjustContoursWeight(existing.contours, delta);
-        if (nextContours.length === 0) return prev;
-        const nextBbox = getContoursBoundingBox(nextContours);
-        return {
-          ...prev,
-          glyphs: {
-            ...prev.glyphs,
-            [unicode]: {
-              ...existing,
-              contours: nextContours,
-              lsb: Number.isFinite(nextBbox.minX) ? Math.round(nextBbox.minX) : existing.lsb,
-              ...(existing.componentRefs ? { componentRefs: undefined } : {}),
-              modified: true,
-              updatedAt: Date.now(),
-            },
-          },
-          updatedAt: Date.now(),
-        };
-      });
+      setProject((prev) => updateProjectGlyphWeightNudge(prev, unicode, delta));
       onMetricsChanged?.();
     },
     [commitGlyphHistory, guardEditableGlyph, onMetricsChanged, setProject]
@@ -616,23 +492,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
       if (!guardEditableGlyph(unicode)) return;
       const clampedAdv = Math.max(100, Math.min(upm * 3, Math.round(nextVertAdv)));
       if (recordHistory) commitGlyphHistory(unicode);
-      setProject((prev) => {
-        const existing = prev.glyphs?.[unicode];
-        if (!existing || existing.locked) return prev;
-        return {
-          ...prev,
-          glyphs: {
-            ...prev.glyphs,
-            [unicode]: {
-              ...existing,
-              vertAdvanceHeight: clampedAdv,
-              modified: true,
-              updatedAt: Date.now(),
-            },
-          },
-          updatedAt: Date.now(),
-        };
-      });
+      setProject((prev) => updateProjectGlyphVertAdvance(prev, unicode, clampedAdv));
       onMetricsChanged?.();
     },
     [commitGlyphHistory, guardEditableGlyph, onMetricsChanged, setProject, upm]
@@ -1541,195 +1401,19 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
         )}
 
         {/* Bottom Editable Numerical Metrics Table */}
-        <div className={`rounded-xl border overflow-hidden ${themeClasses.cardBg} ${themeClasses.border}`}>
-          <div className="px-3 py-2 border-b border-stone-200/70 dark:border-stone-800 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-bold">
-              <MoveHorizontal className="w-4 h-4 text-emerald-500" />
-              <span>数値メトリクステーブル（{layouts.length} 文字）</span>
-            </div>
-            <span className={`text-[11px] font-mono ${themeClasses.textMuted}`}>
-              L=LSB / W=送り幅 / K=ペアカーニング / VH=縦送り
-            </span>
-          </div>
-
-          <div className="overflow-x-auto max-h-60">
-            <table className="w-full text-xs font-mono tabular-nums border-collapse">
-              <thead>
-                <tr className={`border-b ${themeClasses.border} ${themeClasses.textMuted} text-left`}>
-                  <th className="py-2 px-3">#</th>
-                  <th className="py-2 px-3">文字</th>
-                  <th className="py-2 px-3">コード</th>
-                  <th className="py-2 px-3">LSB</th>
-                  <th className="py-2 px-3">
-                    {writingMode === 'vertical' ? '縦送り (VH)' : '送り幅 (Adv)'}
-                  </th>
-                  <th className="py-2 px-3">RSB</th>
-                  <th className="py-2 px-3">ペアカーニング (前字と)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {layouts.map((item) => {
-                  const isRowActive = item.index === selectedIndex;
-                  const missingGlyph = !item.glyph;
-                  const isLockedGlyph = Boolean(item.glyph?.locked);
-                  const glyphInputDisabled = missingGlyph || isLockedGlyph;
-                  return (
-                    <tr
-                      key={`row-${item.index}-${item.unicode}`}
-                      onClick={() => setSelectedIndex(item.index)}
-                      className={`border-b last:border-b-0 ${themeClasses.border} cursor-pointer transition-colors ${
-                        isRowActive
-                          ? isLight
-                            ? 'bg-emerald-50/70'
-                            : 'bg-emerald-950/35'
-                          : 'hover:bg-stone-500/5'
-                      }`}
-                    >
-                      <td className={`py-1.5 px-3 ${themeClasses.textMuted}`}>{item.index + 1}</td>
-                      <td className="py-1.5 px-3 font-sans font-bold text-sm">
-                        {item.char}
-                        {!item.hasVector && (
-                          <span className="ml-1.5 text-[10px] font-mono text-amber-500">未作字</span>
-                        )}
-                        {isLockedGlyph && (
-                          <span className="ml-1.5 text-[10px] font-mono text-rose-500">ロック</span>
-                        )}
-                      </td>
-                      <td className={`py-1.5 px-3 ${themeClasses.textMuted}`}>
-                        U+{item.unicode.toString(16).toUpperCase().padStart(4, '0')}
-                      </td>
-                      <td className="py-1.5 px-3" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="number"
-                          disabled={glyphInputDisabled}
-                          value={item.effectiveLsb}
-                          onFocus={() => {
-                            tableEditCommitKeyRef.current = null;
-                          }}
-                          onBlur={() => {
-                            tableEditCommitKeyRef.current = null;
-                          }}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            if (!Number.isFinite(val)) return;
-                            const editKey = `lsb:${item.unicode}`;
-                            const shouldRecord = tableEditCommitKeyRef.current !== editKey;
-                            tableEditCommitKeyRef.current = editKey;
-                            applyGlyphLsb(item.unicode, val, shouldRecord);
-                          }}
-                          className={`w-20 px-2 py-1 rounded border text-xs ${themeClasses.cardBg} ${themeClasses.border} disabled:opacity-40`}
-                        />
-                      </td>
-                      <td className="py-1.5 px-3" onClick={(e) => e.stopPropagation()}>
-                        {writingMode === 'vertical' ? (
-                          <input
-                            type="number"
-                            disabled={glyphInputDisabled}
-                            value={item.vertAdvance}
-                            onFocus={() => {
-                              tableEditCommitKeyRef.current = null;
-                            }}
-                            onBlur={() => {
-                              tableEditCommitKeyRef.current = null;
-                            }}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              if (!Number.isFinite(val)) return;
-                              const editKey = `vadv:${item.unicode}`;
-                              const shouldRecord = tableEditCommitKeyRef.current !== editKey;
-                              tableEditCommitKeyRef.current = editKey;
-                              applyGlyphVertAdvance(item.unicode, val, shouldRecord);
-                            }}
-                            className={`w-20 px-2 py-1 rounded border text-xs ${themeClasses.cardBg} ${themeClasses.border} disabled:opacity-40`}
-                          />
-                        ) : (
-                          <input
-                            type="number"
-                            disabled={glyphInputDisabled}
-                            value={item.advanceWidth}
-                            onFocus={() => {
-                              tableEditCommitKeyRef.current = null;
-                            }}
-                            onBlur={() => {
-                              tableEditCommitKeyRef.current = null;
-                            }}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              if (!Number.isFinite(val)) return;
-                              const editKey = `adv:${item.unicode}`;
-                              const shouldRecord = tableEditCommitKeyRef.current !== editKey;
-                              tableEditCommitKeyRef.current = editKey;
-                              applyGlyphAdvance(item.unicode, val, shouldRecord);
-                            }}
-                            className={`w-20 px-2 py-1 rounded border text-xs ${themeClasses.cardBg} ${themeClasses.border} disabled:opacity-40`}
-                          />
-                        )}
-                      </td>
-                      <td className="py-1.5 px-3" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="number"
-                          disabled={glyphInputDisabled}
-                          value={item.rsb}
-                          onFocus={() => {
-                            tableEditCommitKeyRef.current = null;
-                          }}
-                          onBlur={() => {
-                            tableEditCommitKeyRef.current = null;
-                          }}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            if (!Number.isFinite(val)) return;
-                            const nextAdv = item.effectiveLsb + item.bbox.width + val;
-                            const editKey = `rsb:${item.unicode}`;
-                            const shouldRecord = tableEditCommitKeyRef.current !== editKey;
-                            tableEditCommitKeyRef.current = editKey;
-                            applyGlyphAdvance(item.unicode, nextAdv, shouldRecord);
-                          }}
-                          className={`w-20 px-2 py-1 rounded border text-xs ${themeClasses.cardBg} ${themeClasses.border} disabled:opacity-40`}
-                        />
-                      </td>
-                      <td className="py-1.5 px-3" onClick={(e) => e.stopPropagation()}>
-                        {item.index === 0 ? (
-                          <span className={themeClasses.textMuted}>—</span>
-                        ) : (
-                          <div className="flex items-center gap-1.5">
-                            <span className={`text-[11px] ${themeClasses.textMuted}`}>
-                              {layouts[item.index - 1].char}+{item.char}
-                            </span>
-                            <input
-                              type="number"
-                              value={item.kernWithPrev}
-                              onFocus={() => {
-                                tableEditCommitKeyRef.current = null;
-                              }}
-                              onBlur={() => {
-                                tableEditCommitKeyRef.current = null;
-                              }}
-                              onChange={(e) => {
-                                const val = Number(e.target.value);
-                                if (!Number.isFinite(val)) return;
-                                const editKey = `kern:${layouts[item.index - 1].unicode}:${item.unicode}`;
-                                const shouldRecord = tableEditCommitKeyRef.current !== editKey;
-                                tableEditCommitKeyRef.current = editKey;
-                                applyPairKerning(
-                                  layouts[item.index - 1].char,
-                                  item.char,
-                                  val,
-                                  shouldRecord
-                                );
-                              }}
-                              className={`w-20 px-2 py-1 rounded border text-xs ${themeClasses.cardBg} ${themeClasses.border}`}
-                            />
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <MetricsNumericalTable
+          layouts={layouts}
+          writingMode={writingMode}
+          selectedIndex={selectedIndex}
+          setSelectedIndex={setSelectedIndex}
+          isLight={isLight}
+          themeClasses={themeClasses}
+          tableEditCommitKeyRef={tableEditCommitKeyRef}
+          applyGlyphLsb={applyGlyphLsb}
+          applyGlyphAdvance={applyGlyphAdvance}
+          applyGlyphVertAdvance={applyGlyphVertAdvance}
+          applyPairKerning={applyPairKerning}
+        />
       </div>
     </ModalShell>
   );
