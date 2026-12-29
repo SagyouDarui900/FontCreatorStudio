@@ -41,6 +41,7 @@ export function areGlyphCanvasPropsEqual(
   if (prev.brushStyle !== next.brushStyle) return false;
   if (prev.pressureSensitivity !== next.pressureSensitivity) return false;
   if (prev.smoothingIntensity !== next.smoothingIntensity) return false;
+  if (prev.stabilizerStrength !== next.stabilizerStrength) return false;
   if (prev.theme !== next.theme) return false;
   if (prev.resolvedTheme !== next.resolvedTheme) return false;
   if (prev.isLight !== next.isLight) return false;
@@ -104,6 +105,7 @@ export function areGlyphCanvasPropsEqual(
   if (prev.onAdjustBrushSize !== next.onAdjustBrushSize) return false;
   if (prev.onChangePressureSensitivity !== next.onChangePressureSensitivity) return false;
   if (prev.onChangeSmoothingIntensity !== next.onChangeSmoothingIntensity) return false;
+  if (prev.onChangeStabilizerStrength !== next.onChangeStabilizerStrength) return false;
   if (prev.onChangeOutlineOnly !== next.onChangeOutlineOnly) return false;
   if (prev.onChangeAdvanceWidth !== next.onChangeAdvanceWidth) return false;
   if (prev.onChangeLsb !== next.onChangeLsb) return false;

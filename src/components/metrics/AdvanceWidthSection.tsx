@@ -161,7 +161,7 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
                       onStepAdvance(e.shiftKey ? -50 : -10);
                     }
                   }}
-                  className={`w-full border rounded-lg px-2.5 py-1.5 pr-7 text-sm font-mono tabular-nums font-bold text-center focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                  className={`w-full border rounded-lg px-2.5 py-1.5 pr-8 text-sm font-mono tabular-nums font-bold text-center focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
                 />
                 <span className={`absolute right-2 text-[10px] font-mono pointer-events-none font-bold ${themeClasses.textMuted}`}>
                   px
@@ -262,7 +262,7 @@ export const AdvanceWidthSection: React.FC<AdvanceWidthSectionProps> = ({
                       onStepLsb(e.shiftKey ? -20 : -5);
                     }
                   }}
-                  className={`w-full border rounded-lg px-2.5 py-1.5 pr-7 text-sm font-mono tabular-nums font-bold text-center focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                  className={`w-full border rounded-lg px-2.5 py-1.5 pr-8 text-sm font-mono tabular-nums font-bold text-center focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
                 />
                 <span className={`absolute right-2 text-[10px] font-mono pointer-events-none font-bold ${themeClasses.textMuted}`}>
                   px
@@ -460,7 +460,7 @@ const RsbMarginBalanceCard: React.FC<RsbMarginBalanceCardProps> = ({
                   applyRsbValue(actualRsb - (e.shiftKey ? 20 : 5));
                 }
               }}
-              className={`w-full border rounded px-1.5 py-0.5 pr-6 text-sm font-mono tabular-nums font-bold focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.accentText}`}
+              className={`w-full min-h-[30px] sm:min-h-0 border rounded px-1.5 py-0.5 pr-7 text-sm font-mono tabular-nums font-bold focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40 ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.accentText}`}
             />
             <span className={`absolute right-1.5 text-[10px] font-mono pointer-events-none ${themeClasses.textMuted}`}>
               px

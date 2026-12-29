@@ -1,6 +1,7 @@
-import paper from 'paper/dist/paper-core';
+import type paper from 'paper/dist/paper-core';
 import { BezierNode, NodeType, PathContour, Point } from '../../types';
 import { generateId } from './id';
+import { getLoadedPaperSync, preloadPaper } from '../paperLoader';
 import {
   getContourPrecompute,
   getContoursBoundingBox,
@@ -30,9 +31,14 @@ export type FillRegionResult =
 
 let fillPaperScopeInstance: paper.PaperScope | null = null;
 
-function getFillPaperScope(): paper.PaperScope {
+function getFillPaperScope(): paper.PaperScope | null {
+  const paperMod = getLoadedPaperSync();
+  if (!paperMod) {
+    preloadPaper();
+    return null;
+  }
   if (!fillPaperScopeInstance) {
-    fillPaperScopeInstance = new paper.PaperScope();
+    fillPaperScopeInstance = new paperMod.PaperScope();
     if (typeof document !== 'undefined') {
       const canvas = document.createElement('canvas');
       canvas.width = 1;
@@ -301,6 +307,7 @@ function doesOpenContourCrossOrEnterHole(openContour: PathContour, holeContour: 
   }
   // Also check if segment endpoints cross hole boundary via Paper.js
   const scope = getFillPaperScope();
+  if (!scope) return false;
   try {
     const pOpen = contourToPaperRawPath(scope, openContour);
     const pHole = contourToPaperRawPath(scope, holeContour);
@@ -339,6 +346,7 @@ function extractPlanarFaces(contours: PathContour[]): ExtractedFace[] {
   if (usableContours.length === 0) return [];
 
   const scope = getFillPaperScope();
+  if (!scope) return [];
   const splitParams = new Map<string, number[]>();
   const isSegmentLinear = (cIdx: number, segIdx: number): boolean => {
     const contour = usableContours[cIdx];

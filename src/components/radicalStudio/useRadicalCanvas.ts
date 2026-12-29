@@ -11,6 +11,7 @@ import {
   calibrateStylusPressure,
   computeMouseSpeedPressure,
   blendStrokePressure,
+  isRawNonStylusPressure,
   getBrushEventTimeStamp,
   getBrushContourPoints,
 } from '../../utils/brush';
@@ -129,6 +130,7 @@ export function useRadicalCanvas({
 
   // Brush / Shape / Pen tool in-progress state & high-performance drawing refs
   const isDrawingStrokeRef = useRef(false);
+  const isPenDrawingRef = useRef(false);
   const brushStrokePointsRef = useRef<StrokePoint[]>([]);
   const brushFreehandPointsRef = useRef<StrokePoint[]>([]);
   const wasBrushStraightModeRef = useRef<boolean>(false);
@@ -342,6 +344,7 @@ export function useRadicalCanvas({
     }
 
     isDrawingStrokeRef.current = false;
+    isPenDrawingRef.current = false;
     brushStrokePointsRef.current = [];
     brushFreehandPointsRef.current = [];
     wasBrushStraightModeRef.current = false;
@@ -641,6 +644,7 @@ export function useRadicalCanvas({
         isPanningRef,
         setIsPanning,
         isDrawingStrokeRef,
+        isPenDrawingRef,
         brushStrokeConfigRef,
         brushStrokePointerIdRef,
         brushStrokeStartTimeRef,
@@ -699,6 +703,10 @@ export function useRadicalCanvas({
   };
 
  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+ // Palm rejection: ignore stray finger moves while stylus is drawing
+ if (e.pointerType === 'touch' && isPenDrawingRef.current) {
+ return;
+ }
  // Multi-touch gestures (pinch-zoom and pan)
  if (e.pointerType === 'touch') {
  activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -782,6 +790,7 @@ export function useRadicalCanvas({
 
  if (toolMode === 'pen') {
  const currentPenContour = activePenContourRef.current;
+ const session = penDragSessionRef.current;
  let previewPos = e.altKey ? rawPos : pos;
  if (!isPenDraggingHandleRef.current) {
    if (e.shiftKey && currentPenContour && currentPenContour.nodes.length > 0) {
@@ -801,16 +810,22 @@ export function useRadicalCanvas({
        setActiveSnapLines({ x: null, y: null });
      }
    }
+   let isNearFirst = Boolean(session?.isClosingPath);
    if (currentPenContour && currentPenContour.nodes.length >= PEN_CLOSE_MIN_NODES) {
      const firstNode = currentPenContour.nodes[0];
      const closeThresh = getPenCloseThreshold(zoom, e.pointerType);
-     if (
-       Math.hypot(rawPos.x - firstNode.x, rawPos.y - firstNode.y) <= closeThresh ||
-       Math.hypot(previewPos.x - firstNode.x, previewPos.y - firstNode.y) <= closeThresh
-     ) {
+     const distToFirst = e.shiftKey
+       ? Math.hypot(previewPos.x - firstNode.x, previewPos.y - firstNode.y)
+       : Math.min(
+           Math.hypot(rawPos.x - firstNode.x, rawPos.y - firstNode.y),
+           Math.hypot(previewPos.x - firstNode.x, previewPos.y - firstNode.y)
+         );
+     if (distToFirst <= closeThresh) {
        previewPos = { x: firstNode.x, y: firstNode.y };
+       isNearFirst = true;
      }
    }
+   setIsPenNearFirstNode(isNearFirst);
    if (!penMousePos || Math.hypot(penMousePos.x - previewPos.x, penMousePos.y - previewPos.y) > 0.5) {
      setPenMousePos(previewPos);
    }
@@ -913,6 +928,7 @@ export function useRadicalCanvas({
  if (dt >= 8 && ds > 0) {
  const { smoothSpeed, rawPressure } = computeMouseSpeedPressure(dt, ds, mouseSmoothSpeedRef.current);
  mouseSmoothSpeedRef.current = smoothSpeed;
+ mouseSpeedAnchorRef.current = { x: endPt.x, y: endPt.y, time: evTime };
  pres = blendStrokePressure(e.pointerType, activePressureSensitivity, rawPressure, p0.pressure);
  } else if (typeof p0.pressure === 'number') {
  pres = p0.pressure;
@@ -950,7 +966,7 @@ export function useRadicalCanvas({
  const pointerType = evt.pointerType || e.pointerType;
  const evTime = getBrushEventTimeStamp(evt.timeStamp);
 
- if (pointerType === 'mouse' && lastPt) {
+ if ((pointerType === 'mouse' || pointerType === 'touch') && lastPt) {
  rawPos = {
  x: rawPos.x * 0.75 + lastPt.x * 0.25,
  y: rawPos.y * 0.75 + lastPt.y * 0.25,
@@ -980,7 +996,7 @@ export function useRadicalCanvas({
  } else if (pointerType === 'pen') {
  const rawPres = calibrateStylusPressure(typeof evt.pressure === 'number' ? evt.pressure : 0);
  p = blendStrokePressure(pointerType, activePressureSensitivity, rawPres, lastPt?.pressure);
- } else if (typeof evt.pressure === 'number' && evt.pressure > 0 && evt.pressure !== 0.5) {
+ } else if (isRawNonStylusPressure(pointerType, evt.pressure)) {
  p = blendStrokePressure(pointerType, activePressureSensitivity, evt.pressure, lastPt?.pressure);
  } else {
  const anchor =
@@ -1038,22 +1054,22 @@ export function useRadicalCanvas({
  if (toolMode === 'pen') {
  const currentPenContour = activePenContourRef.current;
  const session = penDragSessionRef.current;
- const closeThresh = getPenCloseThreshold(zoom, e.pointerType);
- if (currentPenContour && currentPenContour.nodes.length >= PEN_CLOSE_MIN_NODES) {
- const firstNode = currentPenContour.nodes[0];
- const dist = Math.hypot(rawPos.x - firstNode.x, rawPos.y - firstNode.y);
- setIsPenNearFirstNode(Boolean(session?.isClosingPath) || dist <= closeThresh);
- } else {
- setIsPenNearFirstNode(false);
+ if (session?.isClosingPath) {
+ setIsPenNearFirstNode(true);
  }
 
  if (isPenDraggingHandleRef.current && session && currentPenContour) {
  let dx = rawPos.x - session.startPos.x;
  let dy = rawPos.y - session.startPos.y;
  const dist = Math.hypot(dx, dy);
- if (dist > 3 / Math.max(0.1, zoom)) {
+ const retractThreshold = 3 / Math.max(0.1, zoom);
+ if (dist > retractThreshold) {
  session.isDraggingHandle = true;
+ session.isHandleCollapsed = false;
  setIsPenDraggingHandle(true);
+ if (e.altKey) {
+ session.hasBrokenHandleSymmetry = true;
+ }
  if (e.shiftKey) {
  const angle = Math.atan2(dy, dx);
  const snappedAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
@@ -1083,19 +1099,49 @@ export function useRadicalCanvas({
  if (session.isReEditingLast) {
  return {
  ...node,
- type: session.lockedHandleIn ? ('corner' as const) : ('smooth' as const),
+ type: 'corner' as const,
  handleOut,
  handleIn: session.lockedHandleIn ?? null,
  };
  }
- if (!isAlt) {
+ if (!isAlt && !session.hasBrokenHandleSymmetry) {
  session.lockedHandleIn = oppositeHandle;
+ }
+ const isCornerType = isAlt || Boolean(session.hasBrokenHandleSymmetry);
+ return {
+ ...node,
+ type: isCornerType ? ('corner' as const) : ('smooth' as const),
+ handleOut,
+ handleIn: isCornerType ? (session.lockedHandleIn ?? null) : oppositeHandle,
+ };
+ });
+ const updatedPenContour = {
+ ...currentPenContour,
+ nodes: updatedNodes,
+ };
+ activePenContourRef.current = updatedPenContour;
+ setActivePenContour(updatedPenContour);
+ } else if (session.isDraggingHandle) {
+ session.isHandleCollapsed = true;
+ setIsPenDraggingHandle(false);
+ const updatedNodes = currentPenContour.nodes.map((node) => {
+ if (node.id !== session.nodeId) return node;
+ if (session.isClosingPath && session.originalStartNode) {
+ return { ...session.originalStartNode };
+ }
+ if (session.isReEditingLast) {
+ return {
+ ...node,
+ type: 'corner' as const,
+ handleOut: null,
+ handleIn: session.lockedHandleIn ?? null,
+ };
  }
  return {
  ...node,
- type: isAlt ? ('corner' as const) : ('smooth' as const),
- handleOut,
- handleIn: isAlt ? (session.lockedHandleIn ?? null) : oppositeHandle,
+ type: 'corner' as const,
+ handleOut: null,
+ handleIn: session.hasBrokenHandleSymmetry ? (session.lockedHandleIn ?? null) : null,
  };
  });
  const updatedPenContour = {
@@ -1292,7 +1338,12 @@ export function useRadicalCanvas({
    isPenDraggingHandleRef,
    setIsPenDraggingHandle,
    penDragSessionRef,
+   selectedNodeIdRef,
+   setSelectedNodeId,
+   setPenMousePos,
+   setIsPenNearFirstNode,
    isDrawingStrokeRef,
+   isPenDrawingRef,
    brushRafIdRef,
    brushStrokePointsRef,
    brushFreehandPointsRef,

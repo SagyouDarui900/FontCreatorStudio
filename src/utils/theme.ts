@@ -1,4 +1,14 @@
-export type ThemeMode = 'light' | 'dark' | 'sepia' | 'warm' | 'nord' | 'monochrome' | 'system';
+export type ThemeMode =
+  | 'light'
+  | 'dark'
+  | 'sepia'
+  | 'warm'
+  | 'nord'
+  | 'monochrome'
+  | 'monochrome-dark'
+  | 'navy'
+  | 'slate'
+  | 'system';
 export type ResolvedThemeMode = Exclude<ThemeMode, 'system'>;
 
 export interface ThemePreset {
@@ -109,6 +119,42 @@ export const THEME_PRESETS: ThemePreset[] = [
     previewBorder: '#a1a1aa',
     previewCard: '#ffffff',
     previewAccent: '#18181b',
+  },
+  {
+    id: 'monochrome-dark',
+    name: '高コントラスト・黒',
+    badge: '黒背景',
+    badgeClass: 'bg-zinc-900 text-zinc-100 border-zinc-700',
+    description: '黒背景に白文字の高コントラストな白黒テーマ',
+    base: 'dark',
+    previewBg: '#09090b',
+    previewBorder: '#3f3f46',
+    previewCard: '#18181b',
+    previewAccent: '#fafafa',
+  },
+  {
+    id: 'navy',
+    name: 'ダークブルー',
+    badge: '濃紺',
+    badgeClass: 'bg-slate-900 text-sky-200 border-slate-700',
+    description: '視認性の高い濃紺ベースのダークテーマ',
+    base: 'dark',
+    previewBg: '#0f172a',
+    previewBorder: '#2b3c5e',
+    previewCard: '#16223b',
+    previewAccent: '#38bdf8',
+  },
+  {
+    id: 'slate',
+    name: 'ダークグレー',
+    badge: '低刺激',
+    badgeClass: 'bg-zinc-800 text-zinc-200 border-zinc-600',
+    description: '明度差を抑えた目に優しいグレー系ダークテーマ',
+    base: 'dark',
+    previewBg: '#1f2024',
+    previewBorder: '#383b44',
+    previewCard: '#26282e',
+    previewAccent: '#93c5fd',
   },
   {
     id: 'system',
@@ -242,7 +288,7 @@ function buildThemeClasses(mode: ResolvedThemeMode = 'light'): ThemeClasses {
         textMuted: 'text-[#d8dee9]/80',
         accentBtn: 'fcs-accent-btn bg-[#4c6f99] hover:bg-[#5e81ac] text-white',
         activeTool: 'fcs-active-tool bg-[#88c0d0] text-[#2e3440] shadow-sm font-bold ring-2 ring-[#88c0d0]/40',
-        activeToolHover: 'hover:bg-[#3b4252] text-[#88c0d0]',
+        activeToolHover: 'hover:bg-[#3b4252] text-[#eceff4]',
         accentText: 'fcs-accent-text text-[#88c0d0]',
         accentBorder: 'fcs-accent-border border-[#88c0d0]',
         accentBadge: 'fcs-accent-badge bg-[#3b4252] text-[#88c0d0] border-[#5e81ac]',
@@ -272,7 +318,76 @@ function buildThemeClasses(mode: ResolvedThemeMode = 'light'): ThemeClasses {
         canvasOuterBg: 'bg-[#e4e4e7]',
         canvasBgHex: '#e4e4e7',
         accentHex: '#18181b',
-        selectionStroke: '#18181b',
+        selectionStroke: '#0284c7',
+      };
+    case 'monochrome-dark':
+      return {
+        appBg: 'dark bg-[#09090b] text-[#fafafa]',
+        headerBg: 'bg-[#111113] text-[#fafafa] border-[#3f3f46] shadow-xs',
+        sidebarBg: 'bg-[#111113] text-[#fafafa] border-[#3f3f46]',
+        toolbarBg: 'bg-[#111113] text-[#fafafa] border-[#3f3f46]',
+        cardBg: 'bg-[#18181b] text-[#fafafa] border-[#3f3f46]',
+        modalBg: 'bg-[#111113] text-[#fafafa] border-[#3f3f46]',
+        subtoolbarBg: 'bg-[#18181b]/90 text-[#fafafa] border-[#3f3f46]',
+        border: 'border-[#3f3f46]',
+        textPrimary: 'text-[#fafafa]',
+        textMuted: 'text-[#a1a1aa]',
+        accentBtn: 'fcs-accent-btn bg-[#fafafa] hover:bg-white text-[#09090b]',
+        activeTool: 'fcs-active-tool bg-[#fafafa] text-[#09090b] shadow-sm font-bold ring-2 ring-white/35',
+        activeToolHover: 'hover:bg-[#27272a] text-[#fafafa]',
+        accentText: 'fcs-accent-text text-[#f4f4f5]',
+        accentBorder: 'fcs-accent-border border-[#e4e4e7]',
+        accentBadge: 'fcs-accent-badge bg-[#27272a] text-[#fafafa] border-[#52525b]',
+        canvasOuterBg: 'bg-[#000000]',
+        canvasBgHex: '#000000',
+        accentHex: '#fafafa',
+        selectionStroke: '#38bdf8',
+      };
+    case 'navy':
+      return {
+        appBg: 'dark bg-[#0f172a] text-[#f1f5f9]',
+        headerBg: 'bg-[#0b1222] text-[#f1f5f9] border-[#2b3c5e] shadow-xs',
+        sidebarBg: 'bg-[#111c33] text-[#f1f5f9] border-[#2b3c5e]',
+        toolbarBg: 'bg-[#0b1222] text-[#f1f5f9] border-[#2b3c5e]',
+        cardBg: 'bg-[#16223b] text-[#f1f5f9] border-[#2b3c5e]',
+        modalBg: 'bg-[#111c33] text-[#f1f5f9] border-[#2b3c5e]',
+        subtoolbarBg: 'bg-[#0b1222]/90 text-[#f1f5f9] border-[#2b3c5e]',
+        border: 'border-[#2b3c5e]',
+        textPrimary: 'text-[#f1f5f9]',
+        textMuted: 'text-[#94a3b8]',
+        accentBtn: 'fcs-accent-btn bg-[#0284c7] hover:bg-[#0369a1] text-white',
+        activeTool: 'fcs-active-tool bg-[#38bdf8] text-[#090f1d] shadow-sm font-bold ring-2 ring-[#38bdf8]/40',
+        activeToolHover: 'hover:bg-[#1e2d4d] text-[#f1f5f9]',
+        accentText: 'fcs-accent-text text-[#38bdf8]',
+        accentBorder: 'fcs-accent-border border-[#38bdf8]',
+        accentBadge: 'fcs-accent-badge bg-[#16223b] text-[#7dd3fc] border-[#0284c7]',
+        canvasOuterBg: 'bg-[#090f1d]',
+        canvasBgHex: '#090f1d',
+        accentHex: '#38bdf8',
+        selectionStroke: '#38bdf8',
+      };
+    case 'slate':
+      return {
+        appBg: 'dark bg-[#1f2024] text-[#e4e4e7]',
+        headerBg: 'bg-[#18191d] text-[#e4e4e7] border-[#383b44] shadow-xs',
+        sidebarBg: 'bg-[#1e1f24] text-[#e4e4e7] border-[#383b44]',
+        toolbarBg: 'bg-[#18191d] text-[#e4e4e7] border-[#383b44]',
+        cardBg: 'bg-[#26282e] text-[#e4e4e7] border-[#383b44]',
+        modalBg: 'bg-[#1e1f24] text-[#e4e4e7] border-[#383b44]',
+        subtoolbarBg: 'bg-[#18191d]/90 text-[#e4e4e7] border-[#383b44]',
+        border: 'border-[#383b44]',
+        textPrimary: 'text-[#e4e4e7]',
+        textMuted: 'text-[#a1a1aa]',
+        accentBtn: 'fcs-accent-btn bg-[#3b82f6] hover:bg-[#2563eb] text-white',
+        activeTool: 'fcs-active-tool bg-[#93c5fd] text-[#111827] shadow-sm font-bold ring-2 ring-[#93c5fd]/35',
+        activeToolHover: 'hover:bg-[#2e3139] text-[#e4e4e7]',
+        accentText: 'fcs-accent-text text-[#93c5fd]',
+        accentBorder: 'fcs-accent-border border-[#93c5fd]',
+        accentBadge: 'fcs-accent-badge bg-[#26282e] text-[#bfdbfe] border-[#3b82f6]/60',
+        canvasOuterBg: 'bg-[#141519]',
+        canvasBgHex: '#141519',
+        accentHex: '#93c5fd',
+        selectionStroke: '#93c5fd',
       };
     case 'dark':
       return {

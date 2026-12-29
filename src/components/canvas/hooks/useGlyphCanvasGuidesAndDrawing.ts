@@ -40,6 +40,7 @@ export interface UseGlyphCanvasGuidesAndDrawingOptions {
   pressureSensitivity: 'high' | 'normal' | 'low' | 'off';
   pressureCurve?: PressureCurveConfig;
   smoothingIntensity: number;
+  stabilizerStrength?: number;
   autoSmoothBrush: boolean;
   smoothStrength: 'mild' | 'standard' | 'strong';
   autoUnionBrush: boolean;
@@ -83,6 +84,7 @@ export function useGlyphCanvasGuidesAndDrawing({
   pressureSensitivity,
   pressureCurve,
   smoothingIntensity,
+  stabilizerStrength = 0,
   autoSmoothBrush,
   smoothStrength,
   autoUnionBrush,
@@ -153,6 +155,7 @@ export function useGlyphCanvasGuidesAndDrawing({
     brushStrokePointsRef,
     activeBrushPathRef,
     activeBrushSvgDRef,
+    stabilizerOverlayRef,
     resetBrushDrawing,
     finalizeBrushDrawing,
     handleBrushPointerDown,
@@ -165,6 +168,7 @@ export function useGlyphCanvasGuidesAndDrawing({
     pressureSensitivity,
     pressureCurve,
     smoothingIntensity,
+    stabilizerStrength,
     zoom,
     autoSmoothBrush,
     smoothStrength,
@@ -191,6 +195,7 @@ export function useGlyphCanvasGuidesAndDrawing({
     activePenContour,
     setActivePenContour,
     handleUndoPenNode,
+    handleToggleActivePenLastNodeType,
     handleResetPenContour,
     handleFinishPenContour,
     penSvgPath,
@@ -283,6 +288,7 @@ export function useGlyphCanvasGuidesAndDrawing({
     brushStrokePointsRef,
     activeBrushPathRef,
     activeBrushSvgDRef,
+    stabilizerOverlayRef,
     resetBrushDrawing,
     finalizeBrushDrawing,
     handleBrushPointerDown,
@@ -295,6 +301,7 @@ export function useGlyphCanvasGuidesAndDrawing({
     activePenContour,
     setActivePenContour,
     handleUndoPenNode,
+    handleToggleActivePenLastNodeType,
     handleResetPenContour,
     handleFinishPenContour,
     penSvgPath,

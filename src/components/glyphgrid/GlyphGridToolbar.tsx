@@ -515,7 +515,7 @@ export const GlyphGridToolbar: React.FC<GlyphGridToolbarProps> = React.memo(({
               className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors flex items-center gap-0.5 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
               title="常用漢字・JIS第1・第2水準の進捗ダッシュボードを開く"
             >
-              <BarChart3 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <BarChart3 className="w-3 h-3 fcs-status-success-text shrink-0" />
               <span className="sm:hidden">進捗</span>
               <span className="hidden sm:inline">JIS進捗</span>
             </button>
@@ -540,7 +540,7 @@ export const GlyphGridToolbar: React.FC<GlyphGridToolbarProps> = React.memo(({
         {/* Thin progress track */}
         <div className={`w-full h-[3px] rounded-xs overflow-hidden ${themeClasses.toolbarBg}`}>
           <div
-            className="h-full bg-emerald-600 rounded-xs transition-[width] duration-300"
+            className="h-full fcs-status-success-bg rounded-xs transition-[width] duration-300"
             style={{ width: `${categoryStats.percent}%` }}
           />
         </div>

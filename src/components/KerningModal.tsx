@@ -17,7 +17,7 @@ import {
   runFontWorkerTask,
 } from '../workers/fontWorkerClient';
 import { getContoursBoundingBox } from '../utils/path';
-import { DEFAULT_UPM, resolveCanvasMetrics } from '../utils/font';
+import { DEFAULT_UPM, resolveCanvasMetrics } from '../utils/font/constants';
 import { isGlyphCompleted, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import { parseKerningPairKey } from '../utils/font/validation';
 import {

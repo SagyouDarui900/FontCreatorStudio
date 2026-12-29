@@ -205,7 +205,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         aria-label="機能メニュー"
-        className={`px-2 h-8 sm:h-7 rounded-md text-xs font-bold flex items-center gap-1 border shrink-0 cursor-pointer ${
+        className={`px-1.5 min-[375px]:px-2 h-8 sm:h-7 rounded-md text-xs font-bold flex items-center gap-0.5 min-[375px]:gap-1 border shrink-0 cursor-pointer ${
           isOpen
             ? themeClasses.activeTool
             : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
@@ -243,7 +243,7 @@ export const ToolsMenuDropdown: React.FC<ToolsMenuDropdownProps> = ({
               maxHeight: 'calc(100dvh - 56px - env(safe-area-inset-top, 0px))',
               paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
             }}
-            className={`fixed right-1 sm:right-3 top-[calc(2.65rem+env(safe-area-inset-top,0px))] w-[calc(100vw-8px)] sm:w-[500px] md:w-[560px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain custom-scrollbar rounded-xl border p-3 sm:p-3.5 z-[51] flex flex-col gap-2.5 shadow-xl ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+            className={`fixed right-[max(0.25rem,env(safe-area-inset-right,0px))] sm:right-[max(0.75rem,env(safe-area-inset-right,0px))] top-[calc(2.65rem+env(safe-area-inset-top,0px))] w-[calc(100vw-8px-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] sm:w-[500px] md:w-[560px] max-w-[calc(100vw-16px-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] overflow-y-auto overscroll-contain custom-scrollbar rounded-xl border p-3 sm:p-3.5 z-[51] flex flex-col gap-2.5 shadow-xl ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
           >
             {/* Menu Header */}
             <div className={`flex items-center justify-between px-0.5 pb-2 border-b ${themeClasses.border}`}>

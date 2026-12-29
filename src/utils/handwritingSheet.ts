@@ -687,10 +687,16 @@ export async function sliceAndVectorizeSheet(
     const effectiveThreshold =
       paperLum >= 120 ? Math.round(threshold * (paperLum / 255)) : threshold;
 
-    // Pass 2: binarize into workCanvas ImageData
+    // Pass 2: apply contrast around local mid-tone and binarize into workCanvas ImageData
+    const contrastPivot = paperLum >= 120 ? paperLum * 0.72 : 128;
     let inkPixels = 0;
     for (let k = 0; k < totalPixels; k++) {
-      const isInk = cellLums[k] < effectiveThreshold;
+      const rawLum = cellLums[k];
+      const adjustedLum =
+        contrast === 1.0
+          ? rawLum
+          : Math.max(0, Math.min(255, contrastPivot + (rawLum - contrastPivot) * contrast));
+      const isInk = adjustedLum < effectiveThreshold;
       if (isInk) inkPixels++;
       const dIdx = k * 4;
       const val = isInk ? 0 : 255;
@@ -721,7 +727,7 @@ export async function sliceAndVectorizeSheet(
     try {
       const vec = await vectorizeImage(workCanvas, {
         threshold: 140,
-        contrast,
+        contrast: 1.0,
         brightness: 0,
         invert: false,
         smoothing: smoothness,

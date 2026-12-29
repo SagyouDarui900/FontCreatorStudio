@@ -17,9 +17,18 @@ export function getInkColors(
   } else if (theme === 'nord') {
     fill = '#eceff4';
     stroke = '#88c0d0';
+  } else if (theme === 'navy') {
+    fill = '#f8fafc';
+    stroke = '#38bdf8';
+  } else if (theme === 'slate') {
+    fill = '#e4e4e7';
+    stroke = '#93c5fd';
   } else if (theme === 'monochrome') {
     fill = '#000000';
     stroke = '#000000';
+  } else if (theme === 'monochrome-dark') {
+    fill = '#ffffff';
+    stroke = '#ffffff';
   }
 
   const customFill = customColors?.fill?.trim();

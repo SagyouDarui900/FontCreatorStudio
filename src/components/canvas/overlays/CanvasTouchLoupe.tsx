@@ -28,6 +28,7 @@ export interface CanvasTouchLoupeProps {
   penSvgPath?: string;
   upm?: number;
   gridSize?: number;
+  containerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
 export const CanvasTouchLoupe: React.FC<CanvasTouchLoupeProps> = React.memo(
@@ -54,6 +55,7 @@ const CanvasTouchLoupeContent: React.FC<Omit<CanvasTouchLoupeProps, 'enabled'>> 
   penSvgPath = '',
   upm = 1000,
   gridSize = 10,
+  containerRef,
 }) => {
     const { preferences } = useUserPreferences();
     const liveZoom = useLiveViewportZoom();
@@ -76,14 +78,26 @@ const CanvasTouchLoupeContent: React.FC<Omit<CanvasTouchLoupeProps, 'enabled'>> 
     const vvHeight = typeof window !== 'undefined' ? (window.visualViewport?.height ?? window.innerHeight) : 667;
     const vvOffsetLeft = typeof window !== 'undefined' ? (window.visualViewport?.offsetLeft ?? 0) : 0;
     const vvOffsetTop = typeof window !== 'undefined' ? (window.visualViewport?.offsetTop ?? 0) : 0;
+    const containerRect = containerRef?.current?.getBoundingClientRect();
+
+    const minLeft = Math.max(vvOffsetLeft + 12, containerRect ? containerRect.left + 8 : vvOffsetLeft + 12);
+    const maxLeft = Math.max(
+      minLeft,
+      Math.min(vvOffsetLeft + vvWidth, containerRect ? containerRect.right : vvOffsetLeft + vvWidth) - (loupeSize + 8)
+    );
+    const minTop = Math.max(vvOffsetTop + 48, containerRect ? containerRect.top + 8 : vvOffsetTop + 48);
+    const maxTop = Math.max(
+      minTop,
+      Math.min(vvOffsetTop + vvHeight, containerRect ? containerRect.bottom : vvOffsetTop + vvHeight) - (loupeSize + 8)
+    );
 
     const leftPos = Math.max(
-      vvOffsetLeft + 12,
-      Math.min(vvOffsetLeft + vvWidth - (loupeSize + 12), touchLoupeState.screenX - halfLoupe)
+      minLeft,
+      Math.min(maxLeft, touchLoupeState.screenX - halfLoupe)
     );
     const topPos = Math.max(
-      vvOffsetTop + 48,
-      Math.min(vvOffsetTop + vvHeight - (loupeSize + 12), touchLoupeState.screenY - (loupeSize + 25))
+      minTop,
+      Math.min(maxTop, touchLoupeState.screenY - (loupeSize + 25))
     );
 
     const cx = canvasPos.x;

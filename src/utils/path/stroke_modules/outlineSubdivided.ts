@@ -123,6 +123,9 @@ export function strokePointsToOutline(
       const dy = pt.y - prev.y;
       if (dx * dx + dy * dy >= minJitterDistSq) {
         rawPts.push({ x: pt.x, y: pt.y, pressure: pres, time: t, pointerType: ptrType });
+      } else if (ptrType === 'pen' && prev.pointerType === 'pen') {
+        prev.pressure = pres;
+        if (t !== undefined) prev.time = t;
       }
     }
   }
@@ -136,9 +139,11 @@ export function strokePointsToOutline(
 
   // Check if stroke was created using a mouse or touch
   const isMouseInput = rawPts.some((p) => p.pointerType === 'mouse');
+  const isTouchInput = rawPts.some((p) => p.pointerType === 'touch');
+  const isPointerSmoothedInput = isMouseInput || isTouchInput;
 
-  // For mouse inputs: gentle 1px sub-pixel noise filtering without cutting sharp corners
-  if (isMouseInput && rawPts.length >= 4) {
+  // For mouse/touch inputs: gentle 1px sub-pixel noise filtering without cutting sharp corners
+  if (isPointerSmoothedInput && rawPts.length >= 4) {
     const origX = rawPts.map((p) => p.x);
     const origY = rawPts.map((p) => p.y);
     for (let i = 1; i < rawPts.length - 1; i++) {
@@ -221,7 +226,7 @@ export function strokePointsToOutline(
   }
   if (validTimeCount > 0) {
     rawSpeeds[0] = rawSpeeds[1] || 0.5;
-    const speedPasses = isMouseInput ? 4 : 2;
+    const speedPasses = isPointerSmoothedInput ? 4 : 2;
     for (let p = 0; p < speedPasses; p++) {
       for (let i = 1; i < numRaw - 1; i++) {
         rawSpeeds[i] = (rawSpeeds[i - 1] + rawSpeeds[i] * 2 + rawSpeeds[i + 1]) * 0.25;
@@ -247,8 +252,8 @@ export function strokePointsToOutline(
   }
 
   if (numRaw >= 3 && intensityNorm > 0.05 && totalRawArcLen > 2 && !isPostStabilization) {
-    const baseSigma = isMouseInput ? 2.2 : 1.8;
-    const maxSigmaBonus = isMouseInput ? 11.0 : 13.0;
+    const baseSigma = isPointerSmoothedInput ? 2.2 : 1.8;
+    const maxSigmaBonus = isPointerSmoothedInput ? 11.0 : 13.0;
     const sigma = baseSigma + maxSigmaBonus * intensityNorm;
 
     for (let i = 0; i < numRaw; i++) {
@@ -562,7 +567,13 @@ export function strokePointsToOutline(
     }
   }
 
+  const smoothstep01 = (edge0: number, edge1: number, x: number): number => {
+    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+  };
+
   let isTailFlick = false;
+  let tailFlickFactor = 0;
   if (n >= 4 && totalLength > 15) {
     const pEnd = resampled[n - 1].pressure ?? 0.5;
     const pBefore = resampled[Math.max(0, Math.floor(n * 0.7))].pressure ?? 0.5;
@@ -570,12 +581,35 @@ export function strokePointsToOutline(
     const vBefore = resampled[Math.max(0, Math.floor(n * 0.7))].speed ?? 0.5;
 
     const isStylusStroke = rawPts.some((p) => p.pointerType === 'pen');
-    const isPressureDropping = isStylusStroke && pressureSensitivity !== 'off' && (pEnd < 0.38 || (pEnd - pBefore) < -0.12);
-    const isSpeedFlick = isStylusStroke ? (vEnd > 1.05 || (vEnd > 0.72 && vEnd > vBefore * 1.25)) : (vEnd > 1.8 && vEnd > vBefore * 1.5);
-    const endTurnAngle = Math.abs(turnArr[Math.max(0, n - 2)] || 0);
-    const isHookFlick = isStylusStroke && endTurnAngle > 0.32 && (vEnd > 0.60 || pEnd < 0.45);
-
-    isTailFlick = isPressureDropping || isSpeedFlick || isHookFlick;
+    if (isStylusStroke) {
+      const pressureDropFactor =
+        pressureSensitivity !== 'off'
+          ? Math.max(
+              smoothstep01(0.45, 0.25, pEnd),
+              smoothstep01(-0.08, -0.20, pEnd - pBefore)
+            )
+          : 0;
+      const speedFlickFactor = Math.max(
+        smoothstep01(0.90, 1.25, vEnd),
+        smoothstep01(1.10, 1.45, vEnd / Math.max(0.08, vBefore)) *
+          smoothstep01(0.55, 0.85, vEnd)
+      );
+      const endTurnAngle = Math.abs(turnArr[Math.max(0, n - 2)] || 0);
+      const hookFlickFactor =
+        smoothstep01(0.24, 0.42, endTurnAngle) *
+        Math.max(
+          smoothstep01(0.48, 0.72, vEnd),
+          smoothstep01(0.52, 0.34, pEnd)
+        );
+      tailFlickFactor = Math.max(pressureDropFactor, speedFlickFactor, hookFlickFactor);
+      isTailFlick = tailFlickFactor > 0.5;
+    } else {
+      // Smooth ramp for mouse/touch so live strokes don't snap between swell and taper
+      const speedRamp = smoothstep01(1.3, 2.2, vEnd);
+      const accelRamp = smoothstep01(1.15, 1.65, vEnd / Math.max(0.08, vBefore));
+      tailFlickFactor = speedRamp * accelRamp;
+      isTailFlick = tailFlickFactor > 0.5;
+    }
   }
 
   // 6. Width Modulation calculation
@@ -612,15 +646,13 @@ export function strokePointsToOutline(
         sumiPool += 0.35 * Math.sin(t * Math.PI * 0.5);
       } else if (normDist > 0.82) {
         const t = (normDist - 0.82) / 0.18;
-        if (isTailFlick) {
-          sumiPool = Math.max(0.08, Math.pow(1.0 - t, 1.35));
-        } else {
-          sumiPool += 0.25 * Math.sin(t * Math.PI);
-        }
+        const normalPool = 1.0 + 0.25 * Math.sin(t * Math.PI);
+        const flickTaper = Math.max(0.08, Math.pow(1.0 - t, 1.35));
+        sumiPool = normalPool * (1 - tailFlickFactor) + flickTaper * tailFlickFactor;
       }
       const absTurn = Math.abs(turnArr[i]);
       if (absTurn > 0.40) {
-        sumiPool += Math.min(0.25, (absTurn / Math.PI) * 0.25);
+        sumiPool += Math.min(0.25, ((absTurn - 0.40) / (Math.PI - 0.40)) * 0.25);
       }
       leftHalfWidth = rightHalfWidth = Math.max(3, (strokeWidth / 2) * presFactor * sumiPool);
     } else if (style === 'marumoji') {
@@ -640,19 +672,21 @@ export function strokePointsToOutline(
       const nx = nxArr[i];
       const ny = nyArr[i];
 
+      // C1-continuous direction weighting: thicker on downward/down-right strokes,
+      // thinner on upward strokes, without piecewise step jumps across uy = ±0.15.
       const diagRightDown = (ux + uy) * 0.7071;
-      let dirWeight: number;
-      if (uy > 0.15) {
-        if (diagRightDown > 0.35) {
-          dirWeight = 1.0 + 0.18 * diagRightDown;
-        } else {
-          dirWeight = 1.0 + 0.10 * uy;
-        }
-      } else if (uy < -0.15) {
-        dirWeight = Math.max(0.70, 1.0 + 0.20 * uy);
-      } else {
-        dirWeight = 0.88 + 0.12 * Math.abs(uy);
-      }
+      const downBlend = smoothstep01(-0.10, 0.45, uy);
+      const upBlend = smoothstep01(-0.10, -0.75, uy);
+      const diagBlend = smoothstep01(0.15, 0.55, diagRightDown);
+      const downWeight =
+        (1.0 + 0.10 * Math.max(0, uy)) * (1 - diagBlend) +
+        (1.0 + 0.18 * Math.max(0, diagRightDown)) * diagBlend;
+      const upWeight = Math.max(0.78, 1.0 + 0.20 * Math.min(0, uy));
+      const horizWeight = 0.94;
+      const dirWeight =
+        horizWeight * (1 - downBlend - upBlend) +
+        downWeight * downBlend +
+        upWeight * upBlend;
 
       const localSpeed = resampled[i].speed ?? 0.5;
       const speedMul = Math.max(0.80, Math.min(1.20, 1.08 - localSpeed * 0.16));
@@ -676,8 +710,9 @@ export function strokePointsToOutline(
       let rightMul = 1.0 - asymBias;
 
       const localTurn = turnArr[i];
-      if (Math.abs(localTurn) > 0.20) {
-        const shoulder = Math.min(0.18, Math.abs(localTurn) * 0.15);
+      const absLocalTurn = Math.abs(localTurn);
+      if (absLocalTurn > 0.20) {
+        const shoulder = Math.min(0.18, (absLocalTurn - 0.20) * 0.18);
         if (localTurn > 0) rightMul += shoulder;
         else leftMul += shoulder;
       }
@@ -689,15 +724,11 @@ export function strokePointsToOutline(
         rightMul *= smoothEntry;
       } else if (normDist > 0.82) {
         const t = (normDist - 0.82) / 0.18;
-        if (isTailFlick) {
-          const taper = Math.max(0.12, 1.0 - 0.88 * Math.sin(t * Math.PI * 0.5));
-          leftMul *= taper;
-          rightMul *= taper;
-        } else {
-          const smoothExit = 1.0 - 0.28 * (0.5 - 0.5 * Math.cos(t * Math.PI));
-          leftMul *= smoothExit;
-          rightMul *= smoothExit;
-        }
+        const smoothExit = 1.0 - 0.28 * (0.5 - 0.5 * Math.cos(t * Math.PI));
+        const taper = Math.max(0.12, 1.0 - 0.88 * Math.sin(t * Math.PI * 0.5));
+        const exitMul = smoothExit * (1 - tailFlickFactor) + taper * tailFlickFactor;
+        leftMul *= exitMul;
+        rightMul *= exitMul;
       }
 
       leftHalfWidth = Math.max(2.0, baseWidth * leftMul);
@@ -737,8 +768,11 @@ export function strokePointsToOutline(
       const presFactor = pressureSensitivity === 'off' ? 1.0 : (0.40 + 1.00 * pointPressure);
       leftHalfWidth = rightHalfWidth = Math.max(2, (strokeWidth / 3.0) * presFactor);
     } else if (style === 'chalk') {
-      let bubble = 1.0;
-      if (normDist < 0.10 || normDist > 0.90) bubble = 1.12;
+      const endBubble = Math.max(
+        smoothstep01(0.14, 0.04, normDist),
+        smoothstep01(0.86, 0.96, normDist)
+      );
+      const bubble = 1.0 + 0.12 * endBubble;
       const presFactor = pressureSensitivity === 'off' ? 1.0 : (0.50 + 0.85 * pointPressure);
       leftHalfWidth = rightHalfWidth = Math.max(4, (strokeWidth * 0.54) * presFactor * bubble);
     } else if (style === 'calligraphy') {
@@ -802,11 +836,9 @@ export function strokePointsToOutline(
         fineMul *= 0.55 + 0.45 * (0.5 - 0.5 * Math.cos(t * Math.PI));
       } else if (normDist > 0.85) {
         const t = (normDist - 0.85) / 0.15;
-        if (isTailFlick) {
-          fineMul *= Math.max(0.12, 1.0 - 0.88 * Math.sin(t * Math.PI * 0.5));
-        } else {
-          fineMul *= 1.0 - 0.65 * (0.5 - 0.5 * Math.cos(t * Math.PI));
-        }
+        const normalExit = 1.0 - 0.65 * (0.5 - 0.5 * Math.cos(t * Math.PI));
+        const flickTaper = Math.max(0.12, 1.0 - 0.88 * Math.sin(t * Math.PI * 0.5));
+        fineMul *= normalExit * (1 - tailFlickFactor) + flickTaper * tailFlickFactor;
       }
       leftHalfWidth = rightHalfWidth = Math.max(1.5, (strokeWidth / 2) * presFactor * 0.85 * fineMul);
     }
@@ -1013,7 +1045,20 @@ export function strokePointsToOutline(
   const postPasses = isPostStabilization
     ? Math.round(2 + 10 * intensityNorm + 6 * speedStabNorm * meanSpeedNorm)
     : 0;
-  const widthPasses = Math.max(options?.widthSmoothingPasses ?? defaultPasses, customPasses, postPasses);
+  const touchWidthPasses =
+    isTouchInput &&
+    options?.widthSmoothingPasses === undefined &&
+    style !== 'wobbly' &&
+    style !== 'bristle' &&
+    style !== 'reed'
+      ? 6
+      : 0;
+  const widthPasses = Math.max(
+    options?.widthSmoothingPasses ?? defaultPasses,
+    customPasses,
+    postPasses,
+    touchWidthPasses
+  );
   for (let pass = 0; pass < widthPasses; pass++) {
     for (let i = 1; i < n - 1; i++) {
       smoothedLeftWidths[i] = (smoothedLeftWidths[i - 1] + smoothedLeftWidths[i] * 2 + smoothedLeftWidths[i + 1]) * 0.25;
@@ -1046,6 +1091,17 @@ export function strokePointsToOutline(
   const rightOffsets: Point[] = new Array(n);
   const leftOffsets: Point[] = new Array(n);
 
+  // Pick a single consistent chisel orientation across the stroke so curved
+  // calligraphy/highlighter strokes do not teleport left/right sides and twist.
+  let chiselSign = 1;
+  if (isChiselStyle) {
+    let dotNSum = 0;
+    for (let i = 0; i < n; i++) {
+      dotNSum += chiselDx * nxArr[i] + chiselDy * nyArr[i];
+    }
+    chiselSign = dotNSum >= 0 ? 1 : -1;
+  }
+
   for (let i = 0; i < n; i++) {
     const nx = nxArr[i];
     const ny = nyArr[i];
@@ -1053,10 +1109,8 @@ export function strokePointsToOutline(
     const rw = smoothedRightWidths[i];
 
     if (isChiselStyle) {
-      const dotN = chiselDx * nx + chiselDy * ny;
-      const sign = dotN >= 0 ? 1 : -1;
-      const cLeftX = chiselDx * sign;
-      const cLeftY = chiselDy * sign;
+      const cLeftX = chiselDx * chiselSign;
+      const cLeftY = chiselDy * chiselSign;
       const minEdgeThickness = Math.max(2.0, (strokeWidth / 2) * 0.09);
 
       leftOffsets[i] = {
@@ -1173,11 +1227,51 @@ export function strokePointsToOutline(
   const endHalfW = (endLeftW + endRightW) / 2;
 
   const tipShape = cp?.taperTipShape || 'round';
-  const isSharpEnd = cp
-    ? tipShape === 'sharp' || Boolean(cp.forceTaperEnd) || isTailFlick || endHalfW <= 2.5
-    : isTailFlick || endHalfW <= 2.5;
+  const isForcedSharpEnd = cp
+    ? tipShape === 'sharp' || Boolean(cp.forceTaperEnd) || endHalfW <= 2.5
+    : endHalfW <= 2.5;
+  const isSharpEnd = isForcedSharpEnd || isTailFlick;
 
-  if (isSharpEnd && !isChiselStyle) {
+  if (isForcedSharpEnd && !isChiselStyle) {
+    const tipExt = Math.max(2.0, Math.min(10.0, endHalfW * 1.15));
+    loopPoints.push({
+      x: Number((endP.x + endTx * tipExt * 0.45 - endNx * endRightW * 0.45).toFixed(2)),
+      y: Number((endP.y + endTy * tipExt * 0.45 - endNy * endRightW * 0.45).toFixed(2)),
+    });
+    loopPoints.push({
+      x: Number((endP.x + endTx * tipExt).toFixed(2)),
+      y: Number((endP.y + endTy * tipExt).toFixed(2)),
+    });
+    loopPoints.push({
+      x: Number((endP.x + endTx * tipExt * 0.45 + endNx * endLeftW * 0.45).toFixed(2)),
+      y: Number((endP.y + endTy * tipExt * 0.45 + endNy * endLeftW * 0.45).toFixed(2)),
+    });
+  } else if (tailFlickFactor > 0.05 && lineCap === 'round' && !isChiselStyle && endHalfW > 2.0) {
+    // Smoothly morph semicircular end cap into a tapered flick tip as tailFlickFactor rises
+    const sharpTipExt = Math.max(2.0, Math.min(10.0, endHalfW * 1.15));
+    const capAngles = [-1.178, -0.785, -0.393, 0, 0.393, 0.785, 1.178];
+    const sharpPts = [
+      { t: 0.45 * sharpTipExt, n: -0.45 * endRightW },
+      { t: 0.45 * sharpTipExt, n: -0.45 * endRightW },
+      { t: 0.72 * sharpTipExt, n: -0.22 * endRightW },
+      { t: sharpTipExt, n: 0 },
+      { t: 0.72 * sharpTipExt, n: 0.22 * endLeftW },
+      { t: 0.45 * sharpTipExt, n: 0.45 * endLeftW },
+      { t: 0.45 * sharpTipExt, n: 0.45 * endLeftW },
+    ];
+    for (let k = 0; k < capAngles.length; k++) {
+      const phi = capAngles[k];
+      const roundT = Math.cos(phi) * endHalfW;
+      const normalW = phi < 0 ? endRightW : endLeftW;
+      const roundN = Math.sin(phi) * normalW;
+      const tExt = roundT + (sharpPts[k].t - roundT) * tailFlickFactor;
+      const nExt = roundN + (sharpPts[k].n - roundN) * tailFlickFactor;
+      loopPoints.push({
+        x: Number((endP.x + endTx * tExt + endNx * nExt).toFixed(2)),
+        y: Number((endP.y + endTy * tExt + endNy * nExt).toFixed(2)),
+      });
+    }
+  } else if (isSharpEnd && !isChiselStyle) {
     const tipExt = Math.max(2.0, Math.min(10.0, endHalfW * 1.15));
     loopPoints.push({
       x: Number((endP.x + endTx * tipExt * 0.45 - endNx * endRightW * 0.45).toFixed(2)),

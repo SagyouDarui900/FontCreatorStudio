@@ -73,8 +73,14 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
         ? 'rgb(194, 65, 12)'
         : theme === 'nord'
         ? 'rgb(129, 161, 193)'
+        : theme === 'navy'
+        ? 'rgb(96, 165, 250)'
+        : theme === 'slate'
+        ? 'rgb(148, 163, 184)'
         : theme === 'monochrome'
         ? 'rgb(24, 24, 27)'
+        : theme === 'monochrome-dark'
+        ? 'rgb(212, 212, 216)'
         : isLight
         ? 'rgb(5, 150, 105)'
         : 'rgb(52, 211, 153)');
@@ -86,8 +92,8 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
         ? 'rgba(60, 45, 30, 0.05)'
         : theme === 'warm'
         ? 'rgba(70, 45, 20, 0.04)'
-        : theme === 'nord'
-        ? 'rgba(0, 0, 0, 0.25)'
+        : theme === 'nord' || theme === 'navy' || theme === 'slate' || theme === 'monochrome-dark'
+        ? 'rgba(0, 0, 0, 0.28)'
         : theme === 'monochrome'
         ? 'rgba(0, 0, 0, 0.05)'
         : isLight
@@ -102,8 +108,14 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
         ? '#fffdf7'
         : theme === 'nord'
         ? '#2e3440'
+        : theme === 'navy'
+        ? '#111a2e'
+        : theme === 'slate'
+        ? '#222329'
         : theme === 'monochrome'
         ? '#ffffff'
+        : theme === 'monochrome-dark'
+        ? '#000000'
         : isLight
         ? '#ffffff'
         : '#161f19');
@@ -115,8 +127,14 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
         ? 'rgba(194, 65, 12, 0.38)'
         : theme === 'nord'
         ? 'rgba(94, 129, 172, 0.5)'
+        : theme === 'navy'
+        ? 'rgba(56, 189, 248, 0.45)'
+        : theme === 'slate'
+        ? 'rgba(148, 163, 184, 0.42)'
         : theme === 'monochrome'
         ? 'rgba(24, 24, 27, 0.4)'
+        : theme === 'monochrome-dark'
+        ? 'rgba(244, 244, 245, 0.42)'
         : isLight
         ? 'rgba(71, 85, 105, 0.4)'
         : 'rgba(148, 163, 184, 0.35)';
@@ -128,8 +146,14 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
         ? 'rgba(234, 88, 12, 0.5)'
         : theme === 'nord'
         ? 'rgba(136, 192, 208, 0.55)'
+        : theme === 'navy'
+        ? 'rgba(56, 189, 248, 0.5)'
+        : theme === 'slate'
+        ? 'rgba(147, 197, 253, 0.5)'
         : theme === 'monochrome'
         ? 'rgba(24, 24, 27, 0.4)'
+        : theme === 'monochrome-dark'
+        ? 'rgba(244, 244, 245, 0.45)'
         : isLight
         ? 'rgba(71, 85, 105, 0.45)'
         : 'rgba(148, 163, 184, 0.45)';

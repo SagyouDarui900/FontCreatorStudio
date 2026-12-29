@@ -1,13 +1,19 @@
-import paper from 'paper/dist/paper-core';
+import type paper from 'paper/dist/paper-core';
 import { BezierNode, NodeType, PathContour, Point } from '../types';
 import { generateId, getContoursBoundingBox, groupContoursWithHoles, isContourContained } from './pathUtils';
+import { getLoadedPaperSync, preloadPaper } from './paperLoader';
 
 // Initialize a shared, isolated PaperScope for headless vector operations
 let paperScopeInstance: paper.PaperScope | null = null;
 
-function getPaperScope(): paper.PaperScope {
+function getPaperScope(): paper.PaperScope | null {
+  const paperMod = getLoadedPaperSync();
+  if (!paperMod) {
+    preloadPaper();
+    return null;
+  }
   if (!paperScopeInstance) {
-    paperScopeInstance = new paper.PaperScope();
+    paperScopeInstance = new paperMod.PaperScope();
     if (typeof document !== 'undefined') {
       // The canvas only exists so PaperScope has a view to set up; no
       // drawing ever happens on it and boolean ops are pure path
@@ -501,6 +507,9 @@ export function subtractEraserStrokeVector(
   }
 
   const scope = getPaperScope();
+  if (!scope) {
+    throw new Error('Paper.js is not loaded yet');
+  }
 
   // Separate contours into open (unsupported for vector subtraction) and closed
   const closedContours: PathContour[] = [];
@@ -771,6 +780,7 @@ function booleanUnionContoursOrNull(
   if (!contours || contours.length === 0) return [];
 
   const scope = getPaperScope();
+  if (!scope) return null;
 
   try {
     // Separate open and closed contours
@@ -1067,6 +1077,7 @@ function booleanSubtractContoursOrNull(
   if (!cutterContours || cutterContours.length === 0) return subjectContours;
 
   const scope = getPaperScope();
+  if (!scope) return null;
 
   try {
     const subjectItem = booleanUnionContoursOrNull(subjectContours);
@@ -1130,6 +1141,7 @@ function booleanIntersectContoursOrNull(
   }
 
   const scope = getPaperScope();
+  if (!scope) return null;
 
   try {
     const paperSubject = contoursToCompoundPath(scope, subjectContours);
@@ -1187,6 +1199,7 @@ function booleanExcludeContoursOrNull(
   if (!cutterContours || cutterContours.length === 0) return subjectContours;
 
   const scope = getPaperScope();
+  if (!scope) return null;
 
   try {
     const subjectItem = booleanUnionContoursOrNull(subjectContours);

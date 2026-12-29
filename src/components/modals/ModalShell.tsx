@@ -85,7 +85,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     <div
       className={`fixed inset-0 z-[60] anim-fade ${
         isFullscreen
-          ? 'p-0 w-screen h-[100dvh] bg-black/85 flex flex-col'
+          ? 'p-0 w-screen max-w-full h-[100dvh] bg-black/85 flex flex-col'
           : 'flex flex-col sm:items-center sm:justify-center p-0 sm:p-4 bg-black/75 select-none'
       }`}
     >
@@ -96,13 +96,15 @@ export const ModalShell: React.FC<ModalShellProps> = ({
         aria-labelledby={ariaLabel ? undefined : titleId}
         className={`flex flex-col overflow-hidden ${themeClasses.modalBg} ${
           isFullscreen
-            ? 'w-screen h-[100dvh] rounded-none border-none shadow-none'
-            : `w-full h-[100dvh] sm:h-auto ${MAX_WIDTH_CLASSES[maxWidth]} border-0 sm:border ${themeClasses.border} rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl sm:max-h-[92vh]`
+            ? 'w-screen h-[100dvh] max-w-full rounded-none border-none shadow-none pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] pb-[env(safe-area-inset-bottom,0px)]'
+            : `w-full h-[100dvh] sm:h-auto ${MAX_WIDTH_CLASSES[maxWidth]} border-0 sm:border ${themeClasses.border} rounded-none sm:rounded-2xl shadow-none sm:shadow-2xl sm:max-h-[92vh] max-sm:pl-[env(safe-area-inset-left,0px)] max-sm:pr-[env(safe-area-inset-right,0px)] max-sm:pb-[env(safe-area-inset-bottom,0px)]`
         }`}
       >
         {/* Header: px-3.5 py-2.5 sm:px-5 sm:py-2.5 border-b + headerBg（監査 a-3） */}
         <div
-          className={`px-3.5 py-2.5 pt-[calc(0.625rem+env(safe-area-inset-top,0px))] sm:px-5 sm:py-2.5 sm:pt-2.5 border-b flex items-center justify-between shrink-0 ${themeClasses.headerBg}`}
+          className={`px-3.5 py-2.5 pt-[calc(0.625rem+env(safe-area-inset-top,0px))] sm:px-5 sm:py-2.5 ${
+            isFullscreen ? 'sm:pt-[calc(0.625rem+env(safe-area-inset-top,0px))]' : 'sm:pt-2.5'
+          } border-b flex items-center justify-between shrink-0 ${themeClasses.headerBg}`}
         >
           <div className="flex items-center space-x-2.5 min-w-0 flex-1 pr-2">
             {icon && (

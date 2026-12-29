@@ -83,8 +83,28 @@ export default defineConfig(({ command, mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,ttf,json,wasm}'],
-          globIgnores: ['**/assets/aistudio/**'],
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MB limit for precaching main bundles & datasets
+          // Heavy lazy-loaded chunks (font compiler worker, WOFF2 WASM, ZIP,
+          // large kanji/IVS/radical dictionaries, extended JIS sets) are cached
+          // on first use via runtimeCaching below instead of inflating the
+          // initial Service Worker precache on every first visit.
+          globIgnores: [
+            '**/assets/aistudio/**',
+            '**/assets/vendor-paper-*.js',
+            '**/assets/fontWorker-*.js',
+            '**/assets/compilerCore-*.js',
+            '**/assets/dist-*.js',
+            '**/assets/decompress-*.js',
+            '**/assets/jszip*.js',
+            '**/assets/kanjiDictionaryData-*.js',
+            '**/assets/ivsExtendedData-*.js',
+            '**/assets/kanjiIdsData-*.js',
+            '**/assets/kanjiKangxiRadicalsData-*.js',
+            '**/assets/kangxi214RadicalsData-*.js',
+            '**/assets/jisLevel3-*.js',
+            '**/assets/jisLevel4-*.js',
+            '**/assets/hentaigana-*.js',
+          ],
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MB limit for precaching core bundles
           // Google Fonts の CSS は precache に追加しない。2026-11-17 時点の
           // css2 応答は約 1.2 MB で、参照する woff2 は 744 件ある。合計は
           // maximumFileSizeToCacheInBytes を超え、URL は UA 依存で
@@ -95,6 +115,21 @@ export default defineConfig(({ command, mode }) => {
           // unicode-range ごとに多数へ分割されるため（計 700 件超）、十分な上限と
           // 容量逼迫時の自動パージ（purgeOnQuotaError）を設定して追い出しを抑える。
           runtimeCaching: [
+            {
+              urlPattern: /\/assets\/[^/]+\.(?:js|wasm)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'app-lazy-assets-cache',
+                expiration: {
+                  maxEntries: 80,
+                  maxAgeSeconds: 60 * 60 * 24 * 90, // 90 days
+                  purgeOnQuotaError: true,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -172,6 +207,7 @@ export default defineConfig(({ command, mode }) => {
     test: {
       globals: true,
       environment: 'node',
+      setupFiles: ['./src/test/vitestSetup.ts'],
     },
   };
 });

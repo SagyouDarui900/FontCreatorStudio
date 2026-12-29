@@ -4,12 +4,15 @@ import { gridGuideOpacityScale, isKanaChar } from '../../utils/gridGuideHelpers'
 import { resolveCanvasMetrics } from '../../utils/font/constants';
 import { liveDashCalc, liveInvZoomCalc, LIVE_INV_ZOOM_CSS_VAR } from './viewportStore';
 
+import { ThemeMode } from '../../utils/theme';
+
 interface MetricsGuidesLayerProps {
   showMetrics: boolean;
   lsb: number;
   advanceWidth: number;
   activeChar?: string;
   isLight?: boolean;
+  theme?: ThemeMode;
   showVerticalCenter?: boolean;
   suppressCenterLine?: boolean;
   gridOpacity?: number;
@@ -27,6 +30,7 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
     advanceWidth,
     activeChar = '',
     isLight = true,
+    theme,
     showVerticalCenter = true,
     suppressCenterLine = false,
     gridOpacity = DEFAULT_GRID_OPACITY,
@@ -57,11 +61,46 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
     const maxLineX = Math.max(upm, advanceWidth);
     const verticalTopY = Math.min(0, ascenderY);
     const verticalBottomY = Math.max(upm, descenderY);
-    const labelColor = isLight ? '#475569' : '#cbd5e1';
-    const labelBacking = isLight ? '#ffffff' : '#161f19';
+    const labelColor =
+      theme === 'sepia'
+        ? '#735641'
+        : theme === 'warm'
+        ? '#7c2d12'
+        : theme === 'monochrome'
+        ? '#27272a'
+        : theme === 'monochrome-dark'
+        ? '#d4d4d8'
+        : isLight
+        ? '#475569'
+        : '#cbd5e1';
+    const labelBacking =
+      theme === 'sepia'
+        ? '#faf5eb'
+        : theme === 'warm'
+        ? '#fffdf7'
+        : theme === 'nord'
+        ? '#2e3440'
+        : theme === 'navy'
+        ? '#111a2e'
+        : theme === 'slate'
+        ? '#222329'
+        : theme === 'monochrome'
+        ? '#ffffff'
+        : theme === 'monochrome-dark'
+        ? '#000000'
+        : isLight
+        ? '#ffffff'
+        : '#161f19';
     const latinLineColor = isLight ? '#475569' : '#94a3b8';
     const baselineColor = isLight ? '#dc2626' : '#f87171';
-    const sidebearingColor = isLight ? '#059669' : '#34d399';
+    const sidebearingColor =
+      theme === 'navy'
+        ? '#38bdf8'
+        : theme === 'slate'
+        ? '#93c5fd'
+        : isLight
+        ? '#059669'
+        : '#34d399';
     const marginShadeColor = isLight ? '#0f172a' : '#94a3b8';
 
     const clampedLsb = Math.max(0, Math.min(upm, lsb));

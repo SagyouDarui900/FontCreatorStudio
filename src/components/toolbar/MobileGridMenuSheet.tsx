@@ -8,6 +8,7 @@ import { VERTICAL_GUIDES, JAPANESE_GUIDES } from '../ToolBar';
 import { GRID_PURPOSE_PRESETS } from './toolbarConstants';
 import { useDialogFocusTrap } from '../modals/ModalStackFrame';
 import { useUserPreferences } from '../../contexts/UserPreferencesContext';
+import { useCloseOnDesktopViewport } from '../canvas/overlays/useCloseOnDesktopViewport';
 
 export interface MobileGridMenuSheetProps {
   isOpen: boolean;
@@ -44,6 +45,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
   const kanaPct = Math.round(preferences.kanaFrameRatio * 100);
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocusTrap(dialogRef, isOpen, onClose);
+  useCloseOnDesktopViewport(isOpen, onClose);
 
   // M4: draft grid-size input, committed on blur/Enter like
   // DesktopGridMenuPopover (typing "25" must not clamp "2" to 5 mid-typing).
@@ -78,7 +80,7 @@ export const MobileGridMenuSheet: React.FC<MobileGridMenuSheetProps> = React.mem
  aria-modal="true"
  aria-label="方眼グリッド・ガイド設定"
  data-allow-native-scroll="true"
- className={`relative z-10 w-full rounded-t-2xl p-4 border-t max-h-[85dvh] flex flex-col pb-[calc(1rem+env(safe-area-inset-bottom,0px))] overflow-hidden ${themeClasses.cardBg}`}
+ className={`relative z-10 w-full rounded-t-2xl p-4 pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] border-t max-h-[85dvh] flex flex-col pb-[calc(1rem+env(safe-area-inset-bottom,0px))] overflow-hidden ${themeClasses.cardBg}`}
  >
  {/* Header */}
  <div className="flex items-center justify-between pb-2.5 border-b border-stone-200 dark:border-stone-800 mb-2.5 shrink-0">

@@ -24,8 +24,12 @@ import {
   groupContoursForRendering,
   scaleContoursBetweenUpm,
 } from '../../utils/path';
-import { resolveBaselineY } from '../../utils/font';
+import { resolveBaselineY } from '../../utils/font/constants';
 import { DEFAULT_GRID_SIZE } from '../../utils/gridDefaults';
+import {
+  HIGH_CONTRAST_GRAB_CURSOR,
+  HIGH_CONTRAST_GRABBING_CURSOR,
+} from '../canvas/cursors';
 
 const CanvasGrid = React.memo<{
   gridSize: number;
@@ -751,20 +755,29 @@ export const RadicalCanvasArea: React.FC<RadicalCanvasAreaProps> = React.memo(({
  )}
  <svg
  ref={svgCanvasRef}
- style={{ touchAction: 'none' }}
+ style={{
+ touchAction: 'none',
+ cursor:
+ toolMode === 'hand' || isSpacePressed
+ ? isPanning
+ ? HIGH_CONTRAST_GRABBING_CURSOR
+ : HIGH_CONTRAST_GRAB_CURSOR
+ : undefined,
+ }}
  className={`w-full h-full select-none ${
  toolMode === 'select'
  ? isMoveAllPart
  ? 'cursor-move'
  : 'cursor-default'
  : toolMode === 'hand' || isSpacePressed
- ? (isPanning ? 'cursor-grabbing' : 'cursor-grab')
+ ? ''
  : 'cursor-crosshair'
  }`}
  onPointerDown={handlePointerDown}
  onPointerMove={handlePointerMove}
  onPointerUp={handlePointerUp}
  onPointerCancel={handlePointerCancel}
+ onLostPointerCapture={handlePointerCancel}
  onPointerLeave={() => {
  setEraserHoverPos(null);
  }}

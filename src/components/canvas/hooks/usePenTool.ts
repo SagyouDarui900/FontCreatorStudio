@@ -1,14 +1,14 @@
 import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
-import { PathContour, BezierNode, ToolMode } from '../../../types';
+import { PathContour, BezierNode, SpiroPointType, ToolMode } from '../../../types';
 import {
   contoursToSvgPath,
   unionContours,
   hasContourIntersections,
   expandStrokeContours,
-  solveSpiroToBezierNodes,
 } from '../../../utils/path';
 import { setPenMousePos, resetPenInteractionMeta } from '../penMouseStore';
 import { STORAGE_KEYS, getStorageItem, setStorageItem } from '../../../utils/storageKeys';
+import { solveHybridSpiroContourNodes } from './pointerPenDownAction';
 
 interface UsePenToolOptions {
   toolMode?: ToolMode;
@@ -198,13 +198,50 @@ export function usePenTool({
       setSelectedHandleType(null);
       showCanvasToast('パスを消去しました');
     } else {
-      const remainingPoints = currentContour.spiroMeta?.enabled
-        ? currentContour.spiroMeta.points.slice(0, -1)
-        : null;
-      const remainingNodes =
-        remainingPoints && currentContour.spiroMeta?.enabled
-          ? solveSpiroToBezierNodes(remainingPoints, false)
-          : currentContour.nodes.slice(0, -1);
+      const spiroMeta = currentContour.spiroMeta;
+      const anchorIndex = spiroMeta?.anchorIndex ?? 0;
+      if (spiroMeta?.enabled) {
+        const remainingPoints = spiroMeta.points.slice(0, -1);
+        if (anchorIndex > 0 && remainingPoints.length <= 1) {
+          const restoredNodes = currentContour.nodes.slice(0, anchorIndex + 1).map((n, idx, arr) =>
+            idx === arr.length - 1 ? { ...n, handleOut: null } : n
+          );
+          setActivePenContour({
+            ...currentContour,
+            spiroMeta: undefined,
+            nodes: restoredNodes,
+          });
+          setSelectedNodeId(restoredNodes[restoredNodes.length - 1].id);
+          showCanvasToast('直前の頂点を取り消しました', `残り ${restoredNodes.length} 点`);
+          return;
+        }
+        const remainingNodes = solveHybridSpiroContourNodes(
+          currentContour.nodes,
+          remainingPoints,
+          false,
+          anchorIndex
+        );
+        if (remainingNodes.length === 0) {
+          setActivePenContour(null);
+          setSelectedNodeId(null);
+          setSelectedHandleType(null);
+          showCanvasToast('パスを消去しました');
+          return;
+        }
+        setActivePenContour({
+          ...currentContour,
+          nodes: remainingNodes,
+          spiroMeta: {
+            enabled: true,
+            points: remainingPoints,
+            anchorIndex,
+          },
+        });
+        setSelectedNodeId(remainingNodes[remainingNodes.length - 1].id);
+        showCanvasToast('直前の頂点を取り消しました', `残り ${remainingNodes.length} 点`);
+        return;
+      }
+      const remainingNodes = currentContour.nodes.slice(0, -1);
       if (remainingNodes.length === 0) {
         setActivePenContour(null);
         setSelectedNodeId(null);
@@ -215,19 +252,81 @@ export function usePenTool({
       setActivePenContour({
         ...currentContour,
         nodes: remainingNodes,
-        ...(remainingPoints
-          ? {
-              spiroMeta: {
-                enabled: true,
-                points: remainingPoints,
-              },
-            }
-          : {}),
       });
       setSelectedNodeId(remainingNodes[remainingNodes.length - 1].id);
       showCanvasToast('直前の頂点を取り消しました', `残り ${remainingNodes.length} 点`);
     }
   }, [setActivePenContour, setSelectedHandleType, setSelectedNodeId, showCanvasToast]);
+
+  // Toggle the last placed vertex between corner and smooth/curve (triggered by C shortcut while drawing)
+  const handleToggleActivePenLastNodeType = useCallback(() => {
+    const currentContour = activePenContourRef.current;
+    if (!currentContour || currentContour.nodes.length === 0) return;
+
+    if (currentContour.spiroMeta?.enabled && currentContour.spiroMeta.points.length > 0) {
+      const pts = currentContour.spiroMeta.points;
+      const lastPt = pts[pts.length - 1];
+      const nextSpiroType: SpiroPointType = lastPt.type === 'corner' ? 'g4' : 'corner';
+      const nextPts = pts.map((pt, idx) =>
+        idx === pts.length - 1 ? { ...pt, type: nextSpiroType } : pt
+      );
+      const anchorIndex = currentContour.spiroMeta.anchorIndex ?? 0;
+      const solvedNodes = solveHybridSpiroContourNodes(
+        currentContour.nodes,
+        nextPts,
+        false,
+        anchorIndex
+      );
+      setActivePenContour({
+        ...currentContour,
+        nodes: solvedNodes,
+        spiroMeta: {
+          enabled: true,
+          points: nextPts,
+          anchorIndex,
+        },
+      });
+      showCanvasToast(
+        nextSpiroType === 'corner' ? '最後の頂点を「角」に切替' : '最後の頂点を「G4曲線」に切替'
+      );
+      return;
+    }
+
+    const lastIdx = currentContour.nodes.length - 1;
+    const lastNode = currentContour.nodes[lastIdx];
+    const hasOutOrSmooth = lastNode.type !== 'corner' || Boolean(lastNode.handleOut);
+    if (hasOutOrSmooth) {
+      const nextNodes = currentContour.nodes.map((node, idx) =>
+        idx === lastIdx
+          ? {
+              ...node,
+              type: 'corner' as const,
+              handleOut: null,
+            }
+          : node
+      );
+      setActivePenContour({ ...currentContour, nodes: nextNodes });
+      showCanvasToast('最後の頂点を直線（角）に切替');
+    } else if (lastNode.handleIn) {
+      const nextOut = {
+        x: Number((lastNode.x - (lastNode.handleIn.x - lastNode.x)).toFixed(2)),
+        y: Number((lastNode.y - (lastNode.handleIn.y - lastNode.y)).toFixed(2)),
+      };
+      const nextNodes = currentContour.nodes.map((node, idx) =>
+        idx === lastIdx
+          ? {
+              ...node,
+              type: 'smooth' as const,
+              handleOut: nextOut,
+            }
+          : node
+      );
+      setActivePenContour({ ...currentContour, nodes: nextNodes });
+      showCanvasToast('最後の頂点をスムーズ曲線に切替');
+    } else {
+      showCanvasToast('ハンドルがない直線頂点です', '次の点をドラッグすると曲線になります');
+    }
+  }, [setActivePenContour, showCanvasToast]);
 
   // Reset/Discard the entire in-progress pen path
   const handleResetPenContour = useCallback(() => {
@@ -315,9 +414,32 @@ export function usePenTool({
         }
       }
 
+      const spiroAnchorIndex = currentContour.spiroMeta?.anchorIndex ?? 0;
       const finalizedNodes =
         currentContour.spiroMeta?.enabled
-          ? solveSpiroToBezierNodes(currentContour.spiroMeta.points, closed)
+          ? spiroAnchorIndex > 0
+            ? closed && currentContour.nodes.length >= 3
+              ? applyClosingHandleSymmetry(
+                  solveHybridSpiroContourNodes(
+                    currentContour.nodes,
+                    currentContour.spiroMeta.points,
+                    false,
+                    spiroAnchorIndex
+                  ),
+                  false
+                )
+              : solveHybridSpiroContourNodes(
+                  currentContour.nodes,
+                  currentContour.spiroMeta.points,
+                  false,
+                  spiroAnchorIndex
+                )
+            : solveHybridSpiroContourNodes(
+                currentContour.nodes,
+                currentContour.spiroMeta.points,
+                closed,
+                0
+              )
           : closed && currentContour.nodes.length >= 3
           ? applyClosingHandleSymmetry(currentContour.nodes, false)
           : currentContour.nodes;
@@ -416,6 +538,7 @@ export function usePenTool({
     activePenContour,
     setActivePenContour,
     handleUndoPenNode,
+    handleToggleActivePenLastNodeType,
     handleResetPenContour,
     reset: handleResetPenContour,
     handleFinishPenContour,

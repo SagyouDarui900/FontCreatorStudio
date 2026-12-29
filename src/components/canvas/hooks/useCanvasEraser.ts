@@ -8,6 +8,7 @@ import {
 import { STORAGE_KEYS, getStorageItem, setStorageItem } from '../../../utils/storageKeys';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 import { DEFAULT_USER_PREFERENCES } from '../../../utils/userPreferences';
+import { preloadPaper } from '../../../utils/paperLoader';
 
 interface UseCanvasEraserOptions {
   toolMode: ToolMode;
@@ -50,6 +51,12 @@ export function useCanvasEraser({
   const [eraserMode, setEraserModeState] = useState<'stroke' | 'cut' | 'node'>('stroke');
   const eraserModeRef = useRef<'stroke' | 'cut' | 'node'>(eraserMode);
   eraserModeRef.current = eraserMode;
+
+  useEffect(() => {
+    if (_toolMode === 'eraser') {
+      preloadPaper();
+    }
+  }, [_toolMode]);
 
   const getMinEraserSize = useCallback((mode: 'stroke' | 'cut' | 'node') => (mode === 'cut' ? 4 : 8), []);
 

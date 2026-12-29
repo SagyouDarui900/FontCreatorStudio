@@ -525,4 +525,215 @@ describe('two-finger pinch GPU compositing & live-zoom fast path', () => {
     setHoverCanvasPos(null);
     container.remove();
   });
+
+  it('transitions cleanly from one-finger hand pan to two-finger pinch zoom in hand tool mode', () => {
+    const origRaf = window.requestAnimationFrame;
+    const origCancelRaf = window.cancelAnimationFrame;
+    const rafQueue = new Map<number, FrameRequestCallback>();
+    let nextRafId = 1;
+    window.requestAnimationFrame = (cb) => {
+      const id = nextRafId++;
+      rafQueue.set(id, cb);
+      return id;
+    };
+    window.cancelAnimationFrame = (id) => {
+      rafQueue.delete(id);
+    };
+    const flushRaf = () => {
+      const entries = Array.from(rafQueue.entries());
+      rafQueue.clear();
+      for (const [, cb] of entries) cb(performance.now());
+    };
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const setZoom = vi.fn();
+    const setPan = vi.fn();
+    const setIsPanning = vi.fn();
+    let api!: ReturnType<typeof useCanvasPointerDispatcher>;
+
+    function HandHarness() {
+      const containerRef = React.useRef<HTMLDivElement | null>(null);
+      const canvasGroupRef = React.useRef<SVGGElement | null>(null);
+      const zoomRef = React.useRef(1);
+      const panRef = React.useRef({ x: 0, y: 0 });
+      const panStartRef = React.useRef({ x: 0, y: 0 });
+      const emptyArrRef = React.useRef<never[]>([]);
+      const emptyRef = React.useRef(null);
+
+      api = useCanvasPointerDispatcher({
+        zoom: 1,
+        pan: { x: 0, y: 0 },
+        setZoom,
+        setPan,
+        zoomRef,
+        panRef,
+        screenToCanvas: (x, y) => ({ x, y }),
+        resetView: vi.fn(),
+        containerRef,
+        canvasGroupRef,
+        getContainerRectFast: () => ({ left: 0, top: 0, width: 400, height: 600 }),
+        isSpacePressed: false,
+        isPanning: false,
+        setIsPanning,
+        panStartRef,
+        toolMode: 'hand',
+        isShapeTool: false,
+        eraserMode: 'stroke',
+        palmRejectionMode: 'strict_pen_only',
+        isStylusActive: false,
+        setIsStylusActive: vi.fn(),
+        setLiveStylusPressure: vi.fn(),
+        contours: [],
+        contoursRef: emptyArrRef,
+        selectedContourIds: [],
+        setSelectedContourIds: vi.fn(),
+        selectedContourId: null,
+        setSelectedContourId: vi.fn(),
+        selectedNodeId: null,
+        setSelectedNodeId: vi.fn(),
+        selectedHandleType: null,
+        setSelectedHandleType: vi.fn(),
+        marqueeSelection: null,
+        setMarqueeSelection: vi.fn(),
+        setTouchLoupeState: vi.fn(),
+        lsb: 50,
+        advanceWidth: 1000,
+        onChangeLsb: vi.fn(),
+        onChangeAdvanceWidth: vi.fn(),
+        draggingMetric: null,
+        setDraggingMetric: vi.fn(),
+        handleBrushPointerDown: vi.fn(),
+        handleBrushPointerMove: vi.fn(() => false),
+        handleBrushPointerUp: vi.fn(() => false),
+        brushStrokePointsRef: emptyArrRef,
+        activeBrushPathRef: React.useRef<SVGPathElement | null>(null),
+        handleNodePointerDownOnCanvas: vi.fn(() => false),
+        handleNodeDragMove: vi.fn(() => false),
+        handleNodeDragEnd: vi.fn(),
+        nodeDragSessionRef: emptyRef,
+        shapeStartPoint: null,
+        setShapeStartPoint: vi.fn(),
+        setShapeCurrentPoint: vi.fn(),
+        handleShapePointerDown: vi.fn(),
+        handleShapePointerMove: vi.fn(),
+        handleShapePointerUp: vi.fn(),
+        handleEraserPointerDown: vi.fn(),
+        handleEraserPointerMove: vi.fn(() => false),
+        handleEraserPointerUp: vi.fn(),
+        isErasingRef: React.useRef(false),
+        lastErasePosRef: React.useRef(null),
+        eraserReticleRef: React.useRef<SVGGElement | null>(null),
+        drawingReticleRef: React.useRef<SVGGElement | null>(null),
+        resetEraserVisuals: vi.fn(),
+        handleFillPointerDown: vi.fn(),
+        activePenContour: null,
+        setActivePenContour: vi.fn(),
+        penStrokeWidth: 20,
+        penCapStyle: 'round',
+        autoResolveBrushOverlap: false,
+        handleTransformPointerMove: vi.fn(() => false),
+        handleTransformPointerUp: vi.fn(() => false),
+        setTransformSession: vi.fn(),
+        rulerMeasurement: null,
+        handleRulerPointerDown: vi.fn(),
+        handleRulerPointerMove: vi.fn(() => false),
+        handleRulerPointerUp: vi.fn(),
+        lockGuidelines: false,
+        draggingGuidelineId: null,
+        setDraggingGuidelineId: vi.fn(),
+        updateDraggingGuideline: vi.fn(() => false),
+        isDraggingTrace: false,
+        isResizingTrace: false,
+        handleTracePointerMove: vi.fn(() => false),
+        resetTraceDragState: vi.fn(),
+        traceSettings: {
+          enabled: false,
+          type: 'char',
+          text: '',
+          fontFamily: 'sans-serif',
+          fontSize: 1000,
+          opacity: 0.2,
+          scale: 1,
+          offsetX: 0,
+          offsetY: 0,
+        },
+        gridSettings: {
+          showGrid: true,
+          gridSize: 50,
+          snapToGrid: false,
+          showMetrics: true,
+        },
+        snapMetrics: { ascender: 800, capHeight: 700, xHeight: 500, baseline: 800, descender: 1000, advanceWidth: 1000, lsb: 50 },
+        customGuidelines: [],
+        setActiveSnapGuides: vi.fn(),
+        onChangeContours: vi.fn(),
+        showCanvasToast: vi.fn(),
+      });
+
+      return React.createElement(
+        'div',
+        { ref: containerRef },
+        React.createElement(
+          'svg',
+          { 'data-testid': 'stage-svg' },
+          React.createElement('g', { ref: canvasGroupRef, transform: 'translate(0, 0) scale(1)' })
+        )
+      );
+    }
+
+    act(() => {
+      root.render(React.createElement(HandHarness));
+    });
+
+    const svgEl = container.querySelector('svg[data-testid="stage-svg"]') as SVGSVGElement;
+    const makeTouchEvent = (pointerId: number, clientX: number, clientY: number) =>
+      ({
+        pointerId,
+        pointerType: 'touch',
+        button: 0,
+        clientX,
+        clientY,
+        currentTarget: svgEl,
+      }) as unknown as React.PointerEvent<SVGSVGElement>;
+
+    // Finger 1 starts panning, then Finger 2 arrives to begin pinch zoom
+    act(() => {
+      api.handlePointerDown(makeTouchEvent(1, 150, 300));
+      api.handlePointerMove(makeTouchEvent(1, 160, 300));
+      api.handlePointerDown(makeTouchEvent(2, 260, 300));
+    });
+
+    expect(svgEl.getAttribute('data-gesturing')).toBe('true');
+    expect(setIsPanning).toHaveBeenLastCalledWith(false);
+
+    // Spread fingers apart from dist=100 to dist=150 (1.5x zoom)
+    act(() => {
+      api.handlePointerMove(makeTouchEvent(1, 135, 300));
+      api.handlePointerMove(makeTouchEvent(2, 285, 300));
+      flushRaf();
+    });
+
+    expect(getLiveViewport()?.zoom).toBeCloseTo(1.5, 2);
+
+    act(() => {
+      api.handlePointerUp(makeTouchEvent(2, 285, 300));
+      api.handlePointerUp(makeTouchEvent(1, 135, 300));
+    });
+
+    expect(setZoom).toHaveBeenCalledTimes(1);
+    expect(setZoom.mock.calls[0][0]).toBeCloseTo(1.5, 2);
+    expect(setPan).toHaveBeenCalledTimes(1);
+
+    window.requestAnimationFrame = origRaf;
+    window.cancelAnimationFrame = origCancelRaf;
+    act(() => {
+      root.unmount();
+    });
+    clearLiveViewport();
+    setHoverCanvasPos(null);
+    container.remove();
+  });
 });

@@ -18,6 +18,7 @@ import {
   createSmallKanaContours,
   simplifyGlyphContours,
   smoothAndFixTransformedContours,
+  roundContoursCorners,
   transformContours,
 } from '../../utils/path';
 import {
@@ -465,6 +466,8 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
     applyContoursAndSyncLsb(nextContours, { skipHistory: true });
   };
 
+  const [cornerRoundRadius, setCornerRoundRadius] = useState<number>(24);
+
   const handleSmoothAndFix = () => {
     if (guardLocked()) return;
     if (contours.length === 0) return;
@@ -472,6 +475,29 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
     const cleaned = smoothAndFixTransformedContours(contours);
     applyContoursAndSyncLsb(cleaned, { skipHistory: true });
     onShowToast?.('輪郭のガタツキと変形歪みを滑らかに補正しました', 'success');
+  };
+
+  const handleRoundCorners = () => {
+    if (guardLocked()) return;
+    if (contours.length === 0) return;
+    const targetIds =
+      selectedContourIds && selectedContourIds.length > 0 ? selectedContourIds : undefined;
+    const { contours: nextContours, roundedCorners } = roundContoursCorners(
+      contours,
+      cornerRoundRadius,
+      targetIds
+    );
+    if (roundedCorners === 0) {
+      onShowToast?.('丸められる鋭い角が見つかりませんでした', 'info');
+      return;
+    }
+    onCommitHistory();
+    applyContoursAndSyncLsb(nextContours, { skipHistory: true });
+    const scopeLabel = targetIds ? `選択中 ${targetIds.length}本` : '全輪郭';
+    onShowToast?.(
+      `${scopeLabel}の角 ${roundedCorners}か所を丸めました (半径 ${cornerRoundRadius})`,
+      'success'
+    );
   };
 
   const handleCenter = () => {
@@ -1046,6 +1072,10 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = React.memo(({
             onScale={handleScale}
             onAspectScale={handleAspectScale}
             onSmoothAndFix={handleSmoothAndFix}
+            cornerRoundRadius={cornerRoundRadius}
+            setCornerRoundRadius={setCornerRoundRadius}
+            onRoundCorners={handleRoundCorners}
+            selectedContourCount={selectedContourIds?.length ?? 0}
             onCenter={handleCenter}
             onFitToEmBox={handleFitToEmBox}
             onConvertToSmallKana={handleConvertToSmallKana}

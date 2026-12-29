@@ -69,8 +69,10 @@ export function inkPoolingMultiplier(
   if (normDist < 0.12) {
     m += p * 0.35 * Math.sin(((0.12 - normDist) / 0.12) * Math.PI * 0.5);
   }
-  if (absTurn > 0.4) {
-    m += p * Math.min(0.25, (absTurn / Math.PI) * 0.25);
+  if (absTurn > 0.22) {
+    const t = Math.min(1, (absTurn - 0.22) / 0.53);
+    const blend = t * t * (3 - 2 * t);
+    m += p * blend * Math.min(0.25, (absTurn / Math.PI) * 0.25);
   }
   return m;
 }

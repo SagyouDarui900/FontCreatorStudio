@@ -53,6 +53,8 @@ export interface GlyphCanvasProps {
   pressureCurve?: PressureCurveConfig;
   smoothingIntensity?: number;
   onChangeSmoothingIntensity?: (val: number) => void;
+  stabilizerStrength?: number;
+  onChangeStabilizerStrength?: (val: number) => void;
   traceSettings: TraceSettings;
   onChangeTraceSettings?: React.Dispatch<React.SetStateAction<TraceSettings>>;
   selectedUnicode: number;

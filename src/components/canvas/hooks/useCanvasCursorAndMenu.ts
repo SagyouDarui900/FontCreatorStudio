@@ -93,7 +93,7 @@ export function useCanvasCursorAndMenu({
     const isHighContrast = gridSettings.highContrastCursor !== false;
 
     if (isSpacePressed || toolMode === 'hand' || isPanning) {
-      if (isReticleEnabled && isHighContrast) {
+      if (isHighContrast) {
         return isPanning ? HIGH_CONTRAST_GRABBING_CURSOR : HIGH_CONTRAST_GRAB_CURSOR;
       }
       return isPanning ? 'grabbing' : 'grab';
@@ -153,6 +153,10 @@ export function useCanvasCursorAndMenu({
       handleNodeDragCancel();
       cancelTransformSession();
       setMarqueeSelection(null);
+      if (toolMode === 'pen' && activePenContour && activePenContour.nodes.length > 0) {
+        setContextMenuState({ x: e.clientX, y: e.clientY });
+        return;
+      }
       if (activePenContour) {
         if (activePenContour.nodes.length >= 2) {
           handleFinishPenContour(false);
@@ -264,10 +268,13 @@ export function useCanvasCursorAndMenu({
         clearCanvasLongPress();
         return;
       }
-      const isPenRecentlyActive = Date.now() - lastPenActiveTimeRef.current < 1500;
+      const now = Date.now();
+      const isPenRecentlyActive = now - lastPenActiveTimeRef.current < 1500;
+      const isDirectStylusOverlap = isPenDrawingRef.current || now - lastPenActiveTimeRef.current < 80;
       const isPalmBlocked =
+        isDirectStylusOverlap ||
         palmRejectionMode === 'strict_pen_only' ||
-        (palmRejectionMode === 'auto' && (isPenDrawingRef.current || isPenRecentlyActive));
+        (palmRejectionMode === 'auto' && isPenRecentlyActive);
       if (isPalmBlocked) return;
 
       const targetEl = e.target as HTMLElement;

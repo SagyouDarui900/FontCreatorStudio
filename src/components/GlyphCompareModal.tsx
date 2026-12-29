@@ -10,7 +10,7 @@ import { FontProject, GlyphData, GlyphOverlaySettings } from '../types';
 import { ThemeMode, getThemeClasses, isLightTheme } from '../utils/theme';
 import { isGlyphCompleted, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import { contoursToSvgPath, groupContoursForRendering, getSafeGlyphViewBox } from '../utils/path';
-import { DEFAULT_UPM, resolveCanvasMetrics } from '../utils/font';
+import { DEFAULT_UPM, resolveCanvasMetrics } from '../utils/font/constants';
 import { pickFallbackCompareTarget, resolveOverlayReferenceGlyph } from '../utils/glyphOverlay';
 import { analyzeSequenceBalance, computeGlyphBalanceMetrics } from '../utils/glyphBalance';
 import { useIsTopModal } from './modals/ModalStackFrame';

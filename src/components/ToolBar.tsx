@@ -14,6 +14,7 @@ import { ExtractedFontStyleProfile } from '../utils/font/styleProfiler';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
 import { PEN_PRESETS } from '../utils/path';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
+import { useViewportWidth } from '../utils/viewportLayout';
 import {
   PEN_ICONS,
   SHAPE_TOOLS,
@@ -47,6 +48,8 @@ export interface ToolBarProps {
   onChangePressureSensitivity?: (val: 'high' | 'normal' | 'low' | 'off') => void;
   smoothingIntensity?: number;
   onChangeSmoothingIntensity?: (val: number) => void;
+  stabilizerStrength?: number;
+  onChangeStabilizerStrength?: (val: number) => void;
   gridSettings: GridSettings;
   setGridSettings: React.Dispatch<React.SetStateAction<GridSettings>>;
   onOpenTraceModal?: () => void;
@@ -80,6 +83,8 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
   onChangePressureSensitivity,
   smoothingIntensity = 50,
   onChangeSmoothingIntensity,
+  stabilizerStrength = 0,
+  onChangeStabilizerStrength,
   gridSettings,
   setGridSettings,
   onOpenTraceModal,
@@ -112,9 +117,8 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
   const [showPositionMenu, setShowPositionMenu] = useState(false);
   const [positionMenuAnchorStyle, setPositionMenuAnchorStyle] = useState<React.CSSProperties>({});
 
-  const [isSmScreen, setIsSmScreen] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 640 : true
-  );
+  const viewportWidth = useViewportWidth();
+  const isSmScreen = viewportWidth >= 640;
 
   const effectivePosition: ToolbarPosition =
     isSmScreen || preferences.allowMobileToolbarDock ? position : 'top';
@@ -136,13 +140,16 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
   const mobileGridSheetRef = useRef<HTMLDivElement>(null);
   const positionMenuBtnRef = useRef<HTMLButtonElement>(null);
 
+  const prevIsSmScreenRef = useRef<boolean>(isSmScreen);
   useEffect(() => {
-    const handleResize = () => {
-      setIsSmScreen(window.innerWidth >= 640);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+    if (prevIsSmScreenRef.current !== isSmScreen) {
+      prevIsSmScreenRef.current = isSmScreen;
+      setShowBrushMenu(false);
+      setShowShapeMenu(false);
+      setShowGridMenu(false);
+      setShowPositionMenu(false);
+    }
+  }, [isSmScreen]);
 
   useEffect(() => {
     if (!showShapeMenu && !showBrushMenu && !showGridMenu) return;
@@ -199,29 +206,33 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
     (rect: DOMRect): { top: number; left?: number; right?: number } => {
       const vw = window.visualViewport?.width || window.innerWidth;
       const vh = window.visualViewport?.height || window.innerHeight;
+      const minTop = vh < 500 ? 12 : 40;
+      const reservedVerticalHeight = Math.min(320, Math.round(vh * 0.55));
       const safeVerticalTop = Math.max(
-        48,
-        Math.min(rect.top - 16, Math.max(48, vh - 320))
+        minTop,
+        Math.min(rect.top - 16, Math.max(minTop, vh - reservedVerticalHeight))
       );
       if (effectivePosition === 'top') {
+        const minHorizontalSpace = Math.min(240, Math.round(vh * 0.5));
         return {
-          top: Math.max(40, Math.min(rect.bottom + 4, Math.max(40, vh - 260))),
+          top: Math.max(minTop, Math.min(rect.bottom + 4, Math.max(minTop, vh - minHorizontalSpace))),
           left: Math.max(8, Math.min(vw - 330, rect.left)),
         };
       } else if (effectivePosition === 'bottom') {
+        const approxBottomHeight = Math.min(320, Math.round(vh * 0.6));
         return {
-          top: Math.max(40, Math.min(rect.top - 320, Math.max(40, vh - 320))),
+          top: Math.max(minTop, Math.min(rect.top - approxBottomHeight, Math.max(minTop, vh - approxBottomHeight - 16))),
           left: Math.max(8, Math.min(vw - 330, rect.left)),
         };
       } else if (effectivePosition === 'left') {
         return {
           top: safeVerticalTop,
-          left: rect.right + 6,
+          left: Math.max(8, Math.min(vw - 300, rect.right + 6)),
         };
       } else {
         return {
           top: safeVerticalTop,
-          right: Math.max(8, vw - rect.left + 6),
+          right: Math.max(8, Math.min(vw - 300, vw - rect.left + 6)),
         };
       }
     },
@@ -256,27 +267,29 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
         const vw = window.visualViewport?.width || window.innerWidth;
         const vh = window.visualViewport?.height || window.innerHeight;
         const popupWidth = 260;
-        const popupHeight = 230;
+        const popupHeight = Math.min(230, Math.max(140, vh - 24));
+        const minTop = vh < 420 ? 12 : 40;
         let top: number;
         let left: number;
 
         if (effectivePosition === 'top') {
-          top = Math.max(40, Math.min(rect.bottom + 4, vh - popupHeight - 20));
+          top = Math.max(minTop, Math.min(rect.bottom + 4, vh - popupHeight - 12));
           left = Math.max(8, Math.min(vw - popupWidth - 8, rect.left - 100));
         } else if (effectivePosition === 'bottom') {
-          top = Math.max(40, Math.min(rect.top - popupHeight - 4, vh - popupHeight - 20));
+          top = Math.max(minTop, Math.min(rect.top - popupHeight - 4, vh - popupHeight - 12));
           left = Math.max(8, Math.min(vw - popupWidth - 8, rect.left - 100));
         } else if (effectivePosition === 'left') {
-          top = Math.max(40, Math.min(rect.top, vh - popupHeight - 20));
+          top = Math.max(minTop, Math.min(rect.top, vh - popupHeight - 12));
           left = Math.max(8, Math.min(vw - popupWidth - 8, rect.right + 6));
         } else {
-          top = Math.max(40, Math.min(rect.top, vh - popupHeight - 20));
+          top = Math.max(minTop, Math.min(rect.top, vh - popupHeight - 12));
           left = Math.max(8, rect.left - popupWidth - 6);
         }
 
         setPositionMenuAnchorStyle({
           top: `${top}px`,
           left: `${left}px`,
+          maxHeight: `${Math.max(140, vh - 24)}px`,
         });
         return true;
       });
@@ -499,6 +512,8 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
           onChangePressureSensitivity={onChangePressureSensitivity}
           smoothingIntensity={smoothingIntensity}
           onChangeSmoothingIntensity={onChangeSmoothingIntensity}
+          stabilizerStrength={stabilizerStrength}
+          onChangeStabilizerStrength={onChangeStabilizerStrength}
           activePenPreset={activePenPreset}
           customPresets={customPresets}
           onApplyPreset={onApplyPreset}
@@ -569,6 +584,8 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
         onChangePressureSensitivity={onChangePressureSensitivity}
         smoothingIntensity={smoothingIntensity}
         onChangeSmoothingIntensity={onChangeSmoothingIntensity}
+        stabilizerStrength={stabilizerStrength}
+        onChangeStabilizerStrength={onChangeStabilizerStrength}
       />
 
       {/* Mobile Shapes Selection Drawer (Bottom Sheet) */}

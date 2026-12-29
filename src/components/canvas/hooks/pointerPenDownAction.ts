@@ -46,6 +46,33 @@ export interface HandlePenToolPointerDownOptions {
 }
 
 /**
+ * Solves Spiro points into Bezier nodes while preserving any earlier non-Spiro
+ * Bezier prefix when switching to Spiro mode mid-path (anchorIndex > 0).
+ */
+export function solveHybridSpiroContourNodes(
+  baseNodes: BezierNode[],
+  spiroPoints: SpiroControlPoint[],
+  closed: boolean,
+  anchorIndex: number = 0
+): BezierNode[] {
+  if (anchorIndex <= 0 || anchorIndex >= baseNodes.length) {
+    return solveSpiroToBezierNodes(spiroPoints, closed);
+  }
+  const prefix = baseNodes.slice(0, anchorIndex).map((n) => ({ ...n }));
+  const anchorOriginal = baseNodes[anchorIndex];
+  const solvedTail = solveSpiroToBezierNodes(spiroPoints, false);
+  if (solvedTail.length > 0 && anchorOriginal) {
+    solvedTail[0] = {
+      ...solvedTail[0],
+      id: anchorOriginal.id,
+      handleIn: anchorOriginal.handleIn ?? null,
+      type: anchorOriginal.handleIn ? 'corner' : solvedTail[0].type,
+    };
+  }
+  return [...prefix, ...solvedTail];
+}
+
+/**
  * Execute the pen tool pointerdown decision tree: start a new contour,
  * initiate path closing when clicking the first node, re-edit the last node's
  * handle, append a Spiro control point, or append a standard Bezier node.
@@ -112,6 +139,7 @@ export function handlePenToolPointerDown({
             spiroMeta: {
               enabled: true,
               points: [firstSpiroPt],
+              anchorIndex: 0,
             },
           }
         : {}),
@@ -132,16 +160,20 @@ export function handlePenToolPointerDown({
         nodeCountAtStart: 1,
         isDraggingHandle: false,
         lockedHandleIn: null,
+        preContourSnapshot: currentContour ?? null,
       },
     });
     return;
   }
 
   const firstNode = currentContour.nodes[0];
-  const distToStart = Math.min(
-    Math.hypot(penPos.x - firstNode.x, penPos.y - firstNode.y),
-    Math.hypot(pos.x - firstNode.x, pos.y - firstNode.y)
-  );
+  const distToStart =
+    shiftKey && currentContour.nodes.length < PEN_CLOSE_MIN_NODES
+      ? Math.hypot(penPos.x - firstNode.x, penPos.y - firstNode.y)
+      : Math.min(
+          Math.hypot(penPos.x - firstNode.x, penPos.y - firstNode.y),
+          Math.hypot(pos.x - firstNode.x, pos.y - firstNode.y)
+        );
   const closeThreshold = getPenCloseThreshold(zoom, pointerType);
 
   if (currentContour.nodes.length >= 2 && distToStart <= closeThreshold) {
@@ -164,18 +196,26 @@ export function handlePenToolPointerDown({
         isClosingPath: true,
         lockedHandleIn: firstNode.handleIn ?? null,
         originalStartNode: firstNode,
+        preContourSnapshot: currentContour,
       },
     });
     return;
   }
 
   const lastNode = currentContour.nodes[currentContour.nodes.length - 1];
+  const isSpiroMode = penMode === 'spiro';
+  const isCornerMode = penMode === 'corner';
   const reEditThreshold = getPenReEditThreshold(zoom, pointerType);
+  const directAnchorHitThreshold = Math.min(
+    reEditThreshold,
+    (pointerType === 'touch' ? 10 : 6) / Math.max(0.1, zoom)
+  );
+  const effectiveReEditThreshold = lastNode.handleOut ? reEditThreshold : directAnchorHitThreshold;
   const distToLast = Math.min(
     Math.hypot(penPos.x - lastNode.x, penPos.y - lastNode.y),
     Math.hypot(pos.x - lastNode.x, pos.y - lastNode.y)
   );
-  if (distToLast <= reEditThreshold) {
+  if (!isSpiroMode && !isCornerMode && distToLast <= effectiveReEditThreshold) {
     const lastAnchor = { x: lastNode.x, y: lastNode.y };
     setSelectedNodeId(lastNode.id);
     setSelectedHandleType(null);
@@ -191,22 +231,28 @@ export function handlePenToolPointerDown({
         isReEditingLast: true,
         lockedHandleIn: lastNode.handleIn ?? null,
         hadHandleOutBeforeReEdit: Boolean(lastNode.handleOut),
+        preContourSnapshot: currentContour,
       },
     });
     return;
   }
 
   const nextId = generateId();
-  const isSpiroActive = penMode === 'spiro' || Boolean(currentContour.spiroMeta?.enabled);
-  if (isSpiroActive) {
-    const existingPoints: SpiroControlPoint[] =
-      currentContour.spiroMeta?.points ??
-      currentContour.nodes.map((n) => ({
-        id: n.id,
-        x: n.x,
-        y: n.y,
-        type: n.type === 'corner' ? 'corner' : 'g4',
-      }));
+  if (isSpiroMode) {
+    const hasActiveSpiro = Boolean(currentContour.spiroMeta?.enabled && currentContour.spiroMeta.points.length > 0);
+    const anchorIndex = hasActiveSpiro
+      ? (currentContour.spiroMeta?.anchorIndex ?? 0)
+      : Math.max(0, currentContour.nodes.length - 1);
+    const existingPoints: SpiroControlPoint[] = hasActiveSpiro
+      ? currentContour.spiroMeta!.points
+      : [
+          {
+            id: lastNode.id,
+            x: lastNode.x,
+            y: lastNode.y,
+            type: lastNode.handleIn ? 'corner' : lastNode.type === 'corner' ? 'corner' : 'g4',
+          },
+        ];
     const nextSpiroPoints: SpiroControlPoint[] = [
       ...existingPoints,
       {
@@ -216,13 +262,19 @@ export function handlePenToolPointerDown({
         type: spiroPointType ?? 'g4',
       },
     ];
-    const solvedNodes = solveSpiroToBezierNodes(nextSpiroPoints, false);
+    const solvedNodes = solveHybridSpiroContourNodes(
+      currentContour.nodes,
+      nextSpiroPoints,
+      false,
+      anchorIndex
+    );
     const updatedContour: PathContour = {
       ...currentContour,
       nodes: solvedNodes,
       spiroMeta: {
         enabled: true,
         points: nextSpiroPoints,
+        anchorIndex,
       },
     };
     activePenContourRef.current = updatedContour;
@@ -237,9 +289,10 @@ export function handlePenToolPointerDown({
       session: {
         startPos: penPos,
         nodeId: nextId,
-        nodeCountAtStart: nextSpiroPoints.length,
+        nodeCountAtStart: solvedNodes.length,
         isDraggingHandle: false,
         lockedHandleIn: null,
+        preContourSnapshot: currentContour,
       },
     });
     return;
@@ -251,8 +304,9 @@ export function handlePenToolPointerDown({
     y: penPos.y,
     type: 'corner',
   };
-  const updatedContour = {
+  const updatedContour: PathContour = {
     ...currentContour,
+    spiroMeta: undefined,
     nodes: [...currentContour.nodes, nextNode],
   };
   activePenContourRef.current = updatedContour;
@@ -270,6 +324,7 @@ export function handlePenToolPointerDown({
       nodeCountAtStart: updatedContour.nodes.length,
       isDraggingHandle: false,
       lockedHandleIn: null,
+      preContourSnapshot: currentContour,
     },
   });
 }

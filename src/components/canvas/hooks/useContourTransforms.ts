@@ -1,5 +1,6 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { PathContour } from '../../../types';
+import { getLoadedPaperSync, preloadPaper } from '../../../utils/paperLoader';
 
 export type BezierHandleType = 'node' | 'handleIn' | 'handleOut';
 
@@ -254,6 +255,12 @@ export function useContourTransforms({
     brushStrokePointsRef,
   ]);
 
+  useEffect(() => {
+    if (selectedContourIds.length >= 2) {
+      preloadPaper();
+    }
+  }, [selectedContourIds.length]);
+
   // Merge / Union selected contours into a single path or resolve single-stroke cursive overlaps
   const handleMergeSelectedContours = useCallback(() => {
     if (blockIfLocked()) return;
@@ -324,6 +331,11 @@ export function useContourTransforms({
     const selected = liveContours.filter((c) => selectedContourIds.includes(c.id));
     const base = [selected[0]];
     const cutters = selected.slice(1);
+    if (!getLoadedPaperSync()) {
+      preloadPaper();
+      showCanvasToast('結合エンジンを読み込み中です', '少し待ってからもう一度実行してください');
+      return;
+    }
     const result = tryBooleanSubtractContours(base, cutters);
     if (!result.ok) {
       showCanvasToast('型抜きに失敗しました');
@@ -363,6 +375,11 @@ export function useContourTransforms({
     const selected = liveContours.filter((c) => selectedContourIds.includes(c.id));
     const base = [selected[0]];
     const cutters = selected.slice(1);
+    if (!getLoadedPaperSync()) {
+      preloadPaper();
+      showCanvasToast('結合エンジンを読み込み中です', '少し待ってからもう一度実行してください');
+      return;
+    }
     const result = tryBooleanIntersectContours(base, cutters);
     if (!result.ok) {
       showCanvasToast('交差の計算に失敗しました');
@@ -402,6 +419,11 @@ export function useContourTransforms({
     const selected = liveContours.filter((c) => selectedContourIds.includes(c.id));
     const base = [selected[0]];
     const cutters = selected.slice(1);
+    if (!getLoadedPaperSync()) {
+      preloadPaper();
+      showCanvasToast('結合エンジンを読み込み中です', '少し待ってからもう一度実行してください');
+      return;
+    }
     const result = tryBooleanExcludeContours(base, cutters);
     if (!result.ok) {
       showCanvasToast('排他の計算に失敗しました');

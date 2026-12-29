@@ -39,8 +39,14 @@ export const MainGlyphContoursLayer: React.FC<MainGlyphContoursLayerProps> = Rea
         ? '#292019'
         : theme === 'nord'
         ? '#eceff4'
+        : theme === 'navy'
+        ? '#f8fafc'
+        : theme === 'slate'
+        ? '#e4e4e7'
         : theme === 'monochrome'
         ? '#000000'
+        : theme === 'monochrome-dark'
+        ? '#ffffff'
         : isLight
         ? '#1f2937'
         : '#ecfdf5');
@@ -53,8 +59,14 @@ export const MainGlyphContoursLayer: React.FC<MainGlyphContoursLayerProps> = Rea
         ? (isLight ? '#c2410c' : '#fb923c')
         : theme === 'nord'
         ? (isLight ? '#5e81ac' : '#88c0d0')
+        : theme === 'navy'
+        ? '#38bdf8'
+        : theme === 'slate'
+        ? '#93c5fd'
         : theme === 'monochrome'
-        ? (isLight ? '#0f172a' : '#f8fafc')
+        ? '#0f172a'
+        : theme === 'monochrome-dark'
+        ? '#f8fafc'
         : isLight
         ? '#0284c7'
         : '#38bdf8');

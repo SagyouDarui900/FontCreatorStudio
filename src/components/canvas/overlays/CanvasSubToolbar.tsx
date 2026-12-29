@@ -158,6 +158,8 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
   showAnchors,
   onToggleAnchors,
   onQuickAddAnchor,
+  showCentroid,
+  onToggleCentroid,
   handleRegisterSelectedAsCustomPart,
   isGlyphLocked = false,
   handleClearAllGuidelines,
@@ -382,6 +384,8 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
             showAnchors={showAnchors}
             onToggleAnchors={onToggleAnchors}
             onQuickAddAnchor={onQuickAddAnchor}
+            showCentroid={showCentroid}
+            onToggleCentroid={onToggleCentroid}
             isGlyphLocked={isGlyphLocked}
           />
 

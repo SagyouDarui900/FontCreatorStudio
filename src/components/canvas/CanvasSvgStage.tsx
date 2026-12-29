@@ -53,6 +53,7 @@ import {
 import { ActivePenPreviewLayer } from './ActivePenPreviewLayer';
 import { CursorReticleOverlay } from './overlays/CursorReticleOverlay';
 import { SmartSnapGuidesLayer } from './SmartSnapGuidesLayer';
+import { OpticalCentroidLayer } from './OpticalCentroidLayer';
 import type { NodeDragSession } from '../../hooks/useNodeEditing';
 import type { TransformHandleType } from './hooks/useTransformSession';
 
@@ -131,6 +132,7 @@ export interface CanvasSvgStageProps {
   onSetToolMode?: (mode: ToolMode) => void;
   marqueeSelection: { start: Point; current: Point } | null;
   activeBrushPathRef: React.RefObject<SVGPathElement | null>;
+  stabilizerOverlayRef?: React.RefObject<SVGGElement | null>;
   activeEraserPathRef: React.RefObject<SVGPathElement | null>;
   activeEraserGuideRef?: React.RefObject<SVGPathElement | null>;
   eraserSize: number;
@@ -160,6 +162,7 @@ export interface CanvasSvgStageProps {
   penSvgPath: string;
   penStrokeWidth: number;
   penCapStyle: 'round' | 'butt' | 'square';
+  penMode?: 'bezier' | 'corner' | 'spiro';
   brushWidth: number;
   activeSnapGuides: SnapGuideLine[];
   isGlyphLocked?: boolean;
@@ -169,6 +172,7 @@ export interface CanvasSvgStageProps {
   anchors?: GlyphAnchor[];
   showAnchors?: boolean;
   onChangeAnchors?: (anchors: GlyphAnchor[], options?: { skipHistory?: boolean }) => void;
+  showCentroid?: boolean;
 }
 
 export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
@@ -238,6 +242,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   onSetToolMode,
   marqueeSelection,
   activeBrushPathRef,
+  stabilizerOverlayRef,
   activeEraserPathRef,
   activeEraserGuideRef,
   eraserSize,
@@ -256,6 +261,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   penSvgPath,
   penStrokeWidth,
   penCapStyle,
+  penMode,
   brushWidth,
   activeSnapGuides,
   isGlyphLocked = false,
@@ -265,6 +271,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   anchors,
   showAnchors = false,
   onChangeAnchors,
+  showCentroid = false,
 }) => {
   const { preferences } = useUserPreferences();
   const verticalRulerSide = preferences.swapSidebars ? 'right' : 'left';
@@ -525,6 +532,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
           advanceWidth={advanceWidth}
           activeChar={activeChar}
           isLight={isLight}
+          theme={theme}
           showVerticalCenter={gridSettings.showVerticalCenter !== false}
           suppressCenterLine={Boolean(
             (gridSettings.japaneseGuide &&
@@ -667,6 +675,49 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
           pointerEvents="none"
         />
 
+        {/* Pulled-String Brush Stabilizer Tether Overlay (DOM-driven) */}
+        {stabilizerOverlayRef && (
+          <g
+            ref={stabilizerOverlayRef}
+            style={{ display: 'none' }}
+            pointerEvents="none"
+            aria-hidden="true"
+          >
+            <circle
+              data-role="ring"
+              cx={0}
+              cy={0}
+              r={0}
+              fill="none"
+              stroke={isLight ? '#059669' : '#34d399'}
+              strokeOpacity={0.45}
+            />
+            <line
+              data-role="line"
+              x1={0}
+              y1={0}
+              x2={0}
+              y2={0}
+              stroke={isLight ? '#d97706' : '#fbbf24'}
+              strokeLinecap="round"
+            />
+            <circle
+              data-role="dot"
+              cx={0}
+              cy={0}
+              r={0}
+              fill={isLight ? '#059669' : '#34d399'}
+            />
+            <circle
+              data-role="cursor"
+              cx={0}
+              cy={0}
+              r={0}
+              fill={isLight ? '#d97706' : '#fbbf24'}
+            />
+          </g>
+        )}
+
         {/* Active Cut Eraser Stroke in-progress */}
         <path
           ref={activeEraserPathRef}
@@ -747,6 +798,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
             penStrokeWidth={penStrokeWidth}
             penCapStyle={penCapStyle}
             selectionColor={selectionColor}
+            penMode={penMode}
           />
         )}
 
@@ -783,6 +835,14 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
           registerChildPointerDown={registerChildPointerDown}
           showCanvasToast={showCanvasToast}
         />
+
+        {/* Optical Area Centroid (Visual Center of Gravity) Crosshair */}
+        <OpticalCentroidLayer
+          contours={contours}
+          unitsPerEm={upm}
+          visible={showCentroid}
+          isLight={isLight}
+        />
       </g>
     </svg>
 
@@ -816,6 +876,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
           <CanvasRulersLayer
             showRulers={true}
             isLight={isLight}
+            theme={theme}
             unitsPerEm={upm}
             width={viewportSize.width}
             height={viewportSize.height}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getThemeClasses, THEME_PRESETS } from './theme';
+import { getThemeClasses, resolveThemeMode, THEME_PRESETS } from './theme';
 
 describe('getThemeClasses', () => {
   it('returns the same object reference for the same mode', () => {
@@ -13,9 +13,11 @@ describe('getThemeClasses', () => {
     expect(getThemeClasses('light')).not.toBe(getThemeClasses('dark'));
     expect(getThemeClasses('sepia')).not.toBe(getThemeClasses('warm'));
     expect(getThemeClasses('nord')).not.toBe(getThemeClasses('monochrome'));
+    expect(getThemeClasses('monochrome')).not.toBe(getThemeClasses('monochrome-dark'));
+    expect(getThemeClasses('navy')).not.toBe(getThemeClasses('slate'));
   });
 
-  it('keeps the documented class values', () => {
+  it('keeps the documented class values and selection contrast', () => {
     expect(getThemeClasses('light').accentHex).toBe('#059669');
     expect(getThemeClasses('light').canvasBgHex).toBe('#eef5f1');
     expect(getThemeClasses('dark').accentHex).toBe('#10b981');
@@ -23,7 +25,19 @@ describe('getThemeClasses', () => {
     expect(getThemeClasses('sepia').accentHex).toBe('#854d0e');
     expect(getThemeClasses('warm').accentHex).toBe('#c2410c');
     expect(getThemeClasses('nord').accentHex).toBe('#88c0d0');
+    expect(getThemeClasses('nord').activeToolHover).toContain('text-[#eceff4]');
     expect(getThemeClasses('monochrome').accentHex).toBe('#18181b');
+    expect(getThemeClasses('monochrome').selectionStroke).not.toBe('#000000');
+    expect(getThemeClasses('monochrome').selectionStroke).not.toBe('#18181b');
+    expect(getThemeClasses('monochrome-dark').accentHex).toBe('#fafafa');
+    expect(getThemeClasses('monochrome-dark').selectionStroke).toBe('#38bdf8');
+    expect(getThemeClasses('navy').accentHex).toBe('#38bdf8');
+    expect(getThemeClasses('slate').accentHex).toBe('#93c5fd');
+  });
+
+  it('resolves system theme against OS preference', () => {
+    expect(resolveThemeMode('system', true)).toBe('dark');
+    expect(resolveThemeMode('system', false)).toBe('light');
   });
 
   it('falls back to the light theme for an unknown mode', () => {

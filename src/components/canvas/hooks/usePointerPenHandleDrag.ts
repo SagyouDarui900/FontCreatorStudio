@@ -11,11 +11,14 @@ export interface PenDragHandleSession {
   nodeId: string;
   nodeCountAtStart?: number;
   isDraggingHandle: boolean;
+  isHandleCollapsed?: boolean;
+  hasBrokenHandleSymmetry?: boolean;
   isClosingPath?: boolean;
   isReEditingLast?: boolean;
   lockedHandleIn?: Point | null;
   originalStartNode?: BezierNode;
   hadHandleOutBeforeReEdit?: boolean;
+  preContourSnapshot?: PathContour | null;
 }
 
 export interface PendingPenHandleMove {
@@ -51,16 +54,51 @@ export function computeUpdatedPenHandleNodes(
   session: PenDragHandleSession,
   move: Pick<PendingPenHandleMove, 'pos' | 'shiftKey' | 'altKey'>,
   zoom: number
-): { nodes: BezierNode[]; selectedHandle: 'handleIn' | 'handleOut' } | null {
+): { nodes: BezierNode[]; selectedHandle: 'handleIn' | 'handleOut' | null } | null {
   let dx = move.pos.x - session.startPos.x;
   let dy = move.pos.y - session.startPos.y;
   const dist = Math.hypot(dx, dy);
 
   // 3px drag threshold in screen pixels (3 / zoom)
-  const threshold = 3 / zoom;
-  if (dist < threshold) return null;
+  const threshold = 3 / Math.max(0.1, zoom);
+  if (dist < threshold) {
+    if (!session.isDraggingHandle) return null;
+    if (session.isHandleCollapsed) return null;
+    session.isHandleCollapsed = true;
+    const retractedNodes = nodes.map((node) => {
+      if (node.id !== session.nodeId) return node;
+      if (session.isClosingPath) {
+        return {
+          ...node,
+          type: session.originalStartNode?.type ?? ('corner' as const),
+          handleIn: session.originalStartNode?.handleIn ?? null,
+          handleOut: session.originalStartNode?.handleOut ?? null,
+        };
+      }
+      if (session.isReEditingLast) {
+        return {
+          ...node,
+          type: 'corner' as const,
+          handleOut: null,
+          handleIn: session.lockedHandleIn ?? null,
+        };
+      }
+      const keepBrokenIn = Boolean(session.hasBrokenHandleSymmetry && session.lockedHandleIn);
+      return {
+        ...node,
+        type: 'corner' as const,
+        handleOut: null,
+        handleIn: keepBrokenIn ? (session.lockedHandleIn ?? null) : null,
+      };
+    });
+    return {
+      nodes: retractedNodes,
+      selectedHandle: null,
+    };
+  }
 
   session.isDraggingHandle = true;
+  session.isHandleCollapsed = false;
 
   // Shift key: 45° angle snapping for handle pull
   if (move.shiftKey) {
@@ -97,13 +135,18 @@ export function computeUpdatedPenHandleNodes(
     if (session.isReEditingLast) {
       return {
         ...node,
-        type: session.lockedHandleIn ? ('corner' as const) : ('smooth' as const),
+        // Preserving lockedHandleIn protects the incoming segment while pulling handleOut,
+        // so the vertex has independent tangents (or only one outgoing handle) and is a corner cusp.
+        type: 'corner' as const,
         handleOut,
         handleIn: session.lockedHandleIn ?? null,
       };
     }
 
-    if (!isAlt) {
+    if (isAlt && session.lockedHandleIn) {
+      session.hasBrokenHandleSymmetry = true;
+    } else if (!isAlt) {
+      session.hasBrokenHandleSymmetry = false;
       session.lockedHandleIn = oppositeHandle;
     }
     return {
@@ -164,7 +207,7 @@ export function usePointerPenHandleDrag({
           canvasPos: move.pos,
         });
       }
-      if (penMode === 'corner' || penMode === 'spiro' || currentContour.spiroMeta?.enabled) {
+      if (penMode === 'corner' || penMode === 'spiro') {
         return;
       }
 
@@ -176,8 +219,9 @@ export function usePointerPenHandleDrag({
       );
       if (!result) return;
 
+      const isDraggingOut = !session.isHandleCollapsed;
       setPenInteractionMeta({
-        isDraggingHandle: true,
+        isDraggingHandle: isDraggingOut,
         isClosingPath: Boolean(session.isClosingPath),
         pointerType: move.pointerType || 'mouse',
         isShiftLocked: move.shiftKey,
@@ -185,6 +229,7 @@ export function usePointerPenHandleDrag({
 
       const updatedContour: PathContour = {
         ...currentContour,
+        ...(currentContour.spiroMeta?.enabled ? { spiroMeta: undefined } : {}),
         nodes: result.nodes,
       };
       activePenContourRef.current = updatedContour;

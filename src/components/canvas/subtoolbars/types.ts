@@ -125,6 +125,8 @@ export interface CanvasSubToolbarProps {
   showAnchors?: boolean;
   onToggleAnchors?: () => void;
   onQuickAddAnchor?: () => void;
+  showCentroid?: boolean;
+  onToggleCentroid?: () => void;
   handleRegisterSelectedAsCustomPart?: () => void;
   handleClearAllGuidelines: () => void;
   isGuideEraserActive: boolean;

@@ -152,7 +152,7 @@ export const LayoutPrefsTab: React.FC<LayoutPrefsTabProps> = ({
 
       <div className="space-y-1.5">
         <div className="font-bold">カラーテーマ</div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
           {THEME_PRESETS.map((preset) => {
             const selected = theme === preset.id;
             return (
@@ -160,6 +160,7 @@ export const LayoutPrefsTab: React.FC<LayoutPrefsTabProps> = ({
                 key={preset.id}
                 type="button"
                 aria-pressed={selected}
+                title={preset.name}
                 onClick={() => {
                   onChangeTheme?.(preset.id);
                   onShowToast?.(`テーマを「${preset.name}」に変更しました`, 'info');
@@ -177,7 +178,7 @@ export const LayoutPrefsTab: React.FC<LayoutPrefsTabProps> = ({
                     borderColor: preset.previewAccent,
                   }}
                 />
-                <span className="font-bold text-[11px] truncate">{preset.name.split(' ')[0]}</span>
+                <span className="font-bold text-[11px] truncate">{preset.name}</span>
               </button>
             );
           })}

@@ -16,6 +16,7 @@ export interface ActivePenPreviewLayerProps {
   penStrokeWidth: number;
   penCapStyle: 'round' | 'square' | 'butt';
   selectionColor: string;
+  penMode?: 'bezier' | 'corner' | 'spiro';
 }
 
 export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React.memo(
@@ -25,6 +26,7 @@ export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React
     penStrokeWidth,
     penCapStyle,
     selectionColor,
+    penMode = 'bezier',
   }) => {
     const hoverCanvasPos = useHoverCanvasPos();
     // The close / re-edit thresholds and the on-screen sizes must use the
@@ -64,6 +66,7 @@ export const ActivePenPreviewLayer: React.FC<ActivePenPreviewLayerProps> = React
         ? Math.hypot(mouseTarget.x - lastNode.x, mouseTarget.y - lastNode.y)
         : Infinity;
     const isNearLastToFlatten =
+      penMode === 'bezier' &&
       !penMeta.isDraggingHandle &&
       !isNearStart &&
       Boolean(lastNode?.handleOut) &&

@@ -55,7 +55,12 @@ export interface RadicalPointerUpCancelContext {
   isPenDraggingHandleRef: React.MutableRefObject<boolean>;
   setIsPenDraggingHandle: React.Dispatch<React.SetStateAction<boolean>>;
   penDragSessionRef: React.MutableRefObject<PenDragSession | null>;
+  selectedNodeIdRef?: React.MutableRefObject<string | null>;
+  setSelectedNodeId?: (id: string | null) => void;
+  setPenMousePos?: React.Dispatch<React.SetStateAction<Point | null>>;
+  setIsPenNearFirstNode?: React.Dispatch<React.SetStateAction<boolean>>;
   isDrawingStrokeRef: React.MutableRefObject<boolean>;
+  isPenDrawingRef: React.MutableRefObject<boolean>;
   brushRafIdRef: React.MutableRefObject<number | null>;
   brushStrokePointsRef: React.MutableRefObject<StrokePoint[]>;
   brushFreehandPointsRef: React.MutableRefObject<StrokePoint[]>;
@@ -128,6 +133,7 @@ export function runRadicalPointerUp(
     setIsPenDraggingHandle,
     penDragSessionRef,
     isDrawingStrokeRef,
+    isPenDrawingRef,
     brushStrokePointsRef,
     brushFreehandPointsRef,
     wasBrushStraightModeRef,
@@ -161,6 +167,9 @@ export function runRadicalPointerUp(
     return;
   }
 
+  if (e.pointerType === 'pen') {
+    isPenDrawingRef.current = false;
+  }
   if (e.pointerType === 'touch') {
     activeTouchesRef.current.delete(e.pointerId);
     if (activeTouchesRef.current.size < 2) {
@@ -258,19 +267,22 @@ export function runRadicalPointerUp(
     setIsPenDraggingHandle(false);
     penDragSessionRef.current = null;
     if (session && currentPenContour && activePart) {
+      const didDragHandle = Boolean(session.isDraggingHandle && !session.isHandleCollapsed);
       if (session.isClosingPath && currentPenContour.nodes.length < PEN_CLOSE_MIN_NODES) {
         notify('パスを閉じるには3点以上が必要です', 'info');
       } else if (session.isClosingPath && currentPenContour.nodes.length >= PEN_CLOSE_MIN_NODES) {
         const nodes = [...currentPenContour.nodes];
-        if (!session.isDraggingHandle && session.originalStartNode) {
+        if (!didDragHandle && session.originalStartNode) {
           nodes[0] = { ...session.originalStartNode };
+        } else if (didDragHandle && e.altKey && nodes[0]) {
+          nodes[0] = { ...nodes[0], type: 'corner' };
         }
         finalizeClosedPartPenContour(
           { ...currentPenContour, nodes },
-          session.isDraggingHandle,
+          didDragHandle,
           'パスを閉じました'
         );
-      } else if (session.isReEditingLast && !session.isDraggingHandle && session.hadHandleOutBeforeReEdit) {
+      } else if (session.isReEditingLast && !didDragHandle && session.hadHandleOutBeforeReEdit) {
         const updatedNodes = currentPenContour.nodes.map((node) =>
           node.id === session.nodeId
             ? { ...node, type: 'corner' as const, handleOut: null }
@@ -280,6 +292,24 @@ export function runRadicalPointerUp(
         activePenContourRef.current = updatedContour;
         setActivePenContour(updatedContour);
         notify('次セグメントを直線（角）に切替', 'info');
+      } else if (session.isReEditingLast && didDragHandle) {
+        const updatedNodes = currentPenContour.nodes.map((node) =>
+          node.id === session.nodeId
+            ? { ...node, type: 'corner' as const }
+            : node
+        );
+        const updatedContour = { ...currentPenContour, nodes: updatedNodes };
+        activePenContourRef.current = updatedContour;
+        setActivePenContour(updatedContour);
+      } else if (didDragHandle && (e.altKey || session.hasBrokenHandleSymmetry)) {
+        const updatedNodes = currentPenContour.nodes.map((node) =>
+          node.id === session.nodeId
+            ? { ...node, type: 'corner' as const }
+            : node
+        );
+        const updatedContour = { ...currentPenContour, nodes: updatedNodes };
+        activePenContourRef.current = updatedContour;
+        setActivePenContour(updatedContour);
       }
     }
     return;
@@ -303,9 +333,15 @@ export function runRadicalPointerUp(
       noteBrushTapContactSize(e.width, e.height);
       const activePressureSensitivity = getActiveBrushConfig().pressureSensitivity;
       const lastPt = brushStrokePointsRef.current[brushStrokePointsRef.current.length - 1];
-      const finalPos = getCanvasCoordsFromClient(e.clientX, e.clientY);
+      let finalPos = getCanvasCoordsFromClient(e.clientX, e.clientY);
       const evTime = getBrushEventTimeStamp(e.timeStamp);
       const pointerType = e.pointerType;
+      if ((pointerType === 'mouse' || pointerType === 'touch') && lastPt) {
+        finalPos = {
+          x: finalPos.x * 0.75 + lastPt.x * 0.25,
+          y: finalPos.y * 0.75 + lastPt.y * 0.25,
+        };
+      }
       if (lastPt) {
         const dx = finalPos.x - lastPt.x;
         const dy = finalPos.y - lastPt.y;
@@ -394,6 +430,7 @@ export function runRadicalPointerCancel(
 ): void {
   const {
     activePart,
+    toolMode,
     activeTouchesRef,
     touchPinchInitialDistRef,
     eraserInitialContoursRef,
@@ -403,9 +440,15 @@ export function runRadicalPointerCancel(
     flushPanZoomCommit,
     isPanningRef,
     setIsPanning,
+    activePenContourRef,
+    setActivePenContour,
     isPenDraggingHandleRef,
     setIsPenDraggingHandle,
     penDragSessionRef,
+    selectedNodeIdRef,
+    setSelectedNodeId,
+    setPenMousePos,
+    setIsPenNearFirstNode,
     isDrawingStrokeRef,
     brushStrokePointsRef,
     brushFreehandPointsRef,
@@ -435,6 +478,9 @@ export function runRadicalPointerCancel(
     activeEraserGuideRef,
   } = ctx;
 
+  if (e.pointerType === 'pen') {
+    ctx.isPenDrawingRef.current = false;
+  }
   if (e.pointerType === 'touch') {
     activeTouchesRef.current.delete(e.pointerId);
     if (activeTouchesRef.current.size < 2) {
@@ -476,6 +522,19 @@ export function runRadicalPointerCancel(
   flushPanZoomCommit();
   isPanningRef.current = false;
   setIsPanning(false);
+  const cancelledPenSession = penDragSessionRef.current;
+  if (toolMode === 'pen' && cancelledPenSession) {
+    const restoredPen = cancelledPenSession.preContourSnapshot ?? null;
+    activePenContourRef.current = restoredPen;
+    setActivePenContour(restoredPen);
+    const restoredLastId = restoredPen?.nodes[restoredPen.nodes.length - 1]?.id ?? null;
+    if (selectedNodeIdRef) {
+      selectedNodeIdRef.current = restoredLastId;
+    }
+    setSelectedNodeId?.(restoredLastId);
+    setPenMousePos?.(null);
+    setIsPenNearFirstNode?.(false);
+  }
   isPenDraggingHandleRef.current = false;
   setIsPenDraggingHandle(false);
   penDragSessionRef.current = null;

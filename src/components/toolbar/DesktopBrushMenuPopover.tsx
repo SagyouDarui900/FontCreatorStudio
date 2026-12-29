@@ -36,6 +36,8 @@ export interface DesktopBrushMenuPopoverProps {
   onChangePressureSensitivity?: (val: 'high' | 'normal' | 'low' | 'off') => void;
   smoothingIntensity?: number;
   onChangeSmoothingIntensity?: (val: number) => void;
+  stabilizerStrength?: number;
+  onChangeStabilizerStrength?: (val: number) => void;
   activePenPreset?: UserPenPreset;
   customPresets: UserPenPreset[];
   onApplyPreset?: (preset: UserPenPreset) => void;
@@ -64,6 +66,8 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
   onChangePressureSensitivity,
   smoothingIntensity = 50,
   onChangeSmoothingIntensity,
+  stabilizerStrength = 0,
+  onChangeStabilizerStrength,
   activePenPreset,
   customPresets,
   onApplyPreset,
@@ -91,7 +95,7 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
         top: `${anchorTop}px`,
         ...(anchorLeft !== undefined ? { left: `${anchorLeft}px` } : {}),
         ...(anchorRight !== undefined ? { right: `${anchorRight}px` } : {}),
-        maxHeight: `calc(100dvh - ${anchorTop}px - 16px)`,
+        maxHeight: `min(calc(100dvh - 16px), calc(100dvh - ${anchorTop}px - 16px))`,
       }}
       className={`fixed inset-x-3 max-w-sm mx-auto sm:inset-x-auto sm:bottom-auto sm:fixed ${
         anchorLeft === undefined && anchorRight === undefined ? 'sm:left-14 md:left-16' : ''
@@ -131,7 +135,7 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
         </div>
       </div>
 
-      <div className="space-y-1 max-h-[min(340px,48dvh)] overflow-y-auto overscroll-contain touch-pan-y pr-1">
+      <div className="space-y-1 max-h-[min(340px,42dvh)] overflow-y-auto overscroll-contain touch-pan-y pr-1">
         {/* Custom User Pens */}
         {customPresets.length > 0 && (
           <div className="mb-2 pb-2 border-b border-stone-200/80 dark:border-[#223025]">
@@ -405,6 +409,57 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
           文字を書く際の細かな手の震えやガタつきをリアルタイムに抑制し、滑らかな筆跡を形成します。
         </p>
       </div>
+
+      {/* Pulled-String (Lazy-String) Real-Time Stabilizer */}
+      {onChangeStabilizerStrength && (
+        <div className="mt-2 pt-2 border-t border-stone-200 dark:border-[#223025] px-1">
+          <div className="flex items-center justify-between text-[11px] mb-1 font-bold">
+            <span>ひも引き手ぶれ補正 (Lazy Brush)</span>
+            <span className="text-[10.5px] font-mono font-bold text-amber-600 dark:text-amber-400">
+              {stabilizerStrength === 0
+                ? 'OFF (0%)'
+                : `${stabilizerStrength}%`}
+            </span>
+          </div>
+          <div className="flex items-center space-x-2 my-1">
+            <span className="text-[9px] opacity-60">OFF</span>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="5"
+              value={stabilizerStrength}
+              onChange={(e) => onChangeStabilizerStrength(Number(e.target.value))}
+              className="flex-1 accent-amber-600 dark:accent-amber-400 cursor-pointer h-1.5 bg-stone-200 dark:bg-[#202d24] rounded-lg"
+            />
+            <span className="text-[9px] opacity-60">100%</span>
+          </div>
+          <div className="grid grid-cols-4 gap-1 mt-1.5">
+            {[
+              { val: 0, label: 'OFF' },
+              { val: 25, label: '弱' },
+              { val: 50, label: '中' },
+              { val: 80, label: '強' },
+            ].map((preset) => (
+              <button
+                key={preset.val}
+                type="button"
+                onClick={() => onChangeStabilizerStrength(preset.val)}
+                className={`py-1 px-0.5 rounded text-[9.5px] font-bold text-center border cursor-pointer ${
+                  stabilizerStrength === preset.val
+                    ? themeClasses.activeTool
+                    : `${themeClasses.subtoolbarBg} ${themeClasses.activeToolHover}`
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-[9.5px] opacity-70 mt-1.5 leading-relaxed">
+            ペン先に仮想の「ひも」をつけて描画し、緩やかな曲線やはらいのブレを抑えます。
+          </p>
+        </div>
+      )}
     </div>,
     document.body
   );

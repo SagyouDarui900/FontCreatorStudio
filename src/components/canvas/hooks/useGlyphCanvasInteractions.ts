@@ -139,6 +139,7 @@ export interface UseGlyphCanvasInteractionsOptions {
   handleFinishPenContour: (closed?: boolean) => void;
   handleResetPenContour: () => void;
   handleUndoPenNode: () => void;
+  handleToggleActivePenLastNodeType?: () => void;
   transformSession: TransformSessionData | null;
   handleTransformPointerMove: (pos: Point, e: React.PointerEvent<SVGSVGElement>) => boolean;
   handleTransformPointerUp: () => boolean;
@@ -308,6 +309,7 @@ export function useGlyphCanvasInteractions(opts: UseGlyphCanvasInteractionsOptio
     handleFinishPenContour,
     handleResetPenContour,
     handleUndoPenNode,
+    handleToggleActivePenLastNodeType,
     transformSession,
     handleTransformPointerMove,
     handleTransformPointerUp,
@@ -690,6 +692,7 @@ export function useGlyphCanvasInteractions(opts: UseGlyphCanvasInteractionsOptio
     handleResetPenContour,
     handleUndoPenNode,
     handleFinishPenContour,
+    handleToggleActivePenLastNodeType,
     handleDeleteSelectedNode,
     handleDeleteSelected,
     handleToggleNodeType,

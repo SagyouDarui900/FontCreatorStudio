@@ -50,6 +50,20 @@ html[data-custom-accent="true"] .fcs-accent-badge {
   color: var(--fcs-custom-accent, #059669) !important;
 }
 
+/* Preserve semantic completion green even under monochrome theme overrides */
+.fcs-status-success-text {
+  color: #059669;
+}
+.dark .fcs-status-success-text {
+  color: #34d399;
+}
+.fcs-status-success-bg {
+  background-color: #059669;
+}
+.dark .fcs-status-success-bg {
+  background-color: #10b981;
+}
+
 html, body, #root {
   height: 100%;
   height: 100dvh;
@@ -153,6 +167,29 @@ html[data-theme-switching] *::after {
   }
 }
 
+/* Normalize dialog viewport units across dynamic mobile/tablet browser toolbars
+   without altering legacy Tailwind utility tokens expected by component contracts. */
+@supports (height: 1dvh) {
+  [role="dialog"][class*="max-h-[85vh]"] {
+    max-height: 85dvh;
+  }
+  [role="dialog"][class*="max-h-[90vh]"] {
+    max-height: 90dvh;
+  }
+  [role="dialog"][class*="max-h-[92vh]"] {
+    max-height: 92dvh;
+  }
+  @media (min-width: 640px) {
+    [role="dialog"][class*="sm:max-h-[92vh]"] {
+      max-height: 92dvh;
+    }
+  }
+}
+
+[role="dialog"].w-screen {
+  max-width: 100%;
+}
+
 /* Short badges, chips, and atomic single-line buttons stay on one line */
 .badge, .chip, .btn-nowrap, kbd {
   white-space: nowrap;
@@ -215,12 +252,18 @@ html[data-theme-switching] *::after {
 }
 .dark ::-webkit-scrollbar-thumb,
 [data-theme="dark"] ::-webkit-scrollbar-thumb,
-[data-theme="nord"] ::-webkit-scrollbar-thumb {
+[data-theme="nord"] ::-webkit-scrollbar-thumb,
+[data-theme="monochrome-dark"] ::-webkit-scrollbar-thumb,
+[data-theme="navy"] ::-webkit-scrollbar-thumb,
+[data-theme="slate"] ::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.28);
 }
 .dark ::-webkit-scrollbar-thumb:hover,
 [data-theme="dark"] ::-webkit-scrollbar-thumb:hover,
-[data-theme="nord"] ::-webkit-scrollbar-thumb:hover {
+[data-theme="nord"] ::-webkit-scrollbar-thumb:hover,
+[data-theme="monochrome-dark"] ::-webkit-scrollbar-thumb:hover,
+[data-theme="navy"] ::-webkit-scrollbar-thumb:hover,
+[data-theme="slate"] ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.5);
 }
 
@@ -264,17 +307,26 @@ html[data-theme-switching] *::after {
 }
 .dark .custom-scrollbar,
 [data-theme="dark"] .custom-scrollbar,
-[data-theme="nord"] .custom-scrollbar {
+[data-theme="nord"] .custom-scrollbar,
+[data-theme="monochrome-dark"] .custom-scrollbar,
+[data-theme="navy"] .custom-scrollbar,
+[data-theme="slate"] .custom-scrollbar {
   scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
 }
 .dark .custom-scrollbar::-webkit-scrollbar-thumb,
 [data-theme="dark"] .custom-scrollbar::-webkit-scrollbar-thumb,
-[data-theme="nord"] .custom-scrollbar::-webkit-scrollbar-thumb {
+[data-theme="nord"] .custom-scrollbar::-webkit-scrollbar-thumb,
+[data-theme="monochrome-dark"] .custom-scrollbar::-webkit-scrollbar-thumb,
+[data-theme="navy"] .custom-scrollbar::-webkit-scrollbar-thumb,
+[data-theme="slate"] .custom-scrollbar::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.28);
 }
 .dark .custom-scrollbar::-webkit-scrollbar-thumb:hover,
 [data-theme="dark"] .custom-scrollbar::-webkit-scrollbar-thumb:hover,
-[data-theme="nord"] .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+[data-theme="nord"] .custom-scrollbar::-webkit-scrollbar-thumb:hover,
+[data-theme="monochrome-dark"] .custom-scrollbar::-webkit-scrollbar-thumb:hover,
+[data-theme="navy"] .custom-scrollbar::-webkit-scrollbar-thumb:hover,
+[data-theme="slate"] .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.5);
 }
 [data-theme="sepia"] ::-webkit-scrollbar-thumb,
@@ -284,6 +336,17 @@ html[data-theme-switching] *::after {
 [data-theme="warm"] ::-webkit-scrollbar-thumb,
 [data-theme="warm"] .custom-scrollbar::-webkit-scrollbar-thumb {
   background: rgba(194, 65, 12, 0.32);
+}
+[data-theme="monochrome"] .custom-scrollbar {
+  scrollbar-color: rgba(24, 24, 27, 0.35) transparent;
+}
+[data-theme="monochrome"] ::-webkit-scrollbar-thumb,
+[data-theme="monochrome"] .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(24, 24, 27, 0.35);
+}
+[data-theme="monochrome"] ::-webkit-scrollbar-thumb:hover,
+[data-theme="monochrome"] .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(24, 24, 27, 0.58);
 }
 
 /* Dynamic theme-aware range sliders for superior accessibility across all themes */
@@ -594,7 +657,85 @@ svg[data-gesturing="true"] .eraser-sweep-reticle {
   color: #09090b;
 }
 
-/* --- 5. LIGHT / 標準ライト (白・翡翠) THEME --- */
+/* --- 5. MONOCHROME DARK / 高コントラスト・黒 THEME --- */
+[data-theme="monochrome-dark"] {
+  --color-emerald-50: #09090b;
+  --color-emerald-100: #18181b;
+  --color-emerald-200: #27272a;
+  --color-emerald-300: #3f3f46;
+  --color-emerald-400: #a1a1aa;
+  --color-emerald-500: #e4e4e7;
+  --color-emerald-600: #d4d4d8;
+  --color-emerald-700: #fafafa;
+  --color-emerald-800: #f4f4f5;
+  --color-emerald-900: #ffffff;
+  --color-emerald-950: #09090b;
+
+  --slider-track-color: rgba(228, 228, 231, 0.32);
+  --slider-track-border: rgba(228, 228, 231, 0.55);
+  --slider-thumb-color: #e4e4e7;
+  --slider-thumb-hover: #ffffff;
+  --slider-thumb-active: #d4d4d8;
+}
+
+[data-theme="monochrome-dark"] body {
+  background-color: #09090b;
+  color: #fafafa;
+}
+
+/* --- 6. NAVY / ダークブルー THEME --- */
+[data-theme="navy"] {
+  --color-emerald-50: #f0f9ff;
+  --color-emerald-100: #e0f2fe;
+  --color-emerald-200: #bae6fd;
+  --color-emerald-300: #7dd3fc;
+  --color-emerald-400: #38bdf8;
+  --color-emerald-500: #0ea5e9;
+  --color-emerald-600: #0284c7;
+  --color-emerald-700: #0369a1;
+  --color-emerald-800: #075985;
+  --color-emerald-900: #0c4a6e;
+  --color-emerald-950: #082f49;
+
+  --slider-track-color: rgba(56, 189, 248, 0.38);
+  --slider-track-border: rgba(56, 189, 248, 0.6);
+  --slider-thumb-color: #38bdf8;
+  --slider-thumb-hover: #7dd3fc;
+  --slider-thumb-active: #0ea5e9;
+}
+
+[data-theme="navy"] body {
+  background-color: #0f172a;
+  color: #f1f5f9;
+}
+
+/* --- 7. SLATE / ダークグレー THEME --- */
+[data-theme="slate"] {
+  --color-emerald-50: #eff6ff;
+  --color-emerald-100: #dbeafe;
+  --color-emerald-200: #bfdbfe;
+  --color-emerald-300: #93c5fd;
+  --color-emerald-400: #60a5fa;
+  --color-emerald-500: #3b82f6;
+  --color-emerald-600: #2563eb;
+  --color-emerald-700: #1d4ed8;
+  --color-emerald-800: #1e40af;
+  --color-emerald-900: #1e3a8a;
+  --color-emerald-950: #172554;
+
+  --slider-track-color: rgba(147, 197, 253, 0.35);
+  --slider-track-border: rgba(147, 197, 253, 0.55);
+  --slider-thumb-color: #93c5fd;
+  --slider-thumb-hover: #bfdbfe;
+  --slider-thumb-active: #60a5fa;
+}
+
+[data-theme="slate"] body {
+  background-color: #1f2024;
+  color: #e4e4e7;
+}
+
+/* --- 8. LIGHT / 標準ライト (白・翡翠) THEME --- */
 [data-theme="light"] {
   --slider-track-color: rgba(16, 185, 129, 0.35);
   --slider-track-border: rgba(16, 185, 129, 0.5);
@@ -608,7 +749,7 @@ svg[data-gesturing="true"] .eraser-sweep-reticle {
   color: #1c1917;
 }
 
-/* --- 6. DARK / 夜間ダーク (深碧・墨黒) THEME --- */
+/* --- 9. DARK / 夜間ダーク (深碧・墨黒) THEME --- */
 [data-theme="dark"] {
   --slider-track-color: rgba(16, 185, 129, 0.4);
   --slider-track-border: rgba(16, 185, 129, 0.6);

@@ -217,11 +217,15 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
         data-allow-native-scroll="true"
         className={`relative z-10 flex flex-col overflow-hidden ${
           isFullscreen
-            ? 'w-screen h-[100dvh] max-w-none max-h-none rounded-none border-0 shadow-none'
-            : 'w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl border-t sm:border max-h-[85dvh]'
+            ? 'w-screen max-w-full h-[100dvh] max-h-none rounded-none border-0 shadow-none pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] pb-[env(safe-area-inset-bottom,0px)]'
+            : 'w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl border-t sm:border max-h-[85dvh] max-sm:pl-[env(safe-area-inset-left,0px)] max-sm:pr-[env(safe-area-inset-right,0px)] max-sm:pb-[env(safe-area-inset-bottom,0px)]'
         } ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
       >
-        <div className="flex items-center justify-between px-4 sm:px-5 pt-4 sm:pt-5 pb-3 border-b border-stone-200 dark:border-stone-800 shrink-0">
+        <div
+          className={`flex items-center justify-between px-4 sm:px-5 ${
+            isFullscreen ? 'pt-[calc(1rem+env(safe-area-inset-top,0px))]' : 'pt-4 sm:pt-5'
+          } pb-3 border-b border-stone-200 dark:border-stone-800 shrink-0`}
+        >
           <div className="font-bold text-sm text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
             <span>ガイド枠・方眼グリッド設定</span>
           </div>
@@ -498,7 +502,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                           e.currentTarget.blur();
                         }
                       }}
-                      className="w-10 bg-transparent text-center font-mono font-bold text-emerald-700 dark:text-emerald-300 text-xs focus:outline-hidden"
+                      className="w-14 sm:w-12 min-w-[3rem] bg-transparent text-center font-mono font-bold text-emerald-700 dark:text-emerald-300 text-xs focus:outline-hidden"
                     />
                     <span className="text-[10px] font-mono text-stone-500 font-bold">unit</span>
                   </div>
@@ -965,7 +969,7 @@ export const GuidesAndGridModal: React.FC<GuidesAndGridModalProps> = React.memo(
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleAddNumericGuide();
                   }}
-                  className="w-full bg-transparent text-center font-mono font-bold text-emerald-700 dark:text-emerald-300 text-xs focus:outline-hidden"
+                  className="w-full min-h-[30px] sm:min-h-0 bg-transparent text-center font-mono font-bold text-emerald-700 dark:text-emerald-300 text-xs focus:outline-hidden"
                   aria-label={newGuideOrientation === 'h' ? '水平ガイド線のY位置' : '垂直ガイド線のX位置'}
                 />
                 <span className="text-[10px] font-mono text-stone-500 font-bold shrink-0">unit</span>

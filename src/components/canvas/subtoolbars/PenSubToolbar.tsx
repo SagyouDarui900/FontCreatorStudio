@@ -271,7 +271,7 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
                 e.currentTarget.blur();
               }
             }}
-            className="w-14 h-7 text-center text-xs font-mono tabular-nums font-bold bg-white dark:bg-stone-700 rounded border border-stone-300 dark:border-stone-600 text-stone-900 dark:text-stone-100 focus:outline-emerald-500"
+            className="w-16 sm:w-14 h-8 sm:h-7 text-center text-xs font-mono tabular-nums font-bold bg-white dark:bg-stone-700 rounded border border-stone-300 dark:border-stone-600 text-stone-900 dark:text-stone-100 focus:outline-emerald-500"
           />
           <span className="text-[9px] text-stone-400 font-mono ml-0.5">px</span>
         </div>
@@ -294,7 +294,7 @@ export const PenSubToolbar: React.FC<PenSubToolbarProps> = ({
             const w = parseInt(e.target.value, 10);
             if (!isNaN(w)) handleSetPenStrokeWidth(w);
           }}
-          className="text-[10px] font-mono tabular-nums font-bold px-1 py-0.5 bg-white dark:bg-stone-700 rounded border border-stone-300 dark:border-stone-600 text-stone-700 dark:text-stone-200 cursor-pointer outline-none ml-0.5"
+          className="text-[10px] font-mono tabular-nums font-bold px-1.5 py-1 sm:py-0.5 min-h-[30px] sm:min-h-0 bg-white dark:bg-stone-700 rounded border border-stone-300 dark:border-stone-600 text-stone-700 dark:text-stone-200 cursor-pointer outline-none ml-0.5"
           title="太さプリセット選択"
         >
           <option value="" disabled hidden>プリセット</option>

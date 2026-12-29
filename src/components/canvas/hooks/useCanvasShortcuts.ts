@@ -24,6 +24,7 @@ export interface UseCanvasShortcutsProps {
   handleDeleteSelectedNode: () => void;
   handleDeleteSelected: () => void;
   handleToggleNodeType?: (contourId?: string, nodeId?: string) => void;
+  handleToggleActivePenLastNodeType?: () => void;
   handleSmoothStrokeSelected: () => void;
   handleDrawRulerAsStroke: () => void;
   onSelectPrevGlyph?: () => void;
@@ -94,6 +95,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
         handleDeleteSelectedNode,
         handleDeleteSelected,
         handleToggleNodeType,
+        handleToggleActivePenLastNodeType,
         handleSmoothStrokeSelected,
         handleDrawRulerAsStroke,
         onSelectPrevGlyph,
@@ -442,11 +444,9 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
         if (toolMode === 'pen' && activePenContour) {
           e.preventDefault();
           e.stopImmediatePropagation();
-          if (isGlyphLocked) {
-            showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
-            return;
+          if (handleToggleActivePenLastNodeType) {
+            handleToggleActivePenLastNodeType();
           }
-          handleFinishPenContour(activePenContour.nodes.length >= 3);
         } else if (selectedNodeId || (selectedNodeIds && selectedNodeIds.length > 0)) {
           e.preventDefault();
           e.stopImmediatePropagation();

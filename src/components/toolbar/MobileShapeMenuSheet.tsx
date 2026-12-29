@@ -5,6 +5,7 @@ import { ToolMode, ThemeClasses } from '../../types';
 import { useDialogFocusTrap } from '../modals/ModalStackFrame';
 import { SHAPE_TOOL_GROUPS } from './toolbarConstants';
 import { useUserPreferences } from '../../contexts/UserPreferencesContext';
+import { useCloseOnDesktopViewport } from '../canvas/overlays/useCloseOnDesktopViewport';
 
 export interface MobileShapeMenuSheetProps {
   isOpen: boolean;
@@ -32,6 +33,7 @@ export const MobileShapeMenuSheet: React.FC<MobileShapeMenuSheetProps> = React.m
   const { preferences } = useUserPreferences();
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocusTrap(dialogRef, isOpen, onClose);
+  useCloseOnDesktopViewport(isOpen, onClose);
 
   if (!isOpen || typeof document === 'undefined') return null;
 
@@ -52,7 +54,7 @@ export const MobileShapeMenuSheet: React.FC<MobileShapeMenuSheetProps> = React.m
  aria-modal="true"
  aria-label="幾何学図形ツールを選択"
  data-allow-native-scroll="true"
- className={`relative z-10 w-full rounded-t-2xl p-4 border-t shadow-2xl max-h-[82dvh] flex flex-col overflow-hidden anim-slide-up pb-[calc(1rem+env(safe-area-inset-bottom,0px))] ${themeClasses.cardBg}`}
+ className={`relative z-10 w-full rounded-t-2xl p-4 pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] border-t shadow-2xl max-h-[82dvh] flex flex-col overflow-hidden anim-slide-up pb-[calc(1rem+env(safe-area-inset-bottom,0px))] ${themeClasses.cardBg}`}
  >
  {/* Header */}
  <div className="flex items-center justify-between pb-2.5 border-b border-stone-200 dark:border-stone-800 mb-2.5 shrink-0">

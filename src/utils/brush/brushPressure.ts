@@ -78,3 +78,17 @@ export function blendStrokePressure(
   }
   return lastPressure * 0.75 + rawPres * 0.25;
 }
+
+/**
+ * Whether a non-stylus pointer event carries an explicit, trustworthy pressure value.
+ * Touch events are excluded because mobile browsers derive PointerEvent.pressure
+ * from noisy/quantized capacitive contact area and often jump between 0.5 and extremes.
+ */
+export function isRawNonStylusPressure(
+  pointerType: string | undefined,
+  pressure: unknown
+): pressure is number {
+  if (pointerType === 'touch') return false;
+  return typeof pressure === 'number' && Number.isFinite(pressure) && pressure > 0 && pressure !== 0.5;
+}
+

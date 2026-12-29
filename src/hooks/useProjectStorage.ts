@@ -172,7 +172,7 @@ export function selectNewerStoredProject(
 const MAX_INDEXEDDB_AUTO_SAVE_RETRIES = 3;
 const INDEXEDDB_AUTO_SAVE_RETRY_DELAY_MS = 5000;
 const AUTO_SAVE_ERROR_TOAST_THROTTLE_MS = 120000;
-export const LOCAL_STORAGE_SAFE_JSON_BYTES = 3_800_000;
+export const LOCAL_STORAGE_SAFE_JSON_BYTES = 1_500_000;
 
 function estimateContourArrayStorageBytes(contours?: { nodes: unknown[] }[]): number {
   if (!contours || contours.length === 0) return 0;

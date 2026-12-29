@@ -1,5 +1,5 @@
 import type React from 'react';
-import type { Point, SnapGuideLine } from '../../../types';
+import type { PathContour, Point, SnapGuideLine } from '../../../types';
 import { resetPenInteractionMeta, setPenMousePos } from '../penMouseStore';
 import { setLiveViewport } from '../viewportStore';
 import { createActiveInteractionToken } from '../../../utils/activeInteractionStore';
@@ -38,6 +38,10 @@ export interface RunPointerCancelActionOptions {
   isPanningRef: React.MutableRefObject<boolean>;
   lastHandPanPanRef: React.MutableRefObject<Point | null>;
   penDragHandleSessionRef: React.MutableRefObject<PenDragHandleSession | null>;
+  activePenContourRef?: React.MutableRefObject<PathContour | null>;
+  setActivePenContour?: (contour: PathContour | null) => void;
+  setSelectedNodeId?: (id: string | null) => void;
+  setSelectedHandleType?: (type: 'node' | 'handleIn' | 'handleOut' | null) => void;
   penSnapGuidesActiveRef: React.MutableRefObject<boolean>;
   nodeDragSessionRef: React.MutableRefObject<unknown>;
   marqueeSelectionRef: React.MutableRefObject<{ start: Point; current: Point } | null>;
@@ -148,6 +152,18 @@ export function runPointerCancelAction(ctx: RunPointerCancelActionOptions): void
   ctx.lastHandPanPanRef.current = null;
 
   // Discard in-progress interactions without committing partial work or triggering tap undo/redo
+  const cancelledPenSession = ctx.penDragHandleSessionRef.current;
+  if (cancelledPenSession && ctx.activePenContourRef && ctx.setActivePenContour) {
+    const restored = cancelledPenSession.preContourSnapshot ?? null;
+    ctx.activePenContourRef.current = restored;
+    ctx.setActivePenContour(restored);
+    ctx.setSelectedNodeId?.(
+      restored && restored.nodes.length > 0
+        ? restored.nodes[restored.nodes.length - 1].id
+        : null
+    );
+    ctx.setSelectedHandleType?.(null);
+  }
   ctx.penDragHandleSessionRef.current = null;
   ctx.penSnapGuidesActiveRef.current = false;
   ctx.cancelPendingPenHandleMove();

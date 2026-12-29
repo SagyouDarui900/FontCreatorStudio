@@ -42,6 +42,12 @@ export const STORAGE_KEYS = {
   SMOOTH_PRESERVE_CORNERS: {
     primary: 'fcs_smooth_preserve_corners',
   },
+  BRUSH_STABILIZER: {
+    primary: 'fcs_brush_stabilizer',
+  },
+  SHOW_CENTROID: {
+    primary: 'fcs_show_centroid',
+  },
   BRUSH_STYLE: {
     primary: 'fcs_brush_style',
   },

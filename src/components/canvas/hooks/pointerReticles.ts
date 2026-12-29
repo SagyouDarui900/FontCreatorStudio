@@ -105,12 +105,43 @@ export function resolvePenAimPoint({
     if (dist > 0) {
       const angle = Math.atan2(dy, dx);
       const snapped = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+      const cos = Math.cos(snapped);
+      const sin = Math.sin(snapped);
       resolvedPos = {
-        x: Number((prevNode.x + dist * Math.cos(snapped)).toFixed(2)),
-        y: Number((prevNode.y + dist * Math.sin(snapped)).toFixed(2)),
+        x: Number((prevNode.x + dist * cos).toFixed(2)),
+        y: Number((prevNode.y + dist * sin).toFixed(2)),
       };
+
+      // Allow horizontal/vertical Shift-locked segments to snap cleanly along their free axis
+      if (!altKey && (gridSettings.snapToGuides === true || gridSettings.snapToGrid)) {
+        const isHorizontal = Math.abs(sin) < 1e-6;
+        const isVertical = Math.abs(cos) < 1e-6;
+        if (isHorizontal || isVertical) {
+          const snapRes = snapSinglePoint(
+            resolvedPos,
+            contours,
+            snapMetrics,
+            customGuidelines,
+            getSnapThreshold(zoom, snapThresholdPx),
+            gridSettings,
+            currentContour.nodes
+          );
+          if (isHorizontal) {
+            resolvedPos = { x: snapRes.point.x, y: prevNode.y };
+            guides = snapRes.activeGuides.filter((g) => g.type === 'v');
+          } else {
+            resolvedPos = { x: prevNode.x, y: snapRes.point.y };
+            guides = snapRes.activeGuides.filter((g) => g.type === 'h');
+          }
+        } else {
+          guides = [];
+        }
+      } else {
+        guides = [];
+      }
+    } else {
+      guides = [];
     }
-    guides = [];
   } else if (!altKey && (gridSettings.snapToGuides === true || gridSettings.snapToGrid)) {
     const snapRes = snapSinglePoint(
       pos,
@@ -129,8 +160,10 @@ export function resolvePenAimPoint({
     const firstNode = currentContour.nodes[0];
     const closeThreshold = getPenCloseThreshold(zoom, pointerType);
     const nearStart =
-      Math.hypot(pos.x - firstNode.x, pos.y - firstNode.y) <= closeThreshold ||
-      Math.hypot(resolvedPos.x - firstNode.x, resolvedPos.y - firstNode.y) <= closeThreshold;
+      shiftKey
+        ? Math.hypot(resolvedPos.x - firstNode.x, resolvedPos.y - firstNode.y) <= closeThreshold
+        : Math.hypot(pos.x - firstNode.x, pos.y - firstNode.y) <= closeThreshold ||
+          Math.hypot(resolvedPos.x - firstNode.x, resolvedPos.y - firstNode.y) <= closeThreshold;
     if (nearStart) {
       resolvedPos = { x: firstNode.x, y: firstNode.y };
       guides = [];

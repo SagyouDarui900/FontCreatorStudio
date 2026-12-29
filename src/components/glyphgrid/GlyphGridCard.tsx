@@ -250,11 +250,7 @@ export const GlyphGridCard = memo(
             )}
             {isCompleted ? (
               <span
-                className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${
-                  isSelected
-                    ? 'bg-current ' + (themeClasses?.accentText || (isLight ? 'text-emerald-600' : 'text-emerald-400'))
-                    : isLight ? 'bg-emerald-600' : 'bg-emerald-400'
-                }`}
+                className="inline-block w-1.5 h-1.5 rounded-full shrink-0 fcs-status-success-bg"
                 title={hasContours ? `作成済 (${strokeCount}画)` : '作成済 (ドット)'}
               />
             ) : (

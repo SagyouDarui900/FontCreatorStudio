@@ -89,10 +89,11 @@ export function useToolModeCleanup(options: UseToolModeCleanupOptions) {
       opts.finalizeBrushDrawing?.();
       opts.resetBrushDrawing();
     }
-    if (toolMode !== 'pen') {
+    if (toolMode !== 'pen' && toolMode !== 'hand') {
       // L13: finalize the uncommitted pen path (as a line, like Enter)
       // instead of discarding it, so switching tools treats the pen
       // like the brush, whose in-progress stroke is also finalized.
+      // Switching to the Hand tool temporarily preserves the active path so users can pan mid-curve.
       // A single point cannot form a path and is dropped.
       if (opts.activePenContour && opts.activePenContour.nodes.length >= 2) {
         opts.finalizePenContour?.();

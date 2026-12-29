@@ -304,7 +304,7 @@ export const VerticalMetricsAnchorSection: React.FC<VerticalMetricsAnchorSection
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') commitVertAdv();
                       }}
-                      className={`w-20 px-1.5 py-1 rounded border text-right font-mono tabular-nums text-[11px] outline-hidden ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+                      className={`w-24 sm:w-20 min-w-0 px-1.5 py-1 rounded border text-right font-mono tabular-nums text-[11px] outline-hidden ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
                     />
                     {vertAdvanceHeight !== undefined && (
                       <button
@@ -334,7 +334,7 @@ export const VerticalMetricsAnchorSection: React.FC<VerticalMetricsAnchorSection
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') commitVertTsb();
                       }}
-                      className={`w-20 px-1.5 py-1 rounded border text-right font-mono tabular-nums text-[11px] outline-hidden ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+                      className={`w-24 sm:w-20 min-w-0 px-1.5 py-1 rounded border text-right font-mono tabular-nums text-[11px] outline-hidden ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
                     />
                     {vertTopSideBearing !== undefined && (
                       <button
@@ -364,7 +364,7 @@ export const VerticalMetricsAnchorSection: React.FC<VerticalMetricsAnchorSection
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') commitVertOriginY();
                       }}
-                      className={`w-20 px-1.5 py-1 rounded border text-right font-mono tabular-nums text-[11px] outline-hidden ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
+                      className={`w-24 sm:w-20 min-w-0 px-1.5 py-1 rounded border text-right font-mono tabular-nums text-[11px] outline-hidden ${themeClasses.subtoolbarBg} ${themeClasses.border}`}
                     />
                     {vertOriginY !== undefined && (
                       <button
@@ -492,7 +492,7 @@ export const VerticalMetricsAnchorSection: React.FC<VerticalMetricsAnchorSection
                             value={a.name}
                             disabled={isGlyphLocked}
                             onChange={(e) => handleUpdateAnchorField(a.id, { name: e.target.value })}
-                            className={`w-24 px-1 py-0.5 rounded border text-[10.5px] font-bold outline-hidden ${themeClasses.cardBg} ${themeClasses.border}`}
+                            className={`w-28 sm:w-24 min-w-0 flex-1 px-1.5 py-1 sm:py-0.5 rounded border text-[10.5px] font-bold outline-hidden ${themeClasses.cardBg} ${themeClasses.border}`}
                           />
                           <div className="flex items-center gap-1">
                             {onAlignContoursToAnchor && contours.length > 0 && (

@@ -38,5 +38,6 @@ export interface PathContour {
   spiroMeta?: {
     enabled: boolean;
     points: SpiroControlPoint[];
+    anchorIndex?: number;
   };
 }

@@ -16,6 +16,7 @@ import {
   ToolMode,
 } from '../types';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
+import { STORAGE_KEYS, getBooleanStorageItem, setBooleanStorageItem } from '../utils/storageKeys';
 
 import {
   areGlyphCanvasPropsEqual,
@@ -90,6 +91,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   pressureCurve,
   smoothingIntensity = 50,
   onChangeSmoothingIntensity,
+  stabilizerStrength = 0,
+  onChangeStabilizerStrength,
   traceSettings,
   onChangeTraceSettings,
   selectedUnicode,
@@ -524,6 +527,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     brushStrokePointsRef,
     activeBrushPathRef,
     activeBrushSvgDRef,
+    stabilizerOverlayRef,
     resetBrushDrawing,
     finalizeBrushDrawing,
     handleBrushPointerDown,
@@ -536,6 +540,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     activePenContour,
     setActivePenContour,
     handleUndoPenNode,
+    handleToggleActivePenLastNodeType,
     handleResetPenContour,
     handleFinishPenContour,
     penSvgPath,
@@ -576,6 +581,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     pressureSensitivity,
     pressureCurve,
     smoothingIntensity,
+    stabilizerStrength,
     autoSmoothBrush,
     smoothStrength,
     autoUnionBrush,
@@ -894,6 +900,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     handleFinishPenContour,
     handleResetPenContour,
     handleUndoPenNode,
+    handleToggleActivePenLastNodeType,
     transformSession,
     handleTransformPointerMove,
     handleTransformPointerUp,
@@ -952,6 +959,14 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     [onCopySelectedContours, selectedContourIds]
   );
 
+  const handleFinishPenClosedMenu = useCallback(() => {
+    handleFinishPenContour(true);
+  }, [handleFinishPenContour]);
+
+  const handleFinishPenStrokeMenu = useCallback(() => {
+    handleFinishPenContour(false);
+  }, [handleFinishPenContour]);
+
   // Sync ruler & cursor metrics drag cancellation for unused ref check cleanliness
   void handleMetricsPointerCancel;
 
@@ -989,6 +1004,20 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     onChangeAnchors,
     showCanvasToast,
   });
+
+  const [showCentroid, setShowCentroid] = useState<boolean>(() =>
+    getBooleanStorageItem(STORAGE_KEYS.SHOW_CENTROID, false)
+  );
+  const handleToggleCentroid = useCallback(() => {
+    setShowCentroid((prev) => {
+      const next = !prev;
+      setBooleanStorageItem(STORAGE_KEYS.SHOW_CENTROID, next);
+      showCanvasToast(
+        next ? '面積重心（視覚中心）マーカーを表示しました' : '面積重心マーカーを非表示にしました'
+      );
+      return next;
+    });
+  }, [showCanvasToast]);
 
   const stageContours = dragPreviewContours ?? contours;
 
@@ -1109,6 +1138,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
         showAnchors={showAnchors}
         onToggleAnchors={handleToggleAnchors}
         onQuickAddAnchor={handleQuickAddAnchor}
+        showCentroid={showCentroid}
+        onToggleCentroid={handleToggleCentroid}
         handleRegisterSelectedAsCustomPart={handleRegisterSelectedAsCustomPart}
         handleClearAllGuidelines={handleClearAllGuidelines}
         isGuideEraserActive={isGuideEraserActive}
@@ -1223,6 +1254,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           onSetToolMode={onSetToolMode}
           marqueeSelection={marqueeSelection}
           activeBrushPathRef={activeBrushPathRef}
+          stabilizerOverlayRef={stabilizerOverlayRef}
           activeEraserPathRef={activeEraserPathRef}
           activeEraserGuideRef={activeEraserGuideRef}
           eraserSize={eraserSize}
@@ -1241,6 +1273,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           penSvgPath={penSvgPath}
           penStrokeWidth={penStrokeWidth}
           penCapStyle={penCapStyle}
+          penMode={penMode}
             brushWidth={brushWidth}
             activeSnapGuides={activeSnapGuides}
             isGlyphLocked={isGlyphLocked}
@@ -1250,6 +1283,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
             anchors={anchors}
             showAnchors={showAnchors}
             onChangeAnchors={onChangeAnchors}
+            showCentroid={showCentroid}
           />
         </div>
 
@@ -1335,6 +1369,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           onChangeBrushWidth={onChangeBrushWidth}
           smoothingIntensity={smoothingIntensity}
           onChangeSmoothingIntensity={onChangeSmoothingIntensity}
+          stabilizerStrength={stabilizerStrength}
+          onChangeStabilizerStrength={onChangeStabilizerStrength}
           brushStraightMode={brushStraightMode}
           setBrushStraightMode={setBrushStraightMode}
           brushStyle={brushStyle}
@@ -1375,6 +1411,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           draftLayers={draftLayers}
           onChangeDraftLayers={handleDraftDrawerChangeLayers}
           onDraftChangeMainContours={handleDraftDrawerChangeMainContours}
+          containerRef={containerRef}
         />
 
         {/* Canvas Right-Click Context Menu */}
@@ -1409,6 +1446,12 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           onAddNode={handleAddNodeToSelected}
           onDeleteSelectedNode={handleDeleteSelectedNode}
           onSimplifyPreview={handleOpenSimplifyPreview}
+          penInProgressNodeCount={activePenContour?.nodes.length ?? 0}
+          onFinishPenClosed={handleFinishPenClosedMenu}
+          onFinishPenStroke={handleFinishPenStrokeMenu}
+          onUndoPenNode={handleUndoPenNode}
+          onResetPenContour={handleResetPenContour}
+          onToggleActivePenLastNodeType={handleToggleActivePenLastNodeType}
         />
       </div>
 

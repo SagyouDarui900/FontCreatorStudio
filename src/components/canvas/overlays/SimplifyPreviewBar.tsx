@@ -12,6 +12,7 @@ interface SimplifyPreviewBarProps {
   onApply: () => void;
   onCancel: () => void;
   themeClasses: ThemeClasses;
+  showRulers?: boolean;
 }
 
 export const SimplifyPreviewBar: React.FC<SimplifyPreviewBarProps> = ({
@@ -24,6 +25,7 @@ export const SimplifyPreviewBar: React.FC<SimplifyPreviewBarProps> = ({
   onApply,
   onCancel,
   themeClasses,
+  showRulers = true,
 }) => {
   if (!isOpen) return null;
 
@@ -33,7 +35,9 @@ export const SimplifyPreviewBar: React.FC<SimplifyPreviewBarProps> = ({
   return (
     <div
       onPointerDown={(e) => e.stopPropagation()}
-      className={`absolute top-2 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center gap-2.5 px-3 py-2 rounded-xl border shadow-xl select-none max-w-[calc(100vw-1rem)] ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+      className={`absolute ${
+        showRulers ? 'top-9' : 'top-2'
+      } left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center gap-2.5 px-3 py-2 rounded-xl border shadow-xl select-none max-w-[calc(100vw-1rem)] ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
     >
       <div className="flex items-center gap-1.5 shrink-0">
         <Sparkles className={`w-3.5 h-3.5 ${themeClasses.accentText}`} />

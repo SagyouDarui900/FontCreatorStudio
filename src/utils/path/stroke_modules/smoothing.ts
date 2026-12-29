@@ -400,6 +400,12 @@ export function smoothStrokeContour(
 
   for (let i = 0; i < total; i++) {
     const curr = newNodes[i];
+    if (!contour.closed && (i === 0 || i === total - 1)) {
+      curr.type = 'corner';
+      curr.handleIn = null;
+      curr.handleOut = null;
+      continue;
+    }
     if (curr.type === 'corner') {
       curr.handleIn = null;
       curr.handleOut = null;

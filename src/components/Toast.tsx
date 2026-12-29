@@ -29,7 +29,7 @@ export const Toast: React.FC<ToastProps> = ({ toasts, onDismiss, theme }) => {
     <div
       role="region"
       aria-label="通知"
-      className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:bottom-4 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-4 z-[80] flex flex-col items-center sm:items-end space-y-1.5 w-auto max-w-[calc(100vw-24px)] sm:max-w-sm pointer-events-none"
+      className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:bottom-4 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-[calc(1rem+env(safe-area-inset-right,0px))] z-[80] flex flex-col items-center sm:items-end space-y-1.5 w-auto max-w-[calc(100vw-24px-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] sm:max-w-sm pointer-events-none"
     >
       {toasts.map((toast) => {
         const isSuccess = toast.type === 'success' || !toast.type;

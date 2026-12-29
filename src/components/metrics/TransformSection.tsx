@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ChevronUp,
   Layers,
+  CircleDot,
 } from 'lucide-react';
 import { PathContour, ThemeClasses } from '../../types';
 
@@ -31,6 +32,10 @@ export interface TransformSectionProps {
   onScale: (factor: number) => void;
   onAspectScale: (scaleX: number, scaleY: number) => void;
   onSmoothAndFix: () => void;
+  cornerRoundRadius?: number;
+  setCornerRoundRadius?: (r: number) => void;
+  onRoundCorners?: () => void;
+  selectedContourCount?: number;
   onCenter: () => void;
   onFitToEmBox: () => void;
   onConvertToSmallKana: () => void;
@@ -59,6 +64,10 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
   onScale,
   onAspectScale,
   onSmoothAndFix,
+  cornerRoundRadius = 24,
+  setCornerRoundRadius,
+  onRoundCorners,
+  selectedContourCount = 0,
   onCenter,
   onFitToEmBox,
   onConvertToSmallKana,
@@ -187,6 +196,55 @@ export const TransformSection: React.FC<TransformSectionProps> = ({
               <Wand2 className={`w-4 h-4 shrink-0 ${themeClasses.accentText}`} />
               <span>変形後のガタツキ・歪みを滑らかに補正</span>
             </button>
+
+            {/* Corner Rounding Control */}
+            {onRoundCorners && setCornerRoundRadius && (
+              <div
+                className={`p-2.5 rounded-lg border space-y-2 ${themeClasses.toolbarBg} ${themeClasses.border}`}
+              >
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span className={`flex items-center gap-1.5 ${themeClasses.accentText}`}>
+                    <CircleDot className="w-3.5 h-3.5 shrink-0" />
+                    <span>角丸め (Corner Radius)</span>
+                  </span>
+                  <span className={`font-mono text-[11px] ${themeClasses.textPrimary}`}>
+                    {cornerRoundRadius}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] opacity-60">4</span>
+                  <input
+                    type="range"
+                    min={4}
+                    max={100}
+                    step={2}
+                    value={cornerRoundRadius}
+                    onChange={(e) => setCornerRoundRadius(Number(e.target.value))}
+                    className="flex-1 accent-emerald-700 h-2 touch-pan-x cursor-pointer"
+                    aria-label="角丸めの半径"
+                  />
+                  <span className="text-[10px] opacity-60">100</span>
+                </div>
+                <button
+                  type="button"
+                  disabled={contours.length === 0}
+                  onClick={onRoundCorners}
+                  className={`w-full min-h-[38px] py-1.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
+                  title={
+                    selectedContourCount > 0
+                      ? `選択中の輪郭 ${selectedContourCount}本の鋭い角を丸めます`
+                      : 'すべての輪郭の鋭い角を丸めます'
+                  }
+                >
+                  <CircleDot className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
+                  <span>
+                    {selectedContourCount > 0
+                      ? `選択中 (${selectedContourCount}本) の角を丸める`
+                      : '全輪郭の角を丸める'}
+                  </span>
+                </button>
+              </div>
+            )}
 
             <button
               type="button"

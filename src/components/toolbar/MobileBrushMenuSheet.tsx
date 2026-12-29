@@ -6,6 +6,7 @@ import { PEN_PRESETS } from '../../utils/path';
 import { getBrushMenuDisplayWidth } from '../../utils/presetData';
 import { PRESSURE_MODES, isCustomPenPreset } from './toolbarConstants';
 import { useDialogFocusTrap } from '../modals/ModalStackFrame';
+import { useCloseOnDesktopViewport } from '../canvas/overlays/useCloseOnDesktopViewport';
 
 export interface MobileBrushMenuSheetProps {
   isOpen: boolean;
@@ -27,6 +28,8 @@ export interface MobileBrushMenuSheetProps {
   onChangePressureSensitivity?: (s: 'high' | 'normal' | 'low' | 'off') => void;
   smoothingIntensity?: number;
   onChangeSmoothingIntensity?: (val: number) => void;
+  stabilizerStrength?: number;
+  onChangeStabilizerStrength?: (val: number) => void;
 }
 
 export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.memo(({
@@ -49,9 +52,12 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
   onChangePressureSensitivity,
   smoothingIntensity,
   onChangeSmoothingIntensity,
+  stabilizerStrength = 0,
+  onChangeStabilizerStrength,
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocusTrap(dialogRef, isOpen, onClose);
+  useCloseOnDesktopViewport(isOpen, onClose);
 
   if (!isOpen || typeof document === 'undefined') return null;
 
@@ -71,7 +77,7 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  aria-modal="true"
  aria-label="手書きペンの種類と設定"
  data-allow-native-scroll="true"
- className={`relative z-10 w-full rounded-t-2xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] border-t shadow-2xl max-h-[82dvh] flex flex-col overflow-hidden anim-slide-up ${themeClasses.cardBg}`}
+ className={`relative z-10 w-full rounded-t-2xl p-4 pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] border-t shadow-2xl max-h-[82dvh] flex flex-col overflow-hidden anim-slide-up ${themeClasses.cardBg}`}
  >
  <div className="flex items-center justify-between pb-2 border-b border-stone-200 dark:border-stone-800 mb-2 shrink-0">
  <span className="font-bold text-sm text-emerald-800 dark:text-emerald-300">
@@ -379,6 +385,54 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  ))}
  </div>
  </div>
+ {onChangeStabilizerStrength && (
+ <div className="pt-2.5 mt-2 border-t border-stone-200 dark:border-stone-800 shrink-0">
+ <div className="flex items-center justify-between text-xs mb-1 font-bold">
+ <span>ひも引き手ぶれ補正 (Lazy Brush)</span>
+ <span className="font-mono text-amber-600 dark:text-amber-400">
+ {stabilizerStrength === 0 ? 'OFF (0%)' : `${stabilizerStrength}%`}
+ </span>
+ </div>
+ <div className="flex items-center space-x-2 my-1">
+ <span className="text-[10px] opacity-60">OFF</span>
+ <input
+ type="range"
+ min="0"
+ max="100"
+ step="5"
+ value={stabilizerStrength}
+ onChange={(e) => onChangeStabilizerStrength(Number(e.target.value))}
+ className="flex-1 accent-amber-600 dark:accent-amber-400 cursor-pointer h-2 bg-stone-200 dark:bg-[#202d24] rounded-lg"
+ />
+ <span className="text-[10px] opacity-60">100%</span>
+ </div>
+ <div className="grid grid-cols-4 gap-1.5 mt-1.5">
+ {[
+ { val: 0, label: 'OFF' },
+ { val: 25, label: '弱' },
+ { val: 50, label: '中' },
+ { val: 80, label: '強' },
+ ].map((preset) => (
+ <button
+ key={preset.val}
+ type="button"
+ onClick={() => onChangeStabilizerStrength(preset.val)}
+ className={`py-1.5 px-1 rounded-lg text-xs font-bold text-center cursor-pointer ${
+ stabilizerStrength === preset.val
+ ? isLight
+ ? 'bg-amber-600 text-white '
+ : 'bg-amber-500 text-stone-950 '
+ : isLight
+ ? 'bg-stone-100 hover:bg-stone-200 text-stone-700'
+ : 'bg-[#18231c] hover:bg-[#1f2d24] text-emerald-200/80'
+ }`}
+ >
+ {preset.label}
+ </button>
+ ))}
+ </div>
+ </div>
+ )}
  </div>
  </div>,
     document.body

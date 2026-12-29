@@ -2,7 +2,6 @@ import type React from 'react';
 import type { PathContour, SnapGuideLine } from '../../../types';
 import {
   hasContourIntersections,
-  solveSpiroToBezierNodes,
   unionContours,
 } from '../../../utils/path';
 import {
@@ -10,6 +9,7 @@ import {
   resetPenInteractionMeta,
   setPenMousePos,
 } from '../penMouseStore';
+import { solveHybridSpiroContourNodes } from './pointerPenDownAction';
 import { applyClosingHandleSymmetry } from './usePenTool';
 import type { PenDragHandleSession } from './usePointerPenHandleDrag';
 
@@ -74,6 +74,8 @@ export function finalizePenPointerUp({
     !currentContour.nodes.some((n) => n.id === session.nodeId) ||
     (session.isClosingPath && currentContour.nodes.length < PEN_CLOSE_MIN_NODES);
 
+  const didDragHandle = Boolean(session.isDraggingHandle && !session.isHandleCollapsed);
+
   if (currentContour && !isSessionStale) {
     if (isGlyphLocked && session.isClosingPath) {
       activePenContourRef.current = null;
@@ -90,16 +92,35 @@ export function finalizePenPointerUp({
       showCanvasToast('パスを閉じるには3点以上が必要です', '2点のパスのまま続けられます');
     } else if (session.isClosingPath && currentContour.nodes.length >= PEN_CLOSE_MIN_NODES) {
       const isSpiroClosed = Boolean(currentContour.spiroMeta?.enabled);
+      const anchorIndex = currentContour.spiroMeta?.anchorIndex ?? 0;
       const nodes = isSpiroClosed
-        ? solveSpiroToBezierNodes(currentContour.spiroMeta!.points, true)
+        ? anchorIndex > 0
+          ? applyClosingHandleSymmetry(
+              solveHybridSpiroContourNodes(
+                currentContour.nodes,
+                currentContour.spiroMeta!.points,
+                false,
+                anchorIndex
+              ),
+              didDragHandle
+            )
+          : solveHybridSpiroContourNodes(
+              currentContour.nodes,
+              currentContour.spiroMeta!.points,
+              true,
+              0
+            )
         : applyClosingHandleSymmetry(
             [
-              !session.isDraggingHandle && session.originalStartNode
+              !didDragHandle && session.originalStartNode
                 ? { ...session.originalStartNode }
-                : { ...currentContour.nodes[0] },
+                : {
+                    ...currentContour.nodes[0],
+                    ...(didDragHandle ? { type: altKey ? ('corner' as const) : ('smooth' as const) } : {}),
+                  },
               ...currentContour.nodes.slice(1),
             ],
-            session.isDraggingHandle
+            didDragHandle
           );
 
       const closedContour: PathContour = {
@@ -145,7 +166,7 @@ export function finalizePenPointerUp({
     }
 
     if (session.isReEditingLast) {
-      if (!session.isDraggingHandle && session.hadHandleOutBeforeReEdit) {
+      if (!didDragHandle && session.hadHandleOutBeforeReEdit) {
         const updatedNodes = currentContour.nodes.map((node) => {
           if (node.id !== session.nodeId) return node;
           return {
@@ -158,17 +179,31 @@ export function finalizePenPointerUp({
         activePenContourRef.current = updatedContour;
         setActivePenContour(updatedContour);
         showCanvasToast('次セグメントを直線（角）に切替', 'このまま直線で続けられます');
+      } else if (didDragHandle) {
+        const updatedNodes = currentContour.nodes.map((node) => {
+          if (node.id !== session.nodeId) return node;
+          return {
+            ...node,
+            type: 'corner' as const,
+          };
+        });
+        const updatedContour = { ...currentContour, nodes: updatedNodes };
+        activePenContourRef.current = updatedContour;
+        setActivePenContour(updatedContour);
       }
     } else if (currentContour.spiroMeta?.enabled || penMode === 'spiro') {
       // Keep Spiro solver synchronization intact
-    } else if (penMode === 'corner' || !session.isDraggingHandle) {
-      // Corner mode or single click (< 3px movement): Sharp corner vertex with no handles (linear segment)
+    } else if (penMode === 'corner' || !didDragHandle) {
+      const keepBrokenIn = Boolean(
+        session.isHandleCollapsed && session.hasBrokenHandleSymmetry && session.lockedHandleIn
+      );
+      // Corner mode or single click / retracted handle (< 3px movement): Sharp corner vertex
       const updatedNodes = currentContour.nodes.map((node) => {
         if (node.id !== session.nodeId) return node;
         return {
           ...node,
           type: 'corner' as const,
-          handleIn: null,
+          handleIn: keepBrokenIn ? (session.lockedHandleIn ?? null) : null,
           handleOut: null,
         };
       });

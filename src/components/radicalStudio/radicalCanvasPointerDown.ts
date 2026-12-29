@@ -14,6 +14,7 @@ import type {
 import type { BrushStrokeConfig } from '../../hooks/useBrushDrawing';
 import {
   calibrateStylusPressure,
+  isRawNonStylusPressure,
   getBrushEventTimeStamp,
 } from '../../utils/brush';
 import { getPenCloseThreshold, PEN_CLOSE_MIN_NODES } from '../canvas/penMouseStore';
@@ -59,6 +60,7 @@ export interface RadicalPointerDownContext {
   isPanningRef: React.MutableRefObject<boolean>;
   setIsPanning: React.Dispatch<React.SetStateAction<boolean>>;
   isDrawingStrokeRef: React.MutableRefObject<boolean>;
+  isPenDrawingRef: React.MutableRefObject<boolean>;
   brushStrokeConfigRef: React.MutableRefObject<BrushStrokeConfig | null>;
   brushStrokePointerIdRef: React.MutableRefObject<number | null>;
   brushStrokeStartTimeRef: React.MutableRefObject<number>;
@@ -150,6 +152,7 @@ export function runRadicalPointerDown(
     isPanningRef,
     setIsPanning,
     isDrawingStrokeRef,
+    isPenDrawingRef,
     brushStrokeConfigRef,
     brushStrokePointerIdRef,
     brushStrokeStartTimeRef,
@@ -207,12 +210,78 @@ export function runRadicalPointerDown(
   if (!activePart) return;
   if (typeof e.button === 'number' && e.button !== 0 && e.button !== 1) return;
 
+  // Palm rejection: ignore stray finger touches while a stylus stroke is active
+  if (e.pointerType === 'touch' && isPenDrawingRef.current) {
+    return;
+  }
+  if (e.pointerType === 'pen') {
+    isPenDrawingRef.current = true;
+  }
+
   // Multi-touch tracking for pinch-to-zoom and two-finger pan
   if (e.pointerType === 'touch') {
     activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (activeTouchesRef.current.size >= 2) {
       if (isDrawingStrokeRef.current && toolMode === 'brush') {
         finalizeRadicalBrushStroke(false);
+      }
+      if (isErasingRef.current) {
+        if (eraserInitialContoursRef.current) {
+          const initialContours = eraserInitialContoursRef.current;
+          setParts((prevParts) =>
+            prevParts.map((p) =>
+              p.id === activePart.id
+                ? { ...p, contours: initialContours, updatedAt: Date.now() }
+                : p
+            )
+          );
+        }
+        isErasingRef.current = false;
+        eraserStartPosRef.current = null;
+        eraserStraightSessionRef.current = false;
+        eraserStrokePointsRef.current = [];
+        eraserInitialContoursRef.current = null;
+        eraserCurrentContoursRef.current = null;
+        activeEraserSvgDRef.current = '';
+        if (activeEraserPathRef.current) activeEraserPathRef.current.setAttribute('d', '');
+        if (activeEraserGuideRef.current) activeEraserGuideRef.current.setAttribute('d', '');
+      }
+      eraserHoverPosRef.current = null;
+      setEraserHoverPos(null);
+      if (shapeStartPointRef.current || shapeCurrentPointRef.current) {
+        shapeStartPointRef.current = null;
+        shapeCurrentPointRef.current = null;
+        setShapeStartPoint(null);
+        setShapeCurrentPoint(null);
+        setShapeDragModifiers({ shiftKey: false, altKey: false });
+      }
+      if (isDraggingNodeRef.current || isDraggingContourRef.current) {
+        if (dragStartContoursRef.current) {
+          const initialContours = dragStartContoursRef.current;
+          setParts((prevParts) =>
+            prevParts.map((p) =>
+              p.id === activePart.id
+                ? { ...p, contours: initialContours, updatedAt: Date.now() }
+                : p
+            )
+          );
+        }
+        isDraggingNodeRef.current = false;
+        isDraggingContourRef.current = false;
+        selectedHandleTypeRef.current = null;
+        dragStartContoursRef.current = null;
+        dragCurrentContoursRef.current = null;
+      }
+      const pendingPenSession = penDragSessionRef.current;
+      if (toolMode === 'pen' && pendingPenSession) {
+        const restoredPen = pendingPenSession.preContourSnapshot ?? null;
+        activePenContourRef.current = restoredPen;
+        setActivePenContour(restoredPen);
+        const restoredLastId = restoredPen?.nodes[restoredPen.nodes.length - 1]?.id ?? null;
+        selectedNodeIdRef.current = restoredLastId;
+        setSelectedNodeId(restoredLastId);
+        setPenMousePos(null);
+        setIsPenNearFirstNode(false);
       }
       isPenDraggingHandleRef.current = false;
       setIsPenDraggingHandle(false);
@@ -281,7 +350,7 @@ export function runRadicalPointerDown(
       initialPressure = 0.5;
     } else if (isPen) {
       initialPressure = calibrateStylusPressure(typeof e.pressure === 'number' ? e.pressure : 0);
-    } else if (typeof e.pressure === 'number' && e.pressure > 0 && e.pressure !== 0.5) {
+    } else if (isRawNonStylusPressure(e.pointerType, e.pressure)) {
       initialPressure = e.pressure;
     } else {
       initialPressure = 0.55;
@@ -384,7 +453,10 @@ export function runRadicalPointerDown(
   // Pen Tool
   if (toolMode === 'pen') {
     const currentPenContour = activePenContourRef.current;
-    let penPos = e.altKey ? pos : snapToGuides(pos).point;
+    const preContourSnapshot = currentPenContour ? { ...currentPenContour, nodes: [...currentPenContour.nodes] } : null;
+    const safeZoom = Math.max(0.1, zoom);
+    const snapDist = Math.max(7, Math.round(12 / safeZoom));
+    let penPos = e.altKey ? pos : snapToGuides(pos, snapDist).point;
 
     if (e.shiftKey && currentPenContour && currentPenContour.nodes.length > 0) {
       const prevNode = currentPenContour.nodes[currentPenContour.nodes.length - 1];
@@ -426,16 +498,19 @@ export function runRadicalPointerDown(
         nodeId: newNode.id,
         isDraggingHandle: false,
         lockedHandleIn: null,
+        preContourSnapshot,
       };
       dragStartPointRef.current = penPos;
       setPenMousePos(penPos);
     } else {
       const firstNode = currentPenContour.nodes[0];
       const closeThresh = getPenCloseThreshold(zoom, e.pointerType);
-      const distToFirst = Math.min(
-        Math.hypot(penPos.x - firstNode.x, penPos.y - firstNode.y),
-        Math.hypot(pos.x - firstNode.x, pos.y - firstNode.y)
-      );
+      const distToFirst = e.shiftKey
+        ? Math.hypot(penPos.x - firstNode.x, penPos.y - firstNode.y)
+        : Math.min(
+            Math.hypot(penPos.x - firstNode.x, penPos.y - firstNode.y),
+            Math.hypot(pos.x - firstNode.x, pos.y - firstNode.y)
+          );
 
       if (distToFirst <= closeThresh && currentPenContour.nodes.length >= 2) {
         if (currentPenContour.nodes.length < PEN_CLOSE_MIN_NODES) {
@@ -454,19 +529,22 @@ export function runRadicalPointerDown(
           isClosingPath: true,
           lockedHandleIn: firstNode.handleIn ?? null,
           originalStartNode: firstNode,
+          preContourSnapshot,
         };
         dragStartPointRef.current = startAnchor;
         setPenMousePos(startAnchor);
         setIsPenNearFirstNode(true);
       } else {
         const lastNode = currentPenContour.nodes[currentPenContour.nodes.length - 1];
-        const reEditThresh = (e.pointerType === 'touch' ? 18 : 12) / Math.max(0.1, zoom);
+        const reEditThresh = (e.pointerType === 'touch' ? 18 : 12) / safeZoom;
+        const directAnchorHitThresh = (e.pointerType === 'touch' ? 10 : 6) / safeZoom;
+        const effectiveReEditThresh = lastNode.handleOut ? reEditThresh : directAnchorHitThresh;
         const distToLast = Math.min(
           Math.hypot(penPos.x - lastNode.x, penPos.y - lastNode.y),
           Math.hypot(pos.x - lastNode.x, pos.y - lastNode.y)
         );
 
-        if (distToLast <= reEditThresh) {
+        if (distToLast <= effectiveReEditThresh) {
           const lastAnchor = { x: lastNode.x, y: lastNode.y };
           selectedNodeIdRef.current = lastNode.id;
           setSelectedNodeId(lastNode.id);
@@ -479,6 +557,7 @@ export function runRadicalPointerDown(
             isReEditingLast: true,
             lockedHandleIn: lastNode.handleIn ?? null,
             hadHandleOutBeforeReEdit: Boolean(lastNode.handleOut),
+            preContourSnapshot,
           };
           dragStartPointRef.current = lastAnchor;
           setPenMousePos(lastAnchor);
@@ -506,6 +585,7 @@ export function runRadicalPointerDown(
             nodeId: newNode.id,
             isDraggingHandle: false,
             lockedHandleIn: null,
+            preContourSnapshot,
           };
           dragStartPointRef.current = penPos;
           setPenMousePos(penPos);

@@ -1431,4 +1431,119 @@ describe('useRadicalCanvas bug & leak fixes', () => {
     });
     container.remove();
   });
+
+  it('retracts pen handles when pulled back within 3px and rolls back tentative pen nodes on two-finger pinch or pointercancel', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    let api!: ReturnType<typeof useRadicalCanvas>;
+    let latestParts: CustomPart[] = [{ ...createRectPart(), contours: [] }];
+
+    function Harness() {
+      const [parts, setParts] = React.useState<CustomPart[]>(latestParts);
+      latestParts = parts;
+      const [selectedNodeId, setSelectedNodeId] = React.useState<string | null>(null);
+      const [selectedContourId, setSelectedContourId] = React.useState<string | null>(null);
+      const [zoom, setZoom] = React.useState(1);
+      const [pan, setPan] = React.useState({ x: 0, y: 0 });
+      const [activeSnapLines, setActiveSnapLines] = React.useState<{ x: number | null; y: number | null }>({ x: null, y: null });
+
+      api = useRadicalCanvas({
+        activePart: parts[0],
+        commitPartChange: (contours) => {
+          setParts((prev) => prev.map((p) => ({ ...p, contours })));
+        },
+        toolMode: 'pen',
+        setToolMode: vi.fn(),
+        brushStyle: 'marumoji',
+        brushWidth: 40,
+        isStraightMode: false,
+        pressureSensitivity: 'off',
+        eraserMode: 'stroke',
+        eraserRadius: 20,
+        isAutoUnionMode: false,
+        notify: vi.fn(),
+        zoom,
+        setZoom,
+        pan,
+        setPan,
+        isSpacePressed: false,
+        selectedNodeId,
+        setSelectedNodeId,
+        selectedContourId,
+        setSelectedContourId,
+        activeSnapLines,
+        setActiveSnapLines,
+        setParts,
+        isSnapEnabled: false,
+        showGrid: false,
+        setUndoStack: vi.fn(),
+        setRedoStack: vi.fn(),
+      });
+
+      return <svg ref={api.svgCanvasRef} />;
+    }
+
+    act(() => {
+      root.render(<Harness />);
+    });
+
+    vi.spyOn(api.svgCanvasRef.current!, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 1000,
+      height: 1000,
+      right: 1000,
+      bottom: 1000,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    // 1. Pull handle out then retract back inside 3px -> collapses to corner with null handles
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 100, 100));
+      api.handlePointerMove(makePointerEvent('pointermove', 150, 100));
+    });
+    expect(api.isPenDraggingHandle).toBe(true);
+    expect(api.activePenContour?.nodes[0].handleOut).toEqual({ x: 150, y: 100 });
+    act(() => {
+      api.handlePointerMove(makePointerEvent('pointermove', 101, 101));
+      api.handlePointerUp(makePointerEvent('pointerup', 101, 101));
+    });
+    expect(api.isPenDraggingHandle).toBe(false);
+    expect(api.activePenContour?.nodes[0].type).toBe('corner');
+    expect(api.activePenContour?.nodes[0].handleOut).toBeNull();
+    expect(api.activePenContour?.nodes[0].handleIn).toBeNull();
+
+    // 2. Touch down adds node 1, then 2nd touch pinch rolls back to 1 node
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 220, 150, { pointerId: 10, pointerType: 'touch' }));
+    });
+    expect(api.activePenContour?.nodes).toHaveLength(2);
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 320, 150, { pointerId: 11, pointerType: 'touch' }));
+    });
+    expect(api.activePenContour?.nodes).toHaveLength(1);
+    act(() => {
+      api.handlePointerUp(makePointerEvent('pointerup', 220, 150, { pointerId: 10, pointerType: 'touch' }));
+      api.handlePointerUp(makePointerEvent('pointerup', 320, 150, { pointerId: 11, pointerType: 'touch' }));
+    });
+
+    // 3. Mouse pointerdown + pointercancel rolls back tentative 2nd node cleanly
+    act(() => {
+      api.handlePointerDown(makePointerEvent('pointerdown', 250, 200));
+    });
+    expect(api.activePenContour?.nodes).toHaveLength(2);
+    act(() => {
+      api.handlePointerCancel(makePointerEvent('pointercancel', 250, 200));
+    });
+    expect(api.activePenContour?.nodes).toHaveLength(1);
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });

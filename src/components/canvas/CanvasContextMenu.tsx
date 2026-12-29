@@ -17,6 +17,9 @@ import {
   Lock,
   Activity,
   Plus,
+  Check,
+  Undo2,
+  PenTool,
 } from 'lucide-react';
 import { ToolMode } from '../../types';
 import { isLightTheme, getThemeClasses, ThemeMode } from '../../utils/theme';
@@ -74,6 +77,12 @@ export interface CanvasContextMenuProps {
   onDeleteSelectedNode?: () => void;
   onSimplifyPreview?: () => void;
   isGlyphLocked?: boolean;
+  penInProgressNodeCount?: number;
+  onFinishPenClosed?: () => void;
+  onFinishPenStroke?: () => void;
+  onUndoPenNode?: () => void;
+  onResetPenContour?: () => void;
+  onToggleActivePenLastNodeType?: () => void;
 }
 
 export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
@@ -107,6 +116,12 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
   onDeleteSelectedNode,
   onSimplifyPreview,
   isGlyphLocked = false,
+  penInProgressNodeCount = 0,
+  onFinishPenClosed,
+  onFinishPenStroke,
+  onUndoPenNode,
+  onResetPenContour,
+  onToggleActivePenLastNodeType,
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
   const openedAtRef = useRef<number>(0);
@@ -224,10 +239,11 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
     }
     nextTop = Math.max(minTop, Math.min(nextTop, maxTop));
     setPos({ left: nextLeft, top: nextTop });
-  }, [isOpen, x, y, hasSelection, selectedContourCount, selectedNodeCount, contourCount, hasClipboard, viewportVersion]);
+  }, [isOpen, x, y, hasSelection, selectedContourCount, selectedNodeCount, contourCount, hasClipboard, penInProgressNodeCount, viewportVersion]);
 
   if (!isOpen || typeof document === 'undefined') return null;
 
+  const isPenDrawingMenu = _toolMode === 'pen' && penInProgressNodeCount > 0;
   const hasFollowupActions = Boolean(
     (onSelectAllNodes && contourCount > 0) ||
       (hasClipboard && onPasteSelected) ||
@@ -259,14 +275,131 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
             </span>
           )}
         </span>
-        {(hasSelection || selectedNodeCount > 0) && (
+        {(isPenDrawingMenu || hasSelection || selectedNodeCount > 0) && (
           <span className={`font-mono tabular-nums ${themeClasses.accentText}`}>
-            {selectedNodeCount > 0
-              ? `${selectedNodeCount}頂点`
-              : `${selectedContourCount}個選択中`}
+            {isPenDrawingMenu
+              ? `描画中 ${penInProgressNodeCount}点`
+              : selectedNodeCount > 0
+                ? `${selectedNodeCount}頂点`
+                : `${selectedContourCount}個選択中`}
           </span>
         )}
       </div>
+
+      {isPenDrawingMenu && (
+        <>
+          <div className={`px-2 py-0.5 text-[10px] font-bold uppercase flex items-center gap-1 ${themeClasses.textMuted}`}>
+            <PenTool className="w-3 h-3 text-sky-500" />
+            <span>ペンパス操作</span>
+          </div>
+          {onFinishPenClosed && penInProgressNodeCount >= 3 && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={isGlyphLocked}
+              onClick={() => {
+                if (isGlyphLocked) return;
+                onFinishPenClosed();
+                onClose();
+              }}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left font-bold text-emerald-600 dark:text-emerald-400 transition-colors ${
+                isGlyphLocked
+                  ? 'opacity-45 cursor-not-allowed'
+                  : 'hover:bg-emerald-500/10 cursor-pointer'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <Check className="w-3.5 h-3.5" />
+                <span>閉じて輪郭を確定</span>
+              </div>
+              <span className="font-mono text-[10px] opacity-60">⇧↵</span>
+            </button>
+          )}
+          {onFinishPenStroke && penInProgressNodeCount >= 2 && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={isGlyphLocked}
+              onClick={() => {
+                if (isGlyphLocked) return;
+                onFinishPenStroke();
+                onClose();
+              }}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left transition-colors ${
+                isGlyphLocked
+                  ? 'opacity-45 cursor-not-allowed'
+                  : `${themeClasses.activeToolHover} cursor-pointer`
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <Check className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                <span>開いた線として確定</span>
+              </div>
+              <span className="font-mono text-[10px] opacity-60">Enter</span>
+            </button>
+          )}
+          {onToggleActivePenLastNodeType && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={isGlyphLocked}
+              onClick={() => {
+                if (isGlyphLocked) return;
+                onToggleActivePenLastNodeType();
+                onClose();
+              }}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left transition-colors ${
+                isGlyphLocked
+                  ? 'opacity-45 cursor-not-allowed'
+                  : `${themeClasses.activeToolHover} cursor-pointer`
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <Activity className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                <span>最後の頂点を角⇄曲線</span>
+              </div>
+              <span className="font-mono text-[10px] opacity-60">C</span>
+            </button>
+          )}
+          {onUndoPenNode && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onUndoPenNode();
+                onClose();
+              }}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left ${themeClasses.activeToolHover} cursor-pointer transition-colors`}
+            >
+              <div className="flex items-center gap-2">
+                <Undo2 className="w-3.5 h-3.5 text-stone-500" />
+                <span>直前の頂点を戻す</span>
+              </div>
+              <span className="font-mono text-[10px] opacity-60">⌫</span>
+            </button>
+          )}
+          {onResetPenContour && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onResetPenContour();
+                onClose();
+              }}
+              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 cursor-pointer transition-colors"
+            >
+              <div className="flex items-center gap-2">
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>描画中のパスを破棄</span>
+              </div>
+              <span className="font-mono text-[10px] opacity-60">Esc</span>
+            </button>
+          )}
+          {(selectedNodeCount > 0 || hasSelection || hasFollowupActions) && (
+            <div className={`my-1 border-t ${themeClasses.border}`} />
+          )}
+        </>
+      )}
 
       {selectedNodeCount > 0 && (
         <>

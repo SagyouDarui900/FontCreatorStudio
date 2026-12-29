@@ -113,6 +113,8 @@ export interface CanvasFloatingOverlaysProps {
   onChangeBrushWidth?: (w: number) => void;
   smoothingIntensity: number;
   onChangeSmoothingIntensity?: (val: number) => void;
+  stabilizerStrength?: number;
+  onChangeStabilizerStrength?: (val: number) => void;
   brushStraightMode: boolean;
   setBrushStraightMode: (val: boolean) => void;
   brushStyle: BrushStyle;
@@ -155,6 +157,7 @@ export interface CanvasFloatingOverlaysProps {
   draftLayers?: DraftLayer[];
   onChangeDraftLayers?: (layers: DraftLayer[]) => void;
   onDraftChangeMainContours?: (contours: PathContour[]) => void;
+  containerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
 export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = React.memo(({
@@ -237,6 +240,8 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
   onChangeBrushWidth,
   smoothingIntensity,
   onChangeSmoothingIntensity,
+  stabilizerStrength = 0,
+  onChangeStabilizerStrength,
   brushStraightMode,
   setBrushStraightMode,
   brushStyle,
@@ -277,6 +282,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
   draftLayers = [],
   onChangeDraftLayers,
   onDraftChangeMainContours,
+  containerRef,
 }) => {
   const effectiveTraceSettings: TraceSettings = traceSettings || {
     enabled: false,
@@ -292,6 +298,8 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
 
   const { preferences } = useUserPreferences();
   const overlaySide: 'left' | 'right' = preferences.swapSidebars ? 'left' : 'right';
+  const showRulers = gridSettings.showRulers !== false;
+  const hasSelectionBar = (toolMode === 'select' || toolMode === 'node') && selectedContourIds.length > 0;
 
   return (
     <>
@@ -391,6 +399,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
           showCanvasToast={showCanvasToast}
           isLight={isLight}
           isMobileFocusMode={isMobileFocusMode}
+          showRulers={showRulers}
         />
       )}
 
@@ -409,6 +418,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         penSvgPath={penSvgPath}
         upm={upm}
         gridSize={gridSettings.gridSize}
+        containerRef={containerRef}
       />
 
       {/* Toast Notification */}
@@ -416,6 +426,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         canvasToast={canvasToast}
         isLight={isLight}
         side={overlaySide}
+        hasSelectionBar={hasSelectionBar}
       />
 
       {/* Mobile Canvas Bottom Sheet Drawer */}
@@ -517,6 +528,8 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         onChangePressureSensitivity={onChangePressureSensitivity}
         smoothingIntensity={smoothingIntensity}
         onChangeSmoothingIntensity={onChangeSmoothingIntensity}
+        stabilizerStrength={stabilizerStrength}
+        onChangeStabilizerStrength={onChangeStabilizerStrength}
         brushStraightMode={brushStraightMode}
         setBrushStraightMode={setBrushStraightMode}
         showCanvasToast={showCanvasToast}
@@ -558,6 +571,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         onApply={onApplySimplifyPreview || (() => {})}
         onCancel={onCancelSimplifyPreview || (() => {})}
         themeClasses={themeClasses || getThemeClasses(theme)}
+        showRulers={showRulers}
       />
 
       {/* Multi-Draft Vector Layers Drawer */}
@@ -572,6 +586,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
         onChangeMainContours={onDraftChangeMainContours || (() => {})}
         showCanvasToast={showCanvasToast}
         side={overlaySide}
+        showRulers={showRulers}
       />
     </>
   );

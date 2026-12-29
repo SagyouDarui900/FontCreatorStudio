@@ -54,7 +54,7 @@ export const DesktopShapeMenuPopover: React.FC<DesktopShapeMenuPopoverProps> = R
         top: `${anchorTop}px`,
         ...(anchorLeft !== undefined ? { left: `${anchorLeft}px` } : {}),
         ...(anchorRight !== undefined ? { right: `${anchorRight}px` } : {}),
-        maxHeight: `calc(100dvh - ${anchorTop}px - 16px)`,
+        maxHeight: `min(calc(100dvh - 16px), calc(100dvh - ${anchorTop}px - 16px))`,
       }}
       className={`fixed inset-x-3 max-w-xs mx-auto sm:inset-x-auto sm:bottom-auto sm:fixed ${
         anchorLeft === undefined && anchorRight === undefined ? 'sm:left-13 md:left-14' : ''

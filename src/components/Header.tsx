@@ -188,7 +188,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
 
   return (
     <header
-      className={`min-h-[40px] h-[calc(2.5rem+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)] border-b flex items-center justify-between px-1.5 sm:px-2 shrink-0 z-40 select-none relative overflow-visible gap-1 sm:gap-1.5 ${themeClasses.headerBg}`}
+      className={`min-h-[40px] h-[calc(2.5rem+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)] pl-[max(0.25rem,env(safe-area-inset-left,0px))] pr-[max(0.25rem,env(safe-area-inset-right,0px))] min-[375px]:pl-[max(0.375rem,env(safe-area-inset-left,0px))] min-[375px]:pr-[max(0.375rem,env(safe-area-inset-right,0px))] sm:pl-[max(0.5rem,env(safe-area-inset-left,0px))] sm:pr-[max(0.5rem,env(safe-area-inset-right,0px))] border-b flex items-center justify-between shrink-0 z-40 select-none relative overflow-visible gap-0.5 min-[375px]:gap-1 sm:gap-1.5 ${themeClasses.headerBg}`}
     >
       {/* Hidden file inputs */}
       <input
@@ -227,7 +227,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         {/* Brand & Project Info (Single-line compact CAD header) */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink min-w-0">
           <span
-            className="text-xs font-bold tracking-tight truncate max-w-[72px] min-[375px]:max-w-[96px] sm:max-w-[110px] md:max-w-[140px] lg:max-w-[160px] whitespace-nowrap"
+            className="text-xs font-bold tracking-tight truncate max-w-[44px] min-[360px]:max-w-[68px] min-[390px]:max-w-[96px] sm:max-w-[110px] md:max-w-[140px] lg:max-w-[160px] whitespace-nowrap"
             title={project.metadata.familyName || 'FontCreator'}
           >
             {/* 旧データ互換のため 'OTEdit-Style Font' も既定タイトル表示扱いとする */}
@@ -255,7 +255,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               id="btn-header-lock-glyph"
               onClick={onToggleLockGlyph}
               aria-pressed={isGlyphLocked}
-              className={`h-8 sm:h-6 min-w-[32px] sm:min-w-0 px-1.5 rounded-md inline-flex items-center justify-center gap-1 border text-[10px] font-bold shrink-0 whitespace-nowrap cursor-pointer ${
+              className={`h-8 sm:h-6 min-w-[28px] min-[375px]:min-w-[32px] sm:min-w-0 px-1 min-[375px]:px-1.5 rounded-md inline-flex items-center justify-center gap-1 border text-[10px] font-bold shrink-0 whitespace-nowrap cursor-pointer ${
                 isGlyphLocked
                   ? isLight
                     ? 'bg-amber-100 text-amber-900 border-amber-300'
@@ -293,7 +293,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           <button
             onClick={onUndo}
             disabled={!canUndo}
-            className={`w-7 h-7 sm:w-6 sm:h-6 rounded inline-flex items-center justify-center ${
+            className={`w-6 h-7 min-[375px]:w-7 sm:w-6 sm:h-6 rounded inline-flex items-center justify-center ${
               canUndo
                 ? `${themeClasses.activeToolHover} cursor-pointer`
                 : 'opacity-30 cursor-not-allowed'
@@ -306,7 +306,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           <button
             onClick={onRedo}
             disabled={!canRedo}
-            className={`w-7 h-7 sm:w-6 sm:h-6 rounded inline-flex items-center justify-center ${
+            className={`w-6 h-7 min-[375px]:w-7 sm:w-6 sm:h-6 rounded inline-flex items-center justify-center ${
               canRedo
                 ? `${themeClasses.activeToolHover} cursor-pointer`
                 : 'opacity-30 cursor-not-allowed'
@@ -325,7 +325,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             setShowThemeMenu(false);
             onOpenTestModal();
           }}
-          className={`h-8 sm:h-7 min-w-[32px] sm:min-w-0 px-1.5 md:px-2 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1 border shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
+          className={`h-8 sm:h-7 min-w-[28px] min-[375px]:min-w-[32px] sm:min-w-0 px-1 min-[375px]:px-1.5 md:px-2 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1 border shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.activeToolHover}`}
           title="フォント試し打ち・文章リアルタイムプレビュー"
         >
           <Play className={`w-3.5 h-3.5 fill-current shrink-0 ${themeClasses.accentText}`} />
@@ -390,7 +390,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               onToggleSubToolbar();
             }}
             aria-pressed={showSubToolbar}
-            className={`h-8 sm:h-7 min-w-[32px] sm:min-w-0 px-1.5 sm:px-2 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1 border cursor-pointer shrink-0 ${
+            className={`h-8 sm:h-7 min-w-[28px] min-[375px]:min-w-[32px] sm:min-w-0 px-1 min-[375px]:px-1.5 sm:px-2 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1 border cursor-pointer shrink-0 ${
               showSubToolbar
                 ? `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
                 : themeClasses.activeTool
@@ -499,7 +499,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               handleSaveProjectJson();
             }
           }}
-          className={`h-8 sm:h-7 min-w-[32px] sm:min-w-0 px-1.5 sm:px-2 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1 border shrink-0 cursor-pointer ${
+          className={`h-8 sm:h-7 min-w-[28px] min-[375px]:min-w-[32px] sm:min-w-0 px-1 min-[375px]:px-1.5 sm:px-2 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1 border shrink-0 cursor-pointer ${
             linkedLocalFileName ? themeClasses.accentBadge : `${themeClasses.cardBg} ${themeClasses.activeToolHover}`
           }`}
           title={
@@ -526,7 +526,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             setShowThemeMenu(false);
             handleExportTtf();
           }}
-          className={`px-2 sm:px-2.5 h-8 sm:h-7 rounded-md text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer ${themeClasses.accentBtn}`}
+          className={`px-1.5 min-[375px]:px-2 sm:px-2.5 h-8 sm:h-7 rounded-md text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer ${themeClasses.accentBtn}`}
           title="OSやiPad・アプリで使えるフォントを出力 (OTF / TTF / WOFF2 / ZIP)"
         >
           <Download className="w-3.5 h-3.5 shrink-0" />

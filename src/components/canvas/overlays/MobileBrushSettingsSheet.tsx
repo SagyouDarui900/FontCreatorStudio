@@ -18,6 +18,8 @@ export interface MobileBrushSettingsSheetProps {
   onChangePressureSensitivity?: (val: 'high' | 'normal' | 'low' | 'off') => void;
   smoothingIntensity?: number;
   onChangeSmoothingIntensity?: (val: number) => void;
+  stabilizerStrength?: number;
+  onChangeStabilizerStrength?: (val: number) => void;
   brushStraightMode: boolean;
   setBrushStraightMode: (val: boolean) => void;
   showCanvasToast: (msg: string, sub?: string) => void;
@@ -38,6 +40,8 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
     onChangePressureSensitivity,
     smoothingIntensity = 50,
     onChangeSmoothingIntensity,
+    stabilizerStrength = 0,
+    onChangeStabilizerStrength,
     brushStraightMode,
     setBrushStraightMode,
     showCanvasToast,
@@ -193,6 +197,54 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
               ))}
             </div>
           </div>
+
+          {/* Pulled-String (Lazy-String) Real-Time Stabilizer */}
+          {onChangeStabilizerStrength && (
+            <div className="mb-4">
+              <div className="flex items-center justify-between text-xs font-bold mb-1.5">
+                <span className="text-stone-500 dark:text-stone-400">
+                  ひも引き手ぶれ補正 (Lazy Brush)
+                </span>
+                <span className="font-mono text-xs px-1.5 py-0.5 rounded font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                  {stabilizerStrength === 0 ? 'OFF (0%)' : `${stabilizerStrength}%`}
+                </span>
+              </div>
+              <div className="flex items-center space-x-2 my-1">
+                <span className="text-[10px] opacity-60">OFF</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="5"
+                  value={stabilizerStrength}
+                  onChange={(e) => onChangeStabilizerStrength(Number(e.target.value))}
+                  className="flex-1 h-2 bg-stone-200 dark:bg-stone-700 rounded-lg cursor-pointer accent-amber-600 touch-pan-x"
+                />
+                <span className="text-[10px] opacity-60">100%</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1 mt-1.5">
+                {[
+                  { val: 0, label: 'OFF' },
+                  { val: 25, label: '弱' },
+                  { val: 50, label: '中' },
+                  { val: 80, label: '強' },
+                ].map((preset) => (
+                  <button
+                    key={preset.val}
+                    type="button"
+                    onClick={() => onChangeStabilizerStrength(preset.val)}
+                    className={`py-1 rounded text-[10px] font-bold border transition-colors text-center ${
+                      stabilizerStrength === preset.val
+                        ? 'bg-amber-600 text-white border-amber-600'
+                        : 'bg-stone-100 dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Straight Ruler Line Assist Toggle for Mobile */}
           <div className="mb-4">

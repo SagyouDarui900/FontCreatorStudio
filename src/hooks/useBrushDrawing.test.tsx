@@ -792,4 +792,49 @@ describe('useBrushDrawing (straight-mode rAF race, pointerType, glyph reset, zoo
       cleanup();
     }
   });
+
+  it('ignores noisy capacitive touch pressure and keeps touch brush pressure smooth', async () => {
+    const { store, cleanup } = renderBrush(1, false, { pressureSensitivity: 'high', brushStyle: 'brush' });
+    try {
+      const noisyPressures = [0.12, 0.95, 0.5, 0.08, 1.0, 0.15, 0.9, 0.5];
+      act(() => {
+        store.current.handleBrushPointerDown(
+          fakePointerEvent({
+            pointerType: 'touch',
+            pointerId: 7,
+            clientX: 100,
+            clientY: 200,
+            pressure: 0.95,
+            timeStamp: 1000,
+          }),
+          { x: 100, y: 200 }
+        );
+        noisyPressures.forEach((p, idx) => {
+          store.current.handleBrushPointerMove(
+            fakePointerEvent({
+              pointerType: 'touch',
+              pointerId: 7,
+              clientX: 100 + (idx + 1) * 12,
+              clientY: 200,
+              pressure: p,
+              timeStamp: 1000 + (idx + 1) * 16,
+            })
+          );
+        });
+      });
+      await flushRaf();
+      const pressures = store.current.brushStrokePointsRef.current.map((pt: any) => pt.pressure as number);
+      expect(pressures.length).toBeGreaterThanOrEqual(5);
+      // Starts at neutral touch pseudo-pressure (0.55), not raw capacitive 0.95
+      expect(pressures[0]).toBeCloseTo(0.55, 2);
+      // Stays strictly within the smooth velocity-based pressure band without jumping
+      expect(Math.max(...pressures) - Math.min(...pressures)).toBeLessThan(0.08);
+      for (let i = 1; i < pressures.length; i++) {
+        expect(Math.abs(pressures[i] - pressures[i - 1])).toBeLessThan(0.04);
+      }
+    } finally {
+      cleanup();
+    }
+  });
 });
+

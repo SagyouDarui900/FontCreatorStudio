@@ -22,7 +22,7 @@ import {
   scaleOpenTypeFeaturesForUpm,
 } from '../utils/font/upmScaling';
 import { clampUnitsPerEm } from '../utils/font/metrics';
-import { inferWeightClassFromStyleName } from '../utils/font';
+import { inferWeightClassFromStyleName } from '../utils/font/compilerHelpers';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
 import { exportProjectJsonFile } from '../utils/storageManager';
 import { BundledFontsModal } from './BundledFontsModal';

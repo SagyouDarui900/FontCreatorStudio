@@ -431,10 +431,41 @@ export function runSinglePointerDownDispatch(
       if (dist > 0) {
         const angle = Math.atan2(dy, dx);
         const snapped = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+        const cos = Math.cos(snapped);
+        const sin = Math.sin(snapped);
         penPos = {
-          x: Number((prevNode.x + dist * Math.cos(snapped)).toFixed(2)),
-          y: Number((prevNode.y + dist * Math.sin(snapped)).toFixed(2)),
+          x: Number((prevNode.x + dist * cos).toFixed(2)),
+          y: Number((prevNode.y + dist * sin).toFixed(2)),
         };
+        if (!e.altKey && (ctx.gridSettingsRef.current.snapToGuides === true || ctx.gridSettingsRef.current.snapToGrid)) {
+          const isHorizontal = Math.abs(sin) < 1e-6;
+          const isVertical = Math.abs(cos) < 1e-6;
+          if (isHorizontal || isVertical) {
+            const snapRes = snapSinglePoint(
+              penPos,
+              ctx.contoursRef.current || ctx.contoursLatestRef.current,
+              ctx.snapMetricsRef.current,
+              ctx.customGuidelinesRef.current,
+              getSnapThreshold(ctx.zoomRef.current, ctx.snapThresholdPx),
+              ctx.gridSettingsRef.current,
+              currentContour.nodes
+            );
+            penPos = isHorizontal
+              ? { x: snapRes.point.x, y: prevNode.y }
+              : { x: prevNode.x, y: snapRes.point.y };
+            const axisGuides = snapRes.activeGuides.filter((g) =>
+              g.type === (isHorizontal ? 'v' : 'h')
+            );
+            ctx.penSnapGuidesActiveRef.current = axisGuides.length > 0;
+            ctx.setActiveSnapGuides(axisGuides);
+          } else if (ctx.penSnapGuidesActiveRef.current) {
+            ctx.penSnapGuidesActiveRef.current = false;
+            ctx.setActiveSnapGuides([]);
+          }
+        } else if (ctx.penSnapGuidesActiveRef.current) {
+          ctx.penSnapGuidesActiveRef.current = false;
+          ctx.setActiveSnapGuides([]);
+        }
       }
     } else if (!e.altKey && (ctx.gridSettingsRef.current.snapToGuides === true || ctx.gridSettingsRef.current.snapToGrid)) {
       const snapRes = snapSinglePoint(
@@ -449,6 +480,9 @@ export function runSinglePointerDownDispatch(
       penPos = snapRes.point;
       ctx.penSnapGuidesActiveRef.current = snapRes.activeGuides.length > 0;
       ctx.setActiveSnapGuides(snapRes.activeGuides);
+    } else if (ctx.penSnapGuidesActiveRef.current) {
+      ctx.penSnapGuidesActiveRef.current = false;
+      ctx.setActiveSnapGuides([]);
     }
 
     handlePenToolPointerDown({

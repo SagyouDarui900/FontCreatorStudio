@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   ThemeMode,
+  THEME_PRESETS,
   isLightTheme,
   getThemeClasses,
   getThemePreset,
@@ -9,7 +10,7 @@ import {
 } from '../utils/theme';
 import { STORAGE_KEYS, getStorageItem } from '../utils/storageKeys';
 
-const VALID_THEMES: ThemeMode[] = ['light', 'dark', 'sepia', 'warm', 'nord', 'monochrome', 'system'];
+const VALID_THEMES: ThemeMode[] = THEME_PRESETS.map((p) => p.id);
 
 export interface UseThemeOptions {
   // Called when saving the theme setting fails, so the caller can notify

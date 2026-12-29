@@ -143,23 +143,46 @@ function backbonePressures(
   pressureCurve?: PressureCurveConfig | null,
   pressureGamma?: number
 ): number[] {
+  const readRawP = (rp: Point | StrokePoint): number =>
+    'pressure' in rp &&
+    typeof rp.pressure === 'number' &&
+    Number.isFinite(rp.pressure) &&
+    rp.pressure >= 0
+      ? Math.max(0, Math.min(1, rp.pressure))
+      : 0.5;
+
   return backbone.map((bp) => {
-    let nearest = rawPoints[0];
-    let nearestDist = Infinity;
-    for (const rp of rawPoints) {
+    // Blend the closest 3 raw points via inverse-distance weighting to avoid
+    // jumpy single-sample pressure steps along angular/sharp strokes.
+    let bestIdx = 0;
+    let bestDistSq = Infinity;
+    for (let i = 0; i < rawPoints.length; i++) {
+      const rp = rawPoints[i];
       const d = (rp.x - bp.x) * (rp.x - bp.x) + (rp.y - bp.y) * (rp.y - bp.y);
-      if (d < nearestDist) {
-        nearestDist = d;
-        nearest = rp;
+      if (d < bestDistSq) {
+        bestDistSq = d;
+        bestIdx = i;
       }
     }
-    const rawP =
-      'pressure' in nearest &&
-      typeof nearest.pressure === 'number' &&
-      Number.isFinite(nearest.pressure) &&
-      nearest.pressure >= 0
-        ? Math.max(0, Math.min(1, nearest.pressure))
-        : 0.5;
+
+    let rawP: number;
+    if (bestDistSq < 1e-4 || rawPoints.length === 1) {
+      rawP = readRawP(rawPoints[bestIdx]);
+    } else {
+      let weightedSum = 0;
+      let totalWeight = 0;
+      const start = Math.max(0, bestIdx - 1);
+      const end = Math.min(rawPoints.length - 1, bestIdx + 1);
+      for (let i = start; i <= end; i++) {
+        const rp = rawPoints[i];
+        const dist = Math.hypot(rp.x - bp.x, rp.y - bp.y);
+        const w = 1 / Math.max(1, dist);
+        weightedSum += readRawP(rp) * w;
+        totalWeight += w;
+      }
+      rawP = totalWeight > 0 ? weightedSum / totalWeight : readRawP(rawPoints[bestIdx]);
+    }
+
     let p = evaluatePressureCurve(rawP, pressureCurve, pressureSensitivity);
     if (pressureGamma && pressureGamma !== 1.0) {
       const gamma = Math.max(0.5, Math.min(2.5, pressureGamma));

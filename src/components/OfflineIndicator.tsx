@@ -17,7 +17,7 @@ export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({ theme = 'dar
   return (
     <div
       role="status"
-      className={`fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] sm:bottom-4 left-4 z-[25] flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium shadow-md max-sm:right-4 max-sm:max-w-[calc(100vw-32px)] ${themeClasses.modalBg} ${themeClasses.accentBorder} ${themeClasses.textPrimary}`}
+      className={`fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] sm:bottom-4 left-[calc(1rem+env(safe-area-inset-left,0px))] z-[25] flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium shadow-md max-sm:right-[calc(1rem+env(safe-area-inset-right,0px))] max-sm:max-w-[calc(100vw-32px-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] ${themeClasses.modalBg} ${themeClasses.accentBorder} ${themeClasses.textPrimary}`}
     >
       <WifiOff className={`w-3.5 h-3.5 shrink-0 ${themeClasses.accentText}`} />
       <span className="max-sm:hidden">

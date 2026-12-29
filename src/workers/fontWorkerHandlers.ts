@@ -12,6 +12,7 @@ import { adjustContoursWeight, normalizeGlyph } from '../utils/path/transform';
 import { applyStyleFilters, hasActiveStyleFilter } from '../utils/path/styleFilters';
 import { isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import { cloneContours } from '../utils/customParts';
+import { loadPaper } from '../utils/paperLoader';
 import {
   batchEqualizeProjectStrokes,
   batchFixQualityIssues,
@@ -53,6 +54,7 @@ export async function runWeightFamilyZipTask(
     upm,
   } = payload;
 
+  await loadPaper();
   const JSZipModule = await import('jszip');
   const JSZipCtor = JSZipModule.default || JSZipModule;
   const zip = new JSZipCtor();
@@ -239,6 +241,7 @@ export async function executeFontWorkerTask(
   request: FontWorkerRequest,
   onProgress?: WorkerProgressEmitter
 ): Promise<ExecutedWorkerTask> {
+  await loadPaper();
   switch (request.kind) {
     case 'compileExport': {
       const artifact = await compileExportArtifactBuffer(

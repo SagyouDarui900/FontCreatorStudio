@@ -1,7 +1,9 @@
 import type React from 'react';
-import type { PathContour, Point, ToolMode } from '../../../types';
+import type { PathContour, Point, SnapGuideLine, ToolMode } from '../../../types';
 import type { NodeDragSession } from '../../../hooks/useNodeEditing';
+import { resetPenInteractionMeta, setPenMousePos } from '../penMouseStore';
 import { setLiveViewport } from '../viewportStore';
+import type { PenDragHandleSession } from './usePointerPenHandleDrag';
 import type { TouchLoupeState } from './useToolModeCleanup';
 import { computePinchTransform } from './viewportMath';
 import {
@@ -52,6 +54,12 @@ export interface BeginTwoFingerPinchContext {
   activePenContourRef: React.MutableRefObject<PathContour | null>;
   setActivePenContour: (contour: PathContour | null) => void;
   setSelectedNodeId: (id: string | null) => void;
+  setSelectedHandleType?: (type: 'node' | 'handleIn' | 'handleOut' | null) => void;
+  penDragHandleSessionRef?: React.MutableRefObject<PenDragHandleSession | null>;
+  penSnapGuidesActiveRef?: React.MutableRefObject<boolean>;
+  setActiveSnapGuides?: (guides: SnapGuideLine[]) => void;
+  cancelPendingPenHandleMove?: () => void;
+  cancelScheduledPenMousePos?: () => void;
   twoFingerLastCenterRef: React.MutableRefObject<Point | null>;
   twoFingerLastDistRef: React.MutableRefObject<number | null>;
   twoFingerStartDistRef: React.MutableRefObject<number | null>;
@@ -140,11 +148,35 @@ export function beginTwoFingerPinchGesture(
     ctx.lastErasePosRef.current = null;
   }
 
-  const curPenContour = ctx.activePenContourRef.current;
-  if (curPenContour && curPenContour.nodes.length <= 1) {
-    ctx.activePenContourRef.current = null;
-    ctx.setActivePenContour(null);
-    ctx.setSelectedNodeId(null);
+  const pendingPenSession = ctx.penDragHandleSessionRef?.current;
+  if (ctx.toolMode === 'pen' && pendingPenSession) {
+    const restored = pendingPenSession.preContourSnapshot ?? null;
+    ctx.activePenContourRef.current = restored;
+    ctx.setActivePenContour(restored);
+    ctx.setSelectedNodeId(
+      restored && restored.nodes.length > 0
+        ? restored.nodes[restored.nodes.length - 1].id
+        : null
+    );
+    ctx.setSelectedHandleType?.(null);
+    if (ctx.penDragHandleSessionRef) {
+      ctx.penDragHandleSessionRef.current = null;
+    }
+    if (ctx.penSnapGuidesActiveRef) {
+      ctx.penSnapGuidesActiveRef.current = false;
+    }
+    ctx.setActiveSnapGuides?.([]);
+    ctx.cancelPendingPenHandleMove?.();
+    ctx.cancelScheduledPenMousePos?.();
+    setPenMousePos(null);
+    resetPenInteractionMeta();
+  } else {
+    const curPenContour = ctx.activePenContourRef.current;
+    if (curPenContour && curPenContour.nodes.length <= 1) {
+      ctx.activePenContourRef.current = null;
+      ctx.setActivePenContour(null);
+      ctx.setSelectedNodeId(null);
+    }
   }
 
   const p1 = fingerTouches[0][1];

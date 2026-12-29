@@ -889,7 +889,9 @@ export const RadicalsDrawer: React.FC<RadicalsDrawerProps> = ({
         className={`${
           effectiveIsOverlay
             ? `fixed top-[calc(2.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-0 ${
-                dockSide === 'right' ? 'right-0 anim-slide-right border-l' : 'left-0 anim-slide-left border-r'
+                dockSide === 'right'
+                  ? 'right-0 anim-slide-right border-l pr-[env(safe-area-inset-right,0px)] max-sm:pl-[env(safe-area-inset-left,0px)]'
+                  : 'left-0 anim-slide-left border-r pl-[env(safe-area-inset-left,0px)] max-sm:pr-[env(safe-area-inset-right,0px)]'
               } z-40 w-full sm:w-[var(--radicals-width)] sm:max-w-[85vw] shadow-2xl outline-none`
             : `relative z-10 shrink-0 h-full w-[var(--radicals-width)] ${
                 dockSide === 'right' ? 'border-l' : 'border-r'

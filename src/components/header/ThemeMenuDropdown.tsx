@@ -5,6 +5,7 @@ import { ThemeMode, getThemePreset, getThemeClasses } from '../../utils/theme';
 import { useExternalModalPresence } from '../../contexts/ModalContext';
 import { useDialogFocusTrap } from '../modals/ModalStackFrame';
 import { ThemePresetList } from './ThemePresetList';
+import { useViewportWidth } from '../../utils/viewportLayout';
 
 interface ThemeMenuDropdownProps {
   theme: ThemeMode;
@@ -36,6 +37,7 @@ export const ThemeMenuDropdown: React.FC<ThemeMenuDropdownProps> = ({
   panelRef,
 }) => {
   const themeClasses = getThemeClasses(theme);
+  const viewportWidth = useViewportWidth();
   const localPanelRef = useRef<HTMLDivElement | null>(null);
   const triggerButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -63,7 +65,7 @@ export const ThemeMenuDropdown: React.FC<ThemeMenuDropdownProps> = ({
   }, [panelRef]);
 
   const handleTriggerClick = () => {
-    if (typeof window !== 'undefined' && window.innerWidth < 640 && onOpenMobileTheme) {
+    if (viewportWidth < 640 && onOpenMobileTheme) {
       onClose();
       onOpenMobileTheme();
       return;
@@ -90,7 +92,7 @@ export const ThemeMenuDropdown: React.FC<ThemeMenuDropdownProps> = ({
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         aria-label="カラーテーマ・目の保護の切り替え"
-        className={`px-1.5 h-8 sm:h-7 min-w-[32px] sm:min-w-0 rounded-md flex items-center justify-center gap-1 border cursor-pointer ${cardBgClass} ${themeClasses.activeToolHover}`}
+        className={`px-1 min-[375px]:px-1.5 h-8 sm:h-7 min-w-[28px] min-[375px]:min-w-[32px] sm:min-w-0 rounded-md flex items-center justify-center gap-1 border cursor-pointer ${cardBgClass} ${themeClasses.activeToolHover}`}
         title="カラーテーマ・目の保護（セピア/ブルーライトカット）の切り替え"
       >
         <Palette className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${themeClasses.accentText}`} />
@@ -115,7 +117,7 @@ export const ThemeMenuDropdown: React.FC<ThemeMenuDropdownProps> = ({
             tabIndex={-1}
             onPointerDown={(e) => e.stopPropagation()}
             onTouchStart={(e) => e.stopPropagation()}
-            className={`fixed right-2 sm:right-14 top-[calc(2.65rem+env(safe-area-inset-top,0px))] w-[calc(100vw-16px)] sm:w-80 max-w-sm rounded-xl border shadow-2xl z-[51] p-3 text-left ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+            className={`fixed right-[max(0.5rem,env(safe-area-inset-right,0px))] sm:right-[max(3.5rem,env(safe-area-inset-right,0px))] top-[calc(2.65rem+env(safe-area-inset-top,0px))] w-[calc(100vw-16px-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] sm:w-80 max-w-sm rounded-xl border shadow-2xl z-[51] p-3 text-left ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
           >
             <div className={`px-1 py-1 border-b flex items-center justify-between mb-2 ${themeClasses.border}`}>
               <div className="flex items-center space-x-1.5">

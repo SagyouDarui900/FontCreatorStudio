@@ -61,6 +61,7 @@ import {
   scaleGridSizeForUpm,
 } from './utils/font/upmScaling';
 import { contoursHaveFiniteCoordinates } from './utils/path';
+import { preloadPaper } from './utils/paperLoader';
 import { AppModalsHost } from './components/modals/AppModalsHost';
 import { toStoredTraceSettings, areStoredTraceSettingsEqual } from './utils/traceSettings';
 import {
@@ -185,6 +186,7 @@ function AppMain({
     setPressureCurve,
     smoothingIntensity,
     setSmoothingIntensity,
+    stabilizerStrength,
     autoSmoothBrush,
     setAutoSmoothBrush,
     smoothStrength,
@@ -202,6 +204,7 @@ function AppMain({
     handleChangePressureSensitivity,
     handleChangePressureCurve,
     handleChangeSmoothingIntensity,
+    handleChangeStabilizerStrength,
     handleChangeAutoSmoothBrush,
     handleChangeSmoothStrength,
     handleChangeSmoothPreserveCorners,
@@ -339,6 +342,22 @@ function AppMain({
   useEffect(() => {
     setTraceTextOverride({ scope: traceScopeRef.current, text: '' });
   }, [selectedUnicode]);
+
+  // Warm up Paper.js in the background after initial paint so boolean/eraser/fill
+  // tools stay responsive without blocking startup bundle evaluation.
+  useEffect(() => {
+    const win = typeof window !== 'undefined' ? (window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    }) : null;
+    if (!win) return;
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(() => preloadPaper(), { timeout: 2000 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = win.setTimeout(() => preloadPaper(), 1200);
+    return () => win.clearTimeout(timer);
+  }, []);
 
   // Grid & Guideline Settings (persisted to localStorage)
   const [gridSettings, setGridSettings] = useState<GridSettings>(loadPersistedGridSettings);
@@ -972,7 +991,7 @@ function AppMain({
       />
 
       {/* Main Workspace Workspace area */}
-      <div className="flex-1 min-h-0 flex overflow-hidden relative">
+      <div className="flex-1 min-h-0 flex overflow-hidden relative pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)]">
         {/* Left Side: Glyph Select Matrix */}
         {showGridDrawer && (
           <GlyphGrid
@@ -1024,6 +1043,8 @@ function AppMain({
             onChangePressureSensitivity={handleChangePressureSensitivity}
             smoothingIntensity={smoothingIntensity}
             onChangeSmoothingIntensity={handleChangeSmoothingIntensity}
+            stabilizerStrength={stabilizerStrength}
+            onChangeStabilizerStrength={handleChangeStabilizerStrength}
             gridSettings={gridSettings}
             setGridSettings={setGridSettings}
             onOpenTraceModal={handleOpenTraceModal}
@@ -1046,7 +1067,9 @@ function AppMain({
           <div className="flex-1 min-h-0 h-full w-full relative overflow-hidden">
             {activeIvsVariant && (
               <div
-                className={`absolute top-2 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-1rem)] flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs ${themeClasses.modalBg} ${themeClasses.accentBorder}`}
+                className={`absolute ${
+                  gridSettings.showRulers !== false ? 'top-9' : 'top-2'
+                } left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-1rem)] flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs ${themeClasses.modalBg} ${themeClasses.accentBorder}`}
               >
                 <span className={`font-bold truncate ${themeClasses.accentText}`}>
                   IVS異体字編集中: 「{selectedChar}」+ U+{activeIvsVariant.selectorCode.toString(16).toUpperCase().padStart(4, '0')}
@@ -1099,6 +1122,8 @@ function AppMain({
               pressureCurve={pressureCurve}
               smoothingIntensity={smoothingIntensity}
               onChangeSmoothingIntensity={handleChangeSmoothingIntensity}
+              stabilizerStrength={stabilizerStrength}
+              onChangeStabilizerStrength={handleChangeStabilizerStrength}
               traceSettings={traceSettings}
               onChangeTraceSettings={setTraceSettings}
               selectedUnicode={selectedUnicode}
@@ -1186,7 +1211,9 @@ function AppMain({
             className={`${
               isMetricsOverlay
                 ? `fixed top-[calc(2.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-0 ${
-                    preferences.swapSidebars ? 'left-0 anim-slide-left border-r' : 'right-0 anim-slide-right border-l'
+                    preferences.swapSidebars
+                      ? 'left-0 anim-slide-left border-r pl-[env(safe-area-inset-left,0px)] max-sm:pr-[env(safe-area-inset-right,0px)]'
+                      : 'right-0 anim-slide-right border-l pr-[env(safe-area-inset-right,0px)] max-sm:pl-[env(safe-area-inset-left,0px)]'
                   } z-40 w-full sm:w-80 sm:max-w-[85vw] flex flex-col min-h-0 shadow-2xl outline-none`
                 : `w-64 ${
                     preferences.swapSidebars ? 'border-r order-first' : 'border-l'

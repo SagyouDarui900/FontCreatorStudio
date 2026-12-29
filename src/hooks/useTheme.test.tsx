@@ -56,8 +56,11 @@ describe('useTheme persistence and DOM synchronization', () => {
       sepia: false,
       warm: false,
       monochrome: false,
+      'monochrome-dark': true,
       dark: true,
       nord: true,
+      navy: true,
+      slate: true,
     };
 
     for (const mode of Object.keys(expectedDark) as Exclude<ThemeMode, 'system'>[]) {

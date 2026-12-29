@@ -57,7 +57,7 @@ const ProgressSummaryPillBase: React.FC<ProgressSummaryPillProps> = ({
       title={summaryTitle}
     >
       <div className="flex items-center gap-1 shrink-0">
-        <BarChart3 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+        <BarChart3 className="w-3.5 h-3.5 fcs-status-success-text" />
         <span className="font-bold hidden sm:inline">進捗</span>
       </div>
 
@@ -65,12 +65,12 @@ const ProgressSummaryPillBase: React.FC<ProgressSummaryPillProps> = ({
         {/* 常用漢字 */}
         <div className="flex items-center gap-1">
           <span className="text-[10px] text-stone-500 dark:text-emerald-400/70 font-mono">常用</span>
-          <span className="font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-300 text-[11px]">
+          <span className="font-mono tabular-nums font-bold fcs-status-success-text text-[11px]">
             {progress.jouyou.percent}%
           </span>
           <div className="w-9 sm:w-11 h-1.5 rounded-xs bg-stone-200 dark:bg-stone-800 overflow-hidden hidden md:block">
             <div
-              className="h-full bg-emerald-500 rounded-xs transition-[width] duration-300"
+              className="h-full fcs-status-success-bg rounded-xs transition-[width] duration-300"
               style={{ width: `${progress.jouyou.percent}%` }}
             />
           </div>

@@ -5,15 +5,23 @@ export const MAX_LIVE_PREVIEW_POINTS = 160;
 
 /**
  * Points a brush contour is built from, shared by the live preview and
- * the commit. Strokes over 96 points are decimated to at most 160, so
- * the committed contour is exactly the shape the preview showed. The
- * decimation keeps every Nth point plus the stroke tip; smoothing still
- * runs over the resulting list. Using the full point list for the commit
- * would keep slightly more fine detail on very long strokes, but the
- * shape would then differ from the preview.
+ * the commit. Strokes up to MAX_LIVE_PREVIEW_POINTS (160) keep every
+ * point; longer strokes are evenly sampled down to exactly
+ * MAX_LIVE_PREVIEW_POINTS points (including first and last), avoiding
+ * the abrupt halving jump at a stride boundary while ensuring the
+ * committed contour matches the live preview.
  */
-export const getBrushContourPoints = (pts: StrokePoint[]): StrokePoint[] =>
-  pts.length > 96 ? getDecimatedPointsForLivePreview(pts) : pts;
+export const getBrushContourPoints = (pts: StrokePoint[]): StrokePoint[] => {
+  if (pts.length <= MAX_LIVE_PREVIEW_POINTS) return pts;
+  const out: StrokePoint[] = [];
+  const lastIdx = pts.length - 1;
+  const step = lastIdx / (MAX_LIVE_PREVIEW_POINTS - 1);
+  for (let i = 0; i < MAX_LIVE_PREVIEW_POINTS - 1; i++) {
+    out.push(pts[Math.round(i * step)]);
+  }
+  out.push(pts[lastIdx]);
+  return out;
+};
 
 /**
  * Decimate points for fast live stroke rendering during rapid pointermove events.

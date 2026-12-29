@@ -4,6 +4,7 @@ import {
   ArrowRightLeft,
   ChevronLeft,
   ChevronRight,
+  Crosshair,
   Eye,
   EyeOff,
   Layers,
@@ -38,6 +39,8 @@ interface ViewControlsSubToolbarProps {
   showAnchors?: boolean;
   onToggleAnchors?: () => void;
   onQuickAddAnchor?: () => void;
+  showCentroid?: boolean;
+  onToggleCentroid?: () => void;
   isGlyphLocked?: boolean;
 }
 
@@ -63,6 +66,8 @@ export const ViewControlsSubToolbar: React.FC<ViewControlsSubToolbarProps> = ({
   showAnchors = false,
   onToggleAnchors,
   onQuickAddAnchor,
+  showCentroid = false,
+  onToggleCentroid,
   isGlyphLocked = false,
 }) => {
   const { preferences } = useUserPreferences();
@@ -231,6 +236,32 @@ export const ViewControlsSubToolbar: React.FC<ViewControlsSubToolbarProps> = ({
             {isOutlineMode ? '輪郭' : '塗り'}
           </span>
         </button>
+
+        {/* Optical Area Centroid Crosshair Toggle */}
+        {onToggleCentroid && (
+          <button
+            type="button"
+            aria-pressed={showCentroid}
+            onClick={onToggleCentroid}
+            className={`px-1.5 py-0.5 rounded border flex items-center justify-center gap-1 cursor-pointer shrink-0 ${
+              showCentroid
+                ? isLight
+                  ? 'bg-rose-50 border-rose-400 text-rose-800'
+                  : 'bg-rose-950 border-rose-600 text-rose-200'
+                : 'border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
+            }`}
+            title={
+              showCentroid
+                ? '面積重心（視覚中心）マーカーを非表示'
+                : '面積重心（視覚中心）の十字マーカーを表示'
+            }
+          >
+            <Crosshair className={`w-3.5 h-3.5 shrink-0 ${showCentroid ? 'text-rose-500' : ''}`} />
+            <span className="text-[11px] font-bold max-sm:hidden whitespace-nowrap">
+              重心
+            </span>
+          </button>
+        )}
 
         {/* Draft Vector Layers Drawer Toggle */}
         {onToggleDraftLayersDrawer && (

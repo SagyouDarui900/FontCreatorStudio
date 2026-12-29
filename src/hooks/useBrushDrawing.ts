@@ -24,12 +24,15 @@ import {
   calibrateStylusPressure,
   computeMouseSpeedPressure,
   blendStrokePressure,
+  isRawNonStylusPressure,
   getBrushEventTimeStamp,
   trimTerminalJitter,
   classifyBrushTap,
   calculateEffectiveSmoothing,
   getBrushContourPoints,
   getDecimatedPointsForLivePreview,
+  getStabilizerRadiusCanvas,
+  stepLazyStringStabilizer,
 } from '../utils/brush';
 
 // Re-export for backwards compatibility
@@ -101,6 +104,8 @@ export interface UseBrushDrawingOptions {
   pressureSensitivity: 'high' | 'normal' | 'low' | 'off';
   pressureCurve?: PressureCurveConfig | null;
   smoothingIntensity: number;
+  // Real-time pulled-string (lazy-string) stabilizer strength (0..100, default 0 = OFF).
+  stabilizerStrength?: number;
   // L11: viewport zoom, so the micro-sampling distance stays constant on
   // screen (1.5 screen px) instead of 1.5 canvas units.
   zoom?: number;
@@ -124,6 +129,7 @@ export interface UseBrushDrawingReturn {
   brushStrokePointsRef: React.MutableRefObject<StrokePoint[]>;
   activeBrushPathRef: React.RefObject<SVGPathElement | null>;
   activeBrushSvgDRef: React.MutableRefObject<string>;
+  stabilizerOverlayRef: React.RefObject<SVGGElement | null>;
   resetBrushDrawing: (options?: { clearLastPoint?: boolean }) => void;
   finalizeBrushDrawing: (options?: { allowTapDot?: boolean }) => boolean;
   handleBrushPointerDown: (e: React.PointerEvent<SVGSVGElement>, pos: Point) => void;
@@ -140,6 +146,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     pressureSensitivity,
     pressureCurve,
     smoothingIntensity,
+    stabilizerStrength = 0,
     zoom = 1,
     autoSmoothBrush,
     smoothStrength,
@@ -181,12 +188,59 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     { clientX: number; clientY: number; pressure: number; timeStamp: number; pointerType: string }[]
   >([]);
   const activeBrushPathRef = useRef<SVGPathElement | null>(null);
+  const stabilizerOverlayRef = useRef<SVGGElement | null>(null);
+  const stabilizerAnchorRef = useRef<Point | null>(null);
+  const rawPointerTargetRef = useRef<Point | null>(null);
   const activeBrushSvgDRef = useRef<string>('');
   const brushRafIdRef = useRef<number | null>(null);
   const mouseSmoothSpeedRef = useRef<number>(0.5);
   const mouseSpeedAnchorRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const lastBrushPointRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const strokeBrushConfigRef = useRef<BrushStrokeConfig | null>(null);
+
+  const hideStabilizerOverlay = useCallback(() => {
+    const el = stabilizerOverlayRef.current;
+    if (el) el.style.display = 'none';
+  }, []);
+
+  const updateStabilizerOverlay = useCallback((anchor: Point, target: Point, radiusCanvas: number) => {
+    const el = stabilizerOverlayRef.current;
+    if (!el) return;
+    if (radiusCanvas <= 0) {
+      el.style.display = 'none';
+      return;
+    }
+    el.style.display = '';
+    const inv = 1 / Math.max(0.1, zoom || 1);
+    const ring = el.querySelector('[data-role="ring"]');
+    const dot = el.querySelector('[data-role="dot"]');
+    const line = el.querySelector('[data-role="line"]');
+    const cursorDot = el.querySelector('[data-role="cursor"]');
+    if (ring) {
+      ring.setAttribute('cx', String(anchor.x));
+      ring.setAttribute('cy', String(anchor.y));
+      ring.setAttribute('r', String(radiusCanvas));
+      ring.setAttribute('stroke-width', String(1.25 * inv));
+      ring.setAttribute('stroke-dasharray', `${3.5 * inv} ${2.5 * inv}`);
+    }
+    if (line) {
+      line.setAttribute('x1', String(anchor.x));
+      line.setAttribute('y1', String(anchor.y));
+      line.setAttribute('x2', String(target.x));
+      line.setAttribute('y2', String(target.y));
+      line.setAttribute('stroke-width', String(1.4 * inv));
+    }
+    if (dot) {
+      dot.setAttribute('cx', String(anchor.x));
+      dot.setAttribute('cy', String(anchor.y));
+      dot.setAttribute('r', String(2.8 * inv));
+    }
+    if (cursorDot) {
+      cursorDot.setAttribute('cx', String(target.x));
+      cursorDot.setAttribute('cy', String(target.y));
+      cursorDot.setAttribute('r', String(2.2 * inv));
+    }
+  }, [zoom]);
 
   const resetBrushDrawing = useCallback((resetOpts?: { clearLastPoint?: boolean }) => {
     if (brushRafIdRef.current != null) {
@@ -201,6 +255,9 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     brushStrokePointerIdRef.current = null;
     brushTapContactSizeRef.current = undefined;
     mouseSpeedAnchorRef.current = null;
+    stabilizerAnchorRef.current = null;
+    rawPointerTargetRef.current = null;
+    hideStabilizerOverlay();
     if (resetOpts?.clearLastPoint) {
       lastBrushPointRef.current = null;
     }
@@ -208,7 +265,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     if (activeBrushPathRef.current) {
       activeBrushPathRef.current.setAttribute('d', '');
     }
-  }, []);
+  }, [hideStabilizerOverlay]);
 
   // Record the largest contact ellipse seen so far in this stroke.
   // PointerEvent width/height are CSS px; values <= 1 mean "unknown"
@@ -285,13 +342,22 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     ): boolean => {
       let lastP = brushStrokePointsRef.current[brushStrokePointsRef.current.length - 1];
       let hasNewPoints = false;
+      const stabilizerRadius = getStabilizerRadiusCanvas(stabilizerStrength, zoom);
 
       for (let k = 0; k < events.length; k++) {
         const ev = events[k];
         let subPos = screenToCanvas(ev.clientX, ev.clientY);
 
-        // Remove 1px staircase noise for mouse
-        if (ev.pointerType === 'mouse' && lastP) {
+        if (stabilizerRadius > 0) {
+          const prevAnchor = stabilizerAnchorRef.current ?? subPos;
+          const nextAnchor = stepLazyStringStabilizer(prevAnchor, subPos, stabilizerRadius);
+          stabilizerAnchorRef.current = nextAnchor;
+          rawPointerTargetRef.current = subPos;
+          subPos = nextAnchor;
+        }
+
+        // Remove 1px staircase noise for mouse and finger touch when stabilizer is off
+        if (stabilizerRadius <= 0 && (ev.pointerType === 'mouse' || ev.pointerType === 'touch') && lastP) {
           subPos = {
             x: subPos.x * 0.75 + lastP.x * 0.25,
             y: subPos.y * 0.75 + lastP.y * 0.25,
@@ -330,7 +396,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         } else if (ev.pointerType === 'pen') {
           const rawPres = calibrateStylusPressure(typeof ev.pressure === 'number' ? ev.pressure : 0);
           pres = blendStrokePressure(ev.pointerType, activePressureSensitivity, rawPres, lastP?.pressure);
-        } else if (typeof ev.pressure === 'number' && ev.pressure > 0 && ev.pressure !== 0.5) {
+        } else if (isRawNonStylusPressure(ev.pointerType, ev.pressure)) {
           pres = blendStrokePressure(ev.pointerType, activePressureSensitivity, ev.pressure, lastP?.pressure);
         } else {
           const anchor =
@@ -371,9 +437,17 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         hasNewPoints = true;
       }
 
+      if (stabilizerRadius > 0 && stabilizerAnchorRef.current && rawPointerTargetRef.current) {
+        updateStabilizerOverlay(
+          stabilizerAnchorRef.current,
+          rawPointerTargetRef.current,
+          stabilizerRadius
+        );
+      }
+
       return hasNewPoints;
     },
-    [pressureSensitivity, screenToCanvas, zoom]
+    [pressureSensitivity, screenToCanvas, zoom, stabilizerStrength, updateStabilizerOverlay]
   );
 
   const handleBrushPointerDown = useCallback(
@@ -416,7 +490,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         if (onPressureUpdate) {
           onPressureUpdate(Math.round(pres * 100));
         }
-      } else if (e.pressure && e.pressure > 0 && e.pressure !== 0.5) {
+      } else if (isRawNonStylusPressure(e.pointerType, e.pressure)) {
         pres = e.pressure;
       } else {
         pres = 0.55;
@@ -424,6 +498,9 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
 
       const eventTime = getBrushEventTimeStamp(e.timeStamp);
       mouseSpeedAnchorRef.current = { x: pos.x, y: pos.y, time: eventTime };
+      stabilizerAnchorRef.current = { x: pos.x, y: pos.y };
+      rawPointerTargetRef.current = { x: pos.x, y: pos.y };
+      hideStabilizerOverlay();
 
       // Shift-Click straight line connection from previous stroke endpoint
       if (e.shiftKey && lastBrushPointRef.current && Date.now() - lastBrushPointRef.current.time < 120000) {
@@ -474,6 +551,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
       onPressureUpdate,
       getLivePreviewSvgPath,
       noteTapContactSize,
+      hideStabilizerOverlay,
     ]
   );
 
@@ -500,6 +578,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
           ingestRawEvents(pending, true);
         }
         wasStraightModeRef.current = true;
+        hideStabilizerOverlay();
         const originPts = freehandPointsRef.current.length > 0 ? freehandPointsRef.current : brushStrokePointsRef.current;
         // M10: the straight segment starts from the end of the freehand
         // part, not from the stroke origin. Previously the whole stroke
@@ -557,6 +636,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
           if (dt >= 8 && ds > 0) {
             const { smoothSpeed, rawPressure } = computeMouseSpeedPressure(dt, ds, mouseSmoothSpeedRef.current);
             mouseSmoothSpeedRef.current = smoothSpeed;
+            mouseSpeedAnchorRef.current = { x: endX, y: endY, time: eventTime };
             pres = blendStrokePressure(e.pointerType, activePressureSensitivity, rawPressure, p0.pressure);
           } else if (typeof p0.pressure === 'number') {
             pres = p0.pressure;
@@ -603,8 +683,12 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         // instead of the tail vanishing.
         if (brushStrokePointsRef.current.length > 0) {
           freehandPointsRef.current = [...brushStrokePointsRef.current];
+          const tail = brushStrokePointsRef.current[brushStrokePointsRef.current.length - 1];
+          stabilizerAnchorRef.current = { x: tail.x, y: tail.y };
         } else if (freehandPointsRef.current.length > 0) {
           brushStrokePointsRef.current = [...freehandPointsRef.current];
+          const tail = freehandPointsRef.current[freehandPointsRef.current.length - 1];
+          stabilizerAnchorRef.current = { x: tail.x, y: tail.y };
         }
       }
 
@@ -658,6 +742,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
       ingestRawEvents,
       getLivePreviewSvgPath,
       noteTapContactSize,
+      hideStabilizerOverlay,
     ]
   );
 
@@ -686,6 +771,10 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     brushStrokePointsRef.current = [];
     freehandPointsRef.current = [];
     mouseSpeedAnchorRef.current = null;
+    wasStraightModeRef.current = false;
+    stabilizerAnchorRef.current = null;
+    rawPointerTargetRef.current = null;
+    hideStabilizerOverlay();
 
     if (pts.length === 0) {
       strokeBrushConfigRef.current = null;
@@ -776,6 +865,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     onChangeContours,
     onCommitHistory,
     zoom,
+    hideStabilizerOverlay,
   ]);
 
   const handleBrushPointerUp = useCallback(
@@ -802,9 +892,11 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         strokePointerId === null ||
         typeof e.pointerId !== 'number' ||
         e.pointerId === strokePointerId;
+      const stabilizerActive = getStabilizerRadiusCanvas(stabilizerStrength, zoom) > 0;
       if (
         allowTapDot &&
         !wasStraightModeRef.current &&
+        !stabilizerActive &&
         typeof e.clientX === 'number' &&
         Number.isFinite(e.clientX) &&
         typeof e.clientY === 'number' &&
@@ -821,7 +913,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
       }
       return finalizeBrushDrawing({ allowTapDot });
     },
-    [toolMode, finalizeBrushDrawing, noteTapContactSize]
+    [toolMode, finalizeBrushDrawing, noteTapContactSize, stabilizerStrength, zoom]
   );
 
   const isActivelyDrawing = useCallback(() => {
@@ -832,6 +924,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
     brushStrokePointsRef,
     activeBrushPathRef,
     activeBrushSvgDRef,
+    stabilizerOverlayRef,
     resetBrushDrawing,
     finalizeBrushDrawing,
     handleBrushPointerDown,

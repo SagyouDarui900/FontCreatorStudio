@@ -18,6 +18,7 @@ export interface TraceAdjustFloatingHudProps {
   showCanvasToast: (msg: string, sub?: string) => void;
   isLight: boolean;
   isMobileFocusMode?: boolean;
+  showRulers?: boolean;
 }
 
 export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = React.memo(({
@@ -31,13 +32,20 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
   showCanvasToast,
   isLight,
   isMobileFocusMode = false,
+  showRulers = true,
 }) => {
   if (toolMode !== 'trace_adjust') return null;
+
+  const topOffsetClass = isMobileFocusMode
+    ? 'max-sm:top-14 sm:top-9'
+    : showRulers
+    ? 'top-9'
+    : 'top-2';
 
   return (
     <div
       data-allow-native-scroll="true"
-      className={`absolute ${isMobileFocusMode ? 'max-sm:top-12 sm:top-8' : 'top-7 sm:top-8'} left-1/2 -translate-x-1/2 z-30 px-2 sm:px-2.5 py-1 rounded-xl border flex items-center gap-1.5 sm:flex-nowrap max-sm:flex-wrap max-sm:justify-center text-xs font-medium pointer-events-auto max-w-[96vw] overflow-x-auto overscroll-contain touch-pan-x no-scrollbar ${
+      className={`absolute ${topOffsetClass} left-1/2 -translate-x-1/2 z-30 px-2 sm:px-2.5 py-1 rounded-xl border flex items-center gap-1.5 sm:flex-nowrap max-sm:flex-wrap max-sm:justify-center text-xs font-medium pointer-events-auto max-w-[96vw] overflow-x-auto overscroll-contain touch-pan-x no-scrollbar ${
         isLight
           ? 'bg-white/95 border-stone-200/90 text-stone-800'
           : 'bg-[#141e17]/95 border-emerald-800/60 text-emerald-100'
@@ -176,7 +184,7 @@ export const TraceAdjustFloatingHud: React.FC<TraceAdjustFloatingHudProps> = Rea
                   fontFamily: e.target.value,
                 }))
               }
-              className={`text-[10px] rounded px-1.5 py-0.5 border focus:outline-none ${
+              className={`text-[10px] rounded px-1.5 py-1 sm:py-0.5 min-h-[30px] sm:min-h-0 max-w-[140px] border focus:outline-none ${
                 isLight
                   ? 'bg-stone-100 text-stone-800 border-stone-300 focus:border-emerald-600'
                   : 'bg-[#1c2a20] text-emerald-200 border-[#2b3e30] focus:border-emerald-500'

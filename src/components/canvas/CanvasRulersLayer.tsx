@@ -2,9 +2,12 @@ import React, { useEffect, useId, useMemo, useRef } from 'react';
 import { getHoverCanvasPos, subscribeHoverCanvasPos } from './hoverStore';
 import { useLiveRulerViewport } from './viewportStore';
 
+import { ThemeMode } from '../../utils/theme';
+
 interface CanvasRulersLayerProps {
   showRulers: boolean;
   isLight: boolean;
+  theme?: ThemeMode;
   unitsPerEm?: number;
   /** Viewport size in screen pixels. */
   width: number;
@@ -73,7 +76,7 @@ export function buildRulerTickPaths(
  * triggers React re-renders.
  */
 export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
-  ({ showRulers, isLight, width, height, verticalRulerSide = 'left' }) => {
+  ({ showRulers, isLight, theme, width, height, verticalRulerSide = 'left' }) => {
     const isRight = verticalRulerSide === 'right';
     const clipIdPrefix = useId().replace(/:/g, '');
     const topClipId = `${clipIdPrefix}-topRulerClip`;
@@ -181,11 +184,78 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
 
     if (!showRulers) return null;
 
-    const strokePrimary = isLight ? '#64748b' : '#94a3b8';
-    const fillText = isLight ? '#475569' : '#94a3b8';
-    const strokeMinor = isLight ? '#cbd5e1' : '#334155';
-    const barFill = isLight ? '#f4f6f5' : '#111a15';
-    const barStroke = isLight ? '#d5ddd9' : '#233329';
+    const strokePrimary =
+      theme === 'sepia'
+        ? '#735641'
+        : theme === 'warm'
+        ? '#7c2d12'
+        : theme === 'monochrome'
+        ? '#27272a'
+        : theme === 'monochrome-dark'
+        ? '#a1a1aa'
+        : isLight
+        ? '#64748b'
+        : '#94a3b8';
+    const fillText =
+      theme === 'sepia'
+        ? '#5c4230'
+        : theme === 'warm'
+        ? '#6c270f'
+        : theme === 'monochrome'
+        ? '#18181b'
+        : theme === 'monochrome-dark'
+        ? '#d4d4d8'
+        : isLight
+        ? '#475569'
+        : '#94a3b8';
+    const strokeMinor =
+      theme === 'sepia'
+        ? '#c7b599'
+        : theme === 'warm'
+        ? '#dfc0a0'
+        : theme === 'monochrome'
+        ? '#d4d4d8'
+        : theme === 'monochrome-dark'
+        ? '#3f3f46'
+        : isLight
+        ? '#cbd5e1'
+        : '#334155';
+    const barFill =
+      theme === 'sepia'
+        ? '#eae1d2'
+        : theme === 'warm'
+        ? '#f5e7d5'
+        : theme === 'nord'
+        ? '#242933'
+        : theme === 'navy'
+        ? '#0b1222'
+        : theme === 'slate'
+        ? '#18191d'
+        : theme === 'monochrome'
+        ? '#f4f4f5'
+        : theme === 'monochrome-dark'
+        ? '#111113'
+        : isLight
+        ? '#f4f6f5'
+        : '#111a15';
+    const barStroke =
+      theme === 'sepia'
+        ? '#d9caaf'
+        : theme === 'warm'
+        ? '#ebcfb2'
+        : theme === 'nord'
+        ? '#434c5e'
+        : theme === 'navy'
+        ? '#2b3c5e'
+        : theme === 'slate'
+        ? '#383b44'
+        : theme === 'monochrome'
+        ? '#a1a1aa'
+        : theme === 'monochrome-dark'
+        ? '#3f3f46'
+        : isLight
+        ? '#d5ddd9'
+        : '#233329';
     const topBarX = isRight ? 0 : RULER_SIZE;
     const topBarW = Math.max(0, width - RULER_SIZE);
     const vertBarX = isRight ? Math.max(0, width - RULER_SIZE) : 0;

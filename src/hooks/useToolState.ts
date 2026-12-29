@@ -59,6 +59,14 @@ function loadSavedSmoothStrength(): 'mild' | 'standard' | 'strong' {
   return 'standard';
 }
 
+function loadSavedStabilizerStrength(): number {
+  const raw = getStorageItem(STORAGE_KEYS.BRUSH_STABILIZER);
+  if (raw === null) return 0;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return 0;
+  return Math.max(0, Math.min(100, Math.round(parsed)));
+}
+
 function loadSavedActivePenPreset(): UserPenPreset | undefined {
   const raw = getStorageItem(STORAGE_KEYS.ACTIVE_PEN_PRESET);
   if (!raw) return undefined;
@@ -107,6 +115,7 @@ export function useToolState() {
     const saved = loadStickyBrushConfigs();
     return saved[initialStyle]?.smoothingIntensity ?? activeProfileConfig.smoothingIntensity;
   });
+  const [stabilizerStrength, setStabilizerStrength] = useState<number>(() => loadSavedStabilizerStrength());
 
   // Advanced Writing Feeling Parameters
   // These values are the source of truth. GlyphCanvas receives them through
@@ -160,6 +169,9 @@ export function useToolState() {
   useEffect(() => {
     setBooleanStorageItem(STORAGE_KEYS.AUTO_UNION_BRUSH, autoUnionBrush);
   }, [autoUnionBrush]);
+  useEffect(() => {
+    setStorageItem(STORAGE_KEYS.BRUSH_STABILIZER, String(stabilizerStrength));
+  }, [stabilizerStrength]);
 
   // User Writing Presets
   const [penPresets, setPenPresets] = useState<UserPenPreset[]>(() => loadUserPenPresets());
@@ -250,6 +262,7 @@ export function useToolState() {
       STORAGE_KEYS.SMOOTH_STRENGTH.primary,
       STORAGE_KEYS.SMOOTH_PRESERVE_CORNERS.primary,
       STORAGE_KEYS.AUTO_UNION_BRUSH.primary,
+      STORAGE_KEYS.BRUSH_STABILIZER.primary,
       STORAGE_KEYS.ACTIVE_PEN_PRESET_ID.primary,
       STORAGE_KEYS.ACTIVE_PEN_PRESET.primary,
       STORAGE_KEYS.USER_PEN_PRESETS.primary,
@@ -282,6 +295,7 @@ export function useToolState() {
         setSmoothStrength('standard');
         setSmoothPreserveCorners(true);
         setAutoUnionBrush(false);
+        setStabilizerStrength(0);
         setPenPresets(loadUserPenPresets());
         setActivePenPreset(DEFAULT_PEN_PRESETS[0]);
         return;
@@ -329,6 +343,7 @@ export function useToolState() {
       setAutoUnionBrush(
         getBooleanStorageItem(STORAGE_KEYS.AUTO_UNION_BRUSH, targetConfig?.autoUnionBrush ?? false)
       );
+      setStabilizerStrength(loadSavedStabilizerStrength());
       const loadedPresets = loadUserPenPresets();
       setPenPresets(loadedPresets);
       const savedId = getStorageItem(STORAGE_KEYS.ACTIVE_PEN_PRESET_ID);
@@ -376,6 +391,11 @@ export function useToolState() {
     const clamped = Math.max(0, Math.min(100, Math.round(newIntensity)));
     setSmoothingIntensity(clamped);
     saveStickyBrushConfig(brushStyleRef.current, { smoothingIntensity: clamped });
+  }, []);
+
+  const handleChangeStabilizerStrength = useCallback((strength: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(strength)));
+    setStabilizerStrength(clamped);
   }, []);
 
   const handleChangeAutoSmoothBrush = useCallback((enabled: boolean) => {
@@ -486,6 +506,8 @@ export function useToolState() {
     setPressureCurve,
     smoothingIntensity,
     setSmoothingIntensity,
+    stabilizerStrength,
+    setStabilizerStrength,
     autoSmoothBrush,
     setAutoSmoothBrush,
     smoothStrength,
@@ -503,6 +525,7 @@ export function useToolState() {
     handleChangePressureSensitivity,
     handleChangePressureCurve,
     handleChangeSmoothingIntensity,
+    handleChangeStabilizerStrength,
     handleChangeAutoSmoothBrush,
     handleChangeSmoothStrength,
     handleChangeSmoothPreserveCorners,

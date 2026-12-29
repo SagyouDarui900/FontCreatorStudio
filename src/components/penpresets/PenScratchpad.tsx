@@ -6,9 +6,11 @@ import {
   calibrateStylusPressure,
   computeMouseSpeedPressure,
   blendStrokePressure,
+  isRawNonStylusPressure,
   getBrushEventTimeStamp,
   getBrushContourPoints,
   effectiveSmoothingForPreset,
+  classifyBrushTap,
 } from '../../utils/brush';
 
 interface PenScratchpadProps {
@@ -33,6 +35,9 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
   const scratchpadContoursRef = useRef<string[]>([]);
   const scratchpadSmoothSpeedRef = useRef<number>(0.5);
   const scratchpadSpeedAnchorRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const scratchpadStartTimeRef = useRef<number>(0);
+  const scratchpadStartPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const scratchpadContactSizeRef = useRef<number | undefined>(undefined);
   const redrawRafIdRef = useRef<number | null>(null);
   const pendingLivePressureRef = useRef<number | null>(null);
   const [livePressure, setLivePressure] = useState<number>(0);
@@ -78,7 +83,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
     if (e.pointerType === 'pen') {
       return calibrateStylusPressure(typeof e.pressure === 'number' ? e.pressure : 0);
     }
-    if (typeof e.pressure === 'number' && e.pressure > 0 && e.pressure !== 0.5) {
+    if (isRawNonStylusPressure(e.pointerType, e.pressure)) {
       return e.pressure;
     }
     return 0.55;
@@ -223,6 +228,16 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
 
     const eventTime = getBrushEventTimeStamp(e.timeStamp);
     const { x, y } = getLocalCoords(e.clientX, e.clientY);
+    const startContact = Math.max(
+      typeof e.width === 'number' ? e.width : 0,
+      typeof e.height === 'number' ? e.height : 0
+    );
+    scratchpadStartTimeRef.current =
+      typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
+    scratchpadStartPosRef.current = { x, y };
+    scratchpadContactSizeRef.current = startContact > 1 ? startContact : undefined;
     scratchpadPointsRef.current = [];
     scratchpadSmoothSpeedRef.current = 0.5;
     scratchpadSpeedAnchorRef.current = { x, y, time: eventTime };
@@ -250,11 +265,18 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
 
     for (let k = 0; k < eventsToProcess.length; k++) {
       const ev = eventsToProcess[k];
+      const contactSize = Math.max(
+        typeof ev.width === 'number' ? ev.width : 0,
+        typeof ev.height === 'number' ? ev.height : 0
+      );
+      if (contactSize > 1) {
+        scratchpadContactSizeRef.current = Math.max(scratchpadContactSizeRef.current ?? 0, contactSize);
+      }
       const pointerType = ev.pointerType || e.pointerType;
       const evTime = getBrushEventTimeStamp(ev.timeStamp);
       let pos = getLocalCoords(ev.clientX, ev.clientY);
 
-      if (pointerType === 'mouse' && lastP) {
+      if ((pointerType === 'mouse' || pointerType === 'touch') && lastP) {
         pos = {
           x: pos.x * 0.75 + lastP.x * 0.25,
           y: pos.y * 0.75 + lastP.y * 0.25,
@@ -290,7 +312,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
       } else if (pointerType === 'pen') {
         const rawPres = calibrateStylusPressure(typeof ev.pressure === 'number' ? ev.pressure : 0);
         pres = blendStrokePressure(pointerType, workingPreset.pressureSensitivity, rawPres, lastP?.pressure);
-      } else if (typeof ev.pressure === 'number' && ev.pressure > 0 && ev.pressure !== 0.5) {
+      } else if (isRawNonStylusPressure(pointerType, ev.pressure)) {
         pres = blendStrokePressure(pointerType, workingPreset.pressureSensitivity, ev.pressure, lastP?.pressure);
       } else {
         const anchor =
@@ -352,9 +374,22 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
       Number.isFinite(e.clientY)
     ) {
       const pointerType = e.pointerType;
+      const contactSize = Math.max(
+        typeof e.width === 'number' ? e.width : 0,
+        typeof e.height === 'number' ? e.height : 0
+      );
+      if (contactSize > 1) {
+        scratchpadContactSizeRef.current = Math.max(scratchpadContactSizeRef.current ?? 0, contactSize);
+      }
       const evTime = getBrushEventTimeStamp(e.timeStamp);
-      const pos = getLocalCoords(e.clientX, e.clientY);
+      let pos = getLocalCoords(e.clientX, e.clientY);
       const lastP = scratchpadPointsRef.current[scratchpadPointsRef.current.length - 1];
+      if ((pointerType === 'mouse' || pointerType === 'touch') && lastP) {
+        pos = {
+          x: pos.x * 0.75 + lastP.x * 0.25,
+          y: pos.y * 0.75 + lastP.y * 0.25,
+        };
+      }
       const dx = pos.x - lastP.x;
       const dy = pos.y - lastP.y;
       let pres = lastP.pressure ?? 0.5;
@@ -379,22 +414,40 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
     }
 
     if (scratchpadPointsRef.current.length > 0) {
-      const contour = strokePointsToOutline(
-        getBrushContourPoints(scratchpadPointsRef.current),
-        workingPreset.brushWidth,
-        workingPreset.brushStyle,
-        true,
-        workingPreset.pressureSensitivity,
-        workingPreset.pressureCurve,
-        effectiveSmoothingForPreset(workingPreset),
-        { customPreset: workingPreset }
+      const nowMs =
+        typeof performance !== 'undefined' && typeof performance.now === 'function'
+          ? performance.now()
+          : Date.now();
+      const duration = Math.max(0, nowMs - scratchpadStartTimeRef.current);
+      const pts = scratchpadPointsRef.current;
+      const classification = classifyBrushTap(
+        pts,
+        scratchpadStartPosRef.current,
+        duration,
+        pts[0]?.pointerType,
+        scratchpadContactSizeRef.current,
+        1
       );
-      const pathStr = contoursToSvgPath([contour]);
-      if (pathStr) {
-        scratchpadContoursRef.current.push(pathStr);
-        setStrokeCount(scratchpadContoursRef.current.length);
+      if (classification !== 'accidental') {
+        const commitPts = classification === 'tapDot' ? [pts[0]] : pts;
+        const contour = strokePointsToOutline(
+          getBrushContourPoints(commitPts),
+          workingPreset.brushWidth,
+          workingPreset.brushStyle,
+          true,
+          workingPreset.pressureSensitivity,
+          workingPreset.pressureCurve,
+          effectiveSmoothingForPreset(workingPreset),
+          { customPreset: workingPreset }
+        );
+        const pathStr = contoursToSvgPath([contour]);
+        if (pathStr) {
+          scratchpadContoursRef.current.push(pathStr);
+          setStrokeCount(scratchpadContoursRef.current.length);
+        }
       }
     }
+    scratchpadContactSizeRef.current = undefined;
     scratchpadPointsRef.current = [];
     setLivePressure(0);
     releaseScratchpadCapture(e.currentTarget ?? e.target, e.pointerId);
@@ -412,6 +465,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
     activePointerIdRef.current = null;
     scratchpadPointsRef.current = [];
     scratchpadSpeedAnchorRef.current = null;
+    scratchpadContactSizeRef.current = undefined;
     scratchpadSmoothSpeedRef.current = 0.5;
     setLivePressure(0);
     releaseScratchpadCapture(e.currentTarget ?? e.target, e.pointerId);
@@ -503,7 +557,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
           className="w-full h-full cursor-crosshair touch-none block"
         />
         <div className="absolute bottom-1.5 right-2 text-[10px] text-stone-400 dark:text-stone-600 pointer-events-none">
-          マウス・ペンタブ対応
+          マウス・ペン・タッチ対応
         </div>
       </div>
 

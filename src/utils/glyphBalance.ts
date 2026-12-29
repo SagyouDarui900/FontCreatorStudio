@@ -184,6 +184,122 @@ export function computeGlyphBalanceMetrics(
   };
 }
 
+export interface GlyphAreaCentroid {
+  x: number;
+  y: number;
+  area: number;
+  centerX: number;
+  centerY: number;
+  dx: number;
+  dy: number;
+}
+
+/**
+ * Computes the hole-aware 2D area centroid (visual center of gravity) of a
+ * glyph's closed contours via the polygon shoelace formula, returning its
+ * offset relative to the EM-box center `(upm / 2, upm / 2)`.
+ */
+export function computeGlyphAreaCentroid(
+  contours: PathContour[],
+  upm: number = 1000
+): GlyphAreaCentroid | null {
+  if (!contours || contours.length === 0) return null;
+
+  const safeUpm = Number.isFinite(upm) && upm > 0 ? upm : 1000;
+  const centerX = safeUpm * 0.5;
+  const centerY = safeUpm * 0.5;
+
+  const count = contours.length;
+  const cBoxes = contours.map((c) =>
+    c.closed && c.nodes.length >= 3 ? getContoursBoundingBox([c]) : null
+  );
+  const absAreas = contours.map((c) =>
+    c.closed && c.nodes.length >= 3 ? Math.abs(getContourSignedArea(c)) : 0
+  );
+  const sampledPolys = contours.map((c) =>
+    c.closed && c.nodes.length >= 3 ? sampleContourPoints(c, 6) : []
+  );
+  const hitPolys = contours.map((c) =>
+    c.closed && c.nodes.length >= 3 ? getContourPolygon(c, 8) : []
+  );
+
+  let sumArea = 0;
+  let sumX = 0;
+  let sumY = 0;
+
+  for (let i = 0; i < count; i++) {
+    const cBox = cBoxes[i];
+    const absArea = absAreas[i];
+    const poly = hitPolys[i];
+    if (!cBox || absArea <= 0 || poly.length < 3) continue;
+
+    // Shoelace centroid of this polygon
+    let twiceArea = 0;
+    let cxAcc = 0;
+    let cyAcc = 0;
+    const n = poly.length;
+    for (let k = 0; k < n; k++) {
+      const a = poly[k];
+      const b = poly[(k + 1) % n];
+      const cross = a.x * b.y - b.x * a.y;
+      twiceArea += cross;
+      cxAcc += (a.x + b.x) * cross;
+      cyAcc += (a.y + b.y) * cross;
+    }
+    if (Math.abs(twiceArea) < 1e-6) continue;
+    const polyCx = cxAcc / (3 * twiceArea);
+    const polyCy = cyAcc / (3 * twiceArea);
+    const polyArea = Math.abs(twiceArea) * 0.5;
+
+    let enclosing = 0;
+    const sampled = sampledPolys[i];
+    if (sampled.length > 0) {
+      for (let j = 0; j < count; j++) {
+        if (i === j) continue;
+        const outerBox = cBoxes[j];
+        const outerPoly = hitPolys[j];
+        if (!outerBox || outerPoly.length < 3) continue;
+        if (isPrecomputedContourContained(cBox, absArea, sampled, outerBox, absAreas[j], outerPoly)) {
+          enclosing++;
+        }
+      }
+    }
+
+    const isHole = enclosing % 2 === 1;
+    const signedArea = isHole ? -polyArea : polyArea;
+    sumArea += signedArea;
+    sumX += signedArea * polyCx;
+    sumY += signedArea * polyCy;
+  }
+
+  if (sumArea > 1e-3 && Number.isFinite(sumX) && Number.isFinite(sumY)) {
+    const x = sumX / sumArea;
+    const y = sumY / sumArea;
+    return {
+      x,
+      y,
+      area: sumArea,
+      centerX,
+      centerY,
+      dx: x - centerX,
+      dy: y - centerY,
+    };
+  }
+
+  // Fallback for open-only strokes: bounding-box center
+  const bbox = getContoursBoundingBox(contours);
+  if (bbox.width <= 0 && bbox.height <= 0) return null;
+  return {
+    x: bbox.centerX,
+    y: bbox.centerY,
+    area: 0,
+    centerX,
+    centerY,
+    dx: bbox.centerX - centerX,
+    dy: bbox.centerY - centerY,
+  };
+}
+
 export interface SequenceBalanceAnalysis {
   avgJapaneseInkPercent: number | null;
   maxKanjiJizuraPercent: number | null;

@@ -554,31 +554,84 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       return;
     }
 
-    // Spacebar or Middle Mouse or Hand tool = Pan canvas
+    // Track touch pointers before the Hand/Space pan branch so a second finger
+    // can seamlessly transition a 1-finger pan into a 2-finger pinch zoom.
+    if (e.pointerType === 'touch') {
+      pointerTypesRef.current.set(e.pointerId, e.pointerType);
+      touchPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const currentTouchCount = touchPointersRef.current.size;
+      if (currentTouchCount === 1) {
+        touchStartTimeRef.current = Date.now();
+        maxTouchCountRef.current = 1;
+        hasMovedSignificantRef.current = false;
+      } else {
+        maxTouchCountRef.current = Math.max(maxTouchCountRef.current, currentTouchCount);
+      }
+    }
+
+    // Spacebar or Middle Mouse or Hand tool = Pan canvas (with 2-finger pinch zoom support)
     if (toolMode === 'hand' || e.button === 1 || isSpacePressed) {
-      if (
-        isPanningRef.current &&
-        activePanPointerIdRef.current !== null &&
-        activePanPointerIdRef.current !== e.pointerId
-      ) {
+      if (e.pointerType === 'touch') {
+        const fingerTouches = Array.from(touchPointersRef.current.entries())
+          .filter(([id]) => pointerTypesRef.current.get(id) === 'touch');
+        if (fingerTouches.length >= 2 && !isPenDrawingRef.current) {
+          if (pinchRafIdRef.current !== null) {
+            cancelAnimationFrame(pinchRafIdRef.current);
+            pinchRafIdRef.current = null;
+          }
+          pendingPinchUpdateRef.current = null;
+          lastHandPanPanRef.current = null;
+          activePanPointerIdRef.current = null;
+          isPanningRef.current = false;
+          setIsPanning(false);
+          // Fall through to the multi-touch pinch-zoom handler below
+        } else {
+          if (
+            isPanningRef.current &&
+            activePanPointerIdRef.current !== null &&
+            activePanPointerIdRef.current !== e.pointerId
+          ) {
+            return;
+          }
+          try {
+            (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+          } catch {
+            // Ignored
+          }
+          activePanPointerIdRef.current = e.pointerId;
+          isPanningRef.current = true;
+          interactionTokenRef.current.setActive(true);
+          setIsPanning(true);
+          const curPan = panRef.current as { x: number; y: number };
+          panStartRef.current = { x: e.clientX - curPan.x, y: e.clientY - curPan.y };
+          lastHandPanPanRef.current = { x: curPan.x, y: curPan.y };
+          return;
+        }
+      } else {
+        if (
+          isPanningRef.current &&
+          activePanPointerIdRef.current !== null &&
+          activePanPointerIdRef.current !== e.pointerId
+        ) {
+          return;
+        }
+        if (e.button === 1 && e.cancelable) {
+          e.preventDefault();
+        }
+        try {
+          (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+        } catch {
+          // Ignored
+        }
+        activePanPointerIdRef.current = e.pointerId;
+        isPanningRef.current = true;
+        interactionTokenRef.current.setActive(true);
+        setIsPanning(true);
+        const curPan = panRef.current as { x: number; y: number };
+        panStartRef.current = { x: e.clientX - curPan.x, y: e.clientY - curPan.y };
+        lastHandPanPanRef.current = { x: curPan.x, y: curPan.y };
         return;
       }
-      if (e.button === 1 && e.cancelable) {
-        e.preventDefault();
-      }
-      try {
-        (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-      } catch {
-        // Ignored
-      }
-      activePanPointerIdRef.current = e.pointerId;
-      isPanningRef.current = true;
-      interactionTokenRef.current.setActive(true);
-      setIsPanning(true);
-      const curPan = panRef.current as { x: number; y: number };
-      panStartRef.current = { x: e.clientX - curPan.x, y: e.clientY - curPan.y };
-      lastHandPanPanRef.current = { x: curPan.x, y: curPan.y };
-      return;
     }
 
     if (e.pointerType === 'mouse' && e.button !== 0) {
@@ -694,6 +747,12 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
           activePenContourRef,
           setActivePenContour,
           setSelectedNodeId,
+          setSelectedHandleType,
+          penDragHandleSessionRef,
+          penSnapGuidesActiveRef,
+          setActiveSnapGuides,
+          cancelPendingPenHandleMove,
+          cancelScheduledPenMousePos,
           twoFingerLastCenterRef,
           twoFingerLastDistRef,
           twoFingerStartDistRef,
@@ -764,6 +823,8 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       e
     );
   }, [
+    pendingPinchUpdateRef,
+    pinchRafIdRef,
     toolMode,
     isSpacePressed,
     palmRejectionMode,
@@ -1407,6 +1468,10 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
       isPanningRef,
       lastHandPanPanRef,
       penDragHandleSessionRef,
+      activePenContourRef,
+      setActivePenContour,
+      setSelectedNodeId,
+      setSelectedHandleType,
       penSnapGuidesActiveRef,
       nodeDragSessionRef,
       marqueeSelectionRef,
@@ -1483,6 +1548,9 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
     lastHandPanPanRef,
     lastPressureValRef,
     marqueeSelectionRef,
+    setActivePenContour,
+    setSelectedNodeId,
+    setSelectedHandleType,
     penDragHandleSessionRef,
     penSnapGuidesActiveRef,
     pendingPressureValRef,

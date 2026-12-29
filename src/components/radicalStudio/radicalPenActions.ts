@@ -18,6 +18,9 @@ export interface PenDragSession {
   lockedHandleIn?: Point | null;
   originalStartNode?: BezierNode;
   hadHandleOutBeforeReEdit?: boolean;
+  hasBrokenHandleSymmetry?: boolean;
+  isHandleCollapsed?: boolean;
+  preContourSnapshot?: PathContour | null;
 }
 
 export interface RadicalPenActionsContext {

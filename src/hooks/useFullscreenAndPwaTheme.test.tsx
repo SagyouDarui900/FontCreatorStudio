@@ -10,6 +10,7 @@ import {
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ThemeMenuDropdown } from '../components/header/ThemeMenuDropdown';
 import { useFullscreen } from '../hooks/useFullscreen';
+import { THEME_PRESETS } from '../utils/theme';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -206,7 +207,7 @@ describe('PWA install singleton, iOS/iframe fallback & ThemeMenuDropdown', () =>
     expect(radiogroup).not.toBeNull();
 
     const radios = dialog?.querySelectorAll('[role="radio"]') || [];
-    expect(radios.length).toBe(7);
+    expect(radios.length).toBe(THEME_PRESETS.length);
 
     act(() => {
       root.unmount();

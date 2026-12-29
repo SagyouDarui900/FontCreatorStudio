@@ -403,8 +403,8 @@ export const JisProgressDashboardModal: React.FC<JisProgressDashboardModalProps>
               fullLabel: '常用漢字 (2,136字)',
               item: progress.jouyou,
               activeBorder: themeClasses.accentBorder,
-              textColor: 'text-emerald-600 dark:text-emerald-400',
-              barColor: 'bg-emerald-500',
+              textColor: 'fcs-status-success-text',
+              barColor: 'fcs-status-success-bg',
             },
             {
               id: 'jinmeiyo' as StandardTab,

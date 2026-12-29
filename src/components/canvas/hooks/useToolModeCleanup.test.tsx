@@ -581,4 +581,53 @@ describe('useToolModeCleanup & modal render loop guards', () => {
     });
     container.remove();
   });
+
+  it('preserves activePenContour when switching temporarily from pen to hand tool', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const finalizePenContour = vi.fn();
+    const penContour = {
+      id: 'pen-hand-1',
+      closed: false,
+      nodes: [
+        { id: 'n1', x: 100, y: 100, type: 'corner' },
+        { id: 'n2', x: 200, y: 100, type: 'corner' },
+      ],
+    };
+
+    act(() => {
+      root.render(
+        <CleanupHarness
+          toolMode="pen"
+          selectedUnicode={0x3042}
+          handleNodeDragEnd={vi.fn(() => false)}
+          finalizeBrushDrawing={vi.fn(() => false)}
+          setActiveSnapGuides={vi.fn()}
+          activePenContour={penContour}
+          finalizePenContour={finalizePenContour}
+        />
+      );
+    });
+
+    act(() => {
+      root.render(
+        <CleanupHarness
+          toolMode="hand"
+          selectedUnicode={0x3042}
+          handleNodeDragEnd={vi.fn(() => false)}
+          finalizeBrushDrawing={vi.fn(() => false)}
+          setActiveSnapGuides={vi.fn()}
+          activePenContour={penContour}
+          finalizePenContour={finalizePenContour}
+        />
+      );
+    });
+    expect(finalizePenContour).not.toHaveBeenCalled();
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });

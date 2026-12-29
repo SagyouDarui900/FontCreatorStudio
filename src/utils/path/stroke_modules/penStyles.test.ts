@@ -868,4 +868,34 @@ describe('round B: new brush styles', () => {
     expect(isPointInContour({ x: 636, y: 514 }, minContour)).toBe(true);
     expect(isPointInContour({ x: 636, y: 514 }, constContour)).toBe(true);
   });
+
+  it('brush direction weight transitions smoothly without step jumps for touch strokes', () => {
+    const directionalTouchStroke = (ux: number, uy: number): StrokePoint[] =>
+      Array.from({ length: 21 }, (_, i) => ({
+        x: 500 + ux * i * 10,
+        y: 500 + uy * i * 10,
+        pressure: 0.55,
+        time: i * 16,
+        pointerType: 'touch',
+      }));
+    const angleArea = (deg: number) => {
+      const rad = (deg * Math.PI) / 180;
+      return area(buildBrushContour(directionalTouchStroke(Math.cos(rad), Math.sin(rad)), cfg('brush')));
+    };
+
+    // Sweep across former discontinuities: uy ≈ -0.15 (-8.6°), uy ≈ +0.15 (+8.6°),
+    // and diagRightDown ≈ 0.35 (around +115°..+120° in screen coords where +y is down).
+    const angles = [-30, -15, -10, -8, -5, 0, 5, 8, 10, 15, 30, 60, 90, 110, 115, 120, 125, 140];
+    const areas = angles.map(angleArea);
+    for (let i = 1; i < areas.length; i++) {
+      const ratio = areas[i] / areas[i - 1];
+      // No sudden step jump between neighboring stroke angles
+      expect(ratio).toBeGreaterThan(0.92);
+      expect(ratio).toBeLessThan(1.08);
+    }
+    // Preserve calligraphy character: downward (+90°) and down-right (+45°) remain thicker than upward (-90°)
+    expect(angleArea(90)).toBeGreaterThan(angleArea(-90) * 1.15);
+    expect(angleArea(45)).toBeGreaterThan(angleArea(-90) * 1.2);
+  });
 });
+

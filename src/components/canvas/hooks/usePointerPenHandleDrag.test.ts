@@ -65,4 +65,53 @@ describe('computeUpdatedPenHandleNodes', () => {
     expect(n1.handleOut).toEqual({ x: 100, y: 150 });
     expect(n1.handleIn).toEqual({ x: 80, y: 100 });
   });
+
+  it('retracts pulled handles cleanly back to corner when dragged back within 3px', () => {
+    const session: PenDragHandleSession = {
+      startPos: { x: 100, y: 100 },
+      nodeId: 'n1',
+      isDraggingHandle: false,
+    };
+    const pulled = computeUpdatedPenHandleNodes(
+      [makeNode('n1', 100, 100)],
+      session,
+      { pos: { x: 140, y: 100 }, shiftKey: false, altKey: false },
+      1
+    );
+    expect(session.isDraggingHandle).toBe(true);
+    expect(pulled!.nodes[0].type).toBe('smooth');
+    expect(pulled!.nodes[0].handleOut).toEqual({ x: 140, y: 100 });
+
+    const retracted = computeUpdatedPenHandleNodes(
+      pulled!.nodes,
+      session,
+      { pos: { x: 101, y: 101 }, shiftKey: false, altKey: false },
+      1
+    );
+    expect(retracted).not.toBeNull();
+    expect(session.isHandleCollapsed).toBe(true);
+    expect(retracted!.selectedHandle).toBeNull();
+    expect(retracted!.nodes[0].type).toBe('corner');
+    expect(retracted!.nodes[0].handleOut).toBeNull();
+    expect(retracted!.nodes[0].handleIn).toBeNull();
+  });
+
+  it('keeps corner cusp consistency when re-editing last node handleOut', () => {
+    const session: PenDragHandleSession = {
+      startPos: { x: 200, y: 200 },
+      nodeId: 'n2',
+      isDraggingHandle: false,
+      isReEditingLast: true,
+      lockedHandleIn: null,
+    };
+    const res = computeUpdatedPenHandleNodes(
+      [makeNode('n2', 200, 200)],
+      session,
+      { pos: { x: 250, y: 200 }, shiftKey: false, altKey: false },
+      1
+    );
+    expect(res!.nodes[0].type).toBe('corner');
+    expect(res!.nodes[0].handleOut).toEqual({ x: 250, y: 200 });
+    expect(res!.nodes[0].handleIn).toBeNull();
+  });
 });

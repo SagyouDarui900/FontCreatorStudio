@@ -300,9 +300,9 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
     };
   }, []);
 
-  // When switching tool modes away from selection / node editing, automatically clear contour selections
+  // When switching tool modes away from selection / node / pen handle editing, automatically clear contour selections
   useEffect(() => {
-    if (toolMode !== 'select' && toolMode !== 'node') {
+    if (toolMode !== 'select' && toolMode !== 'node' && toolMode !== 'pen') {
       setSelectedContourIds((prev) => (prev.length === 0 ? prev : []));
       setSelectedNodeIds((prev) => (prev.length === 0 ? prev : []));
       setSelectedHandleType((prev) => (prev === null ? prev : null));
