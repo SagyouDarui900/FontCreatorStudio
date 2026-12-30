@@ -4,7 +4,6 @@ import {
   GlyphData,
   PathContour,
 } from '../types';
-import { safeFromCodePoint } from '../utils/font/compilerHelpers';
 import {
   areContoursEqual,
   arePixelDataEqual,
@@ -14,16 +13,11 @@ import {
   MAX_HISTORY_BYTES,
   MAX_PROJECT_HISTORY_ENTRIES,
   ProjectConfigSnapshot,
-  deepEqualConfigValues,
   snapshotProjectConfig,
   projectConfigsEqual,
   IvsVariantMeta,
-  snapshotIvsVariantMeta,
-  makeAbsentIvsPlaceholder,
   EMPTY_HISTORY_STACK,
   estimateGlyphHistoryBytes,
-  touchHistoryGlyphOrder,
-  touchIvsHistoryOrder,
   BatchUndoPartialResult,
   BatchTargets,
 } from './undoRedo/undoRedoHelpers';
@@ -46,10 +40,14 @@ import {
   runAtomicBatchStep,
 } from './undoRedo/undoRedoAtomicBatch';
 import { commitBatchHistoryAction } from './undoRedo/undoRedoCommitBatch';
+import { hasAnyHistoryEntry } from './undoRedo/undoRedoStackOps';
 import {
-  hasAnyHistoryEntry,
-  stampMissingOpSequences,
-} from './undoRedo/undoRedoStackOps';
+  commitSingleHistoryAction,
+  pushSingleSnapshotAction,
+  setActiveUndoStackAction,
+} from './undoRedo/undoRedoSingleCommit';
+import { commitAtomicBatchAction } from './undoRedo/undoRedoCommitAtomic';
+import { resolveAndDispatchHistoryStep } from './undoRedo/undoRedoDispatchStep';
 
 export {
   areContoursEqual,
@@ -299,140 +297,25 @@ export function useUndoRedo({
 
   const commitHistory = useCallback(
     (targetUnicode?: number) => {
-      if (targetUnicode === undefined && activeIvsKey) {
-        const variant = projectRef.current.ivsVariants?.[activeIvsKey];
-        if (!variant) return;
-        const existingGlyph = variant.glyph;
-        const { nextOrder, evicted } = touchIvsHistoryOrder(
-          ivsHistoryOrderRef.current,
-          activeIvsKey,
-          effectiveMaxHistoryGlyphs
-        );
-        ivsHistoryOrderRef.current = nextOrder;
-        const currentUndo = ivsUndoStacksRef.current[activeIvsKey] || [];
-        const last = currentUndo.length > 0 ? currentUndo[currentUndo.length - 1] : null;
-        const nextIvsUndoMap = { ...ivsUndoStacksRef.current };
-        const nextIvsRedoMap = { ...ivsRedoStacksRef.current };
-        let ivsUndoChanged = false;
-        let ivsRedoChanged = false;
-
-        // M4: clear Redo only when an entry was actually added. A
-        // no-change commit must not discard a usable Redo stack.
-        if (!last || !areGlyphsEqual(last, existingGlyph)) {
-          const entry = cloneGlyph(existingGlyph);
-          opSeqRef.current.set(entry, nextSequence());
-          nextIvsUndoMap[activeIvsKey] = [...currentUndo.slice(-49), entry];
-          ivsUndoChanged = true;
-          if (nextIvsRedoMap[activeIvsKey] && nextIvsRedoMap[activeIvsKey].length > 0) {
-            delete nextIvsRedoMap[activeIvsKey];
-            ivsRedoChanged = true;
-          }
-        }
-        const nextUndoMap = { ...undoStacksRef.current };
-        const nextRedoMap = { ...redoStacksRef.current };
-        const eviction = applyEvictionAndBudget({
-          undoMap: nextUndoMap,
-          redoMap: nextRedoMap,
-          ivsUndoMap: nextIvsUndoMap,
-          ivsRedoMap: nextIvsRedoMap,
-          evictedIvsKeys: evicted,
-          protectedUnicodes: [selectedUnicode],
-          protectedIvsKeys: [activeIvsKey],
-        });
-        syncHistoryMaps(
-          {
-            undoMap: nextUndoMap,
-            redoMap: nextRedoMap,
-            ivsUndoMap: nextIvsUndoMap,
-            ivsRedoMap: nextIvsRedoMap,
-          },
-          {
-            undoChanged: eviction.undoChanged,
-            redoChanged: eviction.redoChanged,
-            ivsUndoChanged: ivsUndoChanged || eviction.ivsUndoChanged,
-            ivsRedoChanged: ivsRedoChanged || eviction.ivsRedoChanged,
-          }
-        );
-        return;
-      }
-
-      const unicode = targetUnicode ?? selectedUnicode;
-      const glyphExists = Boolean(projectRef.current.glyphs[unicode]);
-      const existingGlyph = projectRef.current.glyphs[unicode] || {
-        unicode,
-        char: unicode === selectedUnicode ? selectedChar : safeFromCodePoint(unicode) || '',
-        advanceWidth: projectRef.current.metadata?.unitsPerEm || 1000,
-        lsb: 50,
-        contours: [],
-      };
-
-      const { nextOrder, evicted } = touchHistoryGlyphOrder(
-        historyOrderRef.current,
-        unicode,
-        effectiveMaxHistoryGlyphs
-      );
-      historyOrderRef.current = nextOrder;
-
-      const currentUndo = undoStacksRef.current[unicode] || [];
-      const last = currentUndo.length > 0 ? currentUndo[currentUndo.length - 1] : null;
-      const nextUndoMap = { ...undoStacksRef.current };
-      const nextRedoMap = { ...redoStacksRef.current };
-      let undoChanged = false;
-      let redoChanged = false;
-
-      // L9: a missing glyph is recorded as "did not exist", not as an
-      // empty placeholder glyph. Undoing it deletes the glyph.
-      const lastIsAbsent = last ? absentGlyphEntriesRef.current.has(last) : false;
-      if (!glyphExists) {
-        if (!last || !lastIsAbsent) {
-          const entry = cloneGlyph(existingGlyph);
-          absentGlyphEntriesRef.current.add(entry);
-          opSeqRef.current.set(entry, nextSequence());
-          nextUndoMap[unicode] = [...currentUndo.slice(-49), entry];
-          undoChanged = true;
-          if (nextRedoMap[unicode] && nextRedoMap[unicode].length > 0) {
-            delete nextRedoMap[unicode];
-            redoChanged = true;
-          }
-        }
-      } else if (!last || !areGlyphsEqual(last, existingGlyph)) {
-        const entry = cloneGlyph(existingGlyph);
-        opSeqRef.current.set(entry, nextSequence());
-        nextUndoMap[unicode] = [...currentUndo.slice(-49), entry];
-        undoChanged = true;
-        // M4: clear Redo only when an entry was actually added. A
-        // no-change commit must not discard a usable Redo stack.
-        if (nextRedoMap[unicode] && nextRedoMap[unicode].length > 0) {
-          delete nextRedoMap[unicode];
-          redoChanged = true;
-        }
-      }
-
-      const nextIvsUndoMap = { ...ivsUndoStacksRef.current };
-      const nextIvsRedoMap = { ...ivsRedoStacksRef.current };
-      const budgetResult = applyEvictionAndBudget({
-        undoMap: nextUndoMap,
-        redoMap: nextRedoMap,
-        ivsUndoMap: nextIvsUndoMap,
-        ivsRedoMap: nextIvsRedoMap,
-        evicted,
-        protectedUnicodes: [selectedUnicode, unicode],
-        protectedIvsKeys: activeIvsKey ? [activeIvsKey] : [],
+      commitSingleHistoryAction({
+        targetUnicode,
+        selectedUnicode,
+        selectedChar,
+        activeIvsKey,
+        effectiveMaxHistoryGlyphs,
+        projectRef,
+        undoStacksRef,
+        redoStacksRef,
+        ivsUndoStacksRef,
+        ivsRedoStacksRef,
+        historyOrderRef,
+        ivsHistoryOrderRef,
+        opSeqRef,
+        absentGlyphEntriesRef,
+        nextSequence,
+        applyEvictionAndBudget,
+        syncHistoryMaps,
       });
-      syncHistoryMaps(
-        {
-          undoMap: nextUndoMap,
-          redoMap: nextRedoMap,
-          ivsUndoMap: nextIvsUndoMap,
-          ivsRedoMap: nextIvsRedoMap,
-        },
-        {
-          undoChanged: undoChanged || budgetResult.undoChanged,
-          redoChanged: redoChanged || budgetResult.redoChanged,
-          ivsUndoChanged: budgetResult.ivsUndoChanged,
-          ivsRedoChanged: budgetResult.ivsRedoChanged,
-        }
-      );
     },
     [
       activeIvsKey,
@@ -518,192 +401,35 @@ export function useUndoRedo({
       targetIvsKeys?: string[],
       options?: { includeProject?: boolean; label?: string }
     ) => {
-      const uniqueTargets = Array.from(new Set(targetUnicodes || []));
-      const uniqueIvsKeys = Array.from(new Set(targetIvsKeys || []));
-      const includeProject = Boolean(options?.includeProject);
-      if (uniqueTargets.length === 0 && uniqueIvsKeys.length === 0 && !includeProject) return;
-
-      const seq = nextSequence();
-      const batchId = `batch_${Date.now()}_${seq}`;
-
-      let order = historyOrderRef.current;
-      let ivsOrder = ivsHistoryOrderRef.current;
-      const nextUndoMap = { ...undoStacksRef.current };
-      const nextRedoMap = { ...redoStacksRef.current };
-      const nextIvsUndoMap = { ...ivsUndoStacksRef.current };
-      const nextIvsRedoMap = { ...ivsRedoStacksRef.current };
-      let undoChanged = false;
-      let redoChanged = false;
-      let ivsUndoChanged = false;
-      let ivsRedoChanged = false;
-      const evictedSet = new Set<number>();
-      const evictedIvsSet = new Set<string>();
-      const addedUnicodes: number[] = [];
-      const addedIvsKeys: string[] = [];
-
-      const maxBaseEntries = Math.max(effectiveMaxHistoryGlyphs, uniqueTargets.length);
-      for (const unicode of uniqueTargets) {
-        const glyphExists = Boolean(projectRef.current.glyphs[unicode]);
-        const existingGlyph = projectRef.current.glyphs[unicode] || {
-          unicode,
-          char: safeFromCodePoint(unicode) || '',
-          advanceWidth: projectRef.current.metadata?.unitsPerEm || 1000,
-          lsb: 50,
-          contours: [],
-        };
-        const touched = touchHistoryGlyphOrder(order, unicode, maxBaseEntries);
-        order = touched.nextOrder;
-        for (const ev of touched.evicted) evictedSet.add(ev);
-
-        const currentUndo = nextUndoMap[unicode] || [];
-        const last = currentUndo.length > 0 ? currentUndo[currentUndo.length - 1] : null;
-        // Same no-change rule as commitHistory / commitBatchHistory: a
-        // missing glyph is recorded only when the top entry does not
-        // already say "did not exist"; an existing glyph only when it
-        // differs from the top entry. Unchanged targets get no entry
-        // and keep their Redo stack.
-        const lastIsAbsent = last ? absentGlyphEntriesRef.current.has(last) : false;
-        const shouldAdd = !glyphExists
-          ? !last || !lastIsAbsent
-          : !last || !areGlyphsEqual(last, existingGlyph);
-        if (!shouldAdd) continue;
-        const entry = cloneGlyph(existingGlyph);
-        if (!glyphExists) absentGlyphEntriesRef.current.add(entry);
-        opSeqRef.current.set(entry, seq);
-        batchIdMapRef.current.set(entry, batchId);
-        nextUndoMap[unicode] = [...currentUndo.slice(-49), entry];
-        undoChanged = true;
-        addedUnicodes.push(unicode);
-        if (nextRedoMap[unicode] && nextRedoMap[unicode].length > 0) {
-          delete nextRedoMap[unicode];
-          redoChanged = true;
-        }
-      }
-
-      const maxIvsEntries = Math.max(effectiveMaxHistoryGlyphs, uniqueIvsKeys.length);
-      for (const ivsKey of uniqueIvsKeys) {
-        const variant = projectRef.current.ivsVariants?.[ivsKey];
-        const touched = touchIvsHistoryOrder(ivsOrder, ivsKey, maxIvsEntries);
-        ivsOrder = touched.nextOrder;
-        for (const ev of touched.evicted) evictedIvsSet.add(ev);
-
-        const currentUndo = nextIvsUndoMap[ivsKey] || [];
-        const last = currentUndo.length > 0 ? currentUndo[currentUndo.length - 1] : null;
-        const lastIsAbsent = last ? absentIvsEntriesRef.current.has(last) : false;
-        let shouldAdd: boolean;
-        if (!variant) {
-          shouldAdd = !last || !lastIsAbsent;
-        } else if (!last || lastIsAbsent) {
-          shouldAdd = true;
-        } else {
-          // Glyph shape unchanged: still snapshot when the stored
-          // collection / note metadata differs, so a metadata-only
-          // change (e.g. IVS異体字情報更新) stays undoable. When no
-          // stored metadata exists for the top entry, snapshot to be
-          // safe instead of assuming nothing changed.
-          const lastMeta = ivsVariantMetaMapRef.current.get(last);
-          const currentMeta = snapshotIvsVariantMeta(variant);
-          shouldAdd =
-            !areGlyphsEqual(last, variant.glyph) ||
-            !lastMeta ||
-            !deepEqualConfigValues(lastMeta, currentMeta);
-        }
-        if (!shouldAdd) continue;
-        const entry = variant
-          ? cloneGlyph(variant.glyph)
-          : cloneGlyph(
-              makeAbsentIvsPlaceholder(
-                ivsKey,
-                projectRef.current.metadata?.unitsPerEm || 1000,
-                selectedUnicode
-              )
-            );
-        if (!variant) {
-          absentIvsEntriesRef.current.add(entry);
-        } else {
-          ivsVariantMetaMapRef.current.set(entry, snapshotIvsVariantMeta(variant));
-        }
-        opSeqRef.current.set(entry, seq);
-        batchIdMapRef.current.set(entry, batchId);
-        nextIvsUndoMap[ivsKey] = [...currentUndo.slice(-49), entry];
-        ivsUndoChanged = true;
-        addedIvsKeys.push(ivsKey);
-        if (nextIvsRedoMap[ivsKey] && nextIvsRedoMap[ivsKey].length > 0) {
-          delete nextIvsRedoMap[ivsKey];
-          ivsRedoChanged = true;
-        }
-      }
-
-      // Project config: same no-change rule as commitProjectHistory.
-      let projectAdded = false;
-      let projectSnapshot: ProjectConfigSnapshot | null = null;
-      if (includeProject) {
-        projectSnapshot = snapshotProjectConfig(projectRef.current);
-        const lastProject =
-          projectUndoStackRef.current.length > 0
-            ? projectUndoStackRef.current[projectUndoStackRef.current.length - 1]
-            : null;
-        projectAdded = !lastProject || !projectConfigsEqual(lastProject, projectSnapshot);
-      }
-
-      // Nothing actually changed: leave history, Redo stacks and the
-      // LRU order untouched instead of recording a no-op batch.
-      if (addedUnicodes.length === 0 && addedIvsKeys.length === 0 && !projectAdded) return;
-
-      batchTargetsRef.current.set(batchId, {
-        unicodes: addedUnicodes,
-        ivsKeys: addedIvsKeys,
-        includeProject: projectAdded,
+      commitAtomicBatchAction({
+        targetUnicodes,
+        targetIvsKeys,
+        options,
+        selectedUnicode,
+        activeIvsKey,
+        effectiveMaxHistoryGlyphs,
+        effectiveMaxProjectHistoryEntries,
+        projectRef,
+        undoStacksRef,
+        redoStacksRef,
+        ivsUndoStacksRef,
+        ivsRedoStacksRef,
+        projectUndoStackRef,
+        projectRedoStackRef,
+        setProjectUndoStack,
+        setProjectRedoStack,
+        historyOrderRef,
+        ivsHistoryOrderRef,
+        opSeqRef,
+        batchIdMapRef,
+        batchTargetsRef,
+        absentGlyphEntriesRef,
+        absentIvsEntriesRef,
+        ivsVariantMetaMapRef,
+        nextSequence,
+        applyEvictionAndBudget,
+        syncHistoryMaps,
       });
-
-      historyOrderRef.current = order;
-      ivsHistoryOrderRef.current = ivsOrder;
-
-      if (uniqueTargets.length > 0 || uniqueIvsKeys.length > 0) {
-        const budgetResult = applyEvictionAndBudget({
-          undoMap: nextUndoMap,
-          redoMap: nextRedoMap,
-          ivsUndoMap: nextIvsUndoMap,
-          ivsRedoMap: nextIvsRedoMap,
-          evicted: Array.from(evictedSet),
-          evictedIvsKeys: Array.from(evictedIvsSet),
-          protectedUnicodes: [selectedUnicode, ...uniqueTargets.slice(-24)],
-          protectedIvsKeys: [
-            ...(activeIvsKey ? [activeIvsKey] : []),
-            ...uniqueIvsKeys.slice(-24),
-          ],
-        });
-        syncHistoryMaps(
-          {
-            undoMap: nextUndoMap,
-            redoMap: nextRedoMap,
-            ivsUndoMap: nextIvsUndoMap,
-            ivsRedoMap: nextIvsRedoMap,
-          },
-          {
-            undoChanged: undoChanged || budgetResult.undoChanged,
-            redoChanged: redoChanged || budgetResult.redoChanged,
-            ivsUndoChanged: ivsUndoChanged || budgetResult.ivsUndoChanged,
-            ivsRedoChanged: ivsRedoChanged || budgetResult.ivsRedoChanged,
-          }
-        );
-      }
-
-      if (includeProject && projectAdded && projectSnapshot) {
-        const snapshot = projectSnapshot;
-        opSeqRef.current.set(snapshot, seq);
-        batchIdMapRef.current.set(snapshot, batchId);
-        const nextProjectUndo = [
-          ...projectUndoStackRef.current.slice(-(effectiveMaxProjectHistoryEntries - 1)),
-          snapshot,
-        ];
-        projectUndoStackRef.current = nextProjectUndo;
-        setProjectUndoStack(nextProjectUndo);
-        if (projectRedoStackRef.current.length > 0) {
-          projectRedoStackRef.current = [];
-          setProjectRedoStack([]);
-        }
-      }
     },
     [
       selectedUnicode,
@@ -939,64 +665,36 @@ export function useUndoRedo({
   // null when the Undo was complete or was not a batch Undo. Callers
   // ignore the return value unless they need to surface the gap
   // themselves; when onShowToast was given, the warning is also shown.
-  const handleUndo = useCallback((): BatchUndoPartialResult | null => {
-    if (activeIvsKey) {
-      const bestIvs = newestIvsUndo();
-      const projectStack = projectUndoStackRef.current;
-      if (!bestIvs && projectStack.length === 0) return null;
-      const useIvs = Boolean(
-        bestIvs && (projectStack.length === 0 || bestIvs.seq >= undoTopSeq(projectStack))
-      );
-      let topEntry: object | undefined;
-      if (useIvs && bestIvs) {
-        const stack = ivsUndoStacksRef.current[bestIvs.key];
-        topEntry = stack && stack.length > 0 ? stack[stack.length - 1] : undefined;
-      } else if (projectStack.length > 0) {
-        topEntry = projectStack[projectStack.length - 1];
-      }
-      const batchId = topEntry ? batchIdMapRef.current.get(topEntry) : undefined;
-      if (batchId) {
-        const partial = undoAtomicBatch(batchId);
-        if (!partial) notifyBatchTargets('Undo', batchId);
-        return partial;
-      } else if (useIvs && bestIvs) {
-        undoIvsStack(bestIvs.key);
-      } else {
-        undoProjectStack();
-      }
-      return null;
-    }
-
-    const bestGlyph = newestGlyphUndo();
-    const projectStack = projectUndoStackRef.current;
-    if (!bestGlyph && projectStack.length === 0) return null;
-    const useGlyph = Boolean(
-      bestGlyph && (projectStack.length === 0 || bestGlyph.seq >= undoTopSeq(projectStack))
-    );
-    let topEntry: object | undefined;
-    if (useGlyph && bestGlyph) {
-      const stack =
-        bestGlyph.kind === 'glyph'
-          ? undoStacksRef.current[bestGlyph.unicode]
-          : ivsUndoStacksRef.current[bestGlyph.key];
-      topEntry = stack && stack.length > 0 ? stack[stack.length - 1] : undefined;
-    } else if (projectStack.length > 0) {
-      topEntry = projectStack[projectStack.length - 1];
-    }
-    const batchId = topEntry ? batchIdMapRef.current.get(topEntry) : undefined;
-    if (batchId) {
-      const partial = undoAtomicBatch(batchId);
-      if (!partial) notifyBatchTargets('Undo', batchId);
-      return partial;
-    }
-    if (useGlyph && bestGlyph) {
-      if (bestGlyph.kind === 'glyph') undoGlyphStack(bestGlyph.unicode);
-      else undoIvsStack(bestGlyph.key);
-    } else {
-      undoProjectStack();
-    }
-    return null;
-  }, [activeIvsKey, newestIvsUndo, newestGlyphUndo, undoTopSeq, undoGlyphStack, undoIvsStack, undoProjectStack, undoAtomicBatch, notifyBatchTargets]);
+  const handleUndo = useCallback(
+    (): BatchUndoPartialResult | null =>
+      resolveAndDispatchHistoryStep({
+        operation: 'Undo',
+        activeIvsKey,
+        glyphStacksRef: undoStacksRef,
+        ivsStacksRef: ivsUndoStacksRef,
+        projectStackRef: projectUndoStackRef,
+        batchIdMapRef,
+        newestIvs: newestIvsUndo,
+        newestGlyph: newestGlyphUndo,
+        topSeq: undoTopSeq,
+        runAtomicBatch: undoAtomicBatch,
+        runGlyphStack: undoGlyphStack,
+        runIvsStack: undoIvsStack,
+        runProjectStack: undoProjectStack,
+        notifyBatchTargets,
+      }),
+    [
+      activeIvsKey,
+      newestIvsUndo,
+      newestGlyphUndo,
+      undoTopSeq,
+      undoGlyphStack,
+      undoIvsStack,
+      undoProjectStack,
+      undoAtomicBatch,
+      notifyBatchTargets,
+    ]
+  );
 
   const redoGlyphStack = useCallback(
     (unicode: number) => {
@@ -1131,250 +829,78 @@ export function useUndoRedo({
   // original operation sequence number, so the relative order of glyph
   // and project operations is preserved across Undo/Redo cycles.
   // Same return contract as handleUndo (see above).
-  const handleRedo = useCallback((): BatchUndoPartialResult | null => {
-    if (activeIvsKey) {
-      const bestIvs = newestIvsRedo();
-      const projectStack = projectRedoStackRef.current;
-      if (!bestIvs && projectStack.length === 0) return null;
-      const useIvs = Boolean(
-        bestIvs && (projectStack.length === 0 || bestIvs.seq >= redoTopSeq(projectStack))
-      );
-      let topEntry: object | undefined;
-      if (useIvs && bestIvs) {
-        const stack = ivsRedoStacksRef.current[bestIvs.key];
-        topEntry = stack && stack.length > 0 ? stack[stack.length - 1] : undefined;
-      } else if (projectStack.length > 0) {
-        topEntry = projectStack[projectStack.length - 1];
-      }
-      const batchId = topEntry ? batchIdMapRef.current.get(topEntry) : undefined;
-      if (batchId) {
-        const partial = redoAtomicBatch(batchId);
-        if (!partial) notifyBatchTargets('Redo', batchId);
-        return partial;
-      } else if (useIvs && bestIvs) {
-        redoIvsStack(bestIvs.key);
-      } else {
-        redoProjectStack();
-      }
-      return null;
-    }
-
-    const bestGlyph = newestGlyphRedo();
-    const projectStack = projectRedoStackRef.current;
-    if (!bestGlyph && projectStack.length === 0) return null;
-    const useGlyph = Boolean(
-      bestGlyph && (projectStack.length === 0 || bestGlyph.seq >= redoTopSeq(projectStack))
-    );
-    let topEntry: object | undefined;
-    if (useGlyph && bestGlyph) {
-      const stack =
-        bestGlyph.kind === 'glyph'
-          ? redoStacksRef.current[bestGlyph.unicode]
-          : ivsRedoStacksRef.current[bestGlyph.key];
-      topEntry = stack && stack.length > 0 ? stack[stack.length - 1] : undefined;
-    } else if (projectStack.length > 0) {
-      topEntry = projectStack[projectStack.length - 1];
-    }
-    const batchId = topEntry ? batchIdMapRef.current.get(topEntry) : undefined;
-    if (batchId) {
-      const partial = redoAtomicBatch(batchId);
-      if (!partial) notifyBatchTargets('Redo', batchId);
-      return partial;
-    }
-    if (useGlyph && bestGlyph) {
-      if (bestGlyph.kind === 'glyph') redoGlyphStack(bestGlyph.unicode);
-      else redoIvsStack(bestGlyph.key);
-    } else {
-      redoProjectStack();
-    }
-    return null;
-  }, [activeIvsKey, newestIvsRedo, newestGlyphRedo, redoTopSeq, redoGlyphStack, redoIvsStack, redoProjectStack, redoAtomicBatch, notifyBatchTargets]);
+  const handleRedo = useCallback(
+    (): BatchUndoPartialResult | null =>
+      resolveAndDispatchHistoryStep({
+        operation: 'Redo',
+        activeIvsKey,
+        glyphStacksRef: redoStacksRef,
+        ivsStacksRef: ivsRedoStacksRef,
+        projectStackRef: projectRedoStackRef,
+        batchIdMapRef,
+        newestIvs: newestIvsRedo,
+        newestGlyph: newestGlyphRedo,
+        topSeq: redoTopSeq,
+        runAtomicBatch: redoAtomicBatch,
+        runGlyphStack: redoGlyphStack,
+        runIvsStack: redoIvsStack,
+        runProjectStack: redoProjectStack,
+        notifyBatchTargets,
+      }),
+    [
+      activeIvsKey,
+      newestIvsRedo,
+      newestGlyphRedo,
+      redoTopSeq,
+      redoGlyphStack,
+      redoIvsStack,
+      redoProjectStack,
+      redoAtomicBatch,
+      notifyBatchTargets,
+    ]
+  );
 
   const pushSnapshot = useCallback(
     (glyph: GlyphData, targetUnicode?: number) => {
-      if (targetUnicode === undefined && activeIvsKey) {
-        const { nextOrder, evicted } = touchIvsHistoryOrder(
-          ivsHistoryOrderRef.current,
-          activeIvsKey,
-          effectiveMaxHistoryGlyphs
-        );
-        ivsHistoryOrderRef.current = nextOrder;
-        const stack = ivsUndoStacksRef.current[activeIvsKey] || [];
-        const entry = cloneGlyph(glyph);
-        opSeqRef.current.set(entry, nextSequence());
-        const nextIvsUndoMap = {
-          ...ivsUndoStacksRef.current,
-          [activeIvsKey]: [...stack.slice(-49), entry],
-        };
-        const nextIvsRedoMap = { ...ivsRedoStacksRef.current };
-        let ivsRedoChanged = false;
-        if (nextIvsRedoMap[activeIvsKey]?.length) {
-          delete nextIvsRedoMap[activeIvsKey];
-          ivsRedoChanged = true;
-        }
-        const nextUndoMap = { ...undoStacksRef.current };
-        const nextRedoMap = { ...redoStacksRef.current };
-        const eviction = applyEvictionAndBudget({
-          undoMap: nextUndoMap,
-          redoMap: nextRedoMap,
-          ivsUndoMap: nextIvsUndoMap,
-          ivsRedoMap: nextIvsRedoMap,
-          evictedIvsKeys: evicted,
-          protectedUnicodes: [selectedUnicode],
-          protectedIvsKeys: [activeIvsKey],
-        });
-        syncHistoryMaps(
-          {
-            undoMap: nextUndoMap,
-            redoMap: nextRedoMap,
-            ivsUndoMap: nextIvsUndoMap,
-            ivsRedoMap: nextIvsRedoMap,
-          },
-          {
-            undoChanged: eviction.undoChanged,
-            redoChanged: eviction.redoChanged,
-            ivsUndoChanged: true,
-            ivsRedoChanged: ivsRedoChanged || eviction.ivsRedoChanged,
-          }
-        );
-        return;
-      }
-
-      const unicode = targetUnicode ?? glyph.unicode ?? selectedUnicode;
-      const { nextOrder, evicted } = touchHistoryGlyphOrder(
-        historyOrderRef.current,
-        unicode,
-        effectiveMaxHistoryGlyphs
-      );
-      historyOrderRef.current = nextOrder;
-
-      const stack = undoStacksRef.current[unicode] || [];
-      const entry = cloneGlyph(glyph);
-      opSeqRef.current.set(entry, nextSequence());
-      const nextUndoMap: Record<number, GlyphData[]> = {
-        ...undoStacksRef.current,
-        [unicode]: [...stack.slice(-49), entry],
-      };
-      const nextRedoMap: Record<number, GlyphData[]> = { ...redoStacksRef.current };
-      let redoChanged = false;
-
-      if (nextRedoMap[unicode] && nextRedoMap[unicode].length > 0) {
-        delete nextRedoMap[unicode];
-        redoChanged = true;
-      }
-
-      const nextIvsUndoMap = { ...ivsUndoStacksRef.current };
-      const nextIvsRedoMap = { ...ivsRedoStacksRef.current };
-      const evictionResult = applyEvictionAndBudget({
-        undoMap: nextUndoMap,
-        redoMap: nextRedoMap,
-        ivsUndoMap: nextIvsUndoMap,
-        ivsRedoMap: nextIvsRedoMap,
-        evicted,
-        protectedUnicodes: [selectedUnicode, unicode],
-        protectedIvsKeys: activeIvsKey ? [activeIvsKey] : [],
+      pushSingleSnapshotAction({
+        glyph,
+        targetUnicode,
+        selectedUnicode,
+        activeIvsKey,
+        effectiveMaxHistoryGlyphs,
+        undoStacksRef,
+        redoStacksRef,
+        ivsUndoStacksRef,
+        ivsRedoStacksRef,
+        historyOrderRef,
+        ivsHistoryOrderRef,
+        opSeqRef,
+        nextSequence,
+        applyEvictionAndBudget,
+        syncHistoryMaps,
       });
-      syncHistoryMaps(
-        {
-          undoMap: nextUndoMap,
-          redoMap: nextRedoMap,
-          ivsUndoMap: nextIvsUndoMap,
-          ivsRedoMap: nextIvsRedoMap,
-        },
-        {
-          undoChanged: true,
-          redoChanged: redoChanged || evictionResult.redoChanged,
-          ivsUndoChanged: evictionResult.ivsUndoChanged,
-          ivsRedoChanged: evictionResult.ivsRedoChanged,
-        }
-      );
     },
     [activeIvsKey, selectedUnicode, applyEvictionAndBudget, effectiveMaxHistoryGlyphs, nextSequence, syncHistoryMaps]
   );
 
   const setUndoStack = useCallback(
     (action: React.SetStateAction<GlyphData[]>) => {
-      if (activeIvsKey) {
-        const { nextOrder, evicted } = touchIvsHistoryOrder(
-          ivsHistoryOrderRef.current,
-          activeIvsKey,
-          effectiveMaxHistoryGlyphs
-        );
-        ivsHistoryOrderRef.current = nextOrder;
-        const currentStack = ivsUndoStacksRef.current[activeIvsKey] || [];
-        const nextStack = typeof action === 'function' ? action(currentStack) : action;
-        stampMissingOpSequences(nextStack, opSeqRef.current, nextSequence);
-        const nextIvsUndoMap = { ...ivsUndoStacksRef.current, [activeIvsKey]: nextStack };
-        const nextIvsRedoMap = { ...ivsRedoStacksRef.current };
-        const nextUndoMap = { ...undoStacksRef.current };
-        const nextRedoMap = { ...redoStacksRef.current };
-        const eviction = applyEvictionAndBudget({
-          undoMap: nextUndoMap,
-          redoMap: nextRedoMap,
-          ivsUndoMap: nextIvsUndoMap,
-          ivsRedoMap: nextIvsRedoMap,
-          evictedIvsKeys: evicted,
-          protectedUnicodes: [selectedUnicode],
-          protectedIvsKeys: [activeIvsKey],
-        });
-        syncHistoryMaps(
-          {
-            undoMap: nextUndoMap,
-            redoMap: nextRedoMap,
-            ivsUndoMap: nextIvsUndoMap,
-            ivsRedoMap: nextIvsRedoMap,
-          },
-          {
-            undoChanged: eviction.undoChanged,
-            redoChanged: eviction.redoChanged,
-            ivsUndoChanged: true,
-            ivsRedoChanged: eviction.ivsRedoChanged,
-          }
-        );
-        return;
-      }
-
-      const { nextOrder, evicted } = touchHistoryGlyphOrder(
-        historyOrderRef.current,
+      setActiveUndoStackAction({
+        action,
         selectedUnicode,
-        effectiveMaxHistoryGlyphs
-      );
-      historyOrderRef.current = nextOrder;
-
-      const currentStack = undoStacksRef.current[selectedUnicode] || [];
-      const nextStack = typeof action === 'function' ? action(currentStack) : action;
-      stampMissingOpSequences(nextStack, opSeqRef.current, nextSequence);
-      const nextUndoMap: Record<number, GlyphData[]> = {
-        ...undoStacksRef.current,
-        [selectedUnicode]: nextStack,
-      };
-      const nextRedoMap: Record<number, GlyphData[]> = { ...redoStacksRef.current };
-      const nextIvsUndoMap = { ...ivsUndoStacksRef.current };
-      const nextIvsRedoMap = { ...ivsRedoStacksRef.current };
-      const evictionResult = applyEvictionAndBudget({
-        undoMap: nextUndoMap,
-        redoMap: nextRedoMap,
-        ivsUndoMap: nextIvsUndoMap,
-        ivsRedoMap: nextIvsRedoMap,
-        evicted,
-        protectedUnicodes: [selectedUnicode],
-        protectedIvsKeys: activeIvsKey ? [activeIvsKey] : [],
+        activeIvsKey,
+        effectiveMaxHistoryGlyphs,
+        undoStacksRef,
+        redoStacksRef,
+        ivsUndoStacksRef,
+        ivsRedoStacksRef,
+        historyOrderRef,
+        ivsHistoryOrderRef,
+        opSeqRef,
+        nextSequence,
+        applyEvictionAndBudget,
+        syncHistoryMaps,
       });
-
-      syncHistoryMaps(
-        {
-          undoMap: nextUndoMap,
-          redoMap: nextRedoMap,
-          ivsUndoMap: nextIvsUndoMap,
-          ivsRedoMap: nextIvsRedoMap,
-        },
-        {
-          undoChanged: true,
-          redoChanged: evictionResult.redoChanged,
-          ivsUndoChanged: evictionResult.ivsUndoChanged,
-          ivsRedoChanged: evictionResult.ivsRedoChanged,
-        }
-      );
     },
     [activeIvsKey, selectedUnicode, applyEvictionAndBudget, effectiveMaxHistoryGlyphs, nextSequence, syncHistoryMaps]
   );

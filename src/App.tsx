@@ -343,6 +343,10 @@ function AppMain({
     setTraceTextOverride({ scope: traceScopeRef.current, text: '' });
   }, [selectedUnicode]);
 
+  const handleClearTraceTextOverride = useCallback(() => {
+    setTraceTextOverride(null);
+  }, []);
+
   // Warm up Paper.js in the background after initial paint so boolean/eraser/fill
   // tools stay responsive without blocking startup bundle evaluation.
   useEffect(() => {
@@ -1314,6 +1318,7 @@ function AppMain({
         onSelectIvsVariant={handleSelectIvsVariant}
         traceSettings={traceSettings}
         setTraceSettings={setTraceSettings}
+        onClearTraceTextOverride={handleClearTraceTextOverride}
         overlaySettings={overlaySettings}
         setOverlaySettings={setOverlaySettings}
         onApplySvgContours={handleApplySvgContours}

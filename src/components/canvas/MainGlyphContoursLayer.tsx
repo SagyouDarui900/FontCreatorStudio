@@ -33,7 +33,11 @@ export const MainGlyphContoursLayer: React.FC<MainGlyphContoursLayerProps> = Rea
 
     const fillColor =
       customGlyphFill ||
-      (theme === 'sepia'
+      (theme === 'gray-light'
+        ? '#111827'
+        : theme === 'cool-light'
+        ? '#0f172a'
+        : theme === 'sepia'
         ? '#2d2217'
         : theme === 'warm'
         ? '#292019'
@@ -53,7 +57,11 @@ export const MainGlyphContoursLayer: React.FC<MainGlyphContoursLayerProps> = Rea
 
     const outlineStrokeColor =
       customGlyphStroke ||
-      (theme === 'sepia'
+      (theme === 'gray-light'
+        ? '#1d4ed8'
+        : theme === 'cool-light'
+        ? '#0369a1'
+        : theme === 'sepia'
         ? (isLight ? '#78350f' : '#fbbf24')
         : theme === 'warm'
         ? (isLight ? '#c2410c' : '#fb923c')

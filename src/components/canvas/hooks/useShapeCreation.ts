@@ -1,6 +1,11 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Point, PathContour, ToolMode, GridSettings, SnapGuideLine, CustomGuideline, SnapMetrics } from '../../../types';
-import { createShapeContoursFromPoints, isShapeToolMode } from '../../../utils/path';
+import {
+  DEFAULT_SHAPE_PARAMETERS,
+  ShapeParameters,
+  createShapeContoursFromPoints,
+  isShapeToolMode,
+} from '../../../utils/path';
 import { snapSinglePoint, getSnapThreshold } from '../../../utils/snap';
 import { useUserPreferences } from '../../../contexts/UserPreferencesContext';
 
@@ -10,6 +15,7 @@ interface UseShapeCreationOptions {
   toolMode: ToolMode;
   brushWidth: number;
   zoom: number;
+  unitsPerEm?: number;
   contours: PathContour[];
   contoursRef: React.MutableRefObject<PathContour[]>;
   snapMetrics: SnapMetrics;
@@ -24,8 +30,9 @@ interface UseShapeCreationOptions {
 
 export function useShapeCreation({
   toolMode,
-  brushWidth,
+  brushWidth: _brushWidth,
   zoom,
+  unitsPerEm = 1000,
   contours,
   contoursRef,
   snapMetrics,
@@ -51,6 +58,7 @@ export function useShapeCreation({
   const shapeRafRef = useRef<number | null>(null);
   const [isShiftLockRatio, setIsShiftLockRatio] = useState<boolean>(false);
   const [isAltFromCenter, setIsAltFromCenter] = useState<boolean>(false);
+  const [shapeParams, setShapeParams] = useState<ShapeParameters>(DEFAULT_SHAPE_PARAMETERS);
   const [dragKeyModifiers, setDragKeyModifiers] = useState<{ shiftKey: boolean; altKey: boolean }>({
     shiftKey: false,
     altKey: false,
@@ -109,10 +117,11 @@ export function useShapeCreation({
         ignoreCenterMode: options?.ignoreCenterMode,
         forceSquare: isShiftLockRatio,
         fromCenter: isAltFromCenter,
-        lineWidth: brushWidth || 32,
+        lineWidth: shapeParams.lineWidth,
+        params: shapeParams,
       });
     },
-    [brushWidth, isAltFromCenter, isShiftLockRatio]
+    [isAltFromCenter, isShiftLockRatio, shapeParams]
   );
 
   const handleShapePointerDown = useCallback((pos: Point, e: React.PointerEvent) => {
@@ -201,15 +210,16 @@ export function useShapeCreation({
       // (10 screen px), not 10 canvas units, or it is 30 screen px at
       // zoom 3 and 5.5 screen px at zoom 0.55.
       const isClickCreate = dist < 10 / (zoom || 1);
+      const clickHalf = Math.max(40, Math.round((unitsPerEm || 1000) * 0.09));
       const p1 = isClickCreate
         ? toolMode === 'line'
-          ? { x: shapeStartPoint.x - 90, y: shapeStartPoint.y }
-          : { x: shapeStartPoint.x - 90, y: shapeStartPoint.y - 90 }
+          ? { x: shapeStartPoint.x - clickHalf, y: shapeStartPoint.y }
+          : { x: shapeStartPoint.x - clickHalf, y: shapeStartPoint.y - clickHalf }
         : shapeStartPoint;
       const p2 = isClickCreate
         ? toolMode === 'line'
-          ? { x: shapeStartPoint.x + 90, y: shapeStartPoint.y }
-          : { x: shapeStartPoint.x + 90, y: shapeStartPoint.y + 90 }
+          ? { x: shapeStartPoint.x + clickHalf, y: shapeStartPoint.y }
+          : { x: shapeStartPoint.x + clickHalf, y: shapeStartPoint.y + clickHalf }
         : endPoint;
 
       const committedMods = dragKeyModifiersRef.current;
@@ -245,6 +255,7 @@ export function useShapeCreation({
       shapeCurrentPoint,
       shapeStartPoint,
       toolMode,
+      unitsPerEm,
       zoom,
     ]
   );
@@ -283,6 +294,8 @@ export function useShapeCreation({
     setIsShiftLockRatio,
     isAltFromCenter,
     setIsAltFromCenter,
+    shapeParams,
+    setShapeParams,
     reset,
   };
 }

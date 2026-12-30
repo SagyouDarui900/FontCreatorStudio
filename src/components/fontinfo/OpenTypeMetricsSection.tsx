@@ -90,7 +90,7 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
       ? `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} focus:ring-current/30`
       : isLight
       ? 'bg-white border-stone-300 text-stone-800 focus:border-emerald-700 focus:ring-emerald-700/30'
-      : 'bg-[#101813] border-[#2d4034] text-emerald-100 focus:border-emerald-500 focus:ring-emerald-500/30'
+      : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border-strong)] text-emerald-100 focus:border-emerald-500 focus:ring-emerald-500/30'
   }`;
 
   // Display fallbacks use 0.8 x UPM, the same value the compiler
@@ -142,7 +142,7 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
                 ? `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} focus:ring-current/30`
                 : isLight
                 ? 'bg-white border-stone-300 text-stone-800 focus:border-emerald-700 focus:ring-emerald-700/30'
-                : 'bg-[#101813] border-[#2d4034] text-emerald-100 focus:border-emerald-500 focus:ring-emerald-500/30'
+                : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border-strong)] text-emerald-100 focus:border-emerald-500 focus:ring-emerald-500/30'
             }`}
           >
             <option value={100}>100 - Thin (極細)</option>
@@ -277,7 +277,7 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
                 ? `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} focus:ring-current/30`
                 : isLight
                 ? 'bg-white border-stone-300 text-stone-800 focus:border-emerald-700 focus:ring-emerald-700/30'
-                : 'bg-[#101813] border-[#2d4034] text-emerald-100 focus:border-emerald-500 focus:ring-emerald-500/30'
+                : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border-strong)] text-emerald-100 focus:border-emerald-500 focus:ring-emerald-500/30'
             }`}
           >
             <option value={1}>1 - Ultra-condensed (極細幅)</option>
@@ -300,7 +300,7 @@ export const OpenTypeMetricsSection: React.FC<OpenTypeMetricsSectionProps> = Rea
                 ? `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
                 : isLight
                 ? 'bg-white border-stone-300 hover:bg-stone-50'
-                : 'bg-[#101813] border-[#2d4034] hover:bg-[#17241c]'
+                : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border-strong)] hover:bg-[var(--fcs-surface-hover)]'
             }`}
           >
             <input

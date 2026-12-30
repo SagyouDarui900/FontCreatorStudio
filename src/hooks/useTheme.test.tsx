@@ -53,6 +53,8 @@ describe('useTheme persistence and DOM synchronization', () => {
 
     const expectedDark: Record<Exclude<ThemeMode, 'system'>, boolean> = {
       light: false,
+      'gray-light': false,
+      'cool-light': false,
       sepia: false,
       warm: false,
       monochrome: false,

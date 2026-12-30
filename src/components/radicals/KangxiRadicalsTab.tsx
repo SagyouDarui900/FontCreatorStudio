@@ -246,7 +246,7 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = React.memo(({
       {/* Search & Filter Controls */}
       <div
         className={`p-2 border-b space-y-1.5 shrink-0 ${
-          isLight ? 'bg-[#f4f8f5] border-[#d8e6df]' : 'bg-[#141d17] border-[#25362b]'
+          isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
         }`}
       >
         {/* Search Input + Filter Collapse Toggle */}
@@ -261,7 +261,7 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = React.memo(({
               className={`w-full pl-8 pr-7 py-1.5 rounded-md border text-xs ${
                 isLight
                   ? 'bg-white border-stone-300 text-stone-800 focus:border-emerald-600'
-                  : 'bg-[#1a261f] border-[#25362b] text-emerald-100 focus:border-emerald-500'
+                  : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-100 focus:border-emerald-500'
               }`}
             />
             {kangxiSearch && (
@@ -284,10 +284,10 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = React.memo(({
               hasActiveFilter
                 ? isLight
                   ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                  : 'bg-[#14251b] border-emerald-700 text-emerald-200'
+                  : 'bg-[var(--fcs-surface-card)] border-emerald-700 text-emerald-200'
                 : isLight
                   ? 'bg-white border-stone-300 text-stone-700 hover:bg-emerald-50'
-                  : 'bg-[#1a261f] border-[#25362b] text-stone-300 hover:bg-[#223127]'
+                  : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-300 hover:bg-[var(--fcs-surface-hover)]'
             }`}
             title={isFiltersExpanded ? '分類・画数フィルターを折りたたむ' : '分類・画数フィルターを展開'}
           >
@@ -319,7 +319,7 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = React.memo(({
                           : 'bg-emerald-600 text-white font-bold'
                         : isLight
                         ? 'bg-white text-stone-700 border border-stone-200 hover:bg-emerald-50'
-                        : 'bg-[#1a261f] text-stone-300 border border-[#25362b] hover:bg-[#202d24]'
+                        : 'bg-[var(--fcs-surface-card)] text-stone-300 border border-[var(--fcs-border)] hover:bg-[var(--fcs-surface-hover)]'
                     }`}
                   >
                     {cat.label}
@@ -344,7 +344,7 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = React.memo(({
                           : 'bg-emerald-500 text-stone-950 font-bold'
                         : isLight
                         ? 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-100'
-                        : 'bg-[#1c2920] text-stone-400 border border-[#28392d] hover:bg-[#223126]'
+                        : 'bg-[var(--fcs-surface-card)] text-stone-400 border border-[var(--fcs-border)] hover:bg-[var(--fcs-surface-hover)]'
                     }`}
                   >
                     {rng.label}
@@ -390,7 +390,7 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = React.memo(({
                   className={`relative p-1.5 rounded-lg border flex flex-col items-center justify-between overflow-hidden min-w-0 transition-colors group ${
                     isLight
                       ? 'bg-white border-stone-200 hover:border-emerald-600 hover:shadow-xs'
-                      : 'bg-[#17221b] border-[#25362b] hover:border-emerald-500 hover:shadow-xs'
+                      : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] hover:border-emerald-500 hover:shadow-xs'
                   }`}
                 >
                   {/* Top info badge */}
@@ -464,7 +464,7 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = React.memo(({
 
                   {/* Variant Buttons (altChars: 氵, 扌, 亻, etc.) */}
                   {hasAlt ? (
-                    <div className="w-full flex flex-wrap items-center justify-center gap-0.5 pt-1 border-t border-stone-100 dark:border-[#223326] mt-1">
+                    <div className="w-full flex flex-wrap items-center justify-center gap-0.5 pt-1 border-t border-stone-100 dark:border-[var(--fcs-border)] mt-1">
                       {item.altChars!.map((alt, altIdx) => (
                         <button
                           key={`${item.number}-${alt}-${altIdx}`}
@@ -485,7 +485,7 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = React.memo(({
                       ))}
                     </div>
                   ) : (
-                    <div className="w-full text-center text-[8px] text-stone-400 truncate pt-1 border-t border-stone-100 dark:border-[#223326] mt-1">
+                    <div className="w-full text-center text-[8px] text-stone-400 truncate pt-1 border-t border-stone-100 dark:border-[var(--fcs-border)] mt-1">
                       {item.reading.split('・')[0]}
                     </div>
                   )}
@@ -508,7 +508,7 @@ export const KangxiRadicalsTab: React.FC<KangxiRadicalsTabProps> = React.memo(({
             className={`mt-2 w-full py-2 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
               isLight
                 ? 'bg-stone-50 border-stone-200 text-stone-700 hover:bg-emerald-50 hover:border-emerald-300'
-                : 'bg-[#152018] border-[#25362b] text-stone-300 hover:bg-[#1d2d22] hover:border-emerald-700'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-stone-300 hover:bg-[var(--fcs-surface-hover)] hover:border-emerald-700'
             }`}
           >
             さらに表示（残り {filteredRadicals.length - displayLimit} 部首）

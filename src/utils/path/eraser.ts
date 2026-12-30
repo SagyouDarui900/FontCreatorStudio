@@ -774,19 +774,50 @@ export function eraseContoursAtPoint(
       return contours;
     }
 
-    // 2. If an outer contour is erased, also remove any dependent counter-holes
-    // that were fully enclosed by that specific outer contour so orphan inner holes don't invert.
-    for (const contour of contours) {
-      if (erasedIds.has(contour.id) && contour.closed) {
-        for (const other of contours) {
-          if (!erasedIds.has(other.id) && other.closed && other.id !== contour.id) {
-            // If other is fully inside contour, remove it with its deleted parent
-            if (isContourContained(other, contour)) {
-              erasedIds.add(other.id);
-            }
-          }
+    // 2. When an even-depth outer contour is erased, remove only its direct
+    // depth-1 counter-holes (so orphan holes don't invert to solid ink) while
+    // preserving nested depth-2+ islands (e.g. inner 口 inside 回) and their holes.
+    const closedContours = contours.filter((c) => c.closed);
+    const getDepth = (target: PathContour): number => {
+      let d = 0;
+      for (const container of closedContours) {
+        if (container.id !== target.id && isContourContained(target, container)) {
+          d++;
         }
       }
+      return d;
+    };
+    const depthCache = new Map<string, number>();
+    const cachedDepth = (c: PathContour): number => {
+      let d = depthCache.get(c.id);
+      if (d === undefined) {
+        d = getDepth(c);
+        depthCache.set(c.id, d);
+      }
+      return d;
+    };
+
+    const cascadeDeleteIds = new Set<string>();
+    for (const contour of contours) {
+      if (!erasedIds.has(contour.id) || !contour.closed) continue;
+      const parentDepth = cachedDepth(contour);
+      if (parentDepth % 2 !== 0) continue; // Only outer solids own counter-holes
+      for (const other of contours) {
+        if (
+          erasedIds.has(other.id) ||
+          cascadeDeleteIds.has(other.id) ||
+          !other.closed ||
+          other.id === contour.id
+        ) {
+          continue;
+        }
+        if (cachedDepth(other) === parentDepth + 1 && isContourContained(other, contour)) {
+          cascadeDeleteIds.add(other.id);
+        }
+      }
+    }
+    for (const id of cascadeDeleteIds) {
+      erasedIds.add(id);
     }
 
     return contours.filter((c) => !erasedIds.has(c.id));

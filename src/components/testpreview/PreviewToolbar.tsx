@@ -167,7 +167,7 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
       {/* Header Bar */}
       <div
         className={`px-3 sm:px-4 py-2 sm:py-2.5 border-b flex items-center justify-between shrink-0 gap-2 ${
-          isLight ? 'bg-[#edf5f0] border-[#d8e6df]' : 'bg-[#18231c] border-[#25362b]'
+          isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
         }`}
       >
         <div className="flex items-center space-x-2 min-w-0">
@@ -212,8 +212,8 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
               }}
               className={`h-7 px-2 sm:px-2.5 rounded-l-md text-xs font-semibold border border-r-0 transition-colors flex items-center space-x-1 cursor-pointer disabled:opacity-50 ${
                 isLight
-                  ? 'bg-white border-[#d8e6df] text-stone-700 hover:bg-emerald-50'
-                  : 'bg-[#1c2920] border-[#25362b] text-emerald-200 hover:bg-[#25362b]'
+                  ? 'bg-white border-[var(--fcs-border)] text-stone-700 hover:bg-emerald-50'
+                  : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
               }`}
               title="選択中の文章パターンと収録文字一覧をA4見本帳として印刷 / PDF保存します"
             >
@@ -231,8 +231,8 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
                     ? 'bg-emerald-100 border-emerald-400 text-emerald-950'
                     : 'bg-emerald-900 border-emerald-600 text-emerald-100'
                   : isLight
-                  ? 'bg-white border-[#d8e6df] text-stone-600 hover:bg-emerald-50'
-                  : 'bg-[#1c2920] border-[#25362b] text-emerald-300 hover:bg-[#25362b]'
+                  ? 'bg-white border-[var(--fcs-border)] text-stone-600 hover:bg-emerald-50'
+                  : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-300 hover:bg-[var(--fcs-surface-hover)]'
               }`}
               title="見本帳の文章パターンを選択（いろは歌・イーハトーヴォ・パングラム・任意の文章）"
             >
@@ -243,8 +243,8 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
               <div
                 className={`absolute right-0 top-full mt-1.5 w-72 p-3 rounded-xl border shadow-xl z-40 space-y-2 ${
                   isLight
-                    ? 'bg-white border-[#c8ded3] text-stone-800'
-                    : 'bg-[#18231c] border-[#2b3d30] text-emerald-100'
+                    ? 'bg-white border-[var(--fcs-border)] text-stone-800'
+                    : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-100'
                 }`}
               >
                 <div className="text-[11px] font-bold">見本帳サンプル文章</div>
@@ -263,7 +263,7 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
                               : 'bg-emerald-500 text-stone-950 border-emerald-400'
                             : isLight
                             ? 'bg-stone-50 border-stone-200 text-stone-700 hover:bg-emerald-50'
-                            : 'bg-[#121b15] border-[#2b3d30] text-emerald-200 hover:bg-[#202d24]'
+                            : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
                         }`}
                         title={preset.text}
                       >
@@ -281,7 +281,7 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
                           : 'bg-emerald-500 text-stone-950 border-emerald-400'
                         : isLight
                         ? 'bg-stone-50 border-stone-200 text-stone-700 hover:bg-emerald-50'
-                        : 'bg-[#121b15] border-[#2b3d30] text-emerald-200 hover:bg-[#202d24]'
+                        : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
                     }`}
                   >
                     任意の文章
@@ -299,8 +299,8 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
                     placeholder="見本帳に印刷したい任意の文章..."
                     className={`w-full px-2 py-1.5 rounded-md border text-xs focus:outline-none leading-relaxed ${
                       isLight
-                        ? 'bg-white border-[#c8ded3] text-stone-800'
-                        : 'bg-[#101712] border-[#2b3d30] text-emerald-100'
+                        ? 'bg-white border-[var(--fcs-border)] text-stone-800'
+                        : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-100'
                     }`}
                   />
                 ) : (
@@ -308,7 +308,7 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
                     className={`px-2 py-1.5 rounded-md border text-[11px] leading-relaxed line-clamp-2 ${
                       isLight
                         ? 'bg-stone-50 border-stone-200 text-stone-600'
-                        : 'bg-[#101712] border-[#2b3d30] text-emerald-300/80'
+                        : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-300/80'
                     }`}
                   >
                     {resolveSpecimenSampleText(specimenPattern)}
@@ -366,8 +366,8 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
                   ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
                   : 'bg-emerald-950 border-emerald-700 text-emerald-300'
                 : isLight
-                ? 'bg-white border-[#d8e6df] text-stone-600 hover:bg-emerald-50'
-                : 'bg-[#1a251e] border-[#25362b] text-stone-300 hover:bg-[#223027]'
+                ? 'bg-white border-[var(--fcs-border)] text-stone-600 hover:bg-emerald-50'
+                : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-300 hover:bg-[var(--fcs-surface-hover)]'
             }`}
             title="配置・余白設定のヒントを表示/非表示"
           >
@@ -378,7 +378,7 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
           {/* Desktop Layout switch: Split vs Top */}
           <div
             className={`hidden md:flex items-center h-7 p-0.5 rounded-md border ${
-              isLight ? 'bg-white border-[#d8e6df]' : 'bg-[#101712] border-[#25362b]'
+              isLight ? 'bg-white border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
             }`}
           >
             <button
@@ -429,8 +429,8 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
                 !isSidebarOpen
                   ? 'bg-emerald-600 text-white border-emerald-600'
                   : isLight
-                  ? 'bg-white border-[#d8e6df] text-stone-700 hover:bg-emerald-50'
-                  : 'bg-[#1c2920] border-[#25362b] text-emerald-200 hover:bg-[#25362b]'
+                  ? 'bg-white border-[var(--fcs-border)] text-stone-700 hover:bg-emerald-50'
+                  : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
               }`}
               title={isSidebarOpen ? '設定パネルを隠して文字プレビューを全幅表示' : '設定パネルを表示'}
             >
@@ -454,8 +454,8 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
                 isTopControlsCollapsed
                   ? 'bg-emerald-600 text-white border-emerald-600'
                   : isLight
-                  ? 'bg-white border-[#d8e6df] text-stone-700 hover:bg-emerald-50'
-                  : 'bg-[#1c2920] border-[#25362b] text-emerald-200 hover:bg-[#25362b]'
+                  ? 'bg-white border-[var(--fcs-border)] text-stone-700 hover:bg-emerald-50'
+                  : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
               }`}
               title={isTopControlsCollapsed ? '上部設定バーを展開' : '上部バーを最小化'}
             >
@@ -481,8 +481,8 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
               isSideAdjusterOpen
                 ? 'bg-emerald-600 text-white border-emerald-600'
                 : isLight
-                ? 'bg-white border-[#d8e6df] text-stone-700 hover:bg-emerald-50'
-                : 'bg-[#1c2920] border-[#25362b] text-emerald-200 hover:bg-[#25362b]'
+                ? 'bg-white border-[var(--fcs-border)] text-stone-700 hover:bg-emerald-50'
+                : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
             }`}
             title={isSideAdjusterOpen ? '文字微調整パネルを閉じる' : '文字微調整パネルを表示'}
           >
@@ -498,8 +498,8 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
               isFullscreen
                 ? 'bg-emerald-600 text-white border-emerald-600'
                 : isLight
-                ? 'bg-white border-[#d8e6df] text-stone-700 hover:bg-emerald-50 hover:text-emerald-900'
-                : 'bg-[#1c2920] border-[#25362b] text-emerald-200 hover:bg-[#25362b]'
+                ? 'bg-white border-[var(--fcs-border)] text-stone-700 hover:bg-emerald-50 hover:text-emerald-900'
+                : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
             }`}
             title={isFullscreen ? '通常表示に戻す (F / Esc)' : '全画面表示モードに切り替え (F)'}
           >
@@ -519,7 +519,7 @@ export const PreviewToolbar: React.FC<PreviewToolbarProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="h-7 w-7 rounded-md hover:bg-emerald-100 dark:hover:bg-[#25362b] text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 transition-colors inline-flex items-center justify-center cursor-pointer"
+            className="h-7 w-7 rounded-md hover:bg-emerald-100 dark:hover:bg-[var(--fcs-surface-hover)] text-stone-500 hover:text-stone-800 dark:hover:text-stone-200 transition-colors inline-flex items-center justify-center cursor-pointer"
             title="閉じる (Esc)"
           >
             <X className="w-5 h-5" />

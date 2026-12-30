@@ -235,6 +235,7 @@ export function useGlyphCanvasGuidesAndDrawing({
   const {
     shapeStartPoint,
     setShapeStartPoint,
+    shapeCurrentPoint,
     setShapeCurrentPoint,
     handleShapePointerDown,
     handleShapePointerMove,
@@ -244,11 +245,14 @@ export function useGlyphCanvasGuidesAndDrawing({
     setIsShiftLockRatio,
     isAltFromCenter,
     setIsAltFromCenter,
+    shapeParams,
+    setShapeParams,
     reset: resetShapeCreation,
   } = useShapeCreation({
     toolMode,
     brushWidth,
     zoom,
+    unitsPerEm: upm,
     contours,
     contoursRef,
     snapMetrics,
@@ -310,6 +314,7 @@ export function useGlyphCanvasGuidesAndDrawing({
     handleFillPointerDown,
     shapeStartPoint,
     setShapeStartPoint,
+    shapeCurrentPoint,
     setShapeCurrentPoint,
     handleShapePointerDown,
     handleShapePointerMove,
@@ -319,6 +324,8 @@ export function useGlyphCanvasGuidesAndDrawing({
     setIsShiftLockRatio,
     isAltFromCenter,
     setIsAltFromCenter,
+    shapeParams,
+    setShapeParams,
     resetShapeCreation,
   };
 }

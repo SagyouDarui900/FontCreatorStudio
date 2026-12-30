@@ -267,5 +267,95 @@ describe('TraceSettingsModal image deletion and apply scope', () => {
     });
     container.remove();
   });
+
+  it('warns when editing global scope while a per-character image is active and labels delete scope clearly', () => {
+    const { container, cleanup } = renderModal({
+      ...baseSettings,
+      imageSrc: GLOBAL_IMAGE,
+      charImages: { [SELECTED_UNICODE]: CHAR_IMAGE },
+    });
+
+    expect(container.textContent).toContain('この文字の画像を削除');
+
+    const globalButton = findButton(container, '全体に適用');
+    act(() => {
+      globalButton?.click();
+    });
+    expect(container.textContent).toContain('専用画像があるため');
+
+    cleanup();
+  });
+
+  it('rotates narrow ASCII TraceReferenceLayer characters around anchorX and keeps error text outside flip transform', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(
+        <svg>
+          <TraceReferenceLayer
+            traceSettings={{
+              ...baseSettings,
+              type: 'char',
+              text: 'A',
+              rotation: 45,
+            }}
+            isLight
+            activeChar="A"
+            advanceWidth={500}
+            toolMode="trace_adjust"
+            unitsPerEm={1000}
+          />
+        </svg>
+      );
+    });
+
+    const nwHandle = container.querySelector('[data-trace-handle="nw"]');
+    expect(nwHandle?.parentElement?.getAttribute('transform')).toBe('rotate(45, 250, 500)');
+
+    act(() => {
+      root.render(
+        <svg>
+          <TraceReferenceLayer
+            traceSettings={{
+              ...baseSettings,
+              type: 'image',
+              imageSrc: 'invalid://image.png',
+              flipH: true,
+              flipV: true,
+              rotation: 0,
+            }}
+            isLight
+            activeChar="あ"
+            toolMode="trace_adjust"
+            unitsPerEm={1000}
+          />
+        </svg>
+      );
+    });
+
+    const img = container.querySelector('image');
+    expect(img).not.toBeNull();
+    act(() => {
+      img?.dispatchEvent(new Event('error'));
+    });
+
+    const errorText = Array.from(container.querySelectorAll('text')).find((el) =>
+      el.textContent?.includes('下絵画像を読み込めませんでした'),
+    );
+    expect(errorText).toBeTruthy();
+    // Ensure no ancestor applies scale(-1, ...) to the error message text.
+    let node: Element | null = errorText || null;
+    while (node) {
+      expect(node.getAttribute('transform') || '').not.toContain('scale(-1');
+      node = node.parentElement;
+    }
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });
 

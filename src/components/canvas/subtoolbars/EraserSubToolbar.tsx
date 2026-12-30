@@ -26,9 +26,9 @@ export const EraserSubToolbar: React.FC<EraserSubToolbarProps> = ({
   const presets = eraserMode === 'cut' ? [4, 8, 16, 32, 60, 96] : [16, 32, 60, 96, 140];
 
   return (
-    <div className="flex items-center space-x-1.5 ml-1 pl-1.5 border-l border-stone-200 dark:border-stone-700 shrink-0">
+    <div className="flex items-center space-x-1.5 ml-1 pl-1.5 border-l border-[var(--fcs-border)] shrink-0">
       {/* Eraser Mode Buttons */}
-      <div className="flex items-center bg-stone-100 dark:bg-stone-800 p-0.5 rounded border border-stone-300/80 dark:border-stone-700">
+      <div className="flex items-center bg-[var(--fcs-surface-subtle)] p-0.5 rounded border border-[var(--fcs-border)]">
         <button
           type="button"
           onClick={() => setEraserMode('stroke')}
@@ -36,7 +36,7 @@ export const EraserSubToolbar: React.FC<EraserSubToolbarProps> = ({
           className={`px-2.5 py-0.5 rounded text-[11px] font-bold cursor-pointer whitespace-nowrap ${
             eraserMode === 'stroke'
               ? 'bg-rose-600 text-white'
-              : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+              : 'text-[var(--fcs-text-muted)] hover:text-[var(--fcs-text)]'
           }`}
           title="触れた線・パーツを消去 (標準消しゴム)"
         >
@@ -49,7 +49,7 @@ export const EraserSubToolbar: React.FC<EraserSubToolbarProps> = ({
           className={`px-2.5 py-0.5 rounded text-[11px] font-bold cursor-pointer whitespace-nowrap ${
             eraserMode === 'cut'
               ? 'bg-rose-600 text-white'
-              : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+              : 'text-[var(--fcs-text-muted)] hover:text-[var(--fcs-text)]'
           }`}
           title="なぞった位置のパスを削り取り・分割（Shiftドラッグでも直線カット可能）"
         >
@@ -62,7 +62,7 @@ export const EraserSubToolbar: React.FC<EraserSubToolbarProps> = ({
           className={`px-2.5 py-0.5 rounded text-[11px] font-bold cursor-pointer whitespace-nowrap ${
             eraserMode === 'node'
               ? 'bg-rose-600 text-white'
-              : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+              : 'text-[var(--fcs-text-muted)] hover:text-[var(--fcs-text)]'
           }`}
           title="消しゴム円内の頂点（アンカーポイント）のみ消去"
         >
@@ -88,7 +88,7 @@ export const EraserSubToolbar: React.FC<EraserSubToolbarProps> = ({
           className={`px-2 py-0.5 rounded text-[11px] font-bold border flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap ${
             eraserStraightMode
               ? 'bg-rose-600 text-white border-rose-600'
-              : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-700'
+              : 'bg-[var(--fcs-surface-subtle)] text-[var(--fcs-text-muted)] border-[var(--fcs-border)] hover:bg-[var(--fcs-surface-hover)] hover:text-[var(--fcs-text)]'
           }`}
           title={`直線カット: ${eraserStraightMode ? 'ON' : 'OFF'} (始点と終点を直線でスパスパ切断・Shiftで45°固定)`}
         >
@@ -97,28 +97,31 @@ export const EraserSubToolbar: React.FC<EraserSubToolbarProps> = ({
         </button>
       )}
 
-      {/* Size Controls */}
-      <div className="flex items-center space-x-0.5 bg-stone-100 dark:bg-stone-800 p-0.5 rounded border border-stone-300 dark:border-stone-700">
+      {/* Size Controls (diameter in font units) */}
+      <div className="flex items-center space-x-0.5 bg-[var(--fcs-surface-subtle)] p-0.5 rounded border border-[var(--fcs-border)]">
         <button
           type="button"
           onClick={() => {
             setEraserSize((prev) => Math.max(minSize, prev - (prev <= 16 ? 4 : 6)));
           }}
-          className="w-7 h-7 flex items-center justify-center font-bold text-xs rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 cursor-pointer"
-          title="消しゴムを小さく (-6px / 16px以下は-4px、Shift+{ キーは60px以下で-4px、60px超で-10px)"
+          className="w-7 h-7 flex items-center justify-center font-bold text-xs rounded hover:bg-[var(--fcs-surface-hover)] text-[var(--fcs-text)] cursor-pointer"
+          title="消しゴム直径を小さく (-6 / 16以下は-4 unit、ショートカットでも変更可)"
         >
           -
         </button>
-        <span className="font-mono tabular-nums font-bold text-xs px-1 text-rose-700 dark:text-rose-300 w-10 text-center shrink-0">
-          {eraserSize}px
+        <span
+          className="font-mono tabular-nums font-bold text-xs px-1 text-rose-700 dark:text-rose-300 min-w-[46px] text-center shrink-0"
+          title={`消しゴムの直径: ${eraserSize} フォント単位`}
+        >
+          {eraserSize} unit
         </span>
         <button
           type="button"
           onClick={() => {
             setEraserSize((prev) => Math.min(160, prev + (prev < 16 ? 4 : 6)));
           }}
-          className="w-7 h-7 flex items-center justify-center font-bold text-xs rounded hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 cursor-pointer"
-          title="消しゴムを大きく (+6px / 16px未満は+4px、Shift+} キーは60px未満で+4px、60px以上で+10px)"
+          className="w-7 h-7 flex items-center justify-center font-bold text-xs rounded hover:bg-[var(--fcs-surface-hover)] text-[var(--fcs-text)] cursor-pointer"
+          title="消しゴム直径を大きく (+6 / 16未満は+4 unit、ショートカットでも変更可)"
         >
           +
         </button>
@@ -133,13 +136,14 @@ export const EraserSubToolbar: React.FC<EraserSubToolbarProps> = ({
             onClick={() => {
               setEraserSize(s);
             }}
+            title={`直径 ${s} unit に設定`}
             className={`px-1.5 py-0.5 rounded text-[10px] font-bold font-mono tabular-nums cursor-pointer ${
               eraserSize === s
                 ? 'bg-rose-600 text-white'
-                : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-rose-100 dark:hover:bg-rose-950'
+                : 'bg-[var(--fcs-surface-subtle)] text-[var(--fcs-text-muted)] hover:bg-rose-100 dark:hover:bg-rose-950 hover:text-rose-700 dark:hover:text-rose-300'
             }`}
           >
-            {s}px
+            {s}u
           </button>
         ))}
       </div>

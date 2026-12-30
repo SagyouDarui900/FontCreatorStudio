@@ -88,8 +88,8 @@ export const GuideAssistOverlay: React.FC<GuideAssistOverlayProps> = React.memo(
           themeClasses
             ? `${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`
             : isLight
-            ? 'bg-white border-[#c8ded3] text-stone-800'
-            : 'bg-[#101712] border-emerald-800/70 text-emerald-100'
+            ? 'bg-white border-[var(--fcs-border)] text-stone-800'
+            : 'bg-[var(--fcs-surface-inset)] border-emerald-800/70 text-emerald-100'
         }`}
       >
         {/* Header */}

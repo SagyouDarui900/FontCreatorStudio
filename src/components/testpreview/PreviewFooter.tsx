@@ -32,7 +32,7 @@ export const PreviewFooter: React.FC<PreviewFooterProps> = ({
   return (
     <div
       className={`px-3 sm:px-4 py-1.5 sm:py-2 border-t flex items-center justify-between text-xs shrink-0 gap-2 ${
-        isLight ? 'bg-[#edf5f0] border-[#d8e6df]' : 'bg-[#18231c] border-[#25362b]'
+        isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
       }`}
     >
       <div className="flex items-center space-x-2 sm:space-x-3 text-[11px] overflow-x-auto min-w-0">
@@ -112,7 +112,7 @@ export const PreviewFooter: React.FC<PreviewFooterProps> = ({
                 : 'bg-emerald-950 border-emerald-700 text-emerald-200 hover:bg-emerald-900'
               : isLight
               ? 'bg-white border-stone-300 text-stone-700 hover:bg-emerald-50 hover:text-emerald-900'
-              : 'bg-[#1e2a22] border-[#2b3d30] text-emerald-200 hover:bg-[#25362b]'
+              : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
           }`}
           title={isFullscreen ? '通常表示に戻す (F / Esc)' : '全画面表示モード (ショートカット: F)'}
         >

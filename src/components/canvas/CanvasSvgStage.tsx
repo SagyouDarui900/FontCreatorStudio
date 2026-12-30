@@ -26,6 +26,7 @@ import {
 import {
   getLiveViewport,
   useLiveZoomCssVars,
+  liveInvZoomCalc,
   LIVE_INV_ZOOM_CSS_VAR,
   LIVE_ZOOM_CSS_VAR,
 } from './viewportStore';
@@ -137,6 +138,8 @@ export interface CanvasSvgStageProps {
   activeEraserGuideRef?: React.RefObject<SVGPathElement | null>;
   eraserSize: number;
   activeShapeContours: PathContour[];
+  shapeStartPoint?: Point | null;
+  shapeCurrentPoint?: Point | null;
   rotateDisplayAngle: number | null;
   showNodes: boolean;
   eraserMode: 'stroke' | 'cut' | 'all' | 'node';
@@ -247,6 +250,8 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
   activeEraserGuideRef,
   eraserSize,
   activeShapeContours,
+  shapeStartPoint,
+  shapeCurrentPoint,
   rotateDisplayAngle,
   showNodes,
   eraserMode,
@@ -492,6 +497,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
         {/* 3. Adjacent Character Context Boxes */}
         <AdjacentGlyphsLayer
           isLight={isLight}
+          theme={theme}
           advanceWidth={advanceWidth}
           unitsPerEm={upm}
         />
@@ -522,6 +528,7 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
             onDoubleClickReset={handleResetTracePosition}
             isResizing={isResizingTrace}
             onTraceImageError={onTraceImageError}
+            selectionColor={selectionColor}
           />
         )}
 
@@ -745,18 +752,62 @@ export const CanvasSvgStage: React.FC<CanvasSvgStageProps> = React.memo(({
         )}
 
         {/* Active Shape in-progress */}
-        {isShapeTool && activeShapeContours.length > 0 && (
-          <path
-            d={contoursToSvgPath(activeShapeContours)}
-            fill={isOutlineMode ? 'none' : '#f59e0b'}
-            fillOpacity={isOutlineMode ? 0 : 0.35}
-            stroke="#f59e0b"
-            strokeWidth={2}
-            vectorEffect={isOutlineMode ? 'non-scaling-stroke' : undefined}
-            fillRule="evenodd"
-            pointerEvents="none"
-          />
-        )}
+        {isShapeTool && activeShapeContours.length > 0 && (() => {
+          const previewBox = getContoursBoundingBox(activeShapeContours);
+          let dimLabel = '';
+          if (toolMode === 'line' && shapeStartPoint && shapeCurrentPoint) {
+            const dx = shapeCurrentPoint.x - shapeStartPoint.x;
+            const dy = shapeCurrentPoint.y - shapeStartPoint.y;
+            const len = Math.round(Math.hypot(dx, dy));
+            const deg = Math.round(((Math.atan2(dy, dx) * 180) / Math.PI) * 10) / 10;
+            dimLabel = `L:${len}  ${deg}°`;
+          } else {
+            dimLabel = `${Math.round(previewBox.width)} × ${Math.round(previewBox.height)}`;
+          }
+          const badgeW = Math.max(82, dimLabel.length * 7.2 + 16);
+          return (
+            <g pointerEvents="none">
+              <path
+                d={contoursToSvgPath(activeShapeContours)}
+                fill={isOutlineMode ? 'none' : selectionColor}
+                fillOpacity={isOutlineMode ? 0 : 0.22}
+                stroke={selectionColor}
+                strokeWidth={2}
+                vectorEffect="non-scaling-stroke"
+                fillRule="evenodd"
+              />
+              <g transform={`translate(${previewBox.centerX}, ${previewBox.minY})`}>
+                <g style={{ transform: `translate(0px, ${liveInvZoomCalc(-14)})` }}>
+                  <g className="fcs-live-scale">
+                    <rect
+                      x={-badgeW / 2}
+                      y={-11}
+                      width={badgeW}
+                      height={20}
+                      rx={6}
+                      fill={selectionColor}
+                      stroke="#ffffff"
+                      strokeWidth={1.25}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </g>
+                  <text
+                    x={0}
+                    y={-1}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill="#ffffff"
+                    style={{ fontSize: liveInvZoomCalc(11) }}
+                    fontWeight="bold"
+                    fontFamily="ui-monospace, SFMono-Regular, monospace"
+                  >
+                    {dimLabel}
+                  </text>
+                </g>
+              </g>
+            </g>
+          );
+        })()}
 
         {/* Selected Contour Highlight & Interactive Bounding Box Transform UI */}
         <TransformBoundingBoxLayer

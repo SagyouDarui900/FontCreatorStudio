@@ -307,7 +307,7 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
                           : 'bg-emerald-950/80 text-emerald-200 font-bold border-emerald-600 ring-1 ring-emerald-600'
                         : isLight
                         ? 'bg-stone-50 hover:bg-emerald-50/50 border-stone-200 text-stone-700'
-                        : 'bg-stone-900/60 hover:bg-[#1f2f24] border-stone-800 text-emerald-300'
+                        : 'bg-stone-900/60 hover:bg-[var(--fcs-surface-hover)] border-stone-800 text-emerald-300'
                     }`}
                   >
                     <div className="font-bold text-xs flex items-center justify-between gap-1">
@@ -329,7 +329,7 @@ export const MobileBrushSettingsSheet: React.FC<MobileBrushSettingsSheetProps> =
                 className={`mt-3 w-full p-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer ${
                   isLight
                     ? 'bg-stone-100 hover:bg-stone-200/80 border-stone-300 text-stone-900'
-                    : 'bg-[#1b2720] hover:bg-[#23352b] border-[#2c4033] text-stone-100'
+                    : 'bg-[var(--fcs-surface-card)] hover:bg-[var(--fcs-surface-hover)] border-[var(--fcs-border-strong)] text-stone-100'
                 }`}
               >
                 <span className="flex items-center gap-2">

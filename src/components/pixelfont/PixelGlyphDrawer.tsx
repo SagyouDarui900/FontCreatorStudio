@@ -54,7 +54,7 @@ export const PixelGlyphDrawer: React.FC<PixelGlyphDrawerProps> = React.memo(({
     return (
       <div
         className={`flex md:hidden flex-1 overflow-hidden flex-col ${
-          isLight ? 'bg-stone-50 text-stone-900' : 'bg-[#0c130f] text-emerald-100'
+          isLight ? 'bg-stone-50 text-stone-900' : 'bg-[var(--fcs-surface-inset)] text-emerald-100'
         }`}
       >
         {/* Glyph Search Bar */}
@@ -66,7 +66,7 @@ export const PixelGlyphDrawer: React.FC<PixelGlyphDrawerProps> = React.memo(({
               value={glyphSearchQuery}
               onChange={(e) => setGlyphSearchQuery(e.target.value)}
               placeholder="文字またはUnicode検索 (例: あ, A, 3042)"
-              className="w-full pl-9 pr-8 py-2 text-sm border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#0a0f0c] focus:outline-hidden focus:border-emerald-500 rounded-none"
+              className="w-full pl-9 pr-8 py-2 text-sm border border-stone-300 dark:border-stone-700 bg-white dark:bg-[var(--fcs-surface-inset)] focus:outline-hidden focus:border-emerald-500 rounded-none"
             />
             {glyphSearchQuery && (
               <button
@@ -90,7 +90,7 @@ export const PixelGlyphDrawer: React.FC<PixelGlyphDrawerProps> = React.memo(({
                   ? 'bg-emerald-600 text-white border-emerald-600'
                   : isLight
                   ? 'bg-white border-stone-300 text-stone-700'
-                  : 'bg-[#142018] border-stone-800 text-stone-300'
+                  : 'bg-[var(--fcs-surface)] border-stone-800 text-stone-300'
               }`}
             >
               {c.label}
@@ -112,7 +112,7 @@ export const PixelGlyphDrawer: React.FC<PixelGlyphDrawerProps> = React.memo(({
                       ? 'bg-emerald-600 text-white border-emerald-400 font-extrabold shadow-md'
                       : isLight
                       ? 'bg-white border-stone-300 text-stone-800 hover:bg-stone-100'
-                      : 'bg-[#101812] border-stone-800 text-emerald-100 hover:bg-[#16251b]'
+                      : 'bg-[var(--fcs-surface-inset)] border-stone-800 text-emerald-100 hover:bg-[var(--fcs-surface-hover)]'
                   }`}
                 >
                   <span className="text-xl font-bold leading-none select-none">
@@ -172,7 +172,7 @@ export const PixelGlyphDrawer: React.FC<PixelGlyphDrawerProps> = React.memo(({
   return (
     <div
       className={`hidden md:flex w-52 lg:w-60 xl:w-64 border-r-2 flex-col shrink-0 z-20 overflow-hidden ${
-        isLight ? 'bg-stone-50 border-stone-300' : 'bg-[#101812] border-[#294232]'
+        isLight ? 'bg-stone-50 border-stone-300' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border-strong)]'
       }`}
     >
       {/* Glyph Search Bar */}
@@ -184,7 +184,7 @@ export const PixelGlyphDrawer: React.FC<PixelGlyphDrawerProps> = React.memo(({
             value={glyphSearchQuery}
             onChange={(e) => setGlyphSearchQuery(e.target.value)}
             placeholder="文字またはUnicode検索 (例: あ, A, 3042)"
-            className="w-full pl-8 pr-2 py-1 text-xs border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#0a0f0c] focus:outline-hidden focus:border-emerald-500 rounded-none"
+            className="w-full pl-8 pr-2 py-1 text-xs border border-stone-300 dark:border-stone-700 bg-white dark:bg-[var(--fcs-surface-inset)] focus:outline-hidden focus:border-emerald-500 rounded-none"
           />
           {glyphSearchQuery && (
             <button
@@ -208,7 +208,7 @@ export const PixelGlyphDrawer: React.FC<PixelGlyphDrawerProps> = React.memo(({
                 ? 'bg-emerald-600 text-white border-emerald-600'
                 : isLight
                 ? 'bg-white border-stone-200 text-stone-700 hover:bg-stone-100'
-                : 'bg-[#142018] border-stone-800 text-stone-300 hover:bg-[#1a2820]'
+                : 'bg-[var(--fcs-surface)] border-stone-800 text-stone-300 hover:bg-[var(--fcs-surface-hover)]'
             }`}
           >
             {c.label}
@@ -230,7 +230,7 @@ export const PixelGlyphDrawer: React.FC<PixelGlyphDrawerProps> = React.memo(({
                     ? 'bg-emerald-600 text-white border-emerald-400 font-extrabold'
                     : isLight
                     ? 'bg-white border-stone-300 text-stone-800 hover:bg-stone-100 hover:border-emerald-500'
-                    : 'bg-[#0a0f0c] border-stone-800 text-emerald-100 hover:bg-[#16251b] hover:border-emerald-600'
+                    : 'bg-[var(--fcs-surface-inset)] border-stone-800 text-emerald-100 hover:bg-[var(--fcs-surface-hover)] hover:border-emerald-600'
                 }`}
                 title={`U+${item.unicode.toString(16).toUpperCase().padStart(4, '0')} (${item.char})`}
               >

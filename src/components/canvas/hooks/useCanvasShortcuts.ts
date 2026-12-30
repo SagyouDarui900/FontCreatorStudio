@@ -59,6 +59,7 @@ export interface UseCanvasShortcutsProps {
   cancelGuidelineDrag?: () => void;
   draggingMetric?: 'lsb' | 'rsb' | null;
   handleCancelMetricsDrag?: () => void;
+  handleCancelEraser?: () => boolean | void;
   setSelectedHandleType?: (t: 'node' | 'handleIn' | 'handleOut' | null) => void;
 }
 
@@ -125,6 +126,7 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
         cancelGuidelineDrag,
         draggingMetric,
         handleCancelMetricsDrag,
+        handleCancelEraser,
       } = propsRef.current;
 
       const activeEl = document.activeElement;
@@ -380,6 +382,9 @@ export function useCanvasShortcuts(props: UseCanvasShortcutsProps) {
           e.preventDefault();
           e.stopImmediatePropagation();
           setMarqueeSelection?.(null);
+        } else if (handleCancelEraser?.()) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
         } else if (handleCancelNodeDrag?.()) {
           e.preventDefault();
           e.stopImmediatePropagation();

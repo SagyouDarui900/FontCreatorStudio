@@ -326,7 +326,7 @@ export const DraftLayersDrawer: React.FC<DraftLayersDrawerProps> = ({
                   onChange={(e) =>
                     handleUpdateLayer(layer.id, { opacity: Number(e.target.value) / 100 })
                   }
-                  className="flex-1 accent-emerald-500 cursor-pointer h-1.5"
+                  className="flex-1 accent-[var(--fcs-selection-color)] cursor-pointer h-1.5"
                 />
                 <button
                   type="button"

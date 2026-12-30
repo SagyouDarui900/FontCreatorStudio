@@ -104,7 +104,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
                     : 'bg-emerald-500 text-stone-950 border-emerald-400 font-bold'
                   : isLight
                   ? 'bg-white border-stone-200 text-stone-600 hover:bg-emerald-50'
-                  : 'bg-[#18231c] border-[#2b3d30] text-emerald-300 hover:bg-[#202d24]'
+                  : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-300 hover:bg-[var(--fcs-surface-hover)]'
               }`}
             >
               {preset.name.replace(/【.*?】/, '').split(' ')[0] || preset.name}
@@ -126,8 +126,8 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
             value={SAMPLE_PRESETS.findIndex((p) => p.text === testText)}
             className={`w-full text-xs p-2 rounded-lg border ${
               isLight
-                ? 'bg-white border-[#c8ded3] text-stone-700'
-                : 'bg-[#18231c] border-[#2b3d30] text-emerald-200'
+                ? 'bg-white border-[var(--fcs-border)] text-stone-700'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-200'
             }`}
           >
             <option value={-1}>-- 例文プリセットを選択 --</option>
@@ -147,8 +147,8 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           placeholder="ここにテストしたい文章を入力..."
           className={`w-full border rounded-lg p-2.5 text-xs focus:outline-none select-text transition-colors leading-relaxed ${
             isLight
-              ? 'bg-white border-[#c8ded3] text-stone-800 focus:border-emerald-700'
-              : 'bg-[#18231c] border-[#2d4034] text-emerald-100 focus:border-emerald-500'
+              ? 'bg-white border-[var(--fcs-border)] text-stone-800 focus:border-emerald-700'
+              : 'bg-[var(--fcs-surface)] border-[var(--fcs-border-strong)] text-emerald-100 focus:border-emerald-500'
           }`}
         />
       </div>
@@ -166,7 +166,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           </span>
           <div
             className={`grid grid-cols-2 p-0.5 rounded-lg border ${
-              isLight ? 'bg-[#edf5f0] border-[#c8ded3]' : 'bg-[#101712] border-[#25362b]'
+              isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
             }`}
           >
             <button
@@ -324,7 +324,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
           </span>
           <div
             className={`grid grid-cols-4 p-0.5 rounded-lg border ${
-              isLight ? 'bg-[#edf5f0] border-[#c8ded3]' : 'bg-[#101712] border-[#25362b]'
+              isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
             }`}
           >
             <button
@@ -420,15 +420,15 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
             className={`p-2 h-14 rounded-lg border text-left transition-colors flex flex-col justify-between ${
               isPixelProject
                 ? isLight
-                  ? 'bg-white border-[#d8e6df] text-stone-400 opacity-60 cursor-not-allowed'
-                  : 'bg-[#18231c] border-[#25362b] text-stone-500 opacity-60 cursor-not-allowed'
+                  ? 'bg-white border-[var(--fcs-border)] text-stone-400 opacity-60 cursor-not-allowed'
+                  : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-stone-500 opacity-60 cursor-not-allowed'
                 : fontScaleMultiplier === 1.35
                 ? isLight
                   ? 'bg-emerald-100/90 text-emerald-950 border-emerald-400 font-bold cursor-pointer'
                   : 'bg-emerald-950 text-emerald-200 border-emerald-600 font-bold cursor-pointer'
                 : isLight
-                ? 'bg-white border-[#d8e6df] text-stone-600 hover:bg-emerald-50 cursor-pointer'
-                : 'bg-[#18231c] border-[#25362b] text-emerald-400 hover:bg-[#202d24] cursor-pointer'
+                ? 'bg-white border-[var(--fcs-border)] text-stone-600 hover:bg-emerald-50 cursor-pointer'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-400 hover:bg-[var(--fcs-surface-hover)] cursor-pointer'
             }`}
             title={
               isPixelProject
@@ -450,8 +450,8 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
             className={`p-2 h-14 rounded-lg border text-left transition-colors flex flex-col justify-between ${
               isPixelProject
                 ? isLight
-                  ? 'bg-white border-[#d8e6df] text-stone-400 opacity-60 cursor-not-allowed'
-                  : 'bg-[#18231c] border-[#25362b] text-stone-500 opacity-60 cursor-not-allowed'
+                  ? 'bg-white border-[var(--fcs-border)] text-stone-400 opacity-60 cursor-not-allowed'
+                  : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-stone-500 opacity-60 cursor-not-allowed'
                 : autoBalanceMargins
                 ? isLight
                   ? 'bg-amber-100 text-amber-950 border-amber-400 font-bold cursor-pointer'
@@ -483,8 +483,8 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
                   ? 'bg-emerald-800 text-white border-emerald-900 font-bold'
                   : 'bg-emerald-500 text-stone-950 font-bold border-emerald-400'
                 : isLight
-                ? 'bg-white border-[#d8e6df] text-stone-600 hover:bg-emerald-50'
-                : 'bg-[#18231c] border-[#25362b] text-emerald-400 hover:bg-[#202d24]'
+                ? 'bg-white border-[var(--fcs-border)] text-stone-600 hover:bg-emerald-50'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-400 hover:bg-[var(--fcs-surface-hover)]'
             }`}
             title="OpenType palt/pkna 機能によるプロポーショナル詰め組み（約物や仮名の字幅に応じた字詰め）をシミュレート"
           >
@@ -503,8 +503,8 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
                   ? 'bg-emerald-800 text-white border-emerald-900 font-bold'
                   : 'bg-emerald-500 text-stone-950 font-bold border-emerald-400'
                 : isLight
-                ? 'bg-white border-[#d8e6df] text-stone-600 hover:bg-emerald-50'
-                : 'bg-[#18231c] border-[#25362b] text-emerald-400 hover:bg-[#202d24]'
+                ? 'bg-white border-[var(--fcs-border)] text-stone-600 hover:bg-emerald-50'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-400 hover:bg-[var(--fcs-surface-hover)]'
             }`}
             title="各文字の1em仮想ボディ外枠と中心十字線を表示し、クリックで個別変形調整"
           >
@@ -523,8 +523,8 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
                   ? 'bg-emerald-800 text-white border-emerald-900 font-bold'
                   : 'bg-emerald-500 text-stone-950 font-bold border-emerald-400'
                 : isLight
-                ? 'bg-white border-[#d8e6df] text-stone-600 hover:bg-emerald-50'
-                : 'bg-[#18231c] border-[#25362b] text-emerald-400 hover:bg-[#202d24]'
+                ? 'bg-white border-[var(--fcs-border)] text-stone-600 hover:bg-emerald-50'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-400 hover:bg-[var(--fcs-surface-hover)]'
             }`}
             title="ノート風のベースライン・中心軸・キャップライン・ディセンダーガイド罫線を表示"
           >
@@ -543,8 +543,8 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
                   ? 'bg-emerald-800 text-white border-emerald-900 font-bold'
                   : 'bg-emerald-500 text-stone-950 font-bold border-emerald-400'
                 : isLight
-                ? 'bg-white border-[#d8e6df] text-stone-600 hover:bg-emerald-50'
-                : 'bg-[#18231c] border-[#25362b] text-emerald-400 hover:bg-[#202d24]'
+                ? 'bg-white border-[var(--fcs-border)] text-stone-600 hover:bg-emerald-50'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-400 hover:bg-[var(--fcs-surface-hover)]'
             }`}
             title="背景に方眼ドットを表示"
           >
@@ -563,8 +563,8 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
                   ? 'bg-amber-100 border-amber-400 text-amber-900 font-bold'
                   : 'bg-amber-950 border-amber-700 text-amber-300 font-bold'
                 : isLight
-                ? 'bg-white border-[#d8e6df] text-stone-600 hover:bg-emerald-50'
-                : 'bg-[#18231c] border-[#25362b] text-emerald-400 hover:bg-[#202d24]'
+                ? 'bg-white border-[var(--fcs-border)] text-stone-600 hover:bg-emerald-50'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-400 hover:bg-[var(--fcs-surface-hover)]'
             }`}
             title="全角空白(□)と半角空白(␣)を可視化ハイライト"
           >
@@ -583,8 +583,8 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
                   ? 'bg-emerald-800 text-white border-emerald-900 font-bold'
                   : 'bg-emerald-500 text-stone-950 font-bold border-emerald-400'
                 : isLight
-                ? 'bg-white border-[#d8e6df] text-stone-600 hover:bg-emerald-50'
-                : 'bg-[#18231c] border-[#25362b] text-emerald-400 hover:bg-[#202d24]'
+                ? 'bg-white border-[var(--fcs-border)] text-stone-600 hover:bg-emerald-50'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-400 hover:bg-[var(--fcs-surface-hover)]'
             }`}
             title="16pxから80pxまでの段階サイズ（ウォーターフォール）で可読性を一覧比較"
           >
@@ -603,8 +603,8 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
                   ? 'bg-emerald-800 text-white border-emerald-900 font-bold'
                   : 'bg-emerald-500 text-stone-950 font-bold border-emerald-400'
                 : isLight
-                ? 'bg-white border-[#d8e6df] text-stone-600 hover:bg-emerald-50'
-                : 'bg-[#18231c] border-[#25362b] text-emerald-400 hover:bg-[#202d24]'
+                ? 'bg-white border-[var(--fcs-border)] text-stone-600 hover:bg-emerald-50'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-400 hover:bg-[var(--fcs-surface-hover)]'
             }`}
             title="1行を1つのテキストとして表示し、カーニングと合字が反映されるか確認します。ONの間は文字のクリック選択とホバー表示はできません"
           >
@@ -623,8 +623,8 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
                   ? 'bg-emerald-800 text-white border-emerald-900 font-bold'
                   : 'bg-emerald-500 text-stone-950 font-bold border-emerald-400'
                 : isLight
-                ? 'bg-white border-[#d8e6df] text-stone-600 hover:bg-emerald-50'
-                : 'bg-[#18231c] border-[#25362b] text-emerald-400 hover:bg-[#202d24]'
+                ? 'bg-white border-[var(--fcs-border)] text-stone-600 hover:bg-emerald-50'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-400 hover:bg-[var(--fcs-surface-hover)]'
             }`}
             title="漢字(かんじ)・｜漢字《かんじ》・{漢字|かんじ} 記法をふりがな付きで組版プレビューします"
           >
@@ -645,8 +645,8 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
                   ? 'bg-emerald-800 text-white border-emerald-900 font-bold'
                   : 'bg-emerald-500 text-stone-950 font-bold border-emerald-400'
                 : isLight
-                ? 'bg-white border-[#d8e6df] text-stone-600 hover:bg-emerald-50'
-                : 'bg-[#18231c] border-[#25362b] text-emerald-400 hover:bg-[#202d24]'
+                ? 'bg-white border-[var(--fcs-border)] text-stone-600 hover:bg-emerald-50'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-400 hover:bg-[var(--fcs-surface-hover)]'
             }`}
             title="自作の和文フォントと欧文フォントを組み合わせて混植バランス（サイズ比率・ベースライン高さ）を検証します"
           >
@@ -663,7 +663,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
         {showRuby && (
           <div
             className={`p-2.5 rounded-lg border space-y-1.5 text-[11px] ${
-              isLight ? 'bg-white border-[#d8e6df] text-stone-700' : 'bg-[#18231c] border-[#25362b] text-emerald-200'
+              isLight ? 'bg-white border-[var(--fcs-border)] text-stone-700' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-200'
             }`}
           >
             <div className="flex items-center justify-between">
@@ -689,7 +689,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
         {enableMixedFont && (
           <div
             className={`p-2.5 rounded-lg border space-y-2 text-[11px] ${
-              isLight ? 'bg-white border-[#d8e6df] text-stone-700' : 'bg-[#18231c] border-[#25362b] text-emerald-200'
+              isLight ? 'bg-white border-[var(--fcs-border)] text-stone-700' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-200'
             }`}
           >
             <div className="space-y-1">
@@ -699,7 +699,7 @@ export const TextControlsPanel: React.FC<TextControlsPanelProps> = ({ state }) =
                 onChange={(e) => setMixedLatinFontFamily(e.target.value)}
                 aria-label="組み合わせ欧文フォント"
                 className={`w-full text-xs p-1.5 rounded border ${
-                  isLight ? 'bg-[#f6faf7] border-[#c8ded3] text-stone-800' : 'bg-[#101712] border-[#2b3d30] text-emerald-100'
+                  isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)] text-stone-800' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-100'
                 }`}
               >
                 {MIXED_LATIN_FONT_PRESETS.map((preset) => (

@@ -67,7 +67,11 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
     // share one hue and differ only in opacity.
     const minorStroke =
       customGridColor ||
-      (theme === 'sepia'
+      (theme === 'gray-light'
+        ? 'rgb(100, 116, 139)'
+        : theme === 'cool-light'
+        ? 'rgb(2, 132, 199)'
+        : theme === 'sepia'
         ? 'rgb(140, 103, 59)'
         : theme === 'warm'
         ? 'rgb(194, 65, 12)'
@@ -88,7 +92,11 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
     const majorStroke = minorStroke;
 
     const dimmingFill =
-      theme === 'sepia'
+      theme === 'gray-light'
+        ? 'rgba(24, 24, 27, 0.045)'
+        : theme === 'cool-light'
+        ? 'rgba(15, 23, 42, 0.04)'
+        : theme === 'sepia'
         ? 'rgba(60, 45, 30, 0.05)'
         : theme === 'warm'
         ? 'rgba(70, 45, 20, 0.04)'
@@ -102,7 +110,11 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
 
     const emBoxFill =
       customBgColor ||
-      (theme === 'sepia'
+      (theme === 'gray-light'
+        ? '#fafbfc'
+        : theme === 'cool-light'
+        ? '#ffffff'
+        : theme === 'sepia'
         ? '#faf5eb'
         : theme === 'warm'
         ? '#fffdf7'
@@ -121,7 +133,11 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
         : '#161f19');
 
     const emBoxStroke =
-      theme === 'sepia'
+      theme === 'gray-light'
+        ? 'rgba(82, 82, 91, 0.36)'
+        : theme === 'cool-light'
+        ? 'rgba(2, 132, 199, 0.38)'
+        : theme === 'sepia'
         ? 'rgba(140, 103, 59, 0.45)'
         : theme === 'warm'
         ? 'rgba(194, 65, 12, 0.38)'
@@ -140,7 +156,11 @@ export const CanvasBackgroundLayer: React.FC<CanvasBackgroundLayerProps> = React
         : 'rgba(148, 163, 184, 0.35)';
 
     const cropMarkStroke =
-      theme === 'sepia'
+      theme === 'gray-light'
+        ? 'rgba(37, 99, 235, 0.42)'
+        : theme === 'cool-light'
+        ? 'rgba(2, 132, 199, 0.45)'
+        : theme === 'sepia'
         ? 'rgba(161, 98, 7, 0.5)'
         : theme === 'warm'
         ? 'rgba(234, 88, 12, 0.5)'

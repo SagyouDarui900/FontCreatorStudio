@@ -16,6 +16,7 @@ interface State {
   hasSavedBackup: boolean;
   resetError: string | null;
   backupError: string | null;
+  confirmingReset: boolean;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
@@ -31,11 +32,19 @@ export class ErrorBoundary extends Component<Props, State> {
       hasSavedBackup: false,
       resetError: null,
       backupError: null,
+      confirmingReset: false,
     };
   }
 
   public static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error, hasSavedBackup: false, resetError: null, backupError: null };
+    return {
+      hasError: true,
+      error,
+      hasSavedBackup: false,
+      resetError: null,
+      backupError: null,
+      confirmingReset: false,
+    };
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
@@ -195,6 +204,30 @@ export class ErrorBoundary extends Component<Props, State> {
               </button>
             </div>
 
+            {this.state.confirmingReset && (
+              <div className="w-full p-3 text-left text-[11px] border border-rose-400/60 bg-rose-500/10 text-rose-700 dark:text-rose-200 mb-3 space-y-2.5 leading-relaxed">
+                <p className="font-semibold">
+                  ローカル保存データと自動保存履歴をすべて削除します。必要であれば先に上のボタンでJSONを書き出してください。
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={this.handleReset}
+                    className="flex-1 px-3 py-1.5 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white transition-colors cursor-pointer"
+                  >
+                    本当に初期化する
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => this.setState({ confirmingReset: false })}
+                    className={`px-3 py-1.5 border text-xs font-medium transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
+                  >
+                    キャンセル
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="flex flex-col sm:flex-row gap-2 w-full">
               <button
                 type="button"
@@ -210,7 +243,7 @@ export class ErrorBoundary extends Component<Props, State> {
               </button>
               <button
                 type="button"
-                onClick={this.handleReset}
+                onClick={() => this.setState({ confirmingReset: true, resetError: null })}
                 className={`px-4 py-2 border text-xs font-medium transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} hover:text-rose-600`}
                 title="ローカル保存データを初期化します"
               >

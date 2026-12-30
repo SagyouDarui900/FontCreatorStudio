@@ -71,7 +71,7 @@ export const FromGlyphTab: React.FC<FromGlyphTabProps> = React.memo(({
               className={`w-full pl-8 pr-7 py-1.5 rounded-md border text-xs ${
                 isLight
                   ? 'bg-white border-stone-300 text-stone-800 focus:border-emerald-600'
-                  : 'bg-[#1a261f] border-[#25362b] text-emerald-100 focus:border-emerald-500'
+                  : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-100 focus:border-emerald-500'
               }`}
             />
             {searchQuery && (
@@ -133,8 +133,8 @@ export const FromGlyphTab: React.FC<FromGlyphTabProps> = React.memo(({
                   }
                   className={`min-w-0 overflow-hidden flex flex-col items-center p-1.5 rounded-md border group transition-colors cursor-pointer ${
                     isLight
-                      ? 'bg-white border-[#c8ded3] hover:border-emerald-700 hover:bg-emerald-50 shadow-xs'
-                      : 'bg-[#1a261f] border-[#25362b] hover:border-emerald-500 hover:bg-[#223127]'
+                      ? 'bg-white border-[var(--fcs-border)] hover:border-emerald-700 hover:bg-emerald-50 shadow-xs'
+                      : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] hover:border-emerald-500 hover:bg-[var(--fcs-surface-hover)]'
                   }`}
                   title={`文字「${glyph.char}」の輪郭を取り込む`}
                 >
@@ -168,7 +168,7 @@ export const FromGlyphTab: React.FC<FromGlyphTabProps> = React.memo(({
               className={`w-full py-2 px-3 rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
                 isLight
                   ? 'bg-stone-50 border-stone-200 text-stone-700 hover:bg-emerald-50 hover:border-emerald-300'
-                  : 'bg-[#152018] border-[#25362b] text-stone-300 hover:bg-[#1d2d22] hover:border-emerald-700'
+                  : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-stone-300 hover:bg-[var(--fcs-surface-hover)] hover:border-emerald-700'
               }`}
             >
               さらに表示（残り {filteredGlyphs.length - displayLimit} 文字）

@@ -1,17 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlignHorizontalSpaceAround,
-  AlignVerticalSpaceAround,
-  ArrowLeftRight,
-  ChevronDown,
-  ChevronUp,
-  Edit3,
-  Eye,
-  EyeOff,
-  Keyboard,
-  SlidersHorizontal,
-  ZoomIn,
-} from 'lucide-react';
+import { ArrowLeftRight, Keyboard } from 'lucide-react';
 import { FontProject, GlyphData, PathContour } from '../types';
 import { ThemeMode, getThemeClasses, isLightTheme } from '../utils/theme';
 import { ModalShell } from './modals/ModalShell';
@@ -32,6 +20,16 @@ import {
   MetricsNumericalTable,
   type StripGlyphLayout,
 } from './metricsWindow/MetricsNumericalTable';
+import { MetricsTopControlsBar } from './metricsWindow/MetricsTopControlsBar';
+import { MetricsTypesettingStrip } from './metricsWindow/MetricsTypesettingStrip';
+import { MetricsInlineContextToolbar } from './metricsWindow/MetricsInlineContextToolbar';
+import type {
+  BaseStripGlyphVisual,
+  CachedGlyphGeometry,
+  MetricsDragPreview,
+  MetricsDragSession,
+  WritingMode,
+} from './metricsWindow/types';
 import {
   updateProjectGlyphAdvance,
   updateProjectGlyphLsb,
@@ -59,51 +57,7 @@ interface MetricsWindowModalProps {
   onSelectGlyphForEdit?: (unicode: number) => void;
 }
 
-type WritingMode = 'horizontal' | 'vertical';
 
-interface CachedGlyphGeometry {
-  metadata: FontProject['metadata'];
-  pixelFontSettings: FontProject['pixelFontSettings'];
-  contours: PathContour[];
-  hasVector: boolean;
-  svgPath: string;
-  bbox: { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number };
-}
-
-interface BaseStripGlyphVisual {
-  index: number;
-  char: string;
-  unicode: number;
-  glyph: GlyphData | undefined;
-  contours: PathContour[];
-  svgPath: string;
-  bbox: { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number };
-  baseEffectiveLsb: number;
-  baseAdvanceWidth: number;
-  baseVertAdvance: number;
-  baseKernWithPrev: number;
-  prevChar: string;
-  hasVector: boolean;
-}
-
-type MetricsDragPreview =
-  | { kind: 'lsb'; unicode: number; value: number }
-  | { kind: 'advance'; unicode: number; value: number }
-  | { kind: 'vertAdvance'; unicode: number; value: number }
-  | { kind: 'moveBody'; unicode: number; dx: number; dy: number }
-  | { kind: 'kern'; pairKey: string; prevChar: string; currChar: string; value: number };
-
-
-
-const SAMPLE_PRESETS: Array<{ label: string; text: string }> = [
-  { label: '基準比較', text: '永国あA' },
-  { label: '漢字骨格', text: '永青木田' },
-  { label: '和文かな', text: 'あいうえおかきくけこ' },
-  { label: '欧文ペア', text: 'AVATAR To Wa' },
-  { label: '約物組版', text: '「こんにちは」、世界。' },
-  { label: 'カタカナ', text: 'フォントテスト' },
-  { label: '数字', text: '0123456789' },
-];
 
 export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
   isOpen,
@@ -171,19 +125,7 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
   const pendingDragPreviewRef = useRef<MetricsDragPreview | null>(null);
   const interactionTokenRef = useRef(createActiveInteractionToken());
   const tableEditCommitKeyRef = useRef<string | null>(null);
-  const dragSessionRef = useRef<{
-    kind: 'lsb' | 'advance' | 'kern' | 'vertAdvance' | 'moveBody';
-    unicode: number;
-    prevChar?: string;
-    currChar?: string;
-    startClientX: number;
-    startClientY: number;
-    startValue: number;
-    latestValue: number;
-    latestDx?: number;
-    latestDy?: number;
-    hasChanged: boolean;
-  } | null>(null);
+  const dragSessionRef = useRef<MetricsDragSession | null>(null);
 
   const canvasMetrics = useMemo(
     () => resolveCanvasMetrics(project.metadata, project.metadata?.unitsPerEm || 1000),
@@ -800,604 +742,58 @@ export const MetricsWindowModal: React.FC<MetricsWindowModalProps> = ({
     >
       <div className="space-y-4">
         {/* Top Controls Bar */}
-        <div
-          className={`p-3 rounded-xl border ${themeClasses.cardBg} ${themeClasses.border} flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-2.5 md:gap-3`}
-        >
-          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0 md:min-w-[260px]">
-            <div className="flex items-center gap-2 w-full md:w-auto md:flex-1">
-              <input
-                type="text"
-                value={sampleText}
-                onChange={(e) => setSampleText(e.target.value)}
-                className={`px-3 py-1.5 rounded-lg border text-sm font-sans min-w-0 flex-1 md:min-w-[220px] md:max-w-md ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
-                placeholder="組版テスト文字列を入力..."
-              />
-              <button
-                type="button"
-                onClick={() => setIsMobileControlsOpen((v) => !v)}
-                aria-expanded={isMobileControlsOpen}
-                className={`md:hidden shrink-0 px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border}`}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>詳細</span>
-                {isMobileControlsOpen ? (
-                  <ChevronUp className="w-3.5 h-3.5" />
-                ) : (
-                  <ChevronDown className="w-3.5 h-3.5" />
-                )}
-              </button>
-            </div>
-            <div className={`${isMobileControlsOpen ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-1`}>
-              {SAMPLE_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => {
-                    setSampleText(preset.text);
-                    setSelectedIndex(0);
-                  }}
-                  className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${themeClasses.border} ${themeClasses.cardBg} ${themeClasses.textMuted} hover:border-emerald-500`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={handleLoadProjectSample}
-                className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${themeClasses.accentBorder} ${themeClasses.accentBadge}`}
-                title="プロジェクト内の作字済み文字を読み込む"
-              >
-                作字済から読込
-              </button>
-            </div>
-          </div>
-
-          <div className={`${isMobileControlsOpen ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-2`}>
-            {/* Writing Mode Toggle */}
-            <div className={`inline-flex rounded-lg border overflow-hidden ${themeClasses.border}`}>
-              <button
-                type="button"
-                onClick={() => setWritingMode('horizontal')}
-                className={`px-2.5 py-1.5 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors ${
-                  writingMode === 'horizontal'
-                    ? themeClasses.accentBtn
-                    : `${themeClasses.cardBg} ${themeClasses.textMuted}`
-                }`}
-              >
-                <AlignHorizontalSpaceAround className="w-3.5 h-3.5" />
-                <span>横組み</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setWritingMode('vertical')}
-                className={`px-2.5 py-1.5 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors ${
-                  writingMode === 'vertical'
-                    ? themeClasses.accentBtn
-                    : `${themeClasses.cardBg} ${themeClasses.textMuted}`
-                }`}
-              >
-                <AlignVerticalSpaceAround className="w-3.5 h-3.5" />
-                <span>縦組み</span>
-              </button>
-            </div>
-
-            {/* Guides Toggle */}
-            <button
-              type="button"
-              onClick={() => setShowGuides((v) => !v)}
-              className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1 cursor-pointer ${
-                showGuides
-                  ? `${themeClasses.accentBadge} ${themeClasses.accentBorder}`
-                  : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted}`
-              }`}
-            >
-              {showGuides ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-              <span>指標線</span>
-            </button>
-
-            {/* Scale slider */}
-            <div className="flex items-center gap-1.5 px-2">
-              <ZoomIn className={`w-3.5 h-3.5 ${themeClasses.textMuted}`} />
-              <input
-                type="range"
-                min={56}
-                max={160}
-                step={4}
-                value={displayPx}
-                onChange={(e) => setDisplayPx(Number(e.target.value))}
-                className="w-20 accent-emerald-500 cursor-pointer"
-                aria-label="表示サイズ"
-              />
-              <span className="text-[11px] font-mono tabular-nums w-9 text-right">{displayPx}px</span>
-            </div>
-          </div>
-        </div>
+        <MetricsTopControlsBar
+          sampleText={sampleText}
+          setSampleText={setSampleText}
+          setSelectedIndex={setSelectedIndex}
+          isMobileControlsOpen={isMobileControlsOpen}
+          setIsMobileControlsOpen={setIsMobileControlsOpen}
+          handleLoadProjectSample={handleLoadProjectSample}
+          writingMode={writingMode}
+          setWritingMode={setWritingMode}
+          showGuides={showGuides}
+          setShowGuides={setShowGuides}
+          displayPx={displayPx}
+          setDisplayPx={setDisplayPx}
+          themeClasses={themeClasses}
+        />
 
         {/* Live Vector Typesetting Strip */}
-        <div
-          className={`rounded-2xl border overflow-hidden ${themeClasses.border} ${
-            isLight ? 'bg-white' : 'bg-stone-950'
-          }`}
-        >
-          <div className="px-3 py-1.5 border-b border-stone-200/70 dark:border-stone-800 flex items-center justify-between text-[11px] font-mono">
-            <span className={themeClasses.textMuted}>
-              文字をクリックして選択 · 境界線を左右ドラッグして LSB / 送り幅 / カーニングを直接調整
-            </span>
-            {activeLayout && (
-              <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                選択中: 「{activeLayout.char}」 U+
-                {activeLayout.unicode.toString(16).toUpperCase().padStart(4, '0')} · LSB {activeLayout.effectiveLsb} · Adv{' '}
-                {writingMode === 'vertical' ? activeLayout.vertAdvance : activeLayout.advanceWidth} · RSB{' '}
-                {activeLayout.rsb}
-                {activeLayout.index > 0 ? ` · Kern ${activeLayout.kernWithPrev}` : ''}
-              </span>
-            )}
-          </div>
-
-          <div
-            className="overflow-auto p-3"
-            style={{ maxHeight: writingMode === 'vertical' ? '380px' : '270px' }}
-          >
-            <svg
-              ref={svgRef}
-              width={svgWidthPx}
-              height={svgHeightPx}
-              viewBox={`0 0 ${stripTotalWidthFont} ${stripTotalHeightFont}`}
-              className="block select-none"
-            >
-              {/* Horizontal Metrics Reference Lines */}
-              {showGuides && writingMode === 'horizontal' && (
-                <g transform={`translate(0, ${topOriginOffset})`}>
-                  <line
-                    x1={0}
-                    y1={canvasMetrics.ascenderY}
-                    x2={stripTotalWidthFont}
-                    y2={canvasMetrics.ascenderY}
-                    stroke={isLight ? '#cbd5e1' : '#334155'}
-                    strokeDasharray="6 4"
-                    strokeWidth={1 / scale}
-                  />
-                  <line
-                    x1={0}
-                    y1={canvasMetrics.capHeightY}
-                    x2={stripTotalWidthFont}
-                    y2={canvasMetrics.capHeightY}
-                    stroke={isLight ? '#e2e8f0' : '#1e293b'}
-                    strokeDasharray="4 4"
-                    strokeWidth={1 / scale}
-                  />
-                  <line
-                    x1={0}
-                    y1={canvasMetrics.xHeightY}
-                    x2={stripTotalWidthFont}
-                    y2={canvasMetrics.xHeightY}
-                    stroke={isLight ? '#e2e8f0' : '#1e293b'}
-                    strokeDasharray="2 3"
-                    strokeWidth={1 / scale}
-                  />
-                  <line
-                    x1={0}
-                    y1={canvasMetrics.baselineY}
-                    x2={stripTotalWidthFont}
-                    y2={canvasMetrics.baselineY}
-                    stroke={isLight ? '#f87171' : '#ef4444'}
-                    strokeOpacity={0.7}
-                    strokeWidth={1.25 / scale}
-                  />
-                  <line
-                    x1={0}
-                    y1={canvasMetrics.descenderY}
-                    x2={stripTotalWidthFont}
-                    y2={canvasMetrics.descenderY}
-                    stroke={isLight ? '#cbd5e1' : '#334155'}
-                    strokeDasharray="6 4"
-                    strokeWidth={1 / scale}
-                  />
-                </g>
-              )}
-
-              {/* Glyphs */}
-              {layouts.map((item) => {
-                const isSelected = item.index === selectedIndex;
-                const gx = item.xStart;
-                const gy = writingMode === 'horizontal' ? topOriginOffset : item.yStart;
-
-                return (
-                  <g
-                    key={`${item.index}-${item.unicode}`}
-                    transform={`translate(${gx}, ${gy})`}
-                    onClick={() => setSelectedIndex(item.index)}
-                    className="cursor-pointer"
-                  >
-                    {/* Active Glyph Highlight Box */}
-                    <rect
-                      x={0}
-                      y={0}
-                      width={writingMode === 'horizontal' ? item.advanceWidth : upm}
-                      height={writingMode === 'horizontal' ? upm : item.vertAdvance}
-                      fill={
-                        isSelected
-                          ? isLight
-                            ? 'rgba(16, 185, 129, 0.06)'
-                            : 'rgba(16, 185, 129, 0.09)'
-                          : 'transparent'
-                      }
-                      stroke={
-                        isSelected
-                          ? '#10b981'
-                          : showGuides
-                            ? isLight
-                              ? 'rgba(148, 163, 184, 0.25)'
-                              : 'rgba(100, 116, 139, 0.25)'
-                            : 'transparent'
-                      }
-                      strokeWidth={(isSelected ? 1.5 : 0.75) / scale}
-                    />
-
-                    {/* Glyph Outline or Placeholder (active glyph body is directly draggable for X/Y nudging) */}
-                    {item.hasVector ? (() => {
-                      const moveDx =
-                        dragPreview?.kind === 'moveBody' && dragPreview.unicode === item.unicode
-                          ? dragPreview.dx
-                          : 0;
-                      const moveDy =
-                        dragPreview?.kind === 'moveBody' && dragPreview.unicode === item.unicode
-                          ? dragPreview.dy
-                          : 0;
-                      const tx = item.lsbShiftX + moveDx;
-                      const ty = moveDy;
-                      const canDragBody =
-                        isSelected && Boolean(item.glyph && !item.glyph.locked && !isPixelOnlyGlyph(item.glyph));
-                      return (
-                        <path
-                          d={item.svgPath}
-                          transform={tx !== 0 || ty !== 0 ? `translate(${tx}, ${ty})` : undefined}
-                          data-testid={isSelected ? 'metrics-drag-body' : undefined}
-                          className={canDragBody ? 'cursor-move' : undefined}
-                          onPointerDown={
-                            canDragBody
-                              ? (e) => {
-                                  e.stopPropagation();
-                                  interactionTokenRef.current.setActive(true);
-                                  dragSessionRef.current = {
-                                    kind: 'moveBody',
-                                    unicode: item.unicode,
-                                    startClientX: e.clientX,
-                                    startClientY: e.clientY,
-                                    startValue: 0,
-                                    latestValue: 0,
-                                    latestDx: 0,
-                                    latestDy: 0,
-                                    hasChanged: false,
-                                  };
-                                }
-                              : undefined
-                          }
-                          fill={
-                            isSelected
-                              ? isLight
-                                ? '#0f172a'
-                                : '#f8fafc'
-                              : isLight
-                                ? '#334155'
-                                : '#cbd5e1'
-                          }
-                          fillRule="nonzero"
-                        />
-                      );
-                    })() : (
-                      <g opacity={0.45}>
-                        <rect
-                          x={Math.round((writingMode === 'horizontal' ? item.advanceWidth : upm) * 0.15)}
-                          y={Math.round(upm * 0.15)}
-                          width={Math.round((writingMode === 'horizontal' ? item.advanceWidth : upm) * 0.7)}
-                          height={Math.round(upm * 0.7)}
-                          fill="none"
-                          stroke={isLight ? '#94a3b8' : '#475569'}
-                          strokeDasharray={`${6 / scale} ${4 / scale}`}
-                          strokeWidth={1 / scale}
-                        />
-                        <text
-                          x={(writingMode === 'horizontal' ? item.advanceWidth : upm) / 2}
-                          y={upm * 0.56}
-                          textAnchor="middle"
-                          fontSize={upm * 0.42}
-                          fill={isLight ? '#94a3b8' : '#64748b'}
-                        >
-                          {item.char}
-                        </text>
-                      </g>
-                    )}
-
-                    {/* Interactive Drag Handles for Active Glyph */}
-                    {isSelected && writingMode === 'horizontal' && (
-                      <g>
-                        {/* LSB Line & Drag Handle (only meaningful for unlocked vector glyphs) */}
-                        {item.glyph && !item.glyph.locked && !isPixelOnlyGlyph(item.glyph) && (
-                          <g
-                            data-testid="metrics-drag-handle-lsb"
-                            className="cursor-ew-resize"
-                            onPointerDown={(e) => {
-                              e.stopPropagation();
-                              interactionTokenRef.current.setActive(true);
-                              dragSessionRef.current = {
-                                kind: 'lsb',
-                                unicode: item.unicode,
-                                startClientX: e.clientX,
-                                startClientY: e.clientY,
-                                startValue: item.effectiveLsb,
-                                latestValue: item.effectiveLsb,
-                                hasChanged: false,
-                              };
-                            }}
-                          >
-                            <line
-                              x1={item.effectiveLsb}
-                              y1={-24}
-                              x2={item.effectiveLsb}
-                              y2={upm + 24}
-                              stroke="#0ea5e9"
-                              strokeDasharray={`${4 / scale} ${3 / scale}`}
-                              strokeWidth={1.5 / scale}
-                            />
-                            <rect
-                              x={item.effectiveLsb - 14 / scale}
-                              y={-28}
-                              width={28 / scale}
-                              height={18 / scale}
-                              rx={3 / scale}
-                              fill="#0ea5e9"
-                            />
-                            <text
-                              x={item.effectiveLsb}
-                              y={-28 + 12.5 / scale}
-                              textAnchor="middle"
-                              fontSize={10 / scale}
-                              fontWeight="bold"
-                              fill="#ffffff"
-                            >
-                              L
-                            </text>
-                          </g>
-                        )}
-
-                        {/* Advance Width Drag Handle */}
-                        {item.glyph && !item.glyph.locked && (
-                          <g
-                            data-testid="metrics-drag-handle-advance"
-                            className="cursor-ew-resize"
-                            onPointerDown={(e) => {
-                              e.stopPropagation();
-                              interactionTokenRef.current.setActive(true);
-                              dragSessionRef.current = {
-                                kind: 'advance',
-                                unicode: item.unicode,
-                                startClientX: e.clientX,
-                                startClientY: e.clientY,
-                                startValue: item.advanceWidth,
-                                latestValue: item.advanceWidth,
-                                hasChanged: false,
-                              };
-                            }}
-                          >
-                            <line
-                              x1={item.advanceWidth}
-                              y1={-24}
-                              x2={item.advanceWidth}
-                              y2={upm + 24}
-                              stroke="#10b981"
-                              strokeWidth={2 / scale}
-                            />
-                            <rect
-                              x={item.advanceWidth - 14 / scale}
-                              y={upm + 8}
-                              width={28 / scale}
-                              height={18 / scale}
-                              rx={3 / scale}
-                              fill="#10b981"
-                            />
-                            <text
-                              x={item.advanceWidth}
-                              y={upm + 8 + 12.5 / scale}
-                              textAnchor="middle"
-                              fontSize={10 / scale}
-                              fontWeight="bold"
-                              fill="#ffffff"
-                            >
-                              W
-                            </text>
-                          </g>
-                        )}
-
-                        {/* Pair Kerning Handle on Left Boundary with Previous Char */}
-                        {item.index > 0 && (
-                          <g
-                            data-testid="metrics-drag-handle-kern"
-                            className="cursor-ew-resize"
-                            onPointerDown={(e) => {
-                              e.stopPropagation();
-                              interactionTokenRef.current.setActive(true);
-                              dragSessionRef.current = {
-                                kind: 'kern',
-                                unicode: item.unicode,
-                                prevChar: layouts[item.index - 1].char,
-                                currChar: item.char,
-                                startClientX: e.clientX,
-                                startClientY: e.clientY,
-                                startValue: item.kernWithPrev,
-                                latestValue: item.kernWithPrev,
-                                hasChanged: false,
-                              };
-                            }}
-                          >
-                            <circle
-                              cx={0}
-                              cy={upm * 0.5}
-                              r={9 / scale}
-                              fill="#f59e0b"
-                              stroke="#ffffff"
-                              strokeWidth={1.5 / scale}
-                            />
-                            <text
-                              x={0}
-                              y={upm * 0.5 + 3.5 / scale}
-                              textAnchor="middle"
-                              fontSize={9 / scale}
-                              fontWeight="bold"
-                              fill="#ffffff"
-                            >
-                              K
-                            </text>
-                          </g>
-                        )}
-                      </g>
-                    )}
-
-                    {/* Vertical Advance Drag Handle */}
-                    {isSelected && writingMode === 'vertical' && item.glyph && !item.glyph.locked && (
-                      <g
-                        data-testid="metrics-drag-handle-vert"
-                        className="cursor-ns-resize"
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                          interactionTokenRef.current.setActive(true);
-                          dragSessionRef.current = {
-                            kind: 'vertAdvance',
-                            unicode: item.unicode,
-                            startClientX: e.clientX,
-                            startClientY: e.clientY,
-                            startValue: item.vertAdvance,
-                            latestValue: item.vertAdvance,
-                            hasChanged: false,
-                          };
-                        }}
-                      >
-                        <line
-                          x1={0}
-                          y1={item.vertAdvance}
-                          x2={upm}
-                          y2={item.vertAdvance}
-                          stroke="#10b981"
-                          strokeWidth={2 / scale}
-                        />
-                        <rect
-                          x={upm + 6}
-                          y={item.vertAdvance - 9 / scale}
-                          width={34 / scale}
-                          height={18 / scale}
-                          rx={3 / scale}
-                          fill="#10b981"
-                        />
-                        <text
-                          x={upm + 6 + 17 / scale}
-                          y={item.vertAdvance + 3.5 / scale}
-                          textAnchor="middle"
-                          fontSize={10 / scale}
-                          fontWeight="bold"
-                          fill="#ffffff"
-                        >
-                          VH
-                        </text>
-                      </g>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
-        </div>
+        <MetricsTypesettingStrip
+          svgRef={svgRef}
+          svgWidthPx={svgWidthPx}
+          svgHeightPx={svgHeightPx}
+          stripTotalWidthFont={stripTotalWidthFont}
+          stripTotalHeightFont={stripTotalHeightFont}
+          topOriginOffset={topOriginOffset}
+          scale={scale}
+          upm={upm}
+          canvasMetrics={canvasMetrics}
+          writingMode={writingMode}
+          showGuides={showGuides}
+          isLight={isLight}
+          themeClasses={themeClasses}
+          layouts={layouts}
+          activeLayout={activeLayout}
+          selectedIndex={selectedIndex}
+          setSelectedIndex={setSelectedIndex}
+          dragPreview={dragPreview}
+          interactionTokenRef={interactionTokenRef}
+          dragSessionRef={dragSessionRef}
+        />
 
         {/* Inline Context Design Strip Controls for Active Glyph */}
         {activeLayout && activeLayout.glyph && !activeLayout.glyph.locked && !isPixelOnlyGlyph(activeLayout.glyph) && activeLayout.hasVector && (
-          <div className={`px-3 py-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2.5 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-bold whitespace-nowrap">
-                並置調整「{activeLayout.char}」
-              </span>
-              <div className="flex items-center gap-1">
-                <span className={`text-[11px] ${themeClasses.textMuted}`}>位置</span>
-                <button
-                  type="button"
-                  onClick={() => applyGlyphTranslate(activeLayout.unicode, -10, 0, true)}
-                  className={`px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
-                  title="左へ10単位移動"
-                >
-                  ←
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyGlyphTranslate(activeLayout.unicode, 10, 0, true)}
-                  className={`px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
-                  title="右へ10単位移動"
-                >
-                  →
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyGlyphTranslate(activeLayout.unicode, 0, -10, true)}
-                  className={`px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
-                  title="上へ10単位移動"
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyGlyphTranslate(activeLayout.unicode, 0, 10, true)}
-                  className={`px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
-                  title="下へ10単位移動"
-                >
-                  ↓
-                </button>
-              </div>
-              <div className="flex items-center gap-1">
-                <span className={`text-[11px] ${themeClasses.textMuted}`}>拡大縮小</span>
-                <button
-                  type="button"
-                  onClick={() => applyGlyphScale(activeLayout.unicode, 0.96)}
-                  className={`px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
-                >
-                  -4%
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyGlyphScale(activeLayout.unicode, 1.04)}
-                  className={`px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
-                >
-                  +4%
-                </button>
-              </div>
-              <div className="flex items-center gap-1">
-                <span className={`text-[11px] ${themeClasses.textMuted}`}>太さ</span>
-                <button
-                  type="button"
-                  onClick={() => applyGlyphWeightNudge(activeLayout.unicode, -Math.max(4, Math.round(upm * 0.008)))}
-                  className={`px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
-                >
-                  細く
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyGlyphWeightNudge(activeLayout.unicode, Math.max(4, Math.round(upm * 0.008)))}
-                  className={`px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
-                >
-                  太く
-                </button>
-              </div>
-            </div>
-            {onSelectGlyphForEdit && (
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectGlyphForEdit(activeLayout.unicode);
-                  onClose();
-                }}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${themeClasses.accentBtn}`}
-              >
-                <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                <span>キャンバスで編集</span>
-              </button>
-            )}
-          </div>
+          <MetricsInlineContextToolbar
+            activeLayout={activeLayout}
+            upm={upm}
+            themeClasses={themeClasses}
+            applyGlyphTranslate={applyGlyphTranslate}
+            applyGlyphScale={applyGlyphScale}
+            applyGlyphWeightNudge={applyGlyphWeightNudge}
+            onSelectGlyphForEdit={onSelectGlyphForEdit}
+            onClose={onClose}
+          />
         )}
 
         {/* Bottom Editable Numerical Metrics Table */}

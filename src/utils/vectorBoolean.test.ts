@@ -619,6 +619,25 @@ describe('vectorBoolean - Vector Boolean Operations & Geometry Sanitation', () =
       expect(isFilledEvenOdd(islandEraseResult, 300, 300)).toBe(false); // erased gap inside island
       expect(isFilledEvenOdd(islandEraseResult, 300, 330)).toBe(true); // bottom half of split island
     });
+
+    it('retains the final endpoint of a freehand cut stroke even when within minDist of the previous point', () => {
+      // Rectangle from x=200..400, y=100..300.
+      // With radius=50, minDist = 15. Stroke goes (100,200) -> (140,200) -> (154,200).
+      // The final point (154,200) is 14 units after (140,200) (< minDist=15),
+      // so without retaining the endpoint the cut would stop at x=190 instead of x=204!
+      const rect = createRectContour(200, 100, 400, 300);
+      const result = subtractEraserStrokeVector(
+        [rect],
+        [
+          { x: 100, y: 200 },
+          { x: 140, y: 200 },
+          { x: 154, y: 200 },
+        ],
+        50,
+        'round'
+      );
+      expect(isFilledEvenOdd(result, 202, 200)).toBe(false);
+    });
   });
 });
 

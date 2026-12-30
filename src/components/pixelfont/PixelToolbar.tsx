@@ -62,7 +62,7 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = React.memo(({
         {/* Row 1: Primary Drawing Tools Strip */}
         <div
           className={`flex items-center justify-between px-1 py-1 border overflow-x-auto no-scrollbar gap-1 max-sm:grid max-sm:grid-cols-4 ${
-            isLight ? 'bg-white/98 border-stone-300' : 'bg-[#101812]/98 border-[#294232]'
+            isLight ? 'bg-white/98 border-stone-300' : 'bg-[var(--fcs-surface-inset)]/98 border-[var(--fcs-border-strong)]'
           }`}
         >
           {tools.map((t) => {
@@ -77,7 +77,7 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = React.memo(({
                     ? 'bg-emerald-600 text-white border-emerald-500'
                     : isLight
                     ? 'bg-stone-50 text-stone-700 border-stone-300'
-                    : 'bg-[#142018] text-stone-300 border-stone-800'
+                    : 'bg-[var(--fcs-surface)] text-stone-300 border-stone-800'
                 }`}
               >
                 <Icon className={`w-4 h-4 ${t.fill ? 'fill-current' : ''}`} />
@@ -90,10 +90,10 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = React.memo(({
         {/* Row 2: Brush Settings */}
         <div
           className={`flex items-center justify-between px-2 py-1 border text-xs overflow-x-auto no-scrollbar gap-1.5 ${
-            isLight ? 'bg-stone-50 border-stone-300' : 'bg-[#101812] border-[#294232]'
+            isLight ? 'bg-stone-50 border-stone-300' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border-strong)]'
           }`}
         >
-          <div className="flex items-center border border-stone-300 dark:border-stone-800 bg-white dark:bg-[#142018] shrink-0">
+          <div className="flex items-center border border-stone-300 dark:border-stone-800 bg-white dark:bg-[var(--fcs-surface)] shrink-0">
             <button
               onClick={() => setBrushStamp('square')}
               className={`shrink-0 px-2 py-1 text-xs font-bold cursor-pointer ${
@@ -120,7 +120,7 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = React.memo(({
                 className={`shrink-0 w-7 h-7 flex items-center justify-center font-mono font-bold text-xs border cursor-pointer ${
                   brushSize === sz
                     ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-white dark:bg-[#142018] border-stone-300 dark:border-stone-800 text-stone-700 dark:text-stone-300'
+                    : 'bg-white dark:bg-[var(--fcs-surface)] border-stone-300 dark:border-stone-800 text-stone-700 dark:text-stone-300'
                 }`}
               >
                 {sz}
@@ -134,7 +134,7 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = React.memo(({
               className={`shrink-0 whitespace-nowrap px-2 py-1 text-[11px] font-bold border flex items-center gap-0.5 cursor-pointer ${
                 symmetryH
                   ? 'bg-emerald-600 text-white border-emerald-500'
-                  : 'bg-white dark:bg-[#142018] border-stone-300 dark:border-stone-800 text-stone-600 dark:text-stone-300'
+                  : 'bg-white dark:bg-[var(--fcs-surface)] border-stone-300 dark:border-stone-800 text-stone-600 dark:text-stone-300'
               }`}
               title="左右対称"
             >
@@ -147,7 +147,7 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = React.memo(({
                 className={`shrink-0 whitespace-nowrap px-2 py-1 text-[11px] font-bold border flex items-center gap-0.5 cursor-pointer ${
                   showTrace
                     ? 'bg-emerald-600 text-white border-emerald-500'
-                    : 'bg-white dark:bg-[#142018] border-stone-300 dark:border-stone-800 text-stone-600 dark:text-stone-300'
+                    : 'bg-white dark:bg-[var(--fcs-surface)] border-stone-300 dark:border-stone-800 text-stone-600 dark:text-stone-300'
                 }`}
               >
                 <ImageIcon className="w-3.5 h-3.5 shrink-0" />
@@ -163,7 +163,7 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = React.memo(({
   return (
     <div
       className={`hidden md:flex w-14 sm:w-16 border-r flex-col items-center py-2.5 gap-1.5 shrink-0 overflow-y-auto ${
-        isLight ? 'bg-stone-100 border-stone-300' : 'bg-[#101812] border-[#294232]'
+        isLight ? 'bg-stone-100 border-stone-300' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border-strong)]'
       }`}
     >
       {tools.map((t) => {
@@ -178,7 +178,7 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = React.memo(({
                 ? 'bg-emerald-600 text-white border-emerald-500'
                 : isLight
                 ? 'bg-white text-stone-700 hover:bg-stone-200 border-stone-300'
-                : 'bg-[#142018] text-stone-300 hover:bg-[#1f3126] border-stone-800'
+                : 'bg-[var(--fcs-surface)] text-stone-300 hover:bg-[var(--fcs-surface-hover)] border-stone-800'
             }`}
             title={t.desc}
           >
@@ -190,7 +190,7 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = React.memo(({
       <div className="w-8 h-[1px] bg-stone-300 dark:bg-stone-700 my-0.5" />
 
       {/* Brush Stamp Shape */}
-      <div className="flex items-center gap-0.5 border border-stone-300 dark:border-stone-800 bg-white dark:bg-[#142018] p-0.5">
+      <div className="flex items-center gap-0.5 border border-stone-300 dark:border-stone-800 bg-white dark:bg-[var(--fcs-surface)] p-0.5">
         <button
           onClick={() => setBrushStamp('square')}
           className={`p-1 text-xs font-bold cursor-pointer ${
@@ -222,7 +222,7 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = React.memo(({
                 ? 'bg-emerald-600 text-white border-emerald-600'
                 : isLight
                 ? 'bg-white border-stone-300 text-stone-700'
-                : 'bg-[#142018] border-stone-800 text-stone-300'
+                : 'bg-[var(--fcs-surface)] border-stone-800 text-stone-300'
             }`}
             title={`ブラシサイズ ${sz}px`}
           >
@@ -241,7 +241,7 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = React.memo(({
             ? 'bg-emerald-600 text-white border-emerald-500'
             : isLight
             ? 'bg-white text-stone-500 hover:bg-stone-200 border-stone-300'
-            : 'bg-[#142018] text-stone-400 hover:bg-[#1f3126] border-stone-800'
+            : 'bg-[var(--fcs-surface)] text-stone-400 hover:bg-[var(--fcs-surface-hover)] border-stone-800'
         }`}
         title="左右対称描画"
       >
@@ -255,7 +255,7 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = React.memo(({
             ? 'bg-emerald-600 text-white border-emerald-500'
             : isLight
             ? 'bg-white text-stone-500 hover:bg-stone-200 border-stone-300'
-            : 'bg-[#142018] text-stone-400 hover:bg-[#1f3126] border-stone-800'
+            : 'bg-[var(--fcs-surface)] text-stone-400 hover:bg-[var(--fcs-surface-hover)] border-stone-800'
         }`}
         title="上下対称描画"
       >

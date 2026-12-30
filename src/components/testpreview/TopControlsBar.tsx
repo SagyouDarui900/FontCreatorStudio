@@ -62,7 +62,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
     return (
       <div
         className={`px-4 py-2 border-b flex items-center justify-between shrink-0 text-xs ${
-          isLight ? 'bg-white border-[#d8e6df]' : 'bg-[#16201a] border-[#25362b]'
+          isLight ? 'bg-white border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
         }`}
       >
         <div className="flex items-center space-x-4">
@@ -104,7 +104,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
       {/* Presets selection */}
       <div
         className={`px-3 py-1.5 border-b flex items-center space-x-1.5 overflow-x-auto text-xs shrink-0 ${
-          isLight ? 'bg-[#f4f9f6] border-[#d8e6df]' : 'bg-[#121a14] border-[#25362b]'
+          isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
         }`}
       >
         <span className={`text-[11px] font-semibold shrink-0 ${isLight ? 'text-stone-500' : 'text-emerald-400'}`}>
@@ -124,8 +124,8 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
                   ? 'bg-emerald-800 text-white border-emerald-900 font-bold'
                   : 'bg-emerald-500 text-stone-950 border-emerald-400 font-bold'
                 : isLight
-                ? 'bg-white border-[#c8ded3] text-stone-700 hover:bg-emerald-50'
-                : 'bg-[#18231c] border-[#25362b] text-emerald-300 hover:bg-[#202d24]'
+                ? 'bg-white border-[var(--fcs-border)] text-stone-700 hover:bg-emerald-50'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-300 hover:bg-[var(--fcs-surface-hover)]'
             }`}
           >
             {preset.name}
@@ -136,7 +136,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
       {/* Toolbar Parameters */}
       <div
         className={`p-2 border-b flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0 ${
-          isLight ? 'bg-white border-[#d8e6df]' : 'bg-[#16201a] border-[#25362b]'
+          isLight ? 'bg-white border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
         }`}
       >
         {/* Writing Mode Selector */}
@@ -146,7 +146,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
           </span>
           <div
             className={`flex items-center p-0.5 rounded-md border ${
-              isLight ? 'bg-[#edf5f0] border-[#c8ded3]' : 'bg-[#101712] border-[#25362b]'
+              isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
             }`}
           >
             <button
@@ -236,7 +236,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
         {/* Text Align */}
         <div
           className={`flex items-center p-0.5 rounded border ${
-            isLight ? 'bg-[#edf5f0] border-[#c8ded3]' : 'bg-[#101712] border-[#25362b]'
+            isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
           }`}
         >
           <button
@@ -284,8 +284,8 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
         {/* Toggles */}
         {(() => {
           const inactiveToggleCls = isLight
-            ? 'bg-white border-[#c8ded3] text-stone-600 hover:bg-emerald-50'
-            : 'bg-[#18231c] border-[#25362b] text-emerald-300 hover:bg-[#202d24]';
+            ? 'bg-white border-[var(--fcs-border)] text-stone-600 hover:bg-emerald-50'
+            : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-300 hover:bg-[var(--fcs-surface-hover)]';
           return (
             <div className="flex flex-wrap items-center gap-1">
               <button
@@ -472,7 +472,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
       {(showRuby || enableMixedFont) && (
         <div
           className={`px-3 py-1.5 border-b flex flex-wrap items-center gap-3 text-[11px] shrink-0 ${
-            isLight ? 'bg-[#f4f9f6] border-[#d8e6df] text-stone-700' : 'bg-[#121a14] border-[#25362b] text-emerald-200'
+            isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)] text-stone-700' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-200'
           }`}
         >
           {showRuby && (
@@ -501,7 +501,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
                   onChange={(e) => setMixedLatinFontFamily(e.target.value)}
                   aria-label="組み合わせ欧文フォント"
                   className={`text-[11px] px-1.5 py-0.5 rounded border ${
-                    isLight ? 'bg-white border-[#c8ded3] text-stone-800' : 'bg-[#101712] border-[#2b3d30] text-emerald-100'
+                    isLight ? 'bg-white border-[var(--fcs-border)] text-stone-800' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-100'
                   }`}
                 >
                   {MIXED_LATIN_FONT_PRESETS.map((preset) => (
@@ -551,7 +551,7 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
       {/* Text Input Area */}
       <div
         className={`p-2 border-b shrink-0 ${
-          isLight ? 'bg-[#f4f9f6] border-[#d8e6df]' : 'bg-[#101712] border-[#25362b]'
+          isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
         }`}
       >
         <textarea
@@ -562,8 +562,8 @@ export const TopControlsBar: React.FC<TopControlsBarProps> = ({ state }) => {
           placeholder="ここにテストしたい文章を入力..."
           className={`w-full border rounded-md p-1.5 text-xs focus:outline-none select-text transition-colors ${
             isLight
-              ? 'bg-white border-[#c8ded3] text-stone-800 focus:border-emerald-700'
-              : 'bg-[#16201a] border-[#2d4034] text-emerald-100 focus:border-emerald-500'
+              ? 'bg-white border-[var(--fcs-border)] text-stone-800 focus:border-emerald-700'
+              : 'bg-[var(--fcs-surface)] border-[var(--fcs-border-strong)] text-emerald-100 focus:border-emerald-500'
           }`}
         />
       </div>

@@ -8,28 +8,27 @@ import {
   SnapGuideLine,
   CustomGuideline,
 } from '../types';
-import { generateId } from '../utils/path/id';
-import {
-  insertNodeOnContourAtPoint,
-  splitCubicBezier,
-  solveSpiroToBezierNodes,
-  cycleSpiroPointType,
-  getSpiroPointTypeLabel,
-} from '../utils/path/stroke';
-import { insertSpiroPointAt } from '../utils/path/stroke_modules/spiro';
 import { createSnapTargetCache, type SnapTargetCache } from '../utils/snap';
-import { getContourPrecompute } from '../utils/path/bounds';
-import { getLiveViewport } from '../components/canvas/viewportStore';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
 import {
   computeNodeDragFrameAction,
   type NodeDragSession,
 } from './nodeEditing/computeNodeDragFrame';
 import { toggleNodeTypesInContours } from './nodeEditing/toggleNodeType';
+import {
+  buildInitialContoursMap,
+  findDoubleClickedNode,
+  insertNodeOnContourAction,
+  nodePointerDownOnCanvasAction,
+} from './nodeEditing/nodeCanvasHitActions';
+import {
+  addNodeNextToSelectedInContours,
+  cycleSpiroPointTypeInContours,
+  deleteSelectedNodesInContours,
+  nudgeSelectedNodesInContours,
+} from './nodeEditing/nodeTransformActions';
 
 export type { NodeDragSession };
-
-const roundTenth = (v: number) => Math.round(v * 10) / 10;
 
 function areSnapGuidesEqual(a: SnapGuideLine[], b: SnapGuideLine[]): boolean {
   if (a === b) return true;
@@ -50,20 +49,6 @@ function areSnapGuidesEqual(a: SnapGuideLine[], b: SnapGuideLine[]): boolean {
     }
   }
   return true;
-}
-
-function buildInitialContoursMap(
-  sourceContours: PathContour[],
-  targetNodeIds: string[],
-  fallbackContour: PathContour
-): Record<string, PathContour> {
-  const map: Record<string, PathContour> = { [fallbackContour.id]: { ...fallbackContour } };
-  for (const c of sourceContours) {
-    if (c.nodes.some((n) => targetNodeIds.includes(n.id))) {
-      map[c.id] = { ...c };
-    }
-  }
-  return map;
 }
 
 export interface UseNodeEditingOptions {
@@ -401,305 +386,59 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       pos: Point,
       e: React.PointerEvent,
       hitOptions?: { skipDeselectOnMiss?: boolean }
-    ): boolean => {
-      if (toolMode !== 'select' && toolMode !== 'node' && toolMode !== 'pen') return false;
-      if (e.pointerType === 'mouse' && e.button !== 0) return false;
-      if (!showNodes) {
-        if (!hitOptions?.skipDeselectOnMiss && toolMode !== 'pen') {
-          if (!e.shiftKey) {
-            setSelectedContourIds([]);
-            setSelectedContourId(null);
-            setSelectedNodeIds([]);
-          }
-          setSelectedHandleType(null);
-        }
-        return false;
-      }
-
-      let foundNode = false;
-      let startedDrag = false;
-      const isTouchMode = e.pointerType === 'touch';
-      const liveZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
-      const safeZoom = Math.max(0.1, liveZoom);
-      // Keep hit targets consistent in screen pixels across zoom levels so high zoom
-      // never bloats targets to 90-100px and swallows adjacent vertices.
-      const handleHitDist = (isTouchMode ? 28 : 16) / safeZoom;
-      const nodeHitDist = (isTouchMode ? 30 : 18) / safeZoom;
-
-      const liveContours = contoursRef.current || contours;
-      const selectedSet = new Set(selectedContourIdsRef.current);
-      // Search topmost contour first to match visual stacking and canvasHitTest.
-      for (let ci = liveContours.length - 1; ci >= 0; ci--) {
-        const contour = liveContours[ci];
-        if (contour.nodes.length === 0) continue;
-        const isContourSelected = selectedSet.has(contour.id);
-        // In selected_only mode, unselected contours hide handles and anchor circles;
-        // do not let invisible handles intercept empty-space clicks.
-        if (nodeStyle === 'selected_only' && !isContourSelected) continue;
-
-        // Unselected contours do not render Bezier handles, so their node positions
-        // are always bounded by the contour bbox. Skip faraway contours in O(1).
-        if (!isContourSelected) {
-          const bbox = getContourPrecompute(contour).bbox;
-          if (
-            pos.x < bbox.minX - nodeHitDist ||
-            pos.x > bbox.maxX + nodeHitDist ||
-            pos.y < bbox.minY - nodeHitDist ||
-            pos.y > bbox.maxY + nodeHitDist
-          ) {
-            continue;
-          }
-        }
-
-        for (const node of contour.nodes) {
-          // Check handleOut (only shown / interactive on selected contours)
-          if (
-            isContourSelected &&
-            node.handleOut &&
-            Math.hypot(node.handleOut.x - pos.x, node.handleOut.y - pos.y) <= handleHitDist
-          ) {
-            setSelectedContourId(contour.id);
-            setSelectedContourIds([contour.id]);
-            setSelectedNodeIds([node.id]);
-            if (isGlyphLocked) {
-              setSelectedHandleType(null);
-              nodeDragSessionRef.current = null;
-              showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
-            } else {
-              setSelectedHandleType('handleOut');
-              hasCommittedDragHistoryRef.current = false;
-              nodeDragSessionRef.current = {
-                contourId: contour.id,
-                nodeId: node.id,
-                selectedNodeIds: [node.id],
-                handleType: 'handleOut',
-                startPos: pos,
-                initialNode: { ...node },
-                initialContour: { ...contour },
-                initialContoursById: { [contour.id]: { ...contour } },
-                hasCommittedHistory: false,
-              };
-              startedDrag = true;
-            }
-            foundNode = true;
-            break;
-          }
-          // Check handleIn (only shown / interactive on selected contours)
-          if (
-            isContourSelected &&
-            node.handleIn &&
-            Math.hypot(node.handleIn.x - pos.x, node.handleIn.y - pos.y) <= handleHitDist
-          ) {
-            setSelectedContourId(contour.id);
-            setSelectedContourIds([contour.id]);
-            setSelectedNodeIds([node.id]);
-            if (isGlyphLocked) {
-              setSelectedHandleType(null);
-              nodeDragSessionRef.current = null;
-              showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
-            } else {
-              setSelectedHandleType('handleIn');
-              hasCommittedDragHistoryRef.current = false;
-              nodeDragSessionRef.current = {
-                contourId: contour.id,
-                nodeId: node.id,
-                selectedNodeIds: [node.id],
-                handleType: 'handleIn',
-                startPos: pos,
-                initialNode: { ...node },
-                initialContour: { ...contour },
-                initialContoursById: { [contour.id]: { ...contour } },
-                hasCommittedHistory: false,
-              };
-              startedDrag = true;
-            }
-            foundNode = true;
-            break;
-          }
-          // Check node anchor (select / node modes only; pen mode grabs handles only)
-          if (toolMode !== 'pen' && Math.hypot(node.x - pos.x, node.y - pos.y) <= nodeHitDist) {
-            let nextSelectedIds: string[];
-            let wasShiftDeselected = false;
-            if (e.shiftKey) {
-              if (selectedNodeIds.includes(node.id)) {
-                nextSelectedIds = selectedNodeIds.filter((id) => id !== node.id);
-                wasShiftDeselected = true;
-              } else {
-                nextSelectedIds = [...selectedNodeIds, node.id];
-              }
-            } else {
-              if (selectedNodeIds.includes(node.id)) {
-                nextSelectedIds = selectedNodeIds;
-              } else {
-                nextSelectedIds = [node.id];
-              }
-            }
-            const nextNodeIdSet = new Set(nextSelectedIds);
-            const otherContourIds =
-              nextSelectedIds.length > 0
-                ? liveContours
-                    .filter((c) => c.id !== contour.id && c.nodes.some((n) => nextNodeIdSet.has(n.id)))
-                    .map((c) => c.id)
-                : [];
-            setSelectedContourIds([contour.id, ...otherContourIds]);
-            setSelectedNodeIds(nextSelectedIds);
-            if (wasShiftDeselected) {
-              setSelectedHandleType(null);
-              nodeDragSessionRef.current = null;
-            } else if (isGlyphLocked) {
-              setSelectedHandleType(null);
-              nodeDragSessionRef.current = null;
-              showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
-            } else {
-              setSelectedHandleType('node');
-              hasCommittedDragHistoryRef.current = false;
-              nodeDragSessionRef.current = {
-                contourId: contour.id,
-                nodeId: node.id,
-                selectedNodeIds: nextSelectedIds,
-                handleType: 'node',
-                startPos: pos,
-                initialNode: { ...node },
-                initialContour: { ...contour },
-                initialContoursById: buildInitialContoursMap(liveContours, nextSelectedIds, contour),
-                hasCommittedHistory: false,
-              };
-              startedDrag = true;
-            }
-            foundNode = true;
-            break;
-          }
-        }
-        if (foundNode) break;
-      }
-
-      if (foundNode) {
-        if (startedDrag) {
-          try {
-            const el = e.currentTarget as Element;
-            (el.closest?.('svg') || el).setPointerCapture?.(e.pointerId);
-          } catch {
-            // Ignored
-          }
-        }
-        return true;
-      }
-
-      if (!hitOptions?.skipDeselectOnMiss && toolMode !== 'pen') {
-        // Deselect if clicked empty canvas area (unless Shift is pressed)
-        if (!e.shiftKey) {
-          setSelectedContourIds([]);
-          setSelectedContourId(null);
-          setSelectedNodeIds([]);
-        }
-        setSelectedHandleType(null);
-      }
-      return false;
-    },
+    ): boolean =>
+      nodePointerDownOnCanvasAction({
+        pos,
+        e,
+        hitOptions,
+        toolMode,
+        showNodes,
+        zoom,
+        zoomRef,
+        contours,
+        contoursRef,
+        selectedContourIdsRef,
+        selectedNodeIds,
+        nodeStyle,
+        isGlyphLocked,
+        hasCommittedDragHistoryRef,
+        nodeDragSessionRef,
+        setSelectedContourIds,
+        setSelectedContourId,
+        setSelectedNodeIds,
+        setSelectedHandleType,
+        showCanvasToast,
+      }),
     [toolMode, showNodes, zoom, zoomRef, contours, contoursRef, selectedNodeIds, setSelectedContourId, isGlyphLocked, showCanvasToast, nodeStyle]
   );
 
   // Insert node on contour at point (node tool click on stroke)
   const handleInsertNodeOnContour = useCallback(
-    (e: React.PointerEvent, contour: PathContour): boolean => {
-      if (toolMode !== 'node') return false;
-      if (e.pointerType === 'mouse' && e.button !== 0) return false;
-      if (registerChildPointerDown?.(e) === false) return false;
-      e.stopPropagation();
-      if (isGlyphLocked) {
-        showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
-        return false;
-      }
-      const clickPos = screenToCanvas(e.clientX, e.clientY);
-      const liveContours = contoursRef.current || contours;
-      const liveContour = liveContours.find((c) => c.id === contour.id) || contour;
-      const liveZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
-
-      // In selected_only node display mode, unselected contours hide their anchor
-      // circles, so clicking near an existing anchor falls through to this stroke hit
-      // layer. Select and start dragging that anchor instead of inserting a duplicate
-      // vertex right next to it.
-      if (showNodes && !selectedContourIdsRef.current.includes(contour.id)) {
-        const safeZoom = Math.max(0.1, liveZoom);
-        const anchorHitDist = (e.pointerType === 'touch' ? 24 : 12) / safeZoom;
-        let closestNode: BezierNode | null = null;
-        let closestDist = anchorHitDist;
-        for (const n of liveContour.nodes) {
-          const d = Math.hypot(n.x - clickPos.x, n.y - clickPos.y);
-          if (d <= closestDist) {
-            closestDist = d;
-            closestNode = n;
-          }
-        }
-        if (closestNode) {
-          setSelectedContourId(contour.id);
-          setSelectedContourIds([contour.id]);
-          setSelectedNodeId(closestNode.id);
-          setSelectedNodeIds([closestNode.id]);
-          setSelectedHandleType('node');
-          hasCommittedDragHistoryRef.current = false;
-          nodeDragSessionRef.current = {
-            contourId: contour.id,
-            nodeId: closestNode.id,
-            selectedNodeIds: [closestNode.id],
-            handleType: 'node',
-            startPos: clickPos,
-            initialNode: { ...closestNode },
-            initialContour: { ...liveContour },
-            initialContoursById: { [contour.id]: { ...liveContour } },
-            hasCommittedHistory: false,
-          };
-          try {
-            const el = e.currentTarget as Element;
-            (el.closest?.('svg') || el).setPointerCapture?.(e.pointerId);
-          } catch {
-            // Ignored
-          }
-          return false;
-        }
-      }
-
-      const safeZoom = Math.max(0.1, liveZoom);
-      const insertHitDist = (e.pointerType === 'touch' ? 26 : 16) / safeZoom;
-      const insertResult = insertNodeOnContourAtPoint(liveContour, clickPos, insertHitDist);
-      if (insertResult) {
-        const newContours = liveContours.map((c) => (c.id === contour.id ? insertResult.updatedContour : c));
-        onCommitHistory?.();
-        contoursRef.current = newContours;
-        onChangeContours(newContours, { skipHistory: true });
-        setSelectedContourId(contour.id);
-        setSelectedContourIds([contour.id]);
-        setSelectedNodeId(insertResult.newNodeId);
-        setSelectedNodeIds([insertResult.newNodeId]);
-        setSelectedHandleType('node');
-        const insertedNode = insertResult.updatedContour.nodes.find((n) => n.id === insertResult.newNodeId);
-        if (insertedNode) {
-          hasCommittedDragHistoryRef.current = true;
-          nodeDragSessionRef.current = {
-            contourId: contour.id,
-            nodeId: insertResult.newNodeId,
-            selectedNodeIds: [insertResult.newNodeId],
-            handleType: 'node',
-            startPos: clickPos,
-            initialNode: { ...insertedNode },
-            initialContour: { ...insertResult.updatedContour },
-            initialContoursById: { [contour.id]: { ...insertResult.updatedContour } },
-            hasCommittedHistory: true,
-          };
-          try {
-            const el = e.currentTarget as Element;
-            (el.closest?.('svg') || el).setPointerCapture?.(e.pointerId);
-          } catch {
-            // Ignored
-          }
-        }
-        showCanvasToast('頂点を追加しました', 'ドラッグして位置を調整できます');
-        return true;
-      }
-      setSelectedContourId(contour.id);
-      setSelectedContourIds([contour.id]);
-      return false;
-    },
+    (e: React.PointerEvent, contour: PathContour): boolean =>
+      insertNodeOnContourAction({
+        e,
+        contour,
+        toolMode,
+        showNodes,
+        isGlyphLocked,
+        zoom,
+        zoomRef,
+        contours,
+        contoursRef,
+        selectedContourIdsRef,
+        hasCommittedDragHistoryRef,
+        nodeDragSessionRef,
+        screenToCanvas,
+        registerChildPointerDown,
+        onCommitHistory,
+        onChangeContours,
+        setSelectedContourId,
+        setSelectedContourIds,
+        setSelectedNodeId,
+        setSelectedNodeIds,
+        setSelectedHandleType,
+        showCanvasToast,
+      }),
     [toolMode, showNodes, isGlyphLocked, screenToCanvas, zoom, zoomRef, contours, contoursRef, onChangeContours, setSelectedContourId, setSelectedNodeId, onCommitHistory, showCanvasToast, registerChildPointerDown]
   );
 
@@ -975,37 +714,11 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       if (targetIds.length === 0) return;
 
       const liveContours = contoursRef.current || contours;
-      let changed = false;
-      let touchedCount = 0;
-      let lastLabel = '';
-      const updated = liveContours.map((c) => {
-        if (contourId && c.id !== contourId && !c.nodes.some((n) => targetIds.includes(n.id))) {
-          return c;
-        }
-        if (!c.spiroMeta?.enabled || c.spiroMeta.points.length !== c.nodes.length) {
-          return c;
-        }
-        let touched = false;
-        const nextPoints = c.spiroMeta.points.map((pt, idx) => {
-          const nid = c.nodes[idx]?.id;
-          if (!targetIds.includes(nid)) return pt;
-          touched = true;
-          touchedCount++;
-          const nextType = cycleSpiroPointType(pt.type);
-          lastLabel = getSpiroPointTypeLabel(nextType);
-          return { ...pt, type: nextType };
-        });
-        if (!touched) return c;
-        changed = true;
-        return {
-          ...c,
-          nodes: solveSpiroToBezierNodes(nextPoints, c.closed),
-          spiroMeta: {
-            enabled: true,
-            points: nextPoints,
-          },
-        };
-      });
+      const { updated, changed, touchedCount, lastLabel } = cycleSpiroPointTypeInContours(
+        liveContours,
+        targetIds,
+        contourId
+      );
 
       if (!changed) return;
       onCommitHistory?.();
@@ -1027,83 +740,22 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       return;
     }
     const liveContours = contoursRef.current || contours;
-    const target =
-      (selectedNodeId
-        ? liveContours.find((c) => c.nodes.some((n) => n.id === selectedNodeId))
-        : undefined) ??
-      (selectedContourId ? liveContours.find((c) => c.id === selectedContourId) : undefined);
-    if (!target || target.nodes.length < 2) return;
-    let idx = target.nodes.findIndex((n) => n.id === selectedNodeId);
-    if (idx === -1) idx = 0;
-    // L8: on an open contour the last node has no following segment, so
-    // there is nothing to split. Wrapping to the first node would insert
-    // a node across the whole contour.
-    if (!target.closed && idx === target.nodes.length - 1) {
+    const result = addNodeNextToSelectedInContours(
+      liveContours,
+      selectedNodeId,
+      selectedContourId
+    );
+    if (result.status === 'open_end') {
       showCanvasToast('末端の頂点には追加できません', '開いたパスの端には次の区間がありません');
       return;
     }
-    const nextIdx = target.closed ? (idx + 1) % target.nodes.length : idx + 1;
-    const n1 = target.nodes[idx];
-    const n2 = target.nodes[nextIdx];
-    const newNodes = [...target.nodes];
-    let newNode: BezierNode;
+    if (result.status !== 'ok') return;
 
-    if (n1.handleOut || n2.handleIn) {
-      const p0 = { x: n1.x, y: n1.y };
-      const p1 = n1.handleOut ? { x: n1.handleOut.x, y: n1.handleOut.y } : p0;
-      const p3 = { x: n2.x, y: n2.y };
-      const p2 = n2.handleIn ? { x: n2.handleIn.x, y: n2.handleIn.y } : p3;
-      const split = splitCubicBezier(p0, p1, p2, p3, 0.5);
-
-      newNodes[idx] = {
-        ...n1,
-        handleOut: { x: roundTenth(split.left.p1.x), y: roundTenth(split.left.p1.y) },
-      };
-      newNodes[nextIdx] = {
-        ...n2,
-        handleIn: { x: roundTenth(split.right.p2.x), y: roundTenth(split.right.p2.y) },
-      };
-      newNode = {
-        id: generateId(),
-        x: roundTenth(split.left.p3.x),
-        y: roundTenth(split.left.p3.y),
-        handleIn: { x: roundTenth(split.left.p2.x), y: roundTenth(split.left.p2.y) },
-        handleOut: { x: roundTenth(split.right.p1.x), y: roundTenth(split.right.p1.y) },
-        type: 'smooth',
-      };
-    } else {
-      newNode = {
-        id: generateId(),
-        x: roundTenth((n1.x + n2.x) / 2),
-        y: roundTenth((n1.y + n2.y) / 2),
-        type: 'corner',
-      };
-    }
-
-    newNodes.splice(idx + 1, 0, newNode);
-    const nextSpiroMeta = target.spiroMeta?.enabled
-      ? insertSpiroPointAt(target.spiroMeta, target.nodes.length, idx + 1, {
-          id: newNode.id,
-          x: newNode.x,
-          y: newNode.y,
-          type: newNode.type === 'corner' ? 'corner' : 'g4',
-        })
-      : undefined;
-    const finalNodes =
-      nextSpiroMeta?.enabled && nextSpiroMeta.points.length === newNodes.length
-        ? solveSpiroToBezierNodes(nextSpiroMeta.points, target.closed)
-        : newNodes;
-    const updated = {
-      ...target,
-      nodes: finalNodes,
-      ...(nextSpiroMeta ? { spiroMeta: nextSpiroMeta } : {}),
-    };
-    const nextContours = liveContours.map((c) => (c.id === target.id ? updated : c));
     onCommitHistory?.();
-    contoursRef.current = nextContours;
-    onChangeContours(nextContours, { skipHistory: true });
-    setSelectedContourIds([target.id]);
-    setSelectedNodeIds([newNode.id]);
+    contoursRef.current = result.nextContours;
+    onChangeContours(result.nextContours, { skipHistory: true });
+    setSelectedContourIds([result.contourId]);
+    setSelectedNodeIds([result.newNodeId]);
     setSelectedHandleType('node');
     showCanvasToast('中間頂点を追加しました', 'ドラッグまたは矢印キーで位置を調整できます');
   }, [isGlyphLocked, selectedContourId, selectedNodeId, contours, contoursRef, onChangeContours, onCommitHistory, showCanvasToast]);
@@ -1123,34 +775,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
     if (targetIds.length === 0) return;
 
     const liveContours = contoursRef.current || contours;
-    let anyContourCollapsed = false;
-    const updated = liveContours
-      .map((c) => {
-        const keptIndices: number[] = [];
-        const remaining = c.nodes.filter((n, idx) => {
-          const keep = !targetIds.includes(n.id);
-          if (keep) keptIndices.push(idx);
-          return keep;
-        });
-        // M13: an open contour stays a valid line with 2 nodes; only a
-        // closed contour needs 3. Previously an open 3-node contour lost
-        // the whole contour when one node was deleted.
-        const minNodes = c.closed ? 3 : 2;
-        if (remaining.length < minNodes) {
-          anyContourCollapsed = true;
-          return null;
-        }
-        if (c.spiroMeta?.enabled && c.spiroMeta.points.length === c.nodes.length) {
-          const nextSpiroPoints = keptIndices.map((idx) => c.spiroMeta!.points[idx]);
-          return {
-            ...c,
-            nodes: solveSpiroToBezierNodes(nextSpiroPoints, c.closed),
-            spiroMeta: { enabled: true, points: nextSpiroPoints },
-          };
-        }
-        return { ...c, nodes: remaining };
-      })
-      .filter((c): c is PathContour => c !== null);
+    const { updated, anyContourCollapsed } = deleteSelectedNodesInContours(liveContours, targetIds);
 
     if (anyContourCollapsed && updated.length < liveContours.length) {
       const deletedContours = liveContours.length - updated.length;
@@ -1186,126 +811,13 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       if (targetIds.length === 0 && !selectedHandleType) return false;
 
       const liveContours = contoursRef.current || contours;
-      let changed = false;
-      const updated = liveContours.map((c) => {
-        const hasSelected = c.nodes.some((n) => targetIds.includes(n.id));
-        if (!hasSelected) return c;
-
-        let contourHandleChanged = false;
-        const nudgedNodes = c.nodes.map((n) => {
-          if (!targetIds.includes(n.id)) return n;
-
-          // Handle-specific nudge (preserve collinearity for smooth/symmetric nodes)
-          if (selectedHandleType === 'handleIn' && n.handleIn) {
-            changed = true;
-            contourHandleChanged = true;
-            const nextHandleIn = {
-              x: roundTenth(n.handleIn.x + dx),
-              y: roundTenth(n.handleIn.y + dy),
-            };
-            let nextHandleOut = n.handleOut;
-            if ((n.type === 'smooth' || n.type === 'symmetric') && n.handleOut) {
-              const hdx = nextHandleIn.x - n.x;
-              const hdy = nextHandleIn.y - n.y;
-              const lenIn = Math.hypot(hdx, hdy);
-              if (lenIn > 0.01) {
-                const lenOut =
-                  n.type === 'symmetric'
-                    ? lenIn
-                    : Math.hypot(n.handleOut.x - n.x, n.handleOut.y - n.y);
-                const angle = Math.atan2(hdy, hdx);
-                nextHandleOut = {
-                  x: roundTenth(n.x - Math.cos(angle) * lenOut),
-                  y: roundTenth(n.y - Math.sin(angle) * lenOut),
-                };
-              }
-            }
-            return {
-              ...n,
-              handleIn: nextHandleIn,
-              handleOut: nextHandleOut,
-            };
-          }
-          if (selectedHandleType === 'handleOut' && n.handleOut) {
-            changed = true;
-            contourHandleChanged = true;
-            const nextHandleOut = {
-              x: roundTenth(n.handleOut.x + dx),
-              y: roundTenth(n.handleOut.y + dy),
-            };
-            let nextHandleIn = n.handleIn;
-            if ((n.type === 'smooth' || n.type === 'symmetric') && n.handleIn) {
-              const hdx = nextHandleOut.x - n.x;
-              const hdy = nextHandleOut.y - n.y;
-              const lenOut = Math.hypot(hdx, hdy);
-              if (lenOut > 0.01) {
-                const lenIn =
-                  n.type === 'symmetric'
-                    ? lenOut
-                    : Math.hypot(n.handleIn.x - n.x, n.handleIn.y - n.y);
-                const angle = Math.atan2(hdy, hdx);
-                nextHandleIn = {
-                  x: roundTenth(n.x - Math.cos(angle) * lenIn),
-                  y: roundTenth(n.y - Math.sin(angle) * lenIn),
-                };
-              }
-            }
-            return {
-              ...n,
-              handleOut: nextHandleOut,
-              handleIn: nextHandleIn,
-            };
-          }
-
-          if (selectedHandleType === 'handleIn' || selectedHandleType === 'handleOut') {
-            return n;
-          }
-
-          changed = true;
-          // Vertex + attached handles nudge
-          return {
-            ...n,
-            x: Math.round((n.x + dx) * 10) / 10,
-            y: Math.round((n.y + dy) * 10) / 10,
-            handleIn: n.handleIn
-              ? {
-                  x: Math.round((n.handleIn.x + dx) * 10) / 10,
-                  y: Math.round((n.handleIn.y + dy) * 10) / 10,
-                }
-              : null,
-            handleOut: n.handleOut
-              ? {
-                  x: Math.round((n.handleOut.x + dx) * 10) / 10,
-                  y: Math.round((n.handleOut.y + dy) * 10) / 10,
-                }
-              : null,
-          };
-        });
-
-        if (
-          c.spiroMeta?.enabled &&
-          c.spiroMeta.points.length === nudgedNodes.length &&
-          selectedHandleType !== 'handleIn' &&
-          selectedHandleType !== 'handleOut'
-        ) {
-          const nextPoints = c.spiroMeta.points.map((pt, idx) => ({
-            ...pt,
-            x: nudgedNodes[idx].x,
-            y: nudgedNodes[idx].y,
-          }));
-          return {
-            ...c,
-            nodes: solveSpiroToBezierNodes(nextPoints, c.closed),
-            spiroMeta: { enabled: true, points: nextPoints },
-          };
-        }
-
-        return {
-          ...c,
-          ...(contourHandleChanged && c.spiroMeta?.enabled ? { spiroMeta: undefined } : {}),
-          nodes: nudgedNodes,
-        };
-      });
+      const { updated, changed } = nudgeSelectedNodesInContours(
+        liveContours,
+        targetIds,
+        selectedHandleType,
+        dx,
+        dy
+      );
 
       if (changed) {
         // B9: consecutive nudges of the same selection within 500 ms share
@@ -1339,44 +851,20 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
 
   const handleNodeDoubleClickOnCanvas = useCallback(
     (pos: Point, e?: React.MouseEvent): boolean => {
-      if (!showNodes || toolMode !== 'node') return false;
-      if (e && e.button !== 0) return false;
-      const liveZoom = zoomRef?.current || getLiveViewport()?.zoom || zoom || 1;
-      const safeZoom = Math.max(0.1, liveZoom);
-      const nodeHitDist = 18 / safeZoom;
-
-      const liveContours = contoursRef.current || contours;
-      const selectedSet = new Set(selectedContourIdsRef.current);
-      let bestContourId: string | null = null;
-      let bestNodeId: string | null = null;
-      let bestDist = nodeHitDist;
-
-      for (let ci = liveContours.length - 1; ci >= 0; ci--) {
-        const contour = liveContours[ci];
-        if (contour.nodes.length === 0) continue;
-        const isContourSelected = selectedSet.has(contour.id);
-        if (nodeStyle === 'selected_only' && !isContourSelected) continue;
-        const bbox = getContourPrecompute(contour).bbox;
-        if (
-          pos.x < bbox.minX - nodeHitDist ||
-          pos.x > bbox.maxX + nodeHitDist ||
-          pos.y < bbox.minY - nodeHitDist ||
-          pos.y > bbox.maxY + nodeHitDist
-        ) {
-          continue;
-        }
-        for (const node of contour.nodes) {
-          const dist = Math.hypot(node.x - pos.x, node.y - pos.y);
-          if (dist <= bestDist) {
-            bestDist = dist;
-            bestContourId = contour.id;
-            bestNodeId = node.id;
-          }
-        }
-      }
-
-      if (bestContourId && bestNodeId) {
-        handleToggleNodeType(bestContourId, bestNodeId);
+      const hit = findDoubleClickedNode({
+        pos,
+        showNodes,
+        toolMode,
+        e,
+        zoom,
+        zoomRef,
+        contours,
+        contoursRef,
+        selectedContourIdsRef,
+        nodeStyle,
+      });
+      if (hit) {
+        handleToggleNodeType(hit.contourId, hit.nodeId);
         return true;
       }
       return false;

@@ -8,6 +8,8 @@ interface UseTraceTransformOptions {
   upm: number;
   zoom: number;
   pan: { x: number; y: number };
+  zoomRef?: React.RefObject<number>;
+  panRef?: React.RefObject<{ x: number; y: number }>;
   containerRef: React.RefObject<HTMLDivElement | null>;
   traceSettings: TraceSettings;
   onChangeTraceSettings?: React.Dispatch<React.SetStateAction<TraceSettings>>;
@@ -19,6 +21,8 @@ export function useTraceTransform({
   upm,
   zoom,
   pan,
+  zoomRef,
+  panRef,
   containerRef,
   traceSettings,
   onChangeTraceSettings,
@@ -108,8 +112,8 @@ export function useTraceTransform({
       tracePointerIdRef.current = e.pointerId;
       setIsResizingTrace(true);
       const rect = containerRef.current?.getBoundingClientRect();
-      const currentZoom = zoom;
-      const currentPan = pan;
+      const currentZoom = zoomRef?.current ?? zoom;
+      const currentPan = panRef?.current ?? pan;
       const centerCanvasX = upm / 2 + (traceSettings.offsetX || 0);
       const centerCanvasY = upm / 2 + (traceSettings.offsetY || 0);
       const centerScreenX = (rect ? rect.left : 0) + currentPan.x + centerCanvasX * currentZoom;
@@ -125,7 +129,7 @@ export function useTraceTransform({
         centerScreenY,
       };
     },
-    [zoom, pan, traceSettings.offsetX, traceSettings.offsetY, traceSettings.scale, upm, containerRef]
+    [zoom, pan, zoomRef, panRef, traceSettings.offsetX, traceSettings.offsetY, traceSettings.scale, upm, containerRef]
   );
 
   const handleResetTracePosition = useCallback(() => {
@@ -136,7 +140,7 @@ export function useTraceTransform({
       offsetY: 0,
       rotation: 0,
     }));
-    showCanvasToast('下絵の位置を中央(X:0, Y:0)にリセットしました');
+    showCanvasToast('下絵の位置・回転をリセットしました (X:0, Y:0, 0°)');
   }, [onChangeTraceSettings, showCanvasToast]);
 
   const handleResetTraceAll = useCallback(() => {
@@ -150,7 +154,7 @@ export function useTraceTransform({
       scale: defaultScale,
       rotation: 0,
     }));
-    showCanvasToast(`下絵の位置とサイズ(${Math.round(defaultScale * 100)}%)をリセットしました`);
+    showCanvasToast(`下絵の位置・回転・サイズ(${Math.round(defaultScale * 100)}%)をリセットしました`);
   }, [onChangeTraceSettings, showCanvasToast, traceSettings.text, activeChar]);
 
   const handleTracePointerMove = useCallback(
@@ -163,8 +167,9 @@ export function useTraceTransform({
         return false;
       }
       if (isDraggingTrace && onChangeTraceSettings) {
-        const deltaX = (e.clientX - traceDragStartRef.current.clientX) / zoom;
-        const deltaY = (e.clientY - traceDragStartRef.current.clientY) / zoom;
+        const liveZoom = Math.max(0.01, zoomRef?.current ?? zoom);
+        const deltaX = (e.clientX - traceDragStartRef.current.clientX) / liveZoom;
+        const deltaY = (e.clientY - traceDragStartRef.current.clientY) / liveZoom;
         pendingTraceUpdateRef.current = {
           type: 'drag',
           offsetX: Math.round(traceDragStartRef.current.initOffsetX + deltaX),
@@ -206,7 +211,7 @@ export function useTraceTransform({
       }
       return true;
     },
-    [isDraggingTrace, isResizingTrace, onChangeTraceSettings, zoom]
+    [isDraggingTrace, isResizingTrace, onChangeTraceSettings, zoom, zoomRef]
   );
 
   const resetTraceDragState = useCallback((options?: { flush?: boolean }) => {

@@ -84,7 +84,7 @@ export const BrushSubToolbar: React.FC<BrushSubToolbarProps> = ({
             className={`text-xs font-bold px-1.5 py-0.5 rounded border cursor-pointer outline-none ${
               isLight
                 ? 'bg-stone-50 border-stone-300 text-stone-800 focus:border-emerald-600'
-                : 'bg-[#18231c] border-[#25382c] text-emerald-200 focus:border-emerald-500'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-200 focus:border-emerald-500'
             }`}
             title="その他全ペンスタイル一覧"
           >
@@ -111,7 +111,7 @@ export const BrushSubToolbar: React.FC<BrushSubToolbarProps> = ({
 
         {/* Width Stepper */}
         {onChangeBrushWidth && (
-          <div className="flex items-center gap-0.5 bg-stone-100 dark:bg-[#18231c] px-1 py-0.5 rounded border border-stone-200 dark:border-stone-700 text-xs shrink-0">
+          <div className="flex items-center gap-0.5 bg-stone-100 dark:bg-[var(--fcs-surface)] px-1 py-0.5 rounded border border-stone-200 dark:border-stone-700 text-xs shrink-0">
             <button
               type="button"
               onClick={() => onChangeBrushWidth(Math.max(4, brushWidth - 4))}
@@ -139,7 +139,7 @@ export const BrushSubToolbar: React.FC<BrushSubToolbarProps> = ({
               pressureSensitivity !== 'off'
                 ? isLight
                   ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                  : 'bg-[#18231c] border-emerald-700 text-emerald-200'
+                  : 'bg-[var(--fcs-surface)] border-emerald-700 text-emerald-200'
                 : isLight
                 ? 'bg-stone-100 border-stone-300 text-stone-500'
                 : 'bg-stone-800 border-stone-700 text-stone-400'
@@ -188,7 +188,7 @@ export const BrushSubToolbar: React.FC<BrushSubToolbarProps> = ({
             autoSmoothBrush
               ? isLight
                 ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                : 'bg-[#18231c] border-emerald-700 text-emerald-200'
+                : 'bg-[var(--fcs-surface)] border-emerald-700 text-emerald-200'
               : isLight
               ? 'bg-stone-100 border-stone-300 text-stone-500'
               : 'bg-stone-800 border-stone-700 text-stone-400'

@@ -25,7 +25,7 @@ export const HeatmapTopBar: React.FC<HeatmapTopBarProps> = React.memo(({
   return (
     <div
       className={`px-3.5 sm:px-5 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 sm:gap-3 text-xs shrink-0 ${
-        isLight ? 'bg-amber-50/50 border-stone-200' : 'bg-[#121c15] border-[#223528]'
+        isLight ? 'bg-amber-50/50 border-stone-200' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
       }`}
     >
       {/* Mobile tolerance toggle */}
@@ -36,7 +36,7 @@ export const HeatmapTopBar: React.FC<HeatmapTopBarProps> = React.memo(({
         className={`sm:hidden w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${
           isLight
             ? 'bg-white border-amber-200 text-amber-800'
-            : 'bg-[#18261c] border-[#2a3f30] text-amber-300'
+            : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] text-amber-300'
         }`}
       >
         <span className="flex items-center gap-1.5">
@@ -53,7 +53,7 @@ export const HeatmapTopBar: React.FC<HeatmapTopBarProps> = React.memo(({
         </span>
 
         {/* Presets */}
-        <div className="flex items-center space-x-1 bg-stone-200/60 dark:bg-[#18281d] p-0.5 rounded-lg">
+        <div className="flex items-center space-x-1 bg-stone-200/60 dark:bg-[var(--fcs-surface-card)] p-0.5 rounded-lg">
           <button
             onClick={() => setTolerance(2.0)}
             className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors ${
@@ -120,7 +120,7 @@ export const HeatmapTopBar: React.FC<HeatmapTopBarProps> = React.memo(({
             className={`px-2.5 py-1.5 rounded-lg font-bold text-xs flex items-center space-x-1 border transition-colors ${
               isLight
                 ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-100'
-                : 'bg-[#1a271f] border-[#293d2e] text-stone-200 hover:bg-[#223528]'
+                : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-200 hover:bg-[var(--fcs-surface-hover)]'
             }`}
             title="直前の単純化を取り消す"
           >

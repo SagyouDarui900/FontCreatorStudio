@@ -122,5 +122,13 @@ describe('areStoredTraceSettingsEqual', () => {
     expect(sanitized?.text).toBe('𠮷');
     expect(sanitized?.rotation).toBe(-90);
   });
+
+  it('preserves valid tintColor values and defaults invalid ones to none', () => {
+    expect(sanitizeStoredTraceSettings({ tintColor: 'blue' })?.tintColor).toBe('blue');
+    expect(sanitizeStoredTraceSettings({ tintColor: 'red' })?.tintColor).toBe('red');
+    expect(sanitizeStoredTraceSettings({ tintColor: 'green' })?.tintColor).toBe('green');
+    expect(sanitizeStoredTraceSettings({ tintColor: 'purple' })?.tintColor).toBe('none');
+    expect(sanitizeStoredTraceSettings({})?.tintColor).toBe('none');
+  });
 });
 

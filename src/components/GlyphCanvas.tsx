@@ -161,11 +161,15 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
   propsContoursRef.current = contours;
   const contoursRef = useRef<PathContour[]>(contours);
 
+  const { preferences } = useUserPreferences();
+
   // isLight / themeClasses come from props (resolvedTheme via AppMain);
   // see the prop comment in glyphCanvasTypes.ts.
-  const selectionColor = themeClasses.selectionStroke || '#10b981';
-
-  const { preferences } = useUserPreferences();
+  // When a custom accent color is enabled, apply it to canvas selection/pen highlights too.
+  const customAccentColor = preferences.useCustomAccentColor
+    ? preferences.customAccentColor?.trim()
+    : '';
+  const selectionColor = customAccentColor || themeClasses.selectionStroke || '#10b981';
 
   const { fill: inkFillColor } = useMemo(
     () =>
@@ -549,6 +553,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     handleFillPointerDown,
     shapeStartPoint,
     setShapeStartPoint,
+    shapeCurrentPoint,
     setShapeCurrentPoint,
     handleShapePointerDown,
     handleShapePointerMove,
@@ -558,6 +563,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     setIsShiftLockRatio,
     isAltFromCenter,
     setIsAltFromCenter,
+    shapeParams,
+    setShapeParams,
     resetShapeCreation,
   } = useGlyphCanvasGuidesAndDrawing({
     upm,
@@ -682,6 +689,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
     upm,
     zoom,
     pan,
+    zoomRef,
+    panRef,
     containerRef,
     traceSettings,
     onChangeTraceSettings,
@@ -1152,6 +1161,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
         setIsShiftLockRatio={setIsShiftLockRatio}
         isAltFromCenter={isAltFromCenter}
         setIsAltFromCenter={setIsAltFromCenter}
+        shapeParams={shapeParams}
+        setShapeParams={setShapeParams}
         handleAlignSelected={handleAlignSelected}
         handleDistributeSelected={handleDistributeSelected}
       />
@@ -1160,7 +1171,7 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
         <div
           ref={containerRef}
           className={`relative w-full h-full overflow-hidden select-none touch-none transition-colors ${
-            isLight ? 'bg-[#f0f4f1]' : 'bg-[#0c120e]'
+            'bg-[var(--fcs-canvas-outer)]'
           } ${effectiveIsAnyModalOpen ? 'pointer-events-none' : ''}`}
           style={{
             touchAction: 'none',
@@ -1259,6 +1270,8 @@ export const GlyphCanvas: React.FC<GlyphCanvasProps> = React.memo(({
           activeEraserGuideRef={activeEraserGuideRef}
           eraserSize={eraserSize}
           activeShapeContours={activeShapeContours}
+          shapeStartPoint={shapeStartPoint}
+          shapeCurrentPoint={shapeCurrentPoint}
           rotateDisplayAngle={rotateDisplayAngle}
           showNodes={showNodes}
           eraserMode={eraserMode}

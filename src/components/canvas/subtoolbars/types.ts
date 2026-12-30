@@ -10,6 +10,7 @@ import {
 } from '../../../types';
 import { ThemeClasses } from '../../../utils/theme';
 import { AlignDirection, DistributeDirection } from '../../../utils/geometry/alignment';
+import type { ShapeParameters } from '../../../utils/path';
 
 export interface CanvasSubToolbarProps {
   isMobileFocusMode: boolean;
@@ -139,6 +140,8 @@ export interface CanvasSubToolbarProps {
   setIsShiftLockRatio: React.Dispatch<React.SetStateAction<boolean>>;
   isAltFromCenter: boolean;
   setIsAltFromCenter: React.Dispatch<React.SetStateAction<boolean>>;
+  shapeParams?: ShapeParameters;
+  setShapeParams?: React.Dispatch<React.SetStateAction<ShapeParameters>>;
   handleAlignSelected?: (direction: AlignDirection) => void;
   handleDistributeSelected?: (direction: DistributeDirection) => void;
 }

@@ -39,7 +39,7 @@ export const PenPresetsSidebar: React.FC<PenPresetsSidebarProps> = ({
   }, [presets, searchQuery, sortKey]);
 
   return (
-    <div className="w-56 border-r border-stone-200 dark:border-stone-800 bg-stone-50/90 dark:bg-[#141e17] flex flex-col shrink-0 anim-slide-left overflow-hidden">
+    <div className="w-56 border-r border-stone-200 dark:border-stone-800 bg-stone-50/90 dark:bg-[var(--fcs-surface)] flex flex-col shrink-0 anim-slide-left overflow-hidden">
       <div className="p-2 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between">
         <span className="text-xs font-bold text-stone-700 dark:text-stone-300">マイプリセット</span>
         <div className="flex items-center space-x-1">

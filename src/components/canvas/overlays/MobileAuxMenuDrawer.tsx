@@ -142,7 +142,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
           className={`relative z-10 w-full max-h-[85dvh] flex flex-col overflow-hidden rounded-t-2xl border-t ${themeClasses.modalBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
         >
           {/* Drawer Handle & Pinned Header */}
-          <div className="flex flex-col items-center px-4 pt-3 pb-2.5 border-b border-stone-200 dark:border-[#25382c] shrink-0">
+          <div className="flex flex-col items-center px-4 pt-3 pb-2.5 border-b border-stone-200 dark:border-[var(--fcs-border)] shrink-0">
             <div className="w-10 h-1 bg-stone-300 dark:bg-stone-600 rounded mb-2" />
             <div className="w-full flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -178,7 +178,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                 className={`py-2 px-1.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors ${
                   isLight
                     ? 'bg-white border-stone-200 hover:bg-stone-100 text-stone-800'
-                    : 'bg-[#1a2b20] border-[#2a4030] hover:bg-[#22382a] text-emerald-200'
+                    : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
                 }`}
               >
                 <ZoomIn className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -190,7 +190,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                 className={`py-2 px-1.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors ${
                   isLight
                     ? 'bg-white border-stone-200 hover:bg-stone-100 text-stone-800'
-                    : 'bg-[#1a2b20] border-[#2a4030] hover:bg-[#22382a] text-emerald-200'
+                    : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
                 }`}
               >
                 <ZoomOut className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -202,7 +202,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                 className={`py-2 px-1.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors ${
                   isLight
                     ? 'bg-white border-stone-200 hover:bg-stone-100 text-stone-800'
-                    : 'bg-[#1a2b20] border-[#2a4030] hover:bg-[#22382a] text-emerald-200'
+                    : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
                 }`}
               >
                 <span className="font-mono text-sm leading-none mt-0.5">100%</span>
@@ -214,7 +214,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                 className={`py-2 px-1.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors ${
                   isLight
                     ? 'bg-white border-stone-200 hover:bg-stone-100 text-stone-800'
-                    : 'bg-[#1a2b20] border-[#2a4030] hover:bg-[#22382a] text-emerald-200'
+                    : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
                 }`}
               >
                 <Maximize2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -228,7 +228,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                 className={`py-2 px-1.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
                   isLight
                     ? 'bg-white border-stone-200 hover:bg-stone-100 text-stone-800'
-                    : 'bg-[#1a2b20] border-[#2a4030] hover:bg-[#22382a] text-emerald-200'
+                    : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
                 }`}
               >
                 <span>幅基準</span>
@@ -246,7 +246,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                     ? 'bg-sky-500 text-white border-sky-600 font-bold'
                     : isLight
                     ? 'bg-white border-stone-200 hover:bg-stone-100 text-stone-800'
-                    : 'bg-[#1a2b20] border-[#2a4030] hover:bg-[#22382a] text-emerald-200'
+                    : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
                 }`}
               >
                 <Square className={`w-3.5 h-3.5 ${isOutlineMode ? 'stroke-[2.5] fill-none' : 'stroke-1.5'}`} />
@@ -265,7 +265,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                       ? 'bg-amber-400 text-stone-950 border-amber-500 font-bold'
                       : isLight
                       ? 'bg-white border-stone-200 hover:bg-stone-100 text-stone-800'
-                      : 'bg-[#1a2b20] border-[#2a4030] hover:bg-[#22382a] text-emerald-200'
+                      : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
                   }`}
                 >
                   {isZenMode ? <Minimize className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
@@ -276,7 +276,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
           </div>
 
           {/* Group 2: 作図補助 */}
-          <div className="space-y-2 pt-1 border-t border-stone-200 dark:border-[#25382c]">
+          <div className="space-y-2 pt-1 border-t border-stone-200 dark:border-[var(--fcs-border)]">
             <div className="text-xs font-bold text-stone-600 dark:text-emerald-400">作図補助</div>
             {/* パームリジェクション */}
             <div className="flex items-center gap-2">
@@ -309,10 +309,10 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                     : palmRejectionMode === 'auto'
                     ? isLight
                       ? 'bg-emerald-50 text-emerald-950 border-emerald-300'
-                      : 'bg-[#16251b] text-emerald-300 border-emerald-700'
+                      : 'bg-[var(--fcs-surface-card)] text-emerald-300 border-emerald-700'
                     : isLight
                     ? 'bg-white text-stone-600 border-stone-200'
-                    : 'bg-[#1a2b20] text-stone-400 border-[#2a4030]'
+                    : 'bg-[var(--fcs-surface-card)] text-stone-400 border-[var(--fcs-border-strong)]'
                 }`}
               >
                 <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -333,10 +333,10 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                     showTouchLoupe
                       ? isLight
                         ? 'bg-emerald-50 text-emerald-950 border-emerald-300'
-                        : 'bg-[#16251b] text-emerald-300 border-emerald-700'
+                        : 'bg-[var(--fcs-surface-card)] text-emerald-300 border-emerald-700'
                       : isLight
                       ? 'bg-white text-stone-600 border-stone-200'
-                      : 'bg-[#1a2b20] text-stone-400 border-[#2a4030]'
+                      : 'bg-[var(--fcs-surface-card)] text-stone-400 border-[var(--fcs-border-strong)]'
                   }`}
                 >
                   <Search className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -347,7 +347,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
           </div>
 
           {/* Group 3: ツール補助 & アクション */}
-          <div className="space-y-2 pt-1 border-t border-stone-200 dark:border-[#25382c]">
+          <div className="space-y-2 pt-1 border-t border-stone-200 dark:border-[var(--fcs-border)]">
             <div className="text-xs font-bold text-stone-600 dark:text-emerald-400">編集・管理アクション</div>
             <div className="grid grid-cols-2 gap-2">
               {/* Node Edit buttons if in node tool */}
@@ -393,7 +393,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                     }))
                   }
                   className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
-                    isLight ? 'bg-white border-stone-200 text-stone-800' : 'bg-[#1a2b20] border-[#2a4030] text-emerald-200'
+                    isLight ? 'bg-white border-stone-200 text-stone-800' : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] text-emerald-200'
                   }`}
                 >
                   {traceSettings.opacity > 0.1 ? (
@@ -431,7 +431,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                       ? 'bg-sky-500 text-white border-sky-600'
                       : isLight
                       ? 'bg-white border-stone-200 text-stone-800'
-                      : 'bg-[#1a2b20] border-[#2a4030] text-emerald-200'
+                      : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] text-emerald-200'
                   }`}
                 >
                   <ArrowRightLeft className="w-4 h-4" />
@@ -478,7 +478,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                     onClose();
                   }}
                   className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
-                    isLight ? 'bg-white border-stone-200 text-stone-800' : 'bg-[#1a2b20] border-[#2a4030] text-emerald-200'
+                    isLight ? 'bg-white border-stone-200 text-stone-800' : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] text-emerald-200'
                   }`}
                 >
                   <SkipBack className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -493,7 +493,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
                     onClose();
                   }}
                   className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
-                    isLight ? 'bg-white border-stone-200 text-stone-800' : 'bg-[#1a2b20] border-[#2a4030] text-emerald-200'
+                    isLight ? 'bg-white border-stone-200 text-stone-800' : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] text-emerald-200'
                   }`}
                 >
                   <SkipForward className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -507,7 +507,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
           {(onOpenGlyphSynthesisModal ||
             (dakuInfo?.type === 'seion' && onGenerateDakutenTarget) ||
             (smallPair && onDuplicateAsSmallKana && selectedUnicode !== undefined)) && (
-            <div className="space-y-2 pt-1 border-t border-stone-200 dark:border-[#25382c]">
+            <div className="space-y-2 pt-1 border-t border-stone-200 dark:border-[var(--fcs-border)]">
               <div className="text-xs font-bold text-stone-600 dark:text-emerald-400">
                 濁点・小書き合成
               </div>
@@ -588,7 +588,7 @@ export const MobileAuxMenuDrawer: React.FC<MobileAuxMenuDrawerProps> = React.mem
               type="button"
               onClick={onClose}
               className={`w-full py-3 rounded-xl text-xs font-bold transition-colors ${
-                isLight ? 'bg-stone-200 hover:bg-stone-300 text-stone-800' : 'bg-[#1f3526] hover:bg-[#284532] text-emerald-200'
+                isLight ? 'bg-stone-200 hover:bg-stone-300 text-stone-800' : 'bg-[var(--fcs-surface-active)] hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
               }`}
             >
               メニューを閉じる

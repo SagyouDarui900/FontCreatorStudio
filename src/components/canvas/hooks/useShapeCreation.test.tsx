@@ -65,7 +65,7 @@ function ShapeHarness({
 function renderShape(
   zoom: number,
   toolMode: 'rect' | 'line' = 'rect',
-  overrides?: { gridSettings?: GridSettings; customGuidelines?: CustomGuideline[] }
+  overrides?: { gridSettings?: GridSettings; customGuidelines?: CustomGuideline[]; unitsPerEm?: number }
 ) {
   const store: { current: any; created?: PathContour[] } = { current: null };
   const container = document.createElement('div');
@@ -82,6 +82,7 @@ function renderShape(
       toolMode,
       brushWidth: 24,
       zoom,
+      unitsPerEm: overrides?.unitsPerEm,
       contours,
       contoursRef,
       snapMetrics,
@@ -101,7 +102,13 @@ function renderShape(
   }
 
   act(() => {
-    root.render(toolMode === 'rect' ? <ShapeHarness store={store} zoom={zoom} overrides={overrides} /> : <ModeHarness />);
+    root.render(
+      toolMode === 'rect' && overrides?.unitsPerEm === undefined ? (
+        <ShapeHarness store={store} zoom={zoom} overrides={overrides} />
+      ) : (
+        <ModeHarness />
+      )
+    );
   });
   const cleanup = () => {
     act(() => {
@@ -204,9 +211,10 @@ describe('useShapeCreation (Round 3, L11)', () => {
     }
   });
 
-  it('click-create for line tool stamps a horizontal bar with brushWidth thickness', () => {
+  it('click-create for line tool uses dedicated shapeParams.lineWidth decoupled from brushWidth', () => {
     const { store, cleanup } = renderShape(1, 'line');
     try {
+      // brushWidth is 24, but line tool should use shapeParams.lineWidth (default 32)
       act(() => {
         store.current.handleShapePointerDown({ x: 400, y: 500 }, { shiftKey: false, altKey: false } as any);
       });
@@ -215,7 +223,38 @@ describe('useShapeCreation (Round 3, L11)', () => {
       });
       expect(store.created).toHaveLength(1);
       expect(bboxWidth(store.created!)).toBeCloseTo(180, 0);
-      expect(bboxHeight(store.created!)).toBeCloseTo(24, 0);
+      expect(bboxHeight(store.created!)).toBeCloseTo(32, 0);
+
+      // Updating shapeParams.lineWidth changes subsequent line thickness independently
+      act(() => {
+        store.current.setShapeParams((prev: any) => ({ ...prev, lineWidth: 50, lineCap: 'round' }));
+      });
+      act(() => {
+        store.current.handleShapePointerDown({ x: 400, y: 500 }, { shiftKey: false, altKey: false } as any);
+      });
+      act(() => {
+        store.current.handleShapePointerUp({ shiftKey: false, altKey: false } as any);
+      });
+      expect(bboxHeight(store.created!)).toBeCloseTo(50, 0);
+      expect(bboxWidth(store.created!)).toBeCloseTo(230, 0);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('scales click-create default shape size proportionally to unitsPerEm', () => {
+    const { store, cleanup } = renderShape(1, 'rect', { unitsPerEm: 2048 });
+    try {
+      act(() => {
+        store.current.handleShapePointerDown({ x: 1000, y: 1000 }, { shiftKey: false, altKey: false } as any);
+      });
+      act(() => {
+        store.current.handleShapePointerUp({ shiftKey: false, altKey: false } as any);
+      });
+      expect(store.created).toHaveLength(1);
+      // halfSize = Math.round(2048 * 0.09) = 184 -> total width/height = 368
+      expect(bboxWidth(store.created!)).toBeCloseTo(368, 0);
+      expect(bboxHeight(store.created!)).toBeCloseTo(368, 0);
     } finally {
       cleanup();
     }

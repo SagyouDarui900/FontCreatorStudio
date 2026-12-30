@@ -193,7 +193,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
           className={`p-2 rounded-lg border text-[11px] leading-relaxed shrink-0 ${
             isLight
               ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
-              : 'bg-[#142319] border-[#223d2b] text-emerald-200'
+              : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-200'
           }`}
         >
           <div className="font-bold flex items-center gap-1.5 mb-0.5">
@@ -209,7 +209,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
           className={`px-2 py-1 rounded border text-[10px] flex items-center gap-1.5 shrink-0 min-w-0 ${
             isLight
               ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
-              : 'bg-[#142319] border-[#223d2b] text-emerald-200'
+              : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-200'
           }`}
         >
           <Layers className="w-3 h-3 text-emerald-600 shrink-0" />
@@ -249,7 +249,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
             className={`min-w-0 overflow-hidden py-1.5 px-1.5 rounded-md border flex items-center justify-center gap-1 transition-colors font-bold text-[10.5px] cursor-pointer ${
               isLight
                 ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-50 shadow-xs'
-                : 'bg-[#1a261f] border-[#25362b] text-emerald-200 hover:bg-[#223127] shadow-xs'
+                : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)] shadow-xs'
             }`}
             title="空の名前枠を作成"
           >
@@ -260,7 +260,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
       ) : (
         <div
           className={`p-2 rounded-lg border space-y-1.5 shrink-0 ${
-            isLight ? 'bg-white border-[#d8e6df]' : 'bg-[#1a261f] border-[#25362b]'
+            isLight ? 'bg-white border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)]'
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-1 min-w-0">
@@ -281,7 +281,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
             onChange={(e) => setNewPartName(e.target.value)}
             placeholder={createOnlyFrame ? '例: さんずい, きへん, 自作枠1' : `例: ${selectedChar || '無題'}のへん`}
             className={`w-full px-2.5 py-1.5 rounded border text-xs font-bold ${
-              isLight ? 'bg-[#f7faf8] border-stone-300 text-stone-800' : 'bg-[#101813] border-[#25362b] text-emerald-100'
+              isLight ? 'bg-[var(--fcs-surface-subtle)] border-stone-300 text-stone-800' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-100'
             }`}
             autoFocus
           />
@@ -291,7 +291,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
               value={newPartCategory}
               onChange={(e) => setNewPartCategory(e.target.value as PartCategory)}
               className={`flex-1 min-w-0 px-1.5 py-1 rounded border text-[11px] cursor-pointer ${
-                isLight ? 'bg-[#f7faf8] border-stone-300 text-stone-800' : 'bg-[#101813] border-[#25362b] text-emerald-100'
+                isLight ? 'bg-[var(--fcs-surface-subtle)] border-stone-300 text-stone-800' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-100'
               }`}
               title="自動配置で使う分類。偏・旁・冠・脚・垂・繞・構以外は偏として挿入されます"
             >
@@ -349,7 +349,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
                 className={`w-full pl-8 pr-3 py-1.5 rounded-md border text-xs ${
                   isLight
                     ? 'bg-white border-stone-300 text-stone-800 focus:border-emerald-600'
-                    : 'bg-[#1a261f] border-[#25362b] text-emerald-100 focus:border-emerald-500'
+                    : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-100 focus:border-emerald-500'
                 }`}
               />
             </div>
@@ -357,7 +357,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
               value={sortKey}
               onChange={(e) => setSortKey(e.target.value as CustomPartsSortKey)}
               className={`px-1.5 py-1.5 rounded-md border text-[11px] shrink-0 cursor-pointer ${
-                isLight ? 'bg-white border-stone-300 text-stone-800' : 'bg-[#1a261f] border-[#25362b] text-emerald-100'
+                isLight ? 'bg-white border-stone-300 text-stone-800' : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-100'
               }`}
               title="並び替え"
             >
@@ -460,8 +460,8 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
                   gridDensity === 'compact' ? 'p-1.5' : 'p-2'
                 } rounded-lg border overflow-hidden min-w-0 group transition-colors cursor-pointer ${
                   isLight
-                    ? 'bg-white border-[#c8ded3] hover:border-emerald-700 hover:bg-emerald-50/40 shadow-xs'
-                    : 'bg-[#1a261f] border-[#25362b] hover:border-emerald-500 hover:bg-[#223127]'
+                    ? 'bg-white border-[var(--fcs-border)] hover:border-emerald-700 hover:bg-emerald-50/40 shadow-xs'
+                    : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] hover:border-emerald-500 hover:bg-[var(--fcs-surface-hover)]'
                 }`}
               >
                 {/* Card Top Actions Row (compact, non-overlapping) */}
@@ -476,7 +476,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
                       className={`p-0.5 rounded text-[9px] font-bold border transition-colors flex items-center justify-center cursor-pointer shrink-0 ${
                         isLight
                           ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-600 hover:text-white'
-                          : 'bg-[#132219] border-emerald-700 text-emerald-300 hover:bg-emerald-600 hover:text-white'
+                          : 'bg-[var(--fcs-surface)] border-emerald-700 text-emerald-300 hover:bg-emerald-600 hover:text-white'
                       }`}
                       title={`「${part.name}」を複数漢字へ一括流し込み`}
                     >
@@ -534,7 +534,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
                           : gridDensity === 'compact'
                           ? 'w-8 h-8'
                           : 'w-11 h-11'
-                      } flex items-center justify-center p-0.5 bg-stone-50 dark:bg-[#121c15] rounded border border-stone-100 dark:border-stone-800/60 overflow-hidden`}
+                      } flex items-center justify-center p-0.5 bg-stone-50 dark:bg-[var(--fcs-surface-inset)] rounded border border-stone-100 dark:border-stone-800/60 overflow-hidden`}
                     >
                       <GlyphPreviewSvg
                         contours={part.contours}
@@ -550,7 +550,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => handlePartCategoryChange(part, e.target.value as PartCategory)}
                       className={`mt-1 w-full px-1 py-0.5 rounded border text-[9px] cursor-pointer ${
-                        isLight ? 'bg-white border-stone-200 text-stone-600' : 'bg-[#18231c] border-[#25362b] text-stone-300'
+                        isLight ? 'bg-white border-stone-200 text-stone-600' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-stone-300'
                       }`}
                       title="分類を変更（自動配置で使う）"
                     >
@@ -572,7 +572,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => handlePartCategoryChange(part, e.target.value as PartCategory)}
                       className={`w-full px-1 py-0.5 rounded border text-[9px] cursor-pointer ${
-                        isLight ? 'bg-white border-stone-200 text-stone-600' : 'bg-[#18231c] border-[#25362b] text-stone-300'
+                        isLight ? 'bg-white border-stone-200 text-stone-600' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-stone-300'
                       }`}
                       title="分類を変更（自動配置で使う）"
                     >
@@ -625,7 +625,7 @@ export const CustomPartsTab: React.FC<CustomPartsTabProps> = React.memo(({
             aria-label="マイパーツの削除確認"
             tabIndex={-1}
             className={`w-full max-w-xs rounded-lg border p-3 space-y-2 shadow-xl ${
-              isLight ? 'bg-white border-stone-300' : 'bg-[#1a261f] border-[#25362b]'
+              isLight ? 'bg-white border-stone-300' : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)]'
             }`}
             onClick={(e) => e.stopPropagation()}
           >

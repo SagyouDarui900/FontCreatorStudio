@@ -115,10 +115,10 @@ const PresetCard = React.memo<PresetCardProps>(({
         isLoadedInCanvas
           ? isLight
             ? 'bg-emerald-50/90 border-emerald-600 ring-1 ring-emerald-600/30'
-            : 'bg-[#1e2d22] border-emerald-500 ring-1 ring-emerald-500/30'
+            : 'bg-[var(--fcs-surface-active)] border-emerald-500 ring-1 ring-emerald-500/30'
           : isLight
-          ? 'bg-white border-[#d8e6df] hover:border-emerald-600 hover:bg-[#fbfdfc]'
-          : 'bg-[#18231c] border-[#25362b] hover:border-emerald-600 hover:bg-[#202e25]'
+          ? 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] hover:border-emerald-600 hover:bg-[var(--fcs-surface-card)]'
+          : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] hover:border-emerald-600 hover:bg-[var(--fcs-surface-hover)]'
       }`}
     >
       <div
@@ -127,10 +127,10 @@ const PresetCard = React.memo<PresetCardProps>(({
           isLoadedInCanvas
             ? isLight
               ? 'bg-emerald-100 border-emerald-500'
-              : 'bg-[#1a3324] border-emerald-600'
+              : 'bg-[var(--fcs-surface-active)] border-emerald-600'
             : isLight
-            ? 'bg-white border-stone-200 hover:border-emerald-400'
-            : 'bg-[#111c14] border-[#2a3c30] hover:border-emerald-600'
+            ? 'bg-[var(--fcs-surface-card)] border-stone-200 hover:border-emerald-400'
+            : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border-strong)] hover:border-emerald-600'
         }`}
         title={`クリックして「${radical.name}」を高精度ベクターとして読み込む`}
       >
@@ -158,7 +158,7 @@ const PresetCard = React.memo<PresetCardProps>(({
             className={`text-[9px] px-1.5 py-0.5 rounded font-medium shrink-0 ml-1 ${
               isLight
                 ? 'bg-stone-100 text-stone-600'
-                : 'bg-[#25362b] text-emerald-300'
+                : 'bg-[var(--fcs-surface-hover)] text-emerald-300'
             }`}
           >
             {CATEGORY_TABS.find((c) => c.id === radical.category)?.label.split(' ')[0] || radical.category}
@@ -179,7 +179,7 @@ const PresetCard = React.memo<PresetCardProps>(({
                   : 'bg-emerald-600 text-white'
                 : isLight
                 ? 'bg-emerald-100/80 text-emerald-950 hover:bg-emerald-200'
-                : 'bg-[#203427] text-emerald-200 hover:bg-[#2a4533]'
+                : 'bg-[var(--fcs-surface-hover)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
             }`}
           >
             <PenTool className="w-3 h-3" />
@@ -190,7 +190,7 @@ const PresetCard = React.memo<PresetCardProps>(({
             className={`py-1 px-2 rounded text-[10.5px] font-bold flex items-center justify-center space-x-1 transition-colors ${
               isLight
                 ? 'bg-stone-100 hover:bg-emerald-600 hover:text-white text-stone-800 border border-stone-200'
-                : 'bg-[#18261e] hover:bg-emerald-500 hover:text-stone-950 text-emerald-200 border border-[#25362b]'
+                : 'bg-[var(--fcs-surface-card)] hover:bg-emerald-500 hover:text-stone-950 text-emerald-200 border border-[var(--fcs-border)]'
             }`}
             title={`現在の文字「${selectedChar}」に高精度ベクターを挿入`}
           >
@@ -229,15 +229,15 @@ const CustomPartCard = React.memo<CustomPartCardProps>(({
         isSelected
           ? isLight
             ? 'bg-emerald-50 border-emerald-700 ring-1 ring-emerald-700/30'
-            : 'bg-[#1e2d22] border-emerald-500 ring-1 ring-emerald-500/30'
+            : 'bg-[var(--fcs-surface-active)] border-emerald-500 ring-1 ring-emerald-500/30'
           : isLight
-          ? 'bg-white border-[#d8e6df] hover:border-emerald-600 hover:bg-[#fbfdfc]'
-          : 'bg-[#18231c] border-[#25362b] hover:border-emerald-600 hover:bg-[#202e25]'
+          ? 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] hover:border-emerald-600 hover:bg-[var(--fcs-surface-card)]'
+          : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] hover:border-emerald-600 hover:bg-[var(--fcs-surface-hover)]'
       }`}
     >
       <div
         className={`w-12 h-12 rounded-md border shrink-0 flex items-center justify-center p-0.5 ${
-          isLight ? 'bg-white border-stone-200' : 'bg-[#0f1711] border-[#2a3c30]'
+          isLight ? 'bg-[var(--fcs-surface-card)] border-stone-200' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border-strong)]'
         }`}
       >
         {part.contours && part.contours.length > 0 ? (
@@ -257,7 +257,7 @@ const CustomPartCard = React.memo<CustomPartCardProps>(({
           {part.category && (
             <span
               className={`text-[9px] px-1.5 py-0.5 rounded font-medium ${
-                isLight ? 'bg-stone-100 text-stone-600' : 'bg-[#25362b] text-emerald-300'
+                isLight ? 'bg-stone-100 text-stone-600' : 'bg-[var(--fcs-surface-hover)] text-emerald-300'
               }`}
             >
               {CATEGORY_TABS.find((c) => c.id === part.category)?.label.split(' ')[0] || part.category}
@@ -278,7 +278,7 @@ const CustomPartCard = React.memo<CustomPartCardProps>(({
       <div className="flex flex-col space-y-1 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
         <button
           onClick={(e) => onDuplicate(part, e)}
-          className="p-1 rounded hover:bg-emerald-100 dark:hover:bg-[#2d4032] text-stone-500 dark:text-stone-300"
+          className="p-1 rounded hover:bg-emerald-100 dark:hover:bg-[var(--fcs-surface-hover)] text-stone-500 dark:text-stone-300"
           title="パーツを複製"
         >
           <Copy className="w-3 h-3" />
@@ -458,14 +458,14 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
             className={`hidden md:flex w-9 sm:w-10 border-r flex-col items-center py-2.5 shrink-0 cursor-pointer select-none transition-colors group ${
               isLight
                 ? 'bg-stone-50/80 border-stone-200/80 hover:bg-emerald-50/80 text-stone-600'
-                : 'bg-[#131d16] border-[#223326] hover:bg-[#1a2820] text-emerald-300'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] hover:bg-[var(--fcs-surface-card)] text-emerald-300'
             }`}
             onClick={() => setIsLeftSidebarOpen(true)}
             title="部首・パーツライブラリを展開 (クリックで開く)"
           >
             <button
               type="button"
-              className="p-1.5 rounded-md hover:bg-emerald-100 dark:hover:bg-[#25382b] text-emerald-700 dark:text-emerald-400 transition-colors shadow-2xs"
+              className="p-1.5 rounded-md hover:bg-emerald-100 dark:hover:bg-[var(--fcs-surface-hover)] text-emerald-700 dark:text-emerald-400 transition-colors shadow-2xs"
               title="ライブラリを展開"
             >
               <ChevronRight className="w-4 h-4" />
@@ -484,13 +484,13 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
         ) : (
           <div
             className={`hidden md:flex static inset-y-0 left-0 w-56 lg:w-64 xl:w-72 border-r flex-col shrink-0 min-h-0 relative overflow-hidden ${
-              isLight ? 'bg-white border-stone-200/60' : 'bg-[#162119] border-stone-800/60'
+              isLight ? 'bg-[var(--fcs-surface-card)] border-stone-200/60' : 'bg-[var(--fcs-surface-card)] border-stone-800/60'
             }`}
           >
             {/* Left Column Header with collapse button */}
  <div
  className={`p-2 px-3 border-b flex items-center justify-between shrink-0 ${
- isLight ? 'bg-stone-50/80 border-stone-200/60' : 'bg-[#131d16] border-stone-800/60'
+ isLight ? 'bg-stone-50/80 border-stone-200/60' : 'bg-[var(--fcs-surface)] border-stone-800/60'
  }`}
  >
  <div className="flex items-center space-x-1.5">
@@ -507,16 +507,16 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  </div>
 
  {/* Main Triple-Tab Switcher: Presets vs Kanji Database vs My Custom Parts */}
- <div className="p-1 border-b bg-stone-50/50 dark:bg-[#111913] shrink-0 border-stone-200/60 dark:border-stone-800/60">
- <div className="grid grid-cols-3 gap-0.5 p-0.5 rounded-md bg-stone-200/70 dark:bg-[#1b261f]">
+ <div className="p-1 border-b bg-stone-50/50 dark:bg-[var(--fcs-surface-inset)] shrink-0 border-stone-200/60 dark:border-stone-800/60">
+ <div className="grid grid-cols-3 gap-0.5 p-0.5 rounded-md bg-stone-200/70 dark:bg-[var(--fcs-surface-card)]">
  <button
  type="button"
  onClick={() => setLeftSidebarTab('presets')}
  className={`py-1.5 px-1 rounded-md text-[11px] font-bold flex items-center justify-center space-x-1 transition-colors ${
  leftSidebarTab === 'presets'
  ? isLight
- ? 'bg-white text-emerald-950 ring-1 ring-emerald-700/20'
- : 'bg-[#25362b] text-emerald-200 ring-1 ring-emerald-400/20'
+ ? 'bg-[var(--fcs-surface-card)] text-emerald-950 ring-1 ring-emerald-700/20'
+ : 'bg-[var(--fcs-surface-hover)] text-emerald-200 ring-1 ring-emerald-400/20'
  : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
  }`}
  >
@@ -529,8 +529,8 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  className={`py-1.5 px-1 rounded-md text-[11px] font-bold flex items-center justify-center space-x-1 transition-colors ${
  leftSidebarTab === 'kanji_db'
  ? isLight
- ? 'bg-white text-emerald-950 ring-1 ring-emerald-700/20'
- : 'bg-[#25362b] text-emerald-200 ring-1 ring-emerald-400/20'
+ ? 'bg-[var(--fcs-surface-card)] text-emerald-950 ring-1 ring-emerald-700/20'
+ : 'bg-[var(--fcs-surface-hover)] text-emerald-200 ring-1 ring-emerald-400/20'
  : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
  }`}
  title="部首に紐づく常用・JIS漢字一覧データベース"
@@ -544,8 +544,8 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  className={`py-1.5 px-1 rounded-md text-[11px] font-bold flex items-center justify-center space-x-1 transition-colors ${
  leftSidebarTab === 'custom'
  ? isLight
- ? 'bg-white text-emerald-950 ring-1 ring-emerald-700/20'
- : 'bg-[#25362b] text-emerald-200 ring-1 ring-emerald-400/20'
+ ? 'bg-[var(--fcs-surface-card)] text-emerald-950 ring-1 ring-emerald-700/20'
+ : 'bg-[var(--fcs-surface-hover)] text-emerald-200 ring-1 ring-emerald-400/20'
  : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
  }`}
  >
@@ -575,7 +575,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  className={`py-1.5 px-2 rounded-md font-bold text-[11px] flex items-center justify-center space-x-1 border transition-colors ${
  isLight
  ? 'bg-emerald-50/80 border-emerald-300 text-emerald-900 hover:bg-emerald-100'
- : 'bg-[#1e2d23] border-emerald-800 text-emerald-300 hover:bg-[#273a2e]'
+ : 'bg-[var(--fcs-surface-active)] border-emerald-800 text-emerald-300 hover:bg-[var(--fcs-surface-hover)]'
  }`}
  title={`現在編集中文字「${selectedChar}」の輪郭をパーツとして取り込みます`}
  >
@@ -589,8 +589,8 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  onClick={() => onOpenExtractModal()}
  className={`py-1 px-2 rounded-md text-[11px] font-semibold flex items-center justify-center space-x-1 border transition-colors ${
  isLight
- ? 'bg-white border-[#d8e6df] text-stone-700 hover:bg-emerald-50'
- : 'bg-[#18261e] border-[#25362b] text-stone-300 hover:bg-[#203227]'
+ ? 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-700 hover:bg-emerald-50'
+ : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-300 hover:bg-[var(--fcs-surface-hover)]'
  }`}
  >
  <FolderOpen className="w-3 h-3 text-stone-500" />
@@ -601,7 +601,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  className={`py-1 px-2 rounded-md text-[11px] font-semibold flex items-center justify-center space-x-1 border transition-colors ${
  isLight
  ? 'bg-emerald-50 border-emerald-300 text-emerald-900 hover:bg-emerald-100'
- : 'bg-[#1b2f21] border-emerald-700 text-emerald-300 hover:bg-[#233f2c]'
+ : 'bg-[var(--fcs-surface-card)] border-emerald-700 text-emerald-300 hover:bg-[var(--fcs-surface-hover)]'
  }`}
  title="初期部首パーツを高精度ベクターに刷新・更新します"
  >
@@ -640,8 +640,8 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  onChange={(e) => setKanjiDbSearch(e.target.value)}
  className={`w-full pl-8 pr-3 py-1.5 rounded-md text-xs border outline-hidden transition-colors ${
  isLight
- ? 'bg-[#f7faf8] border-[#c8ded3] focus:border-emerald-700'
- : 'bg-[#101712] border-[#25362b] focus:border-emerald-500 text-emerald-100'
+ ? 'bg-[var(--fcs-surface)] border-[var(--fcs-border-strong)] focus:border-emerald-700'
+ : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] focus:border-emerald-500 text-emerald-100'
  }`}
  />
  </div>
@@ -671,7 +671,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  </div>
 
  {/* Font Style Selector Pills */}
- <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg border text-center text-xs font-semibold bg-stone-100/70 dark:bg-[#101712] border-stone-200 dark:border-[#25362b]">
+ <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg border text-center text-xs font-semibold bg-stone-100/70 dark:bg-[var(--fcs-surface-inset)] border-stone-200 dark:border-[var(--fcs-border)]">
  {RADICAL_FONT_OPTIONS.map((style) => (
  <button
  key={style.id}
@@ -679,8 +679,8 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  className={`py-1 px-1.5 rounded-md transition-colors text-[11px] flex items-center justify-center space-x-1 ${
  selectedFontStyle.id === style.id
  ? isLight
- ? 'bg-white text-emerald-900 font-bold'
- : 'bg-[#1e2d22] text-emerald-300 font-bold'
+ ? 'bg-[var(--fcs-surface-card)] text-emerald-900 font-bold'
+ : 'bg-[var(--fcs-surface-active)] text-emerald-300 font-bold'
  : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
  }`}
  >
@@ -702,8 +702,8 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  onChange={(e) => setSearchQuery(e.target.value)}
  className={`w-full pl-8 pr-3 py-1.5 rounded-md text-xs border outline-hidden transition-colors ${
  isLight
- ? 'bg-[#f7faf8] border-[#c8ded3] focus:border-emerald-700'
- : 'bg-[#101712] border-[#25362b] focus:border-emerald-500 text-emerald-100'
+ ? 'bg-[var(--fcs-surface)] border-[var(--fcs-border-strong)] focus:border-emerald-700'
+ : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] focus:border-emerald-500 text-emerald-100'
  }`}
  />
  </div>
@@ -713,7 +713,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  {/* Category Filter Pills */}
  <div
  className={`p-1 border-b flex space-x-1 overflow-x-auto custom-scrollbar touch-scroll-x min-w-0 text-[11px] shrink-0 ${
- isLight ? 'bg-[#f4f8f5] border-[#d8e6df]' : 'bg-[#131d16] border-[#25362b]'
+ isLight ? 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
  }`}
  >
  {leftSidebarTab === 'kanji_db'
@@ -727,8 +727,8 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  ? 'bg-emerald-800 text-white font-bold'
  : 'bg-emerald-600 text-white font-bold'
  : isLight
- ? 'bg-white text-stone-700 hover:bg-emerald-100'
- : 'bg-[#1b261f] text-stone-300 hover:bg-[#25362b]'
+ ? 'bg-[var(--fcs-surface-card)] text-stone-700 hover:bg-emerald-100'
+ : 'bg-[var(--fcs-surface-card)] text-stone-300 hover:bg-[var(--fcs-surface-hover)]'
  }`}
  >
  {cat.label}
@@ -749,8 +749,8 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  ? 'bg-emerald-800 text-white font-bold'
  : 'bg-emerald-600 text-white font-bold'
  : isLight
- ? 'bg-white text-stone-700 hover:bg-emerald-100'
- : 'bg-[#1b261f] text-stone-300 hover:bg-[#25362b]'
+ ? 'bg-[var(--fcs-surface-card)] text-stone-700 hover:bg-emerald-100'
+ : 'bg-[var(--fcs-surface-card)] text-stone-300 hover:bg-[var(--fcs-surface-hover)]'
  }`}
  >
  <span>{cat.label}</span>
@@ -760,7 +760,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  ? 'bg-white/20 text-white'
  : isLight
  ? 'bg-stone-100 text-stone-600'
- : 'bg-[#25362b] text-emerald-300'
+ : 'bg-[var(--fcs-surface-hover)] text-emerald-300'
  }`}
  >
  {count}
@@ -830,7 +830,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  className={`rounded-xl border p-2.5 space-y-2 ${
  isLight
  ? 'bg-emerald-50/70 border-emerald-300'
- : 'bg-[#142319] border-emerald-700/70'
+ : 'bg-[var(--fcs-surface-active)] border-emerald-700/70'
  }`}
  >
  <div className="flex items-center justify-between gap-2">
@@ -846,7 +846,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  <span>一致漢字へ一括配置</span>
  </button>
  </div>
- <div className="grid grid-cols-5 sm:grid-cols-6 gap-1 max-h-36 overflow-y-auto p-1 rounded-lg border bg-white dark:bg-[#0c140f] border-stone-200 dark:border-stone-800">
+ <div className="grid grid-cols-5 sm:grid-cols-6 gap-1 max-h-36 overflow-y-auto p-1 rounded-lg border bg-white dark:bg-[var(--fcs-surface-inset)] border-stone-200 dark:border-stone-800">
  {idsComponentMatches.slice(0, 60).map((hit) => (
  <button
  key={`ids_${hit.char}`}
@@ -862,7 +862,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  ? 'bg-emerald-700 text-white'
  : isLight
  ? 'bg-stone-50 hover:bg-emerald-100 text-stone-800 border border-stone-200'
- : 'bg-[#152018] hover:bg-[#203628] text-emerald-100 border border-[#25382b]'
+ : 'bg-[var(--fcs-surface)] hover:bg-[var(--fcs-surface-hover)] text-emerald-100 border border-[var(--fcs-border)]'
  }`}
  >
  {hit.char}
@@ -880,11 +880,11 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  className={`rounded-xl border transition-colors overflow-hidden ${
  isExpanded
  ? isLight
- ? 'bg-white border-emerald-600 ring-1 ring-emerald-600/30'
- : 'bg-[#16241b] border-emerald-500 ring-1 ring-emerald-500/30'
+ ? 'bg-[var(--fcs-surface-card)] border-emerald-600 ring-1 ring-emerald-600/30'
+ : 'bg-[var(--fcs-surface-card)] border-emerald-500 ring-1 ring-emerald-500/30'
  : isLight
  ? 'bg-stone-50/60 border-stone-200 hover:border-emerald-300'
- : 'bg-[#121c15] border-[#223326] hover:border-emerald-700'
+ : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] hover:border-emerald-700'
  }`}
  >
  {/* Radical Header Item */}
@@ -925,7 +925,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
 
  {/* Expanded Kanji Grid & Action Controls */}
  {isExpanded && (
- <div className={`p-2.5 pt-0 border-t space-y-2 ${isLight ? 'border-stone-100' : 'border-[#223326]'}`}>
+ <div className={`p-2.5 pt-0 border-t space-y-2 ${isLight ? 'border-stone-100' : 'border-[var(--fcs-border)]'}`}>
  <div className="pt-2 flex items-center justify-between text-[10.5px]">
  <span className="font-semibold text-stone-600 dark:text-stone-300">
  収録漢字 ({radical.kanjiList.length}字):
@@ -967,7 +967,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  </button>
 
  {/* Kanji Character Buttons Grid */}
- <div className="grid grid-cols-5 sm:grid-cols-6 gap-1.5 max-h-48 overflow-y-auto p-1 rounded-lg border bg-white dark:bg-[#0c140f] border-stone-200 dark:border-stone-800">
+ <div className="grid grid-cols-5 sm:grid-cols-6 gap-1.5 max-h-48 overflow-y-auto p-1 rounded-lg border bg-white dark:bg-[var(--fcs-surface-inset)] border-stone-200 dark:border-stone-800">
  {radical.kanjiList.map((kanji, kIdx) => {
  const isWatermark = watermarkChar === kanji;
  const hasProjectGlyph =
@@ -987,7 +987,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
  ? 'bg-emerald-700 text-white ring-2 ring-emerald-500'
  : isLight
  ? 'bg-stone-50 hover:bg-emerald-100 text-stone-800 border border-stone-200 hover:border-emerald-400'
- : 'bg-[#152018] hover:bg-[#203628] text-emerald-100 border border-[#25382b] hover:border-emerald-500'
+ : 'bg-[var(--fcs-surface)] hover:bg-[var(--fcs-surface-hover)] text-emerald-100 border border-[var(--fcs-border)] hover:border-emerald-500'
  }`}
  title={`「${kanji}」を下絵ガイドに設定 (U+${(kanji.codePointAt(0) || 0).toString(16).toUpperCase()})${idsStr ? ` [構造: ${idsStr}]` : ''}`}
  >
@@ -1055,7 +1055,7 @@ export const RadicalLeftSidebar: React.FC<RadicalLeftSidebarProps> = React.memo(
                       className={`w-full py-2 px-3 rounded-lg text-xs font-semibold border transition-colors flex items-center justify-center space-x-1 ${
                         isLight
                           ? 'bg-stone-50 border-stone-200 text-stone-700 hover:bg-emerald-50 hover:border-emerald-300'
-                          : 'bg-[#152018] border-[#25382b] text-stone-300 hover:bg-[#1d2d22] hover:border-emerald-700'
+                          : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-stone-300 hover:bg-[var(--fcs-surface-card)] hover:border-emerald-700'
                       }`}
                     >
                       <span>さらに表示 (残り {filteredPresets.length - presetDisplayLimit} 件)</span>

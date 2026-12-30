@@ -173,18 +173,12 @@ export const GlyphGridCard = memo(
         }${statusMeta ? ` · ${statusMeta.label}` : ''}${colorLabelMeta ? ` · ラベル:${colorLabelMeta.label}` : ''}${
           hasNotes ? ` · メモ: ${glyphData?.notes?.trim()}` : ''
         } - 右クリック・長押しでメニュー`}
-        className={`group relative flex flex-col items-center justify-between p-1 rounded-lg border w-full ${cardDimensionClass} cursor-pointer [contain:layout_style] transition-colors duration-150 select-none overflow-hidden focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+        className={`group relative flex flex-col items-center justify-between p-1 rounded-lg border w-full ${cardDimensionClass} cursor-pointer [contain:layout_style] transition-colors duration-150 select-none overflow-hidden focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--fcs-selection-color)] ${
           isSelected
-            ? isLight
-              ? `${themeClasses?.cardBg || 'bg-white'} ${themeClasses?.accentBorder || 'border-emerald-600'} ring-2 ring-offset-1 ring-emerald-600/40 z-10 shadow-sm`
-              : `${themeClasses?.cardBg || 'bg-[#18231c]'} ${themeClasses?.accentBorder || 'border-emerald-400'} ring-2 ring-offset-1 ring-offset-stone-900 ring-emerald-500/40 z-10 shadow-sm`
+            ? `${themeClasses?.cardBg || 'bg-[var(--fcs-surface-card)]'} ${themeClasses?.accentBorder || 'border-[var(--fcs-selection-color)]'} ring-2 ring-offset-1 ring-[var(--fcs-selection-color)]/40 z-10 shadow-sm`
             : isCompleted
-            ? isLight
-              ? `${themeClasses?.cardBg || 'bg-white'} ${themeClasses?.border || 'border-stone-200'} ${themeClasses?.textPrimary || 'text-stone-900'} hover:border-emerald-400`
-              : `${themeClasses?.cardBg || 'bg-[#18231c]'} ${themeClasses?.border || 'border-[#223026]'} ${themeClasses?.textPrimary || 'text-stone-100'} hover:border-emerald-400`
-            : isLight
-            ? `${themeClasses?.appBg || 'bg-stone-50/70'} ${themeClasses?.border || 'border-stone-200/80'} ${themeClasses?.textMuted || 'text-stone-400'} opacity-75 hover:opacity-100 hover:border-emerald-300`
-            : `bg-stone-900/30 ${themeClasses?.border || 'border-[#1a251e]'} ${themeClasses?.textMuted || 'text-stone-500'} opacity-75 hover:opacity-100 hover:bg-[#18231c] hover:border-emerald-500/40`
+            ? `${themeClasses?.cardBg || 'bg-[var(--fcs-surface-card)]'} ${themeClasses?.border || 'border-[var(--fcs-border)]'} ${themeClasses?.textPrimary || 'text-[var(--fcs-text)]'} hover:border-[var(--fcs-selection-color)]`
+            : `${themeClasses?.appBg || 'bg-[var(--fcs-surface-subtle)]'} ${themeClasses?.border || 'border-[var(--fcs-border)]'} ${themeClasses?.textMuted || 'text-[var(--fcs-text-muted)]'} opacity-75 hover:opacity-100 hover:border-[var(--fcs-selection-color)]/50`
         }`}
       >
         {colorLabelMeta && (
@@ -273,16 +267,14 @@ export const GlyphGridCard = memo(
                   d={group.d}
                   fill={
                     isSelected
-                      ? themeClasses?.selectionStroke || (isLight ? '#065f46' : '#34d399')
+                      ? `var(--fcs-selection-color, ${themeClasses?.selectionStroke || (isLight ? '#065f46' : '#34d399')})`
                       : isLight
                       ? '#1f2937'
                       : '#ecfdf5'
                   }
                   stroke={
                     isSelected
-                      ? isLight
-                        ? '#047857'
-                        : '#6ee7b7'
+                      ? `var(--fcs-selection-color, ${themeClasses?.selectionStroke || (isLight ? '#047857' : '#6ee7b7')})`
                       : isLight
                       ? '#374151'
                       : '#a7f3d0'
@@ -299,7 +291,7 @@ export const GlyphGridCard = memo(
               pixelDotShape={pixelDotShape}
               fill={
                 isSelected
-                  ? themeClasses?.selectionStroke || (isLight ? '#065f46' : '#34d399')
+                  ? `var(--fcs-selection-color, ${themeClasses?.selectionStroke || (isLight ? '#065f46' : '#34d399')})`
                   : isLight
                   ? '#1f2937'
                   : '#ecfdf5'

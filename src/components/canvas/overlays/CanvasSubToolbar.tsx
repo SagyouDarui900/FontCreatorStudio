@@ -172,6 +172,8 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
   setIsShiftLockRatio,
   isAltFromCenter,
   setIsAltFromCenter,
+  shapeParams,
+  setShapeParams,
   handleAlignSelected,
   handleDistributeSelected,
 }) => {
@@ -492,6 +494,8 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
             setIsShiftLockRatio={setIsShiftLockRatio}
             isAltFromCenter={isAltFromCenter}
             setIsAltFromCenter={setIsAltFromCenter}
+            shapeParams={shapeParams}
+            setShapeParams={setShapeParams}
             showCanvasToast={showCanvasToast}
             isLight={isLight}
             showTouchLoupe={showTouchLoupe}
@@ -622,7 +626,7 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
         <button
           type="button"
           onClick={handleToggleSubToolbar}
-          className="w-7 h-7 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-[#202e24] text-stone-400 hover:text-stone-700 dark:hover:text-emerald-300 cursor-pointer"
+          className="w-7 h-7 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-[var(--fcs-surface-hover)] text-stone-400 hover:text-stone-700 dark:hover:text-emerald-300 cursor-pointer"
           title="サブツールバーを折りたたむ (作図キャンバスを広く使う)"
           aria-label="サブツールバーを折りたたむ"
         >

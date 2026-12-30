@@ -215,8 +215,8 @@ export const ViewToolButtons: React.FC<ViewToolButtonsProps> = React.memo(({
       <div
         className={`hidden sm:flex ${
           orientation === 'vertical'
-            ? 'flex-col pt-1.5 mt-0.5 pb-1 border-t border-stone-300/80 dark:border-[#2a3c30]'
-            : 'flex-row pl-1.5 ml-0.5 border-l border-stone-300/80 dark:border-[#2a3c30]'
+            ? 'flex-col pt-1.5 mt-0.5 pb-1 border-t border-stone-300/80 dark:border-[var(--fcs-border)]'
+            : 'flex-row pl-1.5 ml-0.5 border-l border-stone-300/80 dark:border-[var(--fcs-border)]'
         } items-center gap-1 shrink-0`}
       >
         {/* Quick Save Current Glyph */}

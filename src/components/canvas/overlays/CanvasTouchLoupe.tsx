@@ -201,7 +201,7 @@ const CanvasTouchLoupeContent: React.FC<Omit<CanvasTouchLoupeProps, 'enabled'>> 
           width={loupeSize}
           height={loupeSize}
           viewBox={`${minX} ${minY} ${viewSpan} ${viewSpan}`}
-          className={`w-full h-full ${isLight ? 'bg-[#fafdfb]' : 'bg-stone-950'}`}
+          className={`w-full h-full ${isLight ? 'bg-[var(--fcs-surface-subtle)]' : 'bg-stone-950'}`}
         >
           {/* Subtle reference grid scaled to UPM / gridSize */}
           {gridLinesX.map((gx) => (

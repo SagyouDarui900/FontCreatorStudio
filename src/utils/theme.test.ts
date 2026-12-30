@@ -15,11 +15,16 @@ describe('getThemeClasses', () => {
     expect(getThemeClasses('nord')).not.toBe(getThemeClasses('monochrome'));
     expect(getThemeClasses('monochrome')).not.toBe(getThemeClasses('monochrome-dark'));
     expect(getThemeClasses('navy')).not.toBe(getThemeClasses('slate'));
+    expect(getThemeClasses('gray-light')).not.toBe(getThemeClasses('cool-light'));
   });
 
   it('keeps the documented class values and selection contrast', () => {
     expect(getThemeClasses('light').accentHex).toBe('#059669');
     expect(getThemeClasses('light').canvasBgHex).toBe('#eef5f1');
+    expect(getThemeClasses('gray-light').accentHex).toBe('#2563eb');
+    expect(getThemeClasses('gray-light').canvasBgHex).toBe('#dfe2e8');
+    expect(getThemeClasses('cool-light').accentHex).toBe('#0284c7');
+    expect(getThemeClasses('cool-light').canvasBgHex).toBe('#e2ebf5');
     expect(getThemeClasses('dark').accentHex).toBe('#10b981');
     expect(getThemeClasses('dark').canvasBgHex).toBe('#0a110d');
     expect(getThemeClasses('sepia').accentHex).toBe('#854d0e');

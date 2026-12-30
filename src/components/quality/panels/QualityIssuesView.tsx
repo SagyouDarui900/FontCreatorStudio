@@ -327,7 +327,7 @@ export const QualityIssuesView: React.FC<QualityIssuesViewProps> = ({
                       : 'bg-emerald-600 text-white'
                     : isLight
                     ? 'text-stone-600 hover:bg-stone-100'
-                    : 'text-stone-400 hover:bg-[#1f2d22]'
+                    : 'text-stone-400 hover:bg-[var(--fcs-surface-hover)]'
                 }`}
               >
                 <span>{tab.label}</span>

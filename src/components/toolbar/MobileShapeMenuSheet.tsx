@@ -57,15 +57,15 @@ export const MobileShapeMenuSheet: React.FC<MobileShapeMenuSheetProps> = React.m
  className={`relative z-10 w-full rounded-t-2xl p-4 pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] border-t shadow-2xl max-h-[82dvh] flex flex-col overflow-hidden anim-slide-up pb-[calc(1rem+env(safe-area-inset-bottom,0px))] ${themeClasses.cardBg}`}
  >
  {/* Header */}
- <div className="flex items-center justify-between pb-2.5 border-b border-stone-200 dark:border-stone-800 mb-2.5 shrink-0">
+ <div className={`flex items-center justify-between pb-2.5 border-b mb-2.5 shrink-0 ${themeClasses.border}`}>
  <div className="flex items-center space-x-2">
- <span className="font-extrabold text-sm text-emerald-800 dark:text-emerald-300">幾何学図形ツールを選択</span>
- <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 font-bold">全{activeShapes.length}種類</span>
+ <span className={`font-extrabold text-sm ${themeClasses.accentText}`}>幾何学図形ツールを選択</span>
+ <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${themeClasses.accentBadge}`}>全{activeShapes.length}種類</span>
  </div>
  <button
  type="button"
  onClick={() => onClose()}
- className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 bg-stone-100 dark:bg-[#202d24]"
+ className={`min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full ${themeClasses.textMuted} hover:opacity-100 bg-[var(--fcs-surface-subtle)] hover:bg-[var(--fcs-surface-hover)]`}
  title="閉じる"
  aria-label="閉じる"
  >
@@ -82,7 +82,7 @@ export const MobileShapeMenuSheet: React.FC<MobileShapeMenuSheetProps> = React.m
  if (items.length === 0) return null;
  return (
  <div key={group.title}>
- <div className="text-[11px] font-bold text-stone-500 dark:text-emerald-400/90 mb-1.5 px-1">
+ <div className={`text-[11px] font-bold mb-1.5 px-1 ${themeClasses.textMuted}`}>
  {group.title} ({items.length}種類)
  </div>
  <div className="grid grid-cols-2 gap-2">
@@ -98,17 +98,13 @@ export const MobileShapeMenuSheet: React.FC<MobileShapeMenuSheetProps> = React.m
  setToolMode(shape.id);
  onClose();
  }}
- className={`flex items-center space-x-2.5 p-3 max-sm:p-2 rounded-xl text-xs max-sm:text-[11px] font-medium cursor-pointer ${
+ className={`flex items-center space-x-2.5 p-3 max-sm:p-2 rounded-xl text-xs max-sm:text-[11px] font-medium cursor-pointer border ${
  isSelected
- ? isLight
- ? 'bg-emerald-800 text-white font-bold '
- : 'bg-emerald-600 text-white font-bold '
- : isLight
- ? 'bg-stone-50 hover:bg-emerald-100/80 text-stone-800 border border-stone-200/80'
- : 'bg-[#1a261f] hover:bg-[#223328] text-emerald-100 border border-stone-800'
+ ? `${themeClasses.activeTool} font-bold border-transparent`
+ : `bg-[var(--fcs-surface-card)] hover:bg-[var(--fcs-surface-hover)] ${themeClasses.textPrimary} ${themeClasses.border}`
  }`}
  >
- <SIcon className="w-5 h-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+ <SIcon className={`w-5 h-5 shrink-0 ${isSelected ? '' : themeClasses.accentText}`} />
  <span className="truncate min-w-0 flex-1">{shape.label.split(' ')[0]}</span>
  </button>
  );

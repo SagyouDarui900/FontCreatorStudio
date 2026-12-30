@@ -103,7 +103,7 @@ export const SelectionSubToolbar: React.FC<SelectionSubToolbarProps> = ({
   const threeOrMoreBtnClass = needThreeDisabled ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer';
 
   return (
-    <div className="flex items-center space-x-1 px-1.5 py-0.5 rounded bg-stone-100 dark:bg-[#18231c] border border-stone-200 dark:border-stone-700 shrink-0">
+    <div className="flex items-center space-x-1 px-1.5 py-0.5 rounded bg-stone-100 dark:bg-[var(--fcs-surface)] border border-stone-200 dark:border-stone-700 shrink-0">
       <span className="text-[10px] font-bold text-emerald-800 dark:text-emerald-300 pr-0.5 tabular-nums">
         選択中{selectedContourIds.length > 1 ? ` (${selectedContourIds.length}個)` : ''}:
       </span>

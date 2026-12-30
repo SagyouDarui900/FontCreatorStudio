@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
+  createRectContour,
   createRingContours,
   createRoundedRectContour,
   createLineContour,
+  createRegularPolygonContour,
+  createParallelogramContour,
   createShapeContoursFromPoints,
   generateShapeByType,
   isShapeToolMode,
@@ -98,5 +101,148 @@ describe('shapes.ts - Shape Geometry & Shared Drag Builder', () => {
     expect(isShapeToolMode('line')).toBe(true);
     expect(isShapeToolMode('pen')).toBe(false);
     expect(isShapeToolMode('select')).toBe(false);
+  });
+
+  it('createLineContour uses the same winding order as createRectContour and supports round caps', () => {
+    const rectArea = getContourSignedArea(createRectContour(100, 100, 300, 140));
+    const lineButt = createLineContour(100, 120, 300, 120, 40, 'butt');
+    const lineRound = createLineContour(100, 120, 300, 120, 40, 'round');
+
+    expect(getContourSignedArea(lineButt) * rectArea).toBeGreaterThan(0);
+    expect(getContourSignedArea(lineRound) * rectArea).toBeGreaterThan(0);
+
+    const buttBox = getContoursBoundingBox([lineButt]);
+    const roundBox = getContoursBoundingBox([lineRound]);
+    expect(buttBox.width).toBeCloseTo(200, 0);
+    expect(buttBox.height).toBeCloseTo(40, 0);
+    expect(roundBox.width).toBeCloseTo(240, 0);
+    expect(roundBox.height).toBeCloseTo(40, 0);
+    expect(lineRound.nodes.some((n) => n.handleIn || n.handleOut)).toBe(true);
+  });
+
+  it('keeps parallelogram strictly inside drag bounds when fitBounds is enabled', () => {
+    const contours = createShapeContoursFromPoints(
+      'parallelogram',
+      { x: 100, y: 100 },
+      { x: 300, y: 300 },
+      { params: { parallelogramSlantDeg: 30 } }
+    );
+    const box = getContoursBoundingBox(contours);
+    expect(box.minX).toBeGreaterThanOrEqual(99);
+    expect(box.maxX).toBeLessThanOrEqual(301);
+    expect(box.minY).toBeGreaterThanOrEqual(99);
+    expect(box.maxY).toBeLessThanOrEqual(301);
+
+    const directFit = createParallelogramContour(200, 200, 200, 200, -40, true);
+    const directBox = getContoursBoundingBox([directFit]);
+    expect(directBox.minX).toBeGreaterThanOrEqual(99);
+    expect(directBox.maxX).toBeLessThanOrEqual(301);
+    expect(directFit.nodes[0].x).toBeLessThan(directFit.nodes[3].x);
+  });
+
+  it('supports configurable polygonSides for polygon contour and tool builder', () => {
+    const octagon = createRegularPolygonContour(500, 500, 120, 8);
+    expect(octagon.nodes).toHaveLength(8);
+
+    const pentagonFromDrag = createShapeContoursFromPoints(
+      'polygon',
+      { x: 200, y: 200 },
+      { x: 400, y: 400 },
+      { params: { polygonSides: 5 } }
+    );
+    expect(pentagonFromDrag[0].nodes).toHaveLength(5);
+  });
+
+  it('supports uniform px thickness for ring and px corner radius for rounded_rect', () => {
+    const [outer, inner] = createShapeContoursFromPoints(
+      'ring',
+      { x: 100, y: 100 },
+      { x: 500, y: 300 },
+      { params: { ringThicknessMode: 'px', ringThicknessPx: 40 } }
+    );
+    const outerBox = getContoursBoundingBox([outer]);
+    const innerBox = getContoursBoundingBox([inner]);
+    expect((outerBox.width - innerBox.width) / 2).toBeCloseTo(40, 0);
+    expect((outerBox.height - innerBox.height) / 2).toBeCloseTo(40, 0);
+    expect(getContourSignedArea(outer) * getContourSignedArea(inner)).toBeLessThan(0);
+
+    const roundedPx = createShapeContoursFromPoints(
+      'rounded_rect',
+      { x: 100, y: 100 },
+      { x: 300, y: 200 },
+      { params: { cornerRadiusMode: 'px', cornerRadiusPx: 30 } }
+    );
+    const firstNode = roundedPx[0].nodes[0];
+    expect(firstNode.x).toBeCloseTo(270, 0);
+    expect(firstNode.y).toBeCloseTo(100, 0);
+  });
+
+  it('supports orientations for triangle, semicircle, and right_triangle with consistent CW winding', () => {
+    const rectArea = getContourSignedArea(createRectContour(0, 0, 100, 100));
+
+    for (const dir of ['up', 'down', 'left', 'right'] as const) {
+      const [c] = createShapeContoursFromPoints(
+        'triangle',
+        { x: 100, y: 100 },
+        { x: 300, y: 300 },
+        { params: { triangleDirection: dir } }
+      );
+      expect(getContourSignedArea(c) * rectArea).toBeGreaterThan(0);
+    }
+
+    for (const dir of ['top', 'bottom', 'left', 'right'] as const) {
+      const [c] = createShapeContoursFromPoints(
+        'semicircle',
+        { x: 100, y: 100 },
+        { x: 300, y: 300 },
+        { params: { semicircleDirection: dir } }
+      );
+      expect(getContourSignedArea(c) * rectArea).toBeGreaterThan(0);
+    }
+
+    for (const corner of ['bl', 'br', 'tl', 'tr'] as const) {
+      const [c] = createShapeContoursFromPoints(
+        'right_triangle',
+        { x: 100, y: 100 },
+        { x: 300, y: 300 },
+        { params: { rightTriangleCorner: corner } }
+      );
+      expect(c.nodes).toHaveLength(3);
+      expect(getContourSignedArea(c) * rectArea).toBeGreaterThan(0);
+    }
+  });
+
+  it('applies custom star, starburst, and sparkle parameters', () => {
+    const [star] = createShapeContoursFromPoints(
+      'star',
+      { x: 100, y: 100 },
+      { x: 300, y: 300 },
+      { params: { starPoints: 7, starInnerRatio: 0.5 } }
+    );
+    expect(star.nodes).toHaveLength(14);
+
+    const [starburst] = createShapeContoursFromPoints(
+      'starburst',
+      { x: 100, y: 100 },
+      { x: 300, y: 300 },
+      { params: { starburstPoints: 12, starburstInnerRatio: 0.6 } }
+    );
+    expect(starburst.nodes).toHaveLength(24);
+
+    const [sparkleNarrow] = createShapeContoursFromPoints(
+      'sparkle',
+      { x: 100, y: 100 },
+      { x: 300, y: 300 },
+      { params: { sparkleInnerRatio: 0.1 } }
+    );
+    const [sparkleWide] = createShapeContoursFromPoints(
+      'sparkle',
+      { x: 100, y: 100 },
+      { x: 300, y: 300 },
+      { params: { sparkleInnerRatio: 0.4 } }
+    );
+    expect(Math.abs(getContourSignedArea(sparkleWide))).toBeGreaterThan(
+      Math.abs(getContourSignedArea(sparkleNarrow))
+    );
   });
 });

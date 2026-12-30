@@ -2,7 +2,7 @@ import type { PathContour, Point } from '../../types';
 import { generateId } from './id';
 import { getContoursBoundingBox, reverseContour } from './bounds';
 import { duplicateSpiroMeta, transformSpiroMeta } from './stroke_modules/spiro';
-import { transformContours } from './transform';
+import { transformContours } from './transformCore';
 
 /**
  * Rotate multiple contours around their shared bounding box center or custom anchor.

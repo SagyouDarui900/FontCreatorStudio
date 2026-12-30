@@ -372,7 +372,7 @@ export const PixelDrawingCanvas: React.FC<PixelDrawingCanvasProps> = ({
       {/* Compact Pixel Canvas Zoom & Pan Bar (preserves rounded-none aesthetic) */}
       <div
         className={`flex items-center justify-center gap-1.5 px-2 py-1 border-t shrink-0 text-[11px] font-mono ${
-          isLight ? 'bg-[#f4f7f5] border-stone-200 text-stone-700' : 'bg-[#0e1511] border-[#223228] text-emerald-200'
+          isLight ? 'bg-[var(--fcs-surface-subtle)] border-stone-200 text-stone-700' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-200'
         }`}
       >
         <span className="text-[10px] opacity-70 mr-0.5">表示倍率:</span>
@@ -389,7 +389,7 @@ export const PixelDrawingCanvas: React.FC<PixelDrawingCanvasProps> = ({
                 ? 'bg-emerald-700 text-white border-emerald-700'
                 : isLight
                 ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-100'
-                : 'bg-[#17231c] border-[#2a3d31] text-emerald-200 hover:bg-[#1f2f25]'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
             }`}
           >
             {z}x
@@ -404,7 +404,7 @@ export const PixelDrawingCanvas: React.FC<PixelDrawingCanvasProps> = ({
                 ? 'bg-amber-600 text-white border-amber-600'
                 : isLight
                 ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-100'
-                : 'bg-[#17231c] border-[#2a3d31] text-emerald-200 hover:bg-[#1f2f25]'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
             }`}
             title="ONにすると指ドラッグでキャンバスを移動できます"
           >

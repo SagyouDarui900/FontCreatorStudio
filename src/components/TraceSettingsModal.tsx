@@ -37,6 +37,7 @@ interface TraceSettingsModalProps {
   onClose: () => void;
   traceSettings: TraceSettings;
   setTraceSettings: React.Dispatch<React.SetStateAction<TraceSettings>>;
+  onClearTraceTextOverride?: () => void;
   activeChar: string;
   selectedUnicode: number;
   theme: ThemeMode;
@@ -48,6 +49,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
   onClose,
   traceSettings,
   setTraceSettings,
+  onClearTraceTextOverride,
   activeChar,
   selectedUnicode,
   theme,
@@ -55,6 +57,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
+  const imageLoadRequestIdRef = useRef<number>(0);
   const [applyMode, setApplyMode] = useState<'char' | 'global'>(() =>
     traceSettings.charImages?.[selectedUnicode] ? 'char' : 'global',
   );
@@ -115,21 +118,48 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
     }
   }, [traceSettings.text, isOpen]);
 
+  // Invalidate any in-flight image decode when closing, switching glyphs, or unmounting.
+  useEffect(() => {
+    if (!isOpen) {
+      imageLoadRequestIdRef.current += 1;
+    }
+    return () => {
+      imageLoadRequestIdRef.current += 1;
+    };
+  }, [isOpen, selectedUnicode]);
+
   // Current active image source (either per-char or global)
+  const hasCharImage = Boolean(traceSettings.charImages?.[selectedUnicode]);
   const currentImageSrc =
     traceSettings.charImages?.[selectedUnicode] || traceSettings.imageSrc;
 
+  // Dynamic offset slider bounds so out-of-range canvas drags never pin the slider.
+  const roundedOffsetX = Math.round(traceSettings.offsetX ?? 0);
+  const roundedOffsetY = Math.round(traceSettings.offsetY ?? 0);
+  const imageOffsetXMin = Math.min(-800, roundedOffsetX);
+  const imageOffsetXMax = Math.max(800, roundedOffsetX);
+  const imageOffsetYMin = Math.min(-800, roundedOffsetY);
+  const imageOffsetYMax = Math.max(800, roundedOffsetY);
+  const charOffsetXMin = Math.min(-400, roundedOffsetX);
+  const charOffsetXMax = Math.max(400, roundedOffsetX);
+  const charOffsetYMin = Math.min(-400, roundedOffsetY);
+  const charOffsetYMax = Math.max(400, roundedOffsetY);
+
   if (!isOpen) return null;
 
-  const applyUploadedDataUrl = (dataUrl: string) => {
-    if (applyMode === 'char') {
+  const applyUploadedDataUrl = (
+    dataUrl: string,
+    targetUnicode: number,
+    targetApplyMode: 'char' | 'global',
+  ) => {
+    if (targetApplyMode === 'char') {
       setTraceSettings((prev) => ({
         ...prev,
         enabled: true,
         type: 'image',
         charImages: {
           ...(prev.charImages || {}),
-          [selectedUnicode]: dataUrl,
+          [targetUnicode]: dataUrl,
         },
       }));
     } else {
@@ -147,8 +177,12 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
       onShowToast?.('画像ファイルが大きすぎます（最大 20MB まで）', 'warning');
       return;
     }
+    const requestId = ++imageLoadRequestIdRef.current;
+    const targetUnicode = selectedUnicode;
+    const targetApplyMode = applyMode;
     const reader = new FileReader();
     reader.onload = (event) => {
+      if (requestId !== imageLoadRequestIdRef.current) return;
       const dataUrl = event.target?.result as string;
       if (!dataUrl) {
         onShowToast?.('下絵画像の読み込みに失敗しました。ファイルを確認して再度お試しください。', 'error');
@@ -156,6 +190,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
       }
       const img = new Image();
       img.onload = () => {
+        if (requestId !== imageLoadRequestIdRef.current) return;
         const w = img.naturalWidth || img.width;
         const h = img.naturalHeight || img.height;
         if (w <= 0 || h <= 0) {
@@ -172,21 +207,26 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
           const ctx = canvas.getContext('2d');
           if (ctx) {
             ctx.drawImage(img, 0, 0, targetW, targetH);
-            const mime = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+            const mime =
+              file.type === 'image/jpeg' || file.type === 'image/webp'
+                ? file.type
+                : 'image/png';
             const resizedUrl = canvas.toDataURL(mime, 0.92);
-            applyUploadedDataUrl(resizedUrl);
+            applyUploadedDataUrl(resizedUrl, targetUnicode, targetApplyMode);
             onShowToast?.(`大きな画像を ${targetW}×${targetH}px に最適化して読み込みました`, 'info');
             return;
           }
         }
-        applyUploadedDataUrl(dataUrl);
+        applyUploadedDataUrl(dataUrl, targetUnicode, targetApplyMode);
       };
       img.onerror = () => {
+        if (requestId !== imageLoadRequestIdRef.current) return;
         onShowToast?.('画像ファイルをデコードできませんでした。対応形式（PNG / JPEG / WebP）をご確認ください。', 'error');
       };
       img.src = dataUrl;
     };
     reader.onerror = () => {
+      if (requestId !== imageLoadRequestIdRef.current) return;
       if (onShowToast) {
         onShowToast('下絵画像の読み込みに失敗しました。ファイルを確認して再度お試しください。', 'error');
       }
@@ -245,7 +285,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
       rotation: 0,
     }));
     if (onShowToast) {
-      onShowToast('下絵の位置を中央(0, 0)にリセットしました', 'info');
+      onShowToast('下絵の位置・回転をリセットしました (X:0, Y:0, 0°)', 'info');
     }
   };
 
@@ -291,7 +331,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                 type="checkbox"
                 checked={Boolean(traceSettings?.enabled)}
                 onChange={(e) => setTraceSettings((s) => ({ ...s, enabled: e.target.checked }))}
-                className="w-4 h-4 accent-emerald-600 rounded-sm"
+                className="w-4 h-4 accent-[var(--fcs-selection-color)] rounded-sm"
               />
             </label>
 
@@ -412,17 +452,36 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                   )}
                 </div>
 
+                {applyMode === 'global' && hasCharImage && (
+                  <div className={`text-[11px] leading-snug rounded-lg border px-2.5 py-1.5 flex items-center justify-between gap-2 ${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`}>
+                    <span>
+                      この文字「{activeChar}」には専用画像があるため、全体に適用してもこの文字の表示は変わりません。
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setApplyMode('char')}
+                      className={`shrink-0 underline font-semibold cursor-pointer ${themeClasses.accentText}`}
+                    >
+                      この文字に切替
+                    </button>
+                  </div>
+                )}
+
                 {currentImageSrc && (
-                  <div className={`flex items-center justify-between pt-1.5 border-t text-[11px] font-medium ${themeClasses.border} ${themeClasses.accentText}`}>
-                    <span className="flex items-center space-x-1">
-                      <span>画像を読み込みました</span>
+                  <div className={`flex items-center justify-between gap-2 pt-1.5 border-t text-[11px] font-medium ${themeClasses.border} ${themeClasses.accentText}`}>
+                    <span className="flex items-center space-x-1 min-w-0 truncate">
+                      <span>
+                        {hasCharImage
+                          ? `画像を読み込みました（この文字「${activeChar}」専用）`
+                          : '画像を読み込みました（全体共通）'}
+                      </span>
                     </span>
                     <button
                       type="button"
                       onClick={handleDeleteImage}
-                      className="text-rose-600 hover:underline cursor-pointer"
+                      className="text-rose-600 hover:underline cursor-pointer shrink-0 whitespace-nowrap"
                     >
-                      画像を削除
+                      {hasCharImage ? 'この文字の画像を削除' : '全体の画像を削除'}
                     </button>
                   </div>
                 )}
@@ -535,9 +594,9 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                   <div className="space-y-1">
                     <SliderRow
                       label="X位置 (左右移動)"
-                      value={Math.round(traceSettings.offsetX ?? 0)}
-                      min={-800}
-                      max={800}
+                      value={roundedOffsetX}
+                      min={imageOffsetXMin}
+                      max={imageOffsetXMax}
                       step={5}
                       unit="px"
                       showNumberInput
@@ -550,9 +609,9 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                   <div className="space-y-1">
                     <SliderRow
                       label="Y位置 (上下移動)"
-                      value={Math.round(traceSettings.offsetY ?? 0)}
-                      min={-800}
-                      max={800}
+                      value={roundedOffsetY}
+                      min={imageOffsetYMin}
+                      max={imageOffsetYMax}
                       step={5}
                       unit="px"
                       showNumberInput
@@ -570,7 +629,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                       type="checkbox"
                       checked={Boolean(traceSettings.grayscale)}
                       onChange={(e) => setTraceSettings((s) => ({ ...s, grayscale: e.target.checked }))}
-                      className="w-3.5 h-3.5 accent-emerald-600 rounded-sm"
+                      className="w-3.5 h-3.5 accent-[var(--fcs-selection-color)] rounded-sm"
                     />
                     <span className="text-[11px]">白黒化 (Monochrome)</span>
                   </label>
@@ -580,7 +639,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                       type="checkbox"
                       checked={Boolean(traceSettings.invert)}
                       onChange={(e) => setTraceSettings((s) => ({ ...s, invert: e.target.checked }))}
-                      className="w-3.5 h-3.5 accent-emerald-600 rounded-sm"
+                      className="w-3.5 h-3.5 accent-[var(--fcs-selection-color)] rounded-sm"
                     />
                     <span className="text-[11px]">ネガ反転 (白黒逆転)</span>
                   </label>
@@ -590,7 +649,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                       type="checkbox"
                       checked={Boolean(traceSettings.flipH)}
                       onChange={(e) => setTraceSettings((s) => ({ ...s, flipH: e.target.checked }))}
-                      className="w-3.5 h-3.5 accent-emerald-600 rounded-sm"
+                      className="w-3.5 h-3.5 accent-[var(--fcs-selection-color)] rounded-sm"
                     />
                     <span className="text-[11px]">左右反転</span>
                   </label>
@@ -600,7 +659,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                       type="checkbox"
                       checked={Boolean(traceSettings.flipV)}
                       onChange={(e) => setTraceSettings((s) => ({ ...s, flipV: e.target.checked }))}
-                      className="w-3.5 h-3.5 accent-emerald-600 rounded-sm"
+                      className="w-3.5 h-3.5 accent-[var(--fcs-selection-color)] rounded-sm"
                     />
                     <span className="text-[11px]">上下反転</span>
                   </label>
@@ -674,6 +733,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                       isComposingTextRef.current = false;
                       const ch = firstCodePoint(e.currentTarget.value);
                       setTextDraft(ch);
+                      onClearTraceTextOverride?.();
                       setTraceSettings((s) => ({ ...s, text: ch }));
                     }}
                     onChange={(e) => {
@@ -684,6 +744,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                       }
                       const ch = firstCodePoint(val);
                       setTextDraft(ch);
+                      onClearTraceTextOverride?.();
                       setTraceSettings((s) => ({ ...s, text: ch }));
                     }}
                     className={`border rounded-lg p-2 focus:outline-none ${themeClasses.appBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
@@ -791,9 +852,9 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                   <div className="space-y-0.5">
                     <SliderRow
                       label="X移動"
-                      value={Math.round(traceSettings.offsetX ?? 0)}
-                      min={-400}
-                      max={400}
+                      value={roundedOffsetX}
+                      min={charOffsetXMin}
+                      max={charOffsetXMax}
                       step={5}
                       unit="px"
                       showNumberInput
@@ -806,9 +867,9 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
                   <div className="space-y-0.5">
                     <SliderRow
                       label="Y移動"
-                      value={Math.round(traceSettings.offsetY ?? 0)}
-                      min={-400}
-                      max={400}
+                      value={roundedOffsetY}
+                      min={charOffsetYMin}
+                      max={charOffsetYMax}
                       step={5}
                       unit="px"
                       showNumberInput
@@ -869,7 +930,7 @@ export const TraceSettingsModal: React.FC<TraceSettingsModalProps> = ({
               theme={theme}
               themeClasses={themeClasses}
             />
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-black/5 dark:border-white/10">
+            <div className={`flex flex-wrap items-center justify-between gap-2 pt-1 border-t ${themeClasses.border}`}>
               <span className={`text-[11px] font-semibold ${themeClasses.textMuted}`}>
                 ガイド着色 (視認性カラーフィルター)
               </span>

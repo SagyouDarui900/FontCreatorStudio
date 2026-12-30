@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { getThemeClasses, type ThemeMode } from '../../utils/theme';
+import { getThemeClasses, THEME_PRESETS, type ThemeMode } from '../../utils/theme';
 
 /**
  * ConfirmDialog — window.confirm の置き換えとなるカスタム確認ダイアログ。
@@ -47,7 +47,7 @@ export interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
-const VALID_THEMES: ThemeMode[] = ['light', 'dark', 'sepia', 'warm', 'nord', 'monochrome'];
+const VALID_THEMES: ThemeMode[] = THEME_PRESETS.map((p) => p.id);
 
 /** document.documentElement の data-theme から現在のテーマを読む。読めない場合は light。 */
 function readThemeFromDocument(): ThemeMode {

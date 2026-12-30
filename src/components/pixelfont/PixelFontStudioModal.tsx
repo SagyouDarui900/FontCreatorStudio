@@ -1,40 +1,11 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useMemo, useCallback } from 'react';
 import { useViewportWidth } from '../../utils/viewportLayout';
-import {
-  X,
-  Pencil,
-  BookOpen,
-  Grid,
-  Gamepad2,
-  ChevronLeft,
-  ChevronRight,
-  Maximize2,
-  Minimize2,
-  Download,
-  Undo2,
-  Redo2,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
-  ArrowDown,
-  FlipHorizontal,
-  FlipVertical,
-  RotateCw,
-  Trash2,
-  ImageIcon,
-  Type,
-  Upload,
-  RotateCcw,
-  Sparkles,
-  Lock,
-} from 'lucide-react';
 import { getThemeClasses } from '../../utils/theme';
-import {
-  ExportOutputFormat,
-} from '../../utils/font';
+import { ExportOutputFormat } from '../../utils/font';
 import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTables';
 import { PixelFontStudioModalProps } from './types';
 import { usePixelGridState } from './hooks/usePixelGridState';
+import { usePixelStudioKeyboard } from './hooks/usePixelStudioKeyboard';
 import { useIsTopModal } from '../modals/ModalStackFrame';
 import { ConfirmDialog } from '../modals/ConfirmDialog';
 import { usePixelTrace } from './hooks/usePixelTrace';
@@ -45,6 +16,17 @@ import { PixelGlyphDrawer } from './PixelGlyphDrawer';
 import { PixelPresetsPanel } from './PixelPresetsPanel';
 import { PixelExportPanel } from './PixelExportPanel';
 import { PixelDrawingCanvas } from './PixelDrawingCanvas';
+import {
+  PixelDesktopHeader,
+  PixelMobileHeader,
+  PixelMobileBottomNav,
+  type PixelMobileTab,
+} from './PixelStudioHeader';
+import {
+  PixelTransformToolbar,
+  PixelCanvasBottomBar,
+} from './PixelCanvasToolbars';
+import { PixelTraceSettingsPanel } from './PixelTraceSettingsPanel';
 import {
   isValidCodePoint,
   charFromCodePoint,
@@ -79,7 +61,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [showGlyphDrawer, setShowGlyphDrawer] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [mobileTab, setMobileTab] = useState<'canvas' | 'glyphs' | 'presets' | 'export'>('canvas');
+  const [mobileTab, setMobileTab] = useState<PixelMobileTab>('canvas');
   const [previewText, setPreviewText] = useState<string>('あいうえお ABC 123');
   const [pngScale, setPngScale] = useState<number>(8);
   const [exportFormat, setExportFormat] = useState<ExportOutputFormat>('otf');
@@ -224,104 +206,20 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
   const isTopModal = useIsTopModal();
 
   // Dedicated Keyboard Shortcuts
-  useEffect(() => {
-    if (!isOpen || !isTopModal || pendingGridSizeChange) return;
-
-    const handleStudioKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
-      const activeEl = document.activeElement;
-      const isInputActive =
-        activeEl &&
-        (activeEl.tagName === 'INPUT' ||
-          activeEl.tagName === 'TEXTAREA' ||
-          activeEl.tagName === 'SELECT' ||
-          (activeEl as HTMLElement).isContentEditable);
-
-      if (isInputActive) return;
-
-      if (e.key === 'Escape') {
-        if (e.repeat) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (isDrawing) {
-          commitCurrentStroke();
-        }
-        if (isFullscreen) {
-          setIsFullscreen(false);
-          return;
-        }
-        onClose();
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (e.shiftKey) {
-          handleRedo();
-        } else {
-          handleUndo();
-        }
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'y') {
-        e.preventDefault();
-        e.stopPropagation();
-        handleRedo();
-        return;
-      }
-
-      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-        const key = e.key.toLowerCase();
-        if (key === 'f' && !e.repeat) {
-          e.preventDefault();
-          e.stopPropagation();
-          setIsFullscreen((prev) => !prev);
-          return;
-        } else if (key === 'b' || key === 'p') {
-          e.preventDefault();
-          e.stopPropagation();
-          setTool('pencil');
-        } else if (key === 'e') {
-          e.preventDefault();
-          e.stopPropagation();
-          setTool('eraser');
-        } else if (key === 'g') {
-          e.preventDefault();
-          e.stopPropagation();
-          setTool('bucket');
-        } else if (key === 'l') {
-          e.preventDefault();
-          e.stopPropagation();
-          setTool('line');
-        } else if (key === 'r') {
-          e.preventDefault();
-          e.stopPropagation();
-          setTool('rect');
-        } else if (key === 'c') {
-          e.preventDefault();
-          e.stopPropagation();
-          setTool('circle');
-        }
-      }
-
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (e.key === 'ArrowUp') handleShift(0, -1);
-        else if (e.key === 'ArrowDown') handleShift(0, 1);
-        else if (e.key === 'ArrowLeft') handleShift(-1, 0);
-        else if (e.key === 'ArrowRight') handleShift(1, 0);
-        return;
-      }
-    };
-
-    window.addEventListener('keydown', handleStudioKeyDown, true);
-    return () => {
-      window.removeEventListener('keydown', handleStudioKeyDown, true);
-    };
-  }, [isOpen, isTopModal, pendingGridSizeChange, isFullscreen, handleUndo, handleRedo, onClose, handleShift, setTool, isDrawing, commitCurrentStroke]);
+  usePixelStudioKeyboard({
+    isOpen,
+    isTopModal,
+    hasPendingGridSizeChange: Boolean(pendingGridSizeChange),
+    isFullscreen,
+    setIsFullscreen,
+    isDrawing,
+    commitCurrentStroke,
+    handleUndo,
+    handleRedo,
+    handleShift,
+    setTool,
+    onClose,
+  });
 
   // Project Glyphs & Categories
   const projectGlyphUnicodes = useMemo(() => {
@@ -516,186 +414,50 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
 
         {/* DESKTOP TOP HEADER */}
         {!isMobileViewport && (
-        <div
-          className={`hidden md:flex items-center justify-between px-3.5 sm:px-5 py-2.5 border-b shrink-0 ${themeClasses.headerBg} ${themeClasses.border}`}
-        >
-          <div className="flex items-center space-x-3">
-            <div>
-              <div className="flex items-center space-x-2">
-                <h2 className="font-bold text-sm sm:text-base leading-none tracking-tight">
-                  ピクセルフォント
-                </h2>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 bg-emerald-700/20 text-emerald-600 dark:text-emerald-400 font-extrabold border border-emerald-500/30">
-                  PIXEL FONT WORKSHOP
-                </span>
-              </div>
-              <div className="flex items-center space-x-2 mt-0.5 text-xs">
-                <span className="font-black text-emerald-600 dark:text-emerald-400 text-sm">
-                  「{currentGlyph.char}」
-                </span>
-                <span className="font-mono text-[11px] opacity-70">
-                  U+{(currentUnicode || 0).toString(16).toUpperCase().padStart(4, '0')}
-                </span>
-                <span className="text-stone-300 dark:text-stone-700">|</span>
-                <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">
-                  {gridWidth}×{gridHeight}
-                </span>
-                <span className="font-mono text-[10.5px] opacity-75">
-                  ({activePixelCount} 点灯)
-                </span>
-                <span className="text-stone-300 dark:text-stone-700">|</span>
-                <span className="text-[10.5px] font-bold text-stone-500 dark:text-stone-400">
-                  総作図: {totalDrawnPixelGlyphs} 文字
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center space-x-1.5 sm:space-x-2">
-            <button
-              onClick={() => handleExportFontFile('otf')}
-              className={`px-2.5 py-1 text-xs font-black flex items-center space-x-1.5 border transition-colors cursor-pointer ${themeClasses.accentBtn} ${themeClasses.accentBorder}`}
-              title="作成したピクセルフォントを直接OTF形式でダウンロード (.otf)"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>OTF出力</span>
-            </button>
-
-            <button
-              onClick={() => setShowGlyphDrawer(!showGlyphDrawer)}
-              className={`px-2.5 py-1 text-xs font-bold border flex items-center space-x-1 transition-colors cursor-pointer ${
-                showGlyphDrawer
-                  ? themeClasses.activeTool
-                  : isLight
-                  ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-50'
-                  : 'bg-[#18261f] border-stone-700 text-stone-300 hover:bg-[#203429]'
-              }`}
-              title="文字一覧サイドバーの開閉"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>文字一覧</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setShowTracePanel((prev) => {
-                  const next = !prev;
-                  if (next && !showTrace) setShowTrace(true);
-                  return next;
-                });
-              }}
-              className={`px-2.5 py-1 text-xs font-bold border flex items-center space-x-1 transition-colors cursor-pointer ${
-                showTracePanel
-                  ? themeClasses.activeTool
-                  : isLight
-                  ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-50'
-                  : 'bg-[#18261f] border-stone-700 text-stone-300 hover:bg-[#203429]'
-              }`}
-              title="下絵・参照文字の表示設定"
-            >
-              <ImageIcon className="w-3.5 h-3.5" />
-              <span>下絵</span>
-            </button>
-
-            <div className="flex items-center border border-stone-300 dark:border-stone-700 bg-stone-100 dark:bg-[#18261f]">
-              <button
-                onClick={handlePrevGlyph}
-                className="p-1 hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors cursor-pointer"
-                title="前の文字"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="px-2 font-mono font-bold text-xs">{currentGlyph.char}</span>
-              <button
-                onClick={handleNextGlyph}
-                className="p-1 hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors cursor-pointer"
-                title="次の文字"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-
-            <button
-              onClick={() => setIsFullscreen(!isFullscreen)}
-              className={`p-1.5 border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`}
-              title={isFullscreen ? 'ウィンドウサイズに戻す' : 'フルスクリーン表示'}
-            >
-              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-            </button>
-
-            <button
-              onClick={onClose}
-              className={`p-1.5 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
-              title="スタジオを閉じる (Esc)"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
+          <PixelDesktopHeader
+            themeClasses={themeClasses}
+            isLight={isLight}
+            currentGlyphChar={currentGlyph.char}
+            currentUnicode={currentUnicode}
+            gridWidth={gridWidth}
+            gridHeight={gridHeight}
+            activePixelCount={activePixelCount}
+            totalDrawnPixelGlyphs={totalDrawnPixelGlyphs}
+            showGlyphDrawer={showGlyphDrawer}
+            onToggleGlyphDrawer={() => setShowGlyphDrawer(!showGlyphDrawer)}
+            showTracePanel={showTracePanel}
+            onToggleTracePanel={() => {
+              setShowTracePanel((prev) => {
+                const next = !prev;
+                if (next && !showTrace) setShowTrace(true);
+                return next;
+              });
+            }}
+            onExportOtf={() => handleExportFontFile('otf')}
+            onPrevGlyph={handlePrevGlyph}
+            onNextGlyph={handleNextGlyph}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={() => setIsFullscreen(!isFullscreen)}
+            onClose={onClose}
+          />
         )}
 
         {/* MOBILE TOP HEADER */}
         {isMobileViewport && (
-        <div
-          className={`flex md:hidden items-center justify-between px-2.5 py-1.5 pt-[calc(0.375rem+env(safe-area-inset-top,0px))] border-b shrink-0 ${themeClasses.headerBg} ${themeClasses.border}`}
-        >
-          <div className="flex items-center space-x-2 min-w-0">
-            <div className="flex items-center border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#18261f]">
-              <button
-                onClick={handlePrevGlyph}
-                className="p-1.5 min-w-[32px] min-h-[32px] flex items-center justify-center hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors cursor-pointer"
-                title="前の文字"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setMobileTab('glyphs')}
-                className="px-2 min-h-[32px] flex items-center gap-1 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 cursor-pointer"
-                title="文字一覧を開く"
-              >
-                <span className="font-mono font-black text-sm text-emerald-600 dark:text-emerald-400">
-                  {currentGlyph.char}
-                </span>
-                <span className="text-[9px] font-mono opacity-60">
-                  U+{(currentUnicode || 0).toString(16).toUpperCase()}
-                </span>
-              </button>
-              <button
-                onClick={handleNextGlyph}
-                className="p-1.5 min-w-[32px] min-h-[32px] flex items-center justify-center hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors cursor-pointer"
-                title="次の文字"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center space-x-1 shrink-0">
-            <button
-              onClick={handleUndo}
-              disabled={isCurrentGlyphLocked || historyIdx <= 0}
-              className="p-1.5 min-w-[36px] min-h-[36px] flex items-center justify-center border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 disabled:opacity-30 transition-colors cursor-pointer"
-              title="元に戻す"
-            >
-              <Undo2 className="w-4 h-4" />
-            </button>
-            <button
-              onClick={handleRedo}
-              disabled={isCurrentGlyphLocked || historyIdx >= history.length - 1}
-              className="p-1.5 min-w-[36px] min-h-[36px] flex items-center justify-center border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 disabled:opacity-30 transition-colors cursor-pointer"
-              title="やり直し"
-            >
-              <Redo2 className="w-4 h-4" />
-            </button>
-            <button
-              onClick={onClose}
-              className="p-1.5 min-w-[40px] min-h-[40px] flex items-center justify-center text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 transition-colors cursor-pointer"
-              title="閉じる"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
+          <PixelMobileHeader
+            themeClasses={themeClasses}
+            currentGlyphChar={currentGlyph.char}
+            currentUnicode={currentUnicode}
+            isCurrentGlyphLocked={isCurrentGlyphLocked}
+            historyIdx={historyIdx}
+            historyLength={history.length}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            onPrevGlyph={handlePrevGlyph}
+            onNextGlyph={handleNextGlyph}
+            onOpenGlyphsTab={() => setMobileTab('glyphs')}
+            onClose={onClose}
+          />
         )}
 
         {/* DESKTOP RESOLUTION PRESET BAR */}
@@ -760,137 +522,25 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
           <div
             className={`${
               mobileTab === 'canvas' ? 'flex' : 'hidden md:flex'
-            } flex-1 flex-col items-center justify-between p-1.5 sm:p-3 relative overflow-hidden bg-stone-200/70 dark:bg-[#060a08]`}
+            } flex-1 flex-col items-center justify-between p-1.5 sm:p-3 relative overflow-hidden bg-stone-200/70 dark:bg-[var(--fcs-surface-inset)]`}
           >
             {/* Top Transform & Quick FX Toolbar */}
-            <div
-              className={`w-full z-10 flex items-center justify-between p-1 sm:p-1.5 border overflow-x-auto no-scrollbar gap-1 max-sm:flex-wrap ${
-                isLight ? 'bg-white/95 border-stone-300 text-stone-800' : 'bg-[#101812]/95 border-[#294232] text-emerald-200'
-              }`}
-            >
-              <div className="flex items-center space-x-1 shrink-0">
-                <button
-                  onClick={handleUndo}
-                  disabled={isCurrentGlyphLocked || historyIdx <= 0}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-200 disabled:opacity-30 transition-opacity cursor-pointer disabled:cursor-not-allowed"
-                  title="元に戻す (Undo)"
-                >
-                  <Undo2 className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={handleRedo}
-                  disabled={isCurrentGlyphLocked || historyIdx >= history.length - 1}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-200 disabled:opacity-30 transition-opacity cursor-pointer disabled:cursor-not-allowed"
-                  title="やり直し (Redo)"
-                >
-                  <Redo2 className="w-3.5 h-3.5" />
-                </button>
-
-                <div className="h-4 w-[1px] bg-stone-300 dark:bg-stone-700 mx-0.5 sm:mx-1" />
-
-                <button
-                  onClick={() => handleShift(-1, 0)}
-                  disabled={isCurrentGlyphLocked}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  title="左に1px移動"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={() => handleShift(0, -1)}
-                  disabled={isCurrentGlyphLocked}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  title="上に1px移動"
-                >
-                  <ArrowUp className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={() => handleShift(0, 1)}
-                  disabled={isCurrentGlyphLocked}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  title="下に1px移動"
-                >
-                  <ArrowDown className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={() => handleShift(1, 0)}
-                  disabled={isCurrentGlyphLocked}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  title="右に1px移動"
-                >
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {isCurrentGlyphLocked && (
-                <div className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shrink-0">
-                  <Lock className="w-3 h-3" />
-                  <span>編集ロック中</span>
-                </div>
-              )}
-
-              <div className="flex items-center space-x-1 shrink-0">
-                <button
-                  onClick={handleFlipH}
-                  disabled={isCurrentGlyphLocked}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  title="左右反転"
-                >
-                  <FlipHorizontal className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={handleFlipV}
-                  disabled={isCurrentGlyphLocked}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  title="上下反転"
-                >
-                  <FlipVertical className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={handleRotate90}
-                  disabled={isCurrentGlyphLocked}
-                  className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  title="90度回転"
-                >
-                  <RotateCw className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={handleInvert}
-                  disabled={isCurrentGlyphLocked}
-                  className="px-2 py-1 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  title="階調反転"
-                >
-                  反転
-                </button>
-                <button
-                  onClick={handleAddOutline}
-                  disabled={isCurrentGlyphLocked}
-                  className="px-2 py-1 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  title="1px 輪郭を太らせる"
-                >
-                  輪郭+
-                </button>
-                <button
-                  onClick={handleAddShadow}
-                  disabled={isCurrentGlyphLocked}
-                  className="px-2 py-1 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  title="右下に1px シャドウ"
-                >
-                  影+
-                </button>
-
-                <div className="h-4 w-[1px] bg-stone-300 dark:bg-stone-700 mx-0.5 sm:mx-1" />
-
-                <button
-                  onClick={handleClear}
-                  disabled={isCurrentGlyphLocked}
-                  className="p-1.5 border border-red-300 dark:border-red-900 bg-red-50 dark:bg-red-950/40 text-red-600 hover:bg-red-100 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  title="全消去"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
+            <PixelTransformToolbar
+              isLight={isLight}
+              isCurrentGlyphLocked={isCurrentGlyphLocked}
+              historyIdx={historyIdx}
+              historyLength={history.length}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
+              onShift={handleShift}
+              onFlipH={handleFlipH}
+              onFlipV={handleFlipV}
+              onRotate90={handleRotate90}
+              onInvert={handleInvert}
+              onAddOutline={handleAddOutline}
+              onAddShadow={handleAddShadow}
+              onClear={handleClear}
+            />
 
             {/* Canvas Rendering */}
             <PixelDrawingCanvas
@@ -948,350 +598,77 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
             )}
 
             {/* Desktop Bottom Controls Bar */}
-            <div className="hidden md:flex w-full items-center justify-between pt-1">
-              <div className="flex items-center space-x-2 bg-white/95 dark:bg-[#101812]/95 px-3 py-1 border border-stone-300 dark:border-stone-800 text-[11px] font-bold">
-                <label className="flex items-center space-x-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showGridLines}
-                    onChange={(e) => setShowGridLines(e.target.checked)}
-                    className="accent-emerald-600 cursor-pointer"
-                  />
-                  <span>方眼線</span>
-                </label>
-                <span className="opacity-40">|</span>
-                <label className="flex items-center space-x-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showSubdivisions}
-                    onChange={(e) => setShowSubdivisions(e.target.checked)}
-                    className="accent-emerald-600 cursor-pointer"
-                  />
-                  <span>中心線</span>
-                </label>
-                <span className="opacity-40">|</span>
-                <label className="flex items-center space-x-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showMetricsGuides}
-                    onChange={(e) => setShowMetricsGuides(e.target.checked)}
-                    className="accent-emerald-600 cursor-pointer"
-                  />
-                  <span>基準線 (Baseline)</span>
-                </label>
-                <span className="opacity-40">|</span>
-                <label className="flex items-center space-x-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showTrace}
-                    onChange={(e) => setShowTrace(e.target.checked)}
-                    className="accent-emerald-600 cursor-pointer"
-                  />
-                  <span className="text-emerald-600 dark:text-emerald-400">下絵表示</span>
-                </label>
-                {dotShape === 'square' && (
-                  <>
-                    <span className="opacity-40">|</span>
-                    <label
-                      className={`flex items-center space-x-1 ${isCurrentGlyphLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
-                      title="隣接する正方形ドットを1つの輪郭パスに最適化結合します"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={mergeContours}
-                        disabled={isCurrentGlyphLocked}
-                        onChange={(e) => {
-                          if (isCurrentGlyphLocked) {
-                            notifyLocked();
-                            return;
-                          }
-                          const nextMerge = e.target.checked;
-                          setMergeContours(nextMerge);
-                          autoSaveGlyph(
-                            currentGridRef.current,
-                            currentUnicode,
-                            undefined,
-                            undefined,
-                            undefined,
-                            nextMerge,
-                            { onlyIfPixelGlyph: true }
-                          );
-                        }}
-                        className="accent-emerald-600 cursor-pointer disabled:cursor-not-allowed"
-                      />
-                      <span>輪郭結合</span>
-                    </label>
-                  </>
-                )}
-              </div>
-
-              <div className="flex items-center space-x-1.5">
-                {currentGlyph.pixelData && currentGlyph.vectorContoursBackup && currentGlyph.vectorContoursBackup.length > 0 && (
-                  <button
-                    onClick={handleRestoreVectorContours}
-                    disabled={isCurrentGlyphLocked}
-                    className="px-2.5 py-1 bg-stone-100 dark:bg-[#142018] hover:bg-stone-200 dark:hover:bg-[#1c2e22] text-xs font-bold flex items-center space-x-1 transition-colors border border-stone-300 dark:border-stone-700 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                    title="ピクセル化する前のベクター輪郭に戻します"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>ベクター輪郭に戻す</span>
-                  </button>
-                )}
-                <label className="flex items-center space-x-1 text-xs font-bold">
-                  <span>PNG倍率</span>
-                  <select
-                    value={pngScale}
-                    onChange={(e) => setPngScale(parseInt(e.target.value, 10))}
-                    className="px-1 py-1 border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#142018] text-xs font-mono cursor-pointer"
-                    title="単体PNG出力の拡大倍率"
-                  >
-                    {[1, 2, 4, 8, 16, 32].map((s) => (
-                      <option key={s} value={s}>
-                        {s}倍
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  onClick={handleExportSinglePng}
-                  className="px-2.5 py-1 bg-stone-100 dark:bg-[#142018] hover:bg-stone-200 dark:hover:bg-[#1c2e22] text-xs font-bold flex items-center space-x-1 transition-colors border border-stone-300 dark:border-stone-700 cursor-pointer"
-                  title="ドット絵を単体PNGとして保存"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>単体PNG</span>
-                </button>
-              </div>
-            </div>
+            <PixelCanvasBottomBar
+              showGridLines={showGridLines}
+              setShowGridLines={setShowGridLines}
+              showSubdivisions={showSubdivisions}
+              setShowSubdivisions={setShowSubdivisions}
+              showMetricsGuides={showMetricsGuides}
+              setShowMetricsGuides={setShowMetricsGuides}
+              showTrace={showTrace}
+              setShowTrace={setShowTrace}
+              dotShape={dotShape}
+              mergeContours={mergeContours}
+              isCurrentGlyphLocked={isCurrentGlyphLocked}
+              onToggleMergeContours={(nextMerge) => {
+                if (isCurrentGlyphLocked) {
+                  notifyLocked();
+                  return;
+                }
+                setMergeContours(nextMerge);
+                autoSaveGlyph(
+                  currentGridRef.current,
+                  currentUnicode,
+                  undefined,
+                  undefined,
+                  undefined,
+                  nextMerge,
+                  { onlyIfPixelGlyph: true }
+                );
+              }}
+              canRestoreVectorContours={Boolean(
+                currentGlyph.pixelData &&
+                  currentGlyph.vectorContoursBackup &&
+                  currentGlyph.vectorContoursBackup.length > 0
+              )}
+              onRestoreVectorContours={handleRestoreVectorContours}
+              pngScale={pngScale}
+              setPngScale={setPngScale}
+              onExportSinglePng={handleExportSinglePng}
+            />
           </div>
 
           {/* DESKTOP TRACE SETTINGS PANEL */}
           {showTracePanel && (
-            <div
-              className={`hidden md:flex w-64 border-l-2 p-3 flex-col gap-3 shrink-0 overflow-y-auto ${
-                isLight ? 'bg-stone-50 border-stone-300 text-stone-900' : 'bg-[#0f1712] border-[#294232] text-emerald-100'
-              }`}
-            >
-              <div className="flex items-center justify-between border-b border-stone-300 dark:border-stone-800 pb-2">
-                <span className={`flex items-center gap-1.5 text-xs font-extrabold ${themeClasses.accentText}`}>
-                  <ImageIcon className="w-4 h-4" />
-                  <span>下絵・トレース設定</span>
-                </span>
-                <button
-                  onClick={() => setShowTracePanel(false)}
-                  className="p-1 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 cursor-pointer"
-                  title="下絵設定を閉じる"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <label className="flex items-center justify-between p-2 border border-stone-300 dark:border-stone-800 bg-white dark:bg-[#142018] text-xs font-bold cursor-pointer">
-                <span>キャンバスに下絵を表示</span>
-                <input
-                  type="checkbox"
-                  checked={showTrace}
-                  onChange={(e) => setShowTrace(e.target.checked)}
-                  className="accent-emerald-600 cursor-pointer w-4 h-4"
-                />
-              </label>
-
-              <div className="flex gap-1.5">
-                <button
-                  onClick={() => setTraceSource('font')}
-                  className={`flex-1 py-1.5 px-2 text-xs font-bold border flex items-center justify-center gap-1 cursor-pointer ${
-                    traceSource === 'font'
-                      ? themeClasses.activeTool
-                      : isLight
-                      ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-100'
-                      : 'bg-[#142018] border-stone-700 text-stone-300 hover:bg-[#1e2f24]'
-                  }`}
-                >
-                  <Type className="w-3.5 h-3.5" />
-                  <span>システム文字</span>
-                </button>
-                <button
-                  onClick={() => {
-                    setTraceSource('image');
-                    if (!traceImageSrc) {
-                      fileInputRef.current?.click();
-                    }
-                  }}
-                  className={`flex-1 py-1.5 px-2 text-xs font-bold border flex items-center justify-center gap-1 cursor-pointer ${
-                    traceSource === 'image'
-                      ? themeClasses.activeTool
-                      : isLight
-                      ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-100'
-                      : 'bg-[#142018] border-stone-700 text-stone-300 hover:bg-[#1e2f24]'
-                  }`}
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>画像読込</span>
-                </button>
-              </div>
-
-              {traceSource === 'font' ? (
-                <div className="space-y-2 p-2 border border-stone-300 dark:border-stone-800 bg-white dark:bg-[#142018]">
-                  <div className="text-[11px] font-bold opacity-75">参照文字・書体:</div>
-                  <div className="flex gap-1.5">
-                    <input
-                      type="text"
-                      value={traceChar}
-                      onChange={(e) => setTraceChar(e.target.value)}
-                      placeholder="文字"
-                      className="w-12 text-center font-bold text-sm py-1 border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-900"
-                    />
-                    <select
-                      value={traceFontFamily}
-                      onChange={(e) => setTraceFontFamily(e.target.value)}
-                      className="flex-1 text-xs py-1 px-1.5 border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-900"
-                    >
-                      <option value="sans-serif">ゴシック体</option>
-                      <option value="serif">明朝体</option>
-                      <option value="monospace">等幅</option>
-                      <option value="cursive">手書き風</option>
-                    </select>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-2 p-2 border border-stone-300 dark:border-stone-800 bg-white dark:bg-[#142018]">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-bold opacity-75">画像ファイル:</span>
-                    <span className={`font-bold ${themeClasses.accentText}`}>
-                      {traceImageSrc ? '読込済み' : '未選択'}
-                    </span>
-                  </div>
-                  <div className="flex gap-1.5">
-                    <button
-                      onClick={() => fileInputRef.current?.click()}
-                      className={`flex-1 py-1.5 px-2 text-xs font-bold border flex items-center justify-center gap-1 cursor-pointer ${themeClasses.accentBtn} ${themeClasses.accentBorder}`}
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>画像選択</span>
-                    </button>
-                    {traceImageSrc && (
-                      <button
-                        onClick={() => {
-                          clearTraceImage();
-                          onShowToast('下絵画像をクリアしました', 'info');
-                        }}
-                        className="px-2 py-1.5 text-xs font-bold border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 cursor-pointer"
-                      >
-                        クリア
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-1 text-xs">
-                <div className="flex justify-between">
-                  <span className="font-bold opacity-75">透明度:</span>
-                  <span className={`font-mono font-bold ${themeClasses.accentText}`}>{traceOpacity}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="10"
-                  max="100"
-                  value={traceOpacity}
-                  onChange={(e) => setTraceOpacity(parseInt(e.target.value, 10))}
-                  className="w-full accent-emerald-600 cursor-pointer"
-                />
-              </div>
-
-              <div className="space-y-1 text-xs">
-                <div className="flex justify-between">
-                  <span className="font-bold opacity-75">拡大率:</span>
-                  <span className={`font-mono font-bold ${themeClasses.accentText}`}>{traceScale}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="50"
-                  max="150"
-                  value={traceScale}
-                  onChange={(e) => setTraceScale(parseInt(e.target.value, 10))}
-                  className="w-full accent-emerald-600 cursor-pointer"
-                />
-              </div>
-
-              <div className="space-y-1.5 p-2 border border-stone-300 dark:border-stone-800 bg-white dark:bg-[#142018] text-xs">
-                <div className="flex justify-between">
-                  <span className="font-bold opacity-75">位置調整 (X/Y):</span>
-                  <span className="font-mono text-[11px]">
-                    {traceOffsetX}, {traceOffsetY}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-1">
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => setTraceOffsetX((v) => v - 1)}
-                      className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
-                      title="左へ"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => setTraceOffsetX((v) => v + 1)}
-                      className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
-                      title="右へ"
-                    >
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => setTraceOffsetY((v) => v - 1)}
-                      className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
-                      title="上へ"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => setTraceOffsetY((v) => v + 1)}
-                      className="p-1.5 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
-                      title="下へ"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  {(traceOffsetX !== 0 || traceOffsetY !== 0) && (
-                    <button
-                      onClick={() => {
-                        setTraceOffsetX(0);
-                        setTraceOffsetY(0);
-                      }}
-                      className="px-2 py-1 text-[11px] font-bold border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center gap-1 cursor-pointer"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>戻す</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-1 text-xs">
-                <div className="flex justify-between">
-                  <span className="font-bold opacity-75">抽出感度 (閾値):</span>
-                  <span className={`font-mono font-bold ${themeClasses.accentText}`}>
-                    {traceThreshold} / 255
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="10"
-                  max="245"
-                  value={traceThreshold}
-                  onChange={(e) => setTraceThreshold(parseInt(e.target.value, 10))}
-                  className="w-full accent-emerald-600 cursor-pointer"
-                />
-              </div>
-
-              <button
-                onClick={handleAutoBinarizeTrace}
-                disabled={isCurrentGlyphLocked}
-                className={`w-full py-2 px-3 font-black text-xs flex items-center justify-center gap-1.5 border cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${themeClasses.accentBtn} ${themeClasses.accentBorder}`}
-              >
-                <Sparkles className="w-4 h-4 shrink-0" />
-                <span>下絵から自動ドット化</span>
-              </button>
-            </div>
+            <PixelTraceSettingsPanel
+              isLight={isLight}
+              themeClasses={themeClasses}
+              showTrace={showTrace}
+              setShowTrace={setShowTrace}
+              traceSource={traceSource}
+              setTraceSource={setTraceSource}
+              traceChar={traceChar}
+              setTraceChar={setTraceChar}
+              traceFontFamily={traceFontFamily}
+              setTraceFontFamily={setTraceFontFamily}
+              traceImageSrc={traceImageSrc}
+              fileInputRef={fileInputRef}
+              onClearTraceImage={clearTraceImage}
+              traceOpacity={traceOpacity}
+              setTraceOpacity={setTraceOpacity}
+              traceScale={traceScale}
+              setTraceScale={setTraceScale}
+              traceOffsetX={traceOffsetX}
+              setTraceOffsetX={setTraceOffsetX}
+              traceOffsetY={traceOffsetY}
+              setTraceOffsetY={setTraceOffsetY}
+              traceThreshold={traceThreshold}
+              setTraceThreshold={setTraceThreshold}
+              isCurrentGlyphLocked={isCurrentGlyphLocked}
+              onAutoBinarizeTrace={handleAutoBinarizeTrace}
+              onClose={() => setShowTracePanel(false)}
+              onShowToast={onShowToast}
+            />
           )}
 
           {/* MOBILE GLYPHS TAB */}
@@ -1431,43 +808,12 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
 
         {/* MOBILE BOTTOM NAVIGATION BAR */}
         {isMobileViewport && (
-        <div
-          className={`flex md:hidden items-center justify-around h-14 shrink-0 border-t z-30 ${themeClasses.headerBg} ${themeClasses.border}`}
-          style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 2px)' }}
-        >
-          {[
-            { id: 'canvas' as const, label: '描画', icon: Pencil },
-            { id: 'glyphs' as const, label: '文字一覧', icon: BookOpen, badge: `${totalDrawnPixelGlyphs}` },
-            { id: 'presets' as const, label: '規格・下絵', icon: Grid },
-            { id: 'export' as const, label: '出力・テスト', icon: Gamepad2 },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const isActive = mobileTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setMobileTab(tab.id)}
-                className={`flex-1 min-h-[44px] flex flex-col items-center justify-center py-1 transition-colors relative cursor-pointer ${
-                  isActive
-                    ? `${themeClasses.accentText} font-extrabold`
-                    : `${themeClasses.textMuted} hover:opacity-90`
-                }`}
-              >
-                <div className="relative">
-                  <Icon className="w-4 h-4" />
-                  {tab.badge && parseInt(tab.badge, 10) > 0 && (
-                    <span className={`absolute -top-1.5 -right-3 text-[8.5px] font-mono px-1 rounded-full font-bold leading-tight ${themeClasses.accentBtn}`}>
-                      {tab.badge}
-                    </span>
-                  )}
-                </div>
-                <span className="text-[10px] mt-0.5 tracking-tight">{tab.label}</span>
-                {isActive && <div className="w-6 h-0.5 bg-emerald-600 dark:bg-emerald-400 rounded-full mt-0.5" />}
-              </button>
-            );
-          })}
-        </div>
+          <PixelMobileBottomNav
+            themeClasses={themeClasses}
+            mobileTab={mobileTab}
+            onSelectTab={setMobileTab}
+            totalDrawnPixelGlyphs={totalDrawnPixelGlyphs}
+          />
         )}
       </div>
       {pendingGridSizeChange && (

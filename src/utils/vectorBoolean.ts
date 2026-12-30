@@ -437,8 +437,14 @@ export function buildEraserRibbonPath(
       cleanPts.push(curr);
     }
   }
-  if (cleanPts.length === 1 && strokePoints.length > 1) {
-    cleanPts.push(strokePoints[strokePoints.length - 1]);
+  const lastInputPt = strokePoints[strokePoints.length - 1];
+  const lastCleanPt = cleanPts[cleanPts.length - 1];
+  if (
+    strokePoints.length > 1 &&
+    (lastCleanPt !== lastInputPt &&
+      Math.hypot(lastInputPt.x - lastCleanPt.x, lastInputPt.y - lastCleanPt.y) > 0.1)
+  ) {
+    cleanPts.push(lastInputPt);
   }
 
   if (cleanPts.length === 1) {

@@ -252,8 +252,8 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
               }}
               className={`flex-1 text-xs py-1.5 px-2 rounded-lg border font-bold truncate ${
                 isLight
-                  ? 'bg-white border-[#c8ded3] text-stone-800'
-                  : 'bg-[#18231c] border-[#2d4034] text-emerald-200'
+                  ? 'bg-white border-[var(--fcs-border)] text-stone-800'
+                  : 'bg-[var(--fcs-surface)] border-[var(--fcs-border-strong)] text-emerald-200'
               }`}
             >
               <option value="">-- 調整する文字を選択 --</option>
@@ -364,7 +364,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
             {/* Live Vector SVG Preview Canvas Box (Toggleable & Compact) */}
             <div
               className={`p-2 rounded-xl border flex flex-col items-center justify-center shrink-0 relative overflow-hidden transition-colors ${
-                isLight ? 'bg-white border-emerald-200' : 'bg-[#101812] border-emerald-900/60'
+                isLight ? 'bg-white border-emerald-200' : 'bg-[var(--fcs-surface-inset)] border-emerald-900/60'
               }`}
             >
               {(() => {
@@ -535,7 +535,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                       onCommit={(val) => setAdjustDx(val)}
                       ariaLabel="X位置オフセット (U)"
                       className={`w-14 px-1 py-0.5 rounded border text-right font-mono tabular-nums font-bold text-xs shrink-0 ${
-                        isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[#18231c] border-stone-700 text-emerald-100'
+                        isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[var(--fcs-surface)] border-stone-700 text-emerald-100'
                       }`}
                     />
                     <span className="text-[10px] text-stone-500 font-mono shrink-0" title="フォント単位 (UPM単位)">U</span>
@@ -586,7 +586,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                       onCommit={(val) => setAdjustDy(val)}
                       ariaLabel="Y位置オフセット (U)"
                       className={`w-14 px-1 py-0.5 rounded border text-right font-mono tabular-nums font-bold text-xs shrink-0 ${
-                        isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[#18231c] border-stone-700 text-emerald-100'
+                        isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[var(--fcs-surface)] border-stone-700 text-emerald-100'
                       }`}
                     />
                     <span className="text-[10px] text-stone-500 font-mono shrink-0" title="フォント単位 (UPM単位)">U</span>
@@ -718,7 +718,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                     }}
                     ariaLabel="幅倍率 (%)"
                     className={`w-14 px-1 py-0.5 rounded border text-right font-mono tabular-nums font-bold text-xs shrink-0 ${
-                      isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[#18231c] border-stone-700 text-emerald-100'
+                      isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[var(--fcs-surface)] border-stone-700 text-emerald-100'
                     }`}
                   />
                   <span className="text-[10px] text-stone-500 font-mono shrink-0">%</span>
@@ -784,7 +784,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
                     }}
                     ariaLabel="高さ倍率 (%)"
                     className={`w-14 px-1 py-0.5 rounded border text-right font-mono tabular-nums font-bold text-xs shrink-0 ${
-                      isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[#18231c] border-stone-700 text-emerald-100'
+                      isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[var(--fcs-surface)] border-stone-700 text-emerald-100'
                     }`}
                   />
                   <span className="text-[10px] text-stone-500 font-mono shrink-0">%</span>
@@ -891,8 +891,8 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
       <div
         className={`w-full h-full flex flex-col overflow-y-auto p-3.5 pb-20 transition-colors custom-scrollbar ${
           isLight
-            ? 'bg-[#f7faf8] text-stone-800'
-            : 'bg-[#121c15] text-emerald-100'
+            ? 'bg-[var(--fcs-surface-subtle)] text-stone-800'
+            : 'bg-[var(--fcs-surface-inset)] text-emerald-100'
         } ${mobileTab !== 'adjust' ? 'hidden md:flex' : 'flex'}`}
       >
         {panelContent}
@@ -907,7 +907,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
         className={`border-l shrink-0 flex flex-col h-full overflow-y-auto p-3 sm:p-3.5 transition-colors z-20 shadow-xl custom-scrollbar max-w-full ${
           isLight
             ? 'bg-white/95 border-stone-200 text-stone-800'
-            : 'bg-[#121c15]/95 border-[#233527] text-emerald-100'
+            : 'bg-[var(--fcs-surface-inset)]/95 border-[var(--fcs-border)] text-emerald-100'
         }`}
       >
         {panelContent}
@@ -923,7 +923,7 @@ export const CharAdjustPanel: React.FC<CharAdjustPanelProps> = ({
       } ${
         isLight
           ? 'bg-white border-stone-200 text-stone-800 '
-          : 'bg-[#121c15] border-[#233527] text-emerald-100 '
+          : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-100 '
       }`}
     >
       {panelContent}

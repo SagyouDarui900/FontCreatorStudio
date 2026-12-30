@@ -242,8 +242,8 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
   const barSurface = themeClasses
     ? `${themeClasses.subtoolbarBg} ${themeClasses.border} ${themeClasses.textPrimary}`
     : isLight
-    ? 'bg-[#f4f8f5] border-[#c8ded3] text-stone-700'
-    : 'bg-[#0f1712] border-[#223328] text-emerald-100';
+    ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)] text-stone-700'
+    : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-100';
 
   const iconBtnClass = isLight
     ? 'hover:bg-emerald-100/70 text-stone-700'
@@ -575,7 +575,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                 : palmRejectionMode === 'auto'
                 ? isLight
                   ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
-                  : 'bg-[#16251b] text-emerald-300 border-emerald-700'
+                  : 'bg-[var(--fcs-surface-card)] text-emerald-300 border-emerald-700'
                 : isLight
                 ? 'bg-stone-100 text-stone-500 border-stone-300'
                 : 'bg-stone-900 text-stone-500 border-stone-800'
@@ -602,7 +602,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
               className={`flex h-6 px-1.5 rounded text-[10px] font-bold items-center gap-1 border ${
                 isLight
                   ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
-                  : 'bg-[#16251b] text-emerald-300 border-emerald-700'
+                  : 'bg-[var(--fcs-surface-card)] text-emerald-300 border-emerald-700'
               }`}
               title="Apple Pencil / スタイラス入力検知中"
             >
@@ -853,7 +853,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                 ? 'bg-emerald-600 text-white border-emerald-600'
                 : isLight
                 ? 'bg-white hover:bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-[#17261c] hover:bg-emerald-900 border-emerald-800 text-emerald-300'
+                : 'bg-[var(--fcs-surface-card)] hover:bg-emerald-900 border-emerald-800 text-emerald-300'
             }`}
           >
             <HelpCircle className="w-3 h-3" />
@@ -871,7 +871,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
             className={`h-8 px-2.5 rounded text-[11px] font-bold flex items-center gap-1 border shrink-0 ${
               isLight
                 ? 'bg-white border-emerald-200 text-emerald-800'
-                : 'bg-[#17261c] border-emerald-800 text-emerald-300'
+                : 'bg-[var(--fcs-surface-card)] border-emerald-800 text-emerald-300'
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -1047,7 +1047,7 @@ export const CanvasStatusBar: React.FC<CanvasStatusBarProps> = React.memo(({
                 ? 'bg-emerald-600 text-white border-emerald-600'
                 : isLight
                 ? 'bg-white border-emerald-200 text-emerald-800'
-                : 'bg-[#17261c] border-emerald-800 text-emerald-300'
+                : 'bg-[var(--fcs-surface-card)] border-emerald-800 text-emerald-300'
             }`}
           >
             <HelpCircle className="w-3.5 h-3.5" />

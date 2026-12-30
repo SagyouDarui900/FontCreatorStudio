@@ -45,7 +45,7 @@ export const ShapePresetsTab: React.FC<ShapePresetsTabProps> = React.memo(({
       {/* Category Filter */}
       <div
         className={`p-2 border-b flex items-center gap-1 overflow-x-auto no-scrollbar touch-scroll-x text-[10px] shrink-0 ${
-          isLight ? 'bg-[#f4f8f5] border-[#d8e6df]' : 'bg-[#141d17] border-[#25362b]'
+          isLight ? 'bg-[var(--fcs-surface-subtle)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
         }`}
       >
         {[
@@ -59,14 +59,10 @@ export const ShapePresetsTab: React.FC<ShapePresetsTabProps> = React.memo(({
             key={cat.id}
             type="button"
             onClick={() => setShapeCategoryFilter(cat.id)}
-            className={`shrink-0 px-2.5 py-1 rounded-md whitespace-nowrap text-[10px] transition-colors cursor-pointer ${
+            className={`shrink-0 px-2.5 py-1 rounded-md whitespace-nowrap text-[10px] transition-colors cursor-pointer border ${
               shapeCategoryFilter === cat.id
-                ? isLight
-                  ? 'bg-emerald-800 text-white font-bold'
-                  : 'bg-emerald-600 text-white font-bold'
-                : isLight
-                ? 'bg-white text-stone-700 hover:bg-emerald-100 border border-stone-200'
-                : 'bg-[#1a261f] text-stone-300 hover:bg-[#25362b] border border-[#25362b]'
+                ? 'bg-[var(--fcs-selection-color)] text-white border-transparent font-bold'
+                : 'bg-[var(--fcs-surface-card)] text-[var(--fcs-text-muted)] hover:bg-[var(--fcs-surface-hover)] hover:text-[var(--fcs-text)] border-[var(--fcs-border)]'
             }`}
           >
             {cat.label}
@@ -90,10 +86,8 @@ export const ShapePresetsTab: React.FC<ShapePresetsTabProps> = React.memo(({
             onClick={() => onInsertWithPlacement(shapeContours)}
             className={`min-w-0 overflow-hidden flex flex-col items-center justify-start ${
               gridDensity === 'compact' ? 'p-1.5' : 'p-2'
-            } rounded-lg border group transition-colors cursor-pointer ${
-              isLight
-                ? 'bg-white border-[#c8ded3] hover:border-emerald-700 hover:bg-emerald-50 shadow-xs'
-                : 'bg-[#1a261f] border-[#25362b] hover:border-emerald-500 hover:bg-[#223127]'
+            } rounded-lg border group transition-colors cursor-pointer bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] hover:border-[var(--fcs-selection-color)] hover:bg-[var(--fcs-surface-hover)] ${
+              isLight ? 'shadow-xs' : ''
             }`}
             title={`${preset.name} (${preset.description}) をキャンバスに挿入`}
           >
@@ -109,14 +103,12 @@ export const ShapePresetsTab: React.FC<ShapePresetsTabProps> = React.memo(({
               <GlyphPreviewSvg
                 contours={shapeContours}
                 unitsPerEm={resolvedUpm}
-                fill={isLight ? '#1f2937' : '#ecfdf5'}
+                fill={isLight ? '#1f2937' : '#f3f4f6'}
                 className="w-full h-full"
               />
             </div>
               <span
-                className={`text-[9.5px] sm:text-[10px] font-bold mt-1 w-full text-center leading-[1.25] break-words line-clamp-2 ${
-                  isLight ? 'text-stone-800 group-hover:text-emerald-950' : 'text-emerald-200 group-hover:text-white'
-                }`}
+                className="text-[9.5px] sm:text-[10px] font-bold mt-1 w-full text-center leading-[1.25] break-words line-clamp-2 text-[var(--fcs-text)] group-hover:text-[var(--fcs-selection-color)]"
               >
                 {preset.name}
               </span>

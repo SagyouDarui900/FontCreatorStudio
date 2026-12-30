@@ -185,7 +185,11 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
     if (!showRulers) return null;
 
     const strokePrimary =
-      theme === 'sepia'
+      theme === 'gray-light'
+        ? '#52525b'
+        : theme === 'cool-light'
+        ? '#475569'
+        : theme === 'sepia'
         ? '#735641'
         : theme === 'warm'
         ? '#7c2d12'
@@ -197,7 +201,11 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
         ? '#64748b'
         : '#94a3b8';
     const fillText =
-      theme === 'sepia'
+      theme === 'gray-light'
+        ? '#3f3f46'
+        : theme === 'cool-light'
+        ? '#334155'
+        : theme === 'sepia'
         ? '#5c4230'
         : theme === 'warm'
         ? '#6c270f'
@@ -209,7 +217,11 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
         ? '#475569'
         : '#94a3b8';
     const strokeMinor =
-      theme === 'sepia'
+      theme === 'gray-light'
+        ? '#c9cdd4'
+        : theme === 'cool-light'
+        ? '#cbd5e1'
+        : theme === 'sepia'
         ? '#c7b599'
         : theme === 'warm'
         ? '#dfc0a0'
@@ -221,7 +233,11 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
         ? '#cbd5e1'
         : '#334155';
     const barFill =
-      theme === 'sepia'
+      theme === 'gray-light'
+        ? '#f4f5f7'
+        : theme === 'cool-light'
+        ? '#f8fbff'
+        : theme === 'sepia'
         ? '#eae1d2'
         : theme === 'warm'
         ? '#f5e7d5'
@@ -239,7 +255,11 @@ export const CanvasRulersLayer: React.FC<CanvasRulersLayerProps> = React.memo(
         ? '#f4f6f5'
         : '#111a15';
     const barStroke =
-      theme === 'sepia'
+      theme === 'gray-light'
+        ? '#c9cdd4'
+        : theme === 'cool-light'
+        ? '#cbd5e1'
+        : theme === 'sepia'
         ? '#d9caaf'
         : theme === 'warm'
         ? '#ebcfb2'

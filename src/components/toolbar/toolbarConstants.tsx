@@ -102,7 +102,7 @@ export const SHAPE_TOOLS: { id: ToolMode; label: string; icon: React.FC<{ classN
   { id: 'ring', label: 'ドーナツ・二重円 (Ring)', icon: Disc },
   { id: 'parallelogram', label: '平行四辺形 (Parallelogram)', icon: Slash },
   { id: 'diamond', label: '菱形 (Diamond)', icon: Diamond },
-  { id: 'polygon', label: '正六角形 (Hexagon)', icon: Hexagon },
+  { id: 'polygon', label: '多角形 (Polygon)', icon: Hexagon },
   { id: 'line', label: '直線バー (Line)', icon: Minus },
   { id: 'star', label: '星型 (5芒星)', icon: Star },
   { id: 'sparkle', label: '4芒星 (Sparkle)', icon: Sparkles },

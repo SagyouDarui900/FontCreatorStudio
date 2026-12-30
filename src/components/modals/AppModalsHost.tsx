@@ -149,6 +149,7 @@ export interface AppModalsHostProps {
   onSelectIvsVariant?: (ivsKey: string | null) => void;
   traceSettings: TraceSettings;
   setTraceSettings: React.Dispatch<React.SetStateAction<TraceSettings>>;
+  onClearTraceTextOverride?: () => void;
   overlaySettings: GlyphOverlaySettings;
   setOverlaySettings: React.Dispatch<React.SetStateAction<GlyphOverlaySettings>>;
   onApplySvgContours: (contours: PathContour[], append: boolean) => void;
@@ -219,6 +220,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
   onSelectIvsVariant,
   traceSettings,
   setTraceSettings,
+  onClearTraceTextOverride,
   overlaySettings,
   setOverlaySettings,
   onApplySvgContours,
@@ -647,6 +649,7 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = ({
             onClose={closeThis}
             traceSettings={traceSettings}
             setTraceSettings={setTraceSettings}
+            onClearTraceTextOverride={onClearTraceTextOverride}
             activeChar={selectedChar}
             selectedUnicode={selectedUnicode}
             theme={theme}

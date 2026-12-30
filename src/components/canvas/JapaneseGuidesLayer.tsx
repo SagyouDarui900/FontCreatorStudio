@@ -82,7 +82,11 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
     const opacityScale = gridGuideOpacityScale(gridOpacity);
     const labelColor = isLight ? '#475569' : '#cbd5e1';
     const labelBacking =
-      theme === 'sepia'
+      theme === 'gray-light'
+        ? '#fafbfc'
+        : theme === 'cool-light'
+        ? '#ffffff'
+        : theme === 'sepia'
         ? '#faf5eb'
         : theme === 'warm'
         ? '#fffdf7'
@@ -101,7 +105,11 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
         : '#161f19';
 
     const primaryColor =
-      theme === 'sepia'
+      theme === 'gray-light'
+        ? '#2563eb'
+        : theme === 'cool-light'
+        ? '#0284c7'
+        : theme === 'sepia'
         ? '#92400e'
         : theme === 'warm'
         ? '#9a3412'
@@ -120,7 +128,11 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
         : '#34d399';
 
     const secondaryColor =
-      theme === 'sepia'
+      theme === 'gray-light'
+        ? '#64748b'
+        : theme === 'cool-light'
+        ? '#3b82f6'
+        : theme === 'sepia'
         ? '#a16207'
         : theme === 'warm'
         ? '#d97706'
@@ -139,7 +151,11 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
         : '#38bdf8';
 
     const verticalGuideColor =
-      theme === 'sepia'
+      theme === 'gray-light'
+        ? '#4f46e5'
+        : theme === 'cool-light'
+        ? '#0369a1'
+        : theme === 'sepia'
         ? '#78350f'
         : theme === 'warm'
         ? '#57534e'
@@ -158,7 +174,11 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
         : '#a78bfa';
 
     const kanjiFrameColor =
-      theme === 'sepia'
+      theme === 'gray-light'
+        ? '#2563eb'
+        : theme === 'cool-light'
+        ? '#0284c7'
+        : theme === 'sepia'
         ? '#8c531b'
         : theme === 'warm'
         ? '#9a3412'
@@ -177,7 +197,11 @@ export const JapaneseGuidesLayer: React.FC<JapaneseGuidesLayerProps> = React.mem
         : '#34d399';
 
     const kanaFrameColor =
-      theme === 'sepia'
+      theme === 'gray-light'
+        ? '#64748b'
+        : theme === 'cool-light'
+        ? '#0ea5e9'
+        : theme === 'sepia'
         ? '#a16207'
         : theme === 'warm'
         ? '#d97706'

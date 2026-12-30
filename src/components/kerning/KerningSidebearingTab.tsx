@@ -159,7 +159,7 @@ export const KerningSidebearingTab: React.FC<KerningSidebearingTabProps> = ({
             ))}
           </div>
           {ivsVariantCount > 0 && (
-            <label className="mt-2.5 pt-2 border-t flex items-center gap-2 text-[11px] cursor-pointer select-none border-stone-200/70 dark:border-[#243428]">
+            <label className="mt-2.5 pt-2 border-t flex items-center gap-2 text-[11px] cursor-pointer select-none border-stone-200/70 dark:border-[var(--fcs-border)]">
               <input
                 type="checkbox"
                 checked={includeIvsInSidebearings}

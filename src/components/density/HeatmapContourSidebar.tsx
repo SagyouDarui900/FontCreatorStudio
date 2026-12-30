@@ -25,11 +25,11 @@ export const HeatmapContourSidebar: React.FC<HeatmapContourSidebarProps> = React
   return (
     <div
       className={`w-full lg:w-96 border-t lg:border-t-0 lg:border-l flex flex-col lg:overflow-hidden text-xs ${
-        isLight ? 'bg-white border-stone-200' : 'bg-[#121d15] border-[#223528]'
+        isLight ? 'bg-white border-stone-200' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
       }`}
     >
       {/* Density Overview Card */}
-      <div className="p-4 border-b border-stone-200 dark:border-[#223528] space-y-3">
+      <div className="p-4 border-b border-stone-200 dark:border-[var(--fcs-border)] space-y-3">
         <div className="flex items-center justify-between">
           <span className="font-bold text-stone-700 dark:text-emerald-300">アンカー密度総合評価</span>
           <span
@@ -53,7 +53,7 @@ export const HeatmapContourSidebar: React.FC<HeatmapContourSidebarProps> = React
         <div className="grid grid-cols-2 gap-2">
           <div
             className={`p-2.5 rounded-xl border ${
-              isLight ? 'bg-stone-50 border-stone-200' : 'bg-[#18261c] border-[#253a2b]'
+              isLight ? 'bg-stone-50 border-stone-200' : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)]'
             }`}
           >
             <div className="text-[11px] text-stone-500 dark:text-stone-400">総アンカー数</div>
@@ -65,7 +65,7 @@ export const HeatmapContourSidebar: React.FC<HeatmapContourSidebarProps> = React
 
           <div
             className={`p-2.5 rounded-xl border ${
-              isLight ? 'bg-stone-50 border-stone-200' : 'bg-[#18261c] border-[#253a2b]'
+              isLight ? 'bg-stone-50 border-stone-200' : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)]'
             }`}
           >
             <div className="text-[11px] text-stone-500 dark:text-stone-400">過密・密集ノード</div>
@@ -183,10 +183,10 @@ export const HeatmapContourSidebar: React.FC<HeatmapContourSidebarProps> = React
                 isSelected
                   ? isLight
                     ? 'bg-blue-50/80 border-blue-400 ring-2 ring-blue-500/20 '
-                    : 'bg-[#182c20] border-emerald-500 ring-2 ring-emerald-500/30 '
+                    : 'bg-[var(--fcs-surface-card)] border-emerald-500 ring-2 ring-emerald-500/30 '
                   : isLight
                   ? 'bg-stone-50 border-stone-200 hover:border-stone-300'
-                  : 'bg-[#152219] border-[#223528] hover:border-stone-700'
+                  : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] hover:border-stone-700'
               }`}
             >
               <div className="flex items-center justify-between mb-1.5">
@@ -242,7 +242,7 @@ export const HeatmapContourSidebar: React.FC<HeatmapContourSidebarProps> = React
                       : 'bg-amber-600 hover:bg-amber-500 text-white border-amber-500'
                     : isLight
                     ? 'bg-stone-100 hover:bg-stone-200 text-stone-700 border-stone-300'
-                    : 'bg-[#1b2b20] hover:bg-[#253b2d] text-emerald-200 border-[#294231]'
+                    : 'bg-[var(--fcs-surface-card)] hover:bg-[var(--fcs-surface-hover)] text-emerald-200 border-[var(--fcs-border-strong)]'
                 }`}
               >
                 <Zap className="w-3.5 h-3.5" />
@@ -257,7 +257,7 @@ export const HeatmapContourSidebar: React.FC<HeatmapContourSidebarProps> = React
       {/* Footer / Tip */}
       <div
         className={`p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] lg:pb-3 border-t text-[11px] flex flex-col gap-2 ${
-          isLight ? 'bg-stone-50 border-stone-200 text-stone-500' : 'bg-[#0e1610] border-[#223528] text-stone-400'
+          isLight ? 'bg-stone-50 border-stone-200 text-stone-500' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-stone-400'
         }`}
       >
         <div className="flex items-center gap-2">

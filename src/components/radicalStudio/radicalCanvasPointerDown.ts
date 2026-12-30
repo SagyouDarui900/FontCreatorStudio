@@ -433,6 +433,8 @@ export function runRadicalPointerDown(
       activeEraserSvgDRef.current = d;
       if (activeEraserPathRef.current) {
         activeEraserPathRef.current.setAttribute('d', d);
+        activeEraserPathRef.current.setAttribute('stroke-linecap', eraserStraightSessionRef.current ? 'butt' : 'round');
+        activeEraserPathRef.current.setAttribute('stroke-linejoin', eraserStraightSessionRef.current ? 'miter' : 'round');
       }
       if (activeEraserGuideRef.current) {
         activeEraserGuideRef.current.setAttribute('d', eraserStraightSessionRef.current ? d : '');

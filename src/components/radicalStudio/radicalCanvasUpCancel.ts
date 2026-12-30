@@ -199,6 +199,8 @@ export function runRadicalPointerUp(
     activeEraserSvgDRef.current = '';
     if (activeEraserPathRef.current) {
       activeEraserPathRef.current.setAttribute('d', '');
+      activeEraserPathRef.current.setAttribute('stroke-linecap', isEraserStraightMode ? 'butt' : 'round');
+      activeEraserPathRef.current.setAttribute('stroke-linejoin', isEraserStraightMode ? 'miter' : 'round');
     }
     if (activeEraserGuideRef.current) {
       activeEraserGuideRef.current.setAttribute('d', '');
@@ -210,9 +212,12 @@ export function runRadicalPointerUp(
       const hasDragSegment =
         rawPts.length >= 2 &&
         Math.hypot(rawPts[rawPts.length - 1].x - rawPts[0].x, rawPts[rawPts.length - 1].y - rawPts[0].y) >= 1;
-      const pts = rawPts.length === 1
-        ? [rawPts[0], { x: rawPts[0].x + 0.1, y: rawPts[0].y + 0.1 }]
-        : rawPts;
+      const pts =
+        rawPts.length === 1
+          ? [rawPts[0], { x: rawPts[0].x + 0.1, y: rawPts[0].y + 0.1 }]
+          : usedStraight && hasDragSegment && rawPts.length > 2
+            ? [rawPts[0], rawPts[rawPts.length - 1]]
+            : rawPts;
       const capStyle = usedStraight && hasDragSegment ? 'butt' : 'round';
       const updated = subtractEraserStrokeFromContours(activePart.contours, pts, eraserRadius, capStyle);
       if (updated !== activePart.contours) {

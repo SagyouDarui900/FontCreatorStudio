@@ -149,14 +149,14 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
     setDraft(String(normalized));
   };
 
-  const borderCls = themeClasses ? themeClasses.border : isLight ? 'border-[#d8e6df]' : 'border-[#25362b]';
+  const borderCls = themeClasses ? themeClasses.border : isLight ? 'border-[var(--fcs-border)]' : 'border-[var(--fcs-border)]';
   const labelCls = `text-xs font-medium ${themeClasses ? themeClasses.accentText : isLight ? 'text-stone-600' : 'text-emerald-400'}`;
   const inputCls = `border rounded-lg p-2.5 sm:p-2 text-sm font-mono focus:outline-none focus:ring-1 ${
     themeClasses
       ? `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`
       : isLight
-      ? 'bg-white border-[#c8ded3] text-stone-800 focus:border-emerald-700 focus:ring-emerald-700'
-      : 'bg-[#101813] border-[#2d4034] text-emerald-100 focus:border-emerald-500 focus:ring-emerald-500'
+      ? 'bg-white border-[var(--fcs-border)] text-stone-800 focus:border-emerald-700 focus:ring-emerald-700'
+      : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border-strong)] text-emerald-100 focus:border-emerald-500 focus:ring-emerald-500'
   }`;
 
   return (
@@ -198,7 +198,7 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
                       ? `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
                       : isLight
                       ? 'bg-stone-50 border-stone-200 text-stone-600 hover:bg-stone-100'
-                      : 'bg-[#152119] border-[#2d4034] text-emerald-300 hover:bg-[#1d2d23]'
+                      : 'bg-[var(--fcs-surface)] border-[var(--fcs-border-strong)] text-emerald-300 hover:bg-[var(--fcs-surface-hover)]'
                   }`}
                 >
                   {val}
@@ -315,7 +315,7 @@ export const MetricsSettingsSection: React.FC<MetricsSettingsSectionProps> = ({
               ? themeClasses.accentBadge
               : isLight
               ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
-              : 'bg-[#15231a] border-emerald-800 text-emerald-200'
+              : 'bg-[var(--fcs-surface)] border-emerald-800 text-emerald-200'
           }`}
         >
           <label className="flex items-start gap-2 cursor-pointer font-medium">

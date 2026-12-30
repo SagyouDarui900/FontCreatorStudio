@@ -725,6 +725,7 @@ export function useGlyphCanvasInteractions(opts: UseGlyphCanvasInteractionsOptio
     cancelGuidelineDrag: cancelDraggingGuideline,
     draggingMetric,
     handleCancelMetricsDrag: handleMetricsPointerCancel,
+    handleCancelEraser: handleEraserPointerCancel,
   });
 
   return {

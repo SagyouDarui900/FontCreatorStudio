@@ -93,13 +93,13 @@ export const ThemeMenuDropdown: React.FC<ThemeMenuDropdownProps> = ({
         aria-haspopup="dialog"
         aria-label="カラーテーマ・目の保護の切り替え"
         className={`px-1 min-[375px]:px-1.5 h-8 sm:h-7 min-w-[28px] min-[375px]:min-w-[32px] sm:min-w-0 rounded-md flex items-center justify-center gap-1 border cursor-pointer ${cardBgClass} ${themeClasses.activeToolHover}`}
-        title="カラーテーマ・目の保護（セピア/ブルーライトカット）の切り替え"
+        title={`カラーテーマの切り替え（現在: ${getThemePreset(theme).name}）`}
       >
         <Palette className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${themeClasses.accentText}`} />
-        <span className="hidden xl:inline text-[11px] font-bold">
-          {getThemePreset(theme).name.split(' ')[0]}
+        <span className="hidden xl:inline text-[11px] font-bold truncate max-w-[96px]">
+          {getThemePreset(theme).name}
         </span>
-        <ChevronDown className="w-3 h-3 opacity-60 hidden xl:inline" />
+        <ChevronDown className="w-3 h-3 opacity-60 hidden xl:inline shrink-0" />
       </button>
 
       {/* Global Theme Selector Popover Menu */}
@@ -137,7 +137,7 @@ export const ThemeMenuDropdown: React.FC<ThemeMenuDropdownProps> = ({
               </button>
             </div>
 
-            <div className="max-h-[min(380px,calc(100dvh-6.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] overflow-y-auto overscroll-contain touch-pan-y p-0.5 custom-scrollbar">
+            <div className="max-h-[min(640px,calc(100dvh-6.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] overflow-y-auto overscroll-contain touch-pan-y p-0.5 custom-scrollbar">
               <ThemePresetList
                 theme={theme}
                 themeClasses={themeClasses}

@@ -23,8 +23,8 @@ export const RadicalTopRibbon: React.FC<RadicalTopRibbonProps> = React.memo(({
     <div
       className={`px-3 py-1.5 border-b flex items-center justify-between gap-2 shrink-0 overflow-x-auto no-scrollbar z-20 max-sm:flex-wrap ${
         isLight
-          ? 'bg-white border-stone-200/60 text-stone-800'
-          : 'bg-[#141d16] border-stone-800/60 text-emerald-100'
+          ? 'bg-[var(--fcs-surface-card)] border-stone-200/60 text-stone-800'
+          : 'bg-[var(--fcs-surface)] border-stone-800/60 text-emerald-100'
       }`}
     >
       {/* Placement Insertion Buttons */}
@@ -37,8 +37,8 @@ export const RadicalTopRibbon: React.FC<RadicalTopRibbonProps> = React.memo(({
           disabled={isPartDisabled}
           className={`px-2 py-1 rounded text-xs font-bold flex items-center space-x-1 transition-colors active:scale-95 disabled:opacity-40 ${
             isLight
-              ? 'bg-white border border-stone-200 hover:bg-emerald-600 hover:text-white text-stone-800'
-              : 'bg-[#1c2e22] border border-stone-700 hover:bg-emerald-500 hover:text-stone-950 text-emerald-200'
+              ? 'bg-[var(--fcs-surface-card)] border border-stone-200 hover:bg-emerald-600 hover:text-white text-stone-800'
+              : 'bg-[var(--fcs-surface-card)] border border-stone-700 hover:bg-emerald-500 hover:text-stone-950 text-emerald-200'
           }`}
           title="偏（左側・幅46%）の枠に合わせて文字に挿入"
         >
@@ -49,8 +49,8 @@ export const RadicalTopRibbon: React.FC<RadicalTopRibbonProps> = React.memo(({
           disabled={isPartDisabled}
           className={`px-2 py-1 rounded text-xs font-bold flex items-center space-x-1 transition-colors active:scale-95 disabled:opacity-40 ${
             isLight
-              ? 'bg-white border border-emerald-300 hover:bg-emerald-600 hover:text-white text-emerald-950'
-              : 'bg-[#1c2e22] border border-emerald-700/80 hover:bg-emerald-500 hover:text-stone-950 text-emerald-200'
+              ? 'bg-[var(--fcs-surface-card)] border border-emerald-300 hover:bg-emerald-600 hover:text-white text-emerald-950'
+              : 'bg-[var(--fcs-surface-card)] border border-emerald-700/80 hover:bg-emerald-500 hover:text-stone-950 text-emerald-200'
           }`}
           title="旁（右側・幅46%）の枠に合わせて文字に挿入"
         >
@@ -61,8 +61,8 @@ export const RadicalTopRibbon: React.FC<RadicalTopRibbonProps> = React.memo(({
           disabled={isPartDisabled}
           className={`px-2 py-1 rounded text-xs font-bold flex items-center space-x-1 transition-colors active:scale-95 disabled:opacity-40 ${
             isLight
-              ? 'bg-white border border-emerald-300 hover:bg-emerald-600 hover:text-white text-emerald-950'
-              : 'bg-[#1c2e22] border border-emerald-700/80 hover:bg-emerald-500 hover:text-stone-950 text-emerald-200'
+              ? 'bg-[var(--fcs-surface-card)] border border-emerald-300 hover:bg-emerald-600 hover:text-white text-emerald-950'
+              : 'bg-[var(--fcs-surface-card)] border border-emerald-700/80 hover:bg-emerald-500 hover:text-stone-950 text-emerald-200'
           }`}
           title="冠（上側・高さ36%）の枠に合わせて文字に挿入"
         >
@@ -73,8 +73,8 @@ export const RadicalTopRibbon: React.FC<RadicalTopRibbonProps> = React.memo(({
           disabled={isPartDisabled}
           className={`px-2 py-1 rounded text-xs font-bold flex items-center space-x-1 transition-colors active:scale-95 disabled:opacity-40 ${
             isLight
-              ? 'bg-white border border-emerald-300 hover:bg-emerald-600 hover:text-white text-emerald-950'
-              : 'bg-[#1c2e22] border border-emerald-700/80 hover:bg-emerald-500 hover:text-stone-950 text-emerald-200'
+              ? 'bg-[var(--fcs-surface-card)] border border-emerald-300 hover:bg-emerald-600 hover:text-white text-emerald-950'
+              : 'bg-[var(--fcs-surface-card)] border border-emerald-700/80 hover:bg-emerald-500 hover:text-stone-950 text-emerald-200'
           }`}
           title="脚（下側・高さ36%）の枠に合わせて文字に挿入"
         >
@@ -101,8 +101,8 @@ export const RadicalTopRibbon: React.FC<RadicalTopRibbonProps> = React.memo(({
           onClick={handleExtractFromCurrentGlyph}
           className={`px-2.5 py-1 rounded-md text-xs font-bold flex items-center space-x-1.5 border transition-colors active:scale-95 shadow-2xs ${
             isLight
-              ? 'bg-white border-emerald-300 text-emerald-900 hover:bg-emerald-50'
-              : 'bg-[#1a2b20] border-emerald-700 text-emerald-200 hover:bg-[#22382a]'
+              ? 'bg-[var(--fcs-surface-card)] border-emerald-300 text-emerald-900 hover:bg-emerald-50'
+              : 'bg-[var(--fcs-surface-card)] border-emerald-700 text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
           }`}
           title={`現在編集中の文字「${selectedChar}」の描画輪郭を作字パーツとして取り込みます`}
         >

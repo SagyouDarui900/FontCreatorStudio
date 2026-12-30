@@ -126,7 +126,7 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
           )}
           <button
             onClick={onClose}
-            className="min-w-[36px] min-h-[36px] p-1 rounded-md flex items-center justify-center hover:bg-stone-200 dark:hover:bg-[#25362b] opacity-70 hover:opacity-100 cursor-pointer"
+            className="min-w-[36px] min-h-[36px] p-1 rounded-md flex items-center justify-center hover:bg-stone-200 dark:hover:bg-[var(--fcs-surface-hover)] opacity-70 hover:opacity-100 cursor-pointer"
             title="閉じる"
             aria-label="閉じる"
           >
@@ -138,7 +138,7 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
       <div className="space-y-1 max-h-[min(340px,42dvh)] overflow-y-auto overscroll-contain touch-pan-y pr-1">
         {/* Custom User Pens */}
         {customPresets.length > 0 && (
-          <div className="mb-2 pb-2 border-b border-stone-200/80 dark:border-[#223025]">
+          <div className="mb-2 pb-2 border-b border-stone-200/80 dark:border-[var(--fcs-border)]">
             <div className="px-1.5 pb-1 text-[10px] font-bold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider flex items-center justify-between">
               <span>自作カスタムペン ({customPresets.length})</span>
               <span className="text-[9px] font-normal opacity-70">マイプリセット</span>
@@ -170,7 +170,7 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
                             : 'bg-emerald-500 text-stone-950'
                           : isLight
                           ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-300'
-                          : 'bg-[#1a251e] text-emerald-400'
+                          : 'bg-[var(--fcs-surface-card)] text-emerald-400'
                       }`}
                     >
                       <PIcon className="w-4 h-4" />
@@ -228,7 +228,7 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
                       : 'bg-emerald-500 text-stone-950'
                     : isLight
                     ? 'bg-stone-100 text-stone-600'
-                    : 'bg-[#1a251e] text-emerald-400'
+                    : 'bg-[var(--fcs-surface-card)] text-emerald-400'
                 }`}
               >
                 <PIcon className="w-4 h-4" />
@@ -278,7 +278,7 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
 
       {/* Project Style Profiler Trigger */}
       {(projectGlyphs || onGetProjectGlyphs) && (
-        <div className="mt-2 pt-2 border-t border-stone-200 dark:border-[#223025] px-1 space-y-1.5">
+        <div className="mt-2 pt-2 border-t border-stone-200 dark:border-[var(--fcs-border)] px-1 space-y-1.5">
           <button
             type="button"
             onClick={() => {
@@ -317,7 +317,7 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
       )}
 
       {/* Apple Pencil & Stylus Pressure Sensitivity Settings */}
-      <div className="mt-2 pt-2 border-t border-stone-200 dark:border-[#223025] px-1">
+      <div className="mt-2 pt-2 border-t border-stone-200 dark:border-[var(--fcs-border)] px-1">
         <div className="flex items-center justify-between text-[11px] mb-1.5 font-bold">
           <span className="flex items-center space-x-1">
             <span>筆圧感度 (Apple Pencil / ペン)</span>
@@ -354,7 +354,7 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
       </div>
 
       {/* Real-time Hand-jitter & Stroke Smoothing Intensity */}
-      <div className="mt-2 pt-2 border-t border-stone-200 dark:border-[#223025] px-1">
+      <div className="mt-2 pt-2 border-t border-stone-200 dark:border-[var(--fcs-border)] px-1">
         <div className="flex items-center justify-between text-[11px] mb-1 font-bold">
           <span className="flex items-center space-x-1">
             <span>手ブレ補正強度 (Smoothing)</span>
@@ -380,7 +380,7 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
             step="5"
             value={smoothingIntensity ?? 0}
             onChange={(e) => onChangeSmoothingIntensity?.(Number(e.target.value))}
-            className="flex-1 accent-emerald-600 dark:accent-emerald-400 cursor-pointer h-1.5 bg-stone-200 dark:bg-[#202d24] rounded-lg"
+            className="flex-1 accent-emerald-600 dark:accent-emerald-400 cursor-pointer h-1.5 bg-stone-200 dark:bg-[var(--fcs-surface-active)] rounded-lg"
           />
           <span className="text-[9px] opacity-60">100%</span>
         </div>
@@ -412,7 +412,7 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
 
       {/* Pulled-String (Lazy-String) Real-Time Stabilizer */}
       {onChangeStabilizerStrength && (
-        <div className="mt-2 pt-2 border-t border-stone-200 dark:border-[#223025] px-1">
+        <div className="mt-2 pt-2 border-t border-stone-200 dark:border-[var(--fcs-border)] px-1">
           <div className="flex items-center justify-between text-[11px] mb-1 font-bold">
             <span>ひも引き手ぶれ補正 (Lazy Brush)</span>
             <span className="text-[10.5px] font-mono font-bold text-amber-600 dark:text-amber-400">
@@ -430,7 +430,7 @@ export const DesktopBrushMenuPopover: React.FC<DesktopBrushMenuPopoverProps> = R
               step="5"
               value={stabilizerStrength}
               onChange={(e) => onChangeStabilizerStrength(Number(e.target.value))}
-              className="flex-1 accent-amber-600 dark:accent-amber-400 cursor-pointer h-1.5 bg-stone-200 dark:bg-[#202d24] rounded-lg"
+              className="flex-1 accent-amber-600 dark:accent-amber-400 cursor-pointer h-1.5 bg-stone-200 dark:bg-[var(--fcs-surface-active)] rounded-lg"
             />
             <span className="text-[9px] opacity-60">100%</span>
           </div>

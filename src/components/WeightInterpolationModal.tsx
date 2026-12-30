@@ -1,56 +1,40 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import {
-  Copy,
-  CheckCircle2,
-  FolderArchive,
-  Sliders,
-  X,
-} from 'lucide-react';
-import { FontProject, GlyphData, IvsGlyphVariant, PathContour } from '../types';
+import { FontProject, GlyphData, PathContour } from '../types';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../utils/theme';
 import {
-  adjustContoursWeight,
-  getContoursBoundingBox,
-  getSafeGlyphViewBox,
-  interpolateContours,
-  groupContoursForRendering,
-  analyzeMasterCompatibility,
-  alignContoursToReference,
-} from '../utils/path';
-import {
-  compileVariableFontPrototype,
-  compileMultiAxisVariableFont,
   MultiAxisConfigItem,
-  formatFontCompileError,
-  sanitizeFontFilenamePart,
   DEFAULT_UPM,
   resolveBaselineY,
 } from '../utils/font';
-import { isEffectivePixelFontProject, isPixelOnlyGlyph, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
-import { cloneContours } from '../utils/customParts';
-import { createLocalSnapshot } from '../utils/storageManager';
-import { downloadBlob } from '../utils/download';
+import { isEffectivePixelFontProject, resolveGlyphContoursForTools } from '../utils/glyphCompletion';
 import { useIsTopModal } from './modals/ModalStackFrame';
 import { ModalShell } from './modals/ModalShell';
 import { ModalTabs } from './modals/ModalTabs';
-import { ModalFooter } from './modals/ModalFooter';
 import {
-  WorkerCancelledError,
-  isWebWorkerSupported,
-  runFontWorkerTask,
-} from '../workers/fontWorkerClient';
-import {
-  WEIGHT_PRESETS,
   WeightPreset,
   WeightPresetKey,
   WeightScope,
-  estimateWeightClassFromDelta,
-  isUnicodeInWeightScope,
 } from './weightInterp/weightPresets';
 import { FamilyWeightTab } from './weightInterp/FamilyWeightTab';
 import { MasterMorphTab } from './weightInterp/MasterMorphTab';
 import { MultiAxisVariableTab, ExternalMasterSlot } from './weightInterp/MultiAxisVariableTab';
 import { runWeightFamilyZipExport } from './weightInterp/weightFamilyZipExport';
+import { useWeightInterpDerived } from './weightInterp/useWeightInterpDerived';
+import {
+  PendingNewWeightProject,
+  buildNewWeightProjectDraft,
+  executeApplyMasterInterp,
+  executeApplyWeightToProject,
+  executeAutoAlignMasterB,
+  executeConfirmNewWeightProject,
+  executeExportMultiAxisVariableFont,
+  executeExportVariableFontPrototype,
+} from './weightInterp/weightApplyActions';
+import {
+  FamilyWeightFooter,
+  MasterMorphFooter,
+  VarFontFooter,
+} from './weightInterp/WeightInterpolationFooters';
 
 export type { WeightPresetKey };
 
@@ -75,8 +59,6 @@ interface WeightInterpolationModalProps {
   activeIvsKey?: string | null;
   initialTab?: 'family' | 'master' | 'varfont';
 }
-
-
 
 export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> = ({
   isOpen,
@@ -141,17 +123,14 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
   const [zipBalanceSideBearings, setZipBalanceSideBearings] = useState<boolean>(() => !isPixelProject);
   const [zipExportFormat, setZipExportFormat] = useState<'otf' | 'ttf'>('otf');
   const [adjustAdvanceWidth, setAdjustAdvanceWidth] = useState<boolean>(false);
-  const [pendingNewProject, setPendingNewProject] = useState<{
-    styleName: string;
-    usWeightClass: number;
-    projectName: string;
-  } | null>(null);
+  const [pendingNewProject, setPendingNewProject] = useState<PendingNewWeightProject | null>(null);
   const [previewUnicode, setPreviewUnicode] = useState<number>(selectedUnicode);
   const [useProportionalSampleWidth, setUseProportionalSampleWidth] = useState<boolean>(false);
   const [masterSearchQuery, setMasterSearchQuery] = useState<string>('');
   const [showAllMasterThumbs, setShowAllMasterThumbs] = useState<boolean>(false);
   const [thumbAssignTarget, setThumbAssignTarget] = useState<'A' | 'B'>('B');
   const [includePixelGlyphs, setIncludePixelGlyphs] = useState<boolean>(true);
+  const [isExportingVariableFont, setIsExportingVariableFont] = useState(false);
   const abortZipRef = useRef<boolean>(false);
   const zipAbortControllerRef = useRef<AbortController | null>(null);
   const vfAbortControllerRef = useRef<AbortController | null>(null);
@@ -265,92 +244,42 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     [activeIvsKey, project.ivsVariants]
   );
 
-  // Current active preview glyph
-  const currentGlyph = useMemo(() => {
-    return project.glyphs[previewUnicode] || project.glyphs[selectedUnicode] || allGlyphs[0] || null;
-  }, [project.glyphs, allGlyphs, previewUnicode, selectedUnicode]);
-
-  // Target glyphs & IVS variants in scope + separation of editable vs locked glyphs
   const {
+    currentGlyph,
     targetGlyphs,
     targetIvsVariants,
     lockedTargetCount,
     openContourCount,
     pixelTargetCount,
-  } = useMemo(() => {
-    const list: GlyphData[] = [];
-    const ivsList: Array<[string, IvsGlyphVariant]> = [];
-    let lockedCount = 0;
-    let openCount = 0;
-    let pixelCount = 0;
-
-    for (const g of allGlyphs) {
-      if (!g) continue;
-      const resolved = resolveGlyphContours(g);
-      if (resolved.length === 0) continue;
-      if (!isUnicodeInWeightScope(g.unicode, scope, selectedUnicode)) continue;
-
-      const pixelOnly = isPixelOnlyGlyph(g);
-      if (pixelOnly) {
-        pixelCount++;
-        if (!includePixelGlyphs) continue;
-      }
-
-      if (g.locked) {
-        lockedCount++;
-      } else {
-        list.push(g);
-        openCount += resolved.filter((c) => !c.closed).length;
-      }
-    }
-
-    for (const [ivsKey, variant] of Object.entries(project.ivsVariants || {})) {
-      if (!variant?.glyph) continue;
-      const resolved = resolveGlyphContours(variant.glyph);
-      if (resolved.length === 0) continue;
-      if (!isUnicodeInWeightScope(variant.baseUnicode, scope, selectedUnicode)) continue;
-
-      const pixelOnly = isPixelOnlyGlyph(variant.glyph);
-      if (pixelOnly) {
-        pixelCount++;
-        if (!includePixelGlyphs) continue;
-      }
-
-      if (variant.glyph.locked) {
-        lockedCount++;
-      } else {
-        ivsList.push([ivsKey, variant]);
-        openCount += resolved.filter((c) => !c.closed).length;
-      }
-    }
-
-    return {
-      targetGlyphs: list,
-      targetIvsVariants: ivsList,
-      lockedTargetCount: lockedCount,
-      openContourCount: openCount,
-      pixelTargetCount: pixelCount,
-    };
-  }, [allGlyphs, project.ivsVariants, scope, selectedUnicode, resolveGlyphContours, includePixelGlyphs]);
-
-  // Quick glyph switcher candidates
-  const quickGlyphs = useMemo(() => {
-    const result: GlyphData[] = [];
-    const seen = new Set<string>();
-
-    if (currentGlyph && resolveGlyphContours(currentGlyph).length > 0) {
-      result.push(currentGlyph);
-      seen.add(currentGlyph.char);
-    }
-    for (const g of nonEmptyGlyphs) {
-      if (result.length >= 8) break;
-      if (!seen.has(g.char)) {
-        result.push(g);
-        seen.add(g.char);
-      }
-    }
-    return result;
-  }, [nonEmptyGlyphs, currentGlyph, resolveGlyphContours]);
+    quickGlyphs,
+    previewOriginalContours,
+    previewModifiedContours,
+    sampleTextGlyphPaths,
+    glyphA,
+    glyphB,
+    glyphAContours,
+    glyphBContours,
+    masterCompatReport,
+    masterCompatStatus,
+    masterInterpContours,
+  } = useWeightInterpDerived({
+    project,
+    allGlyphs,
+    nonEmptyGlyphs,
+    selectedUnicode,
+    previewUnicode,
+    scope,
+    includePixelGlyphs,
+    weightDelta,
+    scaledWeightDelta,
+    previewSampleText,
+    adjustAdvanceWidth,
+    upm,
+    masterAUnicode,
+    masterBUnicode,
+    interpFactor,
+    resolveGlyphContours,
+  });
 
   // Handle Preset Change
   const handlePresetSelect = (preset: WeightPreset) => {
@@ -358,448 +287,60 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
     setWeightDelta(preset.delta);
   };
 
-  // Preview Contours for Single Glyph
-  const previewOriginalContours = useMemo(() => {
-    return resolveGlyphContours(currentGlyph);
-  }, [currentGlyph, resolveGlyphContours]);
-
-  const previewModifiedContours = useMemo(() => {
-    if (!previewOriginalContours || previewOriginalContours.length === 0) return [];
-    if (weightDelta === 0) return previewOriginalContours;
-    return adjustContoursWeight(previewOriginalContours, scaledWeightDelta);
-  }, [previewOriginalContours, weightDelta, scaledWeightDelta]);
-
-  // Live Sample Text Render Paths (grouped with holes preserved)
-  const sampleTextGlyphPaths = useMemo(() => {
-    const chars = Array.from(previewSampleText);
-    return chars.map((ch) => {
-      const u = ch.codePointAt(0);
-      if (!u) return { char: ch, unicode: undefined, groups: [], hasGlyph: false, advanceWidth: upm };
-      const g = project.glyphs[u];
-      const baseContours = resolveGlyphContours(g);
-      if (!g || baseContours.length === 0) {
-        return { char: ch, unicode: u, groups: [], hasGlyph: false, advanceWidth: upm };
-      }
-      const adjusted =
-        weightDelta === 0 ? baseContours : adjustContoursWeight(baseContours, scaledWeightDelta);
-      const baseAdv = g.advanceWidth && g.advanceWidth > 0 ? g.advanceWidth : upm;
-      const effectiveAdv =
-        adjustAdvanceWidth && weightDelta !== 0
-          ? Math.max(1, Math.round(baseAdv + scaledWeightDelta * 2))
-          : baseAdv;
-      return {
-        char: ch,
-        unicode: u,
-        groups: groupContoursForRendering(adjusted),
-        viewBox: getSafeGlyphViewBox(adjusted, upm),
-        hasGlyph: true,
-        advanceWidth: effectiveAdv,
-      };
-    });
-  }, [previewSampleText, project.glyphs, weightDelta, scaledWeightDelta, adjustAdvanceWidth, resolveGlyphContours, upm]);
-
-  // Master interpolation contours
-  const glyphA = project.glyphs[masterAUnicode];
-  const glyphB = project.glyphs[masterBUnicode];
-  const glyphAContours = useMemo(() => resolveGlyphContours(glyphA), [glyphA, resolveGlyphContours]);
-  const glyphBContours = useMemo(() => resolveGlyphContours(glyphB), [glyphB, resolveGlyphContours]);
-
-  const masterCompatReport = useMemo(() => {
-    if (masterAUnicode === masterBUnicode && glyphAContours.length > 0 && glyphBContours.length > 0) {
-      return null;
-    }
-    return analyzeMasterCompatibility(glyphAContours, glyphBContours);
-  }, [glyphAContours, glyphBContours, masterAUnicode, masterBUnicode]);
-
-  const masterCompatStatus = useMemo(() => {
-    if (glyphAContours.length === 0 || glyphBContours.length === 0) {
-      return { kind: 'empty' as const, label: '両方のマスターに輪郭のある文字を選択してください' };
-    }
-    if (masterAUnicode === masterBUnicode) {
-      return {
-        kind: 'same' as const,
-        label: 'マスター A と B に同じ文字が選択されています（異なる2文字を選択してください）',
-      };
-    }
-    if (!masterCompatReport) {
-      return { kind: 'empty' as const, label: '両方のマスターに輪郭のある文字を選択してください' };
-    }
-    if (
-      masterCompatReport.status === 'contour_count_mismatch' ||
-      masterCompatReport.status === 'closed_mismatch'
-    ) {
-      return { kind: 'mismatch' as const, label: masterCompatReport.summary };
-    }
-    if (masterCompatReport.status === 'node_count_mismatch') {
-      return { kind: 'resampled' as const, label: masterCompatReport.summary };
-    }
-    if (masterCompatReport.status === 'alignable') {
-      return { kind: 'alignable' as const, label: masterCompatReport.summary };
-    }
-    return { kind: 'exact' as const, label: masterCompatReport.summary };
-  }, [glyphAContours.length, glyphBContours.length, masterAUnicode, masterBUnicode, masterCompatReport]);
-
-  const masterInterpContours = useMemo(() => {
-    if (!glyphAContours.length || !glyphBContours.length) return [];
-    return interpolateContours(glyphAContours, glyphBContours, interpFactor);
-  }, [glyphAContours, glyphBContours, interpFactor]);
-
-  const handleAutoAlignMasterB = () => {
-    if (!glyphAContours.length || !glyphBContours.length || masterAUnicode === masterBUnicode) return;
-    if (glyphB?.locked) {
-      onShowToast?.('マスター B の文字はロック保護されているため整列できません', 'warning');
-      return;
-    }
-    const { contours: aligned, changedCount } = alignContoursToReference(glyphAContours, glyphBContours);
-    if (changedCount === 0) {
-      onShowToast?.('開始点・パスの向きはすでに揃っています', 'info');
-      return;
-    }
-    onCommitHistory?.(masterBUnicode);
-    setProject((prev) => {
-      const target = prev.glyphs[masterBUnicode];
-      if (!target) return prev;
-      return {
-        ...prev,
-        glyphs: {
-          ...prev.glyphs,
-          [masterBUnicode]: {
-            ...target,
-            contours: aligned,
-            pixelData: undefined,
-            vectorContoursBackup: undefined,
-            modified: true,
-          },
-        },
-        updatedAt: Date.now(),
-      };
-    });
-    onShowToast?.(`マスター B の ${changedCount} 本の輪郭の開始点・向きを自動整列しました`, 'success');
-  };
-
-  // Apply Weight Delta to Current Project
-  const handleApplyToProject = () => {
-    if (weightDelta === 0) {
-      onShowToast?.('太さオフセットが ±0px のため、適用する変更がありません', 'info');
-      return;
-    }
-    if (targetGlyphs.length === 0 && targetIvsVariants.length === 0) {
-      onShowToast?.(
-        lockedTargetCount > 0
-          ? `対象範囲の ${lockedTargetCount} 文字はロック保護されているため変更されませんでした`
-          : '対象となる文字がありません',
-        'warning'
-      );
-      return;
-    }
-
-    const shouldUpdateMetadata = scope === 'all';
-    const presetObj = WEIGHT_PRESETS.find((p) => p.delta === weightDelta);
-    const baseWeightClass = project.metadata.usWeightClass ?? 400;
-    const rawTargetWeight = presetObj
-      ? presetObj.usWeightClass
-      : estimateWeightClassFromDelta(weightDelta);
-    const newWeightClass =
-      baseWeightClass === 400
-        ? rawTargetWeight
-        : Math.max(100, Math.min(900, Math.round(baseWeightClass + (rawTargetWeight - 400))));
-    const matchedTargetPreset = WEIGHT_PRESETS.find((p) => p.usWeightClass === newWeightClass);
-    const newStyleName =
-      baseWeightClass === 400
-        ? presetObj
-          ? presetObj.styleName
-          : project.metadata.styleName
-        : matchedTargetPreset
-          ? matchedTargetPreset.styleName
-          : project.metadata.styleName;
-
-    const changedUnicodes = targetGlyphs.map((g) => g.unicode);
-    const changedIvsKeys = targetIvsVariants.map(([key]) => key);
-
-    if (onCommitAtomicBatch) {
-      onCommitAtomicBatch(changedUnicodes, changedIvsKeys, {
-        includeProject: shouldUpdateMetadata,
-        label: 'weight-batch',
-      });
-    } else {
-      if (onCommitBatchHistory) {
-        onCommitBatchHistory(changedUnicodes, changedIvsKeys);
-      } else {
-        for (const u of changedUnicodes) {
-          onCommitHistory?.(u);
-        }
-      }
-      if (shouldUpdateMetadata) {
-        onCommitProjectHistory?.();
-      }
-    }
-
-    const count = changedUnicodes.length + changedIvsKeys.length;
-
-    setProject((prev) => {
-      const updatedGlyphs = { ...prev.glyphs };
-      for (const unicode of changedUnicodes) {
-        const g = updatedGlyphs[unicode];
-        if (!g || g.locked) continue;
-        const sourceContours = resolveGlyphContours(g);
-        if (sourceContours.length === 0) continue;
-        const modified = adjustContoursWeight(sourceContours, scaledWeightDelta);
-        const bbox = getContoursBoundingBox(modified);
-        const shouldClearPixel = Boolean(g.pixelData);
-        const computedLsb =
-          Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
-            ? Math.max(0, Math.round(bbox.minX))
-            : g.lsb;
-        const nextAdvance = adjustAdvanceWidth
-          ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledWeightDelta * 2))
-          : g.advanceWidth;
-        updatedGlyphs[g.unicode] = {
-          ...g,
-          contours: modified,
-          ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
-          ...(g.componentRefs ? { componentRefs: undefined } : {}),
-          advanceWidth: nextAdvance,
-          lsb: computedLsb,
-          modified: true,
-        };
-      }
-
-      let nextIvsVariants = prev.ivsVariants;
-      if (changedIvsKeys.length > 0 && prev.ivsVariants) {
-        nextIvsVariants = { ...prev.ivsVariants };
-        const now = Date.now();
-        for (const ivsKey of changedIvsKeys) {
-          const variant = nextIvsVariants[ivsKey];
-          if (!variant?.glyph || variant.glyph.locked) continue;
-          const g = variant.glyph;
-          const sourceContours = resolveGlyphContours(g);
-          if (sourceContours.length === 0) continue;
-          const modified = adjustContoursWeight(sourceContours, scaledWeightDelta);
-          const bbox = getContoursBoundingBox(modified);
-          const shouldClearPixel = Boolean(g.pixelData);
-          const computedLsb =
-            Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
-              ? Math.max(0, Math.round(bbox.minX))
-              : g.lsb;
-          const nextAdvance = adjustAdvanceWidth
-            ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledWeightDelta * 2))
-            : g.advanceWidth;
-          nextIvsVariants[ivsKey] = {
-            ...variant,
-            glyph: {
-              ...g,
-              contours: modified,
-              ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
-              ...(g.componentRefs ? { componentRefs: undefined } : {}),
-              advanceWidth: nextAdvance,
-              lsb: computedLsb,
-              modified: true,
-            },
-            updatedAt: now,
-          };
-        }
-      }
-
-      return {
-        ...prev,
-        metadata: shouldUpdateMetadata
-          ? {
-              ...prev.metadata,
-              styleName: newStyleName,
-              usWeightClass: newWeightClass,
-            }
-          : prev.metadata,
-        glyphs: updatedGlyphs,
-        ...(nextIvsVariants !== prev.ivsVariants ? { ivsVariants: nextIvsVariants } : {}),
-        updatedAt: Date.now(),
-      };
+  const handleAutoAlignMasterB = () =>
+    executeAutoAlignMasterB({
+      glyphAContours,
+      glyphBContours,
+      masterAUnicode,
+      masterBUnicode,
+      glyphB,
+      setProject,
+      onCommitHistory,
+      onShowToast,
     });
 
-    onMetricsChanged?.('palt');
-
-    const sign = weightDelta > 0 ? `+${weightDelta}px` : `${weightDelta}px`;
-    const lockedNote = lockedTargetCount > 0 ? `（ロック保護 ${lockedTargetCount}件除外）` : '';
-    const metaNote = !shouldUpdateMetadata
-      ? '（部分適用のためスタイル名・Weightは維持）'
-      : presetObj
-        ? `／スタイル名「${newStyleName}」・Weight ${newWeightClass} に更新しました`
-        : `／Weight ${newWeightClass} に更新しました（スタイル名は変更なし）`;
-    onShowToast?.(
-      `${count}文字のウェイトを補正しました (${sign})${lockedNote}${metaNote}`,
-      'success'
-    );
-    onClose();
-  };
-
-  // Duplicate as New Weight Project (Step 1: open inline confirmation)
-  const handleRequestNewWeightProject = () => {
-    const presetObj = WEIGHT_PRESETS.find((p) => p.delta === weightDelta);
-    const baseWeightClass = project.metadata.usWeightClass ?? 400;
-    const rawTargetWeight = presetObj
-      ? presetObj.usWeightClass
-      : estimateWeightClassFromDelta(weightDelta);
-    const newWeightClass =
-      baseWeightClass === 400
-        ? rawTargetWeight
-        : Math.max(100, Math.min(900, Math.round(baseWeightClass + (rawTargetWeight - 400))));
-    const matchedTargetPreset = WEIGHT_PRESETS.find((p) => p.usWeightClass === newWeightClass);
-    const newStyleName =
-      baseWeightClass === 400
-        ? presetObj
-          ? presetObj.styleName
-          : weightDelta === 0
-            ? 'Regular'
-            : weightDelta > 0
-              ? `Bold+${weightDelta}`
-              : `Light${weightDelta}`
-        : matchedTargetPreset
-          ? matchedTargetPreset.styleName
-          : weightDelta === 0
-            ? project.metadata.styleName || 'Regular'
-            : weightDelta > 0
-              ? `${project.metadata.styleName || 'Regular'}+${weightDelta}`
-              : `${project.metadata.styleName || 'Regular'}${weightDelta}`;
-    const newProjectName = `${project.metadata.familyName || 'Font'} ${newStyleName}`;
-    setPendingNewProject({
-      styleName: newStyleName,
-      usWeightClass: newWeightClass,
-      projectName: newProjectName,
-    });
-  };
-
-  // Duplicate as New Weight Project (Step 2: confirmed via inline card)
-  const handleConfirmNewWeightProject = () => {
-    if (!pendingNewProject) return;
-    const {
-      styleName: newStyleName,
-      usWeightClass: newWeightClass,
-      projectName: newProjectName,
-    } = pendingNewProject;
-
-    const snapshotRes = createLocalSnapshot(
+  const handleApplyToProject = () =>
+    executeApplyWeightToProject({
       project,
-      'manual',
-      `ウェイト作成前のバックアップ (${project.metadata.styleName || 'Regular'})`
-    );
-    if (!snapshotRes.success) {
-      onShowToast?.(
-        snapshotRes.error ||
-          '元のプロジェクトのスナップショット作成に失敗したため、新規プロジェクト作成を中止しました',
-        'error'
-      );
-      setPendingNewProject(null);
-      return;
-    }
+      setProject,
+      weightDelta,
+      scaledWeightDelta,
+      scope,
+      upm,
+      adjustAdvanceWidth,
+      targetGlyphs,
+      targetIvsVariants,
+      lockedTargetCount,
+      resolveGlyphContours,
+      onCommitHistory,
+      onCommitBatchHistory,
+      onCommitProjectHistory,
+      onCommitAtomicBatch,
+      onMetricsChanged,
+      onShowToast,
+      onClose,
+    });
 
-    const updatedGlyphs: Record<number, GlyphData> = {};
-    for (const [key, rawG] of Object.entries(project.glyphs || {})) {
-      const g = rawG as GlyphData;
-      if (!g) continue;
-      if (g.locked || (!includePixelGlyphs && isPixelOnlyGlyph(g))) {
-        updatedGlyphs[Number(key)] = { ...g };
-        continue;
-      }
-      const sourceContours = resolveGlyphContours(g);
-      if (sourceContours.length === 0) {
-        updatedGlyphs[Number(key)] = { ...g };
-        continue;
-      }
-      const adjusted =
-        weightDelta === 0
-          ? cloneContours(sourceContours)
-          : adjustContoursWeight(sourceContours, scaledWeightDelta);
-      const bbox = getContoursBoundingBox(adjusted);
-      const shouldClearPixel =
-        Boolean(g.pixelData) && (weightDelta !== 0 || !g.contours || g.contours.length === 0);
-      const nextAdvance =
-        adjustAdvanceWidth && weightDelta !== 0
-          ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledWeightDelta * 2))
-          : g.advanceWidth;
-      updatedGlyphs[Number(key)] = {
-        ...g,
-        contours: adjusted,
-        ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
-        ...(weightDelta !== 0 && g.componentRefs ? { componentRefs: undefined } : {}),
-        advanceWidth: nextAdvance,
-        lsb:
-          Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
-            ? Math.max(0, Math.round(bbox.minX))
-            : g.lsb,
-        modified: true,
-      };
-    }
-
-    let updatedIvsVariants = project.ivsVariants;
-    if (project.ivsVariants) {
-      updatedIvsVariants = {};
-      for (const [ivsKey, variant] of Object.entries(project.ivsVariants)) {
-        if (!variant?.glyph) continue;
-        const g = variant.glyph;
-        if (g.locked || (!includePixelGlyphs && isPixelOnlyGlyph(g))) {
-          updatedIvsVariants[ivsKey] = { ...variant };
-          continue;
-        }
-        const sourceContours = resolveGlyphContours(g);
-        if (sourceContours.length === 0) {
-          updatedIvsVariants[ivsKey] = { ...variant };
-          continue;
-        }
-        const adjusted =
-          weightDelta === 0
-            ? cloneContours(sourceContours)
-            : adjustContoursWeight(sourceContours, scaledWeightDelta);
-        const bbox = getContoursBoundingBox(adjusted);
-        const shouldClearPixel =
-          Boolean(g.pixelData) && (weightDelta !== 0 || !g.contours || g.contours.length === 0);
-        const nextAdvance =
-          adjustAdvanceWidth && weightDelta !== 0
-            ? Math.max(1, Math.round((g.advanceWidth || upm) + scaledWeightDelta * 2))
-            : g.advanceWidth;
-        updatedIvsVariants[ivsKey] = {
-          ...variant,
-          glyph: {
-            ...g,
-            contours: adjusted,
-            ...(shouldClearPixel ? { pixelData: undefined, vectorContoursBackup: undefined } : {}),
-            ...(weightDelta !== 0 && g.componentRefs ? { componentRefs: undefined } : {}),
-            advanceWidth: nextAdvance,
-            lsb:
-              Number.isFinite(bbox.minX) && (bbox.width > 0 || bbox.height > 0)
-                ? Math.max(0, Math.round(bbox.minX))
-                : g.lsb,
-            modified: true,
-          },
-          updatedAt: Date.now(),
-        };
-      }
-    }
-
-    const now = Date.now();
-    const newProj: FontProject = {
-      ...project,
-      id: `proj-${now}-${Math.random().toString(36).slice(2, 6)}`,
-      name: newProjectName,
-      metadata: {
-        ...project.metadata,
-        styleName: newStyleName,
-        usWeightClass: newWeightClass,
-      },
-      glyphs: updatedGlyphs,
-      ...(updatedIvsVariants ? { ivsVariants: updatedIvsVariants } : {}),
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    setPendingNewProject(null);
-    setProject(newProj);
-    onShowToast?.(
-      `新しいウェイトプロジェクト「${newProjectName}」を作成しました！元のプロジェクトはスナップショットに保存しました（ストレージ管理から復元できます）。`,
-      'success'
-    );
-    onClose();
+  const handleRequestNewWeightProject = () => {
+    setPendingNewProject(buildNewWeightProjectDraft(project, weightDelta));
   };
 
-  // Batch Export Entire Weight Family as ZIP (Web Worker with main-thread fallback)
+  const handleConfirmNewWeightProject = () =>
+    executeConfirmNewWeightProject({
+      pendingNewProject,
+      setPendingNewProject,
+      project,
+      setProject,
+      weightDelta,
+      scaledWeightDelta,
+      upm,
+      adjustAdvanceWidth,
+      includePixelGlyphs,
+      resolveGlyphContours,
+      onShowToast,
+      onClose,
+    });
+
   const handleBatchExportWeightFamilyZip = () =>
     runWeightFamilyZipExport({
       project,
@@ -818,350 +359,104 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       onShowToast,
     });
 
-  const [isExportingVariableFont, setIsExportingVariableFont] = useState(false);
+  const handleExportVariableFontPrototype = () =>
+    executeExportVariableFontPrototype({
+      project,
+      weightDelta,
+      isExportingVariableFont,
+      isExportingMultiVf,
+      vfAbortControllerRef,
+      setIsExportingVariableFont,
+      onShowToast,
+    });
 
-  const handleExportVariableFontPrototype = async () => {
-    if (isExportingVariableFont || isExportingMultiVf) return;
-    vfAbortControllerRef.current?.abort();
-    const controller = new AbortController();
-    vfAbortControllerRef.current = controller;
-    setIsExportingVariableFont(true);
-    try {
-      const isNegativeDelta = weightDelta < 0;
-      const boldWeightDelta = weightDelta > 0 ? Math.max(20, weightDelta) : 65;
-      const res = isWebWorkerSupported()
-        ? await runFontWorkerTask(
-            'compileVariableFontPrototype',
-            { project, options: { boldWeightDelta } },
-            { signal: controller.signal }
-          )
-        : compileVariableFontPrototype(project, { boldWeightDelta });
-      const safeFamilyName = sanitizeFontFilenamePart(project.metadata.familyName, 'CustomFont');
-      const blob = new Blob([res.buffer], { type: 'font/ttf' });
-      downloadBlob(blob, `${safeFamilyName}-Variable.ttf`);
-      const negNote = isNegativeDelta ? '（単軸試作は400→700の太字方向のみのため +65px で生成。細字方向は複数軸タブを使用してください）' : '';
-      onShowToast?.(
-        `バリアブル試作 (.ttf / wght ${res.minWeight}–${res.maxWeight}) を出力しました（対象 ${res.variableGlyphCount}字${res.skippedGlyphCount > 0 ? `・スキップ ${res.skippedGlyphCount}字` : ''}）${negNote}`,
-        isNegativeDelta || res.skippedGlyphCount > 0 ? 'warning' : 'success'
-      );
-    } catch (error) {
-      if (error instanceof WorkerCancelledError) {
-        onShowToast?.('バリアブル試作の出力を中断しました', 'info');
-        return;
-      }
-      onShowToast?.(
-        `バリアブルフォントの試作生成に失敗しました: ${formatFontCompileError(error)}`,
-        'error'
-      );
-    } finally {
-      if (vfAbortControllerRef.current === controller) {
-        vfAbortControllerRef.current = null;
-      }
-      setIsExportingVariableFont(false);
-    }
-  };
+  const handleExportMultiAxisVariableFont = () =>
+    executeExportMultiAxisVariableFont({
+      project,
+      varFontAxes,
+      varMasterProjects,
+      isExportingMultiVf,
+      isExportingVariableFont,
+      vfAbortControllerRef,
+      setIsExportingMultiVf,
+      onShowToast,
+    });
 
-  const handleExportMultiAxisVariableFont = async () => {
-    if (isExportingMultiVf || isExportingVariableFont) return;
-    vfAbortControllerRef.current?.abort();
-    const controller = new AbortController();
-    vfAbortControllerRef.current = controller;
-    setIsExportingMultiVf(true);
-    try {
-      const vfOptions = {
-        axes: varFontAxes,
-        masterProjects: varMasterProjects,
-      };
-      const res = isWebWorkerSupported()
-        ? await runFontWorkerTask(
-            'compileMultiAxisVariableFont',
-            { project, options: vfOptions },
-            { signal: controller.signal }
-          )
-        : compileMultiAxisVariableFont(project, vfOptions);
-      const safeFamilyName = sanitizeFontFilenamePart(project.metadata.familyName, 'CustomFont');
-      const blob = new Blob([res.buffer], { type: 'font/ttf' });
-      downloadBlob(blob, `${safeFamilyName}-MultiAxis-VF.ttf`);
-      const axisSummary = res.axes.map((a) => `${a.tag}:${a.minValue}–${a.maxValue}`).join(' / ');
-      onShowToast?.(
-        `複数軸バリアブルフォント (${axisSummary} / gvar+HVAR+STAT) を出力しました（対象 ${res.variableGlyphCount}字${res.skippedGlyphCount > 0 ? `・除外 ${res.skippedGlyphCount}字` : ''}）`,
-        res.skippedGlyphCount > 0 ? 'warning' : 'success'
-      );
-    } catch (error) {
-      if (error instanceof WorkerCancelledError) {
-        onShowToast?.('複数軸バリアブルフォントの生成を中断しました', 'info');
-        return;
-      }
-      onShowToast?.(
-        `複数軸バリアブルフォントの生成に失敗しました: ${formatFontCompileError(error)}`,
-        'error'
-      );
-    } finally {
-      if (vfAbortControllerRef.current === controller) {
-        vfAbortControllerRef.current = null;
-      }
-      setIsExportingMultiVf(false);
-    }
-  };
-
-  // Apply Master Interpolation Result to Active Glyph (or active IVS variant)
-  const handleApplyMasterInterp = () => {
-    if (masterInterpContours.length === 0 || masterAUnicode === masterBUnicode) return;
-
-    if (activeIvsKey && activeIvsVariant) {
-      if (activeIvsVariant.glyph.locked) {
-        onShowToast?.('選択中のIVS異体字はロック保護されているため上書きできません', 'warning');
-        return;
-      }
-      if (onCommitAtomicBatch) {
-        onCommitAtomicBatch([], [activeIvsKey], { label: 'master-interp-ivs' });
-      } else {
-        onCommitBatchHistory?.([], [activeIvsKey]);
-      }
-
-      const interpBbox = getContoursBoundingBox(masterInterpContours);
-      const computedLsb =
-        Number.isFinite(interpBbox.minX) && interpBbox.width > 0 ? Math.round(interpBbox.minX) : Math.round(upm * 0.05);
-      const advA = glyphA?.advanceWidth && glyphA.advanceWidth > 0 ? glyphA.advanceWidth : upm;
-      const advB = glyphB?.advanceWidth && glyphB.advanceWidth > 0 ? glyphB.advanceWidth : upm;
-      const interpAdvance = Math.max(1, Math.round(advA * (1 - interpFactor) + advB * interpFactor));
-      const now = Date.now();
-
-      setProject((prev) => {
-        const existing = prev.ivsVariants?.[activeIvsKey];
-        if (!existing) return prev;
-        return {
-          ...prev,
-          ivsVariants: {
-            ...prev.ivsVariants,
-            [activeIvsKey]: {
-              ...existing,
-              glyph: {
-                ...existing.glyph,
-                contours: masterInterpContours,
-                advanceWidth: interpAdvance,
-                lsb: computedLsb,
-                pixelData: undefined,
-                vectorContoursBackup: undefined,
-                modified: true,
-              },
-              updatedAt: now,
-            },
-          },
-          updatedAt: now,
-        };
-      });
-
-      onMetricsChanged?.('palt');
-      onShowToast?.(
-        `補間結果（${Math.round(interpFactor * 100)}%）を「${activeIvsVariant.glyph.char || String.fromCodePoint(activeIvsVariant.baseUnicode)}(IVS)」に適用しました`,
-        'success'
-      );
-      onClose();
-      return;
-    }
-
-    if (project.glyphs[selectedUnicode]?.locked) {
-      onShowToast?.('選択中の文字はロック保護されているため上書きできません', 'warning');
-      return;
-    }
-
-    onCommitHistory?.(selectedUnicode);
-
-    const interpBbox = getContoursBoundingBox(masterInterpContours);
-    const computedLsb =
-      Number.isFinite(interpBbox.minX) && interpBbox.width > 0 ? Math.round(interpBbox.minX) : Math.round(upm * 0.05);
-    const advA = glyphA?.advanceWidth && glyphA.advanceWidth > 0 ? glyphA.advanceWidth : upm;
-    const advB = glyphB?.advanceWidth && glyphB.advanceWidth > 0 ? glyphB.advanceWidth : upm;
-    const interpAdvance = Math.max(1, Math.round(advA * (1 - interpFactor) + advB * interpFactor));
-
-    setProject((prev) => ({
-      ...prev,
-      glyphs: {
-        ...prev.glyphs,
-        [selectedUnicode]: {
-          ...(prev.glyphs[selectedUnicode] || {
-            unicode: selectedUnicode,
-            char: String.fromCodePoint(selectedUnicode),
-            name: `uni${selectedUnicode.toString(16).toUpperCase()}`,
-            advanceWidth: interpAdvance,
-            lsb: computedLsb,
-          }),
-          contours: masterInterpContours,
-          advanceWidth: interpAdvance,
-          lsb: computedLsb,
-          pixelData: undefined,
-          vectorContoursBackup: undefined,
-          modified: true,
-        },
-      },
-      updatedAt: Date.now(),
-    }));
-
-    onMetricsChanged?.('palt');
-
-    onShowToast?.(
-      `補間結果（${Math.round(interpFactor * 100)}%）を「${selectedGlyph?.char || String.fromCodePoint(selectedUnicode)}」に適用しました`,
-      'success'
-    );
-    onClose();
-  };
+  const handleApplyMasterInterp = () =>
+    executeApplyMasterInterp({
+      project,
+      setProject,
+      selectedUnicode,
+      selectedGlyph,
+      activeIvsKey,
+      activeIvsVariant,
+      masterAUnicode,
+      masterBUnicode,
+      masterInterpContours,
+      interpFactor,
+      glyphA,
+      glyphB,
+      upm,
+      onCommitHistory,
+      onCommitBatchHistory,
+      onCommitAtomicBatch,
+      onMetricsChanged,
+      onShowToast,
+      onClose,
+    });
 
   if (!isOpen) return null;
-
-  // Family tab footer: ModalFooter holds the primary apply button and the
-  // cancel button (M-10). The two extra actions (ZIP export, new weight
-  // project) stay in leftInfo so no action is dropped.
-  const familyFooter = (
-    <div className="space-y-2.5 w-full">
-      {pendingNewProject && (
-        <div
-          className={`p-3 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${themeClasses.subtoolbarBg} border-amber-500/40`}
-          role="region"
-          aria-label="新規ウェイトプロジェクト作成の確認"
-        >
-          <div className="space-y-0.5 min-w-0">
-            <p className="font-bold">
-              「{pendingNewProject.projectName}」を新規プロジェクトとして作成しますか？
-            </p>
-            <p className={`text-[11px] leading-snug ${themeClasses.textMuted}`}>
-              現在のプロジェクトはスナップショットに保存され、画面上の Undo 履歴はリセットされます。
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0 justify-end">
-            <button
-              type="button"
-              onClick={() => setPendingNewProject(null)}
-              className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary}`}
-            >
-              作成しない
-            </button>
-            <button
-              type="button"
-              onClick={handleConfirmNewWeightProject}
-              className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${themeClasses.accentBtn}`}
-            >
-              確定して新規作成
-            </button>
-          </div>
-        </div>
-      )}
-
-      {zipProgress && (
-        <div className={`p-2.5 rounded-xl border text-xs flex items-center justify-between gap-3 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
-          <div className="flex-1 min-w-0 space-y-1">
-            <div className="flex items-center justify-between font-mono text-[11px] gap-2">
-              <span className="font-bold truncate">{zipProgress.stage || `ZIP コンパイル中: ${zipProgress.label}`}</span>
-              <span className="shrink-0 tabular-nums">
-                {zipProgress.current}/{zipProgress.total} ({zipProgress.percent}%)
-              </span>
-            </div>
-            <div className="w-full h-1.5 rounded-sm bg-black/15 dark:bg-white/15 overflow-hidden">
-              <div
-                className="h-full bg-emerald-600 transition-[width] duration-150"
-                style={{ width: `${Math.max(0, Math.min(100, zipProgress.percent))}%` }}
-              />
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              abortZipRef.current = true;
-              zipAbortControllerRef.current?.abort();
-            }}
-            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} text-rose-500`}
-          >
-            <X className="w-3.5 h-3.5" />
-            <span>中断</span>
-          </button>
-        </div>
-      )}
-
-      <ModalFooter
-        primaryLabel="現在のプロジェクトに適用"
-        primaryIcon={<CheckCircle2 className="w-4 h-4 shrink-0" />}
-        onPrimary={handleApplyToProject}
-        primaryDisabled={weightDelta === 0}
-        primaryTitle={
-          weightDelta === 0
-            ? '太さオフセットが ±0px のため適用する変更がありません'
-            : '適用すると各文字の左余白（lsb）も輪郭の左端に合わせて再計算します'
-        }
-        onCancel={onClose}
-        theme={theme}
-        themeClasses={themeClasses}
-        leftInfo={
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={handleBatchExportWeightFamilyZip}
-              disabled={isExportingZip}
-              className={`min-h-[44px] sm:min-h-0 px-3.5 py-2.5 sm:py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors border cursor-pointer ${themeClasses.accentBadge} hover:opacity-90 disabled:opacity-50`}
-            >
-              <FolderArchive className="w-4 h-4 shrink-0" />
-              <span>全5ウェイト一括ZIP出力</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleExportVariableFontPrototype}
-              disabled={isExportingVariableFont || isExportingZip}
-              title="fvar / gvar / STAT テーブルを含む wght 軸バリアブルフォント試作 (.ttf) を出力します"
-              className={`min-h-[44px] sm:min-h-0 px-3 py-2.5 sm:py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition-colors cursor-pointer disabled:opacity-50 ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
-            >
-              <Sliders className="w-3.5 h-3.5 shrink-0" />
-              <span>バリアブル試作 (.ttf)</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleRequestNewWeightProject}
-              className={`min-h-[44px] sm:min-h-0 px-3 py-2.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
-            >
-              <Copy className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">新規ウェイトプロジェクト作成</span>
-              <span className="sm:hidden">新規複製</span>
-            </button>
-          </div>
-        }
-      />
-    </div>
-  );
 
   const masterTargetLabel = activeIvsVariant
     ? `${activeIvsVariant.glyph.char || String.fromCodePoint(activeIvsVariant.baseUnicode)}(IVS)`
     : selectedGlyph?.char || String.fromCodePoint(selectedUnicode);
 
-  const masterFooter = (
-    <ModalFooter
-      primaryLabel={`補間結果を「${masterTargetLabel}」に適用`}
-      primaryIcon={<CheckCircle2 className="w-4 h-4 shrink-0" />}
-      onPrimary={handleApplyMasterInterp}
-      primaryDisabled={masterInterpContours.length === 0 || masterAUnicode === masterBUnicode}
-      onCancel={onClose}
-      theme={theme}
-      themeClasses={themeClasses}
-    />
-  );
-
   const enabledVarAxisCount = varFontAxes.filter(
     (a) => a.enabled && a.minValue < a.maxValue && a.minValue <= a.defaultValue && a.defaultValue <= a.maxValue
   ).length;
 
-  const varfontFooter = (
-    <ModalFooter
-      primaryLabel={isExportingMultiVf ? 'VF生成中...' : '複数軸バリアブルフォント (.ttf) を出力'}
-      primaryIcon={<Sliders className="w-4 h-4 shrink-0" />}
-      onPrimary={handleExportMultiAxisVariableFont}
-      primaryDisabled={isExportingMultiVf || enabledVarAxisCount === 0}
-      onCancel={onClose}
-      theme={theme}
-      themeClasses={themeClasses}
-      leftInfo={
-        <span className={`text-[11px] font-mono tabular-nums ${themeClasses.textMuted}`}>
-          有効軸: {varFontAxes.filter((a) => a.enabled).map((a) => a.tag).join(', ') || 'なし'}
-        </span>
-      }
-    />
-  );
+  const modalFooter =
+    activeTab === 'family' ? (
+      <FamilyWeightFooter
+        pendingNewProject={pendingNewProject}
+        setPendingNewProject={setPendingNewProject}
+        handleConfirmNewWeightProject={handleConfirmNewWeightProject}
+        zipProgress={zipProgress}
+        onAbortZip={() => {
+          abortZipRef.current = true;
+          zipAbortControllerRef.current?.abort();
+        }}
+        handleApplyToProject={handleApplyToProject}
+        handleBatchExportWeightFamilyZip={handleBatchExportWeightFamilyZip}
+        handleExportVariableFontPrototype={handleExportVariableFontPrototype}
+        handleRequestNewWeightProject={handleRequestNewWeightProject}
+        weightDelta={weightDelta}
+        isExportingZip={isExportingZip}
+        isExportingVariableFont={isExportingVariableFont}
+        onClose={onClose}
+        theme={theme}
+        themeClasses={themeClasses}
+      />
+    ) : activeTab === 'master' ? (
+      <MasterMorphFooter
+        masterTargetLabel={masterTargetLabel}
+        handleApplyMasterInterp={handleApplyMasterInterp}
+        disabled={masterInterpContours.length === 0 || masterAUnicode === masterBUnicode}
+        onClose={onClose}
+        theme={theme}
+        themeClasses={themeClasses}
+      />
+    ) : (
+      <VarFontFooter
+        isExportingMultiVf={isExportingMultiVf}
+        enabledVarAxisCount={enabledVarAxisCount}
+        varFontAxes={varFontAxes}
+        handleExportMultiAxisVariableFont={handleExportMultiAxisVariableFont}
+        onClose={onClose}
+        theme={theme}
+        themeClasses={themeClasses}
+      />
+    );
 
   return (
     <ModalShell
@@ -1173,7 +468,7 @@ export const WeightInterpolationModal: React.FC<WeightInterpolationModalProps> =
       isFullscreen={isFullscreen}
       onToggleFullscreen={() => setIsFullscreen((v) => !v)}
       onClose={onClose}
-      footer={activeTab === 'family' ? familyFooter : activeTab === 'master' ? masterFooter : varfontFooter}
+      footer={modalFooter}
     >
       {/* Tab bar: sticky so it stays visible while the body scrolls.
           The negative margins cancel the ModalShell body padding (p-3.5

@@ -260,7 +260,7 @@ export const GridFittingPreviewStage: React.FC<GridFittingPreviewStageProps> = (
           </div>
 
           {/* SVG Vector Contour Display */}
-          <div className="w-full h-48 sm:h-64 border rounded-xl relative flex items-center justify-center overflow-hidden bg-white dark:bg-[#070d08]">
+          <div className="w-full h-48 sm:h-64 border rounded-xl relative flex items-center justify-center overflow-hidden bg-white dark:bg-[var(--fcs-surface-inset)]">
             <svg
               viewBox={viewBox}
               className="w-full h-full max-w-[220px] sm:max-w-[250px] max-h-[220px] sm:max-h-[250px]"

@@ -28,7 +28,7 @@ export const CanvasToastNotification: React.FC<CanvasToastNotificationProps> = R
         className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full sm:rounded-lg border shadow-md flex items-center gap-1.5 sm:gap-2 anim-pop transition-colors ${
           isLight
             ? 'bg-stone-900 border-stone-700 text-stone-100'
-            : 'bg-[#15241b] border-emerald-600 text-emerald-100'
+            : 'bg-[var(--fcs-surface)] border-emerald-600 text-emerald-100'
         }`}
       >
         <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400 shrink-0" />

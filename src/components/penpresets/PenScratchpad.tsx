@@ -507,7 +507,7 @@ export const PenScratchpad: React.FC<PenScratchpadProps> = ({
 
   return (
     <div
-      className={`w-full md:w-68 lg:w-72 border-t md:border-t-0 md:border-l border-stone-200 dark:border-stone-800 bg-stone-50/50 dark:bg-[#121c16]/60 p-2 flex flex-col shrink-0 ${
+      className={`w-full md:w-68 lg:w-72 border-t md:border-t-0 md:border-l border-stone-200 dark:border-stone-800 bg-stone-50/50 dark:bg-[var(--fcs-surface-inset)]/60 p-2 flex flex-col shrink-0 ${
         mobileView === 'params' ? 'hidden md:flex' : 'flex'
       }`}
     >

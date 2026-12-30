@@ -49,6 +49,10 @@ export function sanitizeStoredTraceSettings(raw: unknown): StoredTraceSettings |
     invert: Boolean(s.invert),
     flipH: Boolean(s.flipH),
     flipV: Boolean(s.flipV),
+    tintColor:
+      s.tintColor === 'blue' || s.tintColor === 'red' || s.tintColor === 'green'
+        ? s.tintColor
+        : 'none',
   };
 }
 

@@ -226,8 +226,8 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
      <div
  className={`flex md:hidden fixed bottom-0 inset-x-0 z-40 flex-col border-t select-none ${
  isLight
- ? 'bg-white border-stone-300 text-stone-800'
- : 'bg-[#121c15] border-[#25362b] text-emerald-100'
+ ? 'bg-[var(--fcs-surface-card)] border-stone-300 text-stone-800'
+ : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-100'
  }`}
  style={{
  height:
@@ -352,13 +352,13 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  {mobileSheetTab === 'radicals' && (
  <div className="space-y-3 pb-4">
  {/* Category switcher */}
- <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-stone-200/70 dark:bg-[#1b261f]">
+ <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-stone-200/70 dark:bg-[var(--fcs-surface-card)]">
  <button
  type="button"
  onClick={() => setLeftSidebarTab('presets')}
  className={`py-1.5 text-xs font-bold rounded-lg ${
  leftSidebarTab === 'presets'
- ? 'bg-white dark:bg-[#25362b] text-emerald-900 dark:text-emerald-200 border border-stone-200 dark:border-stone-700'
+ ? 'bg-[var(--fcs-surface-card)] dark:bg-[var(--fcs-surface-hover)] text-emerald-900 dark:text-emerald-200 border border-stone-200 dark:border-stone-700'
  : 'text-stone-600 dark:text-stone-400'
  }`}
  >
@@ -369,7 +369,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  onClick={() => setLeftSidebarTab('kanji_db')}
  className={`py-1.5 text-xs font-bold rounded-lg ${
  leftSidebarTab === 'kanji_db'
- ? 'bg-white dark:bg-[#25362b] text-emerald-900 dark:text-emerald-200 border border-stone-200 dark:border-stone-700'
+ ? 'bg-[var(--fcs-surface-card)] dark:bg-[var(--fcs-surface-hover)] text-emerald-900 dark:text-emerald-200 border border-stone-200 dark:border-stone-700'
  : 'text-stone-600 dark:text-stone-400'
  }`}
  >
@@ -380,7 +380,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  onClick={() => setLeftSidebarTab('custom')}
  className={`py-1.5 text-xs font-bold rounded-lg ${
  leftSidebarTab === 'custom'
- ? 'bg-white dark:bg-[#25362b] text-emerald-900 dark:text-emerald-200 border border-stone-200 dark:border-stone-700'
+ ? 'bg-[var(--fcs-surface-card)] dark:bg-[var(--fcs-surface-hover)] text-emerald-900 dark:text-emerald-200 border border-stone-200 dark:border-stone-700'
  : 'text-stone-600 dark:text-stone-400'
  }`}
  >
@@ -402,7 +402,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
              ? 'bg-emerald-700 text-white border-emerald-700'
              : isLight
                ? 'bg-stone-50 border-stone-200 text-stone-700'
-               : 'bg-[#18261e] border-stone-700 text-emerald-200'
+               : 'bg-[var(--fcs-surface-card)] border-stone-700 text-emerald-200'
          }`}
        >
          {opt.label}
@@ -428,7 +428,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  className={`w-full pl-9 pr-8 py-2 rounded-xl text-xs font-bold border outline-hidden ${
  isLight
  ? 'bg-stone-50 border-stone-300 text-stone-800'
- : 'bg-[#18241c] border-stone-700 text-emerald-100'
+ : 'bg-[var(--fcs-surface-card)] border-stone-700 text-emerald-100'
  }`}
  />
  {(leftSidebarTab === 'kanji_db' && setKanjiDbSearch ? (kanjiDbSearch ?? '') : searchQuery) && (
@@ -459,7 +459,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-colors min-h-[58px] ${
  isLight
  ? 'bg-stone-50/80 border-stone-200 hover:border-emerald-500 hover:bg-white text-stone-800'
- : 'bg-[#18261e] border-stone-800 hover:border-emerald-500 hover:bg-[#203328] text-emerald-100'
+ : 'bg-[var(--fcs-surface-card)] border-stone-800 hover:border-emerald-500 hover:bg-[var(--fcs-surface-hover)] text-emerald-100'
  }`}
  >
  <span className="text-xl font-bold leading-none">{item.char}</span>
@@ -485,7 +485,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  ? 'bg-emerald-700 text-white border-emerald-700'
  : isLight
  ? 'bg-stone-50 border-stone-200 text-stone-700'
- : 'bg-[#18261e] border-stone-700 text-emerald-200'
+ : 'bg-[var(--fcs-surface-card)] border-stone-700 text-emerald-200'
  }`}
  title={cat.description}
  >
@@ -501,8 +501,8 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  key={`m_db_${radical.id}`}
  className={`rounded-xl border overflow-hidden ${
  isExpanded
- ? isLight ? 'bg-white border-emerald-600' : 'bg-[#16241b] border-emerald-500'
- : isLight ? 'bg-stone-50/80 border-stone-200' : 'bg-[#18261e] border-stone-800'
+ ? isLight ? 'bg-[var(--fcs-surface-card)] border-emerald-600' : 'bg-[var(--fcs-surface-card)] border-emerald-500'
+ : isLight ? 'bg-stone-50/80 border-stone-200' : 'bg-[var(--fcs-surface-card)] border-stone-800'
  }`}
  >
  <button
@@ -548,7 +548,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  setShowWatermark(true);
  notify(`「${kanji}」を下絵ガイドに設定しました`, 'info');
  }}
- className="p-2 rounded-lg text-sm font-serif font-bold bg-white dark:bg-[#121b14] border border-stone-200 dark:border-stone-700 text-center"
+ className="p-2 rounded-lg text-sm font-serif font-bold bg-white dark:bg-[var(--fcs-surface)] border border-stone-200 dark:border-stone-700 text-center"
  >
  {kanji}
  </button>
@@ -566,7 +566,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  className={`w-full py-2 rounded-xl border text-xs font-bold transition-colors ${
  isLight
  ? 'bg-stone-50 border-stone-300 text-stone-700 hover:bg-emerald-50'
- : 'bg-[#18261e] border-stone-700 text-emerald-200 hover:bg-[#203328]'
+ : 'bg-[var(--fcs-surface-card)] border-stone-700 text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
  }`}
  >
  さらに表示 ({filteredDbEntries.length - mobileDbLimit}件)
@@ -597,7 +597,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  ? 'bg-emerald-700 text-white border-emerald-700'
  : isLight
  ? 'bg-stone-50 border-stone-200 text-stone-700'
- : 'bg-[#18261e] border-stone-700 text-emerald-200'
+ : 'bg-[var(--fcs-surface-card)] border-stone-700 text-emerald-200'
  }`}
  >
  {cat.label}
@@ -614,7 +614,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  className={`p-2 rounded-xl border flex flex-col items-center justify-center gap-1 ${
  p.id === selectedPartId
  ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-900 dark:text-emerald-200'
- : isLight ? 'bg-white border-stone-200 text-stone-800' : 'bg-[#18261e] border-stone-800 text-emerald-100'
+ : isLight ? 'bg-[var(--fcs-surface-card)] border-stone-200 text-stone-800' : 'bg-[var(--fcs-surface-card)] border-stone-800 text-emerald-100'
  }`}
  >
  <GlyphPreviewSvg
@@ -659,7 +659,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  ? 'bg-emerald-50/90 dark:bg-emerald-950/50 border-emerald-500 ring-1 ring-emerald-500'
  : isLight
  ? 'bg-stone-50 border-stone-200 hover:bg-white'
- : 'bg-[#18261e] border-stone-800 hover:bg-[#203429]'
+ : 'bg-[var(--fcs-surface-card)] border-stone-800 hover:bg-[var(--fcs-surface-hover)]'
  }`}
  >
  <div className="flex items-center space-x-2.5 min-w-0">
@@ -718,7 +718,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  {activePart ? (
  <div className="space-y-3">
  {/* Scale */}
- <div className="p-3 rounded-xl border bg-stone-50 dark:bg-[#16221a] border-stone-200 dark:border-stone-800 space-y-1.5">
+ <div className="p-3 rounded-xl border bg-stone-50 dark:bg-[var(--fcs-surface-card)] border-stone-200 dark:border-stone-800 space-y-1.5">
  <div className="flex justify-between text-xs font-bold">
  <span>拡大縮小 (Scale)</span>
  <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
@@ -742,7 +742,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
             </div>
 
             {/* Rotate & Slant */}
-            <div className="p-3 rounded-xl border bg-stone-50 dark:bg-[#16221a] border-stone-200 dark:border-stone-800 space-y-1.5">
+            <div className="p-3 rounded-xl border bg-stone-50 dark:bg-[var(--fcs-surface-card)] border-stone-200 dark:border-stone-800 space-y-1.5">
               <div className="text-xs font-bold">回転・傾斜 (Rotate / Slant)</div>
               <div className="grid grid-cols-4 gap-2">
                 <button
@@ -781,7 +781,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
             </div>
 
             {/* Mirror / Flip */}
-            <div className="p-3 rounded-xl border bg-stone-50 dark:bg-[#16221a] border-stone-200 dark:border-stone-800 space-y-1.5">
+            <div className="p-3 rounded-xl border bg-stone-50 dark:bg-[var(--fcs-surface-card)] border-stone-200 dark:border-stone-800 space-y-1.5">
               <div className="text-xs font-bold">反転・配置 (Flip / Center)</div>
               <div className="grid grid-cols-3 gap-2">
                 <button
@@ -813,7 +813,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
 
             {/* Union & SVG I/O */}
             {(handleUnionPart || handleExportPartSvg || onClickImportSvg) && (
-              <div className="p-3 rounded-xl border bg-stone-50 dark:bg-[#16221a] border-stone-200 dark:border-stone-800 space-y-2">
+              <div className="p-3 rounded-xl border bg-stone-50 dark:bg-[var(--fcs-surface-card)] border-stone-200 dark:border-stone-800 space-y-2">
                 <div className="text-xs font-bold">合成・SVG入出力</div>
                 {handleUnionPart && (
                   <button
@@ -872,7 +872,7 @@ export const RadicalMobileDrawer: React.FC<RadicalMobileDrawerProps> = React.mem
  className={`flex items-center gap-2 p-2.5 rounded-xl border text-xs cursor-pointer ${
  isLight
  ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
- : 'bg-[#142319] border-emerald-800/70 text-emerald-100'
+ : 'bg-[var(--fcs-surface-active)] border-emerald-800/70 text-emerald-100'
  }`}
  >
  <input

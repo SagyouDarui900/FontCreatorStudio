@@ -396,7 +396,7 @@ describe('EraserSubToolbar straight cut toggle', () => {
         );
       });
       expect(container.textContent).not.toContain('直線');
-      expect(container.textContent).not.toContain('4px');
+      expect(container.textContent).not.toContain('4u');
 
       act(() => {
         root.render(
@@ -417,8 +417,8 @@ describe('EraserSubToolbar straight cut toggle', () => {
       );
       expect(straightBtn).toBeTruthy();
       expect(straightBtn?.getAttribute('aria-pressed')).toBe('false');
-      expect(container.textContent).toContain('4px');
-      expect(container.textContent).toContain('8px');
+      expect(container.textContent).toContain('4u');
+      expect(container.textContent).toContain('8u');
 
       act(() => {
         straightBtn!.click();
@@ -513,6 +513,89 @@ describe('useCanvasEraser stroke mode rAF batching (B-new-4)', () => {
       });
       expect((store as any).contours.length).toBe(1);
       expect((store as any).selectedContourIds).toEqual(['c1']);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('retains intermediate curved/zig-zag points within a single frame instead of skipping them', () => {
+    const { store, cleanup } = renderEraser();
+    try {
+      act(() => {
+        store.current.setEraserSize(36);
+      });
+      // Start far right (400, 400), dip into the rect at (150, 150), and return to (400, 400)
+      // all within one frame: collapsing to (400,400)->(400,400) would miss the rect entirely.
+      act(() => {
+        store.current.handleEraserPointerDown({ x: 400, y: 400 }, fakePointerEvent({ clientX: 400, clientY: 400 }));
+      });
+      act(() => {
+        store.current.handleEraserPointerMove({ x: 150, y: 150 }, fakePointerEvent({ clientX: 150, clientY: 150 }));
+      });
+      act(() => {
+        store.current.handleEraserPointerMove({ x: 400, y: 400 }, fakePointerEvent({ clientX: 400, clientY: 400 }));
+      });
+      act(() => {
+        store.current.handleEraserPointerUp(fakePointerEvent({ clientX: 400, clientY: 400 }));
+      });
+      expect((store as any).contours.length).toBe(0);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('preserves cut mode 4-unit size when switching temporarily to stroke mode and back', () => {
+    const { store, cleanup } = renderEraser();
+    try {
+      act(() => {
+        store.current.setEraserMode('cut');
+        store.current.setEraserSize(4);
+      });
+      expect(store.current.eraserSize).toBe(4);
+
+      act(() => {
+        store.current.setEraserMode('stroke');
+      });
+      // Effective size in stroke mode is clamped to 8
+      expect(store.current.eraserSize).toBe(8);
+
+      act(() => {
+        store.current.setEraserMode('cut');
+      });
+      // Switching back restores the preserved 4-unit cut size
+      expect(store.current.eraserSize).toBe(4);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('updates cut preview and snapping immediately when Shift is toggled while stationary', () => {
+    const { store, cleanup } = renderEraser();
+    try {
+      act(() => {
+        store.current.setEraserMode('cut');
+        store.current.setEraserStraightMode(false);
+        store.current.setEraserSize(8);
+      });
+      act(() => {
+        store.current.handleEraserPointerDown({ x: 150, y: 90 }, fakePointerEvent({ shiftKey: false }));
+      });
+      act(() => {
+        store.current.handleEraserPointerMove({ x: 156, y: 210 }, fakePointerEvent({ shiftKey: false }));
+      });
+      expect(store.current.isEraserStraightDrag).toBe(false);
+
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true }));
+      });
+      expect(store.current.isEraserStraightDrag).toBe(true);
+      expect(store.current.activeEraserSvgDRef.current).toBe('M 150 90 L 150 210');
+
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift', shiftKey: false }));
+      });
+      expect(store.current.isEraserStraightDrag).toBe(false);
+      expect(store.current.activeEraserSvgDRef.current).toBe('M 150 90 L 156 210');
     } finally {
       cleanup();
     }

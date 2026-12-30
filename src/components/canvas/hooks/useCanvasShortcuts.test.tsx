@@ -402,6 +402,26 @@ describe('useCanvasShortcuts: guideline/metric/ruler cancel and pen finish', () 
     }
   });
 
+  it('Escape cancels an active eraser drag before clearing selection', () => {
+    const handleCancelEraser = vi.fn(() => true);
+    const setSelectedContourIds = vi.fn();
+    const { cleanup } = renderShortcuts(
+      baseProps({
+        toolMode: 'eraser',
+        handleCancelEraser,
+        selectedContourIds: ['c1'],
+        setSelectedContourIds,
+      })
+    );
+    try {
+      pressEscape();
+      expect(handleCancelEraser).toHaveBeenCalledTimes(1);
+      expect(setSelectedContourIds).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+    }
+  });
+
   it('C key finishes a 2-node pen path as open instead of discarding it', () => {
     const handleFinishPenContour = vi.fn();
     const { cleanup } = renderShortcuts(

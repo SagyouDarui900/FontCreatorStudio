@@ -61,7 +61,7 @@ export const DesktopShapeMenuPopover: React.FC<DesktopShapeMenuPopoverProps> = R
       } sm:w-72 z-50 p-2.5 pb-6 rounded-xl border shadow-2xl overflow-y-auto overscroll-contain touch-pan-y ${themeClasses.cardBg}`}
     >
       <div className={`px-1 py-0.5 text-[11px] font-bold border-b mb-2 flex items-center justify-between ${themeClasses.border}`}>
-        <span className={isLight ? 'text-emerald-800' : 'text-emerald-400'}>図形を選択</span>
+        <span className={themeClasses.accentText}>図形を選択</span>
         <div className="flex items-center space-x-2">
           <span className="text-[10px] font-normal opacity-60">全{activeShapes.length}種類</span>
           <button
@@ -70,7 +70,7 @@ export const DesktopShapeMenuPopover: React.FC<DesktopShapeMenuPopoverProps> = R
               e.stopPropagation();
               onClose();
             }}
-            className="min-w-[36px] min-h-[36px] p-1 rounded-md flex items-center justify-center hover:bg-stone-200 dark:hover:bg-[#25362b] opacity-70 hover:opacity-100 cursor-pointer"
+            className="min-w-[36px] min-h-[36px] p-1 rounded-md flex items-center justify-center hover:bg-[var(--fcs-surface-hover)] opacity-70 hover:opacity-100 cursor-pointer"
             title="閉じる"
             aria-label="閉じる"
           >
@@ -86,7 +86,7 @@ export const DesktopShapeMenuPopover: React.FC<DesktopShapeMenuPopoverProps> = R
         if (items.length === 0) return null;
         return (
           <div key={group.title} className={groupIndex < SHAPE_TOOL_GROUPS.length - 1 ? 'mb-2' : ''}>
-            <div className="text-[10px] font-bold text-stone-400 dark:text-emerald-500/80 px-1 mb-1">
+            <div className={`text-[10px] font-bold px-1 mb-1 ${themeClasses.textMuted}`}>
               {group.title} ({items.length}種類)
             </div>
             <div className="grid grid-cols-2 gap-1">

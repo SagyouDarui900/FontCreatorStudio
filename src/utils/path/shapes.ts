@@ -11,6 +11,48 @@ import { reverseContour } from "./bounds";
 import { slantSingleContour } from "./transform";
 import { snapToStraightAngle } from "./stroke_modules/straightAndExpand";
 
+export interface ShapeParameters {
+  cornerRadiusMode: 'ratio' | 'px';
+  cornerRadiusRatio: number; // 0..0.5
+  cornerRadiusPx: number;    // 0..400
+  ringThicknessMode: 'ratio' | 'px';
+  ringInnerRatio: number;    // 0.1..0.95
+  ringThicknessPx: number;   // 4..400
+  polygonSides: number;      // 3..24
+  starPoints: number;        // 3..24
+  starInnerRatio: number;    // 0.1..0.9
+  sparkleInnerRatio: number; // 0.08..0.6
+  starburstPoints: number;   // 4..24
+  starburstInnerRatio: number; // 0.1..0.9
+  parallelogramSlantDeg: number; // -45..45
+  lineWidth: number;         // 2..300
+  lineCap: 'butt' | 'round';
+  semicircleDirection: 'top' | 'bottom' | 'left' | 'right';
+  triangleDirection: 'up' | 'down' | 'left' | 'right';
+  rightTriangleCorner: 'bl' | 'br' | 'tl' | 'tr';
+}
+
+export const DEFAULT_SHAPE_PARAMETERS: ShapeParameters = {
+  cornerRadiusMode: 'ratio',
+  cornerRadiusRatio: 0.2,
+  cornerRadiusPx: 60,
+  ringThicknessMode: 'ratio',
+  ringInnerRatio: 0.55,
+  ringThicknessPx: 60,
+  polygonSides: 6,
+  starPoints: 5,
+  starInnerRatio: 0.42,
+  sparkleInnerRatio: 0.22,
+  starburstPoints: 8,
+  starburstInnerRatio: 0.45,
+  parallelogramSlantDeg: 18,
+  lineWidth: 32,
+  lineCap: 'butt',
+  semicircleDirection: 'top',
+  triangleDirection: 'up',
+  rightTriangleCorner: 'bl',
+};
+
 export function createRectContour(x1: number, y1: number, x2: number, y2: number): PathContour {
   const minX = Math.min(x1, x2);
   const maxX = Math.max(x1, x2);
@@ -256,18 +298,52 @@ export function createRightTriangleContour(
   cx: number,
   cy: number,
   width: number,
-  height: number
+  height: number,
+  corner: 'bl' | 'br' | 'tl' | 'tr' = 'bl'
 ): PathContour {
   const w2 = width / 2;
   const h2 = height / 2;
+  const left = Math.round(cx - w2);
+  const right = Math.round(cx + w2);
+  const top = Math.round(cy - h2);
+  const bottom = Math.round(cy + h2);
+  // All 4 orientations keep clockwise winding in SVG y-down coordinates.
+  let pts: Point[];
+  switch (corner) {
+    case 'br':
+      pts = [
+        { x: right, y: top },
+        { x: right, y: bottom },
+        { x: left, y: bottom },
+      ];
+      break;
+    case 'tl':
+      pts = [
+        { x: left, y: top },
+        { x: right, y: top },
+        { x: left, y: bottom },
+      ];
+      break;
+    case 'tr':
+      pts = [
+        { x: left, y: top },
+        { x: right, y: top },
+        { x: right, y: bottom },
+      ];
+      break;
+    case 'bl':
+    default:
+      pts = [
+        { x: left, y: top },
+        { x: right, y: bottom },
+        { x: left, y: bottom },
+      ];
+      break;
+  }
   return {
     id: generateId(),
     closed: true,
-    nodes: [
-      { id: generateId(), x: Math.round(cx - w2), y: Math.round(cy - h2), type: 'corner' },
-      { id: generateId(), x: Math.round(cx + w2), y: Math.round(cy + h2), type: 'corner' },
-      { id: generateId(), x: Math.round(cx - w2), y: Math.round(cy + h2), type: 'corner' },
-    ],
+    nodes: pts.map((p) => ({ id: generateId(), x: p.x, y: p.y, type: 'corner' })),
   };
 }
 
@@ -485,12 +561,18 @@ export function createDiamondContour(
 }
 
 /**
- * Create a regular Hexagon / 六角形 contour
+ * Create a regular N-sided Polygon contour
  */
-export function createHexagonContour(cx: number, cy: number, radius: number): PathContour {
+export function createRegularPolygonContour(
+  cx: number,
+  cy: number,
+  radius: number,
+  sides: number = 6
+): PathContour {
+  const safeSides = Math.max(3, Math.min(24, Math.round(sides)));
   const nodes: BezierNode[] = [];
-  for (let i = 0; i < 6; i++) {
-    const angle = -Math.PI / 2 + (i * Math.PI) / 3;
+  for (let i = 0; i < safeSides; i++) {
+    const angle = -Math.PI / 2 + (i * Math.PI * 2) / safeSides;
     nodes.push({
       id: generateId(),
       x: Math.round(cx + radius * Math.cos(angle)),
@@ -503,6 +585,13 @@ export function createHexagonContour(cx: number, cy: number, radius: number): Pa
     closed: true,
     nodes,
   };
+}
+
+/**
+ * Create a regular Hexagon / 六角形 contour
+ */
+export function createHexagonContour(cx: number, cy: number, radius: number): PathContour {
+  return createRegularPolygonContour(cx, cy, radius, 6);
 }
 
 /**
@@ -636,17 +725,46 @@ export function createPillContour(
 }
 
 /**
- * Create a Parallelogram / 平行四辺形 contour
+ * Create a Parallelogram / 平行四辺形 contour.
+ * When fitBounds is true, the skewed vertices stay strictly inside [cx-w/2..cx+w/2].
  */
 export function createParallelogramContour(
   cx: number,
   cy: number,
   width: number,
   height: number,
-  slantDeg: number = 18
+  slantDeg: number = 18,
+  fitBounds: boolean = false
 ): PathContour {
-  const rect = createRectContour(cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2);
-  return slantSingleContour(rect, slantDeg, cy);
+  const clampedSlant = Math.max(-45, Math.min(45, slantDeg));
+  if (!fitBounds) {
+    const rect = createRectContour(cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2);
+    return slantSingleContour(rect, clampedSlant, cy);
+  }
+  const w2 = width / 2;
+  const h2 = height / 2;
+  const rawOffset = Math.tan((clampedSlant * Math.PI) / 180) * height;
+  const maxOffset = Math.max(0, width - 8);
+  const offset = Math.max(-maxOffset, Math.min(maxOffset, rawOffset));
+  const minX = cx - w2;
+  const maxX = cx + w2;
+  const minY = cy - h2;
+  const maxY = cy + h2;
+  // Positive slant shifts top edge right relative to bottom edge (matches slantSingleContour).
+  const topLeftX = offset >= 0 ? minX + offset : minX;
+  const topRightX = offset >= 0 ? maxX : maxX + offset;
+  const botLeftX = offset >= 0 ? minX : minX - offset;
+  const botRightX = offset >= 0 ? maxX - offset : maxX;
+  return {
+    id: generateId(),
+    closed: true,
+    nodes: [
+      { id: generateId(), x: Math.round(topLeftX), y: Math.round(minY), type: 'corner' },
+      { id: generateId(), x: Math.round(topRightX), y: Math.round(minY), type: 'corner' },
+      { id: generateId(), x: Math.round(botRightX), y: Math.round(maxY), type: 'corner' },
+      { id: generateId(), x: Math.round(botLeftX), y: Math.round(maxY), type: 'corner' },
+    ],
+  };
 }
 
 /**
@@ -794,7 +912,8 @@ export function createLineContour(
   y1: number,
   x2: number,
   y2: number,
-  strokeWidth: number = 32
+  strokeWidth: number = 32,
+  lineCap: 'butt' | 'round' = 'butt'
 ): PathContour {
   const dx = x2 - x1;
   const dy = y2 - y1;
@@ -803,6 +922,9 @@ export function createLineContour(
   const halfW = safeStroke / 2;
 
   if (dist < 1e-6) {
+    if (lineCap === 'round') {
+      return createCircleContour(Math.round(x1), Math.round(y1), halfW);
+    }
     const halfL = Math.max(2, halfW);
     return createRectContour(
       Math.round(x1 - halfL),
@@ -812,17 +934,86 @@ export function createLineContour(
     );
   }
 
+  // Unit tangent (ux, uy) and right-hand normal (nx, ny) pointing toward "top"
+  // so (p1-n) -> (p2-n) -> (p2+n) -> (p1+n) winds clockwise in SVG y-down coords,
+  // matching createRectContour and every other shape primitive.
+  const ux = dx / dist;
+  const uy = dy / dist;
   const nx = (-dy / dist) * halfW;
   const ny = (dx / dist) * halfW;
+
+  if (lineCap === 'round') {
+    const kappa = 0.5522847498;
+    const capX = ux * halfW;
+    const capY = uy * halfW;
+    const tx = ux * halfW * kappa;
+    const ty = uy * halfW * kappa;
+    const kx = nx * kappa;
+    const ky = ny * kappa;
+    return {
+      id: generateId(),
+      closed: true,
+      nodes: [
+        {
+          id: generateId(),
+          x: Math.round(x1 - nx),
+          y: Math.round(y1 - ny),
+          handleIn: { x: Math.round(x1 - nx - tx), y: Math.round(y1 - ny - ty) },
+          handleOut: null,
+          type: 'corner',
+        },
+        {
+          id: generateId(),
+          x: Math.round(x2 - nx),
+          y: Math.round(y2 - ny),
+          handleIn: null,
+          handleOut: { x: Math.round(x2 - nx + tx), y: Math.round(y2 - ny + ty) },
+          type: 'corner',
+        },
+        {
+          id: generateId(),
+          x: Math.round(x2 + capX),
+          y: Math.round(y2 + capY),
+          handleIn: { x: Math.round(x2 + capX - kx), y: Math.round(y2 + capY - ky) },
+          handleOut: { x: Math.round(x2 + capX + kx), y: Math.round(y2 + capY + ky) },
+          type: 'smooth',
+        },
+        {
+          id: generateId(),
+          x: Math.round(x2 + nx),
+          y: Math.round(y2 + ny),
+          handleIn: { x: Math.round(x2 + nx + tx), y: Math.round(y2 + ny + ty) },
+          handleOut: null,
+          type: 'corner',
+        },
+        {
+          id: generateId(),
+          x: Math.round(x1 + nx),
+          y: Math.round(y1 + ny),
+          handleIn: null,
+          handleOut: { x: Math.round(x1 + nx - tx), y: Math.round(y1 + ny - ty) },
+          type: 'corner',
+        },
+        {
+          id: generateId(),
+          x: Math.round(x1 - capX),
+          y: Math.round(y1 - capY),
+          handleIn: { x: Math.round(x1 - capX + kx), y: Math.round(y1 - capY + ky) },
+          handleOut: { x: Math.round(x1 - capX - kx), y: Math.round(y1 - capY - ky) },
+          type: 'smooth',
+        },
+      ],
+    };
+  }
 
   return {
     id: generateId(),
     closed: true,
     nodes: [
-      { id: generateId(), x: Math.round(x1 + nx), y: Math.round(y1 + ny), type: 'corner' },
-      { id: generateId(), x: Math.round(x2 + nx), y: Math.round(y2 + ny), type: 'corner' },
-      { id: generateId(), x: Math.round(x2 - nx), y: Math.round(y2 - ny), type: 'corner' },
       { id: generateId(), x: Math.round(x1 - nx), y: Math.round(y1 - ny), type: 'corner' },
+      { id: generateId(), x: Math.round(x2 - nx), y: Math.round(y2 - ny), type: 'corner' },
+      { id: generateId(), x: Math.round(x2 + nx), y: Math.round(y2 + ny), type: 'corner' },
+      { id: generateId(), x: Math.round(x1 + nx), y: Math.round(y1 + ny), type: 'corner' },
     ],
   };
 }
@@ -892,6 +1083,7 @@ export interface ShapeDragBuildOptions {
   forceSquare?: boolean;
   fromCenter?: boolean;
   lineWidth?: number;
+  params?: Partial<ShapeParameters>;
 }
 
 export function createShapeContoursFromPoints(
@@ -900,6 +1092,10 @@ export function createShapeContoursFromPoints(
   p2: Point,
   options?: ShapeDragBuildOptions
 ): PathContour[] {
+  const params: ShapeParameters = {
+    ...DEFAULT_SHAPE_PARAMETERS,
+    ...(options?.params || {}),
+  };
   let startX = p1.x;
   let startY = p1.y;
   let endX = p2.x;
@@ -932,7 +1128,8 @@ export function createShapeContoursFromPoints(
       lEndX = p1.x + dx;
       lEndY = p1.y + dy;
     }
-    return [createLineContour(lStartX, lStartY, lEndX, lEndY, options?.lineWidth || 32)];
+    const lineW = options?.params?.lineWidth ?? options?.lineWidth ?? DEFAULT_SHAPE_PARAMETERS.lineWidth;
+    return [createLineContour(lStartX, lStartY, lEndX, lEndY, lineW, params.lineCap)];
   }
 
   if (useCenterMode) {
@@ -969,38 +1166,58 @@ export function createShapeContoursFromPoints(
     case 'rect':
     case 'square':
       return [createRectContour(cx - rx, cy - ry, cx + rx, cy + ry)];
-    case 'rounded_rect':
-      return [createRoundedRectContour(cx, cy, width, height, Math.min(width, height) * 0.2)];
+    case 'rounded_rect': {
+      const radius =
+        params.cornerRadiusMode === 'px'
+          ? params.cornerRadiusPx
+          : Math.min(width, height) * Math.max(0, Math.min(0.5, params.cornerRadiusRatio));
+      return [createRoundedRectContour(cx, cy, width, height, radius)];
+    }
     case 'pill':
       return [createPillContour(cx, cy, width, height)];
     case 'ellipse':
     case 'circle':
       return [createEllipseContour(cx, cy, rx, ry)];
     case 'triangle':
-      return [createTriangleContour(cx, cy, width, height, 'up')];
+      return [createTriangleContour(cx, cy, width, height, params.triangleDirection)];
     case 'triangle_down':
       return [createTriangleContour(cx, cy, width, height, 'down')];
     case 'right_triangle':
-      return [createRightTriangleContour(cx, cy, width, height)];
+      return [createRightTriangleContour(cx, cy, width, height, params.rightTriangleCorner)];
     case 'semicircle':
-      return [createSemicircleContour(cx, cy, rx, ry, 'top')];
-    case 'ring':
-      return createRingContours(cx, cy, rx, rx * 0.55, ry, ry * 0.55);
+      return [createSemicircleContour(cx, cy, rx, ry, params.semicircleDirection)];
+    case 'ring': {
+      if (params.ringThicknessMode === 'px') {
+        const t = Math.max(2, params.ringThicknessPx);
+        return createRingContours(cx, cy, rx, rx - t, ry, ry - t);
+      }
+      const ratio = Math.max(0.1, Math.min(0.95, params.ringInnerRatio));
+      return createRingContours(cx, cy, rx, rx * ratio, ry, ry * ratio);
+    }
     case 'parallelogram':
-      return [createParallelogramContour(cx, cy, width, height, 18)];
-    case 'star':
-      return [fitContourToRadii(createStarContour(cx, cy, baseR, baseR * 0.42, 5), cx, cy, baseR, rx, ry)];
+      return [createParallelogramContour(cx, cy, width, height, params.parallelogramSlantDeg, true)];
+    case 'star': {
+      const pts = Math.max(3, Math.min(24, Math.round(params.starPoints)));
+      const inner = Math.max(0.1, Math.min(0.9, params.starInnerRatio));
+      return [fitContourToRadii(createStarContour(cx, cy, baseR, baseR * inner, pts), cx, cy, baseR, rx, ry)];
+    }
     case 'heart':
       return [createHeartContour(cx, cy, width, height)];
-    case 'sparkle':
-      return [fitContourToRadii(createSparkleContour(cx, cy, baseR, 0.22), cx, cy, baseR, rx, ry)];
-    case 'starburst':
-      return [fitContourToRadii(createStarburstContour(cx, cy, baseR, 0.45, 8), cx, cy, baseR, rx, ry)];
+    case 'sparkle': {
+      const inner = Math.max(0.08, Math.min(0.6, params.sparkleInnerRatio));
+      return [fitContourToRadii(createSparkleContour(cx, cy, baseR, inner), cx, cy, baseR, rx, ry)];
+    }
+    case 'starburst': {
+      const pts = Math.max(4, Math.min(24, Math.round(params.starburstPoints)));
+      const inner = Math.max(0.1, Math.min(0.9, params.starburstInnerRatio));
+      return [fitContourToRadii(createStarburstContour(cx, cy, baseR, inner, pts), cx, cy, baseR, rx, ry)];
+    }
     case 'diamond':
       return [createDiamondContour(cx, cy, width, height)];
     case 'hexagon':
-    case 'polygon':
       return [fitContourToRadii(createHexagonContour(cx, cy, baseR), cx, cy, baseR, rx, ry)];
+    case 'polygon':
+      return [fitContourToRadii(createRegularPolygonContour(cx, cy, baseR, params.polygonSides), cx, cy, baseR, rx, ry)];
     case 'crescent':
       return [fitContourToRadii(createCrescentContour(cx, cy, baseR), cx, cy, baseR, rx, ry)];
     default:

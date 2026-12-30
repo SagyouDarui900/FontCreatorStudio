@@ -336,9 +336,9 @@ export const CanvasPrefsTab: React.FC<CanvasPrefsTabProps> = ({
             </button>
           </div>
           <SliderRow
-            label="起動時の標準消しゴム幅"
+            label="起動時の標準消しゴム幅（直径）"
             value={preferences.defaultEraserSize}
-            unit="px"
+            unit="unit"
             min={8}
             max={160}
             step={2}
@@ -346,9 +346,9 @@ export const CanvasPrefsTab: React.FC<CanvasPrefsTabProps> = ({
             themeClasses={themeClasses}
           />
           <SliderRow
-            label="消しゴムサイズ変更刻み (Shift+[ / ])"
+            label="消しゴムサイズ変更刻み"
             value={preferences.eraserSizeStep}
-            unit="px"
+            unit="unit"
             min={1}
             max={20}
             step={1}

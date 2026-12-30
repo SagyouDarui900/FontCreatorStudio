@@ -353,7 +353,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
           } left-8 z-20 flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold pointer-events-auto shadow-xs ${
             isLight
               ? 'bg-white/95 border-sky-300 text-sky-900'
-              : 'bg-[#101c16]/95 border-sky-700 text-sky-200'
+              : 'bg-[var(--fcs-surface-inset)]/95 border-sky-700 text-sky-200'
           }`}
         >
           <span
@@ -398,6 +398,7 @@ export const CanvasFloatingOverlays: React.FC<CanvasFloatingOverlaysProps> = Rea
           returnToolMode={returnToolMode}
           showCanvasToast={showCanvasToast}
           isLight={isLight}
+          themeClasses={themeClasses}
           isMobileFocusMode={isMobileFocusMode}
           showRulers={showRulers}
         />

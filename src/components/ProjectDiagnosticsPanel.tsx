@@ -317,7 +317,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
       {/* Top Scope & Global Actions Bar */}
       <div
         className={`px-3 sm:px-5 py-2.5 sm:py-3 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
-          isLight ? 'bg-amber-50/50 border-stone-200' : 'bg-[#1a2016]/60 border-[#25362b]'
+          isLight ? 'bg-amber-50/50 border-stone-200' : 'bg-[var(--fcs-surface)]/60 border-[var(--fcs-border)]'
         }`}
       >
         {/* Scope Selector */}
@@ -347,7 +347,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
                       : 'bg-amber-500 text-stone-950 border-amber-400 font-bold'
                     : isLight
                     ? 'bg-white text-stone-600 border-stone-200 hover:bg-stone-100'
-                    : 'bg-[#152018] text-stone-300 border-[#25362b] hover:bg-[#202e23]'
+                    : 'bg-[var(--fcs-surface)] text-stone-300 border-[var(--fcs-border)] hover:bg-[var(--fcs-surface-hover)]'
                 }`}
               >
                 {sc.label}
@@ -369,7 +369,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
             className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg border text-xs font-semibold flex items-center space-x-1 transition-colors ${
               isLight
                 ? 'bg-white border-stone-200 text-stone-700 hover:bg-stone-100'
-                : 'bg-[#1a261f] border-[#25362b] text-emerald-200 hover:bg-[#223328]'
+                : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
             }`}
             title="未完成および著しく低い複雑度の文字リストをクリップボードにコピー"
           >
@@ -399,7 +399,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
             className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg border text-xs font-semibold flex items-center space-x-1 transition-colors ${
               isLight
                 ? 'bg-white border-stone-200 text-stone-700 hover:bg-stone-100'
-                : 'bg-[#1a261f] border-[#25362b] text-emerald-200 hover:bg-[#223328]'
+                : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
             }`}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isDiagScanning ? 'opacity-60' : ''}`} />
@@ -424,7 +424,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
       {diagReport && (
         <div
           className={`grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3 p-3 sm:p-4 border-b shrink-0 ${
-            isLight ? 'bg-stone-50/70 border-stone-200' : 'bg-[#111913] border-[#25362b]'
+            isLight ? 'bg-stone-50/70 border-stone-200' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
           }`}
         >
           {/* Card 1: Overall Completion Rate */}
@@ -434,10 +434,10 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
               diagFilter === 'all'
                 ? isLight
                   ? 'bg-white border-emerald-500 ring-1 ring-emerald-500/20'
-                  : 'bg-[#1a261f] border-emerald-500 ring-1 ring-emerald-500/30'
+                  : 'bg-[var(--fcs-surface-card)] border-emerald-500 ring-1 ring-emerald-500/30'
                 : isLight
                 ? 'bg-white/80 border-stone-200 hover:border-stone-300'
-                : 'bg-[#152018] border-[#25362b] hover:border-stone-700'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] hover:border-stone-700'
             }`}
           >
             <div className="flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400 font-medium">
@@ -467,10 +467,10 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
               diagFilter === 'empty'
                 ? isLight
                   ? 'bg-white border-rose-500 ring-1 ring-rose-500/20'
-                  : 'bg-[#1a261f] border-rose-500 ring-1 ring-rose-500/30'
+                  : 'bg-[var(--fcs-surface-card)] border-rose-500 ring-1 ring-rose-500/30'
                 : isLight
                 ? 'bg-white/80 border-stone-200 hover:border-stone-300'
-                : 'bg-[#152018] border-[#25362b] hover:border-stone-700'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] hover:border-stone-700'
             }`}
           >
             <div className="flex items-center justify-between text-[11px] text-rose-600 dark:text-rose-400 font-semibold">
@@ -500,10 +500,10 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
               diagFilter === 'critically_low'
                 ? isLight
                   ? 'bg-white border-amber-500 ring-1 ring-amber-500/20'
-                  : 'bg-[#1a261f] border-amber-500 ring-1 ring-amber-500/30'
+                  : 'bg-[var(--fcs-surface-card)] border-amber-500 ring-1 ring-amber-500/30'
                 : isLight
                 ? 'bg-white/80 border-stone-200 hover:border-stone-300'
-                : 'bg-[#152018] border-[#25362b] hover:border-stone-700'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] hover:border-stone-700'
             }`}
           >
             <div className="flex items-center justify-between text-[11px] text-amber-600 dark:text-amber-400 font-semibold">
@@ -533,10 +533,10 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
               diagFilter === 'draft'
                 ? isLight
                   ? 'bg-white border-orange-500 ring-1 ring-orange-500/20'
-                  : 'bg-[#1a261f] border-orange-500 ring-1 ring-orange-500/30'
+                  : 'bg-[var(--fcs-surface-card)] border-orange-500 ring-1 ring-orange-500/30'
                 : isLight
                 ? 'bg-white/80 border-stone-200 hover:border-stone-300'
-                : 'bg-[#152018] border-[#25362b] hover:border-stone-700'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] hover:border-stone-700'
             }`}
           >
             <div className="flex items-center justify-between text-[11px] text-orange-600 dark:text-orange-400 font-semibold">
@@ -565,7 +565,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
       {diagReport && diagReport.categoryStats.length > 0 && (
         <div
           className={`border-b px-3.5 sm:px-5 py-2 sm:py-2.5 transition-colors shrink-0 ${
-            isLight ? 'bg-stone-100/50 border-stone-200' : 'bg-[#141d16] border-[#25362b]'
+            isLight ? 'bg-stone-100/50 border-stone-200' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
           }`}
         >
           <div className="flex items-center justify-between">
@@ -606,10 +606,10 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
                     diagCategoryFilter === cat.id
                       ? isLight
                         ? 'bg-white border-amber-500 ring-1 ring-amber-500/30'
-                        : 'bg-[#1a281e] border-amber-400 ring-1 ring-amber-400/30'
+                        : 'bg-[var(--fcs-surface-card)] border-amber-400 ring-1 ring-amber-400/30'
                       : isLight
                       ? 'bg-white border-stone-200 hover:bg-stone-50'
-                      : 'bg-[#18231b] border-[#25362b] hover:bg-[#202e23]'
+                      : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] hover:bg-[var(--fcs-surface-hover)]'
                   }`}
                 >
                   <div className="flex items-center justify-between font-bold text-[11px] truncate">
@@ -651,7 +651,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
       {/* Filter, Search & Sort Toolbar */}
       <div
         className={`px-5 max-sm:px-3 py-2.5 border-b flex flex-wrap items-center justify-between gap-2.5 text-xs ${
-          isLight ? 'bg-white border-stone-200' : 'bg-[#131b15] border-[#25362b]'
+          isLight ? 'bg-white border-stone-200' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
         }`}
       >
         {/* Left: Search & Status Filters */}
@@ -668,7 +668,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
               className={`w-full pl-8 pr-3 py-1.5 rounded-lg border text-xs outline-hidden transition-colors ${
                 isLight
                   ? 'bg-stone-50 border-stone-200 focus:border-amber-600 focus:bg-white text-stone-900'
-                  : 'bg-[#111913] border-[#25362b] focus:border-amber-500 text-emerald-100'
+                  : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] focus:border-amber-500 text-emerald-100'
               }`}
             />
           </div>
@@ -696,7 +696,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
                       : 'bg-amber-950/80 text-amber-200 border-amber-700 font-bold'
                     : isLight
                     ? 'border-transparent text-stone-600 hover:bg-stone-100'
-                    : 'border-transparent text-stone-400 hover:bg-[#1b261e]'
+                    : 'border-transparent text-stone-400 hover:bg-[var(--fcs-surface-hover)]'
                 }`}
               >
                 <span>{f.label}</span>
@@ -724,7 +724,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
             className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium outline-hidden transition-colors ${
               isLight
                 ? 'bg-white border-stone-200 text-stone-800'
-                : 'bg-[#152018] border-[#25362b] text-emerald-100'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-100'
             }`}
           >
             <option value="complexity_asc">字形複雑度が低い順（昇順）</option>
@@ -790,7 +790,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
                         : 'bg-orange-950/20 border-orange-900/60 hover:border-orange-800'
                       : isLight
                       ? 'bg-white border-stone-200 hover:border-stone-300'
-                      : 'bg-[#152018] border-[#25362b] hover:border-stone-700'
+                      : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] hover:border-stone-700'
                   }`}
                 >
                   {/* Left: Thumbnail & Glyph Meta */}
@@ -800,7 +800,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
                       className={`w-14 h-14 rounded-xl border shrink-0 flex items-center justify-center p-1 relative overflow-hidden ${
                         isLight
                           ? 'bg-white border-stone-200'
-                          : 'bg-[#111913] border-[#25362b]'
+                          : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
                       }`}
                     >
                       {renderGlyphThumbnail(item)}
@@ -840,7 +840,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
                           className={`text-[10px] px-1.5 py-0.5 rounded border ${
                             isLight
                               ? 'bg-stone-100 text-stone-600 border-stone-200'
-                              : 'bg-[#1a261f] text-stone-300 border-[#25362b]'
+                              : 'bg-[var(--fcs-surface-card)] text-stone-300 border-[var(--fcs-border)]'
                           }`}
                         >
                           {item.categoryName}
@@ -906,7 +906,7 @@ export const ProjectDiagnosticsPanel: React.FC<ProjectDiagnosticsPanelProps> = (
                           className={`px-3 py-1 rounded-lg border text-xs font-bold flex items-center space-x-1 transition-colors ${
                             isLight
                               ? 'bg-white border-stone-300 text-stone-800 hover:bg-stone-50'
-                              : 'bg-[#1c2920] border-[#25362b] text-emerald-200 hover:bg-[#25382b]'
+                              : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
                           }`}
                         >
                           <ExternalLink className="w-3 h-3" />

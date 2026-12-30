@@ -56,7 +56,7 @@ export const PlacementSelector: React.FC<PlacementSelectorProps> = ({
     <div
       className={`px-2.5 py-1.5 border-b shrink-0 ${
         isExpanded ? 'space-y-1' : ''
-      } ${isLight ? 'bg-white border-[#d8e6df]' : 'bg-[#121c15] border-[#25362b]'}`}
+      } ${isLight ? 'bg-white border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'}`}
     >
       <button
         type="button"
@@ -89,7 +89,7 @@ export const PlacementSelector: React.FC<PlacementSelectorProps> = ({
             className={`text-[10px] font-mono whitespace-nowrap px-1.5 py-0.5 rounded border ${
               isLight
                 ? 'bg-stone-50 border-stone-200 text-stone-600'
-                : 'bg-[#18231c] border-[#25362b] text-stone-300'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-stone-300'
             }`}
           >
             {activeItem?.label || ''}（{activeItem?.sub || ''}）
@@ -119,7 +119,7 @@ export const PlacementSelector: React.FC<PlacementSelectorProps> = ({
                         : 'bg-emerald-600 border-emerald-500 text-white font-bold shadow-xs'
                       : isLight
                       ? 'bg-stone-50 border-stone-200 text-stone-700 hover:bg-emerald-50'
-                      : 'bg-[#18231c] border-[#25362b] text-stone-300 hover:bg-[#202d24]'
+                      : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-stone-300 hover:bg-[var(--fcs-surface-hover)]'
                   }`}
                   title={`${item.label}（${item.sub}）`}
                 >
@@ -142,10 +142,10 @@ export const PlacementSelector: React.FC<PlacementSelectorProps> = ({
                 linkAsComponent
                   ? isLight
                     ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-semibold'
-                    : 'bg-[#14251b] border-emerald-700 text-emerald-200 font-semibold'
+                    : 'bg-[var(--fcs-surface-card)] border-emerald-700 text-emerald-200 font-semibold'
                   : isLight
                     ? 'bg-stone-50 border-stone-200 text-stone-600'
-                    : 'bg-[#18231c] border-[#25362b] text-stone-300'
+                    : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-stone-300'
               }`}
               title="マイパーツまたは既存文字からの挿入時、親の変更に追従する部品参照としてリンク配置します"
             >
@@ -171,10 +171,10 @@ export const PlacementSelector: React.FC<PlacementSelectorProps> = ({
                 preserveStrokeWidth
                   ? isLight
                     ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-semibold'
-                    : 'bg-[#14251b] border-emerald-700 text-emerald-200 font-semibold'
+                    : 'bg-[var(--fcs-surface-card)] border-emerald-700 text-emerald-200 font-semibold'
                   : isLight
                     ? 'bg-stone-50 border-stone-200 text-stone-600'
-                    : 'bg-[#18231c] border-[#25362b] text-stone-300'
+                    : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-stone-300'
               }`}
               title="偏・旁・冠・脚の枠に合わせて非等比配置する際、縦画・横画の線幅バランスを自動補正します"
             >

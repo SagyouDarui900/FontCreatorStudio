@@ -7,3 +7,7 @@ export * from './KangxiRadicalsTab';
 export * from './ShapePresetsTab';
 export * from './FromGlyphTab';
 export * from './CustomPartsTab';
+export * from './useCustomPartsPersistence';
+export * from './RadicalsDrawerHeader';
+export * from './RadicalsTopControls';
+export * from './DuplicatePartConfirmDialog';

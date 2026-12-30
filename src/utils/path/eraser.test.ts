@@ -234,4 +234,31 @@ describe('sliceOpenContourWithEraser cut-end precision', () => {
     // The cut end keeps the split curve's incoming handle.
     expect(nodes[1].handleIn).not.toBeNull();
   });
+
+  it('stroke mode cascades only to direct depth-1 counter-holes and preserves nested depth-2+ islands', () => {
+    const makeRect = (id: string, x1: number, y1: number, x2: number, y2: number): PathContour => ({
+      id,
+      closed: true,
+      nodes: [
+        { id: `${id}-1`, x: x1, y: y1, type: 'corner' },
+        { id: `${id}-2`, x: x2, y: y1, type: 'corner' },
+        { id: `${id}-3`, x: x2, y: y2, type: 'corner' },
+        { id: `${id}-4`, x: x1, y: y2, type: 'corner' },
+      ],
+    });
+    const outer = makeRect('outer', 100, 100, 500, 500);
+    const hole = makeRect('hole', 180, 180, 420, 420);
+    const island = makeRect('island', 240, 240, 360, 360);
+    const islandHole = makeRect('island-hole', 270, 270, 330, 330);
+
+    // Erase the outer wall only (near x=100, y=300): outer + depth-1 hole are removed,
+    // while depth-2 island and its depth-3 hole remain intact.
+    const remaining = eraseContoursAtPoint(
+      [outer, hole, island, islandHole],
+      { x: 100, y: 300 },
+      12,
+      'stroke'
+    );
+    expect(remaining.map((c) => c.id)).toEqual(['island', 'island-hole']);
+  });
 });

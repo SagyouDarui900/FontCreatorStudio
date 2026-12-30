@@ -171,7 +171,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
   return (
             <div
           className={`px-2 sm:px-2.5 py-1 border-b shrink-0 min-w-0 relative z-10 max-sm:z-40 ${
-            isLight ? "bg-white border-stone-200/60" : "bg-[#141d16] border-stone-800/60"
+            isLight ? "bg-[var(--fcs-surface-card)] border-stone-200/60" : "bg-[var(--fcs-surface)] border-stone-800/60"
           }`}
         >
         <div
@@ -196,7 +196,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  : 'bg-emerald-600 text-white font-bold '
  : isLight
  ? 'hover:bg-emerald-100 text-stone-700'
- : 'hover:bg-[#202d24] text-emerald-200'
+ : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
  }`}
  title="選択・ノード編集 (V)"
  >
@@ -213,7 +213,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  : 'bg-emerald-600 text-white font-bold '
  : isLight
  ? 'hover:bg-emerald-100 text-stone-700'
- : 'hover:bg-[#202d24] text-emerald-200'
+ : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
  }`}
  title="ベジェペンツール (P)"
  >
@@ -230,7 +230,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  : 'bg-emerald-600 text-white font-bold '
  : isLight
  ? 'hover:bg-emerald-100 text-stone-700'
- : 'hover:bg-[#202d24] text-emerald-200'
+ : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
  }`}
  title="手書き筆・ストローク加筆 (B)"
  >
@@ -247,8 +247,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
   ? 'bg-emerald-800 text-white border-emerald-900 '
   : 'bg-emerald-600 text-white border-emerald-700 '
   : isLight
-  ? 'bg-white border-stone-200 hover:bg-emerald-50 text-stone-700'
-  : 'bg-[#18261e] border-[#283e2f] hover:bg-[#203428] text-emerald-200'
+  ? 'bg-[var(--fcs-surface-card)] border-stone-200 hover:bg-emerald-50 text-stone-700'
+  : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
   }`}
   >
   <button
@@ -278,8 +278,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
   <div
   className={`absolute top-full left-0 mt-1.5 p-1 rounded-lg border z-50 grid grid-cols-4 sm:grid-cols-5 gap-1 max-sm:hidden ${
   isLight
-  ? 'bg-white border-stone-300 '
-  : 'bg-[#152219] border-[#283e2f] '
+  ? 'bg-[var(--fcs-surface-card)] border-stone-300 '
+  : 'bg-[var(--fcs-surface)] border-[var(--fcs-border-strong)] '
   }`}
   >
   {RADICAL_SHAPE_OPTIONS.map((s) => (
@@ -296,7 +296,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
   ? 'bg-emerald-800 text-white '
   : isLight
   ? 'hover:bg-emerald-100 text-stone-700'
-  : 'hover:bg-[#203225] text-emerald-200'
+  : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
   }`}
   title={s.label}
   >
@@ -316,7 +316,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  : 'bg-emerald-600 text-white font-bold '
  : isLight
  ? 'hover:bg-emerald-100 text-stone-700'
- : 'hover:bg-[#202d24] text-emerald-200'
+ : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
  }`}
  title="消しゴム (E)"
  >
@@ -333,7 +333,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  : 'bg-emerald-600 text-white font-bold '
  : isLight
  ? 'hover:bg-emerald-100 text-stone-700'
- : 'hover:bg-[#202d24] text-emerald-200'
+ : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
  }`}
  title="手のひら・画面移動 (H)"
  >
@@ -362,8 +362,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  ? 'bg-emerald-700 text-white border-emerald-800 ring-1 ring-emerald-500/40 font-bold'
  : 'bg-emerald-600 text-white border-emerald-500 ring-1 ring-emerald-400/40 font-bold'
  : isLight
- ? 'bg-white border-stone-200 text-stone-600 hover:bg-stone-50'
- : 'bg-[#18261e] border-[#283e2f] text-emerald-300 hover:bg-[#203428]'
+ ? 'bg-[var(--fcs-surface-card)] border-stone-200 text-stone-600 hover:bg-stone-50'
+ : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] text-emerald-300 hover:bg-[var(--fcs-surface-hover)]'
  }`}
  title="【合体モード】ONのとき、手書きブラシや図形追加時に既存の部首パーツと自動的にブーリアン結合（合体）して一体化します"
  >
@@ -377,7 +377,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  className={`p-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0 ${
  isLight
  ? 'bg-emerald-50 text-emerald-950 border border-emerald-300 hover:bg-emerald-100 disabled:opacity-30'
- : 'bg-[#18261e] text-emerald-300 border border-emerald-800 hover:bg-[#203429] disabled:opacity-30'
+ : 'bg-[var(--fcs-surface-card)] text-emerald-300 border border-emerald-800 hover:bg-[var(--fcs-surface-hover)] disabled:opacity-30'
  }`}
  title="【重なり合体】交差・重なり合うストロークを1つの輪郭に合体し、白抜けを解消します"
  >
@@ -390,8 +390,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  disabled={!activePart || activePart.contours.length === 0}
  className={`p-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0 ${
  isLight
- ? 'bg-white border border-stone-300 text-stone-700 hover:bg-stone-50 disabled:opacity-30'
- : 'bg-[#18241c] border border-[#25362b] text-emerald-200 hover:bg-[#202e24] disabled:opacity-30'
+ ? 'bg-[var(--fcs-surface-card)] border border-stone-300 text-stone-700 hover:bg-stone-50 disabled:opacity-30'
+ : 'bg-[var(--fcs-surface-card)] border border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)] disabled:opacity-30'
  }`}
  title="【向き統一】フォント規格に準拠して外側輪郭と穴あき輪郭のWinding方向を自動修正"
  >
@@ -404,8 +404,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  disabled={!activePart || activePart.contours.length === 0}
  className={`p-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0 ${
  isLight
- ? 'bg-white border border-stone-300 text-stone-700 hover:bg-stone-50 disabled:opacity-30'
- : 'bg-[#18241c] border border-[#25362b] text-emerald-200 hover:bg-[#202e24] disabled:opacity-30'
+ ? 'bg-[var(--fcs-surface-card)] border border-stone-300 text-stone-700 hover:bg-stone-50 disabled:opacity-30'
+ : 'bg-[var(--fcs-surface-card)] border border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)] disabled:opacity-30'
  }`}
  title="【パス単純化】余分なアンカーポイントを削減して滑らかな曲線に最適化"
  >
@@ -417,7 +417,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  onClick={handleCenterPartInCanvas}
  disabled={!activePart || activePart.contours.length === 0}
  className={`p-1.5 rounded text-xs transition-colors shrink-0 ${
- isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[#202d24] text-emerald-200'
+ isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
  }`}
  title="パーツをキャンバス中央(500,500)に配置"
  >
@@ -428,7 +428,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  onClick={handleFlipHPart}
  disabled={!activePart || (activePart.contours?.length ?? 0) === 0}
  className={`p-1.5 rounded text-xs transition-colors shrink-0 ${
- isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[#202d24] text-emerald-200'
+ isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
  }`}
  title="左右反転"
  >
@@ -439,7 +439,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  onClick={handleFlipVPart}
  disabled={!activePart || (activePart.contours?.length ?? 0) === 0}
  className={`p-1.5 rounded text-xs transition-colors shrink-0 ${
- isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[#202d24] text-emerald-200'
+ isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
  }`}
  title="上下反転"
  >
@@ -458,7 +458,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  : setZoom((z) => Math.max(RADICAL_MIN_ZOOM, Number((z * 0.8).toFixed(2))))
  }
  className={`p-1.5 rounded text-xs transition-colors ${
- isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[#202d24] text-emerald-200'
+ isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
  }`}
  title="縮小"
  >
@@ -474,7 +474,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  : setZoom((z) => Math.min(RADICAL_MAX_ZOOM, Number((z * 1.25).toFixed(2))))
  }
  className={`p-1.5 rounded text-xs transition-colors ${
- isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[#202d24] text-emerald-200'
+ isLight ? 'hover:bg-emerald-100 text-stone-700' : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
  }`}
  title="拡大"
  >
@@ -483,7 +483,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  <button
  onClick={resetView}
  className={`p-1.5 rounded text-xs transition-colors ${
- isLight ? 'hover:bg-emerald-100 text-stone-600' : 'hover:bg-[#202d24] text-stone-300'
+ isLight ? 'hover:bg-emerald-100 text-stone-600' : 'hover:bg-[var(--fcs-surface-hover)] text-stone-300'
  }`}
  title="全体表示 (フィット)"
  >
@@ -499,7 +499,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  undoStack.length > 0
  ? isLight
  ? 'hover:bg-emerald-100 text-stone-700'
- : 'hover:bg-[#202d24] text-emerald-200'
+ : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
  : 'opacity-30 cursor-not-allowed'
  }`}
  title="元に戻す (Undo)"
@@ -513,7 +513,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  redoStack.length > 0
  ? isLight
  ? 'hover:bg-emerald-100 text-stone-700'
- : 'hover:bg-[#202d24] text-emerald-200'
+ : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
  : 'opacity-30 cursor-not-allowed'
  }`}
  title="やり直し (Redo)"
@@ -532,8 +532,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  ? 'bg-emerald-100 border-emerald-400 text-emerald-900'
  : 'bg-emerald-950 border-emerald-600 text-emerald-300'
  : isLight
- ? 'bg-white border-[#d8e6df] text-stone-500 hover:bg-stone-50'
- : 'bg-[#1a261f] border-[#25362b] text-stone-400 hover:bg-[#223328]'
+ ? 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-500 hover:bg-stone-50'
+ : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-400 hover:bg-[var(--fcs-surface-hover)]'
  }`}
  title="偏旁分割・配置ガイド線の表示切替"
  >
@@ -548,8 +548,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  ? 'bg-emerald-100 border-emerald-400 text-emerald-900'
  : 'bg-emerald-950 border-emerald-600 text-emerald-300'
  : isLight
- ? 'bg-white border-[#d8e6df] text-stone-500 hover:bg-stone-50'
- : 'bg-[#1a261f] border-[#25362b] text-stone-400 hover:bg-[#223328]'
+ ? 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-500 hover:bg-stone-50'
+ : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-400 hover:bg-[var(--fcs-surface-hover)]'
  }`}
  title="パス輪郭のみ表示（ワイヤーフレーム表示 / 塗りつぶし切替）"
  >
@@ -564,8 +564,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  ? 'bg-emerald-100 border-emerald-400 text-emerald-900'
  : 'bg-emerald-950 border-emerald-600 text-emerald-300'
  : isLight
- ? 'bg-white border-[#d8e6df] text-stone-500 hover:bg-stone-50'
- : 'bg-[#1a261f] border-[#25362b] text-stone-400 hover:bg-[#223328]'
+ ? 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-500 hover:bg-stone-50'
+ : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-400 hover:bg-[var(--fcs-surface-hover)]'
  }`}
  title="九宮格 (3×3) ガイドの表示切替"
  >
@@ -581,8 +581,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
  ? 'bg-cyan-100 border-cyan-400 text-cyan-950'
  : 'bg-cyan-950 border-cyan-600 text-cyan-200'
  : isLight
- ? 'bg-white border-[#d8e6df] text-stone-500 hover:bg-stone-50'
- : 'bg-[#1a261f] border-[#25362b] text-stone-400 hover:bg-[#223328]'
+ ? 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-500 hover:bg-stone-50'
+ : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-400 hover:bg-[var(--fcs-surface-hover)]'
  }`}
  title="ガイド線・グリッド交点への磁気自動スナップ吸着 (ON/OFF)"
  >
@@ -600,8 +600,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                     ? 'bg-emerald-100 border-emerald-400 text-emerald-950'
                     : 'bg-emerald-950/80 border-emerald-600 text-emerald-200'
                   : isLight
-                  ? 'bg-white border-[#d8e6df] text-stone-500 hover:bg-stone-50'
-                  : 'bg-[#1a261f] border-[#25362b] text-stone-400 hover:bg-[#223328]'
+                  ? 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-500 hover:bg-stone-50'
+                  : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-stone-400 hover:bg-[var(--fcs-surface-hover)]'
               }`}
               title={showWatermark ? '下絵ガイドを非表示にする' : '下絵ガイド（背景透かし文字）を表示する'}
             >
@@ -622,8 +622,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                   onChange={(e) => setWatermarkChar(e.target.value.slice(-1) || selectedChar)}
                   className={`w-6 h-6 text-center text-xs font-bold rounded border outline-hidden transition-colors ${
                     isLight
-                      ? 'bg-white border-emerald-300 text-emerald-950 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500'
-                      : 'bg-[#121c15] border-emerald-700 text-emerald-100 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-400'
+                      ? 'bg-[var(--fcs-surface-card)] border-emerald-300 text-emerald-950 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500'
+                      : 'bg-[var(--fcs-surface)] border-emerald-700 text-emerald-100 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-400'
                   }`}
                   title="透かし表示する参照文字を直接入力（例: 休）"
                 />
@@ -633,8 +633,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                     showWatermarkPicker
                       ? 'bg-emerald-600 text-white border-emerald-600'
                       : isLight
-                      ? 'bg-white border-stone-300 text-stone-700 hover:bg-emerald-50'
-                      : 'bg-[#18261e] border-emerald-800 text-emerald-200 hover:bg-[#22382b]'
+                      ? 'bg-[var(--fcs-surface-card)] border-stone-300 text-stone-700 hover:bg-emerald-50'
+                      : 'bg-[var(--fcs-surface-card)] border-emerald-800 text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
                   }`}
                   title="この部首が含まれる漢字を選んで下絵に設定・濃さスケール調整"
                 >
@@ -647,8 +647,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                   <div
                     className={`absolute top-full right-0 mt-1.5 z-40 p-3 rounded-xl border w-72 sm:w-80 space-y-2.5 max-sm:hidden ${
                       isLight
-                        ? 'bg-white border-emerald-300 text-stone-800 '
-                        : 'bg-[#121d15] border-emerald-700 text-emerald-100 '
+                        ? 'bg-[var(--fcs-surface-card)] border-emerald-300 text-stone-800 '
+                        : 'bg-[var(--fcs-surface)] border-emerald-700 text-emerald-100 '
                     }`}
                     onPointerDown={(e) => e.stopPropagation()}
                   >
@@ -670,7 +670,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                       <label className="text-[10.5px] font-bold block mb-1 text-stone-600 dark:text-stone-300">
                         「{activePart?.name || '部首'}」を主部首とする漢字から選択:
                       </label>
-                      <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto p-1.5 rounded-lg border bg-stone-50 dark:bg-[#0c140e] border-stone-200 dark:border-stone-800">
+                      <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto p-1.5 rounded-lg border bg-stone-50 dark:bg-[var(--fcs-surface-inset)] border-stone-200 dark:border-stone-800">
                         {relatedKanjiList.map((kanji, idx) => (
                           <button
                             type="button"
@@ -684,8 +684,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                               watermarkChar === kanji
                                 ? 'bg-emerald-700 text-white ring-1 ring-emerald-400 font-extrabold'
                                 : isLight
-                                ? 'bg-white border border-stone-200 text-stone-800 hover:border-emerald-400'
-                                : 'bg-[#1a2820] border border-stone-800 text-stone-200 hover:border-emerald-600'
+                                ? 'bg-[var(--fcs-surface-card)] border border-stone-200 text-stone-800 hover:border-emerald-400'
+                                : 'bg-[var(--fcs-surface-card)] border border-stone-800 text-stone-200 hover:border-emerald-600'
                             }`}
                             title={`「${kanji}」を下絵文字に設定`}
                           >
@@ -718,7 +718,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                           <button
                             type="button"
                             onClick={() => setWatermarkScale((s) => Math.max(0.5, Number((s - 0.1).toFixed(1))))}
-                            className="px-1.5 py-0.5 rounded border text-[10px] font-bold bg-stone-100 dark:bg-[#1a2820] hover:bg-emerald-100 dark:hover:bg-[#253a2c]"
+                            className="px-1.5 py-0.5 rounded border text-[10px] font-bold bg-stone-100 dark:bg-[var(--fcs-surface-card)] hover:bg-emerald-100 dark:hover:bg-[var(--fcs-surface-hover)]"
                             title="倍率縮小 (-10%)"
                           >
                             <Minus className="w-2.5 h-2.5" />
@@ -729,7 +729,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                           <button
                             type="button"
                             onClick={() => setWatermarkScale((s) => Math.min(1.8, Number((s + 0.1).toFixed(1))))}
-                            className="px-1.5 py-0.5 rounded border text-[10px] font-bold bg-stone-100 dark:bg-[#1a2820] hover:bg-emerald-100 dark:hover:bg-[#253a2c]"
+                            className="px-1.5 py-0.5 rounded border text-[10px] font-bold bg-stone-100 dark:bg-[var(--fcs-surface-card)] hover:bg-emerald-100 dark:hover:bg-[var(--fcs-surface-hover)]"
                             title="倍率拡大 (+10%)"
                           >
                             <Plus className="w-2.5 h-2.5" />
@@ -763,8 +763,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
         <div
         className={`absolute top-full left-2 mt-1.5 p-1 rounded-lg border z-50 grid grid-cols-5 gap-1 sm:hidden ${
         isLight
-        ? 'bg-white border-stone-300 '
-        : 'bg-[#152219] border-[#283e2f] '
+        ? 'bg-[var(--fcs-surface-card)] border-stone-300 '
+        : 'bg-[var(--fcs-surface)] border-[var(--fcs-border-strong)] '
         }`}
         >
         {RADICAL_SHAPE_OPTIONS.map((s) => (
@@ -782,7 +782,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
         ? 'bg-emerald-800 text-white '
         : isLight
         ? 'hover:bg-emerald-100 text-stone-700'
-        : 'hover:bg-[#203225] text-emerald-200'
+        : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-200'
         }`}
         title={s.label}
         >
@@ -795,8 +795,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
           <div
             className={`absolute top-full right-2 mt-1.5 z-40 p-3 rounded-xl border w-72 max-w-[calc(100vw-1rem)] space-y-2.5 sm:hidden ${
               isLight
-                ? 'bg-white border-emerald-300 text-stone-800 '
-                : 'bg-[#121d15] border-emerald-700 text-emerald-100 '
+                ? 'bg-[var(--fcs-surface-card)] border-emerald-300 text-stone-800 '
+                : 'bg-[var(--fcs-surface)] border-emerald-700 text-emerald-100 '
             }`}
             onPointerDown={(e) => e.stopPropagation()}
           >
@@ -818,7 +818,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
               <label className="text-[10.5px] font-bold block mb-1 text-stone-600 dark:text-stone-300">
                 「{activePart?.name || '部首'}」を主部首とする漢字から選択:
               </label>
-              <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto p-1.5 rounded-lg border bg-stone-50 dark:bg-[#0c140e] border-stone-200 dark:border-stone-800">
+              <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto p-1.5 rounded-lg border bg-stone-50 dark:bg-[var(--fcs-surface-inset)] border-stone-200 dark:border-stone-800">
                 {relatedKanjiList.map((kanji, idx) => (
                   <button
                     type="button"
@@ -832,8 +832,8 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                       watermarkChar === kanji
                         ? 'bg-emerald-700 text-white ring-1 ring-emerald-400 font-extrabold'
                         : isLight
-                        ? 'bg-white border border-stone-200 text-stone-800 hover:border-emerald-400'
-                        : 'bg-[#1a2820] border border-stone-800 text-stone-200 hover:border-emerald-600'
+                        ? 'bg-[var(--fcs-surface-card)] border border-stone-200 text-stone-800 hover:border-emerald-400'
+                        : 'bg-[var(--fcs-surface-card)] border border-stone-800 text-stone-200 hover:border-emerald-600'
                     }`}
                     title={`「${kanji}」を下絵文字に設定`}
                   >
@@ -866,7 +866,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                   <button
                     type="button"
                     onClick={() => setWatermarkScale((s) => Math.max(0.5, Number((s - 0.1).toFixed(1))))}
-                    className="px-1.5 py-0.5 rounded border text-[10px] font-bold bg-stone-100 dark:bg-[#1a2820] hover:bg-emerald-100 dark:hover:bg-[#253a2c]"
+                    className="px-1.5 py-0.5 rounded border text-[10px] font-bold bg-stone-100 dark:bg-[var(--fcs-surface-card)] hover:bg-emerald-100 dark:hover:bg-[var(--fcs-surface-hover)]"
                     title="倍率縮小 (-10%)"
                   >
                     <Minus className="w-2.5 h-2.5" />
@@ -877,7 +877,7 @@ export const RadicalCanvasToolbar: React.FC<RadicalCanvasToolbarProps> = React.m
                   <button
                     type="button"
                     onClick={() => setWatermarkScale((s) => Math.min(1.8, Number((s + 0.1).toFixed(1))))}
-                    className="px-1.5 py-0.5 rounded border text-[10px] font-bold bg-stone-100 dark:bg-[#1a2820] hover:bg-emerald-100 dark:hover:bg-[#253a2c]"
+                    className="px-1.5 py-0.5 rounded border text-[10px] font-bold bg-stone-100 dark:bg-[var(--fcs-surface-card)] hover:bg-emerald-100 dark:hover:bg-[var(--fcs-surface-hover)]"
                     title="倍率拡大 (+10%)"
                   >
                     <Plus className="w-2.5 h-2.5" />

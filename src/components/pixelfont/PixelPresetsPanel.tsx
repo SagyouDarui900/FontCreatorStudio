@@ -189,14 +189,14 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
     return (
       <div
         className={`flex md:hidden flex-1 flex-col overflow-y-auto overflow-x-auto p-3 sm:p-4 pb-24 touch-pan-x touch-pan-y ${
-          isLight ? 'bg-stone-50 text-stone-900' : 'bg-[#0c130f] text-emerald-100'
+          isLight ? 'bg-stone-50 text-stone-900' : 'bg-[var(--fcs-surface-inset)] text-emerald-100'
         }`}
       >
         <div className="w-full min-w-[320px] max-sm:min-w-0 sm:min-w-[360px] max-w-2xl mx-auto space-y-3.5">
           {/* Top Quick Status & Return to Canvas Bar */}
           <div
             className={`p-2.5 rounded-none border flex items-center justify-between gap-2 shrink-0 ${
-              isLight ? 'bg-white border-stone-200' : 'bg-[#142018] border-[#25382b]'
+              isLight ? 'bg-white border-stone-200' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
             }`}
           >
             <div className="flex items-center gap-2 min-w-0">
@@ -239,7 +239,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
           {/* 1. Resolution Presets */}
           <div
             className={`p-3 border space-y-2.5 ${
-              isLight ? 'bg-white border-stone-200 text-stone-900' : 'bg-[#142018] border-[#25382b] text-emerald-100'
+              isLight ? 'bg-white border-stone-200 text-stone-900' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-100'
             }`}
           >
             <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-400">
@@ -265,7 +265,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
                         ? 'bg-emerald-600 text-white border-emerald-500 font-bold'
                         : isLight
                         ? 'bg-stone-50 hover:bg-stone-100 border-stone-200 text-stone-800'
-                        : 'bg-[#18271e] hover:bg-[#203427] border-stone-800 text-emerald-200'
+                        : 'bg-[var(--fcs-surface-card)] hover:bg-[var(--fcs-surface-hover)] border-stone-800 text-emerald-200'
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -286,7 +286,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="p-2 border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101812] space-y-1">
+                  <div className="p-2 border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[var(--fcs-surface-inset)] space-y-1">
                     <span className="text-[10.5px] font-bold opacity-70">幅 (Width):</span>
                     <div className="flex items-center gap-1">
                       <button
@@ -301,7 +301,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
                         value={gridWidth}
                         onCommit={(val) => changeGridSize(val, gridHeight)}
                         resetNonce={sizeResetNonce}
-                        className="flex-1 text-center font-mono font-bold text-xs py-1 rounded-sm /* 入力のみ最大rounded-sm */ border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#18261f]"
+                        className="flex-1 text-center font-mono font-bold text-xs py-1 rounded-sm /* 入力のみ最大rounded-sm */ border border-stone-300 dark:border-stone-700 bg-white dark:bg-[var(--fcs-surface-card)]"
                       />
                       <button
                         onClick={() => {
@@ -314,7 +314,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
                     </div>
                   </div>
 
-                  <div className="p-2 border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101812] space-y-1">
+                  <div className="p-2 border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[var(--fcs-surface-inset)] space-y-1">
                     <span className="text-[10.5px] font-bold opacity-70">高さ (Height):</span>
                     <div className="flex items-center gap-1">
                       <button
@@ -329,7 +329,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
                         value={gridHeight}
                         onCommit={(val) => changeGridSize(gridWidth, val)}
                         resetNonce={sizeResetNonce}
-                        className="flex-1 text-center font-mono font-bold text-xs py-1 rounded-sm /* 入力のみ最大rounded-sm */ border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#18261f]"
+                        className="flex-1 text-center font-mono font-bold text-xs py-1 rounded-sm /* 入力のみ最大rounded-sm */ border border-stone-300 dark:border-stone-700 bg-white dark:bg-[var(--fcs-surface-card)]"
                       />
                       <button
                         onClick={() => {
@@ -354,7 +354,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
                       className={`px-2 py-0.5 rounded-none text-[10.5px] font-mono font-bold border transition-colors cursor-pointer ${
                         gridWidth === sz && gridHeight === sz
                           ? 'bg-emerald-600 text-white border-emerald-500'
-                          : 'bg-white dark:bg-[#18261f] border-stone-300 dark:border-stone-700 hover:bg-emerald-50 dark:hover:bg-emerald-950'
+                          : 'bg-white dark:bg-[var(--fcs-surface-card)] border-stone-300 dark:border-stone-700 hover:bg-emerald-50 dark:hover:bg-emerald-950'
                       }`}
                     >
                       {sz}×{sz}
@@ -368,7 +368,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
           {/* 2. Dot Shape */}
           <div
             className={`p-3 rounded-none border space-y-2.5 ${
-              isLight ? 'bg-white border-stone-200 text-stone-900' : 'bg-[#142018] border-[#25382b] text-emerald-100'
+              isLight ? 'bg-white border-stone-200 text-stone-900' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-100'
             }`}
           >
             <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
@@ -396,7 +396,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
                       ? 'bg-emerald-600 text-white border-emerald-500 font-bold'
                       : isLight
                       ? 'bg-stone-50 hover:bg-stone-100 border-stone-200 text-stone-800'
-                      : 'bg-[#18271e] hover:bg-[#203427] border-stone-800 text-emerald-200'
+                      : 'bg-[var(--fcs-surface-card)] hover:bg-[var(--fcs-surface-hover)] border-stone-800 text-emerald-200'
                   }`}
                 >
                   <div className="flex items-center space-x-2">
@@ -413,7 +413,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
           {setShowTrace && (
             <div
               className={`p-3 rounded-none border space-y-3 ${
-                isLight ? 'bg-white border-stone-200 text-stone-900' : 'bg-[#142018] border-[#25382b] text-emerald-100'
+                isLight ? 'bg-white border-stone-200 text-stone-900' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-100'
               }`}
             >
               <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-400">
@@ -440,7 +440,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
                         ? 'bg-emerald-600 text-white border-emerald-600'
                         : isLight
                         ? 'bg-stone-50 border-stone-300 hover:bg-stone-100 text-stone-700'
-                        : 'bg-[#18261f] border-stone-700 hover:bg-[#203429] text-stone-300'
+                        : 'bg-[var(--fcs-surface-card)] border-stone-700 hover:bg-[var(--fcs-surface-hover)] text-stone-300'
                     }`}
                   >
                     <Type className="w-3.5 h-3.5" />
@@ -456,7 +456,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
                         ? 'bg-emerald-600 text-white border-emerald-600'
                         : isLight
                         ? 'bg-stone-50 border-stone-300 hover:bg-stone-100 text-stone-700'
-                        : 'bg-[#18261f] border-stone-700 hover:bg-[#203429] text-stone-300'
+                        : 'bg-[var(--fcs-surface-card)] border-stone-700 hover:bg-[var(--fcs-surface-hover)] text-stone-300'
                     }`}
                   >
                     <Upload className="w-3.5 h-3.5" />
@@ -466,7 +466,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
               )}
 
               {traceSource === 'font' ? (
-                <div className="space-y-2 p-2.5 rounded-none border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101812]">
+                <div className="space-y-2 p-2.5 rounded-none border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[var(--fcs-surface-inset)]">
                   <span className="text-[11px] font-bold opacity-75">参照文字 & フォント書体:</span>
                   <div className="flex gap-2">
                     <input
@@ -489,7 +489,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
                   </div>
                 </div>
               ) : (
-                <div className="p-2.5 rounded-none border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101812] space-y-2">
+                <div className="p-2.5 rounded-none border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[var(--fcs-surface-inset)] space-y-2">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold opacity-75">読み込み中の画像:</span>
                     <span
@@ -571,7 +571,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
 
               {/* Position Offset Controls */}
               {setTraceOffsetX && setTraceOffsetY && (
-                <div className="p-2.5 rounded-none border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101812] space-y-1.5">
+                <div className="p-2.5 rounded-none border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[var(--fcs-surface-inset)] space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold opacity-75">下絵位置の微調整 (X/Y):</span>
                     <span className="font-mono text-[11px]">
@@ -668,14 +668,14 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
           {setShowGridLines && setShowSubdivisions && setSymmetryH && setSymmetryV && (
             <div
               className={`p-3 rounded-none border space-y-2.5 text-xs ${
-                isLight ? 'bg-white border-stone-200 text-stone-900' : 'bg-[#142018] border-[#25382b] text-emerald-100'
+                isLight ? 'bg-white border-stone-200 text-stone-900' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-100'
               }`}
             >
               <div className="font-bold text-emerald-700 dark:text-emerald-400">
                 ガイド線 & 対称描画設定
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <label className="flex items-center space-x-2 p-2 rounded-none border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101812] cursor-pointer">
+                <label className="flex items-center space-x-2 p-2 rounded-none border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[var(--fcs-surface-inset)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={showGridLines}
@@ -685,7 +685,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
                   <span className="font-bold text-xs">方眼グリッド線</span>
                 </label>
 
-                <label className="flex items-center space-x-2 p-2 rounded-none border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101812] cursor-pointer">
+                <label className="flex items-center space-x-2 p-2 rounded-none border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[var(--fcs-surface-inset)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={showSubdivisions}
@@ -695,7 +695,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
                   <span className="font-bold text-xs">中心分割線</span>
                 </label>
 
-                <label className="flex items-center space-x-2 p-2 rounded-none border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101812] cursor-pointer">
+                <label className="flex items-center space-x-2 p-2 rounded-none border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[var(--fcs-surface-inset)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={symmetryH}
@@ -705,7 +705,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
                   <span className="font-bold text-xs">左右対称描画</span>
                 </label>
 
-                <label className="flex items-center space-x-2 p-2 rounded-none border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101812] cursor-pointer">
+                <label className="flex items-center space-x-2 p-2 rounded-none border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[var(--fcs-surface-inset)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={symmetryV}
@@ -737,7 +737,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
   return (
     <div
       className={`hidden md:flex items-center justify-between px-3 sm:px-4 py-1.5 border-b text-xs overflow-x-auto no-scrollbar gap-2 shrink-0 ${
-        isLight ? 'bg-stone-50 border-stone-300' : 'bg-[#101913] border-[#294232]'
+        isLight ? 'bg-stone-50 border-stone-300' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border-strong)]'
       }`}
     >
       <div className="flex items-center gap-1 shrink-0">
@@ -755,7 +755,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
                   ? 'bg-emerald-600 text-white border-emerald-600'
                   : isLight
                   ? 'bg-white text-stone-700 hover:bg-stone-100 border-stone-300'
-                  : 'bg-[#142018] text-emerald-200 hover:bg-[#1c2c22] border-stone-800'
+                  : 'bg-[var(--fcs-surface)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)] border-stone-800'
               }`}
               title={`${p.label} - ${p.desc}`}
             >
@@ -766,7 +766,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
       </div>
 
       {preset === 'custom' && (
-        <div className="flex items-center gap-1.5 bg-white dark:bg-[#142018] px-2 py-0.5 border border-stone-300 dark:border-stone-800 shrink-0">
+        <div className="flex items-center gap-1.5 bg-white dark:bg-[var(--fcs-surface)] px-2 py-0.5 border border-stone-300 dark:border-stone-800 shrink-0">
           <span className="font-bold text-[10px] opacity-70">W:</span>
           <CustomSizeInput
             value={gridWidth}
@@ -807,7 +807,7 @@ export const PixelPresetsPanel: React.FC<PixelPresetsPanelProps> = React.memo(({
                 ? 'bg-emerald-600 text-white border-emerald-600'
                 : isLight
                 ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-100'
-                : 'bg-[#142018] border-stone-800 text-emerald-200 hover:bg-[#1a2920]'
+                : 'bg-[var(--fcs-surface)] border-stone-800 text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
             }`}
           >
             <span>{shape.icon}</span>

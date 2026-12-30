@@ -62,7 +62,11 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
     const verticalTopY = Math.min(0, ascenderY);
     const verticalBottomY = Math.max(upm, descenderY);
     const labelColor =
-      theme === 'sepia'
+      theme === 'gray-light'
+        ? '#3f3f46'
+        : theme === 'cool-light'
+        ? '#334155'
+        : theme === 'sepia'
         ? '#735641'
         : theme === 'warm'
         ? '#7c2d12'
@@ -74,7 +78,11 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
         ? '#475569'
         : '#cbd5e1';
     const labelBacking =
-      theme === 'sepia'
+      theme === 'gray-light'
+        ? '#fafbfc'
+        : theme === 'cool-light'
+        ? '#ffffff'
+        : theme === 'sepia'
         ? '#faf5eb'
         : theme === 'warm'
         ? '#fffdf7'
@@ -94,7 +102,11 @@ export const MetricsGuidesLayer: React.FC<MetricsGuidesLayerProps> = React.memo(
     const latinLineColor = isLight ? '#475569' : '#94a3b8';
     const baselineColor = isLight ? '#dc2626' : '#f87171';
     const sidebearingColor =
-      theme === 'navy'
+      theme === 'gray-light'
+        ? '#2563eb'
+        : theme === 'cool-light'
+        ? '#0284c7'
+        : theme === 'navy'
         ? '#38bdf8'
         : theme === 'slate'
         ? '#93c5fd'

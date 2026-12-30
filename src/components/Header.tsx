@@ -462,8 +462,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           onToggleZenMode={onToggleZenMode}
         />
 
-        {/* In-App PWA Install Button (hidden below xl; available in the tools menu) */}
-        <div className="hidden xl:flex items-center">
+        {/* In-App PWA Install Button (hidden below 1600px so 1536px/125%-scaled headers don't crowd; available in the tools menu) */}
+        <div className="hidden min-[1600px]:flex items-center">
           <PWAInstallButton isLight={isLight} theme={theme} />
         </div>
 

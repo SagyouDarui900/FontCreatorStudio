@@ -121,7 +121,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
   return (
      <div
  className={`px-3 py-1.5 border-b flex items-center justify-between gap-2 shrink-0 overflow-x-auto scrollbar-thin scrollbar-thumb-stone-300 dark:scrollbar-thumb-stone-700 min-w-0 text-xs ${
- isLight ? 'bg-white border-[#d8e6df]' : 'bg-[#121c15] border-[#223627]'
+ isLight ? 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)]' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
  }`}
  >
  {toolMode === 'brush' ? (
@@ -134,7 +134,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  </span>
 
  {/* Brush Style Selector Pills */}
- <div className="flex items-center space-x-1 bg-stone-100 dark:bg-[#1a281f] p-0.5 rounded-lg border border-stone-200 dark:border-[#25382b] overflow-x-auto">
+ <div className="flex items-center space-x-1 bg-stone-100 dark:bg-[var(--fcs-surface-card)] p-0.5 rounded-lg border border-stone-200 dark:border-[var(--fcs-border)] overflow-x-auto">
  {RADICAL_BRUSH_STYLE_OPTIONS.map((b) => (
  <button
  key={b.id}
@@ -156,7 +156,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  className={`px-2 py-0.5 rounded text-[11px] font-bold border transition-colors flex items-center space-x-1 shrink-0 ${
  isAutoUnionMode
  ? 'bg-emerald-100 text-emerald-900 border-emerald-400 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-600'
- : 'bg-stone-100 text-stone-500 border-stone-200 dark:bg-[#1a261e] dark:text-stone-400 dark:border-[#25382b]'
+ : 'bg-stone-100 text-stone-500 border-stone-200 dark:bg-[var(--fcs-surface-card)] dark:text-stone-400 dark:border-[var(--fcs-border)]'
  }`}
  title="描画したストロークを既存の部首パーツに自動合成・合体します"
  >
@@ -166,7 +166,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  </div>
 
  {/* Brush Width Stepper & Slider */}
-              <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0 px-2 py-0.5 rounded-lg bg-stone-100/80 dark:bg-[#16241b] border border-stone-200 dark:border-[#223627]">
+              <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0 px-2 py-0.5 rounded-lg bg-stone-100/80 dark:bg-[var(--fcs-surface-card)] border border-stone-200 dark:border-[var(--fcs-border)]">
                 <span className="text-[11px] font-bold text-stone-600 dark:text-stone-300 shrink-0">
                   太さ:
                 </span>
@@ -174,7 +174,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
                   type="button"
                   onClick={() => setBrushWidth((w) => Math.max(2, w - (w > 20 ? 4 : 2)))}
                   disabled={brushWidth <= 2}
-                  className="w-5 h-5 rounded flex items-center justify-center font-bold bg-white dark:bg-[#1e2e23] border border-stone-200 dark:border-[#2b4030] text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-[#283e2f] disabled:opacity-30 transition-colors"
+                  className="w-5 h-5 rounded flex items-center justify-center font-bold bg-white dark:bg-[var(--fcs-surface-active)] border border-stone-200 dark:border-[var(--fcs-border-strong)] text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-[var(--fcs-surface-hover)] disabled:opacity-30 transition-colors"
                   title="線を細く (-2px / -4px)"
                 >
                   <Minus className="w-2.5 h-2.5" />
@@ -193,7 +193,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
                   type="button"
                   onClick={() => setBrushWidth((w) => Math.min(120, w + (w >= 20 ? 4 : 2)))}
                   disabled={brushWidth >= 120}
-                  className="w-5 h-5 rounded flex items-center justify-center font-bold bg-white dark:bg-[#1e2e23] border border-stone-200 dark:border-[#2b4030] text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-[#283e2f] disabled:opacity-30 transition-colors"
+                  className="w-5 h-5 rounded flex items-center justify-center font-bold bg-white dark:bg-[var(--fcs-surface-active)] border border-stone-200 dark:border-[var(--fcs-border-strong)] text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-[var(--fcs-surface-hover)] disabled:opacity-30 transition-colors"
                   title="線を太く (+2px / +4px)"
                 >
                   <Plus className="w-2.5 h-2.5" />
@@ -209,7 +209,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
                     const val = parseInt(e.target.value, 10);
                     if (!isNaN(val)) setBrushWidth(val);
                   }}
-                  className="text-[10px] font-mono font-bold px-1 py-0.5 rounded border border-stone-200 dark:border-[#283e2f] bg-white dark:bg-[#1c2c21] text-stone-700 dark:text-emerald-200 cursor-pointer outline-hidden hover:border-emerald-500"
+                  className="text-[10px] font-mono font-bold px-1 py-0.5 rounded border border-stone-200 dark:border-[var(--fcs-border-strong)] bg-white dark:bg-[var(--fcs-surface-card)] text-stone-700 dark:text-emerald-200 cursor-pointer outline-hidden hover:border-emerald-500"
                   title="定型太さプリセット"
                 >
                   <option value="" disabled hidden>プリセット</option>
@@ -237,8 +237,8 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  }}
  className={`text-[11px] font-semibold px-2 py-0.5 rounded border outline-hidden ${
  isLight
- ? 'bg-white border-stone-300 text-stone-700'
- : 'bg-[#18261e] border-[#2a3e30] text-emerald-200'
+ ? 'bg-[var(--fcs-surface-card)] border-stone-300 text-stone-700'
+ : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] text-emerald-200'
  }`}
  title="ペンタブレットの筆圧または描画速度に応じた線の強弱シミュレーション"
  >
@@ -254,7 +254,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  className={`px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors ${
  isStraightMode
  ? 'bg-emerald-100 dark:bg-emerald-950 border-emerald-400 text-emerald-900 dark:text-emerald-200'
- : 'bg-white dark:bg-[#18261e] border-stone-200 dark:border-[#25382b] text-stone-500 dark:text-stone-400'
+ : 'bg-white dark:bg-[var(--fcs-surface-card)] border-stone-200 dark:border-[var(--fcs-border)] text-stone-500 dark:text-stone-400'
  }`}
  title="直線ストロークモード (Shiftキー併用可能)"
  >
@@ -272,13 +272,13 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
   </span>
 
   {toolMode === 'line' && (
-  <div className="flex items-center space-x-1 px-1.5 py-0.5 rounded bg-stone-100/90 dark:bg-[#16241b] border border-stone-200 dark:border-[#223627] shrink-0">
+  <div className="flex items-center space-x-1 px-1.5 py-0.5 rounded bg-stone-100/90 dark:bg-[var(--fcs-surface-card)] border border-stone-200 dark:border-[var(--fcs-border)] shrink-0">
   <span className="text-[10.5px] font-bold text-stone-600 dark:text-stone-300">太さ</span>
   <button
   type="button"
   onClick={() => setBrushWidth((w) => Math.max(2, w - 4))}
   disabled={brushWidth <= 2}
-  className="w-5 h-5 rounded flex items-center justify-center bg-white dark:bg-[#1e2e23] border border-stone-200 dark:border-[#2b4030] text-stone-700 dark:text-stone-200 disabled:opacity-30"
+  className="w-5 h-5 rounded flex items-center justify-center bg-white dark:bg-[var(--fcs-surface-active)] border border-stone-200 dark:border-[var(--fcs-border-strong)] text-stone-700 dark:text-stone-200 disabled:opacity-30"
   title="線の太さを細く (-4px)"
   >
   <Minus className="w-2.5 h-2.5" />
@@ -290,7 +290,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
   type="button"
   onClick={() => setBrushWidth((w) => Math.min(120, w + 4))}
   disabled={brushWidth >= 120}
-  className="w-5 h-5 rounded flex items-center justify-center bg-white dark:bg-[#1e2e23] border border-stone-200 dark:border-[#2b4030] text-stone-700 dark:text-stone-200 disabled:opacity-30"
+  className="w-5 h-5 rounded flex items-center justify-center bg-white dark:bg-[var(--fcs-surface-active)] border border-stone-200 dark:border-[var(--fcs-border-strong)] text-stone-700 dark:text-stone-200 disabled:opacity-30"
   title="線の太さを太く (+4px)"
   >
   <Plus className="w-2.5 h-2.5" />
@@ -305,7 +305,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
   className={`px-2 py-0.5 rounded text-[11px] font-bold border transition-colors shrink-0 ${
   isShapeShiftLockRatio
   ? 'bg-emerald-100 text-emerald-900 border-emerald-400 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-600'
-  : 'bg-stone-100 text-stone-500 border-stone-200 dark:bg-[#1a261e] dark:text-stone-400 dark:border-[#25382b]'
+  : 'bg-stone-100 text-stone-500 border-stone-200 dark:bg-[var(--fcs-surface-card)] dark:text-stone-400 dark:border-[var(--fcs-border)]'
   }`}
   title={toolMode === 'line' ? '直線バーの角度を45°刻みに固定 (Shift)' : '縦横比1:1の正形に固定 (Shift)'}
   >
@@ -322,7 +322,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
   className={`px-2 py-0.5 rounded text-[11px] font-bold border transition-colors shrink-0 ${
   isShapeAltFromCenter
   ? 'bg-emerald-100 text-emerald-900 border-emerald-400 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-600'
-  : 'bg-stone-100 text-stone-500 border-stone-200 dark:bg-[#1a261e] dark:text-stone-400 dark:border-[#25382b]'
+  : 'bg-stone-100 text-stone-500 border-stone-200 dark:bg-[var(--fcs-surface-card)] dark:text-stone-400 dark:border-[var(--fcs-border)]'
   }`}
   title="ドラッグ開始点を中心に図形を拡大配置 (Alt)"
   >
@@ -336,7 +336,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
   className={`px-2 py-0.5 rounded text-[11px] font-bold border transition-colors flex items-center space-x-1 shrink-0 ${
   isAutoUnionMode
   ? 'bg-emerald-100 text-emerald-900 border-emerald-400 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-600'
-  : 'bg-stone-100 text-stone-500 border-stone-200 dark:bg-[#1a261e] dark:text-stone-400 dark:border-[#25382b]'
+  : 'bg-stone-100 text-stone-500 border-stone-200 dark:bg-[var(--fcs-surface-card)] dark:text-stone-400 dark:border-[var(--fcs-border)]'
   }`}
   title="描画した図形を既存の部首パーツに自動合成・合体します"
   >
@@ -347,7 +347,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
   <button
   onClick={handleUnionPart}
   disabled={!activePart || (activePart.contours?.length ?? 0) === 0}
-  className="px-2 py-0.5 rounded text-[11px] font-semibold bg-stone-100 hover:bg-emerald-100 dark:bg-[#18261e] dark:hover:bg-[#203428] text-stone-700 dark:text-emerald-200 border border-stone-200 dark:border-[#25382b] transition-colors"
+  className="px-2 py-0.5 rounded text-[11px] font-semibold bg-stone-100 hover:bg-emerald-100 dark:bg-[var(--fcs-surface-card)] dark:hover:bg-[var(--fcs-surface-hover)] text-stone-700 dark:text-emerald-200 border border-stone-200 dark:border-[var(--fcs-border)] transition-colors"
   title="現在の部首パーツと合体する"
   >
   既存パーツと合体
@@ -375,7 +375,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  className={`px-2 py-0.5 rounded text-[11px] font-bold border transition-colors flex items-center space-x-1 shrink-0 ml-2 ${
  isAutoUnionMode
  ? 'bg-emerald-100 text-emerald-900 border-emerald-400 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-600'
- : 'bg-stone-100 text-stone-500 border-stone-200 dark:bg-[#1a261e] dark:text-stone-400 dark:border-[#25382b]'
+ : 'bg-stone-100 text-stone-500 border-stone-200 dark:bg-[var(--fcs-surface-card)] dark:text-stone-400 dark:border-[var(--fcs-border)]'
  }`}
  title="パス確定時に既存の部首パーツに自動合成・合体します"
  >
@@ -411,7 +411,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  <span>消しゴム:</span>
  </span>
 
- <div className="flex items-center space-x-1 bg-stone-100 dark:bg-[#1a281f] p-0.5 rounded-lg border border-stone-200 dark:border-[#25382b]">
+ <div className="flex items-center space-x-1 bg-stone-100 dark:bg-[var(--fcs-surface-card)] p-0.5 rounded-lg border border-stone-200 dark:border-[var(--fcs-border)]">
  <button
  type="button"
  onClick={() => setEraserMode('stroke')}
@@ -459,7 +459,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  className={`px-2 py-1 rounded text-[11px] font-bold border flex items-center space-x-1 transition-colors shrink-0 cursor-pointer ${
  isEraserStraightMode
  ? 'bg-rose-600 text-white border-rose-600'
- : 'bg-stone-100 dark:bg-[#1a281f] text-stone-600 dark:text-stone-300 border-stone-200 dark:border-[#25382b] hover:bg-stone-200'
+ : 'bg-stone-100 dark:bg-[var(--fcs-surface-card)] text-stone-600 dark:text-stone-300 border-stone-200 dark:border-[var(--fcs-border)] hover:bg-stone-200'
  }`}
  title="始点から終点まで直線で切断・削り取り (Shiftドラッグで45°固定)"
  >
@@ -468,21 +468,22 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  </button>
  )}
 
- {/* Size Selector */}
+ {/* Size Selector (displayed as diameter in font units to match main canvas) */}
  <div className="flex items-center space-x-1.5 ml-2">
- <span className="text-[10px] text-stone-400">半径:</span>
+ <span className="text-[10px] text-[var(--fcs-text-muted)]">直径(unit):</span>
  {(eraserMode === 'cut' ? [4, 8, 12, 24, 36, 50] : [12, 24, 36, 50]).map((sz) => (
  <button
  type="button"
  key={sz}
  onClick={() => setEraserRadius(sz)}
- className={`w-6 h-6 rounded-full text-[10px] font-mono tabular-nums font-bold flex items-center justify-center transition-colors ${
+ title={`直径 ${sz * 2} unit（半径 ${sz} unit）`}
+ className={`min-w-[26px] h-6 px-1 rounded-full text-[10px] font-mono tabular-nums font-bold flex items-center justify-center transition-colors cursor-pointer ${
  eraserRadius === sz
  ? 'bg-rose-600 text-white ring-1 ring-rose-400'
- : 'bg-stone-200 dark:bg-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-300'
+ : 'bg-[var(--fcs-surface-subtle)] text-[var(--fcs-text-muted)] hover:bg-[var(--fcs-surface-hover)] hover:text-[var(--fcs-text)]'
  }`}
  >
- {sz}
+ {sz * 2}
  </button>
  ))}
  </div>
@@ -510,7 +511,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  </span>
  <button
  onClick={handleToggleSelectedNodeType}
- className="px-2 py-0.5 rounded text-[11px] font-semibold bg-stone-100 hover:bg-emerald-100 dark:bg-[#18261e] dark:hover:bg-[#203428] text-stone-700 dark:text-emerald-200 border border-stone-200 dark:border-[#25382b] transition-colors"
+ className="px-2 py-0.5 rounded text-[11px] font-semibold bg-stone-100 hover:bg-emerald-100 dark:bg-[var(--fcs-surface-card)] dark:hover:bg-[var(--fcs-surface-hover)] text-stone-700 dark:text-emerald-200 border border-stone-200 dark:border-[var(--fcs-border)] transition-colors"
  title="角頂点(Corner)と滑らかな曲線頂点(Smooth)を切り替え"
  >
  曲率切替 (Smooth/Corner)
@@ -530,7 +531,7 @@ export const RadicalToolSettingsBar: React.FC<RadicalToolSettingsBarProps> = Rea
  </span>
  <button
  onClick={handleDuplicateSelectedContour}
- className="px-2 py-0.5 rounded text-[11px] font-semibold bg-stone-100 hover:bg-emerald-100 dark:bg-[#18261e] dark:hover:bg-[#203428] text-stone-700 dark:text-emerald-200 border border-stone-200 dark:border-[#25382b] transition-colors"
+ className="px-2 py-0.5 rounded text-[11px] font-semibold bg-stone-100 hover:bg-emerald-100 dark:bg-[var(--fcs-surface-card)] dark:hover:bg-[var(--fcs-surface-hover)] text-stone-700 dark:text-emerald-200 border border-stone-200 dark:border-[var(--fcs-border)] transition-colors"
  title="選択した輪郭を複製"
  >
  輪郭を複製

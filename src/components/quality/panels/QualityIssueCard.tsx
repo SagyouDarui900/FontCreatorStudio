@@ -59,14 +59,14 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
       className={`p-3.5 sm:p-4 rounded-xl border flex flex-col sm:flex-row gap-4 transition-colors ${
         isLight
           ? 'bg-white border-stone-200 hover:border-stone-300'
-          : 'bg-[#162119] border-[#25362b] hover:border-stone-700'
+          : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] hover:border-stone-700'
       }`}
     >
       {/* Glyph Preview Tile */}
       <div className="flex sm:flex-col items-center justify-between sm:justify-start gap-2 shrink-0">
         <div
           className={`relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl border overflow-hidden flex items-center justify-center ${
-            isLight ? 'bg-stone-50 border-stone-200' : 'bg-[#0f1611] border-[#223025]'
+            isLight ? 'bg-stone-50 border-stone-200' : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)]'
           }`}
         >
           {/* Grid / Metrics Guide Overlay */}
@@ -233,7 +233,7 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
             className={`px-2 py-0.5 rounded text-[10px] font-medium border ${
               isLight
                 ? 'bg-stone-100 text-stone-700 border-stone-200'
-                : 'bg-[#1e2a21] text-stone-300 border-[#25362b]'
+                : 'bg-[var(--fcs-surface-card)] text-stone-300 border-[var(--fcs-border)]'
             }`}
           >
             {issue.type === 'duplicate_shape'
@@ -328,7 +328,7 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
               className={`px-2 py-1 rounded-md border font-mono flex items-center gap-1.5 ${
                 isLight
                   ? 'bg-stone-50 border-stone-200 text-stone-700'
-                  : 'bg-[#101912] border-[#223326] text-emerald-200'
+                  : 'bg-[var(--fcs-surface-inset)] border-[var(--fcs-border)] text-emerald-200'
               }`}
             >
               <Scale className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
@@ -348,7 +348,7 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
         )}
 
         {issue.recommendation && (
-          <p className="text-[11px] text-stone-500 dark:text-stone-400 bg-stone-50 dark:bg-[#111913] p-2 rounded-lg border border-stone-200/60 dark:border-[#223025]">
+          <p className="text-[11px] text-stone-500 dark:text-stone-400 bg-stone-50 dark:bg-[var(--fcs-surface-inset)] p-2 rounded-lg border border-stone-200/60 dark:border-[var(--fcs-border)]">
             <span className="font-bold text-stone-700 dark:text-stone-300">改善指針: </span>
             {issue.recommendation}
           </p>
@@ -356,7 +356,7 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
       </div>
 
       {/* Actions Column */}
-      <div className="flex flex-col sm:items-end justify-end gap-1.5 w-full sm:w-auto shrink-0 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-stone-100 dark:border-[#223025]">
+      <div className="flex flex-col sm:items-end justify-end gap-1.5 w-full sm:w-auto shrink-0 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-stone-100 dark:border-[var(--fcs-border)]">
         {/* Primary Auto-Fix Action */}
         {issue.canAutoFix && (
           <button
@@ -467,7 +467,7 @@ export const QualityIssueCard: React.FC<QualityIssueCardProps> = ({
           className={`w-full sm:w-auto px-3 py-1.5 rounded-lg font-semibold text-xs flex items-center justify-center space-x-1.5 transition-colors border shrink-0 cursor-pointer ${
             isLight
               ? 'bg-white border-stone-200 text-stone-700 hover:bg-stone-100'
-              : 'bg-[#1b261f] border-[#25362b] text-emerald-200 hover:bg-[#233329]'
+              : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border)] text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
           }`}
         >
           <ExternalLink className="w-3.5 h-3.5" />

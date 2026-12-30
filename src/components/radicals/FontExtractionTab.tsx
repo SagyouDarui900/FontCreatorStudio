@@ -76,7 +76,7 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = React.memo(({
     <div className="flex-1 flex flex-col min-h-0 p-3 pb-28 sm:pb-8 space-y-3 overflow-y-auto">
       <div
         className={`p-2.5 rounded-lg border text-xs space-y-1.5 ${
-          isLight ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950' : 'bg-[#142218] border-[#223627] text-emerald-200'
+          isLight ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-200'
         }`}
       >
         <div className="flex items-center space-x-1.5 font-bold">
@@ -99,7 +99,7 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = React.memo(({
             placeholder="氵, 亻, 木, 語, 海..."
             maxLength={10}
             className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-md border text-sm font-bold text-center ${
-              isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[#19241e] border-[#25362b] text-emerald-100'
+              isLight ? 'bg-white border-stone-300 text-stone-900' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-100'
             }`}
           />
           <button
@@ -137,7 +137,7 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = React.memo(({
                     : 'bg-emerald-600 text-white border-emerald-500 font-bold'
                   : isLight
                   ? 'bg-white text-stone-700 hover:bg-emerald-100 border-stone-200'
-                  : 'bg-[#1a261f] text-stone-300 hover:bg-[#25362b] border-[#25362b]'
+                  : 'bg-[var(--fcs-surface-card)] text-stone-300 hover:bg-[var(--fcs-surface-hover)] border-[var(--fcs-border)]'
               }`}
               title={`${p.name} (${p.description})`}
             >
@@ -182,7 +182,7 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = React.memo(({
               }
             }}
             className={`w-full px-2 py-1.5 rounded border text-xs ${
-              isLight ? 'bg-white border-stone-300' : 'bg-[#19241e] border-[#25362b]'
+              isLight ? 'bg-white border-stone-300' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
             }`}
           >
             <option value="'Noto Serif JP', serif">Noto Serif JP (明朝体)</option>
@@ -214,7 +214,7 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = React.memo(({
               }
             }}
             className={`w-full px-2 py-1.5 rounded border text-xs ${
-              isLight ? 'bg-white border-stone-300' : 'bg-[#19241e] border-[#25362b]'
+              isLight ? 'bg-white border-stone-300' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
             }`}
           >
             <option value={300}>細め (Light / 300)</option>
@@ -252,7 +252,7 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = React.memo(({
                     : 'bg-emerald-600 text-white font-bold border-emerald-500'
                   : isLight
                   ? 'bg-stone-50 border-stone-200 text-stone-700 hover:bg-emerald-50'
-                  : 'bg-[#18231c] border-[#25362b] text-stone-300 hover:bg-[#202d24]'
+                  : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-stone-300 hover:bg-[var(--fcs-surface-hover)]'
               }`}
             >
               {item.label}
@@ -286,11 +286,11 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = React.memo(({
       {/* Extracted Vector Preview */}
       <div
         className={`p-3 rounded-lg border flex flex-col items-center justify-center space-y-2 ${
-          isLight ? 'bg-white border-stone-300' : 'bg-[#18231c] border-[#25362b]'
+          isLight ? 'bg-white border-stone-300' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
         }`}
       >
         <span className="text-[10px] text-stone-400 font-bold self-start">抽出ベクタープレビュー:</span>
-        <div className="w-28 h-28 border border-dashed rounded flex items-center justify-center p-1 bg-[#f9fbf9] dark:bg-[#121a14]">
+        <div className="w-28 h-28 border border-dashed rounded flex items-center justify-center p-1 bg-[var(--fcs-surface-subtle)] dark:bg-[var(--fcs-surface-inset)]">
           {isExtracting ? (
             <RefreshCw className="w-6 h-6 animate-spin text-emerald-600" />
           ) : extractedContours.length > 0 ? (
@@ -342,7 +342,7 @@ export const FontExtractionTab: React.FC<FontExtractionTabProps> = React.memo(({
             extractedContours.length > 0
               ? isLight
                 ? 'bg-white border-emerald-700 text-emerald-900 hover:bg-emerald-50'
-                : 'bg-[#1a261f] border-emerald-500 text-emerald-200 hover:bg-[#223127]'
+                : 'bg-[var(--fcs-surface-card)] border-emerald-500 text-emerald-200 hover:bg-[var(--fcs-surface-hover)]'
               : 'border-stone-300 text-stone-400 cursor-not-allowed'
           }`}
           title="マイパーツに保存"

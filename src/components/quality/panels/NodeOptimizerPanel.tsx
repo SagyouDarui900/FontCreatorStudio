@@ -51,7 +51,7 @@ export const NodeOptimizerPanel: React.FC<NodeOptimizerPanelProps> = ({
       className={`px-3.5 py-3 sm:px-5 sm:py-4 max-h-[52vh] sm:max-h-none overflow-y-auto overscroll-contain shrink-0 border-b transition-colors text-xs ${
         isLight
           ? 'bg-emerald-50/70 border-emerald-200 text-stone-800'
-          : 'bg-[#102016] border-[#223d2b] text-emerald-100'
+          : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)] text-emerald-100'
       }`}
     >
       <div className="flex items-start justify-between gap-3 sm:gap-4 mb-3">
@@ -84,7 +84,7 @@ export const NodeOptimizerPanel: React.FC<NodeOptimizerPanelProps> = ({
           className={`min-w-[36px] min-h-[36px] flex items-center justify-center p-1.5 rounded-lg border transition-colors shrink-0 ${
             isLight
               ? 'bg-white border-stone-200 text-stone-400 hover:text-stone-700'
-              : 'bg-[#16271c] border-[#253f2c] text-stone-400 hover:text-white'
+              : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] text-stone-400 hover:text-white'
           }`}
           title="パネルを閉じる"
         >
@@ -96,7 +96,7 @@ export const NodeOptimizerPanel: React.FC<NodeOptimizerPanelProps> = ({
         {/* Option 1: Optimization Strength (Level) */}
         <div
           className={`p-3 rounded-xl border flex flex-col justify-between ${
-            isLight ? 'bg-white border-emerald-200/80' : 'bg-[#142319] border-[#223d2b]'
+            isLight ? 'bg-white border-emerald-200/80' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
           }`}
         >
           <div className="text-[11px] font-bold text-stone-500 dark:text-stone-400 mb-1.5 flex items-center space-x-1">
@@ -131,7 +131,7 @@ export const NodeOptimizerPanel: React.FC<NodeOptimizerPanelProps> = ({
                       : 'bg-emerald-950/60 border-emerald-500 text-emerald-200 font-bold ring-1 ring-emerald-500/30'
                     : isLight
                     ? 'border-transparent hover:bg-stone-50 text-stone-700'
-                    : 'border-transparent hover:bg-[#1a2c20] text-stone-300'
+                    : 'border-transparent hover:bg-[var(--fcs-surface-hover)] text-stone-300'
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -149,7 +149,7 @@ export const NodeOptimizerPanel: React.FC<NodeOptimizerPanelProps> = ({
         {/* Option 2: Target Scope */}
         <div
           className={`p-3 rounded-xl border flex flex-col justify-between ${
-            isLight ? 'bg-white border-emerald-200/80' : 'bg-[#142319] border-[#223d2b]'
+            isLight ? 'bg-white border-emerald-200/80' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
           }`}
         >
           <div className="text-[11px] font-bold text-stone-500 dark:text-stone-400 mb-1.5 flex items-center space-x-1">
@@ -184,7 +184,7 @@ export const NodeOptimizerPanel: React.FC<NodeOptimizerPanelProps> = ({
                       : 'bg-emerald-950/60 border-emerald-500 text-emerald-200 font-bold ring-1 ring-emerald-500/30'
                     : isLight
                     ? 'border-transparent hover:bg-stone-50 text-stone-700'
-                    : 'border-transparent hover:bg-[#1a2c20] text-stone-300'
+                    : 'border-transparent hover:bg-[var(--fcs-surface-hover)] text-stone-300'
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -202,7 +202,7 @@ export const NodeOptimizerPanel: React.FC<NodeOptimizerPanelProps> = ({
         {/* Action Column & Guarantees */}
         <div
           className={`p-3 rounded-xl border flex flex-col justify-between ${
-            isLight ? 'bg-white border-emerald-200/80' : 'bg-[#142319] border-[#223d2b]'
+            isLight ? 'bg-white border-emerald-200/80' : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
           }`}
         >
           <div>
@@ -266,7 +266,7 @@ export const NodeOptimizerPanel: React.FC<NodeOptimizerPanelProps> = ({
                   className={`px-3 py-2.5 rounded-xl font-bold text-xs border transition-colors cursor-pointer shrink-0 ${
                     isLight
                       ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-100'
-                      : 'bg-[#16271c] border-[#253f2c] text-stone-200 hover:bg-[#1f3527]'
+                      : 'bg-[var(--fcs-surface-card)] border-[var(--fcs-border-strong)] text-stone-200 hover:bg-[var(--fcs-surface-hover)]'
                   }`}
                 >
                   中止

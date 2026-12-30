@@ -23,6 +23,7 @@ interface TraceReferenceLayerProps {
   onDoubleClickReset?: () => void;
   isResizing?: boolean;
   onTraceImageError?: () => void;
+  selectionColor?: string;
 }
 
 export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.memo(
@@ -39,6 +40,7 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
     onPointerDownResize,
     onDoubleClickReset,
     onTraceImageError,
+    selectionColor,
   }) => {
     // Live-zoom sizing is done with the --fcs-live-inv-zoom CSS variable
     // (written directly to the <svg> by useLiveZoomCssVars) instead of
@@ -164,16 +166,27 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
     const activeBoxH = traceSettings.type === 'char' ? charBoxSize : imgBoxH;
 
     const rotationDeg = traceSettings.rotation || 0;
-    const rotateTransform = rotationDeg !== 0 ? `rotate(${rotationDeg}, ${half}, ${half})` : undefined;
+    const isCharMode = traceSettings.type === 'char';
+    // Rotate char underdrawings around their actual horizontal center (anchorX)
+    // so narrow ASCII glyphs do not swing around the full EM center.
+    const rotateCenterX = isCharMode ? anchorX : half;
+    const rotateTransform =
+      rotationDeg !== 0 ? `rotate(${rotationDeg}, ${rotateCenterX}, ${half})` : undefined;
+
+    const flipH = !isCharMode && Boolean(traceSettings.flipH);
+    const flipV = !isCharMode && Boolean(traceSettings.flipV);
+    const flippedBoxX = flipH ? upm - (activeBoxX + activeBoxW) : activeBoxX;
+    const flippedBoxY = flipV ? upm - (activeBoxY + activeBoxH) : activeBoxY;
+
     const rad = (rotationDeg * Math.PI) / 180;
     const cosR = Math.cos(rad);
     const sinR = Math.sin(rad);
     const rotatedCornersY = [
-      [activeBoxX, activeBoxY],
-      [activeBoxX + activeBoxW, activeBoxY],
-      [activeBoxX + activeBoxW, activeBoxY + activeBoxH],
-      [activeBoxX, activeBoxY + activeBoxH],
-    ].map(([cx, cy]) => half + (cx - half) * sinR + (cy - half) * cosR);
+      [flippedBoxX, flippedBoxY],
+      [flippedBoxX + activeBoxW, flippedBoxY],
+      [flippedBoxX + activeBoxW, flippedBoxY + activeBoxH],
+      [flippedBoxX, flippedBoxY + activeBoxH],
+    ].map(([cx, cy]) => half + (cx - rotateCenterX) * sinR + (cy - half) * cosR);
     const visualTopY = Math.min(...rotatedCornersY);
     const visualBottomY = Math.max(...rotatedCornersY);
     const mod180 = ((rotationDeg % 180) + 180) % 180;
@@ -181,7 +194,9 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
     const nwSeCursor = swapDiagCursors ? 'cursor-nesw-resize' : 'cursor-nwse-resize';
     const neSwCursor = swapDiagCursors ? 'cursor-nwse-resize' : 'cursor-nesw-resize';
 
-    const handleStroke = isLight ? '#0284c7' : '#38bdf8';
+    const handleStroke = selectionColor || (isLight ? '#0284c7' : '#38bdf8');
+    const handleFill = isLight ? '#ffffff' : 'var(--fcs-canvas-bg, #0f172a)';
+    const tagFill = selectionColor || (isLight ? '#0284c7' : '#0369a1');
 
     const tintColor = traceSettings.tintColor ?? 'none';
     const charFillColor =
@@ -191,7 +206,7 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
         ? isLight ? '#dc2626' : '#f87171'
         : tintColor === 'green'
         ? isLight ? '#059669' : '#34d399'
-        : isLight ? '#0284c7' : '#38bdf8';
+        : selectionColor || (isLight ? '#0284c7' : '#38bdf8');
 
     return (
       <>
@@ -228,7 +243,7 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                   strokeWidth={2}
                   vectorEffect="non-scaling-stroke"
                   strokeDasharray="6 4"
-                  className="cursor-move pointer-events-auto hover:stroke-emerald-500 transition-colors"
+                  className="cursor-move pointer-events-auto transition-opacity hover:opacity-80"
                   onPointerDown={onPointerDownImage}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
@@ -272,12 +287,12 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                 : undefined;
 
               const flipTransform =
-                traceSettings.flipH || traceSettings.flipV
-                  ? ` translate(${half}, ${half}) scale(${traceSettings.flipH ? -1 : 1}, ${traceSettings.flipV ? -1 : 1}) translate(${-half}, ${-half})`
+                flipH || flipV
+                  ? ` translate(${half}, ${half}) scale(${flipH ? -1 : 1}, ${flipV ? -1 : 1}) translate(${-half}, ${-half})`
                   : '';
 
               return (
-                <g transform={`rotate(${traceSettings.rotation || 0}, ${half}, ${half})${flipTransform}`}>
+                <g transform={rotateTransform}>
                   {imageLoadFailed ? (
                     <g>
                       <rect
@@ -305,17 +320,19 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                       </text>
                     </g>
                   ) : (
-                    <image
-                      href={currentImageSrc}
-                      x={imgBoxX}
-                      y={imgBoxY}
-                      width={imgBoxW}
-                      height={imgBoxH}
-                      preserveAspectRatio="xMidYMid meet"
-                      style={filterStyle}
-                      className="pointer-events-none select-none"
-                      onError={handleImageError}
-                    />
+                    <g transform={flipTransform || undefined}>
+                      <image
+                        href={currentImageSrc}
+                        x={imgBoxX}
+                        y={imgBoxY}
+                        width={imgBoxW}
+                        height={imgBoxH}
+                        preserveAspectRatio="xMidYMid meet"
+                        style={filterStyle}
+                        className="pointer-events-none select-none"
+                        onError={handleImageError}
+                      />
+                    </g>
                   )}
                   {isAdjustMode && (
                     <rect
@@ -328,7 +345,7 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                       strokeWidth={2}
                       vectorEffect="non-scaling-stroke"
                       strokeDasharray="6 4"
-                      className="cursor-move pointer-events-auto hover:stroke-emerald-500 transition-colors"
+                      className="cursor-move pointer-events-auto transition-opacity hover:opacity-80"
                       onPointerDown={onPointerDownImage}
                       onDoubleClick={(e) => {
                         e.stopPropagation();
@@ -350,25 +367,27 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
           {isAdjustMode && (
             <g className="trace-adjust-handles pointer-events-auto select-none">
               {/* Center Cross Indicator */}
-              <g className="fcs-live-scale">
-                <line
-                  x1={half - 15}
-                  y1={half}
-                  x2={half + 15}
-                  y2={half}
-                  stroke={handleStroke}
-                  strokeWidth={1.5}
-                  vectorEffect="non-scaling-stroke"
-                />
-                <line
-                  x1={half}
-                  y1={half - 15}
-                  x2={half}
-                  y2={half + 15}
-                  stroke={handleStroke}
-                  strokeWidth={1.5}
-                  vectorEffect="non-scaling-stroke"
-                />
+              <g transform={`translate(${rotateCenterX}, ${half})`}>
+                <g className="fcs-live-scale">
+                  <line
+                    x1={-15}
+                    y1={0}
+                    x2={15}
+                    y2={0}
+                    stroke={handleStroke}
+                    strokeWidth={1.5}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <line
+                    x1={0}
+                    y1={-15}
+                    x2={0}
+                    y2={15}
+                    stroke={handleStroke}
+                    strokeWidth={1.5}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                </g>
               </g>
 
               {/* Corner Resize Handles rotated to match frame */}
@@ -386,12 +405,12 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                       y={-9}
                       width={18}
                       height={18}
-                      fill={isLight ? '#ffffff' : '#0f172a'}
+                      fill={handleFill}
                       stroke={handleStroke}
                       strokeWidth={2.5}
                       vectorEffect="non-scaling-stroke"
                       rx={3}
-                      className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
+                      className="transition-opacity hover:opacity-75"
                     />
                   </g>
                 </g>
@@ -409,12 +428,12 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                       y={-9}
                       width={18}
                       height={18}
-                      fill={isLight ? '#ffffff' : '#0f172a'}
+                      fill={handleFill}
                       stroke={handleStroke}
                       strokeWidth={2.5}
                       vectorEffect="non-scaling-stroke"
                       rx={3}
-                      className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
+                      className="transition-opacity hover:opacity-75"
                     />
                   </g>
                 </g>
@@ -432,12 +451,12 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                       y={-9}
                       width={18}
                       height={18}
-                      fill={isLight ? '#ffffff' : '#0f172a'}
+                      fill={handleFill}
                       stroke={handleStroke}
                       strokeWidth={2.5}
                       vectorEffect="non-scaling-stroke"
                       rx={3}
-                      className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
+                      className="transition-opacity hover:opacity-75"
                     />
                   </g>
                 </g>
@@ -455,19 +474,19 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                       y={-9}
                       width={18}
                       height={18}
-                      fill={isLight ? '#ffffff' : '#0f172a'}
+                      fill={handleFill}
                       stroke={handleStroke}
                       strokeWidth={2.5}
                       vectorEffect="non-scaling-stroke"
                       rx={3}
-                      className="hover:fill-emerald-400 hover:stroke-emerald-600 transition-colors"
+                      className="transition-opacity hover:opacity-75"
                     />
                   </g>
                 </g>
               </g>
 
               {/* Scale % Tag at upright Top-Center of rotated Bounding Box */}
-              <g transform={`translate(${half}, ${visualTopY})`} className="pointer-events-none">
+              <g transform={`translate(${rotateCenterX}, ${visualTopY})`} className="pointer-events-none">
                 <g style={{ transform: `translate(0px, ${liveInvZoomCalc(-14)})` }}>
                 <g className="fcs-live-scale">
                   <rect
@@ -476,7 +495,7 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
                     width={84}
                     height={20}
                     rx={10}
-                    fill={isLight ? '#0284c7' : '#0369a1'}
+                    fill={tagFill}
                     stroke="#ffffff"
                     strokeWidth={1.5}
                     vectorEffect="non-scaling-stroke"
@@ -501,7 +520,7 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
 
           {/* Trace font load status for character underdrawings */}
           {traceSettings.type === 'char' && traceFontStatus !== 'ready' && (
-            <g transform={`translate(${half}, ${visualBottomY})`} className="pointer-events-none">
+            <g transform={`translate(${rotateCenterX}, ${visualBottomY})`} className="pointer-events-none">
               <g style={{ transform: `translate(0px, ${liveInvZoomCalc(18)})` }}>
               <text
                 x={0}

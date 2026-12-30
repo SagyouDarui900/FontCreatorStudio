@@ -398,7 +398,7 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
       <div
         className={`hidden sm:block ${
           orientation === 'vertical' ? 'w-6 h-[1px] mx-auto my-1' : 'w-[1px] h-5 my-auto mx-1'
-        } ${isLight ? 'bg-stone-300' : 'bg-[#2a3c30]'}`}
+        } ${isLight ? 'bg-stone-300' : 'bg-[var(--fcs-surface-hover)]'}`}
       />
 
       {/* Desktop View & Snapping Toggles + Quick Actions */}
@@ -446,7 +446,7 @@ export const ToolBar: React.FC<ToolBarProps> = React.memo(({
           <div
             className={`${preferences.allowMobileToolbarDock ? 'block' : 'hidden sm:block'} ${
               orientation === 'vertical' ? 'w-6 h-[1px] mx-auto my-1' : 'w-[1px] h-5 my-auto mx-1'
-            } ${isLight ? 'bg-stone-300' : 'bg-[#2a3c30]'}`}
+            } ${isLight ? 'bg-stone-300' : 'bg-[var(--fcs-surface-hover)]'}`}
           />
 
           <button

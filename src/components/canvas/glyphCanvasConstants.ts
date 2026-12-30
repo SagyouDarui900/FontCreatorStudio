@@ -8,7 +8,13 @@ export function getInkColors(
   let fill = isLight ? '#1f2937' : '#ecfdf5';
   let stroke = isLight ? '#065f46' : '#34d399';
 
-  if (theme === 'sepia') {
+  if (theme === 'gray-light') {
+    fill = '#111827';
+    stroke = '#1d4ed8';
+  } else if (theme === 'cool-light') {
+    fill = '#0f172a';
+    stroke = '#0369a1';
+  } else if (theme === 'sepia') {
     fill = '#2d2217';
     stroke = '#8c673b';
   } else if (theme === 'warm') {

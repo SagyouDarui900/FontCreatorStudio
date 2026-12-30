@@ -3,7 +3,7 @@ import { BarChart3, ChevronRight } from 'lucide-react';
 import { FontProject } from '../../types';
 import { calculateJisProgressFromChars } from '../../data/jisKanjiSets';
 import { getImmutableCompletedGlyphStats } from '../../utils/glyphCompletion';
-import { isLightTheme, ThemeMode } from '../../utils/theme';
+import { ThemeMode } from '../../utils/theme';
 
 export interface ProgressSummaryPillProps {
   project: FontProject;
@@ -14,11 +14,10 @@ export interface ProgressSummaryPillProps {
 
 const ProgressSummaryPillBase: React.FC<ProgressSummaryPillProps> = ({
   project,
-  theme,
+  theme: _theme,
   onOpenDashboard,
   compact = false,
 }) => {
-  const isLight = isLightTheme(theme);
 
   const completedChars = useMemo(
     () => getImmutableCompletedGlyphStats(project?.glyphs).completedChars,
@@ -49,11 +48,7 @@ const ProgressSummaryPillBase: React.FC<ProgressSummaryPillProps> = ({
   return (
     <button
       onClick={onOpenDashboard}
-      className={`group h-7 flex items-center gap-1.5 px-2 rounded-md border text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
-        isLight
-          ? 'bg-emerald-50/80 hover:bg-emerald-100/70 border-emerald-200/90 hover:border-emerald-400 text-stone-800'
-          : 'bg-[#15221a] hover:bg-[#1a2b20] border-emerald-800/60 hover:border-emerald-600 text-emerald-200'
-      }`}
+      className="group h-7 flex items-center gap-1.5 px-2 rounded-md border text-[11px] font-medium transition-colors cursor-pointer shrink-0 bg-[var(--fcs-surface-subtle)] hover:bg-[var(--fcs-surface-hover)] border-[var(--fcs-border)] text-[var(--fcs-text)]"
       title={summaryTitle}
     >
       <div className="flex items-center gap-1 shrink-0">

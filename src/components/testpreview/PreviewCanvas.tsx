@@ -563,7 +563,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
 
   const containerClassName = isTopMode
     ? `flex-1 min-h-0 overflow-auto overscroll-contain p-3 sm:p-8 select-text relative min-h-[250px] ${
-        isLight ? 'bg-[#eef4f0]' : 'bg-[#0b100d]'
+        isLight ? 'bg-[var(--fcs-surface-subtle)]' : 'bg-[var(--fcs-surface-inset)]'
       } ${
         showGenkoGrid
           ? isLight
@@ -574,7 +574,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
     : `order-1 md:order-2 w-full ${
         isMobilePreviewFocused ? 'flex-1 h-full' : 'h-[40vh] sm:h-[44vh] shrink-0'
       } md:h-full md:flex-1 md:shrink min-h-0 flex flex-col overflow-auto overscroll-contain p-2.5 sm:p-8 select-text relative border-b md:border-b-0 ${
-        isLight ? 'bg-[#eef4f0]' : 'bg-[#0b100d]'
+        isLight ? 'bg-[var(--fcs-surface-subtle)]' : 'bg-[var(--fcs-surface-inset)]'
       } ${
         showGenkoGrid
           ? isLight
@@ -609,7 +609,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
             <div
               key={size}
               className={`flex flex-col space-y-1.5 border-b pb-4 ${
-                isLight ? 'border-emerald-200' : 'border-[#1f2d24]'
+                isLight ? 'border-emerald-200' : 'border-[var(--fcs-border)]'
               }`}
             >
               <span className={`text-[10px] font-mono ${isLight ? 'text-stone-500' : 'text-emerald-500'}`}>
@@ -666,8 +666,8 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
                 : 'w-full max-w-3xl lg:max-w-4xl min-h-[calc(100dvh-260px)] md:min-h-[calc(100dvh-220px)]'
             } ${
               isLight
-                ? 'bg-white border-[#d8e6df]'
-                : 'bg-[#151e18] border-[#25362b]'
+                ? 'bg-white border-[var(--fcs-border)]'
+                : 'bg-[var(--fcs-surface)] border-[var(--fcs-border)]'
             }`}
           >
             {/* Empty Glyph Feedback Notice */}

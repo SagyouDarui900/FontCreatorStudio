@@ -118,13 +118,13 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  className={`w-full mb-2.5 p-2.5 rounded-xl text-xs font-bold border flex items-center justify-between shrink-0 text-left cursor-pointer ${
  isLight
  ? 'bg-stone-100 hover:bg-stone-200/80 border-stone-300 text-stone-900 '
- : 'bg-[#1b2720] hover:bg-[#23352b] border-[#2c4033] text-stone-100 '
+ : 'bg-[var(--fcs-surface-card)] hover:bg-[var(--fcs-surface-hover)] border-[var(--fcs-border-strong)] text-stone-100 '
  }`}
  >
  <div className="flex items-center space-x-2.5 min-w-0 flex-1 mr-2">
  <div
  className={`p-1.5 rounded-lg shrink-0 ${
- isLight ? 'bg-stone-200 text-stone-700' : 'bg-[#25392d] text-emerald-300'
+ isLight ? 'bg-stone-200 text-stone-700' : 'bg-[var(--fcs-surface-hover)] text-emerald-300'
  }`}
  >
  <Sliders className="w-4 h-4" />
@@ -145,7 +145,7 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  <div className="space-y-1.5 overflow-y-auto overscroll-contain touch-pan-y pr-1 flex-1 min-h-0 pb-2">
  {/* Custom User Pens in Mobile Sheet */}
  {customPresets.length > 0 && (
- <div className="mb-2.5 pb-2 border-b border-stone-200/80 dark:border-[#223025]">
+ <div className="mb-2.5 pb-2 border-b border-stone-200/80 dark:border-[var(--fcs-border)]">
  <div className="px-1.5 pb-1 text-[10px] font-bold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider flex items-center justify-between">
  <span>自作カスタムペン ({customPresets.length})</span>
  <span className="text-[9px] font-normal opacity-70">マイプリセット</span>
@@ -170,7 +170,7 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  : 'bg-emerald-950/80 text-emerald-200 font-bold border border-emerald-700'
  : isLight
  ? 'hover:bg-emerald-50 text-stone-700'
- : 'hover:bg-[#202d24] text-emerald-300'
+ : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-300'
  }`}
  >
  <div
@@ -181,7 +181,7 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  : 'bg-emerald-500 text-stone-950'
  : isLight
  ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-300'
- : 'bg-[#1a251e] text-emerald-400'
+ : 'bg-[var(--fcs-surface-card)] text-emerald-400'
  }`}
  >
  <PIcon className="w-5 h-5" />
@@ -231,7 +231,7 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  : 'bg-emerald-950/80 text-emerald-200 font-bold border border-emerald-700'
  : isLight
  ? 'hover:bg-emerald-50 text-stone-700'
- : 'hover:bg-[#202d24] text-emerald-300'
+ : 'hover:bg-[var(--fcs-surface-hover)] text-emerald-300'
  }`}
  >
  <div
@@ -242,7 +242,7 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  : 'bg-emerald-500 text-stone-950'
  : isLight
  ? 'bg-stone-100 text-stone-600'
- : 'bg-[#1a251e] text-emerald-400'
+ : 'bg-[var(--fcs-surface-card)] text-emerald-400'
  }`}
  >
  <PIcon className="w-5 h-5" />
@@ -275,7 +275,7 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  max={150}
  value={brushWidth}
  onChange={(e) => setBrushWidth(parseInt(e.target.value, 10))}
- className="w-full accent-emerald-600 dark:accent-emerald-400 cursor-pointer h-2 bg-stone-200 dark:bg-[#202d24] rounded-lg touch-pan-x"
+ className="w-full accent-emerald-600 dark:accent-emerald-400 cursor-pointer h-2 bg-stone-200 dark:bg-[var(--fcs-surface-active)] rounded-lg touch-pan-x"
  />
  <div className="grid grid-cols-6 gap-1 mt-1.5">
  {[8, 16, 28, 48, 80, 120].map((w) => (
@@ -290,7 +290,7 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  : 'bg-emerald-500 text-stone-950 border-emerald-500'
  : isLight
  ? 'bg-stone-100 hover:bg-stone-200 text-stone-700 border-stone-200'
- : 'bg-[#18231c] hover:bg-[#1f2d24] text-emerald-200/80 border-[#2c4033]'
+ : 'bg-[var(--fcs-surface)] hover:bg-[var(--fcs-surface-hover)] text-emerald-200/80 border-[var(--fcs-border-strong)]'
  }`}
  >
  {w}
@@ -327,7 +327,7 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  : 'bg-emerald-500 text-stone-950 border-emerald-500'
  : isLight
  ? 'bg-stone-100 hover:bg-stone-200 text-stone-700 border-stone-200'
- : 'bg-[#18231c] hover:bg-[#1f2d24] text-emerald-200/80 border-[#2c4033]'
+ : 'bg-[var(--fcs-surface)] hover:bg-[var(--fcs-surface-hover)] text-emerald-200/80 border-[var(--fcs-border-strong)]'
  }`}
  >
  <div className="text-[11px] font-bold leading-none">{mode.label}</div>
@@ -355,7 +355,7 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  step="5"
  value={smoothingIntensity ?? 0}
  onChange={(e) => onChangeSmoothingIntensity?.(Number(e.target.value))}
- className="flex-1 accent-emerald-600 dark:accent-emerald-400 cursor-pointer h-2 bg-stone-200 dark:bg-[#202d24] rounded-lg"
+ className="flex-1 accent-emerald-600 dark:accent-emerald-400 cursor-pointer h-2 bg-stone-200 dark:bg-[var(--fcs-surface-active)] rounded-lg"
  />
  <span className="text-[10px] opacity-60">100%</span>
  </div>
@@ -377,7 +377,7 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  : 'bg-emerald-500 text-stone-950 '
  : isLight
  ? 'bg-stone-100 hover:bg-stone-200 text-stone-700'
- : 'bg-[#18231c] hover:bg-[#1f2d24] text-emerald-200/80'
+ : 'bg-[var(--fcs-surface)] hover:bg-[var(--fcs-surface-hover)] text-emerald-200/80'
  }`}
  >
  {preset.label}
@@ -402,7 +402,7 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  step="5"
  value={stabilizerStrength}
  onChange={(e) => onChangeStabilizerStrength(Number(e.target.value))}
- className="flex-1 accent-amber-600 dark:accent-amber-400 cursor-pointer h-2 bg-stone-200 dark:bg-[#202d24] rounded-lg"
+ className="flex-1 accent-amber-600 dark:accent-amber-400 cursor-pointer h-2 bg-stone-200 dark:bg-[var(--fcs-surface-active)] rounded-lg"
  />
  <span className="text-[10px] opacity-60">100%</span>
  </div>
@@ -424,7 +424,7 @@ export const MobileBrushMenuSheet: React.FC<MobileBrushMenuSheetProps> = React.m
  : 'bg-amber-500 text-stone-950 '
  : isLight
  ? 'bg-stone-100 hover:bg-stone-200 text-stone-700'
- : 'bg-[#18231c] hover:bg-[#1f2d24] text-emerald-200/80'
+ : 'bg-[var(--fcs-surface)] hover:bg-[var(--fcs-surface-hover)] text-emerald-200/80'
  }`}
  >
  {preset.label}

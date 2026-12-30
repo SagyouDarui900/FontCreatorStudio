@@ -6,26 +6,19 @@ import {
   CustomGuideline,
   SnapMetrics,
 } from '../../../types';
-import { calibrateStylusPressure } from '../../../utils/brush';
 import { usePointerMetricsDrag } from './usePointerMetricsDrag';
 import { usePointerTransformDispatch } from './usePointerTransformDispatch';
 import { usePointerGuidelineDrag } from './usePointerGuidelineDrag';
 import { usePointerPenHandleDrag } from './usePointerPenHandleDrag';
 import { usePointerThrottledStores } from './usePointerThrottledStores';
 import { usePointerViewportGestures } from './usePointerViewportGestures';
-import { applyHandPanMove } from './pointerHandPan';
 import { runPointerCancelAction } from './pointerCancelAction';
 import {
-  applyTwoFingerPinchMove,
-  beginTwoFingerPinchGesture,
-  handleTwoFingerPointerUp,
-} from './pointerPinchGestures';
-import {
-  finalizePointerUpTools,
-  runPenMoveAndAim,
-  runSinglePointerDownDispatch,
-  syncCanvasReticles,
-} from './pointerMoveUpHelpers';
+  runRegisterChildPointerDown,
+  runStagePointerDown,
+} from './pointerStageDownAction';
+import { runStagePointerMove } from './pointerStageMoveAction';
+import { runStagePointerUp } from './pointerStageUpAction';
 import {
   resetPenInteractionMeta,
   PEN_CLOSE_MIN_NODES,
@@ -444,73 +437,26 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   // Coordinate child SVG targets (bounding-box handles / contour hit paths)
   // that call stopPropagation() so touch gestures, palm rejection, and
   // context-menu dismissal stay consistent with the stage pointerdown handler.
-  const registerChildPointerDown = useCallback((e: React.PointerEvent): boolean => {
-    if (typeof e.pointerId === 'number') {
-      explicitlyReleasedPointersRef?.current.delete(e.pointerId);
-    }
-    if (isContextMenuOpen) {
-      onCloseContextMenu?.();
-      return false;
-    }
-
-    if (e.pointerType === 'mouse' && e.button !== 0) {
-      return false;
-    }
-
-    if (e.pointerType === 'touch' && twoFingerCooldownUntilRef.current > Date.now()) {
-      e.stopPropagation();
-      return false;
-    }
-    if (e.pointerType === 'touch' && isPenDrawingRef.current) {
-      e.stopPropagation();
-      return false;
-    }
-
-    pointerTypesRef.current.set(e.pointerId, e.pointerType);
-    if (e.pointerType === 'touch') {
-      touchPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      const currentTouchCount = touchPointersRef.current.size;
-      if (currentTouchCount === 1) {
-        touchStartTimeRef.current = Date.now();
-        maxTouchCountRef.current = 1;
-        hasMovedSignificantRef.current = false;
-      } else {
-        maxTouchCountRef.current = Math.max(maxTouchCountRef.current, currentTouchCount);
-      }
-
-      const msSincePenActive = Date.now() - lastPenActiveTimeRef.current;
-      const isPenRecentlyActive = msSincePenActive < 1500;
-      const isPenPostLiftCooldown = msSincePenActive < 200;
-      const isPalmRejectionActive =
-        palmRejectionMode === 'strict_pen_only' ||
-        (palmRejectionMode === 'auto' && (isPenDrawingRef.current || isPenRecentlyActive));
-
-      if ((isPalmRejectionActive || isPenPostLiftCooldown) && !isPenDrawingRef.current) {
-        if (currentTouchCount === 1) {
-          palmRejectedPointerIdsRef.current.add(e.pointerId);
-          e.stopPropagation();
-          return false;
-        }
-      }
-
-      const fingerTouches = Array.from(touchPointersRef.current.entries())
-        .filter(([id]) => pointerTypesRef.current.get(id) === 'touch');
-      if (fingerTouches.length >= 2 && !isPenDrawingRef.current) {
-        // Let this second touch bubble to <svg onPointerDown> so the stage
-        // cleanly transitions into two-finger pinch/pan/tap-undo.
-        return false;
-      }
-    } else if (e.pointerType === 'pen') {
-      lastPenActiveTimeRef.current = Date.now();
-      if (!isStylusActiveRef.current) {
-        isStylusActiveRef.current = true;
-        setIsStylusActive(true);
-      }
-    }
-
-    interactionTokenRef.current.setActive(true);
-    return true;
-  }, [
+  const registerChildPointerDown = useCallback((e: React.PointerEvent): boolean => (
+    runRegisterChildPointerDown({
+      isContextMenuOpen,
+      onCloseContextMenu,
+      explicitlyReleasedPointersRef,
+      twoFingerCooldownUntilRef,
+      isPenDrawingRef,
+      pointerTypesRef,
+      touchPointersRef,
+      touchStartTimeRef,
+      maxTouchCountRef,
+      hasMovedSignificantRef,
+      lastPenActiveTimeRef,
+      palmRejectionMode,
+      palmRejectedPointerIdsRef,
+      isStylusActiveRef,
+      setIsStylusActive,
+      setActiveInteraction: (active) => interactionTokenRef.current.setActive(active),
+    }, e)
+  ), [
     isContextMenuOpen,
     onCloseContextMenu,
     palmRejectionMode,
@@ -522,257 +468,99 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   ]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
-    if (typeof e.pointerId === 'number') {
-      explicitlyReleasedPointersRef?.current.delete(e.pointerId);
-    }
-    // C3: pointerdown fires before mousedown, so a left click meant to close
-    // the context menu would otherwise start drawing or selecting first.
-    // While the menu is open, pointerdown only closes the menu.
-    if (isContextMenuOpen) {
-      onCloseContextMenu?.();
-      return;
-    }
-
-    // If an existing drawing pointer is already active, reject secondary pointerdown unless 2-finger gesture
-    if (activeDrawingPointerIdRef.current !== null && activeDrawingPointerIdRef.current !== e.pointerId) {
-      if (e.pointerType === 'touch' && touchPointersRef.current.size >= 1) {
-        // Allow transition to 2-finger gesture below
-      } else {
-        return;
-      }
-    }
-
-    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) {
-      return;
-    }
-
-    // Cooldown & active-pen guards for touch before capturing or tracking
-    if (e.pointerType === 'touch' && twoFingerCooldownUntilRef.current > Date.now()) {
-      return;
-    }
-    if (e.pointerType === 'touch' && isPenDrawingRef.current) {
-      return;
-    }
-
-    // Track touch pointers before the Hand/Space pan branch so a second finger
-    // can seamlessly transition a 1-finger pan into a 2-finger pinch zoom.
-    if (e.pointerType === 'touch') {
-      pointerTypesRef.current.set(e.pointerId, e.pointerType);
-      touchPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      const currentTouchCount = touchPointersRef.current.size;
-      if (currentTouchCount === 1) {
-        touchStartTimeRef.current = Date.now();
-        maxTouchCountRef.current = 1;
-        hasMovedSignificantRef.current = false;
-      } else {
-        maxTouchCountRef.current = Math.max(maxTouchCountRef.current, currentTouchCount);
-      }
-    }
-
-    // Spacebar or Middle Mouse or Hand tool = Pan canvas (with 2-finger pinch zoom support)
-    if (toolMode === 'hand' || e.button === 1 || isSpacePressed) {
-      if (e.pointerType === 'touch') {
-        const fingerTouches = Array.from(touchPointersRef.current.entries())
-          .filter(([id]) => pointerTypesRef.current.get(id) === 'touch');
-        if (fingerTouches.length >= 2 && !isPenDrawingRef.current) {
-          if (pinchRafIdRef.current !== null) {
-            cancelAnimationFrame(pinchRafIdRef.current);
-            pinchRafIdRef.current = null;
-          }
-          pendingPinchUpdateRef.current = null;
-          lastHandPanPanRef.current = null;
-          activePanPointerIdRef.current = null;
-          isPanningRef.current = false;
-          setIsPanning(false);
-          // Fall through to the multi-touch pinch-zoom handler below
-        } else {
-          if (
-            isPanningRef.current &&
-            activePanPointerIdRef.current !== null &&
-            activePanPointerIdRef.current !== e.pointerId
-          ) {
-            return;
-          }
-          try {
-            (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-          } catch {
-            // Ignored
-          }
-          activePanPointerIdRef.current = e.pointerId;
-          isPanningRef.current = true;
-          interactionTokenRef.current.setActive(true);
-          setIsPanning(true);
-          const curPan = panRef.current as { x: number; y: number };
-          panStartRef.current = { x: e.clientX - curPan.x, y: e.clientY - curPan.y };
-          lastHandPanPanRef.current = { x: curPan.x, y: curPan.y };
-          return;
-        }
-      } else {
-        if (
-          isPanningRef.current &&
-          activePanPointerIdRef.current !== null &&
-          activePanPointerIdRef.current !== e.pointerId
-        ) {
-          return;
-        }
-        if (e.button === 1 && e.cancelable) {
-          e.preventDefault();
-        }
-        try {
-          (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-        } catch {
-          // Ignored
-        }
-        activePanPointerIdRef.current = e.pointerId;
-        isPanningRef.current = true;
-        interactionTokenRef.current.setActive(true);
-        setIsPanning(true);
-        const curPan = panRef.current as { x: number; y: number };
-        panStartRef.current = { x: e.clientX - curPan.x, y: e.clientY - curPan.y };
-        lastHandPanPanRef.current = { x: curPan.x, y: curPan.y };
-        return;
-      }
-    }
-
-    if (e.pointerType === 'mouse' && e.button !== 0) {
-      return;
-    }
-
-    pointerTypesRef.current.set(e.pointerId, e.pointerType);
-    if (e.pointerType === 'touch') {
-      touchPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    }
-
-    // Stylus / Apple Pencil detection
-    const isPen = e.pointerType === 'pen';
-    if (isPen) {
-      isPenDrawingRef.current = true;
-      lastPenActiveTimeRef.current = Date.now();
-      isTwoFingerGestureRef.current = false;
-      activeTwoFingerIdsRef.current = null;
-      palmRejectedPointerIdsRef.current.clear();
-      if (!isStylusActiveRef.current) {
-        isStylusActiveRef.current = true;
-        setIsStylusActive(true);
-      }
-      if (e.pressure && e.pressure > 0) {
-        lastPressureValRef.current = Math.round(calibrateStylusPressure(e.pressure) * 100);
-      }
-    }
-
-    // Track multi-touch tap gestures
-    if (e.pointerType === 'touch') {
-      const currentTouchCount = touchPointersRef.current.size;
-      if (currentTouchCount === 1) {
-        touchStartTimeRef.current = Date.now();
-        maxTouchCountRef.current = 1;
-        hasMovedSignificantRef.current = false;
-      } else {
-        maxTouchCountRef.current = Math.max(maxTouchCountRef.current, currentTouchCount);
-      }
-    }
-
-    // PALM REJECTION
-    // Keep rejected first touch inside touchPointersRef so a second finger
-    // landing right after can still initiate 2-finger pinch/pan/Undo.
-    const msSincePenActive = Date.now() - lastPenActiveTimeRef.current;
-    const isPenRecentlyActive = msSincePenActive < 1500;
-    const isPenPostLiftCooldown = msSincePenActive < 200;
-    const isPalmRejectionActive =
-      palmRejectionMode === 'strict_pen_only' ||
-      (palmRejectionMode === 'auto' && (isPenDrawingRef.current || isPenRecentlyActive));
-
-    if (e.pointerType === 'touch' && (isPalmRejectionActive || isPenPostLiftCooldown) && !isPenDrawingRef.current) {
-      if (touchPointersRef.current.size === 1) {
-        const posCheck = screenToCanvas(e.clientX, e.clientY);
-        const hitThreshold = 30 / zoomRef.current;
-        const isOnMetricsGuideline =
-          !isPenPostLiftCooldown &&
-          (Math.abs(posCheck.x - lsb) <= hitThreshold || Math.abs(posCheck.x - advanceWidth) <= hitThreshold);
-        if (!isOnMetricsGuideline) {
-          palmRejectedPointerIdsRef.current.add(e.pointerId);
-          return;
-        }
-      }
-    }
-
-    try {
-      (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-    } catch {
-      // Ignored
-    }
-
-    // Multi-touch gesture (Pinch zoom & 2-Finger Pan)
-    const fingerTouches = Array.from(touchPointersRef.current.entries())
-      .filter(([id]) => pointerTypesRef.current.get(id) === 'touch');
-
-    if (fingerTouches.length >= 2 && !isPenDrawingRef.current) {
-      beginTwoFingerPinchGesture(
-        {
-          toolMode,
-          upm,
-          palmRejectedPointerIdsRef,
-          isTwoFingerGestureRef,
-          activeTwoFingerIdsRef,
-          activeDrawingPointerIdRef,
-          touchStartTimeRef,
-          pinchStartedRef,
-          nodeDragSessionRef,
-          handleNodeDragEnd,
-          setTouchLoupeState,
-          brushStrokePointsRef,
-          handleBrushPointerUp,
-          resetBrushDrawing,
-          activeBrushPathRef,
-          shapeStartPointRef,
-          handleShapePointerUp,
-          cancelMarqueeRaf,
-          marqueeSelectionRef,
-          setMarqueeSelection,
-          draggingMetricRef,
-          handleMetricsPointerUp,
-          draggingGuidelineIdRef,
-          handleGuidelinePointerUp,
-          isDraggingTraceRef,
-          isResizingTraceRef,
-          resetTraceDragState,
-          hoverRafIdRef,
-          pendingHoverPosRef,
-          dispatchTransformUp,
-          cancelTransformSession,
-          setTransformSession,
-          isErasingRef,
-          handleEraserPointerUp,
-          lastErasePosRef,
-          activePenContourRef,
-          setActivePenContour,
-          setSelectedNodeId,
-          setSelectedHandleType,
-          penDragHandleSessionRef,
-          penSnapGuidesActiveRef,
-          setActiveSnapGuides,
-          cancelPendingPenHandleMove,
-          cancelScheduledPenMousePos,
-          twoFingerLastCenterRef,
-          twoFingerLastDistRef,
-          twoFingerStartDistRef,
-          twoFingerStartCenterRef,
-          getContainerRectFast,
-          containerRef,
-          twoFingerCachedContainerRectRef,
-          panRef,
-          zoomRef,
-          canvasGroupRef,
-          pinchBaseRef,
-        },
-        fingerTouches,
-        e
-      );
-      return;
-    }
-
-    runSinglePointerDownDispatch(
-      {
+    runStagePointerDown({
+      toolMode,
+      isSpacePressed,
+      isContextMenuOpen,
+      onCloseContextMenu,
+      palmRejectionMode,
+      lsb,
+      advanceWidth,
+      screenToCanvas,
+      setIsPanning,
+      setIsStylusActive,
+      setActiveInteraction: (active) => interactionTokenRef.current.setActive(active),
+      explicitlyReleasedPointersRef,
+      activeDrawingPointerIdRef,
+      activePanPointerIdRef,
+      isPanningRef,
+      panRef: panRef as React.MutableRefObject<Point>,
+      panStartRef,
+      lastHandPanPanRef,
+      zoomRef,
+      touchPointersRef,
+      pointerTypesRef,
+      twoFingerCooldownUntilRef,
+      isPenDrawingRef,
+      lastPenActiveTimeRef,
+      isStylusActiveRef,
+      isTwoFingerGestureRef,
+      activeTwoFingerIdsRef,
+      palmRejectedPointerIdsRef,
+      lastPressureValRef,
+      touchStartTimeRef,
+      maxTouchCountRef,
+      hasMovedSignificantRef,
+      pinchRafIdRef,
+      pendingPinchUpdateRef,
+      pinchCtx: {
+        toolMode,
+        upm,
+        palmRejectedPointerIdsRef,
+        isTwoFingerGestureRef,
+        activeTwoFingerIdsRef,
+        activeDrawingPointerIdRef,
+        touchStartTimeRef,
+        pinchStartedRef,
+        nodeDragSessionRef,
+        handleNodeDragEnd,
+        setTouchLoupeState,
+        brushStrokePointsRef,
+        handleBrushPointerUp,
+        resetBrushDrawing,
+        activeBrushPathRef,
+        shapeStartPointRef,
+        handleShapePointerUp,
+        cancelMarqueeRaf,
+        marqueeSelectionRef,
+        setMarqueeSelection,
+        draggingMetricRef,
+        handleMetricsPointerUp,
+        draggingGuidelineIdRef,
+        handleGuidelinePointerUp,
+        isDraggingTraceRef,
+        isResizingTraceRef,
+        resetTraceDragState,
+        hoverRafIdRef,
+        pendingHoverPosRef,
+        dispatchTransformUp,
+        cancelTransformSession,
+        setTransformSession,
+        isErasingRef,
+        handleEraserPointerUp,
+        lastErasePosRef,
+        activePenContourRef,
+        setActivePenContour,
+        setSelectedNodeId,
+        setSelectedHandleType,
+        penDragHandleSessionRef,
+        penSnapGuidesActiveRef,
+        setActiveSnapGuides,
+        cancelPendingPenHandleMove,
+        cancelScheduledPenMousePos,
+        twoFingerLastCenterRef,
+        twoFingerLastDistRef,
+        twoFingerStartDistRef,
+        twoFingerStartCenterRef,
+        getContainerRectFast,
+        containerRef,
+        twoFingerCachedContainerRectRef,
+        panRef: panRef as React.MutableRefObject<Point>,
+        zoomRef,
+        canvasGroupRef,
+        pinchBaseRef,
+      },
+      singleDownCtx: {
         toolMode,
         isShapeTool,
         isDrawingTool,
@@ -820,8 +608,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         handleBrushPointerDown,
         setMarqueeSelection,
       },
-      e
-    );
+    }, e);
   }, [
     pendingPinchUpdateRef,
     pinchRafIdRef,
@@ -909,36 +696,16 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   ]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
-    if (e.pointerType === 'touch' && touchPointersRef.current.has(e.pointerId)) {
-      touchPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    }
-
-    if (palmRejectedPointerIdsRef.current.has(e.pointerId) && !isTwoFingerGestureRef.current) {
-      const palmToastNow = Date.now();
-      if (
-        palmRejectionMode !== 'off' &&
-        palmToastNow - lastPalmToastTimeRef.current >= 5000
-      ) {
-        lastPalmToastTimeRef.current = palmToastNow;
-        showCanvasToast('パームリジェクション', 'ペン先以外の接触を自動ブロック中');
-      }
-      return;
-    }
-
-    // Isolate active drawing pointer from secondary pointer movements
-    if (activeDrawingPointerIdRef.current !== null && e.pointerId !== activeDrawingPointerIdRef.current && !isTwoFingerGestureRef.current) {
-      return;
-    }
-
-    // Live stylus pressure display: update during pointermove as well, not
-    // only on pointerdown / pointerup. Throttled to one update per frame.
-    if (e.pointerType === 'pen' && e.pressure > 0) {
-      updateLivePressureThrottled(Math.round(calibrateStylusPressure(e.pressure) * 100));
-    }
-
-    // Multi-touch gestures (Pinch-to-zoom & 2-finger Pan)
-    if (isTwoFingerGestureRef.current) {
-      applyTwoFingerPinchMove({
+    runStagePointerMove({
+      touchPointersRef,
+      palmRejectedPointerIdsRef,
+      isTwoFingerGestureRef,
+      palmRejectionMode,
+      lastPalmToastTimeRef,
+      showCanvasToast,
+      activeDrawingPointerIdRef,
+      updateLivePressureThrottled,
+      pinchMoveCtx: {
         activeTwoFingerIdsRef,
         touchPointersRef,
         twoFingerLastDistRef,
@@ -950,7 +717,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         twoFingerCachedContainerRectRef,
         getContainerRectFast,
         containerRef,
-        panRef,
+        panRef: panRef as React.MutableRefObject<Point>,
         zoomRef,
         upm,
         minZoom: gesturePrefsRef.current.minZoom,
@@ -962,24 +729,14 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         canvasGroupRef,
         setZoom,
         setPan,
-      });
-      return;
-    }
-
-    // L12: update hover before the single-pointer pan / trace early returns
-    // below, so desktop rulers and status-bar coordinates keep tracking.
-    // (Skipped during 2-finger touch pinch above to avoid wasted rAF/re-renders.)
-    updateHoverPos(screenToCanvas(e.clientX, e.clientY));
-
-    // Spacebar / Hand Pan
-    if (isPanningRef.current) {
-      applyHandPanMove({
-        pointerId: e.pointerId,
-        clientX: e.clientX,
-        clientY: e.clientY,
+      },
+      screenToCanvas,
+      updateHoverPos,
+      isPanningRef,
+      handPanMoveCtx: {
         activePanPointerIdRef,
         lastHandPanPanRef,
-        panRef,
+        panRef: panRef as React.MutableRefObject<Point>,
         panStartRef,
         zoomRef,
         clampPan,
@@ -989,126 +746,50 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         pinchRafIdRef,
         setSvgGesturing,
         setPan,
-      });
-      return;
-    }
-
-    // Trace handle move
-    if (handleTracePointerMove(e)) {
-      return;
-    }
-
-    const pos = screenToCanvas(e.clientX, e.clientY);
-
-    syncCanvasReticles({
-      pos,
+      },
+      handleTracePointerMove,
       toolMode,
-      showCursorCrosshair: gridSettingsRef.current.showCursorCrosshair,
+      gridSettingsRef,
       isSpacePressed,
-      isPanning: isPanningRef.current,
       generalCrosshairRef,
       eraserReticleRef,
       drawingReticleRef,
-    });
-
-    // Update hover position (throttled; see updateHoverPos). The early
-    // call above already updated it for pan / pinch / trace moves, so
-    // this is a no-op when the position did not change since.
-    updateHoverPos(pos);
-
-    // Guideline drag (delegated to hook)
-    if (handleGuidelinePointerMove(pos)) {
-      return;
-    }
-
-    // Active Ruler drag
-    if (toolMode === 'ruler' && handleRulerPointerMove(pos, e)) {
-      return;
-    }
-
-    // Metric drag (delegated to hook)
-    if (handleMetricsPointerMove(pos)) {
-      return;
-    }
-
-    // Marquee rectangular drag selection (rAF-batched)
-    if (marqueeSelectionRef.current) {
-      const nextMarquee = { ...marqueeSelectionRef.current, current: pos };
-      marqueeSelectionRef.current = nextMarquee;
-      pendingMarqueeRef.current = nextMarquee;
-      if (marqueeRafIdRef.current === null) {
-        marqueeRafIdRef.current = requestAnimationFrame(() => {
-          marqueeRafIdRef.current = null;
-          const pending = pendingMarqueeRef.current;
-          pendingMarqueeRef.current = null;
-          if (pending) {
-            setMarqueeSelection(pending);
-          }
-        });
-      }
-      return;
-    }
-
-    // Active bounding box transform (delegated to hook). If a mouse pointer
-    // moves with button 1 released (e.g. pointerup happened outside iframe),
-    // finalize/clear the transform session before dispatch so hover never stretches.
-    if (e.pointerType === 'mouse' && typeof e.buttons === 'number' && (e.buttons & 1) === 0) {
-      dispatchTransformUp();
-    } else if (dispatchTransformMove(pos, e)) {
-      return;
-    }
-
-    // Eraser sweep
-    if (toolMode === 'eraser' && isErasingRef.current) {
-      handleEraserPointerMove(pos, e);
-      return;
-    }
-
-    // Brush sweep
-    if (toolMode === 'brush') {
-      if (handleBrushPointerMove(e)) return;
-    }
-
-    // Shape creation
-    if (isShapeTool && shapeStartPointRef.current) {
-      handleShapePointerMove(pos, e);
-      return;
-    }
-
-    // Node / Select / Pen-handle drag takes priority over pen rubber-band move so
-    // dragging an existing contour's handle in pen mode never freezes.
-    if (handleNodeDragMove(e, pos)) {
-      return;
-    }
-
-    if (
-      toolMode === 'pen' &&
-      runPenMoveAndAim(
-        {
-          activePenContourRef,
-          penDragHandleSessionRef,
-          schedulePenMousePos,
-          pendingPenHandleMoveRef,
-          penHandleMoveRafRef,
-          applyPenHandleMove,
-          contoursRef,
-          contoursLatestRef,
-          snapMetricsRef,
-          customGuidelinesRef,
-          gridSettingsRef,
-          zoomRef,
-          snapThresholdPx: gesturePrefsRef.current.snapThresholdPx,
-          penSnapGuidesActiveRef,
-          setActiveSnapGuides,
-          showTouchLoupe,
-          setTouchLoupeState,
-        },
-        e,
-        pos
-      )
-    ) {
-      return;
-    }
+      handleGuidelinePointerMove,
+      handleRulerPointerMove,
+      handleMetricsPointerMove,
+      marqueeSelectionRef,
+      pendingMarqueeRef,
+      marqueeRafIdRef,
+      setMarqueeSelection,
+      dispatchTransformUp,
+      dispatchTransformMove,
+      isErasingRef,
+      handleEraserPointerMove,
+      handleBrushPointerMove,
+      isShapeTool,
+      shapeStartPointRef,
+      handleShapePointerMove,
+      handleNodeDragMove,
+      penMoveAimCtx: {
+        activePenContourRef,
+        penDragHandleSessionRef,
+        schedulePenMousePos,
+        pendingPenHandleMoveRef,
+        penHandleMoveRafRef,
+        applyPenHandleMove,
+        contoursRef,
+        contoursLatestRef,
+        snapMetricsRef,
+        customGuidelinesRef,
+        gridSettingsRef,
+        zoomRef,
+        snapThresholdPx: gesturePrefsRef.current.snapThresholdPx,
+        penSnapGuidesActiveRef,
+        setActiveSnapGuides,
+        showTouchLoupe,
+        setTouchLoupeState,
+      },
+    }, e);
   }, [
     handleTracePointerMove,
     screenToCanvas,
@@ -1175,81 +856,30 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
   ]);
 
   const handlePointerUp = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
-    if (e.nativeEvent) {
-      resolvedHandledPointerEventsRef.current.add(e.nativeEvent);
-    }
-    const prevActiveDrawingId = activeDrawingPointerIdRef.current;
-    const isUnrelatedPointerDuringActiveStroke =
-      (prevActiveDrawingId !== null && prevActiveDrawingId !== e.pointerId) ||
-      (e.pointerType === 'touch' && isPenDrawingRef.current);
-    if (!isUnrelatedPointerDuringActiveStroke) {
-      setTouchLoupeState((prev: any) => (prev.visible ? { ...prev, visible: false } : prev));
-    }
-    if (activeDrawingPointerIdRef.current === e.pointerId) {
-      activeDrawingPointerIdRef.current = null;
-    }
-    try {
-      if (e.currentTarget?.hasPointerCapture?.(e.pointerId)) {
-        explicitlyReleasedPointersRef?.current.set(e.pointerId, Date.now());
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      }
-    } catch {
-      // Ignored
-    }
-
-    const wasTouch = e.pointerType === 'touch';
-    const wasPalmRejected = palmRejectedPointerIdsRef.current.delete(e.pointerId);
-    touchPointersRef.current.delete(e.pointerId);
-    pointerTypesRef.current.delete(e.pointerId);
-    const activePtrType =
-      activeDrawingPointerIdRef.current !== null
-        ? pointerTypesRef.current.get(activeDrawingPointerIdRef.current)
-        : undefined;
-    if (
-      touchPointersRef.current.size === 0 &&
-      (activeDrawingPointerIdRef.current === null ||
-        (wasTouch && activePtrType !== 'pen' && activePtrType !== 'mouse'))
-    ) {
-      activeDrawingPointerIdRef.current = null;
-    }
-
-    if (isUnrelatedPointerDuringActiveStroke && !isTwoFingerGestureRef.current) {
-      return;
-    }
-
-    if (wasPalmRejected && !isTwoFingerGestureRef.current && touchPointersRef.current.size === 0) {
-      maxTouchCountRef.current = 0;
-      hasMovedSignificantRef.current = false;
-      pinchStartedRef.current = false;
-      if (palmRejectionMode !== 'off') {
-        const palmToastNow = Date.now();
-        if (palmToastNow - lastPalmToastTimeRef.current >= 5000) {
-          lastPalmToastTimeRef.current = palmToastNow;
-          showCanvasToast('パームリジェクション', 'ペン先以外の接触を自動ブロック中');
-        }
-      }
-      return;
-    }
-
-    if (e.pointerType === 'pen') {
-      isPenDrawingRef.current = false;
-      lastPenActiveTimeRef.current = Date.now();
-      if (pressureRafIdRef.current !== null) {
-        cancelAnimationFrame(pressureRafIdRef.current);
-        pressureRafIdRef.current = null;
-      }
-      const finalPressure = pendingPressureValRef.current ?? lastPressureValRef.current;
-      pendingPressureValRef.current = null;
-      if (finalPressure !== null) {
-        lastPressureValRef.current = finalPressure;
-        setLiveStylusPressure(finalPressure);
-      }
-    }
-
-    // Multi-touch gestures (Undo on 2-finger tap, Redo on 3-finger tap) & pinch end
-    if (
-      handleTwoFingerPointerUp({
-        wasTouch,
+    runStagePointerUp({
+      resolvedHandledPointerEventsRef,
+      explicitlyReleasedPointersRef,
+      activeDrawingPointerIdRef,
+      activePanPointerIdRef,
+      isPenDrawingRef,
+      lastPenActiveTimeRef,
+      setTouchLoupeState,
+      palmRejectedPointerIdsRef,
+      touchPointersRef,
+      pointerTypesRef,
+      isTwoFingerGestureRef,
+      maxTouchCountRef,
+      hasMovedSignificantRef,
+      pinchStartedRef,
+      palmRejectionMode,
+      lastPalmToastTimeRef,
+      showCanvasToast,
+      pressureRafIdRef,
+      pendingPressureValRef,
+      lastPressureValRef,
+      setLiveStylusPressure,
+      twoFingerUpCtx: {
+        wasTouch: e.pointerType === 'touch',
         touchPointersRef,
         touchStartTimeRef,
         maxTouchCountRef,
@@ -1267,7 +897,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         pinchBaseRef,
         commitDirectPinchToDom,
         zoomRef,
-        panRef,
+        panRef: panRef as React.MutableRefObject<Point>,
         setZoom,
         setPan,
         setSvgGesturing,
@@ -1280,48 +910,26 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         twoFingerStartDistRef,
         twoFingerStartCenterRef,
         handleNodeDragEnd,
-      })
-    ) {
-      return;
-    }
-
-    // Flush any non-2-finger pan rAF & gesturing flag
-    if (pinchRafIdRef.current !== null) {
-      cancelAnimationFrame(pinchRafIdRef.current);
-      pinchRafIdRef.current = null;
-    }
-    pendingPinchUpdateRef.current = null;
-    setSvgGesturing(false);
-
-    if (touchPointersRef.current.size < 2) {
-      twoFingerLastCenterRef.current = null;
-      twoFingerLastDistRef.current = null;
-      twoFingerStartDistRef.current = null;
-      twoFingerStartCenterRef.current = null;
-      twoFingerCachedContainerRectRef.current = null;
-    }
-
-    // Reset dragging states and commit pan if we were dragging with Hand/Space
-    if (isPanningRef.current) {
-      if (activePanPointerIdRef.current !== null && e.pointerId !== activePanPointerIdRef.current) {
-        return;
-      }
-      const finalPan = clampPan
-        ? clampPan(panRef.current as { x: number; y: number }, zoomRef.current)
-        : (panRef.current as { x: number; y: number });
-      (panRef.current as { x: number; y: number }) = finalPan;
-      setPan(finalPan);
-    }
-    lastHandPanPanRef.current = null;
-    activePanPointerIdRef.current = null;
-    isPanningRef.current = false;
-    setIsPanning(false);
-    resetTraceDragState();
-    handleMetricsPointerUp();
-    handleGuidelinePointerUp();
-
-    finalizePointerUpTools(
-      {
+      },
+      pinchRafIdRef,
+      pendingPinchUpdateRef,
+      setSvgGesturing,
+      twoFingerLastCenterRef,
+      twoFingerLastDistRef,
+      twoFingerStartDistRef,
+      twoFingerStartCenterRef,
+      twoFingerCachedContainerRectRef,
+      isPanningRef,
+      clampPan,
+      panRef: panRef as React.MutableRefObject<Point>,
+      zoomRef,
+      setPan,
+      lastHandPanPanRef,
+      setIsPanning,
+      resetTraceDragState,
+      handleMetricsPointerUp,
+      handleGuidelinePointerUp,
+      finalizeToolsCtx: {
         toolMode,
         isShapeTool,
         showNodes,
@@ -1362,8 +970,7 @@ export function useCanvasPointerDispatcher(opts: UseCanvasPointerDispatcherOptio
         handleBrushPointerUp,
         setActiveInteraction: (active) => interactionTokenRef.current.setActive(active),
       },
-      e
-    );
+    }, e);
   }, [
     setTouchLoupeState,
     setLiveStylusPressure,
