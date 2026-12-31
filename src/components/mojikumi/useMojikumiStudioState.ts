@@ -1,26 +1,13 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BurasagariMode,
   FontProject,
-  KinsokuAdjustMode,
-  KinsokuSetId,
   MojikumiConfig,
   MojikumiPresetId,
   MojikumiRuleItem,
   MojikumiTable,
-  ParagraphIndentPresetId,
 } from '../../types';
-import { compileFont, validateFontProject, stripInvalidPixelData } from '../../utils/font';
-import { createPreviewFontHandle } from '../../utils/font/previewFontLoader';
-import { MAX_SETTINGS_JSON_FILE_BYTES, parseJsonSafe } from '../../utils/jsonSafety';
 import { resolveBaselineY } from '../../utils/font/constants';
-import { isEffectivePixelFontProject, isGlyphCompleted } from '../../utils/glyphCompletion';
-import { buildEffectiveKerningByCodePair } from '../../utils/kerningPairs';
-import {
-  WorkerCancelledError,
-  isWebWorkerSupported,
-  runFontWorkerTask,
-} from '../../workers/fontWorkerClient';
+import { isGlyphCompleted } from '../../utils/glyphCompletion';
 import {
   MOJIKUMI_PRESETS,
   PRESET_BETA,
@@ -28,10 +15,6 @@ import {
   calculateTypesettingDimensions,
   simulateTypesetting,
 } from '../../utils/mojikumiEngine';
-import {
-  buildPreviewProject,
-  isEquivalentPreviewProject,
-} from '../testpreview/hooks/useTestPreviewState';
 import { AOZORA_TEXTS, AozoraWork } from './aozoraTexts';
 import { useIsTopModal } from '../modals/ModalStackFrame';
 import { buildDefaultOpenTypeFeaturesConfig } from '../openTypeFeatures/openTypePresets';
@@ -42,115 +25,21 @@ import {
   createDefaultMojikumiPersistedState,
   type MojikumiPersistedState,
 } from './persistedState';
-export { createDefaultMojikumiPersistedState, type MojikumiPersistedState };
+import {
+  type TypesettingAdvanceOptions,
+  buildTypesettingAdvanceOptions,
+  resolveMojikumiPaltEnabled,
+} from './mojikumiAdvanceOptions';
+import { exportMojikumiConfigJson, importMojikumiConfigJson } from './mojikumiConfigIo';
+import { useMojikumiPreviewFont } from './useMojikumiPreviewFont';
 
-// ---------------------------------------------------------------------------
-// M27: real advance widths / kerning for simulateTypesetting, in em units.
-// buildTypesettingAdvanceOptions converts project glyph advanceWidth and
-// project.kerning (font units) to em against project unitsPerEm. Characters
-// with no entry keep the engine's fixed advance.
-// M25: enabled OpenType customKerningPairs overwrite project.kerning for
-// the same code pair, the same priority the compiler uses, so the preview
-// shows the same spacing as the exported font.
-// ---------------------------------------------------------------------------
-
-export interface TypesettingAdvanceOptions {
-  advances: Record<string, number>;
-  kerningEm: Record<string, number>;
-}
-
-export function buildTypesettingAdvanceOptions(
-  project: FontProject,
-  options?: { isVertical?: boolean; usePalt?: boolean }
-): TypesettingAdvanceOptions {
-  const upm = project.metadata?.unitsPerEm || 1000;
-  const advances: Record<string, number> = {};
-  for (const glyph of Object.values(project.glyphs || {})) {
-    if (!glyph?.char || !(glyph.advanceWidth > 0)) continue;
-    advances[glyph.char] = glyph.advanceWidth / upm;
-  }
-
-  const applyPalt = options?.usePalt ?? resolveMojikumiPaltEnabled(project);
-
-  if (options?.isVertical && project.openTypeFeatures?.enabled !== false) {
-    if (project.openTypeFeatures?.verticalWriting?.enabled !== false) {
-      for (const sub of project.openTypeFeatures?.verticalWriting?.substitutions || []) {
-        if (!sub.enabled) continue;
-        const srcChar = charFromCodePoint(sub.sourceUnicode);
-        if (!srcChar) continue;
-        if (
-          typeof sub.vertAdvanceHeight === 'number' &&
-          Number.isFinite(sub.vertAdvanceHeight) &&
-          sub.vertAdvanceHeight > 0
-        ) {
-          advances[srcChar] = sub.vertAdvanceHeight / upm;
-        } else if (
-          sub.vertUnicode !== sub.sourceUnicode &&
-          project.glyphs?.[sub.vertUnicode]?.advanceWidth > 0
-        ) {
-          advances[srcChar] = project.glyphs[sub.vertUnicode].advanceWidth / upm;
-        }
-      }
-    }
-
-    if (applyPalt) {
-      for (const metric of project.openTypeFeatures?.palt?.vpalList || []) {
-        if (!metric.enabled || !(metric.proportionalAdvance > 0)) continue;
-        const ch = metric.char || charFromCodePoint(metric.unicode);
-        if (!ch) continue;
-        advances[ch] = metric.proportionalAdvance / upm;
-      }
-    }
-  } else if (!options?.isVertical && project.openTypeFeatures?.enabled !== false && applyPalt) {
-    for (const metric of project.openTypeFeatures?.palt?.paltList || []) {
-      if (!metric.enabled || !(metric.proportionalAdvance > 0)) continue;
-      const ch = metric.char || charFromCodePoint(metric.unicode);
-      if (!ch) continue;
-      advances[ch] = metric.proportionalAdvance / upm;
-    }
-  }
-
-  const kerningEm: Record<string, number> = {};
-  const effectiveKerning = buildEffectiveKerningByCodePair(
-    project.kerning,
-    project.openTypeFeatures?.customKerningPairs,
-    project.openTypeFeatures?.enabled !== false,
-    project.kerningGroups,
-    project.kerningClassPairs
-  );
-  for (const [pairKey, value] of effectiveKerning.entries()) {
-    if (!Number.isFinite(value)) continue;
-    const sep = pairKey.indexOf(':');
-    if (sep <= 0) continue;
-    const leftCode = Number(pairKey.slice(0, sep));
-    const rightCode = Number(pairKey.slice(sep + 1));
-    const left = charFromCodePoint(leftCode);
-    const right = charFromCodePoint(rightCode);
-    if (left === null || right === null) continue;
-    kerningEm[`${left},${right}`] = value / upm;
-  }
-  return { advances, kerningEm };
-}
-
-function charFromCodePoint(code: number): string | null {
-  if (!Number.isInteger(code) || code <= 0 || code > 0x10ffff) return null;
-  try {
-    return String.fromCodePoint(code);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Whether the typesetting preview applies palt: the project's OpenType
- * palt setting, the same rule the compiler uses (palt applies unless
- * the OpenType features or palt itself are explicitly off). It does not
- * depend on the mojikumi preset (M26).
- */
-export function resolveMojikumiPaltEnabled(project: FontProject): boolean {
-  const features = project.openTypeFeatures;
-  return features?.enabled !== false && (features?.palt?.enabled ?? true);
-}
+export {
+  createDefaultMojikumiPersistedState,
+  type MojikumiPersistedState,
+  type TypesettingAdvanceOptions,
+  buildTypesettingAdvanceOptions,
+  resolveMojikumiPaltEnabled,
+};
 
 // A single field of the lifted state. When no lifted state is supplied the
 // field falls back to local useState, so the hook also works standalone.
@@ -290,13 +179,6 @@ export function useMojikumiStudioState({
     persistedDefaults.fontSource
   );
   const [pendingWorkSwitch, setPendingWorkSwitch] = useState<AozoraWork | null>(null);
-  const [compiledFontName, setCompiledFontName] = useState<string>('CustomMojikumiFont');
-  const [compileError, setCompileError] = useState<string | null>(null);
-
-  const previewFontHandleRef = useRef(createPreviewFontHandle('dynamic-mojikumi-font-face'));
-  const compileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const compileAbortRef = useRef<AbortController | null>(null);
-  const compileVersionRef = useRef<number>(0);
 
   const [zoom, setZoom] = usePersistedField(
     persistedState,
@@ -389,194 +271,16 @@ export function useMojikumiStudioState({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isTopModal, isFullscreen, onClose]);
 
-  const releaseCompiledFont = useCallback(() => {
-    compileAbortRef.current?.abort();
-    compileAbortRef.current = null;
-    previewFontHandleRef.current.release();
-  }, []);
-
-  // Compile only the glyphs the preview text can show (M31), mirroring
-  // the test preview's buildPreviewProject / isEquivalentPreviewProject.
-  // Keep the previous FontProject reference when the subset is equivalent
-  // so edits to glyphs outside the preview text never re-trigger compilation,
-  // without calling setState synchronously during render.
   const deferredCustomText = useDeferredValue(customText);
-  const previewSubsetText = useMemo(
-    () =>
-      `${deferredCustomText}\n${displayWork.title}\n${displayWork.author}\n${displayWork.headline}\n${displayWork.lead}`,
-    [deferredCustomText, displayWork.title, displayWork.author, displayWork.headline, displayWork.lead]
-  );
-  const stablePreviewRef = useRef<{ text: string; preview: FontProject } | null>(null);
-  const previewProject = useMemo(() => {
-    const candidate = buildPreviewProject(project, previewSubsetText);
-    const prev = stablePreviewRef.current;
-    if (
-      prev &&
-      prev.text === previewSubsetText &&
-      isEquivalentPreviewProject(prev.preview, candidate)
-    ) {
-      return prev.preview;
-    }
-    stablePreviewRef.current = { text: previewSubsetText, preview: candidate };
-    return candidate;
-  }, [project, previewSubsetText]);
 
-  const isPixelProject = useMemo(() => isEffectivePixelFontProject(project), [project]);
-
-  // Compile project font for live editorial preview with leak-free FontFace/URL lifecycle.
-  // Uses Web Worker when available (with sync fallback) and debounces by 250ms.
-  // When the font source is a system font (mincho or gothic), the project font is not
-  // used for the preview, so no compile runs and no compile error is shown.
-  useEffect(() => {
-    if (compileTimerRef.current) {
-      clearTimeout(compileTimerRef.current);
-      compileTimerRef.current = null;
-    }
-    if (!isOpen || fontSource !== 'custom') {
-      releaseCompiledFont();
-      setCompileError(null);
-      return;
-    }
-
-    let cancelled = false;
-    const compileVersion = ++compileVersionRef.current;
-
-    compileTimerRef.current = setTimeout(() => {
-      compileTimerRef.current = null;
-      compileAbortRef.current?.abort();
-      const controller = new AbortController();
-      compileAbortRef.current = controller;
-
-      const isCancelled = () =>
-        cancelled || controller.signal.aborted || compileVersion !== compileVersionRef.current;
-
-      const handleCompileFailure = (err: unknown, pendingBlobUrl: string | null) => {
-        if (pendingBlobUrl) {
-          try {
-            URL.revokeObjectURL(pendingBlobUrl);
-          } catch {}
-        }
-        if (err instanceof WorkerCancelledError || isCancelled()) {
-          return;
-        }
-        // Remove the previous preview font so a failed compile never leaves
-        // stale glyphs on screen, and show the failure instead.
-        releaseCompiledFont();
-        setCompileError(
-          err instanceof Error && err.message
-            ? err.message
-            : 'フォントの生成中にエラーが発生しました。パスの構造を確認してください。'
-        );
-      };
-
-      const applyCompiledBlob = (blobUrl: string) => {
-        if (isCancelled()) {
-          try {
-            URL.revokeObjectURL(blobUrl);
-          } catch {}
-          return;
-        }
-        setCompileError(null);
-        const newFontName = `CustomMojikumiFont_v${compileVersion}_${Date.now()}`;
-        void previewFontHandleRef.current
-          .loadFromBlobUrl(blobUrl, newFontName, isCancelled, {
-            format: 'opentype',
-            onApplied: () => {
-              setCompiledFontName(newFontName);
-            },
-          })
-          .catch(() => {
-            if (!isCancelled()) {
-              releaseCompiledFont();
-              setCompileError('プレビュー用フォントの読み込みに失敗しました。');
-            }
-          });
-      };
-
-      const resolvedScaleFactor =
-        typeof exportScaleFactor === 'number' &&
-        Number.isFinite(exportScaleFactor) &&
-        exportScaleFactor > 0
-          ? exportScaleFactor
-          : isPixelProject
-            ? 1.0
-            : 1.35;
-      const compileOptions = {
-        scaleFactor: resolvedScaleFactor,
-        balanceSideBearings: !isPixelProject,
-        mergeOverlaps: !isPixelProject,
-        normalizeWinding: true,
-      };
-
-      if (isWebWorkerSupported()) {
-        void (async () => {
-          let pendingBlobUrl: string | null = null;
-          try {
-            const previewProjectCleaned = stripInvalidPixelData(previewProject).project;
-            const validation = validateFontProject(previewProjectCleaned);
-            if (!validation.valid) {
-              throw new Error(`フォントの検証に失敗しました: ${validation.errors.join(' / ')}`);
-            }
-            const compiled = await runFontWorkerTask(
-              'compilePreview',
-              {
-                project: previewProjectCleaned,
-                options: {
-                  ...compileOptions,
-                  format: 'otf',
-                  skipBlobUrl: true,
-                },
-              },
-              { signal: controller.signal }
-            );
-            if (isCancelled()) return;
-            pendingBlobUrl = URL.createObjectURL(new Blob([compiled.buffer], { type: 'font/otf' }));
-            applyCompiledBlob(pendingBlobUrl);
-          } catch (err) {
-            handleCompileFailure(err, pendingBlobUrl);
-          } finally {
-            if (compileAbortRef.current === controller) {
-              compileAbortRef.current = null;
-            }
-          }
-        })();
-      } else {
-        let pendingBlobUrl: string | null = null;
-        try {
-          const previewProjectCleaned = stripInvalidPixelData(previewProject).project;
-          const validation = validateFontProject(previewProjectCleaned);
-          if (!validation.valid) {
-            throw new Error(`フォントの検証に失敗しました: ${validation.errors.join(' / ')}`);
-          }
-          const { blobUrl } = compileFont(previewProjectCleaned, compileOptions);
-          pendingBlobUrl = blobUrl;
-          applyCompiledBlob(blobUrl);
-        } catch (err) {
-          handleCompileFailure(err, pendingBlobUrl);
-        } finally {
-          if (compileAbortRef.current === controller) {
-            compileAbortRef.current = null;
-          }
-        }
-      }
-    }, 250);
-
-    return () => {
-      cancelled = true;
-      if (compileTimerRef.current) {
-        clearTimeout(compileTimerRef.current);
-        compileTimerRef.current = null;
-      }
-      compileAbortRef.current?.abort();
-      compileAbortRef.current = null;
-    };
-  }, [isOpen, previewProject, isPixelProject, fontSource, exportScaleFactor, releaseCompiledFont]);
-
-  useEffect(() => {
-    return () => {
-      releaseCompiledFont();
-    };
-  }, [releaseCompiledFont]);
+  const { previewProject, compiledFontName, compileError } = useMojikumiPreviewFont({
+    isOpen,
+    project,
+    fontSource,
+    deferredCustomText,
+    displayWork,
+    exportScaleFactor,
+  });
 
   const effectiveFontFamily = useMemo(() => {
     if (fontSource === 'custom') {
@@ -838,109 +542,12 @@ export function useMojikumiStudioState({
   }, [currentConfig, onShowToast, setProject, commitProjectHistory]);
 
   const handleExportJson = useCallback(() => {
-    const dataStr =
-      'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(currentConfig, null, 2));
-    const dlAnchor = document.createElement('a');
-    dlAnchor.setAttribute('href', dataStr);
-    dlAnchor.setAttribute('download', `${project.name || 'font'}_mojikumi_settings.json`);
-    document.body.appendChild(dlAnchor);
-    dlAnchor.click();
-    dlAnchor.remove();
-    onShowToast('文字組み設定JSONをエクスポートしました', 'success');
+    exportMojikumiConfigJson(currentConfig, project.name, onShowToast);
   }, [currentConfig, onShowToast, project.name]);
 
   const handleImportJson = useCallback(
     (file: File) => {
-      if (file.size > MAX_SETTINGS_JSON_FILE_BYTES) {
-        onShowToast('文字組み設定JSONファイルが大きすぎます（最大 5MB まで）', 'error');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const parsed = parseJsonSafe(String(reader.result || '')) as Partial<MojikumiConfig>;
-          if (!parsed || typeof parsed !== 'object' || !parsed.table || typeof parsed.table !== 'object') {
-            throw new Error('設定JSONの形式が不正です（table が見つかりません）');
-          }
-          const validPresets = new Set(Object.keys(MOJIKUMI_PRESETS));
-          const preset: MojikumiPresetId =
-            parsed.preset && validPresets.has(parsed.preset)
-              ? (parsed.preset as MojikumiPresetId)
-              : 'custom';
-          const validKinsoku = new Set<KinsokuSetId>(['strong', 'weak', 'weak_v2', 'none']);
-          const validBurasagari = new Set<BurasagariMode>(['none', 'standard', 'forced']);
-          const validAdjust = new Set<KinsokuAdjustMode>(['push_in', 'push_out']);
-          const validIndent = new Set<ParagraphIndentPresetId>([
-            'none',
-            'visual_half',
-            'visual_full',
-            'visual_full_half',
-          ]);
-
-          const baseTable = MOJIKUMI_PRESETS.beta.table;
-          const importedTable = { ...baseTable } as MojikumiTable;
-          for (const key of Object.keys(baseTable) as (keyof MojikumiTable)[]) {
-            const candidate = (parsed.table as Partial<MojikumiTable>)[key];
-            if (
-              candidate &&
-              typeof candidate.min === 'number' &&
-              Number.isFinite(candidate.min) &&
-              typeof candidate.optimal === 'number' &&
-              Number.isFinite(candidate.optimal) &&
-              typeof candidate.max === 'number' &&
-              Number.isFinite(candidate.max)
-            ) {
-              const rawMin = Math.max(0, Math.min(100, candidate.min));
-              const rawMax = Math.max(0, Math.min(100, candidate.max));
-              const minVal = Math.min(rawMin, rawMax);
-              const maxVal = Math.max(rawMin, rawMax);
-              const optimalVal = Math.max(minVal, Math.min(maxVal, Math.max(0, Math.min(100, candidate.optimal))));
-              importedTable[key] = {
-                min: minVal,
-                optimal: optimalVal,
-                max: maxVal,
-                priority:
-                  typeof candidate.priority === 'number' && Number.isFinite(candidate.priority)
-                    ? Math.max(0, Math.min(9, Math.round(candidate.priority)))
-                    : baseTable[key].priority,
-              };
-            } else {
-              importedTable[key] = { ...baseTable[key] };
-            }
-          }
-
-          setCurrentConfig((prev) => ({
-            preset,
-            table: importedTable,
-            kinsoku: parsed.kinsoku && validKinsoku.has(parsed.kinsoku) ? parsed.kinsoku : prev.kinsoku,
-            burasagari:
-              parsed.burasagari && validBurasagari.has(parsed.burasagari)
-                ? parsed.burasagari
-                : prev.burasagari,
-            kinsokuAdjust:
-              parsed.kinsokuAdjust && validAdjust.has(parsed.kinsokuAdjust)
-                ? parsed.kinsokuAdjust
-                : prev.kinsokuAdjust,
-            paragraphIndent:
-              parsed.paragraphIndent && validIndent.has(parsed.paragraphIndent)
-                ? parsed.paragraphIndent
-                : prev.paragraphIndent,
-          }));
-          onShowToast('文字組み設定JSONを読み込みました', 'success');
-        } catch (err) {
-          onShowToast(
-            err instanceof Error ? err.message : '文字組み設定JSONの読み込みに失敗しました',
-            'error'
-          );
-        }
-      };
-      reader.onerror = () => {
-        onShowToast('文字組み設定JSONファイルの読み取りに失敗しました', 'error');
-      };
-      reader.onabort = () => {
-        onShowToast('文字組み設定JSONファイルの読み込みが中断されました', 'warning');
-      };
-      reader.readAsText(file, 'utf-8');
+      importMojikumiConfigJson(file, setCurrentConfig, onShowToast);
     },
     [onShowToast, setCurrentConfig]
   );

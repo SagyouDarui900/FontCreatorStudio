@@ -1,27 +1,19 @@
-import React, { useEffect, useCallback, useRef } from 'react';
-import { useDialogFocusTrap } from './modals/ModalStackFrame';
-import { BundledFontsModal } from './BundledFontsModal';
+import React from 'react';
 import { contoursToSvgPath } from '../utils/path';
 import { isLightTheme, getThemeClasses } from '../utils/theme';
 import { RadicalStudioModalProps } from './radicalStudio/types';
 import {
-  useRadicalStudioState,
-  useRadicalOperations,
-  useRadicalCanvas,
-  RADICAL_MIN_ZOOM,
   RadicalLeftSidebar,
   RadicalRightSidebar,
   RadicalMobileDrawer,
-  RadicalShortcutsHelpModal,
-  RadicalExtractContoursModal,
   RadicalTopRibbon,
   RadicalCanvasToolbar,
   RadicalToolSettingsBar,
   RadicalCanvasArea,
 } from './radicalStudio';
-import { useRadicalStudioShortcuts } from './radicalStudio/hooks/useRadicalStudioShortcuts';
-import { useRadicalStudioCatalog } from './radicalStudio/hooks/useRadicalStudioCatalog';
-import { RadicalStudioHeader, RadicalDeletePartDialog } from './radicalStudio/RadicalStudioHeader';
+import { RadicalStudioHeader } from './radicalStudio/RadicalStudioHeader';
+import { useRadicalStudioController } from './radicalStudio/useRadicalStudioController';
+import { RadicalStudioAuxModals } from './radicalStudio/RadicalStudioAuxModals';
 
 export type { RadicalStudioModalProps };
 
@@ -44,6 +36,39 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
   const themeClasses = getThemeClasses(theme);
 
   const {
+    studioState,
+    canvasState,
+    operations,
+    dialogRef,
+    deleteDialogRef,
+    resetView,
+    relatedKanjiList,
+    filteredPresets,
+    modifiedGlyphs,
+    handleCloseStudio,
+    handleOpenBundledFontsModal,
+    handleCloseBundledFontsModal,
+    handleOpenExtractModal,
+    handleCloseExtractModal,
+    handleCloseShortcutsHelp,
+    handleClickImportSvg,
+    handleClickImportJson,
+  } = useRadicalStudioController({
+    isOpen,
+    onClose,
+    project,
+    selectedChar,
+    selectedUnicode,
+    onInsertToCurrentGlyph,
+    onBatchInsertToGlyphs,
+    onShowToast,
+    brushSettings,
+    onBrushSettingsChange,
+    gridSettings,
+    onGridSettingsChange,
+  });
+
+  const {
     parts,
     setParts,
     selectedPartId,
@@ -64,11 +89,8 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     selectedFontStyle,
     setSelectedFontStyle,
     isLoadingPreset,
-    setIsLoadingPreset,
     isImportingAll,
-    setIsImportingAll,
     isLicenseModalOpen,
-    setIsLicenseModalOpen,
     toolMode,
     setToolMode,
     brushWidth,
@@ -77,11 +99,6 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     setBrushStyle,
     pressureSensitivity,
     setPressureSensitivity,
-    pressureCurve,
-    smoothingIntensity,
-    autoSmoothBrush,
-    smoothStrength,
-    activePenPreset,
     isStraightMode,
     setIsStraightMode,
     isAutoUnionMode,
@@ -91,7 +108,6 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     zoom,
     setZoom,
     pan,
-    setPan,
     showGrid,
     showKanjiGuides,
     setShowKanjiGuides,
@@ -114,25 +130,17 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     setIsSnapEnabled,
     studioGridSize,
     activeSnapLines,
-    setActiveSnapLines,
     insertMode,
     setInsertMode,
     batchCharsInput,
     setBatchCharsInput,
     selectedBatchChars,
     setSelectedBatchChars,
-    insertingPresetId,
-    setInsertingPresetId,
     selectedContourId,
-    setSelectedContourId,
     selectedNodeId,
-    setSelectedNodeId,
     isSpacePressed,
-    setIsSpacePressed,
     undoStack,
-    setUndoStack,
     redoStack,
-    setRedoStack,
     eraserMode,
     setEraserMode,
     eraserRadius,
@@ -144,7 +152,6 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     insertPlacement,
     setInsertPlacement,
     showExtractModal,
-    setShowExtractModal,
     isFullscreen,
     setIsFullscreen,
     isLeftSidebarOpen,
@@ -168,49 +175,17 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     pendingDeletePart,
     confirmDeletePart,
     cancelDeletePart,
-    flushSaveParts,
-    initialLoadDone,
-  } = useRadicalStudioState({
-    selectedChar,
-    onShowToast,
-    brushSettings,
-    onBrushSettingsChange,
-    gridSettings,
-    onGridSettingsChange,
-  });
-
-  // Close the studio, flushing any pending debounced save first so that
-  // edits made just before closing are not lost.
-  const handleCloseStudio = useCallback(() => {
-    void flushSaveParts();
-    onClose();
-  }, [flushSaveParts, onClose]);
-
-  const handleOpenBundledFontsModal = useCallback(() => setIsLicenseModalOpen(true), [setIsLicenseModalOpen]);
-  const handleCloseBundledFontsModal = useCallback(() => setIsLicenseModalOpen(false), [setIsLicenseModalOpen]);
-  const handleOpenExtractModal = useCallback(() => setShowExtractModal(true), [setShowExtractModal]);
-  const handleCloseExtractModal = useCallback(() => setShowExtractModal(false), [setShowExtractModal]);
-  const handleCloseShortcutsHelp = useCallback(() => setShowPenShortcutsHelp(false), [setShowPenShortcutsHelp]);
-
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const deleteDialogRef = useRef<HTMLDivElement>(null);
-  useDialogFocusTrap(
-    dialogRef,
-    isOpen && !showPenShortcutsHelp && !pendingDeletePart && !showExtractModal && !isLicenseModalOpen
-  );
-  useDialogFocusTrap(deleteDialogRef, Boolean(pendingDeletePart), cancelDeletePart);
+  } = studioState;
 
   const {
     svgCanvasRef,
     canvasContainerRef,
     isPanning,
     isMoveAllPart,
-    setIsMoveAllPart,
     activeBrushPathRef,
     activeEraserPathRef,
     activeEraserGuideRef,
     activePenContour,
-    setActivePenContour,
     penMousePos,
     penHudPos,
     setPenHudPos,
@@ -221,7 +196,6 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     shapeStartPoint,
     shapeCurrentPoint,
     activeShapeContours,
-    cancelShapeCreation,
     isShapeShiftLockRatio,
     setIsShapeShiftLockRatio,
     isShapeAltFromCenter,
@@ -249,43 +223,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     handlePartPenHudPointerDown,
     handlePartPenHudPointerMove,
     handlePartPenHudPointerUp,
-  } = useRadicalCanvas({
-    activePart,
-    commitPartChange,
-    toolMode,
-    setToolMode,
-    brushStyle,
-    brushWidth,
-    isStraightMode,
-    pressureSensitivity,
-    pressureCurve,
-    smoothingIntensity,
-    autoSmoothBrush,
-    smoothStrength,
-    activePenPreset,
-    eraserMode,
-    eraserRadius,
-    isEraserStraightMode,
-    isAutoUnionMode,
-    notify,
-    zoom,
-    setZoom,
-    pan,
-    setPan,
-    isSpacePressed,
-    selectedNodeId,
-    setSelectedNodeId,
-    selectedContourId,
-    setSelectedContourId,
-    activeSnapLines,
-    setActiveSnapLines,
-    setParts,
-    isSnapEnabled,
-    showGrid,
-    gridSize: studioGridSize,
-    setUndoStack,
-    setRedoStack,
-  });
+  } = canvasState;
 
   const {
     svgFileInputRef,
@@ -322,129 +260,7 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
     handleCenterPartInCanvas,
     handleClearCanvas,
     handleNudgePart,
-  } = useRadicalOperations({
-    activePart,
-    parts,
-    setParts,
-    selectedPartId,
-    setSelectedPartId,
-    selectedContourId,
-    setSelectedContourId,
-    selectedNodeId,
-    setSelectedNodeId,
-    commitPartChange,
-    notify,
-    activeBrushPathRef,
-    setActivePenContour,
-    linkAsComponent,
-    selectedChar,
-    selectedUnicode,
-    insertPlacement,
-    batchCharsInput,
-    selectedBatchChars,
-    selectedFontStyle,
-    insertingPresetId,
-    setInsertingPresetId,
-    setIsLoadingPreset,
-    setIsImportingAll,
-    setShowExtractModal,
-    setLeftSidebarTab,
-    onInsertToCurrentGlyph,
-    onBatchInsertToGlyphs,
-    onClose: handleCloseStudio,
-    project,
-  });
-
-  const resetView = useCallback(() => {
-    const el = canvasContainerRef.current;
-    if (!el) {
-      setZoom(0.55);
-      setPan({ x: 180, y: 140 });
-      return;
-    }
-    const rect = el.getBoundingClientRect();
-    const fitZoom = Math.min(
-      Math.max(RADICAL_MIN_ZOOM, (rect.width - 32) / 1000),
-      Math.max(RADICAL_MIN_ZOOM, (rect.height - 32) / 1000)
-    );
-    const clampedZoom = Math.max(RADICAL_MIN_ZOOM, Math.min(1.5, Number(fitZoom.toFixed(2))));
-    setZoom(clampedZoom);
-    setPan({
-      x: (rect.width - 1000 * clampedZoom) / 2,
-      y: (rect.height - 1000 * clampedZoom) / 2,
-    });
-  }, [canvasContainerRef, setZoom, setPan]);
-
-  useEffect(() => {
-    if (isOpen) {
-      const timer = setTimeout(() => {
-        resetView();
-      }, 50);
-      return () => clearTimeout(timer);
-    }
-  }, [isOpen, resetView]);
-
-  useEffect(() => {
-    setSelectedContourId((prev) => (prev === null ? prev : null));
-    setSelectedNodeId((prev) => (prev === null ? prev : null));
-    setActivePenContour((prev) => (prev === null ? prev : null));
-    setIsMoveAllPart(false);
-  }, [selectedPartId, setSelectedContourId, setSelectedNodeId, setActivePenContour, setIsMoveAllPart]);
-
-  useRadicalStudioShortcuts({
-    isOpen,
-    activePenContour,
-    isShapeDragging: Boolean(shapeStartPoint),
-    cancelShapeCreation,
-    selectedNodeId,
-    selectedContourId,
-    handleUndo,
-    handleRedo,
-    handleUndoPartPenNode,
-    handleResetPartPenContour,
-    handleFinishPartPenContour,
-    handleDeleteSelectedNode,
-    handleDeleteSelectedContour,
-    handleClearCanvas,
-    flushSaveParts,
-    handleNudgePart,
-    setIsMoveAllPart,
-    isMoveAllPart,
-    handleCloseStudio,
-    setIsSpacePressed,
-    setToolMode,
-    setSelectedContourId,
-    setSelectedNodeId,
-    notify,
-    pendingDeletePart,
-    cancelDeletePart,
-    showPenShortcutsHelp,
-    showExtractModal,
-    isLicenseModalOpen,
-    isFullscreen,
-    setIsFullscreen,
-  });
-
-  const { relatedKanjiList, filteredPresets, modifiedGlyphs } = useRadicalStudioCatalog({
-    isOpen,
-    initialLoadDone,
-    parts,
-    activePart,
-    project,
-    activeCategory,
-    searchQuery,
-    selectedFontStyle,
-    showExtractModal,
-    handleUpgradeDefaultParts,
-  });
-
-  const handleClickImportSvg = useCallback(() => {
-    svgFileInputRef.current?.click();
-  }, [svgFileInputRef]);
-
-  const handleClickImportJson = useCallback(() => {
-    jsonFileInputRef.current?.click();
-  }, [jsonFileInputRef]);
+  } = operations;
 
   if (!isOpen) return null;
 
@@ -818,32 +634,23 @@ export const RadicalStudioModal: React.FC<RadicalStudioModalProps> = ({
         )}
       </div>
 
-      <RadicalShortcutsHelpModal
-        isOpen={showPenShortcutsHelp}
-        onClose={handleCloseShortcutsHelp}
+      <RadicalStudioAuxModals
+        showPenShortcutsHelp={showPenShortcutsHelp}
+        onCloseShortcutsHelp={handleCloseShortcutsHelp}
         isLight={isLight}
-      />
-      {pendingDeletePart && (
-        <RadicalDeletePartDialog
-          pendingDeletePart={pendingDeletePart}
-          deleteDialogRef={deleteDialogRef}
-          themeClasses={themeClasses}
-          cancelDeletePart={cancelDeletePart}
-          confirmDeletePart={confirmDeletePart}
-        />
-      )}
-      <RadicalExtractContoursModal
-        isOpen={showExtractModal}
-        onClose={handleCloseExtractModal}
-        isLight={isLight}
-        glyphs={modifiedGlyphs}
+        pendingDeletePart={pendingDeletePart}
+        deleteDialogRef={deleteDialogRef}
+        themeClasses={themeClasses}
+        cancelDeletePart={cancelDeletePart}
+        confirmDeletePart={confirmDeletePart}
+        showExtractModal={showExtractModal}
+        onCloseExtractModal={handleCloseExtractModal}
+        modifiedGlyphs={modifiedGlyphs}
         onExtractFromGlyph={handleExtractFromGlyph}
         contoursToSvgPath={contoursToSvgPath}
         unitsPerEm={project.metadata?.unitsPerEm}
-      />
-      <BundledFontsModal
-        isOpen={isLicenseModalOpen}
-        onClose={handleCloseBundledFontsModal}
+        isLicenseModalOpen={isLicenseModalOpen}
+        onCloseBundledFontsModal={handleCloseBundledFontsModal}
         theme={theme}
       />
     </div>

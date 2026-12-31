@@ -1,34 +1,56 @@
-import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Lock } from 'lucide-react';
-import { GlyphPreviewSvg } from '../GlyphPreviewSvg';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { getThemeClasses, type ThemeMode } from '../../utils/theme';
 import { useViewportWidth } from '../../utils/viewportLayout';
-import type { FontProject, GlyphData, PixelDotShape } from '../../types';
-import {
-  formatKanjiReadingSummary,
-  isKanjiDictionaryLoaded,
-  loadKanjiDictionary,
-} from '../../data/kanjiDictionary';
+import type { FontProject } from '../../types';
+import { isKanjiDictionaryLoaded } from '../../data/kanjiDictionary';
 import {
   CHARACTER_LIST_GROUPS,
   CHARACTER_LIST_SECTIONS,
   countWritten,
   filterCharacterListChars,
   filterRadicalSections,
-  getCharacterListChars,
-  getRadicalSections,
-  isGlyphWritten,
-  loadHentaiganaChars,
-  loadJisLevel3Chars,
-  loadJisLevel4Chars,
-  loadRadicalSections,
   matchesRadicalSection,
   normalizeCharacterSearchQuery,
   uniqueChars,
   type CharacterListGroupId,
   type CharacterListItem,
-  type RadicalSection,
 } from './characterListData';
+import {
+  CHARACTER_LIST_CELL_MIN_WIDTH,
+  CHARACTER_LIST_GRID_GAP,
+  CHARACTER_LIST_HENTAIGANA_CELL_MIN_WIDTH,
+  CHARACTER_LIST_LIST_PADDING,
+  CHARACTER_LIST_OVERSCAN_ROWS,
+  CHARACTER_LIST_SECTION_GAP,
+  CHARACTER_LIST_SECTION_HEADER_HEIGHT,
+  computeVirtualLayout,
+  getSectionScrollOffset,
+  getVisibleRowRange,
+  type VirtualLayout,
+  type VirtualListSection,
+  type VirtualRow,
+} from './characterListVirtualLayout';
+import {
+  CharacterCell,
+  CharacterCells,
+  SectionHeader,
+} from './CharacterListCells';
+import { useCharacterListGroupData } from './characterListLoaders';
+
+export {
+  CHARACTER_LIST_CELL_MIN_WIDTH,
+  CHARACTER_LIST_HENTAIGANA_CELL_MIN_WIDTH,
+  CHARACTER_LIST_GRID_GAP,
+  CHARACTER_LIST_LIST_PADDING,
+  CHARACTER_LIST_SECTION_HEADER_HEIGHT,
+  CHARACTER_LIST_SECTION_GAP,
+  CHARACTER_LIST_OVERSCAN_ROWS,
+  computeVirtualLayout,
+  getVisibleRowRange,
+  getSectionScrollOffset,
+};
+export type { VirtualListSection, VirtualRow, VirtualLayout };
 
 export interface CharacterListTabProps {
   project: FontProject;
@@ -40,354 +62,6 @@ export interface CharacterListTabProps {
   onChangeActiveGroup?: (group: CharacterListGroupId) => void;
   searchQuery?: string;
   onChangeSearchQuery?: (query: string) => void;
-}
-
-type ThemeClasses = ReturnType<typeof getThemeClasses>;
-
-interface CharacterCellProps {
-  item: CharacterListItem;
-  glyph: GlyphData | undefined;
-  unitsPerEm: number;
-  pixelDotShape?: PixelDotShape;
-  isSelected: boolean;
-  onSelect: (code: number, char: string) => void;
-  onContextMenu?: (e: React.MouseEvent, item: CharacterListItem) => void;
-  themeClasses: ThemeClasses;
-}
-
-/**
- * One character in the specimen list. A written glyph shows its own
- * outlines (or pixel dots); an unwritten glyph shows the character itself in a faint
- * semi-transparent system font, so missing characters stay visible.
- */
-const CharacterCell = memo(
-  ({ item, glyph, unitsPerEm, pixelDotShape, isSelected, onSelect, onContextMenu, themeClasses }: CharacterCellProps) => {
-    const written = isGlyphWritten(glyph);
-    const codeLabel = `U+${item.code.toString(16).toUpperCase().padStart(4, '0')}`;
-    const readingSummary =
-      item.code >= 0x3400 && !item.reading ? formatKanjiReadingSummary(item.char) : '';
-    const nameSuffix = item.name ? ` ${item.name}` : readingSummary ? `（${readingSummary}）` : '';
-    const hentaiganaCue =
-      item.reading && item.jibo
-        ? `${item.reading}・${item.jibo}`
-        : item.reading || item.jibo || '';
-    const longPressTimerRef = useRef<number | null>(null);
-    const longPressTriggeredRef = useRef(false);
-    const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
-
-    const clearLongPress = () => {
-      if (longPressTimerRef.current !== null) {
-        window.clearTimeout(longPressTimerRef.current);
-        longPressTimerRef.current = null;
-      }
-      touchStartPosRef.current = null;
-    };
-
-    useEffect(() => clearLongPress, []);
-
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          if (longPressTriggeredRef.current) {
-            longPressTriggeredRef.current = false;
-            return;
-          }
-          onSelect(item.code, item.char);
-        }}
-        onContextMenu={(e) => {
-          if (onContextMenu) {
-            e.stopPropagation();
-            onContextMenu(e, item);
-          }
-        }}
-        onTouchStart={(e) => {
-          if (!onContextMenu || e.touches.length !== 1) return;
-          const touch = e.touches[0];
-          const el = e.currentTarget;
-          const clientX = touch.clientX;
-          const clientY = touch.clientY;
-          longPressTriggeredRef.current = false;
-          touchStartPosRef.current = { x: clientX, y: clientY };
-          clearLongPress();
-          longPressTimerRef.current = window.setTimeout(() => {
-            longPressTriggeredRef.current = true;
-            const syntheticEvent = {
-              preventDefault: () => {},
-              stopPropagation: () => {},
-              clientX,
-              clientY,
-              currentTarget: el,
-            } as unknown as React.MouseEvent;
-            onContextMenu(syntheticEvent, item);
-          }, 480);
-        }}
-        onTouchMove={(e) => {
-          if (!touchStartPosRef.current || e.touches.length !== 1) return;
-          const touch = e.touches[0];
-          if (
-            Math.abs(touch.clientX - touchStartPosRef.current.x) > 10 ||
-            Math.abs(touch.clientY - touchStartPosRef.current.y) > 10
-          ) {
-            clearLongPress();
-          }
-        }}
-        onTouchEnd={clearLongPress}
-        onTouchCancel={clearLongPress}
-        title={written ? `${item.char} ${codeLabel}${nameSuffix}` : `${item.char} ${codeLabel}${nameSuffix}（未作成）`}
-        aria-label={written ? `${item.char} ${codeLabel}${nameSuffix}` : `${item.char} ${codeLabel}${nameSuffix} 未作成`}
-        aria-pressed={isSelected}
-        className={`relative w-full aspect-square min-w-0 rounded flex items-center justify-center cursor-pointer [contain:layout_style] border transition-colors overflow-hidden ${
-          isSelected
-            ? `${themeClasses.accentBadge} border-current`
-            : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.activeToolHover}`
-        }`}
-      >
-        {glyph?.locked && (
-          <Lock
-            className="w-2.5 h-2.5 text-amber-500 absolute top-0.5 right-0.5 pointer-events-none"
-            aria-hidden="true"
-          />
-        )}
-        {written && glyph ? (
-          <GlyphPreviewSvg
-            contours={glyph.contours}
-            pixelData={glyph.pixelData}
-            pixelDotShape={pixelDotShape}
-            unitsPerEm={unitsPerEm}
-            className="w-full h-full p-[3px]"
-          />
-        ) : hentaiganaCue ? (
-          <span className="flex flex-col items-center justify-center leading-none select-none w-full px-0.5 min-w-0">
-            <span className="opacity-40 text-[18px] leading-none">{item.char}</span>
-            <span className={`text-[10px] leading-tight mt-0.5 truncate max-w-full ${themeClasses.textMuted}`}>
-              {hentaiganaCue}
-            </span>
-          </span>
-        ) : (
-          <span className="opacity-30 text-[20px] leading-none select-none">
-            {item.char}
-          </span>
-        )}
-      </button>
-    );
-  }
-);
-
-function CharacterCells({
-  chars,
-  glyphs,
-  unitsPerEm,
-  pixelDotShape,
-  selectedUnicode,
-  onSelect,
-  onContextMenu,
-  themeClasses,
-  minCellWidth = CHARACTER_LIST_CELL_MIN_WIDTH,
-}: {
-  chars: CharacterListItem[];
-  glyphs: Record<number, GlyphData>;
-  unitsPerEm: number;
-  pixelDotShape?: PixelDotShape;
-  selectedUnicode: number;
-  onSelect: (code: number, char: string) => void;
-  onContextMenu?: (e: React.MouseEvent, item: CharacterListItem) => void;
-  themeClasses: ThemeClasses;
-  minCellWidth?: number;
-}) {
-  return (
-    <div
-      className="grid gap-1 content-start"
-      style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${minCellWidth}px, 1fr))` }}
-    >
-      {chars.map((item) => (
-        <CharacterCell
-          key={item.code}
-          item={item}
-          glyph={glyphs[item.code]}
-          unitsPerEm={unitsPerEm}
-          pixelDotShape={pixelDotShape}
-          isSelected={selectedUnicode === item.code}
-          onSelect={onSelect}
-          onContextMenu={onContextMenu}
-          themeClasses={themeClasses}
-        />
-      ))}
-    </div>
-  );
-}
-
-/**
- * Lightweight virtualization for the character list.
- *
- * The radical group holds 10,050 characters; rendering them all puts
- * 10,050 cells in the DOM. Instead the list is laid out as rows (one
- * header row per radical section plus fixed-height grid rows) and only
- * the rows intersecting the viewport — plus a few overscan rows above
- * and below — are mounted. Row geometry is computed from the measured
- * list width, so it must match the rendered CSS exactly:
- * - cells are square with a 36px minimum width and a 4px gap
- *   (the same `minmax(36px, 1fr)` / `gap-1` as the non-virtualized grid),
- * - a section header is a fixed 28px (`h-7`) row,
- * - sections are separated by a 12px gap (`mb-3`).
- * When the container cannot be measured (width or height is 0, e.g. in
- * jsdom or while hidden) virtualization is off and the whole list is
- * rendered, so the list stays usable without a measurable layout.
- */
-export const CHARACTER_LIST_CELL_MIN_WIDTH = 36;
-export const CHARACTER_LIST_HENTAIGANA_CELL_MIN_WIDTH = 48;
-export const CHARACTER_LIST_GRID_GAP = 4;
-export const CHARACTER_LIST_LIST_PADDING = 8;
-export const CHARACTER_LIST_SECTION_HEADER_HEIGHT = 28;
-export const CHARACTER_LIST_SECTION_GAP = 12;
-export const CHARACTER_LIST_OVERSCAN_ROWS = 2;
-
-export interface VirtualListSection {
-  id: string;
-  header: { char: string; name: string; strokes: number; count: number } | null;
-  chars: CharacterListItem[];
-}
-
-export type VirtualRow =
-  | {
-      kind: 'header';
-      sectionId: string;
-      sectionIndex: number;
-      top: number;
-      height: number;
-    }
-  | {
-      kind: 'cells';
-      sectionId: string;
-      sectionIndex: number;
-      start: number;
-      count: number;
-      top: number;
-      height: number;
-    };
-
-export interface VirtualLayout {
-  rows: VirtualRow[];
-  totalHeight: number;
-  columns: number;
-  cellWidth: number;
-}
-
-/**
- * Lay out sections as rows for the given available grid width
- * (the list width minus the 8px side insets). `totalHeight` excludes
- * the outer 8px top/bottom padding, which the caller adds.
- */
-export function computeVirtualLayout(
-  sections: VirtualListSection[],
-  innerWidth: number,
-  minCellWidth: number = CHARACTER_LIST_CELL_MIN_WIDTH
-): VirtualLayout {
-  const columns = Math.max(
-    1,
-    Math.floor(
-      (innerWidth + CHARACTER_LIST_GRID_GAP) /
-        (minCellWidth + CHARACTER_LIST_GRID_GAP)
-    )
-  );
-  const cellWidth =
-    (innerWidth - (columns - 1) * CHARACTER_LIST_GRID_GAP) / columns;
-  const rowPitch = cellWidth + CHARACTER_LIST_GRID_GAP;
-  const rows: VirtualRow[] = [];
-  let top = 0;
-  sections.forEach((section, sectionIndex) => {
-    if (section.header) {
-      rows.push({
-        kind: 'header',
-        sectionId: section.id,
-        sectionIndex,
-        top,
-        height: CHARACTER_LIST_SECTION_HEADER_HEIGHT,
-      });
-      top += CHARACTER_LIST_SECTION_HEADER_HEIGHT;
-    }
-    const rowCount = Math.ceil(section.chars.length / columns);
-    for (let r = 0; r < rowCount; r++) {
-      const start = r * columns;
-      rows.push({
-        kind: 'cells',
-        sectionId: section.id,
-        sectionIndex,
-        start,
-        count: Math.min(columns, section.chars.length - start),
-        top,
-        height: cellWidth,
-      });
-      top += rowPitch;
-    }
-    // The last grid row has no trailing gap; the section gap follows.
-    if (rowCount > 0) top -= CHARACTER_LIST_GRID_GAP;
-    top += CHARACTER_LIST_SECTION_GAP;
-  });
-  return { rows, totalHeight: top, columns, cellWidth };
-}
-
-/** Half-open row range [start, end) covering the viewport plus overscan. */
-export function getVisibleRowRange(
-  rows: VirtualRow[],
-  scrollTop: number,
-  viewportHeight: number,
-  overscanRows: number = CHARACTER_LIST_OVERSCAN_ROWS
-): { start: number; end: number } {
-  if (rows.length === 0) return { start: 0, end: 0 };
-  const viewTop = scrollTop;
-  const viewBottom = scrollTop + viewportHeight;
-  let first = rows.length - 1;
-  for (let i = 0; i < rows.length; i++) {
-    if (rows[i].top + rows[i].height > viewTop) {
-      first = i;
-      break;
-    }
-  }
-  let last = first;
-  for (let i = first; i < rows.length; i++) {
-    if (rows[i].top >= viewBottom) break;
-    last = i;
-  }
-  return {
-    start: Math.max(0, first - overscanRows),
-    end: Math.min(rows.length, last + 1 + overscanRows),
-  };
-}
-
-/** Top offset of a section header within the laid-out list, if present. */
-export function getSectionScrollOffset(
-  rows: VirtualRow[],
-  sectionId: string
-): number | undefined {
-  for (const row of rows) {
-    if (row.kind === 'header' && row.sectionId === sectionId) return row.top;
-  }
-  return undefined;
-}
-
-function SectionHeader({
-  section,
-  themeClasses,
-}: {
-  section: VirtualListSection;
-  themeClasses: ThemeClasses;
-}) {
-  const header = section.header;
-  if (!header) return null;
-  return (
-    <div
-      className={`flex items-center gap-1.5 px-1 h-7 text-xs ${themeClasses.textMuted}`}
-    >
-      <span className={`text-base font-bold leading-none ${themeClasses.textPrimary}`}>
-        {header.char}
-      </span>
-      <span className="font-bold truncate">{header.name}</span>
-      <span className="shrink-0 tabular-nums">
-        {header.strokes}画・{header.count}字
-      </span>
-    </div>
-  );
 }
 
 export const CharacterListTab: React.FC<CharacterListTabProps> = ({
@@ -420,125 +94,13 @@ export const CharacterListTab: React.FC<CharacterListTabProps> = ({
   const pixelDotShape = project.pixelFontSettings?.dotShape;
   const glyphs = useMemo(() => project.glyphs || {}, [project.glyphs]);
 
-  const [loadedRadicalSections, setLoadedRadicalSections] = useState<RadicalSection[]>(() =>
-    getRadicalSections()
-  );
-  const [loadedHentaigana, setLoadedHentaigana] = useState<CharacterListItem[]>(() =>
-    getCharacterListChars('hentaigana')
-  );
-  const [loadedJis3, setLoadedJis3] = useState<CharacterListItem[]>(() =>
-    getCharacterListChars('jis_3')
-  );
-  const [loadedJis4, setLoadedJis4] = useState<CharacterListItem[]>(() =>
-    getCharacterListChars('jis_4')
-  );
-  const [kanjiDictLoaded, setKanjiDictLoaded] = useState<boolean>(() =>
-    isKanjiDictionaryLoaded()
-  );
-  const [isLazyLoading, setIsLazyLoading] = useState(false);
+  const {
+    flatChars,
+    radicalSections,
+    kanjiDictLoaded,
+    isLazyLoading,
+  } = useCharacterListGroupData(activeGroup, searchQuery);
 
-  const isKanjiGroup =
-    activeGroup === 'joyo' ||
-    activeGroup === 'jinmeiyo' ||
-    activeGroup === 'jis_1' ||
-    activeGroup === 'jis_2' ||
-    activeGroup === 'jis_3' ||
-    activeGroup === 'jis_4' ||
-    activeGroup === 'radical';
-
-  useEffect(() => {
-    if (kanjiDictLoaded) return;
-    if (!isKanjiGroup && searchQuery.trim() === '') return;
-    let cancelled = false;
-    void loadKanjiDictionary()
-      .then(() => {
-        if (!cancelled) setKanjiDictLoaded(true);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [isKanjiGroup, searchQuery, kanjiDictLoaded]);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (activeGroup === 'radical' && loadedRadicalSections.length === 0) {
-      setIsLazyLoading(true);
-      void loadRadicalSections()
-        .then((sections) => {
-          if (!cancelled) setLoadedRadicalSections(sections);
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (!cancelled) setIsLazyLoading(false);
-        });
-      return () => {
-        cancelled = true;
-      };
-    }
-    if (activeGroup === 'hentaigana' && loadedHentaigana.length === 0) {
-      setIsLazyLoading(true);
-      void loadHentaiganaChars()
-        .then((items) => {
-          if (!cancelled) setLoadedHentaigana(items);
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (!cancelled) setIsLazyLoading(false);
-        });
-      return () => {
-        cancelled = true;
-      };
-    }
-    if (activeGroup === 'jis_3' && loadedJis3.length === 0) {
-      setIsLazyLoading(true);
-      void loadJisLevel3Chars()
-        .then((items) => {
-          if (!cancelled) setLoadedJis3(items);
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (!cancelled) setIsLazyLoading(false);
-        });
-      return () => {
-        cancelled = true;
-      };
-    }
-    if (activeGroup === 'jis_4' && loadedJis4.length === 0) {
-      setIsLazyLoading(true);
-      void loadJisLevel4Chars()
-        .then((items) => {
-          if (!cancelled) setLoadedJis4(items);
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (!cancelled) setIsLazyLoading(false);
-        });
-      return () => {
-        cancelled = true;
-      };
-    }
-    setIsLazyLoading(false);
-    return undefined;
-  }, [
-    activeGroup,
-    loadedRadicalSections.length,
-    loadedHentaigana.length,
-    loadedJis3.length,
-    loadedJis4.length,
-  ]);
-
-  const flatChars = useMemo(() => {
-    if (activeGroup === 'radical') return [];
-    if (activeGroup === 'hentaigana') return loadedHentaigana;
-    if (activeGroup === 'jis_3') return loadedJis3;
-    if (activeGroup === 'jis_4') return loadedJis4;
-    return getCharacterListChars(activeGroup);
-  }, [activeGroup, loadedHentaigana, loadedJis3, loadedJis4]);
-  const radicalSections = useMemo(
-    () => (activeGroup === 'radical' ? loadedRadicalSections : []),
-    [activeGroup, loadedRadicalSections]
-  );
   const isSearching = searchQuery.trim() !== '';
   // Filtering happens before the layout calculation. In the radical
   // group a matching radical keeps all its kanji; otherwise only the

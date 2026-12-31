@@ -1,34 +1,13 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
-  X,
-  Check,
-  PenTool,
-  Paintbrush,
-  Maximize2,
-  Minimize2,
-  Edit2,
-  Shuffle,
-  Activity,
-  Settings,
-  Circle,
-  Diamond,
-  Flame,
-  Layers,
-  ChevronRight,
-} from 'lucide-react';
-import {
   UserPenPreset,
   isGeometricBrushStyle,
 } from '../../types';
 import {
-  DEFAULT_PEN_PRESETS,
-  DEFAULT_PRESSURE_CURVES,
   saveUserPenPresets,
   validateImportedPenPresets,
   makeUniquePresetName,
   clampBrushWidth,
-  getStyleDefaultLineGap,
-  getStyleDefaultDottedSpacing,
 } from '../../utils/presetData';
 import { downloadBlob } from '../../utils/download';
 import { parseJsonSafe } from '../../utils/jsonSafety';
@@ -46,157 +25,19 @@ import { TypeTab } from './tabs/TypeTab';
 import { DynamicTab } from './tabs/DynamicTab';
 import { TextureTab } from './tabs/TextureTab';
 import { SettingsTab } from './tabs/SettingsTab';
-
-const DEFAULT_PEN_PRESET_IDS = new Set(DEFAULT_PEN_PRESETS.map((p) => p.id));
-
-function isBuiltInPreset(preset?: Pick<UserPenPreset, 'id' | 'isCustom'> | null): boolean {
-  if (!preset) return false;
-  return preset.isCustom === false || DEFAULT_PEN_PRESET_IDS.has(preset.id);
-}
-
-function createCleanDefaultPreset(): UserPenPreset {
-  const std = DEFAULT_PEN_PRESETS[0];
-  return {
-    id: std.id,
-    name: std.name,
-    isCustom: false,
-    brushStyle: std.brushStyle,
-    brushWidth: std.brushWidth,
-    pressureSensitivity: std.pressureSensitivity,
-    pressureCurve: std.pressureCurve || DEFAULT_PRESSURE_CURVES.soft,
-    autoSmoothBrush: std.autoSmoothBrush,
-    smoothStrength: std.smoothStrength,
-    smoothPreserveCorners: std.smoothPreserveCorners,
-    autoUnionBrush: std.autoUnionBrush,
-    smoothingIntensity: std.smoothingIntensity ?? 55,
-    taperStartLength: 0,
-    taperEndLength: 0,
-    taperStartWidth: 100,
-    taperEndWidth: 100,
-    taperStartOpacity: 100,
-    taperEndOpacity: 100,
-    taperStartTime: 100,
-    taperEndTime: 100,
-    forceTaper: false,
-    forceTaperEnd: false,
-    taperTipShape: 'round',
-    nibAngle: 0,
-    nibAspectRatio: 0,
-    nibFollowDirection: false,
-    nibSpacing: 1,
-    constantWidth: false,
-    antiAlias: true,
-    jitterPosition: 0,
-    jitterConstrainPerp: true,
-    jitterSize: 0,
-    jitterOpacity: 0,
-    jitterAngle: 0,
-    jitterSpacing: 0,
-    speedWidthFactor: 0,
-    speedOpacityFactor: 0,
-    speedFeatherFactor: 0,
-    pressureWidthFactor: 0,
-    pressureOpacityFactor: 0,
-    pressureFeatherFactor: 0,
-    stabilizationMethod: 'pre',
-    speedStabilization: 0,
-    legacyStabilization: false,
-    inkBleed: 0,
-    axisSlant: 0,
-    edgeRoughness: 0,
-    tipSharpness: 0,
-    pressureGamma: 1.0,
-    minWidth: 0,
-    maxWidth: 0,
-    taperCurve: 'linear',
-    lineCap: 'round',
-    lineJoin: 'miter',
-    doubleLineGap: 0,
-    dottedSpacing: 0,
-    brushFlex: 0,
-    inkPooling: 0,
-    roughnessScale: 50,
-  };
-}
-
-const MAX_PEN_PRESET_IMPORT_BYTES = 10 * 1024 * 1024;
-
-function buildWorkingPresetFromProps(
-  currentParams: PenPresetsModalProps['currentParams'],
-  activePenPreset?: UserPenPreset | null
-): UserPenPreset {
-  const clean = createCleanDefaultPreset();
-  const baseId = activePenPreset?.id || `custom-pen-${Date.now()}`;
-  const baseName = activePenPreset?.name?.trim() || 'デジタルペン';
-  const baseIsCustom = activePenPreset
-    ? !isBuiltInPreset(activePenPreset) && activePenPreset.isCustom === true
-    : true;
-  const brushStyle = currentParams.brushStyle ?? activePenPreset?.brushStyle ?? clean.brushStyle;
-
-  return {
-    ...clean,
-    ...(activePenPreset ?? {}),
-    id: baseId,
-    name: baseName,
-    isCustom: baseIsCustom,
-    brushStyle,
-    brushWidth: clampBrushWidth(currentParams.brushWidth ?? activePenPreset?.brushWidth ?? 36),
-    pressureSensitivity: currentParams.pressureSensitivity ?? activePenPreset?.pressureSensitivity ?? clean.pressureSensitivity,
-    pressureCurve: currentParams.pressureCurve || activePenPreset?.pressureCurve || clean.pressureCurve,
-    autoSmoothBrush: currentParams.autoSmoothBrush ?? activePenPreset?.autoSmoothBrush ?? clean.autoSmoothBrush,
-    smoothStrength: currentParams.smoothStrength ?? activePenPreset?.smoothStrength ?? clean.smoothStrength,
-    smoothPreserveCorners: currentParams.smoothPreserveCorners ?? activePenPreset?.smoothPreserveCorners ?? clean.smoothPreserveCorners,
-    autoUnionBrush: currentParams.autoUnionBrush ?? activePenPreset?.autoUnionBrush ?? clean.autoUnionBrush,
-    smoothingIntensity: currentParams.smoothingIntensity ?? activePenPreset?.smoothingIntensity ?? clean.smoothingIntensity,
-    taperStartLength: currentParams.taperStartLength ?? activePenPreset?.taperStartLength ?? clean.taperStartLength,
-    taperEndLength: currentParams.taperEndLength ?? activePenPreset?.taperEndLength ?? clean.taperEndLength,
-    taperStartWidth: currentParams.taperStartWidth ?? activePenPreset?.taperStartWidth ?? clean.taperStartWidth,
-    taperEndWidth: currentParams.taperEndWidth ?? activePenPreset?.taperEndWidth ?? clean.taperEndWidth,
-    taperStartOpacity: currentParams.taperStartOpacity ?? activePenPreset?.taperStartOpacity ?? clean.taperStartOpacity,
-    taperEndOpacity: currentParams.taperEndOpacity ?? activePenPreset?.taperEndOpacity ?? clean.taperEndOpacity,
-    taperStartTime: currentParams.taperStartTime ?? activePenPreset?.taperStartTime ?? clean.taperStartTime,
-    taperEndTime: currentParams.taperEndTime ?? activePenPreset?.taperEndTime ?? clean.taperEndTime,
-    forceTaper: currentParams.forceTaper ?? activePenPreset?.forceTaper ?? clean.forceTaper,
-    forceTaperEnd: currentParams.forceTaperEnd ?? activePenPreset?.forceTaperEnd ?? clean.forceTaperEnd,
-    taperTipShape: currentParams.taperTipShape ?? activePenPreset?.taperTipShape ?? clean.taperTipShape,
-    taperCurve: currentParams.taperCurve ?? activePenPreset?.taperCurve ?? clean.taperCurve,
-    nibAngle: currentParams.nibAngle ?? activePenPreset?.nibAngle ?? clean.nibAngle,
-    nibAspectRatio: currentParams.nibAspectRatio ?? activePenPreset?.nibAspectRatio ?? clean.nibAspectRatio,
-    nibFollowDirection: currentParams.nibFollowDirection ?? activePenPreset?.nibFollowDirection ?? clean.nibFollowDirection,
-    nibSpacing: currentParams.nibSpacing ?? activePenPreset?.nibSpacing ?? clean.nibSpacing,
-    constantWidth: currentParams.constantWidth ?? activePenPreset?.constantWidth ?? clean.constantWidth,
-    antiAlias: currentParams.antiAlias ?? activePenPreset?.antiAlias ?? clean.antiAlias,
-    lineCap: currentParams.lineCap ?? activePenPreset?.lineCap ?? clean.lineCap,
-    lineJoin: currentParams.lineJoin ?? activePenPreset?.lineJoin ?? clean.lineJoin,
-    doubleLineGap: currentParams.doubleLineGap ?? activePenPreset?.doubleLineGap ?? getStyleDefaultLineGap(brushStyle),
-    dottedSpacing: currentParams.dottedSpacing ?? activePenPreset?.dottedSpacing ?? getStyleDefaultDottedSpacing(brushStyle),
-    minWidth: currentParams.minWidth ?? activePenPreset?.minWidth ?? clean.minWidth,
-    maxWidth: currentParams.maxWidth ?? activePenPreset?.maxWidth ?? clean.maxWidth,
-    jitterPosition: currentParams.jitterPosition ?? activePenPreset?.jitterPosition ?? clean.jitterPosition,
-    jitterConstrainPerp: currentParams.jitterConstrainPerp ?? activePenPreset?.jitterConstrainPerp ?? clean.jitterConstrainPerp,
-    jitterSize: currentParams.jitterSize ?? activePenPreset?.jitterSize ?? clean.jitterSize,
-    jitterOpacity: currentParams.jitterOpacity ?? activePenPreset?.jitterOpacity ?? clean.jitterOpacity,
-    jitterAngle: currentParams.jitterAngle ?? activePenPreset?.jitterAngle ?? clean.jitterAngle,
-    jitterSpacing: currentParams.jitterSpacing ?? activePenPreset?.jitterSpacing ?? clean.jitterSpacing,
-    speedWidthFactor: currentParams.speedWidthFactor ?? activePenPreset?.speedWidthFactor ?? clean.speedWidthFactor,
-    speedOpacityFactor: currentParams.speedOpacityFactor ?? activePenPreset?.speedOpacityFactor ?? clean.speedOpacityFactor,
-    speedFeatherFactor: currentParams.speedFeatherFactor ?? activePenPreset?.speedFeatherFactor ?? clean.speedFeatherFactor,
-    pressureWidthFactor: currentParams.pressureWidthFactor ?? activePenPreset?.pressureWidthFactor ?? clean.pressureWidthFactor,
-    pressureOpacityFactor: currentParams.pressureOpacityFactor ?? activePenPreset?.pressureOpacityFactor ?? clean.pressureOpacityFactor,
-    pressureFeatherFactor: currentParams.pressureFeatherFactor ?? activePenPreset?.pressureFeatherFactor ?? clean.pressureFeatherFactor,
-    brushFlex: currentParams.brushFlex ?? activePenPreset?.brushFlex ?? clean.brushFlex,
-    stabilizationMethod: currentParams.stabilizationMethod ?? activePenPreset?.stabilizationMethod ?? clean.stabilizationMethod,
-    speedStabilization: currentParams.speedStabilization ?? activePenPreset?.speedStabilization ?? clean.speedStabilization,
-    legacyStabilization: currentParams.legacyStabilization ?? activePenPreset?.legacyStabilization ?? clean.legacyStabilization,
-    inkBleed: currentParams.inkBleed ?? activePenPreset?.inkBleed ?? clean.inkBleed,
-    axisSlant: currentParams.axisSlant ?? activePenPreset?.axisSlant ?? clean.axisSlant,
-    edgeRoughness: currentParams.edgeRoughness ?? activePenPreset?.edgeRoughness ?? clean.edgeRoughness,
-    tipSharpness: currentParams.tipSharpness ?? activePenPreset?.tipSharpness ?? clean.tipSharpness,
-    pressureGamma: currentParams.pressureGamma ?? activePenPreset?.pressureGamma ?? clean.pressureGamma,
-    inkPooling: currentParams.inkPooling ?? activePenPreset?.inkPooling ?? clean.inkPooling,
-    roughnessScale: currentParams.roughnessScale ?? activePenPreset?.roughnessScale ?? clean.roughnessScale,
-  };
-}
+import {
+  DEFAULT_PEN_PRESET_IDS,
+  MAX_PEN_PRESET_IMPORT_BYTES,
+  buildWorkingPresetFromProps,
+  clearPenCanvasLocalStorage,
+  createCleanDefaultPreset,
+  isBuiltInPreset,
+} from './penPresetsHelpers';
+import {
+  PEN_STUDIO_TABS,
+  PenPresetsModalFooterAndDialogs,
+  PenPresetsModalHeader,
+} from './PenPresetsHeaderAndFooter';
 
 export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
   isOpen,
@@ -535,6 +376,19 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
     }
   };
 
+  const handleResetToDefaults = () => {
+    clearPenCanvasLocalStorage();
+    onResetCanvasPrefs?.();
+    const cleanDefault = createCleanDefaultPreset();
+    setWorkingPreset(cleanDefault);
+    setRenameInput(cleanDefault.name);
+    onApplyPreset(cleanDefault);
+    if (cleanDefault.pressureCurve) {
+      onChangePressureCurve?.(cleanDefault.pressureCurve);
+    }
+    showToast('ペン設定を完全な初期状態（標準筆）にリセットしました');
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -551,128 +405,24 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
             : `w-full ${showPresetDrawer ? 'sm:max-w-5xl xl:max-w-7xl' : 'sm:max-w-4xl xl:max-w-6xl'} h-[100dvh] sm:h-[88vh] sm:max-h-[92vh] rounded-none sm:rounded-2xl border-0 sm:border ${themeClasses.border}`
         }`}
       >
-        {/* Header */}
-        <div className={`px-3.5 py-2.5 pt-[calc(0.625rem+env(safe-area-inset-top,0px))] sm:px-5 sm:py-2.5 border-b flex items-center justify-between gap-2 shrink-0 ${themeClasses.headerBg} ${themeClasses.border}`}>
-          <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setShowPresetDrawer((prev) => !prev)}
-              className={`p-1.5 rounded-lg transition-colors flex items-center space-x-1 cursor-pointer shrink-0 ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
-              title="プリセット一覧を開く"
-            >
-              <span className="text-xs font-bold">ブラシ ({presets.length})</span>
-              <ChevronRight className={`w-3.5 h-3.5 ${showPresetDrawer ? 'rotate-90' : ''}`} />
-            </button>
-
-            <div className={`h-4 border-l shrink-0 ${themeClasses.border}`} />
-
-            {/* Editable Brush Name */}
-            {isRenaming ? (
-              <div className="flex items-center space-x-1 min-w-0">
-                <input
-                  type="text"
-                  value={renameInput ?? ''}
-                  onChange={(e) => setRenameInput(e.target.value)}
-                  className={`px-2 py-0.5 text-xs border rounded-md font-bold focus:outline-none min-w-0 max-w-[140px] sm:max-w-none ${themeClasses.cardBg} ${themeClasses.textPrimary} ${themeClasses.accentBorder}`}
-                  autoFocus
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                      applyRename(renameInput);
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => applyRename(renameInput)}
-                  className={`p-1 rounded-md cursor-pointer shrink-0 ${themeClasses.accentText} ${themeClasses.activeToolHover}`}
-                >
-                  <Check className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center space-x-1.5 min-w-0">
-                <span className={`text-xs font-bold truncate ${themeClasses.textPrimary}`}>{workingPreset.name}</span>
-                {!isDefaultPreset && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRenameInput(workingPreset.name);
-                      setIsRenaming(true);
-                    }}
-                    className={`p-1 rounded-md transition-colors cursor-pointer shrink-0 ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
-                    title="ブラシ名を変更"
-                  >
-                    <Edit2 className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-center space-x-1.5 shrink-0">
-            {/* Mobile View Switcher */}
-            <div className={`flex md:hidden items-center rounded-lg border p-0.5 text-xs ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
-              <button
-                type="button"
-                onClick={() => setMobileView('params')}
-                className={`px-2 py-1 rounded-md font-bold transition-colors cursor-pointer ${
-                  mobileView === 'params'
-                    ? `${themeClasses.cardBg} ${themeClasses.accentText}`
-                    : themeClasses.textMuted
-                }`}
-              >
-                パラメータ
-              </button>
-              <button
-                type="button"
-                onClick={() => setMobileView('scratchpad')}
-                className={`px-2 py-1 rounded-md font-bold transition-colors flex items-center space-x-1 cursor-pointer ${
-                  mobileView === 'scratchpad'
-                    ? `${themeClasses.cardBg} ${themeClasses.accentText}`
-                    : themeClasses.textMuted
-                }`}
-              >
-                <PenTool className="w-3 h-3" />
-                <span>試し書き</span>
-              </button>
-            </div>
-
-            {/* Fullscreen toggle */}
-            <button
-              type="button"
-              onClick={() => setIsFullscreen((prev) => !prev)}
-              className={`hidden sm:flex p-1.5 px-2.5 rounded-lg border text-xs font-semibold items-center space-x-1.5 transition-colors cursor-pointer ${
-                isFullscreen
-                  ? themeClasses.activeTool
-                  : `${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted} ${themeClasses.activeToolHover}`
-              }`}
-              title={isFullscreen ? '通常表示に戻す (F または Esc)' : '全画面表示に拡大 (F)'}
-            >
-              {isFullscreen ? (
-                <>
-                  <Minimize2 className="w-3.5 h-3.5" />
-                  <span>通常</span>
-                </>
-              ) : (
-                <>
-                  <Maximize2 className="w-3.5 h-3.5" />
-                  <span>全画面</span>
-                </>
-              )}
-            </button>
-
-            {/* Close button */}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="閉じる"
-              className={`p-1.5 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-lg border hover:bg-rose-100 dark:hover:bg-rose-950/60 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textMuted}`}
-              title="閉じる (Esc)"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        <PenPresetsModalHeader
+          themeClasses={themeClasses}
+          presetsCount={presets.length}
+          showPresetDrawer={showPresetDrawer}
+          setShowPresetDrawer={setShowPresetDrawer}
+          isRenaming={isRenaming}
+          setIsRenaming={setIsRenaming}
+          renameInput={renameInput}
+          setRenameInput={setRenameInput}
+          applyRename={applyRename}
+          workingPresetName={workingPreset.name}
+          isDefaultPreset={isDefaultPreset}
+          mobileView={mobileView}
+          setMobileView={setMobileView}
+          isFullscreen={isFullscreen}
+          setIsFullscreen={setIsFullscreen}
+          onClose={onClose}
+        />
 
         {/* Top: Live Brush Preview Banner */}
         <PenPreviewSection
@@ -686,16 +436,7 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
 
         {/* 8-Tab Navigation Bar */}
         <div className={`flex border-b overflow-x-auto no-scrollbar touch-scroll-x shrink-0 ${themeClasses.subtoolbarBg} ${themeClasses.border}`}>
-          {[
-            { id: 'basic' as StudioTab, label: '基本', icon: Paintbrush },
-            { id: 'taper' as StudioTab, label: '入り抜き', icon: Diamond },
-            { id: 'shape' as StudioTab, label: '形状', icon: Circle },
-            { id: 'random' as StudioTab, label: 'ランダム', icon: Shuffle },
-            { id: 'type' as StudioTab, label: 'タイプ', icon: Layers },
-            { id: 'dynamic' as StudioTab, label: '動的', icon: Activity },
-            { id: 'texture' as StudioTab, label: '質感', icon: Flame },
-            { id: 'settings' as StudioTab, label: '設定', icon: Settings },
-          ].map((tab) => {
+          {PEN_STUDIO_TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
             return (
@@ -797,107 +538,18 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
           />
         </div>
 
-        {/* Footer Actions */}
-        <div className={`px-3.5 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] sm:px-5 sm:py-3 sm:pb-3 border-t flex flex-wrap items-center justify-between gap-2 shrink-0 ${themeClasses.headerBg} ${themeClasses.border}`}>
-          <button
-            type="button"
-            onClick={() => {
-              try {
-                localStorage.removeItem('mojisaku_sticky_brush_configs');
-                // Drawing-side smoothing keys and the pen stroke width are
-                // reset through the canvas as well, so the reset is visible
-                // in drawing immediately instead of only after a restart.
-                localStorage.removeItem('fcs_auto_smooth_brush');
-                localStorage.removeItem('fcs_smooth_strength');
-                localStorage.removeItem('fcs_smooth_preserve_corners');
-                localStorage.removeItem('fcs_auto_union_brush');
-                localStorage.removeItem('fcs_auto_resolve_brush_overlap');
-                localStorage.removeItem('glyph_pen_stroke_width');
-                localStorage.removeItem('fcs_pen_stroke_width');
-              } catch (_) {}
-              onResetCanvasPrefs?.();
-              const cleanDefault = createCleanDefaultPreset();
-              setWorkingPreset(cleanDefault);
-              setRenameInput(cleanDefault.name);
-              onApplyPreset(cleanDefault);
-              if (cleanDefault.pressureCurve) {
-                onChangePressureCurve?.(cleanDefault.pressureCurve);
-              }
-              showToast('ペン設定を完全な初期状態（標準筆）にリセットしました');
-            }}
-            className={`px-3 py-1.5 min-h-[44px] sm:min-h-0 rounded-lg text-xs font-semibold transition-colors cursor-pointer border border-transparent ${themeClasses.textMuted} ${themeClasses.activeToolHover}`}
-          >
-            初期値に戻す
-          </button>
-
-          <div className="flex flex-wrap items-center gap-2 ml-auto">
-            {isExistingCustomPreset && (
-              <button
-                type="button"
-                onClick={handleOverwritePreset}
-                className={`px-3 py-1.5 min-h-[44px] sm:min-h-0 rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1 cursor-pointer ${themeClasses.accentBtn}`}
-                title="選択中のプリセットに現在の設定を上書き保存します"
-              >
-                <span>上書き保存</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleSaveAsNewPreset}
-              className={`px-3 py-1.5 min-h-[44px] sm:min-h-0 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
-            >
-              {isExistingCustomPreset ? '別名で新規保存' : '新規保存'}
-            </button>
-            <button
-              type="button"
-              onClick={handleApplyCurrentAndClose}
-              className={`px-4 py-1.5 min-h-[44px] sm:min-h-0 rounded-lg text-xs font-bold transition-colors flex items-center space-x-1.5 cursor-pointer ${themeClasses.accentBtn}`}
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>このペンを適用して閉じる</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Floating Toast Notification */}
-        {toastMessage && (
-          <div className="absolute bottom-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-lg bg-stone-900/95 text-white text-xs font-medium border border-stone-700 pointer-events-none z-50">
-            {toastMessage}
-          </div>
-        )}
-
-        {/* Delete confirmation dialog */}
-        {pendingDeletePreset && (
-          <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-            <div
-              role="alertdialog"
-              aria-modal="true"
-              aria-label="プリセットの削除確認"
-              className={`w-full max-w-xs rounded-xl border p-4 ${themeClasses.modalBg} ${themeClasses.border}`}
-            >
-              <div className={`text-sm font-bold ${themeClasses.textPrimary}`}>プリセットを削除しますか？</div>
-              <p className={`mt-1 text-xs ${themeClasses.textMuted}`}>
-                「{pendingDeletePreset.name}」を削除します。削除されたプリセットは復元できません。
-              </p>
-              <div className="mt-3 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPendingDeletePreset(null)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${themeClasses.cardBg} ${themeClasses.border} ${themeClasses.textPrimary} ${themeClasses.activeToolHover}`}
-                >
-                  キャンセル
-                </button>
-                <button
-                  type="button"
-                  onClick={confirmDeletePreset}
-                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition-colors cursor-pointer"
-                >
-                  削除する
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        <PenPresetsModalFooterAndDialogs
+          themeClasses={themeClasses}
+          isExistingCustomPreset={isExistingCustomPreset}
+          onResetToDefaults={handleResetToDefaults}
+          onOverwritePreset={handleOverwritePreset}
+          onSaveAsNewPreset={handleSaveAsNewPreset}
+          onApplyCurrentAndClose={handleApplyCurrentAndClose}
+          toastMessage={toastMessage}
+          pendingDeletePreset={pendingDeletePreset}
+          onCancelDeletePreset={() => setPendingDeletePreset(null)}
+          onConfirmDeletePreset={confirmDeletePreset}
+        />
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useCallback } from 'react';
 import {
   FontProject,
   GlyphData,
@@ -15,30 +15,10 @@ import {
   ProjectConfigSnapshot,
   snapshotProjectConfig,
   projectConfigsEqual,
-  IvsVariantMeta,
   EMPTY_HISTORY_STACK,
   estimateGlyphHistoryBytes,
   BatchUndoPartialResult,
-  BatchTargets,
 } from './undoRedo/undoRedoHelpers';
-import {
-  applyEvictionAndBudgetToMaps,
-  type EvictionInput,
-  type EvictionResult,
-} from './undoRedo/undoRedoBudget';
-import {
-  computeMissingBatchTargets,
-  findNewestGlyphOrIvsEntry,
-  findNewestIvsEntry,
-  formatCrossBoundaryBatchToast,
-  formatPartialBatchToast,
-} from './undoRedo/undoRedoSequence';
-import { applySingleIvsHistoryStep } from './undoRedo/undoRedoIvsSingle';
-import { applySingleGlyphHistoryStep } from './undoRedo/undoRedoGlyphSingle';
-import {
-  applyProjectStackStep,
-  runAtomicBatchStep,
-} from './undoRedo/undoRedoAtomicBatch';
 import { commitBatchHistoryAction } from './undoRedo/undoRedoCommitBatch';
 import { hasAnyHistoryEntry } from './undoRedo/undoRedoStackOps';
 import {
@@ -47,7 +27,8 @@ import {
   setActiveUndoStackAction,
 } from './undoRedo/undoRedoSingleCommit';
 import { commitAtomicBatchAction } from './undoRedo/undoRedoCommitAtomic';
-import { resolveAndDispatchHistoryStep } from './undoRedo/undoRedoDispatchStep';
+import { useUndoRedoCore } from './undoRedo/useUndoRedoCore';
+import { useUndoRedoSteps } from './undoRedo/useUndoRedoSteps';
 
 export {
   areContoursEqual,
@@ -82,7 +63,6 @@ interface UseUndoRedoOptions {
   onShowToast?: (text: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
 }
 
-
 export function useUndoRedo({
   projectRef,
   currentGlyphRef,
@@ -103,179 +83,44 @@ export function useUndoRedo({
     Number.isFinite(maxProjectHistoryEntries) && maxProjectHistoryEntries > 0
       ? Math.max(1, Math.round(maxProjectHistoryEntries))
       : MAX_PROJECT_HISTORY_ENTRIES;
-  // Store undo & redo histories isolated per glyph Unicode to prevent cross-glyph warping and contamination
-  const [undoStacks, setUndoStacks] = useState<Record<number, GlyphData[]>>({});
-  const [redoStacks, setRedoStacks] = useState<Record<number, GlyphData[]>>({});
 
-  // Isolated undo/redo stacks for IVS variant glyphs keyed by IvsGlyphVariant.id
-  const [ivsUndoStacks, setIvsUndoStacks] = useState<Record<string, GlyphData[]>>({});
-  const [ivsRedoStacks, setIvsRedoStacks] = useState<Record<string, GlyphData[]>>({});
-  const ivsUndoStacksRef = useRef<Record<string, GlyphData[]>>({});
-  const ivsRedoStacksRef = useRef<Record<string, GlyphData[]>>({});
+  const core = useUndoRedoCore({
+    projectRef,
+    activeIvsKey,
+    maxHistoryBytes,
+    onShowToast,
+  });
 
-  // Project-level undo/redo for data the per-glyph stacks cannot restore:
-  // metadata, kerning, OpenType features and mojikumi settings. These
-  // stacks hold config-only snapshots; glyph edits never touch them.
-  const [projectUndoStack, setProjectUndoStack] = useState<ProjectConfigSnapshot[]>([]);
-  const [projectRedoStack, setProjectRedoStack] = useState<ProjectConfigSnapshot[]>([]);
-  const projectUndoStackRef = useRef<ProjectConfigSnapshot[]>([]);
-  const projectRedoStackRef = useRef<ProjectConfigSnapshot[]>([]);
-
-  // Keep synchronous mirrors so Undo/Redo never invoke sibling setState/setProject inside another updater
-  const undoStacksRef = useRef<Record<number, GlyphData[]>>({});
-  const redoStacksRef = useRef<Record<number, GlyphData[]>>({});
-  const historyOrderRef = useRef<number[]>([]);
-  // MRU order of IVS variant keys with history, capped at MAX_HISTORY_GLYPHS
-  // like the base-glyph order. Used by the shared eviction below.
-  const ivsHistoryOrderRef = useRef<string[]>([]);
-
-  // History entries that stand for "this glyph did not exist" (L9).
-  // commitHistory for a missing glyph pushes a placeholder glyph marked
-  // here; undoing it deletes the glyph instead of restoring an empty
-  // placeholder, so undoing an add-only import removes the added glyph.
-  // The marker lives in a WeakSet, not on the glyph, so it never leaks
-  // into the project or a saved file.
-  const absentGlyphEntriesRef = useRef(new WeakSet<object>());
-  const absentIvsEntriesRef = useRef(new WeakSet<object>());
-  const ivsVariantMetaMapRef = useRef(new WeakMap<object, IvsVariantMeta>());
-
-  // Monotonic operation sequence shared by the glyph, IVS and project
-  // histories. Every committed entry is stamped with the sequence number
-  // of its operation (see opSeqRef); Undo compares the top entries of the
-  // candidate stacks by that number and undoes the most recent operation
-  // first, so a project-level change made after a glyph edit is undone
-  // before that edit instead of being unreachable behind it. A second
-  // number (see redoSeqRef) records when an entry was moved to a redo
-  // stack by an Undo; Redo compares that number instead, because the
-  // order operations were undone is not the same as the order they were
-  // committed once new operations interleave with Undos. An entry moved
-  // back to an undo stack by a Redo keeps its original operation number.
-  const sequenceRef = useRef(0);
-  const opSeqRef = useRef(new WeakMap<object, number>());
-  const redoSeqRef = useRef(new WeakMap<object, number>());
-  const batchIdMapRef = useRef(new WeakMap<object, string>());
-  // Batch targets recorded at commit time (see commitAtomicBatch). Undo /
-  // Redo compare the recorded targets against the entries they actually
-  // find, so a target whose entry was evicted is detected and reported
-  // instead of silently leaving that glyph un-restored.
-  const batchTargetsRef = useRef(new Map<string, BatchTargets>());
-  // Toast sink kept in a ref so the Undo/Redo callbacks stay stable even
-  // when the caller's toast function identity changes.
-  const onShowToastRef = useRef(onShowToast);
-  onShowToastRef.current = onShowToast;
-
-  const notifyBatchPartial = useCallback(
-    (
-      operation: 'Undo' | 'Redo',
-      missing: BatchUndoPartialResult
-    ): BatchUndoPartialResult => {
-      const msg = formatPartialBatchToast(
-        operation,
-        missing,
-        (unicode) => projectRef.current.glyphs[unicode]?.char
-      );
-      onShowToastRef.current?.(msg, 'warning');
-      return missing;
-    },
-    [projectRef]
-  );
-
-  const missingBatchTargets = useCallback(
-    (
-      batchId: string,
-      matchedUnicodes: number[],
-      matchedIvsKeys: string[],
-      projMatches: boolean
-    ): BatchUndoPartialResult | null =>
-      computeMissingBatchTargets(
-        batchTargetsRef.current.get(batchId),
-        matchedUnicodes,
-        matchedIvsKeys,
-        projMatches
-      ),
-    []
-  );
-
-  const notifyBatchTargets = useCallback(
-    (operation: 'Undo' | 'Redo', batchId: string): void => {
-      const recorded = batchTargetsRef.current.get(batchId);
-      if (!recorded) return;
-      const msg = formatCrossBoundaryBatchToast(
-        operation,
-        recorded,
-        activeIvsKey,
-        (unicode) => projectRef.current.glyphs[unicode]?.char
-      );
-      if (msg) onShowToastRef.current?.(msg, 'info');
-    },
-    [activeIvsKey, projectRef]
-  );
-
-  const nextSequence = useCallback((): number => {
-    sequenceRef.current += 1;
-    return sequenceRef.current;
-  }, []);
-
-  const opSeqOf = useCallback((entry: object): number => {
-    return opSeqRef.current.get(entry) ?? -1;
-  }, []);
-
-  const redoSeqOf = useCallback((entry: object): number => {
-    return redoSeqRef.current.get(entry) ?? -1;
-  }, []);
-
-  const undoTopSeq = useCallback(
-    (stack: readonly object[] | undefined): number => {
-      if (!stack || stack.length === 0) return -1;
-      return opSeqOf(stack[stack.length - 1]);
-    },
-    [opSeqOf]
-  );
-
-  const redoTopSeq = useCallback(
-    (stack: readonly object[] | undefined): number => {
-      if (!stack || stack.length === 0) return -1;
-      return redoSeqOf(stack[stack.length - 1]);
-    },
-    [redoSeqOf]
-  );
-
-  // Assign refs + state for the four history maps whose contents changed.
-  // Callers pass the (possibly copied) maps together with one flag per map.
-  const syncHistoryMaps = useCallback(
-    (
-      maps: {
-        undoMap: Record<number, GlyphData[]>;
-        redoMap: Record<number, GlyphData[]>;
-        ivsUndoMap: Record<string, GlyphData[]>;
-        ivsRedoMap: Record<string, GlyphData[]>;
-      },
-      changed: {
-        undoChanged: boolean;
-        redoChanged: boolean;
-        ivsUndoChanged: boolean;
-        ivsRedoChanged: boolean;
-      }
-    ) => {
-      if (changed.undoChanged) {
-        undoStacksRef.current = maps.undoMap;
-        setUndoStacks(maps.undoMap);
-      }
-      if (changed.redoChanged) {
-        redoStacksRef.current = maps.redoMap;
-        setRedoStacks(maps.redoMap);
-      }
-      if (changed.ivsUndoChanged) {
-        ivsUndoStacksRef.current = maps.ivsUndoMap;
-        setIvsUndoStacks(maps.ivsUndoMap);
-      }
-      if (changed.ivsRedoChanged) {
-        ivsRedoStacksRef.current = maps.ivsRedoMap;
-        setIvsRedoStacks(maps.ivsRedoMap);
-      }
-    },
-    []
-  );
+  const {
+    undoStacks,
+    setUndoStacks,
+    redoStacks,
+    ivsUndoStacks,
+    setIvsUndoStacks,
+    ivsRedoStacks,
+    projectUndoStack,
+    setProjectUndoStack,
+    projectRedoStack,
+    setProjectRedoStack,
+    undoStacksRef,
+    redoStacksRef,
+    ivsUndoStacksRef,
+    ivsRedoStacksRef,
+    projectUndoStackRef,
+    projectRedoStackRef,
+    historyOrderRef,
+    ivsHistoryOrderRef,
+    absentGlyphEntriesRef,
+    absentIvsEntriesRef,
+    ivsVariantMetaMapRef,
+    opSeqRef,
+    batchIdMapRef,
+    batchTargetsRef,
+    nextSequence,
+    syncHistoryMaps,
+    applyEvictionAndBudget,
+    clearHistory,
+  } = core;
 
   const currentUndoStack = activeIvsKey
     ? ivsUndoStacks[activeIvsKey] || EMPTY_HISTORY_STACK
@@ -283,17 +128,6 @@ export function useUndoRedo({
   const currentRedoStack = activeIvsKey
     ? ivsRedoStacks[activeIvsKey] || EMPTY_HISTORY_STACK
     : redoStacks[selectedUnicode] || EMPTY_HISTORY_STACK;
-
-  const applyEvictionAndBudget = useCallback(
-    (input: EvictionInput): EvictionResult =>
-      applyEvictionAndBudgetToMaps(input, {
-        maxHistoryBytes,
-        historyOrderRef,
-        ivsHistoryOrderRef,
-        opSeqRef,
-      }),
-    [maxHistoryBytes]
-  );
 
   const commitHistory = useCallback(
     (targetUnicode?: number) => {
@@ -326,6 +160,14 @@ export function useUndoRedo({
       effectiveMaxHistoryGlyphs,
       nextSequence,
       syncHistoryMaps,
+      undoStacksRef,
+      redoStacksRef,
+      ivsUndoStacksRef,
+      ivsRedoStacksRef,
+      historyOrderRef,
+      ivsHistoryOrderRef,
+      opSeqRef,
+      absentGlyphEntriesRef,
     ]
   );
 
@@ -353,7 +195,25 @@ export function useUndoRedo({
         syncHistoryMaps,
       });
     },
-    [selectedUnicode, projectRef, applyEvictionAndBudget, effectiveMaxHistoryGlyphs, activeIvsKey, nextSequence, syncHistoryMaps]
+    [
+      selectedUnicode,
+      projectRef,
+      applyEvictionAndBudget,
+      effectiveMaxHistoryGlyphs,
+      activeIvsKey,
+      nextSequence,
+      syncHistoryMaps,
+      undoStacksRef,
+      redoStacksRef,
+      ivsUndoStacksRef,
+      ivsRedoStacksRef,
+      historyOrderRef,
+      ivsHistoryOrderRef,
+      opSeqRef,
+      absentGlyphEntriesRef,
+      absentIvsEntriesRef,
+      ivsVariantMetaMapRef,
+    ]
   );
 
   /**
@@ -380,7 +240,16 @@ export function useUndoRedo({
       projectRedoStackRef.current = [];
       setProjectRedoStack([]);
     }
-  }, [projectRef, nextSequence, effectiveMaxProjectHistoryEntries]);
+  }, [
+    projectRef,
+    nextSequence,
+    effectiveMaxProjectHistoryEntries,
+    projectUndoStackRef,
+    projectRedoStackRef,
+    setProjectUndoStack,
+    setProjectRedoStack,
+    opSeqRef,
+  ]);
 
   /**
    * Atomically snapshot multiple glyphs, IVS variants, and/or project config
@@ -440,6 +309,22 @@ export function useUndoRedo({
       effectiveMaxProjectHistoryEntries,
       nextSequence,
       syncHistoryMaps,
+      undoStacksRef,
+      redoStacksRef,
+      ivsUndoStacksRef,
+      ivsRedoStacksRef,
+      projectUndoStackRef,
+      projectRedoStackRef,
+      setProjectUndoStack,
+      setProjectRedoStack,
+      historyOrderRef,
+      ivsHistoryOrderRef,
+      opSeqRef,
+      batchIdMapRef,
+      batchTargetsRef,
+      absentGlyphEntriesRef,
+      absentIvsEntriesRef,
+      ivsVariantMetaMapRef,
     ]
   );
 
@@ -486,379 +371,19 @@ export function useUndoRedo({
       setUndoStacks(nextUndoMap);
       return true;
     },
-    [activeIvsKey, selectedUnicode]
+    [activeIvsKey, selectedUnicode, ivsUndoStacksRef, setIvsUndoStacks, undoStacksRef, setUndoStacks]
   );
 
-  // Undo one base-glyph entry: pop its undo stack, push the current glyph
-  // onto its redo stack carrying the undone operation's sequence number
-  // and stamped with a fresh redo-time sequence number (so a later Redo
-  // re-applies operations in the reverse order they were undone), and run
-  // the shared eviction over the base + IVS maps.
-  //
-  // L7: the restored glyph keeps the lock state the glyph has now.
-  // Locking is a guard, not edit content, so Undo must not flip it.
-  // L9: an entry marked "did not exist" deletes the glyph instead of
-  // restoring an empty placeholder. M6: this may undo a glyph other than
-  // the selected one; currentGlyphRef is then left alone, and the redo
-  // snapshot comes from the project, not from the selected glyph.
-  const undoGlyphStack = useCallback(
-    (unicode: number) => {
-      applySingleGlyphHistoryStep({
-        unicode,
-        direction: 'undo',
-        selectedUnicode,
-        activeIvsKey,
-        effectiveMaxHistoryGlyphs,
-        projectRef,
-        currentGlyphRef,
-        historyOrderRef,
-        undoStacksRef,
-        redoStacksRef,
-        ivsUndoStacksRef,
-        ivsRedoStacksRef,
-        opSeqOf,
-        opSeqRef,
-        redoSeqRef,
-        absentGlyphEntriesRef,
-        nextSequence,
-        applyEvictionAndBudget,
-        syncHistoryMaps,
-        setProject,
-      });
-    },
-    [activeIvsKey, selectedUnicode, currentGlyphRef, projectRef, setProject, applyEvictionAndBudget, effectiveMaxHistoryGlyphs, opSeqOf, syncHistoryMaps, nextSequence]
-  );
-
-  const undoIvsStack = useCallback(
-    (ivsKey: string) => {
-      applySingleIvsHistoryStep({
-        ivsKey,
-        direction: 'undo',
-        selectedUnicode,
-        activeIvsKey,
-        effectiveMaxHistoryGlyphs,
-        projectRef,
-        currentGlyphRef,
-        ivsHistoryOrderRef,
-        undoStacksRef,
-        redoStacksRef,
-        ivsUndoStacksRef,
-        ivsRedoStacksRef,
-        opSeqOf,
-        opSeqRef,
-        redoSeqRef,
-        absentIvsEntriesRef,
-        ivsVariantMetaMapRef,
-        nextSequence,
-        applyEvictionAndBudget,
-        syncHistoryMaps,
-        setProject,
-      });
-    },
-    [selectedUnicode, activeIvsKey, currentGlyphRef, projectRef, setProject, applyEvictionAndBudget, effectiveMaxHistoryGlyphs, opSeqOf, syncHistoryMaps, nextSequence]
-  );
-
-  const undoProjectStack = useCallback(() => {
-    applyProjectStackStep({
-      direction: 'undo',
-      projectRef,
-      projectUndoStackRef,
-      projectRedoStackRef,
-      setProjectUndoStack,
-      setProjectRedoStack,
-      opSeqOf,
-      opSeqRef,
-      redoSeqRef,
-      nextSequence,
-      effectiveMaxProjectHistoryEntries,
-      setProject,
-    });
-  }, [projectRef, setProject, opSeqOf, nextSequence, effectiveMaxProjectHistoryEntries]);
-
-  // Undo the most recent operation, whichever kind it was: compare the
-  // sequence numbers stamped on the top entries of the glyph undo stacks
-  // and the project undo stack. While an IVS variant is being edited, a
-  // project-level change is no longer blanket-disabled: it is undone
-  // whenever it is newer than the newest IVS entry, and the IVS entry is
-  // undone whenever it is newer. The base glyph stack stays out of reach
-  // while IVS editing is active, as before.
-  //
-  // M6 / H4: the glyph candidate is the most recent entry across ALL
-  // base glyphs, not only the selected one. A batch operation (UPM
-  // scaling, batch synthesis) registers one entry per glyph after the
-  // project entry, so the project entry is deferred until every glyph
-  // entry stamped after it has been undone, and the Undo button stays
-  // enabled while any glyph still has history.
-  const newestGlyphUndo = useCallback(
-    () => findNewestGlyphOrIvsEntry(undoStacksRef.current, ivsUndoStacksRef.current, undoTopSeq),
-    [undoTopSeq]
-  );
-
-  const newestIvsUndo = useCallback(
-    () => findNewestIvsEntry(ivsUndoStacksRef.current, undoTopSeq),
-    [undoTopSeq]
-  );
-
-  const newestIvsRedo = useCallback(
-    () => findNewestIvsEntry(ivsRedoStacksRef.current, redoTopSeq),
-    [redoTopSeq]
-  );
-
-  const newestGlyphRedo = useCallback(
-    () => findNewestGlyphOrIvsEntry(redoStacksRef.current, ivsRedoStacksRef.current, redoTopSeq),
-    [redoTopSeq]
-  );
-
-  const undoAtomicBatch = useCallback(
-    (batchId: string) =>
-      runAtomicBatchStep({
-        direction: 'undo',
-        batchId,
-        activeIvsKey,
-        selectedUnicode,
-        currentGlyphRef,
-        projectRef,
-        undoStacksRef,
-        redoStacksRef,
-        ivsUndoStacksRef,
-        ivsRedoStacksRef,
-        projectUndoStackRef,
-        projectRedoStackRef,
-        setProjectUndoStack,
-        setProjectRedoStack,
-        historyOrderRef,
-        ivsHistoryOrderRef,
-        opSeqOf,
-        opSeqRef,
-        redoSeqRef,
-        batchIdMapRef,
-        absentGlyphEntriesRef,
-        absentIvsEntriesRef,
-        ivsVariantMetaMapRef,
-        effectiveMaxHistoryGlyphs,
-        effectiveMaxProjectHistoryEntries,
-        nextSequence,
-        applyEvictionAndBudget,
-        syncHistoryMaps,
-        missingBatchTargets,
-        notifyBatchPartial,
-        setProject,
-      }),
-    [
-      activeIvsKey,
-      selectedUnicode,
-      currentGlyphRef,
-      projectRef,
-      setProject,
-      applyEvictionAndBudget,
-      effectiveMaxHistoryGlyphs,
-      effectiveMaxProjectHistoryEntries,
-      opSeqOf,
-      syncHistoryMaps,
-      nextSequence,
-      missingBatchTargets,
-      notifyBatchPartial,
-    ]
-  );
-
-  // Returns the batch targets a batch Undo could not restore (if any);
-  // null when the Undo was complete or was not a batch Undo. Callers
-  // ignore the return value unless they need to surface the gap
-  // themselves; when onShowToast was given, the warning is also shown.
-  const handleUndo = useCallback(
-    (): BatchUndoPartialResult | null =>
-      resolveAndDispatchHistoryStep({
-        operation: 'Undo',
-        activeIvsKey,
-        glyphStacksRef: undoStacksRef,
-        ivsStacksRef: ivsUndoStacksRef,
-        projectStackRef: projectUndoStackRef,
-        batchIdMapRef,
-        newestIvs: newestIvsUndo,
-        newestGlyph: newestGlyphUndo,
-        topSeq: undoTopSeq,
-        runAtomicBatch: undoAtomicBatch,
-        runGlyphStack: undoGlyphStack,
-        runIvsStack: undoIvsStack,
-        runProjectStack: undoProjectStack,
-        notifyBatchTargets,
-      }),
-    [
-      activeIvsKey,
-      newestIvsUndo,
-      newestGlyphUndo,
-      undoTopSeq,
-      undoGlyphStack,
-      undoIvsStack,
-      undoProjectStack,
-      undoAtomicBatch,
-      notifyBatchTargets,
-    ]
-  );
-
-  const redoGlyphStack = useCallback(
-    (unicode: number) => {
-      applySingleGlyphHistoryStep({
-        unicode,
-        direction: 'redo',
-        selectedUnicode,
-        activeIvsKey,
-        effectiveMaxHistoryGlyphs,
-        projectRef,
-        currentGlyphRef,
-        historyOrderRef,
-        undoStacksRef,
-        redoStacksRef,
-        ivsUndoStacksRef,
-        ivsRedoStacksRef,
-        opSeqOf,
-        opSeqRef,
-        redoSeqRef,
-        absentGlyphEntriesRef,
-        nextSequence,
-        applyEvictionAndBudget,
-        syncHistoryMaps,
-        setProject,
-      });
-    },
-    [activeIvsKey, selectedUnicode, currentGlyphRef, projectRef, setProject, applyEvictionAndBudget, effectiveMaxHistoryGlyphs, opSeqOf, syncHistoryMaps, nextSequence]
-  );
-
-  const redoIvsStack = useCallback(
-    (ivsKey: string) => {
-      applySingleIvsHistoryStep({
-        ivsKey,
-        direction: 'redo',
-        selectedUnicode,
-        activeIvsKey,
-        effectiveMaxHistoryGlyphs,
-        projectRef,
-        currentGlyphRef,
-        ivsHistoryOrderRef,
-        undoStacksRef,
-        redoStacksRef,
-        ivsUndoStacksRef,
-        ivsRedoStacksRef,
-        opSeqOf,
-        opSeqRef,
-        redoSeqRef,
-        absentIvsEntriesRef,
-        ivsVariantMetaMapRef,
-        nextSequence,
-        applyEvictionAndBudget,
-        syncHistoryMaps,
-        setProject,
-      });
-    },
-    [selectedUnicode, activeIvsKey, currentGlyphRef, projectRef, setProject, applyEvictionAndBudget, effectiveMaxHistoryGlyphs, opSeqOf, syncHistoryMaps, nextSequence]
-  );
-
-  const redoProjectStack = useCallback(() => {
-    applyProjectStackStep({
-      direction: 'redo',
-      projectRef,
-      projectUndoStackRef,
-      projectRedoStackRef,
-      setProjectUndoStack,
-      setProjectRedoStack,
-      opSeqOf,
-      opSeqRef,
-      redoSeqRef,
-      nextSequence,
-      effectiveMaxProjectHistoryEntries,
-      setProject,
-    });
-  }, [projectRef, setProject, opSeqOf, nextSequence, effectiveMaxProjectHistoryEntries]);
-
-  const redoAtomicBatch = useCallback(
-    (batchId: string) =>
-      runAtomicBatchStep({
-        direction: 'redo',
-        batchId,
-        activeIvsKey,
-        selectedUnicode,
-        currentGlyphRef,
-        projectRef,
-        undoStacksRef,
-        redoStacksRef,
-        ivsUndoStacksRef,
-        ivsRedoStacksRef,
-        projectUndoStackRef,
-        projectRedoStackRef,
-        setProjectUndoStack,
-        setProjectRedoStack,
-        historyOrderRef,
-        ivsHistoryOrderRef,
-        opSeqOf,
-        opSeqRef,
-        redoSeqRef,
-        batchIdMapRef,
-        absentGlyphEntriesRef,
-        absentIvsEntriesRef,
-        ivsVariantMetaMapRef,
-        effectiveMaxHistoryGlyphs,
-        effectiveMaxProjectHistoryEntries,
-        nextSequence,
-        applyEvictionAndBudget,
-        syncHistoryMaps,
-        missingBatchTargets,
-        notifyBatchPartial,
-        setProject,
-      }),
-    [
-      activeIvsKey,
-      selectedUnicode,
-      currentGlyphRef,
-      projectRef,
-      setProject,
-      applyEvictionAndBudget,
-      effectiveMaxHistoryGlyphs,
-      effectiveMaxProjectHistoryEntries,
-      nextSequence,
-      opSeqOf,
-      syncHistoryMaps,
-      missingBatchTargets,
-      notifyBatchPartial,
-    ]
-  );
-
-  // Redo mirrors handleUndo: redo the most recently undone operation
-  // first, comparing the redo-time sequence numbers stamped on the top
-  // entries of the current glyph (or IVS) redo stack and the project redo
-  // stack. An entry moved back to an undo stack by a Redo keeps its
-  // original operation sequence number, so the relative order of glyph
-  // and project operations is preserved across Undo/Redo cycles.
-  // Same return contract as handleUndo (see above).
-  const handleRedo = useCallback(
-    (): BatchUndoPartialResult | null =>
-      resolveAndDispatchHistoryStep({
-        operation: 'Redo',
-        activeIvsKey,
-        glyphStacksRef: redoStacksRef,
-        ivsStacksRef: ivsRedoStacksRef,
-        projectStackRef: projectRedoStackRef,
-        batchIdMapRef,
-        newestIvs: newestIvsRedo,
-        newestGlyph: newestGlyphRedo,
-        topSeq: redoTopSeq,
-        runAtomicBatch: redoAtomicBatch,
-        runGlyphStack: redoGlyphStack,
-        runIvsStack: redoIvsStack,
-        runProjectStack: redoProjectStack,
-        notifyBatchTargets,
-      }),
-    [
-      activeIvsKey,
-      newestIvsRedo,
-      newestGlyphRedo,
-      redoTopSeq,
-      redoGlyphStack,
-      redoIvsStack,
-      redoProjectStack,
-      redoAtomicBatch,
-      notifyBatchTargets,
-    ]
-  );
+  const { handleUndo, handleRedo } = useUndoRedoSteps({
+    core,
+    selectedUnicode,
+    activeIvsKey,
+    currentGlyphRef,
+    projectRef,
+    setProject,
+    effectiveMaxHistoryGlyphs,
+    effectiveMaxProjectHistoryEntries,
+  });
 
   const pushSnapshot = useCallback(
     (glyph: GlyphData, targetUnicode?: number) => {
@@ -880,7 +405,21 @@ export function useUndoRedo({
         syncHistoryMaps,
       });
     },
-    [activeIvsKey, selectedUnicode, applyEvictionAndBudget, effectiveMaxHistoryGlyphs, nextSequence, syncHistoryMaps]
+    [
+      activeIvsKey,
+      selectedUnicode,
+      applyEvictionAndBudget,
+      effectiveMaxHistoryGlyphs,
+      nextSequence,
+      syncHistoryMaps,
+      undoStacksRef,
+      redoStacksRef,
+      ivsUndoStacksRef,
+      ivsRedoStacksRef,
+      historyOrderRef,
+      ivsHistoryOrderRef,
+      opSeqRef,
+    ]
   );
 
   const setUndoStack = useCallback(
@@ -902,33 +441,22 @@ export function useUndoRedo({
         syncHistoryMaps,
       });
     },
-    [activeIvsKey, selectedUnicode, applyEvictionAndBudget, effectiveMaxHistoryGlyphs, nextSequence, syncHistoryMaps]
+    [
+      activeIvsKey,
+      selectedUnicode,
+      applyEvictionAndBudget,
+      effectiveMaxHistoryGlyphs,
+      nextSequence,
+      syncHistoryMaps,
+      undoStacksRef,
+      redoStacksRef,
+      ivsUndoStacksRef,
+      ivsRedoStacksRef,
+      historyOrderRef,
+      ivsHistoryOrderRef,
+      opSeqRef,
+    ]
   );
-
-  const clearHistory = useCallback(() => {
-    undoStacksRef.current = {};
-    redoStacksRef.current = {};
-    ivsUndoStacksRef.current = {};
-    ivsRedoStacksRef.current = {};
-    absentGlyphEntriesRef.current = new WeakSet();
-    absentIvsEntriesRef.current = new WeakSet();
-    ivsVariantMetaMapRef.current = new WeakMap();
-    historyOrderRef.current = [];
-    ivsHistoryOrderRef.current = [];
-    sequenceRef.current = 0;
-    opSeqRef.current = new WeakMap();
-    redoSeqRef.current = new WeakMap();
-    batchIdMapRef.current = new WeakMap();
-    batchTargetsRef.current.clear();
-    projectUndoStackRef.current = [];
-    projectRedoStackRef.current = [];
-    setUndoStacks({});
-    setRedoStacks({});
-    setIvsUndoStacks({});
-    setIvsRedoStacks({});
-    setProjectUndoStack([]);
-    setProjectRedoStack([]);
-  }, []);
 
   return {
     undoStack: currentUndoStack,

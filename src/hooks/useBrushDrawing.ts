@@ -3,140 +3,39 @@ import {
   StrokePoint,
   Point,
   PathContour,
-  ToolMode,
-  BrushStyle,
-  PressureCurveConfig,
-  PenPresetInfo,
-  UserPenPreset,
-  CustomGuideline,
-  GridSettings,
 } from '../types';
-import { getSnapThreshold } from '../utils/snap';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
 import {
-  strokePointsToOutline,
-  contoursToSvgPath,
   unionContours,
   generateStraightStrokePoints,
-  snapToStraightAngle,
 } from '../utils/path';
 import {
   calibrateStylusPressure,
-  computeMouseSpeedPressure,
-  blendStrokePressure,
   isRawNonStylusPressure,
   getBrushEventTimeStamp,
   trimTerminalJitter,
   classifyBrushTap,
-  calculateEffectiveSmoothing,
   getBrushContourPoints,
   getDecimatedPointsForLivePreview,
   getStabilizerRadiusCanvas,
-  stepLazyStringStabilizer,
 } from '../utils/brush';
+import {
+  BrushStrokeConfig,
+  MouseSpeedAnchor,
+  PendingBrushEvent,
+  UseBrushDrawingOptions,
+  UseBrushDrawingReturn,
+  buildBrushContour,
+  buildLiveBrushPreviewSvgPath,
+} from './brushDrawing/brushDrawingTypes';
+import {
+  computeStraightRulerEndPoint,
+  ingestBrushStrokeEvents,
+} from './brushDrawing/brushEventIngest';
 
 // Re-export for backwards compatibility
-export { getDecimatedPointsForLivePreview };
-
-/**
- * Snapshot of the brush configuration taken at stroke start, so the live
- * preview and the committed outline use exactly the same settings.
- */
-export interface BrushStrokeConfig {
-  brushWidth: number;
-  brushStyle: BrushStyle;
-  pressureSensitivity: 'high' | 'normal' | 'low' | 'off';
-  pressureCurve?: PressureCurveConfig | null;
-  smoothingIntensity: number;
-  autoSmoothBrush?: boolean;
-  smoothStrength?: 'light' | 'standard' | 'strong' | 'mild';
-  // M11: when true, a committed stroke is merged with the existing
-  // contours it overlaps (the preset's "autoUnionBrush" setting).
-  autoUnionBrush?: boolean;
-  activePenPreset?: PenPresetInfo | UserPenPreset | null;
-}
-
-/**
- * The single outline computation shared by the live preview and the
- * finalize step. Both call this with the same configuration, so the shape
- * on screen cannot change when the pen is lifted.
- */
-export function buildBrushContour(pts: StrokePoint[], cfg: BrushStrokeConfig): PathContour {
-  const effectiveSmoothing = calculateEffectiveSmoothing(
-    cfg.autoSmoothBrush,
-    cfg.smoothStrength,
-    cfg.smoothingIntensity
-  );
-  return strokePointsToOutline(
-    pts,
-    cfg.brushWidth,
-    cfg.brushStyle,
-    true,
-    cfg.pressureSensitivity,
-    cfg.pressureCurve,
-    effectiveSmoothing,
-    { customPreset: cfg.activePenPreset || undefined }
-  );
-}
-
-/**
- * Live preview path for the stroke being drawn.
- *
- * The preview is the same outline the commit produces, not a fast
- * approximation. Previously the preview used a generic-width outline
- * that ignored the per-style width formulas, taper, tipSharpness,
- * pressureWidthFactor, jitter, feather and edgeRoughness, so the shape
- * visibly changed when the pen was lifted. The preview and the commit
- * now build from the same point list (see getBrushContourPoints), so
- * the committed contour is the shape the preview showed. The per-frame
- * cost of the shared path is about 3-6ms for a long stroke (measured
- * on this VM), inside one animation frame.
- */
-export function buildLiveBrushPreviewSvgPath(pts: StrokePoint[], cfg: BrushStrokeConfig): string {
-  if (!pts || pts.length === 0) return '';
-  return contoursToSvgPath([buildBrushContour(getBrushContourPoints(pts), cfg)]);
-}
-
-export interface UseBrushDrawingOptions {
-  toolMode: ToolMode;
-  brushWidth: number;
-  brushStyle: BrushStyle;
-  pressureSensitivity: 'high' | 'normal' | 'low' | 'off';
-  pressureCurve?: PressureCurveConfig | null;
-  smoothingIntensity: number;
-  // Real-time pulled-string (lazy-string) stabilizer strength (0..100, default 0 = OFF).
-  stabilizerStrength?: number;
-  // L11: viewport zoom, so the micro-sampling distance stays constant on
-  // screen (1.5 screen px) instead of 1.5 canvas units.
-  zoom?: number;
-  autoSmoothBrush?: boolean;
-  smoothStrength?: 'light' | 'standard' | 'strong' | 'mild';
-  autoUnionBrush?: boolean;
-  activePenPreset?: PenPresetInfo | UserPenPreset | null;
-  brushStraightMode?: boolean;
-  customGuidelines?: CustomGuideline[];
-  gridSettings?: GridSettings;
-  screenToCanvas: (clientX: number, clientY: number) => Point;
-  contoursRef: React.MutableRefObject<PathContour[]>;
-  onChangeContours: (contours: PathContour[], options?: { skipHistory?: boolean }) => void;
-  onCommitHistory?: () => void;
-  setIsStylusActive?: (active: boolean) => void;
-  isStylusActive?: boolean;
-  onPressureUpdate?: (pressureVal: number) => void;
-}
-
-export interface UseBrushDrawingReturn {
-  brushStrokePointsRef: React.MutableRefObject<StrokePoint[]>;
-  activeBrushPathRef: React.RefObject<SVGPathElement | null>;
-  activeBrushSvgDRef: React.MutableRefObject<string>;
-  stabilizerOverlayRef: React.RefObject<SVGGElement | null>;
-  resetBrushDrawing: (options?: { clearLastPoint?: boolean }) => void;
-  finalizeBrushDrawing: (options?: { allowTapDot?: boolean }) => boolean;
-  handleBrushPointerDown: (e: React.PointerEvent<SVGSVGElement>, pos: Point) => void;
-  handleBrushPointerMove: (e: React.PointerEvent<SVGSVGElement>) => boolean;
-  handleBrushPointerUp: (e: React.PointerEvent<SVGSVGElement>) => boolean;
-  isActivelyDrawing: () => boolean;
-}
+export { getDecimatedPointsForLivePreview, buildBrushContour, buildLiveBrushPreviewSvgPath };
+export type { BrushStrokeConfig, UseBrushDrawingOptions, UseBrushDrawingReturn };
 
 export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawingReturn {
   const {
@@ -184,9 +83,7 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
   // Unknown when the platform does not report contact size (<= 1).
   // Used to keep a palm-sized tap discarded while a fingertip tap dots.
   const brushTapContactSizeRef = useRef<number | undefined>(undefined);
-  const pendingBrushEventsRef = useRef<
-    { clientX: number; clientY: number; pressure: number; timeStamp: number; pointerType: string }[]
-  >([]);
+  const pendingBrushEventsRef = useRef<PendingBrushEvent[]>([]);
   const activeBrushPathRef = useRef<SVGPathElement | null>(null);
   const stabilizerOverlayRef = useRef<SVGGElement | null>(null);
   const stabilizerAnchorRef = useRef<Point | null>(null);
@@ -194,53 +91,14 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
   const activeBrushSvgDRef = useRef<string>('');
   const brushRafIdRef = useRef<number | null>(null);
   const mouseSmoothSpeedRef = useRef<number>(0.5);
-  const mouseSpeedAnchorRef = useRef<{ x: number; y: number; time: number } | null>(null);
-  const lastBrushPointRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const mouseSpeedAnchorRef = useRef<MouseSpeedAnchor | null>(null);
+  const lastBrushPointRef = useRef<MouseSpeedAnchor | null>(null);
   const strokeBrushConfigRef = useRef<BrushStrokeConfig | null>(null);
 
   const hideStabilizerOverlay = useCallback(() => {
     const el = stabilizerOverlayRef.current;
     if (el) el.style.display = 'none';
   }, []);
-
-  const updateStabilizerOverlay = useCallback((anchor: Point, target: Point, radiusCanvas: number) => {
-    const el = stabilizerOverlayRef.current;
-    if (!el) return;
-    if (radiusCanvas <= 0) {
-      el.style.display = 'none';
-      return;
-    }
-    el.style.display = '';
-    const inv = 1 / Math.max(0.1, zoom || 1);
-    const ring = el.querySelector('[data-role="ring"]');
-    const dot = el.querySelector('[data-role="dot"]');
-    const line = el.querySelector('[data-role="line"]');
-    const cursorDot = el.querySelector('[data-role="cursor"]');
-    if (ring) {
-      ring.setAttribute('cx', String(anchor.x));
-      ring.setAttribute('cy', String(anchor.y));
-      ring.setAttribute('r', String(radiusCanvas));
-      ring.setAttribute('stroke-width', String(1.25 * inv));
-      ring.setAttribute('stroke-dasharray', `${3.5 * inv} ${2.5 * inv}`);
-    }
-    if (line) {
-      line.setAttribute('x1', String(anchor.x));
-      line.setAttribute('y1', String(anchor.y));
-      line.setAttribute('x2', String(target.x));
-      line.setAttribute('y2', String(target.y));
-      line.setAttribute('stroke-width', String(1.4 * inv));
-    }
-    if (dot) {
-      dot.setAttribute('cx', String(anchor.x));
-      dot.setAttribute('cy', String(anchor.y));
-      dot.setAttribute('r', String(2.8 * inv));
-    }
-    if (cursorDot) {
-      cursorDot.setAttribute('cx', String(target.x));
-      cursorDot.setAttribute('cy', String(target.y));
-      cursorDot.setAttribute('r', String(2.2 * inv));
-    }
-  }, [zoom]);
 
   const resetBrushDrawing = useCallback((resetOpts?: { clearLastPoint?: boolean }) => {
     if (brushRafIdRef.current != null) {
@@ -336,118 +194,24 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
 
   // Helper to ingest incoming pointer events into stroke points
   const ingestRawEvents = useCallback(
-    (
-      events: { clientX: number; clientY: number; pressure: number; timeStamp: number; pointerType: string }[],
-      syncFreehand: boolean = false
-    ): boolean => {
-      let lastP = brushStrokePointsRef.current[brushStrokePointsRef.current.length - 1];
-      let hasNewPoints = false;
-      const stabilizerRadius = getStabilizerRadiusCanvas(stabilizerStrength, zoom);
-
-      for (let k = 0; k < events.length; k++) {
-        const ev = events[k];
-        let subPos = screenToCanvas(ev.clientX, ev.clientY);
-
-        if (stabilizerRadius > 0) {
-          const prevAnchor = stabilizerAnchorRef.current ?? subPos;
-          const nextAnchor = stepLazyStringStabilizer(prevAnchor, subPos, stabilizerRadius);
-          stabilizerAnchorRef.current = nextAnchor;
-          rawPointerTargetRef.current = subPos;
-          subPos = nextAnchor;
-        }
-
-        // Remove 1px staircase noise for mouse and finger touch when stabilizer is off
-        if (stabilizerRadius <= 0 && (ev.pointerType === 'mouse' || ev.pointerType === 'touch') && lastP) {
-          subPos = {
-            x: subPos.x * 0.75 + lastP.x * 0.25,
-            y: subPos.y * 0.75 + lastP.y * 0.25,
-          };
-        }
-
-        const activePressureSensitivity =
-          strokeBrushConfigRef.current?.pressureSensitivity ?? pressureSensitivity;
-
-        // Ignore micro-sampling (< 1.5 screen px, i.e. 1.5 / zoom canvas
-        // units, L11). A fixed canvas-unit threshold sampled far too
-        // coarsely at high zoom and far too finely at low zoom.
-        // For stylus inputs, still apply meaningful stationary pressure ramps
-        // to the last point so start presses and lift-offs are preserved.
-        if (lastP) {
-          const dx = subPos.x - lastP.x;
-          const dy = subPos.y - lastP.y;
-          const minSampleDist = 1.5 / (zoom || 1);
-          if (dx * dx + dy * dy < minSampleDist * minSampleDist) {
-            if (ev.pointerType === 'pen' && activePressureSensitivity !== 'off') {
-              const rawPres = calibrateStylusPressure(typeof ev.pressure === 'number' ? ev.pressure : 0);
-              const blendedPres = blendStrokePressure(ev.pointerType, activePressureSensitivity, rawPres, lastP.pressure);
-              if (Math.abs(blendedPres - (lastP.pressure ?? 0.5)) >= 0.03) {
-                lastP.pressure = blendedPres;
-                lastP.time = ev.timeStamp;
-                hasNewPoints = true;
-              }
-            }
-            continue;
-          }
-        }
-
-        let pres: number;
-        if (activePressureSensitivity === 'off') {
-          pres = 0.5;
-        } else if (ev.pointerType === 'pen') {
-          const rawPres = calibrateStylusPressure(typeof ev.pressure === 'number' ? ev.pressure : 0);
-          pres = blendStrokePressure(ev.pointerType, activePressureSensitivity, rawPres, lastP?.pressure);
-        } else if (isRawNonStylusPressure(ev.pointerType, ev.pressure)) {
-          pres = blendStrokePressure(ev.pointerType, activePressureSensitivity, ev.pressure, lastP?.pressure);
-        } else {
-          const anchor =
-            mouseSpeedAnchorRef.current ||
-            (lastP ? { x: lastP.x, y: lastP.y, time: lastP.time ?? ev.timeStamp } : null);
-          if (anchor) {
-            const dt = ev.timeStamp - anchor.time;
-            if (dt >= 8) {
-              const dsScreen = Math.hypot(subPos.x - anchor.x, subPos.y - anchor.y) * (zoom || 1);
-              const { smoothSpeed, rawPressure } = computeMouseSpeedPressure(
-                dt,
-                dsScreen,
-                mouseSmoothSpeedRef.current
-              );
-              mouseSmoothSpeedRef.current = smoothSpeed;
-              mouseSpeedAnchorRef.current = { x: subPos.x, y: subPos.y, time: ev.timeStamp };
-              pres = blendStrokePressure(ev.pointerType, activePressureSensitivity, rawPressure, lastP?.pressure);
-            } else {
-              pres = typeof lastP?.pressure === 'number' ? lastP.pressure : 0.55;
-            }
-          } else {
-            mouseSpeedAnchorRef.current = { x: subPos.x, y: subPos.y, time: ev.timeStamp };
-            pres = typeof lastP?.pressure === 'number' ? lastP.pressure : 0.55;
-          }
-        }
-        const ptItem: StrokePoint = {
-          x: subPos.x,
-          y: subPos.y,
-          pressure: pres,
-          time: ev.timeStamp,
-          pointerType: ev.pointerType,
-        };
-        brushStrokePointsRef.current.push(ptItem);
-        if (syncFreehand) {
-          freehandPointsRef.current.push(ptItem);
-        }
-        lastP = ptItem;
-        hasNewPoints = true;
-      }
-
-      if (stabilizerRadius > 0 && stabilizerAnchorRef.current && rawPointerTargetRef.current) {
-        updateStabilizerOverlay(
-          stabilizerAnchorRef.current,
-          rawPointerTargetRef.current,
-          stabilizerRadius
-        );
-      }
-
-      return hasNewPoints;
+    (events: PendingBrushEvent[], syncFreehand: boolean = false): boolean => {
+      return ingestBrushStrokeEvents({
+        events,
+        syncFreehand,
+        brushStrokePointsRef,
+        freehandPointsRef,
+        stabilizerAnchorRef,
+        rawPointerTargetRef,
+        mouseSpeedAnchorRef,
+        mouseSmoothSpeedRef,
+        stabilizerOverlayEl: stabilizerOverlayRef.current,
+        activePressureSensitivity: strokeBrushConfigRef.current?.pressureSensitivity ?? pressureSensitivity,
+        stabilizerStrength,
+        zoom,
+        screenToCanvas,
+      });
     },
-    [pressureSensitivity, screenToCanvas, zoom, stabilizerStrength, updateStabilizerOverlay]
+    [pressureSensitivity, screenToCanvas, zoom, stabilizerStrength]
   );
 
   const handleBrushPointerDown = useCallback(
@@ -586,70 +350,19 @@ export function useBrushDrawing(options: UseBrushDrawingOptions): UseBrushDrawin
         // lifting the pen while Shift was held discarded the freehand
         // curve. The stroke now keeps freehand points plus the tail.
         const p0 = originPts[originPts.length - 1] || { x: 0, y: 0 };
-        const subPos = screenToCanvas(e.clientX, e.clientY);
-        const snapped = snapToStraightAngle(p0.x, p0.y, subPos.x, subPos.y);
-        let endX = snapped.x;
-        let endY = snapped.y;
-
-        // M11: straight-line guide snap honors the guide-snap setting,
-        // uses the same zoom-dependent threshold as every other snap,
-        // picks the nearest guide (not the last one in range), and Alt
-        // disables it. Diagonal guides stay out of scope here: a
-        // straight segment snaps per axis only.
-        if (!e.altKey && gridSettings?.snapToGuides === true && customGuidelines && customGuidelines.length > 0) {
-          const threshold = getSnapThreshold(zoom, preferencesRef.current.snapThresholdPx);
-          let bestH: { position: number; diff: number } | null = null;
-          let bestV: { position: number; diff: number } | null = null;
-          for (const guide of customGuidelines) {
-            if (guide.type === 'h') {
-              const diff = Math.abs(endY - guide.position);
-              if (diff <= threshold && (bestH === null || diff < bestH.diff)) {
-                bestH = { position: guide.position, diff };
-              }
-            } else if (guide.type === 'v') {
-              const diff = Math.abs(endX - guide.position);
-              if (diff <= threshold && (bestV === null || diff < bestV.diff)) {
-                bestV = { position: guide.position, diff };
-              }
-            }
-          }
-          if (bestH) endY = bestH.position;
-          if (bestV) endX = bestV.position;
-        }
-
-        // Straight-line pressure: same rules as normal drawing. Pen uses
-        // calibrated stylus pressure; mouse / touch use the speed-based
-        // pseudo pressure instead of a fixed 0.5.
-        const eventTime = getBrushEventTimeStamp(e.timeStamp);
-        const activePressureSensitivity =
-          strokeBrushConfigRef.current?.pressureSensitivity ?? pressureSensitivity;
-        let pres = 0.5;
-        if (activePressureSensitivity === 'off') {
-          pres = 0.5;
-        } else if (isPen) {
-          const rawPres = calibrateStylusPressure(typeof e.pressure === 'number' ? e.pressure : 0);
-          pres = blendStrokePressure(e.pointerType, activePressureSensitivity, rawPres, p0.pressure);
-        } else {
-          const p0Time = typeof p0.time === 'number' ? p0.time : eventTime;
-          const dt = eventTime - p0Time;
-          const ds = Math.hypot(endX - p0.x, endY - p0.y) * (zoom || 1);
-          if (dt >= 8 && ds > 0) {
-            const { smoothSpeed, rawPressure } = computeMouseSpeedPressure(dt, ds, mouseSmoothSpeedRef.current);
-            mouseSmoothSpeedRef.current = smoothSpeed;
-            mouseSpeedAnchorRef.current = { x: endX, y: endY, time: eventTime };
-            pres = blendStrokePressure(e.pointerType, activePressureSensitivity, rawPressure, p0.pressure);
-          } else if (typeof p0.pressure === 'number') {
-            pres = p0.pressure;
-          }
-        }
-
-        const pEnd: StrokePoint = {
-          x: endX,
-          y: endY,
-          pressure: pres,
-          time: eventTime,
-          pointerType: e.pointerType,
-        };
+        const pEnd = computeStraightRulerEndPoint({
+          e,
+          p0,
+          isPen,
+          zoom,
+          snapThresholdPx: preferencesRef.current.snapThresholdPx,
+          activePressureSensitivity: strokeBrushConfigRef.current?.pressureSensitivity ?? pressureSensitivity,
+          customGuidelines,
+          gridSettings,
+          screenToCanvas,
+          mouseSmoothSpeedRef,
+          mouseSpeedAnchorRef,
+        });
 
         // M10: keep the freehand part and append the straight tail, so
         // the preview shows the whole stroke and finalize keeps both.

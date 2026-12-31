@@ -1,15 +1,27 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { FontProject, GlyphData, PixelGlyphData } from '../../../types';
+import { FontProject, GlyphData } from '../../../types';
 import { PixelGridPreset, PixelDotShape } from '../types';
 import { PRESET_SIZES } from '../constants';
 import {
   resamplePixelGrid,
-  pixelGridToContours,
   rasterizeGlyphToPixelGrid,
-  normalizePixelGrid,
-  isPixelDataLengthValid,
 } from '../../../utils/pixelFontUtils';
 import { countFilledPixelGlyphs } from '../../../utils/glyphCompletion';
+import {
+  addOutlinePixelGrid,
+  addShadowPixelGrid,
+  flipHorizontalPixelGrid,
+  flipVerticalPixelGrid,
+  invertPixelGrid,
+  rotate90PixelGrid,
+  safeCodePointChar,
+  shiftPixelGrid,
+} from './pixelGridTransforms';
+import {
+  buildRestoredVectorProject,
+  buildUpdatedPixelGlyphProject,
+  loadGlyphPixelGridData,
+} from './pixelGridStorageHelpers';
 
 export interface PendingGridSizeChange {
   width: number;
@@ -30,9 +42,6 @@ interface UsePixelGridStateProps {
   /** Commit project-level config history before pixel font settings change. */
   commitProjectHistory?: () => void;
 }
-
-const safeCodePointChar = (cp: number, fallback: string = 'A'): string =>
-  Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : fallback;
 
 export function usePixelGridState({
   project,
@@ -71,9 +80,6 @@ export function usePixelGridState({
   const historyRef = useRef<Uint8Array[]>([]);
   const historyIdxRef = useRef<number>(-1);
 
-  // Last grid written to the project by autoSaveGlyph (or loaded from it).
-  // Comparing the live grid against this snapshot tells whether the user
-  // has unsaved edits, without saving on every glyph switch or load.
   const savedGridRef = useRef<{ unicode: number; width: number; height: number; grid: Uint8Array }>({
     unicode: selectedUnicode,
     width: defaultW,
@@ -82,17 +88,6 @@ export function usePixelGridState({
   });
   const prevSizeRef = useRef<{ w: number; h: number }>({ w: defaultW, h: defaultH });
 
-  // Whether the pre-edit glyph of the current pixel-editing session has
-  // been registered in the main (per-glyph) undo history. The modal has
-  // its own 40-step grid history, but closing the modal used to make a
-  // single Ctrl+Z wipe the whole pixel edit at once. Registering once
-  // per session (first stroke / restore / save of the current glyph)
-  // makes the pixel edit one undoable step in the main history.
-  // M9: register the project-level history for a pixel-font settings
-  // change before the glyph history, so the glyph edit is undone first
-  // and the settings change after it (same order as FontInfoModal).
-  // Only commits when the save would actually change the settings, so a
-  // stroke that leaves them alone adds no project entry.
   const commitPixelSettingsHistoryIfNeeded = useCallback(
     (grid?: Uint8Array, w?: number, h?: number, shape?: PixelDotShape, merge?: boolean, uCode?: number) => {
       const prev = projectRef.current.pixelFontSettings;
@@ -247,121 +242,25 @@ export function usePixelGridState({
         notifyLocked();
         return;
       }
-      // Toggling dot shape or contour-merge preference on a pure vector glyph
-      // (whose preview was only rasterized on modal open) must not overwrite
-      // the vector contours or flip the project into pixel mode.
       if (options?.onlyIfPixelGlyph && !targetGlyph?.pixelData && !isCurrentGridDirty()) {
         return;
       }
-      // M9: register the project history when this save changes the
-      // pixel font settings. commitMainHistoryOnce already did this for
-      // the stroke paths; this covers direct saves, and the equality
-      // check in commitProjectHistory makes a repeat call a no-op.
       commitPixelSettingsHistoryIfNeeded(targetGrid, w, h, shape, merge, uCode);
-      // Only a grid with filled pixels (or another existing pixel glyph) marks
-      // the project as a pixel font project. Merely opening or switching
-      // glyphs must not convert a vector project.
       const hasFilledPixels = targetGrid.some((v) => v !== 0);
 
-      setProject((prev) => {
-        const upm = prev.metadata.unitsPerEm || 1000;
-        const ascender = prev.metadata.ascender ?? 800;
-        const descender = prev.metadata.descender ?? -200;
-        const prevIvsVariant =
-          ivsKey && uCode === selectedUnicodeRef.current
-            ? prev.ivsVariants?.[ivsKey]
-            : undefined;
-        if (prevIvsVariant?.glyph.locked) return prev;
-        if (!prevIvsVariant && prev.glyphs[uCode]?.locked) return prev;
-        const existing = prevIvsVariant ? prevIvsVariant.glyph : prev.glyphs[uCode];
-        const fallbackChar = safeCodePointChar(uCode > 0 ? uCode : 65, 'A');
-        const g: GlyphData = existing || {
-          unicode: uCode,
-          char: fallbackChar,
-          name: `uni${(uCode || 65).toString(16).toUpperCase().padStart(4, '0')}`,
-          advanceWidth: upm,
-          lsb: 50,
-          contours: [],
-        };
-
-        const contours = pixelGridToContours(
+      setProject((prev) =>
+        buildUpdatedPixelGlyphProject(prev, {
           targetGrid,
+          uCode,
           w,
           h,
-          upm,
-          ascender,
-          descender,
-          g.advanceWidth || upm,
           shape,
-          merge
-        );
-
-        const vectorContoursBackup =
-          g.vectorContoursBackup || (g.pixelData ? undefined : g.contours && g.contours.length > 0 ? g.contours : undefined);
-
-        const pixelData: PixelGlyphData = {
-          width: w,
-          height: h,
-          data: Array.from(targetGrid),
-          shape,
-        };
-
-        // The project-wide default grid size is not updated here: drawing
-        // one glyph at a different size must not change the default for
-        // every other glyph. Defaults change only on explicit preset or
-        // size operations (handlePresetSelect / requestGridSizeChange).
-        // Keep the existing defaults when present; fall back to the
-        // current size only when the project has no settings yet.
-        const prevSettings = prev.pixelFontSettings;
-        const updatedGlyph: GlyphData = {
-          ...g,
-          unicode: uCode,
-          char: g.char || fallbackChar,
-          contours,
-          vectorContoursBackup,
-          pixelData,
-          modified: true,
-        };
-        const effectiveIvsKey = prevIvsVariant && ivsKey ? ivsKey : null;
-        const nextIsPixel = hasFilledPixels
-          ? true
-          : Boolean(prevSettings?.isPixelFontProject) &&
-            countFilledPixelGlyphs(prev, { unicode: uCode, ivsKey: effectiveIvsKey }) > 0;
-        const nextSettings = {
-          isPixelFontProject: nextIsPixel,
-          defaultWidth: prevSettings?.defaultWidth ?? w,
-          defaultHeight: prevSettings?.defaultHeight ?? h,
-          dotShape: shape,
-          mergeContours: merge,
-          ...(prevSettings?.proportionalSpacing !== undefined
-            ? { proportionalSpacing: prevSettings.proportionalSpacing }
-            : {}),
-        };
-        if (prevIvsVariant && ivsKey) {
-          return {
-            ...prev,
-            pixelFontSettings: nextSettings,
-            ivsVariants: {
-              ...prev.ivsVariants,
-              [ivsKey]: {
-                ...prevIvsVariant,
-                glyph: updatedGlyph,
-                updatedAt: Date.now(),
-              },
-            },
-            updatedAt: Date.now(),
-          };
-        }
-        return {
-          ...prev,
-          pixelFontSettings: nextSettings,
-          glyphs: {
-            ...prev.glyphs,
-            [uCode]: updatedGlyph,
-          },
-          updatedAt: Date.now(),
-        };
-      });
+          merge,
+          ivsKey,
+          selectedUnicode: selectedUnicodeRef.current,
+          hasFilledPixels,
+        })
+      );
       savedGridRef.current = { unicode: uCode, width: w, height: h, grid: new Uint8Array(targetGrid) };
     },
     [currentUnicode, gridWidth, gridHeight, dotShape, mergeContours, setProject, commitPixelSettingsHistoryIfNeeded, notifyLocked, isCurrentGridDirty]
@@ -370,9 +269,6 @@ export function usePixelGridState({
   const autoSaveGlyphRef = useRef(autoSaveGlyph);
   autoSaveGlyphRef.current = autoSaveGlyph;
 
-  // Save the current glyph only when the live grid differs from the last
-  // saved snapshot. Glyph switches and loads use this instead of saving
-  // unconditionally.
   const commitCurrentGlyphEdits = useCallback(() => {
     if (isCurrentGridDirty()) {
       commitMainHistoryOnce(currentUnicode);
@@ -383,76 +279,22 @@ export function usePixelGridState({
   const loadGlyphPixelGrid = useCallback((uCode: number, w: number, h: number, opts?: { preserveHistory?: boolean }) => {
     const proj = projectRef.current;
     const ivsKey = activeIvsKeyRef.current;
-    const ivsVariant =
-      ivsKey && uCode === selectedUnicodeRef.current
-        ? proj.ivsVariants?.[ivsKey]
-        : undefined;
-    const g = ivsVariant ? ivsVariant.glyph : proj.glyphs[uCode];
-    // A new glyph (or size) starts a new pixel-editing session: the
-    // next stroke registers the pre-edit glyph in the main history.
     mainHistoryCommittedRef.current = false;
-    // Capture the pre-load grid before replacing it, so a size change can
-    // keep the previous state in the history.
     const prevGridBeforeLoad = new Uint8Array(currentGridRef.current);
     const prevSizeBeforeLoad = { ...prevSizeRef.current };
-    let loadedGrid = new Uint8Array(w * h);
-
-    if (g && g.pixelData && g.pixelData.data && g.pixelData.data.length > 0) {
-      if (!isPixelDataLengthValid(g.pixelData)) {
-        // Refuse the broken pixelData instead of silently showing a blank
-        // grid: fall back to the vector contours when they exist.
-        onShowToast(
-          `文字「${g.char || `U+${uCode.toString(16).toUpperCase()}`}」のピクセルデータが破損しています（長さが幅×高さと一致しません）。ピクセルデータの読み込みを中止しました。`,
-          'error'
-        );
-        if (g.contours && g.contours.length > 0) {
-          loadedGrid = new Uint8Array(
-            rasterizeGlyphToPixelGrid(
-              g,
-              w,
-              h,
-              proj.metadata.unitsPerEm || 1000,
-              proj.metadata.ascender ?? 800,
-              proj.metadata.descender ?? -200
-            )
-          );
-        }
-      } else {
-        // Normalize values to 0/1 on load so every path agrees on filled.
-        const normalized = normalizePixelGrid(g.pixelData.data);
-        if (g.pixelData.data.length === w * h && g.pixelData.width === w && g.pixelData.height === h) {
-          loadedGrid = normalized;
-        } else if (
-          g.pixelData.width &&
-          g.pixelData.height &&
-          g.pixelData.data.length === g.pixelData.width * g.pixelData.height
-        ) {
-          // Display-only resample: opening a glyph at another size must
-          // not overwrite the stored pixelData.
-          loadedGrid = new Uint8Array(resamplePixelGrid(normalized, g.pixelData.width, g.pixelData.height, w, h));
-        } else if (g.pixelData.data.length === w * h) {
-          loadedGrid = normalized;
-        }
-      }
-    } else if (g && g.contours && g.contours.length > 0) {
-      loadedGrid = new Uint8Array(
-        rasterizeGlyphToPixelGrid(
-          g,
-          w,
-          h,
-          proj.metadata.unitsPerEm || 1000,
-          proj.metadata.ascender ?? 800,
-          proj.metadata.descender ?? -200
-        )
-      );
-    }
+    const loadedGrid = loadGlyphPixelGridData({
+      proj,
+      uCode,
+      w,
+      h,
+      ivsKey,
+      selectedUnicode: selectedUnicodeRef.current,
+      onShowToast,
+    });
 
     currentGridRef.current = loadedGrid;
     savedGridRef.current = { unicode: uCode, width: w, height: h, grid: new Uint8Array(loadedGrid) };
     if (opts?.preserveHistory && historyRef.current.length > 0) {
-      // Keep the pre-change state in the history: resample the grid from
-      // before the size change to the new size as the first entry, then
-      // the loaded grid.
       const resampledPrev =
         prevGridBeforeLoad.length === w * h
           ? new Uint8Array(prevGridBeforeLoad)
@@ -483,9 +325,6 @@ export function usePixelGridState({
     }
   }, [isOpen, currentUnicode, activeIvsKey, gridWidth, gridHeight, loadGlyphPixelGrid]);
 
-  // Restore the vector contours saved before the glyph became a pixel
-  // glyph. The pixelData is removed, so the next load rasterizes the
-  // restored contours instead of the pixel grid.
   const handleRestoreVectorContours = useCallback(() => {
     if (isCurrentGlyphLocked) {
       notifyLocked();
@@ -519,47 +358,14 @@ export function usePixelGridState({
       commitProjectHistory?.();
     }
     commitMainHistoryOnce(currentUnicode, false);
-    setProject((prev) => {
-      const prevIvsVariant =
-        ivsKey && currentUnicode === selectedUnicodeRef.current
-          ? prev.ivsVariants?.[ivsKey]
-          : undefined;
-      const effIvsKey = prevIvsVariant && ivsKey ? ivsKey : null;
-      const nextPixelSettings =
-        prev.pixelFontSettings?.isPixelFontProject &&
-        countFilledPixelGlyphs(prev, { unicode: currentUnicode, ivsKey: effIvsKey }) === 0
-          ? { ...prev.pixelFontSettings, isPixelFontProject: false }
-          : prev.pixelFontSettings;
-      if (prevIvsVariant && ivsKey) {
-        if (prevIvsVariant.glyph.locked) return prev;
-        const { pixelData: _removed, ...rest } = prevIvsVariant.glyph;
-        return {
-          ...prev,
-          ...(nextPixelSettings !== prev.pixelFontSettings ? { pixelFontSettings: nextPixelSettings } : {}),
-          ivsVariants: {
-            ...prev.ivsVariants,
-            [ivsKey]: {
-              ...prevIvsVariant,
-              glyph: { ...rest, contours: backup, modified: true },
-              updatedAt: Date.now(),
-            },
-          },
-          updatedAt: Date.now(),
-        };
-      }
-      const existing = prev.glyphs[currentUnicode];
-      if (!existing || existing.locked) return prev;
-      const { pixelData: _removed, ...rest } = existing;
-      return {
-        ...prev,
-        ...(nextPixelSettings !== prev.pixelFontSettings ? { pixelFontSettings: nextPixelSettings } : {}),
-        glyphs: {
-          ...prev.glyphs,
-          [currentUnicode]: { ...rest, contours: backup, modified: true },
-        },
-        updatedAt: Date.now(),
-      };
-    });
+    setProject((prev) =>
+      buildRestoredVectorProject(prev, {
+        currentUnicode,
+        ivsKey,
+        selectedUnicode: selectedUnicodeRef.current,
+        backup,
+      })
+    );
     const nextGrid = new Uint8Array(rasterized);
     currentGridRef.current = nextGrid;
     savedGridRef.current = { unicode: currentUnicode, width: gridWidth, height: gridHeight, grid: new Uint8Array(nextGrid) };
@@ -632,43 +438,28 @@ export function usePixelGridState({
 
   const handleShift = useCallback(
     (dx: number, dy: number) => {
-      const src = currentGridRef.current;
-      const next = new Uint8Array(gridWidth * gridHeight);
-      for (let y = 0; y < gridHeight; y++) {
-        for (let x = 0; x < gridWidth; x++) {
-          const nx = x + dx;
-          const ny = y + dy;
-          if (nx >= 0 && nx < gridWidth && ny >= 0 && ny < gridHeight) {
-            next[ny * gridWidth + nx] = src[y * gridWidth + x];
-          }
-        }
-      }
-      pushHistory(next);
+      pushHistory(shiftPixelGrid(currentGridRef.current, gridWidth, gridHeight, dx, dy));
     },
     [gridWidth, gridHeight, pushHistory]
   );
 
-  // Explicit size operations update the project-wide default grid size.
-  // Drawing one glyph at another size (autoSaveGlyph) does not.
   const updatePixelDefaultSize = useCallback(
     (w: number, h: number) => {
-      // M9: an explicit default-size change is a project-level change;
-      // register its history first, but only when the size changes.
       const prevSettings = projectRef.current.pixelFontSettings;
       if (prevSettings?.defaultWidth === w && prevSettings?.defaultHeight === h) return;
       commitProjectHistory?.();
       setProject((prev) => {
-        const prevSettings = prev.pixelFontSettings;
+        const currentSettings = prev.pixelFontSettings;
         return {
           ...prev,
           pixelFontSettings: {
-            isPixelFontProject: prevSettings?.isPixelFontProject ?? false,
+            isPixelFontProject: currentSettings?.isPixelFontProject ?? false,
             defaultWidth: w,
             defaultHeight: h,
-            dotShape: prevSettings?.dotShape ?? 'square',
-            mergeContours: prevSettings?.mergeContours ?? true,
-            ...(prevSettings?.proportionalSpacing !== undefined
-              ? { proportionalSpacing: prevSettings.proportionalSpacing }
+            dotShape: currentSettings?.dotShape ?? 'square',
+            mergeContours: currentSettings?.mergeContours ?? true,
+            ...(currentSettings?.proportionalSpacing !== undefined
+              ? { proportionalSpacing: currentSettings.proportionalSpacing }
               : {}),
           },
           updatedAt: Date.now(),
@@ -759,39 +550,19 @@ export function usePixelGridState({
   }, [project.glyphs]);
 
   const handleClear = () => {
-    const empty = new Uint8Array(gridWidth * gridHeight);
-    pushHistory(empty);
+    pushHistory(new Uint8Array(gridWidth * gridHeight));
   };
 
   const handleInvert = () => {
-    const src = currentGridRef.current;
-    const next = new Uint8Array(gridWidth * gridHeight);
-    for (let i = 0; i < src.length; i++) {
-      next[i] = src[i] === 1 ? 0 : 1;
-    }
-    pushHistory(next);
+    pushHistory(invertPixelGrid(currentGridRef.current, gridWidth, gridHeight));
   };
 
   const handleFlipH = () => {
-    const src = currentGridRef.current;
-    const next = new Uint8Array(gridWidth * gridHeight);
-    for (let y = 0; y < gridHeight; y++) {
-      for (let x = 0; x < gridWidth; x++) {
-        next[y * gridWidth + (gridWidth - 1 - x)] = src[y * gridWidth + x];
-      }
-    }
-    pushHistory(next);
+    pushHistory(flipHorizontalPixelGrid(currentGridRef.current, gridWidth, gridHeight));
   };
 
   const handleFlipV = () => {
-    const src = currentGridRef.current;
-    const next = new Uint8Array(gridWidth * gridHeight);
-    for (let y = 0; y < gridHeight; y++) {
-      for (let x = 0; x < gridWidth; x++) {
-        next[(gridHeight - 1 - y) * gridWidth + x] = src[y * gridWidth + x];
-      }
-    }
-    pushHistory(next);
+    pushHistory(flipVerticalPixelGrid(currentGridRef.current, gridWidth, gridHeight));
   };
 
   const handleRotate90 = () => {
@@ -799,58 +570,15 @@ export function usePixelGridState({
       onShowToast('回転は正方形グリッドのみ対応しています', 'info');
       return;
     }
-    const src = currentGridRef.current;
-    const next = new Uint8Array(gridWidth * gridHeight);
-    for (let y = 0; y < gridHeight; y++) {
-      for (let x = 0; x < gridWidth; x++) {
-        next[x * gridWidth + (gridHeight - 1 - y)] = src[y * gridWidth + x];
-      }
-    }
-    pushHistory(next);
+    pushHistory(rotate90PixelGrid(currentGridRef.current, gridWidth, gridHeight));
   };
 
   const handleAddOutline = () => {
-    const src = currentGridRef.current;
-    const next = new Uint8Array(src);
-    for (let y = 0; y < gridHeight; y++) {
-      for (let x = 0; x < gridWidth; x++) {
-        if (src[y * gridWidth + x] === 1) {
-          const neighbors = [
-            [x + 1, y],
-            [x - 1, y],
-            [x, y + 1],
-            [x, y - 1],
-            [x + 1, y + 1],
-            [x - 1, y + 1],
-            [x + 1, y - 1],
-            [x - 1, y - 1],
-          ];
-          for (const [nx, ny] of neighbors) {
-            if (nx >= 0 && nx < gridWidth && ny >= 0 && ny < gridHeight) {
-              next[ny * gridWidth + nx] = 1;
-            }
-          }
-        }
-      }
-    }
-    pushHistory(next);
+    pushHistory(addOutlinePixelGrid(currentGridRef.current, gridWidth, gridHeight));
   };
 
   const handleAddShadow = () => {
-    const src = currentGridRef.current;
-    const next = new Uint8Array(src);
-    for (let y = 0; y < gridHeight; y++) {
-      for (let x = 0; x < gridWidth; x++) {
-        if (src[y * gridWidth + x] === 1) {
-          const nx = x + 1;
-          const ny = y + 1;
-          if (nx < gridWidth && ny < gridHeight) {
-            next[ny * gridWidth + nx] = 1;
-          }
-        }
-      }
-    }
-    pushHistory(next);
+    pushHistory(addShadowPixelGrid(currentGridRef.current, gridWidth, gridHeight));
   };
 
   return {

@@ -1,8 +1,7 @@
-import React, { useState, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import { useViewportWidth } from '../../utils/viewportLayout';
 import { getThemeClasses } from '../../utils/theme';
 import { ExportOutputFormat } from '../../utils/font';
-import { UNICODE_CATEGORIES, getCategoryCharList } from '../../data/unicodeTables';
 import { PixelFontStudioModalProps } from './types';
 import { usePixelGridState } from './hooks/usePixelGridState';
 import { usePixelStudioKeyboard } from './hooks/usePixelStudioKeyboard';
@@ -11,22 +10,15 @@ import { ConfirmDialog } from '../modals/ConfirmDialog';
 import { usePixelTrace } from './hooks/usePixelTrace';
 import { usePixelDrawing } from './hooks/usePixelDrawing';
 import { usePixelExport } from './hooks/usePixelExport';
-import { PixelToolbar } from './PixelToolbar';
-import { PixelGlyphDrawer } from './PixelGlyphDrawer';
+import { usePixelGlyphList } from './hooks/usePixelGlyphList';
 import { PixelPresetsPanel } from './PixelPresetsPanel';
-import { PixelExportPanel } from './PixelExportPanel';
-import { PixelDrawingCanvas } from './PixelDrawingCanvas';
 import {
   PixelDesktopHeader,
   PixelMobileHeader,
   PixelMobileBottomNav,
   type PixelMobileTab,
 } from './PixelStudioHeader';
-import {
-  PixelTransformToolbar,
-  PixelCanvasBottomBar,
-} from './PixelCanvasToolbars';
-import { PixelTraceSettingsPanel } from './PixelTraceSettingsPanel';
+import { PixelStudioWorkspace } from './PixelStudioWorkspace';
 import {
   isValidCodePoint,
   charFromCodePoint,
@@ -70,6 +62,17 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  const gridState = usePixelGridState({
+    project,
+    setProject,
+    isOpen,
+    selectedUnicode,
+    activeIvsKey,
+    onShowToast,
+    commitHistory,
+    commitProjectHistory,
+  });
+
   const {
     preset,
     gridWidth,
@@ -81,7 +84,6 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     dotShape,
     setDotShape,
     mergeContours,
-    setMergeContours,
     grid,
     setGrid,
     currentGridRef,
@@ -95,13 +97,6 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     handleRedo,
     handleShift,
     handlePresetSelect,
-    handleClear,
-    handleInvert,
-    handleFlipH,
-    handleFlipV,
-    handleRotate90,
-    handleAddOutline,
-    handleAddShadow,
     autoSaveGlyph,
     commitCurrentGlyphEdits,
     isCurrentGridDirty,
@@ -110,52 +105,13 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     confirmGridSizeChange,
     cancelGridSizeChange,
     sizeResetNonce,
-    handleRestoreVectorContours,
     loadGlyphPixelGrid,
     isCurrentGlyphLocked,
     isEditingIvs,
     notifyLocked,
-  } = usePixelGridState({
-    project,
-    setProject,
-    isOpen,
-    selectedUnicode,
-    activeIvsKey,
-    onShowToast,
-    commitHistory,
-    commitProjectHistory,
-  });
+  } = gridState;
 
-  const {
-    showTrace,
-    setShowTrace,
-    showTracePanel,
-    setShowTracePanel,
-    traceSource,
-    setTraceSource,
-    traceChar,
-    setTraceChar,
-    traceFontFamily,
-    setTraceFontFamily,
-    traceOpacity,
-    setTraceOpacity,
-    traceScale,
-    setTraceScale,
-    traceOffsetX,
-    setTraceOffsetX,
-    traceOffsetY,
-    setTraceOffsetY,
-    traceThreshold,
-    setTraceThreshold,
-    traceImageSrc,
-    setTraceImageSrc,
-    traceImageVersion,
-    traceImageRef,
-    fileInputRef,
-    handleImageUpload,
-    clearTraceImage,
-    handleAutoBinarizeTrace,
-  } = usePixelTrace({
+  const traceState = usePixelTrace({
     currentGlyph,
     gridWidth,
     gridHeight,
@@ -164,32 +120,16 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
   });
 
   const {
-    tool,
-    setTool,
-    brushSize,
-    setBrushSize,
-    brushStamp,
-    setBrushStamp,
-    showGridLines,
-    setShowGridLines,
-    showSubdivisions,
-    setShowSubdivisions,
-    showMetricsGuides,
-    setShowMetricsGuides,
-    symmetryH,
-    setSymmetryH,
-    symmetryV,
-    setSymmetryV,
-    isDrawing,
-    previewGrid,
-    hoverPos,
-    setHoverPos,
-    handlePointerDown,
-    handlePointerMove,
-    handlePointerUp,
-    handlePointerCancel,
-    commitCurrentStroke,
-  } = usePixelDrawing({
+    showTrace,
+    setShowTrace,
+    showTracePanel,
+    setShowTracePanel,
+    setTraceChar,
+    fileInputRef,
+    handleImageUpload,
+  } = traceState;
+
+  const drawingState = usePixelDrawing({
     gridWidth,
     gridHeight,
     grid,
@@ -200,6 +140,8 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     isLocked: isCurrentGlyphLocked,
     onLockedAttempt: notifyLocked,
   });
+
+  const { setTool, isDrawing, setHoverPos, commitCurrentStroke } = drawingState;
 
   const handlePointerLeaveCanvas = useCallback(() => setHoverPos(null), [setHoverPos]);
 
@@ -221,143 +163,26 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
     onClose,
   });
 
-  // Project Glyphs & Categories
-  const projectGlyphUnicodes = useMemo(() => {
-    return Object.keys(project.glyphs)
-      .map((k) => parseInt(k, 10))
-      .sort((a, b) => a - b);
-  }, [project.glyphs]);
-
-  const displayedGlyphList = useMemo(() => {
-    let pool: { unicode: number; char: string; hasData: boolean }[] = [];
-
-    if (activeCategory === 'all') {
-      pool = projectGlyphUnicodes.map((u) => {
-        const g = project.glyphs[u];
-        const hasData = Boolean(
-          (g?.pixelData && g.pixelData.data.some((d) => d === 1)) || (g?.contours && g.contours.length > 0)
-        );
-        return {
-          unicode: u,
-          char: g?.char || (u ? charFromCodePoint(u) : ''),
-          hasData,
-        };
-      });
-
-      if (pool.length === 0) {
-        const defaultCat = UNICODE_CATEGORIES.find((c) => c.id === 'hiragana');
-        if (defaultCat) {
-          pool = getCategoryCharList(defaultCat).map((item) => {
-            const g = project.glyphs[item.code];
-            const hasData = Boolean(
-              (g?.pixelData && g.pixelData.data.some((d) => d === 1)) || (g?.contours && g.contours.length > 0)
-            );
-            return {
-              unicode: item.code,
-              char: item.char,
-              hasData,
-            };
-          });
-        }
-      }
-    } else if (activeCategory === 'drawn') {
-      pool = projectGlyphUnicodes
-        .filter((u) => {
-          const g = project.glyphs[u];
-          return Boolean(
-            (g?.pixelData && g.pixelData.data.some((d) => d === 1)) || (g?.contours && g.contours.length > 0)
-          );
-        })
-        .map((u) => ({
-          unicode: u,
-          char: project.glyphs[u]?.char || charFromCodePoint(u),
-          hasData: true,
-        }));
-    } else {
-      const targetCatId = activeCategory === 'basic_latin' ? 'basic_latin_alnum' : activeCategory;
-      const cat = UNICODE_CATEGORIES.find((c) => c.id === targetCatId || c.id === activeCategory);
-      if (cat) {
-        const charItems = getCategoryCharList(cat);
-        pool = charItems.map((item) => {
-          const u = item.code;
-          const g = project.glyphs[u];
-          const hasData = Boolean(
-            (g?.pixelData && g.pixelData.data.some((d) => d === 1)) || (g?.contours && g.contours.length > 0)
-          );
-          return {
-            unicode: u,
-            char: item.char,
-            hasData,
-          };
-        });
-      }
-    }
-
-    if (glyphSearchQuery.trim()) {
-      const query = glyphSearchQuery.trim().toLowerCase();
-      pool = pool.filter((item) => {
-        const hex = item.unicode.toString(16).toLowerCase();
-        const hexPadded = hex.padStart(4, '0');
-        return (
-          item.char.toLowerCase().includes(query) ||
-          hex.includes(query) ||
-          hexPadded.includes(query) ||
-          `u+${hex}`.includes(query) ||
-          `u+${hexPadded}`.includes(query) ||
-          `0x${hex}`.includes(query) ||
-          `0x${hexPadded}`.includes(query)
-        );
-      });
-    }
-
-    return pool;
-  }, [projectGlyphUnicodes, project.glyphs, activeCategory, glyphSearchQuery]);
-
-  const handleSelectGlyphItem = (unicode: number) => {
-    // Save only when the current glyph has unsaved edits. Switching
-    // glyphs must not rewrite the stored pixelData or mark the project
-    // as a pixel font project.
-    commitCurrentGlyphEdits();
-    setCurrentUnicode(unicode);
-    onSelectGlyph?.(unicode);
-    loadGlyphPixelGrid(unicode, gridWidth, gridHeight);
-    const g = project.glyphs[unicode];
-    const ch = g?.char || (unicode ? charFromCodePoint(unicode) : '');
-    if (ch) {
-      setTraceChar(ch);
-    }
-  };
-
-  const handlePrevGlyph = () => {
-    const list = displayedGlyphList.length > 0 ? displayedGlyphList.map((i) => i.unicode) : projectGlyphUnicodes;
-    const idx = list.indexOf(currentUnicode);
-    if (idx > 0) {
-      handleSelectGlyphItem(list[idx - 1]);
-    } else if (idx === -1 && list.length > 0) {
-      handleSelectGlyphItem(list[0]);
-    }
-  };
-
-  const handleNextGlyph = () => {
-    const list = displayedGlyphList.length > 0 ? displayedGlyphList.map((i) => i.unicode) : projectGlyphUnicodes;
-    const idx = list.indexOf(currentUnicode);
-    if (idx >= 0 && idx < list.length - 1) {
-      handleSelectGlyphItem(list[idx + 1]);
-    } else if (idx === -1 && list.length > 0) {
-      handleSelectGlyphItem(list[0]);
-    }
-  };
-
   const {
-    isExportingFont,
-    exportProgress,
-    handleCancelExport,
-    handleOpenFullExportModal,
-    handleExportFontFile,
-    handleExportSinglePng,
-    handleExportSpritesheet,
-    handleExportCHeader,
-  } = usePixelExport({
+    displayedGlyphList,
+    handleSelectGlyphItem,
+    handlePrevGlyph,
+    handleNextGlyph,
+  } = usePixelGlyphList({
+    project,
+    activeCategory,
+    glyphSearchQuery,
+    currentUnicode,
+    gridWidth,
+    gridHeight,
+    setCurrentUnicode,
+    onSelectGlyph,
+    commitCurrentGlyphEdits,
+    loadGlyphPixelGrid,
+    setTraceChar,
+  });
+
+  const exportState = usePixelExport({
     isOpen,
     project,
     grid,
@@ -433,7 +258,7 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
                 return next;
               });
             }}
-            onExportOtf={() => handleExportFontFile('otf')}
+            onExportOtf={() => exportState.handleExportFontFile('otf')}
             onPrevGlyph={handlePrevGlyph}
             onNextGlyph={handleNextGlyph}
             isFullscreen={isFullscreen}
@@ -462,349 +287,57 @@ export const PixelFontStudioModal: React.FC<PixelFontStudioModalProps> = ({
 
         {/* DESKTOP RESOLUTION PRESET BAR */}
         {!isMobileViewport && (
-        <PixelPresetsPanel
-          preset={preset}
-          onPresetSelect={handlePresetSelect}
-          gridWidth={gridWidth}
-          setGridWidth={setGridWidth}
-          gridHeight={gridHeight}
-          setGridHeight={setGridHeight}
-          onRequestGridSizeChange={requestGridSizeChange}
-          sizeResetNonce={sizeResetNonce}
-          loadGlyphPixelGrid={loadGlyphPixelGrid}
-          currentUnicode={currentUnicode}
-          dotShape={dotShape}
-          setDotShape={setDotShape}
-          autoSaveGlyph={autoSaveGlyph}
-          grid={grid}
-          isLight={isLight}
-          isMobile={false}
-          onShowToast={onShowToast}
-        />
-        )}
-
-        {/* MAIN WORKSPACE AREA */}
-        <div className="flex-1 flex overflow-hidden min-h-0 relative">
-          {/* DESKTOP GLYPH DRAWER */}
-          {!isMobileViewport && showGlyphDrawer && (
-            <PixelGlyphDrawer
-              displayedGlyphList={displayedGlyphList}
-              currentUnicode={currentUnicode}
-              glyphSearchQuery={glyphSearchQuery}
-              setGlyphSearchQuery={setGlyphSearchQuery}
-              activeCategory={activeCategory}
-              setActiveCategory={setActiveCategory}
-              onSelectGlyphItem={handleSelectGlyphItem}
-              isLight={isLight}
-              isMobile={false}
-            />
-          )}
-
-          {/* DESKTOP DRAWING TOOLS SIDEBAR */}
-          {!isMobileViewport && (
-          <PixelToolbar
-            tool={tool}
-            setTool={setTool}
-            brushSize={brushSize}
-            setBrushSize={setBrushSize}
-            brushStamp={brushStamp}
-            setBrushStamp={setBrushStamp}
-            symmetryH={symmetryH}
-            setSymmetryH={setSymmetryH}
-            symmetryV={symmetryV}
-            setSymmetryV={setSymmetryV}
-            isLight={isLight}
-            isMobile={false}
-          />
-          )}
-
-          {/* CANVAS WORKSPACE (DESKTOP ALWAYS, MOBILE ON 'canvas' TAB) */}
-          <div
-            className={`${
-              mobileTab === 'canvas' ? 'flex' : 'hidden md:flex'
-            } flex-1 flex-col items-center justify-between p-1.5 sm:p-3 relative overflow-hidden bg-stone-200/70 dark:bg-[var(--fcs-surface-inset)]`}
-          >
-            {/* Top Transform & Quick FX Toolbar */}
-            <PixelTransformToolbar
-              isLight={isLight}
-              isCurrentGlyphLocked={isCurrentGlyphLocked}
-              historyIdx={historyIdx}
-              historyLength={history.length}
-              onUndo={handleUndo}
-              onRedo={handleRedo}
-              onShift={handleShift}
-              onFlipH={handleFlipH}
-              onFlipV={handleFlipV}
-              onRotate90={handleRotate90}
-              onInvert={handleInvert}
-              onAddOutline={handleAddOutline}
-              onAddShadow={handleAddShadow}
-              onClear={handleClear}
-            />
-
-            {/* Canvas Rendering */}
-            <PixelDrawingCanvas
-              canvasRef={canvasRef}
-              grid={grid}
-              previewGrid={previewGrid}
-              gridWidth={gridWidth}
-              gridHeight={gridHeight}
-              isLight={isLight}
-              dotShape={dotShape}
-              showGridLines={showGridLines}
-              showSubdivisions={showSubdivisions}
-              showMetricsGuides={showMetricsGuides}
-              showTrace={showTrace}
-              traceSource={traceSource}
-              traceChar={traceChar}
-              currentGlyph={currentGlyph}
-              traceFontFamily={traceFontFamily}
-              traceOpacity={traceOpacity}
-              traceScale={traceScale}
-              traceOffsetX={traceOffsetX}
-              traceOffsetY={traceOffsetY}
-              traceImageVersion={traceImageVersion}
-              traceImageRef={traceImageRef}
-              hoverPos={hoverPos}
-              isDrawing={isDrawing}
-              brushSize={brushSize}
-              brushStamp={brushStamp}
-              project={project}
-              handlePointerDown={handlePointerDown}
-              handlePointerMove={handlePointerMove}
-              handlePointerUp={handlePointerUp}
-              handlePointerCancel={handlePointerCancel}
-              onPointerLeave={handlePointerLeaveCanvas}
-            />
-
-            {/* Mobile Bottom Floating Tool Dock */}
-            {isMobileViewport && (
-            <PixelToolbar
-              tool={tool}
-              setTool={setTool}
-              brushSize={brushSize}
-              setBrushSize={setBrushSize}
-              brushStamp={brushStamp}
-              setBrushStamp={setBrushStamp}
-              symmetryH={symmetryH}
-              setSymmetryH={setSymmetryH}
-              symmetryV={symmetryV}
-              setSymmetryV={setSymmetryV}
-              isLight={isLight}
-              isMobile={true}
-              showTrace={showTrace}
-              setShowTrace={setShowTrace}
-            />
-            )}
-
-            {/* Desktop Bottom Controls Bar */}
-            <PixelCanvasBottomBar
-              showGridLines={showGridLines}
-              setShowGridLines={setShowGridLines}
-              showSubdivisions={showSubdivisions}
-              setShowSubdivisions={setShowSubdivisions}
-              showMetricsGuides={showMetricsGuides}
-              setShowMetricsGuides={setShowMetricsGuides}
-              showTrace={showTrace}
-              setShowTrace={setShowTrace}
-              dotShape={dotShape}
-              mergeContours={mergeContours}
-              isCurrentGlyphLocked={isCurrentGlyphLocked}
-              onToggleMergeContours={(nextMerge) => {
-                if (isCurrentGlyphLocked) {
-                  notifyLocked();
-                  return;
-                }
-                setMergeContours(nextMerge);
-                autoSaveGlyph(
-                  currentGridRef.current,
-                  currentUnicode,
-                  undefined,
-                  undefined,
-                  undefined,
-                  nextMerge,
-                  { onlyIfPixelGlyph: true }
-                );
-              }}
-              canRestoreVectorContours={Boolean(
-                currentGlyph.pixelData &&
-                  currentGlyph.vectorContoursBackup &&
-                  currentGlyph.vectorContoursBackup.length > 0
-              )}
-              onRestoreVectorContours={handleRestoreVectorContours}
-              pngScale={pngScale}
-              setPngScale={setPngScale}
-              onExportSinglePng={handleExportSinglePng}
-            />
-          </div>
-
-          {/* DESKTOP TRACE SETTINGS PANEL */}
-          {showTracePanel && (
-            <PixelTraceSettingsPanel
-              isLight={isLight}
-              themeClasses={themeClasses}
-              showTrace={showTrace}
-              setShowTrace={setShowTrace}
-              traceSource={traceSource}
-              setTraceSource={setTraceSource}
-              traceChar={traceChar}
-              setTraceChar={setTraceChar}
-              traceFontFamily={traceFontFamily}
-              setTraceFontFamily={setTraceFontFamily}
-              traceImageSrc={traceImageSrc}
-              fileInputRef={fileInputRef}
-              onClearTraceImage={clearTraceImage}
-              traceOpacity={traceOpacity}
-              setTraceOpacity={setTraceOpacity}
-              traceScale={traceScale}
-              setTraceScale={setTraceScale}
-              traceOffsetX={traceOffsetX}
-              setTraceOffsetX={setTraceOffsetX}
-              traceOffsetY={traceOffsetY}
-              setTraceOffsetY={setTraceOffsetY}
-              traceThreshold={traceThreshold}
-              setTraceThreshold={setTraceThreshold}
-              isCurrentGlyphLocked={isCurrentGlyphLocked}
-              onAutoBinarizeTrace={handleAutoBinarizeTrace}
-              onClose={() => setShowTracePanel(false)}
-              onShowToast={onShowToast}
-            />
-          )}
-
-          {/* MOBILE GLYPHS TAB */}
-          {isMobileViewport && mobileTab === 'glyphs' && (
-            <PixelGlyphDrawer
-              displayedGlyphList={displayedGlyphList}
-              currentUnicode={currentUnicode}
-              glyphSearchQuery={glyphSearchQuery}
-              setGlyphSearchQuery={setGlyphSearchQuery}
-              activeCategory={activeCategory}
-              setActiveCategory={setActiveCategory}
-              onSelectGlyphItem={(u) => {
-                handleSelectGlyphItem(u);
-                setMobileTab('canvas');
-              }}
-              isLight={isLight}
-              isMobile={true}
-            />
-          )}
-
-          {/* MOBILE PRESETS TAB */}
-          {isMobileViewport && mobileTab === 'presets' && (
-            <PixelPresetsPanel
-              preset={preset}
-              onPresetSelect={handlePresetSelect}
-              gridWidth={gridWidth}
-              setGridWidth={setGridWidth}
-              gridHeight={gridHeight}
-              setGridHeight={setGridHeight}
-              onRequestGridSizeChange={requestGridSizeChange}
-              sizeResetNonce={sizeResetNonce}
-              loadGlyphPixelGrid={loadGlyphPixelGrid}
-              currentUnicode={currentUnicode}
-              dotShape={dotShape}
-              setDotShape={setDotShape}
-              autoSaveGlyph={autoSaveGlyph}
-              grid={grid}
-              isLight={isLight}
-              isMobile={true}
-              onReturnToCanvas={handleReturnToCanvas}
-              showTrace={showTrace}
-              setShowTrace={setShowTrace}
-              traceSource={traceSource}
-              setTraceSource={setTraceSource}
-              traceChar={traceChar}
-              setTraceChar={setTraceChar}
-              traceFontFamily={traceFontFamily}
-              setTraceFontFamily={setTraceFontFamily}
-              traceImageSrc={traceImageSrc}
-              setTraceImageSrc={setTraceImageSrc}
-              onClearTraceImage={clearTraceImage}
-              traceOpacity={traceOpacity}
-              setTraceOpacity={setTraceOpacity}
-              traceScale={traceScale}
-              setTraceScale={setTraceScale}
-              traceOffsetX={traceOffsetX}
-              setTraceOffsetX={setTraceOffsetX}
-              traceOffsetY={traceOffsetY}
-              setTraceOffsetY={setTraceOffsetY}
-              traceThreshold={traceThreshold}
-              setTraceThreshold={setTraceThreshold}
-              handleAutoBinarizeTrace={handleAutoBinarizeTrace}
-              fileInputRef={fileInputRef}
-              traceImageRef={traceImageRef}
-              showGridLines={showGridLines}
-              setShowGridLines={setShowGridLines}
-              showSubdivisions={showSubdivisions}
-              setShowSubdivisions={setShowSubdivisions}
-              symmetryH={symmetryH}
-              setSymmetryH={setSymmetryH}
-              symmetryV={symmetryV}
-              setSymmetryV={setSymmetryV}
-              onShowToast={onShowToast}
-            />
-          )}
-
-          {/* MOBILE EXPORT TAB */}
-          {isMobileViewport && mobileTab === 'export' && (
-            <PixelExportPanel
-              previewText={previewText}
-              setPreviewText={setPreviewText}
-              handleExportFontFile={handleExportFontFile}
-              exportFormat={exportFormat}
-              setExportFormat={setExportFormat}
-              isExporting={isExportingFont}
-              exportProgress={exportProgress}
-              onCancelExport={handleCancelExport}
-              onOpenFullExportModal={onOpenExportModal ? handleOpenFullExportModal : undefined}
-              handleExportSpritesheet={handleExportSpritesheet}
-              handleExportCHeader={handleExportCHeader}
-              handleExportSinglePng={handleExportSinglePng}
-              currentGlyph={currentGlyph}
-              project={project}
-              grid={grid}
-              currentUnicode={currentUnicode}
-              dotShape={dotShape}
-              gridWidth={gridWidth}
-              gridHeight={gridHeight}
-              totalDrawnPixelGlyphs={totalDrawnPixelGlyphs}
-              activePixelCount={activePixelCount}
-              isLight={isLight}
-              isMobile={true}
-              pngScale={pngScale}
-              onPngScaleChange={setPngScale}
-            />
-          )}
-
-          {/* DESKTOP RIGHT PANEL */}
-          {!isMobileViewport && (
-          <PixelExportPanel
-            previewText={previewText}
-            setPreviewText={setPreviewText}
-            handleExportFontFile={handleExportFontFile}
-            exportFormat={exportFormat}
-            setExportFormat={setExportFormat}
-            isExporting={isExportingFont}
-            exportProgress={exportProgress}
-            onCancelExport={handleCancelExport}
-            onOpenFullExportModal={onOpenExportModal ? handleOpenFullExportModal : undefined}
-            handleExportSpritesheet={handleExportSpritesheet}
-            handleExportCHeader={handleExportCHeader}
-            handleExportSinglePng={handleExportSinglePng}
-            currentGlyph={currentGlyph}
-            project={project}
-            grid={grid}
+          <PixelPresetsPanel
+            preset={preset}
+            onPresetSelect={handlePresetSelect}
+            gridWidth={gridWidth}
+            setGridWidth={setGridWidth}
+            gridHeight={gridHeight}
+            setGridHeight={setGridHeight}
+            onRequestGridSizeChange={requestGridSizeChange}
+            sizeResetNonce={sizeResetNonce}
+            loadGlyphPixelGrid={loadGlyphPixelGrid}
             currentUnicode={currentUnicode}
             dotShape={dotShape}
-            gridWidth={gridWidth}
-            gridHeight={gridHeight}
-            totalDrawnPixelGlyphs={totalDrawnPixelGlyphs}
-            activePixelCount={activePixelCount}
+            setDotShape={setDotShape}
+            autoSaveGlyph={autoSaveGlyph}
+            grid={grid}
             isLight={isLight}
             isMobile={false}
+            onShowToast={onShowToast}
           />
-          )}
-        </div>
+        )}
+
+        <PixelStudioWorkspace
+          project={project}
+          themeClasses={themeClasses}
+          isLight={isLight}
+          isMobileViewport={isMobileViewport}
+          mobileTab={mobileTab}
+          setMobileTab={setMobileTab}
+          showGlyphDrawer={showGlyphDrawer}
+          displayedGlyphList={displayedGlyphList}
+          glyphSearchQuery={glyphSearchQuery}
+          setGlyphSearchQuery={setGlyphSearchQuery}
+          activeCategory={activeCategory}
+          setActiveCategory={setActiveCategory}
+          onSelectGlyphItem={handleSelectGlyphItem}
+          canvasRef={canvasRef}
+          onPointerLeaveCanvas={handlePointerLeaveCanvas}
+          onReturnToCanvas={handleReturnToCanvas}
+          previewText={previewText}
+          setPreviewText={setPreviewText}
+          pngScale={pngScale}
+          setPngScale={setPngScale}
+          exportFormat={exportFormat}
+          setExportFormat={setExportFormat}
+          hasOnOpenExportModal={Boolean(onOpenExportModal)}
+          onShowToast={onShowToast}
+          gridState={gridState}
+          traceState={traceState}
+          drawingState={drawingState}
+          exportState={exportState}
+        />
 
         {/* MOBILE BOTTOM NAVIGATION BAR */}
         {isMobileViewport && (

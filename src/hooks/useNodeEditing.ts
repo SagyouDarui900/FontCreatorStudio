@@ -3,10 +3,7 @@ import {
   BezierNode,
   PathContour,
   Point,
-  ToolMode,
-  GridSettings,
   SnapGuideLine,
-  CustomGuideline,
 } from '../types';
 import { createSnapTargetCache, type SnapTargetCache } from '../utils/snap';
 import { useUserPreferences } from '../contexts/UserPreferencesContext';
@@ -16,7 +13,6 @@ import {
 } from './nodeEditing/computeNodeDragFrame';
 import { toggleNodeTypesInContours } from './nodeEditing/toggleNodeType';
 import {
-  buildInitialContoursMap,
   findDoubleClickedNode,
   insertNodeOnContourAction,
   nodePointerDownOnCanvasAction,
@@ -27,123 +23,20 @@ import {
   deleteSelectedNodesInContours,
   nudgeSelectedNodesInContours,
 } from './nodeEditing/nodeTransformActions';
+import {
+  type PendingDragMovePayload,
+  type TouchLoupeState,
+  type UseNodeEditingOptions,
+  type UseNodeEditingReturn,
+} from './nodeEditing/nodeEditingTypes';
+import {
+  handleNodeDragCancelAction,
+  handleNodeDragEndAction,
+  handleNodeDragMoveAction,
+  startNodeOrHandleDragAction,
+} from './nodeEditing/nodeDragLifecycleActions';
 
-export type { NodeDragSession };
-
-function areSnapGuidesEqual(a: SnapGuideLine[], b: SnapGuideLine[]): boolean {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    const ga = a[i];
-    const gb = b[i];
-    if (
-      ga.id !== gb.id ||
-      ga.type !== gb.type ||
-      ga.position !== gb.position ||
-      ga.targetType !== gb.targetType ||
-      ga.targetName !== gb.targetName ||
-      ga.snapPoint?.x !== gb.snapPoint?.x ||
-      ga.snapPoint?.y !== gb.snapPoint?.y
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-export interface UseNodeEditingOptions {
-  toolMode: ToolMode;
-  zoom: number;
-  zoomRef?: React.MutableRefObject<number>;
-  contours: PathContour[];
-  contoursRef: React.MutableRefObject<PathContour[]>;
-  onChangeContours: (contours: PathContour[], options?: { skipHistory?: boolean }) => void;
-  onCommitHistory?: () => void;
-  // Drops the phantom undo entry a cancelled drag leaves behind, mirroring
-  // cancelTransformSession. Only removes the top entry when it still
-  // matches the restored contours.
-  onDiscardLastHistory?: (initialContours: PathContour[]) => void;
-  screenToCanvas: (clientX: number, clientY: number) => Point;
-  gridSettings: GridSettings;
-  snapMetrics: {
-    lsb: number;
-    advanceWidth: number;
-    baseline: number;
-    ascender: number;
-    capHeight: number;
-    xHeight: number;
-    descender: number;
-  };
-  customGuidelines?: CustomGuideline[];
-  showCanvasToast: (message: string, subText?: string) => void;
-  onDeleteSelectedContour?: () => void;
-  setActiveSnapGuides?: React.Dispatch<React.SetStateAction<SnapGuideLine[]>>;
-  isGlyphLocked?: boolean;
-  showTouchLoupe?: boolean;
-  showNodes?: boolean;
-  nodeStyle?: 'full' | 'clean' | 'selected_only';
-  registerChildPointerDown?: (e: React.PointerEvent) => boolean;
-}
-
-export interface UseNodeEditingReturn {
-  // Selection state
-  selectedContourIds: string[];
-  setSelectedContourIds: React.Dispatch<React.SetStateAction<string[]>>;
-  selectedContourId: string | null;
-  setSelectedContourId: React.Dispatch<React.SetStateAction<string | null>>;
-  selectedNodeIds: string[];
-  setSelectedNodeIds: React.Dispatch<React.SetStateAction<string[]>>;
-  selectedNodeId: string | null;
-  setSelectedNodeId: React.Dispatch<React.SetStateAction<string | null>>;
-  selectedHandleType: 'node' | 'handleIn' | 'handleOut' | null;
-  setSelectedHandleType: React.Dispatch<React.SetStateAction<'node' | 'handleIn' | 'handleOut' | null>>;
-
-  // Touch loupe magnifier state
-  touchLoupeState: {
-    visible: boolean;
-    screenX: number;
-    screenY: number;
-    canvasPos: Point | null;
-  };
-  setTouchLoupeState: React.Dispatch<
-    React.SetStateAction<{
-      visible: boolean;
-      screenX: number;
-      screenY: number;
-      canvasPos: Point | null;
-    }>
-  >;
-
-  // Drag session ref and pending contours
-  nodeDragSessionRef: React.MutableRefObject<NodeDragSession | null>;
-  pendingContoursRef: React.MutableRefObject<PathContour[] | null>;
-
-  // Node & handle interaction handlers
-  startNodeOrHandleDrag: (
-    e: React.PointerEvent,
-    contour: PathContour,
-    node: BezierNode,
-    handleType: 'node' | 'handleIn' | 'handleOut'
-  ) => void;
-  handleNodePointerDownOnCanvas: (
-    pos: Point,
-    e: React.PointerEvent,
-    options?: { skipDeselectOnMiss?: boolean }
-  ) => boolean;
-  handleNodeDoubleClickOnCanvas: (pos: Point, e?: React.MouseEvent) => boolean;
-  handleInsertNodeOnContour: (e: React.PointerEvent, contour: PathContour) => boolean;
-  handleNodeDragMove: (e: React.PointerEvent, pos: Point) => boolean;
-  handleNodeDragEnd: () => boolean;
-  // Cancels an in-progress node/handle drag and restores the pre-drag
-  // contour. Returns true when a drag was actually cancelled.
-  handleNodeDragCancel: () => boolean;
-  handleToggleNodeType: (contourId?: string, nodeId?: string) => void;
-  handleCycleSpiroPointType: (contourId?: string, nodeId?: string) => void;
-  handleAddNodeToSelected: () => void;
-  handleDeleteSelectedNode: () => void;
-  handleNudgeSelectedNode: (dx: number, dy: number) => boolean;
-  clearNodeSelection: () => void;
-}
+export type { NodeDragSession, UseNodeEditingOptions, UseNodeEditingReturn };
 
 export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingReturn {
   const {
@@ -214,12 +107,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
   const [selectedHandleType, setSelectedHandleType] = useState<'node' | 'handleIn' | 'handleOut' | null>(null);
 
   // Mobile / Tablet Touch Precision Magnifier Loupe state
-  const [touchLoupeState, setTouchLoupeState] = useState<{
-    visible: boolean;
-    screenX: number;
-    screenY: number;
-    canvasPos: Point | null;
-  }>({
+  const [touchLoupeState, setTouchLoupeState] = useState<TouchLoupeState>({
     visible: false,
     screenX: 0,
     screenY: 0,
@@ -229,24 +117,12 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
   // Drag Session Refs & Throttled RAF for 60fps dragging
   const nodeDragRafRef = useRef<number | null>(null);
   const pendingContoursRef = useRef<PathContour[] | null>(null);
-  const pendingDragMoveRef = useRef<{
-    pos: Point;
-    shiftKey: boolean;
-    altKey: boolean;
-    pointerType: string;
-    clientX: number;
-    clientY: number;
-  } | null>(null);
+  const pendingDragMoveRef = useRef<PendingDragMovePayload | null>(null);
   const baselineNodeMapsCacheRef = useRef<{
     session: NodeDragSession | null;
     maps: Map<string, Map<string, BezierNode>>;
   }>({ session: null, maps: new Map() });
-  const pendingLoupeStateRef = useRef<{
-    visible: boolean;
-    screenX: number;
-    screenY: number;
-    canvasPos: Point | null;
-  } | null>(null);
+  const pendingLoupeStateRef = useRef<TouchLoupeState | null>(null);
   const pendingSnapGuidesRef = useRef<SnapGuideLine[] | null>(null);
   const nodeDragSessionRef = useRef<NodeDragSession | null>(null);
   const hasCommittedDragHistoryRef = useRef<boolean>(false);
@@ -310,73 +186,25 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       contour: PathContour,
       node: BezierNode,
       handleType: 'node' | 'handleIn' | 'handleOut'
-    ) => {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (registerChildPointerDown?.(e) === false) return;
-      e.stopPropagation();
-      const canvasPos = screenToCanvas(e.clientX, e.clientY);
-      let nextSelectedIds: string[];
-      let wasShiftDeselected = false;
-      if (handleType === 'node') {
-        if (e.shiftKey) {
-          if (selectedNodeIds.includes(node.id)) {
-            nextSelectedIds = selectedNodeIds.filter((id) => id !== node.id);
-            wasShiftDeselected = true;
-          } else {
-            nextSelectedIds = [...selectedNodeIds, node.id];
-          }
-        } else {
-          if (selectedNodeIds.includes(node.id)) {
-            nextSelectedIds = selectedNodeIds;
-          } else {
-            nextSelectedIds = [node.id];
-          }
-        }
-      } else {
-        nextSelectedIds = [node.id];
-      }
-
-      const liveContours = contoursRef.current || contours;
-      const nextNodeIdSet = new Set(nextSelectedIds);
-      const otherContourIds =
-        nextSelectedIds.length > 0
-          ? liveContours
-              .filter((c) => c.id !== contour.id && c.nodes.some((n) => nextNodeIdSet.has(n.id)))
-              .map((c) => c.id)
-          : [];
-      setSelectedContourIds([contour.id, ...otherContourIds]);
-      setSelectedNodeIds(nextSelectedIds);
-      if (wasShiftDeselected) {
-        setSelectedHandleType(null);
-        nodeDragSessionRef.current = null;
-        return;
-      }
-      if (isGlyphLocked) {
-        setSelectedHandleType(null);
-        nodeDragSessionRef.current = null;
-        showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
-        return;
-      }
-      try {
-        const el = e.currentTarget as Element;
-        (el.closest?.('svg') || el).setPointerCapture?.(e.pointerId);
-      } catch {
-        // Ignored
-      }
-      setSelectedHandleType(handleType);
-      hasCommittedDragHistoryRef.current = false;
-      nodeDragSessionRef.current = {
-        contourId: contour.id,
-        nodeId: node.id,
-        selectedNodeIds: nextSelectedIds,
+    ) =>
+      startNodeOrHandleDragAction({
+        e,
+        contour,
+        node,
         handleType,
-        startPos: canvasPos,
-        initialNode: { ...node },
-        initialContour: { ...contour },
-        initialContoursById: buildInitialContoursMap(liveContours, nextSelectedIds, contour),
-        hasCommittedHistory: false,
-      };
-    },
+        registerChildPointerDown,
+        screenToCanvas,
+        selectedNodeIds,
+        contours,
+        contoursRef,
+        isGlyphLocked,
+        showCanvasToast,
+        setSelectedContourIds,
+        setSelectedNodeIds,
+        setSelectedHandleType,
+        hasCommittedDragHistoryRef,
+        nodeDragSessionRef,
+      }),
     [screenToCanvas, selectedNodeIds, isGlyphLocked, showCanvasToast, contours, contoursRef, registerChildPointerDown]
   );
 
@@ -443,17 +271,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
   );
 
   const computeNodeDragFrame = useCallback(
-    (
-      move: {
-        pos: Point;
-        shiftKey: boolean;
-        altKey: boolean;
-        pointerType: string;
-        clientX: number;
-        clientY: number;
-      },
-      activeSession: NodeDragSession
-    ) => {
+    (move: PendingDragMovePayload, activeSession: NodeDragSession) => {
       computeNodeDragFrameAction({
         move,
         activeSession,
@@ -490,71 +308,24 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
 
   // Leading-edge synchronous ref update + same-frame RAF coalescing for 60fps dragging
   const handleNodeDragMove = useCallback(
-    (e: React.PointerEvent, pos: Point): boolean => {
-      if (isGlyphLocked) return false;
-      const activeSession = nodeDragSessionRef.current;
-      if (!activeSession) return false;
-
-      // H6: without a pressed mouse button, a move must not drag the node.
-      if (e.pointerType === 'mouse' && typeof e.buttons === 'number' && (e.buttons & 1) === 0) {
-        return false;
-      }
-
-      const movePayload = {
+    (e: React.PointerEvent, pos: Point): boolean =>
+      handleNodeDragMoveAction({
+        e,
         pos,
-        shiftKey: e.shiftKey,
-        altKey: e.altKey,
-        pointerType: e.pointerType,
-        clientX: e.clientX,
-        clientY: e.clientY,
-      };
-
-      if (nodeDragRafRef.current == null) {
-        pendingDragMoveRef.current = null;
-        computeNodeDragFrame(movePayload, activeSession);
-        let didRunSync = false;
-        const rafId = requestAnimationFrame(() => {
-          didRunSync = true;
-          nodeDragRafRef.current = null;
-          const pendingMove = pendingDragMoveRef.current;
-          const liveSession = nodeDragSessionRef.current;
-          if (pendingMove && liveSession) {
-            pendingDragMoveRef.current = null;
-            computeNodeDragFrame(pendingMove, liveSession);
-          }
-          if (pendingLoupeStateRef.current) {
-            setTouchLoupeState(pendingLoupeStateRef.current);
-            pendingLoupeStateRef.current = null;
-          }
-          if (pendingSnapGuidesRef.current !== null && setActiveSnapGuides) {
-            const guidesToApply = pendingSnapGuidesRef.current;
-            pendingSnapGuidesRef.current = null;
-            setActiveSnapGuides((prev) =>
-              areSnapGuidesEqual(prev, guidesToApply) ? prev : guidesToApply
-            );
-          }
-          if (pendingContoursRef.current) {
-            if (!hasCommittedDragHistoryRef.current && !nodeDragSessionRef.current?.hasCommittedHistory) {
-              onCommitHistory?.();
-              hasCommittedDragHistoryRef.current = true;
-              if (nodeDragSessionRef.current) {
-                nodeDragSessionRef.current.hasCommittedHistory = true;
-              }
-            }
-            onChangeContours(pendingContoursRef.current, { skipHistory: true });
-            pendingContoursRef.current = null;
-          }
-        });
-        if (!didRunSync) {
-          nodeDragRafRef.current = rafId;
-        }
-      } else {
-        // Additional pointermove events arriving before the scheduled rAF
-        // coalesce here and skip redundant snap/contour/Spiro work.
-        pendingDragMoveRef.current = movePayload;
-      }
-      return true;
-    },
+        isGlyphLocked,
+        nodeDragSessionRef,
+        nodeDragRafRef,
+        pendingDragMoveRef,
+        pendingLoupeStateRef,
+        pendingSnapGuidesRef,
+        pendingContoursRef,
+        hasCommittedDragHistoryRef,
+        computeNodeDragFrame,
+        setTouchLoupeState,
+        setActiveSnapGuides,
+        onCommitHistory,
+        onChangeContours,
+      }),
     [
       isGlyphLocked,
       computeNodeDragFrame,
@@ -565,97 +336,46 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
   );
 
   // Finalize node/handle drag
-  const handleNodeDragEnd = useCallback((): boolean => {
-    const hadSession = Boolean(
-      nodeDragSessionRef.current || pendingContoursRef.current || pendingDragMoveRef.current
-    );
-    if (hadSession) {
-      if (nodeDragRafRef.current != null) {
-        cancelAnimationFrame(nodeDragRafRef.current);
-        nodeDragRafRef.current = null;
-      }
-      if (pendingDragMoveRef.current && nodeDragSessionRef.current) {
-        const pendingMove = pendingDragMoveRef.current;
-        pendingDragMoveRef.current = null;
-        computeNodeDragFrame(pendingMove, nodeDragSessionRef.current);
-      } else {
-        pendingDragMoveRef.current = null;
-      }
-      pendingLoupeStateRef.current = null;
-      pendingSnapGuidesRef.current = null;
-      if (pendingContoursRef.current) {
-        if (!hasCommittedDragHistoryRef.current && !nodeDragSessionRef.current?.hasCommittedHistory) {
-          onCommitHistory?.();
-          hasCommittedDragHistoryRef.current = true;
-        }
-        onChangeContours(pendingContoursRef.current, { skipHistory: true });
-        pendingContoursRef.current = null;
-      }
-      hasCommittedDragHistoryRef.current = false;
-      nodeDragSessionRef.current = null;
-      if (toolMode !== 'select' && toolMode !== 'node') {
-        setSelectedHandleType((prev) => (prev === null ? prev : null));
-      }
-      setActiveSnapGuides?.((prev) => (prev.length === 0 ? prev : []));
-      return true;
-    }
-    pendingDragMoveRef.current = null;
-    pendingLoupeStateRef.current = null;
-    pendingSnapGuidesRef.current = null;
-    hasCommittedDragHistoryRef.current = false;
-    return false;
-  }, [toolMode, computeNodeDragFrame, onChangeContours, onCommitHistory, setActiveSnapGuides]);
+  const handleNodeDragEnd = useCallback(
+    (): boolean =>
+      handleNodeDragEndAction({
+        toolMode,
+        nodeDragSessionRef,
+        nodeDragRafRef,
+        pendingDragMoveRef,
+        pendingLoupeStateRef,
+        pendingSnapGuidesRef,
+        pendingContoursRef,
+        hasCommittedDragHistoryRef,
+        computeNodeDragFrame,
+        onCommitHistory,
+        onChangeContours,
+        setSelectedHandleType,
+        setActiveSnapGuides,
+      }),
+    [toolMode, computeNodeDragFrame, onChangeContours, onCommitHistory, setActiveSnapGuides]
+  );
 
-  // Cancel an in-progress node/handle drag (pointercancel, Escape, glyph
-  // switch): drop the pending RAF update, restore the contour captured
-  // at drag start, and clear the handle selection so a later hover cannot
-  // move the node (H6). When the drag's RAF already committed history,
-  // the top undo entry is a phantom for the restored state and is
-  // discarded, mirroring cancelTransformSession.
-  const handleNodeDragCancel = useCallback((): boolean => {
-    const session = nodeDragSessionRef.current;
-    const pending = pendingContoursRef.current;
-    if (nodeDragRafRef.current != null) {
-      cancelAnimationFrame(nodeDragRafRef.current);
-      nodeDragRafRef.current = null;
-    }
-    pendingDragMoveRef.current = null;
-    pendingLoupeStateRef.current = null;
-    pendingSnapGuidesRef.current = null;
-    pendingContoursRef.current = null;
-    const hadCommittedHistory =
-      hasCommittedDragHistoryRef.current || session?.hasCommittedHistory === true;
-    hasCommittedDragHistoryRef.current = false;
-    nodeDragSessionRef.current = null;
-    if (session) {
-      const currentContours: PathContour[] = contoursRef.current || contours;
-      const restoreMap = session.initialContoursById ?? {
-        [session.initialContour.id]: session.initialContour,
-      };
-      // Only restore when the dragged contour still belongs to the
-      // current glyph: after a glyph switch its id is absent and the
-      // restore is a no-op instead of touching the new glyph.
-      const matchingInitials = Object.values(restoreMap).filter((ic) =>
-        currentContours.some((c) => c.id === ic.id)
-      );
-      if (matchingInitials.length > 0) {
-        const restored = currentContours.map((c) => restoreMap[c.id] ?? c);
-        contoursRef.current = restored;
-        onChangeContours(restored, { skipHistory: true });
-        if (hadCommittedHistory) {
-          onDiscardLastHistory?.(matchingInitials);
-        }
-      }
-    } else if (pending) {
-      // No session to restore from: flush the pending contours so the
-      // ref and the React state do not diverge.
-      contoursRef.current = pending;
-      onChangeContours(pending, { skipHistory: true });
-    }
-    setSelectedHandleType((prev) => (prev === null ? prev : null));
-    setActiveSnapGuides?.((prev) => (prev.length === 0 ? prev : []));
-    return session !== null || pending !== null;
-  }, [contours, contoursRef, onChangeContours, onDiscardLastHistory, setActiveSnapGuides]);
+  // Cancel an in-progress node/handle drag (pointercancel, Escape, glyph switch)
+  const handleNodeDragCancel = useCallback(
+    (): boolean =>
+      handleNodeDragCancelAction({
+        contours,
+        contoursRef,
+        nodeDragSessionRef,
+        nodeDragRafRef,
+        pendingDragMoveRef,
+        pendingLoupeStateRef,
+        pendingSnapGuidesRef,
+        pendingContoursRef,
+        hasCommittedDragHistoryRef,
+        onChangeContours,
+        onDiscardLastHistory,
+        setSelectedHandleType,
+        setActiveSnapGuides,
+      }),
+    [contours, contoursRef, onChangeContours, onDiscardLastHistory, setActiveSnapGuides]
+  );
 
   // Toggle smooth / corner node type (supports 'C' key toggle on selection or direct click)
   const handleToggleNodeType = useCallback(
