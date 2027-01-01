@@ -3,14 +3,6 @@ import {
   UserPenPreset,
   isGeometricBrushStyle,
 } from '../../types';
-import {
-  saveUserPenPresets,
-  validateImportedPenPresets,
-  makeUniquePresetName,
-  clampBrushWidth,
-} from '../../utils/presetData';
-import { downloadBlob } from '../../utils/download';
-import { parseJsonSafe } from '../../utils/jsonSafety';
 import { ThemeMode, isLightTheme, getThemeClasses } from '../../utils/theme';
 import { PenPresetsModalProps, StudioTab } from './types';
 import { PenPreviewSection } from './PenPreviewSection';
@@ -27,12 +19,21 @@ import { TextureTab } from './tabs/TextureTab';
 import { SettingsTab } from './tabs/SettingsTab';
 import {
   DEFAULT_PEN_PRESET_IDS,
-  MAX_PEN_PRESET_IMPORT_BYTES,
   buildWorkingPresetFromProps,
-  clearPenCanvasLocalStorage,
-  createCleanDefaultPreset,
   isBuiltInPreset,
 } from './penPresetsHelpers';
+import {
+  applyCurrentAndCloseAction,
+  applyRenameAction,
+  confirmDeletePresetAction,
+  duplicatePresetAction,
+  exportPresetsAction,
+  importPresetsAction,
+  overwritePresetAction,
+  resetToDefaultsAction,
+  saveAsNewPresetAction,
+  selectPresetAction,
+} from './penPresetsActions';
 import {
   PEN_STUDIO_TABS,
   PenPresetsModalFooterAndDialogs,
@@ -152,91 +153,28 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
 
   const isDefaultPreset = isBuiltInPreset(workingPreset);
 
-  const handleOverwritePreset = () => {
-    if (!isExistingCustomPreset) return;
-    const clampedWidth = clampBrushWidth(workingPreset.brushWidth);
-    const trimmedName = workingPreset.name.trim();
-    const existing = presets.find((p) => p.id === workingPreset.id);
-    if (!existing) return;
-    const updatedPreset: UserPenPreset = {
-      ...workingPreset,
-      name: trimmedName || existing.name,
-      brushWidth: clampedWidth,
-      isCustom: true,
-    };
-    const next = presets.map((p) =>
-      p.id === updatedPreset.id ? updatedPreset : p
-    );
-    if (!saveUserPenPresets(next)) {
-      showToast('プリセットの保存に失敗しました');
-      return;
-    }
-    onUpdatePresets(next);
-    onApplyPreset(updatedPreset);
-    setWorkingPreset(updatedPreset);
-    setRenameInput(updatedPreset.name);
-    if (updatedPreset.pressureCurve) {
-      onChangePressureCurve?.(updatedPreset.pressureCurve);
-    }
-    showToast(`「${updatedPreset.name}」の設定を上書き保存しました`);
+  const actionCtx = {
+    presets,
+    workingPreset,
+    activePenPreset,
+    isExistingCustomPreset,
+    isDefaultPreset,
+    onUpdatePresets,
+    onApplyPreset,
+    onChangePressureCurve,
+    onClearActivePenPreset,
+    onResetCanvasPrefs,
+    onClose,
+    setWorkingPreset,
+    setRenameInput,
+    setIsRenaming,
+    showToast,
   };
 
-  const handleSaveAsNewPreset = () => {
-    const uniqueName = makeUniquePresetName(
-      workingPreset.name.trim() || `カスタムペン ${presets.length + 1}`,
-      new Set(presets.map((p) => p.name))
-    );
-    const newP: UserPenPreset = {
-      ...workingPreset,
-      id: `preset-custom-${Date.now()}`,
-      name: uniqueName,
-      brushWidth: clampBrushWidth(workingPreset.brushWidth),
-      isCustom: true,
-      createdAt: Date.now(),
-    };
-    const next = [newP, ...presets];
-    if (!saveUserPenPresets(next)) {
-      showToast('プリセットの保存に失敗しました');
-      return;
-    }
-    onUpdatePresets(next);
-    onApplyPreset(newP);
-    if (newP.pressureCurve) {
-      onChangePressureCurve?.(newP.pressureCurve);
-    }
-    setWorkingPreset(newP);
-    setRenameInput(uniqueName);
-    showToast(`「${uniqueName}」を新規プリセットとして保存し、作図ペンとして適用しました`);
-  };
-
-  const handleApplyCurrentAndClose = () => {
-    const applied: UserPenPreset = {
-      ...workingPreset,
-      brushWidth: clampBrushWidth(workingPreset.brushWidth),
-    };
-    onApplyPreset(applied);
-    // The pressure curve is applied only here, not while editing in the
-    // modal, so closing without applying leaves the app curve unchanged.
-    if (applied.pressureCurve) {
-      onChangePressureCurve?.(applied.pressureCurve);
-    }
-    showToast(`「${workingPreset.name}」を作字ペンとして適用しました`);
-    onClose();
-  };
-
-  const handleSelectPreset = (p: UserPenPreset) => {
-    const base = createCleanDefaultPreset();
-    setWorkingPreset({
-      ...base,
-      ...p,
-      name: p.name || base.name,
-      isCustom: !isBuiltInPreset(p) && p.isCustom === true,
-      brushWidth: clampBrushWidth(p.brushWidth),
-      pressureCurve: p.pressureCurve || base.pressureCurve,
-    });
-    setRenameInput(p.name || base.name);
-    showToast(`「${p.name}」をロードしました`);
-  };
+  const handleOverwritePreset = () => overwritePresetAction(actionCtx);
+  const handleSaveAsNewPreset = () => saveAsNewPresetAction(actionCtx);
+  const handleApplyCurrentAndClose = () => applyCurrentAndCloseAction(actionCtx);
+  const handleSelectPreset = (p: UserPenPreset) => selectPresetAction(p, actionCtx);
 
   const handleDeletePreset = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -249,145 +187,19 @@ export const PenPresetsModal: React.FC<PenPresetsModalProps> = ({
     if (!pendingDeletePreset) return;
     const target = pendingDeletePreset;
     setPendingDeletePreset(null);
-    const next = presets.filter((p) => p.id !== target.id);
-    if (!saveUserPenPresets(next)) {
-      showToast('プリセットの削除を保存できませんでした');
-      return;
-    }
-    onUpdatePresets(next);
-    if (activePenPreset && activePenPreset.id === target.id) {
-      onClearActivePenPreset?.();
-    }
-    if (workingPreset.id === target.id) {
-      const base = createCleanDefaultPreset();
-      const fallback = next[0] ? { ...base, ...next[0], brushWidth: clampBrushWidth(next[0].brushWidth) } : base;
-      setWorkingPreset(fallback);
-      setRenameInput(fallback.name);
-    }
-    showToast('プリセットを削除しました');
+    confirmDeletePresetAction(target, actionCtx);
   };
 
   const handleDuplicatePreset = (p: UserPenPreset, e: React.MouseEvent) => {
     e.stopPropagation();
-    const uniqueName = makeUniquePresetName(
-      `${p.name} (コピー)`,
-      new Set(presets.map((preset) => preset.name))
-    );
-    const dup: UserPenPreset = {
-      ...p,
-      id: `preset-copy-${Date.now()}`,
-      name: uniqueName,
-      isCustom: true,
-      createdAt: Date.now(),
-    };
-    const next = [dup, ...presets];
-    if (!saveUserPenPresets(next)) {
-      showToast('プリセットの保存に失敗しました');
-      return;
-    }
-    onUpdatePresets(next);
-    showToast(`「${uniqueName}」を複製しました`);
+    duplicatePresetAction(p, actionCtx);
   };
 
-  const handleExportPresets = () => {
-    downloadBlob(
-      new Blob([JSON.stringify(presets, null, 2)], { type: 'application/json' }),
-      `font_pen_presets_${Date.now()}.json`
-    );
-    showToast('プリセットをJSONファイルとして保存しました');
-  };
-
-  const handleImportPresets = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    if (file.size > MAX_PEN_PRESET_IMPORT_BYTES) {
-      showToast('ファイルサイズが大きすぎます（最大 10MB まで）');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onerror = () => {
-      showToast('JSONファイルの読み込みに失敗しました');
-    };
-    reader.onload = (event) => {
-      try {
-        const parsed = parseJsonSafe(event.target?.result as string);
-        if (!Array.isArray(parsed)) {
-          showToast('JSONファイルの形式が正しくありません。プリセットの配列が必要です');
-          return;
-        }
-        const { valid, invalidCount, remappedCount } = validateImportedPenPresets(
-          parsed,
-          new Set(presets.map((p) => p.id))
-        );
-        if (valid.length === 0) {
-          showToast('読み込めるプリセットがありませんでした');
-          return;
-        }
-        const next = [...valid, ...presets];
-        if (!saveUserPenPresets(next)) {
-          showToast('プリセットの保存に失敗しました');
-          return;
-        }
-        onUpdatePresets(next);
-        const notes: string[] = [];
-        if (invalidCount > 0) notes.push(`${invalidCount} 個の不正な要素を除外しました`);
-        if (remappedCount > 0) notes.push(`${remappedCount} 個の重複する id を振り直しました`);
-        showToast(
-          `${valid.length} 個のプリセットを読み込みました${notes.length > 0 ? ` (${notes.join('、')})` : ''}`
-        );
-      } catch {
-        showToast('JSONファイルの読み込みに失敗しました');
-      }
-    };
-    reader.readAsText(file);
-  };
-
-  const applyRename = (rawName: string) => {
-    if (isDefaultPreset) {
-      showToast('既定プリセットの名前は変更できません');
-      setIsRenaming(false);
-      return;
-    }
-    const uniqueName = makeUniquePresetName(
-      rawName.trim() || workingPreset.name,
-      new Set(presets.map((p) => p.name)),
-      workingPreset.id,
-      presets
-    );
-    const renamed = { ...workingPreset, name: uniqueName };
-    setWorkingPreset(renamed);
-    setIsRenaming(false);
-
-    let nextPresets = presets;
-    const inPresets = presets.some((p) => p.id === workingPreset.id);
-    if (inPresets) {
-      nextPresets = presets.map((p) => (p.id === workingPreset.id ? { ...p, name: uniqueName } : p));
-      if (!saveUserPenPresets(nextPresets)) {
-        showToast('プリセット名の保存に失敗しました');
-        return;
-      }
-      onUpdatePresets(nextPresets);
-    }
-
-    if (activePenPreset && activePenPreset.id === workingPreset.id) {
-      const updated = inPresets ? nextPresets.find((p) => p.id === workingPreset.id) || renamed : renamed;
-      onApplyPreset(updated);
-    }
-  };
-
-  const handleResetToDefaults = () => {
-    clearPenCanvasLocalStorage();
-    onResetCanvasPrefs?.();
-    const cleanDefault = createCleanDefaultPreset();
-    setWorkingPreset(cleanDefault);
-    setRenameInput(cleanDefault.name);
-    onApplyPreset(cleanDefault);
-    if (cleanDefault.pressureCurve) {
-      onChangePressureCurve?.(cleanDefault.pressureCurve);
-    }
-    showToast('ペン設定を完全な初期状態（標準筆）にリセットしました');
-  };
+  const handleExportPresets = () => exportPresetsAction(presets, showToast);
+  const handleImportPresets = (e: React.ChangeEvent<HTMLInputElement>) =>
+    importPresetsAction(e, actionCtx);
+  const applyRename = (rawName: string) => applyRenameAction(rawName, actionCtx);
+  const handleResetToDefaults = () => resetToDefaultsAction(actionCtx);
 
   if (!isOpen) return null;
 

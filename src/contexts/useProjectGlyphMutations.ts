@@ -12,8 +12,17 @@ import type {
 } from '../types';
 import type { ContourUpdateOptions, VerticalMetricsPatch } from './projectContextTypes';
 import { withProjectDirtyHint } from '../hooks/useProjectStorage';
-import { detachModifiedComponentRefs } from '../utils/componentRefs';
 import { countFilledPixelGlyphs } from '../utils/glyphCompletion';
+import {
+  applyAnchorsPatch,
+  applyDraftLayersPatch,
+  applyGlyphContoursAndLsbUpdate,
+  applyGlyphFieldUpdate,
+  applyGlyphMetaPatch,
+  applyVerticalMetricsPatch,
+  createDefaultGlyphData,
+  resolveNextComponentRefs,
+} from './projectGlyphMutationHelpers';
 
 interface UseProjectGlyphMutationsOptions {
   project: FontProject;
@@ -81,14 +90,9 @@ export function useProjectGlyphMutations({
 
     withProjectDirtyHint({ unicodes: [selectedUnicode] }, () => {
       setProject((prev) => {
-        const existing = prev.glyphs[selectedUnicode] || {
-          unicode: selectedUnicode,
-          char: selectedChar,
-          name: `uni${selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
-          advanceWidth: prev.metadata?.unitsPerEm || 1000,
-          lsb: 50,
-          contours: [],
-        };
+        const existing =
+          prev.glyphs[selectedUnicode] ||
+          createDefaultGlyphData(selectedUnicode, selectedChar, prev.metadata?.unitsPerEm, false);
         return {
           ...prev,
           glyphs: {
@@ -135,41 +139,13 @@ export function useProjectGlyphMutations({
         commitHistory();
       }
 
-      const resolveNextRefs = (prevGlyph: GlyphData): GlyphComponentRef[] | undefined => {
-        if (field !== 'contours') return prevGlyph.componentRefs;
-        if (options?.componentRefs !== undefined) {
-          return options.componentRefs.length > 0 ? options.componentRefs : undefined;
-        }
-        if (options?.preserveComponentRefs) {
-          return prevGlyph.componentRefs;
-        }
-        if (prevGlyph.componentRefs && prevGlyph.componentRefs.length > 0) {
-          return detachModifiedComponentRefs(
-            prevGlyph.contours || [],
-            (value as PathContour[]) || [],
-            prevGlyph.componentRefs
-          ).componentRefs;
-        }
-        return prevGlyph.componentRefs;
-      };
+      const resolveNextRefs = (prevGlyph: GlyphData): GlyphComponentRef[] | undefined =>
+        field === 'contours'
+          ? resolveNextComponentRefs(prevGlyph, (value as PathContour[]) || [], options)
+          : prevGlyph.componentRefs;
 
-      const applyGlyphPatch = (target: GlyphData, nextRefs: GlyphComponentRef[] | undefined): GlyphData => {
-        const next: GlyphData = {
-          ...target,
-          [field]: value,
-          modified: true,
-        };
-        if (field === 'contours') {
-          if (nextRefs && nextRefs.length > 0) {
-            next.componentRefs = nextRefs;
-          } else {
-            delete next.componentRefs;
-          }
-          delete next.pixelData;
-          delete next.vectorContoursBackup;
-        }
-        return next;
-      };
+      const applyGlyphPatch = (target: GlyphData, nextRefs: GlyphComponentRef[] | undefined): GlyphData =>
+        applyGlyphFieldUpdate(target, field, value, nextRefs);
 
       if (effectiveActiveIvsKey) {
         const currentVariant = projectRef.current.ivsVariants?.[effectiveActiveIvsKey];
@@ -232,15 +208,9 @@ export function useProjectGlyphMutations({
       }
       withProjectDirtyHint({ unicodes: [selectedUnicode] }, () => {
         setProject((prev) => {
-          const existing = prev.glyphs[selectedUnicode] || {
-            unicode: selectedUnicode,
-            char: selectedChar,
-            name: `uni${selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
-            advanceWidth: prev.metadata?.unitsPerEm || 1000,
-            lsb: 50,
-            contours: [],
-            modified: false,
-          };
+          const existing =
+            prev.glyphs[selectedUnicode] ||
+            createDefaultGlyphData(selectedUnicode, selectedChar, prev.metadata?.unitsPerEm, true);
           const glyphNextRefs = resolveNextRefs(existing);
           const clearsStalePixel =
             field === 'contours' &&
@@ -346,15 +316,9 @@ export function useProjectGlyphMutations({
       currentGlyphRef.current = patchFn(latest);
       withProjectDirtyHint({ unicodes: [selectedUnicode] }, () => {
         setProject((prev) => {
-          const existing = prev.glyphs[selectedUnicode] || {
-            unicode: selectedUnicode,
-            char: selectedChar,
-            name: `uni${selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
-            advanceWidth: prev.metadata?.unitsPerEm || 1000,
-            lsb: 50,
-            contours: [],
-            modified: false,
-          };
+          const existing =
+            prev.glyphs[selectedUnicode] ||
+            createDefaultGlyphData(selectedUnicode, selectedChar, prev.metadata?.unitsPerEm, true);
           return {
             ...prev,
             glyphs: {
@@ -371,61 +335,21 @@ export function useProjectGlyphMutations({
 
   const handleUpdateVerticalMetrics = useCallback(
     (patch: VerticalMetricsPatch, options?: { skipHistory?: boolean }) => {
-      patchCurrentGlyphWithFields((prevGlyph) => {
-        const next: GlyphData = { ...prevGlyph, modified: true };
-        if ('vertAdvanceHeight' in patch) {
-          if (typeof patch.vertAdvanceHeight === 'number' && Number.isFinite(patch.vertAdvanceHeight) && patch.vertAdvanceHeight > 0) {
-            next.vertAdvanceHeight = Math.round(patch.vertAdvanceHeight);
-          } else {
-            delete next.vertAdvanceHeight;
-          }
-        }
-        if ('vertTopSideBearing' in patch) {
-          if (typeof patch.vertTopSideBearing === 'number' && Number.isFinite(patch.vertTopSideBearing)) {
-            next.vertTopSideBearing = Math.round(patch.vertTopSideBearing);
-          } else {
-            delete next.vertTopSideBearing;
-          }
-        }
-        if ('vertOriginY' in patch) {
-          if (typeof patch.vertOriginY === 'number' && Number.isFinite(patch.vertOriginY)) {
-            next.vertOriginY = Math.round(patch.vertOriginY);
-          } else {
-            delete next.vertOriginY;
-          }
-        }
-        return next;
-      }, options);
+      patchCurrentGlyphWithFields((prevGlyph) => applyVerticalMetricsPatch(prevGlyph, patch), options);
     },
     [patchCurrentGlyphWithFields]
   );
 
   const handleUpdateAnchors = useCallback(
     (anchors: GlyphAnchor[], options?: { skipHistory?: boolean }) => {
-      patchCurrentGlyphWithFields((prevGlyph) => {
-        const next: GlyphData = { ...prevGlyph, modified: true };
-        if (anchors.length > 0) {
-          next.anchors = anchors;
-        } else {
-          delete next.anchors;
-        }
-        return next;
-      }, options);
+      patchCurrentGlyphWithFields((prevGlyph) => applyAnchorsPatch(prevGlyph, anchors), options);
     },
     [patchCurrentGlyphWithFields]
   );
 
   const handleUpdateDraftLayers = useCallback(
     (draftLayers: DraftLayer[], options?: { skipHistory?: boolean }) => {
-      patchCurrentGlyphWithFields((prevGlyph) => {
-        const next: GlyphData = { ...prevGlyph, modified: true };
-        if (draftLayers.length > 0) {
-          next.draftLayers = draftLayers;
-        } else {
-          delete next.draftLayers;
-        }
-        return next;
-      }, options);
+      patchCurrentGlyphWithFields((prevGlyph) => applyDraftLayersPatch(prevGlyph, draftLayers), options);
     },
     [patchCurrentGlyphWithFields]
   );
@@ -435,48 +359,7 @@ export function useProjectGlyphMutations({
       patch: { status?: GlyphStatus; colorLabel?: GlyphColorLabel | null; notes?: string; tags?: string[] },
       options?: { skipHistory?: boolean }
     ) => {
-      patchCurrentGlyphWithFields((prevGlyph) => {
-        const next: GlyphData = { ...prevGlyph, modified: true };
-        if ('status' in patch) {
-          if (patch.status) {
-            next.status = patch.status;
-          } else {
-            delete next.status;
-          }
-        }
-        if ('colorLabel' in patch) {
-          if (patch.colorLabel) {
-            next.colorLabel = patch.colorLabel;
-          } else {
-            delete next.colorLabel;
-          }
-        }
-        if ('notes' in patch) {
-          const trimmed = typeof patch.notes === 'string' ? patch.notes.slice(0, 2000) : '';
-          if (trimmed.length > 0) {
-            next.notes = trimmed;
-          } else {
-            delete next.notes;
-          }
-        }
-        if ('tags' in patch) {
-          const cleaned = Array.isArray(patch.tags)
-            ? Array.from(
-                new Set(
-                  patch.tags
-                    .map((t) => (typeof t === 'string' ? t.trim().slice(0, 24) : ''))
-                    .filter((t) => t.length > 0)
-                )
-              ).slice(0, 20)
-            : [];
-          if (cleaned.length > 0) {
-            next.tags = cleaned;
-          } else {
-            delete next.tags;
-          }
-        }
-        return next;
-      }, options);
+      patchCurrentGlyphWithFields((prevGlyph) => applyGlyphMetaPatch(prevGlyph, patch), options);
     },
     [patchCurrentGlyphWithFields]
   );
@@ -488,39 +371,11 @@ export function useProjectGlyphMutations({
         commitHistory();
       }
 
-      const resolveNextRefs = (prevGlyph: GlyphData): GlyphComponentRef[] | undefined => {
-        if (options?.componentRefs !== undefined) {
-          return options.componentRefs.length > 0 ? options.componentRefs : undefined;
-        }
-        if (options?.preserveComponentRefs) {
-          return prevGlyph.componentRefs;
-        }
-        if (prevGlyph.componentRefs && prevGlyph.componentRefs.length > 0) {
-          return detachModifiedComponentRefs(
-            prevGlyph.contours || [],
-            newContours || [],
-            prevGlyph.componentRefs
-          ).componentRefs;
-        }
-        return prevGlyph.componentRefs;
-      };
+      const resolveNextRefs = (prevGlyph: GlyphData): GlyphComponentRef[] | undefined =>
+        resolveNextComponentRefs(prevGlyph, newContours, options);
 
-      const applyPatch = (target: GlyphData, nextRefs: GlyphComponentRef[] | undefined): GlyphData => {
-        const next: GlyphData = {
-          ...target,
-          contours: newContours,
-          lsb: newLsb,
-          modified: true,
-        };
-        if (nextRefs && nextRefs.length > 0) {
-          next.componentRefs = nextRefs;
-        } else {
-          delete next.componentRefs;
-        }
-        delete next.pixelData;
-        delete next.vectorContoursBackup;
-        return next;
-      };
+      const applyPatch = (target: GlyphData, nextRefs: GlyphComponentRef[] | undefined): GlyphData =>
+        applyGlyphContoursAndLsbUpdate(target, newContours, newLsb, nextRefs);
 
       if (effectiveActiveIvsKey) {
         const currentVariant = projectRef.current.ivsVariants?.[effectiveActiveIvsKey];
@@ -591,15 +446,9 @@ export function useProjectGlyphMutations({
       }
       withProjectDirtyHint({ unicodes: [selectedUnicode] }, () => {
         setProject((prev) => {
-          const existing = prev.glyphs[selectedUnicode] || {
-            unicode: selectedUnicode,
-            char: selectedChar,
-            name: `uni${selectedUnicode.toString(16).toUpperCase().padStart(4, '0')}`,
-            advanceWidth: prev.metadata?.unitsPerEm || 1000,
-            lsb: 50,
-            contours: [],
-            modified: false,
-          };
+          const existing =
+            prev.glyphs[selectedUnicode] ||
+            createDefaultGlyphData(selectedUnicode, selectedChar, prev.metadata?.unitsPerEm, true);
           const glyphNextRefs = resolveNextRefs(existing);
           const clearsStalePixel =
             Boolean(existing.pixelData) || Boolean(existing.vectorContoursBackup);

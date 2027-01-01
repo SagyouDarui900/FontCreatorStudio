@@ -1,12 +1,5 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
-import {
-  ChevronLeft,
-  ChevronRight,
-  Lock,
-  Unlock,
-  ChevronUp,
-  X,
-} from 'lucide-react';
+import React from 'react';
+import { ChevronLeft } from 'lucide-react';
 import { ToolMode } from '../../../types';
 import {
   CanvasSubToolbarProps,
@@ -19,6 +12,8 @@ import {
   NodeAndShapeSubToolbar,
   SelectionSubToolbar,
 } from '../subtoolbars';
+import { useSubToolbarScroll } from './useSubToolbarScroll';
+import { SubToolbarPinnedRight } from './SubToolbarPinnedRight';
 
 export type { CanvasSubToolbarProps };
 
@@ -177,130 +172,18 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
   handleAlignSelected,
   handleDistributeSelected,
 }) => {
-  const subToolbarRef = useRef<HTMLDivElement>(null);
-  const [subToolbarCanScrollLeft, setSubToolbarCanScrollLeft] = useState(false);
-  const [subToolbarCanScrollRight, setSubToolbarCanScrollRight] = useState(false);
-
-  const checkSubToolbarScroll = useCallback(() => {
-    const el = subToolbarRef.current;
-    if (!el) return;
-    setSubToolbarCanScrollLeft(el.scrollLeft > 6);
-    setSubToolbarCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 6);
-  }, []);
-
-  const handleSubToolbarScrollLeft = useCallback(() => {
-    if (subToolbarRef.current) {
-      subToolbarRef.current.scrollBy({ left: -260, behavior: 'smooth' });
-    }
-  }, []);
-
-  const handleSubToolbarScrollRight = useCallback(() => {
-    if (subToolbarRef.current) {
-      subToolbarRef.current.scrollBy({ left: 260, behavior: 'smooth' });
-    }
-  }, []);
-
-  useEffect(() => {
-    const el = subToolbarRef.current;
-    if (!el || !showSubToolbar || isMobileFocusMode) return;
-
-    const onWheel = (e: WheelEvent) => {
-      if (el.scrollWidth > el.clientWidth) {
-        if (!e.ctrlKey && !e.metaKey) {
-          if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
-            e.preventDefault();
-            let delta = e.deltaY;
-            if (e.deltaMode === 1) delta *= 33;
-            else if (e.deltaMode === 2) delta *= 400;
-            el.scrollLeft += delta;
-            checkSubToolbarScroll();
-          }
-        }
-      }
-    };
-
-    let isDown = false;
-    let startX = 0;
-    let scrollStart = 0;
-
-    const onMouseDown = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (target.closest('button, input, select, textarea, a, label, [role="button"], [role="slider"]')) {
-        return;
-      }
-      isDown = true;
-      startX = e.pageX - el.offsetLeft;
-      scrollStart = el.scrollLeft;
-      el.style.cursor = 'grab';
-    };
-
-    const onMouseMove = (e: MouseEvent) => {
-      if (!isDown) return;
-      e.preventDefault();
-      const x = e.pageX - el.offsetLeft;
-      const walk = (x - startX) * 1.3;
-      el.scrollLeft = scrollStart - walk;
-      el.style.cursor = 'grabbing';
-      checkSubToolbarScroll();
-    };
-
-    const onMouseUp = () => {
-      if (isDown) {
-        isDown = false;
-        if (el) el.style.cursor = '';
-      }
-    };
-
-    const onScroll = () => {
-      checkSubToolbarScroll();
-    };
-
-    el.addEventListener('wheel', onWheel, { passive: false });
-    el.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
-    el.addEventListener('scroll', onScroll, { passive: true });
-
-    let rafId: number | null = null;
-    const scheduleScrollCheck = () => {
-      if (rafId !== null) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        checkSubToolbarScroll();
-      });
-    };
-
-    let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(scheduleScrollCheck);
-      ro.observe(el);
-      Array.from(el.children).forEach((child) => ro!.observe(child));
-    }
-
-    let mo: MutationObserver | null = null;
-    if (typeof MutationObserver !== 'undefined') {
-      mo = new MutationObserver(() => {
-        if (ro) {
-          Array.from(el.children).forEach((child) => ro!.observe(child));
-        }
-        scheduleScrollCheck();
-      });
-      mo.observe(el, { childList: true, subtree: true });
-    }
-
-    checkSubToolbarScroll();
-
-    return () => {
-      if (rafId !== null) cancelAnimationFrame(rafId);
-      el.removeEventListener('wheel', onWheel);
-      el.removeEventListener('mousedown', onMouseDown);
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
-      el.removeEventListener('scroll', onScroll);
-      if (ro) ro.disconnect();
-      if (mo) mo.disconnect();
-    };
-  }, [showSubToolbar, isMobileFocusMode, toolMode, activeChar, checkSubToolbarScroll]);
+  const {
+    subToolbarRef,
+    subToolbarCanScrollLeft,
+    subToolbarCanScrollRight,
+    handleSubToolbarScrollLeft,
+    handleSubToolbarScrollRight,
+  } = useSubToolbarScroll({
+    showSubToolbar,
+    isMobileFocusMode,
+    toolMode,
+    activeChar,
+  });
 
   if (isMobileFocusMode || !showSubToolbar) {
     return null;
@@ -549,90 +432,18 @@ export const CanvasSubToolbar: React.FC<CanvasSubToolbarProps> = React.memo(({
       </div>
 
       {/* Pinned Right Controls (outside scroll container) */}
-      <div className="flex items-center space-x-1 shrink-0">
-        <button
-          type="button"
-          onClick={handleSubToolbarScrollRight}
-          disabled={!subToolbarCanScrollRight}
-          className="shrink-0 flex items-center justify-center w-6 h-7 rounded bg-stone-200/95 dark:bg-stone-800/95 hover:bg-emerald-100 dark:hover:bg-emerald-950/80 text-stone-700 dark:text-emerald-300 border border-stone-300/80 dark:border-stone-700/80 cursor-pointer disabled:opacity-30 disabled:cursor-default"
-          title="ツールバーを右へスクロール"
-          aria-label="ツールバーを右へスクロール"
-        >
-          <ChevronRight className="w-3.5 h-3.5" />
-        </button>
-
-        {/* Custom Guidelines Lock & Clear */}
-        {customGuidelines.length > 0 && (
-          <>
-            {setShowMobileGuidesSheet && (
-              <button
-                type="button"
-                onClick={() => setShowMobileGuidesSheet(true)}
-                className={`sm:hidden px-1.5 py-1 rounded border flex items-center space-x-1 text-[10px] font-bold cursor-pointer ${
-                  lockGuidelines
-                    ? isLight
-                      ? 'bg-stone-100 border-stone-300 text-stone-600'
-                      : 'bg-stone-800 border-stone-700 text-stone-300'
-                    : 'bg-amber-100 dark:bg-amber-950 border-amber-400 text-amber-900 dark:text-amber-200'
-                }`}
-                title="カスタムガイド線の固定・消去設定"
-              >
-                {lockGuidelines ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-                <span>ガイド({customGuidelines.length})</span>
-              </button>
-            )}
-            <div className="hidden sm:flex items-center space-x-1 pl-1 border-l border-stone-200 dark:border-stone-700">
-              <button
-                type="button"
-                onClick={() => {
-                  const nextLocked = !lockGuidelines;
-                  setLockGuidelines(nextLocked);
-                  showCanvasToast(
-                    nextLocked ? 'ガイド線をロックしました' : 'ガイド線のロックを解除しました (移動可能)'
-                  );
-                }}
-                aria-pressed={lockGuidelines}
-                className={`px-1.5 py-1 rounded border flex items-center space-x-1 text-xs font-bold cursor-pointer ${
-                  lockGuidelines
-                    ? isLight
-                      ? 'bg-stone-100 border-stone-300 text-stone-600'
-                      : 'bg-stone-800 border-stone-700 text-stone-300'
-                    : 'bg-amber-100 dark:bg-amber-950 border-amber-400 text-amber-900 dark:text-amber-200'
-                }`}
-                title={
-                  lockGuidelines
-                    ? 'ガイド線ロック中 (クリックで移動可能に解除)'
-                    : 'ガイド線移動可能 (クリックでロック)'
-                }
-              >
-                {lockGuidelines ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-                <span className="text-[10px]">{lockGuidelines ? 'ガイド固定' : '移動可能'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleClearAllGuidelines();
-                }}
-                className="p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-950 text-stone-400 hover:text-rose-600 cursor-pointer"
-                title="カスタムガイド線を全消去（確認あり）"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </>
-        )}
-
-        {/* Collapse Subtoolbar button */}
-        <button
-          type="button"
-          onClick={handleToggleSubToolbar}
-          className="w-7 h-7 flex items-center justify-center rounded hover:bg-stone-200 dark:hover:bg-[var(--fcs-surface-hover)] text-stone-400 hover:text-stone-700 dark:hover:text-emerald-300 cursor-pointer"
-          title="サブツールバーを折りたたむ (作図キャンバスを広く使う)"
-          aria-label="サブツールバーを折りたたむ"
-        >
-          <ChevronUp className="w-3.5 h-3.5" />
-        </button>
-      </div>
+      <SubToolbarPinnedRight
+        subToolbarCanScrollRight={subToolbarCanScrollRight}
+        onScrollRight={handleSubToolbarScrollRight}
+        customGuidelinesCount={customGuidelines.length}
+        setShowMobileGuidesSheet={setShowMobileGuidesSheet}
+        lockGuidelines={lockGuidelines}
+        setLockGuidelines={setLockGuidelines}
+        isLight={isLight}
+        showCanvasToast={showCanvasToast}
+        handleClearAllGuidelines={handleClearAllGuidelines}
+        handleToggleSubToolbar={handleToggleSubToolbar}
+      />
     </div>
   );
 });

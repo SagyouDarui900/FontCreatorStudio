@@ -3,30 +3,24 @@ import { FontProject, GlyphData, IvsGlyphVariant, PathContour } from '../../type
 import {
   adjustContoursWeight,
   getContoursBoundingBox,
-  alignContoursToReference,
 } from '../../utils/path';
-import {
-  compileVariableFontPrototype,
-  compileMultiAxisVariableFont,
-  MultiAxisConfigItem,
-  formatFontCompileError,
-  sanitizeFontFilenamePart,
-} from '../../utils/font';
 import { isPixelOnlyGlyph } from '../../utils/glyphCompletion';
 import { cloneContours } from '../../utils/customParts';
 import { createLocalSnapshot } from '../../utils/storageManager';
-import { downloadBlob } from '../../utils/download';
-import {
-  WorkerCancelledError,
-  isWebWorkerSupported,
-  runFontWorkerTask,
-} from '../../workers/fontWorkerClient';
 import {
   WEIGHT_PRESETS,
   WeightScope,
   estimateWeightClassFromDelta,
 } from './weightPresets';
-import type { ExternalMasterSlot } from './MultiAxisVariableTab';
+
+export {
+  executeExportVariableFontPrototype,
+  executeExportMultiAxisVariableFont,
+} from './weightVariableExportActions';
+export {
+  executeAutoAlignMasterB,
+  executeApplyMasterInterp,
+} from './weightMasterInterpActions';
 
 export type WeightToastFn = (
   text: string,
@@ -75,58 +69,6 @@ export function buildNewWeightProjectDraft(
     usWeightClass: newWeightClass,
     projectName: newProjectName,
   };
-}
-
-export function executeAutoAlignMasterB(params: {
-  glyphAContours: PathContour[];
-  glyphBContours: PathContour[];
-  masterAUnicode: number;
-  masterBUnicode: number;
-  glyphB?: GlyphData;
-  setProject: React.Dispatch<React.SetStateAction<FontProject>>;
-  onCommitHistory?: (targetUnicode?: number) => void;
-  onShowToast?: WeightToastFn;
-}): void {
-  const {
-    glyphAContours,
-    glyphBContours,
-    masterAUnicode,
-    masterBUnicode,
-    glyphB,
-    setProject,
-    onCommitHistory,
-    onShowToast,
-  } = params;
-  if (!glyphAContours.length || !glyphBContours.length || masterAUnicode === masterBUnicode) return;
-  if (glyphB?.locked) {
-    onShowToast?.('マスター B の文字はロック保護されているため整列できません', 'warning');
-    return;
-  }
-  const { contours: aligned, changedCount } = alignContoursToReference(glyphAContours, glyphBContours);
-  if (changedCount === 0) {
-    onShowToast?.('開始点・パスの向きはすでに揃っています', 'info');
-    return;
-  }
-  onCommitHistory?.(masterBUnicode);
-  setProject((prev) => {
-    const target = prev.glyphs[masterBUnicode];
-    if (!target) return prev;
-    return {
-      ...prev,
-      glyphs: {
-        ...prev.glyphs,
-        [masterBUnicode]: {
-          ...target,
-          contours: aligned,
-          pixelData: undefined,
-          vectorContoursBackup: undefined,
-          modified: true,
-        },
-      },
-      updatedAt: Date.now(),
-    };
-  });
-  onShowToast?.(`マスター B の ${changedCount} 本の輪郭の開始点・向きを自動整列しました`, 'success');
 }
 
 export function executeApplyWeightToProject(params: {
@@ -479,274 +421,6 @@ export function executeConfirmNewWeightProject(params: {
   setProject(newProj);
   onShowToast?.(
     `新しいウェイトプロジェクト「${newProjectName}」を作成しました！元のプロジェクトはスナップショットに保存しました（ストレージ管理から復元できます）。`,
-    'success'
-  );
-  onClose();
-}
-
-export async function executeExportVariableFontPrototype(params: {
-  project: FontProject;
-  weightDelta: number;
-  isExportingVariableFont: boolean;
-  isExportingMultiVf: boolean;
-  vfAbortControllerRef: React.MutableRefObject<AbortController | null>;
-  setIsExportingVariableFont: React.Dispatch<React.SetStateAction<boolean>>;
-  onShowToast?: WeightToastFn;
-}): Promise<void> {
-  const {
-    project,
-    weightDelta,
-    isExportingVariableFont,
-    isExportingMultiVf,
-    vfAbortControllerRef,
-    setIsExportingVariableFont,
-    onShowToast,
-  } = params;
-  if (isExportingVariableFont || isExportingMultiVf) return;
-  vfAbortControllerRef.current?.abort();
-  const controller = new AbortController();
-  vfAbortControllerRef.current = controller;
-  setIsExportingVariableFont(true);
-  try {
-    const isNegativeDelta = weightDelta < 0;
-    const boldWeightDelta = weightDelta > 0 ? Math.max(20, weightDelta) : 65;
-    const res = isWebWorkerSupported()
-      ? await runFontWorkerTask(
-          'compileVariableFontPrototype',
-          { project, options: { boldWeightDelta } },
-          { signal: controller.signal }
-        )
-      : compileVariableFontPrototype(project, { boldWeightDelta });
-    const safeFamilyName = sanitizeFontFilenamePart(project.metadata.familyName, 'CustomFont');
-    const blob = new Blob([res.buffer], { type: 'font/ttf' });
-    downloadBlob(blob, `${safeFamilyName}-Variable.ttf`);
-    const negNote = isNegativeDelta ? '（単軸試作は400→700の太字方向のみのため +65px で生成。細字方向は複数軸タブを使用してください）' : '';
-    onShowToast?.(
-      `バリアブル試作 (.ttf / wght ${res.minWeight}–${res.maxWeight}) を出力しました（対象 ${res.variableGlyphCount}字${res.skippedGlyphCount > 0 ? `・スキップ ${res.skippedGlyphCount}字` : ''}）${negNote}`,
-      isNegativeDelta || res.skippedGlyphCount > 0 ? 'warning' : 'success'
-    );
-  } catch (error) {
-    if (error instanceof WorkerCancelledError) {
-      onShowToast?.('バリアブル試作の出力を中断しました', 'info');
-      return;
-    }
-    onShowToast?.(
-      `バリアブルフォントの試作生成に失敗しました: ${formatFontCompileError(error)}`,
-      'error'
-    );
-  } finally {
-    if (vfAbortControllerRef.current === controller) {
-      vfAbortControllerRef.current = null;
-    }
-    setIsExportingVariableFont(false);
-  }
-}
-
-export async function executeExportMultiAxisVariableFont(params: {
-  project: FontProject;
-  varFontAxes: MultiAxisConfigItem[];
-  varMasterProjects: Partial<Record<ExternalMasterSlot, FontProject>>;
-  isExportingMultiVf: boolean;
-  isExportingVariableFont: boolean;
-  vfAbortControllerRef: React.MutableRefObject<AbortController | null>;
-  setIsExportingMultiVf: React.Dispatch<React.SetStateAction<boolean>>;
-  onShowToast?: WeightToastFn;
-}): Promise<void> {
-  const {
-    project,
-    varFontAxes,
-    varMasterProjects,
-    isExportingMultiVf,
-    isExportingVariableFont,
-    vfAbortControllerRef,
-    setIsExportingMultiVf,
-    onShowToast,
-  } = params;
-  if (isExportingMultiVf || isExportingVariableFont) return;
-  vfAbortControllerRef.current?.abort();
-  const controller = new AbortController();
-  vfAbortControllerRef.current = controller;
-  setIsExportingMultiVf(true);
-  try {
-    const vfOptions = {
-      axes: varFontAxes,
-      masterProjects: varMasterProjects,
-    };
-    const res = isWebWorkerSupported()
-      ? await runFontWorkerTask(
-          'compileMultiAxisVariableFont',
-          { project, options: vfOptions },
-          { signal: controller.signal }
-        )
-      : compileMultiAxisVariableFont(project, vfOptions);
-    const safeFamilyName = sanitizeFontFilenamePart(project.metadata.familyName, 'CustomFont');
-    const blob = new Blob([res.buffer], { type: 'font/ttf' });
-    downloadBlob(blob, `${safeFamilyName}-MultiAxis-VF.ttf`);
-    const axisSummary = res.axes.map((a) => `${a.tag}:${a.minValue}–${a.maxValue}`).join(' / ');
-    onShowToast?.(
-      `複数軸バリアブルフォント (${axisSummary} / gvar+HVAR+STAT) を出力しました（対象 ${res.variableGlyphCount}字${res.skippedGlyphCount > 0 ? `・除外 ${res.skippedGlyphCount}字` : ''}）`,
-      res.skippedGlyphCount > 0 ? 'warning' : 'success'
-    );
-  } catch (error) {
-    if (error instanceof WorkerCancelledError) {
-      onShowToast?.('複数軸バリアブルフォントの生成を中断しました', 'info');
-      return;
-    }
-    onShowToast?.(
-      `複数軸バリアブルフォントの生成に失敗しました: ${formatFontCompileError(error)}`,
-      'error'
-    );
-  } finally {
-    if (vfAbortControllerRef.current === controller) {
-      vfAbortControllerRef.current = null;
-    }
-    setIsExportingMultiVf(false);
-  }
-}
-
-export function executeApplyMasterInterp(params: {
-  project: FontProject;
-  setProject: React.Dispatch<React.SetStateAction<FontProject>>;
-  selectedUnicode: number;
-  selectedGlyph: GlyphData | null;
-  activeIvsKey?: string | null;
-  activeIvsVariant: IvsGlyphVariant | null;
-  masterAUnicode: number;
-  masterBUnicode: number;
-  masterInterpContours: PathContour[];
-  interpFactor: number;
-  glyphA?: GlyphData;
-  glyphB?: GlyphData;
-  upm: number;
-  onCommitHistory?: (targetUnicode?: number) => void;
-  onCommitBatchHistory?: (targetUnicodes: number[], targetIvsKeys?: string[]) => void;
-  onCommitAtomicBatch?: (
-    targetUnicodes: number[],
-    targetIvsKeys?: string[],
-    options?: { includeProject?: boolean; label?: string }
-  ) => void;
-  onMetricsChanged?: (reason: string) => void;
-  onShowToast?: WeightToastFn;
-  onClose: () => void;
-}): void {
-  const {
-    project,
-    setProject,
-    selectedUnicode,
-    selectedGlyph,
-    activeIvsKey,
-    activeIvsVariant,
-    masterAUnicode,
-    masterBUnicode,
-    masterInterpContours,
-    interpFactor,
-    glyphA,
-    glyphB,
-    upm,
-    onCommitHistory,
-    onCommitBatchHistory,
-    onCommitAtomicBatch,
-    onMetricsChanged,
-    onShowToast,
-    onClose,
-  } = params;
-
-  if (masterInterpContours.length === 0 || masterAUnicode === masterBUnicode) return;
-
-  if (activeIvsKey && activeIvsVariant) {
-    if (activeIvsVariant.glyph.locked) {
-      onShowToast?.('選択中のIVS異体字はロック保護されているため上書きできません', 'warning');
-      return;
-    }
-    if (onCommitAtomicBatch) {
-      onCommitAtomicBatch([], [activeIvsKey], { label: 'master-interp-ivs' });
-    } else {
-      onCommitBatchHistory?.([], [activeIvsKey]);
-    }
-
-    const interpBbox = getContoursBoundingBox(masterInterpContours);
-    const computedLsb =
-      Number.isFinite(interpBbox.minX) && interpBbox.width > 0 ? Math.round(interpBbox.minX) : Math.round(upm * 0.05);
-    const advA = glyphA?.advanceWidth && glyphA.advanceWidth > 0 ? glyphA.advanceWidth : upm;
-    const advB = glyphB?.advanceWidth && glyphB.advanceWidth > 0 ? glyphB.advanceWidth : upm;
-    const interpAdvance = Math.max(1, Math.round(advA * (1 - interpFactor) + advB * interpFactor));
-    const now = Date.now();
-
-    setProject((prev) => {
-      const existing = prev.ivsVariants?.[activeIvsKey];
-      if (!existing) return prev;
-      return {
-        ...prev,
-        ivsVariants: {
-          ...prev.ivsVariants,
-          [activeIvsKey]: {
-            ...existing,
-            glyph: {
-              ...existing.glyph,
-              contours: masterInterpContours,
-              advanceWidth: interpAdvance,
-              lsb: computedLsb,
-              pixelData: undefined,
-              vectorContoursBackup: undefined,
-              modified: true,
-            },
-            updatedAt: now,
-          },
-        },
-        updatedAt: now,
-      };
-    });
-
-    onMetricsChanged?.('palt');
-    onShowToast?.(
-      `補間結果（${Math.round(interpFactor * 100)}%）を「${activeIvsVariant.glyph.char || String.fromCodePoint(activeIvsVariant.baseUnicode)}(IVS)」に適用しました`,
-      'success'
-    );
-    onClose();
-    return;
-  }
-
-  if (project.glyphs[selectedUnicode]?.locked) {
-    onShowToast?.('選択中の文字はロック保護されているため上書きできません', 'warning');
-    return;
-  }
-
-  onCommitHistory?.(selectedUnicode);
-
-  const interpBbox = getContoursBoundingBox(masterInterpContours);
-  const computedLsb =
-    Number.isFinite(interpBbox.minX) && interpBbox.width > 0 ? Math.round(interpBbox.minX) : Math.round(upm * 0.05);
-  const advA = glyphA?.advanceWidth && glyphA.advanceWidth > 0 ? glyphA.advanceWidth : upm;
-  const advB = glyphB?.advanceWidth && glyphB.advanceWidth > 0 ? glyphB.advanceWidth : upm;
-  const interpAdvance = Math.max(1, Math.round(advA * (1 - interpFactor) + advB * interpFactor));
-
-  setProject((prev) => ({
-    ...prev,
-    glyphs: {
-      ...prev.glyphs,
-      [selectedUnicode]: {
-        ...(prev.glyphs[selectedUnicode] || {
-          unicode: selectedUnicode,
-          char: String.fromCodePoint(selectedUnicode),
-          name: `uni${selectedUnicode.toString(16).toUpperCase()}`,
-          advanceWidth: interpAdvance,
-          lsb: computedLsb,
-        }),
-        contours: masterInterpContours,
-        advanceWidth: interpAdvance,
-        lsb: computedLsb,
-        pixelData: undefined,
-        vectorContoursBackup: undefined,
-        modified: true,
-      },
-    },
-    updatedAt: Date.now(),
-  }));
-
-  onMetricsChanged?.('palt');
-
-  onShowToast?.(
-    `補間結果（${Math.round(interpFactor * 100)}%）を「${selectedGlyph?.char || String.fromCodePoint(selectedUnicode)}」に適用しました`,
     'success'
   );
   onClose();

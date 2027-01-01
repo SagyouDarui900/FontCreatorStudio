@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useEffect } from 'react';
+import React, { useRef, useCallback, useEffect } from 'react';
 import {
   BezierNode,
   PathContour,
@@ -11,18 +11,18 @@ import {
   computeNodeDragFrameAction,
   type NodeDragSession,
 } from './nodeEditing/computeNodeDragFrame';
-import { toggleNodeTypesInContours } from './nodeEditing/toggleNodeType';
 import {
   findDoubleClickedNode,
   insertNodeOnContourAction,
   nodePointerDownOnCanvasAction,
 } from './nodeEditing/nodeCanvasHitActions';
 import {
-  addNodeNextToSelectedInContours,
-  cycleSpiroPointTypeInContours,
-  deleteSelectedNodesInContours,
-  nudgeSelectedNodesInContours,
-} from './nodeEditing/nodeTransformActions';
+  addNodeToSelectedAction,
+  cycleSpiroPointTypeAction,
+  deleteSelectedNodeAction,
+  nudgeSelectedNodeAction,
+  toggleNodeTypeAction,
+} from './nodeEditing/nodeMutationCallbacks';
 import {
   type PendingDragMovePayload,
   type TouchLoupeState,
@@ -35,6 +35,7 @@ import {
   handleNodeDragMoveAction,
   startNodeOrHandleDragAction,
 } from './nodeEditing/nodeDragLifecycleActions';
+import { useNodeSelectionState } from './nodeEditing/useNodeSelectionState';
 
 export type { NodeDragSession, UseNodeEditingOptions, UseNodeEditingReturn };
 
@@ -68,51 +69,23 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
   const preferencesRef = useRef(preferences);
   preferencesRef.current = preferences;
 
-  // Selection & Node Editing State
-  const [selectedContourIds, setSelectedContourIds] = useState<string[]>([]);
-  const selectedContourIdsRef = useRef<string[]>(selectedContourIds);
-  selectedContourIdsRef.current = selectedContourIds;
-  const selectedContourId = selectedContourIds.length > 0 ? selectedContourIds[0] : null;
-  const setSelectedContourId = useCallback((idOrUpdater: React.SetStateAction<string | null>) => {
-    setSelectedContourIds((prev) => {
-      const current = prev.length > 0 ? prev[0] : null;
-      const next = typeof idOrUpdater === 'function' ? (idOrUpdater as (prev: string | null) => string | null)(current) : idOrUpdater;
-      if (!next) {
-        return prev.length === 0 ? prev : [];
-      }
-      if (prev.length === 1 && prev[0] === next) {
-        return prev;
-      }
-      return [next];
-    });
-  }, []);
-
-  const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
-  const selectedNodeIdsRef = useRef<string[]>(selectedNodeIds);
-  selectedNodeIdsRef.current = selectedNodeIds;
-  const selectedNodeId = selectedNodeIds.length > 0 ? selectedNodeIds[selectedNodeIds.length - 1] : null;
-  const setSelectedNodeId = useCallback((idOrUpdater: React.SetStateAction<string | null>) => {
-    setSelectedNodeIds((prev) => {
-      const current = prev.length > 0 ? prev[prev.length - 1] : null;
-      const next = typeof idOrUpdater === 'function' ? (idOrUpdater as (prev: string | null) => string | null)(current) : idOrUpdater;
-      if (!next) {
-        return prev.length === 0 ? prev : [];
-      }
-      if (prev.length === 1 && prev[0] === next) {
-        return prev;
-      }
-      return [next];
-    });
-  }, []);
-  const [selectedHandleType, setSelectedHandleType] = useState<'node' | 'handleIn' | 'handleOut' | null>(null);
-
-  // Mobile / Tablet Touch Precision Magnifier Loupe state
-  const [touchLoupeState, setTouchLoupeState] = useState<TouchLoupeState>({
-    visible: false,
-    screenX: 0,
-    screenY: 0,
-    canvasPos: null,
-  });
+  const {
+    selectedContourIds,
+    setSelectedContourIds,
+    selectedContourIdsRef,
+    selectedContourId,
+    setSelectedContourId,
+    selectedNodeIds,
+    setSelectedNodeIds,
+    selectedNodeIdsRef,
+    selectedNodeId,
+    setSelectedNodeId,
+    selectedHandleType,
+    setSelectedHandleType,
+    touchLoupeState,
+    setTouchLoupeState,
+    clearNodeSelection,
+  } = useNodeSelectionState(toolMode);
 
   // Drag Session Refs & Throttled RAF for 60fps dragging
   const nodeDragRafRef = useRef<number | null>(null);
@@ -138,37 +111,6 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
   const lastNudgeTimeRef = useRef<number>(0);
   const lastNudgeTargetKeyRef = useRef<string>('');
 
-  // External contour selection listener (e.g. from radical insertion)
-  useEffect(() => {
-    const handleExternalSelect = (e: Event) => {
-      const customEvent = e as CustomEvent<{ ids?: string[] }>;
-      if (customEvent.detail && Array.isArray(customEvent.detail.ids) && customEvent.detail.ids.length > 0) {
-        setSelectedContourIds(customEvent.detail.ids);
-        setSelectedNodeIds([]);
-        setSelectedHandleType(null);
-      }
-    };
-    const handleDeselectAll = () => {
-      setSelectedContourIds((prev) => (prev.length === 0 ? prev : []));
-      setSelectedNodeIds((prev) => (prev.length === 0 ? prev : []));
-      setSelectedHandleType((prev) => (prev === null ? prev : null));
-    };
-    window.addEventListener('font_editor_select_contours', handleExternalSelect);
-    window.addEventListener('font_editor_deselect_all', handleDeselectAll);
-    return () => {
-      window.removeEventListener('font_editor_select_contours', handleExternalSelect);
-      window.removeEventListener('font_editor_deselect_all', handleDeselectAll);
-    };
-  }, []);
-
-  // When switching tool modes away from selection / node / pen handle editing, automatically clear contour selections
-  useEffect(() => {
-    if (toolMode !== 'select' && toolMode !== 'node' && toolMode !== 'pen') {
-      setSelectedContourIds((prev) => (prev.length === 0 ? prev : []));
-      setSelectedNodeIds((prev) => (prev.length === 0 ? prev : []));
-      setSelectedHandleType((prev) => (prev === null ? prev : null));
-    }
-  }, [toolMode]);
 
   // Clean up RAF on unmount
   useEffect(() => {
@@ -379,106 +321,57 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
 
   // Toggle smooth / corner node type (supports 'C' key toggle on selection or direct click)
   const handleToggleNodeType = useCallback(
-    (_contourId?: string, nodeId?: string) => {
-      if (isGlyphLocked) {
-        showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
-        return;
-      }
-      const targetIds =
-        nodeId && selectedNodeIds.length > 1 && selectedNodeIds.includes(nodeId)
-          ? selectedNodeIds
-          : nodeId
-          ? [nodeId]
-          : selectedNodeIds.length > 0
-          ? selectedNodeIds
-          : selectedNodeId
-          ? [selectedNodeId]
-          : [];
-      if (targetIds.length === 0) return;
-
-      const { updated, count, primaryIsCorner } = toggleNodeTypesInContours(
-        contoursRef.current || contours,
-        targetIds
-      );
-
-      if (count === 0) return;
-      onCommitHistory?.();
-      contoursRef.current = updated;
-      onChangeContours(updated, { skipHistory: true });
-      if (primaryIsCorner) {
-        showCanvasToast('頂点をスムーズに変換', `${count} 個の頂点`);
-      } else {
-        showCanvasToast('頂点をコーナーに変換', `${count} 個の頂点`);
-      }
-    },
+    (_contourId?: string, nodeId?: string) =>
+      toggleNodeTypeAction({
+        isGlyphLocked,
+        contours,
+        contoursRef,
+        nodeId,
+        selectedNodeIds,
+        selectedNodeId,
+        onCommitHistory,
+        onChangeContours,
+        showCanvasToast,
+      }),
     [isGlyphLocked, contours, contoursRef, selectedNodeIds, selectedNodeId, onChangeContours, onCommitHistory, showCanvasToast]
   );
 
   // Cycle Spiro constraint type on selected node(s) and re-solve curve
   const handleCycleSpiroPointType = useCallback(
-    (contourId?: string, nodeId?: string) => {
-      if (isGlyphLocked) {
-        showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
-        return;
-      }
-      const targetIds =
-        nodeId && selectedNodeIds.length > 1 && selectedNodeIds.includes(nodeId)
-          ? selectedNodeIds
-          : nodeId
-          ? [nodeId]
-          : selectedNodeIds.length > 0
-          ? selectedNodeIds
-          : selectedNodeId
-          ? [selectedNodeId]
-          : [];
-      if (targetIds.length === 0) return;
-
-      const liveContours = contoursRef.current || contours;
-      const { updated, changed, touchedCount, lastLabel } = cycleSpiroPointTypeInContours(
-        liveContours,
-        targetIds,
-        contourId
-      );
-
-      if (!changed) return;
-      onCommitHistory?.();
-      contoursRef.current = updated;
-      onChangeContours(updated, { skipHistory: true });
-      showCanvasToast(
-        touchedCount > 1
-          ? `Spiro拘束点 ${touchedCount}点を切替（末尾: ${lastLabel}）`
-          : `Spiro拘束点を「${lastLabel}」に切替`
-      );
-    },
+    (contourId?: string, nodeId?: string) =>
+      cycleSpiroPointTypeAction({
+        isGlyphLocked,
+        contours,
+        contoursRef,
+        contourId,
+        nodeId,
+        selectedNodeIds,
+        selectedNodeId,
+        onCommitHistory,
+        onChangeContours,
+        showCanvasToast,
+      }),
     [isGlyphLocked, contours, contoursRef, selectedNodeIds, selectedNodeId, onChangeContours, onCommitHistory, showCanvasToast]
   );
 
   // Add node next to selected node in contour
-  const handleAddNodeToSelected = useCallback(() => {
-    if (isGlyphLocked) {
-      showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
-      return;
-    }
-    const liveContours = contoursRef.current || contours;
-    const result = addNodeNextToSelectedInContours(
-      liveContours,
-      selectedNodeId,
-      selectedContourId
-    );
-    if (result.status === 'open_end') {
-      showCanvasToast('末端の頂点には追加できません', '開いたパスの端には次の区間がありません');
-      return;
-    }
-    if (result.status !== 'ok') return;
-
-    onCommitHistory?.();
-    contoursRef.current = result.nextContours;
-    onChangeContours(result.nextContours, { skipHistory: true });
-    setSelectedContourIds([result.contourId]);
-    setSelectedNodeIds([result.newNodeId]);
-    setSelectedHandleType('node');
-    showCanvasToast('中間頂点を追加しました', 'ドラッグまたは矢印キーで位置を調整できます');
-  }, [isGlyphLocked, selectedContourId, selectedNodeId, contours, contoursRef, onChangeContours, onCommitHistory, showCanvasToast]);
+  const handleAddNodeToSelected = useCallback(
+    () =>
+      addNodeToSelectedAction({
+        isGlyphLocked,
+        contours,
+        contoursRef,
+        selectedNodeId,
+        selectedContourId,
+        onCommitHistory,
+        onChangeContours,
+        setSelectedContourIds,
+        setSelectedNodeIds,
+        setSelectedHandleType,
+        showCanvasToast,
+      }),
+    [isGlyphLocked, selectedContourId, selectedNodeId, contours, contoursRef, onChangeContours, onCommitHistory, showCanvasToast]
+  );
 
   const onDeleteSelectedContourRef = useRef(onDeleteSelectedContour);
   useEffect(() => {
@@ -486,88 +379,45 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
   }, [onDeleteSelectedContour]);
 
   // Delete selected nodes (supports multi-selection)
-  const handleDeleteSelectedNode = useCallback(() => {
-    if (isGlyphLocked) {
-      showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
-      return;
-    }
-    const targetIds = selectedNodeIds.length > 0 ? selectedNodeIds : (selectedNodeId ? [selectedNodeId] : []);
-    if (targetIds.length === 0) return;
-
-    const liveContours = contoursRef.current || contours;
-    const { updated, anyContourCollapsed } = deleteSelectedNodesInContours(liveContours, targetIds);
-
-    if (anyContourCollapsed && updated.length < liveContours.length) {
-      const deletedContours = liveContours.length - updated.length;
-      const survivingIds = new Set(updated.map((c) => c.id));
-      onCommitHistory?.();
-      contoursRef.current = updated;
-      onChangeContours(updated, { skipHistory: true });
-      setSelectedContourIds((prev) => prev.filter((id) => survivingIds.has(id)));
-      setSelectedNodeIds([]);
-      setSelectedHandleType(null);
-      showCanvasToast(
-        deletedContours === 1 ? 'パスを削除しました' : `${deletedContours}個のパスを削除しました`
-      );
-      return;
-    }
-
-    onCommitHistory?.();
-    contoursRef.current = updated;
-    onChangeContours(updated, { skipHistory: true });
-    setSelectedNodeIds([]);
-    setSelectedHandleType(null);
-    showCanvasToast('選択した頂点を削除しました', `${targetIds.length} 個`);
-  }, [isGlyphLocked, selectedNodeIds, selectedNodeId, contours, contoursRef, onChangeContours, onCommitHistory, showCanvasToast]);
+  const handleDeleteSelectedNode = useCallback(
+    () =>
+      deleteSelectedNodeAction({
+        isGlyphLocked,
+        contours,
+        contoursRef,
+        selectedNodeIds,
+        selectedNodeId,
+        onCommitHistory,
+        onChangeContours,
+        setSelectedContourIds,
+        setSelectedNodeIds,
+        setSelectedHandleType,
+        showCanvasToast,
+      }),
+    [isGlyphLocked, selectedNodeIds, selectedNodeId, contours, contoursRef, onChangeContours, onCommitHistory, showCanvasToast]
+  );
 
   // Keyboard arrow nudge for selected nodes and handles
   const handleNudgeSelectedNode = useCallback(
-    (dx: number, dy: number): boolean => {
-      if (isGlyphLocked) {
-        showCanvasToast('編集ロック中です', 'ヘッダーの鍵アイコンで解除できます');
-        return false;
-      }
-      const targetIds = selectedNodeIds.length > 0 ? selectedNodeIds : (selectedNodeId ? [selectedNodeId] : []);
-      if (targetIds.length === 0 && !selectedHandleType) return false;
-
-      const liveContours = contoursRef.current || contours;
-      const { updated, changed } = nudgeSelectedNodesInContours(
-        liveContours,
-        targetIds,
-        selectedHandleType,
+    (dx: number, dy: number): boolean =>
+      nudgeSelectedNodeAction({
+        isGlyphLocked,
+        contours,
+        contoursRef,
         dx,
-        dy
-      );
-
-      if (changed) {
-        // B9: consecutive nudges of the same selection within 500 ms share
-        // one history entry. Only the first nudge commits history before
-        // updating contours with skipHistory; later nudges in the burst
-        // move only with skipHistory and no extra commit.
-        const now = Date.now();
-        const targetKey = `${[...targetIds].sort().join(',')}|${selectedHandleType ?? 'none'}`;
-        const isContinuation =
-          now - lastNudgeTimeRef.current <= 500 && lastNudgeTargetKeyRef.current === targetKey;
-        lastNudgeTimeRef.current = now;
-        lastNudgeTargetKeyRef.current = targetKey;
-        if (!isContinuation) {
-          onCommitHistory?.();
-        }
-        contoursRef.current = updated;
-        onChangeContours(updated, { skipHistory: true });
-        return true;
-      }
-      return false;
-    },
+        dy,
+        selectedNodeIds,
+        selectedNodeId,
+        selectedHandleType,
+        lastNudgeTimeRef,
+        lastNudgeTargetKeyRef,
+        onCommitHistory,
+        onChangeContours,
+        showCanvasToast,
+      }),
     [isGlyphLocked, selectedNodeIds, selectedNodeId, selectedHandleType, contours, contoursRef, onChangeContours, onCommitHistory, showCanvasToast]
   );
 
-  // Clear all node & contour selection
-  const clearNodeSelection = useCallback(() => {
-    setSelectedContourIds((prev) => (prev.length === 0 ? prev : []));
-    setSelectedNodeIds((prev) => (prev.length === 0 ? prev : []));
-    setSelectedHandleType((prev) => (prev === null ? prev : null));
-  }, []);
 
   const handleNodeDoubleClickOnCanvas = useCallback(
     (pos: Point, e?: React.MouseEvent): boolean => {

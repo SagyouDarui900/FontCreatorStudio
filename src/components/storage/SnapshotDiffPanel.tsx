@@ -1,19 +1,14 @@
-import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { GitCompare, RotateCcw, CheckSquare, Square, AlertCircle, Layers, Maximize2, X } from 'lucide-react';
-import { FontProject, GlyphData, ThemeClasses } from '../../types';
+import React, { useMemo, useState, useEffect } from 'react';
+import { GitCompare, RotateCcw, CheckSquare, Square, AlertCircle, Layers, Maximize2 } from 'lucide-react';
+import { FontProject, ThemeClasses } from '../../types';
 import {
   ProjectBackupSnapshot,
   formatDateTime,
-  hasNonEmptyProjectData,
-  loadProjectFromSnapshotWithReport,
-  preservePreRestoreSnapshot,
-  saveAutosaveBackupToIndexedDB,
 } from '../../utils/storageManager';
-import { contoursToSvgPath } from '../../utils/path';
 import { diffFontProjects, GlyphDiffEntry } from '../../utils/snapshotDiff';
-import { scaleGlyphForUpm } from '../../utils/font/upmScaling';
-import { useExternalModalPresence } from '../../contexts/ModalContext';
-import { useDialogFocusTrap } from '../modals/ModalStackFrame';
+import { DiffKindBadge, GlyphMiniPreview, GlyphOverlayPreview } from './SnapshotDiffPreviews';
+import { SnapshotDiffZoomModal } from './SnapshotDiffZoomModal';
+import { executeSelectiveRestoreFromBase, loadSnapshotProject } from './snapshotDiffRestore';
 
 interface SnapshotDiffPanelProps {
   currentProject: FontProject;
@@ -28,117 +23,6 @@ interface SnapshotDiffPanelProps {
 
 const CURRENT_ID = '__current__';
 const DIFF_PAGE_LIMIT = 80;
-
-function loadSnapshotProject(
-  id: string,
-  snapshots: ProjectBackupSnapshot[]
-): { project: FontProject | null; error?: string } {
-  const snap = snapshots.find((s) => s.id === id);
-  if (!snap) return { project: null, error: '選択したスナップショットが見つかりません' };
-  const loaded = loadProjectFromSnapshotWithReport(snap.id);
-  if (!loaded.project) return { project: null, error: 'スナップショットの読み込みに失敗しました' };
-  return { project: loaded.project };
-}
-
-const GlyphMiniPreview: React.FC<{ glyph?: GlyphData; upm: number; className?: string }> = ({
-  glyph,
-  upm,
-  className = '',
-}) => {
-  const pathD = useMemo(() => {
-    if (!glyph?.contours?.length) return '';
-    return contoursToSvgPath(glyph.contours);
-  }, [glyph?.contours]);
-
-  if (!pathD) {
-    return (
-      <div
-        className={`w-12 h-12 rounded border border-dashed border-stone-300 dark:border-stone-700 flex items-center justify-center text-[9px] text-stone-400 shrink-0 ${className}`}
-      >
-        空
-      </div>
-    );
-  }
-
-  return (
-    <svg
-      viewBox={`0 0 ${upm} ${upm}`}
-      className={`w-12 h-12 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 shrink-0 ${className}`}
-      aria-hidden="true"
-    >
-      <path d={pathD} fill="currentColor" fillRule="nonzero" />
-    </svg>
-  );
-};
-
-const GlyphOverlayPreview: React.FC<{
-  baseGlyph?: GlyphData;
-  targetGlyph?: GlyphData;
-  baseUpm: number;
-  targetUpm: number;
-  baseAscender?: number;
-  targetAscender?: number;
-  baseOpacity?: number;
-  sizeClass?: string;
-}> = ({
-  baseGlyph,
-  targetGlyph,
-  baseUpm,
-  targetUpm,
-  baseAscender,
-  targetAscender,
-  baseOpacity = 0.55,
-  sizeClass = 'w-14 h-14',
-}) => {
-  const maxUpm = Math.max(baseUpm || 1000, targetUpm || 1000);
-  const baseScale = baseUpm > 0 ? maxUpm / baseUpm : 1;
-  const targetScale = targetUpm > 0 ? maxUpm / targetUpm : 1;
-  const resolvedTargetAsc =
-    typeof targetAscender === 'number' && Number.isFinite(targetAscender) && targetAscender > 0
-      ? targetAscender * targetScale
-      : undefined;
-  const resolvedBaseAsc =
-    typeof baseAscender === 'number' && Number.isFinite(baseAscender) && baseAscender > 0
-      ? baseAscender * baseScale
-      : undefined;
-  const baselineY = resolvedTargetAsc ?? resolvedBaseAsc ?? maxUpm * 0.8;
-  const basePath = useMemo(
-    () => (baseGlyph?.contours?.length ? contoursToSvgPath(baseGlyph.contours) : ''),
-    [baseGlyph?.contours]
-  );
-  const targetPath = useMemo(
-    () => (targetGlyph?.contours?.length ? contoursToSvgPath(targetGlyph.contours) : ''),
-    [targetGlyph?.contours]
-  );
-
-  return (
-    <svg
-      viewBox={`0 0 ${maxUpm} ${maxUpm}`}
-      className={`${sizeClass} rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 shrink-0`}
-      aria-hidden="true"
-    >
-      <line x1={0} y1={baselineY} x2={maxUpm} y2={baselineY} stroke="#94a3b8" strokeWidth={maxUpm * 0.008} strokeDasharray={`${maxUpm * 0.025} ${maxUpm * 0.02}`} opacity={0.45} />
-      {basePath && (
-        <g transform={baseScale !== 1 ? `scale(${baseScale})` : undefined}>
-          <path
-            d={basePath}
-            fill="none"
-            stroke="#ea580c"
-            strokeOpacity={Math.max(0.45, baseOpacity)}
-            strokeWidth={Math.max(10, maxUpm * 0.014)}
-            strokeDasharray={`${maxUpm * 0.032} ${maxUpm * 0.018}`}
-            strokeLinejoin="round"
-          />
-        </g>
-      )}
-      {targetPath && (
-        <g transform={targetScale !== 1 ? `scale(${targetScale})` : undefined}>
-          <path d={targetPath} fill="#0284c7" fillOpacity={0.62} fillRule="nonzero" />
-        </g>
-      )}
-    </svg>
-  );
-};
 
 export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
   currentProject,
@@ -157,23 +41,6 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
   const [overlayOpacity, setOverlayOpacity] = useState<number>(55);
   const [zoomEntry, setZoomEntry] = useState<GlyphDiffEntry | null>(null);
   const [displayLimit, setDisplayLimit] = useState<number>(DIFF_PAGE_LIMIT);
-  const zoomModalRef = useRef<HTMLDivElement>(null);
-
-  useExternalModalPresence(Boolean(zoomEntry));
-  useDialogFocusTrap(zoomModalRef, Boolean(zoomEntry));
-
-  useEffect(() => {
-    if (!zoomEntry || typeof window === 'undefined') return;
-    const onKeyDownCapture = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) {
-        e.preventDefault();
-        e.stopPropagation();
-        setZoomEntry(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDownCapture, true);
-    return () => window.removeEventListener('keydown', onKeyDownCapture, true);
-  }, [zoomEntry]);
 
   useEffect(() => {
     if (baseId !== CURRENT_ID && !snapshots.some((s) => s.id === baseId)) {
@@ -251,89 +118,16 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
   };
 
   const handleSelectiveRestoreFromBase = () => {
-    if (!baseResolved.project || selectedUnicodes.size === 0) return;
-    const baseProj = baseResolved.project;
-
-    const srcUpm =
-      typeof baseProj.metadata?.unitsPerEm === 'number' && baseProj.metadata.unitsPerEm > 0
-        ? baseProj.metadata.unitsPerEm
-        : 1000;
-    const dstUpm =
-      typeof currentProject.metadata?.unitsPerEm === 'number' && currentProject.metadata.unitsPerEm > 0
-        ? currentProject.metadata.unitsPerEm
-        : 1000;
-    const needsScale = srcUpm !== dstUpm;
-    const ratio = needsScale ? dstUpm / srcUpm : 1;
-
-    const toRestore: Record<number, GlyphData> = {};
-    const toDelete: number[] = [];
-    const affectedUnicodes: number[] = [];
-    let skippedLockedCount = 0;
-
-    for (const unicode of selectedUnicodes) {
-      if (currentProject.glyphs?.[unicode]?.locked) {
-        skippedLockedCount++;
-        continue;
-      }
-      const srcGlyph = baseProj.glyphs?.[unicode];
-      if (srcGlyph) {
-        const cloned = structuredClone(srcGlyph);
-        toRestore[unicode] = needsScale ? scaleGlyphForUpm(cloned, ratio, srcUpm) : cloned;
-        affectedUnicodes.push(unicode);
-      } else if (currentProject.glyphs && unicode in currentProject.glyphs) {
-        toDelete.push(unicode);
-        affectedUnicodes.push(unicode);
-      }
-    }
-
-    const restoredCount = Object.keys(toRestore).length;
-    const deletedCount = toDelete.length;
-
-    if (restoredCount === 0 && deletedCount === 0) {
-      if (skippedLockedCount > 0) {
-        onShowToast(`選択した${skippedLockedCount}字はロック保護されているため復元をスキップしました`, 'warning');
-      }
-      return;
-    }
-
-    if (hasNonEmptyProjectData(currentProject)) {
-      const preserved = preservePreRestoreSnapshot(currentProject);
-      if (!preserved) {
-        void saveAutosaveBackupToIndexedDB(currentProject, '選択復元前');
-        onShowToast(
-          'ローカル容量上限のため復元前スナップショットを保存できませんでした（IndexedDBへの退避を試みました）',
-          'warning'
-        );
-      }
-    }
-
-    commitBatchHistory?.(affectedUnicodes);
-
-    setProject((prev) => {
-      const nextGlyphs = { ...(prev.glyphs || {}) };
-      for (const [k, glyph] of Object.entries(toRestore)) {
-        const u = Number(k);
-        if (nextGlyphs[u]?.locked) continue;
-        nextGlyphs[u] = glyph;
-      }
-      for (const unicode of toDelete) {
-        if (nextGlyphs[unicode]?.locked) continue;
-        delete nextGlyphs[unicode];
-      }
-      return {
-        ...prev,
-        glyphs: nextGlyphs,
-        updatedAt: Date.now(),
-      };
+    executeSelectiveRestoreFromBase({
+      baseProject: baseResolved.project,
+      currentProject,
+      selectedUnicodes,
+      setProject,
+      commitBatchHistory,
+      setSelectedUnicodes,
+      onRefresh,
+      onShowToast,
     });
-
-    setSelectedUnicodes(new Set());
-    onRefresh();
-    const parts: string[] = [];
-    if (restoredCount > 0) parts.push(`${restoredCount}字を復元`);
-    if (deletedCount > 0) parts.push(`${deletedCount}字を削除`);
-    if (skippedLockedCount > 0) parts.push(`ロック保護により${skippedLockedCount}字をスキップ`);
-    onShowToast(`選択した文字のみ反映しました（${parts.join('・')}）`, 'success');
   };
 
   const optionLabel = (snap: ProjectBackupSnapshot) =>
@@ -343,28 +137,6 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
   const targetUpm = targetResolved.project?.metadata?.unitsPerEm || 1000;
   const baseAscender = baseResolved.project?.metadata?.ascender;
   const targetAscender = targetResolved.project?.metadata?.ascender;
-
-  const kindBadge = (entry: GlyphDiffEntry) => {
-    if (entry.kind === 'added') {
-      return (
-        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-          追加
-        </span>
-      );
-    }
-    if (entry.kind === 'removed') {
-      return (
-        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">
-          削除
-        </span>
-      );
-    }
-    return (
-      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
-        変更
-      </span>
-    );
-  };
 
   if (snapshots.length === 0) {
     return (
@@ -585,7 +357,7 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
                           <span className={`text-[10.5px] font-mono tabular-nums ${themeClasses.textMuted}`}>
                             U+{entry.unicode.toString(16).toUpperCase().padStart(4, '0')}
                           </span>
-                          {kindBadge(entry)}
+                          <DiffKindBadge entry={entry} />
                           <span className={`text-[10.5px] ${themeClasses.textMuted}`}>
                             {entry.changedFields.join('・')}
                           </span>
@@ -623,82 +395,17 @@ export const SnapshotDiffPanel: React.FC<SnapshotDiffPanelProps> = ({
         </div>
       )}
 
-      {zoomEntry && (
-        <div
-          className="fixed inset-0 z-[120] bg-black/70 flex items-center justify-center p-4"
-          onClick={() => setZoomEntry(null)}
-        >
-          <div
-            ref={zoomModalRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${zoomEntry.char}の拡大比較`}
-            tabIndex={-1}
-            className={`w-full max-w-2xl rounded-2xl border shadow-2xl p-4 space-y-3 ${themeClasses.modalBg} ${themeClasses.border}`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className={`text-lg font-bold ${themeClasses.textPrimary}`}>{zoomEntry.char}</span>
-                <span className={`text-xs font-mono ${themeClasses.textMuted}`}>
-                  U+{zoomEntry.unicode.toString(16).toUpperCase().padStart(4, '0')}
-                </span>
-                {kindBadge(zoomEntry)}
-                <span className={`text-xs ${themeClasses.textMuted}`}>{zoomEntry.changedFields.join('・')}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setZoomEntry(null)}
-                className={`p-1.5 rounded-lg cursor-pointer ${themeClasses.activeToolHover}`}
-                aria-label="拡大比較を閉じる"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="space-y-1 text-center">
-                <div className="text-[11px] font-bold text-orange-700 dark:text-orange-400">Before（比較元・橙破線）</div>
-                <GlyphMiniPreview glyph={zoomEntry.baseGlyph} upm={baseUpm} className="w-full h-44 text-orange-700 dark:text-orange-400" />
-              </div>
-              <div className="space-y-1 text-center">
-                <div className={`text-[11px] font-bold ${themeClasses.textPrimary}`}>重ね合わせ（橙破線=前 / 青塗り=後）</div>
-                <GlyphOverlayPreview
-                  baseGlyph={zoomEntry.baseGlyph}
-                  targetGlyph={zoomEntry.targetGlyph}
-                  baseUpm={baseUpm}
-                  targetUpm={targetUpm}
-                  baseAscender={baseAscender}
-                  targetAscender={targetAscender}
-                  baseOpacity={overlayOpacity / 100}
-                  sizeClass="w-full h-44"
-                />
-              </div>
-              <div className="space-y-1 text-center">
-                <div className="text-[11px] font-bold text-sky-700 dark:text-sky-400">After（比較先・青塗り）</div>
-                <GlyphMiniPreview glyph={zoomEntry.targetGlyph} upm={targetUpm} className="w-full h-44 text-sky-700 dark:text-sky-400" />
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-              <label className={`flex items-center gap-2 ${themeClasses.textMuted}`}>
-                <span>Before 透明度</span>
-                <input
-                  type="range"
-                  min={10}
-                  max={100}
-                  step={5}
-                  value={overlayOpacity}
-                  onChange={(e) => setOverlayOpacity(Number(e.target.value))}
-                  className="w-36 accent-orange-600"
-                />
-                <span className="font-mono tabular-nums">{overlayOpacity}%</span>
-              </label>
-              <span className={`font-mono tabular-nums text-[11px] ${themeClasses.textMuted}`}>
-                頂点: {zoomEntry.baseNodeCount} → {zoomEntry.targetNodeCount} · 送り幅: {zoomEntry.baseAdvanceWidth} → {zoomEntry.targetAdvanceWidth}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
+      <SnapshotDiffZoomModal
+        zoomEntry={zoomEntry}
+        onClose={() => setZoomEntry(null)}
+        baseUpm={baseUpm}
+        targetUpm={targetUpm}
+        baseAscender={baseAscender}
+        targetAscender={targetAscender}
+        overlayOpacity={overlayOpacity}
+        onChangeOverlayOpacity={setOverlayOpacity}
+        themeClasses={themeClasses}
+      />
     </div>
   );
 };

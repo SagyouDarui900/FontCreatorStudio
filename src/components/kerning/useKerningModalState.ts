@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { FontProject } from '../../types';
 import {
   KERNING_PRESET_GROUPS,
@@ -6,11 +6,7 @@ import {
   SidebearingChangeDetail,
 } from '../../utils/metricsHelper';
 import { DEFAULT_UPM, resolveCanvasMetrics } from '../../utils/font/constants';
-import { isGlyphCompleted } from '../../utils/glyphCompletion';
-import { parseKerningPairKey } from '../../utils/font/validation';
-import { codePairKey } from '../../utils/kerningPairs';
 import { useIsTopModal } from '../modals/ModalStackFrame';
-import { formatKerningPairKey } from './kerningModalHelpers';
 import {
   applyKerningPresetGroupAction,
   runSidebearingBatchAction,
@@ -24,6 +20,7 @@ import {
   updateKerningPairValueAction,
 } from './kerningPairActions';
 import { useKerningModalDerived } from './useKerningModalDerived';
+import { useKerningModalEffects } from './useKerningModalEffects';
 
 export interface UseKerningModalStateParams {
   isOpen: boolean;
@@ -145,7 +142,6 @@ export function useKerningModalState({
 
   // Drag-session ref so dragging the slider or glyph preview pushes ONE undo entry instead of every frame
   const hasCommittedSliderHistoryRef = useRef<boolean>(false);
-  const wasOpenRef = useRef<boolean>(false);
   const pairCompareSvgRef = useRef<SVGSVGElement | null>(null);
   const dragKernSessionRef = useRef<{
     startClientX: number;
@@ -155,7 +151,6 @@ export function useKerningModalState({
   } | null>(null);
 
   const dragCleanupRef = useRef<(() => void) | null>(null);
-  const prevUpmRef = useRef<number>(upm);
 
   const isTopModal = useIsTopModal();
 
@@ -169,27 +164,6 @@ export function useKerningModalState({
     sbPreviewChar,
   });
 
-  // Reset drag-session commit flag on pointer release / blur / pair change,
-  // and remove any active preview-drag window listeners on unmount.
-  useEffect(() => {
-    const endSession = () => {
-      hasCommittedSliderHistoryRef.current = false;
-    };
-    window.addEventListener('pointerup', endSession);
-    window.addEventListener('pointercancel', endSession);
-    window.addEventListener('blur', endSession);
-    return () => {
-      window.removeEventListener('pointerup', endSession);
-      window.removeEventListener('pointercancel', endSession);
-      window.removeEventListener('blur', endSession);
-      dragCleanupRef.current?.();
-      dragCleanupRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    hasCommittedSliderHistoryRef.current = false;
-  }, [selectedPairKey]);
 
   // Auto-Scan Suggestions (Web Worker with sync fallback)
   const scan = useKerningScan({
@@ -203,118 +177,38 @@ export function useKerningModalState({
     notifyRef,
   });
 
-  // Select first registered pair (if any) when opening modal so we don't land on phantom '「,「'
-  useEffect(() => {
-    if (isOpen && !wasOpenRef.current) {
-      if (initialTab) {
-        setActiveTab(initialTab);
-      }
-      const keys = Object.keys(derived.kerningPairs);
-      const parsedSel = parseKerningPairKey(selectedPairKey);
-      const selInEffective =
-        parsedSel.left !== null &&
-        parsedSel.right !== null &&
-        derived.effectiveKerningByCodePair.has(codePairKey(parsedSel.left, parsedSel.right));
-      if (keys.length > 0 && !(selectedPairKey in derived.kerningPairs) && !selInEffective) {
-        setSelectedPairKey(keys[0]);
-      } else if (keys.length === 0 && !selInEffective) {
-        // Pick first preset whose characters both have drawable glyphs, else keep current
-        for (const group of KERNING_PRESET_GROUPS) {
-          const available = group.pairs.find((p) => {
-            const lc = p.left.codePointAt(0);
-            const rc = p.right.codePointAt(0);
-            return Boolean(
-              lc &&
-                rc &&
-                isGlyphCompleted(project.glyphs[lc]) &&
-                isGlyphCompleted(project.glyphs[rc])
-            );
-          });
-          if (available) {
-            setSelectedPairKey(formatKerningPairKey(available.left, available.right));
-            break;
-          }
-        }
-      }
-    }
-    wasOpenRef.current = isOpen;
-  }, [
+  useKerningModalEffects({
     isOpen,
-    derived.kerningPairs,
-    derived.effectiveKerningByCodePair,
-    selectedPairKey,
-    project.glyphs,
+    isTopModal,
+    isFullscreen,
+    setIsFullscreen,
+    onClose,
     initialTab,
-  ]);
-
-  // Rescale local font-unit inputs when project UPM changes after mount
-  useEffect(() => {
-    const prevUpm = prevUpmRef.current;
-    if (prevUpm > 0 && upm > 0 && prevUpm !== upm) {
-      const ratio = upm / prevUpm;
-      setCustomValue((v) => Math.round(v * ratio));
-      setAutoKernTargetGap((v) => Math.round(v * ratio));
-      setAutoKernMinDelta((v) => Math.max(1, Math.round(v * ratio)));
-      setNewClassPairAmount((v) => Math.round(v * ratio));
-      scan.setScanThresholdUnits((v) => Math.max(1, Math.round(v * ratio)));
-      setSbLsb((v) => Math.round(v * ratio));
-      setSbRsb((v) => Math.round(v * ratio));
-      setSbTargetAdvance((v) => Math.round(v * ratio));
-      setSbOffsetDelta((v) => Math.round(v * ratio));
-      prevUpmRef.current = upm;
-    }
-  }, [upm]);
-
-  // Keyboard shortcut listener: Escape and F
-  useEffect(() => {
-    if (!isOpen || !isTopModal) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
-      const activeTag = document.activeElement?.tagName.toLowerCase();
-      const isInput = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
-      if (e.key === 'Escape') {
-        if (e.repeat) return;
-        e.preventDefault();
-        if (isFullscreen) {
-          setIsFullscreen(false);
-        } else {
-          onClose();
-        }
-      } else if (
-        (e.key === 'f' || e.key === 'F') &&
-        !isInput &&
-        !e.repeat &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.altKey
-      ) {
-        e.preventDefault();
-        setIsFullscreen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isTopModal, isFullscreen, onClose]);
-
-  useEffect(() => {
-    if (
-      derived.leftKerningGroups.length > 0 &&
-      !derived.leftKerningGroups.some((g) => g.id === selectedLeftGroupId)
-    ) {
-      setSelectedLeftGroupId(derived.leftKerningGroups[0].id);
-    }
-    if (
-      derived.rightKerningGroups.length > 0 &&
-      !derived.rightKerningGroups.some((g) => g.id === selectedRightGroupId)
-    ) {
-      setSelectedRightGroupId(derived.rightKerningGroups[0].id);
-    }
-  }, [
-    derived.leftKerningGroups,
-    derived.rightKerningGroups,
+    setActiveTab,
+    project,
+    upm,
+    kerningPairs: derived.kerningPairs,
+    effectiveKerningByCodePair: derived.effectiveKerningByCodePair,
+    selectedPairKey,
+    setSelectedPairKey,
+    leftKerningGroups: derived.leftKerningGroups,
+    rightKerningGroups: derived.rightKerningGroups,
     selectedLeftGroupId,
+    setSelectedLeftGroupId,
     selectedRightGroupId,
-  ]);
+    setSelectedRightGroupId,
+    hasCommittedSliderHistoryRef,
+    dragCleanupRef,
+    setCustomValue,
+    setAutoKernTargetGap,
+    setAutoKernMinDelta,
+    setNewClassPairAmount,
+    setScanThresholdUnits: scan.setScanThresholdUnits,
+    setSbLsb,
+    setSbRsb,
+    setSbTargetAdvance,
+    setSbOffsetDelta,
+  });
 
   const kernSliderMin = Math.round(-300 * emScale);
   const kernSliderMax = Math.round(150 * emScale);

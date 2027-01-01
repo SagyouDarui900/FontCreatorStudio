@@ -1,12 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { FontProject, GlyphData } from '../../../types';
-import { PixelGridPreset, PixelDotShape } from '../types';
+import { PixelDotShape } from '../types';
 import { PRESET_SIZES } from '../constants';
-import {
-  resamplePixelGrid,
-  rasterizeGlyphToPixelGrid,
-} from '../../../utils/pixelFontUtils';
-import { countFilledPixelGlyphs } from '../../../utils/glyphCompletion';
+import { resamplePixelGrid } from '../../../utils/pixelFontUtils';
 import {
   addOutlinePixelGrid,
   addShadowPixelGrid,
@@ -22,13 +18,18 @@ import {
   buildUpdatedPixelGlyphProject,
   loadGlyphPixelGridData,
 } from './pixelGridStorageHelpers';
+import {
+  usePixelGridSizeControls,
+  type PendingGridSizeChange,
+} from './usePixelGridSizeControls';
+import {
+  appendPixelHistorySnapshot,
+  hasPixelSettingsChanged,
+  isPixelGridBufferDirty,
+  prepareVectorContourRestore,
+} from './pixelGridActionHelpers';
 
-export interface PendingGridSizeChange {
-  width: number;
-  height: number;
-  preset?: PixelGridPreset;
-  notifyLabel?: string;
-}
+export type { PendingGridSizeChange };
 
 interface UsePixelGridStateProps {
   project: FontProject;
@@ -56,14 +57,31 @@ export function usePixelGridState({
   const defaultW = project.pixelFontSettings?.defaultWidth || 16;
   const defaultH = project.pixelFontSettings?.defaultHeight || 16;
 
-  const [preset, setPreset] = useState<PixelGridPreset>(() => {
-    const found = PRESET_SIZES.find((p) => p.w === defaultW && p.h === defaultH);
-    return found ? found.id : 'custom';
+  const projectRef = useRef(project);
+  projectRef.current = project;
+
+  const {
+    preset,
+    setPreset,
+    gridWidth,
+    setGridWidth,
+    gridHeight,
+    setGridHeight,
+    pendingGridSizeChange,
+    setPendingGridSizeChange,
+    sizeResetNonce,
+    requestGridSizeChange,
+    confirmGridSizeChange,
+    cancelGridSizeChange,
+    handlePresetSelect,
+  } = usePixelGridSizeControls({
+    defaultW,
+    defaultH,
+    projectRef,
+    setProject,
+    onShowToast,
+    commitProjectHistory,
   });
-  const [gridWidth, setGridWidth] = useState<number>(defaultW);
-  const [gridHeight, setGridHeight] = useState<number>(defaultH);
-  const [pendingGridSizeChange, setPendingGridSizeChange] = useState<PendingGridSizeChange | null>(null);
-  const [sizeResetNonce, setSizeResetNonce] = useState<number>(0);
 
   const [currentUnicode, setCurrentUnicode] = useState<number>(selectedUnicode);
   const [dotShape, setDotShape] = useState<PixelDotShape>(project.pixelFontSettings?.dotShape || 'square');
@@ -90,31 +108,21 @@ export function usePixelGridState({
 
   const commitPixelSettingsHistoryIfNeeded = useCallback(
     (grid?: Uint8Array, w?: number, h?: number, shape?: PixelDotShape, merge?: boolean, uCode?: number) => {
-      const prev = projectRef.current.pixelFontSettings;
-      const targetGrid = grid ?? currentGridRef.current;
-      const hasFilledPixels = targetGrid ? targetGrid.some((v) => v !== 0) : false;
-      const targetU = uCode ?? currentUnicode;
-      const ivsKey = activeIvsKeyRef.current;
-      const effectiveIvsKey =
-        ivsKey && targetU === selectedUnicodeRef.current && projectRef.current.ivsVariants?.[ivsKey]
-          ? ivsKey
-          : null;
-      const nextIsPixel = hasFilledPixels
-        ? true
-        : Boolean(prev?.isPixelFontProject) &&
-          countFilledPixelGlyphs(projectRef.current, { unicode: targetU, ivsKey: effectiveIvsKey }) > 0;
-      const nextWidth = prev?.defaultWidth ?? (w ?? gridWidth);
-      const nextHeight = prev?.defaultHeight ?? (h ?? gridHeight);
-      const nextDotShape = shape ?? dotShape;
-      const nextMerge = merge ?? mergeContours;
-      const changed =
-        !prev ||
-        prev.isPixelFontProject !== nextIsPixel ||
-        prev.defaultWidth !== nextWidth ||
-        prev.defaultHeight !== nextHeight ||
-        (prev.dotShape ?? 'square') !== nextDotShape ||
-        (prev.mergeContours ?? true) !== nextMerge;
-      if (changed) commitProjectHistory?.();
+      if (
+        hasPixelSettingsChanged({
+          project: projectRef.current,
+          targetGrid: grid ?? currentGridRef.current,
+          targetU: uCode ?? currentUnicode,
+          ivsKey: activeIvsKeyRef.current,
+          selectedUnicode: selectedUnicodeRef.current,
+          width: w ?? gridWidth,
+          height: h ?? gridHeight,
+          dotShape: shape ?? dotShape,
+          mergeContours: merge ?? mergeContours,
+        })
+      ) {
+        commitProjectHistory?.();
+      }
     },
     [currentUnicode, gridWidth, gridHeight, dotShape, mergeContours, commitProjectHistory]
   );
@@ -147,26 +155,17 @@ export function usePixelGridState({
     [commitHistory, commitPixelSettingsHistoryIfNeeded]
   );
 
-  const isCurrentGridDirty = useCallback(() => {
-    const saved = savedGridRef.current;
-    const cur = currentGridRef.current;
-    if (
-      !saved ||
-      saved.unicode !== currentUnicode ||
-      saved.width !== gridWidth ||
-      saved.height !== gridHeight ||
-      saved.grid.length !== cur.length
-    ) {
-      return false;
-    }
-    for (let i = 0; i < cur.length; i++) {
-      if (cur[i] !== saved.grid[i]) return true;
-    }
-    return false;
-  }, [currentUnicode, gridWidth, gridHeight]);
-
-  const projectRef = useRef(project);
-  projectRef.current = project;
+  const isCurrentGridDirty = useCallback(
+    () =>
+      isPixelGridBufferDirty(
+        savedGridRef.current,
+        currentGridRef.current,
+        currentUnicode,
+        gridWidth,
+        gridHeight
+      ),
+    [currentUnicode, gridWidth, gridHeight]
+  );
 
   const currentGlyph = useMemo(() => {
     if (isEditingIvs && activeIvsKey) {
@@ -330,31 +329,17 @@ export function usePixelGridState({
       notifyLocked();
       return;
     }
-    const proj = projectRef.current;
     const ivsKey = activeIvsKeyRef.current;
-    const ivsVariant =
-      ivsKey && currentUnicode === selectedUnicodeRef.current
-        ? proj.ivsVariants?.[ivsKey]
-        : undefined;
-    const g = ivsVariant ? ivsVariant.glyph : proj.glyphs[currentUnicode];
-    const backup = g?.vectorContoursBackup;
-    if (!backup || backup.length === 0) return;
-    const upm = proj.metadata.unitsPerEm || 1000;
-    const asc = proj.metadata.ascender ?? 800;
-    const desc = proj.metadata.descender ?? -200;
-    const rasterized = rasterizeGlyphToPixelGrid(
-      { ...g, contours: backup },
+    const prepared = prepareVectorContourRestore({
+      proj: projectRef.current,
+      currentUnicode,
+      ivsKey,
+      selectedUnicode: selectedUnicodeRef.current,
       gridWidth,
       gridHeight,
-      upm,
-      asc,
-      desc
-    );
-    const effectiveIvsKeyForCheck = ivsVariant && ivsKey ? ivsKey : null;
-    const clearsProjectPixelFlag =
-      Boolean(proj.pixelFontSettings?.isPixelFontProject) &&
-      countFilledPixelGlyphs(proj, { unicode: currentUnicode, ivsKey: effectiveIvsKeyForCheck }) === 0;
-    if (clearsProjectPixelFlag) {
+    });
+    if (!prepared) return;
+    if (prepared.clearsProjectPixelFlag) {
       commitProjectHistory?.();
     }
     commitMainHistoryOnce(currentUnicode, false);
@@ -363,10 +348,10 @@ export function usePixelGridState({
         currentUnicode,
         ivsKey,
         selectedUnicode: selectedUnicodeRef.current,
-        backup,
+        backup: prepared.backup,
       })
     );
-    const nextGrid = new Uint8Array(rasterized);
+    const nextGrid = new Uint8Array(prepared.rasterized);
     currentGridRef.current = nextGrid;
     savedGridRef.current = { unicode: currentUnicode, width: gridWidth, height: gridHeight, grid: new Uint8Array(nextGrid) };
     const nextHist = [new Uint8Array(nextGrid)];
@@ -384,13 +369,11 @@ export function usePixelGridState({
         notifyLocked();
         return;
       }
-      const prevHist = historyRef.current;
-      const prevIdx = historyIdxRef.current;
-      const newHistory: Uint8Array[] = prevHist.slice(0, prevIdx + 1).map((h) => new Uint8Array(h));
-      newHistory.push(new Uint8Array(nextGrid));
-      if (newHistory.length > 40) newHistory.shift();
-      const nextIdx = newHistory.length - 1;
-
+      const { newHistory, nextIdx } = appendPixelHistorySnapshot(
+        historyRef.current,
+        historyIdxRef.current,
+        nextGrid
+      );
       historyRef.current = newHistory;
       historyIdxRef.current = nextIdx;
       currentGridRef.current = nextGrid;
@@ -442,98 +425,6 @@ export function usePixelGridState({
     },
     [gridWidth, gridHeight, pushHistory]
   );
-
-  const updatePixelDefaultSize = useCallback(
-    (w: number, h: number) => {
-      const prevSettings = projectRef.current.pixelFontSettings;
-      if (prevSettings?.defaultWidth === w && prevSettings?.defaultHeight === h) return;
-      commitProjectHistory?.();
-      setProject((prev) => {
-        const currentSettings = prev.pixelFontSettings;
-        return {
-          ...prev,
-          pixelFontSettings: {
-            isPixelFontProject: currentSettings?.isPixelFontProject ?? false,
-            defaultWidth: w,
-            defaultHeight: h,
-            dotShape: currentSettings?.dotShape ?? 'square',
-            mergeContours: currentSettings?.mergeContours ?? true,
-            ...(currentSettings?.proportionalSpacing !== undefined
-              ? { proportionalSpacing: currentSettings.proportionalSpacing }
-              : {}),
-          },
-          updatedAt: Date.now(),
-        };
-      });
-    },
-    [setProject, commitProjectHistory]
-  );
-
-  const requestGridSizeChange = useCallback(
-    (
-      w: number,
-      h: number,
-      options?: { preset?: PixelGridPreset; notifyLabel?: string }
-    ): boolean => {
-      const nextW = Math.max(3, Math.min(128, Math.floor(w) || 12));
-      const nextH = Math.max(3, Math.min(128, Math.floor(h) || 12));
-      if (nextW === gridWidth && nextH === gridHeight) {
-        if (options?.preset) {
-          setPreset(options.preset);
-        }
-        if (options?.notifyLabel) {
-          onShowToast(`解像度を ${options.notifyLabel} に変更しました`, 'info');
-        }
-        return true;
-      }
-      setPendingGridSizeChange({
-        width: nextW,
-        height: nextH,
-        preset: options?.preset,
-        notifyLabel: options?.notifyLabel,
-      });
-      return false;
-    },
-    [gridWidth, gridHeight, onShowToast]
-  );
-
-  const confirmGridSizeChange = useCallback(() => {
-    const pending = pendingGridSizeChange;
-    if (!pending) return;
-    setPendingGridSizeChange(null);
-    setGridWidth(pending.width);
-    setGridHeight(pending.height);
-    if (pending.preset) {
-      setPreset(pending.preset);
-    }
-    updatePixelDefaultSize(pending.width, pending.height);
-    if (pending.notifyLabel) {
-      onShowToast(`解像度を ${pending.notifyLabel} に変更しました`, 'info');
-    }
-  }, [pendingGridSizeChange, updatePixelDefaultSize, onShowToast]);
-
-  const cancelGridSizeChange = useCallback(() => {
-    setPendingGridSizeChange(null);
-    setSizeResetNonce((n) => n + 1);
-  }, []);
-
-  const handlePresetSelect = (
-    p: PixelGridPreset,
-    options?: { notifyOnApply?: boolean }
-  ): boolean => {
-    const found = PRESET_SIZES.find((item) => item.id === p);
-    if (found && p !== 'custom') {
-      return requestGridSizeChange(found.w, found.h, {
-        preset: p,
-        notifyLabel: options?.notifyOnApply ? found.label : undefined,
-      });
-    }
-    setPreset(p);
-    if (options?.notifyOnApply && found) {
-      onShowToast(`解像度を ${found.label} に変更しました`, 'info');
-    }
-    return true;
-  };
 
   const activePixelCount = useMemo(() => {
     let count = 0;
