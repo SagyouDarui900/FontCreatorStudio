@@ -16,7 +16,6 @@ import {
   pickLocalProjectOpenFile,
 } from '../../../utils/localFileSync';
 import { MAX_PROJECT_JSON_FILE_BYTES, parseJsonSafe } from '../../../utils/jsonSafety';
-import { importProjectFromUfoZip, UfoImportLimitError } from '../../../utils/font/ufoIO';
 import type { NotifyFn, PendingProjectLoadData } from './fileIOHelpers';
 
 interface UseProjectJsonIOParams {
@@ -252,7 +251,12 @@ export function useProjectJsonIO({
     const loadGen = ++ufoLoadGenerationRef.current;
     if (file.name.toLowerCase().endsWith('.zip')) {
       void (async () => {
+        let ufoImportLimitErrorCtor: (new (message: string) => Error) | undefined;
         try {
+          const { importProjectFromUfoZip, UfoImportLimitError } = await import(
+            '../../../utils/font/ufoIO'
+          );
+          ufoImportLimitErrorCtor = UfoImportLimitError;
           const imported = await importProjectFromUfoZip(file);
           if (!isMountedRef.current || ufoLoadGenerationRef.current !== loadGen) return;
           if (imported.glyphCount === 0) {
@@ -270,7 +274,7 @@ export function useProjectJsonIO({
           if (!isMountedRef.current || ufoLoadGenerationRef.current !== loadGen) return;
           console.error('Failed to import UFO zip:', err);
           notify(
-            err instanceof UfoImportLimitError
+            ufoImportLimitErrorCtor && err instanceof ufoImportLimitErrorCtor
               ? err.message
               : 'UFO (.ufo.zip) の読み込みに失敗しました',
             'error'

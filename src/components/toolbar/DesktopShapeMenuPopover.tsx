@@ -30,7 +30,7 @@ export const DesktopShapeMenuPopover: React.FC<DesktopShapeMenuPopoverProps> = R
   setToolMode,
   setLastSelectedShape,
   themeClasses,
-  isLight,
+  isLight: _isLight,
   popoverRef,
 }) => {
   const { preferences } = useUserPreferences();

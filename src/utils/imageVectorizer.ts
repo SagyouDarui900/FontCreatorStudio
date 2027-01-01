@@ -1,4 +1,4 @@
-import { BezierNode, PathContour, Point } from '../types';
+import { PathContour, Point } from '../types';
 import { generateId } from './path/id';
 import { getContoursBoundingBox } from './path/bounds';
 import { transformContours } from './path/transform';

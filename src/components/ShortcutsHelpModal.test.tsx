@@ -105,6 +105,7 @@ describe('ShortcutsHelpModal & RadicalShortcutsHelpModal', () => {
     expect(container.textContent).toContain('このモーダルを開いているときは F でモーダルの全画面を切り替える');
     expect(container.textContent).toContain('輪郭線表示と塗りつぶし表示を切り替え');
     expect(container.textContent).toContain('Alt + W');
+    expect(container.textContent).toContain('ペン描画中は直前の頂点の角・曲線を切り替え');
 
     act(() => {
       root.unmount();

@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Layers, X } from 'lucide-react';
 import { ThemeMode, getThemeClasses } from '../../utils/theme';
-import { TtcCollectionInfo } from '../../utils/font/ttcWriter';
+import type { TtcCollectionInfo } from '../../utils/font/ttcWriter';
 import { useDialogFocusTrap } from '../modals/ModalStackFrame';
 import { useExternalModalPresence } from '../../contexts/ModalContext';
 

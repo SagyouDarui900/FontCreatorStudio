@@ -114,9 +114,11 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
 
   // Clean up RAF on unmount
   useEffect(() => {
+    const rafRef = nodeDragRafRef;
     return () => {
-      if (nodeDragRafRef.current != null) {
-        cancelAnimationFrame(nodeDragRafRef.current);
+      if (rafRef.current != null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
       }
     };
   }, []);
@@ -147,7 +149,18 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
         hasCommittedDragHistoryRef,
         nodeDragSessionRef,
       }),
-    [screenToCanvas, selectedNodeIds, isGlyphLocked, showCanvasToast, contours, contoursRef, registerChildPointerDown]
+    [
+      screenToCanvas,
+      selectedNodeIds,
+      isGlyphLocked,
+      showCanvasToast,
+      contours,
+      contoursRef,
+      registerChildPointerDown,
+      setSelectedContourIds,
+      setSelectedHandleType,
+      setSelectedNodeIds,
+    ]
   );
 
   // Check if clicking existing handle or node on main canvas pointer down
@@ -179,7 +192,23 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
         setSelectedHandleType,
         showCanvasToast,
       }),
-    [toolMode, showNodes, zoom, zoomRef, contours, contoursRef, selectedNodeIds, setSelectedContourId, isGlyphLocked, showCanvasToast, nodeStyle]
+    [
+      toolMode,
+      showNodes,
+      zoom,
+      zoomRef,
+      contours,
+      contoursRef,
+      selectedContourIdsRef,
+      selectedNodeIds,
+      setSelectedContourId,
+      setSelectedContourIds,
+      setSelectedHandleType,
+      setSelectedNodeIds,
+      isGlyphLocked,
+      showCanvasToast,
+      nodeStyle,
+    ]
   );
 
   // Insert node on contour at point (node tool click on stroke)
@@ -209,7 +238,26 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
         setSelectedHandleType,
         showCanvasToast,
       }),
-    [toolMode, showNodes, isGlyphLocked, screenToCanvas, zoom, zoomRef, contours, contoursRef, onChangeContours, setSelectedContourId, setSelectedNodeId, onCommitHistory, showCanvasToast, registerChildPointerDown]
+    [
+      toolMode,
+      showNodes,
+      isGlyphLocked,
+      screenToCanvas,
+      zoom,
+      zoomRef,
+      contours,
+      contoursRef,
+      selectedContourIdsRef,
+      onChangeContours,
+      setSelectedContourId,
+      setSelectedContourIds,
+      setSelectedHandleType,
+      setSelectedNodeId,
+      setSelectedNodeIds,
+      onCommitHistory,
+      showCanvasToast,
+      registerChildPointerDown,
+    ]
   );
 
   const computeNodeDragFrame = useCallback(
@@ -243,6 +291,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       snapMetrics,
       customGuidelines,
       contoursRef,
+      selectedNodeIdsRef,
       setActiveSnapGuides,
       showTouchLoupe,
     ]
@@ -274,6 +323,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       onChangeContours,
       onCommitHistory,
       setActiveSnapGuides,
+      setTouchLoupeState,
     ]
   );
 
@@ -295,7 +345,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
         setSelectedHandleType,
         setActiveSnapGuides,
       }),
-    [toolMode, computeNodeDragFrame, onChangeContours, onCommitHistory, setActiveSnapGuides]
+    [toolMode, computeNodeDragFrame, onChangeContours, onCommitHistory, setActiveSnapGuides, setSelectedHandleType]
   );
 
   // Cancel an in-progress node/handle drag (pointercancel, Escape, glyph switch)
@@ -316,7 +366,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
         setSelectedHandleType,
         setActiveSnapGuides,
       }),
-    [contours, contoursRef, onChangeContours, onDiscardLastHistory, setActiveSnapGuides]
+    [contours, contoursRef, onChangeContours, onDiscardLastHistory, setActiveSnapGuides, setSelectedHandleType]
   );
 
   // Toggle smooth / corner node type (supports 'C' key toggle on selection or direct click)
@@ -370,7 +420,19 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
         setSelectedHandleType,
         showCanvasToast,
       }),
-    [isGlyphLocked, selectedContourId, selectedNodeId, contours, contoursRef, onChangeContours, onCommitHistory, showCanvasToast]
+    [
+      isGlyphLocked,
+      selectedContourId,
+      selectedNodeId,
+      contours,
+      contoursRef,
+      onChangeContours,
+      onCommitHistory,
+      setSelectedContourIds,
+      setSelectedHandleType,
+      setSelectedNodeIds,
+      showCanvasToast,
+    ]
   );
 
   const onDeleteSelectedContourRef = useRef(onDeleteSelectedContour);
@@ -394,7 +456,19 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
         setSelectedHandleType,
         showCanvasToast,
       }),
-    [isGlyphLocked, selectedNodeIds, selectedNodeId, contours, contoursRef, onChangeContours, onCommitHistory, showCanvasToast]
+    [
+      isGlyphLocked,
+      selectedNodeIds,
+      selectedNodeId,
+      contours,
+      contoursRef,
+      onChangeContours,
+      onCommitHistory,
+      setSelectedContourIds,
+      setSelectedHandleType,
+      setSelectedNodeIds,
+      showCanvasToast,
+    ]
   );
 
   // Keyboard arrow nudge for selected nodes and handles
@@ -439,7 +513,7 @@ export function useNodeEditing(options: UseNodeEditingOptions): UseNodeEditingRe
       }
       return false;
     },
-    [showNodes, toolMode, zoom, zoomRef, contours, contoursRef, nodeStyle, handleToggleNodeType]
+    [showNodes, toolMode, zoom, zoomRef, contours, contoursRef, selectedContourIdsRef, nodeStyle, handleToggleNodeType]
   );
 
   return {

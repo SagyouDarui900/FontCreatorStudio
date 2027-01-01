@@ -288,7 +288,7 @@ export const TraceReferenceLayer: React.FC<TraceReferenceLayerProps> = React.mem
 
               const flipTransform =
                 flipH || flipV
-                  ? ` translate(${half}, ${half}) scale(${flipH ? -1 : 1}, ${flipV ? -1 : 1}) translate(${-half}, ${-half})`
+                  ? `translate(${half}, ${half}) scale(${flipH ? -1 : 1}, ${flipV ? -1 : 1}) translate(${-half}, ${-half})`
                   : '';
 
               return (

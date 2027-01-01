@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { AlertTriangle, Check, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { FontProject, ProportionalMetricsConfig } from '../../types';
 import { ThemeClasses } from '../../utils/theme';
@@ -62,30 +62,31 @@ export const PaltMetricsPanel: React.FC<PaltMetricsPanelProps> = ({
   // shown advance and delta match the GPOS values of the written
   // font. A glyph no longer in the project falls back to the full
   // export scale.
-  const scaleForDisplay = <T extends { unicode: number; proportionalAdvance: number; originalAdvance: number; deltaAdvance: number }>(
-    metric: T
-  ): T => {
-    const glyph = project?.glyphs?.[metric.unicode];
-    if (glyph?.contours && glyph.contours.length > 0) {
-      const bbox = getContoursBoundingBox(glyph.contours);
-      if (bbox.width > 0 && bbox.height > 0) {
-        return scaleStoredProportionalMetric(
-          metric,
-          computeGlyphSafeScale(bbox, clampUnitsPerEm(project?.metadata?.unitsPerEm), displayScale)
-        );
+  const scaleForDisplay = useCallback(
+    <T extends { unicode: number; proportionalAdvance: number; originalAdvance: number; deltaAdvance: number }>(
+      metric: T
+    ): T => {
+      const glyph = project?.glyphs?.[metric.unicode];
+      if (glyph?.contours && glyph.contours.length > 0) {
+        const bbox = getContoursBoundingBox(glyph.contours);
+        if (bbox.width > 0 && bbox.height > 0) {
+          return scaleStoredProportionalMetric(
+            metric,
+            computeGlyphSafeScale(bbox, clampUnitsPerEm(project?.metadata?.unitsPerEm), displayScale)
+          );
+        }
       }
-    }
-    return scaleStoredProportionalMetric(metric, displayScale);
-  };
+      return scaleStoredProportionalMetric(metric, displayScale);
+    },
+    [project?.glyphs, project?.metadata?.unitsPerEm, displayScale]
+  );
   const paltList = useMemo(
     () => (paltConfig?.paltList || []).map(scaleForDisplay),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [paltConfig?.paltList, project?.glyphs, project?.metadata?.unitsPerEm, displayScale]
+    [paltConfig?.paltList, scaleForDisplay]
   );
   const vpalList = useMemo(
     () => (paltConfig?.vpalList || []).map(scaleForDisplay),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [paltConfig?.vpalList, project?.glyphs, project?.metadata?.unitsPerEm, displayScale]
+    [paltConfig?.vpalList, scaleForDisplay]
   );
   const activeList = metricsView === 'palt' ? paltList : vpalList;
 

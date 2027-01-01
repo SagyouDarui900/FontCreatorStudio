@@ -190,7 +190,16 @@ export function useLocalFileSync({
     }, 1500);
 
     return () => window.clearTimeout(timer);
-  }, [localFileAutoSync, linkedLocalFileName, localSyncSupported, projectUpdatedAt]);
+  }, [
+    localFileAutoSync,
+    linkedLocalFileName,
+    localSyncSupported,
+    projectUpdatedAt,
+    isMountedRef,
+    latestProjectRef,
+    linkGenerationRef,
+    notifyRef,
+  ]);
 
   return {
     pendingLinkedHandleRef,

@@ -190,7 +190,7 @@ Press `?` inside the application to view the interactive help guide and shortcut
 | `[` / `]` (`Shift` + `[` / `]`) | Decrease / increase brush size (or eraser size) |
 | `Shift` + Drag | Draw straight lines (horizontal, vertical, or 45°) |
 | `Arrow Keys` | Nudge selected elements (default 1 / `Shift` 10 / `Alt` 0.1 units) |
-| `C` | Close pen path / toggle smooth & corner node |
+| `C` | Toggle last pen node sharp/smooth / toggle selected smooth & corner node |
 | `Enter` / `Shift` + `Enter` | Confirm open or closed pen path / navigate glyphs |
 | `Ctrl` / `Cmd` + `Z` / `Shift` + `Z` / `Y` | Undo / Redo |
 | `Ctrl` / `Cmd` + `S` | Save current work to browser storage |

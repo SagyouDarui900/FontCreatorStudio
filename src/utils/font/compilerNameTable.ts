@@ -1,6 +1,6 @@
 import type * as opentype from 'opentype.js';
 import type { FontProject, PaltGlyphMetric, VpalGlyphMetric } from '../../types';
-import { fnv1aHex } from './compilerHelpers';
+import { asMutableOpenTypeFont, fnv1aHex, type OpenTypeNamePlatform } from './compilerHelpers';
 
 export interface PopulateNameTableInput {
   font: opentype.Font;
@@ -154,13 +154,15 @@ export function populateFontNameTable({
     ].join('|')
   );
 
-  if (!font.names) {
-    (font as any).names = {};
+  const mutableFont = asMutableOpenTypeFont(font);
+  if (!mutableFont.names) {
+    mutableFont.names = {};
   }
-  const allowedPlatforms = ['windows', 'macintosh', 'unicode'] as const;
-  for (const key of Object.keys(font.names)) {
-    if (!allowedPlatforms.includes(key as any)) {
-      delete (font.names as any)[key];
+  const allowedPlatforms: readonly OpenTypeNamePlatform[] = ['windows', 'macintosh', 'unicode'];
+  const allowedPlatformSet = new Set<string>(allowedPlatforms);
+  for (const key of Object.keys(mutableFont.names)) {
+    if (!allowedPlatformSet.has(key)) {
+      delete mutableFont.names[key];
     }
   }
 
@@ -172,10 +174,7 @@ export function populateFontNameTable({
   const sampleJa = sampleJaChars.length >= 3 ? sampleJaChars : 'あいうえお かきくけこ';
 
   for (const plat of allowedPlatforms) {
-    if (!(font.names as any)[plat]) {
-      (font.names as any)[plat] = {};
-    }
-    const platNames = (font.names as any)[plat];
+    const platNames = mutableFont.names[plat] ?? (mutableFont.names[plat] = {});
     platNames.fontFamily = { en: englishDisplayFamily, ...(rawFamily ? { ja: rawFamily } : {}) };
     platNames.fontSubfamily = { en: englishDisplayStyle, ...(rawStyle ? { ja: rawStyle } : {}) };
     platNames.fullName = {

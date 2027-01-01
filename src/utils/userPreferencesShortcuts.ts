@@ -33,7 +33,7 @@ export const SHORTCUT_ACTION_META: ShortcutActionMeta[] = [
   { id: 'simplify_path', label: 'パスの単純化', category: 'drawing', defaultCombo: 'alt+s' },
   { id: 'auto_space', label: '左右余白・送り幅を自動設定', category: 'drawing', defaultCombo: 'shift+alt+s' },
   { id: 'smooth_stroke', label: '選択ストロークを平滑化', category: 'drawing', defaultCombo: 'shift+s' },
-  { id: 'toggle_node_type', label: '角・スムーズ切替 / パス閉じ確定', category: 'drawing', defaultCombo: 'c' },
+  { id: 'toggle_node_type', label: '角・スムーズ切替 / ペン直前頂点切替', category: 'drawing', defaultCombo: 'c' },
   { id: 'brush_shrink', label: 'ブラシサイズ縮小', category: 'drawing', defaultCombo: '[' },
   { id: 'brush_grow', label: 'ブラシサイズ拡大', category: 'drawing', defaultCombo: ']' },
   { id: 'eraser_shrink', label: '消しゴムサイズ縮小', category: 'drawing', defaultCombo: 'shift+[' },

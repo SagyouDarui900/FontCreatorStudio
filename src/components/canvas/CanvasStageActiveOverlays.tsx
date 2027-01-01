@@ -198,16 +198,16 @@ export const CanvasStageDrawingOverlays: React.FC<CanvasStageDrawingOverlaysProp
     {/* Active Shape in-progress */}
     {isShapeTool && activeShapeContours.length > 0 && (() => {
       const previewBox = getContoursBoundingBox(activeShapeContours);
-      let dimLabel = '';
-      if (toolMode === 'line' && shapeStartPoint && shapeCurrentPoint) {
-        const dx = shapeCurrentPoint.x - shapeStartPoint.x;
-        const dy = shapeCurrentPoint.y - shapeStartPoint.y;
-        const len = Math.round(Math.hypot(dx, dy));
-        const deg = Math.round(((Math.atan2(dy, dx) * 180) / Math.PI) * 10) / 10;
-        dimLabel = `L:${len}  ${deg}°`;
-      } else {
-        dimLabel = `${Math.round(previewBox.width)} × ${Math.round(previewBox.height)}`;
-      }
+      const dimLabel =
+        toolMode === 'line' && shapeStartPoint && shapeCurrentPoint
+          ? (() => {
+              const dx = shapeCurrentPoint.x - shapeStartPoint.x;
+              const dy = shapeCurrentPoint.y - shapeStartPoint.y;
+              const len = Math.round(Math.hypot(dx, dy));
+              const deg = Math.round(((Math.atan2(dy, dx) * 180) / Math.PI) * 10) / 10;
+              return `L:${len}  ${deg}°`;
+            })()
+          : `${Math.round(previewBox.width)} × ${Math.round(previewBox.height)}`;
       const badgeW = Math.max(82, dimLabel.length * 7.2 + 16);
       return (
         <g pointerEvents="none">

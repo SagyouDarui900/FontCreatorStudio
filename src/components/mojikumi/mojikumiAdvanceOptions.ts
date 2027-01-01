@@ -31,9 +31,14 @@ function charFromCodePoint(code: number): string | null {
  * the OpenType features or palt itself are explicitly off). It does not
  * depend on the mojikumi preset (M26).
  */
-export function resolveMojikumiPaltEnabled(project: FontProject): boolean {
-  const features = project.openTypeFeatures;
+export function resolveOpenTypePaltEnabled(
+  features: FontProject['openTypeFeatures']
+): boolean {
   return features?.enabled !== false && (features?.palt?.enabled ?? true);
+}
+
+export function resolveMojikumiPaltEnabled(project: FontProject): boolean {
+  return resolveOpenTypePaltEnabled(project.openTypeFeatures);
 }
 
 export function buildTypesettingAdvanceOptions(

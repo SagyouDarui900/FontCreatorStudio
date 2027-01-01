@@ -2,7 +2,7 @@ import type * as opentype from 'opentype.js';
 import type { FontProject } from '../../types';
 import type { CmapFormat14Mapping } from './cmapTable';
 import { computeOs2Ranges } from './compilerOs2Ranges';
-import { inferWeightClassFromStyleName } from './compilerHelpers';
+import { asMutableOpenTypeFont, inferWeightClassFromStyleName } from './compilerHelpers';
 
 export interface ConfigureOs2AndMetadataInput {
   project: FontProject;
@@ -135,15 +135,14 @@ export function applyOs2TableConfig({
   isRegularSelection: boolean;
   safeItalicAngle: number;
 }): { asc: number; desc: number; lineGap: number } {
-  (font as any).weightClass = isBold ? 700 : 400;
-  (font as any).italicAngle = safeItalicAngle;
+  const mutableFont = asMutableOpenTypeFont(font);
+  mutableFont.weightClass = isBold ? 700 : 400;
+  mutableFont.italicAngle = safeItalicAngle;
 
-  if (!font.tables) {
-    (font as any).tables = {};
+  if (!mutableFont.tables) {
+    mutableFont.tables = {};
   }
-  if (!font.tables.os2) {
-    font.tables.os2 = {} as any;
-  }
+  const os2Table = mutableFont.tables.os2 ?? (mutableFont.tables.os2 = {});
 
   const rawWidth = project.metadata.usWidthClass;
   const safeWidthClass =
@@ -151,30 +150,30 @@ export function applyOs2TableConfig({
       ? Math.max(1, Math.min(9, Math.round(rawWidth)))
       : 5;
 
-  font.tables.os2.version = 4;
-  font.tables.os2.xAvgCharWidth = avgWidth;
-  font.tables.os2.usWeightClass = safeWeightClass;
-  font.tables.os2.usWidthClass = safeWidthClass;
-  font.tables.os2.fsType = 0x0000;
-  font.tables.os2.sFamilyClass = 0;
-  font.tables.os2.panose = [2, 0, 5, 3, 0, 0, 0, 0, 0, 0];
+  os2Table.version = 4;
+  os2Table.xAvgCharWidth = avgWidth;
+  os2Table.usWeightClass = safeWeightClass;
+  os2Table.usWidthClass = safeWidthClass;
+  os2Table.fsType = 0x0000;
+  os2Table.sFamilyClass = 0;
+  os2Table.panose = [2, 0, 5, 3, 0, 0, 0, 0, 0, 0];
 
   const os2Ranges = computeOs2Ranges(
     glyphsList.map((glyph) => (typeof glyph.unicode === 'number' ? glyph.unicode : 0)),
     ivsCmapMappings
   );
-  font.tables.os2.ulCodePageRange1 = os2Ranges.ulCodePageRange1;
-  font.tables.os2.ulCodePageRange2 = os2Ranges.ulCodePageRange2;
-  font.tables.os2.ulUnicodeRange1 = os2Ranges.ulUnicodeRange1;
-  font.tables.os2.ulUnicodeRange2 = os2Ranges.ulUnicodeRange2;
-  font.tables.os2.ulUnicodeRange3 = os2Ranges.ulUnicodeRange3;
-  font.tables.os2.ulUnicodeRange4 = os2Ranges.ulUnicodeRange4;
+  os2Table.ulCodePageRange1 = os2Ranges.ulCodePageRange1;
+  os2Table.ulCodePageRange2 = os2Ranges.ulCodePageRange2;
+  os2Table.ulUnicodeRange1 = os2Ranges.ulUnicodeRange1;
+  os2Table.ulUnicodeRange2 = os2Ranges.ulUnicodeRange2;
+  os2Table.ulUnicodeRange3 = os2Ranges.ulUnicodeRange3;
+  os2Table.ulUnicodeRange4 = os2Ranges.ulUnicodeRange4;
 
   const safeVendorId = (project.metadata.vendorId || 'OTED')
     .replace(/[^\x20-\x7e]/g, ' ')
     .padEnd(4, ' ')
     .slice(0, 4);
-  font.tables.os2.achVendID = safeVendorId;
+  os2Table.achVendID = safeVendorId;
 
   const asc = safeAscender;
   const desc = safeDescender;
@@ -187,7 +186,7 @@ export function applyOs2TableConfig({
 
   const rawWinAscent = project.metadata.winAscent;
   const rawWinDescent = project.metadata.winDescent;
-  font.tables.os2.usWinAscent = Math.max(
+  os2Table.usWinAscent = Math.max(
     0,
     Math.min(
       0xffff,
@@ -198,7 +197,7 @@ export function applyOs2TableConfig({
       )
     )
   );
-  font.tables.os2.usWinDescent = Math.max(
+  os2Table.usWinDescent = Math.max(
     0,
     Math.min(
       0xffff,
@@ -209,44 +208,42 @@ export function applyOs2TableConfig({
       )
     )
   );
-  font.tables.os2.sTypoAscender =
+  os2Table.sTypoAscender =
     typeof project.metadata.typoAscender === 'number' && Number.isFinite(project.metadata.typoAscender)
       ? Math.round(project.metadata.typoAscender)
       : asc;
-  font.tables.os2.sTypoDescender =
+  os2Table.sTypoDescender =
     typeof project.metadata.typoDescender === 'number' && Number.isFinite(project.metadata.typoDescender)
       ? Math.round(project.metadata.typoDescender)
       : desc;
-  font.tables.os2.sTypoLineGap =
+  os2Table.sTypoLineGap =
     typeof project.metadata.typoLineGap === 'number' && Number.isFinite(project.metadata.typoLineGap)
       ? Math.round(project.metadata.typoLineGap)
       : lineGap;
-  font.tables.os2.sCapHeight =
+  os2Table.sCapHeight =
     typeof project.metadata.capHeight === 'number' &&
     Number.isFinite(project.metadata.capHeight) &&
     project.metadata.capHeight > 0
       ? Math.round(project.metadata.capHeight)
       : Math.round(upm * 0.7);
-  font.tables.os2.sxHeight =
+  os2Table.sxHeight =
     typeof project.metadata.xHeight === 'number' &&
     Number.isFinite(project.metadata.xHeight) &&
     project.metadata.xHeight > 0
       ? Math.round(project.metadata.xHeight)
       : Math.round(upm * 0.5);
-  font.tables.os2.fsSelection =
+  os2Table.fsSelection =
     (isBold ? 0x0020 : 0) |
     (isItalic ? 0x0001 : 0) |
     (isRegularSelection ? 0x0040 : 0) |
     0x0080;
-  font.tables.os2.usFirstCharIndex = maxUnicode > 0 ? Math.min(0xffff, minUnicode) : 32;
-  font.tables.os2.usLastCharIndex = Math.min(0xffff, maxUnicode > 0 ? maxUnicode : 32);
+  os2Table.usFirstCharIndex = maxUnicode > 0 ? Math.min(0xffff, minUnicode) : 32;
+  os2Table.usLastCharIndex = Math.min(0xffff, maxUnicode > 0 ? maxUnicode : 32);
 
-  if (!font.tables.hhea) {
-    font.tables.hhea = {} as any;
-  }
-  font.tables.hhea.ascender = asc;
-  font.tables.hhea.descender = desc;
-  font.tables.hhea.lineGap = lineGap;
+  const hheaTable = mutableFont.tables.hhea ?? (mutableFont.tables.hhea = {});
+  hheaTable.ascender = asc;
+  hheaTable.descender = desc;
+  hheaTable.lineGap = lineGap;
 
   return { asc, desc, lineGap };
 }

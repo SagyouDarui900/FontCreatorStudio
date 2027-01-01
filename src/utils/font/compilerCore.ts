@@ -11,6 +11,7 @@ import {
 import { populateFontNameTable } from './compilerNameTable';
 import { finalizeCompiledFontBuffer } from './compilerFinalize';
 import {
+  asMutableOpenTypeFont,
   formatFontCompileError,
   type CompileFontOptions,
   inferWeightClassFromStyleName,
@@ -335,15 +336,13 @@ export function compileFont(
   });
 
   // Post table metadata
-  if (!font.tables.post) {
-    font.tables.post = {} as any;
-  }
+  const postTable = asMutableOpenTypeFont(font).tables.post ?? (asMutableOpenTypeFont(font).tables.post = {});
   if (typeof project.metadata.italicAngle === 'number' && Number.isFinite(project.metadata.italicAngle)) {
     // opentype.js makePostTable writes font.tables.post.italicAngle directly as a 16.16 Fixed integer
-    font.tables.post.italicAngle = Math.round(project.metadata.italicAngle * 65536);
+    postTable.italicAngle = Math.round(project.metadata.italicAngle * 65536);
   }
   if (typeof project.metadata.isFixedPitch === 'boolean') {
-    font.tables.post.isFixedPitch = project.metadata.isFixedPitch ? 1 : 0;
+    postTable.isFixedPitch = project.metadata.isFixedPitch ? 1 : 0;
   }
   // hhea metrics from the actual outlines (computed above). The same
   // values are also injected as raw `hhea` bytes after serialization,

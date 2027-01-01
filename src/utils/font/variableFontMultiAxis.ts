@@ -285,7 +285,13 @@ export function compileMultiAxisVariableFont(
     return { dx, dy, advDelta, compatible: true };
   };
 
-  let { fvarAxes, statValues, tupleSpecs, nameAdditions, nextNameID } = buildAxisTupleSpecs({
+  const {
+    fvarAxes,
+    statValues,
+    tupleSpecs,
+    nameAdditions,
+    nextNameID: initialNextNameID,
+  } = buildAxisTupleSpecs({
     activeConfigs,
     emScale,
     defaultWeightClass: project.metadata.usWeightClass || 400,
@@ -293,6 +299,7 @@ export function compileMultiAxisVariableFont(
     compileWeightMaster,
     extractCompatibleDeltasFromCompiled,
   });
+  let nextNameID = initialNextNameID;
 
   const axisCount = fvarAxes.length;
   const sharedTuples: number[][] = tupleSpecs.map((ts) => {

@@ -8,7 +8,7 @@ import {
 } from '../../utils/mojikumiEngine';
 import {
   buildTypesettingAdvanceOptions,
-  resolveMojikumiPaltEnabled,
+  resolveOpenTypePaltEnabled,
 } from './mojikumiAdvanceOptions';
 
 interface UseMojikumiLayoutsParams {
@@ -45,8 +45,7 @@ export function useMojikumiLayouts({
   // M26: palt for the preview follows the project's OpenType palt
   // setting, not the mojikumi preset, so the preview and the export agree.
   const previewUsePalt = useMemo(
-    () => resolveMojikumiPaltEnabled(project),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => resolveOpenTypePaltEnabled(project.openTypeFeatures),
     [project.openTypeFeatures]
   );
 

@@ -422,7 +422,7 @@ describe('useCanvasShortcuts: guideline/metric/ruler cancel and pen finish', () 
     }
   });
 
-  it('C key finishes a 2-node pen path as open instead of discarding it', () => {
+  it('Enter key finishes a 2-node pen path as open instead of discarding it', () => {
     const handleFinishPenContour = vi.fn();
     const { cleanup } = renderShortcuts(
       baseProps({
@@ -440,82 +440,16 @@ describe('useCanvasShortcuts: guideline/metric/ruler cancel and pen finish', () 
     );
     try {
       act(() => {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true }));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       });
       expect(handleFinishPenContour).toHaveBeenCalledWith(false);
     } finally {
       cleanup();
     }
   });
-});
 
-describe('useCanvasShortcuts: guideline/metric/ruler cancel and pen finish', () => {
-  it('Escape cancels draggingGuidelineId before other actions', () => {
-    const cancelGuidelineDrag = vi.fn();
-    const handleCancelMetricsDrag = vi.fn();
-    const setSelectedContourIds = vi.fn();
-    const { cleanup } = renderShortcuts(
-      baseProps({
-        draggingGuidelineId: 'g1',
-        cancelGuidelineDrag,
-        draggingMetric: 'lsb',
-        handleCancelMetricsDrag,
-        selectedContourIds: ['c1'],
-        setSelectedContourIds,
-      })
-    );
-    try {
-      pressEscape();
-      expect(cancelGuidelineDrag).toHaveBeenCalledTimes(1);
-      expect(handleCancelMetricsDrag).not.toHaveBeenCalled();
-      expect(setSelectedContourIds).not.toHaveBeenCalled();
-    } finally {
-      cleanup();
-    }
-  });
-
-  it('Escape cancels draggingMetric before clearing ruler or selection', () => {
-    const handleCancelMetricsDrag = vi.fn();
-    const setRulerMeasurement = vi.fn();
-    const { cleanup } = renderShortcuts(
-      baseProps({
-        draggingMetric: 'rsb',
-        handleCancelMetricsDrag,
-        rulerMeasurement: { start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, active: false },
-        setRulerMeasurement,
-      })
-    );
-    try {
-      pressEscape();
-      expect(handleCancelMetricsDrag).toHaveBeenCalledTimes(1);
-      expect(setRulerMeasurement).not.toHaveBeenCalled();
-    } finally {
-      cleanup();
-    }
-  });
-
-  it('Escape clears rulerMeasurement before clearing selection', () => {
-    const setRulerMeasurement = vi.fn();
-    const setSelectedContourIds = vi.fn();
-    const { cleanup } = renderShortcuts(
-      baseProps({
-        rulerMeasurement: { start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, active: false },
-        setRulerMeasurement,
-        selectedContourIds: ['c1'],
-        setSelectedContourIds,
-      })
-    );
-    try {
-      pressEscape();
-      expect(setRulerMeasurement).toHaveBeenCalledWith(null);
-      expect(setSelectedContourIds).not.toHaveBeenCalled();
-    } finally {
-      cleanup();
-    }
-  });
-
-  it('C key finishes a 2-node pen path as open instead of discarding it', () => {
-    const handleFinishPenContour = vi.fn();
+  it('C key toggles active pen last node type while drawing', () => {
+    const handleToggleActivePenLastNodeType = vi.fn();
     const { cleanup } = renderShortcuts(
       baseProps({
         toolMode: 'pen',
@@ -527,14 +461,14 @@ describe('useCanvasShortcuts: guideline/metric/ruler cancel and pen finish', () 
             { id: 'n2', x: 100, y: 0, type: 'corner' },
           ],
         },
-        handleFinishPenContour,
+        handleToggleActivePenLastNodeType,
       })
     );
     try {
       act(() => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true }));
       });
-      expect(handleFinishPenContour).toHaveBeenCalledWith(false);
+      expect(handleToggleActivePenLastNodeType).toHaveBeenCalledTimes(1);
     } finally {
       cleanup();
     }

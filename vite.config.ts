@@ -90,6 +90,7 @@ export default defineConfig(({ command, mode }) => {
           globIgnores: [
             '**/assets/aistudio/**',
             '**/assets/vendor-paper-*.js',
+            '**/assets/paper-core-*.js',
             '**/assets/fontWorker-*.js',
             '**/assets/compilerCore-*.js',
             '**/assets/dist-*.js',
@@ -186,6 +187,16 @@ export default defineConfig(({ command, mode }) => {
             }
             if (id.includes('node_modules/lucide-react')) {
               return 'vendor-icons';
+            }
+            if (
+              id.includes('/src/data/jisLevel') ||
+              id.includes('/src/data/jinmeiyoKanji.') ||
+              id.includes('/src/data/hentaigana.') ||
+              id.includes('/src/data/kanaPairs.') ||
+              id.includes('/src/data/symbolSet') ||
+              id.includes('/src/data/variants/')
+            ) {
+              return 'data-charsets';
             }
             return undefined;
           },

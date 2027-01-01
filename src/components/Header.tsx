@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
   Save,
@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { isLightTheme, getThemeClasses } from '../utils/theme';
 import { useViewportWidth } from '../utils/viewportLayout';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { PWAInstallButton } from './PWAInstallButton';
 import { useFullscreen } from '../hooks/useFullscreen';
 import { useModalContext } from '../contexts/ModalContext';
@@ -16,14 +17,23 @@ import { ProgressSummaryPill } from './progress/ProgressSummaryPill';
 import {
   HeaderProps,
   useProjectFileIO,
-  NewProjectModal,
-  ImportFontConfirmModal,
-  TtcFacePickerModal,
-  LoadProjectConfirmModal,
   ThemeMenuDropdown,
   ToolsMenuDropdown,
 } from './header/index';
 import { HeaderLeftCenterControls } from './header/HeaderLeftCenterControls';
+
+const NewProjectModal = lazyWithRetry(() =>
+  import('./header/NewProjectModal').then((m) => ({ default: m.NewProjectModal }))
+);
+const TtcFacePickerModal = lazyWithRetry(() =>
+  import('./header/TtcFacePickerModal').then((m) => ({ default: m.TtcFacePickerModal }))
+);
+const ImportFontConfirmModal = lazyWithRetry(() =>
+  import('./header/ImportFontConfirmModal').then((m) => ({ default: m.ImportFontConfirmModal }))
+);
+const LoadProjectConfirmModal = lazyWithRetry(() =>
+  import('./header/LoadProjectConfirmModal').then((m) => ({ default: m.LoadProjectConfirmModal }))
+);
 
 export type { HeaderProps };
 
@@ -415,48 +425,64 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       </div>
 
       {/* In-app New Project / Reset Confirmation Modal */}
-      <NewProjectModal
-        isOpen={isConfirmingNew}
-        onClose={() => setIsConfirmingNew(false)}
-        isLight={isLight}
-        theme={theme}
-        project={project}
-        glyphCount={glyphCount}
-        newProjectName={newProjectName}
-        setNewProjectName={setNewProjectName}
-        onSaveAndReset={() => handleBackupAndResetProject(newProjectName)}
-        onResetWithoutSave={() => handleNewProjectWithCustomName(newProjectName)}
-      />
+      {isConfirmingNew && (
+        <Suspense fallback={null}>
+          <NewProjectModal
+            isOpen={isConfirmingNew}
+            onClose={() => setIsConfirmingNew(false)}
+            isLight={isLight}
+            theme={theme}
+            project={project}
+            glyphCount={glyphCount}
+            newProjectName={newProjectName}
+            setNewProjectName={setNewProjectName}
+            onSaveAndReset={() => handleBackupAndResetProject(newProjectName)}
+            onResetWithoutSave={() => handleNewProjectWithCustomName(newProjectName)}
+          />
+        </Suspense>
+      )}
 
       {/* In-app TTC Face Picker Modal */}
-      <TtcFacePickerModal
-        pendingTtc={pendingTtcSelection}
-        isLight={isLight}
-        theme={theme}
-        onSelectFace={(idx) => {
-          void selectTtcFace(idx);
-        }}
-        onCancel={cancelTtcSelection}
-      />
+      {pendingTtcSelection && (
+        <Suspense fallback={null}>
+          <TtcFacePickerModal
+            pendingTtc={pendingTtcSelection}
+            isLight={isLight}
+            theme={theme}
+            onSelectFace={(idx) => {
+              void selectTtcFace(idx);
+            }}
+            onCancel={cancelTtcSelection}
+          />
+        </Suspense>
+      )}
 
       {/* In-app Font Import Overwrite / Merge Confirmation Modal */}
-      <ImportFontConfirmModal
-        pendingImport={pendingFontImport}
-        isLight={isLight}
-        theme={theme}
-        onConfirmOverwrite={() => applyPendingFontImport('overwrite')}
-        onConfirmAddOnly={() => applyPendingFontImport('addOnly')}
-        onCancel={cancelPendingFontImport}
-      />
+      {pendingFontImport && (
+        <Suspense fallback={null}>
+          <ImportFontConfirmModal
+            pendingImport={pendingFontImport}
+            isLight={isLight}
+            theme={theme}
+            onConfirmOverwrite={() => applyPendingFontImport('overwrite')}
+            onConfirmAddOnly={() => applyPendingFontImport('addOnly')}
+            onCancel={cancelPendingFontImport}
+          />
+        </Suspense>
+      )}
 
       {/* In-app Project JSON Load Confirmation Modal */}
-      <LoadProjectConfirmModal
-        pendingLoad={pendingProjectLoad}
-        isLight={isLight}
-        theme={theme}
-        onConfirmLoad={applyPendingProjectLoad}
-        onCancel={cancelPendingProjectLoad}
-      />
+      {pendingProjectLoad && (
+        <Suspense fallback={null}>
+          <LoadProjectConfirmModal
+            pendingLoad={pendingProjectLoad}
+            isLight={isLight}
+            theme={theme}
+            onConfirmLoad={applyPendingProjectLoad}
+            onCancel={cancelPendingProjectLoad}
+          />
+        </Suspense>
+      )}
     </header>
   );
 });

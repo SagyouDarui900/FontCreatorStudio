@@ -103,6 +103,8 @@ export function useCustomPartsSync(
     },
     [getContoursSignature]
   );
+  const emitChangedPartUpdatesRef = useRef(emitChangedPartUpdates);
+  emitChangedPartUpdatesRef.current = emitChangedPartUpdates;
 
   // Load custom parts from IndexedDB (with migration from LocalStorage-only data)
   const loadPartsFromStorage = useCallback(async () => {
@@ -291,7 +293,7 @@ export function useCustomPartsSync(
           try {
             const result = await saveCustomParts(snapshot);
             if (result.ok) {
-              emitChangedPartUpdates(snapshot);
+              emitChangedPartUpdatesRef.current(snapshot);
             }
           } catch {
             // ignore unmount save errors
@@ -300,7 +302,6 @@ export function useCustomPartsSync(
         saveQueueRef.current = saveQueueRef.current.then(runUnmountSave, runUnmountSave);
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return {

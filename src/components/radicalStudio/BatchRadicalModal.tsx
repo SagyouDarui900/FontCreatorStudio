@@ -101,14 +101,19 @@ export const BatchRadicalModal: React.FC<BatchRadicalModalProps> = ({
   });
   const [customInput, setCustomInput] = useState('');
 
+  const defaultKanjiListRef = useRef(defaultKanjiList);
+  defaultKanjiListRef.current = defaultKanjiList;
+  const allGlyphsRef = useRef(allGlyphs);
+  allGlyphsRef.current = allGlyphs;
   const defaultKanjiKey = defaultKanjiList.join('\u0000');
   React.useEffect(() => {
     if (isOpen) {
       setPlacement(defaultPlacement);
-      setSelectedChars(new Set(getDefaultBatchSelection(defaultKanjiList, allGlyphs)));
+      setSelectedChars(
+        new Set(getDefaultBatchSelection(defaultKanjiListRef.current, allGlyphsRef.current))
+      );
       setCustomInput('');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, defaultKanjiKey, defaultPlacement]);
 
   // Transformed contours preview

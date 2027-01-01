@@ -1,8 +1,8 @@
 export * from './types';
 export * from './useProjectFileIO';
-export * from './NewProjectModal';
-export * from './ImportFontConfirmModal';
-export * from './TtcFacePickerModal';
-export * from './LoadProjectConfirmModal';
+export type { NewProjectModal } from './NewProjectModal';
+export type { PendingFontImportSummary } from './ImportFontConfirmModal';
+export type { PendingTtcSelection } from './TtcFacePickerModal';
+export type { PendingProjectLoadSummary } from './LoadProjectConfirmModal';
 export * from './ThemeMenuDropdown';
 export * from './ToolsMenuDropdown';

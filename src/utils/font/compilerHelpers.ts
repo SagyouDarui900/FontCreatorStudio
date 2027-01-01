@@ -1,5 +1,21 @@
 import * as opentype from 'opentype.js';
 
+export type OpenTypeNamePlatform = 'windows' | 'macintosh' | 'unicode';
+
+export type MutableOpenTypeTable = Record<string, unknown>;
+
+export interface MutableOpenTypeFont {
+  weightClass?: number;
+  italicAngle?: number;
+  tables: Record<string, MutableOpenTypeTable>;
+  names: Partial<Record<OpenTypeNamePlatform, Record<string, Record<string, string>>>> &
+    Record<string, unknown>;
+}
+
+export function asMutableOpenTypeFont(font: opentype.Font): MutableOpenTypeFont {
+  return font as unknown as MutableOpenTypeFont;
+}
+
 /**
  * Convert low-level opentype.js / serialization errors into clear,
  * user-friendly Japanese diagnostics for ExportModal and batch exporters.

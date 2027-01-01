@@ -91,11 +91,11 @@ export function useKerningModalEffects({
       dragCleanupRef.current?.();
       dragCleanupRef.current = null;
     };
-  }, []);
+  }, [dragCleanupRef, hasCommittedSliderHistoryRef]);
 
   useEffect(() => {
     hasCommittedSliderHistoryRef.current = false;
-  }, [selectedPairKey]);
+  }, [selectedPairKey, hasCommittedSliderHistoryRef]);
 
   // Select first registered pair (if any) when opening modal so we don't land on phantom '「,「'
   useEffect(() => {
@@ -139,6 +139,8 @@ export function useKerningModalEffects({
     selectedPairKey,
     project.glyphs,
     initialTab,
+    setActiveTab,
+    setSelectedPairKey,
   ]);
 
   // Rescale local font-unit inputs when project UPM changes after mount
@@ -157,7 +159,18 @@ export function useKerningModalEffects({
       setSbOffsetDelta((v) => Math.round(v * ratio));
       prevUpmRef.current = upm;
     }
-  }, [upm]);
+  }, [
+    upm,
+    setCustomValue,
+    setAutoKernTargetGap,
+    setAutoKernMinDelta,
+    setNewClassPairAmount,
+    setScanThresholdUnits,
+    setSbLsb,
+    setSbRsb,
+    setSbTargetAdvance,
+    setSbOffsetDelta,
+  ]);
 
   // Keyboard shortcut listener: Escape and F
   useEffect(() => {
@@ -188,7 +201,7 @@ export function useKerningModalEffects({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isTopModal, isFullscreen, onClose]);
+  }, [isOpen, isTopModal, isFullscreen, onClose, setIsFullscreen]);
 
   useEffect(() => {
     if (
@@ -208,5 +221,7 @@ export function useKerningModalEffects({
     rightKerningGroups,
     selectedLeftGroupId,
     selectedRightGroupId,
+    setSelectedLeftGroupId,
+    setSelectedRightGroupId,
   ]);
 }

@@ -69,7 +69,11 @@ export function exportProjectJsonFile(
     const sizeBytes = blob.size;
 
     const projectName = customFilename || project.metadata?.familyName || project.name || '手書きフォント';
-    const version = project.metadata?.version || (project as any).version || '1.0';
+    const legacyVersion =
+      'version' in project && typeof (project as { version?: unknown }).version === 'string'
+        ? (project as { version?: string }).version
+        : undefined;
+    const version = project.metadata?.version || legacyVersion || '1.0';
     const finalFilename = generateSaveFileName(projectName, version, extraSuffix, 'fontproj.json');
 
     downloadBlob(blob, finalFilename);

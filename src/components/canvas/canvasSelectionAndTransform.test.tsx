@@ -418,7 +418,7 @@ describe('Selection, Transform, Node & ContextMenu remediation tests', () => {
     const flippedGroup = container.querySelector('.trace-reference-layer g[transform*="scale(-1, -1)"]');
     expect(flippedGroup).not.toBeNull();
     expect(flippedGroup?.getAttribute('transform')).toBe(
-      'rotate(0, 500, 500) translate(500, 500) scale(-1, -1) translate(-500, -500)'
+      'translate(500, 500) scale(-1, -1) translate(-500, -500)'
     );
 
     act(() => {

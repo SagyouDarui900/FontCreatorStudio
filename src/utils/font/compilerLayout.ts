@@ -65,12 +65,14 @@ export function buildCompiledKerningPairs(params: {
         for (const leftU of leftGroup.glyphUnicodes) {
           const leftChar = safeFromCodePoint(leftU);
           if (leftChar === null) continue;
-          const leftIdx = (font as any).hasChar?.(leftChar) ? (font as any).charToGlyphIndex(leftChar) : -1;
+          const leftIdx =
+            typeof font.hasChar === 'function' && font.hasChar(leftChar) ? font.charToGlyphIndex(leftChar) : -1;
           if (leftIdx <= 0) continue;
           for (const rightU of rightGroup.glyphUnicodes) {
             const rightChar = safeFromCodePoint(rightU);
             if (rightChar === null) continue;
-            const rightIdx = (font as any).hasChar?.(rightChar) ? (font as any).charToGlyphIndex(rightChar) : -1;
+            const rightIdx =
+              typeof font.hasChar === 'function' && font.hasChar(rightChar) ? font.charToGlyphIndex(rightChar) : -1;
             if (rightIdx <= 0) continue;
             const idxKey = `${leftIdx},${rightIdx}`;
             if (expandedCount < MAX_LEGACY_CLASS_PAIRS || kerningPairByIndex.has(idxKey)) {
@@ -109,9 +111,9 @@ export function buildCompiledKerningPairs(params: {
       if (leftChar === null || rightChar === null) continue;
 
       const leftIdx =
-        (font as any).hasChar?.(leftChar) ? (font as any).charToGlyphIndex(leftChar) : -1;
+        typeof font.hasChar === 'function' && font.hasChar(leftChar) ? font.charToGlyphIndex(leftChar) : -1;
       const rightIdx =
-        (font as any).hasChar?.(rightChar) ? (font as any).charToGlyphIndex(rightChar) : -1;
+        typeof font.hasChar === 'function' && font.hasChar(rightChar) ? font.charToGlyphIndex(rightChar) : -1;
 
       if (leftIdx > 0 && rightIdx > 0) {
         const roundedVal = Math.round(val);

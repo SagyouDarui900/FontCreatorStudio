@@ -38,7 +38,7 @@ export const BASE_SHORTCUTS: ShortcutItem[] = [
   { keys: ['Ctrl / ⌘', '+', 'C'], actionId: 'copy_glyph', description: '現在の文字の輪郭をコピー', category: 'drawing' },
   { keys: ['Ctrl / ⌘', '+', 'V'], actionId: 'paste_glyph', description: 'コピーした輪郭を貼り付け', category: 'drawing' },
   { keys: ['↑', '↓', '←', '→'], description: '選択要素を移動（環境設定・カスタマイズで移動幅を変更可）', category: 'drawing', dynamicId: 'nudge' },
-  { keys: ['C'], actionId: 'toggle_node_type', description: 'ペン描画中はパスを閉じて確定 / ノード選択中はスムーズとコーナーを切り替え', category: 'drawing' },
+  { keys: ['C'], actionId: 'toggle_node_type', description: 'ペン描画中は直前の頂点の角・曲線を切り替え / ノード選択中はスムーズとコーナーを切り替え', category: 'drawing' },
   { keys: ['Alt', '+', 'S'], actionId: 'simplify_path', description: 'パスの単純化を実行（ノード数を削減）', category: 'drawing' },
   { keys: ['Shift', '+', 'Alt', '+', 'S'], actionId: 'auto_space', description: '左右余白（サイドベアリング）と送り幅を自動設定', category: 'drawing' },
   { keys: ['Shift', '+', 'S'], actionId: 'smooth_stroke', description: '選択ストロークを平滑化', category: 'drawing' },

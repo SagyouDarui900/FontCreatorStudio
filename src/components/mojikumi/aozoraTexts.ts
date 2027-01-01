@@ -1,3 +1,5 @@
+import { DEFAULT_AOZORA_WORK_ID, DEFAULT_AOZORA_WORK_TEXT } from './aozoraDefaultWork';
+
 export interface AozoraWork {
   id: string;
   title: string;
@@ -17,7 +19,7 @@ export interface AozoraWork {
 
 export const AOZORA_TEXTS: AozoraWork[] = [
   {
-    id: 'wagahai',
+    id: DEFAULT_AOZORA_WORK_ID,
     title: '吾輩は猫である',
     author: '夏目漱石',
     authorEn: 'Natsume Sōseki',
@@ -28,9 +30,7 @@ export const AOZORA_TEXTS: AozoraWork[] = [
     summary: '軽妙洒脱な語り口、鉤括弧の会話文、感嘆符と長音の組み合わせによる組版検証に最適。',
     headline: '吾輩は猫である。名前はまだ無い。',
     lead: 'どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。',
-    text: `\u3000吾輩は猫である。名前はまだ無い。
-\u3000どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。吾輩はここで始めて人間というものを見た。しかもあとで聞くとそれは書生という人間中で一番獰悪な種族であったそうだ。この書生というのは時々我々を捕えて煮て食うという話である。しかしその当時は何という考もなかったから別段恐しいとも思わなかった。ただ彼の掌に載せられてスーと持ち上げられた時何だかフワフワした感じがあったばかりである。
-\u3000掌の上で少し落ちついて書生の顔を見たのがいわゆる人間というものの見始であろう。この時妙なものだと思った感じが今でも残っている。第一毛をもって装飾されべきはずの顔がつるつるしてまるで薬缶だ。その後猫にも大分逢ったがこんな片輪には一度も出会わした事がない。のみならず顔の真中があまりに突起している。そうしてその穴の中から時々ぷうぷうと煙を吹く。どうも咽せぽくて実に弱った。これが人間の飲む煙草というものである事は漸くこの頃知った。`,
+    text: DEFAULT_AOZORA_WORK_TEXT,
     defaultDirection: 'vertical',
     recommendedMode: 'book_spread',
   },

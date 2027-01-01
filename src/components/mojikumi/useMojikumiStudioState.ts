@@ -16,6 +16,8 @@ import { buildDefaultOpenTypeFeaturesConfig } from '../openTypeFeatures/openType
 // dependency into the startup bundle. Re-exported here for existing users.
 import {
   createDefaultMojikumiPersistedState,
+  createDefaultMojikumiPersistedStateFromConfig,
+  readMojikumiConfigFromParts,
   type MojikumiPersistedState,
 } from './persistedState';
 import {
@@ -91,11 +93,14 @@ export function useMojikumiStudioState({
   onPersistedStateChange,
   commitProjectHistory,
 }: UseMojikumiStudioStateParams) {
+  const mojikumiFeature = project.openTypeFeatures?.mojikumi;
+  const mojikumiLegacySettings = project.mojikumiSettings;
   const persistedDefaults = useMemo(
-    () => createDefaultMojikumiPersistedState(project),
-    // Only the effective mojikumi config affects createDefaultMojikumiPersistedState.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [project.openTypeFeatures?.mojikumi, project.mojikumiSettings]
+    () =>
+      createDefaultMojikumiPersistedStateFromConfig(
+        readMojikumiConfigFromParts(mojikumiFeature, mojikumiLegacySettings)
+      ),
+    [mojikumiFeature, mojikumiLegacySettings]
   );
   const [layoutMode, setLayoutMode] = usePersistedField(
     persistedState,

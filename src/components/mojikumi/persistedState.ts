@@ -4,7 +4,7 @@
 // The modal itself stays lazy-loaded; only this small state shape is shared.
 import type { FontProject, MojikumiConfig } from '../../types';
 import { PRESET_BETA } from '../../utils/mojikumiEngine';
-import { AOZORA_TEXTS } from './aozoraTexts';
+import { DEFAULT_AOZORA_WORK_ID, DEFAULT_AOZORA_WORK_TEXT } from './aozoraDefaultWork';
 import type {
   EditorialLayoutMode,
   MojikumiFontSource,
@@ -38,17 +38,26 @@ export interface MojikumiPersistedState {
  * `openTypeFeatures.mojikumi`; the old `mojikumiSettings` field is read
  * only for projects saved before the move.
  */
-export function readMojikumiConfig(project: FontProject): MojikumiConfig | undefined {
-  return project.openTypeFeatures?.mojikumi ?? project.mojikumiSettings;
+export function readMojikumiConfigFromParts(
+  mojikumiFeature: MojikumiConfig | undefined,
+  legacySettings: MojikumiConfig | undefined
+): MojikumiConfig | undefined {
+  return mojikumiFeature ?? legacySettings;
 }
 
-export function createDefaultMojikumiPersistedState(project: FontProject): MojikumiPersistedState {
+export function readMojikumiConfig(project: FontProject): MojikumiConfig | undefined {
+  return readMojikumiConfigFromParts(project.openTypeFeatures?.mojikumi, project.mojikumiSettings);
+}
+
+export function createDefaultMojikumiPersistedStateFromConfig(
+  mojikumiConfig: MojikumiConfig | undefined
+): MojikumiPersistedState {
   return {
     layoutMode: 'book_spread',
     mobileTab: 'preview',
     sidebarTab: 'text',
-    selectedWorkId: AOZORA_TEXTS[0].id,
-    customText: AOZORA_TEXTS[0].text,
+    selectedWorkId: DEFAULT_AOZORA_WORK_ID,
+    customText: DEFAULT_AOZORA_WORK_TEXT,
     isCustomText: false,
     isVertical: true,
     useVert: false,
@@ -60,7 +69,7 @@ export function createDefaultMojikumiPersistedState(project: FontProject): Mojik
     lineCount: 14,
     showBodyGrid: false,
     highlightMissingGlyphs: false,
-    currentConfig: readMojikumiConfig(project) || {
+    currentConfig: mojikumiConfig || {
       preset: 'beta',
       table: PRESET_BETA,
       kinsoku: 'weak_v2',
@@ -69,4 +78,8 @@ export function createDefaultMojikumiPersistedState(project: FontProject): Mojik
       paragraphIndent: 'visual_half',
     },
   };
+}
+
+export function createDefaultMojikumiPersistedState(project: FontProject): MojikumiPersistedState {
+  return createDefaultMojikumiPersistedStateFromConfig(readMojikumiConfig(project));
 }

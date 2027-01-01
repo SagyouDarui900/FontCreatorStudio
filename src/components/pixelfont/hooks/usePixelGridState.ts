@@ -215,7 +215,7 @@ export function usePixelGridState({
       setPendingGridSizeChange(null);
     }
     prevIsOpenRef.current = isOpen;
-  }, [isOpen]);
+  }, [isOpen, setPreset, setGridWidth, setGridHeight, setPendingGridSizeChange]);
 
   const autoSaveGlyph = useCallback(
     (

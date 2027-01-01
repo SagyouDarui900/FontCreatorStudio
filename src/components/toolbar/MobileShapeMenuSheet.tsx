@@ -24,7 +24,7 @@ export const MobileShapeMenuSheet: React.FC<MobileShapeMenuSheetProps> = React.m
   onClose,
   sheetRef,
   themeClasses,
-  isLight,
+  isLight: _isLight,
   toolMode,
   setToolMode,
   setLastSelectedShape,
