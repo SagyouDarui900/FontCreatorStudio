@@ -31,7 +31,9 @@
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Kaisei+Tokumin:wght@400&family=Noto+Sans+JP:wght@400;500;600;700&family=Noto+Serif+JP:wght@400;600;700&family=Zen+Maru+Gothic:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Kaisei+Tokumin:wght@400&family=Noto+Serif+JP:wght@400;600;700&family=Zen+Maru+Gothic:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Kaisei+Tokumin:wght@400&family=Noto+Serif+JP:wght@400;600;700&family=Zen+Maru+Gothic:wght@400;700&display=swap" rel="stylesheet"></noscript>
 
     <!-- Schema.org WebApplication Structured Data -->
     <script type="application/ld+json">
@@ -55,14 +57,18 @@
       (function() {
         try {
           var t = localStorage.getItem('fcs_theme_mode') || localStorage.getItem('font_editor_theme_mode') || 'light';
-          var valid = ['light', 'dark', 'sepia', 'warm', 'nord', 'monochrome', 'system'];
+          var valid = [
+            'light', 'gray-light', 'cool-light', 'sepia', 'warm', 'monochrome',
+            'dark', 'slate', 'navy', 'nord', 'monochrome-dark', 'system'
+          ];
           if (valid.indexOf(t) === -1) t = 'light';
           if (t === 'system') {
             var isSysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
             t = isSysDark ? 'dark' : 'light';
           }
           document.documentElement.setAttribute('data-theme', t);
-          if (t === 'dark' || t === 'nord') {
+          var darkThemes = ['dark', 'slate', 'navy', 'nord', 'monochrome-dark'];
+          if (darkThemes.indexOf(t) !== -1) {
             document.documentElement.classList.add('dark');
           } else {
             document.documentElement.classList.remove('dark');
@@ -71,22 +77,27 @@
           if (meta) {
             var colors = {
               light: '#f7faf8',
-              dark: '#0f1712',
+              'gray-light': '#eaecf0',
+              'cool-light': '#f0f5fa',
               sepia: '#f4ede2',
               warm: '#fbf3e8',
+              monochrome: '#f4f4f5',
+              dark: '#0f1712',
+              slate: '#1f2024',
+              navy: '#0f172a',
               nord: '#2e3440',
-              monochrome: '#f4f4f5'
+              'monochrome-dark': '#09090b'
             };
             meta.setAttribute('content', colors[t] || '#f7faf8');
           }
         } catch (e) {}
       })();
     </script>
-    <script type="module" crossorigin src="./assets/index-thQx9XNG.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/vendor-react-BPi7ibMr.js">
-    <link rel="modulepreload" crossorigin href="./assets/vendor-paper-Cv2U0-XJ.js">
-    <link rel="modulepreload" crossorigin href="./assets/vendor-icons-o8gyshJb.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-CAwso3aI.css">
+    <script type="module" crossorigin src="./assets/index-SMgZI0hh.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/vendor-react-BaP0JKTu.js">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-icons-jwIG6GgK.js">
+    <link rel="modulepreload" crossorigin href="./assets/data-charsets-CGIiraVz.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-DSiwZDQb.css">
   <link rel="manifest" href="./manifest.webmanifest"></head>
   <body class="antialiased overflow-hidden select-none bg-stone-100 dark:bg-stone-950 text-stone-900 dark:text-stone-100">
     <div id="root" class="h-full w-full"></div>
