@@ -208,6 +208,147 @@ export function getMidpointCircle(
 }
 
 /**
+ * Pixel Triangle rasterizer (bounding-box drag; dragging upward draws an inverted triangle)
+ */
+export function getPixelTriangle(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  filled: boolean = false
+): Point[] {
+  if (
+    !Number.isFinite(x0) ||
+    !Number.isFinite(y0) ||
+    !Number.isFinite(x1) ||
+    !Number.isFinite(y1)
+  ) {
+    return [];
+  }
+  const ix0 = Math.round(x0);
+  const iy0 = Math.round(y0);
+  const ix1 = Math.round(x1);
+  const iy1 = Math.round(y1);
+  const minX = Math.min(ix0, ix1);
+  const maxX = Math.max(ix0, ix1);
+  const minY = Math.min(iy0, iy1);
+  const maxY = Math.max(iy0, iy1);
+  const inverted = iy1 < iy0;
+  const apexX = Math.round((minX + maxX) / 2);
+
+  const p0: Point = inverted ? { x: minX, y: minY } : { x: apexX, y: minY };
+  const p1: Point = inverted ? { x: maxX, y: minY } : { x: maxX, y: maxY };
+  const p2: Point = inverted ? { x: apexX, y: maxY } : { x: minX, y: maxY };
+
+  const points: Point[] = [];
+  const visited = new Set<string>();
+  const addPt = (x: number, y: number) => {
+    const key = `${x},${y}`;
+    if (!visited.has(key)) {
+      visited.add(key);
+      points.push({ x, y });
+    }
+  };
+
+  for (const [a, b] of [[p0, p1], [p1, p2], [p2, p0]] as const) {
+    for (const pt of getBresenhamLine(a.x, a.y, b.x, b.y)) {
+      addPt(pt.x, pt.y);
+    }
+  }
+
+  if (filled && maxY > minY && maxX > minX) {
+    const rowBounds = new Map<number, { min: number; max: number }>();
+    for (const pt of points) {
+      const cur = rowBounds.get(pt.y);
+      if (!cur) {
+        rowBounds.set(pt.y, { min: pt.x, max: pt.x });
+      } else {
+        if (pt.x < cur.min) cur.min = pt.x;
+        if (pt.x > cur.max) cur.max = pt.x;
+      }
+    }
+    for (const [y, { min, max }] of rowBounds.entries()) {
+      for (let x = min; x <= max; x++) {
+        addPt(x, y);
+      }
+    }
+  }
+
+  return points;
+}
+
+/**
+ * Pixel Diamond rasterizer
+ */
+export function getPixelDiamond(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  filled: boolean = false
+): Point[] {
+  if (
+    !Number.isFinite(x0) ||
+    !Number.isFinite(y0) ||
+    !Number.isFinite(x1) ||
+    !Number.isFinite(y1)
+  ) {
+    return [];
+  }
+  const ix0 = Math.round(x0);
+  const iy0 = Math.round(y0);
+  const ix1 = Math.round(x1);
+  const iy1 = Math.round(y1);
+  const minX = Math.min(ix0, ix1);
+  const maxX = Math.max(ix0, ix1);
+  const minY = Math.min(iy0, iy1);
+  const maxY = Math.max(iy0, iy1);
+  const cx = Math.round((minX + maxX) / 2);
+  const cy = Math.round((minY + maxY) / 2);
+
+  const top: Point = { x: cx, y: minY };
+  const right: Point = { x: maxX, y: cy };
+  const bottom: Point = { x: cx, y: maxY };
+  const left: Point = { x: minX, y: cy };
+
+  const points: Point[] = [];
+  const visited = new Set<string>();
+  const addPt = (x: number, y: number) => {
+    const key = `${x},${y}`;
+    if (!visited.has(key)) {
+      visited.add(key);
+      points.push({ x, y });
+    }
+  };
+
+  for (const [a, b] of [[top, right], [right, bottom], [bottom, left], [left, top]] as const) {
+    for (const pt of getBresenhamLine(a.x, a.y, b.x, b.y)) {
+      addPt(pt.x, pt.y);
+    }
+  }
+
+  if (filled && maxY > minY && maxX > minX) {
+    const rowBounds = new Map<number, { min: number; max: number }>();
+    for (const pt of points) {
+      const cur = rowBounds.get(pt.y);
+      if (!cur) {
+        rowBounds.set(pt.y, { min: pt.x, max: pt.x });
+      } else {
+        if (pt.x < cur.min) cur.min = pt.x;
+        if (pt.x > cur.max) cur.max = pt.x;
+      }
+    }
+    for (const [y, { min, max }] of rowBounds.entries()) {
+      for (let x = min; x <= max; x++) {
+        addPt(x, y);
+      }
+    }
+  }
+
+  return points;
+}
+
+/**
  * Flood fill algorithm for bucket tool
  */
 export function floodFill(

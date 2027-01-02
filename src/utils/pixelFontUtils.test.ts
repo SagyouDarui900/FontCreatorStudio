@@ -7,6 +7,8 @@ import {
   resamplePixelGrid,
   getBresenhamLine,
   getMidpointCircle,
+  getPixelTriangle,
+  getPixelDiamond,
   floodFill,
   normalizePixelDataValues,
   isPixelDataLengthValid,
@@ -293,5 +295,36 @@ describe('Pixel font dotShape PNG helper & fitRectWithAspect', () => {
     expect(pts.length).toBeGreaterThan(0);
     expect(pts.every((p) => Number.isInteger(p.x) && Number.isInteger(p.y))).toBe(true);
     expect(pts.some((p) => p.x === 5 && p.y === 5)).toBe(true);
+  });
+
+  it('rasterizes pixel triangles and diamonds in outline, filled, and inverted forms', () => {
+    expect(getPixelTriangle(NaN, 0, 4, 4, false)).toEqual([]);
+    expect(getPixelDiamond(0, Infinity, 4, 4, false)).toEqual([]);
+
+    const triOutline = getPixelTriangle(0, 0, 4, 4, false);
+    const triFilled = getPixelTriangle(0, 0, 4, 4, true);
+    expect(triFilled.length).toBeGreaterThan(triOutline.length);
+    // Top apex (2, 0) and base corners (0, 4), (4, 4) are included
+    expect(triOutline).toContainEqual({ x: 2, y: 0 });
+    expect(triOutline).toContainEqual({ x: 0, y: 4 });
+    expect(triOutline).toContainEqual({ x: 4, y: 4 });
+    // Center point (2, 2) is inside filled triangle
+    expect(triFilled).toContainEqual({ x: 2, y: 2 });
+
+    // Upward drag produces inverted triangle with bottom apex (2, 4)
+    const triInverted = getPixelTriangle(0, 4, 4, 0, false);
+    expect(triInverted).toContainEqual({ x: 2, y: 4 });
+    expect(triInverted).toContainEqual({ x: 0, y: 0 });
+    expect(triInverted).toContainEqual({ x: 4, y: 0 });
+
+    const diaOutline = getPixelDiamond(0, 0, 4, 4, false);
+    const diaFilled = getPixelDiamond(0, 0, 4, 4, true);
+    expect(diaFilled.length).toBeGreaterThan(diaOutline.length);
+    expect(diaOutline).toContainEqual({ x: 2, y: 0 });
+    expect(diaOutline).toContainEqual({ x: 4, y: 2 });
+    expect(diaOutline).toContainEqual({ x: 2, y: 4 });
+    expect(diaOutline).toContainEqual({ x: 0, y: 2 });
+    expect(diaFilled).toContainEqual({ x: 2, y: 2 });
+    expect(diaOutline).not.toContainEqual({ x: 2, y: 2 });
   });
 });

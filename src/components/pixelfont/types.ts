@@ -3,7 +3,19 @@ import { FontProject, PixelDotShape } from '../../types';
 import { ThemeMode } from '../../utils/theme';
 
 export type PixelGridPreset = '4x4' | '5x7' | '8x8' | '12x12' | '16x16' | '24x24' | '32x32' | '64x64' | '128x128' | 'custom';
-export type PixelDrawTool = 'pencil' | 'eraser' | 'bucket' | 'line' | 'rect' | 'rect_filled' | 'circle' | 'circle_filled';
+export type PixelDrawTool =
+  | 'pencil'
+  | 'eraser'
+  | 'bucket'
+  | 'line'
+  | 'rect'
+  | 'rect_filled'
+  | 'circle'
+  | 'circle_filled'
+  | 'triangle'
+  | 'triangle_filled'
+  | 'diamond'
+  | 'diamond_filled';
 export type { PixelDotShape };
 export type BrushStampShape = 'square' | 'round';
 

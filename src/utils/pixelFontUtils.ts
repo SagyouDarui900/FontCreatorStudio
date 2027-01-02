@@ -7,6 +7,8 @@ import {
   isPixelDataLengthValid,
   getBresenhamLine,
   getMidpointCircle,
+  getPixelTriangle,
+  getPixelDiamond,
   floodFill,
 } from './pixelGridOperations';
 import {
@@ -23,6 +25,8 @@ export {
   isPixelDataLengthValid,
   getBresenhamLine,
   getMidpointCircle,
+  getPixelTriangle,
+  getPixelDiamond,
   floodFill,
   computePixelGridMapping,
   pixelGridToContours,

@@ -6,6 +6,8 @@ import {
   Slash,
   Square,
   Circle,
+  Triangle,
+  Diamond,
   FlipHorizontal,
   FlipVertical,
   Image as ImageIcon,
@@ -54,6 +56,10 @@ export const PixelToolbar: React.FC<PixelToolbarProps> = React.memo(({
     { id: 'rect_filled' as PixelDrawTool, label: '塗矩形', desc: '塗り矩形 (Filled Rect)', icon: Square, fill: true },
     { id: 'circle' as PixelDrawTool, label: '円', desc: '円枠 (Circle)', icon: Circle },
     { id: 'circle_filled' as PixelDrawTool, label: '塗円', desc: '塗り円 (Filled Circle)', icon: Circle, fill: true },
+    { id: 'triangle' as PixelDrawTool, label: '三角', desc: '三角枠 (Triangle)', icon: Triangle },
+    { id: 'triangle_filled' as PixelDrawTool, label: '塗三角', desc: '塗り三角 (Filled Triangle)', icon: Triangle, fill: true },
+    { id: 'diamond' as PixelDrawTool, label: '菱形', desc: '菱形枠 (Diamond)', icon: Diamond },
+    { id: 'diamond_filled' as PixelDrawTool, label: '塗菱形', desc: '塗り菱形 (Filled Diamond)', icon: Diamond, fill: true },
   ];
 
   if (isMobile) {

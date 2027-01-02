@@ -33,6 +33,19 @@ export {
   createCrescentContour,
 } from "./shape_modules/decorativeShapes";
 export {
+  createFrameContours,
+  createChamferRectContour,
+  createTrapezoidContour,
+  createCrossContour,
+  createLBracketContour,
+  createQuarterArcContour,
+  createArchContour,
+  createTeardropContour,
+  createArrowContour,
+  createChevronContour,
+  createFlowerContour,
+} from "./shape_modules/typographyShapes";
+export {
   generateShapeByType,
   createShapeContoursFromPoints,
 } from "./shape_modules/shapeBuilders";

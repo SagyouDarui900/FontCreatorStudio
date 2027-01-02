@@ -10,6 +10,7 @@ import {
   INACTIVE_TOGGLE,
   ShapePolygonAndDirControls,
 } from './ShapePolygonAndDirControls';
+import { ShapeExtraControls } from './ShapeExtraControls';
 
 export interface ShapeModeSubToolbarProps {
   toolMode: ToolMode;
@@ -243,11 +244,18 @@ export const ShapeModeSubToolbar: React.FC<ShapeModeSubToolbarProps> = ({
       )}
 
       {setShapeParams && (
-        <ShapePolygonAndDirControls
-          toolMode={toolMode}
-          params={params}
-          updateParam={updateParam}
-        />
+        <>
+          <ShapePolygonAndDirControls
+            toolMode={toolMode}
+            params={params}
+            updateParam={updateParam}
+          />
+          <ShapeExtraControls
+            toolMode={toolMode}
+            params={params}
+            updateParam={updateParam}
+          />
+        </>
       )}
 
       {/* Ratio Lock (explicitly fixed & non-toggleable for square/circle) */}

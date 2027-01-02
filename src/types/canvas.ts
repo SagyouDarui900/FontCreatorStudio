@@ -29,6 +29,17 @@ export type ToolMode =
   | 'polygon'
   | 'hexagon'
   | 'line'
+  | 'frame'
+  | 'chamfer_rect'
+  | 'trapezoid'
+  | 'cross'
+  | 'l_bracket'
+  | 'quarter_arc'
+  | 'arch'
+  | 'teardrop'
+  | 'arrow'
+  | 'chevron'
+  | 'flower'
   | 'hand'
   | 'trace_adjust';
 
@@ -53,7 +64,18 @@ export type ShapeType =
   | 'pill'
   | 'parallelogram'
   | 'crescent'
-  | 'line';
+  | 'line'
+  | 'frame'
+  | 'chamfer_rect'
+  | 'trapezoid'
+  | 'cross'
+  | 'l_bracket'
+  | 'quarter_arc'
+  | 'arch'
+  | 'teardrop'
+  | 'arrow'
+  | 'chevron'
+  | 'flower';
 
 export interface ShapePreset {
   id: ShapeType;

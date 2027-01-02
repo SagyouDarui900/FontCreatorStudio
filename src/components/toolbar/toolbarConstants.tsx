@@ -24,6 +24,10 @@ import {
   Pencil,
   SquareDot,
   Spline,
+  Plus,
+  ArrowRight,
+  ChevronRight,
+  Flower2,
 } from 'lucide-react';
 import {
   ToolMode,
@@ -88,41 +92,89 @@ export const PillIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-
   </svg>
 );
 
+export const FrameIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" className={className}>
+    <rect x="3.5" y="3.5" width="17" height="17" />
+    <rect x="8" y="8" width="8" height="8" />
+  </svg>
+);
+
+export const ChamferRectIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" className={className}>
+    <polygon points="8,3.5 16,3.5 20.5,8 20.5,16 16,20.5 8,20.5 3.5,16 3.5,8" />
+  </svg>
+);
+
+export const TrapezoidIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" className={className}>
+    <polygon points="7,5 17,5 20.5,19 3.5,19" />
+  </svg>
+);
+
+export const LBracketIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" className={className}>
+    <polygon points="5,4 10,4 10,14 20,14 20,19 5,19" />
+  </svg>
+);
+
+export const QuarterArcIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" className={className}>
+    <path d="M5 19 L5 5 A14 14 0 0 1 19 19 Z" />
+  </svg>
+);
+
+export const ArchIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" className={className}>
+    <path d="M5 20 L5 11 A7 7 0 0 1 19 11 L19 20 Z" />
+  </svg>
+);
+
 export const SHAPE_TOOLS: { id: ToolMode; label: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'rect', label: '長方形 (Rectangle)', icon: Square },
   { id: 'square', label: '正方形 (Square)', icon: Square },
   { id: 'ellipse', label: '楕円 (Ellipse)', icon: Circle },
   { id: 'circle', label: '正円 (Circle)', icon: Circle },
   { id: 'rounded_rect', label: '角丸四角形 (Rounded)', icon: Square },
+  { id: 'chamfer_rect', label: '角切り四角 (Chamfer)', icon: ChamferRectIcon },
+  { id: 'frame', label: '四角枠 (Frame)', icon: FrameIcon },
   { id: 'pill', label: 'カプセル (Capsule/Pill)', icon: PillIcon },
+  { id: 'cross', label: '十字・プラス (Cross)', icon: Plus },
+  { id: 'l_bracket', label: 'L字コーナー (L-Bracket)', icon: LBracketIcon },
   { id: 'triangle', label: '正三角形 (Triangle)', icon: Triangle },
   { id: 'triangle_down', label: '逆三角形 (Inverted)', icon: Triangle },
   { id: 'right_triangle', label: '直角三角形 (Right Triangle)', icon: Triangle },
+  { id: 'trapezoid', label: '台形 (Trapezoid)', icon: TrapezoidIcon },
   { id: 'semicircle', label: '半円 (Semicircle)', icon: Circle },
+  { id: 'quarter_arc', label: '扇形・1/4円 (Quarter Arc)', icon: QuarterArcIcon },
+  { id: 'arch', label: 'アーチ・門型 (Arch)', icon: ArchIcon },
   { id: 'ring', label: 'ドーナツ・二重円 (Ring)', icon: Disc },
   { id: 'parallelogram', label: '平行四辺形 (Parallelogram)', icon: Slash },
   { id: 'diamond', label: '菱形 (Diamond)', icon: Diamond },
   { id: 'polygon', label: '多角形 (Polygon)', icon: Hexagon },
   { id: 'line', label: '直線バー (Line)', icon: Minus },
+  { id: 'teardrop', label: '雫・ドロップ (Teardrop)', icon: Droplet },
+  { id: 'arrow', label: '矢印 (Arrow)', icon: ArrowRight },
+  { id: 'chevron', label: 'シェブロン (Chevron)', icon: ChevronRight },
   { id: 'star', label: '星型 (5芒星)', icon: Star },
   { id: 'sparkle', label: '4芒星 (Sparkle)', icon: Sparkles },
   { id: 'starburst', label: '8芒星 (Starburst)', icon: Sparkles },
+  { id: 'flower', label: '花形 (Flower)', icon: Flower2 },
   { id: 'heart', label: 'ハート (Heart)', icon: Heart },
   { id: 'crescent', label: '三日月 (Crescent)', icon: Moon },
 ];
 
 export const SHAPE_TOOL_GROUPS: Array<{ title: string; ids: ToolMode[] }> = [
   {
-    title: '基本・角丸・カプセル',
-    ids: ['rect', 'square', 'ellipse', 'circle', 'rounded_rect', 'pill'],
+    title: '基本・枠・構造パーツ',
+    ids: ['rect', 'square', 'ellipse', 'circle', 'rounded_rect', 'chamfer_rect', 'frame', 'pill', 'cross', 'l_bracket'],
   },
   {
-    title: '多角形・直線・幾何学',
-    ids: ['triangle', 'triangle_down', 'right_triangle', 'semicircle', 'ring', 'parallelogram', 'diamond', 'polygon', 'line'],
+    title: '多角形・曲線・幾何学',
+    ids: ['triangle', 'triangle_down', 'right_triangle', 'trapezoid', 'semicircle', 'quarter_arc', 'arch', 'ring', 'parallelogram', 'diamond', 'polygon', 'line'],
   },
   {
-    title: '記号・星型・三日月',
-    ids: ['star', 'sparkle', 'starburst', 'heart', 'crescent'],
+    title: '矢印・記号・星・装飾',
+    ids: ['arrow', 'chevron', 'teardrop', 'star', 'sparkle', 'starburst', 'flower', 'heart', 'crescent'],
   },
 ];
 

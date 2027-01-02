@@ -245,4 +245,123 @@ describe('shapes.ts - Shape Geometry & Shared Drag Builder', () => {
       Math.abs(getContourSignedArea(sparkleNarrow))
     );
   });
+
+  it('recognizes and builds all 11 newly added typography/structural shapes with consistent CW winding and bounds', () => {
+    const rectArea = getContourSignedArea(createRectContour(0, 0, 100, 100));
+    const singleContourNewModes = [
+      'chamfer_rect',
+      'trapezoid',
+      'cross',
+      'l_bracket',
+      'quarter_arc',
+      'arch',
+      'teardrop',
+      'arrow',
+      'chevron',
+      'flower',
+    ] as const;
+
+    for (const mode of [...singleContourNewModes, 'frame'] as const) {
+      expect(isShapeToolMode(mode)).toBe(true);
+    }
+
+    for (const mode of singleContourNewModes) {
+      const contours = createShapeContoursFromPoints(mode, { x: 100, y: 100 }, { x: 300, y: 300 });
+      expect(contours).toHaveLength(1);
+      expect(contours[0].closed).toBe(true);
+      expect(getContourSignedArea(contours[0]) * rectArea).toBeGreaterThan(0);
+      const box = getContoursBoundingBox(contours);
+      expect(box.minX).toBeGreaterThanOrEqual(99);
+      expect(box.maxX).toBeLessThanOrEqual(301);
+      expect(box.minY).toBeGreaterThanOrEqual(99);
+      expect(box.maxY).toBeLessThanOrEqual(301);
+    }
+
+    // Hollow frame has outer CW contour and inner CCW hole contour
+    const frameContours = createShapeContoursFromPoints(
+      'frame',
+      { x: 100, y: 100 },
+      { x: 500, y: 300 },
+      { params: { frameThicknessMode: 'px', frameThicknessPx: 30 } }
+    );
+    expect(frameContours).toHaveLength(2);
+    expect(getContourSignedArea(frameContours[0]) * getContourSignedArea(frameContours[1])).toBeLessThan(0);
+    const frameOuterBox = getContoursBoundingBox([frameContours[0]]);
+    const frameInnerBox = getContoursBoundingBox([frameContours[1]]);
+    expect((frameOuterBox.width - frameInnerBox.width) / 2).toBeCloseTo(30, 0);
+    expect((frameOuterBox.height - frameInnerBox.height) / 2).toBeCloseTo(30, 0);
+  });
+
+  it('supports orientations and hollow variants for trapezoid, l_bracket, quarter_arc, arch, teardrop, arrow, chevron, and flower', () => {
+    const rectArea = getContourSignedArea(createRectContour(0, 0, 100, 100));
+
+    for (const dir of ['up', 'down', 'left', 'right'] as const) {
+      for (const mode of ['trapezoid', 'teardrop', 'arrow', 'chevron'] as const) {
+        const [c] = createShapeContoursFromPoints(
+          mode,
+          { x: 100, y: 100 },
+          { x: 300, y: 300 },
+          {
+            params: {
+              trapezoidDirection: dir,
+              teardropDirection: dir,
+              arrowDirection: dir,
+              chevronDirection: dir,
+            },
+          }
+        );
+        expect(getContourSignedArea(c) * rectArea).toBeGreaterThan(0);
+      }
+
+      for (const archHollow of [false, true]) {
+        const [arch] = createShapeContoursFromPoints(
+          'arch',
+          { x: 100, y: 100 },
+          { x: 300, y: 300 },
+          { params: { archDirection: dir, archHollow } }
+        );
+        expect(getContourSignedArea(arch) * rectArea).toBeGreaterThan(0);
+      }
+    }
+
+    for (const corner of ['bl', 'br', 'tl', 'tr'] as const) {
+      const [lb] = createShapeContoursFromPoints(
+        'l_bracket',
+        { x: 100, y: 100 },
+        { x: 300, y: 300 },
+        { params: { lBracketCorner: corner } }
+      );
+      expect(lb.nodes).toHaveLength(6);
+      expect(getContourSignedArea(lb) * rectArea).toBeGreaterThan(0);
+
+      for (const quarterArcHollow of [false, true]) {
+        const [qa] = createShapeContoursFromPoints(
+          'quarter_arc',
+          { x: 100, y: 100 },
+          { x: 300, y: 300 },
+          { params: { quarterArcCorner: corner, quarterArcHollow } }
+        );
+        expect(qa.nodes).toHaveLength(quarterArcHollow ? 4 : 3);
+        expect(getContourSignedArea(qa) * rectArea).toBeGreaterThan(0);
+      }
+    }
+
+    const [flower8] = createShapeContoursFromPoints(
+      'flower',
+      { x: 100, y: 100 },
+      { x: 300, y: 300 },
+      { params: { flowerPetals: 8 } }
+    );
+    expect(flower8.nodes).toHaveLength(16);
+
+    const presetTypes = [
+      'frame', 'chamfer_rect', 'trapezoid', 'cross', 'l_bracket',
+      'quarter_arc', 'arch', 'teardrop', 'arrow', 'chevron', 'flower',
+    ] as const;
+    for (const t of presetTypes) {
+      const generated = generateShapeByType(t, 500, 500, 400);
+      expect(generated.length).toBeGreaterThanOrEqual(1);
+      expect(generated.every((c) => c.closed && c.nodes.length >= 3)).toBe(true);
+    }
+  });
 });

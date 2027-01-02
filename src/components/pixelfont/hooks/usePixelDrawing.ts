@@ -4,6 +4,8 @@ import { PixelDrawTool, BrushStampShape } from '../types';
 import {
   getBresenhamLine,
   getMidpointCircle,
+  getPixelTriangle,
+  getPixelDiamond,
   floodFill,
 } from '../../../utils/pixelFontUtils';
 
@@ -230,7 +232,11 @@ export function usePixelDrawing({
       tool === 'rect' ||
       tool === 'rect_filled' ||
       tool === 'circle' ||
-      tool === 'circle_filled'
+      tool === 'circle_filled' ||
+      tool === 'triangle' ||
+      tool === 'triangle_filled' ||
+      tool === 'diamond' ||
+      tool === 'diamond_filled'
     ) {
       const pGrid = new Uint8Array(currentGridRef.current);
       if (tool === 'line') {
@@ -272,7 +278,11 @@ export function usePixelDrawing({
         tool === 'rect' ||
         tool === 'rect_filled' ||
         tool === 'circle' ||
-        tool === 'circle_filled')
+        tool === 'circle_filled' ||
+        tool === 'triangle' ||
+        tool === 'triangle_filled' ||
+        tool === 'diamond' ||
+        tool === 'diamond_filled')
     ) {
       const baseGrid = drawingStartGridRef.current || currentGridRef.current;
       const pGrid = new Uint8Array(baseGrid);
@@ -301,6 +311,16 @@ export function usePixelDrawing({
         const radius = Math.round(Math.hypot(dx, dy));
         const circlePts = getMidpointCircle(startPos.x, startPos.y, radius, tool === 'circle_filled');
         for (const p of circlePts) {
+          applySingleCell(pGrid, p.x, p.y, currentVal);
+        }
+      } else if (tool === 'triangle' || tool === 'triangle_filled') {
+        const triPts = getPixelTriangle(startPos.x, startPos.y, pt.x, pt.y, tool === 'triangle_filled');
+        for (const p of triPts) {
+          applySingleCell(pGrid, p.x, p.y, currentVal);
+        }
+      } else if (tool === 'diamond' || tool === 'diamond_filled') {
+        const diaPts = getPixelDiamond(startPos.x, startPos.y, pt.x, pt.y, tool === 'diamond_filled');
+        for (const p of diaPts) {
           applySingleCell(pGrid, p.x, p.y, currentVal);
         }
       }
